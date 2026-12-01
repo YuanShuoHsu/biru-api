@@ -14,7 +14,7 @@ export class PointSettingsController {
   @AllowAnonymous()
   @ApiOperation({ summary: '前台顯示集點規則用的全品牌點數設定（公開）' })
   @ApiOkResponse({ type: PublicPointSettingResponseDto })
-  getPublic(): Promise<PublicPointSettingResponseDto> {
+  getPublic(): PublicPointSettingResponseDto {
     return this.pointSettingsService.getPublic();
   }
 }
