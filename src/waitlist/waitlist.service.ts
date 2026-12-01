@@ -1281,7 +1281,7 @@ export class WaitlistService {
             inArray(waitlistTicket.status, [...WAITLIST_ENDED_STATUSES]),
             lt(
               sql`COALESCE(${waitlistTicket.endedAt}, ${waitlistTicket.createdAt})`,
-              cutoff,
+              utcTimestampParam(cutoff),
             ),
             or(
               isNotNull(waitlistTicket.name),
