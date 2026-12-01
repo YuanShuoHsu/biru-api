@@ -121,7 +121,7 @@ export class CashDevicesService {
       name: cashDevice.name,
       vendor: cashDevice.vendor,
       model: cashDevice.model,
-      status: cashDevice.status,
+      status: sql`${cashDevice.status}::text`,
       lastSeenAt: cashDevice.lastSeenAt,
       createdAt: cashDevice.createdAt,
       updatedAt: cashDevice.updatedAt,
