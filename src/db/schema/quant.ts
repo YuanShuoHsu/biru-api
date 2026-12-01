@@ -24,7 +24,7 @@ export const quantCredential = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    // 本機、stage、正式環境共用資料庫但 BETTER_AUTH_SECRET 各不相同，別環境的金鑰解不開
+    // 本機與 stage 共用資料庫但 BETTER_AUTH_SECRET 各不相同，別環境的金鑰解不開
     environment: text('environment').notNull(),
     label: text('label').notNull(),
     apiKeyLast4: text('api_key_last4').notNull(),
