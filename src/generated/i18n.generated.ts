@@ -350,9 +350,10 @@ export type I18nTranslations = {
             "voidWriteFailed": string;
         };
         "memberTiers": {
-            "kitten": string;
-            "master": string;
-            "meowian": string;
+            "bronze": string;
+            "gold": string;
+            "silver": string;
+            "starter": string;
         };
         "menus": {
             "addOnMenuSectionNotFound": string;

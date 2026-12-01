@@ -326,7 +326,7 @@ const userData = async (userId: string) => {
     orders,
     orderReviews,
     pointTransactions,
-    memberTier: memberTier ?? { tier: 'kitten' },
+    memberTier: memberTier ?? { tier: 'starter' },
     memberTierHistory,
     coupons,
     waitlistTickets,

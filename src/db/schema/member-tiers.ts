@@ -4,9 +4,10 @@ import { timestamps } from './columns.helpers.js';
 import { user } from './users.js';
 
 export const memberTierEnum = pgEnum('member_tier', [
-  'kitten',
-  'meowian',
-  'master',
+  'starter',
+  'bronze',
+  'silver',
+  'gold',
 ]);
 export type MemberTier = (typeof memberTierEnum.enumValues)[number];
 

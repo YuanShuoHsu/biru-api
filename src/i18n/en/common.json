@@ -277,9 +277,10 @@
     "voidWriteFailed": "Invoice {invoiceNumber} was voided at ECPay but could not be recorded locally. Verify it and fix the record manually"
   },
   "memberTiers": {
-    "kitten": "Kitten",
-    "master": "Cat Master",
-    "meowian": "Meowian"
+    "bronze": "Young Cat",
+    "gold": "Cat Sage",
+    "silver": "Grown Cat",
+    "starter": "Kitten"
   },
   "menus": {
     "addOnMenuSectionNotFound": "The add-on section wasn't found. It may have been deleted",

@@ -65,7 +65,7 @@ export class MemberTiersService {
   async upgrade(tx: Tx, userId: string): Promise<void> {
     const now = new Date();
     const status = await this.lockStatus(tx, userId);
-    const current = status?.tier ?? 'kitten';
+    const current = status?.tier ?? 'starter';
     const qualified = tierForPoints(
       await this.qualifyingPoints(tx, userId, now),
     );
@@ -161,7 +161,7 @@ export class MemberTiersService {
         .where(eq(memberTierStatus.userId, userId)),
       this.qualifyingPoints(this.db, userId, now),
     ]);
-    const tier = status?.tier ?? 'kitten';
+    const tier = status?.tier ?? 'starter';
     const nextTier = MEMBER_TIERS[tierRank(tier) + 1] ?? null;
 
     return {
@@ -206,7 +206,7 @@ export class MemberTiersService {
     reason: MemberTierChangeReason,
     now: Date,
   ): Promise<void> {
-    if (toTier === 'kitten')
+    if (toTier === 'starter')
       await tx
         .delete(memberTierStatus)
         .where(eq(memberTierStatus.userId, userId));

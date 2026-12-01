@@ -1,5 +1,5 @@
 {
-  "id": "99ee8823-2d50-47bd-91fc-9a185454c454",
+  "id": "2a0987af-07a0-4fa1-a410-735bf2d4f997",
   "prevId": "cc40a65c-b4a2-4f7a-a6bc-5a1fe50dca15",
   "version": "7",
   "dialect": "postgresql",
@@ -15930,9 +15930,10 @@
       "name": "member_tier",
       "schema": "public",
       "values": [
-        "kitten",
-        "meowian",
-        "master"
+        "starter",
+        "bronze",
+        "silver",
+        "gold"
       ]
     },
     "public.item_availability": {

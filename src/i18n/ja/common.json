@@ -277,9 +277,10 @@
     "voidWriteFailed": "インボイス {invoiceNumber} は ECPay で無効化されましたが、システムに記録できませんでした。照会機能で確認のうえ手動で修正してください"
   },
   "memberTiers": {
-    "kitten": "子猫",
-    "master": "ご主人さま",
-    "meowian": "ニャン星人"
+    "bronze": "若猫",
+    "gold": "猫仙人",
+    "silver": "成猫",
+    "starter": "子猫"
   },
   "menus": {
     "addOnMenuSectionNotFound": "追加セクションが見つかりません。削除された可能性があります",

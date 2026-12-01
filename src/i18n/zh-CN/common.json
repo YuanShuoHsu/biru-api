@@ -277,9 +277,10 @@
     "voidWriteFailed": "发票 {invoiceNumber} 已于绿界作废，但本机未写入，请以查证功能确认后人工补正"
   },
   "memberTiers": {
-    "kitten": "小奶猫",
-    "master": "主子",
-    "meowian": "喵星人"
+    "bronze": "幼猫",
+    "gold": "猫仙",
+    "silver": "成猫",
+    "starter": "奶猫"
   },
   "menus": {
     "addOnMenuSectionNotFound": "找不到这个加购分组，可能已被删除",

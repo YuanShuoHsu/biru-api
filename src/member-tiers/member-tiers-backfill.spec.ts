@@ -33,7 +33,7 @@ describe('0310 會員等級回填', () => {
   });
 
   it('依 12 個月內 earn 加 revoke 的點數寫入狀態與 qualified 歷程', async () => {
-    for (const id of ['kitten', 'meowian', 'master', 'expired'])
+    for (const id of ['starter', 'bronze', 'silver', 'gold', 'expired'])
       await client.query(
         `insert into "user" (id, name, email, first_name) values ($1, $1, $2, $1)`,
         [id, `${id}@example.com`],
@@ -57,12 +57,13 @@ describe('0310 會員等級回填', () => {
     await db
       .insert(pointTransaction)
       .values([
-        add('kitten', 59, 'earn'),
-        add('kitten', 100, 'adjust'),
-        add('meowian', 80, 'earn'),
-        add('meowian', -20, 'revoke'),
-        add('meowian', -50, 'redeem'),
-        add('master', 150, 'earn'),
+        add('starter', 39, 'earn'),
+        add('starter', 100, 'adjust'),
+        add('bronze', 80, 'earn'),
+        add('bronze', -20, 'revoke'),
+        add('bronze', -50, 'redeem'),
+        add('silver', 199, 'earn'),
+        add('gold', 200, 'earn'),
         add('expired', 200, 'earn', past),
         add('expired', 200, 'earn', null),
       ]);
@@ -76,8 +77,9 @@ describe('0310 會員等級回填', () => {
         .map(({ tier, userId }) => ({ tier, userId }))
         .sort((a, b) => a.userId.localeCompare(b.userId)),
     ).toEqual([
-      { tier: 'master', userId: 'master' },
-      { tier: 'meowian', userId: 'meowian' },
+      { tier: 'bronze', userId: 'bronze' },
+      { tier: 'gold', userId: 'gold' },
+      { tier: 'silver', userId: 'silver' },
     ]);
     for (const status of statuses) {
       expect(status.qualifiedAt.getTime()).toBeGreaterThanOrEqual(
@@ -94,20 +96,14 @@ describe('0310 會員等級回填', () => {
           userId,
         }))
         .sort((a, b) => a.userId.localeCompare(b.userId)),
-    ).toEqual([
-      {
-        fromTier: 'kitten',
+    ).toEqual(
+      ['bronze', 'gold', 'silver'].map((tier) => ({
+        fromTier: 'starter',
         reason: 'qualified',
-        toTier: 'master',
-        userId: 'master',
-      },
-      {
-        fromTier: 'kitten',
-        reason: 'qualified',
-        toTier: 'meowian',
-        userId: 'meowian',
-      },
-    ]);
+        toTier: tier,
+        userId: tier,
+      })),
+    );
   });
 
   it('台灣時間 2/29 回填的資格在隔年 2/28 結束', async () => {

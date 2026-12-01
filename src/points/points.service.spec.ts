@@ -761,8 +761,8 @@ describe('PointsService.findAllForOrganization', () => {
     it('入點後在同一個 transaction 升級', async () => {
       await addEarnedOrder('o1');
 
-      expect(await tiers()).toEqual([{ tier: 'meowian', userId: 'amy' }]);
-      expect(await reasons()).toEqual(['kitten>meowian:qualified']);
+      expect(await tiers()).toEqual([{ tier: 'bronze', userId: 'amy' }]);
+      expect(await reasons()).toEqual(['starter>bronze:qualified']);
     });
 
     it('全額退款收回點數後立即降回對應等級', async () => {
@@ -778,8 +778,8 @@ describe('PointsService.findAllForOrganization', () => {
 
       expect(await tiers()).toEqual([]);
       expect(await reasons()).toEqual([
-        'kitten>meowian:qualified',
-        'meowian>kitten:refund',
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
       ]);
     });
 
@@ -799,8 +799,8 @@ describe('PointsService.findAllForOrganization', () => {
 
       expect(await tiers()).toEqual([]);
       expect(await reasons()).toEqual([
-        'kitten>meowian:qualified',
-        'meowian>kitten:refund',
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
       ]);
     });
 
@@ -817,8 +817,8 @@ describe('PointsService.findAllForOrganization', () => {
             .where(eq(pointTransaction.type, 'revoke'))
         ).map(({ points }) => points),
       ).toEqual([-1]);
-      expect(await tiers()).toEqual([{ tier: 'meowian', userId: 'amy' }]);
-      expect(await reasons()).toEqual(['kitten>meowian:qualified']);
+      expect(await tiers()).toEqual([{ tier: 'bronze', userId: 'amy' }]);
+      expect(await reasons()).toEqual(['starter>bronze:qualified']);
     });
 
     it('取消訂單移除未用的入點後立即重評', async () => {
@@ -830,8 +830,8 @@ describe('PointsService.findAllForOrganization', () => {
 
       expect(await tiers()).toEqual([]);
       expect(await reasons()).toEqual([
-        'kitten>meowian:qualified',
-        'meowian>kitten:refund',
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
       ]);
     });
   });

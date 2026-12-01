@@ -105,14 +105,14 @@ describe('MemberTiersService', () => {
     );
 
   describe('getMine', () => {
-    it('註冊後沒有狀態列就是小奶貓，距喵星人 60 點', async () => {
+    it('註冊後沒有狀態列就是 starter，距 bronze 40 點', async () => {
       await expect(service.getMine(USER)).resolves.toEqual({
-        tier: 'kitten',
-        name: 'kitten',
+        tier: 'starter',
+        name: 'starter',
         expiresAt: null,
         qualifyingPoints: 0,
-        nextTier: 'meowian',
-        pointsToNextTier: 60,
+        nextTier: 'bronze',
+        pointsToNextTier: 40,
         pointsToRetain: null,
       });
     });
@@ -125,35 +125,35 @@ describe('MemberTiersService', () => {
       await addPoints(40, { expiresAt: OUT_OF_WINDOW });
       await addPoints(40, { expiresAt: null });
       await addPoints(500, { userId: 'bob' });
-      await setStatus('meowian', IN_WINDOW);
+      await setStatus('bronze', IN_WINDOW);
 
       await expect(service.getMine(USER)).resolves.toMatchObject({
-        tier: 'meowian',
+        tier: 'bronze',
         expiresAt: IN_WINDOW,
         qualifyingPoints: 70,
-        nextTier: 'master',
-        pointsToNextTier: 80,
-        pointsToRetain: 60,
+        nextTier: 'silver',
+        pointsToNextTier: 30,
+        pointsToRetain: 40,
       });
     });
 
     it('保級還差的點數以資格到期時仍有效的點數計算', async () => {
       await addPoints(100);
       await addPoints(40, { expiresAt: AFTER_EXPIRY });
-      await setStatus('master', IN_WINDOW);
+      await setStatus('gold', IN_WINDOW);
 
       await expect(service.getMine(USER)).resolves.toMatchObject({
-        tier: 'master',
+        tier: 'gold',
         qualifyingPoints: 140,
         nextTier: null,
         pointsToNextTier: null,
-        pointsToRetain: 110,
+        pointsToRetain: 160,
       });
     });
 
     it('保級還差的點數不為負', async () => {
       await addPoints(200, { expiresAt: AFTER_EXPIRY });
-      await setStatus('master', IN_WINDOW);
+      await setStatus('gold', IN_WINDOW);
 
       await expect(service.getMine(USER)).resolves.toMatchObject({
         pointsToRetain: 0,
@@ -162,8 +162,8 @@ describe('MemberTiersService', () => {
   });
 
   describe('upgrade', () => {
-    it('未達 60 點維持小奶貓', async () => {
-      await addPoints(59);
+    it('未達 40 點維持 starter', async () => {
+      await addPoints(39);
 
       await upgrade();
 
@@ -171,31 +171,31 @@ describe('MemberTiersService', () => {
       expect(await history()).toEqual([]);
     });
 
-    it('達 60 點升喵星人，資格自今天起 12 個月', async () => {
-      await addPoints(60);
+    it('達 40 點升 bronze，資格自今天起 12 個月', async () => {
+      await addPoints(40);
 
       await upgrade();
 
       expect(await statusOf()).toMatchObject({
-        tier: 'meowian',
+        tier: 'bronze',
         qualifiedAt: NOW,
         expiresAt: toExpiresAt(NOW),
       });
-      expect(await history()).toEqual(['amy:kitten>meowian:qualified']);
+      expect(await history()).toEqual(['amy:starter>bronze:qualified']);
     });
 
-    it('一次達 150 點直接從小奶貓升到主子', async () => {
-      await addPoints(150);
+    it('一次達 200 點直接從 starter 升到 gold', async () => {
+      await addPoints(200);
 
       await upgrade();
 
-      expect((await statusOf())?.tier).toBe('master');
-      expect(await history()).toEqual(['amy:kitten>master:qualified']);
+      expect((await statusOf())?.tier).toBe('gold');
+      expect(await history()).toEqual(['amy:starter>gold:qualified']);
     });
 
     it('已在該等級時不延長資格期限', async () => {
-      await addPoints(100);
-      await setStatus('meowian', IN_WINDOW);
+      await addPoints(50);
+      await setStatus('bronze', IN_WINDOW);
 
       await upgrade();
 
@@ -204,71 +204,71 @@ describe('MemberTiersService', () => {
     });
 
     it('舊點數滑出 12 個月時資格期間內不降級', async () => {
-      await addPoints(150, { expiresAt: OUT_OF_WINDOW });
-      await setStatus('master', IN_WINDOW);
+      await addPoints(100, { expiresAt: OUT_OF_WINDOW });
+      await setStatus('silver', IN_WINDOW);
 
       await upgrade();
 
-      expect((await statusOf())?.tier).toBe('master');
+      expect((await statusOf())?.tier).toBe('silver');
     });
   });
 
   describe('reassessAfterRefund', () => {
     it('兌換點數不會降級', async () => {
-      await addPoints(150);
-      await addPoints(-150, { type: 'redeem' });
-      await setStatus('master', IN_WINDOW);
+      await addPoints(100);
+      await addPoints(-100, { type: 'redeem' });
+      await setStatus('silver', IN_WINDOW);
 
       await refund(0);
 
-      expect((await statusOf())?.tier).toBe('master');
+      expect((await statusOf())?.tier).toBe('silver');
       expect(await history()).toEqual([]);
     });
 
     it('收回讓點數從達標變成未達標時立即降到對應等級並重新起算', async () => {
-      await addPoints(150);
+      await addPoints(100);
       await addPoints(-50, { type: 'revoke' });
-      await setStatus('master', IN_WINDOW);
+      await setStatus('silver', IN_WINDOW);
 
       await refund(50);
 
       expect(await statusOf()).toMatchObject({
-        tier: 'meowian',
+        tier: 'bronze',
         qualifiedAt: NOW,
         expiresAt: toExpiresAt(NOW),
       });
-      expect(await history()).toEqual(['amy:master>meowian:refund']);
+      expect(await history()).toEqual(['amy:silver>bronze:refund']);
     });
 
-    it('收回到 60 點以下時可跨級降回小奶貓並刪除狀態列', async () => {
-      await addPoints(150);
-      await addPoints(-150, { type: 'revoke' });
-      await setStatus('master', IN_WINDOW);
+    it('收回到 40 點以下時可從 gold 跨級降回 starter 並刪除狀態列', async () => {
+      await addPoints(200);
+      await addPoints(-200, { type: 'revoke' });
+      await setStatus('gold', IN_WINDOW);
 
-      await refund(150);
+      await refund(200);
 
       expect(await statusOf()).toBeUndefined();
-      expect(await history()).toEqual(['amy:master>kitten:refund']);
+      expect(await history()).toEqual(['amy:gold>starter:refund']);
     });
 
     it('資格未到期時舊點數已滑出，與升級無關的小額退款不降級', async () => {
-      await addPoints(150, { expiresAt: OUT_OF_WINDOW });
+      await addPoints(100, { expiresAt: OUT_OF_WINDOW });
       await addPoints(10);
       await addPoints(-10, { type: 'revoke' });
-      await setStatus('master', IN_WINDOW);
+      await setStatus('silver', IN_WINDOW);
 
       await refund(10);
 
-      expect((await statusOf())?.tier).toBe('master');
+      expect((await statusOf())?.tier).toBe('silver');
       expect(await history()).toEqual([]);
     });
 
     it('退掉讓他升級的大額訂單仍會降級', async () => {
-      await addPoints(60, { expiresAt: OUT_OF_WINDOW });
+      await addPoints(40, { expiresAt: OUT_OF_WINDOW });
       await addPoints(100);
       await addPoints(-100, { type: 'revoke' });
       await setStatus(
-        'master',
+        'silver',
         IN_WINDOW,
         USER,
         new Date('2026-06-01T00:00:00Z'),
@@ -276,43 +276,43 @@ describe('MemberTiersService', () => {
 
       await refund(100);
 
-      expect((await statusOf())?.tier).toBe('meowian');
-      expect(await history()).toEqual(['amy:master>meowian:refund']);
+      expect((await statusOf())?.tier).toBe('bronze');
+      expect(await history()).toEqual(['amy:silver>bronze:refund']);
     });
 
     it('升級後退掉那筆訂單就降回原等級', async () => {
-      await addPoints(60);
+      await addPoints(40);
       await upgrade();
-      await addPoints(-60, { type: 'revoke' });
+      await addPoints(-40, { type: 'revoke' });
 
-      await refund(60);
+      await refund(40);
 
       expect(await statusOf()).toBeUndefined();
       expect(await history()).toEqual([
-        'amy:kitten>meowian:qualified',
-        'amy:meowian>kitten:refund',
+        'amy:starter>bronze:qualified',
+        'amy:bronze>starter:refund',
       ]);
     });
 
     it('到期降一級得到的寬限等級，之後的退款不再降級', async () => {
       await addPoints(30);
-      await setStatus('master', OUT_OF_WINDOW);
+      await setStatus('silver', OUT_OF_WINDOW);
       await service.expireDue();
       await addPoints(-5, { type: 'revoke' });
 
       await refund(5);
 
-      expect((await statusOf())?.tier).toBe('meowian');
-      expect(await history()).toEqual(['amy:master>meowian:expired']);
+      expect((await statusOf())?.tier).toBe('bronze');
+      expect(await history()).toEqual(['amy:silver>bronze:expired']);
     });
 
     it('資格起算前就已到期的點數與收回都不計入', async () => {
       const beforeQualified = new Date('2026-05-31T15:59:59.999Z');
-      await addPoints(150, { expiresAt: beforeQualified });
-      await addPoints(160);
+      await addPoints(100, { expiresAt: beforeQualified });
+      await addPoints(140);
       await addPoints(-100, { type: 'revoke' });
       await setStatus(
-        'master',
+        'silver',
         IN_WINDOW,
         USER,
         new Date('2026-06-01T00:00:00Z'),
@@ -320,15 +320,15 @@ describe('MemberTiersService', () => {
 
       await refund(500, beforeQualified);
 
-      expect((await statusOf())?.tier).toBe('master');
+      expect((await statusOf())?.tier).toBe('silver');
 
       await refund(100);
 
-      expect((await statusOf())?.tier).toBe('meowian');
+      expect((await statusOf())?.tier).toBe('bronze');
     });
 
-    it('小奶貓不重評', async () => {
-      await addPoints(150);
+    it('starter 不重評', async () => {
+      await addPoints(100);
 
       await refund(10);
 
@@ -339,8 +339,8 @@ describe('MemberTiersService', () => {
 
   describe('expireDue', () => {
     it('到期仍達門檻時續 12 個月，不寫歷程', async () => {
-      await addPoints(150);
-      await setStatus('master', OUT_OF_WINDOW);
+      await addPoints(100);
+      await setStatus('silver', OUT_OF_WINDOW);
 
       await expect(service.expireDue()).resolves.toEqual({
         downgraded: 0,
@@ -348,7 +348,7 @@ describe('MemberTiersService', () => {
       });
 
       expect(await statusOf()).toMatchObject({
-        tier: 'master',
+        tier: 'silver',
         qualifiedAt: NOW,
         expiresAt: toExpiresAt(NOW),
       });
@@ -356,7 +356,7 @@ describe('MemberTiersService', () => {
     });
 
     it('到期未達門檻時只降一級並重新起算', async () => {
-      await setStatus('master', OUT_OF_WINDOW);
+      await setStatus('gold', OUT_OF_WINDOW);
 
       await expect(service.expireDue()).resolves.toEqual({
         downgraded: 1,
@@ -364,35 +364,35 @@ describe('MemberTiersService', () => {
       });
 
       expect(await statusOf()).toMatchObject({
-        tier: 'meowian',
+        tier: 'silver',
         expiresAt: toExpiresAt(NOW),
       });
-      expect(await history()).toEqual(['amy:master>meowian:expired']);
+      expect(await history()).toEqual(['amy:gold>silver:expired']);
     });
 
-    it('喵星人到期未達門檻降回小奶貓並刪除狀態列', async () => {
-      await addPoints(59);
-      await setStatus('meowian', OUT_OF_WINDOW);
+    it('bronze 到期未達門檻降回 starter 並刪除狀態列', async () => {
+      await addPoints(39);
+      await setStatus('bronze', OUT_OF_WINDOW);
 
       await service.expireDue();
 
       expect(await statusOf()).toBeUndefined();
-      expect(await history()).toEqual(['amy:meowian>kitten:expired']);
+      expect(await history()).toEqual(['amy:bronze>starter:expired']);
     });
 
     it('只處理已到期的會員', async () => {
-      await setStatus('master', OUT_OF_WINDOW);
-      await setStatus('master', IN_WINDOW, 'bob');
+      await setStatus('silver', OUT_OF_WINDOW);
+      await setStatus('silver', IN_WINDOW, 'bob');
 
       await service.expireDue();
 
       expect((await statusOf('bob'))?.expiresAt).toEqual(IN_WINDOW);
-      expect(await history()).toEqual(['amy:master>meowian:expired']);
+      expect(await history()).toEqual(['amy:silver>bronze:expired']);
     });
 
     it('一位會員評定失敗時記錄並繼續處理其他會員', async () => {
-      await setStatus('master', OUT_OF_WINDOW);
-      await setStatus('master', OUT_OF_WINDOW, 'bob');
+      await setStatus('silver', OUT_OF_WINDOW);
+      await setStatus('silver', OUT_OF_WINDOW, 'bob');
       const transaction = vi
         .spyOn(db, 'transaction')
         .mockRejectedValueOnce(new Error('db down'));
