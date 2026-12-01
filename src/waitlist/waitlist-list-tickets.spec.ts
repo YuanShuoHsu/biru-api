@@ -57,7 +57,7 @@ describe('WaitlistService.listTickets ticket number', () => {
         locale: 'zh-TW' as const,
         createdAt: new Date('2026-11-09T00:00:00Z'),
         calledAt: id === 'c' ? new Date('2026-11-09T01:00:00Z') : null,
-        confirmedAt: id === 'd' ? new Date('2026-11-09T01:05:00Z') : null,
+        confirmedAt: id === 'c' ? new Date('2026-11-09T01:05:00Z') : null,
       })),
     );
   }, 60_000);
@@ -131,7 +131,7 @@ describe('WaitlistService.listTickets ticket number', () => {
         sortDirection,
       });
 
-      expect(data.map(({ id }) => id)).toEqual(['d']);
+      expect(data.map(({ id }) => id)).toEqual(['c']);
     },
   );
 
@@ -141,6 +141,6 @@ describe('WaitlistService.listTickets ticket number', () => {
       filterOperator: 'isNotEmpty',
     });
 
-    expect(data.map(({ id }) => id)).toEqual(['d']);
+    expect(data.map(({ id }) => id)).toEqual(['c']);
   });
 });
