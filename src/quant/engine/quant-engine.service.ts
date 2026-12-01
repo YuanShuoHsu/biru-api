@@ -82,7 +82,7 @@ interface ActiveRunner {
   runner: BotRunner;
 }
 
-// 本機、stage、正式環境共用資料庫，每個環境只能有一台伺服器執行機器人
+// 本機與 stage 共用資料庫，每個環境只能有一台伺服器執行機器人
 @Injectable()
 export class QuantEngineService
   implements OnApplicationBootstrap, OnModuleDestroy
