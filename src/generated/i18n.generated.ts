@@ -303,6 +303,7 @@ export type I18nTranslations = {
             "packageRequired": string;
             "packageUnitIncompatible": string;
             "purchaseFieldsOnSourcedIngredient": string;
+            "receiptNotFound": string;
             "receiptPackageMissing": string;
             "receiptQuantityRequired": string;
             "receiptSourcedIngredient": string;

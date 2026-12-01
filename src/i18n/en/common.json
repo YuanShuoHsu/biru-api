@@ -230,6 +230,7 @@
     "packageRequired": "Enter the package price, quantity and unit for an ingredient without a source recipe",
     "packageUnitIncompatible": "The quantity unit isn't compatible with the stock unit",
     "purchaseFieldsOnSourcedIngredient": "An ingredient made from a source recipe can't have a package price, quantity or supplier",
+    "receiptNotFound": "The delivery receipt wasn't found",
     "receiptPackageMissing": "This ingredient has no package size set. Enter the quantity instead",
     "receiptQuantityRequired": "Enter either the number of packages or the quantity for each item",
     "receiptSourcedIngredient": "This ingredient is made from a source recipe. Record it as a batch instead of receiving it",

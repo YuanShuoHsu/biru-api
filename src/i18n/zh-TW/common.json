@@ -230,6 +230,7 @@
     "packageRequired": "沒有來源食譜的食材須填寫包裝價格、內容量與單位",
     "packageUnitIncompatible": "內容量單位與庫存單位不相容",
     "purchaseFieldsOnSourcedIngredient": "由來源食譜製成的食材不能設定包裝價格、內容量或供應商",
+    "receiptNotFound": "找不到這張進貨單",
     "receiptPackageMissing": "這項食材沒有設定包裝規格，請直接填寫數量",
     "receiptQuantityRequired": "每一項請填寫包裝數或數量其中之一",
     "receiptSourcedIngredient": "這項食材由來源食譜製成，請用製作批次入庫，不能點收進貨",

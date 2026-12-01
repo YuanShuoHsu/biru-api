@@ -17,6 +17,7 @@ export const inventoryErrorCodes = [
   'packageRequired',
   'packageUnitIncompatible',
   'purchaseFieldsOnSourcedIngredient',
+  'receiptNotFound',
   'receiptPackageMissing',
   'receiptQuantityRequired',
   'receiptSourcedIngredient',
