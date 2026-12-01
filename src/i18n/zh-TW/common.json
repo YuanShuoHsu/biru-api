@@ -276,6 +276,7 @@
     "voidWriteFailed": "發票 {invoiceNumber} 已於綠界作廢，但本機未寫入，請以查證功能確認後人工補正"
   },
   "memberTiers": {
+    "memberTierBaseRequired": "最低的會員等級門檻必須維持 0，所以不能刪除或調高門檻",
     "memberTierNotFound": "找不到會員等級",
     "memberTierThresholdTaken": "已有相同門檻的會員等級"
   },

@@ -276,6 +276,7 @@
     "voidWriteFailed": "Invoice {invoiceNumber} was voided at ECPay but could not be recorded locally. Verify it and fix the record manually"
   },
   "memberTiers": {
+    "memberTierBaseRequired": "The lowest member tier must stay at a threshold of 0, so it cannot be deleted or have its threshold raised",
     "memberTierNotFound": "Member tier not found",
     "memberTierThresholdTaken": "A member tier with this threshold already exists"
   },

@@ -349,6 +349,7 @@ export type I18nTranslations = {
             "voidWriteFailed": string;
         };
         "memberTiers": {
+            "memberTierBaseRequired": string;
             "memberTierNotFound": string;
             "memberTierThresholdTaken": string;
         };

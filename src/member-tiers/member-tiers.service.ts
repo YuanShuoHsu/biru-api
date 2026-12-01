@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
@@ -11,6 +11,8 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import type { CreateMemberTierDto } from './dto/create-member-tier.dto.js';
 import type { UpdateMemberTierDto } from './dto/update-member-tier.dto.js';
 import { conflictError, notFoundError } from './member-tier-errors.js';
+
+const BASE_THRESHOLD = '0.00';
 
 const rethrowThresholdTaken = (error: unknown): never => {
   if (isUniqueViolation(error)) throw conflictError('memberTierThresholdTaken');
@@ -53,10 +55,17 @@ export class MemberTiersService {
     const [updated] = await this.db
       .update(memberTier)
       .set({ name, threshold: threshold?.toFixed(2) })
-      .where(eq(memberTier.id, memberTierId))
+      .where(
+        and(
+          eq(memberTier.id, memberTierId),
+          threshold === undefined || threshold === 0
+            ? undefined
+            : ne(memberTier.threshold, BASE_THRESHOLD),
+        ),
+      )
       .returning()
       .catch(rethrowThresholdTaken);
-    if (!updated) throw notFoundError('memberTierNotFound');
+    if (!updated) await this.throwMissingOrBase(memberTierId);
 
     return updated;
   }
@@ -64,8 +73,23 @@ export class MemberTiersService {
   async remove(memberTierId: string): Promise<void> {
     const deleted = await this.db
       .delete(memberTier)
-      .where(eq(memberTier.id, memberTierId))
+      .where(
+        and(
+          eq(memberTier.id, memberTierId),
+          ne(memberTier.threshold, BASE_THRESHOLD),
+        ),
+      )
       .returning({ id: memberTier.id });
-    if (deleted.length === 0) throw notFoundError('memberTierNotFound');
+    if (deleted.length === 0) await this.throwMissingOrBase(memberTierId);
+  }
+
+  private async throwMissingOrBase(memberTierId: string): Promise<never> {
+    const exists = await this.db.query.memberTier.findFirst({
+      columns: { id: true },
+      where: eq(memberTier.id, memberTierId),
+    });
+    throw exists
+      ? conflictError('memberTierBaseRequired')
+      : notFoundError('memberTierNotFound');
   }
 }

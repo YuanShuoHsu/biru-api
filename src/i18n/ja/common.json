@@ -276,6 +276,7 @@
     "voidWriteFailed": "インボイス {invoiceNumber} は ECPay で無効化されましたが、システムに記録できませんでした。照会機能で確認のうえ手動で修正してください"
   },
   "memberTiers": {
+    "memberTierBaseRequired": "最下位の会員ランクは基準額 0 のままにする必要があるため、削除や基準額の引き上げはできません",
     "memberTierNotFound": "会員ランクが見つかりません",
     "memberTierThresholdTaken": "この基準額の会員ランクはすでに存在します"
   },

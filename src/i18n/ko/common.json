@@ -276,6 +276,7 @@
     "voidWriteFailed": "세금계산서 {invoiceNumber}는 ECPay에서 취소되었으나 시스템에 기록되지 않았습니다. 조회 기능으로 확인 후 수동으로 정정하세요"
   },
   "memberTiers": {
+    "memberTierBaseRequired": "가장 낮은 회원 등급은 기준 금액이 0이어야 하므로 삭제하거나 기준 금액을 올릴 수 없습니다",
     "memberTierNotFound": "회원 등급을 찾을 수 없습니다",
     "memberTierThresholdTaken": "이 기준 금액의 회원 등급이 이미 있습니다"
   },
