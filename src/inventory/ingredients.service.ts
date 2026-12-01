@@ -8,7 +8,6 @@ import {
   eq,
   ilike,
   isNotNull,
-  lte,
   or,
   sql,
   type Column,
@@ -67,6 +66,7 @@ import {
   notFoundError,
 } from './inventory-errors.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
+import { lowStockSql } from './low-stock.js';
 import {
   packageBaseQuantitySql,
   pricingOf,
@@ -172,12 +172,7 @@ export class IngredientsService {
 
     const where = and(
       eq(ingredient.organizationId, organizationId),
-      lowStock
-        ? and(
-            eq(ingredient.unlimitedStock, false),
-            lte(ingredient.inventoryLevel, ingredient.lowStockThreshold),
-          )
-        : undefined,
+      lowStock ? lowStockSql : undefined,
       filterField === 'name' && filterOperator
         ? buildLocalizedTextFilterCondition(
             ingredient.name,

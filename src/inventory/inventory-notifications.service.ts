@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, asc, eq, inArray, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 
 import { notBanned } from '../common/utils/users.js';
 import { ingredient, supplier } from '../db/schema/inventory.js';
@@ -9,6 +9,8 @@ import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MailsService } from '../mails/mails.service.js';
 import { localize } from '../menus/menus-public.service.js';
+
+import { lowStockSql } from './low-stock.js';
 
 const LOW_STOCK_PAGE = '/inventory/ingredients';
 
@@ -34,12 +36,7 @@ export class InventoryNotificationsService {
       })
       .from(ingredient)
       .leftJoin(supplier, eq(supplier.id, ingredient.supplierId))
-      .where(
-        and(
-          eq(ingredient.unlimitedStock, false),
-          lte(ingredient.inventoryLevel, ingredient.lowStockThreshold),
-        ),
-      )
+      .where(lowStockSql)
       .orderBy(asc(supplier.name), asc(ingredient.sortOrder));
     if (!lowStock.length) return 0;
 
