@@ -215,6 +215,7 @@ const AUDIT_TARGETS: Partial<
   catalog_modifier_group: { resource: 'catalogModifierGroup' },
   catalog_section: { resource: 'catalogSection' },
   store_photo: { resource: 'storePhoto' },
+  member_tier: { resource: 'memberTier' },
   coupon: { resource: 'coupon' },
   ingredient: { resource: 'ingredient' },
   invitation: { resource: 'invitation' },

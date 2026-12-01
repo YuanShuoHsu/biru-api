@@ -59,6 +59,7 @@ export const RESTORABLE_TABLES = [
   'cash_device',
   'operating_cost',
   'store_photo',
+  'member_tier',
   'supplier',
   'ingredient',
   'recipe',
