@@ -111,9 +111,15 @@ describe('0310 會員等級回填', () => {
   });
 
   it('台灣時間 2/29 回填的資格在隔年 2/28 結束', async () => {
+    const expiresAtSql = BACKFILL[0]
+      .split('\n')
+      .find((line) => line.includes("interval '1 year'"))!
+      .trim()
+      .replace(/,$/, '')
+      .replaceAll('now()', "'2028-02-29 10:00:00+08'::timestamptz");
     const [{ expires_at }] = (
       await client.query<{ expires_at: string }>(
-        `select to_char((((('2028-02-29 10:00:00+08'::timestamptz AT TIME ZONE 'Asia/Taipei')::date + interval '1 year')::date + 1)::timestamp AT TIME ZONE 'Asia/Taipei' - interval '1 millisecond') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS') as expires_at`,
+        `select to_char(${expiresAtSql}, 'YYYY-MM-DD"T"HH24:MI:SS.MS') as expires_at`,
       )
     ).rows;
 

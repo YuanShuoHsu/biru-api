@@ -93,9 +93,10 @@ export class TasksService {
   })
   async handleMemberTierExpiryCron() {
     try {
-      const downgraded = await this.memberTiersService.expireDue();
+      const { downgraded, failed } = await this.memberTiersService.expireDue();
 
       if (downgraded) this.logger.log(`${downgraded} 位會員的等級到期降級`);
+      if (failed) this.logger.error(`${failed} 位會員的到期等級評定失敗`);
     } catch (error) {
       this.logger.error('評定到期的會員等級失敗', error);
     }

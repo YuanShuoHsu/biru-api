@@ -78,14 +78,14 @@ export class MemberTiersService {
   async reassessAfterRefund(
     tx: Tx,
     userId: string,
-    removed: QualifyingPointsChange[],
+    changes: QualifyingPointsChange[],
   ): Promise<void> {
     const status = await this.lockStatus(tx, userId);
     if (!status) return;
 
     const threshold = MEMBER_TIER_THRESHOLDS[status.tier];
     const after = await this.qualifyingPoints(tx, userId, status.qualifiedAt);
-    const lost = removed
+    const lost = -changes
       .filter(({ expiresAt }) => expiresAt && expiresAt > status.qualifiedAt)
       .reduce((sum, { points }) => sum + points, 0);
     if (after >= threshold || after + lost < threshold) return;
@@ -100,7 +100,7 @@ export class MemberTiersService {
     );
   }
 
-  async expireDue(): Promise<number> {
+  async expireDue(): Promise<{ downgraded: number; failed: number }> {
     const now = new Date();
     const due = await this.db
       .select({ userId: memberTierStatus.userId })
@@ -108,6 +108,7 @@ export class MemberTiersService {
       .where(lte(memberTierStatus.expiresAt, now));
 
     let downgraded = 0;
+    let failed = 0;
     for (const { userId } of due)
       await this.db
         .transaction(async (tx) => {
@@ -143,11 +144,12 @@ export class MemberTiersService {
             downgraded++;
           }
         })
-        .catch((error: unknown) =>
-          this.logger.error(`評定會員 ${userId} 的到期等級失敗`, error),
-        );
+        .catch((error: unknown) => {
+          failed++;
+          this.logger.error(`評定會員 ${userId} 的到期等級失敗`, error);
+        });
 
-    return downgraded;
+    return { downgraded, failed };
   }
 
   async getMine(userId: string): Promise<MyMemberTierDto> {

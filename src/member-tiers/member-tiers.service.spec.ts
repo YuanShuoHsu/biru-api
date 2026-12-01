@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
@@ -99,7 +100,7 @@ describe('MemberTiersService', () => {
   const refund = (removedPoints: number, expiresAt = IN_WINDOW) =>
     db.transaction((tx) =>
       service.reassessAfterRefund(tx as unknown as DrizzleDB, USER, [
-        { expiresAt, points: removedPoints },
+        { expiresAt, points: -removedPoints },
       ]),
     );
 
@@ -341,7 +342,10 @@ describe('MemberTiersService', () => {
       await addPoints(150);
       await setStatus('master', OUT_OF_WINDOW);
 
-      await expect(service.expireDue()).resolves.toBe(0);
+      await expect(service.expireDue()).resolves.toEqual({
+        downgraded: 0,
+        failed: 0,
+      });
 
       expect(await statusOf()).toMatchObject({
         tier: 'master',
@@ -354,7 +358,10 @@ describe('MemberTiersService', () => {
     it('到期未達門檻時只降一級並重新起算', async () => {
       await setStatus('master', OUT_OF_WINDOW);
 
-      await expect(service.expireDue()).resolves.toBe(1);
+      await expect(service.expireDue()).resolves.toEqual({
+        downgraded: 1,
+        failed: 0,
+      });
 
       expect(await statusOf()).toMatchObject({
         tier: 'meowian',
@@ -381,6 +388,28 @@ describe('MemberTiersService', () => {
 
       expect((await statusOf('bob'))?.expiresAt).toEqual(IN_WINDOW);
       expect(await history()).toEqual(['amy:master>meowian:expired']);
+    });
+
+    it('一位會員評定失敗時記錄並繼續處理其他會員', async () => {
+      await setStatus('master', OUT_OF_WINDOW);
+      await setStatus('master', OUT_OF_WINDOW, 'bob');
+      const transaction = vi
+        .spyOn(db, 'transaction')
+        .mockRejectedValueOnce(new Error('db down'));
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      try {
+        await expect(service.expireDue()).resolves.toEqual({
+          downgraded: 1,
+          failed: 1,
+        });
+        expect(logged).toHaveBeenCalledTimes(1);
+      } finally {
+        transaction.mockRestore();
+        logged.mockRestore();
+      }
     });
   });
 });

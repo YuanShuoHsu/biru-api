@@ -748,10 +748,10 @@ describe('PointsService.findAllForOrganization', () => {
       (await db.select().from(memberTierHistory)).map(
         ({ fromTier, reason, toTier }) => `${fromTier}>${toTier}:${reason}`,
       );
-    const addEarnedOrder = async (id: string) => {
+    const addEarnedOrder = async (id: string, unitPrice = '600') => {
       await addPaidOrder(id, ORG, 'amy', {
         paymentDate: new Date().toISOString(),
-        unitPrice: '600',
+        unitPrice,
       });
       await db.transaction((tx) =>
         service.earnForOrder(tx as unknown as DrizzleDB, id),
@@ -781,6 +781,44 @@ describe('PointsService.findAllForOrganization', () => {
         'kitten>meowian:qualified',
         'meowian>kitten:refund',
       ]);
+    });
+
+    const partialRefund = (orderId: string, ratio: number) =>
+      db.transaction((tx) =>
+        service.revokeForOrder(tx as unknown as DrizzleDB, {
+          orderBecomesTerminal: false,
+          orderId,
+          ratio,
+        }),
+      );
+
+    it('部分退款讓點數從達標變成未達標時降級', async () => {
+      await addEarnedOrder('o1');
+
+      await partialRefund('o1', 0.5);
+
+      expect(await tiers()).toEqual([]);
+      expect(await reasons()).toEqual([
+        'kitten>meowian:qualified',
+        'meowian>kitten:refund',
+      ]);
+    });
+
+    it('部分退款只少一點且仍達門檻時不降級', async () => {
+      await addEarnedOrder('o1', '610');
+
+      await partialRefund('o1', 0.01);
+
+      expect(
+        (
+          await db
+            .select({ points: pointTransaction.points })
+            .from(pointTransaction)
+            .where(eq(pointTransaction.type, 'revoke'))
+        ).map(({ points }) => points),
+      ).toEqual([-1]);
+      expect(await tiers()).toEqual([{ tier: 'meowian', userId: 'amy' }]);
+      expect(await reasons()).toEqual(['kitten>meowian:qualified']);
     });
 
     it('取消訂單移除未用的入點後立即重評', async () => {

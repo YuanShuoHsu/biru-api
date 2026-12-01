@@ -42,7 +42,10 @@ import { user } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { MailsService } from '../mails/mails.service.js';
-import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
+import {
+  MemberTiersService,
+  type QualifyingPointsChange,
+} from '../member-tiers/member-tiers.service.js';
 
 import {
   DAY_MS,
@@ -243,7 +246,7 @@ export class PointsService {
       });
     if (withdrawn)
       await this.memberTiers.reassessAfterRefund(tx, withdrawn.userId, [
-        withdrawn,
+        { expiresAt: withdrawn.expiresAt, points: -withdrawn.points },
       ]);
   }
 
@@ -393,7 +396,9 @@ export class PointsService {
           this.memberTiers.reassessAfterRefund(
             tx,
             userId,
-            removed.filter((row) => row.userId === userId),
+            removed
+              .filter((row) => row.userId === userId)
+              .map(({ expiresAt, points }) => ({ expiresAt, points: -points })),
           ),
         );
     }
@@ -563,8 +568,7 @@ export class PointsService {
       ratio: number;
     },
   ): Promise<void> {
-    const before = await this.qualifyingRowsOf(tx, options.orderId);
-    await this.revokeOrderPoints(tx, options);
+    const changes = await this.revokeOrderPoints(tx, options);
 
     const [buyer] = await tx
       .select({ userId: order.userId })
@@ -572,27 +576,8 @@ export class PointsService {
       .where(eq(order.id, options.orderId));
     if (!buyer?.userId) return;
 
-    const after = await this.qualifyingRowsOf(tx, options.orderId);
-    await this.memberTiers.reassessAfterRefund(tx, buyer.userId, [
-      ...before,
-      ...after.map((row) => ({ ...row, points: -row.points })),
-    ]);
+    await this.memberTiers.reassessAfterRefund(tx, buyer.userId, changes);
     await this.memberTiers.upgrade(tx, buyer.userId);
-  }
-
-  private qualifyingRowsOf(tx: Pick<DrizzleDB, 'select'>, orderId: string) {
-    return tx
-      .select({
-        expiresAt: pointTransaction.expiresAt,
-        points: pointTransaction.points,
-      })
-      .from(pointTransaction)
-      .where(
-        and(
-          eq(pointTransaction.orderId, orderId),
-          inArray(pointTransaction.type, ['earn', 'revoke']),
-        ),
-      );
   }
 
   private async revokeOrderPoints(
@@ -608,7 +593,7 @@ export class PointsService {
       orderId: string;
       ratio: number;
     },
-  ): Promise<void> {
+  ): Promise<QualifyingPointsChange[]> {
     const [buyer] = await tx
       .select({ userId: order.userId })
       .from(order)
@@ -642,12 +627,13 @@ export class PointsService {
         const revokes = await tx
           .select({
             id: pointTransaction.id,
+            expiresAt: pointTransaction.expiresAt,
             points: pointTransaction.points,
             remainingPoints: pointTransaction.remainingPoints,
           })
           .from(pointTransaction)
           .where(pendingRevokes);
-        if (revokes.length === 0) return;
+        if (revokes.length === 0) return [];
 
         const settled = await tx
           .delete(pointAllocation)
@@ -683,17 +669,20 @@ export class PointsService {
         if (settled.length > 0 && buyer?.userId)
           await this.settleDebts(tx, buyer.userId);
 
-        return;
+        return revokes.map(({ expiresAt, points }) => ({
+          expiresAt,
+          points: -points,
+        }));
       }
 
       const pending = await this.calculatePendingEarn(tx, orderId);
-      if (!pending || pending.points <= 0) return;
+      if (!pending || pending.points <= 0) return [];
 
       const revoking = Math.min(
         Math.round(pending.points * ratio),
         pending.points - (await this.revokedForOrder(tx, orderId)),
       );
-      if (revoking <= 0) return;
+      if (revoking <= 0) return [];
 
       await tx.insert(pointTransaction).values({
         id: randomUUID(),
@@ -707,17 +696,21 @@ export class PointsService {
       });
       await this.settleDebts(tx, pending.userId);
 
-      return;
+      return [{ expiresAt: pending.expiresAt, points: -revoking }];
     }
 
-    if (earned.remainingPoints < 0)
-      await this.separateLegacyDebt(tx, { ...earned, orderId });
+    const changes: QualifyingPointsChange[] = [];
+    if (
+      earned.remainingPoints < 0 &&
+      (await this.separateLegacyDebt(tx, { ...earned, orderId })) !== earned.id
+    )
+      changes.push({ expiresAt: earned.expiresAt, points: -earned.points });
 
     const unrevoked = earned.points - (await this.revokedForOrder(tx, orderId));
     const revoking = orderBecomesTerminal
       ? unrevoked
       : Math.min(Math.round(earned.points * ratio), unrevoked);
-    if (revoking <= 0) return;
+    if (revoking <= 0) return changes;
 
     const deductible = Math.max(earned.remainingPoints, 0);
     const deducted = Math.min(deductible, revoking);
@@ -755,6 +748,8 @@ export class PointsService {
         },
       ]);
     if (deducted < revoking) await this.settleDebts(tx, earned.userId);
+
+    return [...changes, { expiresAt: earned.expiresAt, points: -revoking }];
   }
 
   private async revokedForOrder(
