@@ -13,8 +13,12 @@ import {
   type PaymentStatus,
 } from '../../db/schema/invoices.js';
 import {
+  cupSealEnum,
+  cupSizeEnum,
   servingTemperatureLevelEnum,
   sweetnessLevelEnum,
+  type CupSeal,
+  type CupSize,
   type ServingTemperatureLevel,
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
@@ -26,16 +30,36 @@ import {
   type OrderStatus,
   type PaymentMethod,
 } from '../../db/schema/orders.js';
+import {
+  sharedCartAvatarEnum,
+  type SharedCartAvatar,
+} from '../../db/schema/shared-carts.js';
 
-export class OrderItemModifierSnapshotDto {
+class OrderItemModifierSnapshotDto {
   @ApiProperty() modifierGroupId: string;
   @ApiProperty() modifierGroupName: string;
   @ApiProperty() modifierId: string;
   @ApiProperty() modifierName: string;
   @ApiPropertyOptional() priceAdjustment?: string | null;
+  @ApiPropertyOptional({
+    description: '客人自備杯；收杯前這杯不排工作單',
+  })
+  customerProvidedCup?: boolean;
+  @ApiPropertyOptional({
+    description: '這個選項指定的杯型',
+    enum: cupSizeEnum.enumValues,
+    enumName: 'CupSize',
+  })
+  cupSize?: CupSize;
+  @ApiPropertyOptional({
+    description: '這個選項指定的封口',
+    enum: cupSealEnum.enumValues,
+    enumName: 'CupSeal',
+  })
+  cupSeal?: CupSeal;
 }
 
-export class OrderItemAddOnSnapshotDto {
+class OrderItemAddOnSnapshotDto {
   @ApiProperty() menuItemId: string;
   @ApiProperty() menuItemName: string;
   @ApiProperty() unitPrice: string;
@@ -53,6 +77,12 @@ export class OrderItemAddOnSnapshotDto {
     enumName: 'SweetnessLevel',
   })
   sweetnessLevel?: SweetnessLevel | null;
+  @ApiPropertyOptional({
+    description: '下單時決定的封口；內用、自備杯或不分冷熱時不帶',
+    enum: cupSealEnum.enumValues,
+    enumName: 'CupSeal',
+  })
+  cupSeal?: CupSeal;
 }
 
 export class OrderItemResponseDto {
@@ -75,16 +105,40 @@ export class OrderItemResponseDto {
     enumName: 'SweetnessLevel',
   })
   sweetnessLevel?: SweetnessLevel | null;
+  @ApiPropertyOptional({
+    description: '下單時決定的封口；內用、自備杯或不分冷熱時為 null',
+    enum: cupSealEnum.enumValues,
+    enumName: 'CupSeal',
+  })
+  cupSeal?: CupSeal | null;
   @ApiPropertyOptional({ type: [OrderItemModifierSnapshotDto] })
   modifiers?: OrderItemModifierSnapshotDto[] | null;
   @ApiPropertyOptional({ type: [OrderItemAddOnSnapshotDto] })
   addOns?: OrderItemAddOnSnapshotDto[] | null;
+  @ApiPropertyOptional({
+    description: '從共享點餐單送單時，點這個品項的參與者送單當下顯示的頭像',
+    enum: sharedCartAvatarEnum.enumValues,
+    enumName: 'SharedCartAvatar',
+  })
+  participantAvatar?: SharedCartAvatar | null;
+  @ApiPropertyOptional({
+    description: '從共享點餐單送單時，點這個品項的參與者送單當下顯示的暱稱',
+  })
+  participantNickname?: string | null;
+  @ApiPropertyOptional({
+    description: '廚房標記這個品項做好的時間；未完成為 null',
+  })
+  preparedAt?: Date | null;
+  @ApiPropertyOptional({
+    description: '店員收到這杯自備杯的時間；未收或不是自備杯為 null',
+  })
+  cupReceivedAt?: Date | null;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
 }
 
 // https://schema.org/customer
-export class OrderCustomerDto {
+class OrderCustomerDto {
   @ApiPropertyOptional() email?: string | null;
   @ApiProperty() name: string;
   @ApiPropertyOptional() remark?: string | null;
@@ -169,7 +223,15 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
   'customer',
   'sellerId',
   'userId',
-] as const) {}
+] as const) {
+  @ApiProperty({
+    description:
+      '這張單可得的點數，與實際入點同一算法；未付款訂單依目前點數設定、已付款訂單依付款時的快照計算。訪客訂單、終止狀態（取消／異常／退貨）或未付款且點數未啟用時為 null',
+    nullable: true,
+    type: Number,
+  })
+  expectedPoints: number | null;
+}
 
 export class CreateOrderResponseDto extends OrderReceiptResponseDto {
   @ApiProperty({
@@ -180,7 +242,7 @@ export class CreateOrderResponseDto extends OrderReceiptResponseDto {
 }
 
 // https://schema.org/seller
-export class OrderSellerDto {
+class OrderSellerDto {
   @ApiProperty() id: string;
   @ApiProperty() name: string;
   @ApiProperty() slug: string;

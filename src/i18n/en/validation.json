@@ -1,8 +1,13 @@
 {
+  "businessNumber": "Must be a valid tax ID number",
+  "invoiceCertificate": "Must be 2 uppercase letters followed by 14 digits",
+  "invoiceDonateCode": "Must be a 3 to 7 digit donation code",
+  "invoiceMobileBarcode": "Must be / followed by 7 digits, uppercase letters or + - .",
   "isEmail": "Must be a valid email address",
   "isNotEmpty": "Should not be empty",
   "isNumber": "Must be a number",
   "isString": "Must be a string",
   "maxLength": "Must be shorter than {constraints.0} characters",
-  "minLength": "Must be longer than {constraints.0} characters"
+  "minLength": "Must be longer than {constraints.0} characters",
+  "printableText": "Must not contain control or invisible characters"
 }

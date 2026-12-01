@@ -2,15 +2,13 @@ import { createHash, randomBytes, randomUUID } from 'crypto';
 
 import {
   BadRequestException,
-  ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
 } from '@nestjs/common';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 import {
   Column,
@@ -20,27 +18,37 @@ import {
   count,
   desc,
   eq,
+  exists,
   gte,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   lt,
+  ne,
+  not,
+  notExists,
   or,
   sql,
 } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
-import { I18nContext, I18nService } from 'nestjs-i18n';
+import { I18nContext } from 'nestjs-i18n';
+import { auditLog } from '../db/schema/audit.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
-import { invoice } from '../db/schema/invoices.js';
+import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
+import { orderReview } from '../db/schema/order-reviews.js';
 import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
 import { ORDER_FLOW_STATUSES, order, orderItem } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
 import type { OrderTicketJob, Printer } from '../db/schema/printers.js';
+import { orderTicketJob } from '../db/schema/printers.js';
+import type { RefundItemSnapshot } from '../db/schema/refunds.js';
+import { refund } from '../db/schema/refunds.js';
+import { menuItem, modifier } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import {
   ADMIN_BOARD_COLUMN_LIMIT,
@@ -51,33 +59,64 @@ import {
   STORE_UTC_OFFSET_MS,
 } from '../common/constants/timezone.js';
 
+import { redactAuditFields } from '../attendance/attendance-audit.js';
 import { isAuthorized } from '../auth/permissions.js';
+import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
+import { toLanguage } from '../common/utils/language.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
+  escapeLike,
   localTimeText,
 } from '../common/utils/data-grid-filters.js';
 import {
+  type NullsAs,
+  orderByDirection,
+} from '../common/utils/data-grid-sort.js';
+import {
   IN_FLIGHT_PRINT_JOB_STATUSES,
   toActiveInvoice,
+  toInvoiceBuyer,
   withPrintJob,
 } from '../common/utils/invoices.js';
 import { organizationClosedError } from '../common/utils/organization-closure.js';
 import {
-  getMinutesUntilClose,
-  isWithinOpeningHours,
-} from '../common/utils/opening-hours.js';
+  findSpecialHours,
+  organizationNotFoundError,
+} from '../common/utils/organizations.js';
+import { openingCalendar } from '../common/utils/opening-hours.js';
 import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
+import { earliestVoidableInvoiceDate } from '../ecpay/utils/refund-plan.js';
+import {
+  LOW_STOCK_REACHED_EVENT,
+  type LowStockReachedEvent,
+} from '../events/low-stock-reached.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
 } from '../events/order-updated.event.js';
-import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
+import {
+  SHARED_CART_UPDATED_EVENT,
+  type SharedCartUpdatedEvent,
+} from '../events/shared-cart-updated.event.js';
+import {
+  InsufficientStockError,
+  InventoryTransactionsService,
+  type StockSource,
+} from '../inventory/inventory-transactions.service.js';
+import { MenuStockService } from '../inventory/menu-stock.service.js';
+import { localize } from '../menus/menus-public.service.js';
+import { PointsService } from '../points/points.service.js';
+import {
+  claimSharedCartOrder,
+  sharedCartOrderOf,
+  type SharedCartCookies,
+} from '../shared-carts/shared-carts.service.js';
 
 import { type AdminOrderBoardColumnDto } from './dto/admin-order-board-response.dto.js';
 import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
@@ -85,6 +124,14 @@ import type {
   CreateOrderCustomerDto,
   CreateOrderDto,
 } from './dto/create-order.dto.js';
+import type {
+  ExpectedPointsDto,
+  ExpectedPointsResponseDto,
+} from './dto/expected-points.dto.js';
+import type {
+  KitchenOrderResponseDto,
+  KitchenOrdersQueryDto,
+} from './dto/kitchen-orders.dto.js';
 import {
   ORDER_BOARD_STATUSES,
   type OrderBoardItemDto,
@@ -95,9 +142,11 @@ import {
   ORDER_ENUM_FILTER_FIELDS,
   ORDER_NUMBER_FILTER_FIELDS,
   ORDER_STRING_FILTER_FIELDS,
+  type OrderExportQueryDto,
   type OrderPaginationQueryDto,
 } from './dto/order-pagination-query.dto.js';
 import type {
+  OrderItemResponseDto,
   OrderReceiptResponseDto,
   OrderResponseDto,
   UserOrderResponseDto,
@@ -106,6 +155,13 @@ import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-qu
 
 import { isValidOrderAccessToken } from './order-access-token.js';
 import { OrderPricingService } from './order-pricing.service.js';
+import { isCountedOrder } from './counted-orders.js';
+import {
+  isEndedGuestOrder,
+  maskedCustomerName,
+  personalDataCutoff,
+} from './guest-personal-data.js';
+import { isProblemAwaitingRecheck } from './problem-recheck.js';
 import {
   IN_FLIGHT_ORDER_TICKET_STATUSES,
   orderTicketPrinterIdsOf,
@@ -121,6 +177,21 @@ import {
   type OrderTransitionRule,
   toAdminOrder,
 } from './order-transitions.js';
+import {
+  awaitsCustomerCup,
+  awaitsCustomerCupSql,
+  isOwnCupItem,
+} from './own-cup.js';
+import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
+import { pickupHoursError } from './pickup-hours.js';
+import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
+import { orderPrepMinutes } from './prep-estimate.js';
+import { PrepEstimateService } from './prep-estimate.service.js';
+import {
+  badRequestError,
+  conflictError,
+  notFoundError,
+} from './order-errors.js';
 
 const dateStamp = (at: Date = new Date()): string =>
   new Date(at.getTime() + STORE_UTC_OFFSET_MS)
@@ -148,9 +219,11 @@ const PICKUP_MINUTES_STEP = 15;
 
 const PICKUP_LEAD_TOLERANCE_MS = 60 * 1000;
 
-export const PAYMENT_WINDOW_MS = 60 * 60 * 1000;
+const PAYMENT_WINDOW_MS = 60 * 60 * 1000;
 
 const MIN_PAYMENT_WINDOW_MS = 10 * 60 * 1000;
+
+export const MAX_PAYMENT_ATTEMPTS_PER_ORDER = 10;
 
 // 金額欄位是 numeric(10,2)，超過會在寫入時變成 500
 const MAX_ORDER_AMOUNT = 99_999_999.99;
@@ -179,9 +252,9 @@ const paymentDeadlineOf = (
   );
 };
 
-export type PaymentResultOutcome = 'handled' | 'ignored' | 'unmatched';
+type PaymentResultOutcome = 'handled' | 'ignored' | 'unmatched';
 
-const PROBLEM_RECHECK_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+export type OrderViewer = Pick<UserSession['user'], 'id' | 'role'>;
 
 const toPaymentDate = (value?: string): Date | undefined => {
   if (!value) return undefined;
@@ -192,6 +265,11 @@ const toPaymentDate = (value?: string): Date | undefined => {
 
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 };
+
+const toChargeFee = (value?: string): string | undefined =>
+  value !== undefined && /^\d{1,8}(\.\d{1,2})?$/.test(value)
+    ? value
+    : undefined;
 
 const ORDER_RECEIPT_COLUMNS = {
   id: true,
@@ -239,6 +317,26 @@ const ORDER_RECEIPT_INVOICE_COLUMNS = {
   updatedAt: true,
 } as const;
 
+const ADMIN_ORDER_RELATIONS = {
+  invoices: {
+    with: {
+      printJobs: {
+        where: inArray(invoicePrintJob.status, [
+          ...IN_FLIGHT_PRINT_JOB_STATUSES,
+        ]),
+        orderBy: desc(invoicePrintJob.createdAt),
+        limit: 1,
+      },
+    },
+  },
+  items: true,
+  orderTicketJobs: {
+    where: ne(orderTicketJob.status, 'cancelled'),
+    orderBy: asc(orderTicketJob.createdAt),
+    with: { printer: { columns: { name: true } } },
+  },
+} as const;
+
 const toAdminOrderWithInvoice = <
   TOrder extends Omit<OrderResponseDto, 'invoice'> & {
     invoices: (Invoice & { printJobs: InvoicePrintJob[] })[];
@@ -263,12 +361,43 @@ const toAdminOrderWithInvoice = <
   });
 };
 
-const BOARD_AT = sql`COALESCE(${order.pickupTime}, ${order.createdAt})`;
+const refundedQuantitiesOf = (
+  refunds: { items: RefundItemSnapshot[] | null }[],
+): Map<string, number> => {
+  const refundedQuantities = new Map<string, number>();
+  for (const { items } of refunds)
+    for (const { orderItemId, quantity } of items ?? [])
+      refundedQuantities.set(
+        orderItemId,
+        (refundedQuantities.get(orderItemId) ?? 0) + quantity,
+      );
 
-const BOARD_WINDOW_MS = 24 * 60 * 60 * 1000;
+  return refundedQuantities;
+};
 
 const PUBLIC_BOARD_LEAD_MS = 60 * 60 * 1000;
 const ADMIN_BOARD_LEAD_MS = 24 * 60 * 60 * 1000;
+
+export const ORDER_EXPORT_MAX_ROWS = 10_000;
+
+const CUSTOMER_FILTER_FIELDS = new Set<string>([
+  'customerName',
+  'customerTelephone',
+  'customerEmail',
+]);
+
+const ORDER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  confirmationNumber: 'last',
+  customerTelephone: 'last',
+  customerEmail: 'last',
+  paymentDate: 'last',
+  pickupTime: 'last',
+  tableNumber: 'last',
+  invoiceType: 'last',
+  invoiceStatus: 'last',
+};
+
+const PERSONAL_DATA_ERASE_BATCH_SIZE = 1000;
 
 @Injectable()
 export class OrdersService {
@@ -282,20 +411,40 @@ export class OrdersService {
     private readonly orderQrService: OrderQrService,
     private readonly orderTicketService: OrderTicketService,
     private readonly eventEmitter: EventEmitter2,
-    private readonly i18n: I18nService<I18nTranslations>,
+    private readonly menuStockService: MenuStockService,
+    private readonly prepEstimateService: PrepEstimateService,
+    private readonly pointsService: PointsService,
   ) {}
 
-  private t(key: keyof I18nTranslations['common']['orders']): string {
-    return this.i18n.t(`common.orders.${key}`, {
-      lang: I18nContext.current()?.lang,
-    });
+  private async insufficientStockError(
+    source: StockSource,
+  ): Promise<BadRequestException> {
+    const [found] =
+      'menuItemId' in source
+        ? await this.db
+            .select({ name: menuItem.name })
+            .from(menuItem)
+            .where(eq(menuItem.id, source.menuItemId))
+        : await this.db
+            .select({ name: modifier.displayName })
+            .from(modifier)
+            .where(eq(modifier.id, source.modifierId));
+
+    return badRequestError(
+      'menuItemId' in source
+        ? 'menuItemInsufficientStock'
+        : 'modifierInsufficientStock',
+      {
+        name: localize(found?.name, toLanguage(I18nContext.current()?.lang)),
+      },
+    );
   }
 
   private async getOrgBySlug(slug: string) {
     const org = await this.db.query.organization.findFirst({
       where: eq(organization.slug, slug),
     });
-    if (!org) throw new NotFoundException('Organization not found');
+    if (!org) throw organizationNotFoundError();
     return org;
   }
 
@@ -316,7 +465,7 @@ export class OrdersService {
       existing?.idempotencyFingerprint &&
       existing.idempotencyFingerprint !== fingerprint
     )
-      throw new ConflictException(this.t('idempotencyConflict'));
+      throw conflictError('idempotencyConflict');
     return existing;
   }
 
@@ -332,38 +481,78 @@ export class OrdersService {
         items: true,
       },
     });
-    if (!found) throw new NotFoundException('Order not found');
+    if (!found) throw notFoundError('orderNotFound');
 
-    return toActiveInvoice(found);
+    const expectedPoints = await this.pointsService.expectedPoints([found.id]);
+
+    return {
+      ...toActiveInvoice(found),
+      expectedPoints: expectedPoints.get(found.id) ?? null,
+    };
   }
 
-  private resolvePickupTime(org: Organization, value?: string): Date {
-    if (!value) throw new BadRequestException('pickupTime is required');
+  async estimatePoints(
+    organizationSlug: string,
+    dto: ExpectedPointsDto,
+    userId: string | null,
+  ): Promise<ExpectedPointsResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+    const items = await this.orderPricingService.resolveOrderItems(
+      org.id,
+      dto.items,
+      dto.mode,
+    );
+    // 無效優惠碼當作沒折扣，否則這個不限流的端點會變成猜優惠碼的入口
+    const applied = dto.discountCode
+      ? await this.couponsService
+          .getApplicableCoupon(org.id, dto.discountCode, items, userId)
+          .catch((error: unknown) => {
+            if (error instanceof BadRequestException) return null;
+            throw error;
+          })
+      : null;
 
-    const now = Date.now();
-    const leadMs = Math.max(org.pickupLeadMinutes, 0) * 60 * 1000;
+    return {
+      expectedPoints: await this.pointsService.estimatePoints(
+        sumOrderItems(items),
+        applied?.discount ?? 0,
+      ),
+    };
+  }
+
+  private async resolvePickupTime(
+    org: Organization,
+    value?: string,
+  ): Promise<Date> {
+    if (!value) throw badRequestError('pickupTimeInvalid');
 
     const pickupTime = new Date(value);
 
     if (pickupTime.getTime() % (PICKUP_MINUTES_STEP * 60 * 1000) !== 0)
-      throw new BadRequestException('pickupTime is not on the pickup interval');
-
-    if (pickupTime.getTime() < now + leadMs - PICKUP_LEAD_TOLERANCE_MS)
-      throw new BadRequestException(this.t('pickupTooSoon'));
+      throw badRequestError('pickupTimeInvalid');
 
     const advanceDays = Math.max(org.pickupMaxAdvanceDays, 0);
     const advanceLimit = startOfDay().getTime() + (advanceDays + 1) * DAY_MS;
     if (pickupTime.getTime() >= advanceLimit)
-      throw new BadRequestException(this.t('pickupTooFarAhead'));
+      throw badRequestError('pickupTooFarAhead');
 
-    if (!isWithinOpeningHours(org.openingHours, pickupTime))
-      throw new BadRequestException(this.t('pickupOutsideOpeningHours'));
+    const specialHours = await findSpecialHours(
+      this.db,
+      org.id,
+      new Date(pickupTime.getTime() - DAY_MS),
+      new Date(
+        pickupTime.getTime() +
+          Math.max(org.pickupCutoffMinutes, 0) * 60_000 +
+          DAY_MS,
+      ),
+    );
 
-    if (
-      getMinutesUntilClose(org.openingHours, pickupTime) <
-      Math.max(org.pickupCutoffMinutes, 0)
-    )
-      throw new BadRequestException(this.t('pickupTooCloseToClosing'));
+    const hoursError = pickupHoursError(
+      openingCalendar(org.openingHours, specialHours),
+      org.pickupCutoffMinutes,
+      pickupTime,
+    );
+    if (hoursError) throw badRequestError(hoursError);
 
     return pickupTime;
   }
@@ -374,25 +563,21 @@ export class OrdersService {
     userId: string | null,
     idempotencyKey: string | null,
     qrSessionValue?: string,
+    sharedCartCookies?: SharedCartCookies,
   ): Promise<OrderReceiptResponseDto> {
     if (dto.mode === 'pickup' && dto.payment === 'Cash')
-      throw new BadRequestException('Cash is unavailable for this order mode');
+      throw badRequestError('cashUnavailableForMode');
 
     const isDineIn = dto.mode === 'dineIn';
     const isPickup = dto.mode === 'pickup';
 
     if (!isPickup && dto.pickupTime)
-      throw new BadRequestException(
-        'pickupTime is unavailable for this order mode',
-      );
+      throw badRequestError('pickupTimeUnavailableForMode');
 
     const org = await this.getOrgBySlug(organizationSlug);
 
-    const qrSession = verifyOrderQrSession(
-      org.id,
-      await this.orderQrService.secretOf(org.id),
-      qrSessionValue,
-    );
+    const qrSecret = await this.orderQrService.secretOf(org.id);
+    const qrSession = verifyOrderQrSession(org.id, qrSecret, qrSessionValue);
     const hasQrSession = qrSession?.mode === dto.mode;
 
     if (
@@ -401,10 +586,10 @@ export class OrdersService {
         qrSession.tableNumber !== dto.tableNumber ||
         !isOpenDineInTable(org.dineInTableCount, dto.tableNumber))
     )
-      throw new BadRequestException(this.t('invalidTable'));
+      throw badRequestError('invalidTable');
 
     if ((dto.mode === 'counter' || dto.mode === 'driveThru') && !hasQrSession)
-      throw new BadRequestException(this.t('inStoreQrCodeRequired'));
+      throw badRequestError('inStoreQrCodeRequired');
 
     const idempotencyFingerprint = idempotencyKey
       ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
@@ -424,27 +609,47 @@ export class OrdersService {
     if (org.closedAt) throw organizationClosedError();
 
     const pickupTime = isPickup
-      ? this.resolvePickupTime(org, dto.pickupTime)
+      ? await this.resolvePickupTime(org, dto.pickupTime)
       : null;
+
+    const sharedCartOrder = dto.sharedCart
+      ? await sharedCartOrderOf(
+          this.db,
+          org.id,
+          qrSecret,
+          sharedCartCookies,
+          dto,
+        )
+      : null;
+
+    await this.menuStockService.resetDailyLimits(org.id);
 
     const orderItemsData = await this.orderPricingService.resolveOrderItems(
       org.id,
-      dto.items,
+      sharedCartOrder?.items ?? dto.items ?? [],
       dto.mode,
       pickupTime ?? new Date(),
+      userId,
     );
 
-    const itemLeadMs =
-      Math.max(0, ...orderItemsData.map((i) => i.leadTimeMinutes)) * 60 * 1000;
-    if (
-      pickupTime &&
-      pickupTime.getTime() < Date.now() + itemLeadMs - PICKUP_LEAD_TOLERANCE_MS
-    )
-      throw new BadRequestException(this.t('pickupTooSoon'));
+    if (pickupTime) {
+      const prepMinutes = await this.prepEstimateService.prepMinutesWith(
+        org,
+        orderPrepMinutes(
+          org.pickupLeadMinutes,
+          orderItemsData.map((i) => i.leadTimeMinutes),
+        ),
+      );
+      if (
+        pickupTime.getTime() <
+        Date.now() + prepMinutes * 60 * 1000 - PICKUP_LEAD_TOLERANCE_MS
+      )
+        throw badRequestError('pickupTooSoon');
+    }
 
     const subtotal = Math.round(sumOrderItems(orderItemsData));
     if (subtotal > MAX_ORDER_AMOUNT)
-      throw new BadRequestException(this.t('orderTotalTooLarge'));
+      throw badRequestError('orderTotalTooLarge');
     const applied = dto.discountCode
       ? await this.couponsService.getApplicableCoupon(
           org.id,
@@ -458,131 +663,162 @@ export class OrdersService {
     const orderId = randomUUID();
     const confirmationNumber = generateConfirmationNumber();
 
-    const result = await this.db.transaction(async (tx) => {
-      await tx
-        .select({ id: organization.id })
-        .from(organization)
-        .where(eq(organization.id, org.id))
-        .for('update');
+    let lowStock: LowStockReachedEvent['ingredients'] = [];
+    let offerStockChanged = false;
+    const result = await this.db
+      .transaction(async (tx) => {
+        await tx
+          .select({ id: organization.id })
+          .from(organization)
+          .where(eq(organization.id, org.id))
+          .for('update');
 
-      const duplicate =
-        idempotencyKey && idempotencyFingerprint
-          ? await this.findOrderByIdempotencyKey(
-              tx,
-              org.id,
-              idempotencyKey,
-              idempotencyFingerprint,
-            )
-          : null;
-      if (duplicate) return duplicate;
+        const duplicate =
+          idempotencyKey && idempotencyFingerprint
+            ? await this.findOrderByIdempotencyKey(
+                tx,
+                org.id,
+                idempotencyKey,
+                idempotencyFingerprint,
+              )
+            : null;
+        if (duplicate) return duplicate;
 
-      const pickupDayStart = startOfDay(pickupTime ?? undefined);
-      const [{ value: pickupDayCount }] = await tx
-        .select({ value: count() })
-        .from(order)
-        .where(
-          and(
-            eq(order.sellerId, org.id),
-            gte(BOARD_AT, utcTimestampParam(pickupDayStart)),
-            lt(
-              BOARD_AT,
-              utcTimestampParam(new Date(pickupDayStart.getTime() + DAY_MS)),
+        if (sharedCartOrder) await claimSharedCartOrder(tx, sharedCartOrder);
+        if (userId)
+          await this.orderPricingService.assertMemberEligibleQuantities(
+            tx,
+            org.id,
+            orderItemsData,
+            userId,
+          );
+
+        const pickupDayStart = startOfDay(pickupTime ?? undefined);
+        const [{ value: pickupDayCount }] = await tx
+          .select({ value: count() })
+          .from(order)
+          .where(
+            and(
+              eq(order.sellerId, org.id),
+              gte(BOARD_AT, utcTimestampParam(pickupDayStart)),
+              lt(
+                BOARD_AT,
+                utcTimestampParam(new Date(pickupDayStart.getTime() + DAY_MS)),
+              ),
             ),
-          ),
-        );
+          );
 
-      const [created] = await tx
-        .insert(order)
-        .values({
-          id: orderId,
-          sellerId: org.id,
-          idempotencyKey,
-          idempotencyFingerprint,
-          mode: dto.mode,
-          orderNumber: String(pickupDayCount + 1),
-          customer: dto.customer,
-          paymentMethod: dto.payment,
-          orderStatus: 'OrderPaymentDue',
-          confirmationNumber,
-          subtotal: subtotal.toFixed(2),
-          userId,
-          partySize: isDineIn ? dto.partySize : null,
-          pickupTime,
-          tableNumber: isDineIn ? dto.tableNumber : null,
-          ...(applied && {
-            discount: applied.discount.toFixed(2),
-            discountCode: applied.coupon.code,
-            discountCurrency: org.currency,
-          }),
-          ...(total <= 0 && {
-            orderStatus: 'OrderProcessing' as const,
-            paymentDate: new Date(),
-            amountPerPoint: org.amountPerPoint,
-            pointsValidityYears: org.pointsValidityYears,
-          }),
-        })
-        .returning();
+        const [created] = await tx
+          .insert(order)
+          .values({
+            id: orderId,
+            sellerId: org.id,
+            idempotencyKey,
+            idempotencyFingerprint,
+            mode: dto.mode,
+            orderNumber: String(pickupDayCount + 1),
+            customer: dto.customer,
+            paymentMethod: dto.payment,
+            orderStatus: 'OrderPaymentDue',
+            confirmationNumber,
+            subtotal: subtotal.toFixed(2),
+            userId,
+            partySize: isDineIn ? dto.partySize : null,
+            pickupTime,
+            sharedCartId: sharedCartOrder?.sharedCartId ?? null,
+            tableNumber: isDineIn ? dto.tableNumber : null,
+            ...(applied && {
+              couponId: applied.coupon.id,
+              discount: applied.discount.toFixed(2),
+              discountCode: applied.coupon.code,
+              discountCurrency: org.currency,
+            }),
+            ...(total <= 0 && {
+              orderStatus: 'OrderProcessing' as const,
+              paymentDate: new Date(),
+              ...POINTS_SNAPSHOT_SET,
+            }),
+          })
+          .returning();
 
-      if (applied)
-        await this.couponsService.redeem(tx, {
-          coupon: applied.coupon,
-          orderId,
-          userCouponId: applied.userCouponId,
-          userId,
-        });
-
-      const items = await tx
-        .insert(orderItem)
-        .values(
-          orderItemsData.map((i) => ({
-            id: i.id,
-            addOns: i.addOns,
-            menuItemId: i.menuItemId,
-            menuItemName: i.menuItemName,
-            modifiers: i.modifiers,
+        if (applied)
+          await this.couponsService.redeem(tx, {
+            coupon: applied.coupon,
             orderId,
-            orderQuantity: i.orderQuantity,
-            priceCurrency: i.priceCurrency,
-            servingTemperatureLevel: i.servingTemperatureLevel,
-            sweetnessLevel: i.sweetnessLevel,
-            unitPrice: i.unitPrice,
-          })),
-        )
-        .returning();
+            userCouponId: applied.userCouponId,
+            userId,
+          });
 
-      await this.inventoryTransactionsService.consume(orderId, tx);
+        const items = await tx
+          .insert(orderItem)
+          .values(
+            orderItemsData.map((i, index) => ({
+              id: i.id,
+              addOns: i.addOns,
+              cupSeal: i.cupSeal,
+              discount: (applied?.itemDiscounts[index] ?? 0).toFixed(2),
+              menuItemId: i.menuItemId,
+              menuItemName: i.menuItemName,
+              modifiers: i.modifiers,
+              orderId,
+              orderQuantity: i.orderQuantity,
+              priceCurrency: i.priceCurrency,
+              servingTemperatureLevel: i.servingTemperatureLevel,
+              sweetnessLevel: i.sweetnessLevel,
+              unitPrice: i.unitPrice,
+              ...sharedCartOrder?.participants[index],
+            })),
+          )
+          .returning();
 
-      if (created.orderStatus === 'OrderProcessing')
-        await this.orderTicketService.enqueueOrder(tx, orderId, org.id);
+        ({ lowStock, offerStockChanged } =
+          await this.inventoryTransactionsService.consume(orderId, tx, {
+            enforceStock: true,
+          }));
 
-      const [createdInvoice] =
-        total > 0
-          ? await tx
-              .insert(invoice)
-              .values({
-                id: randomUUID(),
-                orderId,
-                type: dto.invoice.type,
-                carrierType: dto.invoice.carrierType,
-                carrierNum: dto.invoice.carrierNum,
-                email: dto.invoice.email,
-                customerIdentifier: dto.invoice.customerIdentifier,
-                customerName: dto.invoice.customerName,
-                customerAddr: dto.invoice.customerAddr,
-                donateCode: dto.invoice.donateCode,
-              })
-              .returning()
-          : [null];
+        if (created.orderStatus === 'OrderProcessing')
+          await this.orderTicketService.enqueueOrder(tx, orderId, org.id);
 
-      return { ...created, invoice: createdInvoice, items };
-    });
+        const [createdInvoice] =
+          total > 0
+            ? await tx
+                .insert(invoice)
+                .values({
+                  id: randomUUID(),
+                  orderId,
+                  email: dto.invoice.email,
+                  ...toInvoiceBuyer(dto.invoice),
+                })
+                .returning()
+            : [null];
 
-    if (result.id === orderId)
+        return { ...created, invoice: createdInvoice, items };
+      })
+      .catch(async (error: unknown) => {
+        if (error instanceof InsufficientStockError)
+          throw await this.insufficientStockError(error.source);
+        throw error;
+      });
+
+    if (result.id === orderId) {
+      void this.menuStockService.refresh(org.id, offerStockChanged);
+
       this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {
         orderId: result.id,
         orderStatus: result.orderStatus,
         organizationId: org.id,
       });
+      if (sharedCartOrder)
+        this.eventEmitter.emit(SHARED_CART_UPDATED_EVENT, {
+          sharedCartId: sharedCartOrder.sharedCartId,
+        } satisfies SharedCartUpdatedEvent);
+    }
+
+    if (lowStock.length)
+      this.eventEmitter.emit(LOW_STOCK_REACHED_EVENT, {
+        organizationId: org.id,
+        ingredients: lowStock,
+      } satisfies LowStockReachedEvent);
 
     return this.findOrderReceipt(org.id, result.id);
   }
@@ -592,10 +828,92 @@ export class OrdersService {
     query: OrderPaginationQueryDto = {},
   ): Promise<{ data: AdminOrderResponseDto[]; total: number }> {
     const org = await this.getOrgBySlug(organizationSlug);
+    const { limit = 10, offset = 0 } = query;
+    const { orderBy, where } = this.listQuery(org.id, query);
 
+    const [data, [{ total }]] = await Promise.all([
+      this.db.query.order.findMany({
+        where,
+        orderBy,
+        limit,
+        offset,
+        with: ADMIN_ORDER_RELATIONS,
+      }),
+      this.db.select({ total: count() }).from(order).where(where),
+    ]);
+
+    return {
+      data: data.map(toAdminOrderWithInvoice),
+      total,
+    };
+  }
+
+  async exportOrders(
+    organizationSlug: string,
+    query: OrderExportQueryDto,
+    actor: { id: string; name: string; email: string },
+  ) {
+    const org = await this.getOrgBySlug(organizationSlug);
+    const { orderBy, where } = this.listQuery(org.id, query);
+    const rows = await this.db.query.order.findMany({
+      where,
+      orderBy,
+      columns: {
+        orderNumber: true,
+        createdAt: true,
+        mode: true,
+        tableNumber: true,
+        orderStatus: true,
+        paymentMethod: true,
+        paymentDate: true,
+        pickupTime: true,
+        subtotal: true,
+        discount: true,
+        total: true,
+        customer: true,
+      },
+      limit: ORDER_EXPORT_MAX_ROWS + 1,
+    });
+    if (rows.length > ORDER_EXPORT_MAX_ROWS)
+      throw badRequestError('orderExportTooLarge', {
+        max: ORDER_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.insert(auditLog).values({
+      id: randomUUID(),
+      actorId: actor.id,
+      actorName: actor.name,
+      actorEmail: actor.email,
+      organizationId: org.id,
+      resource: 'order',
+      resourceId: org.id,
+      resourceLabel: org.name,
+      ancestorIds: [],
+      action: 'export',
+      changes: Object.fromEntries(
+        Object.entries({
+          ...redactAuditFields(
+            Object.fromEntries(Object.entries(query)),
+            new Set([
+              'quickFilterValue',
+              ...(query.filterField &&
+              CUSTOMER_FILTER_FIELDS.has(query.filterField)
+                ? ['filterValue']
+                : []),
+            ]),
+          ),
+          rowCount: rows.length,
+        })
+          .filter(([, value]) => value !== undefined)
+          .map(([field, value]) => [field, { before: null, after: value }]),
+      ),
+    });
+
+    return rows;
+  }
+
+  private listQuery(organizationId: string, query: OrderExportQueryDto) {
     const {
-      limit = 10,
-      offset = 0,
       filterField,
       filterOperator,
       filterValue,
@@ -623,13 +941,32 @@ export class OrdersService {
       invoiceStatus: sql`(select i.status::text from ${invoice} i where i.order_id = ${order.id} and i.status <> 'voided')`,
     };
 
-    const dir = sortDirection === 'desc' ? desc : asc;
-    const orderBy: SQL[] = sortBy
-      ? [dir(orderFieldMap[sortBy]), desc(order.createdAt)]
-      : [desc(order.createdAt)];
+    const orderSortMap: Record<string, Column | SQL> = {
+      ...orderFieldMap,
+      customerTelephone: sql`NULLIF(${orderFieldMap.customerTelephone}, '')`,
+      customerEmail: sql`NULLIF(${orderFieldMap.customerEmail}, '')`,
+    };
+
+    const orderBy: SQL[] =
+      sortBy === 'orderNumber'
+        ? [
+            orderByDirection(sql`length(${order.orderNumber})`, sortDirection),
+            orderByDirection(order.orderNumber, sortDirection),
+            desc(order.createdAt),
+          ]
+        : sortBy
+          ? [
+              orderByDirection(
+                orderSortMap[sortBy],
+                sortDirection,
+                ORDER_SORT_NULLS[sortBy],
+              ),
+              desc(order.createdAt),
+            ]
+          : [desc(order.createdAt)];
 
     const where = and(
-      eq(order.sellerId, org.id),
+      eq(order.sellerId, organizationId),
       filterField && filterOperator
         ? buildFilterCondition(
             filterField,
@@ -648,52 +985,21 @@ export class OrdersService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(order.orderNumber, `%${value}%`),
-          ilike(sql`${order.confirmationNumber}`, `%${value}%`),
-          ilike(sql`${order.customer}->>'name'`, `%${value}%`),
-          ilike(sql`${order.customer}->>'telephone'`, `%${value}%`),
-          ilike(sql`${order.customer}->>'email'`, `%${value}%`),
-          ilike(sql`${order.tableNumber}::text`, `%${value}%`),
-          ilike(localTimeText(order.paymentDate), `%${value}%`),
-          ilike(localTimeText(order.pickupTime), `%${value}%`),
-          ilike(localTimeText(order.createdAt), `%${value}%`),
-          ilike(sql`${order.total}::text`, `%${value}%`),
+          ilike(order.orderNumber, `%${escapeLike(value)}%`),
+          ilike(sql`${order.confirmationNumber}`, `%${escapeLike(value)}%`),
+          ilike(sql`${order.customer}->>'name'`, `%${escapeLike(value)}%`),
+          ilike(sql`${order.customer}->>'telephone'`, `%${escapeLike(value)}%`),
+          ilike(sql`${order.customer}->>'email'`, `%${escapeLike(value)}%`),
+          ilike(sql`${order.tableNumber}::text`, `%${escapeLike(value)}%`),
+          ilike(localTimeText(order.paymentDate), `%${escapeLike(value)}%`),
+          ilike(localTimeText(order.pickupTime), `%${escapeLike(value)}%`),
+          ilike(localTimeText(order.createdAt), `%${escapeLike(value)}%`),
+          ilike(sql`${order.total}::text`, `%${escapeLike(value)}%`),
         ],
       }),
     );
 
-    const [data, [{ total }]] = await Promise.all([
-      this.db.query.order.findMany({
-        where,
-        orderBy,
-        limit,
-        offset,
-        with: {
-          invoices: {
-            with: {
-              printJobs: {
-                where: (jobs, { inArray }) =>
-                  inArray(jobs.status, [...IN_FLIGHT_PRINT_JOB_STATUSES]),
-                orderBy: (jobs, { desc }) => desc(jobs.createdAt),
-                limit: 1,
-              },
-            },
-          },
-          items: true,
-          orderTicketJobs: {
-            where: (jobs, { ne }) => ne(jobs.status, 'cancelled'),
-            orderBy: (jobs, { asc }) => asc(jobs.createdAt),
-            with: { printer: { columns: { name: true } } },
-          },
-        },
-      }),
-      this.db.select({ total: count() }).from(order).where(where),
-    ]);
-
-    return {
-      data: data.map(toAdminOrderWithInvoice),
-      total,
-    };
+    return { orderBy, where };
   }
 
   async listUserOrders(
@@ -728,28 +1034,38 @@ export class OrdersService {
       this.db.select({ total: count() }).from(order).where(where),
     ]);
 
-    return { data: data.map(toActiveInvoice), total };
+    const expectedPoints = await this.pointsService.expectedPoints(
+      data.map(({ id }) => id),
+    );
+
+    return {
+      data: data.map((found) => ({
+        ...toActiveInvoice(found),
+        expectedPoints: expectedPoints.get(found.id) ?? null,
+      })),
+      total,
+    };
   }
 
   async getOrder(
     organizationSlug: string,
     orderId: string,
-    userId: string | null,
+    viewer: OrderViewer | null,
     accessToken: string | null,
   ): Promise<OrderReceiptResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
 
     const receipt = await this.findOrderReceipt(org.id, orderId);
 
-    if (!(await this.canReadOrderById(orderId, userId, accessToken)))
-      throw new ForbiddenException();
+    if (!(await this.canReadOrderById(orderId, viewer, accessToken)))
+      throw accessForbiddenError();
 
     return receipt;
   }
 
   async canReadOrderById(
     orderId: string,
-    userId: string | null,
+    viewer: OrderViewer | null,
     accessToken: string | null,
   ): Promise<boolean> {
     const found = await this.db.query.order.findFirst({
@@ -757,7 +1073,7 @@ export class OrdersService {
       columns: { id: true, sellerId: true, userId: true },
     });
 
-    return !!found && (await this.canReadOrder(found, userId, accessToken));
+    return !!found && (await this.canReadOrder(found, viewer, accessToken));
   }
 
   private async canReadOrder(
@@ -766,17 +1082,17 @@ export class OrdersService {
       sellerId,
       userId: ownerId,
     }: { id: string; sellerId: string; userId: string | null },
-    userId: string | null,
+    viewer: OrderViewer | null,
     accessToken: string | null,
   ): Promise<boolean> {
     if (isValidOrderAccessToken(id, accessToken)) return true;
-    if (!userId) return false;
-    if (ownerId === userId) return true;
+    if (!viewer) return false;
+    if (ownerId === viewer.id || viewer.role === 'admin') return true;
 
     const membership = await this.db.query.member.findFirst({
       where: and(
         eq(member.organizationId, sellerId),
-        eq(member.userId, userId),
+        eq(member.userId, viewer.id),
       ),
       columns: { role: true },
     });
@@ -809,34 +1125,116 @@ export class OrdersService {
             ),
             orderBy:
               orderStatus === 'OrderDelivered'
-                ? [desc(order.updatedAt)]
-                : [asc(BOARD_AT)],
+                ? [desc(order.updatedAt), asc(order.id)]
+                : [asc(BOARD_AT), asc(order.createdAt), asc(order.id)],
             limit:
               orderStatus === 'OrderDelivered'
                 ? ADMIN_BOARD_DONE_COLUMN_LIMIT
                 : ADMIN_BOARD_COLUMN_LIMIT,
-            with: {
-              invoices: {
-                with: {
-                  printJobs: {
-                    where: (jobs, { inArray }) =>
-                      inArray(jobs.status, [...IN_FLIGHT_PRINT_JOB_STATUSES]),
-                    orderBy: (jobs, { desc }) => desc(jobs.createdAt),
-                    limit: 1,
-                  },
-                },
-              },
-              items: true,
-              orderTicketJobs: {
-                where: (jobs, { ne }) => ne(jobs.status, 'cancelled'),
-                orderBy: (jobs, { asc }) => asc(jobs.createdAt),
-                with: { printer: { columns: { name: true } } },
-              },
-            },
+            with: ADMIN_ORDER_RELATIONS,
           })
         ).map(toAdminOrderWithInvoice),
       })),
     );
+  }
+
+  async listKitchenOrders(
+    organizationSlug: string,
+    { printerId }: KitchenOrdersQueryDto,
+  ): Promise<KitchenOrderResponseDto[]> {
+    const org = await this.getOrgBySlug(organizationSlug);
+
+    const found = await this.db.query.order.findMany({
+      where: and(
+        eq(order.sellerId, org.id),
+        eq(order.orderStatus, 'OrderProcessing'),
+        gte(
+          BOARD_AT,
+          utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
+        ),
+        printerId
+          ? exists(
+              this.db
+                .select({ id: orderTicketJob.id })
+                .from(orderTicketJob)
+                .where(
+                  and(
+                    eq(orderTicketJob.orderId, order.id),
+                    eq(orderTicketJob.printerId, printerId),
+                    eq(orderTicketJob.kind, 'order'),
+                    eq(orderTicketJob.copy, 'original'),
+                    ne(orderTicketJob.status, 'cancelled'),
+                  ),
+                ),
+            )
+          : undefined,
+        or(
+          notExists(
+            this.db
+              .select({ id: orderItem.id })
+              .from(orderItem)
+              .where(eq(orderItem.orderId, order.id)),
+          ),
+          exists(
+            this.db
+              .select({ id: orderItem.id })
+              .from(orderItem)
+              .where(
+                and(eq(orderItem.orderId, order.id), not(awaitsCustomerCupSql)),
+              ),
+          ),
+        ),
+      ),
+      orderBy: [
+        asc(sql`COALESCE(${order.pickupTime}, ${order.paymentDate})`),
+        asc(order.createdAt),
+        asc(order.id),
+      ],
+      limit: ADMIN_BOARD_COLUMN_LIMIT,
+      with: ADMIN_ORDER_RELATIONS,
+    });
+
+    const refundedQuantities = refundedQuantitiesOf(
+      found.length
+        ? await this.db
+            .select({ items: refund.items })
+            .from(refund)
+            .where(
+              inArray(
+                refund.orderId,
+                found.map(({ id }) => id),
+              ),
+            )
+        : [],
+    );
+
+    return found.flatMap((current) => {
+      const stationItemIds =
+        printerId &&
+        new Set(
+          current.orderTicketJobs.flatMap((job) =>
+            job.printerId === printerId &&
+            job.kind === 'order' &&
+            job.copy === 'original'
+              ? job.orderItemIds
+              : [],
+          ),
+        );
+      const items = current.items
+        .filter(
+          (item) =>
+            (!stationItemIds || stationItemIds.has(item.id)) &&
+            !awaitsCustomerCup(item),
+        )
+        .map((item) => ({
+          ...item,
+          refundedQuantity: refundedQuantities.get(item.id) ?? 0,
+        }));
+
+      return stationItemIds && !items.length
+        ? []
+        : [Object.assign(toAdminOrderWithInvoice(current), { items })];
+    });
   }
 
   async listPublicBoard(
@@ -871,9 +1269,13 @@ export class OrdersService {
             lt(order.pickupTime, new Date(now + PUBLIC_BOARD_LEAD_MS)),
           ),
           inArray(order.orderStatus, [...ORDER_BOARD_STATUSES]),
+          or(
+            ne(order.orderStatus, 'OrderPaymentDue'),
+            eq(order.paymentMethod, 'Cash'),
+          ),
         ),
       )
-      .orderBy(asc(BOARD_AT));
+      .orderBy(asc(BOARD_AT), asc(order.createdAt), asc(order.id));
   }
 
   async applyTransitions(
@@ -885,41 +1287,62 @@ export class OrdersService {
 
     const found = await this.db.query.order.findMany({
       where: and(inArray(order.id, orderIds), eq(order.sellerId, org.id)),
+      orderBy: asc(order.id),
       with: { items: true },
     });
-    if (found.length !== orderIds.length)
-      throw new NotFoundException('Order not found');
+    if (found.length !== orderIds.length) throw notFoundError('orderNotFound');
 
     const planned = found.map((current) => {
       const rule = getAvailableTransitions(current).find(
         (available) => available.toStatus === toStatus,
       );
-      if (!rule) throw new BadRequestException(this.t('statusChanged'));
+      if (!rule) throw badRequestError('statusChanged');
 
       return { current, rule };
     });
 
+    const changedOfferStock = new Set<string>();
     const updated = await this.db.transaction(async (tx) => {
       const results: AdminOrderResponseDto[] = [];
 
       for (const { current, rule } of planned) {
-        const [updated] = await this.runTransition(tx, rule, [current.id]);
-        if (!updated) throw new BadRequestException(this.t('statusChanged'));
+        const {
+          offerStockChanged,
+          updated: [updated],
+        } = await this.runTransition(tx, rule, [current.id]);
+        if (!updated) throw badRequestError('statusChanged');
 
-        results.push(toAdminOrder({ ...current, ...updated }));
+        if (offerStockChanged.size) changedOfferStock.add(current.id);
+        results.push(
+          toAdminOrder({
+            ...current,
+            ...updated,
+            ...(rule.clearsPreparedItems && {
+              items: current.items.map((item) => ({
+                ...item,
+                preparedAt: null,
+              })),
+            }),
+          }),
+        );
       }
 
       return results;
     });
 
     for (const { current, rule } of planned)
-      this.emitTransitioned(rule, [{ id: current.id, sellerId: org.id }]);
+      this.emitTransitioned(
+        rule,
+        [{ id: current.id, sellerId: org.id }],
+        [],
+        changedOfferStock.has(current.id) ? new Set([org.id]) : undefined,
+      );
 
     return updated;
   }
 
   private async runTransition(
-    tx: Pick<DrizzleDB, 'insert' | 'select' | 'update'>,
+    tx: Pick<DrizzleDB, 'delete' | 'insert' | 'select' | 'update'>,
     rule: OrderTransitionRule,
     orderIds: string[],
     extra: { set?: PgUpdateSetSource<typeof order>; where?: SQL } = {},
@@ -937,6 +1360,25 @@ export class OrdersService {
       )
       .returning();
 
+    if (rule.clearsPreparedItems && updated.length)
+      await tx
+        .update(orderItem)
+        .set({ preparedAt: null })
+        .where(
+          inArray(
+            orderItem.orderId,
+            updated.map(({ id }) => id),
+          ),
+        );
+
+    const lowStock: LowStockReachedEvent[] = [];
+    const offerStockChanged = new Set<string>();
+    if (rule.restoresInventory && updated.length > 1)
+      await this.inventoryTransactionsService.lockHeldOfferStock(
+        updated.map(({ id }) => id),
+        tx,
+      );
+
     for (const { discountCode, id, sellerId } of updated) {
       if (rule.printsOrderTicket)
         await this.orderTicketService.enqueueOrder(tx, id, sellerId);
@@ -944,36 +1386,68 @@ export class OrdersService {
       if (rule.withdrawsOrderTicket)
         await this.orderTicketService.withdrawOrder(tx, id);
 
+      if (rule.recordsPayment) await this.pointsService.earnForOrder(tx, id);
+
+      if (rule.withdrawsPoints)
+        await this.pointsService.withdrawUnusedEarn(tx, id);
+
       if (rule.restoresCoupon && discountCode)
         await this.couponsService.restore(tx, {
           code: discountCode,
           orderId: id,
         });
 
-      if (rule.restoresInventory)
-        await this.inventoryTransactionsService.restoreAll(id, tx);
+      if (
+        rule.restoresInventory &&
+        (await this.inventoryTransactionsService.restoreAll(id, tx))
+      )
+        offerStockChanged.add(sellerId);
 
-      if (rule.consumesInventory)
-        await this.inventoryTransactionsService.consume(id, tx);
+      if (rule.consumesInventory) {
+        // 客人已付款，庫存不足也不能退回訂單，只能超賣並提醒店員
+        const consumed = await this.inventoryTransactionsService.consume(
+          id,
+          tx,
+        );
+        if (consumed.offerStockChanged) offerStockChanged.add(sellerId);
+        if (consumed.lowStock.length)
+          lowStock.push({
+            organizationId: sellerId,
+            ingredients: consumed.lowStock,
+          });
+      }
     }
 
-    return updated;
+    return { lowStock, offerStockChanged, updated };
   }
 
   private emitTransitioned(
     rule: OrderTransitionRule,
     orders: { id: string; sellerId: string }[],
+    lowStock: LowStockReachedEvent[] = [],
+    offerStockChanged = new Set<string>(),
   ): void {
     for (const { id, sellerId } of orders) {
       this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {
         orderId: id,
         orderStatus: rule.toStatus,
         organizationId: sellerId,
+        direction: rule.direction,
       });
 
       if (rule.recordsPayment)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: id });
     }
+
+    for (const event of lowStock)
+      this.eventEmitter.emit(LOW_STOCK_REACHED_EVENT, event);
+
+    if (rule.consumesInventory || rule.restoresInventory)
+      for (const sellerId of new Set(orders.map(({ sellerId }) => sellerId)))
+        void this.menuStockService.refresh(
+          sellerId,
+          offerStockChanged.has(sellerId),
+        );
   }
 
   async updateOrderCustomer(
@@ -987,7 +1461,7 @@ export class OrdersService {
       where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
       with: { items: true },
     });
-    if (!found) throw new NotFoundException('Order not found');
+    if (!found) throw notFoundError('orderNotFound');
 
     const [updated] = await this.db
       .update(order)
@@ -1003,6 +1477,120 @@ export class OrdersService {
     return { ...found, ...updated };
   }
 
+  async setOrderItemPrepared(
+    organizationSlug: string,
+    orderId: string,
+    orderItemId: string,
+    prepared: boolean,
+  ): Promise<OrderItemResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+
+    const updated = await this.db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({ orderStatus: order.orderStatus })
+        .from(order)
+        .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
+        .for('share');
+      if (!found) throw notFoundError('orderNotFound');
+      if (found.orderStatus !== 'OrderProcessing')
+        throw badRequestError('statusChanged');
+
+      const [item] = await tx
+        .update(orderItem)
+        .set({
+          preparedAt: prepared
+            ? sql`coalesce(${orderItem.preparedAt}, now())`
+            : null,
+        })
+        .where(
+          and(eq(orderItem.id, orderItemId), eq(orderItem.orderId, orderId)),
+        )
+        .returning();
+      if (!item) throw notFoundError('orderItemNotFound');
+
+      if (
+        prepared &&
+        (refundedQuantitiesOf(
+          await tx
+            .select({ items: refund.items })
+            .from(refund)
+            .where(eq(refund.orderId, orderId)),
+        ).get(item.id) ?? 0) >= item.orderQuantity
+      )
+        throw badRequestError('orderItemRefunded');
+
+      return item;
+    });
+
+    this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
+      orderId,
+      organizationId: org.id,
+    } satisfies OrderUpdatedEvent);
+
+    return updated;
+  }
+
+  async receiveOrderItemCup(
+    organizationSlug: string,
+    orderId: string,
+    orderItemId: string,
+  ): Promise<OrderItemResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+
+    const received = await this.db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({ orderStatus: order.orderStatus })
+        .from(order)
+        .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
+        .for('update');
+      if (!found) throw notFoundError('orderNotFound');
+      if (found.orderStatus !== 'OrderProcessing')
+        throw badRequestError('statusChanged');
+
+      const [item] = await tx
+        .select()
+        .from(orderItem)
+        .where(
+          and(eq(orderItem.id, orderItemId), eq(orderItem.orderId, orderId)),
+        );
+      if (!item) throw notFoundError('orderItemNotFound');
+      if (!isOwnCupItem(item)) throw badRequestError('notOwnCupItem');
+
+      if (
+        (refundedQuantitiesOf(
+          await tx
+            .select({ items: refund.items })
+            .from(refund)
+            .where(eq(refund.orderId, orderId)),
+        ).get(item.id) ?? 0) >= item.orderQuantity
+      )
+        throw badRequestError('orderItemRefunded');
+
+      const [updated] = await tx
+        .update(orderItem)
+        .set({ cupReceivedAt: new Date() })
+        .where(
+          and(eq(orderItem.id, orderItemId), isNull(orderItem.cupReceivedAt)),
+        )
+        .returning();
+      if (!updated) throw conflictError('cupAlreadyReceived');
+
+      await this.orderTicketService.enqueueOrder(tx, orderId, org.id, [
+        orderItemId,
+      ]);
+
+      return updated;
+    });
+
+    this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
+      orderId,
+      organizationId: org.id,
+      prepEstimateChanged: true,
+    } satisfies OrderUpdatedEvent);
+
+    return received;
+  }
+
   async createPaymentAttempt(
     orderId: string,
     returnUrl: string | null,
@@ -1013,28 +1601,43 @@ export class OrdersService {
       where: eq(order.id, orderId),
       with: { items: true, seller: true },
     });
-    if (!found) throw new NotFoundException('Order not found');
+    if (!found) throw notFoundError('orderNotFound');
 
     const { confirmationNumber } = found;
     if (found.paymentMethod === 'Cash' || !confirmationNumber)
-      throw new BadRequestException('Order does not require online payment');
+      throw badRequestError('onlinePaymentNotRequired');
 
     const deadline = paymentDeadlineOf(
       found.createdAt,
       found.pickupTime,
       found.seller.pickupLeadMinutes,
     );
-    if (
-      found.orderStatus !== 'OrderPaymentDue' ||
-      Date.now() > deadline.getTime()
-    )
-      throw new BadRequestException(this.t('notAwaitingPayment'));
 
     const merchantTradeNo = generateMerchantTradeNo();
 
-    await this.db
-      .insert(ecpayPaymentAttempt)
-      .values({ merchantTradeNo, orderId, returnUrl });
+    await this.db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ orderStatus: order.orderStatus })
+        .from(order)
+        .where(eq(order.id, orderId))
+        .for('update');
+      if (
+        locked?.orderStatus !== 'OrderPaymentDue' ||
+        Date.now() > deadline.getTime()
+      )
+        throw badRequestError('notAwaitingPayment');
+
+      const [{ attempts }] = await tx
+        .select({ attempts: count() })
+        .from(ecpayPaymentAttempt)
+        .where(eq(ecpayPaymentAttempt.orderId, orderId));
+      if (attempts >= MAX_PAYMENT_ATTEMPTS_PER_ORDER)
+        throw conflictError('paymentAttemptsExhausted');
+
+      await tx
+        .insert(ecpayPaymentAttempt)
+        .values({ merchantTradeNo, orderId, returnUrl });
+    });
 
     return { ...found, confirmationNumber, merchantTradeNo };
   }
@@ -1067,7 +1670,35 @@ export class OrdersService {
       ? 'OrderProcessing'
       : 'OrderProblem';
 
+    const chargeFee = succeeded
+      ? toChargeFee(body.PaymentTypeChargeFee)
+      : undefined;
+
+    if (succeeded) {
+      const [paid] = await this.db
+        .select({ sellerId: order.sellerId })
+        .from(order)
+        .where(
+          eq(order.id, this.attemptOrderId(this.db, body.MerchantTradeNo)),
+        );
+      if (paid?.sellerId)
+        await this.menuStockService
+          .resetDailyLimits(paid.sellerId)
+          .catch((error: unknown) =>
+            this.logger.error(
+              `Failed to reset daily limits of organization ${paid.sellerId}`,
+              error,
+            ),
+          );
+    }
+
     const transitioned = await this.db.transaction(async (tx) => {
+      if (chargeFee !== undefined)
+        await tx
+          .update(ecpayPaymentAttempt)
+          .set({ chargeFee, updatedAt: new Date() })
+          .where(eq(ecpayPaymentAttempt.merchantTradeNo, body.MerchantTradeNo));
+
       const [current] = await tx
         .select({ id: order.id, orderStatus: order.orderStatus })
         .from(order)
@@ -1077,25 +1708,36 @@ export class OrdersService {
         current && findTransition('payment', current.orderStatus, toStatus);
       if (!rule) return undefined;
 
-      const [updated] = await this.runTransition(tx, rule, [current.id], {
+      const {
+        lowStock,
+        offerStockChanged,
+        updated: [updated],
+      } = await this.runTransition(tx, rule, [current.id], {
         set: {
-          authorizationNo: body.gwsr || undefined,
-          paymentDate: toPaymentDate(body.PaymentDate),
           merchantTradeNo: body.MerchantTradeNo,
-          paymentMethodId: body.card4no || undefined,
           tradeNo: body.TradeNo,
+          ...(succeeded && {
+            authorizationNo: body.gwsr || undefined,
+            paymentDate: toPaymentDate(body.PaymentDate),
+            paymentMethodId: body.card4no || undefined,
+          }),
         },
         where: succeeded
           ? sql`${order.total} = ${Number(body.TradeAmt)}`
           : undefined,
       });
 
-      return updated && { rule, updated };
+      return updated && { lowStock, offerStockChanged, rule, updated };
     });
 
     if (!transitioned) return this.classifyUnmatchedPayment(body, succeeded);
 
-    this.emitTransitioned(transitioned.rule, [transitioned.updated]);
+    this.emitTransitioned(
+      transitioned.rule,
+      [transitioned.updated],
+      transitioned.lowStock,
+      transitioned.offerStockChanged,
+    );
 
     return 'handled';
   }
@@ -1202,11 +1844,7 @@ export class OrdersService {
             eq(order.orderStatus, 'OrderPaymentDue'),
             lt(PAYMENT_DEADLINE, utcTimestampParam(new Date(now))),
           ),
-          and(
-            eq(order.orderStatus, 'OrderProblem'),
-            isNull(order.reconciledAt),
-            gte(order.createdAt, new Date(now - PROBLEM_RECHECK_WINDOW_MS)),
-          ),
+          isProblemAwaitingRecheck(now),
         ),
       )
       .orderBy(asc(order.createdAt))
@@ -1239,22 +1877,171 @@ export class OrdersService {
   async markReconciled(orderIds: string[]): Promise<void> {
     if (!orderIds.length) return;
 
-    await this.db
-      .update(order)
-      .set({ reconciledAt: new Date() })
-      .where(inArray(order.id, orderIds));
+    await this.db.transaction(async (tx) => {
+      await this.lockOrders(tx, orderIds);
+
+      await tx
+        .update(order)
+        .set({ reconciledAt: new Date() })
+        .where(inArray(order.id, orderIds));
+    });
+  }
+
+  // 多筆訂單一律依 id 順序上鎖，和移除出單機鎖訂單的順序一致，否則兩邊各握一部分會死結
+  private async lockOrders(tx: Pick<DrizzleDB, 'select'>, orderIds: string[]) {
+    await tx
+      .select({ id: order.id })
+      .from(order)
+      .where(inArray(order.id, orderIds))
+      .orderBy(asc(order.id))
+      .for('update');
   }
 
   async cancelOrders(orderIds: string[]): Promise<void> {
     if (!orderIds.length) return;
 
-    const cancelled = await this.db.transaction((tx) =>
-      this.runTransition(tx, CANCEL_UNPAID_ORDER, orderIds),
+    const { offerStockChanged, updated: cancelled } = await this.db.transaction(
+      async (tx) => {
+        await this.lockOrders(tx, orderIds);
+
+        return this.runTransition(tx, CANCEL_UNPAID_ORDER, orderIds);
+      },
     );
 
-    this.emitTransitioned(CANCEL_UNPAID_ORDER, cancelled);
+    this.emitTransitioned(
+      CANCEL_UNPAID_ORDER,
+      cancelled,
+      [],
+      offerStockChanged,
+    );
 
     if (cancelled.length)
       this.logger.log(`自動取消 ${cancelled.length} 筆逾時未付款訂單`);
+  }
+
+  async erasePersonalData(): Promise<number> {
+    const now = new Date();
+    const isDue = and(
+      isEndedGuestOrder,
+      lt(order.updatedAt, personalDataCutoff(now)),
+      or(
+        sql`${order.customer} - 'name' <> '{}'::jsonb`,
+        sql`${order.customer}->>'name' IS DISTINCT FROM ${maskedCustomerName}`,
+        exists(
+          this.db
+            .select({ id: orderReview.id })
+            .from(orderReview)
+            .where(
+              and(
+                eq(orderReview.orderId, order.id),
+                or(
+                  isNotNull(orderReview.comment),
+                  isNotNull(orderReview.reply),
+                ),
+              ),
+            ),
+        ),
+      ),
+      notExists(
+        this.db
+          .select({ id: invoice.id })
+          .from(invoice)
+          .where(
+            and(
+              eq(invoice.orderId, order.id),
+              or(
+                eq(invoice.status, 'issuing'),
+                and(
+                  eq(invoice.status, 'pending'),
+                  isNotNull(order.paymentDate),
+                  isCountedOrder,
+                  ne(order.orderStatus, 'OrderReturned'),
+                ),
+                and(
+                  ne(invoice.status, 'voided'),
+                  gte(invoice.invoiceDate, earliestVoidableInvoiceDate(now)),
+                ),
+              ),
+            ),
+          ),
+      ),
+    );
+
+    let total = 0;
+    for (;;) {
+      const erased = await this.db.transaction(async (tx) => {
+        const due = await tx
+          .select({ id: order.id })
+          .from(order)
+          .where(isDue)
+          .limit(PERSONAL_DATA_ERASE_BATCH_SIZE)
+          .for('update');
+        const ids = due.map(({ id }) => id);
+        if (!ids.length) return 0;
+
+        await tx
+          .update(invoice)
+          .set({
+            email: sql`(SELECT NULLIF(${order.customer}->>'email', '') FROM ${order} WHERE ${order.id} = ${invoice.orderId})`,
+          })
+          .where(
+            and(
+              inArray(invoice.orderId, ids),
+              eq(invoice.status, 'issued'),
+              isNull(invoice.email),
+            ),
+          );
+
+        const rows = await tx
+          .update(order)
+          .set({
+            customer: sql`jsonb_build_object('name', ${maskedCustomerName})`,
+            idempotencyFingerprint: null,
+          })
+          .where(inArray(order.id, ids))
+          .returning({ id: order.id });
+
+        await tx
+          .update(orderReview)
+          .set({ comment: null, reply: null })
+          .where(inArray(orderReview.orderId, ids));
+
+        await tx
+          .update(auditLog)
+          .set({
+            changes: sql`${auditLog.changes} - 'customer' - 'idempotencyFingerprint'`,
+          })
+          .where(
+            and(
+              eq(auditLog.resource, 'order'),
+              inArray(
+                auditLog.resourceId,
+                rows.map(({ id }) => id),
+              ),
+            ),
+          );
+
+        await tx
+          .update(auditLog)
+          .set({ changes: sql`${auditLog.changes} - 'reply'` })
+          .where(
+            and(
+              eq(auditLog.resource, 'orderReview'),
+              inArray(
+                auditLog.resourceId,
+                tx
+                  .select({ id: orderReview.id })
+                  .from(orderReview)
+                  .where(inArray(orderReview.orderId, ids)),
+              ),
+            ),
+          );
+
+        return rows.length;
+      });
+
+      total += erased;
+      if (erased < PERSONAL_DATA_ERASE_BATCH_SIZE) return total;
+    }
   }
 }

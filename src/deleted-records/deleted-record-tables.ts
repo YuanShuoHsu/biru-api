@@ -15,6 +15,10 @@ export const UNTRACKED_TABLES = [
   'printer',
   'order_ticket_job',
   'invoice_print_job',
+  'shared_cart',
+  'shared_cart_participant',
+  'shared_cart_item',
+  'push_subscription',
 ] as const;
 
 // 出勤與薪資資料不直接寫回，交給各自的建立流程重跑檢查、薪資鎖定與連動效果
@@ -44,8 +48,17 @@ export const RESTORABLE_TABLES = [
   'modifier_group',
   'modifier',
   'menu_item_modifier_group',
+  'catalog_section',
+  'catalog_item',
+  'catalog_item_add_on',
+  'catalog_modifier_group',
+  'catalog_modifier',
+  'catalog_item_modifier_group',
   'coupon',
   'banner',
+  'cash_device',
+  'operating_cost',
+  'store_photo',
   'supplier',
   'ingredient',
   'recipe',
@@ -68,6 +81,7 @@ export const LABEL_COLUMNS = [
   'code',
   'email',
   'reference',
+  'alt',
 ] as const;
 
 // 還原等於重新建立，店內成員須具備各表建立端點所要求的權限；不在表內的只有平台管理員能還原（例如優惠券定義只由平台建立）
@@ -82,6 +96,7 @@ export const RESTORE_PERMISSIONS: Partial<
   attendance_leave_type: { leaveType: ['create'] },
   attendance_parental_child: { parentalChild: ['create'] },
   attendance_shift_type: { shiftType: ['create'] },
+  cash_device: { cashDevice: ['create'] },
   ingredient: { inventory: ['create'] },
   inventory_transaction: { inventoryTransaction: ['create'] },
   invitation: { invitation: ['create'] },
@@ -93,10 +108,12 @@ export const RESTORE_PERMISSIONS: Partial<
   modifier: { menu: ['create'] },
   modifier_group: { menu: ['create'] },
   offer: { menu: ['create'] },
+  operating_cost: { operatingCost: ['create'] },
   payroll_earning_type: { payrollTerm: ['create'] },
   recipe: { inventory: ['create'] },
   recipe_ingredient: { inventory: ['create'] },
   supplier: { purchasing: ['create'] },
+  takeaway_packaging: { inventory: ['create'] },
   team: { team: ['create'] },
   team_member: { member: ['update'] },
 };

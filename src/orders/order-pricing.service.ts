@@ -1,30 +1,38 @@
 import { randomUUID } from 'crypto';
 
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { I18nContext, I18nService } from 'nestjs-i18n';
+import { Inject, Injectable } from '@nestjs/common';
+import { I18nContext } from 'nestjs-i18n';
 
-import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
+import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
+import {
+  DEFAULT_CUP_SEAL,
+  SERVING_TEMPERATURE_OF_LEVEL,
+} from '../common/constants/serving-temperature.js';
+import { platformDateString } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
 
 import { asc, eq, inArray } from 'drizzle-orm';
 import {
   DEFAULT_LANGUAGE,
+  type CupSeal,
   type LocalizedText,
   type ServingTemperatureLevel,
   type SweetnessLevel,
 } from '../db/schema/enums.js';
-import type { PriceSpecification } from '../db/schema/menus.js';
+import type {
+  ItemAvailability,
+  MenuItemAddOn,
+  ModifierGroup,
+  PriceSpecification,
+} from '../db/schema/menus.js';
+import { takeawayPackaging } from '../db/schema/inventory.js';
 import {
   menu,
   menuItem,
   menuItemAddOn,
   menuItemModifierGroup,
+  menuSection,
   modifier,
   offer,
 } from '../db/schema/menus.js';
@@ -35,16 +43,48 @@ import type {
 } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { localize } from '../menus/menus-public.service.js';
 
 import type {
   CreateOrderItemAddOnDto,
   CreateOrderItemDto,
 } from './dto/create-order.dto.js';
+import type { FrequentItemDto } from './dto/frequent-items.dto.js';
+import {
+  assertEligibleQuantities,
+  purchasedToday,
+  servingsByMenuItemId,
+  type EligibleQuantityLimit,
+} from './eligible-quantity.js';
+import { badRequestError, notFoundError } from './order-errors.js';
+import { itemLeadTimeMinutes } from './prep-estimate.js';
+
+export const sectionAncestry = (
+  parentSectionIdOf: Map<string, string | null>,
+  sectionId: string | null,
+): string[] => {
+  const ids: string[] = [];
+  for (
+    let id = sectionId;
+    id && !ids.includes(id);
+    id = parentSectionIdOf.get(id) ?? null
+  )
+    ids.push(id);
+  return ids;
+};
 
 const getName = (text: LocalizedText | null | undefined): string =>
   text?.[DEFAULT_LANGUAGE] || Object.values(text || {}).find(Boolean) || '';
+
+// 店面判斷促銷是否進行中用同一個格式，改這裡要一起改
+const PROMO_DATE_PATTERN =
+  /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/;
+
+const platformDateOf = (value: string): string | null => {
+  if (!PROMO_DATE_PATTERN.test(value)) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : platformDateString(date);
+};
 
 const activePromoPrice = (
   priceSpecification: PriceSpecification | null | undefined,
@@ -53,11 +93,69 @@ const activePromoPrice = (
   if (!priceSpecification) return null;
 
   const { price, validFrom, validThrough } = priceSpecification;
+  const today = platformDateString(at);
 
-  if (validFrom && at < new Date(validFrom)) return null;
-  if (validThrough && at > new Date(validThrough)) return null;
+  if (validFrom) {
+    const firstDay = platformDateOf(validFrom);
+    if (!firstDay || today < firstDay) return null;
+  }
+  if (validThrough) {
+    const lastDay = platformDateOf(validThrough);
+    if (!lastDay || today > lastDay) return null;
+  }
 
   return price || null;
+};
+
+const offerPrice = (
+  offerRow:
+    | { price: string | null; priceSpecification: PriceSpecification | null }
+    | undefined,
+  at: Date,
+): string | null =>
+  activePromoPrice(offerRow?.priceSpecification, at) ?? offerRow?.price ?? null;
+
+const isUnavailable = (availability: ItemAvailability | null | undefined) =>
+  availability === 'SoldOut' || availability === 'Discontinued';
+
+const servesTemperature = (
+  item: { servingTemperatures: string[] },
+  level: ServingTemperatureLevel,
+) => item.servingTemperatures.includes(SERVING_TEMPERATURE_OF_LEVEL[level]);
+
+const isAddOnOf = (
+  links: MenuItemAddOn[],
+  parentId: string,
+  item: { id: string; menuSectionId: string | null },
+) =>
+  item.id !== parentId &&
+  links.some(
+    (link) =>
+      link.menuItemId === parentId &&
+      (link.addOnMenuItemId === item.id ||
+        (!!item.menuSectionId &&
+          link.addOnMenuSectionId === item.menuSectionId)),
+  );
+
+const requiredSelectionCount = (
+  {
+    minSelectionCount,
+    modifiers,
+  }: Pick<ModifierGroup, 'minSelectionCount'> & {
+    modifiers: {
+      availability: ItemAvailability | null;
+      availableModes: OrderMode[];
+    }[];
+  },
+  mode: OrderMode,
+) => {
+  const listed = modifiers.filter(
+    ({ availability }) => availability !== 'Discontinued',
+  );
+  return listed.length === 0 ||
+    listed.some(({ availableModes }) => availableModes.includes(mode))
+    ? minSelectionCount
+    : 0;
 };
 
 const sumModifierAdjustments = (
@@ -65,9 +163,47 @@ const sumModifierAdjustments = (
 ): number =>
   modifiers.reduce((sum, mod) => sum + Number(mod.priceAdjustment ?? 0), 0);
 
+const discountOwnCup = (
+  modifiers: OrderItemModifierSnapshot[],
+  basePrice: number,
+): OrderItemModifierSnapshot[] => {
+  const ownCup = modifiers.find((mod) => mod.customerProvidedCup);
+  if (!ownCup) return modifiers;
+  const discount = Math.min(
+    OWN_CUP_DISCOUNT,
+    basePrice + sumModifierAdjustments(modifiers),
+  );
+  return modifiers.map((mod) =>
+    mod === ownCup
+      ? {
+          ...mod,
+          priceAdjustment: (
+            Number(mod.priceAdjustment ?? 0) - discount
+          ).toFixed(2),
+        }
+      : mod,
+  );
+};
+
+const cupSealOf = (
+  mode: OrderMode,
+  hasTakeawayPackaging: boolean,
+  servingTemperatureLevel: ServingTemperatureLevel | null,
+  modifiers: OrderItemModifierSnapshot[],
+): CupSeal | null =>
+  mode === 'dineIn' ||
+  !servingTemperatureLevel ||
+  modifiers.some((mod) => mod.customerProvidedCup)
+    ? null
+    : (modifiers.find((mod) => mod.cupSeal)?.cupSeal ??
+      (hasTakeawayPackaging ? DEFAULT_CUP_SEAL : null));
+
+type Customization = Omit<CreateOrderItemDto, 'quantity'>;
+
 export interface ResolvedOrderItem {
   id: string;
   addOns: OrderItemAddOnSnapshot[];
+  cupSeal: CupSeal | null;
   leadTimeMinutes: number;
   menuItemId: string;
   menuItemName: string;
@@ -82,31 +218,13 @@ export interface ResolvedOrderItem {
 
 @Injectable()
 export class OrderPricingService {
-  constructor(
-    @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly i18n: I18nService<I18nTranslations>,
-  ) {}
-
-  private t(
-    key: keyof I18nTranslations['common']['orders'],
-    args?: Record<string, unknown>,
-  ): string {
-    return this.i18n.t(`common.orders.${key}`, {
-      args,
-      lang: I18nContext.current()?.lang,
-    });
-  }
+  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
   private localName(text: LocalizedText | null | undefined): string {
     return localize(text, toLanguage(I18nContext.current()?.lang)) ?? '';
   }
 
-  async resolveOrderItems(
-    organizationId: string,
-    items: CreateOrderItemDto[],
-    mode: OrderMode,
-    availableAt: Date | null = null,
-  ): Promise<ResolvedOrderItem[]> {
+  private async loadCatalog(organizationId: string, items: Customization[]) {
     const allMenuItemIds = [
       ...new Set([
         ...items.map((i) => i.menuItemId),
@@ -132,26 +250,51 @@ export class OrderPricingService {
       itemAddOns,
     ] = await Promise.all([
       this.db.query.menu.findFirst({
+        columns: { id: true },
         where: eq(menu.organizationId, organizationId),
         with: { organization: { columns: { currency: true } } },
       }),
       this.db.query.menuItem.findMany({
+        columns: { image: false },
         where: inArray(menuItem.id, allMenuItemIds),
-        with: { menuSection: { with: { parentSection: true } } },
+        with: {
+          menuSection: {
+            columns: { menuId: true },
+            with: { parentSection: { columns: { menuId: true } } },
+          },
+        },
       }),
       allModifierIds.length > 0
         ? this.db.query.modifier.findMany({
+            columns: { image: false },
             where: inArray(modifier.id, allModifierIds),
-            with: { modifierGroup: true },
+            with: {
+              catalogModifier: {
+                columns: {
+                  cupSeal: true,
+                  cupSize: true,
+                  customerProvidedCup: true,
+                },
+              },
+              modifierGroup: true,
+            },
           })
         : Promise.resolve([]),
       this.db.query.offer.findMany({
         where: inArray(offer.menuItemId, allMenuItemIds),
-        orderBy: [asc(offer.createdAt)],
+        orderBy: [asc(offer.createdAt), asc(offer.id)],
       }),
       this.db.query.menuItemModifierGroup.findMany({
         where: inArray(menuItemModifierGroup.menuItemId, allMenuItemIds),
-        with: { modifierGroup: true },
+        with: {
+          modifierGroup: {
+            with: {
+              modifiers: {
+                columns: { availability: true, availableModes: true },
+              },
+            },
+          },
+        },
       }),
       this.db.query.menuItemAddOn.findMany({
         where: inArray(
@@ -160,9 +303,7 @@ export class OrderPricingService {
         ),
       }),
     ]);
-    if (!orgMenu) throw new NotFoundException('Menu not found');
-
-    const priceCurrency = orgMenu.organization.currency;
+    if (!orgMenu) return null;
 
     const menuItemMap = new Map(
       menuItems
@@ -189,37 +330,76 @@ export class OrderPricingService {
       ]);
     }
     const offerMap = new Map<string, (typeof offers)[number]>();
-    const outsideAvailableHours = new Set<string>();
-    for (const o of offers) {
-      if (o.menuItemId && !offerMap.has(o.menuItemId)) {
+    for (const o of offers)
+      if (o.menuItemId && !offerMap.has(o.menuItemId))
         offerMap.set(o.menuItemId, o);
 
-        if (availableAt && !isWithinOpeningHours(o.availableHours, availableAt))
-          outsideAvailableHours.add(o.menuItemId);
-      }
-    }
+    return {
+      groupsByMenuItemId,
+      itemAddOns,
+      menuItemMap,
+      modifierMap,
+      offerMap,
+      orgMenu,
+    };
+  }
+
+  async resolveOrderItems(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+    availableAt: Date | null = null,
+    userId: string | null = null,
+  ): Promise<ResolvedOrderItem[]> {
+    const [catalog, packaging] = await Promise.all([
+      this.loadCatalog(organizationId, items),
+      this.db.query.takeawayPackaging.findFirst({
+        columns: { id: true },
+        where: eq(takeawayPackaging.organizationId, organizationId),
+      }),
+    ]);
+    if (!catalog) throw notFoundError('menuChanged');
+    const hasTakeawayPackaging = !!packaging;
+    const {
+      groupsByMenuItemId,
+      itemAddOns,
+      menuItemMap,
+      modifierMap,
+      offerMap,
+      orgMenu,
+    } = catalog;
+
+    const sections = await this.db.query.menuSection.findMany({
+      columns: { id: true, parentSectionId: true },
+      where: eq(menuSection.menuId, orgMenu.id),
+    });
+    const parentSectionIdOf = new Map(
+      sections.map(({ id, parentSectionId }) => [id, parentSectionId]),
+    );
+
+    const priceCurrency = orgMenu.organization.currency;
+
+    const outsideAvailableHours = new Set<string>();
+    if (availableAt)
+      for (const [menuItemId, o] of offerMap)
+        if (!isWithinOpeningHours(o.availableHours, availableAt))
+          outsideAvailableHours.add(menuItemId);
 
     const getMenuItem = (menuItemId: string) => {
       const item = menuItemMap.get(menuItemId);
-      if (!item)
-        throw new BadRequestException(`MenuItem ${menuItemId} not found`);
+      if (!item) throw badRequestError('menuChanged');
       if (!item.availableModes.includes(mode))
-        throw new BadRequestException(
-          this.t('menuItemUnavailableForMode', {
-            name: this.localName(item.name),
-          }),
-        );
+        throw badRequestError('menuItemUnavailableForMode', {
+          name: this.localName(item.name),
+        });
       if (outsideAvailableHours.has(menuItemId))
-        throw new BadRequestException(
-          this.t('menuItemUnavailableAtTime', {
-            name: this.localName(item.name),
-          }),
-        );
-      const availability = offerMap.get(menuItemId)?.availability;
-      if (availability === 'SoldOut' || availability === 'Discontinued')
-        throw new BadRequestException(
-          this.t('menuItemUnavailable', { name: this.localName(item.name) }),
-        );
+        throw badRequestError('menuItemUnavailableAtTime', {
+          name: this.localName(item.name),
+        });
+      if (isUnavailable(offerMap.get(menuItemId)?.availability))
+        throw badRequestError('menuItemUnavailable', {
+          name: this.localName(item.name),
+        });
       return item;
     };
 
@@ -228,15 +408,17 @@ export class OrderPricingService {
 
     const orderedAt = new Date();
 
-    const getOfferPrice = (menuItemId: string): string => {
-      const offerRow = offerMap.get(menuItemId);
-      const price =
-        activePromoPrice(offerRow?.priceSpecification, orderedAt) ??
-        offerRow?.price;
+    const optionsInvalid = (item: ReturnType<typeof getMenuItem>) =>
+      badRequestError('menuItemOptionsInvalid', {
+        name: this.localName(item.name),
+      });
+
+    const getOfferPrice = (item: ReturnType<typeof getMenuItem>): string => {
+      const price = offerPrice(offerMap.get(item.id), orderedAt);
       if (!price)
-        throw new BadRequestException(
-          `MenuItem ${menuItemId} has no offer price`,
-        );
+        throw badRequestError('menuItemUnavailable', {
+          name: this.localName(item.name),
+        });
       return price;
     };
 
@@ -245,22 +427,11 @@ export class OrderPricingService {
       level: ServingTemperatureLevel | null | undefined,
     ): ServingTemperatureLevel | null => {
       if (item.servingTemperatures.length === 0) {
-        if (level)
-          throw new BadRequestException(
-            `MenuItem ${item.id} has no serving temperatures`,
-          );
+        if (level) throw optionsInvalid(item);
         return null;
       }
-      if (!level)
-        throw new BadRequestException(
-          `MenuItem ${item.id} requires a serving temperature level`,
-        );
-      if (
-        !item.servingTemperatures.includes(SERVING_TEMPERATURE_OF_LEVEL[level])
-      )
-        throw new BadRequestException(
-          `MenuItem ${item.id} does not offer ${level}`,
-        );
+      if (!level) throw optionsInvalid(item);
+      if (!servesTemperature(item, level)) throw optionsInvalid(item);
       return level;
     };
 
@@ -270,10 +441,7 @@ export class OrderPricingService {
       level: SweetnessLevel | null | undefined,
     ): SweetnessLevel | null => {
       if (item.sweetness !== 'Adjustable') return item.fixedSweetnessLevel;
-      if (!level)
-        throw new BadRequestException(
-          `MenuItem ${item.id} requires a sweetness level`,
-        );
+      if (!level) throw optionsInvalid(item);
       return level;
     };
 
@@ -286,54 +454,47 @@ export class OrderPricingService {
       for (const [groupId, modIds] of Object.entries(modifiersInput)) {
         if (modIds.length === 0) continue;
         if (!groups.some(({ id }) => id === groupId))
-          throw new BadRequestException(
-            `ModifierGroup ${groupId} is unavailable for MenuItem ${item.id}`,
-          );
-        if (new Set(modIds).size !== modIds.length)
-          throw new BadRequestException(
-            `ModifierGroup ${groupId} has duplicate modifiers`,
-          );
+          throw optionsInvalid(item);
+        if (new Set(modIds).size !== modIds.length) throw optionsInvalid(item);
       }
 
-      for (const { id, maxSelectionCount, minSelectionCount } of groups) {
-        const count = modifiersInput[id]?.length ?? 0;
+      for (const group of groups) {
+        const count = modifiersInput[group.id]?.length ?? 0;
         if (
-          count < minSelectionCount ||
-          (maxSelectionCount != null && count > maxSelectionCount)
+          count < requiredSelectionCount(group, mode) ||
+          (group.maxSelectionCount != null && count > group.maxSelectionCount)
         )
-          throw new BadRequestException(
-            `ModifierGroup ${id} selection count ${count} is out of range`,
-          );
+          throw optionsInvalid(item);
       }
 
       return Object.entries(modifiersInput).flatMap(([groupId, modIds]) =>
         modIds.map((modId) => {
           const mod = modifierMap.get(modId);
           if (!mod || mod.modifierGroupId !== groupId)
-            throw new BadRequestException(
-              `Modifier ${modId} not found in ModifierGroup ${groupId}`,
-            );
+            throw optionsInvalid(item);
           if (!mod.availableModes.includes(mode))
-            throw new BadRequestException(
-              this.t('modifierUnavailableForMode', {
-                name: this.localName(mod.displayName),
-              }),
-            );
-          if (
-            mod.availability === 'SoldOut' ||
-            mod.availability === 'Discontinued'
-          )
-            throw new BadRequestException(
-              this.t('modifierUnavailable', {
-                name: this.localName(mod.displayName),
-              }),
-            );
+            throw badRequestError('modifierUnavailableForMode', {
+              name: this.localName(mod.displayName),
+            });
+          if (isUnavailable(mod.availability))
+            throw badRequestError('modifierUnavailable', {
+              name: this.localName(mod.displayName),
+            });
           return {
             modifierGroupId: mod.modifierGroupId,
             modifierGroupName: getName(mod.modifierGroup?.displayName),
             modifierId: mod.id,
             modifierName: getName(mod.displayName),
             priceAdjustment: mod.priceAdjustment,
+            ...(mod.catalogModifier?.customerProvidedCup && {
+              customerProvidedCup: true,
+            }),
+            ...(mod.catalogModifier?.cupSize && {
+              cupSize: mod.catalogModifier.cupSize,
+            }),
+            ...(mod.catalogModifier?.cupSeal && {
+              cupSeal: mod.catalogModifier.cupSeal,
+            }),
           };
         }),
       );
@@ -344,35 +505,35 @@ export class OrderPricingService {
       addOn: CreateOrderItemAddOnDto,
     ): OrderItemAddOnSnapshot => {
       const item = getMenuItem(addOn.menuItemId);
-      if (
-        item.id === parent.id ||
-        !itemAddOns.some(
-          (link) =>
-            link.menuItemId === parent.id &&
-            (link.addOnMenuItemId === item.id ||
-              (!!item.menuSectionId &&
-                link.addOnMenuSectionId === item.menuSectionId)),
-        )
-      )
-        throw new BadRequestException(
-          `MenuItem ${item.id} is not an add-on of MenuItem ${parent.id}`,
-        );
+      if (!isAddOnOf(itemAddOns, parent.id, item)) throw optionsInvalid(parent);
       const servingTemperatureLevel = resolveServingTemperatureLevel(
         item,
         addOn.servingTemperatureLevel,
       );
       const sweetnessLevel = resolveSweetnessLevel(item, addOn.sweetnessLevel);
+      const unitPrice = getOfferPrice(item);
+      const modifiers = discountOwnCup(
+        resolveModifierSnapshots(item, addOn.modifiers),
+        Number(unitPrice),
+      );
+      const cupSeal = cupSealOf(
+        mode,
+        hasTakeawayPackaging,
+        servingTemperatureLevel,
+        modifiers,
+      );
       return {
         menuItemId: item.id,
         menuItemName: getName(item.name),
-        unitPrice: getOfferPrice(addOn.menuItemId),
-        modifiers: resolveModifierSnapshots(item, addOn.modifiers),
+        unitPrice,
+        modifiers,
         servingTemperatureLevel,
         sweetnessLevel,
+        ...(cupSeal && { cupSeal }),
       };
     };
 
-    return items.map((cartItem) => {
+    const resolved = items.map((cartItem) => {
       const item = getMenuItem(cartItem.menuItemId);
       const servingTemperatureLevel = resolveServingTemperatureLevel(
         item,
@@ -382,13 +543,17 @@ export class OrderPricingService {
         item,
         cartItem.sweetnessLevel,
       );
-      const itemModifiers = resolveModifierSnapshots(item, cartItem.modifiers);
+      const itemPrice = Number(getOfferPrice(item));
+      const itemModifiers = discountOwnCup(
+        resolveModifierSnapshots(item, cartItem.modifiers),
+        itemPrice,
+      );
       const addOns = cartItem.addOns.map((addOn) =>
         resolveAddOnSnapshot(item, addOn),
       );
 
       const unitPrice =
-        Number(getOfferPrice(cartItem.menuItemId)) +
+        itemPrice +
         sumModifierAdjustments(itemModifiers) +
         addOns.reduce(
           (sum, addOn) =>
@@ -400,25 +565,212 @@ export class OrderPricingService {
 
       return {
         id: randomUUID(),
-        leadTimeMinutes: Math.max(
-          leadTimeOf(item.id),
-          ...cartItem.addOns.map((addOn) => leadTimeOf(addOn.menuItemId)),
+        leadTimeMinutes: itemLeadTimeMinutes(
+          leadTimeOf,
+          item.id,
+          cartItem.addOns,
         ),
         menuItemId: item.id,
         menuItemName: getName(item.name),
-        menuSectionIds: [
-          item.menuSectionId,
-          item.menuSection?.parentSectionId,
-        ].filter((id): id is string => !!id),
-        unitPrice: unitPrice.toFixed(2),
+        menuSectionIds: sectionAncestry(parentSectionIdOf, item.menuSectionId),
+        unitPrice: Math.max(0, unitPrice).toFixed(2),
         // 訂單成立當下的幣別快照；店家日後改幣別不影響已成立的訂單
         priceCurrency,
         orderQuantity: cartItem.quantity,
         modifiers: itemModifiers,
         addOns,
+        cupSeal: cupSealOf(
+          mode,
+          hasTakeawayPackaging,
+          servingTemperatureLevel,
+          itemModifiers,
+        ),
         servingTemperatureLevel,
         sweetnessLevel,
       };
+    });
+
+    const limits = new Map<string, EligibleQuantityLimit>();
+    for (const [menuItemId, { eligibleQuantity }] of offerMap)
+      if (eligibleQuantity)
+        limits.set(menuItemId, {
+          maxValue: eligibleQuantity.maxValue,
+          name: this.localName(menuItemMap.get(menuItemId)?.name),
+        });
+    if (limits.size)
+      assertEligibleQuantities(
+        limits,
+        servingsByMenuItemId(resolved),
+        userId
+          ? await purchasedToday(this.db, organizationId, userId, [
+              ...limits.keys(),
+            ])
+          : undefined,
+      );
+
+    return resolved;
+  }
+
+  async assertMemberEligibleQuantities(
+    tx: Pick<DrizzleDB, 'execute' | 'select'>,
+    organizationId: string,
+    items: ResolvedOrderItem[],
+    userId: string,
+  ): Promise<void> {
+    const servings = servingsByMenuItemId(items);
+    const offers = await tx
+      .select({
+        eligibleQuantity: offer.eligibleQuantity,
+        menuItemId: offer.menuItemId,
+        name: menuItem.name,
+      })
+      .from(offer)
+      .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+      .where(inArray(offer.menuItemId, [...servings.keys()]))
+      .orderBy(asc(offer.createdAt), asc(offer.id));
+
+    const limits = new Map<string, EligibleQuantityLimit>();
+    const seen = new Set<string>();
+    for (const { eligibleQuantity, menuItemId, name } of offers) {
+      if (!menuItemId || seen.has(menuItemId)) continue;
+      seen.add(menuItemId);
+      if (eligibleQuantity)
+        limits.set(menuItemId, {
+          maxValue: eligibleQuantity.maxValue,
+          name: this.localName(name),
+        });
+    }
+    if (!limits.size) return;
+
+    assertEligibleQuantities(
+      limits,
+      servings,
+      await purchasedToday(tx, organizationId, userId, [...limits.keys()]),
+    );
+  }
+
+  async reconcileCustomizations(
+    organizationId: string,
+    items: Customization[],
+    mode: OrderMode,
+  ): Promise<FrequentItemDto[]> {
+    const catalog =
+      items.length > 0 ? await this.loadCatalog(organizationId, items) : null;
+    if (!catalog) return [];
+    const {
+      groupsByMenuItemId,
+      itemAddOns,
+      menuItemMap,
+      modifierMap,
+      offerMap,
+    } = catalog;
+
+    const now = new Date();
+    const availabilityOf = (menuItemId: string) =>
+      offerMap.get(menuItemId)?.availability;
+    const listedItem = (menuItemId: string) => {
+      const item = menuItemMap.get(menuItemId);
+      return item?.availableModes.includes(mode) &&
+        offerPrice(offerMap.get(menuItemId), now)
+        ? item
+        : undefined;
+    };
+
+    return items.flatMap((input) => {
+      const item = listedItem(input.menuItemId);
+      if (!item || availabilityOf(item.id) === 'Discontinued') return [];
+
+      let changed = false;
+
+      const keepModifiers = (
+        target: { id: string },
+        selections: Record<string, string[]>,
+      ) => {
+        const kept: Record<string, string[]> = {};
+        for (const group of groupsByMenuItemId.get(target.id) ?? []) {
+          const ids = (selections[group.id] ?? []).filter((id) => {
+            const mod = modifierMap.get(id);
+            return (
+              mod?.modifierGroupId === group.id &&
+              mod.availableModes.includes(mode) &&
+              !isUnavailable(mod.availability)
+            );
+          });
+          if (ids.length < requiredSelectionCount(group, mode)) changed = true;
+          if (
+            ids.length > 0 &&
+            (group.maxSelectionCount == null ||
+              ids.length <= group.maxSelectionCount)
+          )
+            kept[group.id] = ids;
+        }
+        if (
+          Object.values(kept).flat().length !==
+          Object.values(selections).flat().length
+        )
+          changed = true;
+        return kept;
+      };
+
+      const keepTemperature = (
+        target: typeof item,
+        level: ServingTemperatureLevel | null | undefined,
+      ) => {
+        if (level && servesTemperature(target, level)) return level;
+        if (level || target.servingTemperatures.length > 0) changed = true;
+        return null;
+      };
+
+      const keepSweetness = (
+        target: typeof item,
+        level: SweetnessLevel | null | undefined,
+      ) => {
+        if (target.sweetness !== 'Adjustable')
+          return target.fixedSweetnessLevel;
+        if (!level) changed = true;
+        return level ?? null;
+      };
+
+      const addOns = input.addOns.flatMap((addOn) => {
+        const addOnItem = listedItem(addOn.menuItemId);
+        if (
+          !addOnItem ||
+          isUnavailable(availabilityOf(addOnItem.id)) ||
+          !isAddOnOf(itemAddOns, item.id, addOnItem)
+        ) {
+          changed = true;
+          return [];
+        }
+        return [
+          {
+            menuItemId: addOnItem.id,
+            modifiers: keepModifiers(addOnItem, addOn.modifiers),
+            servingTemperatureLevel: keepTemperature(
+              addOnItem,
+              addOn.servingTemperatureLevel,
+            ),
+            sweetnessLevel: keepSweetness(addOnItem, addOn.sweetnessLevel),
+          },
+        ];
+      });
+      const modifiers = keepModifiers(item, input.modifiers);
+      const servingTemperatureLevel = keepTemperature(
+        item,
+        input.servingTemperatureLevel,
+      );
+      const sweetnessLevel = keepSweetness(item, input.sweetnessLevel);
+
+      return [
+        {
+          menuItemId: item.id,
+          modifiers,
+          addOns,
+          servingTemperatureLevel,
+          sweetnessLevel,
+          customizationChanged: changed,
+          soldOut: availabilityOf(item.id) === 'SoldOut',
+        },
+      ];
     });
   }
 }

@@ -1,12 +1,16 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import { and, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 
+import { DAY_MS } from '../common/constants/timezone.js';
+import { notBanned } from '../common/utils/users.js';
 import {
   attendanceAnnualLeaveNotice,
   attendanceEmployee,
+  attendanceRequest,
+  attendanceShift,
 } from '../db/schema/attendance.js';
 import { organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
@@ -19,9 +23,12 @@ import {
   type AttendanceRequestReviewedEvent,
   type AttendanceRequestSubmittedEvent,
 } from './attendance-notification.events.js';
+import { punchLeewayMs } from './attendance-rules.js';
+import { AttendanceShiftsService } from './attendance-shifts.service.js';
 import { loadEmployeeHours, weeklyMinutesOf } from './employee-hours.js';
 import { anniversary, annualLeaveLedger } from './leave-rules.js';
 import { reviewerUserIds } from './review-separation.js';
+import { unfinishedShift } from './shift-queries.js';
 
 const REVIEW_PAGES = {
   parentalReturn: '/attendance/leave/parental-returns',
@@ -32,8 +39,12 @@ const MY_REQUESTS_PAGE = '/attendance/mine/requests';
 
 const MY_LEAVE_PAGE = '/attendance/mine/leave';
 
+const MY_SHIFTS_PAGE = '/attendance/mine/shifts';
+
 // 勞基法施行細則 §24 III：取得特休權利之日起 30 日內告知
 const ENTITLEMENT_NOTICE_DAYS = 30;
+
+const MISSING_CLOCK_OUT_LOOKBACK_MS = 7 * DAY_MS;
 
 @Injectable()
 export class AttendanceNotificationsService {
@@ -42,6 +53,7 @@ export class AttendanceNotificationsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly mails: MailsService,
+    private readonly shiftsService: AttendanceShiftsService,
   ) {}
 
   private async context(organizationId: string, employeeId: string) {
@@ -56,6 +68,7 @@ export class AttendanceNotificationsService {
           email: user.email,
           lang: user.lang,
           name: user.name,
+          mailable: sql<boolean>`coalesce(${notBanned(new Date())}, false)`,
         })
         .from(attendanceEmployee)
         .innerJoin(user, eq(user.id, attendanceEmployee.userId))
@@ -90,7 +103,7 @@ export class AttendanceNotificationsService {
       const reviewers = await this.db
         .select({ email: user.email, lang: user.lang, name: user.name })
         .from(user)
-        .where(inArray(user.id, userIds));
+        .where(and(inArray(user.id, userIds), notBanned(new Date())));
       await Promise.all(
         reviewers.map((reviewer) =>
           this.mails.sendAttendanceNotification({
@@ -194,6 +207,110 @@ export class AttendanceNotificationsService {
     return notified;
   }
 
+  async notifyMissingClockOuts(now = new Date()) {
+    const scope = and(
+      ne(attendanceShift.status, 'cancelled'),
+      isNull(attendanceShift.missingClockOutRemindedAt),
+      gt(
+        attendanceShift.endsAt,
+        new Date(now.getTime() - MISSING_CLOCK_OUT_LOOKBACK_MS),
+      ),
+      lte(attendanceShift.endsAt, now),
+      unfinishedShift,
+      sql`NOT EXISTS (SELECT 1 FROM ${attendanceRequest} pending
+        WHERE pending.shift_id = ${attendanceShift.id}
+          AND pending.kind = 'correction' AND pending.status = 'pending')`,
+    );
+    const stores = await this.db
+      .selectDistinct({
+        id: organization.id,
+        name: organization.name,
+        slug: organization.slug,
+      })
+      .from(attendanceShift)
+      .innerJoin(
+        organization,
+        eq(organization.id, attendanceShift.organizationId),
+      )
+      .where(scope);
+
+    let notified = 0;
+    for (const store of stores) {
+      try {
+        const { data, total } = await this.shiftsService.shifts(
+          { organizationId: store.id, role: 'owner', userId: '' },
+          { limit: 500, sortBy: 'startsAt', sortDirection: 'asc' },
+          false,
+          scope,
+        );
+        if (total > data.length)
+          this.logger.warn(
+            `Organization ${store.id} has ${total} shifts to check for a missing clock-out; only ${data.length} were checked`,
+          );
+
+        const due = data.filter(
+          (shift) =>
+            shift.missingClockOut &&
+            shift.endsAt.getTime() + punchLeewayMs(shift) <= now.getTime(),
+        );
+        if (!due.length) continue;
+
+        const recipients = await this.db
+          .select({
+            email: user.email,
+            employeeId: attendanceEmployee.id,
+            lang: user.lang,
+          })
+          .from(attendanceEmployee)
+          .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+          .where(
+            and(
+              inArray(
+                attendanceEmployee.id,
+                due.map(({ employeeId }) => employeeId),
+              ),
+              notBanned(now),
+            ),
+          );
+
+        for (const shift of due) {
+          const recipient = recipients.find(
+            ({ employeeId }) => employeeId === shift.employeeId,
+          );
+
+          try {
+            await this.db.transaction(async (tx) => {
+              const [claimed] = await tx
+                .update(attendanceShift)
+                .set({ missingClockOutRemindedAt: new Date() })
+                .where(
+                  and(
+                    eq(attendanceShift.id, shift.id),
+                    isNull(attendanceShift.missingClockOutRemindedAt),
+                  ),
+                )
+                .returning({ id: attendanceShift.id });
+              if (!claimed || !recipient) return;
+              await this.mails.sendMissingClockOut({
+                recipient: { email: recipient.email, lang: recipient.lang },
+                organizationName: store.name,
+                path: `${MY_SHIFTS_PAGE}?organization=${store.slug}`,
+                startsAt: shift.startsAt,
+                endsAt: shift.endsAt,
+              });
+              notified += 1;
+            });
+          } catch (error) {
+            this.logger.error(error);
+          }
+        }
+      } catch (error) {
+        this.logger.error(error);
+      }
+    }
+    return notified;
+  }
+
   @OnEvent(ATTENDANCE_REQUEST_REVIEWED_EVENT, { async: true })
   async onReviewed(event: AttendanceRequestReviewedEvent) {
     try {
@@ -201,7 +318,11 @@ export class AttendanceNotificationsService {
         event.organizationId,
         event.employeeId,
       );
-      if (!context || context.employee.userId === event.reviewerUserId) return;
+      if (
+        !context?.employee.mailable ||
+        context.employee.userId === event.reviewerUserId
+      )
+        return;
       const [reviewer] = await this.db
         .select({ name: user.name })
         .from(user)

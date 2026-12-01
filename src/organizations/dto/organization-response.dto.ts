@@ -1,5 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { PICKUP_MAX_ADVANCE_DAYS } from '../../common/constants/pickup.js';
+
+import { PublicSpecialHoursDto } from './special-hours.dto.js';
+
 export class OrganizationResponseDto {
   @ApiProperty()
   id: string;
@@ -20,14 +24,14 @@ export class OrganizationResponseDto {
   metadata: string | null;
 
   // https://schema.org/PostalAddress
-  @ApiPropertyOptional()
-  addressCountry: string | null;
+  @ApiProperty()
+  addressCountry: string;
 
-  @ApiPropertyOptional()
-  addressLocality: string | null;
+  @ApiProperty()
+  addressLocality: string;
 
-  @ApiPropertyOptional()
-  addressRegion: string | null;
+  @ApiProperty()
+  addressRegion: string;
 
   @ApiPropertyOptional()
   extendedAddress: string | null;
@@ -35,8 +39,8 @@ export class OrganizationResponseDto {
   @ApiPropertyOptional()
   postalCode: string | null;
 
-  @ApiPropertyOptional()
-  streetAddress: string | null;
+  @ApiProperty()
+  streetAddress: string;
 
   // https://schema.org/LocalBusiness
   @ApiPropertyOptional()
@@ -50,12 +54,6 @@ export class OrganizationResponseDto {
 
   @ApiProperty({ description: '店家目錄定價幣別', example: 'TWD' })
   currency: string;
-
-  @ApiPropertyOptional()
-  amountPerPoint: string | null;
-
-  @ApiPropertyOptional()
-  pointsValidityYears: number | null;
 
   @ApiProperty()
   pickupLeadMinutes: number;
@@ -80,6 +78,14 @@ export class OrganizationResponseDto {
   closedAt: Date | null;
 }
 
+export class OrganizationDetailResponseDto extends OrganizationResponseDto {
+  @ApiProperty({
+    type: [PublicSpecialHoursDto],
+    description: `與昨天到 ${PICKUP_MAX_ADVANCE_DAYS + 1} 天後（含兩端）重疊的特殊營業日，不隨店家的自取預約天數設定變動；含昨天是因為前一天特殊營業日的跨夜時段會延到今天凌晨`,
+  })
+  specialHours: PublicSpecialHoursDto[];
+}
+
 export class MyOrganizationListItemDto extends OrganizationResponseDto {
   @ApiProperty({ description: '目前使用者可編輯組織資料' })
   canUpdate: boolean;
@@ -89,4 +95,7 @@ export class MyOrganizationListItemDto extends OrganizationResponseDto {
       '目前使用者有刪除權限；有訂單、出勤或薪資紀錄時依法須保存，不可刪除',
   })
   deletable: boolean;
+
+  @ApiProperty({ description: '目前使用者以平台管理員身分加入這間門市' })
+  joinedAsPlatformAdmin: boolean;
 }

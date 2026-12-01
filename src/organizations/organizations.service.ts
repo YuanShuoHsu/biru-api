@@ -1,13 +1,29 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
-import { and, count, desc, eq, gte, inArray, lt, SQL, sql } from 'drizzle-orm';
 import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  sql,
+} from 'drizzle-orm';
+import {
+  Member,
   member,
   Organization,
   organization,
+  OrganizationOperatingType,
+  organizationOperatingType,
   organizationSlugHistory,
+  organizationWifi,
 } from '../db/schema/organizations.js';
 import { order } from '../db/schema/orders.js';
+import { user } from '../db/schema/users.js';
 import {
   WAITLIST_ACTIVE_STATUSES,
   waitlistTicket,
@@ -18,42 +34,96 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { getDeletableOrganizationIds } from '../auth/deletion-guards.js';
 import { isAuthorized } from '../auth/permissions.js';
 
+import { PICKUP_MAX_ADVANCE_DAYS } from '../common/constants/pickup.js';
+import { DAY_MS } from '../common/constants/timezone.js';
 import type { StatsBucketQueryDto } from '../common/dto/stats-bucket-query.dto.js';
-import { organizationHasOpenWorkError } from '../common/utils/organization-closure.js';
+import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
+import {
+  organizationHasOpenWorkError,
+  organizationReadOnlyError,
+} from '../common/utils/organization-closure.js';
+import {
+  findSpecialHours,
+  findSpecialHoursByOrganization,
+  organizationNotFoundError,
+} from '../common/utils/organizations.js';
 import {
   getStatsWindow,
   utcTimestampParam,
 } from '../common/utils/stats-buckets.js';
+import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 
-import { OrganizationMemberResponseDto } from './dto/organization-member-response.dto.js';
-import type { MyOrganizationListItemDto } from './dto/organization-response.dto.js';
+import type { OperatingTypeResponseDto } from './dto/operating-type.dto.js';
+import type {
+  OrganizationWifiResponseDto,
+  UpdateOrganizationWifiDto,
+} from './dto/organization-wifi.dto.js';
+import type {
+  OrganizationMemberResponseDto,
+  OrganizationTeamMemberResponseDto,
+} from './dto/organization-member-response.dto.js';
+import type {
+  MyOrganizationListItemDto,
+  OrganizationDetailResponseDto,
+} from './dto/organization-response.dto.js';
 import type { OrganizationStatsResponseDto } from './dto/organization-stats.dto.js';
+import {
+  conflictError,
+  forbiddenError,
+  notFoundError,
+} from './organization-errors.js';
+
+const upcomingSpecialHoursWindow = () => {
+  const now = Date.now();
+
+  return {
+    from: new Date(now - DAY_MS),
+    through: new Date(now + (PICKUP_MAX_ADVANCE_DAYS + 1) * DAY_MS),
+  };
+};
 
 @Injectable()
 export class OrganizationsService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  async organizations(params: {
-    offset?: number;
-    limit?: number;
-    where?: SQL;
-    orderBy?: SQL | SQL[];
-  }): Promise<Organization[]> {
-    const { offset, limit, where, orderBy } = params;
-
-    return await this.db.query.organization.findMany({
-      where,
-      orderBy,
-      limit,
-      offset,
+  async organizations(
+    includeClosed?: boolean,
+  ): Promise<OrganizationDetailResponseDto[]> {
+    const organizations = await this.db.query.organization.findMany({
+      where: includeClosed ? undefined : isNull(organization.closedAt),
+      orderBy: [asc(organization.createdAt)],
     });
+    if (organizations.length === 0) return [];
+
+    const { from, through } = upcomingSpecialHoursWindow();
+    const specialHours = await findSpecialHoursByOrganization(
+      this.db,
+      organizations.map(({ id }) => id),
+      from,
+      through,
+    );
+
+    return organizations.map((org) => ({
+      ...org,
+      specialHours: specialHours.get(org.id) ?? [],
+    }));
   }
 
   async organizationMembers(
     organizationId: string,
+    { showcasedOnly = false } = {},
   ): Promise<OrganizationMemberResponseDto[]> {
     const members = await this.db.query.member.findMany({
-      where: eq(member.organizationId, organizationId),
+      where: and(
+        eq(member.organizationId, organizationId),
+        showcasedOnly
+          ? and(
+              eq(member.showcase, true),
+              eq(member.joinedAsPlatformAdmin, false),
+            )
+          : undefined,
+      ),
+      orderBy: [asc(member.createdAt)],
       with: {
         user: {
           with: {
@@ -65,19 +135,152 @@ export class OrganizationsService {
       },
     });
 
-    return members.map(({ id, role, createdAt, user }) => ({
-      id,
-      role,
-      createdAt,
-      userId: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName || null,
-      image: user.image || null,
-      bio: user.bio || null,
-      teams: user.teamMembers
-        .filter(({ team }) => team.organizationId === organizationId)
-        .map(({ team }) => ({ id: team.id, name: team.name })),
-    }));
+    const now = new Date();
+
+    return members
+      .filter(
+        ({ user: { banned, banExpires } }) =>
+          !showcasedOnly || !banned || (!!banExpires && banExpires <= now),
+      )
+      .map(({ id, role, showcase, createdAt, user }) => ({
+        id,
+        role,
+        showcase,
+        createdAt,
+        userId: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName || null,
+        image: user.image || null,
+        bio: user.bio || null,
+        teams: user.teamMembers
+          .filter(({ team }) => team.organizationId === organizationId)
+          .map(({ team }) => ({ id: team.id, name: team.name })),
+      }));
+  }
+
+  async organizationTeam(
+    slug: string,
+  ): Promise<OrganizationTeamMemberResponseDto[]> {
+    const org = await this.organizationBySlug(slug);
+    if (!org) throw organizationNotFoundError();
+    if (org.closedAt) return [];
+
+    const members = await this.organizationMembers(org.id, {
+      showcasedOnly: true,
+    });
+
+    return members.map(
+      ({ bio, firstName, id, image, lastName, role, teams }) => ({
+        bio,
+        firstName,
+        id,
+        image,
+        lastName,
+        role,
+        teams,
+      }),
+    );
+  }
+
+  async setMemberShowcase(
+    organizationId: string,
+    memberId: string,
+    showcase: boolean,
+    actor: { role: string; userId: string },
+  ): Promise<{ id: string; showcase: boolean }> {
+    await this.assertOrganizationWritable(organizationId);
+
+    const target = await this.db.query.member.findFirst({
+      where: and(
+        eq(member.id, memberId),
+        eq(member.organizationId, organizationId),
+      ),
+      columns: { joinedAsPlatformAdmin: true, userId: true },
+    });
+    if (!target) throw notFoundError('memberNotFound');
+
+    const isSelf = target.userId === actor.userId;
+    if (!isSelf && !isAuthorized(actor.role, { member: ['update'] }))
+      throw accessForbiddenError();
+    if (showcase && !isSelf) throw forbiddenError('showcaseOpenSelfOnly');
+    if (showcase && target.joinedAsPlatformAdmin)
+      throw forbiddenError('showcaseJoinedAsPlatformAdmin');
+
+    const [updated] = await this.db
+      .update(member)
+      .set({ showcase })
+      .where(
+        and(eq(member.id, memberId), eq(member.organizationId, organizationId)),
+      )
+      .returning({ id: member.id, showcase: member.showcase });
+    if (!updated) throw notFoundError('memberNotFound');
+
+    return updated;
+  }
+
+  async confirmOwner(
+    organizationId: string,
+    memberId: string,
+    actor: { platformAdmin: boolean; userId: string },
+  ): Promise<Member> {
+    await this.assertOrganizationWritable(organizationId);
+
+    if (!actor.platformAdmin) {
+      const own = await this.db.query.member.findFirst({
+        where: and(
+          eq(member.organizationId, organizationId),
+          eq(member.userId, actor.userId),
+        ),
+        columns: { joinedAsPlatformAdmin: true, role: true },
+      });
+      if (own?.role !== 'owner' || own.joinedAsPlatformAdmin)
+        throw accessForbiddenError();
+    }
+
+    const [confirmed] = await this.db
+      .update(member)
+      .set({ joinedAsPlatformAdmin: false })
+      .where(
+        and(
+          eq(member.id, memberId),
+          eq(member.organizationId, organizationId),
+          eq(member.role, 'owner'),
+          eq(member.joinedAsPlatformAdmin, true),
+        ),
+      )
+      .returning();
+    if (confirmed) return confirmed;
+
+    const target = await this.db.query.member.findFirst({
+      where: and(
+        eq(member.id, memberId),
+        eq(member.organizationId, organizationId),
+      ),
+      columns: { id: true },
+    });
+    if (!target) throw notFoundError('memberNotFound');
+
+    throw conflictError('notJoinedAsPlatformAdmin');
+  }
+
+  private async assertOrganizationWritable(organizationId: string) {
+    const store = await this.db.query.organization.findFirst({
+      where: eq(organization.id, organizationId),
+      columns: { closedAt: true },
+    });
+    if (store?.closedAt) throw organizationReadOnlyError();
+  }
+
+  async platformAdminMemberIds(organizationId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: member.id })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .where(
+        and(eq(member.organizationId, organizationId), eq(user.role, 'admin')),
+      );
+
+    return rows.map(({ id }) => id);
   }
 
   async setClosed(
@@ -85,63 +288,146 @@ export class OrganizationsService {
     closed: boolean,
   ): Promise<Organization> {
     if (closed) {
-      const [[{ orders }], [{ tickets }]] = await Promise.all([
-        this.db
-          .select({ orders: count() })
-          .from(order)
-          .where(
-            and(
-              eq(order.sellerId, organizationId),
-              inArray(order.orderStatus, [
-                'OrderPaymentDue',
-                'OrderProcessing',
-                'OrderPickupAvailable',
-              ]),
+      const current = await this.db.query.organization.findFirst({
+        where: eq(organization.id, organizationId),
+      });
+      if (!current) throw organizationNotFoundError();
+      if (current.closedAt) return current;
+
+      const [[{ orders }], [{ unreconciledOrders }], [{ tickets }]] =
+        await Promise.all([
+          this.db
+            .select({ orders: count() })
+            .from(order)
+            .where(
+              and(
+                eq(order.sellerId, organizationId),
+                inArray(order.orderStatus, [
+                  'OrderPaymentDue',
+                  'OrderProcessing',
+                  'OrderPickupAvailable',
+                ]),
+              ),
             ),
-          ),
-        this.db
-          .select({ tickets: count() })
-          .from(waitlistTicket)
-          .where(
-            and(
-              eq(waitlistTicket.organizationId, organizationId),
-              inArray(waitlistTicket.status, [...WAITLIST_ACTIVE_STATUSES]),
+          this.db
+            .select({ unreconciledOrders: count() })
+            .from(order)
+            .where(
+              and(
+                eq(order.sellerId, organizationId),
+                isProblemAwaitingRecheck(Date.now()),
+                // 帶券的異常單查到已付款也不會自動轉回製作中，等不到結果，不擋停業
+                isNull(order.discountCode),
+              ),
             ),
-          ),
-      ]);
-      if (orders || tickets)
-        throw organizationHasOpenWorkError(orders, tickets);
+          this.db
+            .select({ tickets: count() })
+            .from(waitlistTicket)
+            .where(
+              and(
+                eq(waitlistTicket.organizationId, organizationId),
+                inArray(waitlistTicket.status, [...WAITLIST_ACTIVE_STATUSES]),
+              ),
+            ),
+        ]);
+      if (orders || unreconciledOrders || tickets)
+        throw organizationHasOpenWorkError(orders, unreconciledOrders, tickets);
     }
 
     const [updated] = await this.db
       .update(organization)
       .set({ closedAt: closed ? new Date() : null })
-      .where(eq(organization.id, organizationId))
+      .where(
+        and(
+          eq(organization.id, organizationId),
+          closed ? isNull(organization.closedAt) : undefined,
+        ),
+      )
       .returning();
-    if (!updated) throw new NotFoundException('Organization not found');
+    if (updated) return updated;
 
-    return updated;
+    const current = await this.db.query.organization.findFirst({
+      where: eq(organization.id, organizationId),
+    });
+    if (!current) throw organizationNotFoundError();
+
+    return current;
   }
 
-  async organization(
-    where: Partial<Organization>,
-  ): Promise<Organization | null> {
-    const result = await this.db.query.organization.findFirst({
-      where: (organization) => {
-        const conditions = Object.entries(where)
-          .filter(([, value]) => value !== undefined)
-          .map(([key, value]) =>
-            eq(organization[key as keyof Organization], value!),
-          );
-        return and(...conditions);
-      },
+  async operatingType(
+    organizationId: string,
+  ): Promise<OperatingTypeResponseDto> {
+    const [found] = await this.db
+      .select({ operatingType: organizationOperatingType.operatingType })
+      .from(organization)
+      .leftJoin(
+        organizationOperatingType,
+        eq(organizationOperatingType.organizationId, organization.id),
+      )
+      .where(eq(organization.id, organizationId));
+    if (!found) throw organizationNotFoundError();
+
+    return { operatingType: found.operatingType ?? 'unclassified' };
+  }
+
+  async setOperatingType(
+    organizationId: string,
+    operatingType: OrganizationOperatingType,
+  ): Promise<OperatingTypeResponseDto> {
+    const found = await this.db.query.organization.findFirst({
+      where: eq(organization.id, organizationId),
+      columns: { id: true },
     });
-    return result || null;
+    if (!found) throw organizationNotFoundError();
+
+    await this.db
+      .insert(organizationOperatingType)
+      .values({ organizationId, operatingType })
+      .onConflictDoUpdate({
+        target: organizationOperatingType.organizationId,
+        set: { operatingType },
+      });
+
+    return { operatingType };
+  }
+
+  async wifi(organizationSlug: string): Promise<OrganizationWifiResponseDto> {
+    const org = await this.organizationBySlug(organizationSlug);
+    if (!org) throw organizationNotFoundError();
+
+    const found = await this.db.query.organizationWifi.findFirst({
+      where: eq(organizationWifi.organizationId, org.id),
+      columns: { ssid: true, password: true },
+    });
+
+    return found ?? { ssid: '', password: '' };
+  }
+
+  async setWifi(
+    organizationSlug: string,
+    { ssid, password }: UpdateOrganizationWifiDto,
+  ): Promise<OrganizationWifiResponseDto> {
+    const org = await this.organizationBySlug(organizationSlug);
+    if (!org) throw organizationNotFoundError();
+
+    await this.db
+      .insert(organizationWifi)
+      .values({ organizationId: org.id, ssid, password })
+      .onConflictDoUpdate({
+        target: organizationWifi.organizationId,
+        set: { ssid, password },
+      });
+
+    return { ssid, password };
   }
 
   async myOrganizations(userId: string): Promise<MyOrganizationListItemDto[]> {
     const rows = await this.db
-      .select({ organization, role: member.role })
+      .select({
+        organization,
+        role: member.role,
+        joinedAsPlatformAdmin: member.joinedAsPlatformAdmin,
+      })
       .from(member)
       .innerJoin(organization, eq(organization.id, member.organizationId))
       .where(eq(member.userId, userId))
@@ -153,15 +439,18 @@ export class OrganizationsService {
         .map(({ organization: { id } }) => id),
     );
 
-    return rows.map(({ organization: row, role }) => ({
+    return rows.map(({ organization: row, role, joinedAsPlatformAdmin }) => ({
       ...row,
       canUpdate: isAuthorized(role, { organization: ['update'] }),
       deletable: deletableIds.has(row.id),
+      joinedAsPlatformAdmin,
     }));
   }
 
   async organizationBySlug(slug: string): Promise<Organization | null> {
-    const current = await this.organization({ slug });
+    const current = await this.db.query.organization.findFirst({
+      where: eq(organization.slug, slug),
+    });
     if (current) return current;
 
     const previous = await this.db.query.organizationSlugHistory.findFirst({
@@ -169,15 +458,33 @@ export class OrganizationsService {
       columns: { organizationId: true },
     });
 
-    return previous ? this.organization({ id: previous.organizationId }) : null;
+    if (!previous) return null;
+
+    return (
+      (await this.db.query.organization.findFirst({
+        where: eq(organization.id, previous.organizationId),
+      })) ?? null
+    );
+  }
+
+  upcomingSpecialHours(organizationId: string) {
+    const { from, through } = upcomingSpecialHoursWindow();
+
+    return findSpecialHours(this.db, organizationId, from, through);
   }
 
   async getStats(
     memberUserId: string | null,
     query: StatsBucketQueryDto,
   ): Promise<OrganizationStatsResponseDto> {
-    const { bucketIndexOf, bucketStarts, previousSince, since, until } =
-      getStatsWindow(query);
+    const {
+      bucketIndexOf,
+      bucketStarts,
+      previousSince,
+      previousUntil,
+      since,
+      until,
+    } = getStatsWindow(query);
     const visible = memberUserId
       ? inArray(
           organization.id,
@@ -207,7 +514,7 @@ export class OrganizationsService {
       this.db
         .select({ previous: count() })
         .from(organization)
-        .where(createdIn(previousSince, since)),
+        .where(createdIn(previousSince, previousUntil)),
     ]);
 
     const organizationsByIndex = new Map(

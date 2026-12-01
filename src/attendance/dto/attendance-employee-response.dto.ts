@@ -15,12 +15,14 @@ import {
   type AttendanceWorkPermitStatus,
 } from '../../db/schema/attendance.js';
 
-export class AttendanceEmploymentResponseDto {
+class AttendanceEmploymentResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() organizationId: string;
   @ApiProperty() userId: string;
   @ApiProperty() name: string;
   @ApiProperty() email: string;
+  @ApiPropertyOptional({ nullable: true, type: String })
+  jobTitle: string | null;
   @ApiProperty({
     enum: ATTENDANCE_EMPLOYMENT_TYPES,
     enumName: 'AttendanceEmploymentType',
@@ -78,7 +80,7 @@ export class AttendanceEmployeeResponseDto extends AttendanceEmploymentResponseD
   status: AttendanceEmployeeStatus;
 }
 
-export class AttendanceEmployeeSummaryResponseDto extends PickType(
+class AttendanceEmployeeSummaryResponseDto extends PickType(
   AttendanceEmployeeResponseDto,
   [
     'id',
@@ -98,10 +100,11 @@ export class AttendanceEmployeesResponseDto {
   @ApiProperty() total: number;
 }
 
-export class AttendanceMemberEmploymentResponseDto extends PickType(
+class AttendanceMemberEmploymentResponseDto extends PickType(
   AttendanceEmploymentResponseDto,
   [
     'id',
+    'jobTitle',
     'employmentType',
     'legalStatus',
     'workPermits',
@@ -114,7 +117,7 @@ export class AttendanceMemberEmploymentResponseDto extends PickType(
   ] as const,
 ) {}
 
-export class AttendanceMemberResponseDto {
+class AttendanceMemberResponseDto {
   @ApiProperty() userId: string;
   @ApiProperty() name: string;
   @ApiProperty() email: string;
@@ -148,7 +151,7 @@ export class AttendanceMembersResponseDto {
   @ApiProperty() total: number;
 }
 
-export class AttendanceSelfReviewAllowanceDto {
+class AttendanceSelfReviewAllowanceDto {
   @ApiProperty() attendanceRequest: boolean;
   @ApiProperty() leaveCase: boolean;
   @ApiProperty() parentalChild: boolean;

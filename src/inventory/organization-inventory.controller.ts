@@ -7,10 +7,19 @@ import {
   Patch,
   Post,
   Query,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiHeader,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
+import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
 import { IdsDto } from '../common/dto/ids.dto.js';
 
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
@@ -18,24 +27,43 @@ import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
+import { CreateIngredientBatchDto } from './dto/create-ingredient-batch.dto.js';
 import { CreateIngredientDto } from './dto/create-ingredient.dto.js';
+import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
+import { CreateProductWasteDto } from './dto/create-product-waste.dto.js';
 import { CreateRecipeDto } from './dto/create-recipe.dto.js';
 import { CreateSupplierDto } from './dto/create-supplier.dto.js';
 import { IngredientPaginationQueryDto } from './dto/ingredient-pagination-query.dto.js';
-import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
+import {
+  IngredientListResponseDto,
+  IngredientResponseDto,
+} from './dto/ingredient-response.dto.js';
+import { InventoryReceiptResponseDto } from './dto/inventory-receipt-response.dto.js';
+import { InventoryTransactionResponseDto } from './dto/inventory-transaction-response.dto.js';
 import { RecipePaginationQueryDto } from './dto/recipe-pagination-query.dto.js';
-import { RecipeResponseDto } from './dto/recipe-response.dto.js';
+import {
+  RecipeListResponseDto,
+  RecipeResponseDto,
+} from './dto/recipe-response.dto.js';
 import { SupplierPaginationQueryDto } from './dto/supplier-pagination-query.dto.js';
-import { SupplierResponseDto } from './dto/supplier-response.dto.js';
+import {
+  SupplierListResponseDto,
+  SupplierResponseDto,
+} from './dto/supplier-response.dto.js';
 import { IngredientsService } from './ingredients.service.js';
+import { InventoryTransactionsService } from './inventory-transactions.service.js';
+import { MenuStockInterceptor } from './menu-stock.interceptor.js';
 import { RecipesService } from './recipes.service.js';
 import { SuppliersService } from './suppliers.service.js';
 
 @ApiTags('inventory')
+@ApiParam({ name: 'organizationSlug', type: String })
+@UseInterceptors(MenuStockInterceptor)
 @Controller('organizations/:organizationSlug')
 export class OrganizationInventoryController {
   constructor(
     private readonly ingredientsService: IngredientsService,
+    private readonly inventoryTransactionsService: InventoryTransactionsService,
     private readonly recipesService: RecipesService,
     private readonly suppliersService: SuppliersService,
   ) {}
@@ -43,13 +71,14 @@ export class OrganizationInventoryController {
   @Get('ingredients')
   @Roles({ inventory: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '查詢食材列表' })
+  @ApiOkResponse({ type: IngredientListResponseDto })
   findAllIngredients(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Query() query: IngredientPaginationQueryDto,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
-  ): Promise<{ data: IngredientResponseDto[]; total: number }> {
+  ): Promise<IngredientListResponseDto> {
     return this.ingredientsService.findAll(
-      organizationSlug,
+      organizationId,
       query,
       canReadPurchasing,
     );
@@ -60,10 +89,73 @@ export class OrganizationInventoryController {
   @Audit('ingredient', { response: true })
   @ApiOperation({ summary: '建立食材' })
   createIngredient(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Body() dto: CreateIngredientDto,
+    @Session() session: UserSession,
   ): Promise<IngredientResponseDto> {
-    return this.ingredientsService.create(organizationSlug, dto);
+    return this.ingredientsService.create(organizationId, dto, session.user.id);
+  }
+
+  @Post('ingredients/:ingredientId/batches')
+  @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
+  @Audit('ingredient', { param: 'ingredientId' })
+  @ApiOperation({ summary: '依來源食譜製作一批食材' })
+  createIngredientBatch(
+    @OrganizationId() organizationId: string,
+    @Param('ingredientId') ingredientId: string,
+    @Body() dto: CreateIngredientBatchDto,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+    @Session() session: UserSession,
+  ): Promise<InventoryTransactionResponseDto> {
+    return this.inventoryTransactionsService.produceBatch(
+      organizationId,
+      ingredientId,
+      dto,
+      canReadPurchasing,
+      session.user.id,
+    );
+  }
+
+  @Post('inventory/waste')
+  @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
+  @ApiOperation({ summary: '依食譜登記成品報廢' })
+  createProductWaste(
+    @OrganizationId() organizationId: string,
+    @Body() dto: CreateProductWasteDto,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+    @Session() session: UserSession,
+  ): Promise<InventoryTransactionResponseDto[]> {
+    return this.inventoryTransactionsService.wasteProduct(
+      organizationId,
+      dto,
+      canReadPurchasing,
+      session.user.id,
+    );
+  }
+
+  @Post('inventory/receipts')
+  @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
+  @Audit('ingredient', { body: 'items', key: 'ingredientId' })
+  @ApiHeader({
+    description: '同一張進貨單重試請帶同一把鍵，重送會回傳既有進貨單',
+    name: 'Idempotency-Key',
+    required: false,
+  })
+  @ApiOperation({ summary: '點收一張進貨單' })
+  createInventoryReceipt(
+    @OrganizationId() organizationId: string,
+    @Body() dto: CreateInventoryReceiptDto,
+    @IdempotencyKey() idempotencyKey: string | null,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+    @Session() session: UserSession,
+  ): Promise<InventoryReceiptResponseDto> {
+    return this.inventoryTransactionsService.receive(
+      organizationId,
+      dto,
+      idempotencyKey,
+      canReadPurchasing,
+      session.user.id,
+    );
   }
 
   @Patch('ingredients/reorder')
@@ -71,10 +163,10 @@ export class OrganizationInventoryController {
   @Audit('ingredient', { body: 'ids' })
   @ApiOperation({ summary: '重新排序食材' })
   reorderIngredients(
-    @Param('organizationSlug') organizationSlug: string,
-    @Body() { ids, offset }: ReorderDto,
+    @OrganizationId() organizationId: string,
+    @Body() { ids }: ReorderDto,
   ): Promise<void> {
-    return this.ingredientsService.reorder(organizationSlug, ids, offset);
+    return this.ingredientsService.reorder(organizationId, ids);
   }
 
   @Delete('ingredients')
@@ -91,11 +183,12 @@ export class OrganizationInventoryController {
   @Get('suppliers')
   @Roles({ purchasing: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '查詢供應商列表' })
+  @ApiOkResponse({ type: SupplierListResponseDto })
   findAllSuppliers(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Query() query: SupplierPaginationQueryDto,
-  ): Promise<{ data: SupplierResponseDto[]; total: number }> {
-    return this.suppliersService.findAll(organizationSlug, query);
+  ): Promise<SupplierListResponseDto> {
+    return this.suppliersService.findAll(organizationId, query);
   }
 
   @Delete('suppliers')
@@ -123,22 +216,23 @@ export class OrganizationInventoryController {
   )
   @ApiOperation({ summary: '建立供應商' })
   createSupplier(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Body() dto: CreateSupplierDto,
   ): Promise<SupplierResponseDto> {
-    return this.suppliersService.create(organizationSlug, dto);
+    return this.suppliersService.create(organizationId, dto);
   }
 
   @Get('recipes')
   @Roles({ inventory: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '查詢食譜列表' })
+  @ApiOkResponse({ type: RecipeListResponseDto })
   findAllRecipes(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Query() query: RecipePaginationQueryDto,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
-  ): Promise<{ data: RecipeResponseDto[]; total: number }> {
+  ): Promise<RecipeListResponseDto> {
     return this.recipesService.findAll(
-      organizationSlug,
+      organizationId,
       query,
       canReadPurchasing,
     );
@@ -149,9 +243,9 @@ export class OrganizationInventoryController {
   @Audit('recipe', { response: true })
   @ApiOperation({ summary: '建立食譜' })
   createRecipe(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Body() dto: CreateRecipeDto,
   ): Promise<RecipeResponseDto> {
-    return this.recipesService.create(organizationSlug, dto);
+    return this.recipesService.create(organizationId, dto);
   }
 }

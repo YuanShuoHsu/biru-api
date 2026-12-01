@@ -1,11 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-export class WithholdingBracketResponseDto {
+class WithholdingBracketResponseDto {
   @ApiPropertyOptional({ nullable: true, type: Number }) upTo: number | null;
   @ApiProperty() rateBp: number;
 }
 
-export class WithholdingTableResponseDto {
+class WithholdingTableResponseDto {
   @ApiProperty() year: number;
   @ApiProperty() exemption: number;
   @ApiProperty() standardDeduction: number;
@@ -24,7 +24,7 @@ export class OccupationalIndustryRateResponseDto {
   rateMicros: number;
 }
 
-export class TaiwanRuleSetResponseDto {
+class TaiwanRuleSetResponseDto {
   @ApiProperty() laborPercentBp: number;
   @ApiProperty() employmentPercentBp: number;
   @ApiProperty() healthPercentBp: number;
@@ -54,7 +54,7 @@ export class TaiwanRuleSetResponseDto {
   occupationalIndustryRates?: OccupationalIndustryRateResponseDto[];
 }
 
-export class PayrollRuleSourceResponseDto {
+class PayrollRuleSourceResponseDto {
   @ApiProperty() label: string;
   @ApiProperty() url: string;
 }
@@ -72,6 +72,10 @@ export class PayrollRuleSetResponseDto {
   @ApiPropertyOptional() ratesCarriedFrom: string | null;
   @ApiPropertyOptional() fetchedAt: Date | null;
   @ApiPropertyOptional() checkedAt: Date | null;
+  @ApiProperty({
+    description: '最新一期且本月（平台時區）尚未成功確認官方來源',
+  })
+  stale: boolean;
   @ApiProperty({ enum: ['minimumHourlyWageCents'], isArray: true })
   unconfirmed: (keyof TaiwanRuleSetResponseDto)[];
   @ApiProperty() createdAt: Date;
@@ -82,4 +86,5 @@ export class PayrollRuleIngestResponseDto {
   @ApiProperty({ type: [String] }) skipped: string[];
   @ApiProperty({ type: [String] }) rejected: string[];
   @ApiProperty() checked: boolean;
+  @ApiProperty({ type: [Number] }) holidayYears: number[];
 }

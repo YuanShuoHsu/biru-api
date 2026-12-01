@@ -1,6 +1,9 @@
+import { platformDateString } from '../common/constants/timezone.js';
 import {
-  getMinutesUntilClose,
-  isWithinOpeningHours,
+  openingCalendar,
+  specialHoursOn,
+  type OpeningCalendar,
+  type SpecialOpeningHours,
 } from '../common/utils/opening-hours.js';
 import type {
   WaitlistGroup,
@@ -83,17 +86,26 @@ export const formatTicketNumber = (prefix: string, number: number): string =>
   `${prefix}${String(number).padStart(3, '0')}`;
 
 export const getAvailability = (
-  openingHours: string | null,
+  calendar: OpeningCalendar,
   cutoffMinutes: number,
   at: Date,
 ): { cutoff: boolean; open: boolean } => {
-  const open = isWithinOpeningHours(openingHours, at);
+  const open = calendar.isOpenAt(at);
 
   return {
-    cutoff: open && getMinutesUntilClose(openingHours, at) < cutoffMinutes,
+    cutoff:
+      open && calendar.minutesUntilClose(at, cutoffMinutes) < cutoffMinutes,
     open,
   };
 };
+
+export const isClosedTodayBySpecialHours = (
+  openingHours: string | null,
+  specialHours: SpecialOpeningHours[],
+  now: Date,
+): boolean =>
+  specialHoursOn(specialHours, platformDateString(now)).length > 0 &&
+  openingCalendar(openingHours, specialHours).isClosedForRestOfDay(now);
 
 export const isOverdue = (
   ticket: Pick<WaitlistTicket, 'calledAt' | 'status'>,

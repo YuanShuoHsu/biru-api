@@ -1632,6 +1632,538 @@
       "when": 1792759330862,
       "tag": "0232_cash_drawer",
       "breakpoints": true
+    },
+    {
+      "idx": 233,
+      "version": "7",
+      "when": 1792772115460,
+      "tag": "0233_point_adjustments",
+      "breakpoints": true
+    },
+    {
+      "idx": 234,
+      "version": "7",
+      "when": 1792780150731,
+      "tag": "0234_banner_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 235,
+      "version": "7",
+      "when": 1792830121212,
+      "tag": "0235_member_showcase",
+      "breakpoints": true
+    },
+    {
+      "idx": 236,
+      "version": "7",
+      "when": 1793079246942,
+      "tag": "0236_user_coupon_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 237,
+      "version": "7",
+      "when": 1793098989729,
+      "tag": "0237_member_joined_as_platform_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "7",
+      "when": 1793117389296,
+      "tag": "0238_remove_cash_drawer",
+      "breakpoints": true
+    },
+    {
+      "idx": 239,
+      "version": "7",
+      "when": 1793122763582,
+      "tag": "0239_offer_auto_sold_out",
+      "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1793129106825,
+      "tag": "0240_point_setting",
+      "breakpoints": true
+    },
+    {
+      "idx": 241,
+      "version": "7",
+      "when": 1793165292738,
+      "tag": "0241_organization_special_hours",
+      "breakpoints": true
+    },
+    {
+      "idx": 242,
+      "version": "7",
+      "when": 1793171156406,
+      "tag": "0242_store_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "7",
+      "when": 1793173280934,
+      "tag": "0243_organization_address_required",
+      "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "7",
+      "when": 1793179482575,
+      "tag": "0244_order_ready_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 245,
+      "version": "7",
+      "when": 1793222190636,
+      "tag": "0245_store_layout",
+      "breakpoints": true
+    },
+    {
+      "idx": 246,
+      "version": "7",
+      "when": 1793286275069,
+      "tag": "0246_organization_team_name_not_blank",
+      "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1793344047962,
+      "tag": "0247_user_name_phone_not_blank",
+      "breakpoints": true
+    },
+    {
+      "idx": 248,
+      "version": "7",
+      "when": 1793367598575,
+      "tag": "0248_order_item_discount",
+      "breakpoints": true
+    },
+    {
+      "idx": 249,
+      "version": "7",
+      "when": 1793609802861,
+      "tag": "0249_audit_lookup_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 250,
+      "version": "7",
+      "when": 1793689618576,
+      "tag": "0250_invoice_void_operator",
+      "breakpoints": true
+    },
+    {
+      "idx": 251,
+      "version": "7",
+      "when": 1793766693378,
+      "tag": "0251_points_rolling_one_year_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 252,
+      "version": "7",
+      "when": 1793772348958,
+      "tag": "0252_points_expiry_reminded_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 253,
+      "version": "7",
+      "when": 1793774329417,
+      "tag": "0253_drop_organization_slug_uidx",
+      "breakpoints": true
+    },
+    {
+      "idx": 254,
+      "version": "7",
+      "when": 1793800271904,
+      "tag": "0254_ingredient_unlimited_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 255,
+      "version": "7",
+      "when": 1793814642288,
+      "tag": "0255_ingredient_source_recipe",
+      "breakpoints": true
+    },
+    {
+      "idx": 256,
+      "version": "7",
+      "when": 1793860276363,
+      "tag": "0256_inventory_transaction_production_batch",
+      "breakpoints": true
+    },
+    {
+      "idx": 257,
+      "version": "7",
+      "when": 1793865284803,
+      "tag": "0257_waitlist_idempotency_fingerprint_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 258,
+      "version": "7",
+      "when": 1793894058118,
+      "tag": "0258_attendance_employee_job_title",
+      "breakpoints": true
+    },
+    {
+      "idx": 259,
+      "version": "7",
+      "when": 1793896457253,
+      "tag": "0259_recipe_modifier",
+      "breakpoints": true
+    },
+    {
+      "idx": 260,
+      "version": "7",
+      "when": 1793896572893,
+      "tag": "0260_source_recipe_no_action",
+      "breakpoints": true
+    },
+    {
+      "idx": 261,
+      "version": "7",
+      "when": 1793944371898,
+      "tag": "0261_item_modifier_group_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 262,
+      "version": "7",
+      "when": 1794021389735,
+      "tag": "0262_attendance_shift_ends_at_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 263,
+      "version": "7",
+      "when": 1794024025773,
+      "tag": "0263_drop_organization_point_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 264,
+      "version": "7",
+      "when": 1794027144617,
+      "tag": "0264_attendance_parental_return_org_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 265,
+      "version": "7",
+      "when": 1794046616531,
+      "tag": "0265_clear_supplier_on_sourced_ingredients",
+      "breakpoints": true
+    },
+    {
+      "idx": 266,
+      "version": "7",
+      "when": 1794082592301,
+      "tag": "0266_inventory_transaction_org_created_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 267,
+      "version": "7",
+      "when": 1794223515474,
+      "tag": "0267_modifier_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 268,
+      "version": "7",
+      "when": 1794281038109,
+      "tag": "0268_point_transaction_order_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 269,
+      "version": "7",
+      "when": 1794291510565,
+      "tag": "0269_audit_log_created_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 270,
+      "version": "7",
+      "when": 1794301043116,
+      "tag": "0270_clear_non_embed_store_maps",
+      "breakpoints": true
+    },
+    {
+      "idx": 271,
+      "version": "7",
+      "when": 1794331380187,
+      "tag": "0271_shared_carts",
+      "breakpoints": true
+    },
+    {
+      "idx": 272,
+      "version": "7",
+      "when": 1794334294050,
+      "tag": "0272_order_ticket_printer_name_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 273,
+      "version": "7",
+      "when": 1794373960616,
+      "tag": "0273_shared_cart_checkout_started_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 274,
+      "version": "7",
+      "when": 1794382322097,
+      "tag": "0274_push_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 275,
+      "version": "7",
+      "when": 1794385413434,
+      "tag": "0275_order_shared_cart",
+      "breakpoints": true
+    },
+    {
+      "idx": 276,
+      "version": "7",
+      "when": 1794394473730,
+      "tag": "0276_user_created_at_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 277,
+      "version": "7",
+      "when": 1794438421217,
+      "tag": "0277_order_item_prepared_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 278,
+      "version": "7",
+      "when": 1794474949049,
+      "tag": "0278_catalog_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 279,
+      "version": "7",
+      "when": 1794495400812,
+      "tag": "0279_ingredient_waste",
+      "breakpoints": true
+    },
+    {
+      "idx": 280,
+      "version": "7",
+      "when": 1794512040955,
+      "tag": "0280_organization_operating_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 281,
+      "version": "7",
+      "when": 1794574415919,
+      "tag": "0281_attendance_shift_missing_clock_out_reminded_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 282,
+      "version": "7",
+      "when": 1794595061210,
+      "tag": "0282_point_transaction_expires_at_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 283,
+      "version": "7",
+      "when": 1794618762791,
+      "tag": "0283_checklists",
+      "breakpoints": true
+    },
+    {
+      "idx": 284,
+      "version": "7",
+      "when": 1794827582943,
+      "tag": "0284_inventory_transaction_created_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 285,
+      "version": "7",
+      "when": 1794910638597,
+      "tag": "0285_waitlist_ticket_ended_at_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 286,
+      "version": "7",
+      "when": 1794972001025,
+      "tag": "0286_point_allocation",
+      "breakpoints": true
+    },
+    {
+      "idx": 287,
+      "version": "7",
+      "when": 1795030197586,
+      "tag": "0287_item_add_on_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 288,
+      "version": "7",
+      "when": 1795066877541,
+      "tag": "0288_store_layout_juicer_stick_blender",
+      "breakpoints": true
+    },
+    {
+      "idx": 289,
+      "version": "7",
+      "when": 1795084454010,
+      "tag": "0289_cash_devices",
+      "breakpoints": true
+    },
+    {
+      "idx": 290,
+      "version": "7",
+      "when": 1795089671088,
+      "tag": "0290_catalog_item_add_on_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 291,
+      "version": "7",
+      "when": 1795142442908,
+      "tag": "0291_operating_costs",
+      "breakpoints": true
+    },
+    {
+      "idx": 292,
+      "version": "7",
+      "when": 1795142444815,
+      "tag": "0292_ecpay_charge_fee",
+      "breakpoints": true
+    },
+    {
+      "idx": 293,
+      "version": "7",
+      "when": 1795142446812,
+      "tag": "0293_supplier_uniform_invoice",
+      "breakpoints": true
+    },
+    {
+      "idx": 294,
+      "version": "7",
+      "when": 1795152156295,
+      "tag": "0294_shared_cart_fk_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 295,
+      "version": "7",
+      "when": 1795159486404,
+      "tag": "0295_inventory_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 296,
+      "version": "7",
+      "when": 1795229122865,
+      "tag": "0296_banner_url_locale_prefix",
+      "breakpoints": true
+    },
+    {
+      "idx": 297,
+      "version": "7",
+      "when": 1795507032323,
+      "tag": "0297_drop_waitlist_paused",
+      "breakpoints": true
+    },
+    {
+      "idx": 298,
+      "version": "7",
+      "when": 1795561113329,
+      "tag": "0298_organization_wifi",
+      "breakpoints": true
+    },
+    {
+      "idx": 299,
+      "version": "7",
+      "when": 1795598535945,
+      "tag": "0299_cash_device_event_device_occurred_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1795610192585,
+      "tag": "0300_own_cup",
+      "breakpoints": true
+    },
+    {
+      "idx": 301,
+      "version": "7",
+      "when": 1795633670927,
+      "tag": "0301_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 302,
+      "version": "7",
+      "when": 1795679581923,
+      "tag": "0302_takeaway_packaging",
+      "breakpoints": true
+    },
+    {
+      "idx": 303,
+      "version": "7",
+      "when": 1795749090172,
+      "tag": "0303_order_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 304,
+      "version": "7",
+      "when": 1795763134404,
+      "tag": "0304_offer_daily_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 305,
+      "version": "7",
+      "when": 1795785780243,
+      "tag": "0305_order_coupon_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 306,
+      "version": "7",
+      "when": 1795808165725,
+      "tag": "0306_offer_eligible_quantity",
+      "breakpoints": true
+    },
+    {
+      "idx": 307,
+      "version": "7",
+      "when": 1795834092695,
+      "tag": "0307_order_review_audit_resource",
+      "breakpoints": true
+    },
+    {
+      "idx": 308,
+      "version": "7",
+      "when": 1795858663251,
+      "tag": "0308_order_export_audit",
+      "breakpoints": true
     }
   ]
 }

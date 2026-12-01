@@ -1,20 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
+  restrictedDietEnum,
   servingTemperatureEnum,
   servingTemperatureLevelEnum,
   sweetnessEnum,
   sweetnessLevelEnum,
   type LocalizedText,
+  type RestrictedDiet,
   type ServingTemperature,
   type ServingTemperatureLevel,
   type Sweetness,
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
-import {
-  restrictedDietEnum,
-  type RestrictedDiet,
-} from '../../db/schema/menus.js';
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 
 import { MenuItemRecipeResponseDto } from './menu-item-recipe-response.dto.js';
@@ -38,14 +37,14 @@ export class MenuItemResponseDto {
   })
   orderTicketPrinterId: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ type: LocalizedTextDto })
   name: LocalizedText;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
   description: LocalizedText | null;
 
-  @ApiPropertyOptional()
-  image: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
 
   @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
   suitableForDiet: RestrictedDiet[] | null;
@@ -111,4 +110,9 @@ export class MenuItemResponseDto {
 
   @ApiProperty()
   updatedAt: Date;
+}
+
+export class MenuItemListResponseDto {
+  @ApiProperty({ type: [MenuItemResponseDto] }) data: MenuItemResponseDto[];
+  @ApiProperty() total: number;
 }

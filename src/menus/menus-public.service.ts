@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { asc, eq, inArray, isNull } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import {
   DEFAULT_LANGUAGE,
   type Language,
@@ -20,6 +20,12 @@ import {
 } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
+import {
+  imageRefQuery,
+  withImageRefUrl,
+  type WithImageRef,
+} from '../images/image-url.js';
+import { MenuStockService } from '../inventory/menu-stock.service.js';
 import {
   MenuItemSalesService,
   SALES_WINDOW_DAYS,
@@ -64,11 +70,17 @@ const getActiveAddOnMenuItems = <
   );
 
 const modifierGroupsQuery = {
-  orderBy: [asc(menuItemModifierGroup.sortOrder)],
+  orderBy: [
+    asc(menuItemModifierGroup.sortOrder),
+    asc(menuItemModifierGroup.id),
+  ],
   with: {
     modifierGroup: {
       with: {
-        modifiers: { orderBy: [asc(modifier.sortOrder)] },
+        modifiers: {
+          ...imageRefQuery,
+          orderBy: [asc(modifier.sortOrder), asc(modifier.id)],
+        },
       },
     },
   },
@@ -77,7 +89,7 @@ const modifierGroupsQuery = {
 const mapModifierGroups = (
   modifierGroups: {
     sortOrder: number;
-    modifierGroup: ModifierGroup & { modifiers: Modifier[] };
+    modifierGroup: ModifierGroup & { modifiers: WithImageRef<Modifier>[] };
   }[],
   lang: Language,
   priceCurrency: string,
@@ -92,7 +104,7 @@ const mapModifierGroups = (
       modifiers: group.modifiers
         .filter((mod) => mod.availability !== 'Discontinued')
         .map((mod) => ({
-          ...mod,
+          ...withImageRefUrl('modifier', mod),
           priceCurrency,
           displayName: localize(mod.displayName, lang) || '',
         })),
@@ -109,37 +121,57 @@ export class PublicMenusService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly menuItemSalesService: MenuItemSalesService,
+    private readonly menuStockService: MenuStockService,
   ) {}
 
   async findOrderMenu(
     organizationId: string,
     lang: Language,
   ): Promise<OrderMenuResponseDto | null> {
+    await this.menuStockService.resetDailyLimits(organizationId);
+
     const [orderMenu, salesByMenuItemId] = await Promise.all([
       this.db.query.menu.findFirst({
+        ...imageRefQuery,
         where: eq(menu.organizationId, organizationId),
         with: {
           organization: { columns: { currency: true } },
           menuSections: {
-            where: isNull(menuSection.parentSectionId),
-            orderBy: [asc(menuSection.sortOrder)],
+            ...imageRefQuery,
+            orderBy: [asc(menuSection.sortOrder), asc(menuSection.id)],
             with: {
               menuItems: {
-                orderBy: [asc(menuItem.sortOrder)],
+                ...imageRefQuery,
+                orderBy: [asc(menuItem.sortOrder), asc(menuItem.id)],
                 with: {
-                  offers: { orderBy: [asc(offer.createdAt)] },
+                  offers: { orderBy: [asc(offer.createdAt), asc(offer.id)] },
                   addOns: {
-                    orderBy: [asc(menuItemAddOn.sortOrder)],
+                    orderBy: [
+                      asc(menuItemAddOn.sortOrder),
+                      asc(menuItemAddOn.id),
+                    ],
                     with: {
                       addOnMenuItem: {
-                        with: { offers: { orderBy: [asc(offer.createdAt)] } },
+                        ...imageRefQuery,
+                        with: {
+                          offers: {
+                            orderBy: [asc(offer.createdAt), asc(offer.id)],
+                          },
+                        },
                       },
                       addOnMenuSection: {
+                        columns: { id: true },
                         with: {
                           menuItems: {
-                            orderBy: [asc(menuItem.sortOrder)],
+                            ...imageRefQuery,
+                            orderBy: [
+                              asc(menuItem.sortOrder),
+                              asc(menuItem.id),
+                            ],
                             with: {
-                              offers: { orderBy: [asc(offer.createdAt)] },
+                              offers: {
+                                orderBy: [asc(offer.createdAt), asc(offer.id)],
+                              },
                             },
                           },
                         },
@@ -198,13 +230,13 @@ export class PublicMenusService {
 
     const sections = orderMenu.menuSections
       .map((section) => ({
-        ...section,
+        ...withImageRefUrl('menuSection', section),
         name: localize(section.name, lang) || '',
         description: localize(section.description, lang),
         menuItems: section.menuItems
           .filter((entry) => !isDiscontinued(entry))
           .map(({ addOns, modifierGroups, offers, ...item }) => ({
-            ...item,
+            ...withImageRefUrl('menuItem', item),
             offers: offers.map((row) => ({ ...row, priceCurrency })),
             name: localize(item.name, lang) || '',
             description: localize(item.description, lang),
@@ -221,7 +253,7 @@ export class PublicMenusService {
                     availableModes,
                     fixedSweetnessLevel,
                     id,
-                    image,
+                    imageRef,
                     name,
                     offers,
                     recommendedServingTemperatureLevel,
@@ -231,7 +263,8 @@ export class PublicMenusService {
                   }) => ({
                     id,
                     name: localize(name, lang) || '',
-                    image,
+                    imageUrl: withImageRefUrl('menuItem', { id, imageRef })
+                      .imageUrl,
                     availableModes,
                     servingTemperatures,
                     recommendedServingTemperatureLevel,
@@ -257,7 +290,7 @@ export class PublicMenusService {
       id: orderMenu.id,
       name: localize(orderMenu.name, lang) || '',
       description: localize(orderMenu.description, lang),
-      image: orderMenu.image,
+      imageUrl: withImageRefUrl('menu', orderMenu).imageUrl,
       currency: priceCurrency,
       sections,
       createdAt: orderMenu.createdAt,

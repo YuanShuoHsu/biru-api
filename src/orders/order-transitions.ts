@@ -22,6 +22,7 @@ export type OrderTransitionTrigger = 'admin' | 'expiry' | 'payment';
 
 export interface OrderTransitionRule {
   cashOnly?: boolean;
+  clearsPreparedItems?: boolean;
   consumesInventory?: boolean;
   direction: OrderTransitionDirection;
   extraSet?: () => PgUpdateSetSource<typeof order>;
@@ -34,6 +35,7 @@ export interface OrderTransitionRule {
   triggers: readonly OrderTransitionTrigger[];
   where?: () => SQL;
   withdrawsOrderTicket?: boolean;
+  withdrawsPoints?: boolean;
 }
 
 // 製作中與可取餐的訂單吧台還在處理，工作單才有意義
@@ -67,6 +69,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   },
   {
     direction: 'advance',
+    extraSet: () => ({ readyAt: new Date() }),
     fromStatus: 'OrderProcessing',
     toStatus: 'OrderPickupAvailable',
     triggers: ['admin'],
@@ -79,19 +82,21 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   },
   {
     cashOnly: true,
+    clearsPreparedItems: true,
     direction: 'revert',
     extraSet: () => ({
       amountPerPoint: null,
       paymentDate: null,
-      pointsValidityYears: null,
     }),
     fromStatus: 'OrderProcessing',
     toStatus: 'OrderPaymentDue',
     triggers: ['admin'],
     withdrawsOrderTicket: true,
+    withdrawsPoints: true,
   },
   {
     direction: 'revert',
+    extraSet: () => ({ readyAt: null }),
     fromStatus: 'OrderPickupAvailable',
     toStatus: 'OrderProcessing',
     triggers: ['admin'],

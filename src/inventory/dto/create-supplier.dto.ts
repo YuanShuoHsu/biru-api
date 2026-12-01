@@ -1,16 +1,37 @@
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
-import { IsArray, IsOptional, IsString, IsUrl } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsOptional,
+  IsString,
+  IsUrl,
+  IsNotEmpty,
+} from 'class-validator';
+import { trim } from '../../common/utils/trim.js';
 
 export class CreateSupplierDto {
   @ApiProperty({ example: '全國食材廣場' })
   @IsString()
+  @Transform(trim)
+  @IsNotEmpty()
   name: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   telephone?: string | null;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      '這家開立統一發票給本店：進價的 5% 營業稅可扣抵，損益平衡以未稅成本計算',
+  })
+  @IsOptional()
+  @IsBoolean()
+  uniformInvoice?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -29,8 +50,11 @@ export class CreateSupplierDto {
   })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(1000)
   @IsString({ each: true })
   ingredientIds?: string[];
 }
 
-export class UpdateSupplierDto extends PartialType(CreateSupplierDto) {}
+export class UpdateSupplierDto extends PartialType(CreateSupplierDto, {
+  skipNullProperties: false,
+}) {}

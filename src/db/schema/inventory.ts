@@ -6,7 +6,10 @@
 
 import { relations, sql } from 'drizzle-orm';
 import {
+  boolean,
+  check,
   index,
+  type AnyPgColumn,
   integer,
   jsonb,
   numeric,
@@ -18,10 +21,16 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
-import { type LocalizedText } from './enums.js';
-import { menuItem } from './menus.js';
+import {
+  cupSealEnum,
+  cupSizeEnum,
+  servingTemperatureEnum,
+  type LocalizedText,
+} from './enums.js';
+import { menuItem, modifier } from './menus.js';
 import { order } from './orders.js';
 import { organization } from './organizations.js';
+import { user } from './users.js';
 
 // UN/CEFACT 代碼，對應 https://schema.org/QuantitativeValue unitCode
 export const unitCodeEnum = pgEnum('unit_code', [
@@ -32,6 +41,15 @@ export const unitCodeEnum = pgEnum('unit_code', [
   'H87',
 ]);
 export type UnitCode = (typeof unitCodeEnum.enumValues)[number];
+
+export const wasteReasonEnum = pgEnum('waste_reason', [
+  'expired',
+  'spilled',
+  'madeWrong',
+  'damaged',
+  'other',
+]);
+export type WasteReason = (typeof wasteReasonEnum.enumValues)[number];
 
 // https://schema.org/Organization
 export const supplier = pgTable(
@@ -44,6 +62,7 @@ export const supplier = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     telephone: text('telephone'),
+    uniformInvoice: boolean('uniform_invoice').notNull().default(false),
     url: text('url'),
     ...timestamps,
   },
@@ -80,26 +99,65 @@ export const ingredient = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     price: numeric('price', { precision: 10, scale: 2 }),
+    // https://orm.drizzle.team/docs/indexes-constraints#foreign-key
+    recipeId: text('recipe_id').references((): AnyPgColumn => recipe.id, {
+      onDelete: 'no action',
+    }),
     sortOrder: integer('sort_order').notNull().default(0),
     supplierId: text('supplier_id').references(() => supplier.id, {
       onDelete: 'set null',
     }),
     unitCode: unitCodeEnum('unit_code').notNull(),
+    unlimitedStock: boolean('unlimited_stock').notNull().default(false),
     url: text('url'),
     ...timestamps,
   },
   (table) => [
     index('ingredient_organizationId_idx').on(table.organizationId),
+    index('ingredient_recipeId_idx').on(table.recipeId),
     index('ingredient_supplierId_idx').on(table.supplierId),
   ],
 );
 
 export type Ingredient = typeof ingredient.$inferSelect;
 
+export const inventoryReceipt = pgTable(
+  'inventory_receipt',
+  {
+    id: text('id').primaryKey(),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    idempotencyKey: text('idempotency_key'),
+    idempotencyFingerprint: text('idempotency_fingerprint'),
+    note: text('note'),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    receivedAt: timestamp('received_at').notNull(),
+    supplierId: text('supplier_id').references(() => supplier.id, {
+      onDelete: 'set null',
+    }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('inventoryReceipt_organizationId_idempotencyKey_uidx').on(
+      table.organizationId,
+      table.idempotencyKey,
+    ),
+    index('inventoryReceipt_createdBy_idx').on(table.createdBy),
+    index('inventoryReceipt_supplierId_idx').on(table.supplierId),
+  ],
+);
+
+export type InventoryReceipt = typeof inventoryReceipt.$inferSelect;
+
 export const inventoryTransaction = pgTable(
   'inventory_transaction',
   {
     id: text('id').primaryKey(),
+    createdBy: text('created_by'),
+    productionBatchId: text('production_batch_id'),
     ingredientId: text('ingredient_id')
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
@@ -111,7 +169,14 @@ export const inventoryTransaction = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    receiptId: text('receipt_id').references(() => inventoryReceipt.id),
     unitCost: numeric('unit_cost', { precision: 16, scale: 6 }),
+    wasteBatchId: text('waste_batch_id'),
+    wasteMenuItemId: text('waste_menu_item_id').references(() => menuItem.id, {
+      onDelete: 'set null',
+    }),
+    wasteReason: wasteReasonEnum('waste_reason'),
+    wasteServings: integer('waste_servings'),
     createdAt: timestamp('created_at')
       .default(sql`clock_timestamp()`)
       .notNull(),
@@ -120,7 +185,13 @@ export const inventoryTransaction = pgTable(
   (table) => [
     index('inventoryTransaction_ingredientId_idx').on(table.ingredientId),
     index('inventoryTransaction_organizationId_idx').on(table.organizationId),
+    index('inventoryTransaction_organizationId_createdAt_idx').on(
+      table.organizationId,
+      table.createdAt,
+    ),
     index('inventoryTransaction_orderId_idx').on(table.orderId),
+    index('inventoryTransaction_receiptId_idx').on(table.receiptId),
+    index('inventoryTransaction_wasteMenuItemId_idx').on(table.wasteMenuItemId),
   ],
 );
 
@@ -134,17 +205,30 @@ export const recipe = pgTable(
     menuItemId: text('menu_item_id').references(() => menuItem.id, {
       onDelete: 'set null',
     }),
+    modifierId: text('modifier_id').references(() => modifier.id, {
+      onDelete: 'set null',
+    }),
     name: jsonb('name').notNull().$type<LocalizedText>(),
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     recipeInstructions: jsonb('recipe_instructions').$type<LocalizedText[]>(),
     recipeYield: integer('recipe_yield').notNull().default(1),
+    recipeYieldQuantity: numeric('recipe_yield_quantity', {
+      precision: 12,
+      scale: 3,
+    }),
+    recipeYieldUnitCode: unitCodeEnum('recipe_yield_unit_code'),
     ...timestamps,
   },
   (table) => [
     index('recipe_organizationId_idx').on(table.organizationId),
     uniqueIndex('recipe_menuItemId_uidx').on(table.menuItemId),
+    uniqueIndex('recipe_modifierId_uidx').on(table.modifierId),
+    check(
+      'recipe_menuItemId_modifierId_check',
+      sql`${table.menuItemId} is null or ${table.modifierId} is null`,
+    ),
   ],
 );
 
@@ -180,6 +264,36 @@ export const recipeIngredient = pgTable(
 
 export type RecipeIngredient = typeof recipeIngredient.$inferSelect;
 
+export const takeawayPackaging = pgTable(
+  'takeaway_packaging',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    servingTemperature: servingTemperatureEnum('serving_temperature').notNull(),
+    cupSize: cupSizeEnum('cup_size').notNull(),
+    cupSeal: cupSealEnum('cup_seal').notNull(),
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipe.id, { onDelete: 'cascade' }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex(
+      'takeawayPackaging_organizationId_temperature_size_seal_uidx',
+    ).on(
+      table.organizationId,
+      table.servingTemperature,
+      table.cupSize,
+      table.cupSeal,
+    ),
+    index('takeawayPackaging_recipeId_idx').on(table.recipeId),
+  ],
+);
+
+export type TakeawayPackaging = typeof takeawayPackaging.$inferSelect;
+
 export const supplierRelations = relations(supplier, ({ one, many }) => ({
   organization: one(organization, {
     fields: [supplier.organizationId],
@@ -201,6 +315,21 @@ export const ingredientRelations = relations(ingredient, ({ one, many }) => ({
   recipeIngredients: many(recipeIngredient),
 }));
 
+export const inventoryReceiptRelations = relations(
+  inventoryReceipt,
+  ({ one, many }) => ({
+    organization: one(organization, {
+      fields: [inventoryReceipt.organizationId],
+      references: [organization.id],
+    }),
+    supplier: one(supplier, {
+      fields: [inventoryReceipt.supplierId],
+      references: [supplier.id],
+    }),
+    inventoryTransactions: many(inventoryTransaction),
+  }),
+);
+
 export const inventoryTransactionRelations = relations(
   inventoryTransaction,
   ({ one }) => ({
@@ -216,6 +345,10 @@ export const inventoryTransactionRelations = relations(
       fields: [inventoryTransaction.organizationId],
       references: [organization.id],
     }),
+    receipt: one(inventoryReceipt, {
+      fields: [inventoryTransaction.receiptId],
+      references: [inventoryReceipt.id],
+    }),
   }),
 );
 
@@ -223,6 +356,10 @@ export const recipeRelations = relations(recipe, ({ one, many }) => ({
   menuItem: one(menuItem, {
     fields: [recipe.menuItemId],
     references: [menuItem.id],
+  }),
+  modifier: one(modifier, {
+    fields: [recipe.modifierId],
+    references: [modifier.id],
   }),
   organization: one(organization, {
     fields: [recipe.organizationId],

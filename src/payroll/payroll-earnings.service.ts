@@ -1,10 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import {
   and,
   asc,
   count,
-  desc,
   eq,
   ilike,
   inArray,
@@ -26,11 +25,14 @@ import {
 import {
   badRequestError,
   conflictError,
+  notFoundError,
 } from '../attendance/attendance-errors.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
+  escapeLike,
 } from '../common/utils/data-grid-filters.js';
+import { orderByDirection } from '../common/utils/data-grid-sort.js';
 import { payrollEarning, payrollEarningType } from '../db/schema/payroll.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -88,11 +90,10 @@ export class PayrollEarningsService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(payrollEarningType.name, `%${value}%`),
+          ilike(payrollEarningType.name, `%${escapeLike(value)}%`),
         ],
       }),
     );
-    const sort = sortDirection === 'desc' ? desc : asc;
     const [data, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -104,7 +105,10 @@ export class PayrollEarningsService {
         })
         .from(payrollEarningType)
         .where(where)
-        .orderBy(sort(fieldMap[sortBy ?? 'name']), asc(payrollEarningType.id))
+        .orderBy(
+          orderByDirection(fieldMap[sortBy ?? 'name'], sortDirection),
+          asc(payrollEarningType.id),
+        )
         .limit(limit)
         .offset(offset),
       this.db.select({ total: count() }).from(payrollEarningType).where(where),
@@ -264,7 +268,7 @@ export class PayrollEarningsService {
           eq(payrollEarningType.organizationId, actor.organizationId),
         ),
       );
-    if (!row) throw new NotFoundException();
+    if (!row) throw notFoundError();
     return row;
   }
 

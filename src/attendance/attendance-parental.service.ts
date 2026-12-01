@@ -1,11 +1,10 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   and,
   asc,
   count,
-  desc,
   eq,
   ilike,
   inArray,
@@ -20,8 +19,10 @@ import { platformMidnight } from '../common/constants/timezone.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
+  escapeLike,
   localTimeText,
 } from '../common/utils/data-grid-filters.js';
+import { orderByDirection } from '../common/utils/data-grid-sort.js';
 import {
   attendanceEmployee,
   attendanceLeaveCase,
@@ -43,7 +44,11 @@ import {
   type Transaction,
   writeAudit,
 } from './attendance-audit.js';
-import { badRequestError, conflictError } from './attendance-errors.js';
+import {
+  badRequestError,
+  conflictError,
+  notFoundError,
+} from './attendance-errors.js';
 import { countedRequestStatuses } from './attendance-rules.js';
 import {
   ATTENDANCE_REQUEST_REVIEWED_EVENT,
@@ -130,15 +135,17 @@ export class AttendanceParentalService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(user.name, `%${value}%`),
-          ilike(user.email, `%${value}%`),
-          ilike(attendanceParentalChild.reference, `%${value}%`),
-          ilike(attendanceParentalChild.label, `%${value}%`),
-          ilike(localTimeText(attendanceParentalChild.birthDate), `%${value}%`),
+          ilike(user.name, `%${escapeLike(value)}%`),
+          ilike(user.email, `%${escapeLike(value)}%`),
+          ilike(attendanceParentalChild.reference, `%${escapeLike(value)}%`),
+          ilike(attendanceParentalChild.label, `%${escapeLike(value)}%`),
+          ilike(
+            localTimeText(attendanceParentalChild.birthDate),
+            `%${escapeLike(value)}%`,
+          ),
         ],
       }),
     );
-    const sort = sortDirection === 'desc' ? desc : asc;
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -157,7 +164,10 @@ export class AttendanceParentalService {
         .innerJoin(user, eq(user.id, attendanceEmployee.userId))
         .where(where)
         .orderBy(
-          sort(sortBy ? fieldMap[sortBy] : attendanceParentalChild.createdAt),
+          orderByDirection(
+            sortBy ? fieldMap[sortBy] : attendanceParentalChild.createdAt,
+            sortDirection,
+          ),
           asc(attendanceParentalChild.id),
         )
         .limit(limit)
@@ -199,7 +209,7 @@ export class AttendanceParentalService {
             eq(attendanceEmployee.organizationId, actor.organizationId),
           ),
         );
-      if (!employee) throw new NotFoundException();
+      if (!employee) throw notFoundError();
       await assertIndependentReview(tx, actor, 'parentalChild', [
         employee.userId,
       ]);
@@ -326,7 +336,6 @@ export class AttendanceParentalService {
     if (
       !reference ||
       !label ||
-      !Number.isFinite(birthDate.getTime()) ||
       birthDate > new Date() ||
       birthDate.getTime() !== platformMidnight(birthDate.getTime())
     )
@@ -391,7 +400,7 @@ export class AttendanceParentalService {
           eq(attendanceParentalChild.organizationId, actor.organizationId),
         ),
       );
-    if (!row) throw new NotFoundException();
+    if (!row) throw notFoundError();
     await assertIndependentReview(tx, actor, 'parentalChild', [row.userId]);
     return row.child;
   }
@@ -424,7 +433,7 @@ export class AttendanceParentalService {
             eq(attendanceLeaveCase.organizationId, actor.organizationId),
           ),
         );
-      if (!row) throw new NotFoundException();
+      if (!row) throw notFoundError();
       await assertIndependentReview(tx, actor, 'leaveCase', [
         row.employee.userId,
       ]);
@@ -503,18 +512,20 @@ export class AttendanceParentalService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(user.name, `%${value}%`),
-          ilike(user.email, `%${value}%`),
-          ilike(attendanceParentalReturn.reason, `%${value}%`),
-          ilike(attendanceParentalReturn.reviewReason, `%${value}%`),
+          ilike(user.name, `%${escapeLike(value)}%`),
+          ilike(user.email, `%${escapeLike(value)}%`),
+          ilike(attendanceParentalReturn.reason, `%${escapeLike(value)}%`),
+          ilike(
+            attendanceParentalReturn.reviewReason,
+            `%${escapeLike(value)}%`,
+          ),
           ilike(
             localTimeText(attendanceParentalReturn.returnsAt),
-            `%${value}%`,
+            `%${escapeLike(value)}%`,
           ),
         ],
       }),
     );
-    const sort = sortDirection === 'asc' ? asc : desc;
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -530,7 +541,11 @@ export class AttendanceParentalService {
         .innerJoin(user, eq(user.id, attendanceEmployee.userId))
         .where(where)
         .orderBy(
-          sort(sortBy ? fieldMap[sortBy] : attendanceParentalReturn.createdAt),
+          orderByDirection(
+            sortBy ? fieldMap[sortBy] : attendanceParentalReturn.createdAt,
+            sortDirection,
+            sortBy === 'reviewReason' ? 'last' : undefined,
+          ),
           asc(attendanceParentalReturn.id),
         )
         .limit(limit)
@@ -580,7 +595,7 @@ export class AttendanceParentalService {
             eq(attendanceRequest.employeeId, employee.id),
           ),
         );
-      if (!row) throw new NotFoundException();
+      if (!row) throw notFoundError();
       const returnsAt = new Date(dto.returnsAt),
         request = row.request;
       if (
@@ -657,7 +672,7 @@ export class AttendanceParentalService {
             eq(attendanceParentalReturn.organizationId, actor.organizationId),
           ),
         );
-      if (!row) throw new NotFoundException();
+      if (!row) throw notFoundError();
       await assertIndependentReview(tx, actor, 'parentalReturn', [row.userId]);
       if (row.change.status !== 'pending')
         throw conflictError('requestAlreadyReviewed');
@@ -733,7 +748,7 @@ export class AttendanceParentalService {
             eq(attendanceParentalReturn.employeeId, employee.id),
           ),
         );
-      if (!row) throw new NotFoundException();
+      if (!row) throw notFoundError();
       if (row.status !== 'pending')
         throw conflictError('requestAlreadyReviewed');
       const [result] = await tx

@@ -1,5 +1,6 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   index,
   integer,
   jsonb,
@@ -12,15 +13,20 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
+import { coupon } from './coupons.js';
 import {
+  cupSealEnum,
   servingTemperatureLevelEnum,
   sweetnessLevelEnum,
+  type CupSeal,
+  type CupSize,
   type ServingTemperatureLevel,
   type SweetnessLevel,
 } from './enums.js';
 import { invoice } from './invoices.js';
 import { organization } from './organizations.js';
 import { orderTicketJob } from './printers.js';
+import type { SharedCartAvatar } from './shared-carts.js';
 import { user } from './users.js';
 
 // counter＝現場外帶、pickup＝線上外帶；kiosk 是收現金的機台不是點餐模式，故不在此列
@@ -56,6 +62,10 @@ export const ORDER_TERMINAL_STATUSES = [
   'OrderProblem',
   'OrderReturned',
 ] as const;
+export const ORDER_ENDED_STATUSES = [
+  'OrderDelivered',
+  ...ORDER_TERMINAL_STATUSES,
+] as const;
 export const orderStatusEnum = pgEnum('order_status', [
   ...ORDER_FLOW_STATUSES,
   ...ORDER_TERMINAL_STATUSES,
@@ -77,6 +87,9 @@ export interface OrderItemModifierSnapshot {
   modifierId: string;
   modifierName: string;
   priceAdjustment: string | null;
+  customerProvidedCup?: boolean;
+  cupSize?: CupSize;
+  cupSeal?: CupSeal;
 }
 
 export interface OrderItemAddOnSnapshot {
@@ -87,6 +100,7 @@ export interface OrderItemAddOnSnapshot {
   // 舊快照沒有此欄
   servingTemperatureLevel?: ServingTemperatureLevel | null;
   sweetnessLevel?: SweetnessLevel | null;
+  cupSeal?: CupSeal;
 }
 
 // https://schema.org/Order
@@ -98,6 +112,9 @@ export const order = pgTable(
     customer: jsonb('customer').$type<OrderCustomerSnapshot>().notNull(),
     discount: numeric('discount', { precision: 10, scale: 2 }),
     discountCode: text('discount_code'),
+    couponId: text('coupon_id').references((): AnyPgColumn => coupon.id, {
+      onDelete: 'set null',
+    }),
     discountCurrency: text('discount_currency').default('TWD'),
     mode: orderModeEnum('mode').notNull(),
     orderDate: timestamp('order_date').defaultNow().notNull(),
@@ -113,22 +130,24 @@ export const order = pgTable(
     sellerId: text('seller_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'restrict' }),
-    // additional fields
     subtotal: numeric('subtotal', { precision: 10, scale: 2 }).notNull(),
     total: numeric('total', { precision: 10, scale: 2 })
       .notNull()
       .generatedAlwaysAs(sql`"subtotal" - coalesce("discount", 0)`),
     amountPerPoint: numeric('amount_per_point', { precision: 10, scale: 2 }),
-    pointsValidityYears: integer('points_validity_years'),
     idempotencyKey: text('idempotency_key'),
     idempotencyFingerprint: text('idempotency_fingerprint'),
+    heldOfferStock: jsonb('held_offer_stock').$type<Record<string, number>>(),
     partySize: integer('party_size'),
     pickupTime: timestamp('pickup_time'),
+    readyAt: timestamp('ready_at'),
     tableNumber: integer('table_number'),
     merchantTradeNo: text('merchant_trade_no'),
     tradeNo: text('trade_no'),
     authorizationNo: text('authorization_no'),
     reconciledAt: timestamp('reconciled_at'),
+    // 不設外鍵：共享單閒置兩小時就刪除，之後仍要靠這個 id 認出同一群組的各輪訂單
+    sharedCartId: text('shared_cart_id'),
     // https://schema.org/customer
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',
@@ -142,6 +161,7 @@ export const order = pgTable(
     index('order_orderNumber_idx').on(table.orderNumber),
     index('order_confirmationNumber_idx').on(table.confirmationNumber),
     index('order_userId_createdAt_idx').on(table.userId, table.createdAt),
+    index('order_couponId_userId_idx').on(table.couponId, table.userId),
     index('order_sellerId_salesAt_idx').on(
       table.sellerId,
       sql`COALESCE(${table.paymentDate}, ${table.orderDate})`,
@@ -150,6 +170,8 @@ export const order = pgTable(
       table.sellerId,
       sql`COALESCE(${table.pickupTime}, ${table.createdAt})`,
     ),
+    index('order_sellerId_readyAt_idx').on(table.sellerId, table.readyAt),
+    index('order_sharedCartId_idx').on(table.sharedCartId),
     index('order_paymentDue_createdAt_idx')
       .on(table.createdAt)
       .where(sql`${table.orderStatus} = 'OrderPaymentDue'`),
@@ -173,7 +195,9 @@ export const orderItem = pgTable(
   {
     id: text('id').primaryKey(),
     addOns: jsonb('add_ons').$type<OrderItemAddOnSnapshot[]>(),
+    discount: numeric('discount', { precision: 10, scale: 2 }),
     menuItemId: text('menu_item_id').notNull(),
+    catalogItemId: text('catalog_item_id'),
     menuItemName: text('menu_item_name').notNull(),
     modifiers: jsonb('modifiers').$type<OrderItemModifierSnapshot[]>(),
     orderId: text('order_id')
@@ -185,9 +209,14 @@ export const orderItem = pgTable(
     ),
     // 可調時為客人所選、固定時為品項設定的等級；不適用為 null
     sweetnessLevel: sweetnessLevelEnum('sweetness_level'),
+    cupSeal: cupSealEnum('cup_seal'),
     // https://schema.org/priceCurrency
     priceCurrency: text('price_currency').default('TWD'),
     unitPrice: numeric('unit_price', { precision: 10, scale: 2 }).notNull(),
+    participantAvatar: text('participant_avatar').$type<SharedCartAvatar>(),
+    participantNickname: text('participant_nickname'),
+    preparedAt: timestamp('prepared_at'),
+    cupReceivedAt: timestamp('cup_received_at'),
     ...timestamps,
   },
   (table) => [index('orderItem_orderId_idx').on(table.orderId)],

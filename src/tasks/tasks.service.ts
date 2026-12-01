@@ -3,24 +3,26 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { lt, sql } from 'drizzle-orm';
 import { AttendanceNotificationsService } from '../attendance/attendance-notifications.service.js';
+import { anniversary } from '../attendance/leave-rules.js';
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
+import { CouponsService } from '../coupons/coupons.service.js';
+import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
+import { MenuStockService } from '../inventory/menu-stock.service.js';
+import { OrderNotificationsService } from '../orders/order-notifications.service.js';
+import { OrdersService } from '../orders/orders.service.js';
 import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
+import { PointsService } from '../points/points.service.js';
+import { PushService } from '../push/push.service.js';
+import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
-const AUDIT_LOG_RETENTION_MONTHS = 12;
 const ECPAY_CALLBACK_LOG_RETENTION_MONTHS = 6;
 const ATTENDANCE_AUDIT_RETENTION_MONTHS = 60;
-
-const monthsAgo = (months: number): Date => {
-  const cutoff = new Date();
-  cutoff.setMonth(cutoff.getMonth() - months);
-
-  return cutoff;
-};
 
 @Injectable()
 export class TasksService {
@@ -29,8 +31,16 @@ export class TasksService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly attendanceNotificationsService: AttendanceNotificationsService,
+    private readonly couponsService: CouponsService,
     private readonly deletedRecordsService: DeletedRecordsService,
+    private readonly inventoryNotificationsService: InventoryNotificationsService,
+    private readonly menuStockService: MenuStockService,
+    private readonly orderNotificationsService: OrderNotificationsService,
+    private readonly ordersService: OrdersService,
     private readonly payrollRulesService: PayrollRulesService,
+    private readonly pointsService: PointsService,
+    private readonly pushService: PushService,
+    private readonly sharedCartsService: SharedCartsService,
     private readonly waitlistService: WaitlistService,
   ) {}
 
@@ -61,6 +71,35 @@ export class TasksService {
     }
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleBirthdayCouponsCron() {
+    try {
+      const members = await this.couponsService.issueBirthdayCoupons();
+
+      if (members) this.logger.log(`為 ${members} 位當月壽星發放生日券`);
+    } catch (error) {
+      this.logger.error('發放生日券失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_4AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleOfferDailyLimitResetCron() {
+    try {
+      const organizations = await this.menuStockService.resetDailyLimits();
+
+      if (organizations)
+        this.logger.log(`恢復 ${organizations} 間門市的每日限量`);
+    } catch (error) {
+      this.logger.error('恢復每日限量失敗', error);
+    }
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_4AM, {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
@@ -84,6 +123,51 @@ export class TasksService {
     }
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleLowStockDigestCron() {
+    try {
+      const notified =
+        await this.inventoryNotificationsService.notifyLowStockDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封低庫存摘要`);
+    } catch (error) {
+      this.logger.error('寄送低庫存摘要失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleDailySalesDigestCron() {
+    try {
+      const notified =
+        await this.orderNotificationsService.notifyDailySalesDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封營業摘要`);
+    } catch (error) {
+      this.logger.error('寄送營業摘要失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handlePlatformDailyDigestCron() {
+    try {
+      const notified =
+        await this.orderNotificationsService.notifyPlatformDailyDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封全平台每日總覽`);
+    } catch (error) {
+      this.logger.error('寄送全平台每日總覽失敗', error);
+    }
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_9AM, {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
@@ -96,6 +180,32 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封特休取得通知`);
     } catch (error) {
       this.logger.error('寄送特休取得通知失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_10AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handlePointsExpiryReminderCron() {
+    try {
+      const notified = await this.pointsService.notifyExpiringPoints();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封點數到期提醒`);
+    } catch (error) {
+      this.logger.error('寄送點數到期提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_10_MINUTES, { disabled: !CRON_ENABLED })
+  async handleMissingClockOutCron() {
+    try {
+      const notified =
+        await this.attendanceNotificationsService.notifyMissingClockOuts();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封補打下班卡提醒`);
+    } catch (error) {
+      this.logger.error('寄送補打下班卡提醒失敗', error);
     }
   }
 
@@ -114,14 +224,13 @@ export class TasksService {
     await Promise.all(
       cleanupTargets.map(async ({ label, table }) => {
         try {
-          const deleted = await this.db
+          const { rowCount } = await this.db
             .delete(table)
-            .where(lt(table.expiresAt, now))
-            .returning();
+            .where(lt(table.expiresAt, now));
 
-          if (!deleted.length) return;
+          if (!rowCount) return;
 
-          this.logger.log(`清除 ${deleted.length} 筆過期 ${label}`);
+          this.logger.log(`清除 ${rowCount} 筆過期 ${label}`);
         } catch (error) {
           this.logger.error(`清除過期 ${label} 失敗`, error);
         }
@@ -147,6 +256,52 @@ export class TasksService {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
   })
+  async handleOrderPersonalDataCron() {
+    try {
+      const erased = await this.ordersService.erasePersonalData();
+
+      if (erased) this.logger.log(`清除 ${erased} 筆已結束訪客訂單的聯絡資料`);
+    } catch (error) {
+      this.logger.error('清除訪客訂單個資失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handlePushSubscriptionRetentionCron() {
+    try {
+      const purged = await this.pushService.purgeEnded();
+
+      if (purged)
+        this.logger.log(`刪除 ${purged} 筆訂單或候位已結束的推播訂閱`);
+    } catch (error) {
+      this.logger.error('刪除已結束訂單與候位的推播訂閱失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleSharedCartRetentionCron() {
+    try {
+      const { carts, requests } = await this.sharedCartsService.purgeExpired();
+
+      if (carts || requests)
+        this.logger.log(
+          `清除 ${carts} 張已失效的共享點餐單與 ${requests} 筆逾時的加入請求`,
+        );
+    } catch (error) {
+      this.logger.error('清除失效共享點餐單失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
   async handleDeletedRecordRetentionCron() {
     try {
       const purged = await this.deletedRecordsService.purgeExpired();
@@ -165,7 +320,7 @@ export class TasksService {
     await this.purge(
       '異動紀錄',
       schema.auditLog,
-      monthsAgo(AUDIT_LOG_RETENTION_MONTHS),
+      anniversary(new Date(), -AUDIT_LOG_RETENTION_MONTHS),
     );
   }
 
@@ -177,7 +332,7 @@ export class TasksService {
     await this.purge(
       '綠界回調紀錄',
       schema.ecpayCallbackLog,
-      monthsAgo(ECPAY_CALLBACK_LOG_RETENTION_MONTHS),
+      anniversary(new Date(), -ECPAY_CALLBACK_LOG_RETENTION_MONTHS),
     );
   }
 
@@ -189,7 +344,7 @@ export class TasksService {
     await this.purge(
       '出勤稽核紀錄',
       schema.attendanceAudit,
-      monthsAgo(ATTENDANCE_AUDIT_RETENTION_MONTHS),
+      anniversary(new Date(), -ATTENDANCE_AUDIT_RETENTION_MONTHS),
     );
   }
 

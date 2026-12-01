@@ -23,10 +23,10 @@ import {
   OrderQrSecretResponseDto,
   OrderQrSessionResponseDto,
 } from './dto/order-qr.dto.js';
+import { ORDER_PAGE_MODES } from './order-page-modes.js';
 import {
   ORDER_QR_SESSION_COOKIE,
   setOrderQrSessionCookie,
-  type QrOrderMode,
 } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 
@@ -34,13 +34,6 @@ const ORDER_QR_SECRET_AUDIT: AuditTarget = {
   resource: 'organization',
   idSource: { column: 'organizationId', organization: true },
   via: { table: 'orderQrSecret', ownerColumn: 'organizationId' },
-};
-
-// 前台點餐頁 order/[mode] 的路徑段，前台改路由要一起改
-const ORDER_PAGE_MODES: Record<QrOrderMode, string> = {
-  counter: 'counter',
-  dineIn: 'dine-in',
-  driveThru: 'drive-thru',
 };
 
 @ApiTags('orders')
@@ -101,7 +94,7 @@ export class OrderQrController {
   @Audit(ORDER_QR_SECRET_AUDIT)
   @ApiOperation({
     summary:
-      '更換店內 QR code 金鑰：已印出的桌號／櫃台／得來速 QR code 立即失效',
+      '更換店內 QR code 金鑰：已印出的桌號／櫃台／得來速點餐與門市現場候位 QR code 立即失效',
   })
   rotateSecret(
     @Param('organizationSlug') organizationSlug: string,
@@ -113,7 +106,7 @@ export class OrderQrController {
   @Roles({ organization: ['update'] }, 'organizationSlug')
   @Audit(ORDER_QR_SECRET_AUDIT)
   @ApiOperation({
-    summary: '換回上一把金鑰：更換前印出的 QR code 恢復有效',
+    summary: '換回上一把金鑰：更換前印出的點餐與門市現場候位 QR code 恢復有效',
   })
   restoreSecret(
     @Param('organizationSlug') organizationSlug: string,

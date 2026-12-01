@@ -1,10 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import {
   and,
   asc,
   count,
-  desc,
   eq,
   ilike,
   ne,
@@ -17,7 +16,9 @@ import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
+  escapeLike,
 } from '../common/utils/data-grid-filters.js';
+import { orderByDirection } from '../common/utils/data-grid-sort.js';
 import { attendanceShiftType } from '../db/schema/attendance.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -28,7 +29,11 @@ import {
   writeAudit,
   type RestoredRecord,
 } from './attendance-audit.js';
-import { badRequestError, conflictError } from './attendance-errors.js';
+import {
+  badRequestError,
+  conflictError,
+  notFoundError,
+} from './attendance-errors.js';
 import {
   MAX_DAILY_WORK_SECONDS,
   scheduledWorkSeconds,
@@ -81,13 +86,12 @@ export class AttendanceShiftTypesService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(attendanceShiftType.name, `%${value}%`),
-          ilike(attendanceShiftType.startTime, `%${value}%`),
-          ilike(attendanceShiftType.endTime, `%${value}%`),
+          ilike(attendanceShiftType.name, `%${escapeLike(value)}%`),
+          ilike(attendanceShiftType.startTime, `%${escapeLike(value)}%`),
+          ilike(attendanceShiftType.endTime, `%${escapeLike(value)}%`),
         ],
       }),
     );
-    const sort = sortDirection === 'desc' ? desc : asc;
     const [data, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -100,7 +104,7 @@ export class AttendanceShiftTypesService {
         .from(attendanceShiftType)
         .where(where)
         .orderBy(
-          sort(fieldMap[sortBy ?? 'startTime']),
+          orderByDirection(fieldMap[sortBy ?? 'startTime'], sortDirection),
           asc(attendanceShiftType.id),
         )
         .limit(limit)
@@ -200,7 +204,7 @@ export class AttendanceShiftTypesService {
           eq(attendanceShiftType.organizationId, actor.organizationId),
         ),
       );
-    if (!row) throw new NotFoundException();
+    if (!row) throw notFoundError();
     return row;
   }
 

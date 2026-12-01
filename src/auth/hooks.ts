@@ -3,11 +3,12 @@
 import { Logger } from '@nestjs/common';
 
 import {
+  APIError,
   createAuthMiddleware,
   getSessionFromCtx,
   isAPIError,
 } from 'better-auth/api';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -30,6 +31,9 @@ import {
 } from './closure-guards.js';
 import { assertUserDeletable } from './deletion-guards.js';
 import type { LocalizeAuthError } from './i18n.js';
+import { assertKeepsOwner, assertMayManageMember } from './owner-guards.js';
+import { removeRevokedPlatformAdminMemberships } from './platform-admin-members.js';
+import { rememberSignInLanguage } from './sign-up-language.js';
 
 import type {
   AuditAction,
@@ -69,12 +73,24 @@ type Event = {
   target: Target;
   before?: AuditRow;
   changes?: AuditChanges;
+  fields?: string[];
 };
 
 type Body = Record<string, unknown>;
 
 const asString = (value: unknown) =>
   typeof value === 'string' ? value : undefined;
+
+const asCoercedId = (value: unknown): string | undefined =>
+  typeof value === 'string'
+    ? value
+    : typeof value === 'number' ||
+        typeof value === 'boolean' ||
+        typeof value === 'bigint'
+      ? String(value)
+      : Array.isArray(value)
+        ? value.map(asCoercedId).join(',')
+        : undefined;
 
 const asRow = (value: unknown): AuditRow | undefined =>
   typeof value === 'object' && value !== null ? (value as AuditRow) : undefined;
@@ -87,7 +103,7 @@ const toTarget =
     return value ? { resource, id: value } : undefined;
   };
 
-const userTarget = toTarget('user');
+const userTarget = (id: unknown) => toTarget('user')(asCoercedId(id));
 const invitationTarget = toTarget('invitation');
 
 const BEFORE_TARGETS: Record<string, (body: Body) => Target | undefined> = {
@@ -164,7 +180,7 @@ const toEvents = (
         : [];
     }
     case '/admin/set-user-password': {
-      const id = asString(body.userId);
+      const id = asCoercedId(body.userId);
 
       return id
         ? [
@@ -187,6 +203,13 @@ const toEvents = (
               changes: { revokedSessions: { before: null, after: count } },
             },
           ]
+        : [];
+    }
+    case '/update-user': {
+      const id = asString(before?.id);
+
+      return id
+        ? [{ target: { resource: 'user', id }, before, fields: ['image'] }]
         : [];
     }
     case '/organization/add-team-member': {
@@ -215,7 +238,12 @@ const toEvents = (
         ? [
             {
               target: { resource: 'team', id },
-              changes: { member: { before: body.userId ?? null, after: null } },
+              changes: {
+                member: {
+                  before: asCoercedId(body.userId) ?? null,
+                  after: null,
+                },
+              },
             },
           ]
         : [];
@@ -285,17 +313,22 @@ const getLabel = async (resource: AuditedResource, row: AuditRow) => {
   }
 };
 
-const writeEvent = async (
+export const writeAuditEvent = async (
   actor: { id: string; name: string; email: string },
-  { target, before, changes: explicitChanges }: Event,
+  { target, before, changes: explicitChanges, fields }: Event,
 ) => {
   const after = await findRow(target);
   const row = after ?? before;
   if (!row) return;
 
-  const changes =
+  const diffed =
     explicitChanges ??
     diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS[target.resource]);
+  const changes = fields
+    ? Object.fromEntries(
+        Object.entries(diffed).filter(([field]) => fields.includes(field)),
+      )
+    : diffed;
   if (!Object.keys(changes).length) return;
 
   const action: AuditAction = explicitChanges
@@ -337,7 +370,39 @@ const writeEvent = async (
   });
 };
 
+const MANAGED_MEMBERS: Record<
+  string,
+  (body: Body) => { memberIdOrEmail?: string; userId?: string }
+> = {
+  '/organization/remove-member': ({ memberIdOrEmail }) => ({
+    memberIdOrEmail: asString(memberIdOrEmail),
+  }),
+  '/organization/update-member-role': ({ memberId }) => ({
+    memberIdOrEmail: asString(memberId),
+  }),
+  '/organization/remove-team-member': ({ userId }) => ({
+    userId: asCoercedId(userId),
+  }),
+};
+
 const SELF_DELETE_PATHS = new Set(['/delete-user', '/delete-user/callback']);
+
+const PLATFORM_ROLE_PATHS = new Set(['/admin/set-role', '/admin/update-user']);
+
+const REQUESTED_ROLES: Record<string, (body: Body) => unknown> = {
+  '/admin/create-user': ({ role, data }) => role ?? asRow(data)?.role,
+  '/admin/set-role': ({ role }) => role,
+  '/admin/update-user': ({ data }) => asRow(data)?.role,
+};
+
+const requestsManyRoles = (requested: unknown) => {
+  const roles = Array.isArray(requested) ? requested : [requested];
+
+  return (
+    roles.length > 1 ||
+    roles.some((role) => typeof role === 'string' && role.includes(','))
+  );
+};
 
 const REVOKE_SESSION_PATHS = new Set([
   '/admin/revoke-user-session',
@@ -360,7 +425,7 @@ const countRevokedSessions = async (
     return row ? { userId: row.userId, count: 1 } : undefined;
   }
 
-  const userId = asString(body.userId);
+  const userId = asCoercedId(body.userId);
   if (!userId) return undefined;
 
   const rows = await authDb().query.session.findMany({
@@ -373,6 +438,7 @@ const countRevokedSessions = async (
 
 type AuthHookState = {
   snapshot?: AuditRow;
+  linkedUser?: AuditRow;
   selfDeletedUserId?: string;
   deletion?: { parent: DeletionParent; sinceId: string };
 };
@@ -395,6 +461,8 @@ export const authHookState = () => {
 export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
   before: createAuthMiddleware(async (ctx) => {
     try {
+      if (ctx.path === '/sign-in/social') await rememberSignInLanguage(ctx);
+
       if (
         ctx.path === '/admin/remove-user' ||
         SELF_DELETE_PATHS.has(ctx.path)
@@ -404,7 +472,7 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
         const userId = isSelfDelete
           ? session?.user.id
           : session?.user.role === 'admin'
-            ? asString(asRow(ctx.body)?.userId)
+            ? asCoercedId(asRow(ctx.body)?.userId)
             : undefined;
 
         if (userId) {
@@ -417,6 +485,30 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
         }
       }
 
+      if (requestsManyRoles(REQUESTED_ROLES[ctx.path]?.(asRow(ctx.body) ?? {})))
+        throw new APIError('BAD_REQUEST', {
+          message: 'A user can only have one role',
+          code: 'USER_CAN_ONLY_HAVE_ONE_ROLE',
+        });
+
+      if (PLATFORM_ROLE_PATHS.has(ctx.path)) {
+        const body = asRow(ctx.body) ?? {};
+        if (
+          ctx.path === '/admin/set-role' ||
+          'role' in (asRow(body.data) ?? {})
+        ) {
+          const session = await getSessionFromCtx(ctx);
+          if (
+            session?.user.role === 'admin' &&
+            session.user.id === asCoercedId(body.userId)
+          )
+            throw new APIError('BAD_REQUEST', {
+              message: 'You cannot change your own role',
+              code: 'YOU_CANNOT_CHANGE_YOUR_OWN_ROLE',
+            });
+        }
+      }
+
       if (ctx.path === '/organization/delete') {
         const organizationId = asString(asRow(ctx.body)?.organizationId);
         if (organizationId)
@@ -424,6 +516,35 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
             parent: { table: 'organization', id: organizationId },
             sinceId: await latestDeletedRecordId(),
           };
+      }
+
+      const managedMember = MANAGED_MEMBERS[ctx.path];
+      if (managedMember) {
+        const session = await getSessionFromCtx(ctx);
+        const body = asRow(ctx.body) ?? {};
+        if (session)
+          await assertMayManageMember(
+            session.user,
+            managedMember(body),
+            asString(body.organizationId) ||
+              asString(asRow(session.session)?.activeOrganizationId),
+          );
+      }
+
+      if (ctx.path === '/organization/leave') {
+        const session = await getSessionFromCtx(ctx);
+        const organizationId = asString(asRow(ctx.body)?.organizationId);
+        const leaving =
+          session && organizationId
+            ? await authDb().query.member.findFirst({
+                where: and(
+                  eq(schema.member.organizationId, organizationId),
+                  eq(schema.member.userId, session.user.id),
+                ),
+                columns: { id: true },
+              })
+            : undefined;
+        if (leaving) await assertKeepsOwner(leaving.id);
       }
 
       if (ctx.path === '/organization/remove-team') {
@@ -439,6 +560,7 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
         const session = await getSessionFromCtx(ctx);
         if (session)
           await assertOrganizationOpen(
+            ctx.path,
             asRow(ctx.body) ?? {},
             asString(asRow(session.session)?.activeOrganizationId),
           );
@@ -452,6 +574,19 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
         } catch (error) {
           logger.error('Failed to snapshot audit target', error);
         }
+      }
+
+      // 換下的頭像要有異動紀錄，孤兒圖片清理才會保留 7 天
+      if (ctx.path === '/update-user' && 'image' in (asRow(ctx.body) ?? {})) {
+        const session = await getSessionFromCtx(ctx);
+        if (session)
+          try {
+            authHookState().snapshot = await runInAuthSavepoint(() =>
+              findRow({ resource: 'user', id: session.user.id }),
+            );
+          } catch (error) {
+            logger.error('Failed to snapshot audit target', error);
+          }
       }
 
       const target = BEFORE_TARGETS[ctx.path]?.(asRow(ctx.body) ?? {});
@@ -502,10 +637,24 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
         logger.error('Failed to erase deleted account copies', error);
       }
 
+    const roleTargetId = asCoercedId(asRow(ctx.body)?.userId);
+    const removedMembers =
+      PLATFORM_ROLE_PATHS.has(ctx.path) &&
+      roleTargetId &&
+      !isAPIError(ctx.context.returned)
+        ? await removeRevokedPlatformAdminMemberships(roleTargetId)
+        : [];
+
     const returned = asRow(ctx.context.returned);
     if (!returned || isAPIError(returned)) return;
 
-    const events = toEvents(ctx.path, asRow(ctx.body) ?? {}, returned, before);
+    const events = [
+      ...toEvents(ctx.path, asRow(ctx.body) ?? {}, returned, before),
+      ...removedMembers.map((row): Event => ({
+        target: { resource: 'member', id: row.id },
+        before: row,
+      })),
+    ];
     if (!events.length) return;
 
     try {
@@ -514,7 +663,7 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
       if (!actor) return;
 
       await runInAuthSavepoint(async () => {
-        for (const event of events) await writeEvent(actor, event);
+        for (const event of events) await writeAuditEvent(actor, event);
       });
     } catch (error) {
       logger.error('Failed to write audit log', error);

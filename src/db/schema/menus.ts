@@ -7,7 +7,9 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   AnyPgColumn,
+  boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -16,10 +18,13 @@ import {
   pgTable,
   text,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
+import { catalogItem, catalogModifier, catalogSection } from './catalog.js';
 import { timestamps } from './columns.helpers.js';
 import {
+  restrictedDietEnum,
   servingTemperatureEnum,
   servingTemperatureLevelEnum,
   sweetnessEnum,
@@ -29,22 +34,6 @@ import {
 import { orderModeEnum } from './orders.js';
 import { organization } from './organizations.js';
 import { printer } from './printers.js';
-
-// https://schema.org/RestrictedDiet
-export const restrictedDietEnum = pgEnum('restricted_diet', [
-  'DiabeticDiet',
-  'GlutenFreeDiet',
-  'HalalDiet',
-  'HinduDiet',
-  'KosherDiet',
-  'LowCalorieDiet',
-  'LowFatDiet',
-  'LowLactoseDiet',
-  'LowSaltDiet',
-  'VeganDiet',
-  'VegetarianDiet',
-]);
-export type RestrictedDiet = (typeof restrictedDietEnum.enumValues)[number];
 
 // https://schema.org/ItemAvailability
 export const itemAvailabilityEnum = pgEnum('item_availability', [
@@ -95,12 +84,20 @@ export const menuSection = pgTable(
       (): AnyPgColumn => printer.id,
       { onDelete: 'set null' },
     ),
-    // additional fields
     sortOrder: integer('sort_order').notNull().default(0),
+    catalogSectionId: text('catalog_section_id').references(
+      () => catalogSection.id,
+    ),
+    hidden: boolean('hidden').notNull().default(false),
     ...timestamps,
   },
   (table) => [
     index('menuSection_menuId_idx').on(table.menuId),
+    index('menuSection_catalogSectionId_idx').on(table.catalogSectionId),
+    uniqueIndex('menuSection_menuId_catalogSectionId_uidx').on(
+      table.menuId,
+      table.catalogSectionId,
+    ),
     index('menuSection_parentSectionId_idx').on(table.parentSectionId),
     index('menuSection_orderTicketPrinterId_idx').on(
       table.orderTicketPrinterId,
@@ -150,7 +147,6 @@ export const menuItem = pgTable(
     recommendedServingTemperatureLevel: servingTemperatureLevelEnum(
       'recommended_serving_temperature_level',
     ),
-    // 甜度：不適用（如餐點）、固定（如預調飲）、可調
     sweetness: sweetnessEnum('sweetness').notNull().default('NotApplicable'),
     // 甜度固定時的等級；其他情況為 null
     fixedSweetnessLevel: sweetnessLevelEnum('fixed_sweetness_level'),
@@ -158,7 +154,6 @@ export const menuItem = pgTable(
     recommendedSweetnessLevel: sweetnessLevelEnum(
       'recommended_sweetness_level',
     ),
-    // 可販售的點餐模式；預設四種全開
     availableModes: orderModeEnum('available_modes')
       .array()
       .notNull()
@@ -169,12 +164,17 @@ export const menuItem = pgTable(
       (): AnyPgColumn => printer.id,
       { onDelete: 'set null' },
     ),
-    // additional fields
     sortOrder: integer('sort_order').notNull().default(0),
+    catalogItemId: text('catalog_item_id').references(() => catalogItem.id),
     ...timestamps,
   },
   (table) => [
     index('menuItem_menuId_idx').on(table.menuId),
+    index('menuItem_catalogItemId_idx').on(table.catalogItemId),
+    uniqueIndex('menuItem_menuId_catalogItemId_uidx').on(
+      table.menuId,
+      table.catalogItemId,
+    ),
     index('menuItem_menuSectionId_idx').on(table.menuSectionId),
     index('menuItem_orderTicketPrinterId_idx').on(table.orderTicketPrinterId),
     check(
@@ -192,9 +192,12 @@ export type MenuItem = typeof menuItem.$inferSelect;
 
 // https://schema.org/QuantitativeValue
 export interface QuantitativeValue {
+  maxValue?: number;
   unitText?: string;
   value?: number;
 }
+
+export type EligibleQuantity = Required<Pick<QuantitativeValue, 'maxValue'>>;
 
 // https://schema.org/PriceSpecification
 export interface PriceSpecification {
@@ -216,9 +219,15 @@ export const offer = pgTable(
     }),
     price: numeric('price', { precision: 10, scale: 2 }),
     availability: itemAvailabilityEnum('availability').default('InStock'),
+    // 系統因剩餘數量歸零或食材不足而改成售完；補貨後只會自動恢復這種，不動店員手動設的售完
+    autoSoldOut: boolean('auto_sold_out').notNull().default(false),
     availableHours: text('available_hours'),
     deliveryLeadTimeMinutes: integer('delivery_lead_time_minutes'),
     inventoryLevel: jsonb('inventory_level').$type<QuantitativeValue>(),
+    dailyLimit: integer('daily_limit'),
+    dailyLimitResetOn: date('daily_limit_reset_on'),
+    // https://schema.org/eligibleQuantity
+    eligibleQuantity: jsonb('eligible_quantity').$type<EligibleQuantity>(),
     priceSpecification: jsonb(
       'price_specification',
     ).$type<PriceSpecification>(),
@@ -254,6 +263,14 @@ export const menuItemAddOn = pgTable(
     index('menuItemAddOn_menuItemId_idx').on(table.menuItemId),
     index('menuItemAddOn_addOnMenuItemId_idx').on(table.addOnMenuItemId),
     index('menuItemAddOn_addOnMenuSectionId_idx').on(table.addOnMenuSectionId),
+    uniqueIndex('menuItemAddOn_menuItemId_addOnMenuItemId_uidx').on(
+      table.menuItemId,
+      table.addOnMenuItemId,
+    ),
+    uniqueIndex('menuItemAddOn_menuItemId_addOnMenuSectionId_uidx').on(
+      table.menuItemId,
+      table.addOnMenuSectionId,
+    ),
   ],
 );
 
@@ -287,17 +304,29 @@ export const modifier = pgTable(
       .notNull()
       .references(() => modifierGroup.id, { onDelete: 'cascade' }),
     displayName: jsonb('display_name').notNull().$type<LocalizedText>(),
+    image: text('image'),
     priceAdjustment: numeric('price_adjustment', { precision: 10, scale: 2 }),
     availability: itemAvailabilityEnum('availability').default('InStock'),
-    // 可販售的點餐模式；預設四種全開
+    autoSoldOut: boolean('auto_sold_out').notNull().default(false),
     availableModes: orderModeEnum('available_modes')
       .array()
       .notNull()
       .default(orderModeEnum.enumValues),
     sortOrder: integer('sort_order').notNull().default(0),
+    menuId: text('menu_id').references(() => menu.id, { onDelete: 'cascade' }),
+    catalogModifierId: text('catalog_modifier_id').references(
+      () => catalogModifier.id,
+    ),
     ...timestamps,
   },
-  (table) => [index('modifier_modifierGroupId_idx').on(table.modifierGroupId)],
+  (table) => [
+    index('modifier_modifierGroupId_idx').on(table.modifierGroupId),
+    index('modifier_catalogModifierId_idx').on(table.catalogModifierId),
+    uniqueIndex('modifier_menuId_catalogModifierId_uidx').on(
+      table.menuId,
+      table.catalogModifierId,
+    ),
+  ],
 );
 
 export type Modifier = typeof modifier.$inferSelect;
@@ -319,6 +348,10 @@ export const menuItemModifierGroup = pgTable(
   (table) => [
     index('menuItemModifierGroup_menuItemId_idx').on(table.menuItemId),
     index('menuItemModifierGroup_modifierGroupId_idx').on(
+      table.modifierGroupId,
+    ),
+    uniqueIndex('menuItemModifierGroup_menuItemId_modifierGroupId_uidx').on(
+      table.menuItemId,
       table.modifierGroupId,
     ),
   ],
@@ -408,6 +441,10 @@ export const modifierRelations = relations(modifier, ({ one }) => ({
   modifierGroup: one(modifierGroup, {
     fields: [modifier.modifierGroupId],
     references: [modifierGroup.id],
+  }),
+  catalogModifier: one(catalogModifier, {
+    fields: [modifier.catalogModifierId],
+    references: [catalogModifier.id],
   }),
 }));
 

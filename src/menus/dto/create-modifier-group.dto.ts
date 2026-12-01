@@ -1,23 +1,31 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { IsInt, IsObject, IsOptional, Min } from 'class-validator';
+import { IsInt, IsOptional, Max, Min, ValidateIf } from 'class-validator';
+import {
+  IsLocalizedText,
+  IsCompleteLocalizedText,
+} from '../../common/decorators/is-localized-text.decorator.js';
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
 
 export class CreateModifierGroupDto {
   @ApiProperty({
+    type: LocalizedTextDto,
     description: '群組名稱，如「甜度」「加料」',
     example: { 'zh-TW': '甜度', en: 'Sweetness' },
   })
-  @IsObject()
+  @IsLocalizedText()
+  @IsCompleteLocalizedText()
   displayName: LocalizedText;
 
   @ApiPropertyOptional({
     default: 0,
     description: '最少選擇數量；>= 1 代表必選',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   @Min(0)
+  @Max(99)
   minSelectionCount?: number;
 
   @ApiPropertyOptional({
@@ -27,5 +35,6 @@ export class CreateModifierGroupDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(99)
   maxSelectionCount?: number | null;
 }

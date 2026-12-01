@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 
 import { isPrintable } from '../../common/utils/invoices.js';
 import { order } from '../../db/schema/orders.js';
@@ -40,6 +40,7 @@ import type {
 import {
   isOnline,
   pollIntervalOf,
+  PRINTER_OFFLINE_AFTER_MS,
   type PrintJobSource,
   PrintersService,
   type Tx,
@@ -90,7 +91,7 @@ export class InvoicePrinterService implements PrintJobSource {
     if (!invoiceIds.length) return;
 
     const rows = await this.db
-      .select({ orderId: invoice.orderId })
+      .selectDistinct({ orderId: invoice.orderId })
       .from(invoice)
       .where(inArray(invoice.id, invoiceIds));
 
@@ -113,7 +114,6 @@ export class InvoicePrinterService implements PrintJobSource {
     return !!(await this.findPrinter(organizationId));
   }
 
-  /** null 代表沒有設定印表機 */
   async printerOnline(organizationId: string): Promise<boolean | null> {
     const printer = await this.findPrinter(organizationId);
     if (!printer) return null;
@@ -150,6 +150,10 @@ export class InvoicePrinterService implements PrintJobSource {
             invoicePrintJob.organizationId,
             offline.map(({ organizationId }) => organizationId),
           ),
+          lt(
+            invoicePrintJob.sentAt,
+            new Date(Date.now() - PRINTER_OFFLINE_AFTER_MS),
+          ),
         ),
       )
       .returning({
@@ -157,8 +161,14 @@ export class InvoicePrinterService implements PrintJobSource {
         organizationId: invoicePrintJob.organizationId,
       });
 
+    const invoiceIdsByOrganization = new Map<string, string[]>();
     for (const { invoiceId, organizationId } of stuck)
-      await this.emitOrdersUpdated(organizationId, [invoiceId]);
+      invoiceIdsByOrganization.set(organizationId, [
+        ...(invoiceIdsByOrganization.get(organizationId) ?? []),
+        invoiceId,
+      ]);
+    for (const [organizationId, invoiceIds] of invoiceIdsByOrganization)
+      await this.emitOrdersUpdated(organizationId, invoiceIds);
   }
 
   async registerPrinter(
@@ -228,7 +238,7 @@ export class InvoicePrinterService implements PrintJobSource {
     const organizationId =
       await this.printersService.findOrganizationId(organizationSlug);
 
-    await this.db.transaction(async (tx) => {
+    const changed = await this.db.transaction(async (tx) => {
       await tx
         .delete(printerTable)
         .where(
@@ -237,7 +247,7 @@ export class InvoicePrinterService implements PrintJobSource {
             eq(printerTable.purpose, 'invoice'),
           ),
         );
-      await tx
+      const cancelled = await tx
         .update(invoicePrintJob)
         .set({ finishedAt: new Date(), status: 'cancelled' })
         .where(
@@ -245,9 +255,10 @@ export class InvoicePrinterService implements PrintJobSource {
             eq(invoicePrintJob.organizationId, organizationId),
             eq(invoicePrintJob.status, 'queued'),
           ),
-        );
+        )
+        .returning({ invoiceId: invoicePrintJob.invoiceId });
       // 已交給印表機但沒回報的，換掉印表機後就再也等不到結果
-      await tx
+      const unanswered = await tx
         .update(invoicePrintJob)
         .set({ status: 'unknown' })
         .where(
@@ -255,8 +266,13 @@ export class InvoicePrinterService implements PrintJobSource {
             eq(invoicePrintJob.organizationId, organizationId),
             eq(invoicePrintJob.status, 'sent'),
           ),
-        );
+        )
+        .returning({ invoiceId: invoicePrintJob.invoiceId });
+
+      return [...cancelled, ...unanswered].map(({ invoiceId }) => invoiceId);
     });
+
+    await this.emitOrdersUpdated(organizationId, changed);
   }
 
   /** 同一張發票已有正本在途時回傳 null */

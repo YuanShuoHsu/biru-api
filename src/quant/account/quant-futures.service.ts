@@ -1,14 +1,12 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
-import { I18nContext, I18nService } from 'nestjs-i18n';
 import { randomUUID } from 'node:crypto';
-
-import type { I18nTranslations } from '../../generated/i18n.generated.js';
 
 import type {
   AdjustIsolatedMarginDto,
   PlaceFuturesOrderDto,
   QuantFundingFeeDto,
+  QuantFundingFeeHistoryQueryDto,
   QuantFuturesAccountDto,
   QuantFuturesFillDto,
   QuantFuturesFillHistoryQueryDto,
@@ -19,6 +17,7 @@ import type {
   QuantFuturesSymbolSettingsDto,
   QuantPositionDto,
   QuantPositionHistoryDto,
+  QuantPositionHistoryQueryDto,
 } from '../dto/quant-futures.dto.js';
 import type { PlaceQuantOrderResponseDto } from '../dto/quant-account.dto.js';
 import { FuturesAccount } from '../engine/futures-account.js';
@@ -34,18 +33,19 @@ import type {
   PionexFuturesBalance,
   PionexFuturesFill,
   PionexFuturesOrder,
+  PionexFuturesOrderType,
   PionexHistoryPosition,
   PionexMarginMode,
   PionexPosition,
   PionexPositionMode,
 } from '../pionex/pionex.types.js';
+import { badRequestError } from '../quant-errors.js';
 
 import { collectHistoryPage, type HistoryPage } from './history-page.js';
 import { QuantAccountService } from './quant-account.service.js';
 
 // 合約端點的權重一律是 5
 const FUTURES_WEIGHT = 5;
-const HISTORY_LIMIT = 50;
 const HISTORY_BATCH = 200;
 
 const toOrder = (order: PionexFuturesOrder): QuantFuturesOrderDto => ({
@@ -75,6 +75,14 @@ const toFill = (fill: PionexFuturesFill): QuantFuturesFillDto => ({
   side: fill.side,
   size: Number(fill.size),
   time: fill.timestamp,
+});
+
+const toFundingFee = (funding: PionexFundingFee): QuantFundingFeeDto => ({
+  coin: funding.fundingCoin,
+  fee: Number(funding.fundingFee),
+  rate: Number(funding.fundingRate),
+  symbol: funding.symbol,
+  time: funding.timestamp,
 });
 
 const toPosition = (position: PionexPosition): QuantPositionDto => ({
@@ -130,21 +138,10 @@ const toPositionHistory = (
 export class QuantFuturesService {
   constructor(
     private readonly account: QuantAccountService,
-    private readonly i18n: I18nService<I18nTranslations>,
     private readonly marketCache: MarketCacheService,
     private readonly rest: PionexRestClient,
     private readonly symbols: PionexSymbolsService,
   ) {}
-
-  private t(
-    key: 'orderFieldsFuturesLimit',
-    args?: Record<string, unknown>,
-  ): string {
-    return this.i18n.t(`common.quant.${key}`, {
-      args,
-      lang: I18nContext.current()?.lang,
-    });
-  }
 
   private async get<T>(
     userId: string,
@@ -321,16 +318,30 @@ export class QuantFuturesService {
   async listPositionHistory(
     userId: string,
     id: string,
-    symbol?: string,
-  ): Promise<QuantPositionHistoryDto[]> {
-    const { positions } = await this.get<{
-      positions: PionexHistoryPosition[];
-    }>(userId, id, '/uapi/v1/account/historyPositions', {
-      limit: HISTORY_LIMIT,
-      symbol,
+    { endTime, limit, startTime, symbol }: QuantPositionHistoryQueryDto,
+  ): Promise<HistoryPage<QuantPositionHistoryDto>> {
+    const page = await collectHistoryPage({
+      batchSize: HISTORY_BATCH,
+      endTime,
+      fetchBatch: async (cursor) => {
+        // https://www.pionex.com/docs/api-docs/futures-api/account
+        const { positions } = await this.get<{
+          positions: PionexHistoryPosition[];
+        }>(userId, id, '/uapi/v1/account/historyPositions', {
+          endTime: cursor,
+          limit: HISTORY_BATCH,
+          startTime,
+          symbol,
+        });
+
+        return positions;
+      },
+      idOf: ({ positionId }) => positionId,
+      limit,
+      timeOf: ({ updateTime }) => updateTime,
     });
 
-    return positions.map(toPositionHistory);
+    return { ...page, data: page.data.map(toPositionHistory) };
   }
 
   async listOpenOrders(
@@ -421,22 +432,29 @@ export class QuantFuturesService {
   async listFundingFees(
     userId: string,
     id: string,
-    symbol?: string,
-  ): Promise<QuantFundingFeeDto[]> {
-    const { fundings } = await this.get<{ fundings: PionexFundingFee[] }>(
-      userId,
-      id,
-      '/uapi/v1/trade/fundingFee',
-      { limit: HISTORY_LIMIT, symbol },
-    );
+    { endTime, limit, startTime, symbol }: QuantFundingFeeHistoryQueryDto,
+  ): Promise<HistoryPage<QuantFundingFeeDto>> {
+    const page = await collectHistoryPage({
+      batchSize: HISTORY_BATCH,
+      endTime,
+      fetchBatch: async (cursor) => {
+        // https://www.pionex.com/docs/api-docs/futures-api/trade
+        const { fundings } = await this.get<{ fundings: PionexFundingFee[] }>(
+          userId,
+          id,
+          '/uapi/v1/trade/fundingFee',
+          { endTime: cursor, limit: HISTORY_BATCH, startTime, symbol },
+        );
 
-    return fundings.map((funding) => ({
-      coin: funding.fundingCoin,
-      fee: Number(funding.fundingFee),
-      rate: Number(funding.fundingRate),
-      symbol: funding.symbol,
-      time: funding.timestamp,
-    }));
+        return fundings;
+      },
+      idOf: ({ fundingFee, isolatedMode, symbol: fundingSymbol, timestamp }) =>
+        [fundingSymbol, timestamp, isolatedMode, fundingFee].join(':'),
+      limit,
+      timeOf: ({ timestamp }) => timestamp,
+    });
+
+    return { ...page, data: page.data.map(toFundingFee) };
   }
 
   async placeOrder(
@@ -456,6 +474,8 @@ export class QuantFuturesService {
     id: string,
     { price: limitPrice, size: sizeText, symbol, type }: PreviewFuturesOrderDto,
   ): Promise<QuantFuturesOrderPreviewDto> {
+    this.assertLimitPrice(type, limitPrice);
+
     const [perp, riskTiers, markPrice, symbolSettings, detail] =
       await Promise.all([
         this.symbols.getPerp(symbol),
@@ -530,6 +550,11 @@ export class QuantFuturesService {
     };
   }
 
+  private assertLimitPrice(type: PionexFuturesOrderType, price?: string) {
+    if (type !== 'MARKET_QTY' && !(Number(price) > 0))
+      throw badRequestError('orderFieldsFuturesLimit');
+  }
+
   private async submitOrder(
     userId: string,
     id: string,
@@ -543,8 +568,7 @@ export class QuantFuturesService {
       type,
     }: PlaceFuturesOrderDto,
   ): Promise<PlaceQuantOrderResponseDto> {
-    if (type !== 'MARKET_QTY' && !price)
-      throw new BadRequestException(this.t('orderFieldsFuturesLimit'));
+    this.assertLimitPrice(type, price);
 
     await this.symbols.getPerp(symbol);
 

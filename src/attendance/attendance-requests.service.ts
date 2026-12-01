@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
@@ -29,8 +29,13 @@ import {
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
+  escapeLike,
   localTimeText,
 } from '../common/utils/data-grid-filters.js';
+import {
+  type NullsAs,
+  orderByDirection,
+} from '../common/utils/data-grid-sort.js';
 import {
   attendanceEmployee,
   attendanceEvent,
@@ -54,6 +59,7 @@ import {
 import {
   badRequestError,
   conflictError,
+  notFoundError,
   runBatch,
 } from './attendance-errors.js';
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
@@ -140,6 +146,12 @@ import {
 import { workPermitStatusSql } from './work-permit-status.js';
 
 const CALENDAR_LEAVE_LIMIT = 500;
+
+const REQUEST_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  leaveTypeName: 'last',
+  leaveTypeStatutoryKind: 'last',
+  reviewReason: 'last',
+};
 
 type AttendanceRequestRow = typeof attendanceRequest.$inferSelect;
 
@@ -321,17 +333,22 @@ export class AttendanceRequestsService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(user.name, `%${value}%`),
-          ilike(user.email, `%${value}%`),
-          ilike(attendanceLeaveType.name, `%${value}%`),
-          ilike(attendanceRequest.reason, `%${value}%`),
-          ilike(attendanceRequest.reviewReason, `%${value}%`),
-          ilike(localTimeText(attendanceRequest.startsAt), `%${value}%`),
-          ilike(localTimeText(attendanceRequest.endsAt), `%${value}%`),
+          ilike(user.name, `%${escapeLike(value)}%`),
+          ilike(user.email, `%${escapeLike(value)}%`),
+          ilike(attendanceLeaveType.name, `%${escapeLike(value)}%`),
+          ilike(attendanceRequest.reason, `%${escapeLike(value)}%`),
+          ilike(attendanceRequest.reviewReason, `%${escapeLike(value)}%`),
+          ilike(
+            localTimeText(attendanceRequest.startsAt),
+            `%${escapeLike(value)}%`,
+          ),
+          ilike(
+            localTimeText(attendanceRequest.endsAt),
+            `%${escapeLike(value)}%`,
+          ),
         ],
       }),
     );
-    const sort = sortDirection === 'asc' ? asc : desc;
     const [data, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -362,7 +379,11 @@ export class AttendanceRequestsService {
         )
         .where(where)
         .orderBy(
-          sort(sortBy ? fieldMap[sortBy] : attendanceRequest.createdAt),
+          orderByDirection(
+            sortBy ? fieldMap[sortBy] : attendanceRequest.createdAt,
+            sortDirection,
+            REQUEST_SORT_NULLS[sortBy ?? ''],
+          ),
           asc(attendanceRequest.id),
         )
         .limit(limit)
@@ -567,7 +588,7 @@ export class AttendanceRequestsService {
             ne(attendanceShift.status, 'cancelled'),
           ),
         );
-      if (!shift) throw new NotFoundException();
+      if (!shift) throw notFoundError();
       await this.assertRequestPayrollUnlocked(tx, {
         kind: dto.kind,
         organizationId: actor.organizationId,
@@ -662,7 +683,7 @@ export class AttendanceRequestsService {
             eq(attendanceRequest.organizationId, actor.organizationId),
           ),
         );
-      if (!row) throw new NotFoundException();
+      if (!row) throw notFoundError();
       await assertIndependentReview(tx, actor, 'attendanceRequest', [
         row.userId,
       ]);
@@ -757,7 +778,7 @@ export class AttendanceRequestsService {
             ne(attendanceShift.status, 'cancelled'),
           ),
         );
-      if (!row) throw new NotFoundException();
+      if (!row) throw notFoundError();
       await assertIndependentReview(tx, actor, 'attendanceRequest', [
         row.userId,
       ]);
@@ -1058,7 +1079,7 @@ export class AttendanceRequestsService {
           eq(attendanceShift.employeeId, request.employeeId),
         ),
       );
-    if (!shift) throw new NotFoundException();
+    if (!shift) throw notFoundError();
     if (shift.dayKind !== 'regularLeave') {
       if (dto.emergency) throw badRequestError('invalidEmergencyDetails');
       return;
@@ -1548,7 +1569,7 @@ export class AttendanceRequestsService {
             eq(attendanceRequest.employeeId, employee.id),
           ),
         );
-      if (!row) throw new NotFoundException();
+      if (!row) throw notFoundError();
       await assertNoParentalReturn(tx, row.id);
       if (
         row.status !== 'pending' &&

@@ -2,15 +2,15 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import {
   itemAvailabilityEnum,
-  restrictedDietEnum,
   type ItemAvailability,
-  type RestrictedDiet,
 } from '../../db/schema/menus.js';
 import {
+  restrictedDietEnum,
   servingTemperatureEnum,
   servingTemperatureLevelEnum,
   sweetnessEnum,
   sweetnessLevelEnum,
+  type RestrictedDiet,
   type ServingTemperature,
   type ServingTemperatureLevel,
   type Sweetness,
@@ -19,12 +19,13 @@ import {
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 
 import {
+  EligibleQuantityDto,
   PriceSpecificationDto,
   QuantitativeValueDto,
 } from './create-offer.dto.js';
 import { NutritionInformationDto } from './nutrition-information.dto.js';
 
-export class OrderMenuOfferResponseDto {
+class OrderMenuOfferResponseDto {
   @ApiProperty()
   id: string;
 
@@ -55,6 +56,20 @@ export class OrderMenuOfferResponseDto {
   @ApiPropertyOptional({ type: QuantitativeValueDto })
   inventoryLevel: QuantitativeValueDto | null;
 
+  @ApiPropertyOptional({
+    description: '每日限量；null 代表非每日限量',
+    nullable: true,
+    type: Number,
+  })
+  dailyLimit: number | null;
+
+  @ApiPropertyOptional({
+    type: EligibleQuantityDto,
+    description: '限購；null 代表不限購',
+    nullable: true,
+  })
+  eligibleQuantity: EligibleQuantityDto | null;
+
   @ApiPropertyOptional({ type: PriceSpecificationDto })
   priceSpecification: PriceSpecificationDto | null;
 
@@ -65,7 +80,7 @@ export class OrderMenuOfferResponseDto {
   updatedAt: Date;
 }
 
-export class OrderMenuModifierResponseDto {
+class OrderMenuModifierResponseDto {
   @ApiProperty()
   id: string;
 
@@ -74,6 +89,9 @@ export class OrderMenuModifierResponseDto {
 
   @ApiProperty()
   displayName: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
 
   @ApiPropertyOptional({ description: '加價金額；null 代表不影響價格' })
   priceAdjustment: string | null;
@@ -105,7 +123,7 @@ export class OrderMenuModifierResponseDto {
   updatedAt: Date;
 }
 
-export class OrderMenuModifierGroupResponseDto {
+class OrderMenuModifierGroupResponseDto {
   @ApiProperty()
   id: string;
 
@@ -131,15 +149,15 @@ export class OrderMenuModifierGroupResponseDto {
   updatedAt: Date;
 }
 
-export class OrderMenuAddOnItemResponseDto {
+class OrderMenuAddOnItemResponseDto {
   @ApiProperty()
   id: string;
 
   @ApiProperty()
   name: string;
 
-  @ApiPropertyOptional()
-  image: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
 
   @ApiProperty({
     description: '可販售的點餐模式',
@@ -195,7 +213,7 @@ export class OrderMenuAddOnItemResponseDto {
   modifierGroups: OrderMenuModifierGroupResponseDto[];
 }
 
-export class OrderMenuAddOnResponseDto {
+class OrderMenuAddOnResponseDto {
   @ApiProperty()
   id: string;
 
@@ -224,7 +242,7 @@ export class OrderMenuAddOnResponseDto {
   updatedAt: Date;
 }
 
-export class OrderMenuItemResponseDto {
+class OrderMenuItemResponseDto {
   @ApiProperty()
   id: string;
 
@@ -240,8 +258,8 @@ export class OrderMenuItemResponseDto {
   @ApiPropertyOptional()
   description: string | null;
 
-  @ApiPropertyOptional()
-  image: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
 
   @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
   suitableForDiet: RestrictedDiet[] | null;
@@ -321,7 +339,7 @@ export class OrderMenuItemResponseDto {
   updatedAt: Date;
 }
 
-export class OrderMenuSectionResponseDto {
+class OrderMenuSectionResponseDto {
   @ApiProperty()
   id: string;
 
@@ -337,8 +355,8 @@ export class OrderMenuSectionResponseDto {
   @ApiPropertyOptional()
   description: string | null;
 
-  @ApiPropertyOptional()
-  image: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
 
   @ApiProperty()
   sortOrder: number;
@@ -363,8 +381,8 @@ export class OrderMenuResponseDto {
   @ApiPropertyOptional()
   description: string | null;
 
-  @ApiPropertyOptional()
-  image: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
 
   @ApiProperty({ description: '店家定價幣別；整份菜單共用一個' })
   currency: string;

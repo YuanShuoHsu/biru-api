@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type { PayrollEarningsService } from './payroll-earnings.service.js';
@@ -265,5 +267,94 @@ describe('Drafting a payslip', () => {
       }),
     ).rejects.toThrow('payrollLocked');
     expect(snapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe('Estimating payslips for the break-even report', () => {
+  const estimateSetup = (snapshot: () => Promise<unknown>) => {
+    const update = vi.fn();
+    const leaveTypes = [{ id: 'leave-type' }];
+    const where = () => Object.assign([], { orderBy: () => leaveTypes });
+    const transaction = vi.fn(
+      async <T>(fn: (tx: unknown) => Promise<T>, _config?: unknown) =>
+        fn({ select: vi.fn(() => ({ from: () => ({ where }) })) }),
+    );
+    const ruleSet = { rules: taiwan2026, unconfirmed: [] };
+    const resolve = vi.fn(() => Promise.resolve(ruleSet));
+    const service = new PayrollService(
+      { transaction, insert: vi.fn(), update } as unknown as DrizzleDB,
+      { resolve } as unknown as PayrollRulesService,
+      {} as PayrollEarningsService,
+    );
+    const snapshotFn = vi.fn((..._args: unknown[]) => snapshot());
+    Object.defineProperty(service, 'snapshot', { value: snapshotFn });
+    return {
+      leaveTypes,
+      resolve,
+      ruleSet,
+      service,
+      snapshot: snapshotFn,
+      transaction,
+      update,
+    };
+  };
+
+  it('loads the leave types and rule set once for every employee', async () => {
+    const { leaveTypes, resolve, ruleSet, service, snapshot } = estimateSetup(
+      () => Promise.resolve(row.snapshot),
+    );
+
+    await service.estimateSnapshots('org', '2026-02', ['first', 'second']);
+
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(resolve).toHaveBeenCalledWith(expect.anything(), '2026-02');
+    expect(snapshot).toHaveBeenCalledTimes(2);
+    for (const call of snapshot.mock.calls) {
+      const preloaded = call.at(-1) as {
+        leaveTypes: unknown;
+        ruleSet: unknown;
+      };
+      expect(preloaded.leaveTypes).toBe(leaveTypes);
+      expect(preloaded.ruleSet).toBe(ruleSet);
+    }
+  });
+
+  it('computes each employee in a read-only transaction and writes nothing', async () => {
+    const { service, transaction, update } = estimateSetup(() =>
+      Promise.resolve(row.snapshot),
+    );
+
+    await expect(
+      service.estimateSnapshots('org', '2026-02', ['employee']),
+    ).resolves.toEqual([{ employeeId: 'employee', snapshot: row.snapshot }]);
+    expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
+      accessMode: 'read only',
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('leaves out an employee whose payslip cannot be calculated but keeps other errors', async () => {
+    const missingTerms = estimateSetup(() =>
+      Promise.reject(new BadRequestException('payrollTermsRequired')),
+    );
+    await expect(
+      missingTerms.service.estimateSnapshots('org', '2026-02', ['employee']),
+    ).resolves.toEqual([{ employeeId: 'employee', snapshot: null }]);
+
+    const broken = estimateSetup(() => Promise.reject(new Error('db down')));
+    await expect(
+      broken.service.estimateSnapshots('org', '2026-02', ['employee']),
+    ).rejects.toThrow('db down');
+  });
+
+  it('does not open a transaction without employees', async () => {
+    const { service, transaction } = estimateSetup(() =>
+      Promise.resolve(row.snapshot),
+    );
+
+    await expect(
+      service.estimateSnapshots('org', '2026-02', []),
+    ).resolves.toEqual([]);
+    expect(transaction).not.toHaveBeenCalled();
   });
 });

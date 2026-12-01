@@ -1,8 +1,13 @@
 {
+  "businessNumber": "有効な統一編号を入力してください",
+  "invoiceCertificate": "英大文字 2 文字と数字 14 桁で入力してください",
+  "invoiceDonateCode": "3〜7 桁の寄付コードを入力してください",
+  "invoiceMobileBarcode": "/ に続けて数字・英大文字・+ - . を 7 文字入力してください",
   "isEmail": "有効なメールアドレスを入力してください",
   "isNotEmpty": "必須項目です",
   "isNumber": "数値である必要があります",
   "isString": "文字列である必要があります",
   "maxLength": "{constraints.0} 文字以下で入力してください",
-  "minLength": "{constraints.0} 文字以上で入力してください"
+  "minLength": "{constraints.0} 文字以上で入力してください",
+  "printableText": "制御文字や不可視文字は使用できません"
 }

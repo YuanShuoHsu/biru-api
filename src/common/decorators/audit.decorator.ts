@@ -5,8 +5,10 @@ import type { AuditAction, AuditResource } from '../../db/schema/audit.js';
 export const AUDIT_KEY = 'audit';
 
 export type AuditIdSource =
+  | { id: string }
   | { param: string }
   | { body: string }
+  | { body: string; key: string }
   | { response: true }
   | { column: string; param: string }
   | { column: string; body: string }
@@ -14,11 +16,18 @@ export type AuditIdSource =
   | { column: string; organization: true };
 
 export type AuditSubTable =
+  | 'cashDeviceEvent'
+  | 'checklistTemplateItem'
   | 'offer'
+  | 'operatingType'
+  | 'orderItem'
   | 'orderQrSecret'
+  | 'organizationWifi'
   | 'printer'
   | 'recipeIngredient'
   | 'refund'
+  | 'specialHours'
+  | 'storeLayout'
   | 'waitlistSetting';
 
 export type AuditVia = { table: AuditSubTable; ownerColumn: string };

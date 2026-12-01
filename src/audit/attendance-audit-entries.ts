@@ -57,6 +57,13 @@ const EMPLOYEE_RESOURCES: AttendanceAuditResource[] = [
   'withholdingCertificate',
 ];
 
+const NAMED_RESOURCES: Partial<Record<AttendanceAuditResource, SQL>> = {
+  earningType: sql`SELECT id, name FROM payroll_earning_type`,
+  leaveType: sql`SELECT id, name FROM attendance_leave_type`,
+  shiftType: sql`SELECT id, name FROM attendance_shift_type`,
+  withholdingUnit: sql`SELECT organization_id AS id, name FROM payroll_withholding_unit`,
+};
+
 const HIDDEN_FIELDS = new Set([
   'idempotencyKey',
   'organizationId',
@@ -98,6 +105,38 @@ export const attendanceEmployeeId = (resource: SQL, resourceId: SQL) => sql`
       sql` `,
     )}
   END`;
+
+export const attendanceResourceName = (resource: SQL, resourceId: SQL) => sql`
+  CASE
+    ${sql.join(
+      Object.entries(NAMED_RESOURCES).map(
+        ([value, source]) =>
+          sql`WHEN ${resource} = ${value} THEN (SELECT source.name FROM (${source}) source WHERE source.id = ${resourceId})`,
+      ),
+      sql` `,
+    )}
+  END`;
+
+const isChangeSql = (value: SQL) =>
+  sql`CASE WHEN jsonb_typeof(${value}) = 'object' THEN ${value} ?& ARRAY['before', 'after'] AND ${value} - 'before' - 'after' = '{}'::jsonb ELSE false END`;
+
+const latestSql = (before: SQL, after: SQL) =>
+  sql`COALESCE(NULLIF(${after}, 'null'::jsonb), ${before})`;
+
+export const attendanceChangeName = (changes: SQL) => {
+  const before = sql`(${changes} -> 'before')`;
+  const after = sql`(${changes} -> 'after')`;
+  const name = sql`(${changes} -> 'name')`;
+  return sql`(
+    SELECT source.name #>> '{}' FROM (SELECT CASE
+      WHEN ${isChangeSql(changes)} AND jsonb_typeof(${before}) = 'object' AND jsonb_typeof(${after}) = 'object' THEN
+        CASE WHEN ${before} -> 'name' IS DISTINCT FROM ${after} -> 'name' THEN ${latestSql(sql`${before} -> 'name'`, sql`${after} -> 'name'`)} END
+      WHEN ${isChangeSql(name)} THEN ${latestSql(sql`${name} -> 'before'`, sql`${name} -> 'after'`)}
+      ELSE ${name}
+    END AS name) source
+    WHERE jsonb_typeof(source.name) = 'string'
+  )`;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

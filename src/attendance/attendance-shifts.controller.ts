@@ -8,10 +8,11 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
+import { clientIp } from '../common/trusted-proxy.js';
 import {
   OrganizationMember,
   Roles,
@@ -43,6 +44,7 @@ import {
 } from './dto/create-attendance-shifts.dto.js';
 
 @ApiTags('attendance')
+@ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceShiftsController {
   constructor(
@@ -224,7 +226,7 @@ export class AttendanceShiftsController {
     return this.attendanceShiftsService.punch(
       actor(req, session),
       dto,
-      req.ip ?? req.socket.remoteAddress ?? '',
+      clientIp(req) ?? '',
     );
   }
 }

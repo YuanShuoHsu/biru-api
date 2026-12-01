@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 
 import {
   and,
@@ -33,6 +33,7 @@ import {
 import {
   badRequestError,
   conflictError,
+  notFoundError,
   runBatch,
 } from '../attendance/attendance-errors.js';
 import {
@@ -99,7 +100,9 @@ import {
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
+  escapeLike,
 } from '../common/utils/data-grid-filters.js';
+import { orderByDirection } from '../common/utils/data-grid-sort.js';
 import {
   attendanceEmployee,
   attendanceEvent,
@@ -388,7 +391,7 @@ export class PayrollService {
             eq(attendanceEmployee.organizationId, actor.organizationId),
           ),
         );
-      if (!employee) throw new NotFoundException();
+      if (!employee) throw notFoundError();
       const { employeeId, effectiveFrom, ...terms } = dto;
       const date = new Date(`${effectiveFrom}T00:00:00${STORE_UTC_OFFSET}`);
       const ruleSet = await this.ruleSets.resolve(
@@ -569,16 +572,15 @@ export class PayrollService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(payrollStatement.employeeName, `%${value}%`),
-          ilike(user.email, `%${value}%`),
+          ilike(payrollStatement.employeeName, `%${escapeLike(value)}%`),
+          ilike(user.email, `%${escapeLike(value)}%`),
           ilike(
             sql`replace(${payrollStatement.month}, '-', '/')`,
-            `%${value}%`,
+            `%${escapeLike(value)}%`,
           ),
         ],
       }),
     );
-    const sort = sortDirection === 'asc' ? asc : desc;
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select({ statement: payrollStatement, employeeEmail: user.email })
@@ -591,7 +593,7 @@ export class PayrollService {
         .where(where)
         .orderBy(
           ...(sortBy
-            ? [sort(fieldMap[sortBy])]
+            ? [orderByDirection(fieldMap[sortBy], sortDirection)]
             : [desc(payrollStatement.month)]),
           asc(payrollStatement.id),
         )
@@ -618,7 +620,7 @@ export class PayrollService {
 
   private async payrollEmployee(
     tx: Transaction,
-    actor: AttendanceActor,
+    actor: Pick<AttendanceActor, 'organizationId'>,
     employeeId: string,
   ) {
     const [employee] = await tx
@@ -631,7 +633,7 @@ export class PayrollService {
           eq(attendanceEmployee.organizationId, actor.organizationId),
         ),
       );
-    if (!employee) throw new NotFoundException();
+    if (!employee) throw notFoundError();
     return employee;
   }
 
@@ -666,9 +668,62 @@ export class PayrollService {
     };
   }
 
+  async estimateSnapshots(
+    organizationId: string,
+    month: string,
+    employeeIds: string[],
+  ): Promise<{ employeeId: string; snapshot: PayrollSnapshot | null }[]> {
+    if (!employeeIds.length) return [];
+
+    // https://orm.drizzle.team/docs/transactions
+    return this.db.transaction(
+      async (tx) => {
+        const settings = await this.payrollSettings(tx, organizationId, month);
+        const preloaded = {
+          leaveTypes: await this.leaveTypesOf(tx, organizationId),
+          ruleSet: await this.ruleSets.resolve(tx, month),
+        };
+        const estimates: {
+          employeeId: string;
+          snapshot: PayrollSnapshot | null;
+        }[] = [];
+
+        for (const employeeId of employeeIds)
+          try {
+            estimates.push({
+              employeeId,
+              snapshot: await this.snapshot(
+                tx,
+                { organizationId },
+                employeeId,
+                month,
+                undefined,
+                settings,
+                preloaded,
+              ),
+            });
+          } catch (error) {
+            if (!(error instanceof HttpException)) throw error;
+            estimates.push({ employeeId, snapshot: null });
+          }
+
+        return estimates;
+      },
+      { accessMode: 'read only' },
+    );
+  }
+
+  private leaveTypesOf(tx: Transaction, organizationId: string) {
+    return tx
+      .select()
+      .from(attendanceLeaveType)
+      .where(eq(attendanceLeaveType.organizationId, organizationId))
+      .orderBy(asc(attendanceLeaveType.id));
+  }
+
   private async snapshot(
     tx: Transaction,
-    actor: AttendanceActor,
+    actor: Pick<AttendanceActor, 'organizationId'>,
     employeeId: string,
     month: string,
     knownEmployee?: typeof attendanceEmployee.$inferSelect,
@@ -680,6 +735,10 @@ export class PayrollService {
       overtimeExtensionPeriods,
       ...payday
     } = NO_PAYROLL_SETTINGS,
+    preloaded?: {
+      leaveTypes: (typeof attendanceLeaveType.$inferSelect)[];
+      ruleSet: Awaited<ReturnType<PayrollRulesService['resolve']>>;
+    },
   ): Promise<PayrollSnapshot> {
     const employee =
       knownEmployee ?? (await this.payrollEmployee(tx, actor, employeeId));
@@ -753,11 +812,9 @@ export class PayrollService {
         ),
       )
       .orderBy(desc(attendanceRequest.reviewedAt), asc(attendanceRequest.id));
-    const leaveTypes = await tx
-      .select()
-      .from(attendanceLeaveType)
-      .where(eq(attendanceLeaveType.organizationId, actor.organizationId))
-      .orderBy(asc(attendanceLeaveType.id));
+    const leaveTypes =
+      preloaded?.leaveTypes ??
+      (await this.leaveTypesOf(tx, actor.organizationId));
     const medical = leaveTypes.some((policy) =>
       isMedicalLeave(policy.statutoryKind),
     )
@@ -765,7 +822,9 @@ export class PayrollService {
       : null;
     const blockers: PayrollBlocker[] = [];
     const violations: PayrollViolation[] = [];
-    const ruleSet = await this.ruleSets.resolve(tx, month);
+    const ruleSet = preloaded
+      ? preloaded.ruleSet
+      : await this.ruleSets.resolve(tx, month);
     if (!ruleSet) throw badRequestError('payrollRuleSetMissing');
     const occupationalAccidentRateMicros =
       occupationalExperienceRateMicros ??
@@ -1935,7 +1994,7 @@ export class PayrollService {
             eq(payrollStatement.organizationId, actor.organizationId),
           ),
         );
-      if (!row) throw new NotFoundException();
+      if (!row) throw notFoundError();
       if (row.status === status) return row;
       const subject = await this.payrollEmployee(tx, actor, row.employeeId);
       await assertIndependentReview(tx, actor, 'payslip', [subject.userId]);

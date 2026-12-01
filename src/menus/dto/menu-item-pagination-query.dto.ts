@@ -1,14 +1,9 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
-import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsIn, IsOptional, IsString } from 'class-validator';
 
-import {
-  FILTER_OPERATORS,
-  SORT_DIRECTIONS,
-  type FilterOperator,
-  type SortDirection,
-} from '../../common/constants/pagination.js';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 
 export const MENU_ITEM_STRING_FILTER_FIELDS = [
   'name',
@@ -34,7 +29,7 @@ export const MENU_ITEM_PLAIN_DATE_FILTER_FIELDS = [
   'priceSpecificationValidFrom',
   'priceSpecificationValidThrough',
 ] as const;
-export const MENU_ITEM_ALL_FILTER_FIELDS = [
+const MENU_ITEM_ALL_FILTER_FIELDS = [
   ...MENU_ITEM_STRING_FILTER_FIELDS,
   ...MENU_ITEM_NUMBER_FILTER_FIELDS,
   ...MENU_ITEM_ENUM_FILTER_FIELDS,
@@ -55,7 +50,7 @@ export const MENU_ITEM_SEARCH_OPERATORS = [
   'endsWith',
 ] as const;
 
-export const MENU_ITEM_SORT_FIELDS = [
+const MENU_ITEM_SORT_FIELDS = [
   ...MENU_ITEM_STRING_FILTER_FIELDS,
   ...MENU_ITEM_NUMBER_FILTER_FIELDS,
   ...MENU_ITEM_ENUM_FILTER_FIELDS,
@@ -67,23 +62,10 @@ export const MENU_ITEM_SORT_FIELDS = [
 const dropRemovedField = ({ value }: { value: unknown }) =>
   value === 'priceCurrency' ? undefined : value;
 
-export type MenuItemFilterField = (typeof MENU_ITEM_ALL_FILTER_FIELDS)[number];
-export type MenuItemSortField = (typeof MENU_ITEM_SORT_FIELDS)[number];
+type MenuItemFilterField = (typeof MENU_ITEM_ALL_FILTER_FIELDS)[number];
+type MenuItemSortField = (typeof MENU_ITEM_SORT_FIELDS)[number];
 
-export class MenuItemPaginationQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number = 10;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  offset?: number = 0;
-
+export class MenuItemPaginationQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
     enum: MENU_ITEM_ALL_FILTER_FIELDS,
     enumName: 'MenuItemFilterField',
@@ -92,34 +74,6 @@ export class MenuItemPaginationQueryDto {
   @Transform(dropRemovedField)
   @IsIn(MENU_ITEM_ALL_FILTER_FIELDS)
   filterField?: MenuItemFilterField;
-
-  @ApiPropertyOptional({
-    enum: FILTER_OPERATORS,
-    enumName: 'FilterOperator',
-  })
-  @IsOptional()
-  @IsIn(FILTER_OPERATORS)
-  filterOperator?: FilterOperator;
-
-  @IsOptional()
-  @IsString()
-  filterValue?: string;
-
-  @IsOptional()
-  @IsString()
-  quickFilterValue?: string;
-
-  @ApiPropertyOptional({
-    description: '快速搜尋命中的列舉條件,格式為 field:value1,value2',
-    isArray: true,
-    type: String,
-  })
-  @IsOptional()
-  @Transform(({ value }: { value: string | string[] }) =>
-    Array.isArray(value) ? value : [value],
-  )
-  @IsString({ each: true })
-  quickFilterEnums?: string[];
 
   @IsOptional()
   @IsIn(MENU_ITEM_SEARCH_FIELDS)
@@ -141,9 +95,4 @@ export class MenuItemPaginationQueryDto {
   @Transform(dropRemovedField)
   @IsIn(MENU_ITEM_SORT_FIELDS)
   sortBy?: MenuItemSortField;
-
-  @ApiPropertyOptional({ enum: SORT_DIRECTIONS, enumName: 'SortDirection' })
-  @IsOptional()
-  @IsIn(SORT_DIRECTIONS)
-  sortDirection?: SortDirection;
 }

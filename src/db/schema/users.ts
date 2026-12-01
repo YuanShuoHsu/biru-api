@@ -2,9 +2,18 @@
 // https://www.better-auth.com/docs/concepts/cli
 // https://www.better-auth.com/docs/concepts/database
 // https://www.better-auth.com/docs/plugins/phone-number
+// https://www.better-auth.com/docs/plugins/2fa#schema
 
-import { relations } from 'drizzle-orm';
-import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { relations, sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 
 import { DEFAULT_LANGUAGE, languagesEnum } from './enums.js';
 import { invitation, member, teamMember } from './organizations.js';
@@ -12,37 +21,47 @@ import { invitation, member, teamMember } from './organizations.js';
 export const userRoles = ['admin', 'user'] as const;
 export type UserRole = (typeof userRoles)[number];
 
-export const user = pgTable('user', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').default(false).notNull(),
-  image: text('image'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at')
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-  role: text('role', { enum: userRoles }),
-  banned: boolean('banned').default(false),
-  banReason: text('ban_reason'),
-  banExpires: timestamp('ban_expires'),
-  // additional fields
-  bio: text('bio'),
-  birthDate: timestamp('birth_date'),
-  emailSubscribed: boolean('email_subscribed').default(true).notNull(),
-  firstName: text('first_name').notNull(),
-  // gender: gendersEnum().default(DEFAULT_GENDER).notNull(),
-  lang: languagesEnum().default(DEFAULT_LANGUAGE).notNull(),
-  lastName: text('last_name'),
-  phoneNumber: text('phone_number').unique(),
-  phoneNumberVerified: boolean('phone_number_verified')
-    .default(false)
-    .notNull(),
-});
+export const user = pgTable(
+  'user',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').default(false).notNull(),
+    image: text('image'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    role: text('role', { enum: userRoles }),
+    banned: boolean('banned').default(false),
+    banReason: text('ban_reason'),
+    banExpires: timestamp('ban_expires'),
+    // additional fields
+    bio: text('bio'),
+    birthDate: timestamp('birth_date'),
+    emailSubscribed: boolean('email_subscribed').default(true).notNull(),
+    firstName: text('first_name').notNull(),
+    // gender: gendersEnum().default(DEFAULT_GENDER).notNull(),
+    lang: languagesEnum().default(DEFAULT_LANGUAGE).notNull(),
+    lastName: text('last_name'),
+    phoneNumber: text('phone_number').unique(),
+    phoneNumberVerified: boolean('phone_number_verified')
+      .default(false)
+      .notNull(),
+    twoFactorEnabled: boolean('two_factor_enabled').default(false),
+  },
+  (table) => [
+    check(
+      'user_name_phone_not_blank',
+      sql`btrim(${table.firstName}) <> '' and btrim(${table.lastName}) <> '' and btrim(${table.phoneNumber}) <> ''`,
+    ),
+    index('user_createdAt_idx').on(table.createdAt),
+  ],
+);
 
 export type User = typeof user.$inferSelect;
-export type CreateUser = typeof user.$inferInsert;
 
 export const session = pgTable(
   'session',
@@ -106,12 +125,32 @@ export const verification = pgTable(
   (table) => [index('verification_identifier_idx').on(table.identifier)],
 );
 
+export const twoFactor = pgTable(
+  'two_factor',
+  {
+    id: text('id').primaryKey(),
+    secret: text('secret').notNull(),
+    backupCodes: text('backup_codes').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    verified: boolean('verified').default(true),
+    failedVerificationCount: integer('failed_verification_count').default(0),
+    lockedUntil: timestamp('locked_until'),
+  },
+  (table) => [
+    index('twoFactor_secret_idx').on(table.secret),
+    index('twoFactor_userId_idx').on(table.userId),
+  ],
+);
+
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
   teamMembers: many(teamMember),
   members: many(member),
   invitations: many(invitation),
+  twoFactors: many(twoFactor),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -124,6 +163,13 @@ export const sessionRelations = relations(session, ({ one }) => ({
 export const accountRelations = relations(account, ({ one }) => ({
   user: one(user, {
     fields: [account.userId],
+    references: [user.id],
+  }),
+}));
+
+export const twoFactorRelations = relations(twoFactor, ({ one }) => ({
+  user: one(user, {
+    fields: [twoFactor.userId],
     references: [user.id],
   }),
 }));

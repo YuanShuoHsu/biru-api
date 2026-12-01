@@ -1,65 +1,187 @@
-import {
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { createHash, randomUUID } from 'crypto';
 import {
   and,
   asc,
   count,
-  desc,
   eq,
   ilike,
   inArray,
+  or,
   sql,
   type Column,
   type SQL,
 } from 'drizzle-orm';
 
+import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
+import { UNIT_FACTORS } from '../common/constants/units.js';
+import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
+  escapeLike,
   localTimeText,
 } from '../common/utils/data-grid-filters.js';
 import {
+  type NullsAs,
+  orderByDirection,
+} from '../common/utils/data-grid-sort.js';
+import type {
+  CupSeal,
+  CupSize,
+  ServingTemperature,
+  ServingTemperatureLevel,
+} from '../db/schema/enums.js';
+import {
   ingredient,
+  inventoryReceipt,
   inventoryTransaction,
   recipe,
   recipeIngredient,
+  supplier,
+  takeawayPackaging,
+  type InventoryTransaction,
+  type WasteReason,
 } from '../db/schema/inventory.js';
-import { order, orderItem } from '../db/schema/orders.js';
+import {
+  menu,
+  menuItem,
+  modifier,
+  modifierGroup,
+  offer,
+} from '../db/schema/menus.js';
+import {
+  order,
+  orderItem,
+  type OrderItemModifierSnapshot,
+} from '../db/schema/orders.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  LOW_STOCK_REACHED_EVENT,
+  type LowStockReachedEvent,
+} from '../events/low-stock-reached.event.js';
+import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
 
+import { CreateIngredientBatchDto } from './dto/create-ingredient-batch.dto.js';
+import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
+import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
 import { CreateInventoryTransactionDto } from './dto/create-inventory-transaction.dto.js';
+import { CreateProductWasteDto } from './dto/create-product-waste.dto.js';
 import {
   INVENTORY_TRANSACTION_DATE_FILTER_FIELDS,
   INVENTORY_TRANSACTION_ENUM_FILTER_FIELDS,
   INVENTORY_TRANSACTION_NUMBER_FILTER_FIELDS,
   INVENTORY_TRANSACTION_STRING_FILTER_FIELDS,
+  InventoryTransactionExportQueryDto,
   InventoryTransactionPaginationQueryDto,
 } from './dto/inventory-transaction-pagination-query.dto.js';
+import { InventoryReceiptResponseDto } from './dto/inventory-receipt-response.dto.js';
 import {
   InventoryTransactionResponseDto,
   type InventoryTransactionReason,
 } from './dto/inventory-transaction-response.dto.js';
-import { unitPriceOf } from './pricing.js';
+import {
+  badRequestError,
+  conflictError,
+  notFoundError,
+} from './inventory-errors.js';
+import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
+import { businessDay } from './offer-daily-limit.js';
+import { baseQuantityOf, unitPriceSql } from './pricing.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
+export type StockSource = { menuItemId: string } | { modifierId: string };
+
+type PackagingServings = { servings: number; source: StockSource };
+
+export class InsufficientStockError extends Error {
+  constructor(readonly source: StockSource) {
+    super(`Insufficient stock for ${JSON.stringify(source)}`);
+  }
+}
+
+const reachesThreshold = (
+  level: number,
+  nextLevel: number,
+  threshold: string | null,
+) =>
+  threshold !== null &&
+  level > Number(threshold) &&
+  nextLevel <= Number(threshold);
+
+const packagingKey = (
+  servingTemperature: ServingTemperature,
+  cupSize: CupSize,
+  cupSeal: CupSeal,
+) => `${servingTemperature}:${cupSize}:${cupSeal}`;
+
+const takeawayPackagingKey = (
+  servingTemperatureLevel: ServingTemperatureLevel | null | undefined,
+  modifiers: OrderItemModifierSnapshot[] | null | undefined,
+  cupSeal: CupSeal | null | undefined,
+): string | null =>
+  servingTemperatureLevel && cupSeal
+    ? packagingKey(
+        SERVING_TEMPERATURE_OF_LEVEL[servingTemperatureLevel],
+        modifiers?.find((mod) => mod.cupSize)?.cupSize ?? '12oz',
+        cupSeal,
+      )
+    : null;
+
+const INVENTORY_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  unitCost: 'last',
+  note: 'last',
+  wasteReason: 'last',
+};
+
 @Injectable()
 export class InventoryTransactionsService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
 
   async findAll(
     ingredientId: string,
     query: InventoryTransactionPaginationQueryDto = {},
     canReadPurchasing = true,
   ): Promise<{ data: InventoryTransactionResponseDto[]; total: number }> {
+    const { limit = 10, offset = 0 } = query;
+    const { rows, where } = this.ledgerQuery(
+      ingredientId,
+      query,
+      canReadPurchasing,
+    );
+    const [data, [{ total }]] = await Promise.all([
+      rows.limit(limit).offset(offset),
+      this.db
+        .select({ total: count() })
+        .from(inventoryTransaction)
+        .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
+        .where(where),
+    ]);
+
+    return { data: data.map(this.toLedgerRow(canReadPurchasing)), total };
+  }
+
+  async findAllForExport(
+    ingredientId: string,
+    query: InventoryTransactionExportQueryDto,
+    canReadPurchasing: boolean,
+  ): Promise<InventoryTransactionResponseDto[]> {
+    const { rows } = this.ledgerQuery(ingredientId, query, canReadPurchasing);
+
+    return (await rows).map(this.toLedgerRow(canReadPurchasing));
+  }
+
+  private ledgerQuery(
+    ingredientId: string,
+    query: InventoryTransactionExportQueryDto,
+    canReadPurchasing: boolean,
+  ) {
     const {
-      limit = 10,
-      offset = 0,
       filterField,
       filterOperator,
       filterValue,
@@ -71,9 +193,12 @@ export class InventoryTransactionsService {
 
     // 成本欄位剝掉後仍能被排序、篩選與快速搜尋反推，三條路要一起封
     if (!canReadPurchasing && [sortBy, filterField].includes('unitCost'))
-      throw new ForbiddenException();
+      throw accessForbiddenError();
 
     const reason = sql<InventoryTransactionReason>`case
+      when ${inventoryTransaction.productionBatchId} is not null then 'batch'
+      when ${inventoryTransaction.wasteReason} is not null then 'waste'
+      when ${inventoryTransaction.receiptId} is not null then 'receive'
       when ${inventoryTransaction.orderId} is null then 'count'
       when ${inventoryTransaction.quantity} <= 0 then 'consume'
       else 'restore'
@@ -95,16 +220,23 @@ export class InventoryTransactionsService {
       unitCost: inventoryTransaction.unitCost,
       note: inventoryTransaction.note,
       reason,
+      wasteReason: sql`${inventoryTransaction.wasteReason}::text`,
       createdAt: inventoryTransaction.createdAt,
     };
 
-    const dir = sortDirection === 'desc' ? desc : asc;
     const tiebreakers = [
-      dir(inventoryTransaction.createdAt),
-      dir(inventoryTransaction.id),
+      orderByDirection(inventoryTransaction.createdAt, sortDirection),
+      orderByDirection(inventoryTransaction.id, sortDirection),
     ];
     const orderBy = sortBy
-      ? [dir(fieldMap[sortBy]), ...tiebreakers]
+      ? [
+          orderByDirection(
+            fieldMap[sortBy],
+            sortDirection,
+            INVENTORY_TRANSACTION_SORT_NULLS[sortBy],
+          ),
+          ...tiebreakers,
+        ]
       : tiebreakers;
 
     const where = and(
@@ -127,101 +259,114 @@ export class InventoryTransactionsService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(sql`${inventoryTransaction.quantity}::text`, `%${value}%`),
+          ilike(
+            sql`${inventoryTransaction.quantity}::text`,
+            `%${escapeLike(value)}%`,
+          ),
           ...(canReadPurchasing
-            ? [ilike(sql`${inventoryTransaction.unitCost}::text`, `%${value}%`)]
+            ? [
+                ilike(
+                  sql`${inventoryTransaction.unitCost}::text`,
+                  `%${escapeLike(value)}%`,
+                ),
+              ]
             : []),
-          ilike(inventoryTransaction.note, `%${value}%`),
-          ilike(order.orderNumber, `%${value}%`),
-          ilike(localTimeText(inventoryTransaction.createdAt), `%${value}%`),
+          ilike(inventoryTransaction.note, `%${escapeLike(value)}%`),
+          ilike(order.orderNumber, `%${escapeLike(value)}%`),
+          ilike(
+            localTimeText(inventoryTransaction.createdAt),
+            `%${escapeLike(value)}%`,
+          ),
         ],
       }),
     );
 
-    const [rows, [{ total }]] = await Promise.all([
-      this.db
-        .select({
-          inventoryTransaction,
-          balance: ledger.balance,
-          orderNumber: order.orderNumber,
-          reason,
-        })
-        .from(inventoryTransaction)
-        .innerJoin(ledger, eq(ledger.id, inventoryTransaction.id))
-        .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
-        .where(where)
-        .orderBy(...orderBy)
-        .limit(limit)
-        .offset(offset),
-      this.db
-        .select({ total: count() })
-        .from(inventoryTransaction)
-        .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
-        .where(where),
-    ]);
+    const rows = this.db
+      .select({
+        inventoryTransaction,
+        balance: ledger.balance,
+        orderNumber: order.orderNumber,
+        reason,
+      })
+      .from(inventoryTransaction)
+      .innerJoin(ledger, eq(ledger.id, inventoryTransaction.id))
+      .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
+      .where(where)
+      .orderBy(...orderBy);
 
-    return {
-      data: rows.map(
-        ({
-          inventoryTransaction: { unitCost, ...row },
-          balance,
-          orderNumber,
-          reason,
-        }) => ({
-          ...row,
-          ...(canReadPurchasing && { unitCost }),
-          balance,
-          orderNumber,
-          reason,
-        }),
-      ),
-      total,
-    };
+    return { rows, where };
   }
+
+  private toLedgerRow =
+    (canReadPurchasing: boolean) =>
+    ({
+      inventoryTransaction: { unitCost, ...row },
+      balance,
+      orderNumber,
+      reason,
+    }: {
+      inventoryTransaction: InventoryTransaction;
+      balance: string;
+      orderNumber: string | null;
+      reason: InventoryTransactionReason;
+    }): InventoryTransactionResponseDto => ({
+      ...row,
+      ...(canReadPurchasing && { unitCost }),
+      balance,
+      orderNumber,
+      reason,
+    });
 
   async create(
     ingredientId: string,
     dto: CreateInventoryTransactionDto,
     {
       canReadPurchasing = true,
-      tx,
-    }: { canReadPurchasing?: boolean; tx?: Tx } = {},
+      createdBy,
+    }: { canReadPurchasing?: boolean; createdBy?: string } = {},
   ): Promise<InventoryTransactionResponseDto> {
-    const created = tx
-      ? await this.write(ingredientId, dto, tx)
-      : await this.db.transaction((opened) =>
-          this.write(ingredientId, dto, opened),
-        );
+    const { created, lowStock } = await this.db.transaction((tx) =>
+      this.recordCount(ingredientId, dto, tx, createdBy),
+    );
+    this.notifyLowStock(created.organizationId, lowStock);
 
-    return canReadPurchasing ? created : { ...created, unitCost: undefined };
+    const { unitCost, ...rest } = created;
+
+    return { ...rest, ...(canReadPurchasing && { unitCost }) };
   }
 
-  private async write(
+  async recordCount(
     ingredientId: string,
     dto: CreateInventoryTransactionDto,
     tx: Tx,
-  ): Promise<InventoryTransactionResponseDto> {
+    createdBy?: string,
+  ): Promise<{
+    created: InventoryTransactionResponseDto;
+    lowStock: LowStockReachedEvent['ingredients'];
+  }> {
     const [found] = await tx
       .select({
         organizationId: ingredient.organizationId,
         inventoryLevel: ingredient.inventoryLevel,
-        eligibleQuantity: ingredient.eligibleQuantity,
-        eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
-        price: ingredient.price,
+        lowStockThreshold: ingredient.lowStockThreshold,
+        name: ingredient.name,
+        unitPrice: unitPriceSql,
+        unlimitedStock: ingredient.unlimitedStock,
       })
       .from(ingredient)
       .where(eq(ingredient.id, ingredientId))
       .for('update');
-    if (!found) throw new NotFoundException('Ingredient not found');
+    if (!found) throw notFoundError('ingredientNotFound');
 
     const inventoryLevel = Number(dto.inventoryLevel);
     const quantity = inventoryLevel - Number(found.inventoryLevel);
-    const unitPrice = unitPriceOf(found)?.toString() ?? null;
+    const unitPrice = found.unitPrice?.toString() ?? null;
 
     const [created] = await tx
       .insert(inventoryTransaction)
       .values({
         id: randomUUID(),
+        createdBy,
         ingredientId,
         note: dto.note,
         organizationId: found.organizationId,
@@ -237,27 +382,606 @@ export class InventoryTransactionsService {
       .where(eq(ingredient.id, ingredientId))
       .returning({ balance: ingredient.inventoryLevel });
 
-    return { ...created, balance, orderNumber: null, reason: 'count' };
+    return {
+      created: { ...created, balance, orderNumber: null, reason: 'count' },
+      lowStock:
+        !found.unlimitedStock &&
+        reachesThreshold(
+          Number(found.inventoryLevel),
+          inventoryLevel,
+          found.lowStockThreshold,
+        )
+          ? [{ id: ingredientId, name: found.name }]
+          : [],
+    };
   }
 
-  async consume(orderId: string, tx: Tx): Promise<void> {
+  notifyLowStock(
+    organizationId: string,
+    ingredients: LowStockReachedEvent['ingredients'],
+  ): void {
+    if (ingredients.length)
+      this.eventEmitter.emit(LOW_STOCK_REACHED_EVENT, {
+        organizationId,
+        ingredients,
+      } satisfies LowStockReachedEvent);
+  }
+
+  async produceBatch(
+    organizationId: string,
+    ingredientId: string,
+    { note, quantity }: CreateIngredientBatchDto,
+    canReadPurchasing = true,
+    createdBy?: string,
+  ): Promise<InventoryTransactionResponseDto> {
+    const { batch, balance, lowStock } = await this.db.transaction(
+      async (tx) => {
+        const [target] = await tx
+          .select({
+            recipeId: ingredient.recipeId,
+            recipeYieldQuantity: recipe.recipeYieldQuantity,
+            recipeYieldUnitCode: recipe.recipeYieldUnitCode,
+            unitPrice: unitPriceSql,
+          })
+          .from(ingredient)
+          .leftJoin(recipe, eq(recipe.id, ingredient.recipeId))
+          .where(
+            and(
+              eq(ingredient.id, ingredientId),
+              eq(ingredient.organizationId, organizationId),
+            ),
+          );
+        if (!target) throw notFoundError('ingredientNotFound');
+        if (!target.recipeId) throw badRequestError('sourceRecipeRequired');
+
+        const { recipeYieldQuantity, recipeYieldUnitCode } = target;
+        const yieldQuantity =
+          recipeYieldQuantity && recipeYieldUnitCode
+            ? Number(recipeYieldQuantity) * UNIT_FACTORS[recipeYieldUnitCode]
+            : 0;
+        if (!yieldQuantity) throw badRequestError('sourceRecipeYieldMissing');
+
+        const produced = Number(quantity);
+        const materials = await tx
+          .select({
+            ingredientId: recipeIngredient.ingredientId,
+            requiredQuantity: recipeIngredient.requiredQuantity,
+          })
+          .from(recipeIngredient)
+          .innerJoin(
+            ingredient,
+            eq(ingredient.id, recipeIngredient.ingredientId),
+          )
+          .where(
+            and(
+              eq(recipeIngredient.recipeId, target.recipeId),
+              eq(ingredient.unlimitedStock, false),
+            ),
+          )
+          .orderBy(asc(recipeIngredient.sortOrder), asc(recipeIngredient.id));
+        const used = materials.map(({ ingredientId, requiredQuantity }) => ({
+          ingredientId,
+          quantity: (Number(requiredQuantity) * produced) / yieldQuantity,
+        }));
+
+        const locked = await tx
+          .select({
+            id: ingredient.id,
+            inventoryLevel: ingredient.inventoryLevel,
+            name: ingredient.name,
+          })
+          .from(ingredient)
+          .where(
+            inArray(ingredient.id, [
+              ingredientId,
+              ...used.map(({ ingredientId }) => ingredientId),
+            ]),
+          )
+          .orderBy(asc(ingredient.id))
+          .for('update');
+
+        const shortfalls = used.flatMap(({ ingredientId, quantity }) => {
+          const material = locked.find(({ id }) => id === ingredientId);
+          const shortfall = quantity - Number(material?.inventoryLevel);
+          return material && shortfall > QUANTITY_TOLERANCE
+            ? [
+                {
+                  id: material.id,
+                  name: material.name,
+                  shortfall: shortfall.toFixed(3),
+                },
+              ]
+            : [];
+        });
+        if (shortfalls.length)
+          throw badRequestError('insufficientStock', {
+            ingredients: shortfalls,
+          });
+
+        const { created, lowStock } = await this.record(
+          [
+            ...used.map(({ ingredientId, quantity }) => ({
+              ingredientId,
+              quantity: -quantity,
+            })),
+            {
+              ingredientId,
+              quantity: produced,
+              unitCost: target.unitPrice?.toString() ?? null,
+            },
+          ],
+          {
+            createdBy,
+            productionBatchId: randomUUID(),
+            note,
+            organizationId,
+          },
+          tx,
+        );
+
+        const [{ balance }] = await tx
+          .select({ balance: ingredient.inventoryLevel })
+          .from(ingredient)
+          .where(eq(ingredient.id, ingredientId));
+
+        return {
+          batch: created.find((row) => row.ingredientId === ingredientId)!,
+          balance,
+          lowStock,
+        };
+      },
+    );
+
+    this.notifyLowStock(organizationId, lowStock);
+
+    const { unitCost, ...rest } = batch;
+
+    return {
+      ...rest,
+      ...(canReadPurchasing && { unitCost }),
+      balance,
+      orderNumber: null,
+      reason: 'batch',
+    };
+  }
+
+  async waste(
+    ingredientId: string,
+    { note, quantity, wasteReason }: CreateIngredientWasteDto,
+    canReadPurchasing = true,
+    createdBy?: string,
+  ): Promise<InventoryTransactionResponseDto> {
+    const { wasted, balance, lowStock, organizationId } =
+      await this.db.transaction(async (tx) => {
+        const [found] = await tx
+          .select({
+            id: ingredient.id,
+            inventoryLevel: ingredient.inventoryLevel,
+            name: ingredient.name,
+            organizationId: ingredient.organizationId,
+            unitPrice: unitPriceSql,
+            unlimitedStock: ingredient.unlimitedStock,
+          })
+          .from(ingredient)
+          .where(eq(ingredient.id, ingredientId))
+          .for('update');
+        if (!found) throw notFoundError('ingredientNotFound');
+        if (found.unlimitedStock) throw badRequestError('unlimitedStockWaste');
+
+        const shortfall = Number(quantity) - Number(found.inventoryLevel);
+        if (shortfall > QUANTITY_TOLERANCE)
+          throw badRequestError('wasteExceedsStock', {
+            ingredients: [
+              {
+                id: found.id,
+                name: found.name,
+                shortfall: shortfall.toFixed(3),
+              },
+            ],
+          });
+
+        const {
+          created: [wasted],
+          lowStock,
+        } = await this.record(
+          [
+            {
+              ingredientId,
+              quantity: -Number(quantity),
+              unitCost: found.unitPrice?.toString() ?? null,
+            },
+          ],
+          {
+            createdBy,
+            note,
+            organizationId: found.organizationId,
+            wasteReason,
+          },
+          tx,
+        );
+
+        const [{ balance }] = await tx
+          .select({ balance: ingredient.inventoryLevel })
+          .from(ingredient)
+          .where(eq(ingredient.id, ingredientId));
+
+        return {
+          wasted,
+          balance,
+          lowStock,
+          organizationId: found.organizationId,
+        };
+      });
+
+    this.notifyLowStock(organizationId, lowStock);
+
+    const { unitCost, ...rest } = wasted;
+
+    return {
+      ...rest,
+      ...(canReadPurchasing && { unitCost }),
+      balance,
+      orderNumber: null,
+      reason: 'waste',
+    };
+  }
+
+  async wasteProduct(
+    organizationId: string,
+    {
+      menuItemId,
+      modifierIds = [],
+      note,
+      servings,
+      wasteReason,
+    }: CreateProductWasteDto,
+    canReadPurchasing = true,
+    createdBy?: string,
+  ): Promise<InventoryTransactionResponseDto[]> {
+    const { wasted, balances, lowStock } = await this.db.transaction(
+      async (tx) => {
+        const [item] = await tx
+          .select({ id: menuItem.id })
+          .from(menuItem)
+          .innerJoin(menu, eq(menu.id, menuItem.menuId))
+          .where(
+            and(
+              eq(menuItem.id, menuItemId),
+              eq(menu.organizationId, organizationId),
+            ),
+          );
+        if (!item) throw menuNotFoundError('menuItemNotFound');
+
+        if (modifierIds.length) {
+          const modifiers = await tx
+            .select({ id: modifier.id })
+            .from(modifier)
+            .innerJoin(
+              modifierGroup,
+              eq(modifierGroup.id, modifier.modifierGroupId),
+            )
+            .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+            .where(
+              and(
+                inArray(modifier.id, modifierIds),
+                eq(menu.organizationId, organizationId),
+              ),
+            );
+          if (modifiers.length !== modifierIds.length)
+            throw menuNotFoundError('modifierNotFound');
+        }
+
+        const { quantities } = await this.ingredientUsage(
+          new Map([[menuItemId, servings]]),
+          new Map(modifierIds.map((id) => [id, servings])),
+          tx,
+        );
+        if (!quantities.size) throw badRequestError('wasteRecipeMissing');
+
+        const locked = await tx
+          .select({
+            id: ingredient.id,
+            inventoryLevel: ingredient.inventoryLevel,
+            name: ingredient.name,
+            unitPrice: unitPriceSql,
+          })
+          .from(ingredient)
+          .where(inArray(ingredient.id, [...quantities.keys()]))
+          .orderBy(asc(ingredient.id))
+          .for('update');
+
+        const shortfalls = [...quantities].flatMap(([ingredientId, used]) => {
+          const material = locked.find(({ id }) => id === ingredientId);
+          const shortfall = used - Number(material?.inventoryLevel);
+          return material && shortfall > QUANTITY_TOLERANCE
+            ? [
+                {
+                  id: material.id,
+                  name: material.name,
+                  shortfall: shortfall.toFixed(3),
+                },
+              ]
+            : [];
+        });
+        if (shortfalls.length)
+          throw badRequestError('wasteExceedsStock', {
+            ingredients: shortfalls,
+          });
+
+        const { created, lowStock } = await this.record(
+          [...quantities].map(([ingredientId, used]) => ({
+            ingredientId,
+            quantity: -used,
+            unitCost:
+              locked
+                .find(({ id }) => id === ingredientId)
+                ?.unitPrice?.toString() ?? null,
+          })),
+          {
+            createdBy,
+            note,
+            organizationId,
+            wasteBatchId: randomUUID(),
+            wasteMenuItemId: menuItemId,
+            wasteReason,
+            wasteServings: servings,
+          },
+          tx,
+        );
+
+        const balances = await tx
+          .select({ id: ingredient.id, balance: ingredient.inventoryLevel })
+          .from(ingredient)
+          .where(inArray(ingredient.id, [...quantities.keys()]));
+
+        return { wasted: created, balances, lowStock };
+      },
+    );
+
+    this.notifyLowStock(organizationId, lowStock);
+
+    return wasted.map(({ unitCost, ...rest }) => ({
+      ...rest,
+      ...(canReadPurchasing && { unitCost }),
+      balance: balances.find(({ id }) => id === rest.ingredientId)!.balance,
+      orderNumber: null,
+      reason: 'waste',
+    }));
+  }
+
+  async receive(
+    organizationId: string,
+    dto: CreateInventoryReceiptDto,
+    idempotencyKey: string | null,
+    canReadPurchasing = true,
+    createdBy?: string,
+  ): Promise<InventoryReceiptResponseDto> {
+    const idempotencyFingerprint = idempotencyKey
+      ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
+      : null;
+    const findReplay = async () => {
+      if (!idempotencyKey) return undefined;
+      const [existing] = await this.db
+        .select({
+          id: inventoryReceipt.id,
+          idempotencyFingerprint: inventoryReceipt.idempotencyFingerprint,
+        })
+        .from(inventoryReceipt)
+        .where(
+          and(
+            eq(inventoryReceipt.organizationId, organizationId),
+            eq(inventoryReceipt.idempotencyKey, idempotencyKey),
+          ),
+        );
+      if (
+        existing &&
+        existing.idempotencyFingerprint !== idempotencyFingerprint
+      )
+        throw conflictError('idempotencyConflict');
+      return existing;
+    };
+
+    const replayed = await findReplay();
+    if (replayed) return this.receiptOf(replayed.id, canReadPurchasing);
+
+    const { items, note, receivedAt, supplierId } = dto;
+    if (
+      items.some(
+        ({ packages, quantity }) => (packages == null) === (quantity == null),
+      )
+    )
+      throw badRequestError('receiptQuantityRequired');
+
+    const receiptId = await this.db.transaction(async (tx) => {
+      if (supplierId) {
+        const [found] = await tx
+          .select({ id: supplier.id })
+          .from(supplier)
+          .where(
+            and(
+              eq(supplier.id, supplierId),
+              eq(supplier.organizationId, organizationId),
+            ),
+          );
+        if (!found) throw notFoundError('supplierNotFound');
+      }
+
+      const specs = await tx
+        .select({
+          id: ingredient.id,
+          eligibleQuantity: ingredient.eligibleQuantity,
+          eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
+          recipeId: ingredient.recipeId,
+          unitPrice: unitPriceSql,
+        })
+        .from(ingredient)
+        .where(
+          and(
+            inArray(
+              ingredient.id,
+              items.map(({ ingredientId }) => ingredientId),
+            ),
+            eq(ingredient.organizationId, organizationId),
+          ),
+        );
+
+      const entries = items.map(({ ingredientId, packages, quantity }) => {
+        const spec = specs.find(({ id }) => id === ingredientId);
+        if (!spec) throw notFoundError('ingredientNotFound');
+        if (spec.recipeId) throw badRequestError('receiptSourcedIngredient');
+
+        const packageBaseQuantity = baseQuantityOf(spec);
+        if (packages != null && !packageBaseQuantity)
+          throw badRequestError('receiptPackageMissing');
+
+        return {
+          ingredientId,
+          quantity: Number(
+            (packages != null
+              ? Number(packages) * packageBaseQuantity!
+              : Number(quantity)
+            ).toFixed(3),
+          ),
+          unitCost: spec.unitPrice?.toString() ?? null,
+        };
+      });
+
+      const [receipt] = await tx
+        .insert(inventoryReceipt)
+        .values({
+          id: randomUUID(),
+          createdBy,
+          idempotencyFingerprint,
+          idempotencyKey,
+          note,
+          organizationId,
+          receivedAt: receivedAt ? new Date(receivedAt) : new Date(),
+          supplierId,
+        })
+        .onConflictDoNothing({
+          target: [
+            inventoryReceipt.organizationId,
+            inventoryReceipt.idempotencyKey,
+          ],
+        })
+        .returning({ id: inventoryReceipt.id });
+      if (!receipt) return null;
+
+      await this.record(
+        entries,
+        { createdBy, organizationId, receiptId: receipt.id },
+        tx,
+      );
+
+      return receipt.id;
+    });
+
+    return this.receiptOf(
+      receiptId ?? (await findReplay())!.id,
+      canReadPurchasing,
+    );
+  }
+
+  private async receiptOf(
+    receiptId: string,
+    canReadPurchasing: boolean,
+  ): Promise<InventoryReceiptResponseDto> {
+    const inReceipt = eq(inventoryTransaction.receiptId, receiptId);
+    const ledger = this.db
+      .select({
+        id: inventoryTransaction.id,
+        balance: sql<string>`sum(${inventoryTransaction.quantity}) over (
+          partition by ${inventoryTransaction.ingredientId}
+          order by ${inventoryTransaction.createdAt}, ${inventoryTransaction.id}
+        )`.as('balance'),
+      })
+      .from(inventoryTransaction)
+      .where(
+        inArray(
+          inventoryTransaction.ingredientId,
+          this.db
+            .select({ id: inventoryTransaction.ingredientId })
+            .from(inventoryTransaction)
+            .where(inReceipt),
+        ),
+      )
+      .as('ledger');
+
+    const [[receipt], rows] = await Promise.all([
+      this.db
+        .select({
+          id: inventoryReceipt.id,
+          createdAt: inventoryReceipt.createdAt,
+          createdBy: inventoryReceipt.createdBy,
+          note: inventoryReceipt.note,
+          organizationId: inventoryReceipt.organizationId,
+          receivedAt: inventoryReceipt.receivedAt,
+          supplierId: inventoryReceipt.supplierId,
+          updatedAt: inventoryReceipt.updatedAt,
+        })
+        .from(inventoryReceipt)
+        .where(eq(inventoryReceipt.id, receiptId)),
+      this.db
+        .select({ inventoryTransaction, balance: ledger.balance })
+        .from(inventoryTransaction)
+        .innerJoin(ledger, eq(ledger.id, inventoryTransaction.id))
+        .where(inReceipt)
+        .orderBy(
+          asc(inventoryTransaction.createdAt),
+          asc(inventoryTransaction.id),
+        ),
+    ]);
+
+    return {
+      ...receipt,
+      supplierId: canReadPurchasing ? receipt.supplierId : undefined,
+      inventoryTransactions: rows.map((row) =>
+        this.toLedgerRow(canReadPurchasing)({
+          ...row,
+          orderNumber: null,
+          reason: 'receive',
+        }),
+      ),
+    };
+  }
+
+  async consume(
+    orderId: string,
+    tx: Tx,
+    { enforceStock = false }: { enforceStock?: boolean } = {},
+  ): Promise<{
+    lowStock: LowStockReachedEvent['ingredients'];
+    offerStockChanged: boolean;
+  }> {
     const [placed] = await tx
       .select({ sellerId: order.sellerId })
       .from(order)
       .where(eq(order.id, orderId));
-    if (!placed?.sellerId) return;
+    if (!placed?.sellerId) return { lowStock: [], offerStockChanged: false };
 
     const items = await tx
       .select({
         addOns: orderItem.addOns,
+        cupSeal: orderItem.cupSeal,
         menuItemId: orderItem.menuItemId,
+        modifiers: orderItem.modifiers,
         orderQuantity: orderItem.orderQuantity,
+        servingTemperatureLevel: orderItem.servingTemperatureLevel,
       })
       .from(orderItem)
       .where(eq(orderItem.orderId, orderId));
 
     const servingsByMenuItemId = new Map<string, number>();
-    for (const { addOns, menuItemId, orderQuantity } of items)
+    const servingsByModifierId = new Map<string, number>();
+    const packagingByKey = new Map<string, PackagingServings>();
+    for (const {
+      addOns,
+      cupSeal,
+      menuItemId,
+      modifiers,
+      orderQuantity,
+      servingTemperatureLevel,
+    } of items) {
       for (const id of [
         menuItemId,
         ...(addOns ?? []).map((addOn) => addOn.menuItemId),
@@ -266,32 +990,146 @@ export class InventoryTransactionsService {
           id,
           (servingsByMenuItemId.get(id) ?? 0) + orderQuantity,
         );
-    if (!servingsByMenuItemId.size) return;
+      for (const { modifierId } of [
+        ...(modifiers ?? []),
+        ...(addOns ?? []).flatMap((addOn) => addOn.modifiers ?? []),
+      ])
+        servingsByModifierId.set(
+          modifierId,
+          (servingsByModifierId.get(modifierId) ?? 0) + orderQuantity,
+        );
+      for (const cup of [
+        { cupSeal, menuItemId, modifiers, servingTemperatureLevel },
+        ...(addOns ?? []),
+      ]) {
+        const key = takeawayPackagingKey(
+          cup.servingTemperatureLevel,
+          cup.modifiers,
+          cup.cupSeal,
+        );
+        if (!key) continue;
+        const packaging = packagingByKey.get(key);
+        packagingByKey.set(key, {
+          servings: (packaging?.servings ?? 0) + orderQuantity,
+          source: packaging?.source ?? { menuItemId: cup.menuItemId },
+        });
+      }
+    }
+    if (!servingsByMenuItemId.size)
+      return { lowStock: [], offerStockChanged: false };
+
+    const offerStockChanged = await this.holdOfferStock(
+      orderId,
+      servingsByMenuItemId,
+      enforceStock,
+      tx,
+    );
+
+    const packagingByRecipeId = new Map<string, PackagingServings>();
+    if (packagingByKey.size)
+      for (const row of await tx
+        .select({
+          cupSeal: takeawayPackaging.cupSeal,
+          cupSize: takeawayPackaging.cupSize,
+          recipeId: takeawayPackaging.recipeId,
+          servingTemperature: takeawayPackaging.servingTemperature,
+        })
+        .from(takeawayPackaging)
+        .where(eq(takeawayPackaging.organizationId, placed.sellerId))) {
+        const packaging = packagingByKey.get(
+          packagingKey(row.servingTemperature, row.cupSize, row.cupSeal),
+        );
+        if (!packaging) continue;
+        const sameRecipe = packagingByRecipeId.get(row.recipeId);
+        packagingByRecipeId.set(row.recipeId, {
+          servings: (sameRecipe?.servings ?? 0) + packaging.servings,
+          source: sameRecipe?.source ?? packaging.source,
+        });
+      }
+
+    const { quantities, sourceByIngredientId } = await this.ingredientUsage(
+      servingsByMenuItemId,
+      servingsByModifierId,
+      tx,
+      packagingByRecipeId,
+    );
+
+    const { lowStock } = await this.record(
+      [...quantities].map(([ingredientId, used]) => ({
+        ingredientId,
+        quantity: -used,
+      })),
+      {
+        ...(enforceStock && { sourceByIngredientId }),
+        orderId,
+        organizationId: placed.sellerId,
+      },
+      tx,
+    );
+
+    return { lowStock, offerStockChanged };
+  }
+
+  private async ingredientUsage(
+    servingsByMenuItemId: Map<string, number>,
+    servingsByModifierId: Map<string, number>,
+    tx: Tx,
+    packagingByRecipeId = new Map<string, PackagingServings>(),
+  ): Promise<{
+    quantities: Map<string, number>;
+    sourceByIngredientId: Map<string, StockSource>;
+  }> {
+    const quantities = new Map<string, number>();
+    const sourceByIngredientId = new Map<string, StockSource>();
 
     const recipes = await tx
       .select({
         id: recipe.id,
         menuItemId: recipe.menuItemId,
+        modifierId: recipe.modifierId,
         recipeYield: recipe.recipeYield,
       })
       .from(recipe)
-      .where(inArray(recipe.menuItemId, [...servingsByMenuItemId.keys()]));
-    if (!recipes.length) return;
+      .where(
+        or(
+          inArray(recipe.menuItemId, [...servingsByMenuItemId.keys()]),
+          inArray(recipe.modifierId, [...servingsByModifierId.keys()]),
+          inArray(recipe.id, [...packagingByRecipeId.keys()]),
+        ),
+      )
+      .orderBy(asc(recipe.menuItemId), asc(recipe.modifierId));
+    if (!recipes.length) return { quantities, sourceByIngredientId };
 
     const materials = await tx
-      .select()
+      .select({
+        ingredientId: recipeIngredient.ingredientId,
+        recipeId: recipeIngredient.recipeId,
+        requiredQuantity: recipeIngredient.requiredQuantity,
+      })
       .from(recipeIngredient)
+      .innerJoin(ingredient, eq(ingredient.id, recipeIngredient.ingredientId))
       .where(
-        inArray(
-          recipeIngredient.recipeId,
-          recipes.map(({ id }) => id),
+        and(
+          inArray(
+            recipeIngredient.recipeId,
+            recipes.map(({ id }) => id),
+          ),
+          eq(ingredient.unlimitedStock, false),
         ),
       );
 
-    const quantities = new Map<string, number>();
-    for (const { id, menuItemId, recipeYield } of recipes) {
+    for (const { id, menuItemId, modifierId, recipeYield } of recipes) {
+      const packaging = packagingByRecipeId.get(id);
+      const source = menuItemId
+        ? { menuItemId }
+        : modifierId
+          ? { modifierId }
+          : (packaging?.source ?? null);
       const servings =
-        (menuItemId && servingsByMenuItemId.get(menuItemId)) || 0;
+        ((menuItemId
+          ? servingsByMenuItemId.get(menuItemId)
+          : modifierId && servingsByModifierId.get(modifierId)) || 0) +
+        (packaging?.servings ?? 0);
 
       for (const material of materials.filter(
         ({ recipeId }) => recipeId === id,
@@ -302,20 +1140,17 @@ export class InventoryTransactionsService {
           material.ingredientId,
           (quantities.get(material.ingredientId) ?? 0) + used,
         );
+        if (source && !sourceByIngredientId.has(material.ingredientId))
+          sourceByIngredientId.set(material.ingredientId, source);
       }
     }
 
-    await this.record(
-      [...quantities].map(([ingredientId, used]) => ({
-        ingredientId,
-        quantity: -used,
-      })),
-      { orderId, organizationId: placed.sellerId },
-      tx,
-    );
+    return { quantities, sourceByIngredientId };
   }
 
-  async restoreAll(orderId: string, tx: Tx): Promise<void> {
+  async restoreAll(orderId: string, tx: Tx): Promise<boolean> {
+    const offerStockChanged = await this.releaseOfferStock(orderId, tx);
+
     const rows = await tx
       .select({
         ingredientId: inventoryTransaction.ingredientId,
@@ -336,30 +1171,198 @@ export class InventoryTransactionsService {
         ingredientId,
         quantity: -quantity,
       }));
-    if (!entries.length) return;
+    if (!entries.length) return offerStockChanged;
 
     await this.record(
       entries,
       { orderId, organizationId: rows[0].organizationId },
       tx,
     );
+
+    return offerStockChanged;
+  }
+
+  async lockHeldOfferStock(orderIds: string[], tx: Tx): Promise<void> {
+    const orders = await tx
+      .select({ heldOfferStock: order.heldOfferStock })
+      .from(order)
+      .where(inArray(order.id, orderIds));
+    const offerIds = [
+      ...new Set(
+        orders.flatMap(({ heldOfferStock }) =>
+          Object.keys(heldOfferStock ?? {}),
+        ),
+      ),
+    ];
+    if (!offerIds.length) return;
+
+    await tx
+      .select({ id: offer.id })
+      .from(offer)
+      .where(inArray(offer.id, offerIds))
+      .orderBy(asc(offer.id))
+      .for('update');
+  }
+
+  private async holdOfferStock(
+    orderId: string,
+    servingsByMenuItemId: Map<string, number>,
+    enforceStock: boolean,
+    tx: Tx,
+  ): Promise<boolean> {
+    const offers = await tx
+      .select({ id: offer.id, menuItemId: offer.menuItemId })
+      .from(offer)
+      .where(inArray(offer.menuItemId, [...servingsByMenuItemId.keys()]))
+      .orderBy(asc(offer.createdAt), asc(offer.id));
+
+    const offerIdByMenuItemId = new Map<string, string>();
+    for (const { id, menuItemId } of offers)
+      if (menuItemId && !offerIdByMenuItemId.has(menuItemId))
+        offerIdByMenuItemId.set(menuItemId, id);
+    if (!offerIdByMenuItemId.size) return false;
+
+    const locked = await tx
+      .select({ id: offer.id, inventoryLevel: offer.inventoryLevel })
+      .from(offer)
+      .where(inArray(offer.id, [...offerIdByMenuItemId.values()]))
+      .orderBy(asc(offer.id))
+      .for('update');
+
+    const held: Record<string, number> = {};
+    for (const [menuItemId, offerId] of offerIdByMenuItemId) {
+      const inventoryLevel = locked.find(
+        ({ id }) => id === offerId,
+      )?.inventoryLevel;
+      const remaining = inventoryLevel?.value;
+      if (typeof remaining !== 'number') continue;
+
+      const servings = servingsByMenuItemId.get(menuItemId) ?? 0;
+      if (enforceStock && remaining < servings)
+        throw new InsufficientStockError({ menuItemId });
+
+      const taken = Math.min(remaining, servings);
+      if (taken <= 0) continue;
+
+      await tx
+        .update(offer)
+        .set({
+          inventoryLevel: { ...inventoryLevel, value: remaining - taken },
+          updatedAt: new Date(),
+        })
+        .where(eq(offer.id, offerId));
+      held[offerId] = taken;
+    }
+    if (!Object.keys(held).length) return false;
+
+    await tx
+      .update(order)
+      .set({ heldOfferStock: held })
+      .where(eq(order.id, orderId));
+
+    return true;
+  }
+
+  private async releaseOfferStock(orderId: string, tx: Tx): Promise<boolean> {
+    const [found] = await tx
+      .select({
+        createdAt: order.createdAt,
+        heldOfferStock: order.heldOfferStock,
+      })
+      .from(order)
+      .where(eq(order.id, orderId))
+      .for('update');
+    const held = Object.entries(found?.heldOfferStock ?? {});
+    if (!held.length) return false;
+    const placedToday =
+      businessDay(found.createdAt.getTime()) === businessDay(Date.now());
+
+    const locked = await tx
+      .select({
+        dailyLimit: offer.dailyLimit,
+        id: offer.id,
+        inventoryLevel: offer.inventoryLevel,
+      })
+      .from(offer)
+      .where(
+        inArray(
+          offer.id,
+          held.map(([offerId]) => offerId),
+        ),
+      )
+      .orderBy(asc(offer.id))
+      .for('update');
+
+    for (const { dailyLimit, id, inventoryLevel } of locked) {
+      const remaining = inventoryLevel?.value;
+      if (typeof remaining !== 'number') continue;
+      if (dailyLimit !== null && !placedToday) continue;
+
+      await tx
+        .update(offer)
+        .set({
+          inventoryLevel: {
+            ...inventoryLevel,
+            value: remaining + (found?.heldOfferStock?.[id] ?? 0),
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(offer.id, id));
+    }
+
+    await tx
+      .update(order)
+      .set({ heldOfferStock: null })
+      .where(eq(order.id, orderId));
+
+    return true;
   }
 
   private async record(
-    entries: { ingredientId: string; quantity: number }[],
+    entries: {
+      ingredientId: string;
+      quantity: number;
+      unitCost?: string | null;
+    }[],
     {
+      createdBy,
+      productionBatchId,
+      sourceByIngredientId,
+      note,
       orderId,
       organizationId,
+      receiptId,
+      wasteBatchId,
+      wasteMenuItemId,
+      wasteReason,
+      wasteServings,
     }: {
-      orderId: string;
+      createdBy?: string;
+      productionBatchId?: string;
+      sourceByIngredientId?: Map<string, StockSource>;
+      note?: string | null;
+      orderId?: string;
       organizationId: string;
+      receiptId?: string;
+      wasteBatchId?: string;
+      wasteMenuItemId?: string;
+      wasteReason?: WasteReason;
+      wasteServings?: number;
     },
     tx: Tx,
-  ): Promise<void> {
-    if (!entries.length) return;
+  ): Promise<{
+    created: InventoryTransaction[];
+    lowStock: LowStockReachedEvent['ingredients'];
+  }> {
+    if (!entries.length) return { created: [], lowStock: [] };
 
-    await tx
-      .select({ id: ingredient.id })
+    const locked = await tx
+      .select({
+        id: ingredient.id,
+        inventoryLevel: ingredient.inventoryLevel,
+        lowStockThreshold: ingredient.lowStockThreshold,
+        name: ingredient.name,
+      })
       .from(ingredient)
       .where(
         inArray(
@@ -370,23 +1373,71 @@ export class InventoryTransactionsService {
       .orderBy(asc(ingredient.id))
       .for('update');
 
-    await tx.insert(inventoryTransaction).values(
-      entries.map(({ ingredientId, quantity }) => ({
-        id: randomUUID(),
-        ingredientId,
-        orderId,
-        organizationId,
-        quantity: String(quantity),
-      })),
-    );
+    if (sourceByIngredientId)
+      for (const { ingredientId, quantity } of entries) {
+        const before = locked.find(({ id }) => id === ingredientId);
+        const source = sourceByIngredientId.get(ingredientId);
+        if (
+          before &&
+          source &&
+          Number(before.inventoryLevel) + quantity < -QUANTITY_TOLERANCE
+        )
+          throw new InsufficientStockError(source);
+      }
 
+    const created = await tx
+      .insert(inventoryTransaction)
+      .values(
+        entries.map(({ ingredientId, quantity, unitCost }) => ({
+          id: randomUUID(),
+          createdBy,
+          productionBatchId,
+          ingredientId,
+          note,
+          orderId,
+          organizationId,
+          quantity: String(quantity),
+          receiptId,
+          unitCost,
+          wasteBatchId,
+          wasteMenuItemId,
+          wasteReason,
+          wasteServings,
+        })),
+      )
+      .returning();
+
+    const lowStock: LowStockReachedEvent['ingredients'] = [];
     for (const { ingredientId, quantity } of entries) {
-      await tx
+      const [updated] = await tx
         .update(ingredient)
         .set({
           inventoryLevel: sql`${ingredient.inventoryLevel} + ${quantity}`,
         })
-        .where(eq(ingredient.id, ingredientId));
+        .where(eq(ingredient.id, ingredientId))
+        .returning({ inventoryLevel: ingredient.inventoryLevel });
+
+      const before = locked.find(({ id }) => id === ingredientId);
+      if (!updated || !before) continue;
+
+      const level = Number(before.inventoryLevel);
+      const nextLevel = Number(updated.inventoryLevel);
+      const oversold =
+        level >= -QUANTITY_TOLERANCE && nextLevel < -QUANTITY_TOLERANCE;
+      const reachedThreshold = reachesThreshold(
+        level,
+        nextLevel,
+        before.lowStockThreshold,
+      );
+
+      if (oversold || reachedThreshold)
+        lowStock.push({
+          id: before.id,
+          name: before.name,
+          ...(oversold && { oversold }),
+        });
     }
+
+    return { created, lowStock };
   }
 }

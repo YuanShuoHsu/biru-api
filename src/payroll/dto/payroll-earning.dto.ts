@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import {
@@ -15,23 +16,23 @@ import {
   PAYROLL_EARNING_CATEGORIES,
   type PayrollEarningCategory,
 } from '../../db/schema/payroll.js';
+import { trim } from '../../common/utils/trim.js';
 
 export const PAYROLL_EARNING_TYPE_STRING_FILTER_FIELDS = ['name'] as const;
 
 export const PAYROLL_EARNING_TYPE_ENUM_FILTER_FIELDS = ['category'] as const;
 
-export const PAYROLL_EARNING_TYPE_FILTER_FIELDS = [
+const PAYROLL_EARNING_TYPE_FILTER_FIELDS = [
   ...PAYROLL_EARNING_TYPE_STRING_FILTER_FIELDS,
   ...PAYROLL_EARNING_TYPE_ENUM_FILTER_FIELDS,
 ] as const;
 
-export type PayrollEarningTypeFilterField =
+type PayrollEarningTypeFilterField =
   (typeof PAYROLL_EARNING_TYPE_FILTER_FIELDS)[number];
 
-export const PAYROLL_EARNING_TYPE_SORT_FIELDS =
-  PAYROLL_EARNING_TYPE_FILTER_FIELDS;
+const PAYROLL_EARNING_TYPE_SORT_FIELDS = PAYROLL_EARNING_TYPE_FILTER_FIELDS;
 
-export type PayrollEarningTypeSortField =
+type PayrollEarningTypeSortField =
   (typeof PAYROLL_EARNING_TYPE_SORT_FIELDS)[number];
 
 export class PayrollEarningTypePaginationQueryDto extends PaginationQueryDto {
@@ -52,7 +53,7 @@ export class PayrollEarningTypePaginationQueryDto extends PaginationQueryDto {
 }
 
 export class RenamePayrollEarningTypeDto {
-  @IsString() @MinLength(1) @MaxLength(50) name: string;
+  @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) name: string;
 }
 
 export class CreatePayrollEarningTypeDto extends RenamePayrollEarningTypeDto {
@@ -64,7 +65,7 @@ export class CreatePayrollEarningTypeDto extends RenamePayrollEarningTypeDto {
   category: PayrollEarningCategory;
 }
 
-export class PayrollEarningTypeResponseDto {
+class PayrollEarningTypeResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() name: string;
   @ApiProperty({

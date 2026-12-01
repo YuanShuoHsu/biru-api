@@ -1,14 +1,23 @@
-import { and, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
+import { isForeignKeyViolation, pgConstraint } from './pg-errors.js';
 
 // 排除點數兌換券：僅能以點數兌換取得，不參與輸碼／領取／自動發放
 export const notPointsRedeem = () => isNull(coupon.pointsCost);
 
-// 適用店家：null = 全部店家通用
 export const applicableToOrganization = (organizationId: string) =>
   or(
     isNull(coupon.applicableOrganizationIds),
     sql`${organizationId} = ANY(${coupon.applicableOrganizationIds})`,
+  );
+
+export const usableInCurrency = (currency: string) =>
+  or(
+    eq(coupon.discountCurrency, currency),
+    and(
+      eq(coupon.discountType, 'percentage'),
+      or(isNull(coupon.minSubtotal), eq(coupon.minSubtotal, '0')),
+    ),
   );
 
 // 尚有額度：totalLimit 扣除已使用與已發出未使用（保留額度）的券
@@ -19,7 +28,6 @@ export const withinCapacity = () =>
     sql`${coupon.usedCount} + (SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."used_at" IS NULL) < ${coupon.totalLimit}`,
   );
 
-// 效期內：validFrom / validThrough 為 null 表示不限
 export const withinValidity = () => {
   const now = new Date();
   return and(
@@ -27,3 +35,7 @@ export const withinValidity = () => {
     or(isNull(coupon.validThrough), gte(coupon.validThrough, now)),
   );
 };
+
+export const isCouponDeleted = (error: unknown) =>
+  isForeignKeyViolation(error) &&
+  pgConstraint(error) === 'user_coupon_coupon_id_coupon_id_fk';

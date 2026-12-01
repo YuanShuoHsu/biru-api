@@ -105,6 +105,8 @@ const idsFromRequest = (
   idSource: AuditIdSource,
   request: AuditRequest,
 ): string[] => {
+  if ('id' in idSource) return [idSource.id];
+
   if ('param' in idSource) {
     const value = request.params[idSource.param];
 
@@ -116,10 +118,15 @@ const idsFromRequest = (
 
   if ('body' in idSource) {
     const value = (request.body as Row | undefined)?.[idSource.body];
+    if (typeof value === 'string') return [value];
+    if (!Array.isArray(value)) return [];
 
-    return Array.isArray(value)
-      ? value.filter((item): item is string => typeof item === 'string')
-      : [];
+    const ids: unknown[] =
+      'key' in idSource
+        ? value.map((item) => (item as Row | null)?.[idSource.key])
+        : value;
+
+    return ids.filter((id): id is string => typeof id === 'string');
   }
 
   return [];
@@ -282,7 +289,7 @@ export class AuditInterceptor implements NestInterceptor {
     for (const [index, target] of targets.entries()) {
       const before = befores[index];
       const after =
-        action === 'delete'
+        (target.action ?? action) === 'delete'
           ? new Map<string, SnapshotRow>()
           : await this.snapshot(
               target,

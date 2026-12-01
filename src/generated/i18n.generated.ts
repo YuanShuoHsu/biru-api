@@ -6,15 +6,24 @@ import type { Path } from "nestjs-i18n";
 /* prettier-ignore */
 export type I18nTranslations = {
     "auth": {
+        "ACCOUNT_TEMPORARILY_LOCKED": string;
+        "BACKUP_CODES_NOT_ENABLED": string;
         "BANNED_USER": string;
         "CREDENTIAL_ACCOUNT_NOT_FOUND": string;
         "EMAIL_ALREADY_VERIFIED": string;
         "EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION": string;
         "FAILED_TO_UNLINK_LAST_ACCOUNT": string;
+        "FIRST_NAME_REQUIRED": string;
+        "IMPERSONATED_SESSION_CANNOT_EXPORT_USER_DATA": string;
+        "INVALID_BACKUP_CODE": string;
+        "INVALID_CODE": string;
+        "INVALID_DINE_IN_TABLE_COUNT": string;
         "INVALID_EMAIL_OR_PASSWORD": string;
+        "INVALID_IMAGE": string;
         "INVALID_PASSWORD": string;
         "INVALID_SESSION_TOKEN": string;
         "INVALID_TOKEN": string;
+        "INVALID_TWO_FACTOR_COOKIE": string;
         "INVALID_USER": string;
         "INVITATION_NOT_FOUND": string;
         "MEMBER_NOT_FOUND": string;
@@ -23,13 +32,26 @@ export type I18nTranslations = {
         "ORGANIZATION_CLOSED": string;
         "ORGANIZATION_HAS_BUSINESS_RECORDS": string;
         "ORGANIZATION_NOT_FOUND": string;
+        "ORGANIZATION_REQUIRES_AN_OWNER": string;
         "ORGANIZATION_SLUG_ALREADY_TAKEN": string;
+        "OTP_HAS_EXPIRED": string;
+        "OTP_NOT_CONFIGURED": string;
+        "OTP_NOT_ENABLED": string;
         "PASSWORD_TOO_LONG": string;
         "PHONE_NUMBER_ALREADY_EXISTS": string;
+        "PLATFORM_ADMIN_MEMBER_PROTECTED": string;
+        "SESSION_EXPIRED": string;
+        "SESSION_NOT_FRESH": string;
         "TEAM_NOT_FOUND": string;
         "TOKEN_EXPIRED": string;
+        "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": string;
+        "TOTP_ALREADY_ENABLED": string;
+        "TOTP_NOT_CONFIGURED": string;
+        "TOTP_NOT_ENABLED": string;
+        "TWO_FACTOR_NOT_ENABLED": string;
         "UNAUTHORIZED": string;
         "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": string;
+        "USER_CAN_ONLY_HAVE_ONE_ROLE": string;
         "USER_HAS_EMPLOYMENT_RECORDS": string;
         "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION": string;
         "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION": string;
@@ -43,6 +65,7 @@ export type I18nTranslations = {
         "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION": string;
         "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": string;
         "YOU_CANNOT_BAN_YOURSELF": string;
+        "YOU_CANNOT_CHANGE_YOUR_OWN_ROLE": string;
         "YOU_CANNOT_IMPERSONATE_ADMINS": string;
         "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER": string;
         "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER": string;
@@ -57,6 +80,7 @@ export type I18nTranslations = {
             "belowStatutoryPaidPercent": string;
             "calendarLeaveInterval": string;
             "calendarLeavePayRequired": string;
+            "calendarRangeTooLong": string;
             "cancelIrreversible": string;
             "cancelReasonRequired": string;
             "cannotReviewOwnDraft": string;
@@ -92,7 +116,6 @@ export type I18nTranslations = {
             "childcareReductionInvalid": string;
             "indigenousHolidayInvalid": string;
             "insufficientLeaveBalance": string;
-            "invalidBusinessNumber": string;
             "invalidEarningType": string;
             "invalidEmergencyDetails": string;
             "invalidEventSequence": string;
@@ -123,6 +146,8 @@ export type I18nTranslations = {
             "menstrualDayLimit": string;
             "monthlyOvertimeExceeded": string;
             "noShifts": string;
+            "nonResidentPaymentNotFound": string;
+            "notFound": string;
             "occupationalIndustryInvalid": string;
             "outsideShiftWindow": string;
             "overlappingAttendance": string;
@@ -177,10 +202,52 @@ export type I18nTranslations = {
             "withholdingUnitRequired": string;
             "workPermitRequired": string;
         };
+        "banners": {
+            "bannerNotFound": string;
+            "scheduleInvalid": string;
+        };
+        "cashDevices": {
+            "cashDeviceCollectionEmpty": string;
+            "cashDeviceInactive": string;
+            "cashDeviceInUse": string;
+            "cashDeviceNotFound": string;
+            "cashDeviceRefillEmpty": string;
+            "idempotencyConflict": string;
+        };
+        "catalog": {
+            "catalogItemListed": string;
+            "catalogItemNotFound": string;
+            "catalogItemSectionOwnerMismatch": string;
+            "catalogModifierGroupInUse": string;
+            "catalogModifierGroupLinked": string;
+            "catalogModifierGroupNotFound": string;
+            "catalogModifierInUse": string;
+            "catalogModifierNotFound": string;
+            "catalogSectionHasItems": string;
+            "catalogSectionHasSubsections": string;
+            "catalogSectionInUse": string;
+            "catalogSectionNotFound": string;
+            "parentCatalogSectionDescendant": string;
+            "parentCatalogSectionNotFound": string;
+            "parentCatalogSectionOwnerMismatch": string;
+            "parentCatalogSectionSelf": string;
+        };
+        "checklists": {
+            "checklistActionNoteRequired": string;
+            "checklistBusinessDateChanged": string;
+            "checklistItemInvalidRange": string;
+            "checklistItemNotFound": string;
+            "checklistItemValueRequired": string;
+            "checklistTemplateNotFound": string;
+        };
         "coupons": {
             "alreadyClaimed": string;
+            "applicableOrganizationNotFound": string;
             "codeExists": string;
+            "couponNotFound": string;
             "expired": string;
+            "grantExpired": string;
+            "grantInactive": string;
             "inUse": string;
             "issueMinSpendRequired": string;
             "itemScopeSingleOrganization": string;
@@ -197,30 +264,72 @@ export type I18nTranslations = {
             "perUserLimitReached": string;
             "percentageTooHigh": string;
             "pointsOnly": string;
+            "scheduleInvalid": string;
             "usedUp": string;
         };
         "deletedRecords": {
             "restoreConflict": string;
             "restoreMissingReference": string;
+            "restoreInvalid": string;
+            "batchNotFound": string;
+            "restoreRevokedPlatformAdmin": string;
+        };
+        "donateCodes": {
+            "listUnavailable": string;
         };
         "exceptions": {
+            "badRequest": string;
+            "forbidden": string;
             "internalServerError": string;
             "organizationClosed": string;
             "organizationHasOpenWork": string;
+            "organizationNotFound": string;
             "organizationReadOnly": string;
+            "returnUrlNotAllowed": string;
+            "smtpTestFailed": string;
+            "statsSinceNotMonthStart": string;
             "tooManyRequests": string;
         };
         "gcis": {
-            "invalidBusinessNo": string;
+            "companyNotFound": string;
+            "lookupUnavailable": string;
         };
         "inventory": {
+            "idempotencyConflict": string;
+            "ingredientInUse": string;
+            "ingredientNotFound": string;
+            "insufficientStock": string;
+            "modifierRecipeYieldNotOne": string;
             "packageRequired": string;
             "packageUnitIncompatible": string;
+            "purchaseFieldsOnSourcedIngredient": string;
+            "receiptPackageMissing": string;
+            "receiptQuantityRequired": string;
+            "receiptSourcedIngredient": string;
+            "recipeInUseAsSource": string;
             "recipeIngredientExists": string;
+            "recipeIngredientNotFound": string;
+            "recipeMenuItemAndModifier": string;
+            "recipeMenuItemTaken": string;
+            "recipeModifierTaken": string;
+            "recipeNotFound": string;
+            "recipeYieldUnpaired": string;
+            "sourceRecipeHasMenuItem": string;
+            "sourceRecipeHasModifier": string;
+            "sourceRecipeNested": string;
+            "sourceRecipeRequired": string;
+            "sourceRecipeUnitIncompatible": string;
+            "sourceRecipeYieldMissing": string;
+            "supplierNotFound": string;
+            "unlimitedStockWaste": string;
+            "wasteExceedsStock": string;
+            "wasteRecipeMissing": string;
         };
         "invoices": {
             "allowanceIssued": string;
             "alreadyIssuing": string;
+            "customerNameRequiresIdentifier": string;
+            "invoiceNotFound": string;
             "notIssued": string;
             "notPaid": string;
             "notPending": string;
@@ -240,12 +349,47 @@ export type I18nTranslations = {
             "voidWriteFailed": string;
         };
         "menus": {
+            "addOnMenuSectionNotFound": string;
+            "addOnNotFound": string;
             "addOnSelf": string;
+            "addOnTargetAttached": string;
+            "addOnTargetRequired": string;
+            "eligibleQuantityExceedsDailyLimit": string;
+            "fixedSweetnessLevelRequired": string;
+            "menuItemModifierGroupNotFound": string;
+            "menuItemNotFound": string;
+            "menuNotFound": string;
+            "menuPdfTooLong": string;
+            "menuPdfUnsupportedCharacter": string;
+            "menuSectionNotFound": string;
+            "modifierGroupAttached": string;
+            "modifierGroupNotFound": string;
+            "modifierNotFound": string;
+            "offerNotFound": string;
             "parentSectionDescendant": string;
+            "parentSectionNotFound": string;
             "parentSectionSelf": string;
+            "pdf": {
+                "addOns": string;
+                "allergens": string;
+                "currency": string;
+                "option": string;
+                "separator": string;
+            };
+            "printerNotFound": string;
+            "promoDateRangeInvalid": string;
             "selectionCountInvalid": string;
         };
+        "operatingCosts": {
+            "operatingCostExists": string;
+            "operatingCostNotFound": string;
+            "personnelInputTax": string;
+        };
         "orderTickets": {
+            "cupSeals": {
+                "film": string;
+                "lid": string;
+            };
             "modes": {
                 "counter": string;
                 "dineIn": string;
@@ -256,8 +400,11 @@ export type I18nTranslations = {
             "notReprintable": string;
             "orderedAt": string;
             "otherPrinters": string;
+            "participant": string;
             "pickupTime": string;
             "printJobResolved": string;
+            "printerBusy": string;
+            "printerNameTaken": string;
             "refund": string;
             "reprint": string;
             "servingTemperatureLevels": {
@@ -279,26 +426,66 @@ export type I18nTranslations = {
             "tableNumber": string;
         };
         "orders": {
+            "cashUnavailableForMode": string;
+            "cupAlreadyReceived": string;
+            "eligibleQuantityExceeded": string;
             "idempotencyConflict": string;
             "inStoreQrCodeRequired": string;
             "invalidTable": string;
+            "memberEligibleQuantityExceeded": string;
+            "menuChanged": string;
+            "menuItemInsufficientStock": string;
+            "menuItemOptionsInvalid": string;
             "menuItemUnavailable": string;
             "menuItemUnavailableAtTime": string;
             "menuItemUnavailableForMode": string;
+            "modifierInsufficientStock": string;
             "modifierUnavailable": string;
             "modifierUnavailableForMode": string;
             "notAwaitingPayment": string;
+            "notOwnCupItem": string;
+            "onlinePaymentNotRequired": string;
+            "orderExportTooLarge": string;
+            "orderItemNotFound": string;
+            "orderItemRefunded": string;
+            "orderNotDelivered": string;
+            "orderNotFound": string;
+            "orderQrSecretNeverRotated": string;
+            "orderQrSessionNotFound": string;
+            "orderReviewLocked": string;
+            "orderReviewNotFound": string;
+            "orderReviewReplyExpired": string;
             "orderTotalTooLarge": string;
+            "paymentAttemptsExhausted": string;
             "pickupOutsideOpeningHours": string;
+            "pickupTimeInvalid": string;
+            "pickupTimeUnavailableForMode": string;
             "pickupTooCloseToClosing": string;
             "pickupTooFarAhead": string;
             "pickupTooSoon": string;
             "statusChanged": string;
+            "tableNumberOutOfRange": string;
+        };
+        "organizations": {
+            "memberNotFound": string;
+            "notJoinedAsPlatformAdmin": string;
+            "showcaseJoinedAsPlatformAdmin": string;
+            "showcaseOpenSelfOnly": string;
+            "specialHoursEnded": string;
+            "specialHoursInvalidRange": string;
+            "specialHoursNotFound": string;
+            "specialHoursOverlap": string;
+            "specialHoursTooLong": string;
         };
         "points": {
+            "adjustOwnerOnly": string;
+            "adjustSelf": string;
             "insufficient": string;
+            "notEnabled": string;
             "notRedeemable": string;
             "perUserLimitReached": string;
+            "reportMonthNotStarted": string;
+            "settingNotFound": string;
         };
         "quant": {
             "aiKeyInvalid": string;
@@ -352,6 +539,7 @@ export type I18nTranslations = {
         "refunds": {
             "allowanceExceeded": string;
             "alreadyRefunded": string;
+            "cardRefundUnavailable": string;
             "invalidAmount": string;
             "itemNotInOrder": string;
             "noEcpayTransaction": string;
@@ -361,25 +549,179 @@ export type I18nTranslations = {
             "quantityExceeded": string;
             "resultUnknown": string;
         };
+        "reports": {
+            "csv": {
+                "actualConsumption": string;
+                "adjusted": string;
+                "balance": string;
+                "category": string;
+                "closing": string;
+                "consumed": string;
+                "createdAt": string;
+                "customerEmail": string;
+                "customerName": string;
+                "customerTelephone": string;
+                "day": string;
+                "discount": string;
+                "employerInsurance": string;
+                "employerPension": string;
+                "gross": string;
+                "grossMarginRate": string;
+                "grossProfit": string;
+                "headcount": string;
+                "hour": string;
+                "ingredient": string;
+                "jobTitle": string;
+                "menuItem": string;
+                "missingEmployerInsurance": string;
+                "mode": string;
+                "net": string;
+                "noJobTitle": string;
+                "note": string;
+                "opening": string;
+                "orderNumber": string;
+                "orderStatus": string;
+                "orders": string;
+                "paymentDate": string;
+                "paymentMethod": string;
+                "personnelCost": string;
+                "pickupTime": string;
+                "quantity": string;
+                "quantityChange": string;
+                "reason": string;
+                "received": string;
+                "refunded": string;
+                "refundedQuantity": string;
+                "revenue": string;
+                "revenueExcludingTax": string;
+                "standardCost": string;
+                "subtotal": string;
+                "tableNumber": string;
+                "theoreticalConsumption": string;
+                "total": string;
+                "unit": string;
+                "unitCost": string;
+                "variance": string;
+                "wasted": string;
+                "wastedCost": string;
+                "wasteReason": string;
+            };
+            "inventoryTransactionReasons": {
+                "batch": string;
+                "consume": string;
+                "count": string;
+                "receive": string;
+                "restore": string;
+                "waste": string;
+            };
+            "orderStatuses": {
+                "OrderCancelled": string;
+                "OrderDelivered": string;
+                "OrderPaymentDue": string;
+                "OrderPickupAvailable": string;
+                "OrderProblem": string;
+                "OrderProcessing": string;
+                "OrderReturned": string;
+            };
+            "paymentMethods": {
+                "ApplePay": string;
+                "Cash": string;
+                "Credit": string;
+                "iPASS": string;
+                "Jkopay": string;
+                "TWQR": string;
+                "WeiXin": string;
+            };
+            "rangeInvalid": string;
+            "rangeTooLong": string;
+            "uncategorized": string;
+            "units": {
+                "GRM": string;
+                "H87": string;
+                "KGM": string;
+                "LTR": string;
+                "MLT": string;
+            };
+            "wasteReasons": {
+                "damaged": string;
+                "expired": string;
+                "madeWrong": string;
+                "other": string;
+                "spilled": string;
+            };
+        };
+        "sharedCarts": {
+            "anonymousNickname": string;
+            "avatars": {
+                "bear": string;
+                "cat": string;
+                "dog": string;
+                "fox": string;
+                "koala": string;
+                "panda": string;
+                "penguin": string;
+                "rabbit": string;
+            };
+            "sharedCartApplicantCheckoutLocked": string;
+            "sharedCartCheckoutExpired": string;
+            "sharedCartCheckoutLeaveBlocked": string;
+            "sharedCartCheckoutLocked": string;
+            "sharedCartCheckoutNotFound": string;
+            "sharedCartCodeNotFound": string;
+            "sharedCartEmpty": string;
+            "sharedCartFull": string;
+            "sharedCartItemNotFound": string;
+            "sharedCartItemsChanged": string;
+            "sharedCartItemsFull": string;
+            "sharedCartLimitReached": string;
+            "sharedCartMemberAvatarSignInRequired": string;
+            "sharedCartModeMismatch": string;
+            "sharedCartNotFound": string;
+            "sharedCartParticipantNotFound": string;
+            "sharedCartPending": string;
+            "sharedCartRemoveSelf": string;
+            "sharedCartRequestNotFound": string;
+            "sharedCartRequestsFull": string;
+        };
+        "storeLayout": {
+            "duplicateTableNumber": string;
+            "notFound": string;
+            "tableNumberOutOfRange": string;
+        };
+        "storePhotos": {
+            "storePhotoNotFound": string;
+        };
         "waitlist": {
             "guest": {
                 "waitlistClosed": string;
                 "waitlistCutoff": string;
                 "waitlistDisabled": string;
+                "waitlistGroupChanged": string;
+                "waitlistGroupsInUse": string;
                 "waitlistGroupsInvalid": string;
+                "waitlistIdempotencyConflict": string;
                 "waitlistPartySizeUnavailable": string;
-                "waitlistPaused": string;
                 "waitlistPhoneInQueue": string;
+                "waitlistQrRequired": string;
+                "waitlistQrSessionNotFound": string;
+                "waitlistTicketNotFound": string;
+                "waitlistTicketOffBoard": string;
                 "waitlistTransitionInvalid": string;
             };
             "staff": {
                 "waitlistClosed": string;
                 "waitlistCutoff": string;
                 "waitlistDisabled": string;
+                "waitlistGroupChanged": string;
+                "waitlistGroupsInUse": string;
                 "waitlistGroupsInvalid": string;
+                "waitlistIdempotencyConflict": string;
                 "waitlistPartySizeUnavailable": string;
-                "waitlistPaused": string;
                 "waitlistPhoneInQueue": string;
+                "waitlistQrRequired": string;
+                "waitlistQrSessionNotFound": string;
+                "waitlistTicketNotFound": string;
+                "waitlistTicketOffBoard": string;
                 "waitlistTransitionInvalid": string;
             };
         };
@@ -423,6 +765,11 @@ export type I18nTranslations = {
             "address": string;
             "intro": string;
             "preheader": string;
+            "roles": {
+                "admin": string;
+                "member": string;
+                "owner": string;
+            };
             "salutation": string;
             "security_notice": string;
             "subject": string;
@@ -461,6 +808,16 @@ export type I18nTranslations = {
             "subject": string;
             "title": string;
             "trouble_hint": string;
+        };
+        "send_two_factor_otp": {
+            "address": string;
+            "expiry": string;
+            "intro": string;
+            "preheader": string;
+            "salutation": string;
+            "security_notice": string;
+            "subject": string;
+            "title": string;
         };
         "send_verification_email": {
             "action_button": string;
@@ -511,6 +868,13 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "missing_clock_out": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "rules": string;
+            "action": string;
+        };
         "waitlist_notification": {
             "joined": {
                 "subject": string;
@@ -526,20 +890,112 @@ export type I18nTranslations = {
                 "detail": string;
                 "action": string;
             };
+            "cancelled": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "detail": string;
+                "action": string;
+            };
             "salutation": string;
             "trouble_hint": string;
         };
+        "order_store_closed": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "note": string;
+            "refund_hint": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "low_stock_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "item": string;
+            "no_supplier": string;
+            "action": string;
+            "units": {
+                "GRM": string;
+                "KGM": string;
+                "LTR": string;
+                "MLT": string;
+                "H87": string;
+            };
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "daily_sales_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "overview": string;
+            "revenue": string;
+            "orders": string;
+            "average": string;
+            "peak_hour": string;
+            "refunds": string;
+            "top_items": string;
+            "item": string;
+            "point_adjustments": string;
+            "point_adjustment": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "platform_daily_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "refunds": string;
+            "top_items": string;
+            "item": string;
+            "point_adjustments": string;
+            "low_stock": string;
+            "low_stock_item": string;
+            "sales_unavailable": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "points_expiry_reminder": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "smtp_test": {
+            "subject": string;
+            "text": string;
+        };
+        "unknown_device": string;
     };
-    "test": {
-        "hello": string;
+    "push": {
+        "order_pickup_available": {
+            "title": string;
+            "body": string;
+        };
+        "waitlist_called": {
+            "title": string;
+            "body": string;
+        };
     };
     "validation": {
+        "businessNumber": string;
+        "invoiceCertificate": string;
+        "invoiceDonateCode": string;
+        "invoiceMobileBarcode": string;
         "isEmail": string;
         "isNotEmpty": string;
         "isNumber": string;
         "isString": string;
         "maxLength": string;
         "minLength": string;
+        "printableText": string;
     };
 };
 /* prettier-ignore */

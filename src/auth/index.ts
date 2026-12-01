@@ -6,9 +6,11 @@
 // https://better-auth.com/docs/concepts/oauth
 // https://better-auth.com/docs/plugins/admin
 // https://better-auth.com/docs/plugins/organization
+// https://better-auth.com/docs/plugins/2fa
 
 import { Logger } from '@nestjs/common';
 
+import type { GenericEndpointContext } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
 import { betterAuth } from 'better-auth/minimal';
@@ -16,32 +18,63 @@ import {
   admin as adminPlugin,
   multiSession,
   organization,
+  twoFactor,
 } from 'better-auth/plugins';
 import { asc, eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { authDb, runInAuthSavepoint } from './auth-transaction.js';
 import { assertOrganizationDeletable } from './deletion-guards.js';
-import { authHookState, createAuthHooks } from './hooks.js';
+import { cancelExpiredInvitations } from './expired-invitations.js';
+import { exportUserData } from './export-user-data.js';
+import { authHookState, createAuthHooks, writeAuditEvent } from './hooks.js';
 import type { createAuthI18n } from './i18n.js';
+import { assertKeepsOwner } from './owner-guards.js';
 import { ac, admin, member, owner } from './permissions.js';
+import { signUpLanguage } from './sign-up-language.js';
+import { normalizeUserFields } from './user-fields.js';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { statutoryLeaveTypeSeeds } from '../attendance/statutory-leave-types.js';
 
 import { DINE_IN_MAX_TABLE_COUNT } from '../common/constants/dine-in.js';
 import {
+  IMAGE_DATA_URL_MAX_LENGTH,
+  IMAGE_DATA_URL_PATTERN,
+} from '../common/constants/image.js';
+import {
+  getPickupMaxLeadMinutes,
   PICKUP_MAX_ADVANCE_DAYS,
-  PICKUP_MAX_MINUTES,
+  PICKUP_MAX_CUTOFF_MINUTES,
 } from '../common/constants/pickup.js';
+import { PRODUCT_NAME } from '../common/constants/product.js';
+import {
+  AUTH_CLIENT_IP_HEADER,
+  rateLimitEnabled,
+} from '../common/trusted-proxy.js';
 import { diffAuditRows } from '../common/utils/audit-diff.js';
 import { isValidCurrency } from '../common/utils/currency.js';
 import { isValidOpeningHours } from '../common/utils/opening-hours.js';
 import { db } from '../db/index.js';
 import * as schema from '../db/schema/index.js';
+import type { CouponsService } from '../coupons/coupons.service.js';
+import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { MailsService } from '../mails/mails.service.js';
 
 const logger = new Logger('OrganizationAudit');
+const signupCouponLogger = new Logger('SignupCoupons');
+const userAuditLogger = new Logger('UserAudit');
+
+const updatedUserId = (context: GenericEndpointContext | null) =>
+  context?.path === '/admin/update-user'
+    ? (context.body as { userId?: string } | undefined)?.userId
+    : context?.context.session?.user.id;
+
+const isAccountLinkPath = (context: GenericEndpointContext | null) =>
+  !!context &&
+  (context.path.startsWith('/callback/') ||
+    context.path === '/link-social' ||
+    context.path === '/sign-in/social');
 
 const getInitialOrganization = async (userId: string) => {
   const membership = await authDb().query.member.findFirst({
@@ -54,18 +87,58 @@ const getInitialOrganization = async (userId: string) => {
 };
 
 const PICKUP_FIELD_MAXIMUMS = {
-  pickupLeadMinutes: PICKUP_MAX_MINUTES,
+  pickupLeadMinutes: getPickupMaxLeadMinutes(PICKUP_MAX_ADVANCE_DAYS),
   pickupMaxAdvanceDays: PICKUP_MAX_ADVANCE_DAYS,
-  pickupCutoffMinutes: PICKUP_MAX_MINUTES,
+  pickupCutoffMinutes: PICKUP_MAX_CUTOFF_MINUTES,
 };
 
-const assertValidOrganizationInput = (data: Record<string, unknown>) => {
+const REQUIRED_TEXT_FIELDS = [
+  'name',
+  'slug',
+  'addressCountry',
+  'addressLocality',
+  'addressRegion',
+  'streetAddress',
+] as const;
+
+// https://developers.google.com/maps/documentation/embed/embedding-map
+const GOOGLE_MAPS_EMBED_URL =
+  /^https:\/\/www\.google\.com\/maps\/embed(\/v1\/[a-z]+)?([?#][^\n]*)?$/;
+
+const assertValidOrganizationInput = (
+  data: Record<string, unknown>,
+  current?: Pick<
+    typeof schema.organization.$inferSelect,
+    'pickupLeadMinutes' | 'pickupMaxAdvanceDays'
+  >,
+) => {
+  for (const field of REQUIRED_TEXT_FIELDS) {
+    const value = data[field];
+    if (
+      Object.hasOwn(data, field) &&
+      (typeof value !== 'string' || !value.trim())
+    )
+      throw new APIError('BAD_REQUEST', {
+        message: `${field} is required`,
+      });
+  }
+
   if (
     typeof data.openingHours === 'string' &&
     !isValidOpeningHours(data.openingHours)
   )
     throw new APIError('BAD_REQUEST', {
       message: 'openingHours must match "Mo-Fr 09:00-12:00,13:00-18:00"',
+    });
+
+  if (
+    data.hasMap != null &&
+    data.hasMap !== '' &&
+    (typeof data.hasMap !== 'string' ||
+      !GOOGLE_MAPS_EMBED_URL.test(data.hasMap))
+  )
+    throw new APIError('BAD_REQUEST', {
+      message: 'hasMap must be a Google Maps embed URL',
     });
 
   if (Object.hasOwn(data, 'currency') && !isValidCurrency(data.currency))
@@ -88,6 +161,20 @@ const assertValidOrganizationInput = (data: Record<string, unknown>) => {
       });
   }
 
+  const leadMinutes = data.pickupLeadMinutes ?? current?.pickupLeadMinutes;
+  const advanceDays =
+    data.pickupMaxAdvanceDays ?? current?.pickupMaxAdvanceDays;
+  if (
+    (data.pickupLeadMinutes !== undefined ||
+      data.pickupMaxAdvanceDays !== undefined) &&
+    typeof leadMinutes === 'number' &&
+    typeof advanceDays === 'number' &&
+    leadMinutes > getPickupMaxLeadMinutes(advanceDays)
+  )
+    throw new APIError('BAD_REQUEST', {
+      message: `pickupLeadMinutes must be shorter than ${advanceDays + 1} days`,
+    });
+
   const { dineInTableCount } = data;
   if (
     dineInTableCount != null &&
@@ -98,7 +185,13 @@ const assertValidOrganizationInput = (data: Record<string, unknown>) => {
   )
     throw new APIError('BAD_REQUEST', {
       message: `dineInTableCount must be an integer from 1 to ${DINE_IN_MAX_TABLE_COUNT}`,
+      code: 'INVALID_DINE_IN_TABLE_COUNT',
     });
+};
+
+const assertTeamNameNotBlank = (name: unknown) => {
+  if (typeof name !== 'string' || !name.trim())
+    throw new APIError('BAD_REQUEST', { message: 'name is required' });
 };
 
 const assertSlugAvailable = async (slug: unknown, organizationId?: string) => {
@@ -115,12 +208,57 @@ const assertSlugAvailable = async (slug: unknown, organizationId?: string) => {
     });
 };
 
+const IMAGE_FIELDS = { user: 'image', organization: 'logo' } as const;
+
+const isCanonicalHttpsUrl = (value: string) => {
+  const url = URL.parse(value);
+
+  return url?.protocol === 'https:' && url.href === value;
+};
+
+const withStoredImage = async <T extends Record<string, unknown>>(
+  imageStorage: ImageStorageService,
+  kind: keyof typeof IMAGE_FIELDS,
+  data: T,
+): Promise<T> => {
+  const field = IMAGE_FIELDS[kind];
+  const image = data[field];
+  if (typeof image !== 'string') return data;
+
+  if (
+    image !== '' &&
+    (image.length > IMAGE_DATA_URL_MAX_LENGTH ||
+      !(isCanonicalHttpsUrl(image) || IMAGE_DATA_URL_PATTERN.test(image)))
+  )
+    throw new APIError('BAD_REQUEST', {
+      code: 'INVALID_IMAGE',
+      message: `${field} must be a canonical https URL or a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters`,
+    });
+
+  return { ...data, [field]: await imageStorage.store(kind, image) };
+};
+
+const AUTH_RATE_LIMIT = { window: 10, max: 100 };
+
 export const authDatabase = (database: typeof db | Transaction) =>
   drizzleAdapter(database, { provider: 'pg', schema });
 
+const issueSignupCoupons = async (
+  couponsService: CouponsService,
+  userId: string,
+) => {
+  try {
+    await couponsService.issueSignupCoupons(userId);
+  } catch (error) {
+    signupCouponLogger.error(error);
+  }
+};
+
 export const createAuth = (
   mailsService: MailsService,
+  couponsService: CouponsService,
   authI18n: ReturnType<typeof createAuthI18n>,
+  imageStorage: ImageStorageService,
 ) =>
   betterAuth({
     account: {
@@ -132,13 +270,35 @@ export const createAuth = (
       },
     },
     advanced: {
+      // https://www.better-auth.com/docs/concepts/rate-limit
+      ipAddress: { ipAddressHeaders: [AUTH_CLIENT_IP_HEADER] },
       crossSubDomainCookies: {
         enabled: process.env.NODE_ENV === 'production',
         domain: '.birucoffee.com',
       },
+      // https://www.better-auth.com/docs/concepts/cookies
+      cookiePrefix: process.env.COOKIE_PREFIX,
     },
     appName: 'biru-api',
     databaseHooks: {
+      account: {
+        create: {
+          // updateUserInfoOnLink 會在建立帳號後換掉頭像，換下的頭像要有異動紀錄，孤兒圖片清理才會保留 7 天
+          before: async (account, context) => {
+            if (!isAccountLinkPath(context)) return;
+
+            try {
+              authHookState().linkedUser = await runInAuthSavepoint(() =>
+                authDb().query.user.findFirst({
+                  where: eq(schema.user.id, account.userId),
+                }),
+              );
+            } catch (error) {
+              userAuditLogger.error('Failed to snapshot audit target', error);
+            }
+          },
+        },
+      },
       session: {
         create: {
           before: async (session) => {
@@ -154,20 +314,58 @@ export const createAuth = (
         },
       },
       user: {
-        update: {
+        create: {
           before: async (user, context) => {
-            if (!('phoneNumber' in user)) return;
+            const lang = await signUpLanguage(context);
 
-            const phoneNumber =
-              typeof user.phoneNumber === 'string' && user.phoneNumber
-                ? user.phoneNumber
-                : null;
+            return {
+              data: await withStoredImage(
+                imageStorage,
+                'user',
+                normalizeUserFields(lang ? { ...user, lang } : user, 'create'),
+              ),
+            };
+          },
+          after: async (user) => {
+            if (user.emailVerified)
+              await issueSignupCoupons(couponsService, user.id);
+          },
+        },
+        update: {
+          after: async (user, context) => {
+            if (!isAccountLinkPath(context)) return;
+
+            try {
+              const state = authHookState();
+              const before = state.linkedUser;
+              if (before?.id !== user.id) return;
+              state.linkedUser = user;
+
+              await runInAuthSavepoint(() =>
+                writeAuditEvent(context?.context.session?.user ?? user, {
+                  target: { resource: 'user', id: user.id },
+                  before,
+                  fields: ['image'],
+                }),
+              );
+            } catch (error) {
+              userAuditLogger.error('Failed to write audit log', error);
+            }
+          },
+          before: async (input, context) => {
+            const user = normalizeUserFields(input, 'update');
+            if (user.phoneNumber === undefined)
+              return {
+                data: await withStoredImage(imageStorage, 'user', user),
+              };
+
+            const phoneNumber = user.phoneNumber as string | null;
             if (phoneNumber) {
               const owner = await authDb().query.user.findFirst({
                 where: eq(schema.user.phoneNumber, phoneNumber),
               });
 
-              if (owner && owner.id !== context?.context.session?.user.id)
+              if (owner && owner.id !== updatedUserId(context))
                 throw new APIError('BAD_REQUEST', {
                   code: 'PHONE_NUMBER_ALREADY_EXISTS',
                   message: 'Phone number already exists',
@@ -175,13 +373,12 @@ export const createAuth = (
             }
 
             return {
-              data: {
+              data: await withStoredImage(imageStorage, 'user', {
                 ...user,
-                phoneNumber,
-                ...(!('phoneNumberVerified' in user) && {
+                ...(user.phoneNumberVerified === undefined && {
                   phoneNumberVerified: false,
                 }),
-              },
+              }),
             };
           },
         },
@@ -212,6 +409,7 @@ export const createAuth = (
     },
     emailVerification: {
       afterEmailVerification: async (user, request) => {
+        await issueSignupCoupons(couponsService, user.id);
         await mailsService.afterEmailVerification(
           {
             user,
@@ -227,6 +425,14 @@ export const createAuth = (
     hooks: createAuthHooks(authI18n.localizeError),
     plugins: [
       adminPlugin(),
+      twoFactor({
+        issuer: PRODUCT_NAME,
+        otpOptions: {
+          sendOTP: async ({ user, otp }, ctx) => {
+            await mailsService.sendTwoFactorOtp({ user, otp }, ctx?.request);
+          },
+        },
+      }),
       multiSession(),
       organization({
         ac,
@@ -241,7 +447,12 @@ export const createAuth = (
                   .values({
                     id: uuidv4(),
                     organizationId: organization.id,
-                    name: { 'zh-TW': organization.name },
+                    name: Object.fromEntries(
+                      schema.languagesEnum.enumValues.map((language) => [
+                        language,
+                        organization.name,
+                      ]),
+                    ),
                   })
                   .onConflictDoNothing();
                 await tx
@@ -260,18 +471,37 @@ export const createAuth = (
               });
             }
           },
+          beforeRemoveMember: ({ member }) => assertKeepsOwner(member.id),
+          beforeUpdateMemberRole: async ({ member, newRole }) => {
+            if (!newRole.split(',').includes('owner'))
+              await assertKeepsOwner(member.id);
+          },
+          beforeCreateInvitation: async ({ invitation, organization }) => {
+            await cancelExpiredInvitations(organization.id, invitation.email);
+          },
+          beforeCreateTeam: async ({ team }) => {
+            assertTeamNameNotBlank(team.name);
+          },
+          beforeUpdateTeam: async ({ updates }) => {
+            if (updates.name !== undefined)
+              assertTeamNameNotBlank(updates.name);
+          },
           beforeDeleteOrganization: ({ organization: target }) =>
             assertOrganizationDeletable(target.id),
           beforeCreateOrganization: async ({ organization: data }) => {
             assertValidOrganizationInput(data);
             await assertSlugAvailable(data.slug);
+
+            return {
+              data: await withStoredImage(imageStorage, 'organization', data),
+            };
           },
           beforeUpdateOrganization: async ({ organization: data, member }) => {
-            assertValidOrganizationInput(data);
-
             const current = await authDb().query.organization.findFirst({
               where: eq(schema.organization.id, member.organizationId),
             });
+
+            assertValidOrganizationInput(data, current);
 
             authHookState().snapshot = current;
 
@@ -291,21 +521,8 @@ export const createAuth = (
                 .onConflictDoNothing();
             }
 
-            const touchesPoints =
-              Object.hasOwn(data, 'amountPerPoint') ||
-              Object.hasOwn(data, 'pointsEnabledAt');
-            if (!touchesPoints) return;
-
-            const enabled = Object.hasOwn(data, 'amountPerPoint')
-              ? data.amountPerPoint != null
-              : current?.amountPerPoint != null;
-            if (!enabled)
-              return {
-                data: { pointsEnabledAt: null, pointsValidityYears: null },
-              };
-
             return {
-              data: { pointsEnabledAt: current?.pointsEnabledAt ?? new Date() },
+              data: await withStoredImage(imageStorage, 'organization', data),
             };
           },
           afterUpdateOrganization: async ({
@@ -348,20 +565,36 @@ export const createAuth = (
         requireEmailVerificationOnInvitation: true,
         roles: { owner, admin, member },
         schema: {
+          member: {
+            additionalFields: {
+              showcase: {
+                type: 'boolean',
+                required: false,
+                defaultValue: false,
+                input: false,
+              },
+              joinedAsPlatformAdmin: {
+                type: 'boolean',
+                required: false,
+                defaultValue: false,
+                input: false,
+              },
+            },
+          },
           organization: {
             additionalFields: {
               // https://schema.org/PostalAddress
               addressCountry: {
                 type: 'string',
-                required: false,
+                required: true,
               },
               addressLocality: {
                 type: 'string',
-                required: false,
+                required: true,
               },
               addressRegion: {
                 type: 'string',
-                required: false,
+                required: true,
               },
               extendedAddress: {
                 type: 'string',
@@ -373,7 +606,7 @@ export const createAuth = (
               },
               streetAddress: {
                 type: 'string',
-                required: false,
+                required: true,
               },
 
               // https://schema.org/LocalBusiness
@@ -395,25 +628,12 @@ export const createAuth = (
                 required: false,
               },
 
-              amountPerPoint: {
-                type: 'number',
-                required: false,
-              },
-              pointsEnabledAt: {
-                type: 'date',
-                required: false,
-              },
               // 停業／復業只走平台管理員端點，店家不能經由 organization.update 自行改
               closedAt: {
                 type: 'date',
                 required: false,
                 input: false,
               },
-              pointsValidityYears: {
-                type: 'number',
-                required: false,
-              },
-
               pickupLeadMinutes: {
                 type: 'number',
                 required: false,
@@ -447,10 +667,18 @@ export const createAuth = (
           allowRemovingAllTeams: true,
         },
       }),
+      exportUserData(),
       authI18n.plugin,
     ],
     rateLimit: {
       enabled: true,
+      window: AUTH_RATE_LIMIT.window,
+      max: AUTH_RATE_LIMIT.max,
+      customRules: {
+        '/two-factor/send-otp': { window: 60, max: 3 },
+        '/**': (_request, rule) =>
+          rateLimitEnabled() || rule.max < AUTH_RATE_LIMIT.max ? rule : false,
+      },
     },
     socialProviders: {
       google: {
@@ -526,6 +754,7 @@ export const createAuth = (
       },
       deleteUser: {
         enabled: true,
+        deleteTokenExpiresIn: 60 * 60,
         sendDeleteAccountVerification: async (
           {
             user,

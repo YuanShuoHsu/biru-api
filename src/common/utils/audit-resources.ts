@@ -8,6 +8,19 @@ import type {
   AuditResourceLabel,
 } from '../../db/schema/audit.js';
 import { banner } from '../../db/schema/banners.js';
+import { cashDevice, cashDeviceEvent } from '../../db/schema/cash-devices.js';
+import {
+  catalogItem,
+  catalogItemAddOn,
+  catalogItemModifierGroup,
+  catalogModifier,
+  catalogModifierGroup,
+  catalogSection,
+} from '../../db/schema/catalog.js';
+import {
+  checklistTemplate,
+  checklistTemplateItem,
+} from '../../db/schema/checklists.js';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
 import {
   ingredient,
@@ -26,16 +39,24 @@ import {
   modifierGroup,
   offer,
 } from '../../db/schema/menus.js';
-import { order } from '../../db/schema/orders.js';
+import { operatingCost } from '../../db/schema/operating-costs.js';
+import { orderReview } from '../../db/schema/order-reviews.js';
+import { order, orderItem } from '../../db/schema/orders.js';
 import {
   invitation,
   member,
   organization,
+  organizationOperatingType,
   organizationQrSecret,
+  organizationSpecialHours,
+  organizationWifi,
   team,
 } from '../../db/schema/organizations.js';
+import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { printer } from '../../db/schema/printers.js';
 import { refund } from '../../db/schema/refunds.js';
+import { storeLayout } from '../../db/schema/store-layout.js';
+import { storePhoto } from '../../db/schema/store-photos.js';
 import { user } from '../../db/schema/users.js';
 import { waitlistSetting, waitlistTicket } from '../../db/schema/waitlist.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -77,24 +98,51 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
   invitation,
   user,
   team,
+  pointTransaction,
+  pointSetting,
+  storePhoto,
+  catalogSection,
+  catalogItem,
+  catalogModifierGroup,
+  catalogModifier,
+  catalogItemModifierGroup,
+  catalogItemAddOn,
+  checklistTemplate,
+  cashDevice,
+  operatingCost,
+  orderReview,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
+  cashDeviceEvent,
+  checklistTemplateItem,
   offer,
+  operatingType: organizationOperatingType,
+  orderItem,
   orderQrSecret: organizationQrSecret,
+  organizationWifi,
   printer,
   recipeIngredient,
   refund,
+  specialHours: organizationSpecialHours,
+  storeLayout,
   waitlistSetting,
 };
 
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
+  operatingType: 'organizationId',
   orderQrSecret: 'organizationId',
+  organizationWifi: 'organizationId',
+  storeLayout: 'organizationId',
   waitlistSetting: 'organizationId',
 };
 
 export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
   {
+    cashDevice: ['lastSeenAt'],
+    cashDeviceEvent: ['createdBy', 'deviceId', 'occurredAt'],
+    offer: ['dailyLimitResetOn'],
+    order: ['heldOfferStock'],
     orderQrSecret: ['previousSecret', 'secret'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
@@ -113,11 +161,13 @@ const FK_LABEL_SOURCES: Partial<
   Record<AuditLabelScope, Record<string, LabelSource>>
 > = {
   menuSection: {
+    catalogSectionId: { table: catalogSection, column: 'name' },
     menuId: { table: menu, column: 'name' },
     orderTicketPrinterId: { table: printer, column: 'name' },
     parentSectionId: { table: menuSection, column: 'name' },
   },
   menuItem: {
+    catalogItemId: { table: catalogItem, column: 'name' },
     menuId: { table: menu, column: 'name' },
     menuSectionId: { table: menuSection, column: 'name' },
     orderTicketPrinterId: { table: printer, column: 'name' },
@@ -135,11 +185,37 @@ const FK_LABEL_SOURCES: Partial<
     menuId: { table: menu, column: 'name' },
   },
   modifier: {
+    catalogModifierId: { table: catalogModifier, column: 'displayName' },
+    menuId: { table: menu, column: 'name' },
     modifierGroupId: { table: modifierGroup, column: 'displayName' },
   },
   menuItemModifierGroup: {
     menuItemId: { table: menuItem, column: 'name' },
     modifierGroupId: { table: modifierGroup, column: 'displayName' },
+  },
+  catalogSection: {
+    parentCatalogSectionId: { table: catalogSection, column: 'name' },
+  },
+  catalogItem: {
+    catalogSectionId: { table: catalogSection, column: 'name' },
+  },
+  catalogModifier: {
+    catalogModifierGroupId: {
+      table: catalogModifierGroup,
+      column: 'displayName',
+    },
+  },
+  catalogItemModifierGroup: {
+    catalogItemId: { table: catalogItem, column: 'name' },
+    catalogModifierGroupId: {
+      table: catalogModifierGroup,
+      column: 'displayName',
+    },
+  },
+  catalogItemAddOn: {
+    addOnCatalogItemId: { table: catalogItem, column: 'name' },
+    addOnCatalogSectionId: { table: catalogSection, column: 'name' },
+    catalogItemId: { table: catalogItem, column: 'name' },
   },
   order: {
     userId: { table: user, column: 'name' },
@@ -176,6 +252,10 @@ const FK_LABEL_SOURCES: Partial<
   },
   team: {
     member: { table: user, column: 'name' },
+  },
+  pointTransaction: {
+    adjustedBy: { table: user, column: 'name' },
+    userId: { table: user, column: 'name' },
   },
 };
 
@@ -326,6 +406,45 @@ export const resolveAuditLabels = async (
   )
     return resolveLinked(db, resource, resolved);
 
+  if (resource === 'member') {
+    const users = await selectByIds(
+      db,
+      user,
+      [...resolved.values()].map(({ userId }) => asId(userId)),
+    );
+
+    return new Map(
+      [...resolved].map(([resourceId, row]) => [
+        resourceId,
+        {
+          resourceLabel: asLabel(users.get(asId(row.userId) ?? '')?.name),
+          ancestorIds: [],
+        },
+      ]),
+    );
+  }
+
+  if (resource === 'recipe') {
+    const menuItems = await selectByIds(
+      db,
+      menuItem,
+      [...resolved.values()].map(({ menuItemId }) => asId(menuItemId)),
+    );
+
+    return new Map(
+      [...resolved].map(([resourceId, row]) => [
+        resourceId,
+        {
+          resourceLabel: asLabel(row.name),
+          ancestorIds: compact(
+            asId(menuItems.get(asId(row.menuItemId) ?? '')?.menuSectionId),
+            asId(row.menuItemId),
+          ),
+        },
+      ]),
+    );
+  }
+
   return new Map(
     [...resolved].map(([resourceId, row]) => {
       switch (resource) {
@@ -345,7 +464,24 @@ export const resolveAuditLabels = async (
               ancestorIds: compact(asId(row.modifierGroupId)),
             },
           ];
+        case 'catalogItem':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.name),
+              ancestorIds: compact(asId(row.catalogSectionId)),
+            },
+          ];
+        case 'catalogModifier':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.displayName),
+              ancestorIds: compact(asId(row.catalogModifierGroupId)),
+            },
+          ];
         case 'modifierGroup':
+        case 'catalogModifierGroup':
           return [
             resourceId,
             { resourceLabel: asLabel(row.displayName), ancestorIds: [] },
@@ -364,7 +500,13 @@ export const resolveAuditLabels = async (
             { resourceLabel: asLabel(row.code), ancestorIds: [] },
           ];
         case 'banner':
+        case 'pointTransaction':
           return [resourceId, { resourceLabel: null, ancestorIds: [] }];
+        case 'storePhoto':
+          return [
+            resourceId,
+            { resourceLabel: asLabel(row.alt), ancestorIds: [] },
+          ];
         case 'waitlistTicket':
           return [
             resourceId,
@@ -375,6 +517,11 @@ export const resolveAuditLabels = async (
                   : null,
               ancestorIds: [],
             },
+          ];
+        case 'orderReview':
+          return [
+            resourceId,
+            { resourceLabel: null, ancestorIds: compact(asId(row.orderId)) },
           ];
         case 'invoice':
           return [
