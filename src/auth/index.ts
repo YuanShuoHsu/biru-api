@@ -707,7 +707,7 @@ export const createAuth = (
         emailSubscribed: {
           type: 'boolean',
           required: true,
-          defaultValue: true,
+          defaultValue: false,
         },
         firstName: {
           type: 'string',

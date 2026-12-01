@@ -25,7 +25,7 @@ export const user = pgTable('user', {
   banReason: text('ban_reason'),
   banExpires: timestamp('ban_expires'),
   bio: text('bio'),
-  emailSubscribed: boolean('email_subscribed').default(true).notNull(),
+  emailSubscribed: boolean('email_subscribed').default(false).notNull(),
   firstName: text('first_name').notNull(),
   lang: text('lang', { enum: ['en', 'ja', 'ko', 'zh-CN', 'zh-TW'] })
     .default('zh-TW')

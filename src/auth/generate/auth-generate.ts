@@ -82,7 +82,7 @@ export const auth = betterAuth({
       emailSubscribed: {
         type: 'boolean',
         required: true,
-        defaultValue: true,
+        defaultValue: false,
       },
       firstName: {
         type: 'string',
