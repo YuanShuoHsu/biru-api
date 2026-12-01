@@ -275,6 +275,10 @@
     },
     "voidWriteFailed": "インボイス {invoiceNumber} は ECPay で無効化されましたが、システムに記録できませんでした。照会機能で確認のうえ手動で修正してください"
   },
+  "memberTiers": {
+    "memberTierNotFound": "会員ランクが見つかりません",
+    "memberTierThresholdTaken": "この基準額の会員ランクはすでに存在します"
+  },
   "menus": {
     "addOnMenuSectionNotFound": "追加セクションが見つかりません。削除された可能性があります",
     "addOnNotFound": "追加オプションが見つかりません。削除された可能性があります",

@@ -275,6 +275,10 @@
     },
     "voidWriteFailed": "Invoice {invoiceNumber} was voided at ECPay but could not be recorded locally. Verify it and fix the record manually"
   },
+  "memberTiers": {
+    "memberTierNotFound": "Member tier not found",
+    "memberTierThresholdTaken": "A member tier with this threshold already exists"
+  },
   "menus": {
     "addOnMenuSectionNotFound": "The add-on section wasn't found. It may have been deleted",
     "addOnNotFound": "The add-on wasn't found. It may have been deleted",

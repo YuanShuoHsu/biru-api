@@ -348,6 +348,10 @@ export type I18nTranslations = {
             };
             "voidWriteFailed": string;
         };
+        "memberTiers": {
+            "memberTierNotFound": string;
+            "memberTierThresholdTaken": string;
+        };
         "menus": {
             "addOnMenuSectionNotFound": string;
             "addOnNotFound": string;

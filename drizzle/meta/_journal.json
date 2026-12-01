@@ -2171,6 +2171,13 @@
       "when": 1796109248994,
       "tag": "0309_email_subscribed_default_off",
       "breakpoints": true
+    },
+    {
+      "idx": 310,
+      "version": "7",
+      "when": 1796137002548,
+      "tag": "0310_member_tier",
+      "breakpoints": true
     }
   ]
 }

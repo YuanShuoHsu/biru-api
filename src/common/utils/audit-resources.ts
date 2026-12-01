@@ -29,6 +29,7 @@ import {
   supplier,
 } from '../../db/schema/inventory.js';
 import { invoice } from '../../db/schema/invoices.js';
+import { memberTier } from '../../db/schema/member-tiers.js';
 import {
   menu,
   menuItem,
@@ -111,6 +112,7 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
   cashDevice,
   operatingCost,
   orderReview,
+  memberTier,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
