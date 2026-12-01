@@ -1,14 +1,8 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
-import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsOptional } from 'class-validator';
 
-import {
-  FILTER_OPERATORS,
-  SORT_DIRECTIONS,
-  type FilterOperator,
-  type SortDirection,
-} from '../../common/constants/pagination.js';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 
 export const COUPON_RECIPIENT_STRING_FILTER_FIELDS = [
   'userEmail',
@@ -37,21 +31,7 @@ const COUPON_RECIPIENT_SORT_FIELDS = [
 
 type CouponRecipientSortField = (typeof COUPON_RECIPIENT_SORT_FIELDS)[number];
 
-export class CouponRecipientQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number = 10;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(Number.MAX_SAFE_INTEGER)
-  offset?: number = 0;
-
+export class CouponRecipientQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
     enum: COUPON_RECIPIENT_ALL_FILTER_FIELDS,
     enumName: 'CouponRecipientFilterField',
@@ -61,43 +41,10 @@ export class CouponRecipientQueryDto {
   filterField?: CouponRecipientFilterField;
 
   @ApiPropertyOptional({
-    enum: FILTER_OPERATORS,
-    enumName: 'FilterOperator',
-  })
-  @IsOptional()
-  @IsIn(FILTER_OPERATORS)
-  filterOperator?: FilterOperator;
-
-  @IsOptional()
-  @IsString()
-  filterValue?: string;
-
-  @IsOptional()
-  @IsString()
-  quickFilterValue?: string;
-
-  @ApiPropertyOptional({
-    description: '快速搜尋命中的列舉條件,格式為 field:value1,value2',
-    isArray: true,
-    type: String,
-  })
-  @IsOptional()
-  @Transform(({ value }: { value: string | string[] }) =>
-    Array.isArray(value) ? value : [value],
-  )
-  @IsString({ each: true })
-  quickFilterEnums?: string[];
-
-  @ApiPropertyOptional({
     enum: COUPON_RECIPIENT_SORT_FIELDS,
     enumName: 'CouponRecipientSortField',
   })
   @IsOptional()
   @IsIn(COUPON_RECIPIENT_SORT_FIELDS)
   sortBy?: CouponRecipientSortField;
-
-  @ApiPropertyOptional({ enum: SORT_DIRECTIONS, enumName: 'SortDirection' })
-  @IsOptional()
-  @IsIn(SORT_DIRECTIONS)
-  sortDirection?: SortDirection;
 }
