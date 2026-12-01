@@ -227,10 +227,9 @@ describe('RecipesService', () => {
   });
 
   it('空的更新不寫入，回傳現有的食譜與材料；找不到時回 404', async () => {
-    await expect(service.update('latte', {})).resolves.toMatchObject({
-      id: 'latte',
-      menuItemId: 'latte-item',
-    });
+    const unchanged = await service.update('latte', {});
+    expect(unchanged).toMatchObject({ id: 'latte', menuItemId: 'latte-item' });
+    expect(unchanged).not.toHaveProperty('recipeIngredients');
     await expect(service.update('missing', {})).rejects.toMatchObject({
       status: 404,
     });

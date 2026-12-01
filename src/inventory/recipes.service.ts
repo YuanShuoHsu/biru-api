@@ -308,8 +308,16 @@ export class RecipesService {
     recipeId: string,
     dto: UpdateRecipeDto,
   ): Promise<RecipeResponseDto> {
-    if (Object.values(dto).every((value) => value === undefined))
-      return this.findOne(recipeId);
+    if (Object.values(dto).every((value) => value === undefined)) {
+      const found = await this.db.query.recipe.findFirst({
+        where: eq(recipe.id, recipeId),
+      });
+      if (!found) throw notFoundError('recipeNotFound');
+
+      const [response] = await this.toResponse([found], true);
+
+      return response;
+    }
 
     if ((dto.recipeYieldQuantity == null) !== (dto.recipeYieldUnitCode == null))
       throw badRequestError('recipeYieldUnpaired');
