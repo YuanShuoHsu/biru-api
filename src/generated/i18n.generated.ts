@@ -349,6 +349,11 @@ export type I18nTranslations = {
             };
             "voidWriteFailed": string;
         };
+        "memberTiers": {
+            "kitten": string;
+            "master": string;
+            "meowian": string;
+        };
         "menus": {
             "addOnMenuSectionNotFound": string;
             "addOnNotFound": string;

@@ -153,6 +153,16 @@ describe('POST /export-user-data', () => {
       [bo],
     );
     await client.query(
+      `insert into member_tier_status (user_id, tier, qualified_at, expires_at) values ($1, 'meowian', '2026-03-01', '2027-03-01')`,
+      [ann],
+    );
+    await client.query(
+      `insert into member_tier_history (id, user_id, from_tier, to_tier, reason, created_at) values
+         ('ann-tier', $1, 'kitten', 'meowian', 'qualified', '2026-03-01'),
+         ('bo-tier', $2, 'kitten', 'master', 'qualified', '2026-03-01')`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into account (id, account_id, provider_id, user_id, access_token, refresh_token, id_token, updated_at)
        values ('ann-google', 'google-sub', 'google', $1, 'google-access-token', 'google-refresh-token', 'google-id-token', now())`,
       [ann],
@@ -314,6 +324,10 @@ describe('POST /export-user-data', () => {
         },
       ],
       pointTransactions: [],
+      memberTier: { tier: 'meowian' },
+      memberTierHistory: [
+        { fromTier: 'kitten', toTier: 'meowian', reason: 'qualified' },
+      ],
       coupons: [],
       waitlistTickets: [],
       pushSubscriptions: [{ id: 'ann-push' }],

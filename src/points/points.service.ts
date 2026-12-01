@@ -42,12 +42,12 @@ import { user } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { MailsService } from '../mails/mails.service.js';
+import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 
 import {
   DAY_MS,
   platformDayNumber,
   platformMidnight,
-  toPlatformTime,
 } from '../common/constants/timezone.js';
 import { withinCapacity, withinValidity } from '../common/utils/coupons.js';
 import {
@@ -70,6 +70,7 @@ import type { UserCouponResponseDto } from '../coupons/dto/coupon-response.dto.j
 
 import type { AdjustPointsDto } from './dto/adjust-points.dto.js';
 import { badRequestError, forbiddenError } from './point-errors.js';
+import { toExpiresAt } from './point-expiry.js';
 import {
   POINT_TRANSACTION_DATE_FILTER_FIELDS,
   POINT_TRANSACTION_ENUM_FILTER_FIELDS,
@@ -92,8 +93,6 @@ const OWNER_ONLY_ADJUSTMENT_AMOUNT = 3000;
 const EXPIRING_SOON_DAYS = 30;
 
 const EXPIRY_REMINDER_FIRST_DAY = 24;
-
-const POINTS_VALIDITY_YEARS = 1;
 
 const maxNonOwnerAdjustPoints = (amountPerPoint: string | null | undefined) => {
   const centsPerPoint = Math.round(Number(amountPerPoint) * 100);
@@ -120,20 +119,6 @@ const EXPECTED_AMOUNT_PER_POINT = sql<
 >`CASE WHEN ${order.paymentDate} IS NULL THEN ${pointSetting.amountPerPoint} ELSE ${EARN_AMOUNT_PER_POINT} END`;
 
 const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
-
-const toExpiresAt = (earnedAt: Date): Date => {
-  const earnedDay = toPlatformTime(earnedAt);
-  const year = earnedDay.getUTCFullYear() + POINTS_VALIDITY_YEARS;
-  const month = earnedDay.getUTCMonth();
-  const lastDayOfMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const anniversary = Date.UTC(
-    year,
-    month,
-    Math.min(earnedDay.getUTCDate(), lastDayOfMonth),
-  );
-
-  return new Date(platformMidnight(anniversary) + DAY_MS - 1);
-};
 
 const expiringByPlatformDay = (
   lots: { expiresAt: Date; remainingPoints: number }[],
@@ -213,10 +198,11 @@ export class PointsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly mails: MailsService,
+    private readonly memberTiers: MemberTiersService,
   ) {}
 
   async earnForOrder(
-    tx: Pick<DrizzleDB, 'insert' | 'select' | 'update'>,
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     orderId: string,
   ): Promise<void> {
     const [earn] = await this.unrecordedEarns(tx, { orderId });
@@ -224,29 +210,35 @@ export class PointsService {
 
     await tx.insert(pointTransaction).values(earn).onConflictDoNothing();
     await this.settleDebts(tx, earn.userId);
+    await this.memberTiers.upgrade(tx, earn.userId);
   }
 
   async withdrawUnusedEarn(
-    tx: Pick<DrizzleDB, 'delete' | 'select'>,
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     orderId: string,
   ): Promise<void> {
     const revoked = alias(pointTransaction, 'revoked');
 
-    await tx.delete(pointTransaction).where(
-      and(
-        eq(pointTransaction.orderId, orderId),
-        eq(pointTransaction.type, 'earn'),
-        eq(pointTransaction.remainingPoints, pointTransaction.points),
-        notExists(
-          tx
-            .select({ id: revoked.id })
-            .from(revoked)
-            .where(
-              and(eq(revoked.orderId, orderId), eq(revoked.type, 'revoke')),
-            ),
+    const [withdrawn] = await tx
+      .delete(pointTransaction)
+      .where(
+        and(
+          eq(pointTransaction.orderId, orderId),
+          eq(pointTransaction.type, 'earn'),
+          eq(pointTransaction.remainingPoints, pointTransaction.points),
+          notExists(
+            tx
+              .select({ id: revoked.id })
+              .from(revoked)
+              .where(
+                and(eq(revoked.orderId, orderId), eq(revoked.type, 'revoke')),
+              ),
+          ),
         ),
-      ),
-    );
+      )
+      .returning({ userId: pointTransaction.userId });
+    if (withdrawn)
+      await this.memberTiers.reassessAfterRefund(tx, withdrawn.userId);
   }
 
   private async unrecordedEarns(
@@ -326,7 +318,10 @@ export class PointsService {
         .values(earns)
         .onConflictDoNothing();
       for (const userId of new Set(earns.map((earn) => earn.userId)))
-        await this.db.transaction((tx) => this.settleDebts(tx, userId));
+        await this.db.transaction(async (tx) => {
+          await this.settleDebts(tx, userId);
+          await this.memberTiers.upgrade(tx, userId);
+        });
     }
 
     const revoked = alias(pointTransaction, 'revoked');
@@ -338,6 +333,7 @@ export class PointsService {
         orderStatus: order.orderStatus,
         points: pointTransaction.points,
         remainingPoints: pointTransaction.remainingPoints,
+        userId: pointTransaction.userId,
       })
       .from(pointTransaction)
       .innerJoin(order, eq(pointTransaction.orderId, order.id))
@@ -372,15 +368,21 @@ export class PointsService {
       )
       .map((r) => r.orderId);
 
-    if (removableIds.length > 0)
-      await this.db
+    if (removableIds.length > 0) {
+      const removed = await this.db
         .delete(pointTransaction)
         .where(
           and(
             inArray(pointTransaction.id, removableIds),
             eq(pointTransaction.remainingPoints, pointTransaction.points),
           ),
+        )
+        .returning({ userId: pointTransaction.userId });
+      for (const userId of new Set(removed.map((row) => row.userId)))
+        await this.db.transaction((tx) =>
+          this.memberTiers.reassessAfterRefund(tx, userId),
         );
+    }
     for (const orderId of drainableOrderIds)
       await this.db.transaction((tx) =>
         this.revokeForOrder(tx, {
@@ -539,6 +541,25 @@ export class PointsService {
   }
 
   async revokeForOrder(
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
+    options: {
+      kind?: 'cancel' | 'revoke';
+      orderBecomesTerminal: boolean;
+      orderId: string;
+      ratio: number;
+    },
+  ): Promise<void> {
+    await this.revokeOrderPoints(tx, options);
+
+    const [buyer] = await tx
+      .select({ userId: order.userId })
+      .from(order)
+      .where(eq(order.id, options.orderId));
+    if (buyer?.userId)
+      await this.memberTiers.reassessAfterRefund(tx, buyer.userId);
+  }
+
+  private async revokeOrderPoints(
     tx: Pick<DrizzleDB, 'delete' | 'insert' | 'select' | 'update'>,
     {
       kind = 'revoke',

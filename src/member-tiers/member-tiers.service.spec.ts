@@ -1,0 +1,339 @@
+import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../test/pglite.js';
+import * as schema from '../db/schema/index.js';
+import {
+  memberTierHistory,
+  memberTierStatus,
+  type MemberTier,
+} from '../db/schema/member-tiers.js';
+import { pointTransaction } from '../db/schema/points.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { toExpiresAt } from '../points/point-expiry.js';
+
+import { MemberTiersService } from './member-tiers.service.js';
+
+const USER = 'amy';
+const NOW = new Date('2026-12-02T04:00:00Z');
+const IN_WINDOW = new Date('2027-06-01T15:59:59.999Z');
+const OUT_OF_WINDOW = new Date('2026-12-01T15:59:59.999Z');
+
+describe('MemberTiersService', () => {
+  let client: PGlite;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
+  let service: MemberTiersService;
+  let nextId = 0;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new MemberTiersService(db as unknown as DrizzleDB);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    await client.exec('truncate point_transaction, "user" cascade');
+    for (const id of [USER, 'bob'])
+      await client.query(
+        `insert into "user" (id, name, email, first_name) values ($1, $1, $2, $1)`,
+        [id, `${id}@example.com`],
+      );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const addPoints = (
+    points: number,
+    {
+      expiresAt = IN_WINDOW as Date | null,
+      type = 'earn' as 'adjust' | 'earn' | 'redeem' | 'revoke',
+      userId = USER,
+    } = {},
+  ) =>
+    db.insert(pointTransaction).values({
+      id: `t${nextId++}`,
+      expiresAt,
+      points,
+      remainingPoints: Math.max(points, 0),
+      type,
+      userId,
+    });
+
+  const setStatus = (
+    tier: MemberTier,
+    expiresAt: Date,
+    userId = USER,
+    qualifiedAt = new Date('2026-01-01T00:00:00Z'),
+  ) =>
+    db
+      .insert(memberTierStatus)
+      .values({ expiresAt, qualifiedAt, tier, userId });
+
+  const statusOf = async (userId = USER) =>
+    (
+      await db
+        .select()
+        .from(memberTierStatus)
+        .where(eq(memberTierStatus.userId, userId))
+    )[0];
+
+  const history = async () =>
+    (await db.select().from(memberTierHistory)).map(
+      ({ fromTier, reason, toTier, userId }) =>
+        `${userId}:${fromTier}>${toTier}:${reason}`,
+    );
+
+  const upgrade = (userId = USER) =>
+    db.transaction((tx) => service.upgrade(tx as unknown as DrizzleDB, userId));
+  const refund = (userId = USER) =>
+    db.transaction((tx) =>
+      service.reassessAfterRefund(tx as unknown as DrizzleDB, userId),
+    );
+
+  describe('getMine', () => {
+    it('註冊後沒有狀態列就是小奶貓，距喵星人 60 點', async () => {
+      await expect(service.getMine(USER)).resolves.toEqual({
+        tier: 'kitten',
+        name: 'kitten',
+        expiresAt: null,
+        qualifyingPoints: 0,
+        nextTier: 'meowian',
+        pointsToNextTier: 60,
+        pointsToRetain: null,
+      });
+    });
+
+    it('只算 12 個月內 earn 減 revoke，不含兌換、調整與他人的點數', async () => {
+      await addPoints(80);
+      await addPoints(-10, { type: 'revoke' });
+      await addPoints(-50, { type: 'redeem' });
+      await addPoints(30, { type: 'adjust' });
+      await addPoints(40, { expiresAt: OUT_OF_WINDOW });
+      await addPoints(40, { expiresAt: null });
+      await addPoints(500, { userId: 'bob' });
+      await setStatus('meowian', IN_WINDOW);
+
+      await expect(service.getMine(USER)).resolves.toMatchObject({
+        tier: 'meowian',
+        expiresAt: IN_WINDOW,
+        qualifyingPoints: 70,
+        nextTier: 'master',
+        pointsToNextTier: 80,
+        pointsToRetain: 0,
+      });
+    });
+
+    it('主子沒有下一級，保級還差的點數不為負', async () => {
+      await addPoints(100);
+      await setStatus('master', IN_WINDOW);
+
+      await expect(service.getMine(USER)).resolves.toMatchObject({
+        tier: 'master',
+        nextTier: null,
+        pointsToNextTier: null,
+        pointsToRetain: 50,
+      });
+    });
+  });
+
+  describe('upgrade', () => {
+    it('未達 60 點維持小奶貓', async () => {
+      await addPoints(59);
+
+      await upgrade();
+
+      expect(await statusOf()).toBeUndefined();
+      expect(await history()).toEqual([]);
+    });
+
+    it('達 60 點升喵星人，資格自今天起 12 個月', async () => {
+      await addPoints(60);
+
+      await upgrade();
+
+      expect(await statusOf()).toMatchObject({
+        tier: 'meowian',
+        qualifiedAt: NOW,
+        expiresAt: toExpiresAt(NOW),
+      });
+      expect(await history()).toEqual(['amy:kitten>meowian:qualified']);
+    });
+
+    it('一次達 150 點直接從小奶貓升到主子', async () => {
+      await addPoints(150);
+
+      await upgrade();
+
+      expect((await statusOf())?.tier).toBe('master');
+      expect(await history()).toEqual(['amy:kitten>master:qualified']);
+    });
+
+    it('已在該等級時不延長資格期限', async () => {
+      await addPoints(100);
+      await setStatus('meowian', IN_WINDOW);
+
+      await upgrade();
+
+      expect((await statusOf())?.expiresAt).toEqual(IN_WINDOW);
+      expect(await history()).toEqual([]);
+    });
+
+    it('舊點數滑出 12 個月時資格期間內不降級', async () => {
+      await addPoints(150, { expiresAt: OUT_OF_WINDOW });
+      await setStatus('master', IN_WINDOW);
+
+      await upgrade();
+
+      expect((await statusOf())?.tier).toBe('master');
+    });
+  });
+
+  describe('reassessAfterRefund', () => {
+    it('兌換點數不會降級', async () => {
+      await addPoints(150);
+      await addPoints(-150, { type: 'redeem' });
+      await setStatus('master', IN_WINDOW);
+
+      await refund();
+
+      expect((await statusOf())?.tier).toBe('master');
+      expect(await history()).toEqual([]);
+    });
+
+    it('收回後低於門檻時立即降到對應等級並重新起算', async () => {
+      await addPoints(150);
+      await addPoints(-50, { type: 'revoke' });
+      await setStatus('master', IN_WINDOW);
+
+      await refund();
+
+      expect(await statusOf()).toMatchObject({
+        tier: 'meowian',
+        qualifiedAt: NOW,
+        expiresAt: toExpiresAt(NOW),
+      });
+      expect(await history()).toEqual(['amy:master>meowian:refund']);
+    });
+
+    it('收回到 60 點以下時可跨級降回小奶貓並刪除狀態列', async () => {
+      await addPoints(150);
+      await addPoints(-150, { type: 'revoke' });
+      await setStatus('master', IN_WINDOW);
+
+      await refund();
+
+      expect(await statusOf()).toBeUndefined();
+      expect(await history()).toEqual(['amy:master>kitten:refund']);
+    });
+    it('資格未到期時舊點數已滑出，與升級無關的小額退款不降級', async () => {
+      await addPoints(150, { expiresAt: OUT_OF_WINDOW });
+      await addPoints(10);
+      await addPoints(-10, { type: 'revoke' });
+      await setStatus('master', IN_WINDOW);
+
+      await refund();
+
+      expect((await statusOf())?.tier).toBe('master');
+      expect(await history()).toEqual([]);
+    });
+
+    it('退掉讓他升級的大額訂單仍會降級', async () => {
+      await addPoints(60, { expiresAt: OUT_OF_WINDOW });
+      await addPoints(100);
+      await addPoints(-100, { type: 'revoke' });
+      await setStatus(
+        'master',
+        IN_WINDOW,
+        USER,
+        new Date('2026-06-01T00:00:00Z'),
+      );
+
+      await refund();
+
+      expect((await statusOf())?.tier).toBe('meowian');
+      expect(await history()).toEqual(['amy:master>meowian:refund']);
+    });
+
+    it('資格起算前就已到期的點數不計入', async () => {
+      await addPoints(150, { expiresAt: new Date('2026-05-31T15:59:59.999Z') });
+      await addPoints(60);
+      await setStatus(
+        'master',
+        IN_WINDOW,
+        USER,
+        new Date('2026-06-01T00:00:00Z'),
+      );
+
+      await refund();
+
+      expect((await statusOf())?.tier).toBe('meowian');
+    });
+
+    it('小奶貓不重評', async () => {
+      await addPoints(150);
+
+      await refund();
+
+      expect(await statusOf()).toBeUndefined();
+      expect(await history()).toEqual([]);
+    });
+  });
+
+  describe('expireDue', () => {
+    it('到期仍達門檻時續 12 個月，不寫歷程', async () => {
+      await addPoints(150);
+      await setStatus('master', OUT_OF_WINDOW);
+
+      await expect(service.expireDue()).resolves.toBe(0);
+
+      expect(await statusOf()).toMatchObject({
+        tier: 'master',
+        qualifiedAt: NOW,
+        expiresAt: toExpiresAt(NOW),
+      });
+      expect(await history()).toEqual([]);
+    });
+
+    it('到期未達門檻時只降一級並重新起算', async () => {
+      await setStatus('master', OUT_OF_WINDOW);
+
+      await expect(service.expireDue()).resolves.toBe(1);
+
+      expect(await statusOf()).toMatchObject({
+        tier: 'meowian',
+        expiresAt: toExpiresAt(NOW),
+      });
+      expect(await history()).toEqual(['amy:master>meowian:expired']);
+    });
+
+    it('喵星人到期未達門檻降回小奶貓並刪除狀態列', async () => {
+      await addPoints(59);
+      await setStatus('meowian', OUT_OF_WINDOW);
+
+      await service.expireDue();
+
+      expect(await statusOf()).toBeUndefined();
+      expect(await history()).toEqual(['amy:meowian>kitten:expired']);
+    });
+
+    it('只處理已到期的會員', async () => {
+      await setStatus('master', OUT_OF_WINDOW);
+      await setStatus('master', IN_WINDOW, 'bob');
+
+      await service.expireDue();
+
+      expect((await statusOf('bob'))?.expiresAt).toEqual(IN_WINDOW);
+      expect(await history()).toEqual(['amy:master>meowian:expired']);
+    });
+  });
+});

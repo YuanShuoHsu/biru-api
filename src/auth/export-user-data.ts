@@ -224,6 +224,8 @@ const userData = async (userId: string) => {
     pushSubscriptions,
     sharedCarts,
     employees,
+    memberTier,
+    memberTierHistory,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
@@ -266,6 +268,15 @@ const userData = async (userId: string) => {
     }),
     db.query.attendanceEmployee.findMany({
       where: eq(schema.attendanceEmployee.userId, userId),
+    }),
+    db.query.memberTierStatus.findFirst({
+      where: eq(schema.memberTierStatus.userId, userId),
+      columns: { tier: true, qualifiedAt: true, expiresAt: true },
+    }),
+    db.query.memberTierHistory.findMany({
+      where: eq(schema.memberTierHistory.userId, userId),
+      columns: { fromTier: true, toTier: true, reason: true, createdAt: true },
+      orderBy: schema.memberTierHistory.createdAt,
     }),
   ]);
 
@@ -315,6 +326,8 @@ const userData = async (userId: string) => {
     orders,
     orderReviews,
     pointTransactions,
+    memberTier: memberTier ?? { tier: 'kitten' },
+    memberTierHistory,
     coupons,
     waitlistTickets,
     pushSubscriptions,

@@ -13,6 +13,7 @@ import { DeletedRecordsService } from '../deleted-records/deleted-records.servic
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
+import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
@@ -34,6 +35,7 @@ export class TasksService {
     private readonly couponsService: CouponsService,
     private readonly deletedRecordsService: DeletedRecordsService,
     private readonly inventoryNotificationsService: InventoryNotificationsService,
+    private readonly memberTiersService: MemberTiersService,
     private readonly menuStockService: MenuStockService,
     private readonly orderNotificationsService: OrderNotificationsService,
     private readonly ordersService: OrdersService,
@@ -82,6 +84,20 @@ export class TasksService {
       if (members) this.logger.log(`為 ${members} 位當月壽星發放生日券`);
     } catch (error) {
       this.logger.error('發放生日券失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleMemberTierExpiryCron() {
+    try {
+      const downgraded = await this.memberTiersService.expireDue();
+
+      if (downgraded) this.logger.log(`${downgraded} 位會員的等級到期降級`);
+    } catch (error) {
+      this.logger.error('評定到期的會員等級失敗', error);
     }
   }
 

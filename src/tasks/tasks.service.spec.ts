@@ -8,7 +8,7 @@ describe('TasksService.handleOfferDailyLimitResetCron', () => {
   const resetDailyLimits = vi.fn<MenuStockService['resetDailyLimits']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(undefined, undefined, undefined, undefined, undefined, {
+  )(undefined, undefined, undefined, undefined, undefined, undefined, {
     resetDailyLimits,
   });
 
