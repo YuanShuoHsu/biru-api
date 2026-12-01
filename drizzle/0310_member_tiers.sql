@@ -23,4 +23,19 @@ ALTER TABLE "member_tier_status" ADD CONSTRAINT "member_tier_status_user_id_user
 CREATE INDEX "memberTierHistory_userId_createdAt_idx" ON "member_tier_history" USING btree ("user_id","created_at");--> statement-breakpoint
 CREATE INDEX "memberTierStatus_expiresAt_idx" ON "member_tier_status" USING btree ("expires_at");--> statement-breakpoint
 CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."member_tier_history" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();--> statement-breakpoint
-CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."member_tier_status" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();
+CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."member_tier_status" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();--> statement-breakpoint
+INSERT INTO "member_tier_status" ("user_id", "tier", "qualified_at", "expires_at", "created_at", "updated_at")
+SELECT
+	"user_id",
+	CASE WHEN SUM("points") >= 150 THEN 'master'::"member_tier" ELSE 'meowian'::"member_tier" END,
+	now() AT TIME ZONE 'UTC',
+	((((now() AT TIME ZONE 'Asia/Taipei')::date + interval '1 year')::date + 1)::timestamp AT TIME ZONE 'Asia/Taipei' - interval '1 millisecond') AT TIME ZONE 'UTC',
+	now() AT TIME ZONE 'UTC',
+	now() AT TIME ZONE 'UTC'
+FROM "point_transaction"
+WHERE "type" IN ('earn', 'revoke') AND "expires_at" > now() AT TIME ZONE 'UTC'
+GROUP BY "user_id"
+HAVING SUM("points") >= 60;--> statement-breakpoint
+INSERT INTO "member_tier_history" ("id", "user_id", "from_tier", "to_tier", "reason", "created_at")
+SELECT gen_random_uuid()::text, "user_id", 'kitten', "tier", 'qualified', "qualified_at"
+FROM "member_tier_status";

@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
@@ -29,8 +29,12 @@ type Tx = Pick<
   'delete' | 'execute' | 'insert' | 'select' | 'update'
 >;
 
+export type QualifyingPointsChange = { points: number; expiresAt: Date | null };
+
 @Injectable()
 export class MemberTiersService {
+  private readonly logger = new Logger(MemberTiersService.name);
+
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
   // earn 與收回它的 revoke 共用同一個 expiresAt（付款日一年後），所以兩者合計就是該時點前 12 個月起賺到的淨點數
@@ -70,23 +74,30 @@ export class MemberTiersService {
       await this.change(tx, userId, current, qualified, 'qualified', now);
   }
 
-  // 以資格起算點為界：資格期間內舊點數滑出 12 個月不算，只修正被退款的消費造成的升級
-  async reassessAfterRefund(tx: Tx, userId: string): Promise<void> {
+  // 只有這次收回讓資格點數從達標變成未達標才降級；到期降一級得到的寬限等級本來就未達標，不因無關的退款再降
+  async reassessAfterRefund(
+    tx: Tx,
+    userId: string,
+    removed: QualifyingPointsChange[],
+  ): Promise<void> {
     const status = await this.lockStatus(tx, userId);
     if (!status) return;
 
-    const qualified = tierForPoints(
-      await this.qualifyingPoints(tx, userId, status.qualifiedAt),
+    const threshold = MEMBER_TIER_THRESHOLDS[status.tier];
+    const after = await this.qualifyingPoints(tx, userId, status.qualifiedAt);
+    const lost = removed
+      .filter(({ expiresAt }) => expiresAt && expiresAt > status.qualifiedAt)
+      .reduce((sum, { points }) => sum + points, 0);
+    if (after >= threshold || after + lost < threshold) return;
+
+    await this.change(
+      tx,
+      userId,
+      status.tier,
+      tierForPoints(after),
+      'refund',
+      new Date(),
     );
-    if (tierRank(qualified) < tierRank(status.tier))
-      await this.change(
-        tx,
-        userId,
-        status.tier,
-        qualified,
-        'refund',
-        new Date(),
-      );
   }
 
   async expireDue(): Promise<number> {
@@ -98,39 +109,43 @@ export class MemberTiersService {
 
     let downgraded = 0;
     for (const { userId } of due)
-      await this.db.transaction(async (tx) => {
-        const status = await this.lockStatus(tx, userId);
-        if (!status || status.expiresAt > now) return;
+      await this.db
+        .transaction(async (tx) => {
+          const status = await this.lockStatus(tx, userId);
+          if (!status || status.expiresAt > now) return;
 
-        const qualified = tierForPoints(
-          await this.qualifyingPoints(tx, userId, now),
+          const qualified = tierForPoints(
+            await this.qualifyingPoints(tx, userId, now),
+          );
+          if (tierRank(qualified) > tierRank(status.tier))
+            await this.change(
+              tx,
+              userId,
+              status.tier,
+              qualified,
+              'qualified',
+              now,
+            );
+          else if (qualified === status.tier)
+            await tx
+              .update(memberTierStatus)
+              .set({ qualifiedAt: now, expiresAt: toExpiresAt(now) })
+              .where(eq(memberTierStatus.userId, userId));
+          else {
+            await this.change(
+              tx,
+              userId,
+              status.tier,
+              MEMBER_TIERS[tierRank(status.tier) - 1],
+              'expired',
+              now,
+            );
+            downgraded++;
+          }
+        })
+        .catch((error: unknown) =>
+          this.logger.error(`評定會員 ${userId} 的到期等級失敗`, error),
         );
-        if (tierRank(qualified) > tierRank(status.tier))
-          await this.change(
-            tx,
-            userId,
-            status.tier,
-            qualified,
-            'qualified',
-            now,
-          );
-        else if (qualified === status.tier)
-          await tx
-            .update(memberTierStatus)
-            .set({ qualifiedAt: now, expiresAt: toExpiresAt(now) })
-            .where(eq(memberTierStatus.userId, userId));
-        else {
-          await this.change(
-            tx,
-            userId,
-            status.tier,
-            MEMBER_TIERS[tierRank(status.tier) - 1],
-            'expired',
-            now,
-          );
-          downgraded++;
-        }
-      });
 
     return downgraded;
   }
@@ -160,7 +175,11 @@ export class MemberTiersService {
         ? Math.max(MEMBER_TIER_THRESHOLDS[nextTier] - qualifyingPoints, 0)
         : null,
       pointsToRetain: status
-        ? Math.max(MEMBER_TIER_THRESHOLDS[tier] - qualifyingPoints, 0)
+        ? Math.max(
+            MEMBER_TIER_THRESHOLDS[tier] -
+              (await this.qualifyingPoints(this.db, userId, status.expiresAt)),
+            0,
+          )
         : null,
     };
   }

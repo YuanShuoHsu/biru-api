@@ -20,6 +20,7 @@ const USER = 'amy';
 const NOW = new Date('2026-12-02T04:00:00Z');
 const IN_WINDOW = new Date('2027-06-01T15:59:59.999Z');
 const OUT_OF_WINDOW = new Date('2026-12-01T15:59:59.999Z');
+const AFTER_EXPIRY = new Date('2027-11-30T15:59:59.999Z');
 
 describe('MemberTiersService', () => {
   let client: PGlite;
@@ -95,9 +96,11 @@ describe('MemberTiersService', () => {
 
   const upgrade = (userId = USER) =>
     db.transaction((tx) => service.upgrade(tx as unknown as DrizzleDB, userId));
-  const refund = (userId = USER) =>
+  const refund = (removedPoints: number, expiresAt = IN_WINDOW) =>
     db.transaction((tx) =>
-      service.reassessAfterRefund(tx as unknown as DrizzleDB, userId),
+      service.reassessAfterRefund(tx as unknown as DrizzleDB, USER, [
+        { expiresAt, points: removedPoints },
+      ]),
     );
 
   describe('getMine', () => {
@@ -129,19 +132,30 @@ describe('MemberTiersService', () => {
         qualifyingPoints: 70,
         nextTier: 'master',
         pointsToNextTier: 80,
-        pointsToRetain: 0,
+        pointsToRetain: 60,
       });
     });
 
-    it('主子沒有下一級，保級還差的點數不為負', async () => {
+    it('保級還差的點數以資格到期時仍有效的點數計算', async () => {
       await addPoints(100);
+      await addPoints(40, { expiresAt: AFTER_EXPIRY });
       await setStatus('master', IN_WINDOW);
 
       await expect(service.getMine(USER)).resolves.toMatchObject({
         tier: 'master',
+        qualifyingPoints: 140,
         nextTier: null,
         pointsToNextTier: null,
-        pointsToRetain: 50,
+        pointsToRetain: 110,
+      });
+    });
+
+    it('保級還差的點數不為負', async () => {
+      await addPoints(200, { expiresAt: AFTER_EXPIRY });
+      await setStatus('master', IN_WINDOW);
+
+      await expect(service.getMine(USER)).resolves.toMatchObject({
+        pointsToRetain: 0,
       });
     });
   });
@@ -204,18 +218,18 @@ describe('MemberTiersService', () => {
       await addPoints(-150, { type: 'redeem' });
       await setStatus('master', IN_WINDOW);
 
-      await refund();
+      await refund(0);
 
       expect((await statusOf())?.tier).toBe('master');
       expect(await history()).toEqual([]);
     });
 
-    it('收回後低於門檻時立即降到對應等級並重新起算', async () => {
+    it('收回讓點數從達標變成未達標時立即降到對應等級並重新起算', async () => {
       await addPoints(150);
       await addPoints(-50, { type: 'revoke' });
       await setStatus('master', IN_WINDOW);
 
-      await refund();
+      await refund(50);
 
       expect(await statusOf()).toMatchObject({
         tier: 'meowian',
@@ -230,18 +244,19 @@ describe('MemberTiersService', () => {
       await addPoints(-150, { type: 'revoke' });
       await setStatus('master', IN_WINDOW);
 
-      await refund();
+      await refund(150);
 
       expect(await statusOf()).toBeUndefined();
       expect(await history()).toEqual(['amy:master>kitten:refund']);
     });
+
     it('資格未到期時舊點數已滑出，與升級無關的小額退款不降級', async () => {
       await addPoints(150, { expiresAt: OUT_OF_WINDOW });
       await addPoints(10);
       await addPoints(-10, { type: 'revoke' });
       await setStatus('master', IN_WINDOW);
 
-      await refund();
+      await refund(10);
 
       expect((await statusOf())?.tier).toBe('master');
       expect(await history()).toEqual([]);
@@ -258,15 +273,43 @@ describe('MemberTiersService', () => {
         new Date('2026-06-01T00:00:00Z'),
       );
 
-      await refund();
+      await refund(100);
 
       expect((await statusOf())?.tier).toBe('meowian');
       expect(await history()).toEqual(['amy:master>meowian:refund']);
     });
 
-    it('資格起算前就已到期的點數不計入', async () => {
-      await addPoints(150, { expiresAt: new Date('2026-05-31T15:59:59.999Z') });
+    it('升級後退掉那筆訂單就降回原等級', async () => {
       await addPoints(60);
+      await upgrade();
+      await addPoints(-60, { type: 'revoke' });
+
+      await refund(60);
+
+      expect(await statusOf()).toBeUndefined();
+      expect(await history()).toEqual([
+        'amy:kitten>meowian:qualified',
+        'amy:meowian>kitten:refund',
+      ]);
+    });
+
+    it('到期降一級得到的寬限等級，之後的退款不再降級', async () => {
+      await addPoints(30);
+      await setStatus('master', OUT_OF_WINDOW);
+      await service.expireDue();
+      await addPoints(-5, { type: 'revoke' });
+
+      await refund(5);
+
+      expect((await statusOf())?.tier).toBe('meowian');
+      expect(await history()).toEqual(['amy:master>meowian:expired']);
+    });
+
+    it('資格起算前就已到期的點數與收回都不計入', async () => {
+      const beforeQualified = new Date('2026-05-31T15:59:59.999Z');
+      await addPoints(150, { expiresAt: beforeQualified });
+      await addPoints(160);
+      await addPoints(-100, { type: 'revoke' });
       await setStatus(
         'master',
         IN_WINDOW,
@@ -274,7 +317,11 @@ describe('MemberTiersService', () => {
         new Date('2026-06-01T00:00:00Z'),
       );
 
-      await refund();
+      await refund(500, beforeQualified);
+
+      expect((await statusOf())?.tier).toBe('master');
+
+      await refund(100);
 
       expect((await statusOf())?.tier).toBe('meowian');
     });
@@ -282,7 +329,7 @@ describe('MemberTiersService', () => {
     it('小奶貓不重評', async () => {
       await addPoints(150);
 
-      await refund();
+      await refund(10);
 
       expect(await statusOf()).toBeUndefined();
       expect(await history()).toEqual([]);

@@ -236,9 +236,15 @@ export class PointsService {
           ),
         ),
       )
-      .returning({ userId: pointTransaction.userId });
+      .returning({
+        expiresAt: pointTransaction.expiresAt,
+        points: pointTransaction.points,
+        userId: pointTransaction.userId,
+      });
     if (withdrawn)
-      await this.memberTiers.reassessAfterRefund(tx, withdrawn.userId);
+      await this.memberTiers.reassessAfterRefund(tx, withdrawn.userId, [
+        withdrawn,
+      ]);
   }
 
   private async unrecordedEarns(
@@ -377,10 +383,18 @@ export class PointsService {
             eq(pointTransaction.remainingPoints, pointTransaction.points),
           ),
         )
-        .returning({ userId: pointTransaction.userId });
+        .returning({
+          expiresAt: pointTransaction.expiresAt,
+          points: pointTransaction.points,
+          userId: pointTransaction.userId,
+        });
       for (const userId of new Set(removed.map((row) => row.userId)))
         await this.db.transaction((tx) =>
-          this.memberTiers.reassessAfterRefund(tx, userId),
+          this.memberTiers.reassessAfterRefund(
+            tx,
+            userId,
+            removed.filter((row) => row.userId === userId),
+          ),
         );
     }
     for (const orderId of drainableOrderIds)
@@ -549,14 +563,36 @@ export class PointsService {
       ratio: number;
     },
   ): Promise<void> {
+    const before = await this.qualifyingRowsOf(tx, options.orderId);
     await this.revokeOrderPoints(tx, options);
 
     const [buyer] = await tx
       .select({ userId: order.userId })
       .from(order)
       .where(eq(order.id, options.orderId));
-    if (buyer?.userId)
-      await this.memberTiers.reassessAfterRefund(tx, buyer.userId);
+    if (!buyer?.userId) return;
+
+    const after = await this.qualifyingRowsOf(tx, options.orderId);
+    await this.memberTiers.reassessAfterRefund(tx, buyer.userId, [
+      ...before,
+      ...after.map((row) => ({ ...row, points: -row.points })),
+    ]);
+    await this.memberTiers.upgrade(tx, buyer.userId);
+  }
+
+  private qualifyingRowsOf(tx: Pick<DrizzleDB, 'select'>, orderId: string) {
+    return tx
+      .select({
+        expiresAt: pointTransaction.expiresAt,
+        points: pointTransaction.points,
+      })
+      .from(pointTransaction)
+      .where(
+        and(
+          eq(pointTransaction.orderId, orderId),
+          inArray(pointTransaction.type, ['earn', 'revoke']),
+        ),
+      );
   }
 
   private async revokeOrderPoints(
