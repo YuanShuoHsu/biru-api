@@ -15,6 +15,7 @@ export const WAITLIST_TICKET_NUMBER_FILTER_FIELDS = ['partySize'] as const;
 export const WAITLIST_TICKET_DATE_FILTER_FIELDS = [
   'createdAt',
   'calledAt',
+  'confirmedAt',
   'endedAt',
 ] as const;
 const WAITLIST_TICKET_ALL_FILTER_FIELDS = [
