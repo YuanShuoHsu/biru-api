@@ -6,6 +6,7 @@ import {
   asc,
   count,
   eq,
+  getTableColumns,
   ilike,
   sql,
   type Column,
@@ -29,6 +30,7 @@ import {
   type CashDenominations,
   type CashDeviceEvent,
 } from '../db/schema/cash-devices.js';
+import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import {
@@ -83,7 +85,9 @@ const isSameEvent = (row: CashDeviceEvent, input: CashDeviceEventInput) =>
   JSON.stringify(sortedDenominations(row.denominations)) ===
     JSON.stringify(input.denominations);
 
-const toEventResponse = (row: CashDeviceEvent): CashDeviceEventResponseDto => ({
+const toEventResponse = (
+  row: CashDeviceEvent & { createdByName: string | null },
+): CashDeviceEventResponseDto => ({
   ...row,
   difference:
     row.reportedAmount === null || row.depositedAmount === null
@@ -274,7 +278,11 @@ export class CashDevicesService {
     );
 
     const [rows, [{ total }]] = await Promise.all([
-      this.db.query.cashDeviceEvent.findMany({ where, orderBy, limit, offset }),
+      this.selectEvents()
+        .where(where)
+        .orderBy(...orderBy)
+        .limit(limit)
+        .offset(offset),
       this.db.select({ total: count() }).from(cashDeviceEvent).where(where),
     ]);
 
@@ -341,7 +349,7 @@ export class CashDevicesService {
     if (replay) return replay;
     if (device.status === 'inactive') throw conflictError('cashDeviceInactive');
 
-    const [row] = await this.db
+    await this.db
       .insert(cashDeviceEvent)
       .values({
         ...input,
@@ -353,25 +361,29 @@ export class CashDevicesService {
       })
       .onConflictDoNothing({
         target: [cashDeviceEvent.deviceId, cashDeviceEvent.idempotencyKey],
-      })
-      .returning();
+      });
 
-    return row
-      ? toEventResponse(row)
-      : (await this.findReplay(deviceId, input))!;
+    return (await this.findReplay(deviceId, input))!;
   }
 
   private async findReplay(deviceId: string, input: CashDeviceEventInput) {
-    const row = await this.db.query.cashDeviceEvent.findFirst({
-      where: and(
+    const [row] = await this.selectEvents().where(
+      and(
         eq(cashDeviceEvent.deviceId, deviceId),
         eq(cashDeviceEvent.idempotencyKey, input.idempotencyKey),
       ),
-    });
+    );
     if (!row) return undefined;
     if (!isSameEvent(row, input)) throw conflictError('idempotencyConflict');
 
     return toEventResponse(row);
+  }
+
+  private selectEvents() {
+    return this.db
+      .select({ ...getTableColumns(cashDeviceEvent), createdByName: user.name })
+      .from(cashDeviceEvent)
+      .leftJoin(user, eq(user.id, cashDeviceEvent.createdBy));
   }
 
   private ownDevice(organizationId: string, id: string) {

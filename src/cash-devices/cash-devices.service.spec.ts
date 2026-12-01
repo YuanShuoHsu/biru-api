@@ -207,8 +207,39 @@ describe('CashDevicesService', () => {
         depositedAmount: null,
         difference: null,
         createdBy: 'staff',
+        createdByName: 'Staff',
         occurredAt: expect.any(Date),
       });
+    });
+
+    it('紀錄列表帶操作者姓名，操作者帳號刪除後為 null', async () => {
+      const device = await service.create('biru', { name: '櫃台' });
+      await client.exec(
+        `insert into "user" (id, name, first_name, email, lang) values ('gone', 'Gone', 'Gone', 'gone@example.com', 'zh-TW');`,
+      );
+      const kept = await refill(device.id);
+      const orphaned = await service.refill('biru', device.id, 'gone', {
+        idempotencyKey: OTHER_KEY,
+        denominations: { '10': 1 },
+      });
+      expect(orphaned).toMatchObject({
+        createdBy: 'gone',
+        createdByName: 'Gone',
+      });
+
+      await client.exec(`delete from "user" where id = 'gone';`);
+
+      const { data } = await service.findEvents('biru', device.id, {});
+      expect(data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: kept.id, createdByName: 'Staff' }),
+          expect.objectContaining({
+            id: orphaned.id,
+            createdBy: null,
+            createdByName: null,
+          }),
+        ]),
+      );
     });
 
     it('全部張數為 0 的補幣回 400 cashDeviceRefillEmpty', async () => {
