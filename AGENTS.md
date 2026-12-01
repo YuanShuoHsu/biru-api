@@ -76,7 +76,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | MenusModule          | `src/menus/`           | 菜單、分類、品項、offer、加購、客製選項                                                        |
 | CatalogModule        | `src/catalog/`         | 品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD 與排序               |
 | OrdersModule         | `src/orders/`          | 訂單生命週期、付款紀錄、品項銷售報表                                                           |
-| SharedCartsModule    | `src/shared-carts/`    | 前台共享點餐：建立、加入、核准參與者                                                           |
+| SharedCartsModule    | `src/shared-carts/`    | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule        | `src/coupons/`         | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule         | `src/points/`          | 會員點數交易、兌換、全品牌點數規則                                                             |
 | BannersModule        | `src/banners/`         | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
