@@ -2232,37 +2232,18 @@ describe('SharedCartsService', () => {
     });
 
     it('lets only the holder approve a request while the cart is locked, and anyone decline one', async () => {
-      const host = await startPickup();
+      const pickups: { id: string; pickup: SharedCartResult }[] = [];
+      for (let i = 0; i < 3; i++) {
+        const pickup = await startPickup();
+        pickups.push({ id: await cartIdOf(pickup), pickup });
+      }
+      const [before, host, after] = pickups
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .map(({ pickup }) => pickup);
       const guest = await joinApproved(host);
       await acquire(host);
-      const applicants: (SharedCartResult & { sortsBefore: boolean })[] = [];
-      const sortsBefore = async (applicant: SharedCartResult) => {
-        const [own] = await db
-          .select({ id: sharedCart.id })
-          .from(sharedCart)
-          .where(eq(sharedCart.code, applicant.cart.code!));
-        const [hostCart] = await db
-          .select({ id: sharedCart.id })
-          .from(sharedCart)
-          .where(eq(sharedCart.code, host.cart.code!));
-        return own.id < hostCart.id;
-      };
-      while (!(
-        applicants.some((applicant) => applicant.sortsBefore) &&
-        applicants.some((applicant) => !applicant.sortsBefore)
-      )) {
-        const applicant = await startPickup();
-        applicants.push(
-          Object.assign(applicant, {
-            sortsBefore: await sortsBefore(applicant),
-          }),
-        );
-      }
 
-      for (const sorted of [true, false]) {
-        const applicant = applicants.find(
-          (candidate) => candidate.sortsBefore === sorted,
-        )!;
+      for (const applicant of [before, after]) {
         await requestToJoin(
           (await current(host)).code,
           cookiesOf(applicant.issued),
