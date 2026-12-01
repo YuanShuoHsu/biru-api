@@ -183,7 +183,10 @@ export class OrganizationInventoryController {
   }
 
   @Get('inventory/receipts/suggestions')
-  @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
+  @Roles(
+    { inventoryTransaction: ['create'], purchasing: ['read'] },
+    'organizationSlug',
+  )
   @ApiOperation({
     summary: '列出供應商底下低於安全庫存的食材，給點收表單預帶',
   })
@@ -191,12 +194,10 @@ export class OrganizationInventoryController {
   findInventoryReceiptSuggestions(
     @OrganizationId() organizationId: string,
     @Query() { supplierId }: InventoryReceiptSuggestionQueryDto,
-    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
   ): Promise<InventoryReceiptSuggestionDto[]> {
     return this.inventoryTransactionsService.findReceiptSuggestions(
       organizationId,
       supplierId,
-      canReadPurchasing,
     );
   }
 

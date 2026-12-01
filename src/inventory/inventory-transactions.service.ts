@@ -1047,10 +1047,7 @@ export class InventoryTransactionsService {
   async findReceiptSuggestions(
     organizationId: string,
     supplierId: string,
-    canReadPurchasing: boolean,
   ): Promise<InventoryReceiptSuggestionDto[]> {
-    if (!canReadPurchasing) throw accessForbiddenError();
-
     const rows = await this.db
       .select({
         id: ingredient.id,

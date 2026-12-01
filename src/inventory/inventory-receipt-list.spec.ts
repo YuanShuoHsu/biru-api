@@ -208,9 +208,7 @@ describe('進貨單列表、明細與預帶建議', () => {
   });
 
   it('預帶建議只列出該供應商底下低於安全庫存、可進貨的食材', async () => {
-    expect(
-      await service.findReceiptSuggestions(ORG, `${ORG}-farm`, true),
-    ).toEqual([
+    expect(await service.findReceiptSuggestions(ORG, `${ORG}-farm`)).toEqual([
       expect.objectContaining({ id: 'butter', packageBaseQuantity: null }),
       expect.objectContaining({
         id: 'milk',
@@ -220,10 +218,7 @@ describe('進貨單列表、明細與預帶建議', () => {
       }),
     ]);
     expect(
-      await service.findReceiptSuggestions(ORG, `${OTHER_ORG}-farm`, true),
+      await service.findReceiptSuggestions(ORG, `${OTHER_ORG}-farm`),
     ).toEqual([]);
-    expect(
-      await codeOf(service.findReceiptSuggestions(ORG, `${ORG}-farm`, false)),
-    ).toBe('forbidden');
   });
 });
