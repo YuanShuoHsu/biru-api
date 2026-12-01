@@ -1,5 +1,5 @@
 {
-  "id": "75362f29-2708-4e29-b80b-7d267a635d97",
+  "id": "37f980d4-6f79-47e3-a1d1-b6efd8a09008",
   "prevId": "cc40a65c-b4a2-4f7a-a6bc-5a1fe50dca15",
   "version": "7",
   "dialect": "postgresql",
@@ -6775,9 +6775,9 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "member_tier_threshold_check": {
-          "name": "member_tier_threshold_check",
-          "value": "\"member_tier\".\"threshold\" >= 0"
+        "member_tier_threshold_positive": {
+          "name": "member_tier_threshold_positive",
+          "value": "\"member_tier\".\"threshold\" > 0"
         }
       },
       "isRLSEnabled": false

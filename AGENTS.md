@@ -119,7 +119,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列的點數規則）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
-- `member-tiers.ts` — `memberTier`（全品牌的會員等級，`threshold` unique：等級高低就是門檻高低，沒有 `sortOrder`；門檻 0 的基礎等級一定存在，不能刪除或調高門檻）
+- `member-tiers.ts` — `memberTier`（全品牌的會員等級，`threshold` unique：等級高低就是門檻高低，沒有 `sortOrder`；門檻大於 0，未達最低門檻的會員沒有等級）
 - `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`

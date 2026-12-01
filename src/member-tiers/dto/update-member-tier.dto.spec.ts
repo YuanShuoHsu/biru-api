@@ -13,6 +13,10 @@ describe('UpdateMemberTierDto', () => {
     expect(await errorsOf({ [field]: null })).toEqual([field]);
   });
 
+  it.each([0, -1])('rejects a threshold of %s', async (threshold) => {
+    expect(await errorsOf({ threshold })).toEqual(['threshold']);
+  });
+
   it('accepts an empty patch', async () => {
     expect(await errorsOf({})).toEqual([]);
   });

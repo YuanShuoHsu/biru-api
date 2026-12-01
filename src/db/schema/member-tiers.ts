@@ -21,7 +21,7 @@ export const memberTier = pgTable(
   },
   (table) => [
     uniqueIndex('memberTier_threshold_uidx').on(table.threshold),
-    check('member_tier_threshold_check', sql`${table.threshold} >= 0`),
+    check('member_tier_threshold_positive', sql`${table.threshold} > 0`),
   ],
 );
 

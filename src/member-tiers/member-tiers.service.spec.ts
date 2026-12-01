@@ -31,7 +31,7 @@ describe('MemberTiersService', () => {
     await client.exec('truncate member_tier, deleted_record');
     await db.insert(memberTier).values([
       { id: 'gold', name: { 'zh-TW': '金級' }, threshold: '10000' },
-      { id: 'bronze', name: { 'zh-TW': '銅級' }, threshold: '0' },
+      { id: 'bronze', name: { 'zh-TW': '銅級' }, threshold: '1000' },
       { id: 'silver', name: { 'zh-TW': '銀級' }, threshold: '3000' },
     ]);
   });
@@ -49,7 +49,7 @@ describe('MemberTiersService', () => {
     await fresh.close();
 
     expect(tiers.map(({ name, threshold }) => [name.en, threshold])).toEqual([
-      ['Bronze', '0.00'],
+      ['Bronze', '1000.00'],
       ['Silver', '3000.00'],
       ['Gold', '10000.00'],
     ]);
@@ -139,38 +139,11 @@ describe('MemberTiersService', () => {
     });
   });
 
-  it('門檻 0 的基礎等級不能刪除或調高門檻，但可以改名', async () => {
-    const baseRequired = {
-      status: 409,
-      response: { code: 'memberTierBaseRequired' },
-    };
-
-    await expect(service.remove('bronze')).rejects.toMatchObject(baseRequired);
+  it('資料庫拒絕門檻 0 的等級', async () => {
     await expect(
-      service.update('bronze', { threshold: 100 }),
-    ).rejects.toMatchObject(baseRequired);
-    await expect(
-      service.update('bronze', { name: { 'zh-TW': '新手' }, threshold: 0 }),
-    ).resolves.toMatchObject({ name: { 'zh-TW': '新手' }, threshold: '0.00' });
-    expect(await tierIds()).toEqual(['bronze', 'silver', 'gold']);
-  });
-
-  it('其他等級不能改成門檻 0；不存在的等級刪除或改門檻回 404', async () => {
-    await expect(
-      service.update('silver', { threshold: 0 }),
-    ).rejects.toMatchObject({
-      status: 409,
-      response: { code: 'memberTierThresholdTaken' },
-    });
-    await expect(service.remove('missing')).rejects.toMatchObject({
-      status: 404,
-      response: { code: 'memberTierNotFound' },
-    });
-    await expect(
-      service.update('missing', { threshold: 0 }),
-    ).rejects.toMatchObject({
-      status: 404,
-      response: { code: 'memberTierNotFound' },
-    });
+      db
+        .insert(memberTier)
+        .values({ id: 'none', name: { 'zh-TW': '新手' }, threshold: '0' }),
+    ).rejects.toMatchObject({ cause: { code: '23514' } });
   });
 });

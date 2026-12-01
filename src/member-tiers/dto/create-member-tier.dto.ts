@@ -19,7 +19,7 @@ export class CreateMemberTierDto {
 
   @ApiProperty({ example: 3000, description: '升到這個等級的消費門檻（NT$）' })
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
+  @Min(0.01)
   @Max(99999999.99)
   threshold: number;
 }

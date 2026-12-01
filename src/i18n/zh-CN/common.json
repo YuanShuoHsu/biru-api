@@ -276,7 +276,6 @@
     "voidWriteFailed": "发票 {invoiceNumber} 已于绿界作废，但本机未写入，请以查证功能确认后人工补正"
   },
   "memberTiers": {
-    "memberTierBaseRequired": "最低的会员等级门槛必须保持为 0，因此不能删除或调高门槛",
     "memberTierNotFound": "找不到会员等级",
     "memberTierThresholdTaken": "已有相同门槛的会员等级"
   },
