@@ -5,9 +5,9 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
-import { platformDateString } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { businessDay } from '../inventory/offer-daily-limit.js';
 
 import { ChecklistRunsService } from './checklist-runs.service.js';
 import { ChecklistTemplatesService } from './checklist-templates.service.js';
@@ -134,7 +134,7 @@ describe('ChecklistRunsService', () => {
       {
         id: null,
         templateId: template.id,
-        businessDate: platformDateString(new Date()),
+        businessDate: businessDay(Date.now()),
         name: '開店',
         timing: 'opening',
         startedAt: null,
@@ -148,19 +148,24 @@ describe('ChecklistRunsService', () => {
     ]);
   });
 
-  it('營業日以台灣日曆日計算', async () => {
+  it('營業日從台灣時間 04:00 起算，午夜後填的仍算前一天', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-11-16T16:30:00Z'));
     try {
       const template = await createTemplate();
-      const run = await service.fill(
-        'biru',
-        template.id,
-        template.items[0].id,
-        { checked: true },
-        amy,
-      );
-      expect(run.businessDate).toBe('2026-11-17');
+      const fillAt = async (time: string) => {
+        vi.setSystemTime(new Date(time));
+        return (
+          await service.fill(
+            'biru',
+            template.id,
+            template.items[0].id,
+            { checked: true },
+            amy,
+          )
+        ).businessDate;
+      };
+      await expect(fillAt('2026-11-16T19:59:59Z')).resolves.toBe('2026-11-16');
+      await expect(fillAt('2026-11-16T20:00:00Z')).resolves.toBe('2026-11-17');
     } finally {
       vi.useRealTimers();
     }
@@ -168,7 +173,7 @@ describe('ChecklistRunsService', () => {
 
   it('畫面上的營業日已過時回 409 且不寫入，與今天相同才寫入', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-11-16T16:30:00Z'));
+    vi.setSystemTime(new Date('2026-11-16T20:30:00Z'));
     try {
       const template = await createTemplate();
       const light = template.items[0];
