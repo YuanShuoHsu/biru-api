@@ -225,6 +225,15 @@ export class BannersService {
     bannerId: string,
     dto: UpdateBannerDto,
   ): Promise<BannerResponseDto> {
+    if (Object.values(dto).every((value) => value === undefined)) {
+      const current = await this.db.query.banner.findFirst({
+        where: eq(banner.id, bannerId),
+      });
+      if (!current) throw notFoundError('bannerNotFound');
+
+      return withImageUrl('banner', current);
+    }
+
     const { startsAt, endsAt, ...fields } = dto;
     if (startsAt !== undefined || endsAt !== undefined || fields.image) {
       const current = await this.db.query.banner.findFirst({

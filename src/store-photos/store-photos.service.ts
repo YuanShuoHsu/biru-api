@@ -195,6 +195,15 @@ export class StorePhotosService {
     storePhotoId: string,
     dto: UpdateStorePhotoDto,
   ): Promise<StorePhotoResponseDto> {
+    if (Object.values(dto).every((value) => value === undefined)) {
+      const current = await this.db.query.storePhoto.findFirst({
+        where: eq(storePhoto.id, storePhotoId),
+      });
+      if (!current) throw notFoundError('storePhotoNotFound');
+
+      return withImageUrl('storePhoto', current);
+    }
+
     const { image, ...fields } = dto;
     if (image) {
       const found = await this.db.query.storePhoto.findFirst({
