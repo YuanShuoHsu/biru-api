@@ -254,3 +254,40 @@ describe('UsersService 頭像', () => {
     },
   );
 });
+
+describe('UsersService.getStats', () => {
+  let client: PGlite;
+  let service: UsersService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new UsersService(db as unknown as DrizzleDB);
+
+    await db.insert(schema.user).values(
+      [true, false, false].map((emailSubscribed, index) => ({
+        id: `u${index}`,
+        name: `U${index}`,
+        email: `u${index}@example.com`,
+        firstName: 'A',
+        emailSubscribed,
+      })),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('回傳全部使用者數與訂閱行銷信的人數', async () => {
+    await expect(
+      service.getStats({
+        since: '2026-11-01T00:00:00+08:00',
+        bucketUnit: 'month',
+        bucketSize: 1,
+        bucketCount: 1,
+      }),
+    ).resolves.toMatchObject({ total: 3, subscribed: 1 });
+  });
+});
