@@ -38,7 +38,15 @@ import {
   IngredientListResponseDto,
   IngredientResponseDto,
 } from './dto/ingredient-response.dto.js';
-import { InventoryReceiptResponseDto } from './dto/inventory-receipt-response.dto.js';
+import {
+  InventoryReceiptPaginationQueryDto,
+  InventoryReceiptSuggestionQueryDto,
+} from './dto/inventory-receipt-pagination-query.dto.js';
+import {
+  InventoryReceiptListResponseDto,
+  InventoryReceiptResponseDto,
+  InventoryReceiptSuggestionDto,
+} from './dto/inventory-receipt-response.dto.js';
 import { InventoryTransactionResponseDto } from './dto/inventory-transaction-response.dto.js';
 import { RecipePaginationQueryDto } from './dto/recipe-pagination-query.dto.js';
 import {
@@ -155,6 +163,56 @@ export class OrganizationInventoryController {
       idempotencyKey,
       canReadPurchasing,
       session.user.id,
+    );
+  }
+
+  @Get('inventory/receipts')
+  @Roles({ inventoryTransaction: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '查詢進貨單列表' })
+  @ApiOkResponse({ type: InventoryReceiptListResponseDto })
+  findAllInventoryReceipts(
+    @OrganizationId() organizationId: string,
+    @Query() query: InventoryReceiptPaginationQueryDto,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<InventoryReceiptListResponseDto> {
+    return this.inventoryTransactionsService.findAllReceipts(
+      organizationId,
+      query,
+      canReadPurchasing,
+    );
+  }
+
+  @Get('inventory/receipts/suggestions')
+  @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '列出供應商底下低於安全庫存的食材，給點收表單預帶',
+  })
+  @ApiOkResponse({ type: [InventoryReceiptSuggestionDto] })
+  findInventoryReceiptSuggestions(
+    @OrganizationId() organizationId: string,
+    @Query() { supplierId }: InventoryReceiptSuggestionQueryDto,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<InventoryReceiptSuggestionDto[]> {
+    return this.inventoryTransactionsService.findReceiptSuggestions(
+      organizationId,
+      supplierId,
+      canReadPurchasing,
+    );
+  }
+
+  @Get('inventory/receipts/:receiptId')
+  @Roles({ inventoryTransaction: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '查詢一張進貨單' })
+  @ApiOkResponse({ type: InventoryReceiptResponseDto })
+  findInventoryReceipt(
+    @OrganizationId() organizationId: string,
+    @Param('receiptId') receiptId: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<InventoryReceiptResponseDto> {
+    return this.inventoryTransactionsService.findReceipt(
+      organizationId,
+      receiptId,
+      canReadPurchasing,
     );
   }
 
