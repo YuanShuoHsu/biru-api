@@ -439,18 +439,23 @@ export class UsersService {
         lt(user.createdAt, utcTimestampParam(to)),
       );
 
-    const [[{ total }], bucketRows, [{ previous }]] = await Promise.all([
-      this.db.select({ total: count() }).from(user),
-      this.db
-        .select({ index: bucketIndexOf(user.createdAt), users: count() })
-        .from(user)
-        .where(createdIn(since, until))
-        .groupBy(sql`1`),
-      this.db
-        .select({ previous: count() })
-        .from(user)
-        .where(createdIn(previousSince, previousUntil)),
-    ]);
+    const [[{ total }], [{ subscribed }], bucketRows, [{ previous }]] =
+      await Promise.all([
+        this.db.select({ total: count() }).from(user),
+        this.db
+          .select({ subscribed: count() })
+          .from(user)
+          .where(eq(user.emailSubscribed, true)),
+        this.db
+          .select({ index: bucketIndexOf(user.createdAt), users: count() })
+          .from(user)
+          .where(createdIn(since, until))
+          .groupBy(sql`1`),
+        this.db
+          .select({ previous: count() })
+          .from(user)
+          .where(createdIn(previousSince, previousUntil)),
+      ]);
 
     const usersByIndex = new Map(
       bucketRows.map(({ index, users }) => [index, users]),
@@ -458,6 +463,7 @@ export class UsersService {
 
     return {
       total,
+      subscribed,
       buckets: bucketStarts.map((start, index) => ({
         start,
         users: usersByIndex.get(index) ?? 0,
