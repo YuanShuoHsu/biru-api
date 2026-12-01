@@ -14,7 +14,7 @@ import { authDatabase, createAuth } from './index.js';
 const BASE_URL = 'http://localhost:3001';
 
 describe.each(['database', 'cookie'] as const)(
-  '註冊時的使用者語系（OAuth state 存在 %s）',
+  '註冊時的使用者語系與行銷訂閱（OAuth state 存在 %s）',
   (storeStateStrategy) => {
     let client: PGlite;
     let db: Transaction;
@@ -116,6 +116,26 @@ describe.each(['database', 'cookie'] as const)(
       return rows[0]?.lang;
     };
 
+    const emailSubscribedOf = async (email: string) => {
+      const { rows } = await client.query<{ email_subscribed: boolean }>(
+        'select email_subscribed from "user" where email = $1',
+        [email],
+      );
+
+      return rows[0]?.email_subscribed;
+    };
+
+    const signUpWithEmail = (email: string, body: Record<string, unknown>) =>
+      request('/sign-up/email', 'zh-TW', {
+        body: {
+          email,
+          firstName: 'Bo',
+          name: 'Bo',
+          password: 'password-1234',
+          ...body,
+        },
+      });
+
     const signUpWithGoogle = async (
       pageLanguage: string,
       browserLanguage: string,
@@ -181,6 +201,36 @@ describe.each(['database', 'cookie'] as const)(
       expect(response.status).toBe(200);
 
       expect(await langOf('bo@example.com')).toBe('ko');
+    });
+
+    it('Google 註冊預設不訂閱行銷信', async () => {
+      googleEmail = 'amy@example.com';
+      await signUpWithGoogle('zh-TW', 'zh-TW');
+
+      expect(await emailSubscribedOf('amy@example.com')).toBe(false);
+    });
+
+    it('Email 註冊沒送 emailSubscribed 時預設不訂閱', async () => {
+      const response = await signUpWithEmail('cy@example.com', {});
+      expect(response.status).toBe(200);
+
+      expect(await emailSubscribedOf('cy@example.com')).toBe(false);
+    });
+
+    it('Email 註冊勾選訂閱後，再用同一個 email 的 Google 登入不改動訂閱', async () => {
+      const response = await signUpWithEmail('dee@example.com', {
+        emailSubscribed: true,
+      });
+      expect(response.status).toBe(200);
+      await client.query(
+        'update "user" set email_verified = true where email = $1',
+        ['dee@example.com'],
+      );
+
+      googleEmail = 'dee@example.com';
+      await signUpWithGoogle('zh-TW', 'zh-TW');
+
+      expect(await emailSubscribedOf('dee@example.com')).toBe(true);
     });
   },
 );

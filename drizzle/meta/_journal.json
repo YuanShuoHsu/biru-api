@@ -2164,6 +2164,13 @@
       "when": 1795858663251,
       "tag": "0308_order_export_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 309,
+      "version": "7",
+      "when": 1796109248994,
+      "tag": "0309_email_subscribed_default_off",
+      "breakpoints": true
     }
   ]
 }
