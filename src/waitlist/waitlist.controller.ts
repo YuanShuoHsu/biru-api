@@ -11,6 +11,7 @@ import {
   Redirect,
   Req,
   Res,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiExtraModels,
@@ -36,6 +37,11 @@ import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
 import { toLanguage } from '../common/utils/language.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import {
+  ApiQrCardPdf,
+  qrCardPdfFile,
+} from '../orders/qr-card-pdf.decorator.js';
+import { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
 
 import { CreateWaitlistTicketDto } from './dto/create-waitlist-ticket.dto.js';
 import {
@@ -75,7 +81,10 @@ import { WaitlistService } from './waitlist.service.js';
 @ApiExtraModels(WaitlistErrorResponseDto)
 @Controller('organizations/:organizationSlug/waitlist')
 export class WaitlistController {
-  constructor(private readonly waitlistService: WaitlistService) {}
+  constructor(
+    private readonly qrCardPdfService: QrCardPdfService,
+    private readonly waitlistService: WaitlistService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: '候位狀態（公開）' })
@@ -124,6 +133,19 @@ export class WaitlistController {
     @Param('organizationSlug') organizationSlug: string,
   ): Promise<WaitlistQrTokenResponseDto> {
     return this.waitlistService.getQrToken(organizationSlug);
+  }
+
+  @Get('qr-pdf')
+  @Roles({ organization: ['update'] }, 'organizationSlug')
+  @ApiOperation({ summary: '下載門市現場候位 QR 卡片 PDF（A6）' })
+  @ApiQrCardPdf()
+  async qrPdf(
+    @Param('organizationSlug') organizationSlug: string,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    return qrCardPdfFile(
+      await this.qrCardPdfService.waitlist(organizationSlug, toLanguage(lang)),
+    );
   }
 
   @Post('tickets')

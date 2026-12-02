@@ -11,7 +11,8 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
-import { MENU_PDF_FONT_FAMILIES, MenuPdfService } from './menu-pdf.service.js';
+import { MENU_PDF_FONT_FAMILIES } from './menu-pdf-layout.js';
+import { MenuPdfService } from './menu-pdf.service.js';
 import type { PublicMenusService } from './menus-public.service.js';
 
 const translationsOf = (lang: string) =>

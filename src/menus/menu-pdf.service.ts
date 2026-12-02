@@ -1,12 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { Inject, Injectable } from '@nestjs/common';
 
 import { eq } from 'drizzle-orm';
-import { create as createFont, type Font } from 'fontkit';
 import { I18nService } from 'nestjs-i18n';
-import PDFDocument from 'pdfkit';
 
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import type { Language } from '../db/schema/enums.js';
@@ -17,37 +12,22 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
 import { badRequestError, notFoundError } from './menu-errors.js';
-import { createTextLayout, type TextStyle } from './menu-pdf-layout.js';
+import {
+  BLUE_GREY,
+  BOLD,
+  createFontText,
+  createPdfDocument,
+  INK,
+  mm,
+  MUTED,
+  px,
+  REGULAR,
+  type TextStyle,
+} from './menu-pdf-layout.js';
 import { PublicMenusService } from './menus-public.service.js';
 
-type Cmyk = [number, number, number, number];
 type Section = OrderMenuResponseDto['sections'][number];
 type PdfLabel = 'addOns' | 'allergens' | 'currency' | 'option' | 'separator';
-
-const FONT_DIR = join(process.cwd(), 'assets', 'fonts');
-const REGULAR = 'Regular';
-const BOLD = 'Bold';
-export const MENU_PDF_FONT_FAMILIES: Record<Language, string> = {
-  en: 'NotoSansTC',
-  ja: 'NotoSansJP',
-  ko: 'NotoSansKR',
-  'zh-CN': 'NotoSansSC',
-  'zh-TW': 'NotoSansTC',
-};
-const FALLBACK_FONT_FAMILIES = [
-  'NotoSansTC',
-  'NotoSansSC',
-  'NotoSansJP',
-  'NotoSansKR',
-];
-
-const BLUE_GREY: Cmyk = [62, 36, 31, 25];
-const INK: Cmyk = [80, 57, 50, 55];
-const MUTED: Cmyk = [67, 60, 58, 45];
-const MILK_WHITE: Cmyk = [4, 3, 7, 0];
-
-const mm = (value: number) => (value * 72) / 25.4;
-const px = (value: number) => value * 0.75;
 
 const MARGIN_X = mm(20);
 const MARGIN_Y = mm(16);
@@ -56,29 +36,8 @@ const ITEM_GAP = mm(3);
 const COLUMN_GAP = mm(12);
 const NOTE_GAP = mm(6);
 
-// https://printtechnologies.org/standards/files/pdf-x-application-notes_v4-sep06.pdf
-// https://printtechnologies.org/standards/files/technote5413.pdf
-// https://registry.color.org/cmyk-registry/fogra39
-const FOGRA39_OUTPUT_INTENT = {
-  Type: 'OutputIntent',
-  S: 'GTS_PDFX',
-  OutputConditionIdentifier: new String('FOGRA39'),
-  RegistryName: new String('http://www.color.org'),
-  OutputCondition: new String(
-    'Offset commercial and specialty printing according to ISO 12647-2, paper type 1 or 2 (gloss or matte coated offset, 115 g/m2), screen frequency 60/cm',
-  ),
-  Info: new String('ISO 12647-2:2004 / Amd 1'),
-};
-// PDFKit 會把字串型的 Info 值寫成 PDF 字串，PDF/X 的 Trapped 必須是名稱 /False
-const TRAPPED_FALSE = {
-  [Symbol.toStringTag]: 'PDFName',
-  toString: () => '/False',
-};
-
 @Injectable()
 export class MenuPdfService {
-  private readonly fonts = new Map<string, { file: Buffer; glyphs: Font }>();
-
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly i18n: I18nService<I18nTranslations>,
@@ -96,16 +55,6 @@ export class MenuPdfService {
     if (!menu || !store) throw notFoundError('menuNotFound');
 
     return this.render(store.name, menu, lang);
-  }
-
-  private font(name: string) {
-    const cached = this.fonts.get(name);
-    if (cached) return cached;
-
-    const file = readFileSync(join(FONT_DIR, `${name}.ttf`));
-    const font = { file, glyphs: createFont(file) as Font };
-    this.fonts.set(name, font);
-    return font;
   }
 
   private render(
@@ -126,80 +75,16 @@ export class MenuPdfService {
     const option = (name: string, values: string[]) =>
       t('option', { name, values: values.join(t('separator')) });
 
-    const createdAt = new Date();
-    const doc = new PDFDocument({
-      size: 'A4',
-      margin: 0,
-      lang,
-      pdfVersion: '1.4',
-      info: {
-        Title: storeName,
-        CreationDate: createdAt,
-        ModDate: createdAt,
-        GTS_PDFXVersion: 'PDF/X-1a:2003',
-        Trapped: TRAPPED_FALSE,
-      } as PDFKit.DocumentInfo,
-    });
-    (
-      doc as unknown as { _root: { data: Record<string, unknown> } }
-    )._root.data.OutputIntents = [FOGRA39_OUTPUT_INTENT];
-
-    const chunks: Buffer[] = [];
-    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-    const output = new Promise<Buffer>((resolve) =>
-      doc.on('end', () => resolve(Buffer.concat(chunks))),
-    );
-
+    const { doc, output } = createPdfDocument('A4', storeName, lang);
     const { width: pageWidth, height: pageHeight } = doc.page;
-    const pageDictionary = doc.page.dictionary.data as Record<string, unknown>;
-    pageDictionary.TrimBox = [0, 0, pageWidth, pageHeight];
-    delete pageDictionary.UserUnit;
     const width = pageWidth - MARGIN_X * 2;
-    // https://github.com/foliojs/pdfkit/blob/v0.21.0/docs/vector.md#color
-    let weight = REGULAR;
-    const style = (fontWeight: string, size: number, color: Cmyk) => {
-      weight = fontWeight;
-      doc.fontSize(size).fillColor(color);
-    };
-    const families = [
-      ...new Set([MENU_PDF_FONT_FAMILIES[lang], ...FALLBACK_FONT_FAMILIES]),
-    ];
-    const registered = new Set<string>();
-    const fontOf = (char: string) => {
-      const codePoint = char.codePointAt(0) ?? 0;
-      return families
-        .map((family) => `${family}-${weight}`)
-        .find((name) => this.font(name).glyphs.hasGlyphForCodePoint(codePoint));
-    };
-    const register = (font: string) => {
-      if (!registered.has(font)) {
-        doc.registerFont(font, this.font(font).file);
-        registered.add(font);
-      }
-      return font;
-    };
-    const { layout, draw: drawLines } = createTextLayout(
-      doc,
-      (text) => {
-        const pieces = Array.from(text, (char) => ({
-          char,
-          font: fontOf(char),
-        }));
-        const unsupported = pieces.filter(({ font }) => !font);
-        if (unsupported.length > 0)
-          throw badRequestError('menuPdfUnsupportedCharacter', {
-            text: [...new Set(unsupported.map(({ char }) => char))].join(' '),
-          });
-
-        return pieces.map(({ char, font = '' }) => ({
-          char,
-          font: register(font),
-        }));
-      },
-      () => register(`${MENU_PDF_FONT_FAMILIES[lang]}-${weight}`),
+    const {
+      style,
+      layout,
+      draw: drawLines,
+    } = createFontText(doc, lang, (text) =>
+      badRequestError('menuPdfUnsupportedCharacter', { text }),
     );
-
-    doc.fillColor(MILK_WHITE).rect(0, 0, pageWidth, pageHeight).fill();
 
     const currencyName =
       new Intl.DisplayNames([lang], { type: 'currency' }).of(menu.currency) ??

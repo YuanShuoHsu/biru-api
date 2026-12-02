@@ -404,6 +404,8 @@
     "pickupTooCloseToClosing": "這個取餐時間太接近打烊，請重新選擇",
     "pickupTooFarAhead": "這個取餐時間超出可預訂的範圍，請重新選擇",
     "pickupTooSoon": "這個取餐時間已來不及準備，請重新選擇",
+    "qrCardPdfTooLong": "門市名稱或 Wi-Fi 資料太長，QR code 放不進卡片，請縮短後再試",
+    "qrCardPdfUnsupportedCharacter": "QR 卡片 PDF 無法印出這些字元：{text}，請修改後再試",
     "statusChanged": "訂單狀態已變更，請重新整理後再試",
     "tableNumberOutOfRange": "桌號必須介於 1 到門市內用桌數之間"
   },
@@ -426,6 +428,14 @@
     "perUserLimitReached": "您已兌換過此優惠券",
     "reportMonthNotStarted": "對帳月份尚未開始",
     "settingNotFound": "貓罐頭規則尚未設定"
+  },
+  "qrCards": {
+    "scanToJoinWaitlist": "掃描 QR code 取號候位",
+    "scanToOrder": "掃描 QR code 開始點餐",
+    "table": "桌號 {tableNumber}",
+    "waitlist": "現場候位",
+    "wifiName": "Wi-Fi：{ssid}",
+    "wifiPassword": "密碼：{password}"
   },
   "quant": {
     "aiKeyInvalid": "Claude API key 驗證失敗：{message}",
