@@ -1551,10 +1551,16 @@ export class OrdersService {
             )
             ? findTransition('admin', 'OrderProcessing', 'OrderPickupAvailable')
             : undefined
-          : found.orderStatus === 'OrderPickupAvailable' && previous.preparedAt
+          : found.orderStatus === 'OrderPickupAvailable' &&
+              previous.preparedAt &&
+              !isFullyRefunded(item)
             ? findTransition('admin', 'OrderPickupAvailable', 'OrderProcessing')
             : undefined;
-        if (transition) await this.runTransition(tx, transition, [orderId]);
+        if (
+          transition &&
+          !(await this.runTransition(tx, transition, [orderId])).updated.length
+        )
+          throw badRequestError('statusChanged');
 
         return { item, transition };
       },
