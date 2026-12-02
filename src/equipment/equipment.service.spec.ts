@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
@@ -15,6 +16,8 @@ import { createPGlite } from '../../test/pglite.js';
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 
 import { EquipmentController } from './equipment.controller.js';
 import { EquipmentService } from './equipment.service.js';
@@ -303,10 +306,90 @@ describe('EquipmentService', () => {
             action: 'create',
             resource: 'equipmentMaintenanceLog',
             resourceId: (log as { id: string }).id,
-            ancestorIds: [task.id],
+            resourceLabel: '清洗沖煮頭',
+            ancestorIds: [machine.id, task.id],
           }),
         ]),
       );
+    });
+  });
+
+  describe('還原', () => {
+    const actor = { id: 'staff', name: 'Staff', email: 'staff@example.com' };
+    const ownerScope = { organizationId: 'biru', role: 'owner', closed: false };
+    const deletedRecords = () =>
+      new DeletedRecordsService(
+        db as unknown as DrizzleDB,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        { emit: vi.fn() } as unknown as EventEmitter2,
+        {} as never,
+      );
+
+    const withHistory = async () => {
+      const machine = await service.create('biru', { name: '咖啡機' });
+      const task = await service.createTask('biru', machine.id, {
+        name: '清洗沖煮頭',
+        intervalDays: 1,
+      });
+      await service.createLog('biru', machine.id, task.id, 'staff', {});
+
+      return { machine, task };
+    };
+
+    it('門市 owner 能列出並還原連同保養項目與紀錄刪除的設備', async () => {
+      const { machine, task } = await withHistory();
+      await service.remove('biru', machine.id);
+      const restorer = deletedRecords();
+
+      const { data } = await restorer.list({}, ownerScope);
+      expect(data).toMatchObject([
+        { tableName: 'equipment', canRestore: true, restoreBlockedBy: null },
+      ]);
+
+      await restorer.restore([data[0].batchId], actor, ownerScope);
+
+      await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+        tasks: [{ id: task.id, lastPerformedAt: expect.any(Date) }],
+      });
+      await expect(
+        service.findLogs('biru', machine.id, task.id),
+      ).resolves.toMatchObject({ total: 1 });
+    });
+
+    it('單獨刪除的保養項目連同紀錄可由本店能管理設備的成員還原', async () => {
+      const { machine, task } = await withHistory();
+      await service.removeTask('biru', machine.id, task.id);
+      const restorer = deletedRecords();
+
+      await expect(
+        restorer.list({}, { ...ownerScope, organizationId: 'cafe' }),
+      ).resolves.toMatchObject({ data: [], total: 0 });
+      await expect(
+        restorer.list({}, { ...ownerScope, role: 'member' }),
+      ).resolves.toMatchObject({ data: [], total: 0 });
+      const { data } = await restorer.list(
+        {},
+        { ...ownerScope, role: 'admin' },
+      );
+      expect(data).toMatchObject([
+        {
+          tableName: 'equipment_maintenance_task',
+          canRestore: true,
+          restoreBlockedBy: null,
+        },
+      ]);
+
+      await restorer.restore([data[0].batchId], actor, {
+        ...ownerScope,
+        role: 'admin',
+      });
+
+      await expect(
+        service.findLogs('biru', machine.id, task.id),
+      ).resolves.toMatchObject({ total: 1 });
     });
   });
 });

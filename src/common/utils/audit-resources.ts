@@ -150,6 +150,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     cashDevice: ['lastSeenAt'],
     cashDeviceEvent: ['createdBy', 'deviceId', 'occurredAt'],
     equipmentMaintenanceLog: ['performedBy', 'taskId'],
+    equipmentMaintenanceTask: ['equipmentId'],
     offer: ['dailyLimitResetOn'],
     order: ['heldOfferStock'],
     orderQrSecret: ['previousSecret', 'secret'],
@@ -433,6 +434,28 @@ export const resolveAuditLabels = async (
     );
   }
 
+  if (resource === 'equipmentMaintenanceLog') {
+    const tasks = await selectByIds(
+      db,
+      equipmentMaintenanceTask,
+      [...resolved.values()].map(({ taskId }) => asId(taskId)),
+    );
+
+    return new Map(
+      [...resolved].map(([resourceId, row]) => {
+        const task = tasks.get(asId(row.taskId) ?? '');
+
+        return [
+          resourceId,
+          {
+            resourceLabel: asLabel(task?.name),
+            ancestorIds: compact(asId(task?.equipmentId), asId(row.taskId)),
+          },
+        ];
+      }),
+    );
+  }
+
   if (resource === 'recipe') {
     const menuItems = await selectByIds(
       db,
@@ -534,11 +557,6 @@ export const resolveAuditLabels = async (
               resourceLabel: asLabel(row.name),
               ancestorIds: compact(asId(row.equipmentId)),
             },
-          ];
-        case 'equipmentMaintenanceLog':
-          return [
-            resourceId,
-            { resourceLabel: null, ancestorIds: compact(asId(row.taskId)) },
           ];
         case 'orderReview':
           return [
