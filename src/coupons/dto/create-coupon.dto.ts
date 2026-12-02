@@ -11,12 +11,14 @@ import {
   IsOptional,
   IsRFC3339,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   IsNotEmpty,
   ValidateIf,
 } from 'class-validator';
+import { CURRENCY_REGEX } from '../../common/utils/currency.js';
 import {
   couponDiscountTypeEnum,
   couponIssueTriggerEnum,
@@ -44,6 +46,15 @@ export class CreateCouponDto {
   @Transform(trim)
   @IsNotEmpty()
   code: string;
+
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: '已不採用：幣別一律由後端依適用門市決定，送來的值會被忽略',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @Matches(CURRENCY_REGEX)
+  discountCurrency?: string;
 
   @ApiProperty({
     enum: couponDiscountTypeEnum.enumValues,
