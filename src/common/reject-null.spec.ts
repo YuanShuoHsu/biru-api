@@ -76,7 +76,6 @@ const notNullable: [Dto, string][] = [
   [UpdateRecipeIngredientDto, 'sortOrder'],
   [UpdateCouponDto, 'code'],
   [UpdateCouponDto, 'discountType'],
-  [CreateCouponDto, 'discountCurrency'],
   [CreateCouponDto, 'isActive'],
   [CreateCouponDto, 'isClaimable'],
   [CreateCouponDto, 'isPublic'],

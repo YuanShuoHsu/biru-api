@@ -320,11 +320,18 @@ export class CouponsService {
 
   private async resolveDiscountCurrency(
     applicableOrganizationIds: string[] | null | undefined,
-    declared: string | undefined,
   ): Promise<string | undefined> {
-    if (applicableOrganizationIds?.length !== 1) return declared;
+    const currencies = await this.db
+      .selectDistinct({ currency: organization.currency })
+      .from(organization)
+      .where(
+        applicableOrganizationIds?.length
+          ? inArray(organization.id, applicableOrganizationIds)
+          : undefined,
+      );
+    if (currencies.length > 1) throw badRequestError('currencyMixed');
 
-    return getOrganizationCurrency(this.db, applicableOrganizationIds[0]);
+    return currencies[0]?.currency;
   }
 
   async create(dto: CreateCouponDto): Promise<CouponResponseDto> {
@@ -365,7 +372,6 @@ export class CouponsService {
         code,
         discountCurrency: await this.resolveDiscountCurrency(
           applicableOrganizationIds,
-          dto.discountCurrency,
         ),
         discountType: dto.discountType,
         discountValue: dto.discountValue.toFixed(2),
@@ -879,10 +885,10 @@ export class CouponsService {
       .set({
         applicableOrganizationIds,
         code: dto.code?.trim(),
-        discountCurrency: await this.resolveDiscountCurrency(
-          effectiveOrganizationIds,
-          dto.discountCurrency,
-        ),
+        discountCurrency:
+          applicableOrganizationIds === undefined
+            ? undefined
+            : await this.resolveDiscountCurrency(applicableOrganizationIds),
         discountType: dto.discountType,
         discountValue: dto.discountValue?.toFixed(2),
         isActive: dto.isActive,

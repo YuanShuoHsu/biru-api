@@ -37,7 +37,6 @@ describe('CouponsService.update', () => {
       code: 'LIMITED',
       discountType: 'fixed',
       discountValue: 50,
-      discountCurrency: 'TWD',
       minSubtotal: 300,
       perUserLimit: 1,
       totalLimit: 100,
@@ -77,7 +76,6 @@ describe('CouponsService.update', () => {
       code: 'SUMMER',
       discountType: 'fixed',
       discountValue: 50,
-      discountCurrency: 'TWD',
     });
     skipCodeCheck();
 
@@ -86,7 +84,6 @@ describe('CouponsService.update', () => {
         code: 'summer',
         discountType: 'fixed',
         discountValue: 50,
-        discountCurrency: 'TWD',
       }),
     ).rejects.toMatchObject(codeExists);
   });
@@ -96,13 +93,11 @@ describe('CouponsService.update', () => {
       code: 'SUMMER',
       discountType: 'fixed',
       discountValue: 50,
-      discountCurrency: 'TWD',
     });
     const { id } = await service.create({
       code: 'WINTER',
       discountType: 'fixed',
       discountValue: 50,
-      discountCurrency: 'TWD',
     });
     skipCodeCheck(1);
 
@@ -120,7 +115,6 @@ describe('CouponsService.update', () => {
       code: 'WINDOW',
       discountType: 'fixed',
       discountValue: 50,
-      discountCurrency: 'TWD',
       validFrom: '2026-10-01T00:00:00Z',
       validThrough: '2026-12-31T00:00:00Z',
     });
@@ -132,7 +126,6 @@ describe('CouponsService.update', () => {
           code: 'REVERSED',
           discountType: 'fixed',
           discountValue: 50,
-          discountCurrency: 'TWD',
           validFrom: '2026-12-31T00:00:00Z',
           validThrough,
         }),
@@ -179,7 +172,6 @@ describe('CouponsService.update', () => {
       code: 'ITEM',
       discountType: 'fixed',
       discountValue: 20,
-      discountCurrency: 'TWD',
       menuItemIds: ['latte'],
       menuSectionIds: ['coffee'],
       scope: 'item',
@@ -199,7 +191,6 @@ describe('CouponsService.update', () => {
       code: 'KEEP',
       discountType: 'fixed',
       discountValue: 50,
-      discountCurrency: 'TWD',
       minSubtotal: 300,
       totalLimit: 100,
     });
@@ -210,6 +201,66 @@ describe('CouponsService.update', () => {
       discountValue: '60.00',
       minSubtotal: '300.00',
       totalLimit: 100,
+    });
+  });
+
+  describe('幣別由適用門市決定', () => {
+    const insertStore = (id: string, currency: string) =>
+      client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, currency) values ('${id}', '${id}', '${id}', now(), 'TW', '桃園市', '大園區', '中正東路一段', '${currency}')`,
+      );
+    const currencyMixed = { status: 400, response: { code: 'currencyMixed' } };
+    const createFor = (applicableOrganizationIds: string[] | null) =>
+      service.create({
+        applicableOrganizationIds,
+        code: `CUR-${applicableOrganizationIds?.join('-') ?? 'all'}`,
+        discountType: 'fixed',
+        discountValue: 50,
+      });
+
+    it('單店與多店採用這些門市共同的幣別', async () => {
+      await insertStore('tokyo', 'JPY');
+      await insertStore('osaka', 'JPY');
+
+      await expect(createFor(['tokyo'])).resolves.toMatchObject({
+        discountCurrency: 'JPY',
+      });
+      await expect(createFor(['tokyo', 'osaka'])).resolves.toMatchObject({
+        discountCurrency: 'JPY',
+      });
+    });
+
+    it('全部門市採用所有門市共同的幣別', async () => {
+      await insertStore('tokyo', 'JPY');
+
+      await expect(createFor(null)).resolves.toMatchObject({
+        discountCurrency: 'JPY',
+      });
+    });
+
+    it('適用門市混了不同幣別時拒絕建立與更新', async () => {
+      await insertStore('taipei', 'TWD');
+      await insertStore('tokyo', 'JPY');
+
+      await expect(createFor(['taipei', 'tokyo'])).rejects.toMatchObject(
+        currencyMixed,
+      );
+      await expect(createFor(null)).rejects.toMatchObject(currencyMixed);
+
+      const { id } = await createFor(['taipei']);
+      await expect(
+        service.update(id, { applicableOrganizationIds: ['taipei', 'tokyo'] }),
+      ).rejects.toMatchObject(currencyMixed);
+    });
+
+    it('沒改適用門市的更新不重算幣別', async () => {
+      await insertStore('taipei', 'TWD');
+      const { id } = await createFor(null);
+      await insertStore('tokyo', 'JPY');
+
+      await expect(
+        service.update(id, { isActive: false }),
+      ).resolves.toMatchObject({ discountCurrency: 'TWD', isActive: false });
     });
   });
 });

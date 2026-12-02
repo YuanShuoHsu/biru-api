@@ -172,6 +172,7 @@
     "applicableOrganizationNotFound": "找不到部分所選店家，可能已被刪除",
     "codeExists": "此優惠碼已存在",
     "couponNotFound": "找不到這張優惠券，可能已被刪除",
+    "currencyMixed": "所選門市的幣別不同，不能共用一張優惠券，請依幣別分別建立。",
     "expired": "優惠碼已過期",
     "grantExpired": "此優惠券已過期，無法發放",
     "grantInactive": "此優惠券已停用，無法發放",

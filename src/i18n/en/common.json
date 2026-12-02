@@ -172,6 +172,7 @@
     "applicableOrganizationNotFound": "One of the selected stores wasn't found. It may have been deleted",
     "codeExists": "This promo code already exists",
     "couponNotFound": "The coupon wasn't found. It may have been deleted",
+    "currencyMixed": "The selected stores use different currencies, so they cannot share one coupon. Create a separate coupon for each currency.",
     "expired": "This promo code has expired",
     "grantExpired": "This coupon has expired and can't be granted",
     "grantInactive": "This coupon has been deactivated and can't be granted",
