@@ -4,7 +4,6 @@ import {
   Logger,
   OnApplicationBootstrap,
   OnModuleDestroy,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 
@@ -51,6 +50,7 @@ import { PionexRestClient } from '../pionex/pionex-rest.client.js';
 import type { PionexPositionMode } from '../pionex/pionex.types.js';
 import { PionexSymbolsService } from '../pionex/pionex-symbols.service.js';
 import { quantEnvironment } from '../quant-environment.js';
+import { serviceUnavailableError } from '../quant-errors.js';
 
 import { SpotAccount } from './account.js';
 import { BotRunner, candleIntervalOf } from './bot-runner.js';
@@ -146,7 +146,7 @@ export class QuantEngineService
 
   async signal(botId: string, signal: WebhookSignal) {
     const active = this.runners.get(botId);
-    if (!active) throw new ServiceUnavailableException('Bot is not running');
+    if (!active) throw serviceUnavailableError('botNotRunning');
 
     await active.runner.handleSignal(signal);
   }
@@ -157,7 +157,7 @@ export class QuantEngineService
     meta: Record<string, unknown>,
   ) {
     const active = this.runners.get(botId);
-    if (!active) throw new ServiceUnavailableException('Bot is not running');
+    if (!active) throw serviceUnavailableError('botNotRunning');
 
     await active.runner.handleAiDecision(decision, meta);
   }

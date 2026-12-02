@@ -2,7 +2,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 
@@ -423,7 +422,7 @@ export class QuantBotsService {
       if (isPerp && dto.mode === 'live' && type !== 'ai')
         this.invalid('futuresStrategyPaperOnly');
     } else if (isPerp !== isFuturesBotType(type))
-      throw new NotFoundException(`Unknown symbol ${dto.symbol}`);
+      throw notFoundError('symbolUnknown', { symbol: dto.symbol });
 
     if (dto.mode === 'live') {
       if (!dto.credentialId) this.invalid('botCredentialRequired');

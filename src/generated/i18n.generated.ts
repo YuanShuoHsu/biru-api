@@ -50,6 +50,7 @@ export type I18nTranslations = {
         "TOTP_NOT_ENABLED": string;
         "TWO_FACTOR_NOT_ENABLED": string;
         "UNAUTHORIZED": string;
+        "UNSUPPORTED_CURRENCY": string;
         "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": string;
         "USER_CAN_ONLY_HAVE_ONE_ROLE": string;
         "USER_HAS_EMPLOYMENT_RECORDS": string;
@@ -533,6 +534,7 @@ export type I18nTranslations = {
             "orderNotFound": string;
             "orderSizeRejected": string;
             "signalBotLiveOnly": string;
+            "symbolUnknown": string;
             "futuresStrategyPaperOnly": string;
             "agentTokenInvalid": string;
             "aiRequestNotFound": string;

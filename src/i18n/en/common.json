@@ -460,6 +460,7 @@
     "orderNotFound": "Order not found",
     "orderSizeRejected": "The order size does not meet the exchange limits. Check the minimum, maximum and decimal places.",
     "signalBotLiveOnly": "Signal bots run on Pionex and can only be live",
+    "symbolUnknown": "Unknown trading pair {symbol}",
     "futuresStrategyPaperOnly": "Futures DCA / indicator / webhook bots are paper only; for live trading use a Signal bot so TradingView triggers Pionex directly, or create an official futures bot in the Pionex app",
     "agentTokenInvalid": "Invalid Claude Code connection token. Generate a new one on the settings page.",
     "aiRequestNotFound": "AI decision request not found",
