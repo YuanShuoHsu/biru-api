@@ -62,6 +62,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
   — `src/generated/i18n.generated.ts` 由執行中的 app 重新產生（開機時，以及 `dist/i18n` 變動時），`build` 不會產生它；所以在 `src/i18n/*/*.json` 新增 key 後，要先跑一次 app，才寫用到它的 `i18n.t()` 呼叫，否則 `build` 會因未知的 key 失敗。app 開不起來時（沒有資料庫），手動加上該 key 的 `"<key>": string;` 這一行，位置照 key 在 JSON 檔中的位置，也就是產生器寫入的順序，不是字母順序（刪掉的 key 也要刪掉那一行），並在下次 app 執行時確認它沒有變動
   — 同樣的原因，在同一個 checkout 跑 `build` 前要先停掉 app（包括 `start:dev`）：`build` 會刪掉 `dist/`，app 會把這個檔重寫成幾乎是空的，接著 `build` 就會在每個 `i18n.t()` 呼叫失敗。用 `git checkout -- src/generated/i18n.generated.ts` 復原；但如果對它有手動修改，要先 commit，否則 checkout 會把修改丟掉
 - **金流**：ECPay 整合（`src/ecpay/`），含 AIO 結帳與發票服務
+- **幣別**：門市的 `organization.currency` 只接受金流收得了的幣別（`SUPPORTED_CURRENCIES`，`src/common/utils/currency.ts`；綠界只收 TWD），優惠券的 `discountCurrency` 由後端依適用門市決定。品牌層級的金額（點數比例、目錄建議售價、補扣點上限）以 TWD 計；開海外分店的備案見 #689，在那之前不要讓這些金額依門市幣別換算
 - **即時**：`src/events/` 裡的 Socket.io gateway
 - **Email**：`src/mails/` 裡的 Nodemailer + Handlebars 模板
 
