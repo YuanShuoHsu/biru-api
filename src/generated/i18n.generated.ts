@@ -246,6 +246,7 @@ export type I18nTranslations = {
             "applicableOrganizationNotFound": string;
             "codeExists": string;
             "couponNotFound": string;
+            "currencyMixed": string;
             "expired": string;
             "grantExpired": string;
             "grantInactive": string;
