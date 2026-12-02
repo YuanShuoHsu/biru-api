@@ -1164,7 +1164,13 @@ export class InventoryTransactionsService {
       .where(
         and(
           eq(inventoryTransaction.organizationId, organizationId),
-          isNotNull(inventoryTransaction.orderId),
+          or(
+            isNotNull(inventoryTransaction.orderId),
+            and(
+              isNotNull(inventoryTransaction.productionBatchId),
+              lt(inventoryTransaction.quantity, '0'),
+            ),
+          ),
           inArray(
             inventoryTransaction.ingredientId,
             ingredients.map(({ id }) => id),

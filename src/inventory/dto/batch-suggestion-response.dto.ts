@@ -14,16 +14,20 @@ export class BatchSuggestionDto {
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
   @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
   unitCode: UnitCode;
-  @ApiProperty() inventoryLevel: string;
+  @ApiProperty({ description: '目前庫存（基準單位）' })
+  inventoryLevel: string;
   @ApiProperty({
-    description: '採用日訂單淨消耗的中位數；採用日不足時為 null',
+    description:
+      '採用日用量（訂單淨消耗加上被其他批次當原料扣掉的量，基準單位）的中位數；採用日不足時為 null',
     nullable: true,
     type: Number,
   })
   typicalUsage: number | null;
   @ApiProperty({ description: '過去 8 週同星期幾中採用的營業日數' })
   sampleDays: number;
-  @ApiProperty({ description: '今天營業日開始至今的訂單淨消耗' })
+  @ApiProperty({
+    description: '今天營業日開始至今的用量（定義同 typicalUsage，基準單位）',
+  })
   usedToday: number;
   @ApiProperty({
     description: '每批產量（基準單位）；來源食譜沒有產量時為 null',
