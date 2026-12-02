@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+
+import { notFoundError } from '../quant-errors.js';
 
 import { PionexRestClient } from './pionex-rest.client.js';
 import type {
@@ -92,7 +94,7 @@ export class PionexSymbolsService {
 
   async get(symbol: string): Promise<PionexSymbol> {
     const found = (await this.symbols.SPOT.load()).get(symbol);
-    if (!found?.enable) throw new NotFoundException(`Unknown symbol ${symbol}`);
+    if (!found?.enable) throw notFoundError('symbolUnknown', { symbol });
 
     return found;
   }
@@ -100,7 +102,7 @@ export class PionexSymbolsService {
   async getPerp(symbol: string): Promise<PionexPerpSymbol> {
     const found = (await this.symbols.PERP.load()).get(symbol);
     if (found?.status !== 'TRADING')
-      throw new NotFoundException(`Unknown symbol ${symbol}`);
+      throw notFoundError('symbolUnknown', { symbol });
 
     return found;
   }
@@ -113,7 +115,7 @@ export class PionexSymbolsService {
     if (spot.get(symbol)?.enable) return 'SPOT';
     if (perp.get(symbol)?.status === 'TRADING') return 'PERP';
 
-    throw new NotFoundException(`Unknown symbol ${symbol}`);
+    throw notFoundError('symbolUnknown', { symbol });
   }
 
   async riskTiersOf(symbol: string): Promise<PionexRiskTier[]> {

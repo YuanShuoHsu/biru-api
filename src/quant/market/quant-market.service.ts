@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
 import type {
   QuantCandleDto,
@@ -9,6 +9,7 @@ import type {
 } from '../dto/quant-market.dto.js';
 import { PionexRestClient } from '../pionex/pionex-rest.client.js';
 import { PionexSymbolsService } from '../pionex/pionex-symbols.service.js';
+import { notFoundError } from '../quant-errors.js';
 import {
   candleStartOf,
   isNativeKlineInterval,
@@ -159,7 +160,7 @@ export class QuantMarketService {
       weightOf('PERP'),
     );
     const [index] = indexes;
-    if (!index) throw new NotFoundException(`Unknown symbol ${symbol}`);
+    if (!index) throw notFoundError('symbolUnknown', { symbol });
 
     return index;
   }

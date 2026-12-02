@@ -459,6 +459,7 @@
     "orderNotFound": "找不到這筆委託",
     "orderSizeRejected": "委託數量不符合交易所限制，請確認數量的最小值、最大值與小數位數",
     "signalBotLiveOnly": "訊號機器人由 Pionex 執行，只能建立實盤",
+    "symbolUnknown": "找不到交易對 {symbol}",
     "futuresStrategyPaperOnly": "合約的 DCA／指標／Webhook 只提供模擬盤；實盤請改用「訊號機器人」讓 TradingView 直接觸發 Pionex，或在 Pionex App 建立官方合約機器人",
     "agentTokenInvalid": "Claude Code 連線 token 無效，請到設定頁重新產生",
     "aiRequestNotFound": "找不到這筆 AI 判斷請求",

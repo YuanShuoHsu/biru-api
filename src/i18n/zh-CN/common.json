@@ -459,6 +459,7 @@
     "orderNotFound": "找不到这笔委托",
     "orderSizeRejected": "委托数量不符合交易所限制，请确认数量的最小值、最大值与小数位数",
     "signalBotLiveOnly": "信号机器人由 Pionex 执行，只能创建实盘",
+    "symbolUnknown": "找不到交易对 {symbol}",
     "futuresStrategyPaperOnly": "合约的 DCA／指标／Webhook 只提供模拟盘；实盘请改用「信号机器人」让 TradingView 直接触发 Pionex，或在 Pionex App 创建官方合约机器人",
     "agentTokenInvalid": "Claude Code 连接 token 无效，请到设置页重新生成",
     "aiRequestNotFound": "找不到这笔 AI 判断请求",

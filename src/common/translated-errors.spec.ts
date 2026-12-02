@@ -38,4 +38,18 @@ describe('翻譯過的錯誤都帶代碼', () => {
       expect(offenders).toEqual([]);
     },
   );
+
+  it('src 不以寫死的文字建立例外', () => {
+    const offenders = readdirSync('src', { recursive: true })
+      .map(String)
+      .filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'))
+      .filter((file) =>
+        // 只由 ${ } 開頭的模板是原樣轉傳外部回應（例如綠界的 RtnMsg，#309），不是寫死的文字
+        /Exception\(\s*(['"][^'"]|`(?!\$\{))/.test(
+          readFileSync(`src/${file}`, 'utf8'),
+        ),
+      );
+
+    expect(offenders).toEqual([]);
+  });
 });
