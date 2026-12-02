@@ -533,6 +533,7 @@ export type I18nTranslations = {
             "orderNotFound": string;
             "orderSizeRejected": string;
             "signalBotLiveOnly": string;
+            "symbolUnknown": string;
             "futuresStrategyPaperOnly": string;
             "agentTokenInvalid": string;
             "aiRequestNotFound": string;

@@ -1,11 +1,20 @@
 import { readFileSync } from 'node:fs';
 
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { I18nContext } from 'nestjs-i18n';
 
 import { languagesEnum } from '../db/schema/enums.js';
 
-import { badRequestError, quantErrorCodes } from './quant-errors.js';
+import {
+  badRequestError,
+  notFoundError,
+  quantErrorCodes,
+  serviceUnavailableError,
+} from './quant-errors.js';
 
 const messagesOf = (language: string): Record<string, unknown> =>
   (
@@ -52,6 +61,41 @@ describe('badRequestError', () => {
     expect(badRequestError('botNotFound').getResponse()).toMatchObject({
       code: 'botNotFound',
       message: 'botNotFound',
+    });
+  });
+});
+
+describe('notFoundError／serviceUnavailableError', () => {
+  beforeEach(() => {
+    vi.spyOn(I18nContext, 'current').mockReturnValue({
+      t: (key: string, options?: { args?: Record<string, unknown> }) =>
+        options?.args ? `${key}:${JSON.stringify(options.args)}` : key,
+    } as unknown as I18nContext);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('找不到交易對時回 404，訊息帶交易對', () => {
+    const error = notFoundError('symbolUnknown', { symbol: 'BTC_USDT' });
+
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect(error.getResponse()).toEqual({
+      code: 'symbolUnknown',
+      error: 'Not Found',
+      message: 'common.quant.symbolUnknown:{"symbol":"BTC_USDT"}',
+    });
+  });
+
+  it('引擎沒有在執行這個機器人時回 503 並帶代碼', () => {
+    const error = serviceUnavailableError('botNotRunning');
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect(error.getResponse()).toEqual({
+      code: 'botNotRunning',
+      error: 'Service Unavailable',
+      message: 'common.quant.botNotRunning',
     });
   });
 });

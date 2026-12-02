@@ -460,6 +460,7 @@
     "orderNotFound": "주문을 찾을 수 없습니다",
     "orderSizeRejected": "주문 수량이 거래소 제한에 맞지 않습니다. 최소값, 최대값, 소수 자릿수를 확인하세요",
     "signalBotLiveOnly": "신호 봇은 Pionex에서 실행되므로 실전만 가능합니다",
+    "symbolUnknown": "거래쌍 {symbol}을(를) 찾을 수 없습니다",
     "futuresStrategyPaperOnly": "선물 DCA／지표／Webhook은 모의 거래만 제공합니다. 실전은 「신호 봇」으로 TradingView가 Pionex를 직접 실행하게 하거나 Pionex 앱에서 공식 선물 봇을 만드세요",
     "agentTokenInvalid": "Claude Code 연결 토큰이 유효하지 않습니다. 설정 페이지에서 다시 발급하세요",
     "aiRequestNotFound": "AI 판단 요청을 찾을 수 없습니다",

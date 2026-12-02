@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 
@@ -57,6 +58,7 @@ export const quantErrorCodes = [
   'orderNotFound',
   'orderSizeRejected',
   'signalBotLiveOnly',
+  'symbolUnknown',
 ] as const;
 
 export type QuantErrorCode = (typeof quantErrorCodes)[number];
@@ -78,8 +80,16 @@ export const badRequestError = (
 export const conflictError = (code: QuantErrorCode) =>
   new ConflictException({ error: 'Conflict', ...errorBody(code) });
 
-export const notFoundError = (code: QuantErrorCode) =>
-  new NotFoundException({ error: 'Not Found', ...errorBody(code) });
+export const notFoundError = (
+  code: QuantErrorCode,
+  args?: Record<string, unknown>,
+) => new NotFoundException({ error: 'Not Found', ...errorBody(code, args) });
+
+export const serviceUnavailableError = (code: QuantErrorCode) =>
+  new ServiceUnavailableException({
+    error: 'Service Unavailable',
+    ...errorBody(code),
+  });
 
 export const unauthorizedError = (code: QuantErrorCode) =>
   new UnauthorizedException({ error: 'Unauthorized', ...errorBody(code) });
