@@ -237,13 +237,13 @@ export class ReportCsvService {
     const lang = toLanguage(I18nContext.current()?.lang);
     const t = (key: CsvColumn) =>
       this.i18n.t(`common.reports.csv.${key}`, { lang });
-    const label = ({ category, cost }: MenuEngineeringRowDto) => {
+    const label = ({ category, cost, quantity }: MenuEngineeringRowDto) => {
       if (category)
         return this.i18n.t(
           `common.reports.menuEngineeringCategories.${category}`,
           { lang },
         );
-      return cost === null
+      return cost === null && quantity !== 0
         ? this.i18n.t('common.reports.menuEngineeringCategories.unpriced', {
             lang,
           })

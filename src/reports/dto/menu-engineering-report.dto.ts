@@ -109,7 +109,7 @@ export class MenuEngineeringCountsDto {
   @ApiProperty() dog: number;
 
   @ApiProperty({
-    description: '區間內有銷售或退款、但成本未設定而無法分類的品項數',
+    description: '成本未設定、淨份數不為 0 而無法分類的品項數',
   })
   unpriced: number;
 }
