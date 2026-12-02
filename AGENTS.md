@@ -317,7 +317,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - `S3_PUBLIC_URL` — 該 bucket 的公開 URL 前綴（`https://<project_ref>.supabase.co/storage/v1/object/public/<bucket>`）；上傳後的圖片 URL 是它加上 key
 - `SENTRY_DSN` — Sentry 專案 DSN，由 `src/instrument.ts` 在 Nest 開機前直接讀取；未設定代表 Sentry 關閉。只送出 5xx 與非 `HttpException` 的錯誤（來自 `AllExceptionsFilter`／`AllWsExceptionsFilter`），絕不送 4xx，不含 cookie、body、IP、URL query string 或 SQL 參數，只含 user id
 - `SENTRY_ENVIRONMENT` — 事件的 Sentry `environment`（例如 `production`、`stage`）
-- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`／`VAPID_PRIVATE_KEY`／`VAPID_SUBJECT` — Web Push 的 VAPID 金鑰（`npx web-push generate-vapid-keys`；公鑰就是前端同名的變數），以及送給推播服務的 `mailto:` 或 `https:` 聯絡方式；三個要全設或全不設。全不設會關閉推播，所以 `NotificationsService`（`src/push/`）會把每個有 email 的通知改用 email 寄送，其他的（訂單可取餐）就完全不送。設定時，它會推播到收件者的訂閱，只有在沒有訂閱或每個推播都失敗時才寄信，並刪除推播服務回 404／410 的訂閱。它只連線到每個 DNS 位址都是公開位址的推播 host，固定連那些位址，不跟隨 redirect，socket timeout 10 秒
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`／`VAPID_PRIVATE_KEY` — Web Push 的 VAPID 金鑰（`npx web-push generate-vapid-keys`；公鑰就是前端同名的變數）；兩個要全設或全不設，設定時 `MAIL_USER` 必須是 email，它會以 `mailto:` 作為送給推播服務的聯絡方式。全不設會關閉推播，所以 `NotificationsService`（`src/push/`）會把每個有 email 的通知改用 email 寄送，其他的（訂單可取餐）就完全不送。設定時，它會推播到收件者的訂閱，只有在沒有訂閱或每個推播都失敗時才寄信，並刪除推播服務回 404／410 的訂閱。它只連線到每個 DNS 位址都是公開位址的推播 host，固定連那些位址，不跟隨 redirect，socket timeout 10 秒
 - `PORT` — HTTP port（預設 3001）
 
 `JWT_ACCESS_SECRET`、`JWT_REFRESH_SECRET`、`JWT_ACCESS_EXPIRES_IN`、`JWT_REFRESH_EXPIRES_IN` 與 `POSTMAN_API_KEY` 存在於 `.env`，但 `src/` 裡沒有任何地方參照它們，是 better-auth 之前留下的。

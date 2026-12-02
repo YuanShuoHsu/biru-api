@@ -37,7 +37,7 @@ vi.mock('./public-address.js', async (importOriginal) => ({
 const VAPID = {
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: 'public-key',
   VAPID_PRIVATE_KEY: 'private-key',
-  VAPID_SUBJECT: 'mailto:push@example.com',
+  MAIL_USER: 'push@example.com',
 };
 
 const CALLED: PushMessage = {

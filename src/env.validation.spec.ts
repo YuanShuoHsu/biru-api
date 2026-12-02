@@ -37,7 +37,6 @@ const S3 = {
 const VAPID = {
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: Buffer.alloc(65, 4).toString('base64url'),
   VAPID_PRIVATE_KEY: Buffer.alloc(32, 7).toString('base64url'),
-  VAPID_SUBJECT: 'mailto:push@example.com',
 };
 
 const FULL = {
@@ -123,20 +122,27 @@ describe('envSchema', () => {
         ...REQUIRED,
         NEXT_PUBLIC_VAPID_PUBLIC_KEY: '',
         VAPID_PRIVATE_KEY: '',
-        VAPID_SUBJECT: '',
       }),
     ).toEqual([]);
+  });
+
+  it('needs MAIL_USER to be an email address only when VAPID is set', () => {
+    expect(failing({ ...FULL, MAIL_USER: 'mailer' })).toEqual(['MAIL_USER']);
     expect(
-      failing({ ...FULL, VAPID_SUBJECT: 'https://biru.example.com/contact' }),
-    ).toEqual([]);
+      failing({
+        ...REQUIRED,
+        ...VAPID,
+        MAIL_PREVIEW: 'true',
+        MAIL_USER: undefined,
+      }),
+    ).toEqual(['MAIL_USER']);
+    expect(failing({ ...REQUIRED, MAIL_USER: 'mailer' })).toEqual([]);
   });
 
   it.each([
     ['NEXT_PUBLIC_VAPID_PUBLIC_KEY', Buffer.alloc(64).toString('base64url')],
     ['NEXT_PUBLIC_VAPID_PUBLIC_KEY', `${VAPID.NEXT_PUBLIC_VAPID_PUBLIC_KEY}=`],
     ['VAPID_PRIVATE_KEY', Buffer.alloc(32).toString('base64')],
-    ['VAPID_SUBJECT', 'push@example.com'],
-    ['VAPID_SUBJECT', 'http://biru.example.com'],
     ['BETTER_AUTH_URL', 'localhost:3001'],
     ['NEXT_URL', 'not a url'],
     ['NEXT_ADMIN_URL', 'ftp://admin.example.com'],
