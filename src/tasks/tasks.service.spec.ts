@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { CronExpression } from '@nestjs/schedule';
 
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 
@@ -14,6 +15,18 @@ describe('TasksService.handleOfferDailyLimitResetCron', () => {
 
   beforeEach(() => {
     resetDailyLimits.mockReset();
+  });
+
+  it('每小時執行，讓每間門市在自己的換日點之後恢復', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleOfferDailyLimitResetCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({ cronTime: CronExpression.EVERY_HOUR });
   });
 
   it('恢復所有門市的每日限量', async () => {

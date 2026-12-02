@@ -2,7 +2,7 @@ import { and, eq, gte, inArray, notInArray, sql } from 'drizzle-orm';
 
 import { order, orderItem } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { businessDayStart } from '../inventory/offer-daily-limit.js';
+import { loadBusinessDay } from '../inventory/offer-daily-limit.js';
 
 import { badRequestError } from './order-errors.js';
 
@@ -26,12 +26,17 @@ export const servingsByMenuItemId = (
 };
 
 export const purchasedToday = async (
-  db: Pick<DrizzleDB, 'execute'>,
+  db: Pick<DrizzleDB, 'execute' | 'select'>,
   organizationId: string,
   userId: string,
   menuItemIds: string[],
 ): Promise<Map<string, number>> => {
   if (!menuItemIds.length) return new Map();
+
+  const now = Date.now();
+  const todayStart = (await loadBusinessDay(db, organizationId, now)).startOf(
+    now,
+  );
 
   const { rows } = await db.execute<{ menuItemId: string; quantity: number }>(
     sql`
@@ -47,7 +52,7 @@ export const purchasedToday = async (
       WHERE ${and(
         eq(order.sellerId, organizationId),
         eq(order.userId, userId),
-        gte(order.createdAt, businessDayStart(Date.now())),
+        gte(order.createdAt, todayStart),
         notInArray(order.orderStatus, [
           'OrderCancelled',
           'OrderProblem',

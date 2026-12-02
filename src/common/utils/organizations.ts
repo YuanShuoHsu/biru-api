@@ -51,7 +51,7 @@ export const getOrganizationCurrency = async (
   return row.currency;
 };
 
-const overlappingSpecialHours = (from: Date, through: Date) =>
+export const overlappingSpecialHours = (from: Date, through: Date) =>
   and(
     lte(organizationSpecialHours.validFrom, platformDateString(through)),
     gte(organizationSpecialHours.validThrough, platformDateString(from)),

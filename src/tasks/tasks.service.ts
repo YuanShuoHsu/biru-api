@@ -102,7 +102,7 @@ export class TasksService {
     }
   }
 
-  @Cron(CronExpression.EVERY_DAY_AT_4AM, {
+  @Cron(CronExpression.EVERY_HOUR, {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
   })
