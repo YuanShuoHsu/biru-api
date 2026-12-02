@@ -253,6 +253,41 @@ describe('CouponsService.update', () => {
       ).rejects.toMatchObject(currencyMixed);
     });
 
+    it('沒有金額的百分比券可以跨不同幣別的門市', async () => {
+      await insertStore('taipei', 'TWD');
+      await insertStore('tokyo', 'JPY');
+      const percentageFor = (applicableOrganizationIds: string[] | null) =>
+        service.create({
+          applicableOrganizationIds,
+          code: `PCT-${applicableOrganizationIds?.join('-') ?? 'all'}`,
+          discountType: 'percentage',
+          discountValue: 10,
+        });
+
+      await expect(percentageFor(null)).resolves.toBeDefined();
+      const { id } = await percentageFor(['taipei', 'tokyo']);
+
+      await expect(
+        service.update(id, { minSubtotal: 300 }),
+      ).rejects.toMatchObject(currencyMixed);
+      await expect(
+        service.update(id, { discountType: 'fixed' }),
+      ).rejects.toMatchObject(currencyMixed);
+      await expect(
+        service.update(id, { issueMinSpend: 500, issueTrigger: 'spend' }),
+      ).rejects.toMatchObject(currencyMixed);
+      await expect(
+        service.create({
+          applicableOrganizationIds: ['taipei', 'tokyo'],
+          code: 'PCT-SPEND',
+          discountType: 'percentage',
+          discountValue: 10,
+          issueMinSpend: 500,
+          issueTrigger: 'spend',
+        }),
+      ).rejects.toMatchObject(currencyMixed);
+    });
+
     it('建立與更新時都忽略送來的幣別', async () => {
       await insertStore('taipei', 'TWD');
       await insertStore('kaohsiung', 'TWD');

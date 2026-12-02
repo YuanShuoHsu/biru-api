@@ -172,16 +172,20 @@ const isUsedUp = (
   reserved: number,
 ) => totalLimit !== null && usedCount + reserved >= totalLimit;
 
+type CouponAmountTerms = {
+  discountType: Coupon['discountType'];
+  minSubtotal: number | string | null | undefined;
+};
+
+const hasNoCurrencyAmount = ({
+  discountType,
+  minSubtotal,
+}: CouponAmountTerms) => discountType === 'percentage' && !Number(minSubtotal);
+
 const isUsableInCurrency = (
-  {
-    discountCurrency,
-    discountType,
-    minSubtotal,
-  }: Pick<Coupon, 'discountCurrency' | 'discountType' | 'minSubtotal'>,
+  found: Pick<Coupon, 'discountCurrency' | 'discountType' | 'minSubtotal'>,
   currency: string,
-) =>
-  discountCurrency === currency ||
-  (discountType === 'percentage' && !Number(minSubtotal));
+) => found.discountCurrency === currency || hasNoCurrencyAmount(found);
 
 const isEligibleFor =
   (found: Pick<Coupon, 'menuItemIds' | 'menuSectionIds' | 'scope'>) =>
@@ -320,6 +324,7 @@ export class CouponsService {
 
   private async resolveDiscountCurrency(
     applicableOrganizationIds: string[] | null | undefined,
+    terms: CouponAmountTerms & { issueTrigger: Coupon['issueTrigger'] },
   ): Promise<string | undefined> {
     const currencies = await this.db
       .selectDistinct({ currency: organization.currency })
@@ -329,7 +334,12 @@ export class CouponsService {
           ? inArray(organization.id, applicableOrganizationIds)
           : undefined,
       );
-    if (currencies.length > 1) throw badRequestError('currencyMixed');
+    if (currencies.length > 1) {
+      // 依消費金額發券時，門檻金額只累計同幣別門市的訂單
+      if (hasNoCurrencyAmount(terms) && terms.issueTrigger !== 'spend')
+        return undefined;
+      throw badRequestError('currencyMixed');
+    }
 
     return currencies[0]?.currency;
   }
@@ -372,6 +382,11 @@ export class CouponsService {
         code,
         discountCurrency: await this.resolveDiscountCurrency(
           applicableOrganizationIds,
+          {
+            discountType: dto.discountType,
+            issueTrigger,
+            minSubtotal: dto.minSubtotal,
+          },
         ),
         discountType: dto.discountType,
         discountValue: dto.discountValue.toFixed(2),
@@ -824,12 +839,13 @@ export class CouponsService {
       dto.discountType ?? found.discountType,
       dto.discountValue ?? Number(found.discountValue),
     );
+    const issueTrigger = pointsRedeem
+      ? null
+      : dto.issueTrigger === undefined
+        ? found.issueTrigger
+        : dto.issueTrigger;
     this.assertIssueTrigger(
-      pointsRedeem
-        ? null
-        : dto.issueTrigger === undefined
-          ? found.issueTrigger
-          : dto.issueTrigger,
+      issueTrigger,
       pointsRedeem
         ? null
         : (dto.issueMinSpend ??
@@ -887,9 +903,20 @@ export class CouponsService {
         applicableOrganizationIds,
         code: dto.code?.trim(),
         discountCurrency:
-          applicableOrganizationIds === undefined
+          applicableOrganizationIds === undefined &&
+          dto.discountType === undefined &&
+          dto.minSubtotal === undefined &&
+          dto.issueTrigger === undefined &&
+          dto.pointsCost === undefined
             ? undefined
-            : await this.resolveDiscountCurrency(applicableOrganizationIds),
+            : await this.resolveDiscountCurrency(effectiveOrganizationIds, {
+                discountType: dto.discountType ?? found.discountType,
+                issueTrigger,
+                minSubtotal:
+                  dto.minSubtotal === undefined
+                    ? found.minSubtotal
+                    : dto.minSubtotal,
+              }),
         discountType: dto.discountType,
         discountValue: dto.discountValue?.toFixed(2),
         isActive: dto.isActive,
