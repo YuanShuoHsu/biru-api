@@ -28,7 +28,6 @@ import {
 } from '../common/utils/opening-hours.js';
 import {
   findSpecialHours,
-  getOrganizationIdBySlug,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { pgErrorCode } from '../common/utils/pg-errors.js';
@@ -114,12 +113,7 @@ export class SpecialHoursService {
     private readonly waitlistService: WaitlistService,
   ) {}
 
-  async findUpcoming(organizationSlug: string): Promise<SpecialHoursDto[]> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
-
+  async findUpcoming(organizationId: string): Promise<SpecialHoursDto[]> {
     return this.db.query.organizationSpecialHours.findMany({
       where: and(
         eq(organizationSpecialHours.organizationId, organizationId),
@@ -457,13 +451,9 @@ export class SpecialHoursService {
   }
 
   async create(
-    organizationSlug: string,
+    organizationId: string,
     dto: CreateSpecialHoursDto,
   ): Promise<SpecialHoursDto> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
     this.assertUpcomingRange(dto);
 
     const [created] = await this.rejectOverlap(
@@ -478,14 +468,10 @@ export class SpecialHoursService {
   }
 
   async update(
-    organizationSlug: string,
+    organizationId: string,
     id: string,
     dto: UpdateSpecialHoursDto,
   ): Promise<SpecialHoursDto> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
     const where = and(
       eq(organizationSpecialHours.organizationId, organizationId),
       eq(organizationSpecialHours.id, id),
@@ -511,12 +497,7 @@ export class SpecialHoursService {
     return updated;
   }
 
-  async remove(organizationSlug: string, id: string): Promise<void> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
-
+  async remove(organizationId: string, id: string): Promise<void> {
     const deleted = await this.db
       .delete(organizationSpecialHours)
       .where(

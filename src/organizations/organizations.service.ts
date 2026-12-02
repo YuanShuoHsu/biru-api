@@ -391,12 +391,9 @@ export class OrganizationsService {
     return { operatingType };
   }
 
-  async wifi(organizationSlug: string): Promise<OrganizationWifiResponseDto> {
-    const org = await this.organizationBySlug(organizationSlug);
-    if (!org) throw organizationNotFoundError();
-
+  async wifi(organizationId: string): Promise<OrganizationWifiResponseDto> {
     const found = await this.db.query.organizationWifi.findFirst({
-      where: eq(organizationWifi.organizationId, org.id),
+      where: eq(organizationWifi.organizationId, organizationId),
       columns: { ssid: true, password: true },
     });
 
@@ -404,15 +401,12 @@ export class OrganizationsService {
   }
 
   async setWifi(
-    organizationSlug: string,
+    organizationId: string,
     { ssid, password }: UpdateOrganizationWifiDto,
   ): Promise<OrganizationWifiResponseDto> {
-    const org = await this.organizationBySlug(organizationSlug);
-    if (!org) throw organizationNotFoundError();
-
     await this.db
       .insert(organizationWifi)
-      .values({ organizationId: org.id, ssid, password })
+      .values({ organizationId, ssid, password })
       .onConflictDoUpdate({
         target: organizationWifi.organizationId,
         set: { ssid, password },

@@ -15,6 +15,7 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
@@ -24,6 +25,7 @@ import {
   type AuditTarget,
 } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
+import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import {
   OrganizationMember,
@@ -60,10 +62,11 @@ export class SpecialHoursController {
   @Roles({ organization: ['update'] }, 'organizationSlug')
   @ApiOkResponse({ isArray: true, type: SpecialHoursDto })
   @ApiOperation({ summary: '查看今天以後的特殊營業日' })
+  @ApiParam({ name: 'organizationSlug', type: String })
   findAll(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
   ): Promise<SpecialHoursDto[]> {
-    return this.specialHoursService.findUpcoming(organizationSlug);
+    return this.specialHoursService.findUpcoming(organizationId);
   }
 
   @Get('affected')
@@ -135,11 +138,12 @@ export class SpecialHoursController {
   @ApiCreatedResponse({ type: SpecialHoursDto })
   @ApiConflictResponse({ description: OVERLAP_DESCRIPTION })
   @ApiOperation({ summary: '新增特殊營業日（臨時公休或調整時段）' })
+  @ApiParam({ name: 'organizationSlug', type: String })
   create(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Body() dto: CreateSpecialHoursDto,
   ): Promise<SpecialHoursDto> {
-    return this.specialHoursService.create(organizationSlug, dto);
+    return this.specialHoursService.create(organizationId, dto);
   }
 
   @Patch(':specialHoursId')
@@ -148,16 +152,13 @@ export class SpecialHoursController {
   @ApiOkResponse({ type: SpecialHoursDto })
   @ApiConflictResponse({ description: OVERLAP_DESCRIPTION })
   @ApiOperation({ summary: '更新特殊營業日' })
+  @ApiParam({ name: 'organizationSlug', type: String })
   update(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Param('specialHoursId') specialHoursId: string,
     @Body() dto: UpdateSpecialHoursDto,
   ): Promise<SpecialHoursDto> {
-    return this.specialHoursService.update(
-      organizationSlug,
-      specialHoursId,
-      dto,
-    );
+    return this.specialHoursService.update(organizationId, specialHoursId, dto);
   }
 
   @Delete(':specialHoursId')
@@ -166,10 +167,11 @@ export class SpecialHoursController {
   @Audit(SPECIAL_HOURS_AUDIT)
   @ApiNoContentResponse()
   @ApiOperation({ summary: '刪除特殊營業日' })
+  @ApiParam({ name: 'organizationSlug', type: String })
   remove(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Param('specialHoursId') specialHoursId: string,
   ): Promise<void> {
-    return this.specialHoursService.remove(organizationSlug, specialHoursId);
+    return this.specialHoursService.remove(organizationId, specialHoursId);
   }
 }
