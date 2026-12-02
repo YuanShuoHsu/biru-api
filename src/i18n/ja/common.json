@@ -205,6 +205,11 @@
   "donateCodes": {
     "listUnavailable": "現在、寄付コードの一覧を取得できません。しばらくしてから再度お試しいただくか、別のインボイスの種類を選択してください。"
   },
+  "equipment": {
+    "equipmentMaintenanceInFuture": "保守の完了日時に未来の日時は指定できません。",
+    "equipmentMaintenanceTaskNotFound": "この保守項目が見つかりません。削除された可能性があります。",
+    "equipmentNotFound": "この設備が見つかりません。削除された可能性があります。"
+  },
   "exceptions": {
     "badRequest": "リクエストが正しくありません",
     "forbidden": "このデータにアクセスする権限がありません",

@@ -7,6 +7,7 @@ import { AdminBannersController } from './banners/admin-banners.controller.js';
 import { CashDevicesController } from './cash-devices/cash-devices.controller.js';
 import { DeletedRecordsController } from './deleted-records/deleted-records.controller.js';
 import { OrganizationDeletedRecordsController } from './deleted-records/organization-deleted-records.controller.js';
+import { EquipmentController } from './equipment/equipment.controller.js';
 import { IngredientsController } from './inventory/ingredients.controller.js';
 import { OrganizationInventoryController } from './inventory/organization-inventory.controller.js';
 import { RecipesController } from './inventory/recipes.controller.js';
@@ -29,6 +30,16 @@ const LIST_ENDPOINTS: [string, string, string][] = [
     '/organizations/{organizationSlug}/cash-devices',
     'CashDeviceListResponseDto',
     'CashDeviceResponseDto',
+  ],
+  [
+    '/organizations/{organizationSlug}/equipment',
+    'EquipmentListResponseDto',
+    'EquipmentResponseDto',
+  ],
+  [
+    '/organizations/{organizationSlug}/equipment/{equipmentId}/tasks/{taskId}/logs',
+    'EquipmentMaintenanceLogListResponseDto',
+    'EquipmentMaintenanceLogResponseDto',
   ],
   [
     '/deleted-records',
@@ -136,6 +147,7 @@ describe('list endpoints OpenAPI', () => {
         AdminBannersController,
         CashDevicesController,
         DeletedRecordsController,
+        EquipmentController,
         OrganizationDeletedRecordsController,
         IngredientsController,
         OrganizationInventoryController,

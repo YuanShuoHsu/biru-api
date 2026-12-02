@@ -23,6 +23,11 @@ import {
 } from '../../db/schema/checklists.js';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
 import {
+  equipment,
+  equipmentMaintenanceLog,
+  equipmentMaintenanceTask,
+} from '../../db/schema/equipment.js';
+import {
   ingredient,
   recipe,
   recipeIngredient,
@@ -111,6 +116,9 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
   cashDevice,
   operatingCost,
   orderReview,
+  equipment,
+  equipmentMaintenanceTask,
+  equipmentMaintenanceLog,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -141,6 +149,8 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
   {
     cashDevice: ['lastSeenAt'],
     cashDeviceEvent: ['createdBy', 'deviceId', 'occurredAt'],
+    equipmentMaintenanceLog: ['performedBy', 'taskId'],
+    equipmentMaintenanceTask: ['equipmentId'],
     offer: ['dailyLimitResetOn'],
     order: ['heldOfferStock'],
     orderQrSecret: ['previousSecret', 'secret'],
@@ -424,6 +434,28 @@ export const resolveAuditLabels = async (
     );
   }
 
+  if (resource === 'equipmentMaintenanceLog') {
+    const tasks = await selectByIds(
+      db,
+      equipmentMaintenanceTask,
+      [...resolved.values()].map(({ taskId }) => asId(taskId)),
+    );
+
+    return new Map(
+      [...resolved].map(([resourceId, row]) => {
+        const task = tasks.get(asId(row.taskId) ?? '');
+
+        return [
+          resourceId,
+          {
+            resourceLabel: asLabel(task?.name),
+            ancestorIds: compact(asId(task?.equipmentId), asId(row.taskId)),
+          },
+        ];
+      }),
+    );
+  }
+
   if (resource === 'recipe') {
     const menuItems = await selectByIds(
       db,
@@ -516,6 +548,14 @@ export const resolveAuditLabels = async (
                   ? formatTicketNumber(row.prefix, row.number)
                   : null,
               ancestorIds: [],
+            },
+          ];
+        case 'equipmentMaintenanceTask':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.name),
+              ancestorIds: compact(asId(row.equipmentId)),
             },
           ];
         case 'orderReview':

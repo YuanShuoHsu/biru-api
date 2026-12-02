@@ -279,6 +279,11 @@ export type I18nTranslations = {
         "donateCodes": {
             "listUnavailable": string;
         };
+        "equipment": {
+            "equipmentMaintenanceInFuture": string;
+            "equipmentMaintenanceTaskNotFound": string;
+            "equipmentNotFound": string;
+        };
         "exceptions": {
             "badRequest": string;
             "forbidden": string;

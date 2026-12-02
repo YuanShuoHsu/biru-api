@@ -104,6 +104,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | HealthModule         | `src/health/`          | `GET /api/health`（Terminus）：用 `select 1` 檢查資料庫                                        |
 | ChecklistsModule     | `src/checklists/`      | 例行檢查表：各門市的檢查表模板與執行紀錄                                                       |
 | CashDevicesModule    | `src/cash-devices/`    | 現金自助繳費機台：各門市的現金機台與其事件帳                                                   |
+| EquipmentModule      | `src/equipment/`       | 門市設備：各門市的設備、保養項目與完成保養的紀錄                                               |
 | OperatingCostsModule | `src/operating-costs/` | 固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）                              |
 
 大多數以門市為範圍的路由都巢狀在 `organizations/:organizationSlug/...` 底下。個人的路由在 `users/me/...` 底下（訂單、優惠券、點數）。
@@ -132,6 +133,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `printers.ts` — `printer`、`orderTicketJob`
 - `push.ts` — `pushSubscription`
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
+- `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）
 - `operating-costs.ts` — `operatingCost`（`(organization_id, category, effective_from)` unique，`input_tax_deductible`；見「Break-Even」）
 - `checklists.ts` — `checklistTemplate`、`checklistTemplateItem`、`checklistRun`、`checklistRunItem`、`checklistSetting`
 - `store-layout.ts` — `storeLayout`

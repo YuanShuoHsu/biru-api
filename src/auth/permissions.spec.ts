@@ -52,6 +52,32 @@ describe('cash device permissions', () => {
   });
 });
 
+describe('equipment permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', false],
+    ['user', false],
+  ])('%s can manage equipment: %s', (role, expected) => {
+    for (const action of ['create', 'update', 'delete'])
+      expect(isAuthorized(role, { equipment: [action] }), action).toBe(
+        expected,
+      );
+  });
+
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', true],
+    ['user', false],
+  ])('%s can read and maintain equipment: %s', (role, expected) => {
+    for (const action of ['read', 'maintain'])
+      expect(isAuthorized(role, { equipment: [action] }), action).toBe(
+        expected,
+      );
+  });
+});
+
 describe('operating cost permissions', () => {
   it.each([
     ['owner', true],

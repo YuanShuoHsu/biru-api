@@ -207,6 +207,8 @@ const AUDIT_TARGETS: Partial<
 > = {
   banner: { resource: 'banner' },
   cash_device: { resource: 'cashDevice' },
+  equipment: { resource: 'equipment' },
+  equipment_maintenance_task: { resource: 'equipmentMaintenanceTask' },
   operating_cost: { resource: 'operatingCost' },
   catalog_item: { resource: 'catalogItem' },
   catalog_item_add_on: { resource: 'catalogItemAddOn' },
@@ -280,6 +282,7 @@ const organizationIdOf = (tableName: SQL, recordId: SQL, data: SQL) => sql`
     ${data} ->> 'seller_id',
     (SELECT organization_id FROM recipe WHERE id = ${data} ->> 'recipe_id'),
     (SELECT organization_id FROM team WHERE id = ${data} ->> 'team_id'),
+    (SELECT organization_id FROM equipment WHERE id = ${data} ->> 'equipment_id'),
     (
       SELECT m.organization_id FROM menu m
       WHERE m.id = COALESCE(

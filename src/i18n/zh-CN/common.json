@@ -205,6 +205,11 @@
   "donateCodes": {
     "listUnavailable": "目前无法获取捐赠码列表，请稍后再试，或改选其他发票类型"
   },
+  "equipment": {
+    "equipmentMaintenanceInFuture": "保养完成时间不能晚于现在",
+    "equipmentMaintenanceTaskNotFound": "找不到这个保养项目，可能已被删除",
+    "equipmentNotFound": "找不到这台设备，可能已被删除"
+  },
   "exceptions": {
     "badRequest": "请求格式不正确",
     "forbidden": "你没有权限访问此数据",
