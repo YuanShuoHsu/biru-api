@@ -104,6 +104,9 @@ export const userCoupon = pgTable(
       table.createdAt,
     ),
     index('userCoupon_orderId_idx').on(table.orderId),
+    index('userCoupon_couponId_unused_idx')
+      .on(table.couponId)
+      .where(sql`"used_at" IS NULL`),
     // 領取與註冊禮每人每券限一張；granted 可重複補發、birthday 每年重發、spend 可累積
     uniqueIndex('userCoupon_couponId_userId_source_unique')
       .on(table.couponId, table.userId, table.source)
