@@ -2191,7 +2191,7 @@ describe('PointsService.redeem', () => {
 
   it('點數商店不列出已達每人兌換上限的優惠券', async () => {
     await client.exec(
-      `insert into coupon (id, code, discount_type, discount_value, points_cost) values ('c2', 'MOCHA', 'fixed', 10, 5)`,
+      `insert into coupon (id, code, discount_type, discount_value, points_cost) values ('c2', 'MOCHA', 'fixed', 10, 6)`,
     );
     const redeemableIds = async () =>
       (await service.getAllMine(USER)).redeemableCoupons.map(({ id }) => id);
