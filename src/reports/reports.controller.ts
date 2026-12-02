@@ -22,6 +22,10 @@ import {
   InventoryReportResponseDto,
 } from './dto/inventory-report.dto.js';
 import {
+  MenuEngineeringReportPageQueryDto,
+  MenuEngineeringReportResponseDto,
+} from './dto/menu-engineering-report.dto.js';
+import {
   PersonnelCostReportPageQueryDto,
   PersonnelCostReportQueryDto,
   PersonnelCostReportResponseDto,
@@ -33,6 +37,7 @@ import {
   SalesReportResponseDto,
 } from './dto/sales-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
+import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { SalesReportService } from './sales-report.service.js';
@@ -50,6 +55,7 @@ export class ReportsController {
   constructor(
     private readonly breakEvenReportService: BreakEvenReportService,
     private readonly inventoryReportService: InventoryReportService,
+    private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
     private readonly reportCsvService: ReportCsvService,
     private readonly salesReportService: SalesReportService,
@@ -166,5 +172,35 @@ export class ReportsController {
     return this.reportCsvService
       .breakEven(organizationId, query)
       .then((csv) => csvFile(csv, 'break-even-report.csv'));
+  }
+
+  @Get('menu-engineering')
+  @Roles({ operatingCost: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '查詢品項獲利（菜單工程）報表：依每份毛利與銷量把品項分成四類',
+  })
+  @ApiOkResponse({ type: MenuEngineeringReportResponseDto })
+  findMenuEngineering(
+    @OrganizationId() organizationId: string,
+    @Query() query: MenuEngineeringReportPageQueryDto,
+  ): Promise<MenuEngineeringReportResponseDto> {
+    return this.menuEngineeringReportService.getMenuEngineeringReport(
+      organizationId,
+      query,
+    );
+  }
+
+  @Get('menu-engineering/export.csv')
+  @Roles({ operatingCost: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出品項獲利（菜單工程）報表 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  exportMenuEngineering(
+    @OrganizationId() organizationId: string,
+    @Query() query: ReportRangeQueryDto,
+  ): Promise<StreamableFile> {
+    return this.reportCsvService
+      .menuEngineering(organizationId, query)
+      .then((csv) => csvFile(csv, 'menu-engineering-report.csv'));
   }
 }

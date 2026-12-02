@@ -508,6 +508,7 @@
       "hour": "시간대",
       "ingredient": "식자재",
       "jobTitle": "직책",
+      "menuEngineeringCategory": "메뉴 엔지니어링 분류",
       "menuItem": "품목",
       "missingEmployerInsurance": "고용주 부담 보험료 없는 명세서 수",
       "mode": "주문 방식",
@@ -537,6 +538,7 @@
       "total": "합계",
       "unit": "단위",
       "unitCost": "단위 원가",
+      "unitGrossProfit": "1개당 매출총이익",
       "variance": "차이",
       "wasted": "폐기",
       "wastedCost": "폐기 비용",
@@ -549,6 +551,13 @@
       "receive": "입고",
       "restore": "주문 환불",
       "waste": "폐기"
+    },
+    "menuEngineeringCategories": {
+      "dog": "도그",
+      "plowhorse": "플라우호스",
+      "puzzle": "퍼즐",
+      "star": "스타",
+      "unpriced": "원가 미설정"
     },
     "orderStatuses": {
       "OrderCancelled": "취소됨",

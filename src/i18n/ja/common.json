@@ -508,6 +508,7 @@
       "hour": "時間帯",
       "ingredient": "食材",
       "jobTitle": "職種",
+      "menuEngineeringCategory": "メニューエンジニアリング分類",
       "menuItem": "商品",
       "missingEmployerInsurance": "雇用主負担保険料なしの明細数",
       "mode": "注文方法",
@@ -537,6 +538,7 @@
       "total": "合計",
       "unit": "単位",
       "unitCost": "単位原価",
+      "unitGrossProfit": "1品あたり粗利",
       "variance": "差異",
       "wasted": "廃棄",
       "wastedCost": "廃棄コスト",
@@ -549,6 +551,13 @@
       "receive": "入荷",
       "restore": "返品戻し",
       "waste": "廃棄"
+    },
+    "menuEngineeringCategories": {
+      "dog": "ドッグ",
+      "plowhorse": "プラウホース",
+      "puzzle": "パズル",
+      "star": "スター",
+      "unpriced": "原価未設定"
     },
     "orderStatuses": {
       "OrderCancelled": "キャンセル済み",

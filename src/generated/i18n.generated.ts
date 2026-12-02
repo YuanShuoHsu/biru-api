@@ -582,6 +582,7 @@ export type I18nTranslations = {
                 "hour": string;
                 "ingredient": string;
                 "jobTitle": string;
+                "menuEngineeringCategory": string;
                 "menuItem": string;
                 "missingEmployerInsurance": string;
                 "mode": string;
@@ -611,6 +612,7 @@ export type I18nTranslations = {
                 "total": string;
                 "unit": string;
                 "unitCost": string;
+                "unitGrossProfit": string;
                 "variance": string;
                 "wasted": string;
                 "wastedCost": string;
@@ -623,6 +625,13 @@ export type I18nTranslations = {
                 "receive": string;
                 "restore": string;
                 "waste": string;
+            };
+            "menuEngineeringCategories": {
+                "dog": string;
+                "plowhorse": string;
+                "puzzle": string;
+                "star": string;
+                "unpriced": string;
             };
             "orderStatuses": {
                 "OrderCancelled": string;

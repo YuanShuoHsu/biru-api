@@ -508,6 +508,7 @@
       "hour": "Hour",
       "ingredient": "Ingredient",
       "jobTitle": "Job title",
+      "menuEngineeringCategory": "Menu engineering class",
       "menuItem": "Item",
       "missingEmployerInsurance": "Payslips without employer insurance",
       "mode": "Order mode",
@@ -537,6 +538,7 @@
       "total": "Total",
       "unit": "Unit",
       "unitCost": "Unit cost",
+      "unitGrossProfit": "Gross profit per unit",
       "variance": "Variance",
       "wasted": "Waste",
       "wastedCost": "Waste cost",
@@ -549,6 +551,13 @@
       "receive": "Delivery received",
       "restore": "Order refund",
       "waste": "Waste"
+    },
+    "menuEngineeringCategories": {
+      "dog": "Dog",
+      "plowhorse": "Plowhorse",
+      "puzzle": "Puzzle",
+      "star": "Star",
+      "unpriced": "Cost not set"
     },
     "orderStatuses": {
       "OrderCancelled": "Cancelled",

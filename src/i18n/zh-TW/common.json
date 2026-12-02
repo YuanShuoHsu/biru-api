@@ -508,6 +508,7 @@
       "hour": "小時",
       "ingredient": "食材",
       "jobTitle": "職位",
+      "menuEngineeringCategory": "菜單工程分類",
       "menuItem": "品項",
       "missingEmployerInsurance": "未含雇主勞健保張數",
       "mode": "點餐方式",
@@ -537,6 +538,7 @@
       "total": "合計",
       "unit": "單位",
       "unitCost": "單位成本",
+      "unitGrossProfit": "每份毛利",
       "variance": "差異",
       "wasted": "報廢",
       "wastedCost": "報廢成本",
@@ -549,6 +551,13 @@
       "receive": "進貨",
       "restore": "退單回補",
       "waste": "報廢"
+    },
+    "menuEngineeringCategories": {
+      "dog": "待檢討",
+      "plowhorse": "主力",
+      "puzzle": "潛力",
+      "star": "明星",
+      "unpriced": "成本未設定"
     },
     "orderStatuses": {
       "OrderCancelled": "已取消",
