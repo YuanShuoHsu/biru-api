@@ -9,7 +9,6 @@ import {
   eq,
   getTableColumns,
   inArray,
-  max,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -272,15 +271,13 @@ export class EquipmentService {
     return this.db
       .select({
         ...getTableColumns(equipmentMaintenanceTask),
-        lastPerformedAt: max(equipmentMaintenanceLog.performedAt),
+        lastPerformedAt:
+          sql<Date | null>`(select max(${equipmentMaintenanceLog.performedAt}) from ${equipmentMaintenanceLog} where ${eq(equipmentMaintenanceLog.taskId, equipmentMaintenanceTask.id)})`.mapWith(
+            equipmentMaintenanceLog.performedAt,
+          ),
       })
       .from(equipmentMaintenanceTask)
-      .leftJoin(
-        equipmentMaintenanceLog,
-        eq(equipmentMaintenanceLog.taskId, equipmentMaintenanceTask.id),
-      )
       .where(where)
-      .groupBy(equipmentMaintenanceTask.id)
       .orderBy(
         asc(equipmentMaintenanceTask.sortOrder),
         asc(equipmentMaintenanceTask.id),
