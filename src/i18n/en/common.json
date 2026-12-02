@@ -412,7 +412,7 @@
     "specialHoursTooLong": "Special hours can cover at most one year."
   },
   "points": {
-    "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} treats in total for one member at this store in a day.",
+    "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} Cat Treats in total for one member at this store in a day.",
     "adjustSelf": "You cannot adjust your own Cat Treats",
     "insufficient": "Not enough Cat Treats",
     "notRedeemable": "This coupon cannot be redeemed with Cat Treats",
