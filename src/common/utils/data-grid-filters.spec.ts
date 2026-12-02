@@ -8,6 +8,7 @@ import { createPGlite } from '../../../test/pglite.js';
 
 import {
   buildDateFilterCondition,
+  buildFilterCondition,
   buildNumberFilterCondition,
   buildPlainDateFilterCondition,
   buildStringFilterCondition,
@@ -196,6 +197,53 @@ describe('buildStringFilterCondition 的 LIKE 比對', () => {
     ['endsWith', '0%', ['100%']],
     ['doesNotContain', '_', ['100%', '1000', 'axb', 'c:\\d', 'c:d']],
   ])('%s %s 把萬用字元當成一般字元', async (operator, value, expected) => {
+    expect(await matches(operator, value)).toEqual(expected);
+  });
+});
+
+describe('enum 欄位的篩選', () => {
+  let client: PGlite;
+
+  const matches = async (operator: string, value: string) => {
+    const condition = buildFilterCondition(
+      'status',
+      operator,
+      value,
+      { status: sql`status` },
+      [],
+      [],
+      ['status'],
+    );
+    const { sql: where, params } = new PgDialect().sqlToQuery(condition!);
+    const { rows } = await client.query<{ status: string }>(
+      `select status from enum_filter_test where ${where} order by status`,
+      params,
+    );
+    return rows.map(({ status }) => status);
+  };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    await client.exec(`
+      create type enum_filter_status as enum ('active', 'inactive');
+      create table enum_filter_test (status enum_filter_status not null);
+      insert into enum_filter_test values ('active'), ('inactive');
+    `);
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it.each([
+    ['is', 'active', ['active']],
+    ['not', 'active', ['inactive']],
+    ['isAnyOf', 'active,inactive', ['active', 'inactive']],
+    ['is', 'unknown', []],
+    ['not', 'unknown', ['active', 'inactive']],
+    ['isAnyOf', 'active,unknown', ['active']],
+    ['isAnyOf', 'unknown,other', []],
+  ])('%s %s 不因 enum 沒有的值而失敗', async (operator, value, expected) => {
     expect(await matches(operator, value)).toEqual(expected);
   });
 });
