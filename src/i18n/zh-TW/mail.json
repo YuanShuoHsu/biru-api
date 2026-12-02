@@ -211,8 +211,8 @@
     "refunds": "退款：{refundedOrders} 筆",
     "top_items": "熱銷品項",
     "item": "{name}：{sold} 份",
-    "point_adjustments": "點數人工調整（{count} 筆，合計 {total} 點）",
-    "point_adjustment": "{adjuster} 為 {member} 調整 {points} 點：{reason}",
+    "point_adjustments": "貓罐頭人工調整（{count} 筆，合計 {total} 個）",
+    "point_adjustment": "{adjuster} 為 {member} 調整 {points} 個貓罐頭：{reason}",
     "action": "查看營運儀表板",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -220,11 +220,11 @@
   "platform_daily_digest": {
     "subject": "{date} 全平台營業總覽",
     "title": "昨日全平台總覽",
-    "intro": "{date} 共有 {count} 家門市有營業或點數調整，或目前有低庫存食材，各門市概況如下；點門市名稱可開啟該店的儀表板。",
+    "intro": "{date} 共有 {count} 家門市有營業或貓罐頭調整，或目前有低庫存食材，各門市概況如下；點門市名稱可開啟該店的儀表板。",
     "refunds": "退款：{refundedOrders} 筆",
     "top_items": "熱銷品項：{items}",
     "item": "{name} {sold} 份",
-    "point_adjustments": "點數人工調整：{adjustments} 筆，合計 {points} 點",
+    "point_adjustments": "貓罐頭人工調整：{adjustments} 筆，合計 {points} 個",
     "low_stock": "目前低庫存食材：{lowStock} 項",
     "low_stock_item": "{item}，供應商：{supplier}",
     "sales_unavailable": "這家門市的營業統計暫時無法取得，請到儀表板查看。",
@@ -233,10 +233,10 @@
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
   "points_expiry_reminder": {
-    "subject": "{points} 點將於 {date} 到期",
-    "title": "點數即將到期",
-    "intro": "您有 {points} 點將於 {date} 到期，到期後無法再使用，請在到期前兌換。",
-    "action": "查看我的點數",
+    "subject": "{points} 個貓罐頭將於 {date} 到期",
+    "title": "貓罐頭即將到期",
+    "intro": "您有 {points} 個貓罐頭將於 {date} 到期，到期後無法再使用，請在到期前兌換。",
+    "action": "查看我的貓罐頭",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },

@@ -190,7 +190,7 @@
     "organizationClosed": "選択した店舗は営業終了しているため、適用店舗に設定できません",
     "perUserLimitReached": "このクーポンコードは既にご利用済みです",
     "percentageTooHigh": "パーセント割引は100を超えられません",
-    "pointsOnly": "このクーポンコードはポイントと交換してからご利用いただけます",
+    "pointsOnly": "このクーポンコードはねこ缶と交換してからご利用いただけます",
     "scheduleInvalid": "開始日時は終了日時より前にしてください",
     "usedUp": "このクーポンコードは利用上限に達しました"
   },
@@ -412,13 +412,13 @@
     "specialHoursTooLong": "特別営業日は最長 1 年までです。"
   },
   "points": {
-    "adjustOwnerOnly": "この店舗で同じ会員へのポイント付与と減算が 1 日の合計で {maxPoints} ポイントを超える場合は、オーナーのみ調整できます",
-    "adjustSelf": "自分のポイントは調整できません",
-    "insufficient": "ポイントが不足しています",
-    "notRedeemable": "このクーポンはポイントと交換できません",
+    "adjustOwnerOnly": "この店舗で同じ会員へのねこ缶の付与と減算が 1 日の合計で {maxPoints} 個を超える場合は、オーナーのみ調整できます",
+    "adjustSelf": "自分のねこ缶は調整できません",
+    "insufficient": "ねこ缶が不足しています",
+    "notRedeemable": "このクーポンはねこ缶と交換できません",
     "perUserLimitReached": "このクーポンは既に交換済みです",
     "reportMonthNotStarted": "レポートの月はまだ始まっていません",
-    "settingNotFound": "ポイントのルールがまだ設定されていません"
+    "settingNotFound": "ねこ缶のルールがまだ設定されていません"
   },
   "quant": {
     "aiKeyInvalid": "Claude API キーの検証に失敗しました：{message}",

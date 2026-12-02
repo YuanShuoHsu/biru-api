@@ -211,8 +211,8 @@
     "refunds": "返金：{refundedOrders} 件",
     "top_items": "売れ筋商品",
     "item": "{name}：{sold} 点",
-    "point_adjustments": "ポイントの手動調整（{count} 件、合計 {total} ポイント）",
-    "point_adjustment": "{adjuster} が {member} のポイントを {points} 調整：{reason}",
+    "point_adjustments": "ねこ缶の手動調整（{count} 件、合計 {total} 個）",
+    "point_adjustment": "{adjuster} が {member} のねこ缶を {points} 個調整：{reason}",
     "action": "ダッシュボードを開く",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
@@ -220,11 +220,11 @@
   "platform_daily_digest": {
     "subject": "{date} の全店舗サマリー",
     "title": "昨日の全店舗サマリー",
-    "intro": "{date} に売上・ポイント調整があった店舗、または現在在庫不足の店舗は {count} 店です。店舗名から各店のダッシュボードを開けます。",
+    "intro": "{date} に売上・ねこ缶の調整があった店舗、または現在在庫不足の店舗は {count} 店です。店舗名から各店のダッシュボードを開けます。",
     "refunds": "返金：{refundedOrders} 件",
     "top_items": "売れ筋商品：{items}",
     "item": "{name} {sold} 点",
-    "point_adjustments": "ポイントの手動調整：{adjustments} 件、合計 {points} ポイント",
+    "point_adjustments": "ねこ缶の手動調整：{adjustments} 件、合計 {points} 個",
     "low_stock": "現在在庫不足の食材：{lowStock} 品目",
     "low_stock_item": "{item}、仕入先：{supplier}",
     "sales_unavailable": "この店舗の売上データを取得できませんでした。ダッシュボードで確認してください。",
@@ -233,10 +233,10 @@
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
   "points_expiry_reminder": {
-    "subject": "{points} ポイントが {date} に失効します",
-    "title": "ポイントの有効期限が近づいています",
-    "intro": "{points} ポイントが {date} に失効し、それ以降はご利用いただけません。有効期限までに交換してください。",
-    "action": "マイポイントを見る",
+    "subject": "ねこ缶 {points} 個が {date} に失効します",
+    "title": "ねこ缶の有効期限が近づいています",
+    "intro": "ねこ缶 {points} 個が {date} に失効し、それ以降はご利用いただけません。有効期限までに交換してください。",
+    "action": "自分のねこ缶を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
