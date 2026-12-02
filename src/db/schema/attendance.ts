@@ -437,6 +437,7 @@ export const attendanceAudit = pgTable(
       t.createdAt,
     ),
     index('attendance_audit_created_idx').on(t.createdAt),
+    index('attendance_audit_actor_idx').on(t.actorId),
   ],
 );
 
