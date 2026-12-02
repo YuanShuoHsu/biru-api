@@ -13,7 +13,7 @@ import {
 } from '../db/schema/checklists.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import { businessDay } from '../inventory/offer-daily-limit.js';
+import { loadBusinessDay } from '../inventory/offer-daily-limit.js';
 
 import {
   badRequestError,
@@ -63,8 +63,14 @@ export class ChecklistRunsService {
     private readonly templatesService: ChecklistTemplatesService,
   ) {}
 
+  private async businessDate(organizationId: string): Promise<string> {
+    const now = Date.now();
+
+    return (await loadBusinessDay(this.db, organizationId, now)).of(now);
+  }
+
   async today(organizationId: string): Promise<ChecklistRunDto[]> {
-    const businessDate = businessDay(Date.now());
+    const businessDate = await this.businessDate(organizationId);
     const templates = (
       await this.templatesService.findAllWithDefaults(organizationId)
     ).filter(({ enabled }) => enabled);
@@ -106,7 +112,7 @@ export class ChecklistRunsService {
     dto: FillChecklistItemDto,
     user: { id: string; name: string; email: string },
   ): Promise<ChecklistRunDto> {
-    const businessDate = businessDay(Date.now());
+    const businessDate = await this.businessDate(organizationId);
     if (dto.businessDate !== undefined && dto.businessDate !== businessDate)
       throw conflictError('checklistBusinessDateChanged');
 

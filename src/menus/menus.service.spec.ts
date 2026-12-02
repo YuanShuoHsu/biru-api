@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
+import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
 import { recipe } from '../db/schema/inventory.js';
 import {
@@ -22,13 +23,15 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
-import { businessDay } from '../inventory/offer-daily-limit.js';
+import { businessDayOf } from '../inventory/offer-daily-limit.js';
 import type { RecipesService } from '../inventory/recipes.service.js';
 
 import type { CreateMenuItemModifierGroupDto } from './dto/create-menu-item-modifier-group.dto.js';
 import type { CreateMenuItemDto } from './dto/create-menu-item.dto.js';
 import type { UpdateOfferDto } from './dto/update-offer.dto.js';
 import { MenusService } from './menus.service.js';
+
+const defaultBusinessDay = businessDayOf(openingCalendar(null, []));
 
 const ORG = 'org';
 
@@ -962,7 +965,7 @@ describe('MenusService localized text filters and sorting', () => {
         }),
       ).resolves.toMatchObject({
         dailyLimit: 8,
-        dailyLimitResetOn: businessDay(Date.now()),
+        dailyLimitResetOn: defaultBusinessDay.of(Date.now()),
         inventoryLevel: { value: 8 },
       });
 

@@ -1,5 +1,6 @@
 import {
   DAY_MS,
+  PLATFORM_UTC_OFFSET_MS,
   platformDayNumber,
   toPlatformTime,
 } from '../constants/timezone.js';
@@ -176,6 +177,8 @@ const minutesUntilSegmentEnd = (
   return previous ? previous.endMinutes - minutes : null;
 };
 
+const DEFAULT_BUSINESS_DAY_START_MINUTES = 4 * 60;
+
 const ALL_DAY: Schedule = { days: [...DAYS], endMinutes: 0, startMinutes: 0 };
 
 export interface SpecialOpeningHours {
@@ -193,6 +196,7 @@ export const specialHoursOn = <T extends SpecialOpeningHours>(
   );
 
 export interface OpeningCalendar {
+  businessDayStart: (dayNumber: number) => number;
   isClosedForRestOfDay: (at: Date) => boolean;
   isOpenAt: (at: Date) => boolean;
   isOpenOn: (dayNumber: number) => boolean;
@@ -230,6 +234,28 @@ export const openingCalendar = (
     )?.byDay ?? weeklyByDay)[weekdayOf(dayNumber)];
 
   return {
+    businessDayStart: (dayNumber) => {
+      const previousEnds = schedulesOn(dayNumber - 1).map(
+        (schedule) =>
+          schedule.endMinutes + (isOvernight(schedule) ? MINUTES_PER_DAY : 0),
+      );
+      const closedFrom = previousEnds.length
+        ? Math.max(...previousEnds) - MINUTES_PER_DAY
+        : 0;
+      const openAt = Math.min(
+        MINUTES_PER_DAY,
+        ...schedulesOn(dayNumber).map(({ startMinutes }) => startMinutes),
+      );
+      const startMinutes =
+        closedFrom < openAt
+          ? (closedFrom + openAt) / 2
+          : DEFAULT_BUSINESS_DAY_START_MINUTES;
+
+      return (
+        dayNumber * DAY_MS - PLATFORM_UTC_OFFSET_MS + startMinutes * 60_000
+      );
+    },
+
     isClosedForRestOfDay: (at) => {
       if (minutesUntilSegmentEnd(schedulesOn, at) !== null) return false;
 

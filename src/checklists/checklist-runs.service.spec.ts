@@ -5,12 +5,15 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { businessDay } from '../inventory/offer-daily-limit.js';
+import { businessDayOf } from '../inventory/offer-daily-limit.js';
 
 import { ChecklistRunsService } from './checklist-runs.service.js';
 import { ChecklistTemplatesService } from './checklist-templates.service.js';
+
+const defaultBusinessDay = businessDayOf(openingCalendar(null, []));
 
 const amy = { id: 'amy', name: 'Amy', email: 'amy@example.com' };
 const temperature = {
@@ -134,7 +137,7 @@ describe('ChecklistRunsService', () => {
       {
         id: null,
         templateId: template.id,
-        businessDate: businessDay(Date.now()),
+        businessDate: defaultBusinessDay.of(Date.now()),
         name: '開店',
         timing: 'opening',
         startedAt: null,
@@ -148,7 +151,7 @@ describe('ChecklistRunsService', () => {
     ]);
   });
 
-  it('營業日從台灣時間 04:00 起算，午夜後填的仍算前一天', async () => {
+  it('沒有營業時間的門市，營業日從台灣時間 04:00 起算，午夜後填的仍算前一天', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       const template = await createTemplate();
@@ -166,6 +169,32 @@ describe('ChecklistRunsService', () => {
       };
       await expect(fillAt('2026-11-16T19:59:59Z')).resolves.toBe('2026-11-16');
       await expect(fillAt('2026-11-16T20:00:00Z')).resolves.toBe('2026-11-17');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('有營業時間的門市，營業日從打烊到開店的中點起算', async () => {
+    await client.query(
+      `update organization set opening_hours = 'Mo-Su 07:00-22:00' where id = 'biru'`,
+    );
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const template = await createTemplate();
+      const fillAt = async (time: string) => {
+        vi.setSystemTime(new Date(time));
+        return (
+          await service.fill(
+            'biru',
+            template.id,
+            template.items[0].id,
+            { checked: true },
+            amy,
+          )
+        ).businessDate;
+      };
+      await expect(fillAt('2026-11-16T18:29:59Z')).resolves.toBe('2026-11-16');
+      await expect(fillAt('2026-11-16T18:30:00Z')).resolves.toBe('2026-11-17');
     } finally {
       vi.useRealTimers();
     }

@@ -136,7 +136,7 @@ export class CreateOfferDto {
 
   @ApiPropertyOptional({
     description:
-      '每日限量；每天 04:00（台灣時間）把剩餘數量恢復為此數。null 代表非每日限量',
+      '每日限量；每個營業日開始時（門市前一天打烊到當天開店的中點，沒有打烊空檔時為台灣時間 04:00）把剩餘數量恢復為此數。null 代表非每日限量',
     nullable: true,
     type: Number,
   })

@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, asc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
 
+import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import {
   ingredient,
   recipe,
@@ -18,7 +19,11 @@ import {
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MENU_UPDATED_EVENT } from '../events/menu-updated.event.js';
 
-import { hasDueDailyLimits, resetDailyLimits } from './offer-daily-limit.js';
+import {
+  hasDueDailyLimits,
+  loadBusinessDay,
+  resetDailyLimits,
+} from './offer-daily-limit.js';
 
 // 庫存只存到小數第三位，每份用量四捨五入後會差半個最小單位
 export const QUANTITY_TOLERANCE = 0.0005;
@@ -81,15 +86,51 @@ export class MenuStockService {
   }
 
   async resetDailyLimits(organizationId?: string): Promise<number> {
-    if (organizationId && !(await hasDueDailyLimits(this.db, organizationId)))
-      return 0;
+    if (organizationId)
+      return (await this.resetOrganizationDailyLimits(organizationId)) ? 1 : 0;
 
-    const organizationIds = await this.db.transaction((tx) =>
-      resetDailyLimits(tx, organizationId),
+    const organizations = await this.db
+      .selectDistinct({ id: menu.organizationId })
+      .from(offer)
+      .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+      .innerJoin(menu, eq(menu.id, menuItem.menuId))
+      .where(isNotNull(offer.dailyLimit))
+      .orderBy(asc(menu.organizationId));
+
+    let reset = 0;
+    for (const { id } of organizations)
+      try {
+        if (await this.resetOrganizationDailyLimits(id)) reset++;
+      } catch (error) {
+        this.logger.error(
+          `Failed to reset daily limits of organization ${id}`,
+          error,
+        );
+      }
+
+    return reset;
+  }
+
+  private async resetOrganizationDailyLimits(
+    organizationId: string,
+  ): Promise<boolean> {
+    const now = Date.now();
+    const latestPossibleToday = platformDateString(new Date(now + DAY_MS));
+    if (
+      !(await hasDueDailyLimits(this.db, organizationId, latestPossibleToday))
+    )
+      return false;
+
+    const today = (await loadBusinessDay(this.db, organizationId, now)).of(now);
+    if (!(await hasDueDailyLimits(this.db, organizationId, today)))
+      return false;
+
+    const reset = await this.db.transaction((tx) =>
+      resetDailyLimits(tx, organizationId, today),
     );
-    for (const id of organizationIds) await this.refresh(id, true);
+    if (reset) await this.refresh(organizationId, true);
 
-    return organizationIds.length;
+    return reset;
   }
 
   async sync(organizationId: string): Promise<boolean> {

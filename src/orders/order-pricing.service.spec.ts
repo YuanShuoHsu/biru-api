@@ -51,8 +51,12 @@ const createService = (
     execute?: ReturnType<typeof vi.fn>;
   } = {},
 ) => {
+  const noRows = Object.assign(Promise.resolve([]), {
+    orderBy: () => Promise.resolve([]),
+  });
   const db = {
     execute,
+    select: () => ({ from: () => ({ where: () => noRows }) }),
     query: {
       menuSection: { findMany: vi.fn().mockResolvedValue(menuSections) },
       menu: {
