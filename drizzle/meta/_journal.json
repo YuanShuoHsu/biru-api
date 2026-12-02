@@ -2178,6 +2178,13 @@
       "when": 1796148226366,
       "tag": "0310_member_tiers",
       "breakpoints": true
+    },
+    {
+      "idx": 311,
+      "version": "7",
+      "when": 1796178970277,
+      "tag": "0311_checklist_filled_by_email",
+      "breakpoints": true
     }
   ]
 }

@@ -12,7 +12,7 @@ import { businessDay } from '../inventory/offer-daily-limit.js';
 import { ChecklistRunsService } from './checklist-runs.service.js';
 import { ChecklistTemplatesService } from './checklist-templates.service.js';
 
-const amy = { id: 'amy', name: 'Amy' };
+const amy = { id: 'amy', name: 'Amy', email: 'amy@example.com' };
 const temperature = {
   label: '冷藏庫溫度',
   type: 'number' as const,
@@ -223,8 +223,13 @@ describe('ChecklistRunsService', () => {
       completedAt: null,
       filledCount: 1,
       items: [
-        { checked: true, filledByName: 'Amy', filledAt: expect.any(Date) },
-        { value: null, filledByName: null },
+        {
+          checked: true,
+          filledByName: 'Amy',
+          filledByEmail: 'amy@example.com',
+          filledAt: expect.any(Date),
+        },
+        { value: null, filledByName: null, filledByEmail: null },
       ],
     });
 
@@ -440,9 +445,9 @@ describe('ChecklistRunsService', () => {
       [snapshot],
     );
     await client.exec(`
-      insert into checklist_run_item (id, run_id, item_id, item_snapshot, checked, value, out_of_range, action_note, filled_by_name) values
-        ('i1', 'r1', 'light', '{}', true, null, false, null, 'Amy'),
-        ('i2', 'r2', 'fridge', '{}', null, 9, true, '移到備用冰箱', 'Amy');
+      insert into checklist_run_item (id, run_id, item_id, item_snapshot, checked, value, out_of_range, action_note, filled_by_name, filled_by_email) values
+        ('i1', 'r1', 'light', '{}', true, null, false, null, 'Amy', 'amy@example.com'),
+        ('i2', 'r2', 'fridge', '{}', null, 9, true, '移到備用冰箱', 'Amy', 'amy@example.com');
     `);
 
     const { data } = await service.findRuns('biru', {});
@@ -451,7 +456,12 @@ describe('ChecklistRunsService', () => {
       {
         id: 'r2',
         items: [
-          { id: 'light', checked: null, filledByName: null },
+          {
+            id: 'light',
+            checked: null,
+            filledByName: null,
+            filledByEmail: null,
+          },
           {
             id: 'fridge',
             value: 9,
@@ -463,7 +473,12 @@ describe('ChecklistRunsService', () => {
       {
         id: 'r1',
         items: [
-          { id: 'light', checked: true, filledByName: 'Amy' },
+          {
+            id: 'light',
+            checked: true,
+            filledByName: 'Amy',
+            filledByEmail: 'amy@example.com',
+          },
           { id: 'fridge', value: null, outOfRange: false },
         ],
       },

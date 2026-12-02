@@ -950,6 +950,7 @@ export class EcpayOrderRefundService {
         invoiceError: refund.invoiceError,
         items: refund.items,
         operatorName: user.name,
+        operatorEmail: user.email,
         operatorDeleted: sql<boolean>`${refund.operatorId} IS NOT NULL AND ${user.id} IS NULL`,
         reason: refund.reason,
         reasonCode: refund.reasonCode,

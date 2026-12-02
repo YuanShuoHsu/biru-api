@@ -29,6 +29,14 @@ export class VoidedInvoiceDto {
   })
   operatorName: string | null;
 
-  @ApiProperty({ description: '作廢人員帳號已刪除（姓名因此為 null）' })
+  @ApiProperty({
+    description: '作廢人員 email；與 operatorName 同時為 null',
+    nullable: true,
+  })
+  operatorEmail: string | null;
+
+  @ApiProperty({
+    description: '作廢人員帳號已刪除（姓名與 email 因此為 null）',
+  })
   operatorDeleted: boolean;
 }
