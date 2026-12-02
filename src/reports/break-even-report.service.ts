@@ -58,9 +58,9 @@ import { SalesReportService } from './sales-report.service.js';
 
 export const RATE_WINDOW_DAYS = 90;
 
-const roundMoney = (amount: number) => Math.round(amount * 100) / 100;
+export const roundMoney = (amount: number) => Math.round(amount * 100) / 100;
 
-const roundRate = (rate: number) => Math.round(rate * 10000) / 10000;
+export const roundRate = (rate: number) => Math.round(rate * 10000) / 10000;
 
 const excludingTax = (amount: number) => amount / (1 + BUSINESS_TAX_RATE);
 
@@ -89,7 +89,7 @@ interface ItemCost {
   grossCost: number | null;
 }
 
-interface CostedItem extends BreakEvenItemRowDto {
+export interface CostedItem extends BreakEvenItemRowDto {
   grossCost: number | null;
 }
 
@@ -322,7 +322,7 @@ export class BreakEvenReportService {
       : { costOfGoodsSoldRate: roundRate(menuRate), costRateSource: 'menu' };
   }
 
-  private async itemsOf(
+  async itemsOf(
     organizationId: string,
     since: Date,
     until: Date,

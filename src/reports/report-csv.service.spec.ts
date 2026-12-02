@@ -8,7 +8,9 @@ import { languagesEnum } from '../db/schema/enums.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import type { BreakEvenReportService } from './break-even-report.service.js';
+import { MENU_ENGINEERING_CATEGORIES } from './dto/menu-engineering-report.dto.js';
 import type { InventoryReportService } from './inventory-report.service.js';
+import type { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
 import type { SalesReportService } from './sales-report.service.js';
@@ -34,12 +36,14 @@ const i18n = {
 
 describe('report csv labels', () => {
   it.each(languagesEnum.enumValues)(
-    '%s labels every payment method and unit',
+    '%s labels every payment method, unit and menu engineering class',
     (lang) => {
-      const { paymentMethods, units } = translations(lang).reports as Record<
-        string,
-        Record<string, string>
-      >;
+      const { menuEngineeringCategories, paymentMethods, units } = translations(
+        lang,
+      ).reports as Record<string, Record<string, string>>;
+      expect(Object.keys(menuEngineeringCategories).sort()).toEqual(
+        [...MENU_ENGINEERING_CATEGORIES, 'unpriced'].sort(),
+      );
       expect(Object.keys(paymentMethods).sort()).toEqual(
         [...paymentMethodEnum.enumValues].sort(),
       );
@@ -69,10 +73,12 @@ describe('ReportCsvService', () => {
   const inventoryReportService = { getInventoryReport: vi.fn() };
   const personnelCostReportService = { getPersonnelCostReport: vi.fn() };
   const breakEvenReportService = { getBreakEvenReport: vi.fn() };
+  const menuEngineeringReportService = { getMenuEngineeringReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
     i18n,
     inventoryReportService as unknown as InventoryReportService,
+    menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
     salesReportService as unknown as SalesReportService,
   );
@@ -145,6 +151,56 @@ describe('ReportCsvService', () => {
       'org',
       { month: '2026-10' },
     );
+  });
+
+  it('labels each menu engineering class and marks unclassified items whose cost is not set', async () => {
+    const item = {
+      revenue: 300,
+      cost: 80,
+      grossProfit: 220,
+      grossMarginRate: 0.7333,
+    };
+    menuEngineeringReportService.getMenuEngineeringReport.mockResolvedValue({
+      rows: [
+        {
+          ...item,
+          menuItemId: 'latte',
+          name: '拿鐵',
+          quantity: 3,
+          unitGrossProfit: 73.33,
+          category: 'star',
+        },
+        {
+          ...item,
+          menuItemId: 'mocha',
+          name: '摩卡',
+          quantity: -1,
+          unitGrossProfit: null,
+          category: null,
+        },
+        {
+          menuItemId: 'cake',
+          name: '蛋糕',
+          quantity: 2,
+          revenue: 200,
+          cost: null,
+          grossProfit: null,
+          grossMarginRate: null,
+          unitGrossProfit: null,
+          category: null,
+        },
+      ],
+    });
+
+    await expect(service.menuEngineering('org', range)).resolves.toBe(
+      '\uFEFF品項,菜單工程分類,份數,未稅營收,標準成本,毛利,毛利率,每份毛利\r\n' +
+        '拿鐵,明星,3,300,80,220,0.7333,73.33\r\n' +
+        '摩卡,,-1,300,80,220,0.7333,\r\n' +
+        '蛋糕,成本未設定,2,200,,,,\r\n',
+    );
+    expect(
+      menuEngineeringReportService.getMenuEngineeringReport,
+    ).toHaveBeenCalledWith('org', range);
   });
 
   it('writes hour rows as hh:00 like the reports page', async () => {

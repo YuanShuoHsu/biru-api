@@ -10,9 +10,11 @@ import { localize } from '../menus/menus-public.service.js';
 
 import { BreakEvenReportService } from './break-even-report.service.js';
 import type { BreakEvenReportQueryDto } from './dto/break-even-report.dto.js';
+import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js';
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import type { SalesReportQueryDto } from './dto/sales-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
+import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { SalesReportService, isItemGroupBy } from './sales-report.service.js';
 
@@ -39,6 +41,7 @@ export class ReportCsvService {
     private readonly breakEvenReportService: BreakEvenReportService,
     private readonly i18n: I18nService<I18nTranslations>,
     private readonly inventoryReportService: InventoryReportService,
+    private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
     private readonly salesReportService: SalesReportService,
   ) {}
@@ -219,6 +222,55 @@ export class ReportCsvService {
         null,
         null,
       ],
+    ]);
+  }
+
+  async menuEngineering(
+    organizationId: string,
+    query: ReportRangeQueryDto,
+  ): Promise<string> {
+    const { rows } =
+      await this.menuEngineeringReportService.getMenuEngineeringReport(
+        organizationId,
+        query,
+      );
+    const lang = toLanguage(I18nContext.current()?.lang);
+    const t = (key: CsvColumn) =>
+      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const label = ({ category, cost }: MenuEngineeringRowDto) => {
+      if (category)
+        return this.i18n.t(
+          `common.reports.menuEngineeringCategories.${category}`,
+          { lang },
+        );
+      return cost === null
+        ? this.i18n.t('common.reports.menuEngineeringCategories.unpriced', {
+            lang,
+          })
+        : null;
+    };
+
+    return toCsv([
+      [
+        t('menuItem'),
+        t('menuEngineeringCategory'),
+        t('quantity'),
+        t('revenueExcludingTax'),
+        t('standardCost'),
+        t('grossProfit'),
+        t('grossMarginRate'),
+        t('unitGrossProfit'),
+      ],
+      ...rows.map((row) => [
+        row.name,
+        label(row),
+        row.quantity,
+        row.revenue,
+        row.cost,
+        row.grossProfit,
+        row.grossMarginRate,
+        row.unitGrossProfit,
+      ]),
     ]);
   }
 }
