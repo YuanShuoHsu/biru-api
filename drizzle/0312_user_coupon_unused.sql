@@ -1,0 +1,1 @@
+CREATE INDEX "userCoupon_couponId_unused_idx" ON "user_coupon" USING btree ("coupon_id") WHERE "used_at" IS NULL;
