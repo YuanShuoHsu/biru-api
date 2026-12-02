@@ -8,9 +8,14 @@ import { createPGlite } from '../../test/pglite.js';
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
 import { order } from '../db/schema/orders.js';
+import {
+  memberTierHistory,
+  memberTierStatus,
+} from '../db/schema/member-tiers.js';
 import { pointAllocation, pointTransaction } from '../db/schema/points.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { MailsService } from '../mails/mails.service.js';
+import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { POINTS_SNAPSHOT_SET } from '../orders/points-snapshot.js';
 
 import { PointsService } from './points.service.js';
@@ -26,7 +31,11 @@ describe('PointsService.getAllMine', () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new PointsService(db as unknown as DrizzleDB, {} as MailsService);
+    service = new PointsService(
+      db as unknown as DrizzleDB,
+      {} as MailsService,
+      new MemberTiersService(db as unknown as DrizzleDB),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -194,6 +203,7 @@ describe('PointsService.notifyExpiringPoints', () => {
     service = new PointsService(
       db as unknown as DrizzleDB,
       { sendPointsExpiryReminder } as unknown as MailsService,
+      new MemberTiersService(db as unknown as DrizzleDB),
     );
   }, 60_000);
 
@@ -338,7 +348,11 @@ describe('PointsService.findAllForOrganization', () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new PointsService(db as unknown as DrizzleDB, {} as MailsService);
+    service = new PointsService(
+      db as unknown as DrizzleDB,
+      {} as MailsService,
+      new MemberTiersService(db as unknown as DrizzleDB),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -719,6 +733,106 @@ describe('PointsService.findAllForOrganization', () => {
           expect.objectContaining({ remainingPoints: 7, type: 'earn' }),
         ]),
       );
+    });
+  });
+
+  describe('會員等級', () => {
+    const tiers = () =>
+      db
+        .select({
+          tier: memberTierStatus.tier,
+          userId: memberTierStatus.userId,
+        })
+        .from(memberTierStatus);
+    const reasons = async () =>
+      (await db.select().from(memberTierHistory)).map(
+        ({ fromTier, reason, toTier }) => `${fromTier}>${toTier}:${reason}`,
+      );
+    const addEarnedOrder = async (id: string, unitPrice = '600') => {
+      await addPaidOrder(id, ORG, 'amy', {
+        paymentDate: new Date().toISOString(),
+        unitPrice,
+      });
+      await db.transaction((tx) =>
+        service.earnForOrder(tx as unknown as DrizzleDB, id),
+      );
+    };
+
+    it('入點後在同一個 transaction 升級', async () => {
+      await addEarnedOrder('o1');
+
+      expect(await tiers()).toEqual([{ tier: 'bronze', userId: 'amy' }]);
+      expect(await reasons()).toEqual(['starter>bronze:qualified']);
+    });
+
+    it('全額退款收回點數後立即降回對應等級', async () => {
+      await addEarnedOrder('o1');
+
+      await db.transaction((tx) =>
+        service.revokeForOrder(tx as unknown as DrizzleDB, {
+          orderBecomesTerminal: true,
+          orderId: 'o1',
+          ratio: 1,
+        }),
+      );
+
+      expect(await tiers()).toEqual([]);
+      expect(await reasons()).toEqual([
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
+      ]);
+    });
+
+    const partialRefund = (orderId: string, ratio: number) =>
+      db.transaction((tx) =>
+        service.revokeForOrder(tx as unknown as DrizzleDB, {
+          orderBecomesTerminal: false,
+          orderId,
+          ratio,
+        }),
+      );
+
+    it('部分退款讓點數從達標變成未達標時降級', async () => {
+      await addEarnedOrder('o1');
+
+      await partialRefund('o1', 0.5);
+
+      expect(await tiers()).toEqual([]);
+      expect(await reasons()).toEqual([
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
+      ]);
+    });
+
+    it('部分退款只少一點且仍達門檻時不降級', async () => {
+      await addEarnedOrder('o1', '610');
+
+      await partialRefund('o1', 0.01);
+
+      expect(
+        (
+          await db
+            .select({ points: pointTransaction.points })
+            .from(pointTransaction)
+            .where(eq(pointTransaction.type, 'revoke'))
+        ).map(({ points }) => points),
+      ).toEqual([-1]);
+      expect(await tiers()).toEqual([{ tier: 'bronze', userId: 'amy' }]);
+      expect(await reasons()).toEqual(['starter>bronze:qualified']);
+    });
+
+    it('取消訂單移除未用的入點後立即重評', async () => {
+      await addEarnedOrder('o1');
+
+      await db.transaction((tx) =>
+        service.withdrawUnusedEarn(tx as unknown as DrizzleDB, 'o1'),
+      );
+
+      expect(await tiers()).toEqual([]);
+      expect(await reasons()).toEqual([
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
+      ]);
     });
   });
 
@@ -2054,7 +2168,11 @@ describe('PointsService.redeem', () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new PointsService(db as unknown as DrizzleDB, {} as MailsService);
+    service = new PointsService(
+      db as unknown as DrizzleDB,
+      {} as MailsService,
+      new MemberTiersService(db as unknown as DrizzleDB),
+    );
   }, 60_000);
 
   afterAll(async () => {

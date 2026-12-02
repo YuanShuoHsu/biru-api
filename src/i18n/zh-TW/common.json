@@ -276,6 +276,12 @@
     },
     "voidWriteFailed": "發票 {invoiceNumber} 已於綠界作廢，但本機未寫入，請以查證功能確認後人工補正"
   },
+  "memberTiers": {
+    "bronze": "幼貓",
+    "gold": "貓星人",
+    "silver": "成貓",
+    "starter": "奶貓"
+  },
   "menus": {
     "addOnMenuSectionNotFound": "找不到這個加購分組，可能已被刪除",
     "addOnNotFound": "找不到這個加購，可能已被刪除",

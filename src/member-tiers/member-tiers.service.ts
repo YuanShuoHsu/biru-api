@@ -1,0 +1,232 @@
+import { randomUUID } from 'crypto';
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+
+import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { I18nContext } from 'nestjs-i18n';
+
+import {
+  memberTierHistory,
+  memberTierStatus,
+  type MemberTier,
+  type MemberTierChangeReason,
+} from '../db/schema/member-tiers.js';
+import { pointTransaction } from '../db/schema/points.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { toExpiresAt } from '../points/point-expiry.js';
+
+import type { MyMemberTierDto } from './dto/my-member-tier.dto.js';
+import {
+  MEMBER_TIER_THRESHOLDS,
+  MEMBER_TIERS,
+  tierForPoints,
+  tierRank,
+} from './member-tiers.js';
+
+type Tx = Pick<
+  DrizzleDB,
+  'delete' | 'execute' | 'insert' | 'select' | 'update'
+>;
+
+export type QualifyingPointsChange = { points: number; expiresAt: Date | null };
+
+@Injectable()
+export class MemberTiersService {
+  private readonly logger = new Logger(MemberTiersService.name);
+
+  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+
+  // earn 與收回它的 revoke 共用同一個 expiresAt（付款日一年後），所以兩者合計就是該時點前 12 個月起賺到的淨點數
+  private async qualifyingPoints(
+    db: Pick<DrizzleDB, 'select'>,
+    userId: string,
+    since: Date,
+  ): Promise<number> {
+    const [{ points }] = await db
+      .select({
+        points:
+          sql<number>`COALESCE(SUM(${pointTransaction.points}), 0)`.mapWith(
+            Number,
+          ),
+      })
+      .from(pointTransaction)
+      .where(
+        and(
+          eq(pointTransaction.userId, userId),
+          inArray(pointTransaction.type, ['earn', 'revoke']),
+          gt(pointTransaction.expiresAt, since),
+        ),
+      );
+
+    return points;
+  }
+
+  async upgrade(tx: Tx, userId: string): Promise<void> {
+    const now = new Date();
+    const status = await this.lockStatus(tx, userId);
+    const current = status?.tier ?? 'starter';
+    const qualified = tierForPoints(
+      await this.qualifyingPoints(tx, userId, now),
+    );
+
+    if (tierRank(qualified) > tierRank(current))
+      await this.change(tx, userId, current, qualified, 'qualified', now);
+  }
+
+  // 只有這次收回讓資格點數從達標變成未達標才降級；到期降一級得到的寬限等級本來就未達標，不因無關的退款再降
+  async reassessAfterRefund(
+    tx: Tx,
+    userId: string,
+    changes: QualifyingPointsChange[],
+  ): Promise<void> {
+    const status = await this.lockStatus(tx, userId);
+    if (!status) return;
+
+    const threshold = MEMBER_TIER_THRESHOLDS[status.tier];
+    const after = await this.qualifyingPoints(tx, userId, status.qualifiedAt);
+    const lost = -changes
+      .filter(({ expiresAt }) => expiresAt && expiresAt > status.qualifiedAt)
+      .reduce((sum, { points }) => sum + points, 0);
+    if (after >= threshold || after + lost < threshold) return;
+
+    await this.change(
+      tx,
+      userId,
+      status.tier,
+      tierForPoints(after),
+      'refund',
+      new Date(),
+    );
+  }
+
+  async expireDue(): Promise<{ downgraded: number; failed: number }> {
+    const now = new Date();
+    const due = await this.db
+      .select({ userId: memberTierStatus.userId })
+      .from(memberTierStatus)
+      .where(lte(memberTierStatus.expiresAt, now));
+
+    let downgraded = 0;
+    let failed = 0;
+    for (const { userId } of due)
+      await this.db
+        .transaction(async (tx) => {
+          const status = await this.lockStatus(tx, userId);
+          if (!status || status.expiresAt > now) return;
+
+          const qualified = tierForPoints(
+            await this.qualifyingPoints(tx, userId, now),
+          );
+          if (tierRank(qualified) > tierRank(status.tier))
+            await this.change(
+              tx,
+              userId,
+              status.tier,
+              qualified,
+              'qualified',
+              now,
+            );
+          else if (qualified === status.tier)
+            await tx
+              .update(memberTierStatus)
+              .set({ qualifiedAt: now, expiresAt: toExpiresAt(now) })
+              .where(eq(memberTierStatus.userId, userId));
+          else {
+            await this.change(
+              tx,
+              userId,
+              status.tier,
+              MEMBER_TIERS[tierRank(status.tier) - 1],
+              'expired',
+              now,
+            );
+            downgraded++;
+          }
+        })
+        .catch((error: unknown) => {
+          failed++;
+          this.logger.error(`評定會員 ${userId} 的到期等級失敗`, error);
+        });
+
+    return { downgraded, failed };
+  }
+
+  async getMine(userId: string): Promise<MyMemberTierDto> {
+    const now = new Date();
+    const [[status], qualifyingPoints] = await Promise.all([
+      this.db
+        .select()
+        .from(memberTierStatus)
+        .where(eq(memberTierStatus.userId, userId)),
+      this.qualifyingPoints(this.db, userId, now),
+    ]);
+    const tier = status?.tier ?? 'starter';
+    const nextTier = MEMBER_TIERS[tierRank(tier) + 1] ?? null;
+
+    return {
+      tier,
+      name:
+        I18nContext.current<I18nTranslations>()?.t(
+          `common.memberTiers.${tier}`,
+        ) ?? tier,
+      expiresAt: status?.expiresAt ?? null,
+      qualifyingPoints,
+      nextTier,
+      pointsToNextTier: nextTier
+        ? Math.max(MEMBER_TIER_THRESHOLDS[nextTier] - qualifyingPoints, 0)
+        : null,
+      pointsToRetain: status
+        ? Math.max(
+            MEMBER_TIER_THRESHOLDS[tier] -
+              (await this.qualifyingPoints(this.db, userId, status.expiresAt)),
+            0,
+          )
+        : null,
+    };
+  }
+
+  private async lockStatus(tx: Tx, userId: string) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`member_tier:${userId}`}, 0))`,
+    );
+    const [status] = await tx
+      .select()
+      .from(memberTierStatus)
+      .where(eq(memberTierStatus.userId, userId));
+
+    return status;
+  }
+
+  private async change(
+    tx: Tx,
+    userId: string,
+    fromTier: MemberTier,
+    toTier: MemberTier,
+    reason: MemberTierChangeReason,
+    now: Date,
+  ): Promise<void> {
+    if (toTier === 'starter')
+      await tx
+        .delete(memberTierStatus)
+        .where(eq(memberTierStatus.userId, userId));
+    else {
+      const period = { qualifiedAt: now, expiresAt: toExpiresAt(now) };
+      await tx
+        .insert(memberTierStatus)
+        .values({ userId, tier: toTier, ...period })
+        .onConflictDoUpdate({
+          target: memberTierStatus.userId,
+          set: { tier: toTier, ...period },
+        });
+    }
+    await tx.insert(memberTierHistory).values({
+      id: randomUUID(),
+      userId,
+      fromTier,
+      toTier,
+      reason,
+      createdAt: now,
+    });
+  }
+}
