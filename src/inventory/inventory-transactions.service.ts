@@ -1489,7 +1489,7 @@ export class InventoryTransactionsService {
     const placedAt = found.createdAt.getTime();
     const now = Date.now();
     const businessDay =
-      now - placedAt <= 2 * DAY_MS
+      now - placedAt <= 3 * DAY_MS
         ? await loadBusinessDay(tx, found.sellerId, placedAt, now)
         : null;
     const placedToday =
