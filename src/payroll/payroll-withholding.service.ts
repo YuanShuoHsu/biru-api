@@ -474,12 +474,14 @@ export class PayrollWithholdingService {
           certificate,
         ),
     );
-    return buildWithholdingFile(
+    const file = buildWithholdingFile(
       unit,
       { kind: 'annual', year },
       records,
       createdAt,
     );
+    await this.auditExport(actor, { year, rowCount: records.length });
+    return file;
   }
 
   async nonResidentFile(actor: AttendanceActor, paymentDate: string) {
@@ -521,11 +523,28 @@ export class PayrollWithholdingService {
         certificate,
       );
     });
-    return buildWithholdingFile(
+    const file = buildWithholdingFile(
       unit,
       { kind: 'nonResident', paymentDate },
       records,
       new Date(),
+    );
+    await this.auditExport(actor, { paymentDate, rowCount: records.length });
+    return file;
+  }
+
+  private auditExport(
+    actor: AttendanceActor,
+    changes: Record<string, unknown>,
+  ) {
+    return this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'payroll.withholdingFile.export',
+        actor.organizationId,
+        changes,
+      ),
     );
   }
 
