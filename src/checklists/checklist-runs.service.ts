@@ -110,7 +110,7 @@ export class ChecklistRunsService {
     templateId: string,
     itemId: string,
     dto: FillChecklistItemDto,
-    user: { id: string; name: string },
+    user: { id: string; name: string; email: string },
   ): Promise<ChecklistRunDto> {
     const businessDate = await this.businessDate(organizationId);
     if (dto.businessDate !== undefined && dto.businessDate !== businessDate)
@@ -169,6 +169,7 @@ export class ChecklistRunsService {
         ...this.filledValues(item, dto),
         filledBy: user.id,
         filledByName: user.name,
+        filledByEmail: user.email,
         filledAt: new Date(),
       };
       await tx
@@ -287,6 +288,7 @@ export class ChecklistRunsService {
           outOfRange: row?.outOfRange ?? false,
           actionNote: row?.actionNote ?? null,
           filledByName: row?.filledByName ?? null,
+          filledByEmail: row?.filledByEmail ?? null,
           filledAt: row?.filledAt ?? null,
         };
       });

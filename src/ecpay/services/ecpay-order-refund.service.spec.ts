@@ -110,6 +110,39 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
     expect(refunded).toMatchObject({ amount: '100.00', channel: 'manual' });
   });
 
+  it('退款列表帶操作者姓名與 email，操作者帳號刪除後為 null', async () => {
+    await client.exec(
+      `insert into "user" (id, name, first_name, email) values ('refunder', '小明', '小明', 'refunder@example.com') on conflict do nothing;`,
+    );
+    await service.refundOrder(
+      'biru',
+      'cash',
+      { reasonCode: 'wrongItem' },
+      'refunder',
+    );
+    await service.refundOrder(
+      'biru',
+      'twqr',
+      { reasonCode: 'wrongItem' },
+      'gone',
+    );
+
+    expect(await service.findByOrder('biru', 'cash')).toEqual([
+      expect.objectContaining({
+        operatorName: '小明',
+        operatorEmail: 'refunder@example.com',
+        operatorDeleted: false,
+      }),
+    ]);
+    expect(await service.findByOrder('biru', 'twqr')).toEqual([
+      expect.objectContaining({
+        operatorName: null,
+        operatorEmail: null,
+        operatorDeleted: true,
+      }),
+    ]);
+  });
+
   it('全額退款作廢發票時記錄退款的操作者與原因', async () => {
     await client.query(
       `insert into invoice (id, order_id, type, status, invoice_number, invoice_date, created_at, updated_at)

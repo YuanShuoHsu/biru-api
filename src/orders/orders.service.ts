@@ -513,7 +513,7 @@ export class OrdersService {
       : null;
 
     return {
-      expectedPoints: await this.pointsService.estimatePoints(
+      expectedPoints: this.pointsService.estimatePoints(
         sumOrderItems(items),
         applied?.discount ?? 0,
       ),

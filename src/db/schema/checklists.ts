@@ -141,6 +141,7 @@ export const checklistRunItem = pgTable(
       onDelete: 'set null',
     }),
     filledByName: text('filled_by_name').notNull(),
+    filledByEmail: text('filled_by_email'),
     filledAt: timestamp('filled_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

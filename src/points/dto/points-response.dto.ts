@@ -87,11 +87,9 @@ export class MyPointsDto {
 }
 
 export class PointAdjustmentLimitDto {
-  @ApiProperty({ description: '點數是否已啟用；未啟用時無法補點或扣點' })
-  enabled: boolean;
   @ApiProperty({
     description:
-      '非 owner 在本店對同一會員每個台灣日可補扣的合計點數上限（NT$3,000 依每點金額換算，補點與扣點都以絕對值累計）；超過只有 owner 能做，0 = 只有 owner 能調整；呼叫者是 owner（含平台管理員）時為 null，不受上限限制',
+      '非 owner 在本店對同一會員每個台灣日可補扣的合計點數上限（依每 50 元 1 點的固定比例把 NT$3,000 換算為 60 點，補點與扣點都以絕對值累計）；超過只有 owner 能做；呼叫者是 owner（含平台管理員）時為 null，不受上限限制',
     nullable: true,
     type: Number,
   })
