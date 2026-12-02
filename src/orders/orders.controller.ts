@@ -211,6 +211,20 @@ export class OrdersController {
     return this.ordersService.listKitchenOrders(organizationSlug, query);
   }
 
+  @Get('kitchen/recent')
+  @Roles({ order: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '查詢最近 15 分鐘內轉為可取餐、可叫回廚房的訂單（依轉為可取餐的時間由新到舊）',
+  })
+  @ApiOkResponse({ type: [KitchenOrderResponseDto] })
+  findRecentKitchenOrders(
+    @Param('organizationSlug') organizationSlug: string,
+    @Query() query: KitchenOrdersQueryDto,
+  ): Promise<KitchenOrderResponseDto[]> {
+    return this.ordersService.listRecentKitchenOrders(organizationSlug, query);
+  }
+
   @Get('prep-estimate')
   @ApiOperation({ summary: '查詢目前出餐約需幾分鐘（公開）' })
   findPrepEstimate(

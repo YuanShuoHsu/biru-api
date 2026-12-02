@@ -186,7 +186,11 @@ import {
   awaitsCustomerCupSql,
   isOwnCupItem,
 } from './own-cup.js';
-import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
+import {
+  BOARD_AT,
+  BOARD_WINDOW_MS,
+  KITCHEN_RECALL_WINDOW_MS,
+} from './order-board-window.js';
 import { pickupHoursError } from './pickup-hours.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import { orderPrepMinutes } from './prep-estimate.js';
@@ -1142,20 +1146,59 @@ export class OrdersService {
     );
   }
 
-  async listKitchenOrders(
+  listKitchenOrders(
     organizationSlug: string,
     { printerId }: KitchenOrdersQueryDto,
+  ): Promise<KitchenOrderResponseDto[]> {
+    return this.findKitchenOrders(organizationSlug, printerId, {
+      hidesAwaitingCup: true,
+      orderBy: [
+        asc(sql`COALESCE(${order.pickupTime}, ${order.paymentDate})`),
+        asc(order.createdAt),
+        asc(order.id),
+      ],
+      where: and(
+        eq(order.orderStatus, 'OrderProcessing'),
+        gte(
+          BOARD_AT,
+          utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
+        ),
+      ),
+    });
+  }
+
+  listRecentKitchenOrders(
+    organizationSlug: string,
+    { printerId }: KitchenOrdersQueryDto,
+  ): Promise<KitchenOrderResponseDto[]> {
+    return this.findKitchenOrders(organizationSlug, printerId, {
+      hidesAwaitingCup: false,
+      orderBy: [desc(order.readyAt), asc(order.id)],
+      where: and(
+        eq(order.orderStatus, 'OrderPickupAvailable'),
+        gte(
+          order.readyAt,
+          utcTimestampParam(new Date(Date.now() - KITCHEN_RECALL_WINDOW_MS)),
+        ),
+      ),
+    });
+  }
+
+  private async findKitchenOrders(
+    organizationSlug: string,
+    printerId: string | undefined,
+    {
+      hidesAwaitingCup,
+      orderBy,
+      where,
+    }: { hidesAwaitingCup: boolean; orderBy: SQL[]; where: SQL | undefined },
   ): Promise<KitchenOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
     const found = await this.db.query.order.findMany({
       where: and(
         eq(order.sellerId, org.id),
-        eq(order.orderStatus, 'OrderProcessing'),
-        gte(
-          BOARD_AT,
-          utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
-        ),
+        where,
         printerId
           ? exists(
               this.db
@@ -1172,28 +1215,29 @@ export class OrdersService {
                 ),
             )
           : undefined,
-        or(
-          notExists(
-            this.db
-              .select({ id: orderItem.id })
-              .from(orderItem)
-              .where(eq(orderItem.orderId, order.id)),
-          ),
-          exists(
-            this.db
-              .select({ id: orderItem.id })
-              .from(orderItem)
-              .where(
-                and(eq(orderItem.orderId, order.id), not(awaitsCustomerCupSql)),
+        hidesAwaitingCup
+          ? or(
+              notExists(
+                this.db
+                  .select({ id: orderItem.id })
+                  .from(orderItem)
+                  .where(eq(orderItem.orderId, order.id)),
               ),
-          ),
-        ),
+              exists(
+                this.db
+                  .select({ id: orderItem.id })
+                  .from(orderItem)
+                  .where(
+                    and(
+                      eq(orderItem.orderId, order.id),
+                      not(awaitsCustomerCupSql),
+                    ),
+                  ),
+              ),
+            )
+          : undefined,
       ),
-      orderBy: [
-        asc(sql`COALESCE(${order.pickupTime}, ${order.paymentDate})`),
-        asc(order.createdAt),
-        asc(order.id),
-      ],
+      orderBy,
       limit: ADMIN_BOARD_COLUMN_LIMIT,
       with: ADMIN_ORDER_RELATIONS,
     });
@@ -1228,7 +1272,7 @@ export class OrdersService {
         .filter(
           (item) =>
             (!stationItemIds || stationItemIds.has(item.id)) &&
-            !awaitsCustomerCup(item),
+            !(hidesAwaitingCup && awaitsCustomerCup(item)),
         )
         .map((item) => ({
           ...item,
