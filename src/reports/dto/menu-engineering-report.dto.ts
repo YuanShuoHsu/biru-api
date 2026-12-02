@@ -99,7 +99,7 @@ export class MenuEngineeringPointDto {
   category: MenuEngineeringCategory;
 }
 
-export class MenuEngineeringCountsDto {
+class MenuEngineeringCountsDto {
   @ApiProperty() star: number;
 
   @ApiProperty() plowhorse: number;
