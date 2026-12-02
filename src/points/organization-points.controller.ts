@@ -44,9 +44,7 @@ export class OrganizationPointsController {
   })
   @ApiParam({ name: 'organizationSlug', type: String })
   @ApiOkResponse({ type: PointAdjustmentLimitDto })
-  getAdjustmentLimit(
-    @Req() req: AuthRequest,
-  ): Promise<PointAdjustmentLimitDto> {
+  getAdjustmentLimit(@Req() req: AuthRequest): PointAdjustmentLimitDto {
     return this.pointsService.getAdjustmentLimit(req.memberRole!);
   }
 

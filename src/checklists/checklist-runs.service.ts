@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 
 import { and, asc, count, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 
-import { platformDateString } from '../common/constants/timezone.js';
 import { organizationReadOnlyError } from '../common/utils/organization-closure.js';
 import {
   checklistRun,
@@ -14,6 +13,7 @@ import {
 } from '../db/schema/checklists.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { loadBusinessDay } from '../inventory/offer-daily-limit.js';
 
 import {
   badRequestError,
@@ -63,8 +63,14 @@ export class ChecklistRunsService {
     private readonly templatesService: ChecklistTemplatesService,
   ) {}
 
+  private async businessDate(organizationId: string): Promise<string> {
+    const now = Date.now();
+
+    return (await loadBusinessDay(this.db, organizationId, now)).of(now);
+  }
+
   async today(organizationId: string): Promise<ChecklistRunDto[]> {
-    const businessDate = platformDateString(new Date());
+    const businessDate = await this.businessDate(organizationId);
     const templates = (
       await this.templatesService.findAllWithDefaults(organizationId)
     ).filter(({ enabled }) => enabled);
@@ -104,9 +110,9 @@ export class ChecklistRunsService {
     templateId: string,
     itemId: string,
     dto: FillChecklistItemDto,
-    user: { id: string; name: string },
+    user: { id: string; name: string; email: string },
   ): Promise<ChecklistRunDto> {
-    const businessDate = platformDateString(new Date());
+    const businessDate = await this.businessDate(organizationId);
     if (dto.businessDate !== undefined && dto.businessDate !== businessDate)
       throw conflictError('checklistBusinessDateChanged');
 
@@ -163,6 +169,7 @@ export class ChecklistRunsService {
         ...this.filledValues(item, dto),
         filledBy: user.id,
         filledByName: user.name,
+        filledByEmail: user.email,
         filledAt: new Date(),
       };
       await tx
@@ -281,6 +288,7 @@ export class ChecklistRunsService {
           outOfRange: row?.outOfRange ?? false,
           actionNote: row?.actionNote ?? null,
           filledByName: row?.filledByName ?? null,
+          filledByEmail: row?.filledByEmail ?? null,
           filledAt: row?.filledAt ?? null,
         };
       });

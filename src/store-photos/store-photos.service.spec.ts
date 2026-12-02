@@ -136,6 +136,19 @@ describe('StorePhotosService.findAll alt', () => {
     }
   });
 
+  it('空的更新不寫入，回傳現有資料；找不到時回 404', async () => {
+    const empty = plainToInstance(UpdateStorePhotoDto, {});
+
+    await expect(service.update('door', empty)).resolves.toMatchObject({
+      id: 'door',
+      isActive: true,
+      alt: { 'zh-TW': '門口' },
+    });
+    await expect(service.update('missing', empty)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
   it('排序值與建立時間相同時，依 id 排出固定順序，分頁不重複也不漏', async () => {
     const pages = [];
     for (const offset of [0, 1, 2])

@@ -308,6 +308,17 @@ export class RecipesService {
     recipeId: string,
     dto: UpdateRecipeDto,
   ): Promise<RecipeResponseDto> {
+    if (Object.values(dto).every((value) => value === undefined)) {
+      const found = await this.db.query.recipe.findFirst({
+        where: eq(recipe.id, recipeId),
+      });
+      if (!found) throw notFoundError('recipeNotFound');
+
+      const [response] = await this.toResponse([found], true);
+
+      return response;
+    }
+
     if ((dto.recipeYieldQuantity == null) !== (dto.recipeYieldUnitCode == null))
       throw badRequestError('recipeYieldUnpaired');
     await this.assertSourceRecipeUpdate(recipeId, dto);
@@ -695,6 +706,21 @@ export class RecipesService {
     recipeIngredientId: string,
     dto: UpdateRecipeIngredientDto,
   ): Promise<RecipeIngredientResponseDto> {
+    if (Object.values(dto).every((value) => value === undefined)) {
+      const [current] = await this.db
+        .select({ id: recipeIngredient.id })
+        .from(recipeIngredient)
+        .where(
+          and(
+            eq(recipeIngredient.id, recipeIngredientId),
+            eq(recipeIngredient.recipeId, recipeId),
+          ),
+        );
+      if (!current) throw notFoundError('recipeIngredientNotFound');
+
+      return this.toMaterial(current.id);
+    }
+
     await this.assertIngredientInRecipeOrganization(recipeId, dto.ingredientId);
     await this.assertMaterialNotSourced(recipeId, dto.ingredientId);
     await this.assertIngredientNotUsed(

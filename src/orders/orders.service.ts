@@ -38,7 +38,11 @@ import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
 import { orderReview } from '../db/schema/order-reviews.js';
-import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
+import type {
+  OrderItem,
+  OrderStatus,
+  PaymentMethod,
+} from '../db/schema/orders.js';
 import { ORDER_FLOW_STATUSES, order, orderItem } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
@@ -513,7 +517,7 @@ export class OrdersService {
       : null;
 
     return {
-      expectedPoints: await this.pointsService.estimatePoints(
+      expectedPoints: this.pointsService.estimatePoints(
         sumOrderItems(items),
         applied?.discount ?? 0,
       ),
@@ -1342,7 +1346,7 @@ export class OrdersService {
   }
 
   private async runTransition(
-    tx: Pick<DrizzleDB, 'delete' | 'insert' | 'select' | 'update'>,
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     rule: OrderTransitionRule,
     orderIds: string[],
     extra: { set?: PgUpdateSetSource<typeof order>; where?: SQL } = {},
@@ -1485,42 +1489,85 @@ export class OrdersService {
   ): Promise<OrderItemResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
 
-    const updated = await this.db.transaction(async (tx) => {
-      const [found] = await tx
-        .select({ orderStatus: order.orderStatus })
-        .from(order)
-        .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
-        .for('share');
-      if (!found) throw notFoundError('orderNotFound');
-      if (found.orderStatus !== 'OrderProcessing')
-        throw badRequestError('statusChanged');
-
-      const [item] = await tx
-        .update(orderItem)
-        .set({
-          preparedAt: prepared
-            ? sql`coalesce(${orderItem.preparedAt}, now())`
-            : null,
-        })
-        .where(
-          and(eq(orderItem.id, orderItemId), eq(orderItem.orderId, orderId)),
+    const { item: updated, transition } = await this.db.transaction(
+      async (tx) => {
+        const [found] = await tx
+          .select({ orderStatus: order.orderStatus })
+          .from(order)
+          .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
+          .for('update');
+        if (!found) throw notFoundError('orderNotFound');
+        if (
+          found.orderStatus !== 'OrderProcessing' &&
+          (prepared || found.orderStatus !== 'OrderPickupAvailable')
         )
-        .returning();
-      if (!item) throw notFoundError('orderItemNotFound');
+          throw badRequestError('statusChanged');
 
-      if (
-        prepared &&
-        (refundedQuantitiesOf(
+        const [previous] = await tx
+          .select({ preparedAt: orderItem.preparedAt })
+          .from(orderItem)
+          .where(
+            and(eq(orderItem.id, orderItemId), eq(orderItem.orderId, orderId)),
+          );
+        if (!previous) throw notFoundError('orderItemNotFound');
+
+        const [item] = await tx
+          .update(orderItem)
+          .set({
+            preparedAt: prepared
+              ? sql`coalesce(${orderItem.preparedAt}, now())`
+              : null,
+          })
+          .where(eq(orderItem.id, orderItemId))
+          .returning();
+
+        const refundedQuantities = refundedQuantitiesOf(
           await tx
             .select({ items: refund.items })
             .from(refund)
             .where(eq(refund.orderId, orderId)),
-        ).get(item.id) ?? 0) >= item.orderQuantity
-      )
-        throw badRequestError('orderItemRefunded');
+        );
+        const isFullyRefunded = ({
+          id,
+          orderQuantity,
+        }: Pick<OrderItem, 'id' | 'orderQuantity'>) =>
+          (refundedQuantities.get(id) ?? 0) >= orderQuantity;
 
-      return item;
-    });
+        if (prepared && isFullyRefunded(item))
+          throw badRequestError('orderItemRefunded');
+
+        const transition = prepared
+          ? (
+              await tx
+                .select({
+                  id: orderItem.id,
+                  orderQuantity: orderItem.orderQuantity,
+                  preparedAt: orderItem.preparedAt,
+                })
+                .from(orderItem)
+                .where(eq(orderItem.orderId, orderId))
+            ).every(
+              (other) => other.preparedAt !== null || isFullyRefunded(other),
+            )
+            ? findTransition('admin', 'OrderProcessing', 'OrderPickupAvailable')
+            : undefined
+          : found.orderStatus === 'OrderPickupAvailable' &&
+              previous.preparedAt &&
+              !isFullyRefunded(item)
+            ? findTransition('admin', 'OrderPickupAvailable', 'OrderProcessing')
+            : undefined;
+        if (
+          transition &&
+          !(await this.runTransition(tx, transition, [orderId])).updated.length
+        )
+          throw badRequestError('statusChanged');
+
+        return { item, transition };
+      },
+    );
+
+    if (transition)
+      this.emitTransitioned(transition, [{ id: orderId, sellerId: org.id }]);
 
     this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
       orderId,

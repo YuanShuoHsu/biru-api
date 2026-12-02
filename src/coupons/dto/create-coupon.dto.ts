@@ -48,8 +48,8 @@ export class CreateCouponDto {
   code: string;
 
   @ApiPropertyOptional({
-    description:
-      '幣別（ISO 4217）；限定單一店家時一律採用該店設定，此欄只對跨店與全平台券生效',
+    deprecated: true,
+    description: '已不採用：幣別一律由後端依適用門市決定，送來的值會被忽略',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsString()

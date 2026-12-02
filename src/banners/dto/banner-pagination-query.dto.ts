@@ -5,7 +5,7 @@ import { IsIn, IsOptional } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 
 export const BANNER_STRING_FILTER_FIELDS = ['alt', 'url'] as const;
-export const BANNER_ENUM_FILTER_FIELDS = ['isActive'] as const;
+export const BANNER_ENUM_FILTER_FIELDS = ['isActive', 'status'] as const;
 export const BANNER_DATE_FILTER_FIELDS = [
   'startsAt',
   'endsAt',
@@ -24,6 +24,7 @@ const BANNER_SORT_FIELDS = [
   'alt',
   'url',
   'isActive',
+  'status',
   'startsAt',
   'endsAt',
   'createdAt',

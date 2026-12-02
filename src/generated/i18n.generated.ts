@@ -50,6 +50,7 @@ export type I18nTranslations = {
         "TOTP_NOT_ENABLED": string;
         "TWO_FACTOR_NOT_ENABLED": string;
         "UNAUTHORIZED": string;
+        "UNSUPPORTED_CURRENCY": string;
         "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": string;
         "USER_CAN_ONLY_HAVE_ONE_ROLE": string;
         "USER_HAS_EMPLOYMENT_RECORDS": string;
@@ -245,6 +246,7 @@ export type I18nTranslations = {
             "applicableOrganizationNotFound": string;
             "codeExists": string;
             "couponNotFound": string;
+            "currencyMixed": string;
             "expired": string;
             "grantExpired": string;
             "grantInactive": string;
@@ -277,6 +279,11 @@ export type I18nTranslations = {
         "donateCodes": {
             "listUnavailable": string;
         };
+        "equipment": {
+            "equipmentMaintenanceInFuture": string;
+            "equipmentMaintenanceTaskNotFound": string;
+            "equipmentNotFound": string;
+        };
         "exceptions": {
             "badRequest": string;
             "forbidden": string;
@@ -299,10 +306,12 @@ export type I18nTranslations = {
             "ingredientInUse": string;
             "ingredientNotFound": string;
             "insufficientStock": string;
+            "inventoryTransactionExportTooLarge": string;
             "modifierRecipeYieldNotOne": string;
             "packageRequired": string;
             "packageUnitIncompatible": string;
             "purchaseFieldsOnSourcedIngredient": string;
+            "receiptNotFound": string;
             "receiptPackageMissing": string;
             "receiptQuantityRequired": string;
             "receiptSourcedIngredient": string;
@@ -347,6 +356,12 @@ export type I18nTranslations = {
                 "voided": string;
             };
             "voidWriteFailed": string;
+        };
+        "memberTiers": {
+            "bronze": string;
+            "gold": string;
+            "silver": string;
+            "starter": string;
         };
         "menus": {
             "addOnMenuSectionNotFound": string;
@@ -481,7 +496,6 @@ export type I18nTranslations = {
             "adjustOwnerOnly": string;
             "adjustSelf": string;
             "insufficient": string;
-            "notEnabled": string;
             "notRedeemable": string;
             "perUserLimitReached": string;
             "reportMonthNotStarted": string;
@@ -526,6 +540,7 @@ export type I18nTranslations = {
             "orderNotFound": string;
             "orderSizeRejected": string;
             "signalBotLiveOnly": string;
+            "symbolUnknown": string;
             "futuresStrategyPaperOnly": string;
             "agentTokenInvalid": string;
             "aiRequestNotFound": string;
@@ -572,6 +587,7 @@ export type I18nTranslations = {
                 "hour": string;
                 "ingredient": string;
                 "jobTitle": string;
+                "menuEngineeringCategory": string;
                 "menuItem": string;
                 "missingEmployerInsurance": string;
                 "mode": string;
@@ -601,6 +617,7 @@ export type I18nTranslations = {
                 "total": string;
                 "unit": string;
                 "unitCost": string;
+                "unitGrossProfit": string;
                 "variance": string;
                 "wasted": string;
                 "wastedCost": string;
@@ -613,6 +630,13 @@ export type I18nTranslations = {
                 "receive": string;
                 "restore": string;
                 "waste": string;
+            };
+            "menuEngineeringCategories": {
+                "dog": string;
+                "plowhorse": string;
+                "puzzle": string;
+                "star": string;
+                "unpriced": string;
             };
             "orderStatuses": {
                 "OrderCancelled": string;

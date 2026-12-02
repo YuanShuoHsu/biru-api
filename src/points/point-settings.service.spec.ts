@@ -1,6 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
 import { Reflector } from '@nestjs/core';
-import type { CallHandler, ExecutionContext } from '@nestjs/common';
+import {
+  BadRequestException,
+  ValidationPipe,
+  type CallHandler,
+  type ExecutionContext,
+} from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { eq } from 'drizzle-orm';
@@ -15,6 +20,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { POINTS_SNAPSHOT_SET } from '../orders/points-snapshot.js';
 
 import { AdminPointSettingsController } from './admin-point-settings.controller.js';
+import { UpdatePointSettingDto } from './dto/update-point-setting.dto.js';
 import { PointSettingsService } from './point-settings.service.js';
 
 describe('PointSettingsService', () => {
@@ -48,49 +54,41 @@ describe('PointSettingsService', () => {
     });
   });
 
-  it('每點金額改成有值時補上啟用時間，之後再改不會重設', async () => {
-    const enabled = await service.update({ amountPerPoint: 50 });
-
-    expect(enabled).toMatchObject({
-      amountPerPoint: '50.00',
-      pointsEnabledAt: expect.any(Date),
-    });
+  it('只更新會計價值，回傳全品牌固定的每 50 元 1 點', async () => {
     await expect(
-      service.update({ accountingValuePerPoint: 0.5, amountPerPoint: 30 }),
-    ).resolves.toMatchObject({
+      service.update({ accountingValuePerPoint: 0.5 }),
+    ).resolves.toStrictEqual({
       accountingValuePerPoint: '0.50',
-      amountPerPoint: '30.00',
-      pointsEnabledAt: enabled.pointsEnabledAt,
+      amountPerPoint: 50,
+      id: 'brand',
+      updatedAt: expect.any(Date),
+    });
+    await expect(service.getResponse()).resolves.toMatchObject({
+      accountingValuePerPoint: '0.50',
+      amountPerPoint: 50,
     });
   });
 
-  it('每點金額改成 null 時清空啟用時間', async () => {
-    await service.update({ amountPerPoint: 50 });
+  it('點數設定不再接受 amountPerPoint', async () => {
+    const pipe = new ValidationPipe({
+      forbidNonWhitelisted: true,
+      transform: true,
+      whitelist: true,
+    });
 
     await expect(
-      service.update({ amountPerPoint: null }),
-    ).resolves.toMatchObject({
-      amountPerPoint: null,
-      pointsEnabledAt: null,
-    });
+      pipe.transform(
+        { accountingValuePerPoint: 0.5, amountPerPoint: 30 },
+        { metatype: UpdatePointSettingDto, type: 'body' },
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('公開設定只回啟用狀態與每點金額', async () => {
-    await expect(service.getPublic()).resolves.toStrictEqual({
-      amountPerPoint: null,
-      enabled: false,
-    });
-
-    await service.update({ accountingValuePerPoint: 0.5, amountPerPoint: 50 });
-
-    await expect(service.getPublic()).resolves.toStrictEqual({
-      amountPerPoint: '50.00',
-      enabled: true,
-    });
+  it('公開設定只回全品牌固定的每點金額', () => {
+    expect(service.getPublic()).toStrictEqual({ amountPerPoint: 50 });
   });
 
-  it('付款時的訂單快照取全品牌設定', async () => {
-    await service.update({ amountPerPoint: 25 });
+  it('付款時的訂單快照寫入每 50 元 1 點', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
@@ -103,7 +101,7 @@ describe('PointSettingsService', () => {
       await db.query.order.findFirst({
         columns: { amountPerPoint: true },
       }),
-    ).toEqual({ amountPerPoint: '25.00' });
+    ).toEqual({ amountPerPoint: '50.00' });
   });
 
   it('PATCH 寫入平台層的異動紀錄', async () => {
@@ -112,7 +110,7 @@ describe('PointSettingsService', () => {
       db as unknown as DrizzleDB,
     );
     const request = {
-      body: { amountPerPoint: 40 },
+      body: { accountingValuePerPoint: 0.4 },
       method: 'PATCH',
       params: {},
       user: { id: 'admin', name: '管理員', email: 'admin@example.com' },
@@ -128,7 +126,7 @@ describe('PointSettingsService', () => {
       switchToHttp: () => ({ getRequest: () => request }),
     } as unknown as ExecutionContext;
     const next: CallHandler = {
-      handle: () => from(service.update({ amountPerPoint: 40 })),
+      handle: () => from(service.update({ accountingValuePerPoint: 0.4 })),
     };
 
     await lastValueFrom(interceptor.intercept(context, next));
@@ -141,7 +139,7 @@ describe('PointSettingsService', () => {
           resource: 'pointSetting',
           resourceId: 'brand',
           changes: expect.objectContaining({
-            amountPerPoint: { before: null, after: '40.00' },
+            accountingValuePerPoint: { before: null, after: '0.40' },
           }),
         }),
       ]),

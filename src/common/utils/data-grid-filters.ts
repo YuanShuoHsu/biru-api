@@ -194,7 +194,7 @@ const buildEnumFilterCondition = (
   operator: string,
   value: string,
 ): SQL | undefined => {
-  const colSql = sql`${column}`;
+  const colSql = sql`(${column})::text`;
 
   if (!value) return undefined;
 

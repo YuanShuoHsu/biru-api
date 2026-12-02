@@ -90,39 +90,46 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
     await client.close();
   });
 
-  it('只回傳已作廢的發票，新的在前，並帶出作廢人員與原因', async () => {
+  it('只回傳已作廢的發票，新的在前，並帶出作廢人員姓名、email 與原因', async () => {
     const voided = await service.findVoidedForOrder('biru', 'order');
 
     expect(
-      voided.map(({ id, reason, operatorName, operatorDeleted }) => ({
-        id,
-        reason,
-        operatorName,
-        operatorDeleted,
-      })),
+      voided.map(
+        ({ id, reason, operatorName, operatorEmail, operatorDeleted }) => ({
+          id,
+          reason,
+          operatorName,
+          operatorEmail,
+          operatorDeleted,
+        }),
+      ),
     ).toEqual([
       {
         id: 'reconciled',
         reason: null,
         operatorName: null,
+        operatorEmail: null,
         operatorDeleted: false,
       },
       {
         id: 'second',
         reason: '抬頭開錯',
         operatorName: null,
+        operatorEmail: null,
         operatorDeleted: true,
       },
       {
         id: 'first',
         reason: '統編開錯',
         operatorName: '小明',
+        operatorEmail: 'staff@example.com',
         operatorDeleted: false,
       },
       {
         id: 'legacy',
         reason: null,
         operatorName: null,
+        operatorEmail: null,
         operatorDeleted: false,
       },
     ]);

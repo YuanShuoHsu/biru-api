@@ -19,15 +19,12 @@ export class AdminPointSettingsController {
   @ApiOperation({ summary: '全品牌的點數規則' })
   @ApiOkResponse({ type: PointSettingResponseDto })
   get(): Promise<PointSettingResponseDto> {
-    return this.pointSettingsService.get();
+    return this.pointSettingsService.getResponse();
   }
 
   @Patch()
   @Audit('pointSetting', { id: POINT_SETTING_ID })
-  @ApiOperation({
-    summary:
-      '修改全品牌的點數規則；每點金額設為有值時自動記下啟用時間，設為 null 時停用並清空啟用時間',
-  })
+  @ApiOperation({ summary: '修改全品牌的每點會計價值' })
   @ApiOkResponse({ type: PointSettingResponseDto })
   update(@Body() dto: UpdatePointSettingDto): Promise<PointSettingResponseDto> {
     return this.pointSettingsService.update(dto);

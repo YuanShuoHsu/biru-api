@@ -27,6 +27,7 @@ import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
+import { BatchSuggestionDto } from './dto/batch-suggestion-response.dto.js';
 import { CreateIngredientBatchDto } from './dto/create-ingredient-batch.dto.js';
 import { CreateIngredientDto } from './dto/create-ingredient.dto.js';
 import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
@@ -38,7 +39,15 @@ import {
   IngredientListResponseDto,
   IngredientResponseDto,
 } from './dto/ingredient-response.dto.js';
-import { InventoryReceiptResponseDto } from './dto/inventory-receipt-response.dto.js';
+import {
+  InventoryReceiptPaginationQueryDto,
+  InventoryReceiptSuggestionQueryDto,
+} from './dto/inventory-receipt-pagination-query.dto.js';
+import {
+  InventoryReceiptListResponseDto,
+  InventoryReceiptResponseDto,
+  InventoryReceiptSuggestionDto,
+} from './dto/inventory-receipt-response.dto.js';
 import { InventoryTransactionResponseDto } from './dto/inventory-transaction-response.dto.js';
 import { RecipePaginationQueryDto } from './dto/recipe-pagination-query.dto.js';
 import {
@@ -155,6 +164,71 @@ export class OrganizationInventoryController {
       idempotencyKey,
       canReadPurchasing,
       session.user.id,
+    );
+  }
+
+  @Get('inventory/receipts')
+  @Roles({ inventoryTransaction: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '查詢進貨單列表' })
+  @ApiOkResponse({ type: InventoryReceiptListResponseDto })
+  findAllInventoryReceipts(
+    @OrganizationId() organizationId: string,
+    @Query() query: InventoryReceiptPaginationQueryDto,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<InventoryReceiptListResponseDto> {
+    return this.inventoryTransactionsService.findAllReceipts(
+      organizationId,
+      query,
+      canReadPurchasing,
+    );
+  }
+
+  @Get('inventory/receipts/suggestions')
+  @Roles(
+    { inventoryTransaction: ['create'], purchasing: ['read'] },
+    'organizationSlug',
+  )
+  @ApiOperation({
+    summary: '列出供應商底下低於安全庫存的食材，給點收表單預帶',
+  })
+  @ApiOkResponse({ type: [InventoryReceiptSuggestionDto] })
+  findInventoryReceiptSuggestions(
+    @OrganizationId() organizationId: string,
+    @Query() { supplierId }: InventoryReceiptSuggestionQueryDto,
+  ): Promise<InventoryReceiptSuggestionDto[]> {
+    return this.inventoryTransactionsService.findReceiptSuggestions(
+      organizationId,
+      supplierId,
+    );
+  }
+
+  @Get('inventory/batch-suggestions')
+  @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '依過去 8 週同星期幾的訂單用量，建議今天各自製半成品要做幾批',
+  })
+  @ApiOkResponse({ type: [BatchSuggestionDto] })
+  findBatchSuggestions(
+    @OrganizationId() organizationId: string,
+  ): Promise<BatchSuggestionDto[]> {
+    return this.inventoryTransactionsService.findBatchSuggestions(
+      organizationId,
+    );
+  }
+
+  @Get('inventory/receipts/:receiptId')
+  @Roles({ inventoryTransaction: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '查詢一張進貨單' })
+  @ApiOkResponse({ type: InventoryReceiptResponseDto })
+  findInventoryReceipt(
+    @OrganizationId() organizationId: string,
+    @Param('receiptId') receiptId: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<InventoryReceiptResponseDto> {
+    return this.inventoryTransactionsService.findReceipt(
+      organizationId,
+      receiptId,
+      canReadPurchasing,
     );
   }
 

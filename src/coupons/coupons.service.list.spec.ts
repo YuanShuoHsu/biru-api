@@ -1,4 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -9,7 +11,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { OrderPricingService } from '../orders/order-pricing.service.js';
 
 import { CouponsService } from './coupons.service.js';
-import type { CouponPaginationQueryDto } from './dto/coupon-pagination-query.dto.js';
+import { CouponPaginationQueryDto } from './dto/coupon-pagination-query.dto.js';
 
 describe('CouponsService 分頁同值排序', () => {
   const createdAt = new Date('2026-11-01T00:00:00Z');
@@ -355,6 +357,19 @@ describe('CouponsService 依到期日、總量與折扣類型篩選排序', () =
     },
   );
 
+  it.each([
+    ['asc', ['soon', 'later', 'open']],
+    ['desc', ['open', 'soon', 'later']],
+  ] as const)('券列表依折扣類型排序（%s）', async (sortDirection, expected) => {
+    const query = plainToInstance(CouponPaginationQueryDto, {
+      sortBy: 'discountType',
+      sortDirection,
+    });
+
+    await expect(validate(query)).resolves.toEqual([]);
+    await expect(ids(query)).resolves.toEqual(expected);
+  });
+
   it('券列表依到期時間篩選，沒有到期時間的不算到期', async () => {
     await expect(
       ids({
@@ -376,6 +391,10 @@ describe('CouponsService 依到期日、總量與折扣類型篩選排序', () =
         filterValue: '50',
       }),
     ).resolves.toEqual(['later']);
+  });
+
+  it('券列表快速搜尋比對總量', async () => {
+    await expect(ids({ quickFilterValue: '100' })).resolves.toEqual(['later']);
   });
 
   it('券列表依折扣類型篩選', async () => {

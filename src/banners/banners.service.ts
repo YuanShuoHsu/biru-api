@@ -71,9 +71,24 @@ const assertSchedule = (
     throw badRequestError('scheduleInvalid');
 };
 
+const nowUtc = sql`(now() AT TIME ZONE 'UTC')`;
+
+const bannerStatusSql = sql`CASE
+  WHEN NOT ${banner.isActive} THEN NULL
+  WHEN ${banner.startsAt} > ${nowUtc} THEN 'scheduled'
+  WHEN ${banner.endsAt} <= ${nowUtc} THEN 'ended'
+  ELSE 'live' END`;
+
+const bannerStatusOrderSql = sql`CASE
+  WHEN NOT ${banner.isActive} THEN NULL
+  WHEN ${banner.startsAt} > ${nowUtc} THEN 1
+  WHEN ${banner.endsAt} <= ${nowUtc} THEN 3
+  ELSE 2 END`;
+
 const BANNER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   alt: 'last',
   url: 'last',
+  status: 'last',
   startsAt: 'last',
   endsAt: 'last',
 };
@@ -119,6 +134,7 @@ export class BannersService {
     const bannerFieldMap: Record<string, Column | SQL> = {
       url: banner.url,
       isActive: sql`${banner.isActive}::text`,
+      status: bannerStatusSql,
       startsAt: banner.startsAt,
       endsAt: banner.endsAt,
       createdAt: banner.createdAt,
@@ -133,7 +149,9 @@ export class BannersService {
                   banner.alt,
                   toLanguage(I18nContext.current()?.lang),
                 )
-              : bannerFieldMap[sortBy],
+              : sortBy === 'status'
+                ? bannerStatusOrderSql
+                : bannerFieldMap[sortBy],
             sortDirection,
             BANNER_SORT_NULLS[sortBy],
           ),
@@ -225,6 +243,15 @@ export class BannersService {
     bannerId: string,
     dto: UpdateBannerDto,
   ): Promise<BannerResponseDto> {
+    if (Object.values(dto).every((value) => value === undefined)) {
+      const current = await this.db.query.banner.findFirst({
+        where: eq(banner.id, bannerId),
+      });
+      if (!current) throw notFoundError('bannerNotFound');
+
+      return withImageUrl('banner', current);
+    }
+
     const { startsAt, endsAt, ...fields } = dto;
     if (startsAt !== undefined || endsAt !== undefined || fields.image) {
       const current = await this.db.query.banner.findFirst({

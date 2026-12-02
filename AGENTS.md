@@ -46,7 +46,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 從 `develop` 開分支，所有 PR 都開向 `develop`（GitHub 的預設分支）。絕不開向 `master`：只 merge 進 `master` 的 PR 永遠不會進到 `develop`，之後從 `develop` 開的分支會漏掉它，`master` merge 回來時也會衝突。因為 `develop` 是預設分支，PR 裡的 `Closes #n` 會在 PR merge 進 `develop` 時關閉 issue；只完成 issue 一部分的 PR 用 `Part of #n`。
 
-每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `lint`、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這四個，外加上面的 `tsc` 型別檢查（CI 不跑），並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook，CI 也不檢查格式）。新功能要附單元測試。
+每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `lint`、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這四個，外加上面的 `tsc` 型別檢查（CI 不跑），並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook，CI 也不檢查格式）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
 
 ## 架構（Architecture）
 
@@ -62,6 +62,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
   — `src/generated/i18n.generated.ts` 由執行中的 app 重新產生（開機時，以及 `dist/i18n` 變動時），`build` 不會產生它；所以在 `src/i18n/*/*.json` 新增 key 後，要先跑一次 app，才寫用到它的 `i18n.t()` 呼叫，否則 `build` 會因未知的 key 失敗。app 開不起來時（沒有資料庫），手動加上該 key 的 `"<key>": string;` 這一行，位置照 key 在 JSON 檔中的位置，也就是產生器寫入的順序，不是字母順序（刪掉的 key 也要刪掉那一行），並在下次 app 執行時確認它沒有變動
   — 同樣的原因，在同一個 checkout 跑 `build` 前要先停掉 app（包括 `start:dev`）：`build` 會刪掉 `dist/`，app 會把這個檔重寫成幾乎是空的，接著 `build` 就會在每個 `i18n.t()` 呼叫失敗。用 `git checkout -- src/generated/i18n.generated.ts` 復原；但如果對它有手動修改，要先 commit，否則 checkout 會把修改丟掉
 - **金流**：ECPay 整合（`src/ecpay/`），含 AIO 結帳與發票服務
+- **幣別**：門市的 `organization.currency` 只接受金流收得了的幣別（`SUPPORTED_CURRENCIES`，`src/common/utils/currency.ts`；綠界只收 TWD），優惠券的 `discountCurrency` 由後端依適用門市決定。品牌層級的金額（點數比例、目錄建議售價、補扣點上限）以 TWD 計；開海外分店的備案見 #689，在那之前不要讓這些金額依門市幣別換算
 - **即時**：`src/events/` 裡的 Socket.io gateway
 - **Email**：`src/mails/` 裡的 Nodemailer + Handlebars 模板
 
@@ -76,9 +77,13 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | MenusModule          | `src/menus/`           | 菜單、分類、品項、offer、加購、客製選項                                                        |
 | CatalogModule        | `src/catalog/`         | 品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD 與排序               |
 | OrdersModule         | `src/orders/`          | 訂單生命週期、付款紀錄、品項銷售報表                                                           |
+| SharedCartsModule    | `src/shared-carts/`    | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule        | `src/coupons/`         | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule         | `src/points/`          | 會員點數交易、兌換、全品牌點數規則                                                             |
+| MemberTiersModule    | `src/member-tiers/`    | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
 | BannersModule        | `src/banners/`         | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
+| StorePhotosModule    | `src/store-photos/`    | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
+| ImagesModule         | `src/images/`          | 圖片端點、S3 相容儲存上傳與孤兒清理（見「Images」）                                            |
 | DonateCodesModule    | `src/donate-codes/`    | 發票捐贈碼查詢                                                                                 |
 | GcisModule           | `src/gcis/`            | 經濟部商工登記查詢（統一編號查詢）                                                             |
 | EcpayModule          | `src/ecpay/`           | 金流閘道（AIO 結帳 + 發票）                                                                    |
@@ -99,6 +104,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | HealthModule         | `src/health/`          | `GET /api/health`（Terminus）：用 `select 1` 檢查資料庫                                        |
 | ChecklistsModule     | `src/checklists/`      | 例行檢查表：各門市的檢查表模板與執行紀錄                                                       |
 | CashDevicesModule    | `src/cash-devices/`    | 現金自助繳費機台：各門市的現金機台與其事件帳                                                   |
+| EquipmentModule      | `src/equipment/`       | 門市設備：各門市的設備、保養項目與完成保養的紀錄                                               |
 | OperatingCostsModule | `src/operating-costs/` | 固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）                              |
 
 大多數以門市為範圍的路由都巢狀在 `organizations/:organizationSlug/...` 底下。個人的路由在 `users/me/...` 底下（訂單、優惠券、點數）。
@@ -114,7 +120,8 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `catalog.ts` — `catalogSection`、`catalogItem`、`catalogItemAddOn`、`catalogModifierGroup`、`catalogModifier`、`catalogItemModifierGroup`（品牌目錄，`docs/menu-catalog.md`）
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
-- `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列的點數規則）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
+- `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
+- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`）、`memberTierHistory`；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
 - `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
@@ -126,17 +133,19 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `printers.ts` — `printer`、`orderTicketJob`
 - `push.ts` — `pushSubscription`
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
+- `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）
 - `operating-costs.ts` — `operatingCost`（`(organization_id, category, effective_from)` unique，`input_tax_deductible`；見「Break-Even」）
 - `checklists.ts` — `checklistTemplate`、`checklistTemplateItem`、`checklistRun`、`checklistRunItem`、`checklistSetting`
 - `store-layout.ts` — `storeLayout`
 - `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`
+  — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
 - `quant.ts` — `quantBot` 與其他 `quant*` 資料表
 - `enums.ts` — 共用的 pgEnum（`genders`、`languages`、`restrictedDiet`、供應溫度、甜度、`cupSize` 與 `cupSeal`），以及 `LocalizedText`、`DEFAULT_LANGUAGE`
 - `columns.helpers.ts` — 共用的欄位 builder。其 `timestamps` 是**不帶**時區的 `timestamp`；出勤與薪資資料表改用 `withTimezone: true`，所以不要把它們換成這個 helper。
 
 Postgres `integer` 欄位的 DTO 上限，必須替會累加到儲存值上的程式碼留空間：新列會以最大 `sortOrder` + 1 附加在後，或以 0 插在最前並讓既有每一列 +1，而 `reorderSortOrders`（`src/common/utils/sort-order.ts`）會往上重新編號，所以這類欄位的上限要設在合理的範圍（例如 `@Max(9999)`），絕不設成 2147483647，否則溢位的 500 只會延到下一次新增。
 
-Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config.ts` 從 `.env` 或環境變數讀取 `DATABASE_URL`。Render 每次部署都會跑 `pnpm drizzle-kit migrate`，而 local、stage 與 production 共用一個資料庫，所以 migration 會由第一個包含它的部署套用到共用資料庫，不需要手動步驟。migration 執行前必須通過的唯讀檢查寫在它的 PR 描述裡，在 PR merge 或分支部署前執行。
+Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config.ts` 從 `.env` 或環境變數讀取 `DATABASE_URL`。Render 每次部署都會跑 `pnpm drizzle-kit migrate`。local 與 stage（部署 `develop`）共用一個資料庫，production（部署 `master`）用獨立的資料庫，所以 migration 會先由 stage 的部署套用到共用資料庫，`develop` merge 進 `master` 後才由 production 的部署套用，不需要手動步驟。發佈時先 merge biru-api，等 `https://api.birucoffee.com/api/health` 回 200 再 merge 兩個前端：前台 build 時會呼叫正式 API，API 不正常時 build 會失敗。migration 執行前必須通過的唯讀檢查寫在它的 PR 描述裡，在 PR merge 或分支部署前執行。API 改動帶進 biru-admin AGENTS.md「API Types (Codegen)」要求補 case 或標籤的值（`AuditResource`，含 `ATTENDANCE_AUDIT_ACTIONS` 的資源、`DeletedRecordTable`，或 biru-admin 的 `utils/enumOptions.ts` 對應的 enum）時，同時開 biru-admin 的配套 PR（biru 的 `types/api.ts` 同步同一段），只同步這個 API 改動產生的 hunk 並依該段補齊，在 API merge 前維持 draft。
 
 在全新的資料庫上 `drizzle-kit migrate` 會失敗（exit 1、沒有訊息）：它把所有待執行的 migration 放在同一個 transaction 套用，而 `0098`／`0105` 用到 `0084`／`0103` 新增的 enum 值，Postgres 在它們 commit 前會拒絕。改用 `pnpm tsx scripts/migrate-fresh-db.ts` 建立空資料庫：它讓每個 migration 各自在自己的 transaction 中套用，並像 `drizzle-kit migrate` 一樣記錄到 `drizzle.__drizzle_migrations`，所以之後的 migration 仍走 `drizzle-kit migrate`。它需要環境變數中的 `DATABASE_URL`，且會拒絕已經有資料表的資料庫。
 
@@ -190,9 +199,9 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 圖片（Images）
 
-菜單、分類、品項、客製選項、目錄的分類、品項與客製選項、banner 與門市照片的圖片，存成 base64 data URL，除非設定了 S3 相容儲存（見「Environment Variables」）：此時 `ImageStorageService`（`src/images/image-storage.service.ts`）會在寫入前上傳每張新圖片，key 為 `<kind>/<imageVersion>.<ext>`，欄位存它的公開 `https://` URL，下面每個 helper 都把它原封不動當作 `imageUrl` 回傳。若是 data URL，它們的端點會回傳 `withImageUrl`（`src/images/image-url.ts`）產生的 `imageUrl`，也就是 `/api/images/:kind/:id/:version.:ext`（`imageVersion`：data URL 的 SHA-256 前 16 個 hex 字元；只需要 URL 的查詢改 select `imageRefSql` 而不是圖片本身（`imageRefQuery`），再交給 `withImageRefUrl`，點餐菜單以及菜單、banner、門市照片列表都這樣做，讓圖片永遠不離開 Postgres；分頁列表先以 `withoutImage` select 該頁，之後再加上 `withImageRefs`，因為在分頁查詢裡 Postgres 會對每個符合的列做雜湊，而不只是該頁）。`ImagesController` 提供這個端點，不限流，目前版本給一年的 `immutable` 快取（`audit_log.changes` 仍保留 data URL）。編輯對話框只在上傳的圖片與 `imageUrl` 不同時才送出 `image`，絕不送出 URL 本身。只有新圖片會改變 URL：重新排序、切換開關或編輯其他欄位都會保留它，讓瀏覽器與圖片最佳化器保留它們的副本；過時的版本或副檔名仍會回傳目前的圖片（若該列已移到儲存空間，就從其儲存 URL 抓一次），並以 `no-cache` 取代 `immutable`，因為前台對 banner 與門市照片列表的快取（`"use cache"`）比一次編輯的時間還長，而且所有環境共用一個資料庫，沒有任何快取能在每次編輯時失效。不要用 redirect 回應它：Next 的圖片最佳化器會拒絕本地圖片的非 2xx 回應。不論 `no-cache` 怎麼說，最佳化器仍會把從過時 URL 抓到的內容保留 `images.minimumCacheTTL`（預設 4 小時）。只有找不到該列或圖片時才回 404。這個端點是匿名的，不檢查該列是否已發布：URL 只會由已經授權呼叫者的端點發出，而 Next 的圖片最佳化器抓取來源時不帶訪客的 cookie。版本不是存取檢查：曾經拿到 URL 的人，在該列或其圖片被刪除前，都會一直看到該列目前的圖片。
+菜單、分類、品項、客製選項、目錄的分類、品項與客製選項、banner 與門市照片的圖片，存成 base64 data URL，除非設定了 S3 相容儲存（見「Environment Variables」）：此時 `ImageStorageService`（`src/images/image-storage.service.ts`）會在寫入前上傳每張新圖片，key 為 `<kind>/<imageVersion>.<ext>`，欄位存它的公開 `https://` URL，下面每個 helper 都把它原封不動當作 `imageUrl` 回傳。若是 data URL，它們的端點會回傳 `withImageUrl`（`src/images/image-url.ts`）產生的 `imageUrl`，也就是 `/api/images/:kind/:id/:version.:ext`（`imageVersion`：data URL 的 SHA-256 前 16 個 hex 字元；只需要 URL 的查詢改 select `imageRefSql` 而不是圖片本身（`imageRefQuery`），再交給 `withImageRefUrl`，點餐菜單以及菜單、banner、門市照片列表都這樣做，讓圖片永遠不離開 Postgres；分頁列表先以 `withoutImage` select 該頁，之後再加上 `withImageRefs`，因為在分頁查詢裡 Postgres 會對每個符合的列做雜湊，而不只是該頁）。`ImagesController` 提供這個端點，不限流，目前版本給一年的 `immutable` 快取（`audit_log.changes` 仍保留 data URL）。編輯對話框只在上傳的圖片與 `imageUrl` 不同時才送出 `image`，絕不送出 URL 本身。只有新圖片會改變 URL：重新排序、切換開關或編輯其他欄位都會保留它，讓瀏覽器與圖片最佳化器保留它們的副本；過時的版本或副檔名仍會回傳目前的圖片（若該列已移到儲存空間，就從其儲存 URL 抓一次），並以 `no-cache` 取代 `immutable`，因為前台對 banner 與門市照片列表的快取（`"use cache"`）比一次編輯的時間還長，而且 local 與 stage 共用一個資料庫，沒有任何快取能在每次編輯時失效。不要用 redirect 回應它：Next 的圖片最佳化器會拒絕本地圖片的非 2xx 回應。不論 `no-cache` 怎麼說，最佳化器仍會把從過時 URL 抓到的內容保留 `images.minimumCacheTTL`（預設 4 小時）。只有找不到該列或圖片時才回 404。這個端點是匿名的，不檢查該列是否已發布：URL 只會由已經授權呼叫者的端點發出，而 Next 的圖片最佳化器抓取來源時不帶訪客的 cookie。版本不是存取檢查：曾經拿到 URL 的人，在該列或其圖片被刪除前，都會一直看到該列目前的圖片。
 
-`pnpm tsx scripts/migrate-images-to-storage.ts` 會計算這些資料表、`user.image` 與 `organization.logo`（後兩者只計算下方 hook 會接受的）中剩下的 data URL；加 `--apply` 會把它們搬到儲存空間。所有環境共用資料庫，所以要先在每個前端部署設定 `NEXT_PUBLIC_IMAGE_HOST`，否則 next/image 會拒絕搬移後的 URL。
+`pnpm tsx scripts/migrate-images-to-storage.ts` 會計算這些資料表、`user.image` 與 `organization.logo`（後兩者只計算下方 hook 會接受的）中剩下的 data URL；加 `--apply` 會把它們搬到儲存空間。要先在讀取該資料庫的每個前端部署設定 `NEXT_PUBLIC_IMAGE_HOST`，否則 next/image 會拒絕搬移後的 URL。
 
 會員頭像（`user.image`）與門市 logo（`organization.logo`）的 data URL 也以同樣方式上傳，由 `src/auth/index.ts` 的 better-auth hook 負責，key 為 `user/` 與 `organization/`。hook 只接受空字串、任何標準形式（`URL.href`）的 https URL（例如 Google 的頭像），或符合 `IMAGE_DATA_URL_PATTERN`（`src/common/constants/image.ts`）的 data URL，且長度不超過 `IMAGE_DATA_URL_MAX_LENGTH`；其他字串一律以 `INVALID_IMAGE` 拒絕。它們不是 `IMAGE_KINDS`，所以 `/api/images/:kind` 不提供它們；孤兒清理也會列出它們的前綴。
 
@@ -200,7 +209,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 點數到期（Points Expiry）
 
-點數在取得一年後到期：訂單的 `paymentDate`（或調整時間）一個日曆年後那天台灣時間的結束，2/29 退回 2/28，由 `src/points/points.service.ts` 的 `toExpiresAt` 計算。期限是刻意固定的，不是設定值：可設定的期限會讓同一位會員的各批點數期限不同，也很難解釋，所以不要再加回有效年數欄位。`expiresAt` 在記錄該批點數時蓋上，之後不得縮短；取得的點數若為 `null`，代表是在這條規則存在前記錄的，永不到期。
+點數在取得一年後到期：訂單的 `paymentDate`（或調整時間）一個日曆年後那天台灣時間的結束，2/29 退回 2/28，由 `src/points/point-expiry.ts` 的 `toExpiresAt` 計算。期限是刻意固定的，不是設定值：可設定的期限會讓同一位會員的各批點數期限不同，也很難解釋，所以不要再加回有效年數欄位。`expiresAt` 在記錄該批點數時蓋上，之後不得縮短；取得的點數若為 `null`，代表是在這條規則存在前記錄的，永不到期。
 
 ### 食材庫存（Ingredient Stock）
 
@@ -210,7 +219,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 有 `unlimitedStock` 的食材永遠不扣除：訂單消耗、批次生產原料與低庫存檢查都會跳過它，對它記錄耗損會在 service 中以 `unlimitedStockWaste` 拒絕，而不只是在後台 UI 隱藏。
 
-有 `daily_limit` 的 `offer` 是每日限量品項：它的 `inventory_level.value` 保持為今天剩下的數量，並在每個營業日開始時重設為 `daily_limit`；營業日是提早四小時的台灣日期（`businessDay`，`src/inventory/offer-daily-limit.ts`），所以 04:00 開始新的一天。`daily_limit_reset_on` 是它上次重設的營業日；`MenuStockService.resetDailyLimits` 會重設所有落後的 offer，再更新售完狀態。04:00 的 cron 對每間門市執行它，點餐菜單讀取、下單與付款結果也會先對自己的門市執行它，所以 cron 漏跑或停用都不影響。它們在訂單的 transaction 之前執行它，絕不在 transaction 之內：它會鎖住該門市所有到期的 offer，這會破壞訂單持有的 offer 以 id 遞增順序上鎖的規則。設定新的 `daily_limit` 時，今天剩下的數量設為上限減去今天訂單保留的數量（`held_offer_stock`），最低為 0，且只有 `menu: ['update']` 能變更它；清除它則保留送來的剩餘數量。取消之前營業日的訂單，不會把它保留的份數還給每日限量的 offer。
+有 `daily_limit` 的 `offer` 是每日限量品項：它的 `inventory_level.value` 保持為今天剩下的數量，並在每個營業日開始時重設為 `daily_limit`；每間門市的營業日從前一天打烊到當天開店的中點開始（`loadBusinessDay`，`src/inventory/offer-daily-limit.ts`，含特殊營業時間），沒有打烊空檔時為 04:00。`daily_limit_reset_on` 是它上次重設的營業日；`MenuStockService.resetDailyLimits` 會重設所有落後的 offer，再更新售完狀態。每小時的 cron 對每間門市執行它，點餐菜單讀取、下單與付款結果也會先對自己的門市執行它，所以 cron 漏跑或停用都不影響。它們在訂單的 transaction 之前執行它，絕不在 transaction 之內：它會鎖住該門市所有到期的 offer，這會破壞訂單持有的 offer 以 id 遞增順序上鎖的規則。設定新的 `daily_limit` 時，今天剩下的數量設為上限減去今天訂單保留的數量（`held_offer_stock`），最低為 0，且只有 `menu: ['update']` 能變更它；清除它則保留送來的剩餘數量。取消之前營業日的訂單，不會把它保留的份數還給每日限量的 offer。
 
 `offer.eligible_quantity.maxValue` 是限購，只能設在有 `daily_limit` 的 offer 上且不大於它（清除 `daily_limit` 前要先清除它），只有 `menu: ['update']` 能變更。`OrderPricingService.resolveOrderItems` 把同一品項在一筆訂單內的份數（含作為加購品的份數）合計比對；帶會員時改比對加上 `purchasedToday`（`src/orders/eligible-quantity.ts`：同門市、同營業日、不含 `OrderCancelled`、`OrderProblem` 與 `OrderReturned` 的訂單；前台從 `GET /api/users/me/purchased-today` 取得）的份數。下單時會員的檢查要在鎖住 `organization` 列之後、於訂單的 transaction 內重做（`assertMemberEligibleQuantities`），否則同一會員同時下的兩張單都會通過。共享購物車的加入只檢查單筆合計，累計算在送出的會員身上。
 
@@ -294,8 +303,8 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - `MAIL_HOST`／`MAIL_USER`／`MAIL_PASS` — SMTP，除非 `MAIL_PREVIEW=true`（改用 jsonTransport + 本機預覽），否則必填
 - `ECPAY_BASE_MERCHANT_ID`／`ECPAY_BASE_HASH_KEY`／`ECPAY_BASE_HASH_IV`／`ECPAY_BASE_RETURN_URL` — AIO 結帳
 - `ECPAY_INVOICE_MERCHANT_ID`／`ECPAY_INVOICE_HASH_KEY`／`ECPAY_INVOICE_HASH_IV` — 發票
-- `ECPAY_OPERATION_MODE` — 選擇 ECPay 測試或正式端點。也控制每個 `@Cron`：local、stage 與 production 共用一個資料庫，所以 cron 工作只在它為 `Production` 時執行（每個 `@Cron` 都必須傳 `disabled: !CRON_ENABLED`），除非設定了 `CRON_ENABLED`。已經依環境區分的 `@Interval` 工作不受控制
-- `CRON_ENABLED` — `true`／`false`；覆寫上面 `ECPAY_OPERATION_MODE` 的規則。環境共用一個資料庫時不要設定，否則 cron 會在它上面跑兩次（#573）
+- `ECPAY_OPERATION_MODE` — 選擇 ECPay 測試或正式端點。也控制每個 `@Cron`：local 與 stage 共用一個資料庫，所以 cron 工作只在它為 `Production` 時執行（每個 `@Cron` 都必須傳 `disabled: !CRON_ENABLED`），除非設定了 `CRON_ENABLED`。已經依環境區分的 `@Interval` 工作不受控制
+- `CRON_ENABLED` — `true`／`false`；覆寫上面 `ECPAY_OPERATION_MODE` 的規則。不要在 local 與 stage 同時設成 `true`，否則 cron 會在共用的資料庫上跑兩次（#573）
 - `COOKIE_PREFIX` — 英文字母、數字、`-` 或 `_`；better-auth 的 `advanced.cookiePrefix`（未設定則維持 `better-auth`），也以 `<prefix>.<name>` 用在每個 site cookie 名稱上，呼叫端在設定或讀取前都用 `siteCookieName` 包起來，讓用另一個資料庫的環境不會覆寫另一邊在 `.birucoffee.com` 上的 cookie。變更它會讓該環境的所有人登出
 - `NEXT_URL` — 前台 origin（CORS + ECPay 導向白名單）
 - `NEXT_ADMIN_URL` — 後台 origin（同樣兩個用途）
@@ -303,12 +312,12 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - `TRUSTED_PROXIES` — 以逗號分隔的 proxy 位址／CIDR 或 proxy-addr preset。未設定代表 `trust proxy: false`，打卡 IP 白名單會 fail closed；若 `CLIENT_IP_HEADER` 也未設定，所有 Nest throttler 都會關閉，better-auth 只保留較嚴格的內建限制，且全平台共用（`NODE_ENV=production` 時會在開機時記錄）
 - `CLIENT_IP_HEADER` — 存放 client IP 的 header，例如 `CF-Connecting-IP`；優先於 `req.ip`。只有在每個請求都經過 Cloudflare 到達 API 時（onrender.com 已停用）才設定，否則這個 header 可以被偽造
 - `CLIENT_IP_FORWARD_SECRET` — 與 biru 前台的伺服器共用（那邊同名，絕不加 `NEXT_PUBLIC_`）；至少 32 bytes 的隨機值。未設定代表忽略轉送的 client IP
-- `FIELD_ENCRYPTION_KEYS` — `src/common/utils/field-encryption.ts` 用的 `v3:<base64 32 bytes>,v2:<...>,legacy` 金鑰；第一把用來加密，其餘只用來解密。`legacy`（沒有金鑰）是從 `BETTER_AUTH_SECRET` 推導出的金鑰，寫出不帶前綴的 `iv.tag.ciphertext` 格式；它與 purpose info 字串裡的 `-v1` 無關。未設定的行為等同只有 `legacy`（開機時記錄）；格式錯誤的值會讓 app 在開機時停止。local、stage 與 production 共用一個資料庫，所以只有在每個環境都能解密某把金鑰後，它才能排第一：(1) 每個環境都設為 `legacy,v2:…`；(2) 全部部署完後，改成 `v2:…,legacy`。輪替也一樣：先在每個環境把新金鑰加在第二位，再移到第一位。一旦有帶前綴的密文存在，就絕不能退回不支援它的 build。不帶前綴的密文在重新加密前仍需要 `BETTER_AUTH_SECRET`：新金鑰在每個環境都排第一後，用該環境的 `FIELD_ENCRYPTION_KEYS`、`BETTER_AUTH_SECRET` 與 `BETTER_AUTH_URL` 執行 `pnpm tsx scripts/reencrypt-fields.ts`，它會依金鑰版本計算每個加密欄位的值，以及解密失敗的列數（exit 1）；`--apply` 會用第一把金鑰重新加密，略過期間被改動的列，可以安全地重跑。量化交易的列是各環境獨立的，舊的薪資列只能用寫入它的環境的 secret 解密（在其他環境會算成失敗，直到該環境跑過 `--apply`），所以每個環境都要跑；只有在每個環境都回報沒有需要重新加密的資料後，才能拿掉 `legacy` 或舊金鑰
+- `FIELD_ENCRYPTION_KEYS` — `src/common/utils/field-encryption.ts` 用的 `v3:<base64 32 bytes>,v2:<...>,legacy` 金鑰；第一把用來加密，其餘只用來解密。`legacy`（沒有金鑰）是從 `BETTER_AUTH_SECRET` 推導出的金鑰，寫出不帶前綴的 `iv.tag.ciphertext` 格式；它與 purpose info 字串裡的 `-v1` 無關。未設定的行為等同只有 `legacy`（開機時記錄）；格式錯誤的值會讓 app 在開機時停止。local 與 stage 共用一個資料庫，所以只有在共用它的每個環境都能解密某把金鑰後，它才能排第一：(1) 每個環境都設為 `legacy,v2:…`；(2) 全部部署完後，改成 `v2:…,legacy`。輪替也一樣：先在每個環境把新金鑰加在第二位，再移到第一位。一旦有帶前綴的密文存在，就絕不能退回不支援它的 build。不帶前綴的密文在重新加密前仍需要 `BETTER_AUTH_SECRET`：新金鑰在每個環境都排第一後，用該環境的 `FIELD_ENCRYPTION_KEYS`、`BETTER_AUTH_SECRET` 與 `BETTER_AUTH_URL` 執行 `pnpm tsx scripts/reencrypt-fields.ts`，它會依金鑰版本計算每個加密欄位的值，以及解密失敗的列數（exit 1）；`--apply` 會用第一把金鑰重新加密，略過期間被改動的列，可以安全地重跑。量化交易的列是各環境獨立的，舊的薪資列只能用寫入它的環境的 secret 解密（在其他環境會算成失敗，直到該環境跑過 `--apply`），所以每個環境都要跑；只有在每個環境都回報沒有需要重新加密的資料後，才能拿掉 `legacy` 或舊金鑰
 - `S3_ENDPOINT`／`S3_REGION`／`S3_ACCESS_KEY_ID`／`S3_SECRET_ACCESS_KEY`／`S3_BUCKET` — S3 相容 bucket（Supabase Storage，path-style），存放菜單、banner 與門市照片圖片、會員頭像與門市 logo；六個 S3 變數要全設或全不設：全不設時新圖片仍以 base64 data URL 存在 Postgres，只設一部分會讓 app 在開機時停止
 - `S3_PUBLIC_URL` — 該 bucket 的公開 URL 前綴（`https://<project_ref>.supabase.co/storage/v1/object/public/<bucket>`）；上傳後的圖片 URL 是它加上 key
 - `SENTRY_DSN` — Sentry 專案 DSN，由 `src/instrument.ts` 在 Nest 開機前直接讀取；未設定代表 Sentry 關閉。只送出 5xx 與非 `HttpException` 的錯誤（來自 `AllExceptionsFilter`／`AllWsExceptionsFilter`），絕不送 4xx，不含 cookie、body、IP、URL query string 或 SQL 參數，只含 user id
 - `SENTRY_ENVIRONMENT` — 事件的 Sentry `environment`（例如 `production`、`stage`）
-- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`／`VAPID_PRIVATE_KEY`／`VAPID_SUBJECT` — Web Push 的 VAPID 金鑰（`npx web-push generate-vapid-keys`；公鑰就是前端同名的變數），以及送給推播服務的 `mailto:` 或 `https:` 聯絡方式；三個要全設或全不設。全不設會關閉推播，所以 `NotificationsService`（`src/push/`）會把每個有 email 的通知改用 email 寄送，其他的（訂單可取餐）就完全不送。設定時，它會推播到收件者的訂閱，只有在沒有訂閱或每個推播都失敗時才寄信，並刪除推播服務回 404／410 的訂閱。它只連線到每個 DNS 位址都是公開位址的推播 host，固定連那些位址，不跟隨 redirect，socket timeout 10 秒
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`／`VAPID_PRIVATE_KEY` — Web Push 的 VAPID 金鑰（`npx web-push generate-vapid-keys`；公鑰就是前端同名的變數）；兩個要全設或全不設，設定時 `MAIL_USER` 必須是 email，它會以 `mailto:` 作為送給推播服務的聯絡方式。全不設會關閉推播，所以 `NotificationsService`（`src/push/`）會把每個有 email 的通知改用 email 寄送，其他的（訂單可取餐）就完全不送。設定時，它會推播到收件者的訂閱，只有在沒有訂閱或每個推播都失敗時才寄信，並刪除推播服務回 404／410 的訂閱。它只連線到每個 DNS 位址都是公開位址的推播 host，固定連那些位址，不跟隨 redirect，socket timeout 10 秒
 - `PORT` — HTTP port（預設 3001）
 
 `JWT_ACCESS_SECRET`、`JWT_REFRESH_SECRET`、`JWT_ACCESS_EXPIRES_IN`、`JWT_REFRESH_EXPIRES_IN` 與 `POSTMAN_API_KEY` 存在於 `.env`，但 `src/` 裡沒有任何地方參照它們，是 better-auth 之前留下的。
@@ -344,7 +353,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 依以下順序決定：
 
 1. **已安裝版本的官方文件**：先查 `package.json`／`node_modules` 的版本，絕不憑記憶。Next.js（`node_modules/next/dist/docs/`、next-devtools MCP）、MUI（mui-mcp）、better-auth、Drizzle、NestJS、next-intl、SWR、Zod 等。用文件示範的寫法，不用繞路；絕不用文件標為 deprecated 的 API。已安裝套件的 `.d.ts` 是最終依據；部落格、問答等二手資料不能當依據。
-2. **本 repo 的既有模式**：文件沒定死時，先用 `rg` 找同 repo 解決同一類問題的既有機制（service、helper、DTO、decorator、guard），有就重用，照最相近實作的結構、命名與位置寫。照抄前先確認它沒有你正在修的缺陷；有的話那部分不要抄，並在 PR 點名那份複本，讓它也被修掉。
+2. **本 repo 的既有模式**：文件沒定死時，先用 `rg` 找同 repo 解決同一類問題的既有機制（service、helper、DTO、decorator、guard），有就重用，照最相近實作的結構、命名與位置寫。照抄前先確認它沒有缺陷。遇到任何缺陷時，用 `rg` 找出同一種寫法的每個位置一起修，根本原因在共用層就修在共用層（優先於下方的 Surgical Changes）。
 3. **最主流的選項**：前兩者都決定不了時。
 
 **勞動法規**：出勤、請假、薪資、加班等涉及勞動法規的計算或規則，PR 要附法條與出處（law.moj.gov.tw 或勞動部公告）；找不到依據就不實作，先向開發者提出。

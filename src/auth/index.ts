@@ -53,7 +53,7 @@ import {
   rateLimitEnabled,
 } from '../common/trusted-proxy.js';
 import { diffAuditRows } from '../common/utils/audit-diff.js';
-import { isValidCurrency } from '../common/utils/currency.js';
+import { isSupportedCurrency } from '../common/utils/currency.js';
 import { isValidOpeningHours } from '../common/utils/opening-hours.js';
 import { db } from '../db/index.js';
 import * as schema from '../db/schema/index.js';
@@ -141,9 +141,10 @@ const assertValidOrganizationInput = (
       message: 'hasMap must be a Google Maps embed URL',
     });
 
-  if (Object.hasOwn(data, 'currency') && !isValidCurrency(data.currency))
+  if (Object.hasOwn(data, 'currency') && !isSupportedCurrency(data.currency))
     throw new APIError('BAD_REQUEST', {
-      message: 'currency must be an uppercase ISO 4217 code',
+      message: 'currency must be one the payment gateway accepts',
+      code: 'UNSUPPORTED_CURRENCY',
     });
 
   for (const [field, max] of Object.entries(PICKUP_FIELD_MAXIMUMS)) {
@@ -707,7 +708,7 @@ export const createAuth = (
         emailSubscribed: {
           type: 'boolean',
           required: true,
-          defaultValue: true,
+          defaultValue: false,
         },
         firstName: {
           type: 'string',

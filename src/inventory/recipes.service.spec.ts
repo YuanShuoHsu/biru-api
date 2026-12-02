@@ -226,6 +226,21 @@ describe('RecipesService', () => {
     ).toEqual(['milk', 'beans']);
   });
 
+  it('空的更新不寫入，回傳現有的食譜與材料；找不到時回 404', async () => {
+    const unchanged = await service.update('latte', {});
+    expect(unchanged).toMatchObject({ id: 'latte', menuItemId: 'latte-item' });
+    expect(unchanged).not.toHaveProperty('recipeIngredients');
+    await expect(service.update('missing', {})).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      service.updateIngredient('latte', 'a', {}),
+    ).resolves.toMatchObject({ id: 'a', ingredientId: 'milk' });
+    await expect(
+      service.updateIngredient('mocha', 'a', {}),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
   it('沒有採購權限時依成本排序材料回 403 forbidden', async () => {
     await expect(
       service.findAllIngredients('recipe', { sortBy: 'cost' }, false),

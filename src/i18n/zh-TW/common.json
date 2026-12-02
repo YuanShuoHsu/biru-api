@@ -172,6 +172,7 @@
     "applicableOrganizationNotFound": "找不到部分所選店家，可能已被刪除",
     "codeExists": "此優惠碼已存在",
     "couponNotFound": "找不到這張優惠券，可能已被刪除",
+    "currencyMixed": "所選門市的幣別不同，不能共用一張優惠券，請依幣別分別建立。",
     "expired": "優惠碼已過期",
     "grantExpired": "此優惠券已過期，無法發放",
     "grantInactive": "此優惠券已停用，無法發放",
@@ -190,7 +191,7 @@
     "organizationClosed": "所選店家已停業，無法設為適用店家",
     "perUserLimitReached": "您已使用過此優惠碼",
     "percentageTooHigh": "百分比折扣不能超過 100",
-    "pointsOnly": "此優惠碼需以點數兌換後才能使用",
+    "pointsOnly": "此優惠碼需以貓罐頭兌換後才能使用",
     "scheduleInvalid": "開始時間必須早於結束時間",
     "usedUp": "此優惠碼已達使用上限"
   },
@@ -203,6 +204,11 @@
   },
   "donateCodes": {
     "listUnavailable": "目前無法取得捐贈碼清單，請稍後再試，或改選其他發票類型"
+  },
+  "equipment": {
+    "equipmentMaintenanceInFuture": "保養完成時間不能晚於現在",
+    "equipmentMaintenanceTaskNotFound": "找不到這個保養項目，可能已被刪除",
+    "equipmentNotFound": "找不到這台設備，可能已被刪除"
   },
   "exceptions": {
     "badRequest": "請求格式不正確",
@@ -226,10 +232,12 @@
     "ingredientInUse": "這項食材仍被食譜使用，請先從食譜中移除",
     "ingredientNotFound": "找不到這項食材，可能已被刪除",
     "insufficientStock": "部分原料庫存不足，無法製作這一批。請先進貨或盤點",
+    "inventoryTransactionExportTooLarge": "符合條件的庫存異動超過 {max} 筆，請縮小篩選範圍（例如時間）後再匯出",
     "modifierRecipeYieldNotOne": "綁定選項的食譜份量必須為 1",
     "packageRequired": "沒有來源食譜的食材須填寫包裝價格、內容量與單位",
     "packageUnitIncompatible": "內容量單位與庫存單位不相容",
     "purchaseFieldsOnSourcedIngredient": "由來源食譜製成的食材不能設定包裝價格、內容量或供應商",
+    "receiptNotFound": "找不到這張進貨單",
     "receiptPackageMissing": "這項食材沒有設定包裝規格，請直接填寫數量",
     "receiptQuantityRequired": "每一項請填寫包裝數或數量其中之一",
     "receiptSourcedIngredient": "這項食材由來源食譜製成，請用製作批次入庫，不能點收進貨",
@@ -274,6 +282,12 @@
       "voided": "已作廢"
     },
     "voidWriteFailed": "發票 {invoiceNumber} 已於綠界作廢，但本機未寫入，請以查證功能確認後人工補正"
+  },
+  "memberTiers": {
+    "bronze": "幼貓",
+    "gold": "貓星人",
+    "silver": "成貓",
+    "starter": "奶貓"
   },
   "menus": {
     "addOnMenuSectionNotFound": "找不到這個加購分組，可能已被刪除",
@@ -405,14 +419,13 @@
     "specialHoursTooLong": "特殊營業日最長只能設定一年。"
   },
   "points": {
-    "adjustOwnerOnly": "本店對同一會員當日補點與扣點合計超過 {maxPoints} 點，只有擁有者能調整",
-    "adjustSelf": "不能調整自己的點數",
-    "insufficient": "點數不足",
-    "notEnabled": "點數功能尚未啟用",
-    "notRedeemable": "此優惠券無法用點數兌換",
+    "adjustOwnerOnly": "本店對同一會員當日補發與扣除的貓罐頭合計超過 {maxPoints} 個，只有擁有者能調整",
+    "adjustSelf": "不能調整自己的貓罐頭",
+    "insufficient": "貓罐頭不足",
+    "notRedeemable": "此優惠券無法用貓罐頭兌換",
     "perUserLimitReached": "您已兌換過此優惠券",
     "reportMonthNotStarted": "對帳月份尚未開始",
-    "settingNotFound": "點數規則尚未設定"
+    "settingNotFound": "貓罐頭規則尚未設定"
   },
   "quant": {
     "aiKeyInvalid": "Claude API key 驗證失敗：{message}",
@@ -453,6 +466,7 @@
     "orderNotFound": "找不到這筆委託",
     "orderSizeRejected": "委託數量不符合交易所限制，請確認數量的最小值、最大值與小數位數",
     "signalBotLiveOnly": "訊號機器人由 Pionex 執行，只能建立實盤",
+    "symbolUnknown": "找不到交易對 {symbol}",
     "futuresStrategyPaperOnly": "合約的 DCA／指標／Webhook 只提供模擬盤；實盤請改用「訊號機器人」讓 TradingView 直接觸發 Pionex，或在 Pionex App 建立官方合約機器人",
     "agentTokenInvalid": "Claude Code 連線 token 無效，請到設定頁重新產生",
     "aiRequestNotFound": "找不到這筆 AI 判斷請求",
@@ -499,6 +513,7 @@
       "hour": "小時",
       "ingredient": "食材",
       "jobTitle": "職位",
+      "menuEngineeringCategory": "菜單工程分類",
       "menuItem": "品項",
       "missingEmployerInsurance": "未含雇主勞健保張數",
       "mode": "點餐方式",
@@ -528,6 +543,7 @@
       "total": "合計",
       "unit": "單位",
       "unitCost": "單位成本",
+      "unitGrossProfit": "每份毛利",
       "variance": "差異",
       "wasted": "報廢",
       "wastedCost": "報廢成本",
@@ -540,6 +556,13 @@
       "receive": "進貨",
       "restore": "退單回補",
       "waste": "報廢"
+    },
+    "menuEngineeringCategories": {
+      "dog": "待檢討",
+      "plowhorse": "主力",
+      "puzzle": "潛力",
+      "star": "明星",
+      "unpriced": "成本未設定"
     },
     "orderStatuses": {
       "OrderCancelled": "已取消",

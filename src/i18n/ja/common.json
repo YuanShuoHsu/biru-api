@@ -172,6 +172,7 @@
     "applicableOrganizationNotFound": "選択した店舗の一部が見つかりません。削除された可能性があります",
     "codeExists": "このクーポンコードはすでに存在します",
     "couponNotFound": "クーポンが見つかりません。削除された可能性があります",
+    "currencyMixed": "選択した店舗の通貨が異なるため、1 枚のクーポンを共用できません。通貨ごとに別のクーポンを作成してください。",
     "expired": "クーポンコードの有効期限が切れています",
     "grantExpired": "このクーポンは有効期限が切れているため、配布できません",
     "grantInactive": "このクーポンは無効になっているため、配布できません",
@@ -190,7 +191,7 @@
     "organizationClosed": "選択した店舗は営業終了しているため、適用店舗に設定できません",
     "perUserLimitReached": "このクーポンコードは既にご利用済みです",
     "percentageTooHigh": "パーセント割引は100を超えられません",
-    "pointsOnly": "このクーポンコードはポイントと交換してからご利用いただけます",
+    "pointsOnly": "このクーポンコードはねこ缶と交換してからご利用いただけます",
     "scheduleInvalid": "開始日時は終了日時より前にしてください",
     "usedUp": "このクーポンコードは利用上限に達しました"
   },
@@ -203,6 +204,11 @@
   },
   "donateCodes": {
     "listUnavailable": "現在、寄付コードの一覧を取得できません。しばらくしてから再度お試しいただくか、別のインボイスの種類を選択してください。"
+  },
+  "equipment": {
+    "equipmentMaintenanceInFuture": "保守の完了日時に未来の日時は指定できません。",
+    "equipmentMaintenanceTaskNotFound": "この保守項目が見つかりません。削除された可能性があります。",
+    "equipmentNotFound": "この設備が見つかりません。削除された可能性があります。"
   },
   "exceptions": {
     "badRequest": "リクエストが正しくありません",
@@ -226,10 +232,12 @@
     "ingredientInUse": "この食材はまだレシピで使われています。先にレシピから外してください",
     "ingredientNotFound": "食材が見つかりません。削除された可能性があります",
     "insufficientStock": "このバッチに必要な食材の在庫が足りません。先に仕入れるか棚卸ししてください",
+    "inventoryTransactionExportTooLarge": "条件に一致する在庫の入出庫が {max} 件を超えています。絞り込み（日時など）を狭めてから再度エクスポートしてください",
     "modifierRecipeYieldNotOne": "オプションに紐づけるレシピの出来高は 1 にしてください",
     "packageRequired": "元レシピのない食材には、包装の価格・内容量・単位を入力してください",
     "packageUnitIncompatible": "内容量の単位と在庫単位に互換性がありません",
     "purchaseFieldsOnSourcedIngredient": "元レシピから作る食材には、包装の価格・内容量・仕入先を設定できません",
+    "receiptNotFound": "入荷伝票が見つかりません",
     "receiptPackageMissing": "この食材には包装規格が設定されていません。数量で入力してください",
     "receiptQuantityRequired": "各品目に包装数または数量のどちらか一方を入力してください",
     "receiptSourcedIngredient": "この食材は元レシピから作るため入荷できません。仕込みとして記録してください",
@@ -274,6 +282,12 @@
       "voided": "無効化済み"
     },
     "voidWriteFailed": "インボイス {invoiceNumber} は ECPay で無効化されましたが、システムに記録できませんでした。照会機能で確認のうえ手動で修正してください"
+  },
+  "memberTiers": {
+    "bronze": "若猫",
+    "gold": "ネコ星人",
+    "silver": "成猫",
+    "starter": "子猫"
   },
   "menus": {
     "addOnMenuSectionNotFound": "追加セクションが見つかりません。削除された可能性があります",
@@ -405,14 +419,13 @@
     "specialHoursTooLong": "特別営業日は最長 1 年までです。"
   },
   "points": {
-    "adjustOwnerOnly": "この店舗で同じ会員へのポイント付与と減算が 1 日の合計で {maxPoints} ポイントを超える場合は、オーナーのみ調整できます",
-    "adjustSelf": "自分のポイントは調整できません",
-    "insufficient": "ポイントが不足しています",
-    "notEnabled": "ポイント機能はまだ有効になっていません",
-    "notRedeemable": "このクーポンはポイントと交換できません",
+    "adjustOwnerOnly": "この店舗で同じ会員へのねこ缶の付与と減算が 1 日の合計で {maxPoints} 個を超える場合は、オーナーのみ調整できます",
+    "adjustSelf": "自分のねこ缶は調整できません",
+    "insufficient": "ねこ缶が不足しています",
+    "notRedeemable": "このクーポンはねこ缶と交換できません",
     "perUserLimitReached": "このクーポンは既に交換済みです",
     "reportMonthNotStarted": "レポートの月はまだ始まっていません",
-    "settingNotFound": "ポイントのルールがまだ設定されていません"
+    "settingNotFound": "ねこ缶のルールがまだ設定されていません"
   },
   "quant": {
     "aiKeyInvalid": "Claude API キーの検証に失敗しました：{message}",
@@ -453,6 +466,7 @@
     "orderNotFound": "注文が見つかりません",
     "orderSizeRejected": "注文数量が取引所の制限を満たしていません。最小値・最大値・小数桁数を確認してください",
     "signalBotLiveOnly": "シグナルボットは Pionex で実行されるため実運用のみです",
+    "symbolUnknown": "取引ペア {symbol} が見つかりません",
     "futuresStrategyPaperOnly": "先物の DCA／インジケーター／Webhook は模擬取引のみです。実運用は「シグナルボット」で TradingView から Pionex を直接動かすか、Pionex アプリで公式の先物ボットを作成してください",
     "agentTokenInvalid": "Claude Code の接続トークンが無効です。設定ページで再発行してください",
     "aiRequestNotFound": "AI 判断リクエストが見つかりません",
@@ -499,6 +513,7 @@
       "hour": "時間帯",
       "ingredient": "食材",
       "jobTitle": "職種",
+      "menuEngineeringCategory": "メニューエンジニアリング分類",
       "menuItem": "商品",
       "missingEmployerInsurance": "雇用主負担保険料なしの明細数",
       "mode": "注文方法",
@@ -528,6 +543,7 @@
       "total": "合計",
       "unit": "単位",
       "unitCost": "単位原価",
+      "unitGrossProfit": "1品あたり粗利",
       "variance": "差異",
       "wasted": "廃棄",
       "wastedCost": "廃棄コスト",
@@ -540,6 +556,13 @@
       "receive": "入荷",
       "restore": "返品戻し",
       "waste": "廃棄"
+    },
+    "menuEngineeringCategories": {
+      "dog": "ドッグ",
+      "plowhorse": "プラウホース",
+      "puzzle": "パズル",
+      "star": "スター",
+      "unpriced": "原価未設定"
     },
     "orderStatuses": {
       "OrderCancelled": "キャンセル済み",

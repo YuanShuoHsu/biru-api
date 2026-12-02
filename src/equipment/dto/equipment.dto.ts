@@ -1,0 +1,119 @@
+import { Transform } from 'class-transformer';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  PartialType,
+  PickType,
+} from '@nestjs/swagger';
+
+import {
+  IsInt,
+  IsISO8601,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
+import { trim } from '../../common/utils/trim.js';
+
+export class CreateEquipmentDto {
+  @ApiProperty({ example: '義式咖啡機' })
+  @IsString()
+  @Transform(trim)
+  @IsNotEmpty()
+  @MaxLength(50)
+  name: string;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @Transform(trim)
+  @MaxLength(100)
+  brand?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @Transform(trim)
+  @MaxLength(100)
+  model?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, example: '2026-01-31' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  purchasedOn?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @Transform(trim)
+  @MaxLength(500)
+  note?: string | null;
+}
+
+export class UpdateEquipmentDto extends PartialType(CreateEquipmentDto, {
+  skipNullProperties: false,
+}) {}
+
+export class CreateEquipmentMaintenanceTaskDto {
+  @ApiProperty({ example: '清洗沖煮頭' })
+  @IsString()
+  @Transform(trim)
+  @IsNotEmpty()
+  @MaxLength(50)
+  name: string;
+
+  @ApiProperty({ description: '每隔幾天保養一次' })
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  intervalDays: number;
+}
+
+export class UpdateEquipmentMaintenanceTaskDto extends PartialType(
+  CreateEquipmentMaintenanceTaskDto,
+  { skipNullProperties: false },
+) {}
+
+export class EquipmentQueryDto extends PickType(PaginationQueryDto, [
+  'limit',
+  'offset',
+] as const) {}
+
+export class EquipmentMaintenanceTaskResponseDto {
+  @ApiProperty() id: string;
+  @ApiProperty() equipmentId: string;
+  @ApiProperty() name: string;
+  @ApiProperty() intervalDays: number;
+  @ApiProperty() sortOrder: number;
+  @ApiProperty({ nullable: true, type: Date })
+  lastPerformedAt: Date | null;
+  @ApiProperty() createdAt: Date;
+  @ApiProperty() updatedAt: Date;
+}
+
+export class EquipmentResponseDto {
+  @ApiProperty() id: string;
+  @ApiProperty() organizationId: string;
+  @ApiProperty() name: string;
+  @ApiPropertyOptional({ nullable: true, type: String }) brand: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) model: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String })
+  purchasedOn: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) note: string | null;
+  @ApiProperty({ type: [EquipmentMaintenanceTaskResponseDto] })
+  tasks: EquipmentMaintenanceTaskResponseDto[];
+  @ApiProperty() createdAt: Date;
+  @ApiProperty() updatedAt: Date;
+}
+
+export class EquipmentListResponseDto {
+  @ApiProperty({ type: [EquipmentResponseDto] }) data: EquipmentResponseDto[];
+  @ApiProperty() total: number;
+}

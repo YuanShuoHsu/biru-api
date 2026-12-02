@@ -35,6 +35,7 @@ import { DeletedRecordsModule } from './deleted-records/deleted-records.module.j
 import { DrizzleModule } from './drizzle/drizzle.module.js';
 import { EcpayModule } from './ecpay/ecpay.module.js';
 import { envSchema } from './env.validation.js';
+import { EquipmentModule } from './equipment/equipment.module.js';
 import { EventsModule } from './events/events.module.js';
 import { GcisModule } from './gcis/gcis.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -43,6 +44,7 @@ import { ImagesModule } from './images/images.module.js';
 import type { I18nTranslations } from './generated/i18n.generated.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { MailsModule } from './mails/mails.module.js';
+import { MemberTiersModule } from './member-tiers/member-tiers.module.js';
 import { MailsService } from './mails/mails.service.js';
 import { RolesGuard } from './menus/guards/roles.guard.js';
 import { MenusModule } from './menus/menus.module.js';
@@ -107,6 +109,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     DonateCodesModule,
     DrizzleModule,
     EcpayModule,
+    EquipmentModule,
     EventEmitterModule.forRoot(),
     EventsModule,
     GcisModule,
@@ -130,6 +133,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     }),
     InventoryModule,
     MailsModule,
+    MemberTiersModule,
     MenusModule,
     OperatingCostsModule,
     OrdersModule,

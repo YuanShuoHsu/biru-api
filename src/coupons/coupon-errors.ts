@@ -14,6 +14,7 @@ export const couponErrorCodes = [
   'applicableOrganizationNotFound',
   'codeExists',
   'couponNotFound',
+  'currencyMixed',
   'expired',
   'grantExpired',
   'grantInactive',

@@ -1,0 +1,1 @@
+CREATE INDEX "attendance_audit_actor_idx" ON "attendance_audit" USING btree ("actor_id");

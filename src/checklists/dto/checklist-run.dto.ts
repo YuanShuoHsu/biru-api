@@ -98,6 +98,7 @@ class ChecklistRunItemDto {
   @ApiProperty() outOfRange: boolean;
   @ApiProperty({ nullable: true, type: String }) actionNote: string | null;
   @ApiProperty({ nullable: true, type: String }) filledByName: string | null;
+  @ApiProperty({ nullable: true, type: String }) filledByEmail: string | null;
   @ApiProperty({ nullable: true, type: Date }) filledAt: Date | null;
 }
 
@@ -114,7 +115,11 @@ export class ChecklistRunDto {
     description: '範本已刪除時為 null',
   })
   templateId: string | null;
-  @ApiProperty({ example: '2026-11-16', description: '營業日（平台時區）' })
+  @ApiProperty({
+    example: '2026-11-16',
+    description:
+      '營業日（從門市前一天打烊到當天開店的中點起算，沒有打烊空檔時為台灣時間 04:00）',
+  })
   businessDate: string;
   @ApiProperty() name: string;
   @ApiProperty({

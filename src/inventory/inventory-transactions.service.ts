@@ -6,8 +6,12 @@ import {
   asc,
   count,
   eq,
+  gte,
   ilike,
   inArray,
+  isNotNull,
+  isNull,
+  lt,
   or,
   sql,
   type Column,
@@ -15,8 +19,10 @@ import {
 } from 'drizzle-orm';
 
 import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
+import { DAY_MS } from '../common/constants/timezone.js';
 import { UNIT_FACTORS } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
+import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
@@ -63,6 +69,12 @@ import {
 } from '../events/low-stock-reached.event.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
 
+import {
+  SAMPLE_WEEKS,
+  sameWeekdayWindows,
+  suggestBatches,
+} from './batch-suggestions.js';
+import { BatchSuggestionDto } from './dto/batch-suggestion-response.dto.js';
 import { CreateIngredientBatchDto } from './dto/create-ingredient-batch.dto.js';
 import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
 import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
@@ -76,7 +88,18 @@ import {
   InventoryTransactionExportQueryDto,
   InventoryTransactionPaginationQueryDto,
 } from './dto/inventory-transaction-pagination-query.dto.js';
-import { InventoryReceiptResponseDto } from './dto/inventory-receipt-response.dto.js';
+import {
+  INVENTORY_RECEIPT_DATE_FILTER_FIELDS,
+  INVENTORY_RECEIPT_NUMBER_FILTER_FIELDS,
+  INVENTORY_RECEIPT_PURCHASING_FIELDS,
+  INVENTORY_RECEIPT_STRING_FILTER_FIELDS,
+  InventoryReceiptPaginationQueryDto,
+} from './dto/inventory-receipt-pagination-query.dto.js';
+import {
+  InventoryReceiptListResponseDto,
+  InventoryReceiptResponseDto,
+  InventoryReceiptSuggestionDto,
+} from './dto/inventory-receipt-response.dto.js';
 import {
   InventoryTransactionResponseDto,
   type InventoryTransactionReason,
@@ -86,9 +109,14 @@ import {
   conflictError,
   notFoundError,
 } from './inventory-errors.js';
+import { lowStockSql } from './low-stock.js';
 import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
-import { businessDay } from './offer-daily-limit.js';
-import { baseQuantityOf, unitPriceSql } from './pricing.js';
+import {
+  businessDayOf,
+  loadBusinessDay,
+  loadOpeningCalendar,
+} from './offer-daily-limit.js';
+import { baseQuantityOf, pricingOf, unitPriceSql } from './pricing.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
@@ -136,6 +164,26 @@ const INVENTORY_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   wasteReason: 'last',
 };
 
+const INVENTORY_RECEIPT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  supplierName: 'last',
+  note: 'last',
+  totalCost: 'last',
+};
+
+const RECEIPT_COLUMNS = {
+  id: inventoryReceipt.id,
+  createdAt: inventoryReceipt.createdAt,
+  createdBy: inventoryReceipt.createdBy,
+  note: inventoryReceipt.note,
+  organizationId: inventoryReceipt.organizationId,
+  receivedAt: inventoryReceipt.receivedAt,
+  supplierId: inventoryReceipt.supplierId,
+  supplierName: supplier.name,
+  updatedAt: inventoryReceipt.updatedAt,
+};
+
+export const INVENTORY_TRANSACTION_EXPORT_MAX_ROWS = 10_000;
+
 @Injectable()
 export class InventoryTransactionsService {
   constructor(
@@ -172,8 +220,13 @@ export class InventoryTransactionsService {
     canReadPurchasing: boolean,
   ): Promise<InventoryTransactionResponseDto[]> {
     const { rows } = this.ledgerQuery(ingredientId, query, canReadPurchasing);
+    const found = await rows.limit(INVENTORY_TRANSACTION_EXPORT_MAX_ROWS + 1);
+    if (found.length > INVENTORY_TRANSACTION_EXPORT_MAX_ROWS)
+      throw badRequestError('inventoryTransactionExportTooLarge', undefined, {
+        max: INVENTORY_TRANSACTION_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
 
-    return (await rows).map(this.toLedgerRow(canReadPurchasing));
+    return found.map(this.toLedgerRow(canReadPurchasing));
   }
 
   private ledgerQuery(
@@ -782,7 +835,8 @@ export class InventoryTransactionsService {
     };
 
     const replayed = await findReplay();
-    if (replayed) return this.receiptOf(replayed.id, canReadPurchasing);
+    if (replayed)
+      return this.findReceipt(organizationId, replayed.id, canReadPurchasing);
 
     const { items, note, receivedAt, supplierId } = dto;
     if (
@@ -876,13 +930,301 @@ export class InventoryTransactionsService {
       return receipt.id;
     });
 
-    return this.receiptOf(
+    return this.findReceipt(
+      organizationId,
       receiptId ?? (await findReplay())!.id,
       canReadPurchasing,
     );
   }
 
-  private async receiptOf(
+  async findAllReceipts(
+    organizationId: string,
+    query: InventoryReceiptPaginationQueryDto = {},
+    canReadPurchasing = true,
+  ): Promise<InventoryReceiptListResponseDto> {
+    const {
+      limit = 10,
+      offset = 0,
+      filterField,
+      filterOperator,
+      filterValue,
+      quickFilterEnums,
+      quickFilterValue,
+      since,
+      sortBy,
+      sortDirection = 'desc',
+      supplierId,
+      until,
+    } = query;
+
+    if (
+      !canReadPurchasing &&
+      (supplierId ||
+        [sortBy, filterField].some(
+          (field) =>
+            field && INVENTORY_RECEIPT_PURCHASING_FIELDS.includes(field),
+        ))
+    )
+      throw accessForbiddenError();
+
+    const inReceipt = eq(inventoryTransaction.receiptId, inventoryReceipt.id);
+    const itemCount =
+      sql<number>`(select count(*) from ${inventoryTransaction} where ${inReceipt})`.mapWith(
+        Number,
+      );
+    const totalCost = sql<
+      string | null
+    >`(select case when count(*) = count(${inventoryTransaction.unitCost})
+      then round(sum(${inventoryTransaction.quantity} * ${inventoryTransaction.unitCost}), 2) end
+      from ${inventoryTransaction} where ${inReceipt})`;
+    const supplierName = sql`(select ${supplier.name} from ${supplier} where ${supplier.id} = ${inventoryReceipt.supplierId})`;
+
+    const fieldMap: Record<string, Column | SQL> = {
+      supplierName,
+      note: inventoryReceipt.note,
+      itemCount,
+      totalCost,
+      receivedAt: inventoryReceipt.receivedAt,
+      createdAt: inventoryReceipt.createdAt,
+    };
+
+    const tiebreakers = [
+      orderByDirection(inventoryReceipt.receivedAt, sortDirection),
+      orderByDirection(inventoryReceipt.id, sortDirection),
+    ];
+    const orderBy = sortBy
+      ? [
+          orderByDirection(
+            fieldMap[sortBy],
+            sortDirection,
+            INVENTORY_RECEIPT_SORT_NULLS[sortBy],
+          ),
+          ...tiebreakers,
+        ]
+      : tiebreakers;
+
+    const where = and(
+      eq(inventoryReceipt.organizationId, organizationId),
+      supplierId ? eq(inventoryReceipt.supplierId, supplierId) : undefined,
+      since ? gte(inventoryReceipt.receivedAt, new Date(since)) : undefined,
+      until ? lt(inventoryReceipt.receivedAt, new Date(until)) : undefined,
+      filterField && filterOperator
+        ? buildFilterCondition(
+            filterField,
+            filterOperator,
+            filterValue,
+            fieldMap,
+            INVENTORY_RECEIPT_STRING_FILTER_FIELDS,
+            INVENTORY_RECEIPT_DATE_FILTER_FIELDS,
+            [],
+            INVENTORY_RECEIPT_NUMBER_FILTER_FIELDS,
+          )
+        : undefined,
+      buildQuickFilterCondition({
+        fieldMap,
+        quickFilterEnums,
+        quickFilterValue,
+        textConditions: (value) => [
+          ...(canReadPurchasing
+            ? [ilike(supplierName, `%${escapeLike(value)}%`)]
+            : []),
+          ilike(inventoryReceipt.note, `%${escapeLike(value)}%`),
+          ilike(
+            localTimeText(inventoryReceipt.receivedAt),
+            `%${escapeLike(value)}%`,
+          ),
+        ],
+      }),
+    );
+
+    const [rows, [{ total }]] = await Promise.all([
+      this.db
+        .select({ ...RECEIPT_COLUMNS, itemCount, totalCost })
+        .from(inventoryReceipt)
+        .leftJoin(supplier, eq(supplier.id, inventoryReceipt.supplierId))
+        .where(where)
+        .orderBy(...orderBy)
+        .limit(limit)
+        .offset(offset),
+      this.db.select({ total: count() }).from(inventoryReceipt).where(where),
+    ]);
+
+    return {
+      data: rows.map((row) =>
+        canReadPurchasing
+          ? row
+          : {
+              ...row,
+              supplierId: undefined,
+              supplierName: undefined,
+              totalCost: undefined,
+            },
+      ),
+      total,
+    };
+  }
+
+  async findReceiptSuggestions(
+    organizationId: string,
+    supplierId: string,
+  ): Promise<InventoryReceiptSuggestionDto[]> {
+    const rows = await this.db
+      .select({
+        id: ingredient.id,
+        eligibleQuantity: ingredient.eligibleQuantity,
+        eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
+        inventoryLevel: ingredient.inventoryLevel,
+        inventoryLevelUnitText: ingredient.inventoryLevelUnitText,
+        lowStockThreshold: ingredient.lowStockThreshold,
+        name: ingredient.name,
+        price: ingredient.price,
+        unitCode: ingredient.unitCode,
+        unitPrice: unitPriceSql,
+      })
+      .from(ingredient)
+      .where(
+        and(
+          eq(ingredient.organizationId, organizationId),
+          eq(ingredient.supplierId, supplierId),
+          isNull(ingredient.recipeId),
+          lowStockSql,
+        ),
+      )
+      .orderBy(asc(ingredient.sortOrder), asc(ingredient.id));
+
+    return rows.map(
+      ({
+        eligibleQuantity,
+        eligibleQuantityUnitCode,
+        price,
+        unitPrice,
+        ...row
+      }) => ({
+        ...row,
+        ...pricingOf(
+          { eligibleQuantity, eligibleQuantityUnitCode, price },
+          unitPrice,
+        ),
+      }),
+    );
+  }
+
+  async findBatchSuggestions(
+    organizationId: string,
+  ): Promise<BatchSuggestionDto[]> {
+    const ingredients = await this.db
+      .select({
+        id: ingredient.id,
+        name: ingredient.name,
+        unitCode: ingredient.unitCode,
+        inventoryLevel: ingredient.inventoryLevel,
+        createdAt: ingredient.createdAt,
+        recipeYieldQuantity: recipe.recipeYieldQuantity,
+        recipeYieldUnitCode: recipe.recipeYieldUnitCode,
+      })
+      .from(ingredient)
+      .innerJoin(recipe, eq(recipe.id, ingredient.recipeId))
+      .where(
+        and(
+          eq(ingredient.organizationId, organizationId),
+          eq(ingredient.unlimitedStock, false),
+        ),
+      )
+      .orderBy(asc(ingredient.sortOrder), asc(ingredient.id));
+    if (!ingredients.length) return [];
+
+    const now = Date.now();
+    const calendar = await loadOpeningCalendar(
+      this.db,
+      organizationId,
+      now - (SAMPLE_WEEKS * 7 + 1) * DAY_MS,
+      now,
+    );
+    const todayNumber = Date.parse(businessDayOf(calendar).of(now)) / DAY_MS;
+    const samples = sameWeekdayWindows(calendar, todayNumber);
+    const windows = [
+      ...samples,
+      { start: calendar.businessDayStart(todayNumber), end: now },
+    ];
+    const usages = await this.db
+      .select({
+        ingredientId: inventoryTransaction.ingredientId,
+        usage: sql<number[]>`array[${sql.join(
+          windows.map(
+            ({ start, end }) =>
+              sql`coalesce(-sum(${inventoryTransaction.quantity}) filter (
+                where ${inventoryTransaction.createdAt} >= ${utcTimestampParam(new Date(start))}
+                  and ${inventoryTransaction.createdAt} < ${utcTimestampParam(new Date(end))}
+              ), 0)`,
+          ),
+          sql`, `,
+        )}]::float8[]`,
+      })
+      .from(inventoryTransaction)
+      .where(
+        and(
+          eq(inventoryTransaction.organizationId, organizationId),
+          or(
+            isNotNull(inventoryTransaction.orderId),
+            and(
+              isNotNull(inventoryTransaction.productionBatchId),
+              lt(inventoryTransaction.quantity, '0'),
+            ),
+          ),
+          inArray(
+            inventoryTransaction.ingredientId,
+            ingredients.map(({ id }) => id),
+          ),
+          gte(
+            inventoryTransaction.createdAt,
+            utcTimestampParam(
+              new Date(Math.min(...windows.map(({ start }) => start))),
+            ),
+          ),
+          lt(inventoryTransaction.createdAt, utcTimestampParam(new Date(now))),
+        ),
+      )
+      .groupBy(inventoryTransaction.ingredientId);
+    const usageByIngredient = new Map(
+      usages.map(({ ingredientId, usage }) => [
+        ingredientId,
+        usage.map(Number),
+      ]),
+    );
+
+    return ingredients.map(
+      ({ id, createdAt, recipeYieldQuantity, recipeYieldUnitCode, ...row }) => {
+        const usage = usageByIngredient.get(id) ?? windows.map(() => 0);
+        const usedToday = usage[samples.length];
+        const yieldQuantity =
+          (recipeYieldQuantity &&
+            recipeYieldUnitCode &&
+            Number(recipeYieldQuantity) * UNIT_FACTORS[recipeYieldUnitCode]) ||
+          null;
+
+        return {
+          ingredientId: id,
+          ...row,
+          usedToday,
+          yieldQuantity,
+          ...suggestBatches({
+            openToday: calendar.isOpenOn(todayNumber),
+            samples: samples.map(({ start }, index) => ({
+              start,
+              usage: usage[index],
+            })),
+            createdAt: createdAt.getTime(),
+            usedToday,
+            inventoryLevel: Number(row.inventoryLevel),
+            yieldQuantity,
+          }),
+        };
+      },
+    );
+  }
+
+  async findReceipt(
+    organizationId: string,
     receiptId: string,
     canReadPurchasing: boolean,
   ): Promise<InventoryReceiptResponseDto> {
@@ -909,18 +1251,15 @@ export class InventoryTransactionsService {
 
     const [[receipt], rows] = await Promise.all([
       this.db
-        .select({
-          id: inventoryReceipt.id,
-          createdAt: inventoryReceipt.createdAt,
-          createdBy: inventoryReceipt.createdBy,
-          note: inventoryReceipt.note,
-          organizationId: inventoryReceipt.organizationId,
-          receivedAt: inventoryReceipt.receivedAt,
-          supplierId: inventoryReceipt.supplierId,
-          updatedAt: inventoryReceipt.updatedAt,
-        })
+        .select(RECEIPT_COLUMNS)
         .from(inventoryReceipt)
-        .where(eq(inventoryReceipt.id, receiptId)),
+        .leftJoin(supplier, eq(supplier.id, inventoryReceipt.supplierId))
+        .where(
+          and(
+            eq(inventoryReceipt.id, receiptId),
+            eq(inventoryReceipt.organizationId, organizationId),
+          ),
+        ),
       this.db
         .select({ inventoryTransaction, balance: ledger.balance })
         .from(inventoryTransaction)
@@ -932,9 +1271,14 @@ export class InventoryTransactionsService {
         ),
     ]);
 
+    if (!receipt) throw notFoundError('receiptNotFound');
+
     return {
       ...receipt,
-      supplierId: canReadPurchasing ? receipt.supplierId : undefined,
+      ...(!canReadPurchasing && {
+        supplierId: undefined,
+        supplierName: undefined,
+      }),
       inventoryTransactions: rows.map((row) =>
         this.toLedgerRow(canReadPurchasing)({
           ...row,
@@ -1268,14 +1612,21 @@ export class InventoryTransactionsService {
       .select({
         createdAt: order.createdAt,
         heldOfferStock: order.heldOfferStock,
+        sellerId: order.sellerId,
       })
       .from(order)
       .where(eq(order.id, orderId))
       .for('update');
     const held = Object.entries(found?.heldOfferStock ?? {});
     if (!held.length) return false;
+    const placedAt = found.createdAt.getTime();
+    const now = Date.now();
+    const businessDay =
+      now - placedAt <= 3 * DAY_MS
+        ? await loadBusinessDay(tx, found.sellerId, placedAt, now)
+        : null;
     const placedToday =
-      businessDay(found.createdAt.getTime()) === businessDay(Date.now());
+      businessDay !== null && businessDay.of(placedAt) === businessDay.of(now);
 
     const locked = await tx
       .select({

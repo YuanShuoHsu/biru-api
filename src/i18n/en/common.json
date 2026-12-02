@@ -172,6 +172,7 @@
     "applicableOrganizationNotFound": "One of the selected stores wasn't found. It may have been deleted",
     "codeExists": "This promo code already exists",
     "couponNotFound": "The coupon wasn't found. It may have been deleted",
+    "currencyMixed": "The selected stores use different currencies, so they cannot share one coupon. Create a separate coupon for each currency.",
     "expired": "This promo code has expired",
     "grantExpired": "This coupon has expired and can't be granted",
     "grantInactive": "This coupon has been deactivated and can't be granted",
@@ -190,7 +191,7 @@
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
-    "pointsOnly": "This promo code must be redeemed with points before use",
+    "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
     "scheduleInvalid": "The start time must be earlier than the end time",
     "usedUp": "This promo code has reached its usage limit"
   },
@@ -203,6 +204,11 @@
   },
   "donateCodes": {
     "listUnavailable": "The donation code list is unavailable right now. Please try again later or choose another invoice type."
+  },
+  "equipment": {
+    "equipmentMaintenanceInFuture": "The maintenance completion time can't be later than now.",
+    "equipmentMaintenanceTaskNotFound": "This maintenance task couldn't be found. It may have been deleted.",
+    "equipmentNotFound": "This equipment couldn't be found. It may have been deleted."
   },
   "exceptions": {
     "badRequest": "Invalid request",
@@ -226,10 +232,12 @@
     "ingredientInUse": "This ingredient is still used in a recipe. Remove it from the recipe first",
     "ingredientNotFound": "The ingredient wasn't found. It may have been deleted",
     "insufficientStock": "Not enough stock of some ingredients for this batch. Restock or recount them first",
+    "inventoryTransactionExportTooLarge": "More than {max} stock movements match. Narrow the filters (for example, by time) and export again.",
     "modifierRecipeYieldNotOne": "A recipe linked to an option must have a yield of 1",
     "packageRequired": "Enter the package price, quantity and unit for an ingredient without a source recipe",
     "packageUnitIncompatible": "The quantity unit isn't compatible with the stock unit",
     "purchaseFieldsOnSourcedIngredient": "An ingredient made from a source recipe can't have a package price, quantity or supplier",
+    "receiptNotFound": "The delivery receipt wasn't found",
     "receiptPackageMissing": "This ingredient has no package size set. Enter the quantity instead",
     "receiptQuantityRequired": "Enter either the number of packages or the quantity for each item",
     "receiptSourcedIngredient": "This ingredient is made from a source recipe. Record it as a batch instead of receiving it",
@@ -274,6 +282,12 @@
       "voided": "voided"
     },
     "voidWriteFailed": "Invoice {invoiceNumber} was voided at ECPay but could not be recorded locally. Verify it and fix the record manually"
+  },
+  "memberTiers": {
+    "bronze": "Young Cat",
+    "gold": "Cat Alien",
+    "silver": "Grown Cat",
+    "starter": "Kitten"
   },
   "menus": {
     "addOnMenuSectionNotFound": "The add-on section wasn't found. It may have been deleted",
@@ -405,14 +419,13 @@
     "specialHoursTooLong": "Special hours can cover at most one year."
   },
   "points": {
-    "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} points in total for one member at this store in a day.",
-    "adjustSelf": "You cannot adjust your own points",
-    "insufficient": "Not enough points",
-    "notEnabled": "Points are not enabled yet",
-    "notRedeemable": "This coupon cannot be redeemed with points",
+    "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} Cat Treats in total for one member at this store in a day.",
+    "adjustSelf": "You cannot adjust your own Cat Treats",
+    "insufficient": "Not enough Cat Treats",
+    "notRedeemable": "This coupon cannot be redeemed with Cat Treats",
     "perUserLimitReached": "You have already redeemed this coupon",
     "reportMonthNotStarted": "The report month has not started yet",
-    "settingNotFound": "Point rules have not been set up yet"
+    "settingNotFound": "Cat Treat rules have not been set up yet"
   },
   "quant": {
     "aiKeyInvalid": "Claude API key verification failed: {message}",
@@ -453,6 +466,7 @@
     "orderNotFound": "Order not found",
     "orderSizeRejected": "The order size does not meet the exchange limits. Check the minimum, maximum and decimal places.",
     "signalBotLiveOnly": "Signal bots run on Pionex and can only be live",
+    "symbolUnknown": "Unknown trading pair {symbol}",
     "futuresStrategyPaperOnly": "Futures DCA / indicator / webhook bots are paper only; for live trading use a Signal bot so TradingView triggers Pionex directly, or create an official futures bot in the Pionex app",
     "agentTokenInvalid": "Invalid Claude Code connection token. Generate a new one on the settings page.",
     "aiRequestNotFound": "AI decision request not found",
@@ -499,6 +513,7 @@
       "hour": "Hour",
       "ingredient": "Ingredient",
       "jobTitle": "Job title",
+      "menuEngineeringCategory": "Menu engineering class",
       "menuItem": "Item",
       "missingEmployerInsurance": "Payslips without employer insurance",
       "mode": "Order mode",
@@ -528,6 +543,7 @@
       "total": "Total",
       "unit": "Unit",
       "unitCost": "Unit cost",
+      "unitGrossProfit": "Gross profit per unit",
       "variance": "Variance",
       "wasted": "Waste",
       "wastedCost": "Waste cost",
@@ -540,6 +556,13 @@
       "receive": "Delivery received",
       "restore": "Order refund",
       "waste": "Waste"
+    },
+    "menuEngineeringCategories": {
+      "dog": "Dog",
+      "plowhorse": "Plowhorse",
+      "puzzle": "Puzzle",
+      "star": "Star",
+      "unpriced": "Cost not set"
     },
     "orderStatuses": {
       "OrderCancelled": "Cancelled",

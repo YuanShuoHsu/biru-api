@@ -106,6 +106,10 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
     resource: 'withholdingUnit',
     action: 'update',
   },
+  'payroll.withholdingFile.export': {
+    resource: 'withholdingUnit',
+    action: 'export',
+  },
   'payroll.taxIdentity.save': { resource: 'taxIdentity', action: 'update' },
   'payroll.certificate.request': {
     resource: 'withholdingCertificate',

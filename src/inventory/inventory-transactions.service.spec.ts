@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { PGlite } from '@electric-sql/pglite';
@@ -7,7 +8,13 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import { DAY_MS } from '../common/constants/timezone.js';
+import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
+import {
+  ingredient,
+  inventoryTransaction,
+  recipe,
+} from '../db/schema/inventory.js';
 import { modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MENU_UPDATED_EVENT } from '../events/menu-updated.event.js';
@@ -17,7 +24,9 @@ import {
   InventoryTransactionsService,
 } from './inventory-transactions.service.js';
 import { MenuStockService, keepAutoSoldOut } from './menu-stock.service.js';
-import { businessDay, dailyLimitChanges } from './offer-daily-limit.js';
+import { businessDayOf, dailyLimitChanges } from './offer-daily-limit.js';
+
+const defaultBusinessDay = businessDayOf(openingCalendar(null, []));
 
 const ORG = 'org';
 
@@ -798,8 +807,8 @@ describe('庫存扣除、還原與自動售完', () => {
   });
 
   describe('每日限量', () => {
-    const today = businessDay(Date.now());
-    const yesterday = businessDay(Date.now() - DAY_MS);
+    const today = defaultBusinessDay.of(Date.now());
+    const yesterday = defaultBusinessDay.of(Date.now() - DAY_MS);
 
     const setDailyLimit = (
       menuItemId: string,
@@ -882,6 +891,93 @@ describe('庫存扣除、還原與自動售完', () => {
         `select inventory_level from offer where menu_item_id = 'cake'`,
       );
       expect(row.inventory_level).toEqual({ unitText: '片', value: 6 });
+    });
+
+    it('排程逐間恢復，一間門市失敗時記錄錯誤並繼續恢復其他門市', async () => {
+      await addItem('cake', { remaining: 0 });
+      await setDailyLimit('cake', 4, yesterday);
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'biru-b', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+         insert into menu (id, organization_id, name) values ('menu-b', 'org-b', '{"zh-TW":"菜單"}');
+         insert into menu_item (id, menu_id, name) values ('pie', 'menu-b', '{"zh-TW":"pie"}');
+         insert into offer (id, menu_item_id, price, inventory_level) values ('pie-offer', 'pie', 100, '{"value":0}');`,
+      );
+      await setDailyLimit('pie', 6, yesterday);
+      const transaction = vi
+        .spyOn(db, 'transaction')
+        .mockRejectedValueOnce(new Error('lock timeout'));
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      await expect(menuStock.resetDailyLimits()).resolves.toBe(1);
+
+      expect(await remainingOf('cake')).toBe(0);
+      expect(await remainingOf('pie')).toBe(6);
+      expect(logged).toHaveBeenCalledWith(
+        `Failed to reset daily limits of organization ${ORG}`,
+        expect.any(Error),
+      );
+      transaction.mockRestore();
+      logged.mockRestore();
+    });
+
+    it('依門市營業時間換日：07:00 開店、22:00 打烊的門市在 02:30 後就恢復', async () => {
+      await client.query(
+        `update organization set opening_hours = 'Mo-Su 07:00-22:00' where id = $1`,
+        [ORG],
+      );
+      await addItem('cake', { remaining: 0 });
+      await setDailyLimit('cake', 4, '2026-08-31');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-09-01T02:00:00+08:00'));
+        await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(0);
+
+        vi.setSystemTime(new Date('2026-09-01T03:00:00+08:00'));
+        await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(await remainingOf('cake')).toBe(4);
+      expect(await resetOnOf('cake')).toBe('2026-09-01');
+    });
+
+    it('特殊營業時間提早打烊時，換日點跟著提早', async () => {
+      await client.query(
+        `update organization set opening_hours = 'Mo-Su 07:00-22:00' where id = $1`,
+        [ORG],
+      );
+      await client.query(
+        `insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours)
+         values ('typhoon', $1, '2026-08-31', '2026-08-31', 'Mo-Su 07:00-12:00')`,
+        [ORG],
+      );
+      await addItem('cake', { remaining: 0 });
+      await setDailyLimit('cake', 4, '2026-08-31');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-08-31T21:00:00+08:00'));
+        await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(0);
+
+        vi.setSystemTime(new Date('2026-08-31T22:00:00+08:00'));
+        await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(await resetOnOf('cake')).toBe('2026-09-01');
+    });
+
+    it('門市沒有每日限量時不讀營業時間', async () => {
+      await addItem('cake', { remaining: 0 });
+      const select = vi.spyOn(db, 'select');
+
+      await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(0);
+
+      expect(select).toHaveBeenCalledTimes(1);
+      select.mockRestore();
     });
 
     it('門市沒有待恢復的定價時不開交易', async () => {
@@ -1004,5 +1100,141 @@ describe('庫存扣除、還原與自動售完', () => {
     await expect(
       service.findAll('cake', { sortBy: 'unitCost' }, false),
     ).rejects.toMatchObject({ response: { code: 'forbidden' } });
+  });
+
+  describe('今日批數建議', () => {
+    const at = (time: string) => new Date(`${time}+08:00`);
+    const SAMPLE_DAYS = [
+      '2026-11-04',
+      '2026-11-11',
+      '2026-11-18',
+      '2026-11-25',
+    ];
+
+    beforeEach(async () => {
+      await db.insert(recipe).values({
+        id: 'syrupRecipe',
+        name: { 'zh-TW': '糖漿' },
+        organizationId: ORG,
+        recipeYieldQuantity: '100',
+        recipeYieldUnitCode: 'MLT',
+      });
+      const created = at('2026-11-01T00:00:00');
+      await db.insert(ingredient).values(
+        [
+          { id: 'syrup', inventoryLevel: '50', recipeId: 'syrupRecipe' },
+          { id: 'base', recipeId: 'syrupRecipe' },
+          { id: 'idle', recipeId: 'syrupRecipe' },
+          { id: 'ice', recipeId: 'syrupRecipe', unlimitedStock: true },
+          { id: 'sugar' },
+        ].map((row) => ({
+          name: { 'zh-TW': row.id },
+          organizationId: ORG,
+          unitCode: 'MLT' as const,
+          createdAt: created,
+          ...row,
+        })),
+      );
+      await addOrder('o1', []);
+    });
+
+    const addTransaction = (
+      ingredientId: string,
+      quantity: string,
+      createdAt: Date,
+      source: Partial<typeof inventoryTransaction.$inferInsert> = {},
+    ) =>
+      db.insert(inventoryTransaction).values({
+        id: `${ingredientId}-${createdAt.toISOString()}-${quantity}`,
+        ingredientId,
+        organizationId: ORG,
+        quantity,
+        createdAt,
+        ...source,
+      });
+
+    const suggestions = async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(at('2026-12-02T12:00:00'));
+        return await service.findBatchSuggestions(ORG);
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    it('只列有食譜且非無限庫存的食材', async () => {
+      expect(
+        (await suggestions()).map(({ ingredientId }) => ingredientId),
+      ).toEqual(['base', 'idle', 'syrup']);
+    });
+
+    it('計入訂單消耗，盤點、報廢與自己產出的批次不計，今天的已用量從營業日開始算', async () => {
+      for (const day of SAMPLE_DAYS) {
+        await addTransaction('syrup', '-300', at(`${day}T10:00:00`), {
+          orderId: 'o1',
+        });
+        await addTransaction('syrup', '-500', at(`${day}T11:00:00`));
+        await addTransaction('syrup', '-200', at(`${day}T12:00:00`), {
+          wasteReason: 'expired',
+        });
+        await addTransaction('syrup', '1000', at(`${day}T13:00:00`), {
+          productionBatchId: `batch-${day}`,
+        });
+      }
+      await addTransaction('syrup', '-50', at('2026-12-02T03:00:00'), {
+        orderId: 'o1',
+      });
+      await addTransaction('syrup', '-100', at('2026-12-02T09:00:00'), {
+        orderId: 'o1',
+      });
+
+      expect(
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'syrup',
+        ),
+      ).toEqual({
+        ingredientId: 'syrup',
+        name: { 'zh-TW': 'syrup' },
+        unitCode: 'MLT',
+        inventoryLevel: '50.000',
+        typicalUsage: 300,
+        sampleDays: 4,
+        usedToday: 100,
+        yieldQuantity: 100,
+        suggestedBatches: 2,
+        reason: null,
+      });
+    });
+
+    it('計入被其他批次當原料扣掉的量', async () => {
+      for (const day of SAMPLE_DAYS)
+        await addTransaction('base', '-40', at(`${day}T10:00:00`), {
+          productionBatchId: `batch-${day}`,
+        });
+      await addTransaction('base', '-15', at('2026-12-02T10:00:00'), {
+        productionBatchId: 'batch-today',
+      });
+
+      expect(
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'base',
+        ),
+      ).toMatchObject({ typicalUsage: 40, usedToday: 15, suggestedBatches: 1 });
+    });
+
+    it('沒有任何異動時用量為 0', async () => {
+      expect(
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'idle',
+        ),
+      ).toMatchObject({
+        typicalUsage: 0,
+        sampleDays: 4,
+        usedToday: 0,
+        suggestedBatches: 0,
+        reason: null,
+      });
+    });
   });
 });

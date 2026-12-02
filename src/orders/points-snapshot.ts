@@ -1,8 +1,7 @@
-import { sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { order } from '../db/schema/orders.js';
-import { pointSetting } from '../db/schema/points.js';
+import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 
 export const POINTS_SNAPSHOT_SET = {
-  amountPerPoint: sql`(SELECT ${pointSetting.amountPerPoint} FROM ${pointSetting})`,
+  amountPerPoint: AMOUNT_PER_POINT.toFixed(2),
 } satisfies PgUpdateSetSource<typeof order>;

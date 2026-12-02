@@ -41,10 +41,10 @@ export class NotificationsService {
   ) {
     const publicKey = configService.get<string>('NEXT_PUBLIC_VAPID_PUBLIC_KEY');
     const privateKey = configService.get<string>('VAPID_PRIVATE_KEY');
-    const subject = configService.get<string>('VAPID_SUBJECT');
+    const contact = configService.get<string>('MAIL_USER');
     this.vapidDetails =
-      publicKey && privateKey && subject
-        ? { publicKey, privateKey, subject }
+      publicKey && privateKey && contact
+        ? { publicKey, privateKey, subject: `mailto:${contact}` }
         : null;
   }
 

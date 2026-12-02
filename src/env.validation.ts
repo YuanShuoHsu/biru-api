@@ -17,7 +17,6 @@ const MAIL_VARIABLES = ['MAIL_HOST', 'MAIL_USER', 'MAIL_PASS'] as const;
 const VAPID_VARIABLES = [
   'NEXT_PUBLIC_VAPID_PUBLIC_KEY',
   'VAPID_PRIVATE_KEY',
-  'VAPID_SUBJECT',
 ] as const;
 
 const isHttpUrl = (value: string) =>
@@ -99,17 +98,6 @@ export const envSchema = z
     S3_PUBLIC_URL: optionalUrl,
     NEXT_PUBLIC_VAPID_PUBLIC_KEY: optionalVapidKey(65),
     VAPID_PRIVATE_KEY: optionalVapidKey(32),
-    // https://www.rfc-editor.org/rfc/rfc8292#section-2.1
-    VAPID_SUBJECT: z
-      .string()
-      .refine(
-        (value) =>
-          !value ||
-          /^mailto:[^\s@]+@[^\s@]+$/.test(value) ||
-          z.url({ protocol: /^https$/ }).safeParse(value).success,
-        'must be a mailto: or https: URL',
-      )
-      .optional(),
     TRUSTED_PROXIES: z.string().optional(),
     CLIENT_IP_HEADER: z.string().optional(),
     CLIENT_IP_FORWARD_SECRET: z
@@ -156,6 +144,16 @@ export const envSchema = z
             path: [name],
             message: 'is required when any VAPID variable is set',
           });
+      // https://www.rfc-editor.org/rfc/rfc8292#section-2.1
+      if (
+        unsetVapid.length < VAPID_VARIABLES.length &&
+        !/^[^\s@]+@[^\s@]+$/.test(env.MAIL_USER ?? '')
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MAIL_USER'],
+          message: 'must be an email address when any VAPID variable is set',
+        });
     },
     { when: () => true },
   );

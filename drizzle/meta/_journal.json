@@ -2164,6 +2164,48 @@
       "when": 1795858663251,
       "tag": "0308_order_export_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 309,
+      "version": "7",
+      "when": 1796109248994,
+      "tag": "0309_email_subscribed_default_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 310,
+      "version": "7",
+      "when": 1796148226366,
+      "tag": "0310_member_tiers",
+      "breakpoints": true
+    },
+    {
+      "idx": 311,
+      "version": "7",
+      "when": 1796178970277,
+      "tag": "0311_checklist_filled_by_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 312,
+      "version": "7",
+      "when": 1796185543693,
+      "tag": "0312_user_coupon_unused",
+      "breakpoints": true
+    },
+    {
+      "idx": 313,
+      "version": "7",
+      "when": 1796210188689,
+      "tag": "0313_attendance_audit_actor_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 314,
+      "version": "7",
+      "when": 1796214630227,
+      "tag": "0314_equipment_maintenance",
+      "breakpoints": true
     }
   ]
 }

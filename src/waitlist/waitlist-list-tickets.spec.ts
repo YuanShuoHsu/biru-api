@@ -57,6 +57,7 @@ describe('WaitlistService.listTickets ticket number', () => {
         locale: 'zh-TW' as const,
         createdAt: new Date('2026-11-09T00:00:00Z'),
         calledAt: id === 'c' ? new Date('2026-11-09T01:00:00Z') : null,
+        confirmedAt: id === 'c' ? new Date('2026-11-09T01:05:00Z') : null,
       })),
     );
   }, 60_000);
@@ -120,4 +121,26 @@ describe('WaitlistService.listTickets ticket number', () => {
       expect(data.map(({ id }) => id)).toEqual(['c']);
     },
   );
+
+  it.each(['asc', 'desc'] as const)(
+    '依確認前往時間 %s 排序時，沒確認的排在最後',
+    async (sortDirection) => {
+      const { data } = await service.listTickets('biru', {
+        limit: 1,
+        sortBy: 'confirmedAt',
+        sortDirection,
+      });
+
+      expect(data.map(({ id }) => id)).toEqual(['c']);
+    },
+  );
+
+  it('篩選確認前往時間不為空時只列出已確認的號碼牌', async () => {
+    const { data } = await service.listTickets('biru', {
+      filterField: 'confirmedAt',
+      filterOperator: 'isNotEmpty',
+    });
+
+    expect(data.map(({ id }) => id)).toEqual(['c']);
+  });
 });

@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
 import { menu, menuItem, offer } from '../db/schema/menus.js';
 import {
@@ -12,7 +13,7 @@ import {
   type OrderStatus,
 } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { businessDayStart } from '../inventory/offer-daily-limit.js';
+import { businessDayOf } from '../inventory/offer-daily-limit.js';
 
 import { purchasedToday } from './eligible-quantity.js';
 import {
@@ -116,7 +117,10 @@ describe('限購的會員今日已買', () => {
     await placeOrder('latte', 5, { userId: 'someone' });
     await placeOrder('latte', 5, { sellerId: 'other' });
     await placeOrder('latte', 5, {
-      createdAt: new Date(businessDayStart(Date.now()).getTime() - 60_000),
+      createdAt: new Date(
+        businessDayOf(openingCalendar(null, [])).startOf(Date.now()).getTime() -
+          60_000,
+      ),
     });
   });
 

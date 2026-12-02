@@ -172,6 +172,22 @@ describe('BannersService', () => {
     vi.restoreAllMocks();
   });
 
+  it('空的更新不寫入，回傳現有資料；找不到時回 404', async () => {
+    const { id, updatedAt } = await service.create({
+      image: 'banner',
+      url: '/order',
+    });
+
+    await expect(service.update(id, {})).resolves.toMatchObject({
+      id,
+      url: '/order',
+      updatedAt,
+    });
+    await expect(service.update('missing', {})).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
   it('排序值與建立時間相同時，依 id 排出固定順序，分頁不重複也不漏', async () => {
     await client.exec(
       `insert into banner (id, image) values ('c', 'c'), ('a', 'a'), ('b', 'b')`,
@@ -195,6 +211,51 @@ describe('BannersService', () => {
       'b',
       'c',
     ]);
+  });
+
+  it('依狀態篩選、排序與快速搜尋，停用的橫幅沒有狀態、排在最後', async () => {
+    const now = Date.now();
+    const at = (offset: number) => new Date(now + offset).toISOString();
+    const byStatus = new Map<string, string>();
+    for (const [label, fields] of [
+      ['ended', { endsAt: at(-DAY_MS) }],
+      ['live', { startsAt: at(-DAY_MS), endsAt: at(DAY_MS) }],
+      ['scheduled', { startsAt: at(DAY_MS) }],
+      ['inactive', { isActive: false }],
+      ['liveUntil', { endsAt: at(DAY_MS) }],
+    ] as const)
+      byStatus.set(
+        label,
+        (await service.create({ image: label, ...fields })).id,
+      );
+    const ids = async (query: Parameters<BannersService['findAll']>[0]) =>
+      (await service.findAll(query)).data.map(({ id }) => id);
+    const inOrder = (...labels: string[]) =>
+      labels.map((label) => byStatus.get(label));
+
+    expect(
+      await ids({
+        filterField: 'status',
+        filterOperator: 'is',
+        filterValue: 'live',
+      }),
+    ).toEqual(inOrder('live', 'liveUntil'));
+    expect(
+      await ids({
+        filterField: 'status',
+        filterOperator: 'isAnyOf',
+        filterValue: 'scheduled,ended',
+      }),
+    ).toEqual(inOrder('ended', 'scheduled'));
+    expect(await ids({ quickFilterEnums: ['status:scheduled'] })).toEqual(
+      inOrder('scheduled'),
+    );
+    expect(await ids({ sortBy: 'status', sortDirection: 'asc' })).toEqual(
+      inOrder('scheduled', 'live', 'liveUntil', 'ended', 'inactive'),
+    );
+    expect(await ids({ sortBy: 'status', sortDirection: 'desc' })).toEqual(
+      inOrder('ended', 'live', 'liveUntil', 'scheduled', 'inactive'),
+    );
   });
 
   it('快速搜尋、篩選與排序比對點擊連結，沒有連結的排在最後', async () => {

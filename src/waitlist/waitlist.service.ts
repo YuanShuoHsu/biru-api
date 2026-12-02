@@ -155,6 +155,7 @@ const WAITLIST_TICKET_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   phoneNumber: 'last',
   email: 'last',
   calledAt: 'last',
+  confirmedAt: 'last',
   endedAt: 'last',
 };
 
@@ -943,6 +944,7 @@ export class WaitlistService {
       partySize: waitlistTicket.partySize,
       createdAt: waitlistTicket.createdAt,
       calledAt: waitlistTicket.calledAt,
+      confirmedAt: waitlistTicket.confirmedAt,
       endedAt: waitlistTicket.endedAt,
     };
 
@@ -992,6 +994,10 @@ export class WaitlistService {
           ),
           ilike(
             localTimeText(waitlistTicket.calledAt),
+            `%${escapeLike(value)}%`,
+          ),
+          ilike(
+            localTimeText(waitlistTicket.confirmedAt),
             `%${escapeLike(value)}%`,
           ),
           ilike(
@@ -1281,7 +1287,7 @@ export class WaitlistService {
             inArray(waitlistTicket.status, [...WAITLIST_ENDED_STATUSES]),
             lt(
               sql`COALESCE(${waitlistTicket.endedAt}, ${waitlistTicket.createdAt})`,
-              cutoff,
+              utcTimestampParam(cutoff),
             ),
             or(
               isNotNull(waitlistTicket.name),
