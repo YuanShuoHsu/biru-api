@@ -18,6 +18,8 @@ export class MyMemberTierDto {
     nullable: true,
   })
   nextTier: MemberTier | null;
+  @ApiProperty({ nullable: true, type: String })
+  nextTierName: string | null;
   @ApiProperty({ nullable: true, type: Number })
   pointsToNextTier: number | null;
   @ApiProperty({ nullable: true, type: Number })
