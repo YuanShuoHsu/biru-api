@@ -190,7 +190,7 @@
     "organizationClosed": "선택한 매장은 영업이 종료되어 적용 매장으로 설정할 수 없습니다",
     "perUserLimitReached": "이미 사용한 쿠폰 코드입니다",
     "percentageTooHigh": "퍼센트 할인은 100을 초과할 수 없습니다",
-    "pointsOnly": "이 쿠폰 코드는 포인트로 교환한 후 사용할 수 있습니다",
+    "pointsOnly": "이 쿠폰 코드는 고양이 캔으로 교환한 후 사용할 수 있습니다",
     "scheduleInvalid": "시작 시간은 종료 시간보다 빨라야 합니다",
     "usedUp": "이 쿠폰 코드는 사용 한도에 도달했습니다"
   },
@@ -412,13 +412,13 @@
     "specialHoursTooLong": "특별 영업일은 최대 1년까지 설정할 수 있습니다."
   },
   "points": {
-    "adjustOwnerOnly": "이 매장에서 한 회원에 대한 하루 포인트 적립과 차감 합계가 {maxPoints}포인트를 초과하면 소유자만 조정할 수 있습니다",
-    "adjustSelf": "본인의 포인트는 조정할 수 없습니다",
-    "insufficient": "포인트가 부족합니다",
-    "notRedeemable": "이 쿠폰은 포인트로 교환할 수 없습니다",
+    "adjustOwnerOnly": "이 매장에서 한 회원에 대한 하루 고양이 캔 적립과 차감 합계가 {maxPoints}개를 초과하면 소유자만 조정할 수 있습니다",
+    "adjustSelf": "본인의 고양이 캔은 조정할 수 없습니다",
+    "insufficient": "고양이 캔이 부족합니다",
+    "notRedeemable": "이 쿠폰은 고양이 캔으로 교환할 수 없습니다",
     "perUserLimitReached": "이미 교환한 쿠폰입니다",
     "reportMonthNotStarted": "보고서 월이 아직 시작되지 않았습니다",
-    "settingNotFound": "포인트 규칙이 아직 설정되지 않았습니다"
+    "settingNotFound": "고양이 캔 규칙이 아직 설정되지 않았습니다"
   },
   "quant": {
     "aiKeyInvalid": "Claude API 키 확인 실패: {message}",

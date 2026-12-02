@@ -211,8 +211,8 @@
     "refunds": "Refunded orders: {refundedOrders}",
     "top_items": "Best sellers",
     "item": "{name}: {sold} sold",
-    "point_adjustments": "Manual point adjustments ({count}, {total} points in total)",
-    "point_adjustment": "{adjuster} adjusted {member} by {points} points: {reason}",
+    "point_adjustments": "Manual Cat Treat adjustments ({count}, {total} treats in total)",
+    "point_adjustment": "{adjuster} adjusted {member} by {points} treats: {reason}",
     "action": "Open the dashboard",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
@@ -220,11 +220,11 @@
   "platform_daily_digest": {
     "subject": "{date} platform overview",
     "title": "Yesterday across all stores",
-    "intro": "Stores with sales or point adjustments on {date}, or with low stock right now: {count}. Select a store name to open its dashboard.",
+    "intro": "Stores with sales or Cat Treat adjustments on {date}, or with low stock right now: {count}. Select a store name to open its dashboard.",
     "refunds": "Refunded orders: {refundedOrders}",
     "top_items": "Best sellers: {items}",
     "item": "{name} ({sold} sold)",
-    "point_adjustments": "Manual point adjustments: {adjustments}, {points} points in total",
+    "point_adjustments": "Manual Cat Treat adjustments: {adjustments}, {points} treats in total",
     "low_stock": "Currently low-stock ingredients: {lowStock}",
     "low_stock_item": "{item}, supplier: {supplier}",
     "sales_unavailable": "Sales figures for this store couldn't be loaded; check its dashboard.",
@@ -233,10 +233,10 @@
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
   "points_expiry_reminder": {
-    "subject": "{points} points expire on {date}",
-    "title": "Your points are expiring",
-    "intro": "{points} of your points expire on {date} and can't be used after that. Redeem them before they expire.",
-    "action": "View my points",
+    "subject": "{points} Cat Treats expire on {date}",
+    "title": "Your Cat Treats are expiring",
+    "intro": "{points} of your Cat Treats expire on {date} and can't be used after that. Redeem them before they expire.",
+    "action": "View my Cat Treats",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },

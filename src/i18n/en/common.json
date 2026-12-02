@@ -190,7 +190,7 @@
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
-    "pointsOnly": "This promo code must be redeemed with points before use",
+    "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
     "scheduleInvalid": "The start time must be earlier than the end time",
     "usedUp": "This promo code has reached its usage limit"
   },
@@ -412,13 +412,13 @@
     "specialHoursTooLong": "Special hours can cover at most one year."
   },
   "points": {
-    "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} points in total for one member at this store in a day.",
-    "adjustSelf": "You cannot adjust your own points",
-    "insufficient": "Not enough points",
-    "notRedeemable": "This coupon cannot be redeemed with points",
+    "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} treats in total for one member at this store in a day.",
+    "adjustSelf": "You cannot adjust your own Cat Treats",
+    "insufficient": "Not enough Cat Treats",
+    "notRedeemable": "This coupon cannot be redeemed with Cat Treats",
     "perUserLimitReached": "You have already redeemed this coupon",
     "reportMonthNotStarted": "The report month has not started yet",
-    "settingNotFound": "Point rules have not been set up yet"
+    "settingNotFound": "Cat Treat rules have not been set up yet"
   },
   "quant": {
     "aiKeyInvalid": "Claude API key verification failed: {message}",

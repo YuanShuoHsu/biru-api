@@ -416,7 +416,7 @@ describe('MailsService 語系', () => {
       expect(sendMail).toHaveBeenLastCalledWith(
         expect.objectContaining({ to: 'invitee@example.com' }),
       );
-      expect(sent[0].subject).toBe('1,200 ポイントが 2026/12/03 に失効します');
+      expect(sent[0].subject).toBe('ねこ缶 1,200 個が 2026/12/03 に失効します');
       expect(sent[0].html).toContain(
         'href="http://localhost:3000/ja/auth/points/transactions"',
       );
@@ -552,9 +552,9 @@ describe('MailsService 語系', () => {
       '尖峰時段：14:00–15:00（2 筆）',
       '退款：1 筆',
       '熱銷品項：拿鐵 2 份和摩卡 1 份',
-      '點數人工調整：2 筆，合計 +30 點',
-      'Ann 為 Bob 調整 +50 點：補登',
-      '— 為 Bob 調整 -20 點：',
+      '貓罐頭人工調整：2 筆，合計 +30 個',
+      'Ann 為 Bob 調整 +50 個貓罐頭：補登',
+      '— 為 Bob 調整 -20 個貓罐頭：',
       '營收：$0（前一日 $0）',
       '訂單：0 筆（前一日 0 筆）',
       '退款：0 筆',

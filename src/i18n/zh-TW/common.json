@@ -190,7 +190,7 @@
     "organizationClosed": "所選店家已停業，無法設為適用店家",
     "perUserLimitReached": "您已使用過此優惠碼",
     "percentageTooHigh": "百分比折扣不能超過 100",
-    "pointsOnly": "此優惠碼需以點數兌換後才能使用",
+    "pointsOnly": "此優惠碼需以貓罐頭兌換後才能使用",
     "scheduleInvalid": "開始時間必須早於結束時間",
     "usedUp": "此優惠碼已達使用上限"
   },
@@ -412,13 +412,13 @@
     "specialHoursTooLong": "特殊營業日最長只能設定一年。"
   },
   "points": {
-    "adjustOwnerOnly": "本店對同一會員當日補點與扣點合計超過 {maxPoints} 點，只有擁有者能調整",
-    "adjustSelf": "不能調整自己的點數",
-    "insufficient": "點數不足",
-    "notRedeemable": "此優惠券無法用點數兌換",
+    "adjustOwnerOnly": "本店對同一會員當日補發與扣除的貓罐頭合計超過 {maxPoints} 個，只有擁有者能調整",
+    "adjustSelf": "不能調整自己的貓罐頭",
+    "insufficient": "貓罐頭不足",
+    "notRedeemable": "此優惠券無法用貓罐頭兌換",
     "perUserLimitReached": "您已兌換過此優惠券",
     "reportMonthNotStarted": "對帳月份尚未開始",
-    "settingNotFound": "點數規則尚未設定"
+    "settingNotFound": "貓罐頭規則尚未設定"
   },
   "quant": {
     "aiKeyInvalid": "Claude API key 驗證失敗：{message}",
