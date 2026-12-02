@@ -404,7 +404,7 @@
     "pickupTooCloseToClosing": "This pickup time is too close to closing. Please choose another time.",
     "pickupTooFarAhead": "This pickup time is too far in advance. Please choose another time.",
     "pickupTooSoon": "This pickup time is too soon to prepare your order. Please choose another time.",
-    "qrCardPdfTooLong": "The store name or Wi-Fi details are too long to fit the QR code on the card. Shorten them and try again",
+    "qrCardPdfTooLong": "The store name is too long to fit the QR code on the card. Shorten the store name and try again",
     "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card PDF: {text}. Edit the text and try again",
     "statusChanged": "The order status has changed. Refresh and try again.",
     "tableNumberOutOfRange": "The table number must be between 1 and the number of dine-in tables."

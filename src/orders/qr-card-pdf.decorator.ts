@@ -15,8 +15,8 @@ export const ApiQrCardPdf = () =>
     ApiOkResponse({ schema: { type: 'string', format: 'binary' } }),
   );
 
-export const qrCardPdfFile = (pdf: Buffer) =>
+export const qrCardPdfFile = (pdf: Buffer, name: string) =>
   new StreamableFile(pdf, {
     type: 'application/pdf',
-    disposition: 'inline; filename="qr-cards.pdf"',
+    disposition: `inline; filename="${name}.pdf"`,
   });

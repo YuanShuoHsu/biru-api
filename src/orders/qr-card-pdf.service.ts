@@ -62,7 +62,7 @@ export class QrCardPdfService {
     private readonly configService: ConfigService,
   ) {}
 
-  private async storeOf(organizationSlug: string) {
+  private async storeOf(organizationId: string) {
     const [store] = await this.db
       .select({
         dineInTableCount: organization.dineInTableCount,
@@ -82,7 +82,7 @@ export class QrCardPdfService {
         organizationWifi,
         eq(organizationWifi.organizationId, organization.id),
       )
-      .where(eq(organization.slug, organizationSlug));
+      .where(eq(organization.id, organizationId));
     if (!store) throw organizationNotFoundError();
     return store;
   }
@@ -92,14 +92,15 @@ export class QrCardPdfService {
   }
 
   async dineInTables(
-    organizationSlug: string,
+    organizationId: string,
     tableNumber: number | undefined,
     lang: Language,
   ): Promise<Buffer> {
-    const store = await this.storeOf(organizationSlug);
-    const tables = tableNumber
-      ? [tableNumber]
-      : Array.from({ length: store.dineInTableCount ?? 0 }, (_, i) => i + 1);
+    const store = await this.storeOf(organizationId);
+    const tables =
+      tableNumber !== undefined
+        ? [tableNumber]
+        : Array.from({ length: store.dineInTableCount ?? 0 }, (_, i) => i + 1);
     if (
       tables.length === 0 ||
       !tables.every((table) => isOpenDineInTable(store.dineInTableCount, table))
@@ -130,11 +131,11 @@ export class QrCardPdfService {
   }
 
   async orderMode(
-    organizationSlug: string,
+    organizationId: string,
     mode: ModeTokenOrderMode,
     lang: Language,
   ): Promise<Buffer> {
-    const store = await this.storeOf(organizationSlug);
+    const store = await this.storeOf(organizationId);
     return this.render(store.name, lang, [
       {
         title: this.t(`orderTickets.modes.${mode}`, lang),
@@ -146,8 +147,8 @@ export class QrCardPdfService {
     ]);
   }
 
-  async waitlist(organizationSlug: string, lang: Language): Promise<Buffer> {
-    const store = await this.storeOf(organizationSlug);
+  async waitlist(organizationId: string, lang: Language): Promise<Buffer> {
+    const store = await this.storeOf(organizationId);
     return this.render(store.name, lang, [
       {
         title: this.t('qrCards.waitlist', lang),

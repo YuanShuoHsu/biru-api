@@ -111,7 +111,7 @@ describe('QrCardPdfService', () => {
   it('draws one A6 PDF/X-1a page per dine-in table with its signed QR code', async () => {
     const create = vi.spyOn(QRCode, 'create');
 
-    const pdf = await service.dineInTables('xinyi', undefined, 'zh-TW');
+    const pdf = await service.dineInTables('org-1', undefined, 'zh-TW');
     const raw = pdf.toString('latin1');
 
     expect(raw.startsWith('%PDF-1.4\n')).toBe(true);
@@ -134,7 +134,7 @@ describe('QrCardPdfService', () => {
   });
 
   it('draws the QR code as vector CMYK squares, not an image', async () => {
-    const pdf = await service.dineInTables('xinyi', 1, 'en');
+    const pdf = await service.dineInTables('org-1', 1, 'en');
     const content = contentOf(pdf);
 
     expect(pdf.toString('latin1')).not.toContain('/Subtype /Image');
@@ -146,7 +146,7 @@ describe('QrCardPdfService', () => {
     const create = vi.spyOn(QRCode, 'create');
     const drawn = recordText();
 
-    const raw = (await service.dineInTables('xinyi', 2, 'zh-TW')).toString(
+    const raw = (await service.dineInTables('org-1', 2, 'zh-TW')).toString(
       'latin1',
     );
 
@@ -159,12 +159,13 @@ describe('QrCardPdfService', () => {
 
   it.each([
     ['a table past the table count', 4, 3],
+    ['table 0', 0, 3],
     ['a store without dine-in tables', undefined, null],
   ])('refuses %s', async (_, tableNumber, dineInTableCount) => {
     where.mockResolvedValue([storeOf({ dineInTableCount })]);
 
     const error: unknown = await service
-      .dineInTables('xinyi', tableNumber, 'zh-TW')
+      .dineInTables('org-1', tableNumber, 'zh-TW')
       .catch((caught: unknown) => caught);
 
     expect(responseOf(error)).toEqual([
@@ -195,7 +196,7 @@ describe('QrCardPdfService', () => {
     where.mockResolvedValue([storeOf(wifi)]);
     const drawn = recordText();
 
-    await service.dineInTables('xinyi', 1, 'zh-TW');
+    await service.dineInTables('org-1', 1, 'zh-TW');
 
     expect(drawn.filter((text) => /Wi-Fi|密碼/.test(text))).toEqual(lines);
   });
@@ -206,7 +207,7 @@ describe('QrCardPdfService', () => {
     ]);
     const drawn = recordText();
 
-    await service.orderMode('xinyi', 'counter', 'zh-TW');
+    await service.orderMode('org-1', 'counter', 'zh-TW');
 
     expect(drawn).toContain('現場外帶');
     expect(drawn.filter((text) => /Wi-Fi|密碼/.test(text))).toEqual([]);
@@ -221,7 +222,7 @@ describe('QrCardPdfService', () => {
       const create = vi.spyOn(QRCode, 'create');
       const drawn = recordText();
 
-      await service.orderMode('xinyi', mode, 'en');
+      await service.orderMode('org-1', mode, 'en');
 
       expect(create.mock.calls[0][0]).toBe(
         `${NEXT_URL}/order/${path}/xinyi?${new URLSearchParams({
@@ -236,7 +237,7 @@ describe('QrCardPdfService', () => {
     const create = vi.spyOn(QRCode, 'create');
     const drawn = recordText();
 
-    await service.waitlist('xinyi', 'ja');
+    await service.waitlist('org-1', 'ja');
 
     expect(create.mock.calls[0][0]).toBe(
       `${NEXT_URL}/api/organizations/xinyi/waitlist/qr?${new URLSearchParams({
@@ -256,7 +257,7 @@ describe('QrCardPdfService', () => {
     ]);
 
     const error: unknown = await service
-      .dineInTables('xinyi', 1, 'zh-TW')
+      .dineInTables('org-1', 1, 'zh-TW')
       .catch((caught: unknown) => caught);
 
     expect(responseOf(error)).toEqual([
@@ -272,7 +273,7 @@ describe('QrCardPdfService', () => {
     where.mockResolvedValue([storeOf({ name: '碧露咖啡'.repeat(40) })]);
 
     const error: unknown = await service
-      .orderMode('xinyi', 'counter', 'zh-TW')
+      .orderMode('org-1', 'counter', 'zh-TW')
       .catch((caught: unknown) => caught);
 
     expect(responseOf(error)).toEqual([
@@ -287,7 +288,7 @@ describe('QrCardPdfService', () => {
     ]);
 
     await expect(
-      service.dineInTables('xinyi', 1, 'en'),
+      service.dineInTables('org-1', 1, 'en'),
     ).resolves.toBeInstanceOf(Buffer);
   });
 

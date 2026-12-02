@@ -36,6 +36,7 @@ import {
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
 import { toLanguage } from '../common/utils/language.js';
+import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 import {
   ApiQrCardPdf,
@@ -140,11 +141,12 @@ export class WaitlistController {
   @ApiOperation({ summary: '下載門市現場候位 QR 卡片 PDF（A6）' })
   @ApiQrCardPdf()
   async qrPdf(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @I18nLang() lang: string,
   ): Promise<StreamableFile> {
     return qrCardPdfFile(
-      await this.qrCardPdfService.waitlist(organizationSlug, toLanguage(lang)),
+      await this.qrCardPdfService.waitlist(organizationId, toLanguage(lang)),
+      'waitlist',
     );
   }
 

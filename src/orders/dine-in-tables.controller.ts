@@ -11,6 +11,7 @@ import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { I18nLang } from 'nestjs-i18n';
 
 import { toLanguage } from '../common/utils/language.js';
+import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 
 import { DineInTableTokenResponseDto } from './dto/dine-in-table-token.dto.js';
@@ -37,17 +38,18 @@ export class DineInTablesController {
   })
   @ApiQrCardPdf()
   async cardsPdf(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Query('tableNumber', new ParseIntPipe({ optional: true }))
     tableNumber: number | undefined,
     @I18nLang() lang: string,
   ): Promise<StreamableFile> {
     return qrCardPdfFile(
       await this.qrCardPdfService.dineInTables(
-        organizationSlug,
+        organizationId,
         tableNumber,
         toLanguage(lang),
       ),
+      'dine-in-tables',
     );
   }
 

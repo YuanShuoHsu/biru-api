@@ -10,6 +10,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { I18nLang } from 'nestjs-i18n';
 
 import { toLanguage } from '../common/utils/language.js';
+import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 
 import { OrderModeTokenResponseDto } from './dto/order-mode-token.dto.js';
@@ -17,6 +18,7 @@ import {
   modeTokenOrderModes,
   type ModeTokenOrderMode,
 } from './order-qr-token.js';
+import { ORDER_PAGE_MODES } from './order-page-modes.js';
 import { OrderQrService } from './order-qr.service.js';
 import { ApiQrCardPdf, qrCardPdfFile } from './qr-card-pdf.decorator.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
@@ -45,17 +47,18 @@ export class OrderModesController {
   @ApiOperation({ summary: '下載現場外帶／貓速通 QR 卡片 PDF（A6）' })
   @ApiQrCardPdf()
   async cardPdf(
-    @Param('organizationSlug') organizationSlug: string,
+    @OrganizationId() organizationId: string,
     @Param('mode', new ParseEnumPipe(modeTokenOrderModes))
     mode: ModeTokenOrderMode,
     @I18nLang() lang: string,
   ): Promise<StreamableFile> {
     return qrCardPdfFile(
       await this.qrCardPdfService.orderMode(
-        organizationSlug,
+        organizationId,
         mode,
         toLanguage(lang),
       ),
+      ORDER_PAGE_MODES[mode],
     );
   }
 }
