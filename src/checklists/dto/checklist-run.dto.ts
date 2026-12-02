@@ -98,6 +98,7 @@ class ChecklistRunItemDto {
   @ApiProperty() outOfRange: boolean;
   @ApiProperty({ nullable: true, type: String }) actionNote: string | null;
   @ApiProperty({ nullable: true, type: String }) filledByName: string | null;
+  @ApiProperty({ nullable: true, type: String }) filledByEmail: string | null;
   @ApiProperty({ nullable: true, type: Date }) filledAt: Date | null;
 }
 

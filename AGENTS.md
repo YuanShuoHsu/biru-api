@@ -135,6 +135,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `checklists.ts` — `checklistTemplate`、`checklistTemplateItem`、`checklistRun`、`checklistRunItem`、`checklistSetting`
 - `store-layout.ts` — `storeLayout`
 - `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`
+  — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
 - `quant.ts` — `quantBot` 與其他 `quant*` 資料表
 - `enums.ts` — 共用的 pgEnum（`genders`、`languages`、`restrictedDiet`、供應溫度、甜度、`cupSize` 與 `cupSeal`），以及 `LocalizedText`、`DEFAULT_LANGUAGE`
 - `columns.helpers.ts` — 共用的欄位 builder。其 `timestamps` 是**不帶**時區的 `timestamp`；出勤與薪資資料表改用 `withTimezone: true`，所以不要把它們換成這個 helper。

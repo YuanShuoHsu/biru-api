@@ -677,6 +677,7 @@ export class EcpayOrderInvoiceService {
         voidedAt: invoice.voidedAt,
         reason: invoice.voidReason,
         operatorName: user.name,
+        operatorEmail: user.email,
         operatorDeleted: sql<boolean>`${invoice.voidedBy} IS NOT NULL AND ${user.id} IS NULL`,
       })
       .from(invoice)
