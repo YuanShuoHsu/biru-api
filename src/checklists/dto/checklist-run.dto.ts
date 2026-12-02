@@ -116,7 +116,8 @@ export class ChecklistRunDto {
   templateId: string | null;
   @ApiProperty({
     example: '2026-11-16',
-    description: '營業日（台灣時間 04:00 起算）',
+    description:
+      '營業日（從門市前一天打烊到當天開店的中點起算，沒有打烊空檔時為台灣時間 04:00）',
   })
   businessDate: string;
   @ApiProperty() name: string;

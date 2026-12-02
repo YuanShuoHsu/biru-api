@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, asc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
 
+import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import {
   ingredient,
   recipe,
@@ -113,9 +114,14 @@ export class MenuStockService {
   private async resetOrganizationDailyLimits(
     organizationId: string,
   ): Promise<boolean> {
-    const today = (
-      await loadBusinessDay(this.db, organizationId, Date.now())
-    ).of(Date.now());
+    const now = Date.now();
+    const latestPossibleToday = platformDateString(new Date(now + DAY_MS));
+    if (
+      !(await hasDueDailyLimits(this.db, organizationId, latestPossibleToday))
+    )
+      return false;
+
+    const today = (await loadBusinessDay(this.db, organizationId, now)).of(now);
     if (!(await hasDueDailyLimits(this.db, organizationId, today)))
       return false;
 

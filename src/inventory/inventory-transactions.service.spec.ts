@@ -917,6 +917,64 @@ describe('庫存扣除、還原與自動售完', () => {
       logged.mockRestore();
     });
 
+    it('依門市營業時間換日：07:00 開店、22:00 打烊的門市在 02:30 後就恢復', async () => {
+      await client.query(
+        `update organization set opening_hours = 'Mo-Su 07:00-22:00' where id = $1`,
+        [ORG],
+      );
+      await addItem('cake', { remaining: 0 });
+      await setDailyLimit('cake', 4, '2026-08-31');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-09-01T02:00:00+08:00'));
+        await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(0);
+
+        vi.setSystemTime(new Date('2026-09-01T03:00:00+08:00'));
+        await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(await remainingOf('cake')).toBe(4);
+      expect(await resetOnOf('cake')).toBe('2026-09-01');
+    });
+
+    it('特殊營業時間提早打烊時，換日點跟著提早', async () => {
+      await client.query(
+        `update organization set opening_hours = 'Mo-Su 07:00-22:00' where id = $1`,
+        [ORG],
+      );
+      await client.query(
+        `insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours)
+         values ('typhoon', $1, '2026-08-31', '2026-08-31', 'Mo-Su 07:00-12:00')`,
+        [ORG],
+      );
+      await addItem('cake', { remaining: 0 });
+      await setDailyLimit('cake', 4, '2026-08-31');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-08-31T21:00:00+08:00'));
+        await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(0);
+
+        vi.setSystemTime(new Date('2026-08-31T22:00:00+08:00'));
+        await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(await resetOnOf('cake')).toBe('2026-09-01');
+    });
+
+    it('門市沒有每日限量時不讀營業時間', async () => {
+      await addItem('cake', { remaining: 0 });
+      const select = vi.spyOn(db, 'select');
+
+      await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(0);
+
+      expect(select).toHaveBeenCalledTimes(1);
+      select.mockRestore();
+    });
+
     it('門市沒有待恢復的定價時不開交易', async () => {
       await addItem('cake', { remaining: 0 });
       await setDailyLimit('cake', 3, today);

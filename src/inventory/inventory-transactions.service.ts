@@ -18,6 +18,7 @@ import {
 } from 'drizzle-orm';
 
 import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
+import { DAY_MS } from '../common/constants/timezone.js';
 import { UNIT_FACTORS } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import {
@@ -1487,13 +1488,12 @@ export class InventoryTransactionsService {
     if (!held.length) return false;
     const placedAt = found.createdAt.getTime();
     const now = Date.now();
-    const businessDay = await loadBusinessDay(
-      tx,
-      found.sellerId,
-      placedAt,
-      now,
-    );
-    const placedToday = businessDay.of(placedAt) === businessDay.of(now);
+    const businessDay =
+      now - placedAt <= 2 * DAY_MS
+        ? await loadBusinessDay(tx, found.sellerId, placedAt, now)
+        : null;
+    const placedToday =
+      businessDay !== null && businessDay.of(placedAt) === businessDay.of(now);
 
     const locked = await tx
       .select({
