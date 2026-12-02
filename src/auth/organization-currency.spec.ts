@@ -141,4 +141,33 @@ describe('門市幣別只接受金流支援的幣別', () => {
 
     expect(response.status).toBe(200);
   });
+
+  it('建立門市時沒帶幣別就存成 TWD', async () => {
+    const response = await request('/organization/create', {
+      name: 'Default',
+      slug: `currency-${slugIndex++}`,
+      ...ADDRESS,
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ currency: 'TWD' });
+  });
+
+  it('既有的非 TWD 門市只更新其他欄位時不會被擋', async () => {
+    await client.query(
+      `update organization set currency = 'JPY' where id = '${organizationId}'`,
+    );
+    onTestFinished(async () => {
+      await client.query(
+        `update organization set currency = 'TWD' where id = '${organizationId}'`,
+      );
+    });
+
+    const response = await request('/organization/update', {
+      organizationId,
+      data: { name: 'Biru Tokyo' },
+    });
+
+    expect(response.status).toBe(200);
+  });
 });
