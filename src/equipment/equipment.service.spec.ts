@@ -1,0 +1,312 @@
+import {
+  BadRequestException,
+  NotFoundException,
+  type CallHandler,
+  type ExecutionContext,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+
+import type { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+import { from, lastValueFrom } from 'rxjs';
+
+import { createPGlite } from '../../test/pglite.js';
+import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
+import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import { EquipmentController } from './equipment.controller.js';
+import { EquipmentService } from './equipment.service.js';
+
+describe('EquipmentService', () => {
+  let client: PGlite;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
+  let service: EquipmentService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new EquipmentService(db as unknown as DrizzleDB);
+    await client.exec(
+      `insert into "user" (id, name, first_name, email, lang) values ('staff', 'Staff', 'Staff', 'staff@example.com', 'zh-TW');`,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    await client.exec(`
+      truncate audit_log, deleted_record, organization cascade;
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+        ('cafe', 'Cafe', 'cafe', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+    `);
+  });
+
+  const codeOf = async (promise: Promise<unknown>) => {
+    const error = await promise.catch((caught: unknown) => caught);
+
+    return {
+      error,
+      response: (error as NotFoundException).getResponse(),
+    };
+  };
+
+  it('列表只列自己門市的設備，依名稱排序並附保養項目', async () => {
+    const grinder = await service.create('biru', {
+      name: '磨豆機',
+      brand: 'Mahlkönig',
+      purchasedOn: '2026-01-31',
+    });
+    const espresso = await service.create('biru', { name: '咖啡機' });
+    await service.create('cafe', { name: '別店' });
+    const rinse = await service.createTask('biru', espresso.id, {
+      name: '清洗沖煮頭',
+      intervalDays: 1,
+    });
+
+    expect(grinder).toMatchObject({
+      organizationId: 'biru',
+      brand: 'Mahlkönig',
+      model: null,
+      purchasedOn: '2026-01-31',
+      note: null,
+      tasks: [],
+    });
+    await expect(service.findAll('biru')).resolves.toEqual({
+      data: [Object.assign(espresso, { tasks: [rinse] }), grinder],
+      total: 2,
+    });
+    await expect(
+      service.findAll('biru', { limit: 1, offset: 1 }),
+    ).resolves.toEqual({ data: [grinder], total: 2 });
+  });
+
+  it('修改只動帶上的欄位，null 清空選填欄位', async () => {
+    const created = await service.create('biru', {
+      name: '咖啡機',
+      brand: 'La Marzocco',
+      model: 'Linea',
+    });
+
+    await expect(
+      service.update('biru', created.id, { brand: null, note: '二手' }),
+    ).resolves.toMatchObject({
+      name: '咖啡機',
+      brand: null,
+      model: 'Linea',
+      note: '二手',
+    });
+  });
+
+  it('新的保養項目排在最後，列表依排序列出', async () => {
+    const machine = await service.create('biru', { name: '咖啡機' });
+
+    const first = await service.createTask('biru', machine.id, {
+      name: '清洗沖煮頭',
+      intervalDays: 1,
+    });
+    const second = await service.createTask('biru', machine.id, {
+      name: '更換濾水器',
+      intervalDays: 180,
+    });
+    const updated = await service.updateTask('biru', machine.id, first.id, {
+      intervalDays: 2,
+    });
+
+    expect([first.sortOrder, second.sortOrder]).toEqual([0, 1]);
+    expect(updated).toMatchObject({ name: '清洗沖煮頭', intervalDays: 2 });
+    await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+      tasks: [{ id: first.id }, { id: second.id }],
+    });
+
+    await service.removeTask('biru', machine.id, first.id);
+    await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+      tasks: [{ id: second.id }],
+    });
+  });
+
+  it('別店的設備與別台設備的保養項目當作不存在', async () => {
+    const other = await service.create('cafe', { name: '別店' });
+    const otherTask = await service.createTask('cafe', other.id, {
+      name: '清洗',
+      intervalDays: 1,
+    });
+    const own = await service.create('biru', { name: '咖啡機' });
+
+    for (const attempt of [
+      service.update('biru', other.id, { name: '改名' }),
+      service.update('biru', other.id, {}),
+      service.remove('biru', other.id),
+      service.createTask('biru', other.id, { name: '清洗', intervalDays: 1 }),
+      service.updateTask('biru', other.id, otherTask.id, { name: '改名' }),
+      service.removeTask('biru', other.id, otherTask.id),
+      service.findLogs('biru', other.id, otherTask.id),
+      service.createLog('biru', other.id, otherTask.id, 'staff', {}),
+    ]) {
+      const { error, response } = await codeOf(attempt);
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect(response).toMatchObject({ code: 'equipmentNotFound' });
+    }
+
+    for (const attempt of [
+      service.updateTask('biru', own.id, otherTask.id, { name: '改名' }),
+      service.removeTask('biru', own.id, otherTask.id),
+      service.findLogs('biru', own.id, otherTask.id),
+      service.createLog('biru', own.id, otherTask.id, 'staff', {}),
+    ]) {
+      const { error, response } = await codeOf(attempt);
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect(response).toMatchObject({
+        code: 'equipmentMaintenanceTaskNotFound',
+      });
+    }
+
+    await expect(service.findOne('cafe', other.id)).resolves.toMatchObject({
+      name: '別店',
+      tasks: [{ name: '清洗' }],
+    });
+  });
+
+  describe('完成保養', () => {
+    const setup = async () => {
+      const machine = await service.create('biru', { name: '咖啡機' });
+      const task = await service.createTask('biru', machine.id, {
+        name: '清洗沖煮頭',
+        intervalDays: 1,
+      });
+
+      return { machine, task };
+    };
+
+    it('記下操作者，項目帶最近一次完成時間', async () => {
+      const { machine, task } = await setup();
+
+      const earlier = await service.createLog(
+        'biru',
+        machine.id,
+        task.id,
+        'staff',
+        { performedAt: '2026-11-01T09:00:00+08:00', note: '換墊圈' },
+      );
+      const latest = await service.createLog(
+        'biru',
+        machine.id,
+        task.id,
+        'staff',
+        {},
+      );
+
+      expect(earlier).toMatchObject({
+        taskId: task.id,
+        performedAt: new Date('2026-11-01T01:00:00Z'),
+        performedBy: 'staff',
+        performedByName: 'Staff',
+        performedByEmail: 'staff@example.com',
+        note: '換墊圈',
+      });
+      await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+        tasks: [{ id: task.id, lastPerformedAt: latest.performedAt }],
+      });
+      await expect(
+        service.findLogs('biru', machine.id, task.id, { limit: 1 }),
+      ).resolves.toEqual({ data: [latest], total: 2 });
+    });
+
+    it('操作者帳號刪除後紀錄保留，姓名與 email 為 null', async () => {
+      const { machine, task } = await setup();
+      await client.exec(
+        `insert into "user" (id, name, first_name, email, lang) values ('gone', 'Gone', 'Gone', 'gone@example.com', 'zh-TW');`,
+      );
+      await service.createLog('biru', machine.id, task.id, 'gone', {});
+
+      await client.exec(`delete from "user" where id = 'gone';`);
+
+      await expect(
+        service.findLogs('biru', machine.id, task.id),
+      ).resolves.toMatchObject({
+        data: [
+          { performedBy: null, performedByName: null, performedByEmail: null },
+        ],
+      });
+    });
+
+    it('完成時間晚於現在時回 400 equipmentMaintenanceInFuture', async () => {
+      const { machine, task } = await setup();
+
+      const { error, response } = await codeOf(
+        service.createLog('biru', machine.id, task.id, 'staff', {
+          performedAt: new Date(Date.now() + 60_000).toISOString(),
+        }),
+      );
+
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect(response).toMatchObject({ code: 'equipmentMaintenanceInFuture' });
+    });
+
+    it('刪除設備連同保養項目與紀錄擷取到同一批刪除紀錄', async () => {
+      const { machine, task } = await setup();
+      await service.createLog('biru', machine.id, task.id, 'staff', {});
+
+      await service.remove('biru', machine.id);
+
+      const rows = await db.select().from(schema.deletedRecord);
+      expect(rows.map(({ tableName }) => tableName).sort()).toEqual([
+        'equipment',
+        'equipment_maintenance_log',
+        'equipment_maintenance_task',
+      ]);
+      expect(new Set(rows.map(({ batchId }) => batchId)).size).toBe(1);
+    });
+
+    it('完成保養寫一筆保養紀錄的異動紀錄', async () => {
+      const { machine, task } = await setup();
+      const interceptor = new AuditInterceptor(
+        new Reflector(),
+        db as unknown as DrizzleDB,
+      );
+      const request = {
+        body: {},
+        method: 'POST',
+        organizationId: 'biru',
+        params: {
+          organizationSlug: 'biru',
+          equipmentId: machine.id,
+          taskId: task.id,
+        },
+        user: { id: 'staff', name: 'Staff', email: 'staff@example.com' },
+      };
+      const handler: unknown = Reflect.get(
+        EquipmentController.prototype,
+        'createLog',
+      );
+      const context = {
+        getClass: () => EquipmentController,
+        getHandler: () => handler,
+        getType: () => 'http',
+        switchToHttp: () => ({ getRequest: () => request }),
+      } as unknown as ExecutionContext;
+      const next: CallHandler = {
+        handle: () =>
+          from(service.createLog('biru', machine.id, task.id, 'staff', {})),
+      };
+
+      const log = await lastValueFrom(interceptor.intercept(context, next));
+
+      await vi.waitFor(async () =>
+        expect(await db.select().from(schema.auditLog)).toEqual([
+          expect.objectContaining({
+            action: 'create',
+            resource: 'equipmentMaintenanceLog',
+            resourceId: (log as { id: string }).id,
+            ancestorIds: [task.id],
+          }),
+        ]),
+      );
+    });
+  });
+});

@@ -12,6 +12,7 @@ import { CashDevicesController } from './cash-devices/cash-devices.controller.js
 import { ChecklistRunsController } from './checklists/checklist-runs.controller.js';
 import { ChecklistTemplatesController } from './checklists/checklist-templates.controller.js';
 import { OrganizationDeletedRecordsController } from './deleted-records/organization-deleted-records.controller.js';
+import { EquipmentController } from './equipment/equipment.controller.js';
 import { OrganizationInventoryController } from './inventory/organization-inventory.controller.js';
 import { OperatingCostsController } from './operating-costs/operating-costs.controller.js';
 import { OrganizationsController } from './organizations/organizations.controller.js';
@@ -38,6 +39,7 @@ describe('path parameters OpenAPI', () => {
         CashDevicesController,
         ChecklistRunsController,
         ChecklistTemplatesController,
+        EquipmentController,
         OperatingCostsController,
         OrganizationDeletedRecordsController,
         OrganizationInventoryController,

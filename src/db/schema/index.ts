@@ -9,6 +9,7 @@ export * from './deleted-records.js';
 export * from './ecpay-callback-logs.js';
 export * from './ecpay-payment-attempts.js';
 export * from './enums.js';
+export * from './equipment.js';
 export * from './inventory.js';
 export * from './invoices.js';
 export * from './member-tiers.js';

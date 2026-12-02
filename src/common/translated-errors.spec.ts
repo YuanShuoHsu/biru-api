@@ -8,6 +8,7 @@ const modulesWithErrorCodes = [
   'coupons',
   'deleted-records',
   'ecpay',
+  'equipment',
   'inventory',
   'menus',
   'operating-costs',

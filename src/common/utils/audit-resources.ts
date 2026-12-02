@@ -23,6 +23,11 @@ import {
 } from '../../db/schema/checklists.js';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
 import {
+  equipment,
+  equipmentMaintenanceLog,
+  equipmentMaintenanceTask,
+} from '../../db/schema/equipment.js';
+import {
   ingredient,
   recipe,
   recipeIngredient,
@@ -111,6 +116,9 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
   cashDevice,
   operatingCost,
   orderReview,
+  equipment,
+  equipmentMaintenanceTask,
+  equipmentMaintenanceLog,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -141,6 +149,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
   {
     cashDevice: ['lastSeenAt'],
     cashDeviceEvent: ['createdBy', 'deviceId', 'occurredAt'],
+    equipmentMaintenanceLog: ['performedBy', 'taskId'],
     offer: ['dailyLimitResetOn'],
     order: ['heldOfferStock'],
     orderQrSecret: ['previousSecret', 'secret'],
@@ -517,6 +526,19 @@ export const resolveAuditLabels = async (
                   : null,
               ancestorIds: [],
             },
+          ];
+        case 'equipmentMaintenanceTask':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.name),
+              ancestorIds: compact(asId(row.equipmentId)),
+            },
+          ];
+        case 'equipmentMaintenanceLog':
+          return [
+            resourceId,
+            { resourceLabel: null, ancestorIds: compact(asId(row.taskId)) },
           ];
         case 'orderReview':
           return [

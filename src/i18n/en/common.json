@@ -205,6 +205,11 @@
   "donateCodes": {
     "listUnavailable": "The donation code list is unavailable right now. Please try again later or choose another invoice type."
   },
+  "equipment": {
+    "equipmentMaintenanceInFuture": "The maintenance completion time can't be later than now.",
+    "equipmentMaintenanceTaskNotFound": "This maintenance task couldn't be found. It may have been deleted.",
+    "equipmentNotFound": "This equipment couldn't be found. It may have been deleted."
+  },
   "exceptions": {
     "badRequest": "Invalid request",
     "forbidden": "You do not have permission to access this",
