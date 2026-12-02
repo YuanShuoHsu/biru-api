@@ -31,6 +31,10 @@ type Tx = Pick<
 
 export type QualifyingPointsChange = { points: number; expiresAt: Date | null };
 
+const tierName = (tier: MemberTier) =>
+  I18nContext.current<I18nTranslations>()?.t(`common.memberTiers.${tier}`) ??
+  tier;
+
 @Injectable()
 export class MemberTiersService {
   private readonly logger = new Logger(MemberTiersService.name);
@@ -166,13 +170,11 @@ export class MemberTiersService {
 
     return {
       tier,
-      name:
-        I18nContext.current<I18nTranslations>()?.t(
-          `common.memberTiers.${tier}`,
-        ) ?? tier,
+      name: tierName(tier),
       expiresAt: status?.expiresAt ?? null,
       qualifyingPoints,
       nextTier,
+      nextTierName: nextTier ? tierName(nextTier) : null,
       pointsToNextTier: nextTier
         ? Math.max(MEMBER_TIER_THRESHOLDS[nextTier] - qualifyingPoints, 0)
         : null,

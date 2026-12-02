@@ -112,6 +112,7 @@ describe('MemberTiersService', () => {
         expiresAt: null,
         qualifyingPoints: 0,
         nextTier: 'bronze',
+        nextTierName: 'bronze',
         pointsToNextTier: 40,
         pointsToRetain: null,
       });
@@ -132,6 +133,7 @@ describe('MemberTiersService', () => {
         expiresAt: IN_WINDOW,
         qualifyingPoints: 70,
         nextTier: 'silver',
+        nextTierName: 'silver',
         pointsToNextTier: 30,
         pointsToRetain: 40,
       });
@@ -146,6 +148,7 @@ describe('MemberTiersService', () => {
         tier: 'gold',
         qualifyingPoints: 140,
         nextTier: null,
+        nextTierName: null,
         pointsToNextTier: null,
         pointsToRetain: 160,
       });
