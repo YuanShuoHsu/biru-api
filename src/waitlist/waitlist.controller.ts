@@ -18,6 +18,7 @@ import {
   ApiHeader,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { hours, minutes, Throttle } from '@nestjs/throttler';
@@ -80,6 +81,7 @@ import { WaitlistService } from './waitlist.service.js';
 @AllowAnonymous()
 @ApiTags('waitlist')
 @ApiExtraModels(WaitlistErrorResponseDto)
+@ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/waitlist')
 export class WaitlistController {
   constructor(

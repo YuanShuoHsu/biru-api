@@ -6,7 +6,7 @@ import {
   Query,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 
 import { I18nLang } from 'nestjs-i18n';
 
@@ -20,6 +20,7 @@ import { ApiQrCardPdf, qrCardPdfFile } from './qr-card-pdf.decorator.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
 
 @ApiTags('orders')
+@ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/dine-in-tables')
 export class DineInTablesController {
   constructor(

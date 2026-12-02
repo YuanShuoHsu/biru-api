@@ -5,7 +5,7 @@ import {
   ParseEnumPipe,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
 import { I18nLang } from 'nestjs-i18n';
 
@@ -24,6 +24,7 @@ import { ApiQrCardPdf, qrCardPdfFile } from './qr-card-pdf.decorator.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
 
 @ApiTags('orders')
+@ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/order-modes')
 export class OrderModesController {
   constructor(
