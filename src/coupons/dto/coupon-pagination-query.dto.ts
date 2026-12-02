@@ -45,6 +45,7 @@ const COUPON_SORT_FIELDS = [
   'scope',
   'menuSectionIds',
   'menuItemIds',
+  'discountType',
   'discountValue',
   'minSubtotal',
   'totalLimit',
