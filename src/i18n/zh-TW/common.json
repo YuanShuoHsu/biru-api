@@ -277,6 +277,12 @@
     },
     "voidWriteFailed": "發票 {invoiceNumber} 已於綠界作廢，但本機未寫入，請以查證功能確認後人工補正"
   },
+  "memberTiers": {
+    "bronze": "幼貓",
+    "gold": "貓星人",
+    "silver": "成貓",
+    "starter": "奶貓"
+  },
   "menus": {
     "addOnMenuSectionNotFound": "找不到這個加購分組，可能已被刪除",
     "addOnNotFound": "找不到這個加購，可能已被刪除",
@@ -410,7 +416,6 @@
     "adjustOwnerOnly": "本店對同一會員當日補點與扣點合計超過 {maxPoints} 點，只有擁有者能調整",
     "adjustSelf": "不能調整自己的點數",
     "insufficient": "點數不足",
-    "notEnabled": "點數功能尚未啟用",
     "notRedeemable": "此優惠券無法用點數兌換",
     "perUserLimitReached": "您已兌換過此優惠券",
     "reportMonthNotStarted": "對帳月份尚未開始",

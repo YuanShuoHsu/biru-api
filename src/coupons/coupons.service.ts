@@ -483,6 +483,7 @@ export class CouponsService {
         ilike(sql`${menuItemNames}`, `%${escapeLike(value)}%`),
         ilike(sql`${coupon.discountValue}::text`, `%${escapeLike(value)}%`),
         ilike(sql`${coupon.minSubtotal}::text`, `%${escapeLike(value)}%`),
+        ilike(sql`${coupon.totalLimit}::text`, `%${escapeLike(value)}%`),
         ilike(sql`${coupon.usedCount}::text`, `%${escapeLike(value)}%`),
         ilike(sql`${coupon.perUserLimit}::text`, `%${escapeLike(value)}%`),
         ilike(sql`${coupon.pointsCost}::text`, `%${escapeLike(value)}%`),

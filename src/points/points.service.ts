@@ -42,12 +42,15 @@ import { user } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { MailsService } from '../mails/mails.service.js';
+import {
+  MemberTiersService,
+  type QualifyingPointsChange,
+} from '../member-tiers/member-tiers.service.js';
 
 import {
   DAY_MS,
   platformDayNumber,
   platformMidnight,
-  toPlatformTime,
 } from '../common/constants/timezone.js';
 import { withinCapacity, withinValidity } from '../common/utils/coupons.js';
 import {
@@ -70,6 +73,8 @@ import type { UserCouponResponseDto } from '../coupons/dto/coupon-response.dto.j
 
 import type { AdjustPointsDto } from './dto/adjust-points.dto.js';
 import { badRequestError, forbiddenError } from './point-errors.js';
+import { toExpiresAt } from './point-expiry.js';
+import { AMOUNT_PER_POINT } from './point-rate.js';
 import {
   POINT_TRANSACTION_DATE_FILTER_FIELDS,
   POINT_TRANSACTION_ENUM_FILTER_FIELDS,
@@ -93,14 +98,9 @@ const EXPIRING_SOON_DAYS = 30;
 
 const EXPIRY_REMINDER_FIRST_DAY = 24;
 
-const POINTS_VALIDITY_YEARS = 1;
-
-const maxNonOwnerAdjustPoints = (amountPerPoint: string | null | undefined) => {
-  const centsPerPoint = Math.round(Number(amountPerPoint) * 100);
-  return centsPerPoint > 0
-    ? Math.floor((OWNER_ONLY_ADJUSTMENT_AMOUNT * 100) / centsPerPoint)
-    : 0;
-};
+const MAX_NON_OWNER_ADJUST_POINTS = Math.floor(
+  OWNER_ONLY_ADJUSTMENT_AMOUNT / AMOUNT_PER_POINT,
+);
 
 const isOwnerRole = (memberRole: string) =>
   memberRole.split(',').some((role) => role.trim() === 'owner');
@@ -114,26 +114,11 @@ const EARN_AMOUNT_PER_POINT = earnedFromSnapshotOr<string | null>(
   pointSetting.amountPerPoint,
 );
 
-// 未付款訂單付款時才快照目前設定，所以預估用目前設定
 const EXPECTED_AMOUNT_PER_POINT = sql<
   string | null
->`CASE WHEN ${order.paymentDate} IS NULL THEN ${pointSetting.amountPerPoint} ELSE ${EARN_AMOUNT_PER_POINT} END`;
+>`CASE WHEN ${order.paymentDate} IS NULL THEN ${AMOUNT_PER_POINT.toFixed(2)}::numeric ELSE ${EARN_AMOUNT_PER_POINT} END`;
 
 const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
-
-const toExpiresAt = (earnedAt: Date): Date => {
-  const earnedDay = toPlatformTime(earnedAt);
-  const year = earnedDay.getUTCFullYear() + POINTS_VALIDITY_YEARS;
-  const month = earnedDay.getUTCMonth();
-  const lastDayOfMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const anniversary = Date.UTC(
-    year,
-    month,
-    Math.min(earnedDay.getUTCDate(), lastDayOfMonth),
-  );
-
-  return new Date(platformMidnight(anniversary) + DAY_MS - 1);
-};
 
 const expiringByPlatformDay = (
   lots: { expiresAt: Date; remainingPoints: number }[],
@@ -213,10 +198,11 @@ export class PointsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly mails: MailsService,
+    private readonly memberTiers: MemberTiersService,
   ) {}
 
   async earnForOrder(
-    tx: Pick<DrizzleDB, 'insert' | 'select' | 'update'>,
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     orderId: string,
   ): Promise<void> {
     const [earn] = await this.unrecordedEarns(tx, { orderId });
@@ -224,29 +210,41 @@ export class PointsService {
 
     await tx.insert(pointTransaction).values(earn).onConflictDoNothing();
     await this.settleDebts(tx, earn.userId);
+    await this.memberTiers.upgrade(tx, earn.userId);
   }
 
   async withdrawUnusedEarn(
-    tx: Pick<DrizzleDB, 'delete' | 'select'>,
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     orderId: string,
   ): Promise<void> {
     const revoked = alias(pointTransaction, 'revoked');
 
-    await tx.delete(pointTransaction).where(
-      and(
-        eq(pointTransaction.orderId, orderId),
-        eq(pointTransaction.type, 'earn'),
-        eq(pointTransaction.remainingPoints, pointTransaction.points),
-        notExists(
-          tx
-            .select({ id: revoked.id })
-            .from(revoked)
-            .where(
-              and(eq(revoked.orderId, orderId), eq(revoked.type, 'revoke')),
-            ),
+    const [withdrawn] = await tx
+      .delete(pointTransaction)
+      .where(
+        and(
+          eq(pointTransaction.orderId, orderId),
+          eq(pointTransaction.type, 'earn'),
+          eq(pointTransaction.remainingPoints, pointTransaction.points),
+          notExists(
+            tx
+              .select({ id: revoked.id })
+              .from(revoked)
+              .where(
+                and(eq(revoked.orderId, orderId), eq(revoked.type, 'revoke')),
+              ),
+          ),
         ),
-      ),
-    );
+      )
+      .returning({
+        expiresAt: pointTransaction.expiresAt,
+        points: pointTransaction.points,
+        userId: pointTransaction.userId,
+      });
+    if (withdrawn)
+      await this.memberTiers.reassessAfterRefund(tx, withdrawn.userId, [
+        { expiresAt: withdrawn.expiresAt, points: -withdrawn.points },
+      ]);
   }
 
   private async unrecordedEarns(
@@ -326,7 +324,10 @@ export class PointsService {
         .values(earns)
         .onConflictDoNothing();
       for (const userId of new Set(earns.map((earn) => earn.userId)))
-        await this.db.transaction((tx) => this.settleDebts(tx, userId));
+        await this.db.transaction(async (tx) => {
+          await this.settleDebts(tx, userId);
+          await this.memberTiers.upgrade(tx, userId);
+        });
     }
 
     const revoked = alias(pointTransaction, 'revoked');
@@ -338,6 +339,7 @@ export class PointsService {
         orderStatus: order.orderStatus,
         points: pointTransaction.points,
         remainingPoints: pointTransaction.remainingPoints,
+        userId: pointTransaction.userId,
       })
       .from(pointTransaction)
       .innerJoin(order, eq(pointTransaction.orderId, order.id))
@@ -372,15 +374,31 @@ export class PointsService {
       )
       .map((r) => r.orderId);
 
-    if (removableIds.length > 0)
-      await this.db
+    if (removableIds.length > 0) {
+      const removed = await this.db
         .delete(pointTransaction)
         .where(
           and(
             inArray(pointTransaction.id, removableIds),
             eq(pointTransaction.remainingPoints, pointTransaction.points),
           ),
+        )
+        .returning({
+          expiresAt: pointTransaction.expiresAt,
+          points: pointTransaction.points,
+          userId: pointTransaction.userId,
+        });
+      for (const userId of new Set(removed.map((row) => row.userId)))
+        await this.db.transaction((tx) =>
+          this.memberTiers.reassessAfterRefund(
+            tx,
+            userId,
+            removed
+              .filter((row) => row.userId === userId)
+              .map(({ expiresAt, points }) => ({ expiresAt, points: -points })),
+          ),
         );
+    }
     for (const orderId of drainableOrderIds)
       await this.db.transaction((tx) =>
         this.revokeForOrder(tx, {
@@ -539,6 +557,27 @@ export class PointsService {
   }
 
   async revokeForOrder(
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
+    options: {
+      kind?: 'cancel' | 'revoke';
+      orderBecomesTerminal: boolean;
+      orderId: string;
+      ratio: number;
+    },
+  ): Promise<void> {
+    const changes = await this.revokeOrderPoints(tx, options);
+
+    const [buyer] = await tx
+      .select({ userId: order.userId })
+      .from(order)
+      .where(eq(order.id, options.orderId));
+    if (!buyer?.userId) return;
+
+    await this.memberTiers.reassessAfterRefund(tx, buyer.userId, changes);
+    await this.memberTiers.upgrade(tx, buyer.userId);
+  }
+
+  private async revokeOrderPoints(
     tx: Pick<DrizzleDB, 'delete' | 'insert' | 'select' | 'update'>,
     {
       kind = 'revoke',
@@ -551,7 +590,7 @@ export class PointsService {
       orderId: string;
       ratio: number;
     },
-  ): Promise<void> {
+  ): Promise<QualifyingPointsChange[]> {
     const [buyer] = await tx
       .select({ userId: order.userId })
       .from(order)
@@ -585,12 +624,13 @@ export class PointsService {
         const revokes = await tx
           .select({
             id: pointTransaction.id,
+            expiresAt: pointTransaction.expiresAt,
             points: pointTransaction.points,
             remainingPoints: pointTransaction.remainingPoints,
           })
           .from(pointTransaction)
           .where(pendingRevokes);
-        if (revokes.length === 0) return;
+        if (revokes.length === 0) return [];
 
         const settled = await tx
           .delete(pointAllocation)
@@ -626,17 +666,20 @@ export class PointsService {
         if (settled.length > 0 && buyer?.userId)
           await this.settleDebts(tx, buyer.userId);
 
-        return;
+        return revokes.map(({ expiresAt, points }) => ({
+          expiresAt,
+          points: -points,
+        }));
       }
 
       const pending = await this.calculatePendingEarn(tx, orderId);
-      if (!pending || pending.points <= 0) return;
+      if (!pending || pending.points <= 0) return [];
 
       const revoking = Math.min(
         Math.round(pending.points * ratio),
         pending.points - (await this.revokedForOrder(tx, orderId)),
       );
-      if (revoking <= 0) return;
+      if (revoking <= 0) return [];
 
       await tx.insert(pointTransaction).values({
         id: randomUUID(),
@@ -650,17 +693,21 @@ export class PointsService {
       });
       await this.settleDebts(tx, pending.userId);
 
-      return;
+      return [{ expiresAt: pending.expiresAt, points: -revoking }];
     }
 
-    if (earned.remainingPoints < 0)
-      await this.separateLegacyDebt(tx, { ...earned, orderId });
+    const changes: QualifyingPointsChange[] = [];
+    if (
+      earned.remainingPoints < 0 &&
+      (await this.separateLegacyDebt(tx, { ...earned, orderId })) !== earned.id
+    )
+      changes.push({ expiresAt: earned.expiresAt, points: -earned.points });
 
     const unrevoked = earned.points - (await this.revokedForOrder(tx, orderId));
     const revoking = orderBecomesTerminal
       ? unrevoked
       : Math.min(Math.round(earned.points * ratio), unrevoked);
-    if (revoking <= 0) return;
+    if (revoking <= 0) return changes;
 
     const deductible = Math.max(earned.remainingPoints, 0);
     const deducted = Math.min(deductible, revoking);
@@ -698,6 +745,8 @@ export class PointsService {
         },
       ]);
     if (deducted < revoking) await this.settleDebts(tx, earned.userId);
+
+    return [...changes, { expiresAt: earned.expiresAt, points: -revoking }];
   }
 
   private async revokedForOrder(
@@ -798,16 +847,14 @@ export class PointsService {
     );
   }
 
-  async estimatePoints(
-    subtotal: number,
-    discount: number,
-  ): Promise<number | null> {
-    const setting = await this.db.query.pointSetting.findFirst();
-
-    return expectedPointsFor(
-      subtotal.toFixed(2),
-      discount.toFixed(2),
-      setting?.amountPerPoint ?? null,
+  estimatePoints(subtotal: number, discount: number): number {
+    return Math.max(
+      earnedPoints(
+        subtotal.toFixed(2),
+        discount.toFixed(2),
+        AMOUNT_PER_POINT.toFixed(2),
+      ),
+      0,
     );
   }
 
@@ -993,15 +1040,11 @@ export class PointsService {
     return !!transaction;
   }
 
-  async getAdjustmentLimit(
-    memberRole: string,
-  ): Promise<PointAdjustmentLimitDto> {
-    const setting = await this.db.query.pointSetting.findFirst();
+  getAdjustmentLimit(memberRole: string): PointAdjustmentLimitDto {
     return {
-      enabled: !!setting?.pointsEnabledAt,
       ownerOnlyAbovePoints: isOwnerRole(memberRole)
         ? null
-        : maxNonOwnerAdjustPoints(setting?.amountPerPoint),
+        : MAX_NON_OWNER_ADJUST_POINTS,
     };
   }
 
@@ -1015,14 +1058,12 @@ export class PointsService {
       this.db,
       organizationSlug,
     );
-    const setting = await this.db.query.pointSetting.findFirst();
-    if (!setting?.pointsEnabledAt) throw badRequestError('notEnabled');
-    const { amountPerPoint } = setting;
-
-    const maxNonOwnerPoints = maxNonOwnerAdjustPoints(amountPerPoint);
-    if (Math.abs(points) > maxNonOwnerPoints && !isOwnerRole(adjusterRole))
+    if (
+      Math.abs(points) > MAX_NON_OWNER_ADJUST_POINTS &&
+      !isOwnerRole(adjusterRole)
+    )
       throw forbiddenError('adjustOwnerOnly', {
-        maxPoints: maxNonOwnerPoints,
+        maxPoints: MAX_NON_OWNER_ADJUST_POINTS,
       });
 
     const target = await this.db.query.user.findFirst({
@@ -1056,9 +1097,9 @@ export class PointsService {
               ),
             ),
           );
-        if (adjustedToday + Math.abs(points) > maxNonOwnerPoints)
+        if (adjustedToday + Math.abs(points) > MAX_NON_OWNER_ADJUST_POINTS)
           throw forbiddenError('adjustOwnerOnly', {
-            maxPoints: maxNonOwnerPoints,
+            maxPoints: MAX_NON_OWNER_ADJUST_POINTS,
           });
       }
 

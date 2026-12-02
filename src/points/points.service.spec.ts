@@ -8,9 +8,14 @@ import { createPGlite } from '../../test/pglite.js';
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
 import { order } from '../db/schema/orders.js';
+import {
+  memberTierHistory,
+  memberTierStatus,
+} from '../db/schema/member-tiers.js';
 import { pointAllocation, pointTransaction } from '../db/schema/points.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { MailsService } from '../mails/mails.service.js';
+import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { POINTS_SNAPSHOT_SET } from '../orders/points-snapshot.js';
 
 import { PointsService } from './points.service.js';
@@ -26,7 +31,11 @@ describe('PointsService.getAllMine', () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new PointsService(db as unknown as DrizzleDB, {} as MailsService);
+    service = new PointsService(
+      db as unknown as DrizzleDB,
+      {} as MailsService,
+      new MemberTiersService(db as unknown as DrizzleDB),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -194,6 +203,7 @@ describe('PointsService.notifyExpiringPoints', () => {
     service = new PointsService(
       db as unknown as DrizzleDB,
       { sendPointsExpiryReminder } as unknown as MailsService,
+      new MemberTiersService(db as unknown as DrizzleDB),
     );
   }, 60_000);
 
@@ -338,7 +348,11 @@ describe('PointsService.findAllForOrganization', () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new PointsService(db as unknown as DrizzleDB, {} as MailsService);
+    service = new PointsService(
+      db as unknown as DrizzleDB,
+      {} as MailsService,
+      new MemberTiersService(db as unknown as DrizzleDB),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -590,13 +604,13 @@ describe('PointsService.findAllForOrganization', () => {
     expect((await service.findAllForOrganization('biru')).total).toBe(0);
   });
 
-  it('預估點數與實際入點同一算法：未付款用目前設定，已付款用快照', async () => {
+  it('預估點數與實際入點同一算法：未付款用每 50 元 1 點，已付款用快照', async () => {
     await client.exec(`update point_setting set amount_per_point = 1.1`);
     await addPaidOrder('unpaid', ORG, 'amy', {
       discount: '3',
       orderStatus: 'OrderPaymentDue',
       paymentDate: null,
-      unitPrice: '36',
+      unitPrice: '360',
     });
     await addPaidOrder('paid', ORG, 'amy', {
       amountPerPoint: '0.07',
@@ -607,7 +621,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     expect(expected).toEqual(
       new Map([
-        ['unpaid', 30],
+        ['unpaid', 7],
         ['paid', 100],
       ]),
     );
@@ -722,6 +736,106 @@ describe('PointsService.findAllForOrganization', () => {
     });
   });
 
+  describe('會員等級', () => {
+    const tiers = () =>
+      db
+        .select({
+          tier: memberTierStatus.tier,
+          userId: memberTierStatus.userId,
+        })
+        .from(memberTierStatus);
+    const reasons = async () =>
+      (await db.select().from(memberTierHistory)).map(
+        ({ fromTier, reason, toTier }) => `${fromTier}>${toTier}:${reason}`,
+      );
+    const addEarnedOrder = async (id: string, unitPrice = '600') => {
+      await addPaidOrder(id, ORG, 'amy', {
+        paymentDate: new Date().toISOString(),
+        unitPrice,
+      });
+      await db.transaction((tx) =>
+        service.earnForOrder(tx as unknown as DrizzleDB, id),
+      );
+    };
+
+    it('入點後在同一個 transaction 升級', async () => {
+      await addEarnedOrder('o1');
+
+      expect(await tiers()).toEqual([{ tier: 'bronze', userId: 'amy' }]);
+      expect(await reasons()).toEqual(['starter>bronze:qualified']);
+    });
+
+    it('全額退款收回點數後立即降回對應等級', async () => {
+      await addEarnedOrder('o1');
+
+      await db.transaction((tx) =>
+        service.revokeForOrder(tx as unknown as DrizzleDB, {
+          orderBecomesTerminal: true,
+          orderId: 'o1',
+          ratio: 1,
+        }),
+      );
+
+      expect(await tiers()).toEqual([]);
+      expect(await reasons()).toEqual([
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
+      ]);
+    });
+
+    const partialRefund = (orderId: string, ratio: number) =>
+      db.transaction((tx) =>
+        service.revokeForOrder(tx as unknown as DrizzleDB, {
+          orderBecomesTerminal: false,
+          orderId,
+          ratio,
+        }),
+      );
+
+    it('部分退款讓點數從達標變成未達標時降級', async () => {
+      await addEarnedOrder('o1');
+
+      await partialRefund('o1', 0.5);
+
+      expect(await tiers()).toEqual([]);
+      expect(await reasons()).toEqual([
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
+      ]);
+    });
+
+    it('部分退款只少一點且仍達門檻時不降級', async () => {
+      await addEarnedOrder('o1', '610');
+
+      await partialRefund('o1', 0.01);
+
+      expect(
+        (
+          await db
+            .select({ points: pointTransaction.points })
+            .from(pointTransaction)
+            .where(eq(pointTransaction.type, 'revoke'))
+        ).map(({ points }) => points),
+      ).toEqual([-1]);
+      expect(await tiers()).toEqual([{ tier: 'bronze', userId: 'amy' }]);
+      expect(await reasons()).toEqual(['starter>bronze:qualified']);
+    });
+
+    it('取消訂單移除未用的入點後立即重評', async () => {
+      await addEarnedOrder('o1');
+
+      await db.transaction((tx) =>
+        service.withdrawUnusedEarn(tx as unknown as DrizzleDB, 'o1'),
+      );
+
+      expect(await tiers()).toEqual([]);
+      expect(await reasons()).toEqual([
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
+      ]);
+    });
+  });
+
   describe('withdrawUnusedEarn', () => {
     it('移除還沒用到的入點，已用掉一部分或已有收回的保留', async () => {
       for (const id of ['unused', 'used', 'revoked'])
@@ -774,7 +888,7 @@ describe('PointsService.findAllForOrganization', () => {
     });
   });
 
-  it('訪客、已取消與點數停用時的未付款訂單沒有預估點數', async () => {
+  it('訪客與已取消的訂單沒有預估點數，資料庫設定清空時未付款訂單仍以每 50 元 1 點預估', async () => {
     await addPaidOrder('guest', ORG, null);
     await addPaidOrder('cancelled', ORG, 'amy', {
       orderStatus: 'OrderCancelled',
@@ -784,28 +898,31 @@ describe('PointsService.findAllForOrganization', () => {
       new Map(),
     );
 
-    await client.exec(`update point_setting set amount_per_point = null`);
+    await client.exec(
+      `update point_setting set amount_per_point = null, points_enabled_at = null`,
+    );
     await addPaidOrder('unpaid', ORG, 'amy', {
       orderStatus: 'OrderPaymentDue',
       paymentDate: null,
     });
 
-    expect(await service.expectedPoints(['unpaid'])).toEqual(new Map());
+    expect(await service.expectedPoints(['unpaid'])).toEqual(
+      new Map([['unpaid', 2]]),
+    );
   });
 
   it('下單前預估點數與未付款訂單的預估一致', async () => {
-    await client.exec(`update point_setting set amount_per_point = 1.1`);
     await addPaidOrder('unpaid', ORG, 'amy', {
       discount: '3',
       orderStatus: 'OrderPaymentDue',
       paymentDate: null,
-      unitPrice: '36',
+      unitPrice: '360',
     });
 
     const expected = await service.expectedPoints(['unpaid']);
 
-    expect(await service.estimatePoints(36, 3)).toBe(expected.get('unpaid'));
-    expect(await service.estimatePoints(36, 0)).toBe(32);
+    expect(service.estimatePoints(360, 3)).toBe(expected.get('unpaid'));
+    expect(service.estimatePoints(400, 0)).toBe(8);
   });
 
   it('優惠券折扣取整後超過小計時預估為 0 點而不是負數', async () => {
@@ -818,15 +935,38 @@ describe('PointsService.findAllForOrganization', () => {
     });
 
     expect((await service.expectedPoints(['unpaid'])).get('unpaid')).toBe(0);
-    expect(await service.estimatePoints(35.5, 36)).toBe(0);
+    expect(service.estimatePoints(35.5, 36)).toBe(0);
   });
 
-  it('點數未啟用時下單前預估為 null', async () => {
+  it('下單前預估一律以每 50 元 1 點計算，不讀資料庫的舊設定', async () => {
     await client.exec(
       `update point_setting set amount_per_point = null, points_enabled_at = null`,
     );
 
-    expect(await service.estimatePoints(36, 0)).toBeNull();
+    expect(service.estimatePoints(149, 0)).toBe(2);
+  });
+
+  it('新訂單付款時快照每 50 元 1 點並入點，資料庫沒有啟用時間也一樣', async () => {
+    await client.exec(
+      `update point_setting set amount_per_point = null, points_enabled_at = null`,
+    );
+    await addPaidOrder('o1', ORG, 'amy', {
+      orderStatus: 'OrderPaymentDue',
+      paymentDate: null,
+      unitPrice: '149',
+    });
+    await db
+      .update(order)
+      .set({
+        ...POINTS_SNAPSHOT_SET,
+        orderStatus: 'OrderProcessing',
+        paymentDate: new Date('2026-02-02T00:00:00Z'),
+      })
+      .where(eq(order.id, 'o1'));
+
+    expect((await service.findAllForOrganization('biru')).data).toEqual([
+      expect.objectContaining({ orderNumber: 'o1', points: 2, type: 'earn' }),
+    ]);
   });
 
   it('收回本店已取消訂單的點數，且不列出他店與品牌層的明細', async () => {
@@ -1738,7 +1878,7 @@ describe('PointsService.findAllForOrganization', () => {
     await expect(
       service.adjustForOrganization(
         'biru',
-        { email: 'amy@example.com', note: '補償', points: 301 },
+        { email: 'amy@example.com', note: '補償', points: 61 },
         'bob',
         'admin',
       ),
@@ -1746,7 +1886,7 @@ describe('PointsService.findAllForOrganization', () => {
     await expect(
       service.adjustForOrganization(
         'biru',
-        { email: 'amy@example.com', note: '誤發', points: -301 },
+        { email: 'amy@example.com', note: '誤發', points: -61 },
         'bob',
         'member',
       ),
@@ -1754,86 +1894,35 @@ describe('PointsService.findAllForOrganization', () => {
     expect(
       await service.adjustForOrganization(
         'biru',
-        { email: 'amy@example.com', note: '補償', points: 300 },
+        { email: 'amy@example.com', note: '補償', points: 60 },
         'bob',
         'admin',
       ),
-    ).toEqual(expect.objectContaining({ points: 300 }));
+    ).toEqual(expect.objectContaining({ points: 60 }));
     expect(
       await service.adjustForOrganization(
         'biru',
-        { email: 'amy@example.com', note: '活動', points: 301 },
+        { email: 'amy@example.com', note: '活動', points: 61 },
         'bob',
         'owner',
       ),
-    ).toEqual(expect.objectContaining({ points: 301 }));
+    ).toEqual(expect.objectContaining({ points: 61 }));
   });
 
-  it('owner 門檻依全品牌每點金額換算，金額不大於 0 時只有 owner 能調整', async () => {
-    await addPaidOrder('o1', ORG, 'amy');
-    await client.exec(`update point_setting set amount_per_point = 33.33`);
-    expect(
-      await service.adjustForOrganization(
-        'biru',
-        { email: 'amy@example.com', note: '補償', points: 90 },
-        'bob',
-        'admin',
-      ),
-    ).toEqual(expect.objectContaining({ points: 90 }));
-    await expect(
-      service.adjustForOrganization(
-        'biru',
-        { email: 'amy@example.com', note: '補償', points: 91 },
-        'bob',
-        'admin',
-      ),
-    ).rejects.toMatchObject({ response: { code: 'adjustOwnerOnly' } });
-
-    await client.exec(`update point_setting set amount_per_point = 0`);
-    await expect(
-      service.adjustForOrganization(
-        'biru',
-        { email: 'amy@example.com', note: '補償', points: 1 },
-        'bob',
-        'admin',
-      ),
-    ).rejects.toMatchObject({ response: { code: 'adjustOwnerOnly' } });
-  });
-
-  it('補扣點上限依每點金額以分精確換算，點數未啟用時 enabled 為 false', async () => {
-    await expect(service.getAdjustmentLimit('admin')).resolves.toEqual({
-      enabled: true,
-      ownerOnlyAbovePoints: 300,
-    });
-
-    for (const [amountPerPoint, ownerOnlyAbovePoints] of [
-      ['30', 100],
-      ['1.1', 2727],
-      ['0.07', 42857],
-      ['0', 0],
-    ] as const) {
+  it('補扣點上限依每 50 元 1 點換算為 60 點，不讀資料庫的舊設定', async () => {
+    for (const amountPerPoint of [null, '1.1', '0']) {
       await client.query(`update point_setting set amount_per_point = $1`, [
         amountPerPoint,
       ]);
-      await expect(service.getAdjustmentLimit('admin')).resolves.toEqual({
-        enabled: true,
-        ownerOnlyAbovePoints,
+      expect(service.getAdjustmentLimit('admin')).toEqual({
+        ownerOnlyAbovePoints: 60,
       });
     }
-
-    await client.exec(
-      `update point_setting set amount_per_point = 30, points_enabled_at = null`,
-    );
-    await expect(service.getAdjustmentLimit('admin')).resolves.toEqual({
-      enabled: false,
-      ownerOnlyAbovePoints: 100,
-    });
   });
 
   it('owner 不受補扣點上限限制，上限回傳 null', async () => {
     for (const role of ['owner', 'admin,owner']) {
-      await expect(service.getAdjustmentLimit(role)).resolves.toEqual({
-        enabled: true,
+      expect(service.getAdjustmentLimit(role)).toEqual({
         ownerOnlyAbovePoints: null,
       });
     }
@@ -1842,7 +1931,7 @@ describe('PointsService.findAllForOrganization', () => {
   it('非 owner 可補扣到上限為止，超過上限拒絕', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await client.exec(`update point_setting set amount_per_point = 1.1`);
-    const { ownerOnlyAbovePoints } = await service.getAdjustmentLimit('admin');
+    const { ownerOnlyAbovePoints } = service.getAdjustmentLimit('admin');
     if (ownerOnlyAbovePoints === null) throw new Error('admin has a limit');
 
     expect(
@@ -1882,17 +1971,20 @@ describe('PointsService.findAllForOrganization', () => {
     ).rejects.toMatchObject({ response: { code: 'adjustSelf' } });
   });
 
-  it('點數未啟用時拒絕調整', async () => {
-    await client.exec(`update point_setting set points_enabled_at = null`);
+  it('資料庫沒有啟用時間時仍可調整點數', async () => {
+    await client.exec(
+      `update point_setting set amount_per_point = null, points_enabled_at = null`,
+    );
+    await addPaidOrder('o1', ORG, 'amy');
 
-    await expect(
-      service.adjustForOrganization(
+    expect(
+      await service.adjustForOrganization(
         'biru',
         { email: 'amy@example.com', note: '補償', points: 5 },
         'bob',
         'admin',
       ),
-    ).rejects.toMatchObject({ response: { code: 'notEnabled' } });
+    ).toEqual(expect.objectContaining({ points: 5 }));
   });
 
   it('找不到 email 對應的會員時回 404', async () => {
@@ -1991,7 +2083,7 @@ describe('PointsService.findAllForOrganization', () => {
     try {
       await service.adjustForOrganization(
         'biru',
-        { email: 'amy@example.com', note: '補償', points: 200 },
+        { email: 'amy@example.com', note: '補償', points: 40 },
         'bob',
         'admin',
       );
@@ -1999,7 +2091,7 @@ describe('PointsService.findAllForOrganization', () => {
       await expect(
         service.adjustForOrganization(
           'biru',
-          { email: 'amy@example.com', note: '誤發', points: -101 },
+          { email: 'amy@example.com', note: '誤發', points: -21 },
           'bob',
           'member',
         ),
@@ -2009,18 +2101,18 @@ describe('PointsService.findAllForOrganization', () => {
       });
       await service.adjustForOrganization(
         'other',
-        { email: 'amy@example.com', note: '補償', points: 300 },
+        { email: 'amy@example.com', note: '補償', points: 60 },
         'bob',
         'admin',
       );
       expect(
         await service.adjustForOrganization(
           'biru',
-          { email: 'amy@example.com', note: '補償', points: 100 },
+          { email: 'amy@example.com', note: '補償', points: 20 },
           'bob',
           'admin',
         ),
-      ).toEqual(expect.objectContaining({ points: 100 }));
+      ).toEqual(expect.objectContaining({ points: 20 }));
       expect(
         await service.adjustForOrganization(
           'biru',
@@ -2034,11 +2126,11 @@ describe('PointsService.findAllForOrganization', () => {
       expect(
         await service.adjustForOrganization(
           'biru',
-          { email: 'amy@example.com', note: '補償', points: 300 },
+          { email: 'amy@example.com', note: '補償', points: 60 },
           'bob',
           'admin',
         ),
-      ).toEqual(expect.objectContaining({ points: 300 }));
+      ).toEqual(expect.objectContaining({ points: 60 }));
     } finally {
       vi.useRealTimers();
     }
@@ -2054,7 +2146,11 @@ describe('PointsService.redeem', () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new PointsService(db as unknown as DrizzleDB, {} as MailsService);
+    service = new PointsService(
+      db as unknown as DrizzleDB,
+      {} as MailsService,
+      new MemberTiersService(db as unknown as DrizzleDB),
+    );
   }, 60_000);
 
   afterAll(async () => {

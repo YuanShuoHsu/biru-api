@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
   POINT_SETTING_ID,
   pointSetting,
@@ -9,14 +9,27 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
-import { utcTimestampParam } from '../common/utils/stats-buckets.js';
-
 import { notFoundError } from './point-errors.js';
-import type { PublicPointSettingResponseDto } from './dto/point-setting-response.dto.js';
+import { AMOUNT_PER_POINT } from './point-rate.js';
+import type {
+  PointSettingResponseDto,
+  PublicPointSettingResponseDto,
+} from './dto/point-setting-response.dto.js';
 import type { UpdatePointSettingDto } from './dto/update-point-setting.dto.js';
 
 const toNumeric = (value: number | null | undefined) =>
   value === undefined ? undefined : value === null ? null : value.toFixed(2);
+
+const toResponse = ({
+  accountingValuePerPoint,
+  id,
+  updatedAt,
+}: PointSetting): PointSettingResponseDto => ({
+  accountingValuePerPoint,
+  amountPerPoint: AMOUNT_PER_POINT,
+  id,
+  updatedAt,
+});
 
 @Injectable()
 export class PointSettingsService {
@@ -29,32 +42,25 @@ export class PointSettingsService {
     return found;
   }
 
-  async getPublic(): Promise<PublicPointSettingResponseDto> {
-    const { amountPerPoint, pointsEnabledAt } = await this.get();
-
-    return { amountPerPoint, enabled: !!pointsEnabledAt };
+  async getResponse(): Promise<PointSettingResponseDto> {
+    return toResponse(await this.get());
   }
 
-  async update(dto: UpdatePointSettingDto): Promise<PointSetting> {
-    const disabling = dto.amountPerPoint === null;
-    const amountPerPoint = toNumeric(dto.amountPerPoint);
+  getPublic(): PublicPointSettingResponseDto {
+    return { amountPerPoint: AMOUNT_PER_POINT };
+  }
 
+  async update(dto: UpdatePointSettingDto): Promise<PointSettingResponseDto> {
     const [updated] = await this.db
       .update(pointSetting)
       .set({
         accountingValuePerPoint: toNumeric(dto.accountingValuePerPoint),
-        amountPerPoint,
-        pointsEnabledAt: disabling
-          ? null
-          : amountPerPoint === undefined
-            ? undefined
-            : sql`COALESCE(${pointSetting.pointsEnabledAt}, ${utcTimestampParam(new Date())})`,
         updatedAt: new Date(),
       })
       .where(eq(pointSetting.id, POINT_SETTING_ID))
       .returning();
     if (!updated) throw notFoundError('settingNotFound');
 
-    return updated;
+    return toResponse(updated);
   }
 }

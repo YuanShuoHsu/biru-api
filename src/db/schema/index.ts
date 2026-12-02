@@ -11,6 +11,7 @@ export * from './ecpay-payment-attempts.js';
 export * from './enums.js';
 export * from './inventory.js';
 export * from './invoices.js';
+export * from './member-tiers.js';
 export * from './menus.js';
 export * from './operating-costs.js';
 export * from './order-reviews.js';

@@ -46,7 +46,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 從 `develop` 開分支，所有 PR 都開向 `develop`（GitHub 的預設分支）。絕不開向 `master`：只 merge 進 `master` 的 PR 永遠不會進到 `develop`，之後從 `develop` 開的分支會漏掉它，`master` merge 回來時也會衝突。因為 `develop` 是預設分支，PR 裡的 `Closes #n` 會在 PR merge 進 `develop` 時關閉 issue；只完成 issue 一部分的 PR 用 `Part of #n`。
 
-每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `lint`、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這四個，外加上面的 `tsc` 型別檢查（CI 不跑），並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook，CI 也不檢查格式）。新功能要附單元測試。
+每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `lint`、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這四個，外加上面的 `tsc` 型別檢查（CI 不跑），並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook，CI 也不檢查格式）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
 
 ## 架構（Architecture）
 
@@ -79,6 +79,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | SharedCartsModule    | `src/shared-carts/`    | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule        | `src/coupons/`         | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule         | `src/points/`          | 會員點數交易、兌換、全品牌點數規則                                                             |
+| MemberTiersModule    | `src/member-tiers/`    | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
 | BannersModule        | `src/banners/`         | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
 | StorePhotosModule    | `src/store-photos/`    | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
 | ImagesModule         | `src/images/`          | 圖片端點、S3 相容儲存上傳與孤兒清理（見「Images」）                                            |
@@ -117,7 +118,8 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `catalog.ts` — `catalogSection`、`catalogItem`、`catalogItemAddOn`、`catalogModifierGroup`、`catalogModifier`、`catalogItemModifierGroup`（品牌目錄，`docs/menu-catalog.md`）
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
-- `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列的點數規則）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
+- `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
+- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`）、`memberTierHistory`；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
 - `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
@@ -133,6 +135,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `checklists.ts` — `checklistTemplate`、`checklistTemplateItem`、`checklistRun`、`checklistRunItem`、`checklistSetting`
 - `store-layout.ts` — `storeLayout`
 - `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`
+  — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
 - `quant.ts` — `quantBot` 與其他 `quant*` 資料表
 - `enums.ts` — 共用的 pgEnum（`genders`、`languages`、`restrictedDiet`、供應溫度、甜度、`cupSize` 與 `cupSeal`），以及 `LocalizedText`、`DEFAULT_LANGUAGE`
 - `columns.helpers.ts` — 共用的欄位 builder。其 `timestamps` 是**不帶**時區的 `timestamp`；出勤與薪資資料表改用 `withTimezone: true`，所以不要把它們換成這個 helper。
@@ -203,7 +206,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 點數到期（Points Expiry）
 
-點數在取得一年後到期：訂單的 `paymentDate`（或調整時間）一個日曆年後那天台灣時間的結束，2/29 退回 2/28，由 `src/points/points.service.ts` 的 `toExpiresAt` 計算。期限是刻意固定的，不是設定值：可設定的期限會讓同一位會員的各批點數期限不同，也很難解釋，所以不要再加回有效年數欄位。`expiresAt` 在記錄該批點數時蓋上，之後不得縮短；取得的點數若為 `null`，代表是在這條規則存在前記錄的，永不到期。
+點數在取得一年後到期：訂單的 `paymentDate`（或調整時間）一個日曆年後那天台灣時間的結束，2/29 退回 2/28，由 `src/points/point-expiry.ts` 的 `toExpiresAt` 計算。期限是刻意固定的，不是設定值：可設定的期限會讓同一位會員的各批點數期限不同，也很難解釋，所以不要再加回有效年數欄位。`expiresAt` 在記錄該批點數時蓋上，之後不得縮短；取得的點數若為 `null`，代表是在這條規則存在前記錄的，永不到期。
 
 ### 食材庫存（Ingredient Stock）
 
@@ -347,7 +350,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 依以下順序決定：
 
 1. **已安裝版本的官方文件**：先查 `package.json`／`node_modules` 的版本，絕不憑記憶。Next.js（`node_modules/next/dist/docs/`、next-devtools MCP）、MUI（mui-mcp）、better-auth、Drizzle、NestJS、next-intl、SWR、Zod 等。用文件示範的寫法，不用繞路；絕不用文件標為 deprecated 的 API。已安裝套件的 `.d.ts` 是最終依據；部落格、問答等二手資料不能當依據。
-2. **本 repo 的既有模式**：文件沒定死時，先用 `rg` 找同 repo 解決同一類問題的既有機制（service、helper、DTO、decorator、guard），有就重用，照最相近實作的結構、命名與位置寫。照抄前先確認它沒有你正在修的缺陷；有的話那部分不要抄，並在 PR 點名那份複本，讓它也被修掉。
+2. **本 repo 的既有模式**：文件沒定死時，先用 `rg` 找同 repo 解決同一類問題的既有機制（service、helper、DTO、decorator、guard），有就重用，照最相近實作的結構、命名與位置寫。照抄前先確認它沒有缺陷。遇到任何缺陷時，用 `rg` 找出同一種寫法的每個位置一起修，根本原因在共用層就修在共用層（優先於下方的 Surgical Changes）。
 3. **最主流的選項**：前兩者都決定不了時。
 
 **勞動法規**：出勤、請假、薪資、加班等涉及勞動法規的計算或規則，PR 要附法條與出處（law.moj.gov.tw 或勞動部公告）；找不到依據就不實作，先向開發者提出。

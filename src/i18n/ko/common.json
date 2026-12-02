@@ -277,6 +277,12 @@
     },
     "voidWriteFailed": "세금계산서 {invoiceNumber}는 ECPay에서 취소되었으나 시스템에 기록되지 않았습니다. 조회 기능으로 확인 후 수동으로 정정하세요"
   },
+  "memberTiers": {
+    "bronze": "어린 고양이",
+    "gold": "냥별인",
+    "silver": "어른 고양이",
+    "starter": "아기 고양이"
+  },
   "menus": {
     "addOnMenuSectionNotFound": "추가 섹션을 찾을 수 없습니다. 삭제되었을 수 있습니다",
     "addOnNotFound": "추가 옵션을 찾을 수 없습니다. 삭제되었을 수 있습니다",
@@ -410,7 +416,6 @@
     "adjustOwnerOnly": "이 매장에서 한 회원에 대한 하루 포인트 적립과 차감 합계가 {maxPoints}포인트를 초과하면 소유자만 조정할 수 있습니다",
     "adjustSelf": "본인의 포인트는 조정할 수 없습니다",
     "insufficient": "포인트가 부족합니다",
-    "notEnabled": "포인트 기능이 아직 활성화되지 않았습니다",
     "notRedeemable": "이 쿠폰은 포인트로 교환할 수 없습니다",
     "perUserLimitReached": "이미 교환한 쿠폰입니다",
     "reportMonthNotStarted": "보고서 월이 아직 시작되지 않았습니다",

@@ -162,7 +162,15 @@ export class OrderRefundDto {
   })
   operatorName: string | null;
 
-  @ApiProperty({ description: '經手人帳號已刪除（姓名因此為 null）' })
+  @ApiProperty({
+    description: '操作人員 email；與 operatorName 同時為 null',
+    nullable: true,
+  })
+  operatorEmail: string | null;
+
+  @ApiProperty({
+    description: '經手人帳號已刪除（姓名與 email 因此為 null）',
+  })
   operatorDeleted: boolean;
 
   @ApiProperty({ description: '退款說明', nullable: true })

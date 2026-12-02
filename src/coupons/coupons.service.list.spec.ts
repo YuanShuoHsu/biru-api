@@ -378,6 +378,10 @@ describe('CouponsService 依到期日、總量與折扣類型篩選排序', () =
     ).resolves.toEqual(['later']);
   });
 
+  it('券列表快速搜尋比對總量', async () => {
+    await expect(ids({ quickFilterValue: '100' })).resolves.toEqual(['later']);
+  });
+
   it('券列表依折扣類型篩選', async () => {
     await expect(
       ids({

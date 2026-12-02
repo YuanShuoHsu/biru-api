@@ -350,6 +350,12 @@ export type I18nTranslations = {
             };
             "voidWriteFailed": string;
         };
+        "memberTiers": {
+            "bronze": string;
+            "gold": string;
+            "silver": string;
+            "starter": string;
+        };
         "menus": {
             "addOnMenuSectionNotFound": string;
             "addOnNotFound": string;
@@ -483,7 +489,6 @@ export type I18nTranslations = {
             "adjustOwnerOnly": string;
             "adjustSelf": string;
             "insufficient": string;
-            "notEnabled": string;
             "notRedeemable": string;
             "perUserLimitReached": string;
             "reportMonthNotStarted": string;

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { MailsModule } from '../mails/mails.module.js';
+import { MemberTiersModule } from '../member-tiers/member-tiers.module.js';
 
 import { AdminPointReportsController } from './admin-point-reports.controller.js';
 import { AdminPointSettingsController } from './admin-point-settings.controller.js';
@@ -12,7 +13,7 @@ import { PointSettingsService } from './point-settings.service.js';
 import { PointsService } from './points.service.js';
 
 @Module({
-  imports: [MailsModule],
+  imports: [MailsModule, MemberTiersModule],
   controllers: [
     AdminPointReportsController,
     AdminPointSettingsController,

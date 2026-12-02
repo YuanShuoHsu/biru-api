@@ -513,7 +513,7 @@ export class OrdersService {
       : null;
 
     return {
-      expectedPoints: await this.pointsService.estimatePoints(
+      expectedPoints: this.pointsService.estimatePoints(
         sumOrderItems(items),
         applied?.discount ?? 0,
       ),
@@ -1342,7 +1342,7 @@ export class OrdersService {
   }
 
   private async runTransition(
-    tx: Pick<DrizzleDB, 'delete' | 'insert' | 'select' | 'update'>,
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     rule: OrderTransitionRule,
     orderIds: string[],
     extra: { set?: PgUpdateSetSource<typeof order>; where?: SQL } = {},

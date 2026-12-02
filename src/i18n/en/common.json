@@ -277,6 +277,12 @@
     },
     "voidWriteFailed": "Invoice {invoiceNumber} was voided at ECPay but could not be recorded locally. Verify it and fix the record manually"
   },
+  "memberTiers": {
+    "bronze": "Young Cat",
+    "gold": "Cat Alien",
+    "silver": "Grown Cat",
+    "starter": "Kitten"
+  },
   "menus": {
     "addOnMenuSectionNotFound": "The add-on section wasn't found. It may have been deleted",
     "addOnNotFound": "The add-on wasn't found. It may have been deleted",
@@ -410,7 +416,6 @@
     "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} points in total for one member at this store in a day.",
     "adjustSelf": "You cannot adjust your own points",
     "insufficient": "Not enough points",
-    "notEnabled": "Points are not enabled yet",
     "notRedeemable": "This coupon cannot be redeemed with points",
     "perUserLimitReached": "You have already redeemed this coupon",
     "reportMonthNotStarted": "The report month has not started yet",
