@@ -27,6 +27,7 @@ import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
+import { BatchSuggestionDto } from './dto/batch-suggestion-response.dto.js';
 import { CreateIngredientBatchDto } from './dto/create-ingredient-batch.dto.js';
 import { CreateIngredientDto } from './dto/create-ingredient.dto.js';
 import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
@@ -198,6 +199,20 @@ export class OrganizationInventoryController {
     return this.inventoryTransactionsService.findReceiptSuggestions(
       organizationId,
       supplierId,
+    );
+  }
+
+  @Get('inventory/batch-suggestions')
+  @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '依過去 8 週同星期幾的訂單用量，建議今天各自製半成品要做幾批',
+  })
+  @ApiOkResponse({ type: [BatchSuggestionDto] })
+  findBatchSuggestions(
+    @OrganizationId() organizationId: string,
+  ): Promise<BatchSuggestionDto[]> {
+    return this.inventoryTransactionsService.findBatchSuggestions(
+      organizationId,
     );
   }
 

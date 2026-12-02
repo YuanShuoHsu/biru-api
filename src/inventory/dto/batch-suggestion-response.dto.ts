@@ -1,0 +1,42 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+import { UNIT_FACTORS } from '../../common/constants/units.js';
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
+import type { LocalizedText } from '../../db/schema/enums.js';
+import type { UnitCode } from '../../db/schema/inventory.js';
+import {
+  BATCH_SUGGESTION_REASONS,
+  type BatchSuggestionReason,
+} from '../batch-suggestions.js';
+
+export class BatchSuggestionDto {
+  @ApiProperty() ingredientId: string;
+  @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
+  @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
+  unitCode: UnitCode;
+  @ApiProperty() inventoryLevel: string;
+  @ApiProperty({
+    description: '採用日訂單淨消耗的中位數；採用日不足時為 null',
+    nullable: true,
+    type: Number,
+  })
+  typicalUsage: number | null;
+  @ApiProperty({ description: '過去 8 週同星期幾中採用的營業日數' })
+  sampleDays: number;
+  @ApiProperty({ description: '今天營業日開始至今的訂單淨消耗' })
+  usedToday: number;
+  @ApiProperty({
+    description: '每批產量（基準單位）；來源食譜沒有產量時為 null',
+    nullable: true,
+    type: Number,
+  })
+  yieldQuantity: number | null;
+  @ApiProperty({ nullable: true, type: Number })
+  suggestedBatches: number | null;
+  @ApiProperty({
+    enum: BATCH_SUGGESTION_REASONS,
+    enumName: 'BatchSuggestionReason',
+    nullable: true,
+  })
+  reason: BatchSuggestionReason | null;
+}

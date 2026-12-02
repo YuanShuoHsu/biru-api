@@ -27,4 +27,13 @@ describe('OrganizationInventoryController', () => {
     expect(isAuthorized('admin', action)).toBe(true);
     expect(isAuthorized('member', action)).toBe(false);
   });
+
+  it('批數建議與製作批次同樣需要 inventoryTransaction 的建立權限', () => {
+    const roles = rolesOf('findBatchSuggestions');
+    expect(roles).toEqual({
+      action: { inventoryTransaction: ['create'] },
+      organizationParam: 'organizationSlug',
+    });
+    expect(rolesOf('createIngredientBatch').action).toEqual(roles.action);
+  });
 });

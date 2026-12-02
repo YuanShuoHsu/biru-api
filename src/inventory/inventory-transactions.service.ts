@@ -9,6 +9,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   lt,
   or,
@@ -21,6 +22,7 @@ import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temper
 import { DAY_MS } from '../common/constants/timezone.js';
 import { UNIT_FACTORS } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
+import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
@@ -67,6 +69,12 @@ import {
 } from '../events/low-stock-reached.event.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
 
+import {
+  SAMPLE_WEEKS,
+  sameWeekdayWindows,
+  suggestBatches,
+} from './batch-suggestions.js';
+import { BatchSuggestionDto } from './dto/batch-suggestion-response.dto.js';
 import { CreateIngredientBatchDto } from './dto/create-ingredient-batch.dto.js';
 import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
 import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
@@ -103,7 +111,11 @@ import {
 } from './inventory-errors.js';
 import { lowStockSql } from './low-stock.js';
 import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
-import { loadBusinessDay } from './offer-daily-limit.js';
+import {
+  businessDayOf,
+  loadBusinessDay,
+  loadOpeningCalendar,
+} from './offer-daily-limit.js';
 import { baseQuantityOf, pricingOf, unitPriceSql } from './pricing.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
@@ -1094,6 +1106,114 @@ export class InventoryTransactionsService {
           unitPrice,
         ),
       }),
+    );
+  }
+
+  async findBatchSuggestions(
+    organizationId: string,
+  ): Promise<BatchSuggestionDto[]> {
+    const ingredients = await this.db
+      .select({
+        id: ingredient.id,
+        name: ingredient.name,
+        unitCode: ingredient.unitCode,
+        inventoryLevel: ingredient.inventoryLevel,
+        createdAt: ingredient.createdAt,
+        recipeYieldQuantity: recipe.recipeYieldQuantity,
+        recipeYieldUnitCode: recipe.recipeYieldUnitCode,
+      })
+      .from(ingredient)
+      .innerJoin(recipe, eq(recipe.id, ingredient.recipeId))
+      .where(
+        and(
+          eq(ingredient.organizationId, organizationId),
+          eq(ingredient.unlimitedStock, false),
+        ),
+      )
+      .orderBy(asc(ingredient.sortOrder), asc(ingredient.id));
+    if (!ingredients.length) return [];
+
+    const now = Date.now();
+    const calendar = await loadOpeningCalendar(
+      this.db,
+      organizationId,
+      now - (SAMPLE_WEEKS * 7 + 1) * DAY_MS,
+      now,
+    );
+    const todayNumber = Date.parse(businessDayOf(calendar).of(now)) / DAY_MS;
+    const samples = sameWeekdayWindows(calendar, todayNumber);
+    const windows = [
+      ...samples,
+      { start: calendar.businessDayStart(todayNumber), end: now },
+    ];
+    const usages = await this.db
+      .select({
+        ingredientId: inventoryTransaction.ingredientId,
+        usage: sql<number[]>`array[${sql.join(
+          windows.map(
+            ({ start, end }) =>
+              sql`coalesce(-sum(${inventoryTransaction.quantity}) filter (
+                where ${inventoryTransaction.createdAt} >= ${utcTimestampParam(new Date(start))}
+                  and ${inventoryTransaction.createdAt} < ${utcTimestampParam(new Date(end))}
+              ), 0)`,
+          ),
+          sql`, `,
+        )}]::float8[]`,
+      })
+      .from(inventoryTransaction)
+      .where(
+        and(
+          eq(inventoryTransaction.organizationId, organizationId),
+          isNotNull(inventoryTransaction.orderId),
+          inArray(
+            inventoryTransaction.ingredientId,
+            ingredients.map(({ id }) => id),
+          ),
+          gte(
+            inventoryTransaction.createdAt,
+            utcTimestampParam(
+              new Date(Math.min(...windows.map(({ start }) => start))),
+            ),
+          ),
+          lt(inventoryTransaction.createdAt, utcTimestampParam(new Date(now))),
+        ),
+      )
+      .groupBy(inventoryTransaction.ingredientId);
+    const usageByIngredient = new Map(
+      usages.map(({ ingredientId, usage }) => [
+        ingredientId,
+        usage.map(Number),
+      ]),
+    );
+
+    return ingredients.map(
+      ({ id, createdAt, recipeYieldQuantity, recipeYieldUnitCode, ...row }) => {
+        const usage = usageByIngredient.get(id) ?? windows.map(() => 0);
+        const usedToday = usage[samples.length];
+        const yieldQuantity =
+          (recipeYieldQuantity &&
+            recipeYieldUnitCode &&
+            Number(recipeYieldQuantity) * UNIT_FACTORS[recipeYieldUnitCode]) ||
+          null;
+
+        return {
+          ingredientId: id,
+          ...row,
+          usedToday,
+          yieldQuantity,
+          ...suggestBatches({
+            openToday: calendar.isOpenOn(todayNumber),
+            samples: samples.map(({ start }, index) => ({
+              start,
+              usage: usage[index],
+            })),
+            createdAt: createdAt.getTime(),
+            usedToday,
+            inventoryLevel: Number(row.inventoryLevel),
+            yieldQuantity,
+          }),
+        };
+      },
     );
   }
 
