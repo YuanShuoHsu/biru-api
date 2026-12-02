@@ -6,6 +6,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
 import { ORDER_UPDATED_EVENT } from '../events/order-updated.event.js';
 
 import { OrdersService } from './orders.service.js';
@@ -22,6 +23,14 @@ describe('OrdersService.setOrderItemPrepared', () => {
         [orderItemId],
       )
     ).rows[0].prepared_at;
+
+  const statusOf = async (orderId: string) =>
+    (
+      await client.query<{ order_status: string; ready_at: Date | null }>(
+        'select order_status, ready_at from "order" where id = $1',
+        [orderId],
+      )
+    ).rows[0];
 
   beforeAll(async () => {
     client = createPGlite();
@@ -51,7 +60,9 @@ describe('OrdersService.setOrderItemPrepared', () => {
          ('ready', '{"name":"客人"}', 'counter', '2', 'OrderPickupAvailable', 'Cash', 'c2', 'org', 100, now()),
          ('elsewhere', '{"name":"客人"}', 'counter', '3', 'OrderProcessing', 'Cash', 'c3', 'other', 100, now()),
          ('reverting', '{"name":"客人"}', 'counter', '4', 'OrderProcessing', 'Cash', 'c4', 'org', 100, now()),
-         ('refunded', '{"name":"客人"}', 'counter', '5', 'OrderProcessing', 'Credit', 'c5', 'org', 200, now());
+         ('refunded', '{"name":"客人"}', 'counter', '5', 'OrderProcessing', 'Credit', 'c5', 'org', 200, now()),
+         ('auto', '{"name":"客人"}', 'counter', '6', 'OrderProcessing', 'Cash', 'c6', 'org', 200, now()),
+         ('recall', '{"name":"客人"}', 'counter', '7', 'OrderPickupAvailable', 'Cash', 'c7', 'org', 200, now());
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values
          ('latte', 'processing', 'm1', '拿鐵', 1, 100),
          ('mocha', 'processing', 'm2', '摩卡', 1, 100),
@@ -60,7 +71,13 @@ describe('OrdersService.setOrderItemPrepared', () => {
          ('reverted-latte', 'reverting', 'm1', '拿鐵', 1, 100),
          ('reverted-mocha', 'reverting', 'm2', '摩卡', 1, 100),
          ('all-refunded', 'refunded', 'm1', '拿鐵', 2, 100),
-         ('half-refunded', 'refunded', 'm2', '摩卡', 2, 100);
+         ('half-refunded', 'refunded', 'm2', '摩卡', 2, 100),
+         ('auto-latte', 'auto', 'm1', '拿鐵', 1, 100),
+         ('auto-mocha', 'auto', 'm2', '摩卡', 1, 100);
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, prepared_at) values
+         ('recall-latte', 'recall', 'm1', '拿鐵', 1, 100, now()),
+         ('recall-mocha', 'recall', 'm2', '摩卡', 1, 100, null);
+       update "order" set ready_at = now() where id = 'recall';
        insert into refund (id, order_id, amount, scope, channel, items, status) values
          ('first', 'refunded', 200, 'partial', 'manual', '[{"orderItemId":"all-refunded","quantity":1,"amount":"100","menuItemName":"拿鐵","unitPrice":"100"},{"orderItemId":"half-refunded","quantity":1,"amount":"100","menuItemName":"摩卡","unitPrice":"100"}]', 'refunded'),
          ('second', 'refunded', 100, 'partial', 'manual', '[{"orderItemId":"all-refunded","quantity":1,"amount":"100","menuItemName":"拿鐵","unitPrice":"100"}]', 'pending');`,
@@ -177,5 +194,59 @@ describe('OrdersService.setOrderItemPrepared', () => {
     await expect(
       service.setOrderItemPrepared('biru', 'refunded', 'all-refunded', false),
     ).resolves.toMatchObject({ preparedAt: null });
+  });
+
+  it('最後一個品項做好時，訂單自動轉為可取餐並通知', async () => {
+    await service.setOrderItemPrepared('biru', 'auto', 'auto-latte', true);
+    expect(await statusOf('auto')).toMatchObject({
+      order_status: 'OrderProcessing',
+      ready_at: null,
+    });
+    expect(emit).not.toHaveBeenCalledWith(
+      ORDER_STATUS_UPDATED_EVENT,
+      expect.anything(),
+    );
+
+    await service.setOrderItemPrepared('biru', 'auto', 'auto-mocha', true);
+
+    expect(await statusOf('auto')).toMatchObject({
+      order_status: 'OrderPickupAvailable',
+      ready_at: expect.any(Date),
+    });
+    expect(emit).toHaveBeenCalledWith(ORDER_STATUS_UPDATED_EVENT, {
+      orderId: 'auto',
+      orderStatus: 'OrderPickupAvailable',
+      organizationId: 'org',
+      direction: 'advance',
+    });
+  });
+
+  it('全數退款的品項不必做好，其餘品項做好就轉為可取餐', async () => {
+    expect(await statusOf('refunded')).toMatchObject({
+      order_status: 'OrderPickupAvailable',
+    });
+  });
+
+  it('可取餐時取消未做好的品項不改變狀態，取消做好的品項退回製作中', async () => {
+    await service.setOrderItemPrepared('biru', 'recall', 'recall-mocha', false);
+    expect(await statusOf('recall')).toMatchObject({
+      order_status: 'OrderPickupAvailable',
+      ready_at: expect.any(Date),
+    });
+
+    await expect(
+      service.setOrderItemPrepared('biru', 'recall', 'recall-latte', false),
+    ).resolves.toMatchObject({ preparedAt: null });
+
+    expect(await statusOf('recall')).toMatchObject({
+      order_status: 'OrderProcessing',
+      ready_at: null,
+    });
+    expect(emit).toHaveBeenCalledWith(ORDER_STATUS_UPDATED_EVENT, {
+      orderId: 'recall',
+      orderStatus: 'OrderProcessing',
+      organizationId: 'org',
+      direction: 'revert',
+    });
   });
 });
