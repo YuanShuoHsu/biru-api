@@ -226,6 +226,7 @@
     "ingredientInUse": "這項食材仍被食譜使用，請先從食譜中移除",
     "ingredientNotFound": "找不到這項食材，可能已被刪除",
     "insufficientStock": "部分原料庫存不足，無法製作這一批。請先進貨或盤點",
+    "inventoryTransactionExportTooLarge": "符合條件的庫存異動超過 {max} 筆，請縮小篩選範圍（例如時間）後再匯出",
     "modifierRecipeYieldNotOne": "綁定選項的食譜份量必須為 1",
     "packageRequired": "沒有來源食譜的食材須填寫包裝價格、內容量與單位",
     "packageUnitIncompatible": "內容量單位與庫存單位不相容",

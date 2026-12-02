@@ -170,6 +170,8 @@ const RECEIPT_COLUMNS = {
   updatedAt: inventoryReceipt.updatedAt,
 };
 
+export const INVENTORY_TRANSACTION_EXPORT_MAX_ROWS = 10_000;
+
 @Injectable()
 export class InventoryTransactionsService {
   constructor(
@@ -206,8 +208,13 @@ export class InventoryTransactionsService {
     canReadPurchasing: boolean,
   ): Promise<InventoryTransactionResponseDto[]> {
     const { rows } = this.ledgerQuery(ingredientId, query, canReadPurchasing);
+    const found = await rows.limit(INVENTORY_TRANSACTION_EXPORT_MAX_ROWS + 1);
+    if (found.length > INVENTORY_TRANSACTION_EXPORT_MAX_ROWS)
+      throw badRequestError('inventoryTransactionExportTooLarge', undefined, {
+        max: INVENTORY_TRANSACTION_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
 
-    return (await rows).map(this.toLedgerRow(canReadPurchasing));
+    return found.map(this.toLedgerRow(canReadPurchasing));
   }
 
   private ledgerQuery(
