@@ -13,6 +13,7 @@ export const inventoryErrorCodes = [
   'ingredientInUse',
   'ingredientNotFound',
   'insufficientStock',
+  'inventoryTransactionExportTooLarge',
   'modifierRecipeYieldNotOne',
   'packageRequired',
   'packageUnitIncompatible',
@@ -57,11 +58,12 @@ const errorBody = (
 export const badRequestError = (
   code: InventoryErrorCode,
   details?: Record<string, unknown>,
+  args?: Record<string, unknown>,
 ) =>
   new BadRequestException({
     error: 'Bad Request',
     ...details,
-    ...errorBody(code),
+    ...errorBody(code, args),
   });
 
 export const conflictError = (

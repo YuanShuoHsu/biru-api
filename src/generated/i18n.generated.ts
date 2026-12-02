@@ -299,6 +299,7 @@ export type I18nTranslations = {
             "ingredientInUse": string;
             "ingredientNotFound": string;
             "insufficientStock": string;
+            "inventoryTransactionExportTooLarge": string;
             "modifierRecipeYieldNotOne": string;
             "packageRequired": string;
             "packageUnitIncompatible": string;
