@@ -173,7 +173,7 @@ const createService = ({
   const eventEmitter = new EventEmitter2();
   const emit = vi.spyOn(eventEmitter, 'emit');
   const pointsService = {
-    estimatePoints: vi.fn().mockResolvedValue(155),
+    estimatePoints: vi.fn().mockReturnValue(155),
     expectedPoints: vi.fn().mockResolvedValue(new Map([['receipt', 12]])),
   };
 
@@ -979,15 +979,6 @@ describe('OrdersService.estimatePoints', () => {
       'user',
     );
     expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 36);
-  });
-
-  it('點數未啟用時回 null', async () => {
-    const { pointsService, service } = createService();
-    pointsService.estimatePoints.mockResolvedValue(null);
-
-    await expect(service.estimatePoints('slug', dto, null)).resolves.toEqual({
-      expectedPoints: null,
-    });
   });
 
   it('優惠碼無效時當作沒折扣估點', async () => {

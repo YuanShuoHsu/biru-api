@@ -415,7 +415,6 @@
     "adjustOwnerOnly": "この店舗で同じ会員へのポイント付与と減算が 1 日の合計で {maxPoints} ポイントを超える場合は、オーナーのみ調整できます",
     "adjustSelf": "自分のポイントは調整できません",
     "insufficient": "ポイントが不足しています",
-    "notEnabled": "ポイント機能はまだ有効になっていません",
     "notRedeemable": "このクーポンはポイントと交換できません",
     "perUserLimitReached": "このクーポンは既に交換済みです",
     "reportMonthNotStarted": "レポートの月はまだ始まっていません",

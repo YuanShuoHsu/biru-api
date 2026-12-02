@@ -488,7 +488,6 @@ export type I18nTranslations = {
             "adjustOwnerOnly": string;
             "adjustSelf": string;
             "insufficient": string;
-            "notEnabled": string;
             "notRedeemable": string;
             "perUserLimitReached": string;
             "reportMonthNotStarted": string;
