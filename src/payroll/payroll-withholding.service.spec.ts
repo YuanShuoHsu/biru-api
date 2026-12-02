@@ -27,3 +27,55 @@ describe('PayrollWithholdingService.nonResidentFile', () => {
     });
   });
 });
+
+describe('PayrollWithholdingService.file', () => {
+  const actor = { organizationId: 'org', userId: 'user' } as AttendanceActor;
+
+  const setup = (unit: unknown) => {
+    const values = vi.fn();
+    const db = {
+      transaction: vi.fn((run: (tx: unknown) => unknown) =>
+        run({ insert: () => ({ values }) }),
+      ),
+    };
+    const service = new PayrollWithholdingService(db as unknown as DrizzleDB);
+    const internals = service as unknown as Record<string, unknown>;
+    internals.unitOf = vi.fn().mockResolvedValue(unit);
+    internals.annualRows = vi.fn().mockResolvedValue({ residentRows: [] });
+    return { service, values };
+  };
+
+  it('records who exported the filing file and for which year', async () => {
+    const { service, values } = setup({
+      businessNumber: '12345675',
+      taxOfficeCode: 'A03',
+      taxRegistrationNumber: '123456789',
+      name: 'Biru',
+      address: 'Taipei',
+      agentName: 'Owner',
+      representativeName: 'Owner',
+      contactName: 'Owner',
+      contactPhone: '0212345678',
+      contactEmail: 'owner@example.com',
+    });
+
+    await service.file(actor, 2026);
+
+    expect(values).toHaveBeenCalledWith([
+      expect.objectContaining({
+        organizationId: 'org',
+        actorId: 'user',
+        action: 'payroll.withholdingFile.export',
+        resourceId: 'org',
+        changes: { year: 2026, rowCount: 0 },
+      }),
+    ]);
+  });
+
+  it('records nothing when the file cannot be produced', async () => {
+    const { service, values } = setup(undefined);
+
+    await expect(service.file(actor, 2026)).rejects.toThrow();
+    expect(values).not.toHaveBeenCalled();
+  });
+});
