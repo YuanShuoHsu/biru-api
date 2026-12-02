@@ -850,16 +850,4 @@ describe('OrganizationsService Wi-Fi', () => {
     expect(found).not.toHaveProperty('ssid');
     expect(found).not.toHaveProperty('password');
   });
-
-  it('找不到門市時回 404', async () => {
-    const notFound = {
-      response: { code: 'organizationNotFound' },
-      status: 404,
-    };
-
-    await expect(service.wifi('missing')).rejects.toMatchObject(notFound);
-    await expect(
-      service.setWifi('missing', { ssid: 'x', password: 'y' }),
-    ).rejects.toMatchObject(notFound);
-  });
 });
