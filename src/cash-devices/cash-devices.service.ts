@@ -86,7 +86,10 @@ const isSameEvent = (row: CashDeviceEvent, input: CashDeviceEventInput) =>
     JSON.stringify(input.denominations);
 
 const toEventResponse = (
-  row: CashDeviceEvent & { createdByName: string | null },
+  row: CashDeviceEvent & {
+    createdByName: string | null;
+    createdByEmail: string | null;
+  },
 ): CashDeviceEventResponseDto => ({
   ...row,
   difference:
@@ -381,7 +384,11 @@ export class CashDevicesService {
 
   private selectEvents() {
     return this.db
-      .select({ ...getTableColumns(cashDeviceEvent), createdByName: user.name })
+      .select({
+        ...getTableColumns(cashDeviceEvent),
+        createdByName: user.name,
+        createdByEmail: user.email,
+      })
       .from(cashDeviceEvent)
       .leftJoin(user, eq(user.id, cashDeviceEvent.createdBy));
   }

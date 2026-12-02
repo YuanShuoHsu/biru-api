@@ -208,11 +208,12 @@ describe('CashDevicesService', () => {
         difference: null,
         createdBy: 'staff',
         createdByName: 'Staff',
+        createdByEmail: 'staff@example.com',
         occurredAt: expect.any(Date),
       });
     });
 
-    it('紀錄列表帶操作者姓名，操作者帳號刪除後為 null', async () => {
+    it('紀錄列表帶操作者姓名與 email，操作者帳號刪除後為 null', async () => {
       const device = await service.create('biru', { name: '櫃台' });
       await client.exec(
         `insert into "user" (id, name, first_name, email, lang) values ('gone', 'Gone', 'Gone', 'gone@example.com', 'zh-TW');`,
@@ -225,6 +226,7 @@ describe('CashDevicesService', () => {
       expect(orphaned).toMatchObject({
         createdBy: 'gone',
         createdByName: 'Gone',
+        createdByEmail: 'gone@example.com',
       });
 
       await client.exec(`delete from "user" where id = 'gone';`);
@@ -232,11 +234,16 @@ describe('CashDevicesService', () => {
       const { data } = await service.findEvents('biru', device.id, {});
       expect(data).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ id: kept.id, createdByName: 'Staff' }),
+          expect.objectContaining({
+            id: kept.id,
+            createdByName: 'Staff',
+            createdByEmail: 'staff@example.com',
+          }),
           expect.objectContaining({
             id: orphaned.id,
             createdBy: null,
             createdByName: null,
+            createdByEmail: null,
           }),
         ]),
       );

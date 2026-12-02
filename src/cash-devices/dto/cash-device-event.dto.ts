@@ -134,6 +134,7 @@ export class CashDeviceEventResponseDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   createdBy: string | null;
   @ApiProperty({ nullable: true, type: String }) createdByName: string | null;
+  @ApiProperty({ nullable: true, type: String }) createdByEmail: string | null;
   @ApiProperty() occurredAt: Date;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
