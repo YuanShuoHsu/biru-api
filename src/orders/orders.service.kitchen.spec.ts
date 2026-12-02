@@ -97,6 +97,10 @@ describe('OrdersService kitchen lists', () => {
       orderStatus: 'OrderPickupAvailable',
       readyAt: '2026-11-12 04:50:00',
     });
+    await addOrder('ready-edge', {
+      orderStatus: 'OrderPickupAvailable',
+      readyAt: '2026-11-12 04:45:00',
+    });
     await addOrder('ready-expired', {
       orderStatus: 'OrderPickupAvailable',
       readyAt: '2026-11-12 04:44:59',
@@ -256,6 +260,7 @@ describe('OrdersService kitchen lists', () => {
         'ready-tie-a',
         'ready-tie-b',
         'ready-old',
+        'ready-edge',
       ]);
     });
 
