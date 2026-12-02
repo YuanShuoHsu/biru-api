@@ -253,16 +253,23 @@ describe('CouponsService.update', () => {
       ).rejects.toMatchObject(currencyMixed);
     });
 
-    it('忽略送來的幣別', async () => {
+    it('建立與更新時都忽略送來的幣別', async () => {
       await insertStore('taipei', 'TWD');
+      await insertStore('kaohsiung', 'TWD');
+
+      const created = await service.create({
+        applicableOrganizationIds: null,
+        code: 'IGNORED',
+        discountCurrency: 'JPY',
+        discountType: 'fixed',
+        discountValue: 50,
+      });
+      expect(created).toMatchObject({ discountCurrency: 'TWD' });
 
       await expect(
-        service.create({
-          applicableOrganizationIds: ['taipei'],
-          code: 'IGNORED',
+        service.update(created.id, {
+          applicableOrganizationIds: ['taipei', 'kaohsiung'],
           discountCurrency: 'JPY',
-          discountType: 'fixed',
-          discountValue: 50,
         }),
       ).resolves.toMatchObject({ discountCurrency: 'TWD' });
     });
