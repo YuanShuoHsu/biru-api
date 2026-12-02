@@ -264,13 +264,17 @@ export class OrdersController {
 
   @Patch(':orderId/items/:orderItemId/prepared')
   @Roles({ order: ['update'] }, 'organizationSlug')
-  @Audit({
-    resource: 'order',
-    idSource: { param: 'orderItemId' },
-    via: { table: 'orderItem', ownerColumn: 'orderId' },
-  })
+  @Audit(
+    {
+      resource: 'order',
+      idSource: { param: 'orderItemId' },
+      via: { table: 'orderItem', ownerColumn: 'orderId' },
+    },
+    { resource: 'order', idSource: { param: 'orderId' } },
+  )
   @ApiOperation({
-    summary: '標記品項做好或取消標記（訂單製作中才可，整張出餐仍走狀態轉換）',
+    summary:
+      '標記品項做好或取消標記（訂單製作中才可；最後一項做好時訂單自動轉為可取餐，可取餐時取消做好的品項會退回製作中）',
   })
   @ApiOkResponse({ type: OrderItemResponseDto })
   setItemPrepared(
