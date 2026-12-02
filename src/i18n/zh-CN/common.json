@@ -191,7 +191,7 @@
     "organizationClosed": "所选店家已停业，无法设为适用店家",
     "perUserLimitReached": "您已使用过此优惠码",
     "percentageTooHigh": "百分比折扣不能超过 100",
-    "pointsOnly": "此优惠码需以点数兑换后才能使用",
+    "pointsOnly": "此优惠码需以猫罐头兑换后才能使用",
     "scheduleInvalid": "开始时间必须早于结束时间",
     "usedUp": "此优惠码已达使用上限"
   },
@@ -227,6 +227,7 @@
     "ingredientInUse": "这项食材仍被食谱使用，请先从食谱中移除",
     "ingredientNotFound": "找不到这项食材，可能已被删除",
     "insufficientStock": "部分原料库存不足，无法制作这一批。请先进货或盘点",
+    "inventoryTransactionExportTooLarge": "符合条件的库存异动超过 {max} 笔，请缩小筛选范围（例如时间）后再导出",
     "modifierRecipeYieldNotOne": "绑定选项的食谱份量必须为 1",
     "packageRequired": "没有来源食谱的食材须填写包装价格、内容量与单位",
     "packageUnitIncompatible": "内容量单位与库存单位不兼容",
@@ -413,13 +414,13 @@
     "specialHoursTooLong": "特殊营业日最长只能设置一年。"
   },
   "points": {
-    "adjustOwnerOnly": "本店对同一会员当日补点与扣点合计超过 {maxPoints} 点，只有拥有者能调整",
-    "adjustSelf": "不能调整自己的点数",
-    "insufficient": "点数不足",
-    "notRedeemable": "此优惠券无法用点数兑换",
+    "adjustOwnerOnly": "本店对同一会员当日补发与扣除的猫罐头合计超过 {maxPoints} 个，只有拥有者能调整",
+    "adjustSelf": "不能调整自己的猫罐头",
+    "insufficient": "猫罐头不足",
+    "notRedeemable": "此优惠券无法用猫罐头兑换",
     "perUserLimitReached": "您已兑换过此优惠券",
     "reportMonthNotStarted": "对账月份尚未开始",
-    "settingNotFound": "点数规则尚未设置"
+    "settingNotFound": "猫罐头规则尚未设置"
   },
   "quant": {
     "aiKeyInvalid": "Claude API key 验证失败：{message}",

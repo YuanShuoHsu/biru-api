@@ -18,6 +18,7 @@ import {
 } from 'drizzle-orm';
 
 import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
+import { DAY_MS } from '../common/constants/timezone.js';
 import { UNIT_FACTORS } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import {
@@ -102,7 +103,7 @@ import {
 } from './inventory-errors.js';
 import { lowStockSql } from './low-stock.js';
 import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
-import { businessDay } from './offer-daily-limit.js';
+import { loadBusinessDay } from './offer-daily-limit.js';
 import { baseQuantityOf, pricingOf, unitPriceSql } from './pricing.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
@@ -169,6 +170,8 @@ const RECEIPT_COLUMNS = {
   updatedAt: inventoryReceipt.updatedAt,
 };
 
+export const INVENTORY_TRANSACTION_EXPORT_MAX_ROWS = 10_000;
+
 @Injectable()
 export class InventoryTransactionsService {
   constructor(
@@ -205,8 +208,13 @@ export class InventoryTransactionsService {
     canReadPurchasing: boolean,
   ): Promise<InventoryTransactionResponseDto[]> {
     const { rows } = this.ledgerQuery(ingredientId, query, canReadPurchasing);
+    const found = await rows.limit(INVENTORY_TRANSACTION_EXPORT_MAX_ROWS + 1);
+    if (found.length > INVENTORY_TRANSACTION_EXPORT_MAX_ROWS)
+      throw badRequestError('inventoryTransactionExportTooLarge', undefined, {
+        max: INVENTORY_TRANSACTION_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
 
-    return (await rows).map(this.toLedgerRow(canReadPurchasing));
+    return found.map(this.toLedgerRow(canReadPurchasing));
   }
 
   private ledgerQuery(
@@ -1478,14 +1486,21 @@ export class InventoryTransactionsService {
       .select({
         createdAt: order.createdAt,
         heldOfferStock: order.heldOfferStock,
+        sellerId: order.sellerId,
       })
       .from(order)
       .where(eq(order.id, orderId))
       .for('update');
     const held = Object.entries(found?.heldOfferStock ?? {});
     if (!held.length) return false;
+    const placedAt = found.createdAt.getTime();
+    const now = Date.now();
+    const businessDay =
+      now - placedAt <= 3 * DAY_MS
+        ? await loadBusinessDay(tx, found.sellerId, placedAt, now)
+        : null;
     const placedToday =
-      businessDay(found.createdAt.getTime()) === businessDay(Date.now());
+      businessDay !== null && businessDay.of(placedAt) === businessDay.of(now);
 
     const locked = await tx
       .select({

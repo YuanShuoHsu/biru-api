@@ -12,7 +12,10 @@ import { ingredient, inventoryTransaction } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
 
-import { InventoryTransactionsService } from './inventory-transactions.service.js';
+import {
+  INVENTORY_TRANSACTION_EXPORT_MAX_ROWS,
+  InventoryTransactionsService,
+} from './inventory-transactions.service.js';
 
 const ORG = 'org';
 
@@ -218,6 +221,25 @@ describe('登記食材報廢', () => {
     await expect(
       service.findAllForExport('milk', { sortBy: 'unitCost' }, false),
     ).rejects.toMatchObject({ response: { code: 'forbidden' } });
+  });
+
+  it('符合的異動超過上限時拒絕匯出，篩選到上限以內就照常匯出', async () => {
+    await client.exec(
+      `insert into inventory_transaction (id, ingredient_id, organization_id, quantity, note)
+         select 'bulk' || n, 'milk', '${ORG}', 1, case when n = 1 then 'first' end
+         from generate_series(1, ${INVENTORY_TRANSACTION_EXPORT_MAX_ROWS + 1}) as n;`,
+    );
+
+    expect(
+      await responseOf(service.findAllForExport('milk', {}, true)),
+    ).toMatchObject({ code: 'inventoryTransactionExportTooLarge' });
+    expect(
+      await service.findAllForExport(
+        'milk',
+        { filterField: 'note', filterOperator: 'equals', filterValue: 'first' },
+        true,
+      ),
+    ).toHaveLength(1);
   });
 
   it('報廢量超過帳上庫存時以 wasteExceedsStock 擋下且不寫入異動', async () => {

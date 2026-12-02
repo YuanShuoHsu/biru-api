@@ -2,6 +2,7 @@ import {
   isValidOpeningHours,
   isWithinOpeningHours,
   openingCalendar,
+  type SpecialOpeningHours,
 } from './opening-hours.js';
 
 const at = (local: string) => new Date(`${local}+08:00`);
@@ -316,5 +317,69 @@ describe('opening calendar', () => {
     expect(
       openingCalendar(null, []).isClosedForRestOfDay(at('2026-09-01T23:59')),
     ).toBe(false);
+  });
+});
+
+describe('business day start', () => {
+  const startOf = (
+    weekly: string | null,
+    date: string,
+    specials: SpecialOpeningHours[] = [],
+  ) =>
+    new Date(
+      openingCalendar(weekly, specials).businessDayStart(
+        Date.parse(date) / (24 * 60 * 60 * 1000),
+      ),
+    );
+
+  it('falls halfway between closing the night before and opening', () => {
+    expect(startOf('Mo-Su 07:00-22:00', '2026-09-01')).toEqual(
+      at('2026-09-01T02:30'),
+    );
+  });
+
+  it('counts an overnight range from where it ends the next morning', () => {
+    expect(startOf('Mo-Su 10:00-14:00,18:00-02:00', '2026-09-01')).toEqual(
+      at('2026-09-01T06:00'),
+    );
+  });
+
+  it('takes midnight as closing after a closed day', () => {
+    expect(startOf('Mo-Sa 10:00-20:00', '2026-09-07')).toEqual(
+      at('2026-09-07T05:00'),
+    );
+  });
+
+  it('takes the next midnight as opening on a closed day', () => {
+    expect(startOf('Mo-Sa 10:00-20:00', '2026-09-06')).toEqual(
+      at('2026-09-06T10:00'),
+    );
+  });
+
+  it('follows the special hours of both days', () => {
+    const specials = [
+      {
+        openingHours: 'Mo-Su 11:00-15:00',
+        validFrom: '2026-09-01',
+        validThrough: '2026-09-01',
+      },
+    ];
+
+    expect(startOf('Mo-Su 07:00-22:00', '2026-09-01', specials)).toEqual(
+      at('2026-09-01T04:30'),
+    );
+    expect(startOf('Mo-Su 07:00-22:00', '2026-09-02', specials)).toEqual(
+      at('2026-09-01T23:00'),
+    );
+  });
+
+  it('starts at 04:00 without a closing gap', () => {
+    expect(startOf(null, '2026-09-01')).toEqual(at('2026-09-01T04:00'));
+    expect(startOf('Mo-Su 00:00-00:00', '2026-09-01')).toEqual(
+      at('2026-09-01T04:00'),
+    );
+    expect(startOf('Mo-Su 06:00-12:00,11:00-06:00', '2026-09-01')).toEqual(
+      at('2026-09-01T04:00'),
+    );
   });
 });

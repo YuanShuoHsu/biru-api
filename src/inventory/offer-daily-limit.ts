@@ -12,9 +12,15 @@ import {
 } from 'drizzle-orm';
 
 import {
+  DAY_MS,
   platformDateString,
-  platformMidnight,
+  platformDayNumber,
 } from '../common/constants/timezone.js';
+import {
+  openingCalendar,
+  type OpeningCalendar,
+} from '../common/utils/opening-hours.js';
+import { overlappingSpecialHours } from '../common/utils/organizations.js';
 import {
   menu,
   menuItem,
@@ -23,59 +29,109 @@ import {
   type Offer,
   type QuantitativeValue,
 } from '../db/schema/menus.js';
+import {
+  organization,
+  organizationSpecialHours,
+} from '../db/schema/organizations.js';
 import { order } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { badRequestError } from '../menus/menu-errors.js';
 
 type Tx = Pick<DrizzleDB, 'select' | 'update'>;
 
-const BUSINESS_DAY_START_MS = 4 * 60 * 60 * 1000;
+export interface BusinessDay {
+  of: (time: number) => string;
+  startOf: (time: number) => Date;
+}
 
-export const businessDay = (time: number): string =>
-  platformDateString(new Date(time - BUSINESS_DAY_START_MS));
+export const businessDayOf = (calendar: OpeningCalendar): BusinessDay => {
+  const dayNumberAt = (time: number) => {
+    const today = platformDayNumber(time);
 
-export const businessDayStart = (time: number): Date =>
-  new Date(
-    platformMidnight(time - BUSINESS_DAY_START_MS) + BUSINESS_DAY_START_MS,
-  );
+    return (
+      [today + 1, today].find(
+        (dayNumber) => calendar.businessDayStart(dayNumber) <= time,
+      ) ?? today - 1
+    );
+  };
 
-const dueOffers = (db: Pick<DrizzleDB, 'select'>, organizationId?: string) =>
+  return {
+    of: (time) => platformDateString(new Date(dayNumberAt(time) * DAY_MS)),
+    startOf: (time) => new Date(calendar.businessDayStart(dayNumberAt(time))),
+  };
+};
+
+export const loadBusinessDay = async (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+  from: number,
+  through = from,
+): Promise<BusinessDay> => {
+  const [found] = await db
+    .select({ openingHours: organization.openingHours })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  const specials = await db
+    .select({
+      openingHours: organizationSpecialHours.openingHours,
+      validFrom: organizationSpecialHours.validFrom,
+      validThrough: organizationSpecialHours.validThrough,
+    })
+    .from(organizationSpecialHours)
+    .where(
+      and(
+        eq(organizationSpecialHours.organizationId, organizationId),
+        overlappingSpecialHours(
+          new Date(from - 2 * DAY_MS),
+          new Date(through + 2 * DAY_MS),
+        ),
+      ),
+    )
+    .orderBy(asc(organizationSpecialHours.validFrom));
+
+  return businessDayOf(openingCalendar(found?.openingHours ?? null, specials));
+};
+
+const dueOffers = (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+  today: string,
+) =>
   db
-    .select({ id: offer.id, organizationId: menu.organizationId })
+    .select({ id: offer.id })
     .from(offer)
     .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
     .innerJoin(menu, eq(menu.id, menuItem.menuId))
     .where(
       and(
-        organizationId ? eq(menu.organizationId, organizationId) : undefined,
+        eq(menu.organizationId, organizationId),
         isNotNull(offer.dailyLimit),
-        or(
-          isNull(offer.dailyLimitResetOn),
-          lt(offer.dailyLimitResetOn, businessDay(Date.now())),
-        ),
+        or(isNull(offer.dailyLimitResetOn), lt(offer.dailyLimitResetOn, today)),
       ),
     );
 
 export const hasDueDailyLimits = async (
   db: Pick<DrizzleDB, 'select'>,
   organizationId: string,
+  today: string,
 ): Promise<boolean> =>
-  (await dueOffers(db, organizationId).limit(1)).length > 0;
+  (await dueOffers(db, organizationId, today).limit(1)).length > 0;
 
 export const resetDailyLimits = async (
   tx: Tx,
-  organizationId?: string,
-): Promise<string[]> => {
-  const due = await dueOffers(tx, organizationId)
+  organizationId: string,
+  today: string,
+): Promise<boolean> => {
+  const due = await dueOffers(tx, organizationId, today)
     .orderBy(asc(offer.id))
     .for('update', { of: offer });
-  if (!due.length) return [];
+  if (!due.length) return false;
 
   await tx
     .update(offer)
     .set({
       inventoryLevel: sql`coalesce(${offer.inventoryLevel}, '{}'::jsonb) || jsonb_build_object('value', ${offer.dailyLimit})`,
-      dailyLimitResetOn: businessDay(Date.now()),
+      dailyLimitResetOn: today,
       updatedAt: new Date(),
     })
     .where(
@@ -85,7 +141,7 @@ export const resetDailyLimits = async (
       ),
     );
 
-  return [...new Set(due.map(({ organizationId }) => organizationId))];
+  return true;
 };
 
 export const dailyLimitChanges = async (
@@ -133,6 +189,8 @@ export const dailyLimitChanges = async (
     return {};
   if (dailyLimit === null) return { dailyLimit, dailyLimitResetOn: null };
 
+  const now = Date.now();
+  const businessDay = await loadBusinessDay(tx, organizationId, now);
   const [{ sold }] = offerId
     ? await tx
         .select({
@@ -142,14 +200,14 @@ export const dailyLimitChanges = async (
         .where(
           and(
             eq(order.sellerId, organizationId),
-            gte(order.createdAt, businessDayStart(Date.now())),
+            gte(order.createdAt, businessDay.startOf(now)),
           ),
         )
     : [{ sold: 0 }];
 
   return {
     dailyLimit,
-    dailyLimitResetOn: businessDay(Date.now()),
+    dailyLimitResetOn: businessDay.of(now),
     inventoryLevel: {
       ...(inventoryLevel === undefined
         ? current?.inventoryLevel

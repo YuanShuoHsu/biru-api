@@ -211,8 +211,8 @@
     "refunds": "退款：{refundedOrders} 笔",
     "top_items": "热销品项",
     "item": "{name}：{sold} 份",
-    "point_adjustments": "积分人工调整（{count} 笔，合计 {total} 点）",
-    "point_adjustment": "{adjuster} 为 {member} 调整 {points} 点：{reason}",
+    "point_adjustments": "猫罐头人工调整（{count} 笔，合计 {total} 个）",
+    "point_adjustment": "{adjuster} 为 {member} 调整 {points} 个猫罐头：{reason}",
     "action": "查看运营仪表板",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
@@ -220,11 +220,11 @@
   "platform_daily_digest": {
     "subject": "{date} 全平台营业总览",
     "title": "昨日全平台总览",
-    "intro": "{date} 共有 {count} 家门店有营业或积分调整，或目前有低库存食材，各门店概况如下；点击门店名称可打开该店的仪表板。",
+    "intro": "{date} 共有 {count} 家门店有营业或猫罐头调整，或目前有低库存食材，各门店概况如下；点击门店名称可打开该店的仪表板。",
     "refunds": "退款：{refundedOrders} 笔",
     "top_items": "热销品项：{items}",
     "item": "{name} {sold} 份",
-    "point_adjustments": "积分人工调整：{adjustments} 笔，合计 {points} 点",
+    "point_adjustments": "猫罐头人工调整：{adjustments} 笔，合计 {points} 个",
     "low_stock": "目前低库存食材：{lowStock} 项",
     "low_stock_item": "{item}，供应商：{supplier}",
     "sales_unavailable": "这家门店的营业统计暂时无法取得，请到仪表板查看。",
@@ -233,10 +233,10 @@
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
   "points_expiry_reminder": {
-    "subject": "{points} 点将于 {date} 到期",
-    "title": "积分即将到期",
-    "intro": "您有 {points} 点将于 {date} 到期，到期后将无法使用，请在到期前兑换。",
-    "action": "查看我的积分",
+    "subject": "{points} 个猫罐头将于 {date} 到期",
+    "title": "猫罐头即将到期",
+    "intro": "您有 {points} 个猫罐头将于 {date} 到期，到期后将无法使用，请在到期前兑换。",
+    "action": "查看我的猫罐头",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },

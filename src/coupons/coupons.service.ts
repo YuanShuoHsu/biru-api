@@ -32,6 +32,7 @@ import {
   userCoupon,
   type Coupon,
   type CouponIssueTrigger,
+  type UserCoupon,
 } from '../db/schema/coupons.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
 import { menu, menuItem, menuSection } from '../db/schema/menus.js';
@@ -181,6 +182,40 @@ const hasNoCurrencyAmount = ({
   discountType,
   minSubtotal,
 }: CouponAmountTerms) => discountType === 'percentage' && !Number(minSubtotal);
+
+const countUnusedWalletCoupons = async (
+  db: Pick<DrizzleDB, 'select'>,
+  couponId: string,
+) => {
+  const [{ value }] = await db
+    .select({ value: count() })
+    .from(userCoupon)
+    .where(and(eq(userCoupon.couponId, couponId), isNull(userCoupon.usedAt)));
+  return value;
+};
+
+const assertNotUsedUp = async (
+  db: Pick<DrizzleDB, 'select'>,
+  couponId: string,
+  limits: Pick<Coupon, 'totalLimit' | 'usedCount'>,
+) => {
+  if (
+    limits.totalLimit !== null &&
+    isUsedUp(limits, await countUnusedWalletCoupons(db, couponId))
+  )
+    throw badRequestError('usedUp');
+};
+
+const toUserCouponResponse = (
+  voucher: UserCoupon,
+  c: Coupon,
+): UserCouponResponseDto => ({
+  id: voucher.id,
+  coupon: toCustomerCoupon(c),
+  source: voucher.source,
+  usedAt: voucher.usedAt,
+  createdAt: voucher.createdAt,
+});
 
 const isUsableInCurrency = (
   found: Pick<Coupon, 'discountCurrency' | 'discountType' | 'minSubtotal'>,
@@ -1051,12 +1086,7 @@ export class CouponsService {
           const [row] = await (lock ? query.for('update') : query);
           if (!row) return 0;
           if (row.totalLimit === null) return Infinity;
-          const [{ value: reserved }] = await tx
-            .select({ value: count() })
-            .from(userCoupon)
-            .where(
-              and(eq(userCoupon.couponId, c.id), isNull(userCoupon.usedAt)),
-            );
+          const reserved = await countUnusedWalletCoupons(tx, c.id);
           return Math.max(0, row.totalLimit - row.usedCount - reserved);
         };
         const remainingCapacity = async (c: Coupon) => {
@@ -1320,19 +1350,7 @@ export class CouponsService {
           .for('update');
         if (!locked) throw badRequestError('notFound');
 
-        if (locked.totalLimit !== null) {
-          const [{ value: reserved }] = await tx
-            .select({ value: count() })
-            .from(userCoupon)
-            .where(
-              and(
-                eq(userCoupon.couponId, locked.id),
-                isNull(userCoupon.usedAt),
-              ),
-            );
-          if (locked.usedCount + reserved >= locked.totalLimit)
-            throw badRequestError('usedUp');
-        }
+        await assertNotUsedUp(tx, locked.id, locked);
 
         const [created] = await tx
           .insert(userCoupon)
@@ -1350,13 +1368,7 @@ export class CouponsService {
         throw error;
       });
 
-    return {
-      id: created.id,
-      coupon: toCustomerCoupon(locked),
-      source: created.source,
-      usedAt: created.usedAt,
-      createdAt: created.createdAt,
-    };
+    return toUserCouponResponse(created, locked);
   }
 
   async grant(
@@ -1391,15 +1403,7 @@ export class CouponsService {
       if (!locked) throw notFoundError('couponNotFound');
       assertGrantable(locked);
 
-      if (locked.totalLimit !== null) {
-        const [{ value: reserved }] = await tx
-          .select({ value: count() })
-          .from(userCoupon)
-          .where(
-            and(eq(userCoupon.couponId, locked.id), isNull(userCoupon.usedAt)),
-          );
-        if (isUsedUp(locked, reserved)) throw badRequestError('usedUp');
-      }
+      await assertNotUsedUp(tx, locked.id, locked);
 
       const [created] = await tx
         .insert(userCoupon)
@@ -1414,13 +1418,7 @@ export class CouponsService {
       return { created, locked };
     });
 
-    return {
-      id: created.id,
-      coupon: toCustomerCoupon(locked),
-      source: created.source,
-      usedAt: created.usedAt,
-      createdAt: created.createdAt,
-    };
+    return toUserCouponResponse(created, locked);
   }
 
   async grantForOrganization(
@@ -1455,13 +1453,9 @@ export class CouponsService {
       )
       .orderBy(desc(userCoupon.createdAt));
 
-    return vouchers.map(({ coupon: c, voucher }) => ({
-      id: voucher.id,
-      coupon: toCustomerCoupon(c),
-      source: voucher.source,
-      usedAt: voucher.usedAt,
-      createdAt: voucher.createdAt,
-    }));
+    return vouchers.map(({ coupon: c, voucher }) =>
+      toUserCouponResponse(voucher, c),
+    );
   }
 
   async getAllMine(userId: string): Promise<MyCouponResponseDto[]> {
@@ -1622,16 +1616,7 @@ export class CouponsService {
     if (!voucher && found.pointsCost !== null)
       throw badRequestError('pointsOnly');
 
-    if (!voucher && found.totalLimit !== null) {
-      const [{ value: reserved }] = await this.db
-        .select({ value: count() })
-        .from(userCoupon)
-        .where(
-          and(eq(userCoupon.couponId, found.id), isNull(userCoupon.usedAt)),
-        );
-      if (found.usedCount + reserved >= found.totalLimit)
-        throw badRequestError('usedUp');
-    }
+    if (!voucher) await assertNotUsedUp(this.db, found.id, found);
 
     if (!voucher && found.perUserLimit !== null) {
       if (!userId) throw badRequestError('memberOnly');
@@ -1868,19 +1853,7 @@ export class CouponsService {
         .from(coupon)
         .where(eq(coupon.id, applied.coupon.id))
         .for('update');
-      if (locked?.totalLimit != null) {
-        const [{ value: reserved }] = await db
-          .select({ value: count() })
-          .from(userCoupon)
-          .where(
-            and(
-              eq(userCoupon.couponId, applied.coupon.id),
-              isNull(userCoupon.usedAt),
-            ),
-          );
-        if (locked.usedCount + reserved >= locked.totalLimit)
-          throw badRequestError('usedUp');
-      }
+      if (locked) await assertNotUsedUp(db, applied.coupon.id, locked);
     }
 
     const updated = await db
