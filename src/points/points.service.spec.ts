@@ -2189,6 +2189,21 @@ describe('PointsService.redeem', () => {
     expect(earn.remainingPoints).toBe(15);
   });
 
+  it('點數商店不列出已達每人兌換上限的優惠券', async () => {
+    await client.exec(
+      `insert into coupon (id, code, discount_type, discount_value, points_cost) values ('c2', 'MOCHA', 'fixed', 10, 6)`,
+    );
+    const redeemableIds = async () =>
+      (await service.getAllMine(USER)).redeemableCoupons.map(({ id }) => id);
+
+    expect(await redeemableIds()).toEqual(['c1', 'c2']);
+
+    await service.redeem(USER, 'c1');
+    await service.redeem(USER, 'c2');
+
+    expect(await redeemableIds()).toEqual(['c2']);
+  });
+
   it.each([
     ['沒有總量上限', null],
     ['有總量上限', 10],

@@ -1238,6 +1238,10 @@ export class PointsService {
         isNotNull(coupon.pointsCost),
         withinCapacity(),
         withinValidity(),
+        or(
+          isNull(coupon.perUserLimit),
+          sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
+        ),
       ),
       orderBy: [asc(coupon.pointsCost)],
     });
