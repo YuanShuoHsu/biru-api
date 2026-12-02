@@ -61,12 +61,12 @@ export const businessDayOf = (calendar: OpeningCalendar): BusinessDay => {
   };
 };
 
-export const loadBusinessDay = async (
+export const loadOpeningCalendar = async (
   db: Pick<DrizzleDB, 'select'>,
   organizationId: string,
   from: number,
   through = from,
-): Promise<BusinessDay> => {
+): Promise<OpeningCalendar> => {
   const [found] = await db
     .select({ openingHours: organization.openingHours })
     .from(organization)
@@ -89,8 +89,16 @@ export const loadBusinessDay = async (
     )
     .orderBy(asc(organizationSpecialHours.validFrom));
 
-  return businessDayOf(openingCalendar(found?.openingHours ?? null, specials));
+  return openingCalendar(found?.openingHours ?? null, specials);
 };
+
+export const loadBusinessDay = async (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+  from: number,
+  through = from,
+): Promise<BusinessDay> =>
+  businessDayOf(await loadOpeningCalendar(db, organizationId, from, through));
 
 const dueOffers = (
   db: Pick<DrizzleDB, 'select'>,

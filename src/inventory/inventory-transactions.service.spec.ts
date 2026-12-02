@@ -10,6 +10,11 @@ import { createPGlite } from '../../test/pglite.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
+import {
+  ingredient,
+  inventoryTransaction,
+  recipe,
+} from '../db/schema/inventory.js';
 import { modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MENU_UPDATED_EVENT } from '../events/menu-updated.event.js';
@@ -1095,5 +1100,141 @@ describe('庫存扣除、還原與自動售完', () => {
     await expect(
       service.findAll('cake', { sortBy: 'unitCost' }, false),
     ).rejects.toMatchObject({ response: { code: 'forbidden' } });
+  });
+
+  describe('今日批數建議', () => {
+    const at = (time: string) => new Date(`${time}+08:00`);
+    const SAMPLE_DAYS = [
+      '2026-11-04',
+      '2026-11-11',
+      '2026-11-18',
+      '2026-11-25',
+    ];
+
+    beforeEach(async () => {
+      await db.insert(recipe).values({
+        id: 'syrupRecipe',
+        name: { 'zh-TW': '糖漿' },
+        organizationId: ORG,
+        recipeYieldQuantity: '100',
+        recipeYieldUnitCode: 'MLT',
+      });
+      const created = at('2026-11-01T00:00:00');
+      await db.insert(ingredient).values(
+        [
+          { id: 'syrup', inventoryLevel: '50', recipeId: 'syrupRecipe' },
+          { id: 'base', recipeId: 'syrupRecipe' },
+          { id: 'idle', recipeId: 'syrupRecipe' },
+          { id: 'ice', recipeId: 'syrupRecipe', unlimitedStock: true },
+          { id: 'sugar' },
+        ].map((row) => ({
+          name: { 'zh-TW': row.id },
+          organizationId: ORG,
+          unitCode: 'MLT' as const,
+          createdAt: created,
+          ...row,
+        })),
+      );
+      await addOrder('o1', []);
+    });
+
+    const addTransaction = (
+      ingredientId: string,
+      quantity: string,
+      createdAt: Date,
+      source: Partial<typeof inventoryTransaction.$inferInsert> = {},
+    ) =>
+      db.insert(inventoryTransaction).values({
+        id: `${ingredientId}-${createdAt.toISOString()}-${quantity}`,
+        ingredientId,
+        organizationId: ORG,
+        quantity,
+        createdAt,
+        ...source,
+      });
+
+    const suggestions = async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(at('2026-12-02T12:00:00'));
+        return await service.findBatchSuggestions(ORG);
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    it('只列有食譜且非無限庫存的食材', async () => {
+      expect(
+        (await suggestions()).map(({ ingredientId }) => ingredientId),
+      ).toEqual(['base', 'idle', 'syrup']);
+    });
+
+    it('計入訂單消耗，盤點、報廢與自己產出的批次不計，今天的已用量從營業日開始算', async () => {
+      for (const day of SAMPLE_DAYS) {
+        await addTransaction('syrup', '-300', at(`${day}T10:00:00`), {
+          orderId: 'o1',
+        });
+        await addTransaction('syrup', '-500', at(`${day}T11:00:00`));
+        await addTransaction('syrup', '-200', at(`${day}T12:00:00`), {
+          wasteReason: 'expired',
+        });
+        await addTransaction('syrup', '1000', at(`${day}T13:00:00`), {
+          productionBatchId: `batch-${day}`,
+        });
+      }
+      await addTransaction('syrup', '-50', at('2026-12-02T03:00:00'), {
+        orderId: 'o1',
+      });
+      await addTransaction('syrup', '-100', at('2026-12-02T09:00:00'), {
+        orderId: 'o1',
+      });
+
+      expect(
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'syrup',
+        ),
+      ).toEqual({
+        ingredientId: 'syrup',
+        name: { 'zh-TW': 'syrup' },
+        unitCode: 'MLT',
+        inventoryLevel: '50.000',
+        typicalUsage: 300,
+        sampleDays: 4,
+        usedToday: 100,
+        yieldQuantity: 100,
+        suggestedBatches: 2,
+        reason: null,
+      });
+    });
+
+    it('計入被其他批次當原料扣掉的量', async () => {
+      for (const day of SAMPLE_DAYS)
+        await addTransaction('base', '-40', at(`${day}T10:00:00`), {
+          productionBatchId: `batch-${day}`,
+        });
+      await addTransaction('base', '-15', at('2026-12-02T10:00:00'), {
+        productionBatchId: 'batch-today',
+      });
+
+      expect(
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'base',
+        ),
+      ).toMatchObject({ typicalUsage: 40, usedToday: 15, suggestedBatches: 1 });
+    });
+
+    it('沒有任何異動時用量為 0', async () => {
+      expect(
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'idle',
+        ),
+      ).toMatchObject({
+        typicalUsage: 0,
+        sampleDays: 4,
+        usedToday: 0,
+        suggestedBatches: 0,
+        reason: null,
+      });
+    });
   });
 });
