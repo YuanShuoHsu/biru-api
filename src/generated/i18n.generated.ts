@@ -349,6 +349,12 @@ export type I18nTranslations = {
             };
             "voidWriteFailed": string;
         };
+        "memberTiers": {
+            "bronze": string;
+            "gold": string;
+            "silver": string;
+            "starter": string;
+        };
         "menus": {
             "addOnMenuSectionNotFound": string;
             "addOnNotFound": string;

@@ -79,6 +79,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | SharedCartsModule    | `src/shared-carts/`    | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule        | `src/coupons/`         | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule         | `src/points/`          | 會員點數交易、兌換、全品牌點數規則                                                             |
+| MemberTiersModule    | `src/member-tiers/`    | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
 | BannersModule        | `src/banners/`         | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
 | StorePhotosModule    | `src/store-photos/`    | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
 | ImagesModule         | `src/images/`          | 圖片端點、S3 相容儲存上傳與孤兒清理（見「Images」）                                            |
@@ -118,6 +119,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
+- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`）、`memberTierHistory`；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
 - `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
@@ -139,7 +141,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 
 Postgres `integer` 欄位的 DTO 上限，必須替會累加到儲存值上的程式碼留空間：新列會以最大 `sortOrder` + 1 附加在後，或以 0 插在最前並讓既有每一列 +1，而 `reorderSortOrders`（`src/common/utils/sort-order.ts`）會往上重新編號，所以這類欄位的上限要設在合理的範圍（例如 `@Max(9999)`），絕不設成 2147483647，否則溢位的 500 只會延到下一次新增。
 
-Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config.ts` 從 `.env` 或環境變數讀取 `DATABASE_URL`。Render 每次部署都會跑 `pnpm drizzle-kit migrate`。local 與 stage（部署 `develop`）共用一個資料庫，production（部署 `master`）用獨立的資料庫，所以 migration 會先由 stage 的部署套用到共用資料庫，`develop` merge 進 `master` 後才由 production 的部署套用，不需要手動步驟。發佈時先 merge biru-api，等 `https://api.birucoffee.com/api/health` 回 200 再 merge 兩個前端：前台 build 時會呼叫正式 API，API 不正常時 build 會失敗。migration 執行前必須通過的唯讀檢查寫在它的 PR 描述裡，在 PR merge 或分支部署前執行。
+Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config.ts` 從 `.env` 或環境變數讀取 `DATABASE_URL`。Render 每次部署都會跑 `pnpm drizzle-kit migrate`。local 與 stage（部署 `develop`）共用一個資料庫，production（部署 `master`）用獨立的資料庫，所以 migration 會先由 stage 的部署套用到共用資料庫，`develop` merge 進 `master` 後才由 production 的部署套用，不需要手動步驟。發佈時先 merge biru-api，等 `https://api.birucoffee.com/api/health` 回 200 再 merge 兩個前端：前台 build 時會呼叫正式 API，API 不正常時 build 會失敗。migration 執行前必須通過的唯讀檢查寫在它的 PR 描述裡，在 PR merge 或分支部署前執行。API 改動帶進 biru-admin AGENTS.md「API Types (Codegen)」要求補 case 或標籤的值（`AuditResource`，含 `ATTENDANCE_AUDIT_ACTIONS` 的資源、`DeletedRecordTable`，或 biru-admin 的 `utils/enumOptions.ts` 對應的 enum）時，同時開 biru-admin 的配套 PR（biru 的 `types/api.ts` 同步同一段），只同步這個 API 改動產生的 hunk 並依該段補齊，在 API merge 前維持 draft。
 
 在全新的資料庫上 `drizzle-kit migrate` 會失敗（exit 1、沒有訊息）：它把所有待執行的 migration 放在同一個 transaction 套用，而 `0098`／`0105` 用到 `0084`／`0103` 新增的 enum 值，Postgres 在它們 commit 前會拒絕。改用 `pnpm tsx scripts/migrate-fresh-db.ts` 建立空資料庫：它讓每個 migration 各自在自己的 transaction 中套用，並像 `drizzle-kit migrate` 一樣記錄到 `drizzle.__drizzle_migrations`，所以之後的 migration 仍走 `drizzle-kit migrate`。它需要環境變數中的 `DATABASE_URL`，且會拒絕已經有資料表的資料庫。
 
@@ -203,7 +205,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 點數到期（Points Expiry）
 
-點數在取得一年後到期：訂單的 `paymentDate`（或調整時間）一個日曆年後那天台灣時間的結束，2/29 退回 2/28，由 `src/points/points.service.ts` 的 `toExpiresAt` 計算。期限是刻意固定的，不是設定值：可設定的期限會讓同一位會員的各批點數期限不同，也很難解釋，所以不要再加回有效年數欄位。`expiresAt` 在記錄該批點數時蓋上，之後不得縮短；取得的點數若為 `null`，代表是在這條規則存在前記錄的，永不到期。
+點數在取得一年後到期：訂單的 `paymentDate`（或調整時間）一個日曆年後那天台灣時間的結束，2/29 退回 2/28，由 `src/points/point-expiry.ts` 的 `toExpiresAt` 計算。期限是刻意固定的，不是設定值：可設定的期限會讓同一位會員的各批點數期限不同，也很難解釋，所以不要再加回有效年數欄位。`expiresAt` 在記錄該批點數時蓋上，之後不得縮短；取得的點數若為 `null`，代表是在這條規則存在前記錄的，永不到期。
 
 ### 食材庫存（Ingredient Stock）
 

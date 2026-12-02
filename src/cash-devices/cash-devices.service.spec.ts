@@ -115,6 +115,13 @@ describe('CashDevicesService', () => {
         filterValue: 'inactive',
       }),
     ).resolves.toEqual({ data: [updated], total: 1 });
+    await expect(
+      service.findAll('biru', {
+        filterField: 'status',
+        filterOperator: 'is',
+        filterValue: 'unknown',
+      }),
+    ).resolves.toEqual({ data: [], total: 0 });
   });
 
   it('別店的機台當作不存在，不能讀、改、刪', async () => {
