@@ -220,6 +220,32 @@ describe('EquipmentService', () => {
       ).resolves.toEqual({ data: [latest], total: 2 });
     });
 
+    it('每個項目各自帶自己的最近完成時間，沒有紀錄的為 null', async () => {
+      const { machine, task } = await setup();
+      const descale = await service.createTask('biru', machine.id, {
+        name: '除垢',
+        intervalDays: 30,
+      });
+      const untouched = await service.createTask('biru', machine.id, {
+        name: '換濾芯',
+        intervalDays: 90,
+      });
+      await service.createLog('biru', machine.id, task.id, 'staff', {
+        performedAt: '2026-11-02T09:00:00+08:00',
+      });
+      await service.createLog('biru', machine.id, descale.id, 'staff', {
+        performedAt: '2026-10-01T09:00:00+08:00',
+      });
+
+      await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+        tasks: [
+          { id: task.id, lastPerformedAt: new Date('2026-11-02T01:00:00Z') },
+          { id: descale.id, lastPerformedAt: new Date('2026-10-01T01:00:00Z') },
+          { id: untouched.id, lastPerformedAt: null },
+        ],
+      });
+    });
+
     it('操作者帳號刪除後紀錄保留，姓名與 email 為 null', async () => {
       const { machine, task } = await setup();
       await client.exec(
