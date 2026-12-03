@@ -150,6 +150,7 @@ export class PushService {
         .where(
           and(
             isNull(pushSubscription.userId),
+            lt(pushSubscription.updatedAt, settled),
             notExists(
               tx
                 .select({ id: pushSubscriptionTarget.id })

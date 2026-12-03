@@ -239,7 +239,7 @@ describe('PushService', () => {
     expect(await targets()).toEqual([]);
   });
 
-  it('drops orders and tickets that ended a day ago from their subscriptions and deletes the anonymous ones left with nothing', async () => {
+  it('drops orders and tickets that ended a day ago from their subscriptions and deletes the anonymous ones left with nothing that were not just subscribed', async () => {
     await client.exec(
       `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status, updated_at) values
          ('done', '{"name":"客人"}', 'pickup', '2', 'Cash', 'org', 100, 'OrderDelivered', now() - interval '2 days'),
@@ -247,15 +247,16 @@ describe('PushService', () => {
          ('rechecking', '{"name":"客人"}', 'pickup', '4', 'Cash', 'org', 100, 'OrderProblem', now() - interval '2 days');
        insert into waitlist_ticket (id, organization_id, service_date, prefix, number, party_size, locale, status, ended_at) values
          ('left', 'org', current_date, 'A', 3, 2, 'zh-TW', 'cancelled', now() - interval '2 days');
-       insert into push_subscription (id, endpoint, p256dh, auth, lang, app, user_id) values
-         ('guest-done', 'https://push.example.com/1', 'k', 'a', 'zh-TW', 'storefront', null),
-         ('guest-left', 'https://push.example.com/2', 'k', 'a', 'zh-TW', 'storefront', null),
-         ('guest-just-done', 'https://push.example.com/6', 'k', 'a', 'zh-TW', 'storefront', null),
-         ('guest-just-seated', 'https://push.example.com/7', 'k', 'a', 'zh-TW', 'storefront', null),
-         ('guest-rechecking', 'https://push.example.com/8', 'k', 'a', 'zh-TW', 'storefront', null),
-         ('guest-open', 'https://push.example.com/3', 'k', 'a', 'zh-TW', 'storefront', null),
-         ('guest-mixed', 'https://push.example.com/4', 'k', 'a', 'zh-TW', 'storefront', null),
-         ('member-done', 'https://push.example.com/5', 'k', 'a', 'zh-TW', 'storefront', 'amy');
+       insert into push_subscription (id, endpoint, p256dh, auth, lang, app, user_id, updated_at) values
+         ('guest-done', 'https://push.example.com/1', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
+         ('guest-left', 'https://push.example.com/2', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
+         ('guest-just-done', 'https://push.example.com/6', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
+         ('guest-just-seated', 'https://push.example.com/7', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
+         ('guest-rechecking', 'https://push.example.com/8', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
+         ('guest-open', 'https://push.example.com/3', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
+         ('guest-mixed', 'https://push.example.com/4', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
+         ('member-done', 'https://push.example.com/5', 'k', 'a', 'zh-TW', 'storefront', 'amy', now() - interval '2 days'),
+         ('guest-just-subscribed', 'https://push.example.com/9', 'k', 'a', 'zh-TW', 'storefront', null, now());
        insert into push_subscription_target (id, subscription_id, order_id, waitlist_ticket_id) values
          ('1', 'guest-done', 'done', null),
          ('2', 'guest-left', null, 'left'),
@@ -266,13 +267,15 @@ describe('PushService', () => {
          ('7', 'guest-mixed', 'done', null),
          ('8', 'guest-mixed', null, 't1'),
          ('9', 'member-done', 'done', null),
-         ('10', 'member-done', null, 'left');`,
+         ('10', 'member-done', null, 'left'),
+         ('11', 'guest-just-subscribed', 'done', null);`,
     );
 
     expect(await service.purgeEnded()).toBe(2);
     expect((await rows()).map(({ id }) => id).sort()).toEqual([
       'guest-just-done',
       'guest-just-seated',
+      'guest-just-subscribed',
       'guest-mixed',
       'guest-open',
       'guest-rechecking',

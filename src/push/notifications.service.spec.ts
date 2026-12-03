@@ -212,6 +212,7 @@ describe('NotificationsService.notify', () => {
       );
 
       expect(await subscriptionIds()).toEqual([]);
+      expect(await db.select().from(pushSubscriptionTarget)).toEqual([]);
       expect(email).toHaveBeenCalledOnce();
     },
   );
