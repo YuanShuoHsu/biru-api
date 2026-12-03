@@ -24,6 +24,7 @@ export type AuditSubTable =
   | 'orderQrSecret'
   | 'organizationWifi'
   | 'printer'
+  | 'purchaseOrderItem'
   | 'recipeIngredient'
   | 'refund'
   | 'specialHours'

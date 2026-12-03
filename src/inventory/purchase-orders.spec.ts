@@ -1,0 +1,388 @@
+import {
+  type CallHandler,
+  type ExecutionContext,
+  HttpException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+import { from, lastValueFrom } from 'rxjs';
+
+import { createPGlite } from '../../test/pglite.js';
+import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
+import { auditLog } from '../db/schema/audit.js';
+import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import { PurchaseOrdersController } from './purchase-orders.controller.js';
+import { PurchaseOrdersService } from './purchase-orders.service.js';
+import { SuppliersService } from './suppliers.service.js';
+
+const ORG = 'org';
+const OTHER_ORG = 'other';
+
+const failureOf = async (promise: Promise<unknown>) => {
+  try {
+    await promise;
+  } catch (error) {
+    const exception = error as HttpException;
+    return {
+      code: (exception.getResponse() as { code: string }).code,
+      status: exception.getStatus(),
+    };
+  }
+
+  throw new Error('expected a rejection');
+};
+
+describe('採購單', () => {
+  let client: PGlite;
+  let db: DrizzleDB;
+  let service: PurchaseOrdersService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
+    service = new PurchaseOrdersService(db);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    await client.exec('truncate "user", organization cascade');
+    for (const id of [ORG, OTHER_ORG])
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('${id}', '${id}', '${id}', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+         insert into supplier (id, organization_id, name) values ('${id}-farm', '${id}', '牧場');`,
+      );
+    await client.exec(
+      `insert into "user" (id, name, first_name, email, lang) values ('staff', 'Staff', 'Staff', 'staff@example.com', 'zh-TW');
+       insert into supplier (id, organization_id, name) values ('mill', '${ORG}', '麵粉廠');
+       insert into recipe (id, organization_id, name) values ('syrup-recipe', '${ORG}', '{"zh-TW":"糖漿"}');
+       insert into ingredient (id, organization_id, supplier_id, name, unit_code, eligible_quantity, eligible_quantity_unit_code, price, recipe_id, unlimited_stock) values
+         ('milk', '${ORG}', '${ORG}-farm', '{"zh-TW":"牛奶"}', 'MLT', 2, 'LTR', 200, null, false),
+         ('cream', '${ORG}', '${ORG}-farm', '{"zh-TW":"鮮奶油"}', 'MLT', 1, 'LTR', null, null, false),
+         ('butter', '${ORG}', '${ORG}-farm', '{"zh-TW":"奶油"}', 'GRM', null, null, null, null, false),
+         ('water', '${ORG}', '${ORG}-farm', '{"zh-TW":"水"}', 'MLT', 1, 'LTR', 10, null, true),
+         ('syrup', '${ORG}', null, '{"zh-TW":"糖漿"}', 'MLT', null, null, null, 'syrup-recipe', false),
+         ('flour', '${ORG}', 'mill', '{"zh-TW":"麵粉"}', 'GRM', 1, 'KGM', 50, null, false),
+         ('other-milk', '${OTHER_ORG}', '${OTHER_ORG}-farm', '{"zh-TW":"牛奶"}', 'MLT', 2, 'LTR', 200, null, false);`,
+    );
+  });
+
+  const draft = () =>
+    service.create(
+      ORG,
+      {
+        supplierId: `${ORG}-farm`,
+        note: '週五前送達',
+        items: [
+          { ingredientId: 'milk', quantity: '3' },
+          { ingredientId: 'cream', quantity: '1.5' },
+        ],
+      },
+      'staff',
+    );
+
+  const setStatus = (id: string, status: string) =>
+    client.exec(
+      `update purchase_order set status = '${status}' where id = '${id}'`,
+    );
+
+  it('建立草稿時單價取食材目前的包裝價格，未定價的品項讓合計為 null', async () => {
+    const order = await draft();
+
+    expect(order).toMatchObject({
+      createdBy: 'staff',
+      createdByEmail: 'staff@example.com',
+      createdByName: 'Staff',
+      note: '週五前送達',
+      organizationId: ORG,
+      priceCurrency: 'TWD',
+      status: 'draft',
+      submittedAt: null,
+      supplierId: `${ORG}-farm`,
+      supplierName: '牧場',
+      totalPrice: null,
+    });
+    expect(
+      order.items.map(({ ingredientId, quantity, unitPrice, unitCode }) => ({
+        ingredientId,
+        quantity,
+        unitCode,
+        unitPrice,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          ingredientId: 'milk',
+          quantity: '3.000',
+          unitCode: 'MLT',
+          unitPrice: '200.00',
+        },
+        {
+          ingredientId: 'cream',
+          quantity: '1.500',
+          unitCode: 'MLT',
+          unitPrice: null,
+        },
+      ]),
+    );
+
+    await client.exec(`update ingredient set price = 80 where id = 'cream'`);
+    const repriced = await service.update(ORG, order.id, {
+      items: [
+        { ingredientId: 'milk', quantity: '3' },
+        { ingredientId: 'cream', quantity: '1.5' },
+      ],
+    });
+    expect(repriced.totalPrice).toBe('720.00');
+
+    await client.exec(`update ingredient set price = 999 where id = 'milk'`);
+    expect((await service.findOne(ORG, order.id)).totalPrice).toBe('720.00');
+  });
+
+  it.each([
+    ['other-milk', 'ingredientNotFound', 404],
+    ['flour', 'purchaseOrderIngredientNotSupplied', 400],
+    ['syrup', 'purchaseOrderSourcedIngredient', 400],
+    ['water', 'purchaseOrderUnlimitedStock', 400],
+    ['butter', 'purchaseOrderPackageMissing', 400],
+  ])('拒絕食材 %s：%s', async (ingredientId, code, status) => {
+    expect(
+      await failureOf(
+        service.create(
+          ORG,
+          {
+            supplierId: `${ORG}-farm`,
+            items: [{ ingredientId, quantity: '1' }],
+          },
+          'staff',
+        ),
+      ),
+    ).toEqual({ code, status });
+    expect((await client.query('select id from purchase_order')).rows).toEqual(
+      [],
+    );
+  });
+
+  it('其他門市的供應商與採購單都查不到', async () => {
+    expect(
+      await failureOf(
+        service.create(
+          ORG,
+          {
+            supplierId: `${OTHER_ORG}-farm`,
+            items: [{ ingredientId: 'milk', quantity: '1' }],
+          },
+          'staff',
+        ),
+      ),
+    ).toEqual({ code: 'supplierNotFound', status: 404 });
+
+    const order = await draft();
+    for (const attempt of [
+      service.findOne(OTHER_ORG, order.id),
+      service.update(OTHER_ORG, order.id, { note: 'x' }),
+      service.transition(OTHER_ORG, order.id, 'submit'),
+      service.remove(OTHER_ORG, order.id),
+    ])
+      expect(await failureOf(attempt)).toEqual({
+        code: 'purchaseOrderNotFound',
+        status: 404,
+      });
+  });
+
+  it('修改草稿時整份替換明細，沒列到的品項移除', async () => {
+    const order = await draft();
+
+    const updated = await service.update(ORG, order.id, {
+      note: null,
+      items: [{ ingredientId: 'milk', quantity: '5' }],
+    });
+
+    expect(updated.note).toBeNull();
+    expect(
+      updated.items.map(({ ingredientId, quantity }) => ({
+        ingredientId,
+        quantity,
+      })),
+    ).toEqual([{ ingredientId: 'milk', quantity: '5.000' }]);
+  });
+
+  it('送出蓋上送出時間，之後不能再修改、送出或刪除', async () => {
+    const order = await draft();
+
+    const submitted = await service.transition(ORG, order.id, 'submit');
+    expect(submitted.status).toBe('submitted');
+    expect(submitted.submittedAt).toBeInstanceOf(Date);
+
+    expect(
+      await failureOf(service.update(ORG, order.id, { note: 'x' })),
+    ).toEqual({ code: 'purchaseOrderNotDraft', status: 409 });
+    expect(
+      await failureOf(service.transition(ORG, order.id, 'submit')),
+    ).toEqual({ code: 'purchaseOrderStatusConflict', status: 409 });
+    expect(await failureOf(service.remove(ORG, order.id))).toEqual({
+      code: 'purchaseOrderNotDraft',
+      status: 409,
+    });
+
+    expect((await service.transition(ORG, order.id, 'cancel')).status).toBe(
+      'cancelled',
+    );
+  });
+
+  it('草稿可以直接取消', async () => {
+    const order = await draft();
+
+    const cancelled = await service.transition(ORG, order.id, 'cancel');
+
+    expect(cancelled).toMatchObject({ status: 'cancelled', submittedAt: null });
+  });
+
+  it.each(['partiallyReceived', 'received', 'cancelled'])(
+    '%s 的採購單不能送出或取消',
+    async (status) => {
+      const order = await draft();
+      await setStatus(order.id, status);
+
+      for (const action of ['submit', 'cancel'] as const)
+        expect(
+          await failureOf(service.transition(ORG, order.id, action)),
+        ).toEqual({ code: 'purchaseOrderStatusConflict', status: 409 });
+    },
+  );
+
+  it('只能刪除草稿，連同明細一起刪', async () => {
+    const order = await draft();
+
+    await service.remove(ORG, order.id);
+
+    expect(await failureOf(service.findOne(ORG, order.id))).toEqual({
+      code: 'purchaseOrderNotFound',
+      status: 404,
+    });
+    expect(
+      (await client.query('select id from purchase_order_item')).rows,
+    ).toEqual([]);
+  });
+
+  it('列表依供應商與狀態篩選，新的在前並帶品項數', async () => {
+    const first = await draft();
+    const second = await draft();
+    await service.transition(ORG, second.id, 'submit');
+    await service.create(
+      ORG,
+      { supplierId: 'mill', items: [{ ingredientId: 'flour', quantity: '2' }] },
+      'staff',
+    );
+
+    const farm = await service.findAll(ORG, { supplierId: `${ORG}-farm` });
+    expect(farm.total).toBe(2);
+    expect(farm.data.map(({ id, itemCount }) => ({ id, itemCount }))).toEqual([
+      { id: second.id, itemCount: 2 },
+      { id: first.id, itemCount: 2 },
+    ]);
+
+    const drafts = await service.findAll(ORG, { status: 'draft' });
+    expect(drafts.total).toBe(2);
+    expect(drafts.data.map(({ status }) => status)).toEqual(['draft', 'draft']);
+    expect((await service.findAll(OTHER_ORG)).total).toBe(0);
+  });
+
+  it('修改草稿記在採購單的異動紀錄，明細的增刪改一併記錄', async () => {
+    const order = await draft();
+    const dto = {
+      note: '改成週六',
+      items: [{ ingredientId: 'milk', quantity: '4' }],
+    };
+    const request = {
+      body: dto,
+      method: 'PATCH',
+      organizationId: ORG,
+      params: { organizationSlug: ORG, purchaseOrderId: order.id },
+      user: { id: 'staff', name: 'Staff', email: 'staff@example.com' },
+    };
+    const handler: unknown = Reflect.get(
+      PurchaseOrdersController.prototype,
+      'update',
+    );
+    const context = {
+      getClass: () => PurchaseOrdersController,
+      getHandler: () => handler,
+      getType: () => 'http',
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as unknown as ExecutionContext;
+    const next: CallHandler = {
+      handle: () => from(service.update(ORG, order.id, dto)),
+    };
+
+    await lastValueFrom(
+      new AuditInterceptor(new Reflector(), db).intercept(context, next),
+    );
+
+    await vi.waitFor(async () => {
+      const rows = await db.select().from(auditLog);
+      expect(rows).toHaveLength(3);
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: 'update',
+            resource: 'purchaseOrder',
+            resourceId: order.id,
+            changes: expect.objectContaining({
+              note: { before: '週五前送達', after: '改成週六' },
+            }),
+          }),
+          expect.objectContaining({
+            action: 'update',
+            resource: 'purchaseOrder',
+            resourceId: order.id,
+            changes: expect.objectContaining({
+              quantity: { before: '3.000', after: '4.000' },
+            }),
+          }),
+          expect.objectContaining({
+            action: 'update',
+            resource: 'purchaseOrder',
+            resourceId: order.id,
+            changes: expect.objectContaining({
+              ingredientId: { before: 'cream', after: null },
+            }),
+          }),
+        ]),
+      );
+    });
+  });
+
+  it('供應商可以存取 email 與叫貨到送達的天數', async () => {
+    const suppliers = new SuppliersService(db);
+
+    const created = await suppliers.create(ORG, {
+      name: '果園',
+      email: 'order@orchard.example',
+      leadDays: 2,
+    });
+    expect(created).toMatchObject({
+      email: 'order@orchard.example',
+      leadDays: 2,
+    });
+
+    const updated = await suppliers.update(created.id, {
+      email: null,
+      leadDays: 0,
+    });
+    expect(updated).toMatchObject({ email: null, leadDays: 0 });
+    expect(await suppliers.findOne(created.id)).toMatchObject({
+      email: null,
+      leadDays: 0,
+    });
+  });
+});

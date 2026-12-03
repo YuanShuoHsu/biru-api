@@ -29,6 +29,8 @@ import {
 } from '../../db/schema/equipment.js';
 import {
   ingredient,
+  purchaseOrder,
+  purchaseOrderItem,
   recipe,
   recipeIngredient,
   supplier,
@@ -119,6 +121,7 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
   equipment,
   equipmentMaintenanceTask,
   equipmentMaintenanceLog,
+  purchaseOrder,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -130,6 +133,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   orderQrSecret: organizationQrSecret,
   organizationWifi,
   printer,
+  purchaseOrderItem,
   recipeIngredient,
   refund,
   specialHours: organizationSpecialHours,
@@ -246,6 +250,12 @@ const FK_LABEL_SOURCES: Partial<
     menuItemId: { table: menuItem, column: 'name' },
   },
   recipeIngredient: {
+    ingredientId: { table: ingredient, column: 'name' },
+  },
+  purchaseOrder: {
+    supplierId: { table: supplier, column: 'name' },
+  },
+  purchaseOrderItem: {
     ingredientId: { table: ingredient, column: 'name' },
   },
   refund: {

@@ -39,6 +39,7 @@ import {
 import {
   SUPPLIER_BOOLEAN_FILTER_FIELDS,
   SUPPLIER_DATE_FILTER_FIELDS,
+  SUPPLIER_NUMBER_FILTER_FIELDS,
   SUPPLIER_STRING_FILTER_FIELDS,
   SupplierPaginationQueryDto,
 } from './dto/supplier-pagination-query.dto.js';
@@ -52,6 +53,8 @@ type Tx = Pick<DrizzleDB, 'update'>;
 
 const SUPPLIER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   telephone: 'last',
+  email: 'last',
+  leadDays: 'last',
   url: 'last',
   note: 'last',
 };
@@ -79,6 +82,8 @@ export class SuppliersService {
     const fieldMap: Record<string, Column | SQL> = {
       name: supplier.name,
       telephone: supplier.telephone,
+      email: supplier.email,
+      leadDays: supplier.leadDays,
       url: supplier.url,
       note: supplier.note,
       uniformInvoice: supplier.uniformInvoice,
@@ -108,7 +113,7 @@ export class SuppliersService {
             SUPPLIER_STRING_FILTER_FIELDS,
             SUPPLIER_DATE_FILTER_FIELDS,
             [],
-            [],
+            SUPPLIER_NUMBER_FILTER_FIELDS,
             [],
             [],
             SUPPLIER_BOOLEAN_FILTER_FIELDS,
@@ -121,6 +126,7 @@ export class SuppliersService {
         textConditions: (value) => [
           ilike(supplier.name, `%${escapeLike(value)}%`),
           ilike(supplier.telephone, `%${escapeLike(value)}%`),
+          ilike(supplier.email, `%${escapeLike(value)}%`),
           ilike(supplier.url, `%${escapeLike(value)}%`),
           ilike(supplier.note, `%${escapeLike(value)}%`),
           ilike(localTimeText(supplier.createdAt), `%${escapeLike(value)}%`),

@@ -40,4 +40,18 @@ describe('CreateSupplierDto', () => {
       ]);
     },
   );
+
+  it.each([CreateSupplierDto, UpdateSupplierDto])(
+    '%p takes an email and lead days from 0 to 365, or null to clear them',
+    async (dto) => {
+      expect(
+        await errorsOf(dto, { email: 'order@farm.example', leadDays: 365 }),
+      ).toEqual([]);
+      expect(await errorsOf(dto, { email: null, leadDays: null })).toEqual([]);
+      expect(
+        await errorsOf(dto, { email: 'not-an-email', leadDays: 366 }),
+      ).toEqual(['email', 'leadDays']);
+      expect(await errorsOf(dto, { leadDays: 1.5 })).toEqual(['leadDays']);
+    },
+  );
 });
