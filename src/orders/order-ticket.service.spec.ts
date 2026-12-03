@@ -8,13 +8,17 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { I18nService } from 'nestjs-i18n';
 
+import { KITCHEN_STATION_ROUTING_MISMATCHES } from '../../test/kitchen-station-routing.js';
 import { createPGlite } from '../../test/pglite.js';
 
 import * as schema from '../db/schema/index.js';
+import { deletedRecord } from '../db/schema/deleted-records.js';
+import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import {
   orderTicketJob,
   printer as printerTable,
 } from '../db/schema/printers.js';
+import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { PrintersService } from '../printers/printers.service.js';
@@ -165,6 +169,144 @@ describe('OrderTicketService 出單機（PGlite）', () => {
         response: { code: 'printerNotFound' },
         status: 404,
       });
+  });
+
+  describe('工作站隨出單機建立、改名與移除', () => {
+    const stations = () =>
+      db
+        .select({
+          id: kitchenStation.id,
+          name: kitchenStation.name,
+          sortOrder: kitchenStation.sortOrder,
+        })
+        .from(kitchenStation)
+        .where(eq(kitchenStation.organizationId, ORG))
+        .orderBy(asc(kitchenStation.sortOrder));
+
+    const mismatches = async () =>
+      (await client.query(KITCHEN_STATION_ROUTING_MISMATCHES)).rows;
+
+    const mappingsOf = async (table: 'menu_item' | 'menu_section') =>
+      (
+        await client.query(
+          `select id, order_ticket_printer_id, kitchen_station_id from ${table} order by id`,
+        )
+      ).rows;
+
+    it('新增時建同名工作站排在最後，改名時同步改名', async () => {
+      const bar = await service.createPrinter('biru', '吧台');
+      const kitchen = await service.createPrinter('biru', '廚房');
+
+      expect(await stations()).toEqual([
+        { id: bar.id, name: '吧台', sortOrder: 0 },
+        { id: kitchen.id, name: '廚房', sortOrder: 1 },
+      ]);
+      expect(
+        await db
+          .select({ kitchenStationId: printerTable.kitchenStationId })
+          .from(printerTable)
+          .where(eq(printerTable.id, kitchen.id)),
+      ).toEqual([{ kitchenStationId: kitchen.id }]);
+
+      await service.renamePrinter('biru', kitchen.id, '熱食');
+
+      expect(await stations()).toEqual([
+        { id: bar.id, name: '吧台', sortOrder: 0 },
+        { id: kitchen.id, name: '熱食', sortOrder: 1 },
+      ]);
+      await expect(mismatches()).resolves.toEqual([]);
+    });
+
+    it('移除時一併刪掉工作站，品項與分類的兩個欄位一起清空，之後還原的品項也一樣', async () => {
+      const bar = await service.createPrinter('biru', '吧台');
+      const kitchen = await service.createPrinter('biru', '廚房');
+      await client.exec(
+        `insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
+         insert into menu_section (id, menu_id, name, order_ticket_printer_id, kitchen_station_id) values
+           ('food', 'menu', '{"zh-TW":"餐點"}', '${kitchen.id}', '${kitchen.id}');
+         insert into menu_item (id, menu_id, menu_section_id, name, order_ticket_printer_id, kitchen_station_id) values
+           ('pasta', 'menu', 'food', '{"zh-TW":"紅醬麵"}', null, null),
+           ('toast', 'menu', 'food', '{"zh-TW":"吐司"}', '${kitchen.id}', '${kitchen.id}');`,
+      );
+      await client.exec(`delete from menu_item where id = 'toast'`);
+      const [{ batchId }] = await db
+        .select({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.recordId, 'toast'));
+
+      await service.deletePrinter('biru', kitchen.id);
+
+      expect(await stations()).toEqual([
+        { id: bar.id, name: '吧台', sortOrder: 0 },
+      ]);
+      expect(
+        await db
+          .select({ recordId: deletedRecord.recordId })
+          .from(deletedRecord)
+          .where(eq(deletedRecord.tableName, 'kitchen_station')),
+      ).toContainEqual({ recordId: kitchen.id });
+      await expect(mappingsOf('menu_section')).resolves.toEqual([
+        {
+          id: 'food',
+          order_ticket_printer_id: null,
+          kitchen_station_id: null,
+        },
+      ]);
+
+      await new DeletedRecordsService(
+        db as unknown as DrizzleDB,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        new EventEmitter2(),
+        {} as never,
+      ).restore([batchId], {
+        email: 'admin@example.com',
+        id: 'admin',
+        name: 'admin',
+      });
+
+      await expect(mappingsOf('menu_item')).resolves.toEqual([
+        {
+          id: 'pasta',
+          order_ticket_printer_id: null,
+          kitchen_station_id: null,
+        },
+        {
+          id: 'toast',
+          order_ticket_printer_id: null,
+          kitchen_station_id: null,
+        },
+      ]);
+      await expect(mismatches()).resolves.toEqual([]);
+
+      await service.createPrinter('biru', '外帶');
+      expect((await stations()).map(({ sortOrder }) => sortOrder)).toEqual([
+        0, 1,
+      ]);
+    });
+
+    it('名稱和既有工作站相同時拒絕新增與改名', async () => {
+      const bar = await service.createPrinter('biru', '吧台');
+      await client.exec(
+        `insert into kitchen_station (id, organization_id, name, sort_order) values ('legacy', '${ORG}', 'biru-legacy', 1);
+         insert into printer (id, organization_id, purpose, name, username, digest_ha1, kitchen_station_id) values
+           ('legacy', '${ORG}', 'orderTicket', null, 'biru-legacy', 'ha1', 'legacy')`,
+      );
+      const taken = { response: { code: 'printerNameTaken' }, status: 409 };
+
+      await expect(
+        service.createPrinter('biru', 'biru-legacy'),
+      ).rejects.toMatchObject(taken);
+      await expect(
+        service.renamePrinter('biru', bar.id, 'biru-legacy'),
+      ).rejects.toMatchObject(taken);
+      expect(await printers()).toEqual([
+        { isDefault: true, name: '吧台' },
+        { isDefault: false, name: null },
+      ]);
+    });
   });
 
   it('共享點餐的品項在工作單印出點餐人暱稱', async () => {

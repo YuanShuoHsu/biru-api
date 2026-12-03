@@ -377,15 +377,16 @@ export class MenusService {
       throw badRequestError('parentSectionDescendant');
   }
 
-  private async validateOrderTicketPrinter(
+  private async orderTicketStation(
     tx: Pick<DrizzleDB, 'select'>,
     menuId: string,
     printerId: string | null | undefined,
-  ): Promise<void> {
-    if (!printerId) return;
+  ): Promise<Partial<Pick<MenuItem, 'kitchenStationId'>>> {
+    if (printerId === undefined) return {};
+    if (!printerId) return { kitchenStationId: null };
 
     const [found] = await tx
-      .select({ id: printer.id })
+      .select({ kitchenStationId: printer.kitchenStationId })
       .from(printer)
       .innerJoin(menu, eq(menu.organizationId, printer.organizationId))
       .where(
@@ -397,6 +398,8 @@ export class MenusService {
       )
       .for('key share', { of: printer });
     if (!found) throw notFoundError('printerNotFound');
+
+    return found;
   }
 
   orderTicketPrinters(menuId: string): Promise<OrderTicketPrinterOptionDto[]> {
@@ -420,7 +423,7 @@ export class MenusService {
 
     return this.db.transaction(async (tx) => {
       await this.validateParentSection(tx, menuId, data.parentSectionId);
-      await this.validateOrderTicketPrinter(
+      const station = await this.orderTicketStation(
         tx,
         menuId,
         data.orderTicketPrinterId,
@@ -433,7 +436,14 @@ export class MenusService {
 
       const [created] = await tx
         .insert(menuSection)
-        .values({ id: uuidv4(), menuId, sortOrder: 0, ...data, image })
+        .values({
+          id: uuidv4(),
+          menuId,
+          sortOrder: 0,
+          ...data,
+          ...station,
+          image,
+        })
         .returning();
 
       return created;
@@ -585,7 +595,7 @@ export class MenusService {
         params.data.parentSectionId,
         params.where.id,
       );
-      await this.validateOrderTicketPrinter(
+      const station = await this.orderTicketStation(
         tx,
         current.menuId,
         params.data.orderTicketPrinterId,
@@ -593,7 +603,7 @@ export class MenusService {
 
       const [updated] = await tx
         .update(menuSection)
-        .set({ ...params.data, image, updatedAt: new Date() })
+        .set({ ...params.data, ...station, image, updatedAt: new Date() })
         .where(eq(menuSection.id, params.where.id))
         .returning();
 
@@ -643,7 +653,7 @@ export class MenusService {
     const image = await this.imageStorage.store('menuItem', itemData.image);
 
     const result = await this.db.transaction(async (tx) => {
-      await this.validateOrderTicketPrinter(
+      const station = await this.orderTicketStation(
         tx,
         section.menuId,
         itemData.orderTicketPrinterId,
@@ -662,6 +672,7 @@ export class MenusService {
           menuId: section.menuId,
           sortOrder: 0,
           ...itemData,
+          ...station,
           image,
           ...resolveDrinkOptions(NEW_MENU_ITEM_DRINK_OPTIONS, itemData),
         })
@@ -968,19 +979,20 @@ export class MenusService {
     const image = await this.imageStorage.store('menuItem', itemData.image);
 
     const result = await this.db.transaction(async (tx) => {
-      if (itemData.orderTicketPrinterId) {
-        const [current] = await tx
-          .select({ menuId: menuItem.menuId })
-          .from(menuItem)
-          .where(eq(menuItem.id, params.where.id));
-        if (!current) throw notFoundError('menuItemNotFound');
+      const [current] = itemData.orderTicketPrinterId
+        ? await tx
+            .select({ menuId: menuItem.menuId })
+            .from(menuItem)
+            .where(eq(menuItem.id, params.where.id))
+        : [];
+      if (itemData.orderTicketPrinterId && !current)
+        throw notFoundError('menuItemNotFound');
 
-        await this.validateOrderTicketPrinter(
-          tx,
-          current.menuId,
-          itemData.orderTicketPrinterId,
-        );
-      }
+      const station = await this.orderTicketStation(
+        tx,
+        current?.menuId ?? '',
+        itemData.orderTicketPrinterId,
+      );
 
       const [previous] =
         itemData.name || touchesDrinkOptions
@@ -1004,6 +1016,7 @@ export class MenusService {
           .update(menuItem)
           .set({
             ...itemData,
+            ...station,
             image,
             ...(touchesDrinkOptions &&
               previous &&

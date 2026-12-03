@@ -131,7 +131,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
 - `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
 - `printers.ts` — `printer`、`orderTicketJob`
-- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）；出單的品項對應仍以 `order_ticket_printer_id` 為準，改由工作站解析前要先把兩邊重新對齊（#695）
+- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：目前每台工作單印表機各有一個同 id、同名的工作站，隨印表機建立、改名與刪除（`OrderTicketService`），分類與品項寫入 `orderTicketPrinterId` 時一併寫入該印表機的工作站；出單仍以 `order_ticket_printer_id` 為準（#695）
 - `push.ts` — `pushSubscription`
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
 - `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）
