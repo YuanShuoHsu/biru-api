@@ -252,6 +252,8 @@ Service 用 `DRIZZLE` injection token 注入 Drizzle DB 實例：
 constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 ```
 
+沒有 join 的 select 欄位裡，`sql` template 直接插入的欄位會拿掉表名（drizzle-orm `pg-core/dialect.js` 的 `buildSelection`），相關子查詢會對到子查詢自己表的同名欄位；關聯條件要包在 `eq(...)` 等 operator 裡（見 `EquipmentService.selectTasks`）。
+
 ### 角色與權限（Roles & Auth）
 
 `better-auth` 實例在 `src/auth/index.ts` 設定（admin、twoFactor、multiSession 與 organization plugin，加上專案自己的 `exportUserData` 與 `authI18n.plugin`），掛載在 `/api/auth/*`。`twoFactor` 要放在 `multiSession` 前面：after hook 依 plugin 順序執行，所以因 2FA 暫停的登入會在 `multiSession` 看到它之前清掉新的 session；順序反過來的話，`multiSession` 會刪掉該使用者在瀏覽器中既有的 session。有**兩個獨立的授權層**，不要搞混：
