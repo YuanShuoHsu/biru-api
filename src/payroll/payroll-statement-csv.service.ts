@@ -5,12 +5,14 @@ import { I18nContext, I18nService } from 'nestjs-i18n';
 import type { AttendanceActor } from '../attendance/attendance-actor.js';
 import { toLanguage } from '../common/utils/language.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
-import { toCsv, type CsvColumn } from '../reports/report-csv.service.js';
+import {
+  dollars,
+  toCsv,
+  type CsvColumn,
+} from '../reports/report-csv.service.js';
 
 import type { PayrollStatementExportQueryDto } from './dto/payroll-statement-pagination-query.dto.js';
 import { PayrollService } from './payroll.service.js';
-
-const dollars = (cents: string) => Number(cents) / 100;
 
 @Injectable()
 export class PayrollStatementCsvService {
