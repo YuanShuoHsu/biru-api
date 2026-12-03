@@ -52,6 +52,7 @@ const createService = (
   } = {},
 ) => {
   const noRows = Object.assign(Promise.resolve([]), {
+    groupBy: () => Promise.resolve([]),
     orderBy: () => Promise.resolve([]),
   });
   const db = {
