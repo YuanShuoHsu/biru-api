@@ -4,6 +4,7 @@ import { PayrollModule } from '../payroll/payroll.module.js';
 
 import { BreakEvenReportService } from './break-even-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
+import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
@@ -16,6 +17,7 @@ import { SalesReportService } from './sales-report.service.js';
   providers: [
     BreakEvenReportService,
     InventoryReportService,
+    InvoicePeriodReportService,
     MenuEngineeringReportService,
     PersonnelCostReportService,
     ReportCsvService,
