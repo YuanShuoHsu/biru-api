@@ -111,13 +111,6 @@ export class AdminWaitlistResponseDto {
   @ApiProperty() cutoffMinutes: number;
   @ApiProperty() enabled: boolean;
   @ApiProperty({ type: [WaitlistGroupDto] }) groups: WaitlistGroupDto[];
-  @ApiProperty({ deprecated: true, description: '已停用，固定為 0' })
-  graceMinutes: number;
-  @ApiProperty({
-    deprecated: true,
-    description: '已停用，固定為未保留時的叫號後保留分鐘數',
-  })
-  holdMinutes: number;
   @ApiProperty({ description: '是否在營業時間內' }) open: boolean;
   @ApiProperty({
     type: [PublicSpecialHoursDto],

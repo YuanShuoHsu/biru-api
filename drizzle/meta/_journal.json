@@ -2227,6 +2227,13 @@
       "when": 1796282025232,
       "tag": "0317_ingredient_price_history",
       "breakpoints": true
+    },
+    {
+      "idx": 318,
+      "version": "7",
+      "when": 1796306039983,
+      "tag": "0318_waitlist_drop_hold_minutes",
+      "breakpoints": true
     }
   ]
 }

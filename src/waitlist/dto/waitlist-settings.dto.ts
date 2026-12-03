@@ -57,11 +57,4 @@ export class WaitlistSettingsResponseDto {
   cutoffMinutes: number;
   @ApiProperty() enabled: boolean;
   @ApiProperty({ type: [WaitlistGroupDto] }) groups: WaitlistGroupDto[];
-  @ApiProperty({ deprecated: true, description: '已停用，固定為 0' })
-  graceMinutes: number;
-  @ApiProperty({
-    deprecated: true,
-    description: '已停用，固定為未保留時的叫號後保留分鐘數',
-  })
-  holdMinutes: number;
 }

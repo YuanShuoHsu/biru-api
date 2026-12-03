@@ -107,7 +107,6 @@ import {
   waitlistQrToken,
 } from './waitlist-qr-token.js';
 import {
-  CALLED_HOLD_MINUTES,
   canTransition,
   DEFAULT_CUTOFF_MINUTES,
   DEFAULT_WAITLIST_GROUPS,
@@ -231,8 +230,6 @@ export class WaitlistService {
       cutoffMinutes: setting?.cutoffMinutes ?? DEFAULT_CUTOFF_MINUTES,
       enabled: setting?.enabled || false,
       groups: setting?.groups.length ? setting.groups : DEFAULT_WAITLIST_GROUPS,
-      graceMinutes: 0,
-      holdMinutes: CALLED_HOLD_MINUTES,
     };
   }
 
