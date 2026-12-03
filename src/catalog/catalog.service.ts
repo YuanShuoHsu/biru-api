@@ -192,7 +192,8 @@ export class CatalogService {
       const [current] = await tx
         .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
         .from(catalogSection)
-        .where(eq(catalogSection.id, id));
+        .where(eq(catalogSection.id, id))
+        .for('no key update');
       if (!current) throw notFoundError('catalogSectionNotFound');
       await this.validateParentSection(
         tx,
