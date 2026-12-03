@@ -45,6 +45,7 @@ const CALLED: PushMessage = {
   body: 'push.waitlist_called.body',
   args: { organizationName: 'Biru', ticketNumber: 'A001' },
   path: '/waitlist/biru/t1',
+  tag: 't1:2026-12-03T04:00:00.000Z',
   ttlSeconds: 600,
 };
 
@@ -143,7 +144,7 @@ describe('NotificationsService.notify', () => {
         title: `ja|push.waitlist_called.title|${JSON.stringify(CALLED.args)}`,
         body: `ja|push.waitlist_called.body|${JSON.stringify(CALLED.args)}`,
         path: '/ja/waitlist/biru/t1',
-        tag: 't1',
+        tag: 't1:2026-12-03T04:00:00.000Z',
       }),
       {
         agent: expect.any(Agent),
@@ -182,9 +183,6 @@ describe('NotificationsService.notify', () => {
     await serviceWith(VAPID).notify({ orderId: 'o1' }, { push: CALLED, email });
 
     expect(email).not.toHaveBeenCalled();
-    expect(
-      JSON.parse(sendNotification.mock.calls[0][1] as string),
-    ).toMatchObject({ tag: 'o1' });
     expect(sendNotification).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ endpoint: 'https://push.example.com/order' }),
       expect.any(String),

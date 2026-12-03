@@ -28,6 +28,7 @@ export type PushMessage = {
   body: I18nPath;
   args: Record<string, string>;
   path: string;
+  tag: string;
   ttlSeconds: number;
 };
 
@@ -80,15 +81,7 @@ export class NotificationsService {
         );
       if (
         subscriptions.length &&
-        (!push ||
-          (await this.pushAll(
-            subscriptions,
-            push,
-            'orderId' in recipient
-              ? recipient.orderId
-              : recipient.waitlistTicketId,
-            this.vapidDetails,
-          )))
+        (!push || (await this.pushAll(subscriptions, push, this.vapidDetails)))
       )
         return;
     }
@@ -98,12 +91,11 @@ export class NotificationsService {
   private async pushAll(
     subscriptions: PushSubscription[],
     message: PushMessage,
-    tag: string,
     vapidDetails: VapidDetails,
   ): Promise<boolean> {
     const delivered = await Promise.all(
       subscriptions.map((subscription) =>
-        this.pushTo(subscription, message, tag, vapidDetails),
+        this.pushTo(subscription, message, vapidDetails),
       ),
     );
     return delivered.includes(true);
@@ -111,8 +103,7 @@ export class NotificationsService {
 
   private async pushTo(
     { id, endpoint, p256dh, auth, lang }: PushSubscription,
-    { title, body, args, path, ttlSeconds }: PushMessage,
-    tag: string,
+    { title, body, args, path, tag, ttlSeconds }: PushMessage,
     vapidDetails: VapidDetails,
   ): Promise<boolean> {
     const { hostname, protocol } = new URL(endpoint);

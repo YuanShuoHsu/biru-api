@@ -63,6 +63,7 @@ export class OrderPickupNotificationsService {
               organizationName: found.organizationName,
             },
             path: `/order/${ORDER_PAGE_MODES[found.mode]}/${encodeURIComponent(found.organizationSlug)}/complete?${search}`,
+            tag: orderId,
             ttlSeconds: PICKUP_PUSH_TTL_SECONDS,
           },
           email: null,

@@ -60,6 +60,7 @@ describe('OrderPickupNotificationsService.onStatusUpdated', () => {
           body: 'push.order_pickup_available.body',
           args: { orderNumber: '12', organizationName: 'Biru' },
           path: `/order/dine-in/biru/complete?${search}`,
+          tag: 'o1',
           ttlSeconds: 3600,
         },
         email: null,
