@@ -2206,6 +2206,13 @@
       "when": 1796214630227,
       "tag": "0314_equipment_maintenance",
       "breakpoints": true
+    },
+    {
+      "idx": 315,
+      "version": "7",
+      "when": 1796262105566,
+      "tag": "0315_kitchen_stations",
+      "breakpoints": true
     }
   ]
 }
