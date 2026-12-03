@@ -129,7 +129,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`
 - `refunds.ts` — `refund`
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
-- `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
+- `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
 - `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
 - `printers.ts` — `printer`、`orderTicketJob`
 - `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：目前每台工作單印表機各有一個同 id、同名的工作站，隨印表機建立、改名與刪除（`OrderTicketService`），分類與品項寫入 `orderTicketPrinterId` 時一併寫入該印表機的工作站；出單仍以 `order_ticket_printer_id` 為準，工作站和印表機一樣不留存刪除（`UNTRACKED_TABLES`）（#695）

@@ -17,6 +17,7 @@ import {
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 import {
@@ -52,7 +53,11 @@ describe('來源食譜', () => {
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
     transactions = new InventoryTransactionsService(db, new EventEmitter2());
-    ingredients = new IngredientsService(db, transactions);
+    ingredients = new IngredientsService(
+      db,
+      transactions,
+      new IngredientPriceHistoryService(db),
+    );
     recipes = new RecipesService(db);
   }, 60_000);
 

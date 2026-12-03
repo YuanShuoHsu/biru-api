@@ -121,6 +121,39 @@ export const ingredient = pgTable(
 
 export type Ingredient = typeof ingredient.$inferSelect;
 
+export const ingredientPriceHistory = pgTable(
+  'ingredient_price_history',
+  {
+    id: text('id').primaryKey(),
+    ingredientId: text('ingredient_id')
+      .notNull()
+      .references(() => ingredient.id, { onDelete: 'cascade' }),
+    price: numeric('price', { precision: 10, scale: 2 }).notNull(),
+    eligibleQuantity: numeric('eligible_quantity', {
+      precision: 12,
+      scale: 3,
+    }).notNull(),
+    eligibleQuantityUnitCode: unitCodeEnum(
+      'eligible_quantity_unit_code',
+    ).notNull(),
+    supplierId: text('supplier_id').references(() => supplier.id, {
+      onDelete: 'set null',
+    }),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('ingredientPriceHistory_ingredientId_createdAt_idx').on(
+      table.ingredientId,
+      table.createdAt,
+    ),
+    index('ingredientPriceHistory_createdBy_idx').on(table.createdBy),
+    index('ingredientPriceHistory_supplierId_idx').on(table.supplierId),
+  ],
+);
+
 export const inventoryReceipt = pgTable(
   'inventory_receipt',
   {

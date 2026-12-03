@@ -13,6 +13,7 @@ import {
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
 import type { InventoryTransactionsService } from './inventory-transactions.service.js';
 
@@ -30,6 +31,7 @@ describe('IngredientsService.findAll lowStock', () => {
     service = new IngredientsService(
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
     );
   }, 60_000);
 
@@ -85,6 +87,7 @@ describe('IngredientsService.findAll name sort', () => {
     service = new IngredientsService(
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -164,6 +167,7 @@ describe('IngredientsService name filter and purchasing fields', () => {
     service = new IngredientsService(
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -298,6 +302,7 @@ describe('IngredientsService remove', () => {
     service = new IngredientsService(
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
     );
   }, 60_000);
 
@@ -368,6 +373,7 @@ describe('IngredientsService unlimitedStock', () => {
     service = new IngredientsService(
       db as unknown as DrizzleDB,
       { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
     );
   }, 60_000);
 

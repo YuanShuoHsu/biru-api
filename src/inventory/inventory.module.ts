@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { MailsModule } from '../mails/mails.module.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsController } from './ingredients.controller.js';
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryNotificationsService } from './inventory-notifications.service.js';
@@ -27,6 +28,7 @@ import { SuppliersService } from './suppliers.service.js';
     SuppliersController,
   ],
   providers: [
+    IngredientPriceHistoryService,
     IngredientsService,
     InventoryNotificationsService,
     InventoryTransactionCsvService,

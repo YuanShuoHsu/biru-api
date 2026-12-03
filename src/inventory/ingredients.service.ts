@@ -60,6 +60,7 @@ import {
   IngredientPaginationQueryDto,
 } from './dto/ingredient-pagination-query.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import {
   badRequestError,
   conflictError,
@@ -106,6 +107,7 @@ export class IngredientsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
+    private readonly ingredientPriceHistoryService: IngredientPriceHistoryService,
   ) {}
 
   async findAll(
@@ -346,6 +348,7 @@ export class IngredientsService {
         .insert(ingredient)
         .values({ ...dto, id: randomUUID(), organizationId, sortOrder: 0 })
         .returning();
+      await this.ingredientPriceHistoryService.record(tx, row, createdBy);
       const unitPrice = await unitPriceOf(tx, row.id);
 
       if (!inventoryLevel || !Number(inventoryLevel))
@@ -441,6 +444,8 @@ export class IngredientsService {
             .where(eq(ingredient.id, ingredientId))
             .for('update');
       if (!row) throw notFoundError('ingredientNotFound');
+      if (PURCHASED_FIELDS.some((field) => dto[field] !== undefined))
+        await this.ingredientPriceHistoryService.record(tx, row, createdBy);
       const unitPrice = await unitPriceOf(tx, row.id);
 
       // 帳上數量要拿交易內鎖定的值比，交易外讀到的可能已被出餐扣庫存蓋過
