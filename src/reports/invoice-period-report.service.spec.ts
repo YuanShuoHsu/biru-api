@@ -61,6 +61,9 @@ describe('InvoicePeriodReportService', () => {
          ('returned', '{"name":"客人"}', 'counter', '9', 'OrderReturned', 'Cash', 'org', 50, '2026-11-22T02:00:00', '2026-11-22T02:00:00'),
          ('cancelled', '{"name":"客人"}', 'counter', '10', 'OrderCancelled', 'Cash', 'org', 50, '2026-11-23T02:00:00', '2026-11-23T02:00:00'),
          ('unpaid', '{"name":"客人"}', 'counter', '13', 'OrderDelivered', 'Cash', 'org', 60, '2026-11-25T02:00:00', null),
+         ('small-1', '{"name":"客人"}', 'counter', '14', 'OrderDelivered', 'Cash', 'org', 10, '2026-11-26T02:00:00', '2026-11-26T02:00:00'),
+         ('small-2', '{"name":"客人"}', 'counter', '15', 'OrderDelivered', 'Cash', 'org', 10, '2026-11-26T02:00:00', '2026-11-26T02:00:00'),
+         ('small-3', '{"name":"客人"}', 'counter', '16', 'OrderDelivered', 'Cash', 'org', 10, '2026-11-26T02:00:00', '2026-11-26T02:00:00'),
          ('other-issued', '{"name":"客人"}', 'counter', '11', 'OrderDelivered', 'Cash', 'other', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
          ('other-missing', '{"name":"客人"}', 'counter', '12', 'OrderDelivered', 'Cash', 'other', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00');
        insert into invoice (id, order_id, type, status, invoice_date, created_at) values
@@ -72,6 +75,9 @@ describe('InvoicePeriodReportService', () => {
          ('inv-after', 'after', 'personal', 'issued', '2026-12-31T16:00:00', now()),
          ('inv-pending', 'pending', 'personal', 'pending', null, now()),
          ('inv-returned', 'returned', 'personal', 'pending', null, now()),
+         ('inv-small-1', 'small-1', 'personal', 'issued', '2026-11-26T02:00:00', now()),
+         ('inv-small-2', 'small-2', 'donate', 'issued', '2026-11-26T02:00:00', now()),
+         ('inv-small-3', 'small-3', 'personal', 'issued', '2026-11-26T02:00:00', now()),
          ('inv-other', 'other-issued', 'personal', 'issued', '2026-11-05T02:00:00', now());
        insert into invoice_allowance (id, invoice_id, allowance_no, amount, remaining_amount, issued_at) values
          ('allowance-in', 'inv-allowance', 'A1', 300, 700, '2026-12-25T02:00:00'),
@@ -81,6 +87,7 @@ describe('InvoicePeriodReportService', () => {
          ('refund-unwritten', 'reissued', 210, 'full', 'manual', 'refunded', 'voided', '發票已作廢但本機未寫入', '2026-11-12T02:00:00'),
          ('refund-allowance', 'allowance', 300, 'partial', 'manual', 'refunded', 'allowance', null, '2026-12-25T02:00:00'),
          ('refund-earlier', 'before', 50, 'partial', 'manual', 'refunded', 'failed', '綠界逾時', '2026-10-31T15:00:00'),
+         ('refund-later', 'after', 50, 'partial', 'manual', 'refunded', 'failed', '綠界逾時', '2026-12-31T16:00:00'),
          ('refund-other', 'other-issued', 50, 'partial', 'manual', 'refunded', 'failed', '綠界逾時', '2026-11-06T02:00:00');`,
     );
   });
@@ -89,21 +96,31 @@ describe('InvoicePeriodReportService', () => {
     await client.close();
   });
 
-  it('以台灣時間的雙月期彙總本門市的開立、作廢與折讓，稅額逐張拆出', async () => {
+  it('以台灣時間的雙月期彙總本門市的開立、作廢與折讓，非營業人的發票整期合計拆稅、打統編的逐張拆稅', async () => {
     const report = await service.getInvoicePeriodReport('org', '2026-11');
 
     expect(report.since).toEqual(new Date('2026-10-31T16:00:00Z'));
     expect(report.until).toEqual(new Date('2026-12-31T16:00:00Z'));
-    expect(report.issued).toEqual({ count: 4, amount: 1525, tax: 73 });
+    expect(report.issued).toEqual({ count: 7, amount: 1555, tax: 74 });
     expect(report.voided).toEqual({ count: 1, amount: 210, tax: 10 });
     expect(report.allowances).toEqual({ count: 1, amount: 300, tax: 14 });
-    expect(report.net).toEqual({ amount: 1015, tax: 49 });
+    expect(report.net).toEqual({ amount: 1045, tax: 50 });
   });
 
-  it('列出期內計入營收（沒有付款時間時依下單時間）卻沒有已開立發票的訂單，以及期內退款發票處理失敗或綠界已處理但本機未寫入的訂單，依計入時間排序', async () => {
+  it('列出期內計入營收（沒有付款時間時依下單時間）卻沒有已開立發票的訂單，以及期末前建立、至今發票處理失敗或綠界已處理但本機未寫入的退款，依計入時間排序', async () => {
     const report = await service.getInvoicePeriodReport('org', '2026-11');
 
     expect(report.anomalies).toEqual([
+      {
+        orderId: 'before',
+        orderNumber: '4',
+        total: 105,
+        countedAt: new Date('2026-10-31T15:59:59Z'),
+        kind: 'refundInvoiceFailed',
+        invoiceStatus: 'issued',
+        refundId: 'refund-earlier',
+        error: '綠界逾時',
+      },
       {
         orderId: 'missing',
         orderNumber: '7',

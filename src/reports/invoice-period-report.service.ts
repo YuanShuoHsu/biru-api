@@ -35,20 +35,55 @@ import type {
   InvoicePeriodTotalsDto,
 } from './dto/invoice-period-report.dto.js';
 
+const isCompanyInvoice = sql<boolean>`${invoice.type} = 'company'`;
+
 const totalsOf = (amount: SQL) => ({
+  company: isCompanyInvoice,
   count: sql<number>`count(*)::int`,
   amount: sql<string>`coalesce(sum(${amount}), 0)`,
-  tax: sql<string>`coalesce(sum(${amount} - round(${amount} / ${1 + BUSINESS_TAX_RATE}::numeric)), 0)`,
+  invoiceTax: sql<string>`coalesce(sum(${amount} - round(${amount} / ${1 + BUSINESS_TAX_RATE}::numeric)), 0)`,
 });
 
-const toTotals = (row: {
+interface TotalsRow {
+  company: boolean;
   count: number;
   amount: string;
-  tax: string;
-}): InvoicePeriodTotalsDto => ({
-  count: row.count,
-  amount: Number(row.amount),
-  tax: Number(row.tax),
+  invoiceTax: string;
+}
+
+interface SplitTotals {
+  company: { count: number; amount: number; tax: number };
+  consumer: { count: number; amount: number };
+}
+
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340081&flno=32-1
+const taxIncludedIn = (amount: number) =>
+  Math.round((amount * BUSINESS_TAX_RATE) / (1 + BUSINESS_TAX_RATE));
+
+const splitTotals = (rows: TotalsRow[]): SplitTotals => {
+  const company = rows.find((row) => row.company);
+  const consumer = rows.find((row) => !row.company);
+
+  return {
+    company: {
+      count: company?.count ?? 0,
+      amount: Number(company?.amount ?? 0),
+      tax: Number(company?.invoiceTax ?? 0),
+    },
+    consumer: {
+      count: consumer?.count ?? 0,
+      amount: Number(consumer?.amount ?? 0),
+    },
+  };
+};
+
+const toTotals = ({
+  company,
+  consumer,
+}: SplitTotals): InvoicePeriodTotalsDto => ({
+  count: company.count + consumer.count,
+  amount: roundMoney(company.amount + consumer.amount),
+  tax: company.tax + taxIncludedIn(consumer.amount),
 });
 
 const byCountedAt = (a: InvoiceAnomalyDto, b: InvoiceAnomalyDto) =>
@@ -86,7 +121,7 @@ export class InvoicePeriodReportService {
         .limit(1)})`,
     };
 
-    const [[issued], [voided], [allowances], notIssued, failedRefunds] =
+    const [issued, voided, allowances, notIssued, failedRefunds] =
       await Promise.all([
         this.db
           .select(totalsOf(salesAmount))
@@ -98,7 +133,8 @@ export class InvoicePeriodReportService {
               inArray(invoice.status, ['issued', 'voided']),
               inPeriod(invoice.invoiceDate),
             ),
-          ),
+          )
+          .groupBy(isCompanyInvoice),
         this.db
           .select(totalsOf(salesAmount))
           .from(invoice)
@@ -109,7 +145,8 @@ export class InvoicePeriodReportService {
               eq(invoice.status, 'voided'),
               inPeriod(invoice.invoiceDate),
             ),
-          ),
+          )
+          .groupBy(isCompanyInvoice),
         this.db
           .select(totalsOf(sql`${invoiceAllowance.amount}`))
           .from(invoiceAllowance)
@@ -120,7 +157,8 @@ export class InvoicePeriodReportService {
               eq(order.sellerId, organizationId),
               inPeriod(invoiceAllowance.issuedAt),
             ),
-          ),
+          )
+          .groupBy(isCompanyInvoice),
         this.db
           .select(anomalyColumns)
           .from(order)
@@ -159,14 +197,17 @@ export class InvoicePeriodReportService {
                 eq(refund.invoiceAction, 'failed'),
                 isNotNull(refund.invoiceError),
               ),
-              inPeriod(refund.createdAt),
+              lt(refund.createdAt, utcTimestampParam(until)),
             ),
           ),
       ]);
 
-    const issuedTotals = toTotals(issued);
-    const voidedTotals = toTotals(voided);
-    const allowanceTotals = toTotals(allowances);
+    const issuedSplit = splitTotals(issued);
+    const voidedSplit = splitTotals(voided);
+    const allowanceSplit = splitTotals(allowances);
+    const issuedTotals = toTotals(issuedSplit);
+    const voidedTotals = toTotals(voidedSplit);
+    const allowanceTotals = toTotals(allowanceSplit);
 
     return {
       period,
@@ -180,7 +221,12 @@ export class InvoicePeriodReportService {
           issuedTotals.amount - voidedTotals.amount - allowanceTotals.amount,
         ),
         tax: roundMoney(
-          issuedTotals.tax - voidedTotals.tax - allowanceTotals.tax,
+          issuedSplit.company.tax -
+            voidedSplit.company.tax +
+            taxIncludedIn(
+              issuedSplit.consumer.amount - voidedSplit.consumer.amount,
+            ) -
+            allowanceTotals.tax,
         ),
       },
       anomalies: [

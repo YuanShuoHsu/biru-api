@@ -29,7 +29,7 @@ export class InvoicePeriodAmountDto {
 
   @ApiProperty({
     description:
-      '依含稅金額推算的稅額：每張含稅金額 − round(含稅金額 ÷ 1.05)；B2C 申報是整期合計後拆稅（營業稅法施行細則第 32-1 條），可能差幾元',
+      '依含稅金額推算的稅額：開給非營業人的發票與折讓整期合計後拆稅（營業稅法施行細則第 32-1 條），打統一編號的逐張拆稅後加總',
   })
   tax: number;
 }
@@ -54,7 +54,7 @@ export class InvoiceAnomalyDto {
     enum: INVOICE_ANOMALY_KINDS,
     enumName: 'InvoiceAnomalyKind',
     description:
-      'notIssued：期內計入營收且未退貨，但沒有已開立的發票；refundInvoiceFailed：期內退款的作廢或折讓失敗，或綠界已處理但本機未寫入',
+      'notIssued：期內計入營收且未退貨，但沒有已開立的發票；refundInvoiceFailed：期末前建立、至今仍未處理好的退款發票作廢或折讓（失敗，或綠界已處理但本機未寫入）',
   })
   kind: InvoiceAnomalyKind;
 
@@ -91,7 +91,7 @@ export class InvoicePeriodReportResponseDto {
   until: Date;
 
   @ApiProperty({
-    description: '期內開立的發票，含之後作廢的',
+    description: '期內開立的發票，含之後作廢的；申報的稅額看 net',
     type: InvoicePeriodTotalsDto,
   })
   issued: InvoicePeriodTotalsDto;
@@ -106,7 +106,8 @@ export class InvoicePeriodReportResponseDto {
   allowances: InvoicePeriodTotalsDto;
 
   @ApiProperty({
-    description: '開立 − 作廢 − 折讓',
+    description:
+      '開立 − 作廢 − 折讓；非營業人發票的稅額以未作廢的總額合計拆稅，所以可能與三者稅額相減差 1 元',
     type: InvoicePeriodAmountDto,
   })
   net: InvoicePeriodAmountDto;
