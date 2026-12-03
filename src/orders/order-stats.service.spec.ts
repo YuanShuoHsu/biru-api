@@ -26,16 +26,18 @@ describe('OrderStatsService', () => {
       orderStatus = 'OrderDelivered',
       paymentDate = null,
       sellerId = 'org',
+      subtotal = 100,
     }: {
       orderStatus?: string;
       paymentDate?: string | null;
       sellerId?: string;
+      subtotal?: number;
     } = {},
   ) =>
     client.query(
       `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, payment_date)
-       values ($1, '{"name":"客人"}', 'counter', '1', $2, 'Cash', $3, 100, $4::timestamptz at time zone 'UTC', $5::timestamptz at time zone 'UTC')`,
-      [id, orderStatus, sellerId, orderDate, paymentDate],
+       values ($1, '{"name":"客人"}', 'counter', '1', $2, 'Cash', $3, $6, $4::timestamptz at time zone 'UTC', $5::timestamptz at time zone 'UTC')`,
+      [id, orderStatus, sellerId, orderDate, paymentDate, subtotal],
     );
 
   const addRefund = (
@@ -43,11 +45,12 @@ describe('OrderStatsService', () => {
     orderId: string,
     createdAt: string,
     status = 'refunded',
+    amount = 100,
   ) =>
     client.query(
       `insert into refund (id, order_id, amount, scope, channel, status, created_at)
-       values ($1, $2, 100, 'full', 'manual', $3, $4::timestamptz at time zone 'UTC')`,
-      [id, orderId, status, createdAt],
+       values ($1, $2, $5, 'full', 'manual', $3, $4::timestamptz at time zone 'UTC')`,
+      [id, orderId, status, createdAt, amount],
     );
 
   beforeAll(async () => {
@@ -94,5 +97,39 @@ describe('OrderStatsService', () => {
     expect(stats.buckets[0].orders).toBe(5);
     expect(stats.refundedOrders).toBe(3);
     expect(stats.refundedPeriodOrders).toBe(3);
+  });
+
+  it('淨營收取到分，不留下訂單金額減退款的浮點誤差', async () => {
+    await addOrder('cents', '2026-10-09T02:00:00Z', {
+      sellerId: 'other',
+      subtotal: 100.3,
+    });
+    await addOrder('cents-before', '2026-10-08T02:00:00Z', {
+      sellerId: 'other',
+      subtotal: 100.3,
+    });
+    await addRefund(
+      'r-cents-before',
+      'cents-before',
+      '2026-10-08T03:00:00Z',
+      'refunded',
+      50.1,
+    );
+    await addRefund(
+      'r-cents',
+      'cents',
+      '2026-10-09T03:00:00Z',
+      'refunded',
+      50.1,
+    );
+
+    const stats = await service.getStats(
+      'other',
+      { ...query, since: '2026-10-09T00:00:00+08:00' },
+      true,
+    );
+
+    expect(stats.buckets[0].revenue).toBe(50.2);
+    expect(stats.previous.revenue).toBe(50.2);
   });
 });

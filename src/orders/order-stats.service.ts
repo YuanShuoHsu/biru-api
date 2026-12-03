@@ -25,6 +25,7 @@ import type {
 
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import type { StatsBucketQueryDto } from '../common/dto/stats-bucket-query.dto.js';
+import { roundMoney } from '../common/utils/money.js';
 import {
   getStatsWindow,
   utcTimestampParam,
@@ -288,7 +289,7 @@ export class OrderStatsService {
       refundedAmount: number,
     ): OrderStatsTotalsDto =>
       canReadRevenue
-        ? { discount, orders, revenue: revenue - refundedAmount }
+        ? { discount, orders, revenue: roundMoney(revenue - refundedAmount) }
         : { orders };
 
     const bucketByIndex = new Map(bucketRows.map((row) => [row.index, row]));

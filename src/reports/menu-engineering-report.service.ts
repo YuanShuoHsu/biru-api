@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
-import {
-  BreakEvenReportService,
-  roundMoney,
-} from './break-even-report.service.js';
+import { roundMoney } from '../common/utils/money.js';
+
+import { BreakEvenReportService } from './break-even-report.service.js';
 import type { BreakEvenItemRowDto } from './dto/break-even-report.dto.js';
 import {
   MENU_ENGINEERING_ENUM_FILTER_FIELDS,

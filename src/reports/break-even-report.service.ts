@@ -23,6 +23,7 @@ import {
   platformDayNumber,
 } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
+import { roundMoney } from '../common/utils/money.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import {
   findSpecialHours,
@@ -57,8 +58,6 @@ import { pageReportRows } from './report-paging.js';
 import { SalesReportService } from './sales-report.service.js';
 
 const RATE_WINDOW_DAYS = 90;
-
-export const roundMoney = (amount: number) => Math.round(amount * 100) / 100;
 
 const roundRate = (rate: number) => Math.round(rate * 10000) / 10000;
 
