@@ -37,7 +37,7 @@ export class InventoryReceiptResponseDto {
   @ApiProperty() updatedAt: Date;
 }
 
-export class InventoryReceiptSummaryDto extends OmitType(
+class InventoryReceiptSummaryDto extends OmitType(
   InventoryReceiptResponseDto,
   ['inventoryTransactions'] as const,
 ) {

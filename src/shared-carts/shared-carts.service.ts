@@ -8,6 +8,7 @@ import {
   asc,
   count,
   eq,
+  exists,
   gt,
   inArray,
   isNull,
@@ -250,12 +251,16 @@ const dropStaleRows = (tx: Tx, deviceKey: string, now: number) =>
           eq(sharedCartParticipant.status, 'pending'),
           lte(sharedCartParticipant.requestedAt, requestedSince(now)),
         ),
-        inArray(
-          sharedCartParticipant.sharedCartId,
+        exists(
           tx
             .select({ id: sharedCart.id })
             .from(sharedCart)
-            .where(lte(sharedCart.lastActivityAt, activeSince(now))),
+            .where(
+              and(
+                eq(sharedCart.id, sharedCartParticipant.sharedCartId),
+                lte(sharedCart.lastActivityAt, activeSince(now)),
+              ),
+            ),
         ),
       ),
     ),

@@ -16,7 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-export class CreateInventoryReceiptItemDto {
+class CreateInventoryReceiptItemDto {
   @ApiProperty()
   @IsString()
   ingredientId: string;

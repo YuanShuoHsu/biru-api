@@ -177,7 +177,7 @@ const minutesUntilSegmentEnd = (
   return previous ? previous.endMinutes - minutes : null;
 };
 
-const DEFAULT_BUSINESS_DAY_START_MINUTES = 4 * 60;
+export const DEFAULT_BUSINESS_DAY_START_MINUTES = 4 * 60;
 
 const ALL_DAY: Schedule = { days: [...DAYS], endMinutes: 0, startMinutes: 0 };
 
@@ -197,6 +197,7 @@ export const specialHoursOn = <T extends SpecialOpeningHours>(
 
 export interface OpeningCalendar {
   businessDayStart: (dayNumber: number) => number;
+  hasClosingGap: (dayNumber: number) => boolean;
   isClosedForRestOfDay: (at: Date) => boolean;
   isOpenAt: (at: Date) => boolean;
   isOpenOn: (dayNumber: number) => boolean;
@@ -206,6 +207,8 @@ export interface OpeningCalendar {
 export const openingCalendar = (
   weekly: string | null,
   specials: SpecialOpeningHours[],
+  startMinutesWithoutGap: (dayNumber: number) => number = () =>
+    DEFAULT_BUSINESS_DAY_START_MINUTES,
 ): OpeningCalendar => {
   const weeklySchedules = schedulesOf(weekly);
   const weeklyByDay = indexByDay(
@@ -233,28 +236,30 @@ export const openingCalendar = (
       ({ from, through }) => from <= dayNumber && dayNumber <= through,
     )?.byDay ?? weeklyByDay)[weekdayOf(dayNumber)];
 
-  return {
-    businessDayStart: (dayNumber) => {
-      const previousEnds = schedulesOn(dayNumber - 1).map(
-        (schedule) =>
-          schedule.endMinutes + (isOvernight(schedule) ? MINUTES_PER_DAY : 0),
-      );
-      const closedFrom = previousEnds.length
-        ? Math.max(...previousEnds) - MINUTES_PER_DAY
-        : 0;
-      const openAt = Math.min(
-        MINUTES_PER_DAY,
-        ...schedulesOn(dayNumber).map(({ startMinutes }) => startMinutes),
-      );
-      const startMinutes =
-        closedFrom < openAt
-          ? (closedFrom + openAt) / 2
-          : DEFAULT_BUSINESS_DAY_START_MINUTES;
+  const closingGapMidpoint = (dayNumber: number): number | null => {
+    const previousEnds = schedulesOn(dayNumber - 1).map(
+      (schedule) =>
+        schedule.endMinutes + (isOvernight(schedule) ? MINUTES_PER_DAY : 0),
+    );
+    const closedFrom = previousEnds.length
+      ? Math.max(...previousEnds) - MINUTES_PER_DAY
+      : 0;
+    const openAt = Math.min(
+      MINUTES_PER_DAY,
+      ...schedulesOn(dayNumber).map(({ startMinutes }) => startMinutes),
+    );
 
-      return (
-        dayNumber * DAY_MS - PLATFORM_UTC_OFFSET_MS + startMinutes * 60_000
-      );
-    },
+    return closedFrom < openAt ? (closedFrom + openAt) / 2 : null;
+  };
+
+  return {
+    businessDayStart: (dayNumber) =>
+      dayNumber * DAY_MS -
+      PLATFORM_UTC_OFFSET_MS +
+      (closingGapMidpoint(dayNumber) ?? startMinutesWithoutGap(dayNumber)) *
+        60_000,
+
+    hasClosingGap: (dayNumber) => closingGapMidpoint(dayNumber) !== null,
 
     isClosedForRestOfDay: (at) => {
       if (minutesUntilSegmentEnd(schedulesOn, at) !== null) return false;

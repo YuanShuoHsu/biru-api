@@ -1,0 +1,190 @@
+import type { PGlite } from '@electric-sql/pglite';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import { createPGlite } from '../../test/pglite.js';
+import { InvoicePeriodReportQueryDto } from './dto/invoice-period-report.dto.js';
+import { InvoicePeriodReportService } from './invoice-period-report.service.js';
+
+describe('InvoicePeriodReportQueryDto', () => {
+  const errorsOf = async (period: string) =>
+    (
+      await validate(plainToInstance(InvoicePeriodReportQueryDto, { period }))
+    ).map(({ property }) => property);
+
+  it.each(['2026-01', '2026-03', '2026-11'])(
+    '接受單數月 %s',
+    async (period) => {
+      expect(await errorsOf(period)).toEqual([]);
+    },
+  );
+
+  it.each(['2026-02', '2026-12', '2026-13', '2026-1', '26-01', '2026-01-01'])(
+    '拒絕 %s，ValidationPipe 回 400',
+    async (period) => {
+      expect(await errorsOf(period)).toEqual(['period']);
+    },
+  );
+});
+
+describe('InvoicePeriodReportService', () => {
+  let client: PGlite;
+  let service: InvoicePeriodReportService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    await migrate(drizzle(client, { schema }), {
+      migrationsFolder: './drizzle',
+    });
+    service = new InvoicePeriodReportService(
+      drizzle(client, { schema }) as unknown as DrizzleDB,
+    );
+
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, payment_date) values
+         ('issued', '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
+         ('reissued', '{"name":"客人"}', 'counter', '2', 'OrderDelivered', 'Cash', 'org', 210, '2026-11-10T02:00:00', '2026-11-10T02:00:00'),
+         ('allowance', '{"name":"客人"}', 'counter', '3', 'OrderDelivered', 'Cash', 'org', 999.6, '2026-12-20T02:00:00', '2026-12-20T02:00:00'),
+         ('before', '{"name":"客人"}', 'counter', '4', 'OrderDelivered', 'Cash', 'org', 105, '2026-10-31T15:59:59', '2026-10-31T15:59:59'),
+         ('after', '{"name":"客人"}', 'counter', '5', 'OrderDelivered', 'Cash', 'org', 105, '2026-12-31T16:00:00', '2026-12-31T16:00:00'),
+         ('pending', '{"name":"客人"}', 'counter', '6', 'OrderDelivered', 'Cash', 'org', 50, '2026-11-20T02:00:00', '2026-11-20T02:00:00'),
+         ('missing', '{"name":"客人"}', 'counter', '7', 'OrderProcessing', 'Cash', 'org', 80, '2026-10-31T16:00:00', '2026-10-31T16:00:00'),
+         ('free', '{"name":"客人"}', 'counter', '8', 'OrderDelivered', 'Cash', 'org', 0, '2026-11-21T02:00:00', '2026-11-21T02:00:00'),
+         ('returned', '{"name":"客人"}', 'counter', '9', 'OrderReturned', 'Cash', 'org', 50, '2026-11-22T02:00:00', '2026-11-22T02:00:00'),
+         ('cancelled', '{"name":"客人"}', 'counter', '10', 'OrderCancelled', 'Cash', 'org', 50, '2026-11-23T02:00:00', '2026-11-23T02:00:00'),
+         ('unpaid', '{"name":"客人"}', 'counter', '13', 'OrderDelivered', 'Cash', 'org', 60, '2026-11-25T02:00:00', null),
+         ('small-1', '{"name":"客人"}', 'counter', '14', 'OrderDelivered', 'Cash', 'org', 10, '2026-11-26T02:00:00', '2026-11-26T02:00:00'),
+         ('small-2', '{"name":"客人"}', 'counter', '15', 'OrderDelivered', 'Cash', 'org', 10, '2026-11-26T02:00:00', '2026-11-26T02:00:00'),
+         ('small-3', '{"name":"客人"}', 'counter', '16', 'OrderDelivered', 'Cash', 'org', 10, '2026-11-26T02:00:00', '2026-11-26T02:00:00'),
+         ('other-issued', '{"name":"客人"}', 'counter', '11', 'OrderDelivered', 'Cash', 'other', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
+         ('other-missing', '{"name":"客人"}', 'counter', '12', 'OrderDelivered', 'Cash', 'other', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00');
+       insert into invoice (id, order_id, type, status, invoice_date, created_at) values
+         ('inv-issued', 'issued', 'personal', 'issued', '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
+         ('inv-voided', 'reissued', 'personal', 'voided', '2026-11-10T02:00:00', '2026-11-10T02:00:00'),
+         ('inv-reissued', 'reissued', 'company', 'issued', '2026-11-11T02:00:00', '2026-11-11T02:00:00'),
+         ('inv-allowance', 'allowance', 'personal', 'issued', '2026-12-20T02:00:00', '2026-12-20T02:00:00'),
+         ('inv-before', 'before', 'personal', 'issued', '2026-10-31T15:59:59', now()),
+         ('inv-after', 'after', 'personal', 'issued', '2026-12-31T16:00:00', now()),
+         ('inv-pending', 'pending', 'personal', 'pending', null, now()),
+         ('inv-returned', 'returned', 'personal', 'pending', null, now()),
+         ('inv-small-1', 'small-1', 'personal', 'issued', '2026-11-26T02:00:00', now()),
+         ('inv-small-2', 'small-2', 'donate', 'issued', '2026-11-26T02:00:00', now()),
+         ('inv-small-3', 'small-3', 'personal', 'issued', '2026-11-26T02:00:00', now()),
+         ('inv-other', 'other-issued', 'personal', 'issued', '2026-11-05T02:00:00', now());
+       insert into invoice_allowance (id, invoice_id, allowance_no, amount, remaining_amount, issued_at) values
+         ('allowance-in', 'inv-allowance', 'A1', 300, 700, '2026-12-25T02:00:00'),
+         ('allowance-other', 'inv-other', 'A2', 50, 55, '2026-12-25T02:00:00');
+       insert into refund (id, order_id, amount, scope, channel, status, invoice_action, invoice_error, created_at) values
+         ('refund-failed', 'issued', 50, 'partial', 'manual', 'refunded', 'failed', '綠界逾時', '2026-11-06T02:00:00'),
+         ('refund-unwritten', 'reissued', 210, 'full', 'manual', 'refunded', 'voided', '發票已作廢但本機未寫入', '2026-11-12T02:00:00'),
+         ('refund-allowance', 'allowance', 300, 'partial', 'manual', 'refunded', 'allowance', null, '2026-12-25T02:00:00'),
+         ('refund-earlier', 'before', 50, 'partial', 'manual', 'refunded', 'failed', '綠界逾時', '2026-10-31T15:00:00'),
+         ('refund-later', 'after', 50, 'partial', 'manual', 'refunded', 'failed', '綠界逾時', '2026-12-31T16:00:00'),
+         ('refund-other', 'other-issued', 50, 'partial', 'manual', 'refunded', 'failed', '綠界逾時', '2026-11-06T02:00:00');`,
+    );
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('以台灣時間的雙月期彙總本門市的開立、作廢與折讓，非營業人的發票整期合計拆稅、打統編的逐張拆稅', async () => {
+    const report = await service.getInvoicePeriodReport('org', '2026-11');
+
+    expect(report.since).toEqual(new Date('2026-10-31T16:00:00Z'));
+    expect(report.until).toEqual(new Date('2026-12-31T16:00:00Z'));
+    expect(report.issued).toEqual({ count: 7, amount: 1555, tax: 74 });
+    expect(report.voided).toEqual({ count: 1, amount: 210, tax: 10 });
+    expect(report.allowances).toEqual({ count: 1, amount: 300, tax: 14 });
+    expect(report.net).toEqual({ amount: 1045, tax: 50 });
+  });
+
+  it('列出期內計入營收（沒有付款時間時依下單時間）卻沒有已開立發票的訂單，以及期末前建立、至今發票處理失敗或綠界已處理但本機未寫入的退款，依計入時間排序', async () => {
+    const report = await service.getInvoicePeriodReport('org', '2026-11');
+
+    expect(report.anomalies).toEqual([
+      {
+        orderId: 'before',
+        orderNumber: '4',
+        total: 105,
+        countedAt: new Date('2026-10-31T15:59:59Z'),
+        kind: 'refundInvoiceFailed',
+        invoiceStatus: 'issued',
+        refundId: 'refund-earlier',
+        error: '綠界逾時',
+      },
+      {
+        orderId: 'missing',
+        orderNumber: '7',
+        total: 80,
+        countedAt: new Date('2026-10-31T16:00:00Z'),
+        kind: 'notIssued',
+        invoiceStatus: null,
+        refundId: null,
+        error: null,
+      },
+      {
+        orderId: 'issued',
+        orderNumber: '1',
+        total: 105,
+        countedAt: new Date('2026-11-05T02:00:00Z'),
+        kind: 'refundInvoiceFailed',
+        invoiceStatus: 'issued',
+        refundId: 'refund-failed',
+        error: '綠界逾時',
+      },
+      {
+        orderId: 'reissued',
+        orderNumber: '2',
+        total: 210,
+        countedAt: new Date('2026-11-10T02:00:00Z'),
+        kind: 'refundInvoiceFailed',
+        invoiceStatus: 'issued',
+        refundId: 'refund-unwritten',
+        error: '發票已作廢但本機未寫入',
+      },
+      {
+        orderId: 'pending',
+        orderNumber: '6',
+        total: 50,
+        countedAt: new Date('2026-11-20T02:00:00Z'),
+        kind: 'notIssued',
+        invoiceStatus: 'pending',
+        refundId: null,
+        error: null,
+      },
+      {
+        orderId: 'unpaid',
+        orderNumber: '13',
+        total: 60,
+        countedAt: new Date('2026-11-25T02:00:00Z'),
+        kind: 'notIssued',
+        invoiceStatus: null,
+        refundId: null,
+        error: null,
+      },
+    ]);
+  });
+
+  it('只算該門市的發票、折讓與訂單', async () => {
+    const report = await service.getInvoicePeriodReport('other', '2026-11');
+
+    expect(report.issued).toEqual({ count: 1, amount: 105, tax: 5 });
+    expect(report.voided).toEqual({ count: 0, amount: 0, tax: 0 });
+    expect(report.allowances).toEqual({ count: 1, amount: 50, tax: 2 });
+    expect(
+      report.anomalies.map(({ orderId, kind }) => ({ orderId, kind })),
+    ).toEqual([
+      { orderId: 'other-issued', kind: 'refundInvoiceFailed' },
+      { orderId: 'other-missing', kind: 'notIssued' },
+    ]);
+  });
+});

@@ -22,6 +22,10 @@ import {
   InventoryReportResponseDto,
 } from './dto/inventory-report.dto.js';
 import {
+  InvoicePeriodReportQueryDto,
+  InvoicePeriodReportResponseDto,
+} from './dto/invoice-period-report.dto.js';
+import {
   MenuEngineeringReportPageQueryDto,
   MenuEngineeringReportResponseDto,
 } from './dto/menu-engineering-report.dto.js';
@@ -37,6 +41,7 @@ import {
   SalesReportResponseDto,
 } from './dto/sales-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
+import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
@@ -55,6 +60,7 @@ export class ReportsController {
   constructor(
     private readonly breakEvenReportService: BreakEvenReportService,
     private readonly inventoryReportService: InventoryReportService,
+    private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
     private readonly reportCsvService: ReportCsvService,
@@ -172,6 +178,23 @@ export class ReportsController {
     return this.reportCsvService
       .breakEven(organizationId, query)
       .then((csv) => csvFile(csv, 'break-even-report.csv'));
+  }
+
+  @Get('invoices')
+  @Roles({ operatingCost: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '查詢發票期別報表：雙月期的開立、作廢、折讓彙總，以及未開立與退款發票處理失敗的訂單',
+  })
+  @ApiOkResponse({ type: InvoicePeriodReportResponseDto })
+  findInvoices(
+    @OrganizationId() organizationId: string,
+    @Query() query: InvoicePeriodReportQueryDto,
+  ): Promise<InvoicePeriodReportResponseDto> {
+    return this.invoicePeriodReportService.getInvoicePeriodReport(
+      organizationId,
+      query.period,
+    );
   }
 
   @Get('menu-engineering')
