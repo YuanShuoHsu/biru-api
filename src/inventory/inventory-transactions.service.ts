@@ -517,6 +517,10 @@ export class InventoryTransactionsService {
           quantity: (Number(requiredQuantity) * produced) / yieldQuantity,
         }));
 
+        const ids = new Set([
+          ingredientId,
+          ...used.map(({ ingredientId }) => ingredientId),
+        ]);
         const locked = await tx
           .select({
             id: ingredient.id,
@@ -524,14 +528,11 @@ export class InventoryTransactionsService {
             name: ingredient.name,
           })
           .from(ingredient)
-          .where(
-            inArray(ingredient.id, [
-              ingredientId,
-              ...used.map(({ ingredientId }) => ingredientId),
-            ]),
-          )
+          .where(inArray(ingredient.id, [...ids]))
           .orderBy(asc(ingredient.id))
           .for('update');
+        if (locked.length !== ids.size)
+          throw notFoundError('ingredientNotFound');
 
         const shortfalls = used.flatMap(({ ingredientId, quantity }) => {
           const material = locked.find(({ id }) => id === ingredientId);
@@ -742,6 +743,8 @@ export class InventoryTransactionsService {
           .where(inArray(ingredient.id, [...quantities.keys()]))
           .orderBy(asc(ingredient.id))
           .for('update');
+        if (locked.length !== quantities.size)
+          throw notFoundError('ingredientNotFound');
 
         const shortfalls = [...quantities].flatMap(([ingredientId, used]) => {
           const material = locked.find(({ id }) => id === ingredientId);
@@ -856,7 +859,8 @@ export class InventoryTransactionsService {
               eq(supplier.id, supplierId),
               eq(supplier.organizationId, organizationId),
             ),
-          );
+          )
+          .for('key share');
         if (!found) throw notFoundError('supplierNotFound');
       }
 
@@ -877,7 +881,9 @@ export class InventoryTransactionsService {
             ),
             eq(ingredient.organizationId, organizationId),
           ),
-        );
+        )
+        .orderBy(asc(ingredient.id))
+        .for('update');
 
       const entries = items.map(({ ingredientId, packages, quantity }) => {
         const spec = specs.find(({ id }) => id === ingredientId);
