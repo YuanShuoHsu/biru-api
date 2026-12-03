@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
 import {
@@ -6,9 +6,9 @@ import {
   IsArray,
   IsBoolean,
   IsInt,
-  IsOptional,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -35,21 +35,19 @@ export class UpdateWaitlistSettingsDto {
   @Type(() => UpdateWaitlistGroupDto)
   groups: UpdateWaitlistGroupDto[];
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     deprecated: true,
     description: '已停用，送出的值會被忽略',
-    required: false,
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   graceMinutes?: number;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     deprecated: true,
     description: '已停用，送出的值會被忽略',
-    required: false,
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   holdMinutes?: number;
 }
