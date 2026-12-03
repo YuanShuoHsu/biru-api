@@ -313,11 +313,13 @@ export type I18nTranslations = {
             "packageUnitIncompatible": string;
             "purchaseFieldsOnSourcedIngredient": string;
             "purchaseOrderIngredientNotSupplied": string;
+            "purchaseOrderItemsMissing": string;
             "purchaseOrderNotDraft": string;
             "purchaseOrderNotFound": string;
             "purchaseOrderPackageMissing": string;
             "purchaseOrderSourcedIngredient": string;
             "purchaseOrderStatusConflict": string;
+            "purchaseOrderSupplierMissing": string;
             "purchaseOrderUnlimitedStock": string;
             "receiptNotFound": string;
             "receiptPackageMissing": string;

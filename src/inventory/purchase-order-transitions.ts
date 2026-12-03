@@ -8,6 +8,7 @@ import type {
 export type PurchaseOrderAction = 'submit' | 'cancel';
 
 interface PurchaseOrderTransition {
+  checksSuppliedItems?: boolean;
   extraSet?: () => PgUpdateSetSource<typeof purchaseOrder>;
   fromStatuses: readonly PurchaseOrderStatus[];
   toStatus: PurchaseOrderStatus;
@@ -18,6 +19,7 @@ export const PURCHASE_ORDER_TRANSITIONS: Record<
   PurchaseOrderTransition
 > = {
   submit: {
+    checksSuppliedItems: true,
     extraSet: () => ({ submittedAt: new Date() }),
     fromStatuses: ['draft'],
     toStatus: 'submitted',

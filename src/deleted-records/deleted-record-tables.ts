@@ -118,6 +118,7 @@ export const RESTORE_PERMISSIONS: Partial<
   offer: { menu: ['create'] },
   operating_cost: { operatingCost: ['create'] },
   payroll_earning_type: { payrollTerm: ['create'] },
+  purchase_order_item: { inventory: ['create'] },
   recipe: { inventory: ['create'] },
   recipe_ingredient: { inventory: ['create'] },
   supplier: { purchasing: ['create'] },

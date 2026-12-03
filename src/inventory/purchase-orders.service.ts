@@ -43,7 +43,7 @@ import {
   type PurchaseOrderAction,
 } from './purchase-order-transitions.js';
 
-type Tx = Pick<DrizzleDB, 'delete' | 'insert' | 'select'>;
+type Tx = Pick<DrizzleDB, 'delete' | 'insert' | 'select' | 'update'>;
 
 type ItemInput = CreatePurchaseOrderDto['items'][number];
 
@@ -117,8 +117,8 @@ export class PurchaseOrdersService {
           ingredientId: purchaseOrderItem.ingredientId,
           ingredientName: ingredient.name,
           unitCode: ingredient.unitCode,
-          packageQuantity: ingredient.eligibleQuantity,
-          packageUnitCode: ingredient.eligibleQuantityUnitCode,
+          packageQuantity: purchaseOrderItem.eligibleQuantity,
+          packageUnitCode: purchaseOrderItem.eligibleQuantityUnitCode,
           quantity: purchaseOrderItem.quantity,
           unitPrice: purchaseOrderItem.unitPrice,
         })
@@ -213,23 +213,29 @@ export class PurchaseOrdersService {
     id: string,
     action: PurchaseOrderAction,
   ): Promise<PurchaseOrderResponseDto> {
-    const { extraSet, fromStatuses, toStatus } =
+    const { checksSuppliedItems, extraSet, fromStatuses, toStatus } =
       PURCHASE_ORDER_TRANSITIONS[action];
 
-    const updated = await this.db
-      .update(purchaseOrder)
-      .set({ ...extraSet?.(), status: toStatus })
-      .where(
-        and(
-          ownOrder(organizationId, id),
-          inArray(purchaseOrder.status, [...fromStatuses]),
-        ),
-      )
-      .returning({ id: purchaseOrder.id });
-    if (!updated.length) {
-      await this.assertExists(organizationId, id);
-      throw conflictError('purchaseOrderStatusConflict');
-    }
+    await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({
+          status: purchaseOrder.status,
+          supplierId: purchaseOrder.supplierId,
+        })
+        .from(purchaseOrder)
+        .where(ownOrder(organizationId, id))
+        .for('update');
+      if (!existing) throw notFoundError('purchaseOrderNotFound');
+      if (!fromStatuses.includes(existing.status))
+        throw conflictError('purchaseOrderStatusConflict');
+      if (checksSuppliedItems)
+        await this.assertSuppliedItems(tx, id, existing.supplierId);
+
+      await tx
+        .update(purchaseOrder)
+        .set({ ...extraSet?.(), status: toStatus })
+        .where(eq(purchaseOrder.id, id));
+    });
 
     return this.findOne(organizationId, id);
   }
@@ -269,6 +275,23 @@ export class PurchaseOrdersService {
       .from(purchaseOrder)
       .where(ownOrder(organizationId, id));
     if (!found) throw notFoundError('purchaseOrderNotFound');
+  }
+
+  private async assertSuppliedItems(
+    tx: Tx,
+    purchaseOrderId: string,
+    supplierId: string | null,
+  ): Promise<void> {
+    if (!supplierId) throw conflictError('purchaseOrderSupplierMissing');
+
+    const items = await tx
+      .select({ supplierId: ingredient.supplierId })
+      .from(purchaseOrderItem)
+      .innerJoin(ingredient, eq(ingredient.id, purchaseOrderItem.ingredientId))
+      .where(eq(purchaseOrderItem.purchaseOrderId, purchaseOrderId));
+    if (!items.length) throw conflictError('purchaseOrderItemsMissing');
+    if (items.some((item) => item.supplierId !== supplierId))
+      throw badRequestError('purchaseOrderIngredientNotSupplied');
   }
 
   private async replaceItems(
@@ -313,6 +336,8 @@ export class PurchaseOrdersService {
 
       return {
         id: randomUUID(),
+        eligibleQuantity: spec.eligibleQuantity!,
+        eligibleQuantityUnitCode: spec.eligibleQuantityUnitCode!,
         ingredientId,
         purchaseOrderId,
         quantity,
@@ -337,6 +362,8 @@ export class PurchaseOrdersService {
           purchaseOrderItem.ingredientId,
         ],
         set: {
+          eligibleQuantity: sql`excluded.eligible_quantity`,
+          eligibleQuantityUnitCode: sql`excluded.eligible_quantity_unit_code`,
           quantity: sql`excluded.quantity`,
           unitPrice: sql`excluded.unit_price`,
           updatedAt: new Date(),

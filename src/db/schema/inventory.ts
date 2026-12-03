@@ -229,6 +229,13 @@ export const purchaseOrderItem = pgTable(
   'purchase_order_item',
   {
     id: text('id').primaryKey(),
+    eligibleQuantity: numeric('eligible_quantity', {
+      precision: 12,
+      scale: 3,
+    }).notNull(),
+    eligibleQuantityUnitCode: unitCodeEnum(
+      'eligible_quantity_unit_code',
+    ).notNull(),
     ingredientId: text('ingredient_id')
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),

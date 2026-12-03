@@ -1,5 +1,5 @@
 {
-  "id": "1a9f39ef-e887-4444-b029-0e37a36a4b96",
+  "id": "a542901e-1468-46d7-baa9-8f4407b56a9c",
   "prevId": "6ab04fd5-c9b0-45f2-ae99-e36e4149adee",
   "version": "7",
   "dialect": "postgresql",
@@ -6314,6 +6314,19 @@
           "name": "id",
           "type": "text",
           "primaryKey": true,
+          "notNull": true
+        },
+        "eligible_quantity": {
+          "name": "eligible_quantity",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "eligible_quantity_unit_code": {
+          "name": "eligible_quantity_unit_code",
+          "type": "unit_code",
+          "typeSchema": "public",
+          "primaryKey": false,
           "notNull": true
         },
         "ingredient_id": {

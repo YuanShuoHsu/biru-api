@@ -199,6 +199,56 @@ describe('採購單', () => {
       });
   });
 
+  it('明細保存建單當時的包裝規格與單價，之後改食材不影響', async () => {
+    const order = await draft();
+    await client.exec(
+      `update ingredient set eligible_quantity = 1, eligible_quantity_unit_code = 'MLT', price = 999 where id = 'milk'`,
+    );
+
+    const milk = (await service.findOne(ORG, order.id)).items.find(
+      ({ ingredientId }) => ingredientId === 'milk',
+    );
+
+    expect(milk).toMatchObject({
+      packageQuantity: '2.000',
+      packageUnitCode: 'LTR',
+      unitPrice: '200.00',
+    });
+  });
+
+  it('供應商已刪除的草稿不能送出', async () => {
+    const order = await draft();
+    await client.exec(`delete from supplier where id = '${ORG}-farm'`);
+
+    expect(
+      await failureOf(service.transition(ORG, order.id, 'submit')),
+    ).toEqual({ code: 'purchaseOrderSupplierMissing', status: 409 });
+  });
+
+  it('品項全被刪除的草稿不能送出', async () => {
+    const order = await draft();
+    await client.exec(`delete from ingredient where id in ('milk', 'cream')`);
+
+    expect(
+      await failureOf(service.transition(ORG, order.id, 'submit')),
+    ).toEqual({ code: 'purchaseOrderItemsMissing', status: 409 });
+  });
+
+  it('送出時食材已改由別家供應就拒絕，草稿維持不變', async () => {
+    const order = await draft();
+    await client.exec(
+      `update ingredient set supplier_id = 'mill' where id = 'cream'`,
+    );
+
+    expect(
+      await failureOf(service.transition(ORG, order.id, 'submit')),
+    ).toEqual({ code: 'purchaseOrderIngredientNotSupplied', status: 400 });
+    expect(await service.findOne(ORG, order.id)).toMatchObject({
+      status: 'draft',
+      submittedAt: null,
+    });
+  });
+
   it('修改草稿時整份替換明細，沒列到的品項移除', async () => {
     const order = await draft();
 

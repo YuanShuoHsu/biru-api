@@ -94,14 +94,12 @@ class PurchaseOrderItemResponseDto {
   @ApiProperty({ type: LocalizedTextDto }) ingredientName: LocalizedText;
   @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
   unitCode: UnitCode;
-  @ApiProperty({ nullable: true, type: String, description: '一個包裝的量' })
-  packageQuantity: string | null;
   @ApiProperty({
-    enum: Object.keys(UNIT_FACTORS),
-    enumName: 'UnitCode',
-    nullable: true,
+    description: '一個包裝的量，取自建立或修改草稿當時的食材規格',
   })
-  packageUnitCode: UnitCode | null;
+  packageQuantity: string;
+  @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
+  packageUnitCode: UnitCode;
   @ApiProperty({ description: '叫貨的包裝數' }) quantity: string;
   @ApiProperty({
     description: '一個包裝的價格，取自建立或修改草稿當時的食材報價',

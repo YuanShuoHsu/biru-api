@@ -14,6 +14,8 @@ CREATE TABLE "purchase_order" (
 --> statement-breakpoint
 CREATE TABLE "purchase_order_item" (
 	"id" text PRIMARY KEY NOT NULL,
+	"eligible_quantity" numeric(12, 3) NOT NULL,
+	"eligible_quantity_unit_code" "unit_code" NOT NULL,
 	"ingredient_id" text NOT NULL,
 	"purchase_order_id" text NOT NULL,
 	"quantity" numeric(12, 3) NOT NULL,
