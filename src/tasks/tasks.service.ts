@@ -54,9 +54,7 @@ export class TasksService {
     this.lastOverdueCheck = new Date();
 
     try {
-      const skipped = await this.waitlistService.processOverdueTickets(since);
-
-      if (skipped) this.logger.log(`自動過號 ${skipped} 張逾時的候位號碼牌`);
+      await this.waitlistService.emitNewlyOverdue(since);
     } catch (error) {
       this.logger.error('處理逾時候位號碼牌失敗', error);
     }

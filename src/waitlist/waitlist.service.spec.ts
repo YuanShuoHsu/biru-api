@@ -1,6 +1,5 @@
 import { createHash } from 'crypto';
 
-import { BadRequestException, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { I18nContext } from 'nestjs-i18n';
 
@@ -34,7 +33,6 @@ const createService = ({
     enabled: boolean;
     groups: unknown[];
     cutoffMinutes?: number;
-    holdMinutes?: number;
   };
   ticket?: Record<string, unknown>;
 }) => {
@@ -454,7 +452,7 @@ describe('WaitlistService.confirmTicket', () => {
   it('returns an already confirmed ticket without writing again', async () => {
     const confirmedAt = new Date('2026-10-06T12:01:00Z');
     const { db, service } = createService({
-      setting: { enabled: true, groups, holdMinutes: 15 },
+      setting: { enabled: true, groups },
       ticket: {
         calledAt: new Date('2026-10-06T12:00:00Z'),
         confirmedAt,
@@ -468,7 +466,7 @@ describe('WaitlistService.confirmTicket', () => {
 
     await expect(service.confirmTicket('slug', 't')).resolves.toMatchObject({
       confirmedAt,
-      holdUntil: new Date('2026-10-06T12:15:00Z'),
+      holdUntil: new Date('2026-10-06T12:20:00Z'),
       ticketNumber: 'A003',
     });
     expect(db.update).not.toHaveBeenCalled();
@@ -528,7 +526,7 @@ describe('WaitlistService.transitionTicket', () => {
       update: () => ({ set }),
     };
     const { db, service } = createService({
-      setting: { enabled: true, groups, holdMinutes: 15 },
+      setting: { enabled: true, groups },
       ticket,
     });
     db.transaction.mockImplementation((run: (t: typeof tx) => unknown) =>
@@ -821,7 +819,7 @@ describe('WaitlistService.getPublicStatusByOrganizationId', () => {
 describe('WaitlistService.getTicket', () => {
   it('combines the hold deadline, queue position and current number', async () => {
     const { db, service } = createService({
-      setting: { enabled: true, groups, holdMinutes: 10 },
+      setting: { enabled: true, groups },
       ticket: {
         calledAt: new Date('2026-10-06T12:00:00Z'),
         confirmedAt: null,
@@ -935,135 +933,92 @@ describe('WaitlistService.scanQr', () => {
   });
 });
 
-describe('WaitlistService.processOverdueTickets', () => {
-  const overdueRow = {
-    graceMinutes: 5,
-    holdMinutes: 10,
-    openingHours: ALWAYS_OPEN,
-    ticket: {
-      calledAt: new Date('2026-10-06T03:00:00Z'),
-      id: 'ticket',
-      organizationId: 'org',
-      serviceDate: '2026-10-06',
-      status: 'called',
-    },
-  };
+describe('WaitlistService.emitNewlyOverdue', () => {
+  const calledAt = new Date('2026-10-06T03:00:00Z');
 
-  const run = (
-    failure: unknown,
-    specialHours: SpecialOpeningHours[] = [],
-    openingHours: string | null = ALWAYS_OPEN,
-  ) => {
-    const { db, service } = createService({ specialHours });
-    Object.assign(db, {
-      select: () => ({
-        from: () => ({
-          innerJoin: () => ({
-            leftJoin: () => ({
-              where: () => Promise.resolve([{ ...overdueRow, openingHours }]),
-            }),
-          }),
-        }),
-      }),
-    });
-    const updateStatus = vi
-      .spyOn(
-        service as unknown as { updateStatus: () => Promise<unknown> },
-        'updateStatus',
-      )
-      .mockRejectedValue(failure);
-    const error = vi
-      .spyOn(Logger.prototype, 'error')
-      .mockImplementation(() => {});
-    onTestFinished(() => error.mockRestore());
-
-    return {
-      error,
-      result: service.processOverdueTickets(new Date(0)),
-      updateStatus,
-    };
-  };
-
-  it('自動過號遇到非預期錯誤時記錄，不往外丟', async () => {
-    const failure = new Error('connection terminated');
-    const { error, result } = run(failure);
-
-    await expect(result).resolves.toBe(0);
-    expect(error).toHaveBeenCalledWith('自動過號失敗：ticket', failure);
-  });
-
-  it('號碼已被店員改狀態（轉換不合法）時不記錄', async () => {
-    const { error, result } = run(new BadRequestException());
-
-    await expect(result).resolves.toBe(0);
-    expect(error).not.toHaveBeenCalled();
-  });
-
-  describe('特殊營業日', () => {
-    beforeEach(() => {
-      vi.useFakeTimers({ now: new Date('2026-10-06T04:00:00Z') });
-    });
-
-    afterEach(() => {
+  const run = (tickets: Record<string, unknown>[], since: Date, now: Date) => {
+    vi.useFakeTimers({ now });
+    onTestFinished(() => {
       vi.useRealTimers();
     });
+    const { db, service } = createService({});
+    Object.assign(db, {
+      select: () => ({
+        from: () => ({ where: () => Promise.resolve(tickets) }),
+      }),
+    });
+    const emit = vi.spyOn(
+      (service as unknown as { eventEmitter: EventEmitter2 }).eventEmitter,
+      'emit',
+    );
 
-    it('今天特殊公休時不自動過號', async () => {
-      const { result, updateStatus } = run(new BadRequestException(), [
+    return { db, emit, result: service.emitNewlyOverdue(since) };
+  };
+
+  it('叫號後未保留的號碼牌滿 10 分鐘時推送看板更新，不改狀態', async () => {
+    const { db, emit, result } = run(
+      [
         {
-          openingHours: null,
-          validFrom: '2026-10-06',
-          validThrough: '2026-10-06',
+          calledAt,
+          confirmedAt: null,
+          organizationId: 'org',
+          status: 'called',
         },
-      ]);
+      ],
+      new Date('2026-10-06T03:09:30Z'),
+      new Date('2026-10-06T03:10:30Z'),
+    );
 
-      await result;
-      expect(updateStatus).not.toHaveBeenCalled();
+    await result;
+    expect(emit).toHaveBeenCalledOnce();
+    expect(emit.mock.calls[0][1]).toEqual({
+      organizationId: 'org',
+      ticket: null,
     });
+    expect(db.update).not.toHaveBeenCalled();
+  });
 
-    it('今天已過特殊時段的打烊時間時不自動過號', async () => {
-      const { result, updateStatus } = run(new BadRequestException(), [
+  it('已保留的號碼牌到 20 分鐘才算逾時', async () => {
+    const ticket = {
+      calledAt,
+      confirmedAt: new Date('2026-10-06T03:05:00Z'),
+      organizationId: 'org',
+      status: 'called',
+    };
+
+    const early = run(
+      [ticket],
+      new Date('2026-10-06T03:09:30Z'),
+      new Date('2026-10-06T03:10:30Z'),
+    );
+    await early.result;
+    expect(early.emit).not.toHaveBeenCalled();
+
+    const late = run(
+      [ticket],
+      new Date('2026-10-06T03:19:30Z'),
+      new Date('2026-10-06T03:20:30Z'),
+    );
+    await late.result;
+    expect(late.emit).toHaveBeenCalledOnce();
+  });
+
+  it('上一輪已逾時的號碼牌不再推送', async () => {
+    const { emit, result } = run(
+      [
         {
-          openingHours: 'Tu 08:00-11:00',
-          validFrom: '2026-10-06',
-          validThrough: '2026-10-06',
+          calledAt,
+          confirmedAt: null,
+          organizationId: 'org',
+          status: 'called',
         },
-      ]);
+      ],
+      new Date('2026-10-06T03:30:00Z'),
+      new Date('2026-10-06T03:31:00Z'),
+    );
 
-      await result;
-      expect(updateStatus).not.toHaveBeenCalled();
-    });
-
-    it('整天特殊公休時，過了每週打烊時間仍不自動過號', async () => {
-      vi.setSystemTime(new Date('2026-10-06T13:00:00Z'));
-      const { result, updateStatus } = run(
-        new BadRequestException(),
-        [
-          {
-            openingHours: null,
-            validFrom: '2026-10-06',
-            validThrough: '2026-10-06',
-          },
-        ],
-        'Mo-Su 08:00-20:00',
-      );
-
-      await result;
-      expect(updateStatus).not.toHaveBeenCalled();
-    });
-
-    it('提早打烊但還沒到點時照常自動過號', async () => {
-      const { result, updateStatus } = run(new BadRequestException(), [
-        {
-          openingHours: 'Tu 08:00-13:00',
-          validFrom: '2026-10-06',
-          validThrough: '2026-10-06',
-        },
-      ]);
-
-      await result;
-      expect(updateStatus).toHaveBeenCalledOnce();
-    });
+    await result;
+    expect(emit).not.toHaveBeenCalled();
   });
 });
 
@@ -1079,16 +1034,17 @@ describe('WaitlistService.updateSettings', () => {
     enabled: true,
     graceMinutes: 0,
     groups,
-    holdMinutes: 10,
+    holdMinutes: 30,
   });
 
   const update = (
     groups: { maxPartySize: number; minPartySize: number }[],
     queued?: { id: string },
   ) => {
-    const insert = vi.fn(() => ({
-      values: () => ({ onConflictDoUpdate: () => Promise.resolve() }),
-    }));
+    const values = vi.fn<
+      (row: object) => { onConflictDoUpdate: () => Promise<void> }
+    >(() => ({ onConflictDoUpdate: () => Promise.resolve() }));
+    const insert = vi.fn(() => ({ values }));
     const tx = {
       insert,
       query: {
@@ -1111,6 +1067,7 @@ describe('WaitlistService.updateSettings', () => {
     return {
       insert,
       result: service.updateSettings('slug', settingsDto(groups)),
+      values,
     };
   };
 
@@ -1138,6 +1095,17 @@ describe('WaitlistService.updateSettings', () => {
 
     await expect(result).resolves.toBeDefined();
     expect(insert).toHaveBeenCalled();
+  });
+
+  it('ignores the retired hold and grace minutes', async () => {
+    const { result, values } = update([{ maxPartySize: 10, minPartySize: 1 }]);
+
+    await expect(result).resolves.toMatchObject({
+      graceMinutes: 0,
+      holdMinutes: 10,
+    });
+    expect(values.mock.calls[0][0]).not.toHaveProperty('holdMinutes');
+    expect(values.mock.calls[0][0]).not.toHaveProperty('graceMinutes');
   });
 
   it('changes the party size ranges when no ticket is queued', async () => {

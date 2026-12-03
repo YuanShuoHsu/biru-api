@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
 import {
@@ -8,6 +8,7 @@ import {
   IsInt,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -34,20 +35,21 @@ export class UpdateWaitlistSettingsDto {
   @Type(() => UpdateWaitlistGroupDto)
   groups: UpdateWaitlistGroupDto[];
 
-  @ApiProperty({
-    description: '保留期限過後再等幾分鐘自動過號，0 為不自動過號',
-    example: 10,
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: '已停用，送出的值會被忽略',
   })
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
-  @Min(0)
-  @Max(60)
-  graceMinutes: number;
+  graceMinutes?: number;
 
-  @ApiProperty({ description: '叫號後保留分鐘數', example: 10 })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: '已停用，送出的值會被忽略',
+  })
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
-  @Min(1)
-  @Max(60)
-  holdMinutes: number;
+  holdMinutes?: number;
 }
 
 export class WaitlistSettingsResponseDto {
@@ -55,9 +57,11 @@ export class WaitlistSettingsResponseDto {
   cutoffMinutes: number;
   @ApiProperty() enabled: boolean;
   @ApiProperty({ type: [WaitlistGroupDto] }) groups: WaitlistGroupDto[];
-  @ApiProperty({
-    description: '保留期限過後再等幾分鐘自動過號，0 為不自動過號',
-  })
+  @ApiProperty({ deprecated: true, description: '已停用，固定為 0' })
   graceMinutes: number;
-  @ApiProperty({ description: '叫號後保留分鐘數' }) holdMinutes: number;
+  @ApiProperty({
+    deprecated: true,
+    description: '已停用，固定為未保留時的叫號後保留分鐘數',
+  })
+  holdMinutes: number;
 }

@@ -3,7 +3,6 @@ import {
   canTransition,
   findGroup,
   formatTicketNumber,
-  getAutoNoShowAt,
   getAvailability,
   getHoldUntil,
   isOverdue,
@@ -82,43 +81,44 @@ describe('waitlist rules', () => {
     expect(formatTicketNumber('B', 1234)).toBe('B1234');
   });
 
-  it('holds a called ticket for the configured minutes', () => {
+  it('holds a called ticket 10 minutes, or 20 once the guest keeps it', () => {
     const calledAt = new Date('2026-10-06T12:00:00Z');
 
-    expect(getHoldUntil({ calledAt, status: 'called' }, 10)).toEqual(
-      new Date('2026-10-06T12:10:00Z'),
-    );
-    expect(getHoldUntil({ calledAt, status: 'noShow' }, 10)).toBeNull();
-    expect(getHoldUntil({ calledAt: null, status: 'waiting' }, 10)).toBeNull();
+    expect(
+      getHoldUntil({ calledAt, confirmedAt: null, status: 'called' }),
+    ).toEqual(new Date('2026-10-06T12:10:00Z'));
+    expect(
+      getHoldUntil({ calledAt, confirmedAt: calledAt, status: 'called' }),
+    ).toEqual(new Date('2026-10-06T12:20:00Z'));
+    expect(
+      getHoldUntil({ calledAt, confirmedAt: null, status: 'noShow' }),
+    ).toBeNull();
+    expect(
+      getHoldUntil({ calledAt: null, confirmedAt: null, status: 'waiting' }),
+    ).toBeNull();
   });
 
   it('flags a called ticket as overdue once the hold passes', () => {
     const ticket = {
       calledAt: new Date('2026-10-07T05:00:00Z'),
+      confirmedAt: null,
       status: 'called' as const,
     };
 
-    expect(isOverdue(ticket, 10, new Date('2026-10-07T05:09:59Z'))).toBe(false);
-    expect(isOverdue(ticket, 10, new Date('2026-10-07T05:10:00Z'))).toBe(true);
+    expect(isOverdue(ticket, new Date('2026-10-07T05:09:59Z'))).toBe(false);
+    expect(isOverdue(ticket, new Date('2026-10-07T05:10:00Z'))).toBe(true);
+    expect(
+      isOverdue(
+        { ...ticket, confirmedAt: new Date('2026-10-07T05:05:00Z') },
+        new Date('2026-10-07T05:19:59Z'),
+      ),
+    ).toBe(false);
     expect(
       isOverdue(
         { ...ticket, status: 'seated' },
-        10,
         new Date('2026-10-07T06:00:00Z'),
       ),
     ).toBe(false);
-  });
-
-  it('auto skips after the hold plus the grace, never when grace is 0', () => {
-    const ticket = {
-      calledAt: new Date('2026-10-07T05:00:00Z'),
-      status: 'called' as const,
-    };
-
-    expect(getAutoNoShowAt(ticket, 10, 10)).toEqual(
-      new Date('2026-10-07T05:20:00Z'),
-    );
-    expect(getAutoNoShowAt(ticket, 10, 0)).toBeNull();
   });
 
   it('stops taking numbers before closing and on a closed special day', () => {

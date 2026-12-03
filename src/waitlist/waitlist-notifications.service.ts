@@ -7,7 +7,7 @@ import {
   organizationSpecialHours,
 } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
-import { waitlistSetting, waitlistTicket } from '../db/schema/waitlist.js';
+import { waitlistTicket } from '../db/schema/waitlist.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   WAITLIST_UPDATED_EVENT,
@@ -17,7 +17,7 @@ import { MailsService } from '../mails/mails.service.js';
 import { NotificationsService } from '../push/notifications.service.js';
 
 import {
-  DEFAULT_HOLD_MINUTES,
+  CALLED_HOLD_MINUTES,
   formatTicketNumber,
   getHoldUntil,
 } from './waitlist-rules.js';
@@ -46,8 +46,8 @@ export class WaitlistNotificationsService {
         .select({
           calledAt: waitlistTicket.calledAt,
           cancelReason: waitlistTicket.cancelReason,
+          confirmedAt: waitlistTicket.confirmedAt,
           email: waitlistTicket.email,
-          holdMinutes: waitlistSetting.holdMinutes,
           id: waitlistTicket.id,
           locale: waitlistTicket.locale,
           number: waitlistTicket.number,
@@ -66,10 +66,6 @@ export class WaitlistNotificationsService {
           eq(organization.id, waitlistTicket.organizationId),
         )
         .leftJoin(
-          waitlistSetting,
-          eq(waitlistSetting.organizationId, waitlistTicket.organizationId),
-        )
-        .leftJoin(
           user,
           and(
             eq(user.email, sql`lower(${waitlistTicket.email})`),
@@ -83,7 +79,6 @@ export class WaitlistNotificationsService {
       if (storeClosed && found.cancelReason !== 'storeClosed') return;
 
       const { email } = found;
-      const holdMinutes = found.holdMinutes || DEFAULT_HOLD_MINUTES;
       const kind = storeClosed
         ? 'cancelled'
         : ticket.status === 'waiting'
@@ -95,7 +90,7 @@ export class WaitlistNotificationsService {
         ? async () =>
             this.mails.sendWaitlistNotification({
               email,
-              holdUntil: getHoldUntil(found, holdMinutes),
+              holdUntil: getHoldUntil(found),
               kind,
               lang: found.userLang ?? found.locale,
               note: storeClosed
@@ -145,7 +140,7 @@ export class WaitlistNotificationsService {
                   },
                   path,
                   tag: `${found.id}:${found.calledAt?.toISOString()}`,
-                  ttlSeconds: holdMinutes * 60,
+                  ttlSeconds: CALLED_HOLD_MINUTES * 60,
                 }
               : null,
           email: sendMail,

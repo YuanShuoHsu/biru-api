@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'crypto';
 
-import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
@@ -107,18 +107,15 @@ import {
   waitlistQrToken,
 } from './waitlist-qr-token.js';
 import {
+  CALLED_HOLD_MINUTES,
   canTransition,
   DEFAULT_CUTOFF_MINUTES,
-  DEFAULT_GRACE_MINUTES,
-  DEFAULT_HOLD_MINUTES,
   DEFAULT_WAITLIST_GROUPS,
   findGroup,
   formatTicketNumber,
   getAvailableTransitions,
   getAvailability,
-  getAutoNoShowAt,
   getHoldUntil,
-  isClosedTodayBySpecialHours,
   isOverdue,
   isRevert,
   isValidGroups,
@@ -161,8 +158,6 @@ const WAITLIST_TICKET_SORT_NULLS: Partial<Record<string, NullsAs>> = {
 
 @Injectable()
 export class WaitlistService {
-  private readonly logger = new Logger(WaitlistService.name);
-
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly eventEmitter: EventEmitter2,
@@ -236,8 +231,8 @@ export class WaitlistService {
       cutoffMinutes: setting?.cutoffMinutes ?? DEFAULT_CUTOFF_MINUTES,
       enabled: setting?.enabled || false,
       groups: setting?.groups.length ? setting.groups : DEFAULT_WAITLIST_GROUPS,
-      graceMinutes: setting?.graceMinutes ?? DEFAULT_GRACE_MINUTES,
-      holdMinutes: setting?.holdMinutes || DEFAULT_HOLD_MINUTES,
+      graceMinutes: 0,
+      holdMinutes: CALLED_HOLD_MINUTES,
     };
   }
 
@@ -285,7 +280,6 @@ export class WaitlistService {
   private toTicketResponse(
     ticket: WaitlistTicket,
     aheadCount: number,
-    holdMinutes: number,
   ): WaitlistTicketResponseDto {
     return {
       aheadCount,
@@ -293,7 +287,7 @@ export class WaitlistService {
       confirmedAt: ticket.confirmedAt,
       createdAt: ticket.createdAt,
       endedAt: ticket.endedAt,
-      holdUntil: getHoldUntil(ticket, holdMinutes),
+      holdUntil: getHoldUntil(ticket),
       id: ticket.id,
       partySize: ticket.partySize,
       prefix: ticket.prefix,
@@ -436,11 +430,7 @@ export class WaitlistService {
 
     const replayed = await findReplay(this.db);
     if (replayed)
-      return this.toTicketResponse(
-        replayed,
-        await this.countAhead(replayed),
-        settings.holdMinutes,
-      );
+      return this.toTicketResponse(replayed, await this.countAhead(replayed));
 
     if (org.closedAt) throw organizationClosedError();
     if (!settings.enabled)
@@ -547,11 +537,7 @@ export class WaitlistService {
     if (created)
       this.emitUpdated(org.id, { id: ticket.id, status: ticket.status });
 
-    return this.toTicketResponse(
-      ticket,
-      await this.countAhead(ticket),
-      settings.holdMinutes,
-    );
+    return this.toTicketResponse(ticket, await this.countAhead(ticket));
   }
 
   private async getCurrentTicketNumber(
@@ -579,15 +565,13 @@ export class WaitlistService {
     ticketId: string,
   ): Promise<WaitlistTicketDetailResponseDto> {
     const ticket = await this.findTicket(organizationSlug, ticketId, 'guest');
-    const [{ holdMinutes }, aheadCount, currentTicketNumber] =
-      await Promise.all([
-        this.getSettings(ticket.organizationId),
-        this.countAhead(ticket),
-        this.getCurrentTicketNumber(ticket.organizationId, ticket.prefix),
-      ]);
+    const [aheadCount, currentTicketNumber] = await Promise.all([
+      this.countAhead(ticket),
+      this.getCurrentTicketNumber(ticket.organizationId, ticket.prefix),
+    ]);
 
     return {
-      ...this.toTicketResponse(ticket, aheadCount, holdMinutes),
+      ...this.toTicketResponse(ticket, aheadCount),
       currentTicketNumber,
     };
   }
@@ -687,12 +671,10 @@ export class WaitlistService {
     const ticket = await this.findTicket(organizationSlug, ticketId, 'guest');
     if (!isActive(ticket.status))
       throw badRequestError('waitlistTransitionInvalid', 'guest');
-    const { holdMinutes } = await this.getSettings(ticket.organizationId);
 
     return this.toTicketResponse(
       await this.updateStatus(ticket, 'cancelled', 'guest'),
       0,
-      holdMinutes,
     );
   }
 
@@ -715,9 +697,7 @@ export class WaitlistService {
     const ticket = await this.findTicket(organizationSlug, ticketId, 'guest');
     if (ticket.status !== 'called')
       throw badRequestError('waitlistTransitionInvalid', 'guest');
-    const { holdMinutes } = await this.getSettings(ticket.organizationId);
-    if (ticket.confirmedAt)
-      return this.toTicketResponse(ticket, 0, holdMinutes);
+    if (ticket.confirmedAt) return this.toTicketResponse(ticket, 0);
 
     const [updated] = await this.db
       .update(waitlistTicket)
@@ -736,7 +716,7 @@ export class WaitlistService {
 
     this.emitUpdated(updated.organizationId, null);
 
-    return this.toTicketResponse(updated, 0, holdMinutes);
+    return this.toTicketResponse(updated, 0);
   }
 
   async transitionTicket(
@@ -746,12 +726,8 @@ export class WaitlistService {
   ): Promise<WaitlistTicketResponseDto> {
     const ticket = await this.findTicket(organizationSlug, ticketId, 'staff');
     const updated = await this.updateStatus(ticket, status, 'staff');
-    const [{ holdMinutes }, aheadCount] = await Promise.all([
-      this.getSettings(ticket.organizationId),
-      this.countAhead(updated),
-    ]);
 
-    return this.toTicketResponse(updated, aheadCount, holdMinutes);
+    return this.toTicketResponse(updated, await this.countAhead(updated));
   }
 
   async updateTicket(
@@ -843,11 +819,7 @@ export class WaitlistService {
         : null,
     );
 
-    return this.toTicketResponse(
-      updated,
-      await this.countAhead(updated),
-      settings.holdMinutes,
-    );
+    return this.toTicketResponse(updated, await this.countAhead(updated));
   }
 
   async listAdmin(organizationSlug: string): Promise<AdminWaitlistResponseDto> {
@@ -904,12 +876,11 @@ export class WaitlistService {
           ...this.toTicketResponse(
             ticket,
             ticket.status === 'waiting' ? rank : 0,
-            settings.holdMinutes,
           ),
           availableTransitions: getAvailableTransitions(ticket.status),
           email: ticket.email,
           name: ticket.name,
-          overdue: isOverdue(ticket, settings.holdMinutes, now),
+          overdue: isOverdue(ticket, now),
           phoneNumber: ticket.phoneNumber,
         };
       }),
@@ -1064,8 +1035,6 @@ export class WaitlistService {
       cutoffMinutes: dto.cutoffMinutes,
       enabled: dto.enabled,
       groups,
-      graceMinutes: dto.graceMinutes,
-      holdMinutes: dto.holdMinutes,
     };
 
     await this.db.transaction(async (tx) => {
@@ -1118,80 +1087,26 @@ export class WaitlistService {
     return this.getSettings(org.id);
   }
 
-  async processOverdueTickets(since: Date): Promise<number> {
+  async emitNewlyOverdue(since: Date): Promise<void> {
     const now = new Date();
-    const today = platformDateString(now);
-    const rows = await this.db
+    const tickets = await this.db
       .select({
-        graceMinutes: waitlistSetting.graceMinutes,
-        holdMinutes: waitlistSetting.holdMinutes,
-        openingHours: organization.openingHours,
-        ticket: waitlistTicket,
+        calledAt: waitlistTicket.calledAt,
+        confirmedAt: waitlistTicket.confirmedAt,
+        organizationId: waitlistTicket.organizationId,
+        status: waitlistTicket.status,
       })
       .from(waitlistTicket)
-      .innerJoin(
-        organization,
-        eq(organization.id, waitlistTicket.organizationId),
-      )
-      .leftJoin(
-        waitlistSetting,
-        eq(waitlistSetting.organizationId, waitlistTicket.organizationId),
-      )
       .where(eq(waitlistTicket.status, 'called'));
 
-    const closedToday = new Map<string, Promise<boolean>>();
-    const isClosedToday = (
-      organizationId: string,
-      openingHours: string | null,
-    ) => {
-      let closed = closedToday.get(organizationId);
-      if (!closed) {
-        closed = this.specialHoursAround(organizationId, now).then(
-          (specialHours) =>
-            isClosedTodayBySpecialHours(openingHours, specialHours, now),
-        );
-        closedToday.set(organizationId, closed);
-      }
-      return closed;
-    };
+    const organizationIds = new Set(
+      tickets
+        .filter((ticket) => isOverdue(ticket, now) && !isOverdue(ticket, since))
+        .map(({ organizationId }) => organizationId),
+    );
 
-    const becameOverdue = new Set<string>();
-    let skipped = 0;
-
-    for (const { graceMinutes, holdMinutes, openingHours, ticket } of rows) {
-      const hold = holdMinutes || DEFAULT_HOLD_MINUTES;
-      const autoNoShowAt = getAutoNoShowAt(
-        ticket,
-        hold,
-        graceMinutes ?? DEFAULT_GRACE_MINUTES,
-      );
-
-      if (autoNoShowAt && autoNoShowAt <= now) {
-        if (
-          ticket.serviceDate === today &&
-          (await isClosedToday(ticket.organizationId, openingHours))
-        )
-          continue;
-
-        await this.updateStatus(ticket, 'noShow', 'staff').then(
-          () => skipped++,
-          (error: unknown) => {
-            if (!(error instanceof HttpException))
-              this.logger.error(`自動過號失敗：${ticket.id}`, error);
-          },
-        );
-      } else if (
-        isOverdue(ticket, hold, now) &&
-        !isOverdue(ticket, hold, since)
-      ) {
-        becameOverdue.add(ticket.organizationId);
-      }
-    }
-
-    for (const organizationId of becameOverdue)
+    for (const organizationId of organizationIds)
       this.emitUpdated(organizationId, null);
-
-    return skipped;
   }
 
   async getStats(
