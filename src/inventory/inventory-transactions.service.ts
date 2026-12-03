@@ -517,6 +517,10 @@ export class InventoryTransactionsService {
           quantity: (Number(requiredQuantity) * produced) / yieldQuantity,
         }));
 
+        const ids = new Set([
+          ingredientId,
+          ...used.map(({ ingredientId }) => ingredientId),
+        ]);
         const locked = await tx
           .select({
             id: ingredient.id,
@@ -524,21 +528,10 @@ export class InventoryTransactionsService {
             name: ingredient.name,
           })
           .from(ingredient)
-          .where(
-            inArray(ingredient.id, [
-              ingredientId,
-              ...used.map(({ ingredientId }) => ingredientId),
-            ]),
-          )
+          .where(inArray(ingredient.id, [...ids]))
           .orderBy(asc(ingredient.id))
           .for('update');
-        if (
-          locked.length !==
-          new Set([
-            ingredientId,
-            ...used.map(({ ingredientId }) => ingredientId),
-          ]).size
-        )
+        if (locked.length !== ids.size)
           throw notFoundError('ingredientNotFound');
 
         const shortfalls = used.flatMap(({ ingredientId, quantity }) => {

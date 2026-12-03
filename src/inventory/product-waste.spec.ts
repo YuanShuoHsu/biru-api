@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { PGlite } from '@electric-sql/pglite';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -283,5 +284,30 @@ describe('依食譜登記成品報廢', () => {
     );
 
     for (const row of created) expect(row).not.toHaveProperty('unitCost');
+  });
+
+  it('展開食譜後食材被刪除時回 ingredientNotFound 且不寫入異動', async () => {
+    const target = service as unknown as {
+      ingredientUsage: (...args: unknown[]) => Promise<unknown>;
+    };
+    const original = target.ingredientUsage.bind(service);
+    vi.spyOn(target, 'ingredientUsage').mockImplementation(async (...args) => {
+      const usage = await original(...args);
+      const tx = args[2] as typeof db;
+      await tx.execute(
+        sql`delete from recipe_ingredient where ingredient_id = 'milk'`,
+      );
+      await tx.execute(sql`delete from ingredient where id = 'milk'`);
+      return usage;
+    });
+
+    await expect(
+      service.wasteProduct(ORG, {
+        menuItemId: LATTE,
+        servings: 1,
+        wasteReason: 'madeWrong',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'ingredientNotFound' } });
+    expect(await db.$count(inventoryTransaction)).toBe(0);
   });
 });
