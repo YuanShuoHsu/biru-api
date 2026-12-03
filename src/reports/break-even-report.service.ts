@@ -98,7 +98,10 @@ interface PaymentFees {
   unknownFeeOrders: number;
 }
 
-const toItemRow = ({
+export const costOfGoodsSoldOf = (items: Pick<CostedItem, 'cost'>[]) =>
+  roundMoney(items.reduce((sum, { cost }) => sum + (cost ?? 0), 0));
+
+export const toItemRow = ({
   grossCost: _grossCost,
   ...row
 }: CostedItem): BreakEvenItemRowDto => row;
@@ -174,9 +177,7 @@ export class BreakEvenReportService {
     const outputTax = roundMoney(revenue - salesExcludingTax);
 
     const costed = monthItems.filter(({ cost }) => cost !== null);
-    const costOfGoodsSold = roundMoney(
-      costed.reduce((sum, { cost }) => sum + (cost ?? 0), 0),
-    );
+    const costOfGoodsSold = costOfGoodsSoldOf(monthItems);
     const costOfGoodsSoldInputTax = costed.reduce(
       (sum, { cost, grossCost }) => sum + (grossCost ?? 0) - (cost ?? 0),
       0,
