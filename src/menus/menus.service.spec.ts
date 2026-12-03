@@ -687,6 +687,43 @@ describe('MenusService localized text filters and sorting', () => {
         notFound,
       );
     });
+
+    it.each([
+      {
+        code: 'menuNotFound',
+        run: () => service.updateMenu({ where: { id: 'missing' }, data: {} }),
+      },
+      {
+        code: 'menuSectionNotFound',
+        run: () => service.deleteMenuSection({ id: 'missing' }),
+      },
+      {
+        code: 'menuItemNotFound',
+        run: () => service.deleteMenuItem({ id: 'missing' }),
+      },
+      {
+        code: 'modifierGroupNotFound',
+        run: () =>
+          service.updateModifierGroup({ where: { id: 'missing' }, data: {} }),
+      },
+      {
+        code: 'modifierGroupNotFound',
+        run: () =>
+          service.updateModifierGroup({
+            where: { id: 'missing' },
+            data: { minSelectionCount: 1 },
+          }),
+      },
+      {
+        code: 'modifierGroupNotFound',
+        run: () => service.deleteModifierGroup({ id: 'missing' }),
+      },
+    ])('單筆更新或刪除的列已不存在時回 404：$code', async ({ code, run }) => {
+      await expect(run()).rejects.toMatchObject({
+        response: { code },
+        status: 404,
+      });
+    });
   });
   it.each([
     { id: 'missing', menuItemId: 'latte' },

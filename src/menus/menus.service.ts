@@ -335,6 +335,7 @@ export class MenusService {
       })
       .where(eq(menu.id, params.where.id))
       .returning();
+    if (!updated) throw notFoundError('menuNotFound');
 
     return updated;
   }
@@ -606,6 +607,7 @@ export class MenusService {
         .set({ ...params.data, ...station, image, updatedAt: new Date() })
         .where(eq(menuSection.id, params.where.id))
         .returning();
+      if (!updated) throw notFoundError('menuSectionNotFound');
 
       return updated;
     });
@@ -616,6 +618,7 @@ export class MenusService {
       .delete(menuSection)
       .where(eq(menuSection.id, where.id))
       .returning();
+    if (!deleted) throw notFoundError('menuSectionNotFound');
 
     return deleted;
   }
@@ -1137,6 +1140,7 @@ export class MenusService {
       .delete(menuItem)
       .where(eq(menuItem.id, where.id))
       .returning();
+    if (!deleted) throw notFoundError('menuItemNotFound');
 
     return { ...deleted, offer: null };
   }
@@ -1856,15 +1860,14 @@ export class MenusService {
 
     if (minSelectionCount !== undefined || maxSelectionCount !== undefined) {
       const existing = await this.modifierGroup({ id: params.where.id });
+      if (!existing) throw notFoundError('modifierGroupNotFound');
 
-      if (existing) {
-        validateSelectionCounts(
-          minSelectionCount ?? existing.minSelectionCount,
-          maxSelectionCount === undefined
-            ? existing.maxSelectionCount
-            : maxSelectionCount,
-        );
-      }
+      validateSelectionCounts(
+        minSelectionCount ?? existing.minSelectionCount,
+        maxSelectionCount === undefined
+          ? existing.maxSelectionCount
+          : maxSelectionCount,
+      );
     }
 
     const [updated] = await this.db
@@ -1872,6 +1875,7 @@ export class MenusService {
       .set({ ...params.data, updatedAt: new Date() })
       .where(eq(modifierGroup.id, params.where.id))
       .returning();
+    if (!updated) throw notFoundError('modifierGroupNotFound');
 
     return updated;
   }
@@ -1881,6 +1885,7 @@ export class MenusService {
       .delete(modifierGroup)
       .where(eq(modifierGroup.id, where.id))
       .returning();
+    if (!deleted) throw notFoundError('modifierGroupNotFound');
 
     return deleted;
   }
