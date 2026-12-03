@@ -101,7 +101,7 @@ interface PaymentFees {
 export const costOfGoodsSoldOf = (items: Pick<CostedItem, 'cost'>[]) =>
   roundMoney(items.reduce((sum, { cost }) => sum + (cost ?? 0), 0));
 
-export const toItemRow = ({
+const toItemRow = ({
   grossCost: _grossCost,
   ...row
 }: CostedItem): BreakEvenItemRowDto => row;

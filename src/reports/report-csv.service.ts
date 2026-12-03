@@ -13,7 +13,6 @@ import { payrollPeriod } from '../payroll/payroll-calculation.js';
 import {
   BreakEvenReportService,
   costOfGoodsSoldOf,
-  toItemRow,
 } from './break-even-report.service.js';
 import type { BreakEvenReportQueryDto } from './dto/break-even-report.dto.js';
 import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js';
@@ -199,7 +198,6 @@ export class ReportCsvService {
       start,
       end,
     );
-    const rows = items.map(toItemRow);
     const costOfGoodsSold = costOfGoodsSoldOf(items);
     const lang = toLanguage(I18nContext.current()?.lang);
     const t = (key: CsvColumn) =>
@@ -216,7 +214,7 @@ export class ReportCsvService {
         t('grossProfit'),
         t('grossMarginRate'),
       ],
-      ...rows.map((row) => [
+      ...items.map((row) => [
         row.name,
         row.quantity,
         row.revenue,
@@ -226,8 +224,8 @@ export class ReportCsvService {
       ]),
       [
         t('total'),
-        sum(rows.map(({ quantity }) => quantity)),
-        sum(rows.map(({ revenue }) => revenue)),
+        sum(items.map(({ quantity }) => quantity)),
+        sum(items.map(({ revenue }) => revenue)),
         costOfGoodsSold,
         null,
         null,
