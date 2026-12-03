@@ -18,7 +18,7 @@ export const pointErrorCodes = [
   'settingNotFound',
 ] as const;
 
-export type PointErrorCode = (typeof pointErrorCodes)[number];
+type PointErrorCode = (typeof pointErrorCodes)[number];
 
 const errorBody = (code: PointErrorCode, args?: Record<string, unknown>) => ({
   code,

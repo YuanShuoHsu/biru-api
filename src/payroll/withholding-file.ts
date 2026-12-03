@@ -1,6 +1,6 @@
 import { platformDateString } from '../common/constants/timezone.js';
 
-export interface WithholdingFileUnit {
+interface WithholdingFileUnit {
   businessNumber: string;
   taxOfficeCode: string;
   taxRegistrationNumber: string;
@@ -34,7 +34,7 @@ const DOMESTIC_SUMMARY_SERIAL = 'ZZ000001';
 const FOREIGN_SUMMARY_SERIAL = 'ZZ000002';
 const NO_FOREIGN_TAX_ID = 'NOTIN';
 
-export type WithholdingFileScope =
+type WithholdingFileScope =
   | { kind: 'annual'; year: number }
   | { kind: 'nonResident'; paymentDate: string };
 

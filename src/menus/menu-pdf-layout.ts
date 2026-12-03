@@ -7,7 +7,7 @@ import PDFDocument from 'pdfkit';
 import type { Language } from '../db/schema/enums.js';
 
 export type Cmyk = [number, number, number, number];
-export type GlyphPiece = { char: string; font: string };
+type GlyphPiece = { char: string; font: string };
 export type TextStyle = {
   width: number;
   characterSpacing?: number;

@@ -12,7 +12,7 @@ export const deletedRecordErrorCodes = [
   'restoreRevokedPlatformAdmin',
 ] as const;
 
-export type DeletedRecordErrorCode = (typeof deletedRecordErrorCodes)[number];
+type DeletedRecordErrorCode = (typeof deletedRecordErrorCodes)[number];
 
 const errorBody = (code: DeletedRecordErrorCode) => ({
   code,

@@ -72,11 +72,11 @@ import type { AuditSubTable } from '../decorators/audit.decorator.js';
 
 type Row = Record<string, unknown>;
 
-export type AuditableTable = AnyPgTable & { id: PgColumn };
+type AuditableTable = AnyPgTable & { id: PgColumn };
 
 export type AuditLabelScope = AuditResource | AuditSubTable;
 
-export type AuditLabel = {
+type AuditLabel = {
   resourceLabel: AuditResourceLabel | null;
   ancestorIds: string[];
 };

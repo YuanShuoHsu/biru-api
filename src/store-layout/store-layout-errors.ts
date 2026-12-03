@@ -10,7 +10,7 @@ export const storeLayoutErrorCodes = [
   'tableNumberOutOfRange',
 ] as const;
 
-export type StoreLayoutErrorCode = (typeof storeLayoutErrorCodes)[number];
+type StoreLayoutErrorCode = (typeof storeLayoutErrorCodes)[number];
 
 const errorBody = (
   code: StoreLayoutErrorCode,

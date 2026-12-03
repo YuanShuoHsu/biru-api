@@ -34,7 +34,7 @@ export const menuErrorCodes = [
   'selectionCountInvalid',
 ] as const;
 
-export type MenuErrorCode = (typeof menuErrorCodes)[number];
+type MenuErrorCode = (typeof menuErrorCodes)[number];
 
 const errorBody = (code: MenuErrorCode, args?: Record<string, unknown>) => ({
   code,

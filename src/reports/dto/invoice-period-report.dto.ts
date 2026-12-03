@@ -19,7 +19,7 @@ export class InvoicePeriodReportQueryDto {
 }
 
 const INVOICE_ANOMALY_KINDS = ['notIssued', 'refundInvoiceFailed'] as const;
-export type InvoiceAnomalyKind = (typeof INVOICE_ANOMALY_KINDS)[number];
+type InvoiceAnomalyKind = (typeof INVOICE_ANOMALY_KINDS)[number];
 
 class InvoicePeriodAmountDto {
   @ApiProperty({ description: '含稅金額' }) amount: number;

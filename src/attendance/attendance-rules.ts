@@ -87,7 +87,7 @@ export function distanceMeters(
   return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
 }
 
-export type ShiftState = 'scheduled' | 'working' | 'resting' | 'completed';
+type ShiftState = 'scheduled' | 'working' | 'resting' | 'completed';
 
 export const SHIFT_STATE_RANK: Record<ShiftState, number> = {
   scheduled: 0,

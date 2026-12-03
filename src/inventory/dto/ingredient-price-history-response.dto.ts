@@ -3,7 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UNIT_FACTORS } from '../../common/constants/units.js';
 import type { UnitCode } from '../../db/schema/inventory.js';
 
-export class IngredientPriceHistoryResponseDto {
+class IngredientPriceHistoryResponseDto {
   @ApiProperty() id: string;
   @ApiProperty({ description: '一個包裝的價錢' }) price: string;
   @ApiProperty() priceCurrency: string;

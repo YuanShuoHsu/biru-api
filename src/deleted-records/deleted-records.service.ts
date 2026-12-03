@@ -97,7 +97,7 @@ type Row = typeof deletedRecord.$inferSelect;
 
 type Actor = { id: string; name: string; email: string };
 
-export type RestoreScope = {
+type RestoreScope = {
   organizationId: string;
   role: string;
   closed: boolean;
