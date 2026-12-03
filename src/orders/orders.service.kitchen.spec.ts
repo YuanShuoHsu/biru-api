@@ -9,7 +9,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { OrdersService } from './orders.service.js';
 
-describe('OrdersService.listKitchenOrders', () => {
+describe('OrdersService kitchen lists', () => {
   let client: PGlite;
   let service: OrdersService;
 
@@ -20,19 +20,21 @@ describe('OrdersService.listKitchenOrders', () => {
       orderStatus = 'OrderProcessing',
       paymentDate = '2026-11-12 01:00:00',
       pickupTime = null,
+      readyAt = null,
       sellerId = 'org',
     }: {
       createdAt?: string;
       orderStatus?: string;
       paymentDate?: string | null;
       pickupTime?: string | null;
+      readyAt?: string | null;
       sellerId?: string;
     } = {},
   ) =>
     client.query(
-      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, payment_date, pickup_time, seller_id, subtotal, created_at)
-       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5, 100, $6)`,
-      [id, orderStatus, paymentDate, pickupTime, sellerId, createdAt],
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, payment_date, pickup_time, ready_at, seller_id, subtotal, created_at)
+       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5, $6, 100, $7)`,
+      [id, orderStatus, paymentDate, pickupTime, readyAt, sellerId, createdAt],
     );
 
   const idsOf = async (slug: string, printerId?: string) =>
@@ -79,6 +81,39 @@ describe('OrdersService.listKitchenOrders', () => {
       paymentDate: null,
     });
     await addOrder('ready', { orderStatus: 'OrderPickupAvailable' });
+    await addOrder('ready-old', {
+      orderStatus: 'OrderPickupAvailable',
+      readyAt: '2026-11-12 04:48:00',
+    });
+    await addOrder('ready-new', {
+      orderStatus: 'OrderPickupAvailable',
+      readyAt: '2026-11-12 04:55:00',
+    });
+    await addOrder('ready-tie-b', {
+      orderStatus: 'OrderPickupAvailable',
+      readyAt: '2026-11-12 04:50:00',
+    });
+    await addOrder('ready-tie-a', {
+      orderStatus: 'OrderPickupAvailable',
+      readyAt: '2026-11-12 04:50:00',
+    });
+    await addOrder('ready-edge', {
+      orderStatus: 'OrderPickupAvailable',
+      readyAt: '2026-11-12 04:45:00',
+    });
+    await addOrder('ready-expired', {
+      orderStatus: 'OrderPickupAvailable',
+      readyAt: '2026-11-12 04:44:59',
+    });
+    await addOrder('ready-elsewhere', {
+      orderStatus: 'OrderPickupAvailable',
+      readyAt: '2026-11-12 04:55:00',
+      sellerId: 'other',
+    });
+    await addOrder('delivered', {
+      orderStatus: 'OrderDelivered',
+      readyAt: '2026-11-12 04:55:00',
+    });
     await addOrder('other-store', { sellerId: 'other' });
     await addOrder('stale', {
       createdAt: '2026-11-11 00:59:59',
@@ -100,11 +135,15 @@ describe('OrdersService.listKitchenOrders', () => {
          ('cake', 'paid-early', 'm2', '蛋糕', 2, 100, null),
          ('tea', 'paid-late', 'm3', '紅茶', 1, 100, null),
          ('soda', 'scheduled', 'm4', '汽水', 1, 100, null),
-         ('elsewhere', 'other-store', 'm1', '拿鐵', 1, 100, null);
+         ('elsewhere', 'other-store', 'm1', '拿鐵', 1, 100, null),
+         ('ready-latte', 'ready-new', 'm1', '拿鐵', 1, 100, now()),
+         ('ready-cake', 'ready-new', 'm2', '蛋糕', 1, 100, now()),
+         ('old-tea', 'ready-old', 'm3', '紅茶', 1, 100, now());
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, cup_received_at) values
          ('own-cup-waiting', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null),
          ('own-cup-received', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', now()),
-         ('add-on-cup-waiting', 'cup-only', 'm6', '蛋糕', 1, 100, null, null);
+         ('add-on-cup-waiting', 'cup-only', 'm6', '蛋糕', 1, 100, null, null),
+         ('ready-own-cup', 'ready-old', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null);
        update order_item set add_ons = '[{"menuItemId":"m5","menuItemName":"美式","unitPrice":"95","modifiers":[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]}]' where id = 'add-on-cup-waiting';
        insert into order_ticket_job (id, order_id, printer_id, organization_id, kind, order_item_ids, copy, status) values
          ('early-bar', 'paid-early', 'bar', 'org', 'order', '{latte}', 'original', 'printed'),
@@ -112,9 +151,13 @@ describe('OrdersService.listKitchenOrders', () => {
          ('late-kitchen', 'paid-late', 'kitchen', 'org', 'order', '{tea}', 'original', 'queued'),
          ('scheduled-bar-cancelled', 'scheduled', 'bar', 'org', 'order', '{soda}', 'original', 'cancelled'),
          ('scheduled-bar-reprint', 'scheduled', 'bar', 'org', 'order', '{soda}', 'reprint', 'printed'),
-         ('other-bar', 'other-store', 'elsewhere-bar', 'other', 'order', '{elsewhere}', 'original', 'printed');
+         ('other-bar', 'other-store', 'elsewhere-bar', 'other', 'order', '{elsewhere}', 'original', 'printed'),
+         ('ready-new-bar', 'ready-new', 'bar', 'org', 'order', '{ready-latte}', 'original', 'printed'),
+         ('ready-new-kitchen', 'ready-new', 'kitchen', 'org', 'order', '{ready-cake}', 'original', 'printed'),
+         ('ready-old-kitchen', 'ready-old', 'kitchen', 'org', 'order', '{old-tea}', 'original', 'printed');
        insert into refund (id, order_id, amount, scope, channel, items, status) values
-         ('cake-refund', 'paid-early', 100, 'partial', 'manual', '[{"orderItemId":"cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded');`,
+         ('cake-refund', 'paid-early', 100, 'partial', 'manual', '[{"orderItemId":"cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
+         ('ready-cake-refund', 'ready-new', 100, 'partial', 'manual', '[{"orderItemId":"ready-cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded');`,
     );
 
     await client.query(
@@ -203,5 +246,46 @@ describe('OrdersService.listKitchenOrders', () => {
     expect(ids).toHaveLength(ADMIN_BOARD_COLUMN_LIMIT);
     expect(ids[0]).toBe('busy-0');
     expect(ids).not.toContain(`busy-${ADMIN_BOARD_COLUMN_LIMIT}`);
+  });
+
+  describe('listRecentKitchenOrders', () => {
+    const recentOf = async (slug: string, printerId?: string) =>
+      (await service.listRecentKitchenOrders(slug, { printerId })).map(
+        ({ id, items }) => [id, items.map((item) => item.id)],
+      );
+
+    it('只列本店 15 分鐘內轉為可取餐的訂單，依轉為可取餐的時間由新到舊，同時間依 id', async () => {
+      expect((await recentOf('biru')).map(([id]) => id)).toEqual([
+        'ready-new',
+        'ready-tie-a',
+        'ready-tie-b',
+        'ready-old',
+        'ready-edge',
+      ]);
+    });
+
+    it('帶出已退款數量，已可取餐的訂單仍列出還沒收杯的自備杯品項', async () => {
+      const orders = await service.listRecentKitchenOrders('biru', {});
+
+      expect(orders.find(({ id }) => id === 'ready-new')?.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'ready-latte', refundedQuantity: 0 }),
+          expect.objectContaining({ id: 'ready-cake', refundedQuantity: 1 }),
+        ]),
+      );
+      expect(
+        orders.find(({ id }) => id === 'ready-old')?.items.map(({ id }) => id),
+      ).toEqual(expect.arrayContaining(['old-tea', 'ready-own-cup']));
+    });
+
+    it('指定印表機時只列那台正本工作單負責的品項，沒有品項的訂單不列', async () => {
+      await expect(recentOf('biru', 'bar')).resolves.toEqual([
+        ['ready-new', ['ready-latte']],
+      ]);
+      await expect(recentOf('biru', 'kitchen')).resolves.toEqual([
+        ['ready-new', ['ready-cake']],
+        ['ready-old', ['old-tea']],
+      ]);
+    });
   });
 });
