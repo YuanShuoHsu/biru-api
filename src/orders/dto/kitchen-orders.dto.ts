@@ -13,6 +13,15 @@ export class KitchenOrdersQueryDto {
   @IsString()
   @IsNotEmpty()
   printerId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      '只列這個工作站的工作單印表機負責的品項，沒有品項的訂單不列；與 printerId 並用時只看該台',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  stationId?: string;
 }
 
 class KitchenOrderItemDto extends OrderItemResponseDto {

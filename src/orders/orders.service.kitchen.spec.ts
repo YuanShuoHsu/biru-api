@@ -60,10 +60,16 @@ describe('OrdersService.listKitchenOrders', () => {
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('busy', 'Busy', 'busy', now(), 'TW', '桃園市', '大園區', '中正東路一段');
-       insert into printer (id, organization_id, purpose, name, username, digest_ha1) values
-         ('bar', 'org', 'orderTicket', '吧台', 'bar', 'ha1'),
-         ('kitchen', 'org', 'orderTicket', '廚房', 'kitchen', 'ha1'),
-         ('elsewhere-bar', 'other', 'orderTicket', '吧台', 'elsewhere-bar', 'ha1');`,
+       insert into kitchen_station (id, organization_id, name) values
+         ('bar-station', 'org', '吧台'),
+         ('kitchen-station', 'org', '廚房'),
+         ('empty-station', 'org', '外場'),
+         ('elsewhere-station', 'other', '吧台');
+       insert into printer (id, organization_id, purpose, name, username, digest_ha1, kitchen_station_id) values
+         ('bar', 'org', 'orderTicket', '吧台', 'bar', 'ha1', 'bar-station'),
+         ('kitchen', 'org', 'orderTicket', '廚房', 'kitchen', 'ha1', 'kitchen-station'),
+         ('kitchen-2', 'org', 'orderTicket', '廚房二', 'kitchen-2', 'ha1', 'kitchen-station'),
+         ('elsewhere-bar', 'other', 'orderTicket', '吧台', 'elsewhere-bar', 'ha1', 'elsewhere-station');`,
     );
 
     await addOrder('paid-late', { paymentDate: '2026-11-12 03:00:00' });
@@ -110,6 +116,7 @@ describe('OrdersService.listKitchenOrders', () => {
          ('early-bar', 'paid-early', 'bar', 'org', 'order', '{latte}', 'original', 'printed'),
          ('early-kitchen', 'paid-early', 'kitchen', 'org', 'order', '{cake}', 'original', 'queued'),
          ('late-kitchen', 'paid-late', 'kitchen', 'org', 'order', '{tea}', 'original', 'queued'),
+         ('late-kitchen-2', 'paid-late', 'kitchen-2', 'org', 'order', '{own-cup-received}', 'original', 'queued'),
          ('scheduled-bar-cancelled', 'scheduled', 'bar', 'org', 'order', '{soda}', 'original', 'cancelled'),
          ('scheduled-bar-reprint', 'scheduled', 'bar', 'org', 'order', '{soda}', 'reprint', 'printed'),
          ('other-bar', 'other-store', 'elsewhere-bar', 'other', 'order', '{elsewhere}', 'original', 'printed');
@@ -181,6 +188,40 @@ describe('OrdersService.listKitchenOrders', () => {
       ['paid-early', ['cake']],
       ['paid-late', ['tea']],
     ]);
+  });
+
+  it('指定工作站時列出掛在它上面的每台印表機負責的品項，與印表機並用時只看該台', async () => {
+    const itemIdsOf = async (query: {
+      printerId?: string;
+      stationId: string;
+    }) =>
+      (await service.listKitchenOrders('biru', query)).map(({ id, items }) => [
+        id,
+        items.map((item) => item.id).sort(),
+      ]);
+
+    await expect(itemIdsOf({ stationId: 'bar-station' })).resolves.toEqual([
+      ['paid-early', ['latte']],
+    ]);
+    await expect(itemIdsOf({ stationId: 'kitchen-station' })).resolves.toEqual([
+      ['paid-early', ['cake']],
+      ['paid-late', ['own-cup-received', 'tea']],
+    ]);
+    await expect(
+      itemIdsOf({ printerId: 'kitchen-2', stationId: 'kitchen-station' }),
+    ).resolves.toEqual([['paid-late', ['own-cup-received']]]);
+    await expect(
+      itemIdsOf({ printerId: 'bar', stationId: 'kitchen-station' }),
+    ).resolves.toEqual([]);
+    await expect(itemIdsOf({ stationId: 'empty-station' })).resolves.toEqual(
+      [],
+    );
+  });
+
+  it('別家店的工作站查不到任何訂單', async () => {
+    await expect(
+      service.listKitchenOrders('biru', { stationId: 'elsewhere-station' }),
+    ).resolves.toEqual([]);
   });
 
   it('還沒收杯的自備杯品項不列，品項全在等杯的訂單也不列', async () => {
