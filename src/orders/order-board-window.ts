@@ -5,5 +5,3 @@ import { order } from '../db/schema/orders.js';
 export const BOARD_AT = sql`COALESCE(${order.pickupTime}, ${order.createdAt})`;
 
 export const BOARD_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-export const KITCHEN_RECALL_WINDOW_MS = 15 * 60 * 1000;
