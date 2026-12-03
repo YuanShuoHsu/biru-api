@@ -2,11 +2,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, getTableColumns } from 'drizzle-orm';
 import { I18nService } from 'nestjs-i18n';
 import webpush, { type RequestOptions } from 'web-push';
 
-import { pushSubscription, type PushSubscription } from '../db/schema/push.js';
+import {
+  pushSubscription,
+  pushSubscriptionTarget,
+  type PushSubscription,
+} from '../db/schema/push.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import type {
   I18nPath,
@@ -57,15 +61,19 @@ export class NotificationsService {
   ): Promise<void> {
     if (this.vapidDetails) {
       const subscriptions = await this.db
-        .select()
+        .select(getTableColumns(pushSubscription))
         .from(pushSubscription)
+        .innerJoin(
+          pushSubscriptionTarget,
+          eq(pushSubscriptionTarget.subscriptionId, pushSubscription.id),
+        )
         .where(
           and(
             eq(pushSubscription.app, 'storefront'),
             'orderId' in recipient
-              ? eq(pushSubscription.orderId, recipient.orderId)
+              ? eq(pushSubscriptionTarget.orderId, recipient.orderId)
               : eq(
-                  pushSubscription.waitlistTicketId,
+                  pushSubscriptionTarget.waitlistTicketId,
                   recipient.waitlistTicketId,
                 ),
           ),

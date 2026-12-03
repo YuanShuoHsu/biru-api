@@ -161,10 +161,14 @@ const PUSH_SUBSCRIPTION_COLUMNS = {
   id: true,
   app: true,
   lang: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const PUSH_SUBSCRIPTION_TARGET_COLUMNS = {
   orderId: true,
   waitlistTicketId: true,
   createdAt: true,
-  updatedAt: true,
 } as const;
 
 const SHARED_CART_PARTICIPANT_COLUMNS = {
@@ -261,6 +265,7 @@ const userData = async (userId: string) => {
     db.query.pushSubscription.findMany({
       where: eq(schema.pushSubscription.userId, userId),
       columns: PUSH_SUBSCRIPTION_COLUMNS,
+      with: { targets: { columns: PUSH_SUBSCRIPTION_TARGET_COLUMNS } },
     }),
     db.query.sharedCartParticipant.findMany({
       where: eq(schema.sharedCartParticipant.userId, userId),

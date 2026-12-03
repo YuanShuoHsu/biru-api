@@ -32,7 +32,7 @@ export class PushController {
   })
   @ApiOperation({
     summary:
-      '儲存瀏覽器的推播訂閱（同一 endpoint 覆蓋舊的）；登入會員綁定本人，訪客須綁定可讀的訂單或候位號碼牌',
+      '儲存瀏覽器的推播訂閱（同一 endpoint 更新金鑰，綁定的訂單與候位號碼牌會累加）；登入會員綁定本人，訪客須綁定可讀的訂單或候位號碼牌',
   })
   subscribe(
     @Body() dto: CreatePushSubscriptionDto,
