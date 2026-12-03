@@ -1100,7 +1100,9 @@ describe('WaitlistService.updateSettings', () => {
   it('ignores the retired hold and grace minutes', async () => {
     const { result, values } = update([{ maxPartySize: 10, minPartySize: 1 }]);
 
-    await expect(result).resolves.not.toHaveProperty('holdMinutes');
+    const settings = await result;
+    expect(settings).not.toHaveProperty('holdMinutes');
+    expect(settings).not.toHaveProperty('graceMinutes');
     expect(values.mock.calls[0][0]).not.toHaveProperty('holdMinutes');
     expect(values.mock.calls[0][0]).not.toHaveProperty('graceMinutes');
   });
