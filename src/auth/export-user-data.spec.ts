@@ -186,6 +186,9 @@ describe('POST /export-user-data', () => {
       [ann, bo],
     );
     await client.query(
+      `insert into push_subscription_target (id, subscription_id, order_id) values ('ann-push-target', 'ann-push', 'ann-order')`,
+    );
+    await client.query(
       `insert into shared_cart (id, organization_id, code, mode) values ('cart', 'biru', 'CART', 'dineIn')`,
     );
     await client.query(
@@ -330,7 +333,9 @@ describe('POST /export-user-data', () => {
       ],
       coupons: [],
       waitlistTickets: [],
-      pushSubscriptions: [{ id: 'ann-push' }],
+      pushSubscriptions: [
+        { id: 'ann-push', targets: [{ orderId: 'ann-order' }] },
+      ],
       sharedCarts: [{ id: 'ann-participant', nickname: 'Ann' }],
       employment: {
         employees: [{ id: 'ann-employee' }],

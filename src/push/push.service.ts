@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
 import { ORDER_ENDED_STATUSES, order } from '../db/schema/orders.js';
-import { pushSubscription } from '../db/schema/push.js';
+import { pushSubscription, pushSubscriptionTarget } from '../db/schema/push.js';
 import {
   WAITLIST_ENDED_STATUSES,
   waitlistTicket,
@@ -76,17 +76,29 @@ export class PushService {
       lang: lang ?? toLanguage(I18nContext.current()?.lang),
       app,
       userId: viewer?.id ?? null,
-      orderId: orderId ?? null,
-      waitlistTicketId: waitlistTicketId ?? null,
     };
 
-    await this.db
-      .insert(pushSubscription)
-      .values({ id: randomUUID(), ...values })
-      .onConflictDoUpdate({
-        target: pushSubscription.endpoint,
-        set: { ...values, updatedAt: new Date() },
-      });
+    await this.db.transaction(async (tx) => {
+      const [{ id: subscriptionId }] = await tx
+        .insert(pushSubscription)
+        .values({ id: randomUUID(), ...values })
+        .onConflictDoUpdate({
+          target: pushSubscription.endpoint,
+          set: { ...values, updatedAt: new Date() },
+        })
+        .returning({ id: pushSubscription.id });
+
+      if (orderId || waitlistTicketId)
+        await tx
+          .insert(pushSubscriptionTarget)
+          .values({
+            id: randomUUID(),
+            subscriptionId,
+            orderId: orderId ?? null,
+            waitlistTicketId: waitlistTicketId ?? null,
+          })
+          .onConflictDoNothing();
+    });
   }
 
   async unsubscribe({ endpoint }: DeletePushSubscriptionDto): Promise<void> {
@@ -100,12 +112,10 @@ export class PushService {
     const settled = new Date(now - ENDED_REOPEN_GRACE_MS);
 
     return this.db.transaction(async (tx) => {
-      await tx
-        .update(pushSubscription)
-        .set({ orderId: null })
-        .where(
+      await tx.delete(pushSubscriptionTarget).where(
+        or(
           inArray(
-            pushSubscription.orderId,
+            pushSubscriptionTarget.orderId,
             tx
               .select({ id: order.id })
               .from(order)
@@ -117,13 +127,8 @@ export class PushService {
                 ),
               ),
           ),
-        );
-      await tx
-        .update(pushSubscription)
-        .set({ waitlistTicketId: null })
-        .where(
           inArray(
-            pushSubscription.waitlistTicketId,
+            pushSubscriptionTarget.waitlistTicketId,
             tx
               .select({ id: waitlistTicket.id })
               .from(waitlistTicket)
@@ -137,15 +142,26 @@ export class PushService {
                 ),
               ),
           ),
-        );
+        ),
+      );
 
       const deleted = await tx
         .delete(pushSubscription)
         .where(
           and(
             isNull(pushSubscription.userId),
-            isNull(pushSubscription.orderId),
-            isNull(pushSubscription.waitlistTicketId),
+            lt(pushSubscription.updatedAt, settled),
+            notExists(
+              tx
+                .select({ id: pushSubscriptionTarget.id })
+                .from(pushSubscriptionTarget)
+                .where(
+                  eq(
+                    pushSubscriptionTarget.subscriptionId,
+                    pushSubscription.id,
+                  ),
+                ),
+            ),
           ),
         )
         .returning({ id: pushSubscription.id });

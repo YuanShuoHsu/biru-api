@@ -136,7 +136,7 @@ describe('WaitlistNotificationsService.onUpdated', () => {
   it('叫號交給通知服務推播號碼與門市名稱，沒有訂閱時才寄叫號信', async () => {
     await client.exec(`
       insert into waitlist_ticket (id, organization_id, service_date, prefix, number, party_size, locale, status, email, called_at)
-        values ('called', 'org', '2026-11-19', 'A', 8, 2, 'en', 'called', 'called@example.com', now());
+        values ('called', 'org', '2026-11-19', 'A', 8, 2, 'en', 'called', 'called@example.com', '2026-11-19T04:00:00Z');
     `);
 
     await service.onUpdated({
@@ -152,6 +152,7 @@ describe('WaitlistNotificationsService.onUpdated', () => {
           body: 'push.waitlist_called.body',
           args: { organizationName: 'Biru', ticketNumber: 'A008' },
           path: '/waitlist/biru/called',
+          tag: 'called:2026-11-19T04:00:00.000Z',
           ttlSeconds: 10 * 60,
         },
         email: expect.any(Function),

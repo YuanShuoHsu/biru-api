@@ -12,7 +12,7 @@ import webpush from 'web-push';
 import { createPGlite } from '../../test/pglite.js';
 import { languagesEnum } from '../db/schema/enums.js';
 import * as schema from '../db/schema/index.js';
-import { pushSubscription } from '../db/schema/push.js';
+import { pushSubscription, pushSubscriptionTarget } from '../db/schema/push.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
@@ -45,6 +45,7 @@ const CALLED: PushMessage = {
   body: 'push.waitlist_called.body',
   args: { organizationName: 'Biru', ticketNumber: 'A001' },
   path: '/waitlist/biru/t1',
+  tag: 't1:2026-12-03T04:00:00.000Z',
   ttlSeconds: 600,
 };
 
@@ -71,16 +72,25 @@ describe('NotificationsService.notify', () => {
       get: (name: string) => env[name],
     } as unknown as ConfigService);
 
-  const subscribe = (id: string, lang = 'zh-TW', ticket = 't1') =>
-    db.insert(pushSubscription).values({
+  const subscribe = async (
+    id: string,
+    lang = 'zh-TW',
+    target: { waitlistTicketId: string } | { orderId: string } = {
+      waitlistTicketId: 't1',
+    },
+  ) => {
+    await db.insert(pushSubscription).values({
       id,
       endpoint: `https://push.example.com/${id}`,
       p256dh: `${id}-p256dh`,
       auth: `${id}-auth`,
       lang: lang as never,
       app: 'storefront',
-      waitlistTicketId: ticket,
     });
+    await db
+      .insert(pushSubscriptionTarget)
+      .values({ id: `${id}-target`, subscriptionId: id, ...target });
+  };
 
   const subscriptionIds = async () =>
     (await db.select({ id: pushSubscription.id }).from(pushSubscription))
@@ -116,7 +126,7 @@ describe('NotificationsService.notify', () => {
   it('pushes to every subscription of the ticket in its language and sends no email', async () => {
     await subscribe('a', 'ja');
     await subscribe('b', 'en');
-    await subscribe('other', 'ko', 't2');
+    await subscribe('other', 'ko', { waitlistTicketId: 't2' });
 
     await serviceWith(VAPID).notify(
       { waitlistTicketId: 't1' },
@@ -134,6 +144,7 @@ describe('NotificationsService.notify', () => {
         title: `ja|push.waitlist_called.title|${JSON.stringify(CALLED.args)}`,
         body: `ja|push.waitlist_called.body|${JSON.stringify(CALLED.args)}`,
         path: '/ja/waitlist/biru/t1',
+        tag: 't1:2026-12-03T04:00:00.000Z',
       }),
       {
         agent: expect.any(Agent),
@@ -151,7 +162,7 @@ describe('NotificationsService.notify', () => {
   });
 
   it('emails when the ticket has no subscription', async () => {
-    await subscribe('other', 'ko', 't2');
+    await subscribe('other', 'ko', { waitlistTicketId: 't2' });
 
     await serviceWith(VAPID).notify(
       { waitlistTicketId: 't1' },
@@ -167,15 +178,7 @@ describe('NotificationsService.notify', () => {
       `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal) values ('o1', '{"name":"王小明"}', 'pickup', '1', 'Cash', 'org', 100);`,
     );
     await subscribe('ticket', 'ko');
-    await db.insert(pushSubscription).values({
-      id: 'order',
-      endpoint: 'https://push.example.com/order',
-      p256dh: 'order-p256dh',
-      auth: 'order-auth',
-      lang: 'en',
-      app: 'storefront',
-      orderId: 'o1',
-    });
+    await subscribe('order', 'en', { orderId: 'o1' });
 
     await serviceWith(VAPID).notify({ orderId: 'o1' }, { push: CALLED, email });
 
@@ -211,6 +214,7 @@ describe('NotificationsService.notify', () => {
       );
 
       expect(await subscriptionIds()).toEqual([]);
+      expect(await db.select().from(pushSubscriptionTarget)).toEqual([]);
       expect(email).toHaveBeenCalledOnce();
     },
   );
@@ -297,6 +301,27 @@ describe('NotificationsService.notify', () => {
     );
     expect(email).toHaveBeenCalledOnce();
     expect(sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('pushes to an endpoint bound to both a ticket and an order for either', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal) values ('o2', '{"name":"王小明"}', 'pickup', '2', 'Cash', 'org', 100);`,
+    );
+    await subscribe('both');
+    await db.insert(pushSubscriptionTarget).values({
+      id: 'both-order',
+      subscriptionId: 'both',
+      orderId: 'o2',
+    });
+
+    await serviceWith(VAPID).notify({ orderId: 'o2' }, { push: CALLED, email });
+    await serviceWith(VAPID).notify(
+      { waitlistTicketId: 't1' },
+      { push: CALLED, email },
+    );
+
+    expect(email).not.toHaveBeenCalled();
+    expect(sendNotification).toHaveBeenCalledTimes(2);
   });
 
   it('does nothing without a subscription or an email', async () => {

@@ -144,6 +144,7 @@ export class WaitlistNotificationsService {
                     ticketNumber,
                   },
                   path,
+                  tag: `${found.id}:${found.calledAt?.toISOString()}`,
                   ttlSeconds: holdMinutes * 60,
                 }
               : null,

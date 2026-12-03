@@ -20,6 +20,7 @@ export const UNTRACKED_TABLES = [
   'shared_cart_participant',
   'shared_cart_item',
   'push_subscription',
+  'push_subscription_target',
 ] as const;
 
 // 出勤與薪資資料不直接寫回，交給各自的建立流程重跑檢查、薪資鎖定與連動效果
