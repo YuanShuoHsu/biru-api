@@ -58,7 +58,7 @@ export class ReplyOrderReviewDto {
   reply: string;
 }
 
-export class StoreOrderReviewItemDto {
+class StoreOrderReviewItemDto {
   orderItemId: string;
 
   @ApiProperty({ description: '下單當時的品項名稱' })

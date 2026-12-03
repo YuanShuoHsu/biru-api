@@ -56,7 +56,7 @@ import {
 import { pageReportRows } from './report-paging.js';
 import { SalesReportService } from './sales-report.service.js';
 
-export const RATE_WINDOW_DAYS = 90;
+const RATE_WINDOW_DAYS = 90;
 
 export const roundMoney = (amount: number) => Math.round(amount * 100) / 100;
 

@@ -24,7 +24,7 @@ import {
 const MAX_COUNT = 9999;
 const MAX_AMOUNT = 9_999_999;
 
-export class CashDenominationsDto {
+class CashDenominationsDto {
   @IsOptional() @IsInt() @Min(0) @Max(MAX_COUNT) '1'?: number;
   @IsOptional() @IsInt() @Min(0) @Max(MAX_COUNT) '5'?: number;
   @IsOptional() @IsInt() @Min(0) @Max(MAX_COUNT) '10'?: number;
