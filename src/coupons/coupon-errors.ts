@@ -38,7 +38,7 @@ export const couponErrorCodes = [
   'usedUp',
 ] as const;
 
-export type CouponErrorCode = (typeof couponErrorCodes)[number];
+type CouponErrorCode = (typeof couponErrorCodes)[number];
 
 const errorBody = (code: CouponErrorCode, args?: Record<string, unknown>) => ({
   code,

@@ -6,7 +6,7 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 export const bannerErrorCodes = ['bannerNotFound', 'scheduleInvalid'] as const;
 
-export type BannerErrorCode = (typeof bannerErrorCodes)[number];
+type BannerErrorCode = (typeof bannerErrorCodes)[number];
 
 const errorBody = (code: BannerErrorCode) => ({
   code,

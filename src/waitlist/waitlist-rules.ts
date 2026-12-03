@@ -13,7 +13,7 @@ import type {
 
 export const DEFAULT_CUTOFF_MINUTES = 60;
 export const CALLED_HOLD_MINUTES = 10;
-export const CONFIRMED_HOLD_MINUTES = 20;
+const CONFIRMED_HOLD_MINUTES = 20;
 
 export const DEFAULT_WAITLIST_GROUPS: WaitlistGroup[] = [
   { maxPartySize: 2, minPartySize: 1, prefix: 'A' },

@@ -14,7 +14,7 @@ export const SAMPLE_WEEKS = 8;
 
 const MIN_SAMPLE_DAYS = 4;
 
-export interface UsageWindow {
+interface UsageWindow {
   start: number;
   end: number;
 }
@@ -44,7 +44,7 @@ export const median = (values: number[]): number | null => {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 
-export interface BatchSuggestion {
+interface BatchSuggestion {
   typicalUsage: number | null;
   sampleDays: number;
   suggestedBatches: number | null;

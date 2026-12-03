@@ -21,7 +21,7 @@ export const organizationErrorCodes = [
   'specialHoursTooLong',
 ] as const;
 
-export type OrganizationErrorCode = (typeof organizationErrorCodes)[number];
+type OrganizationErrorCode = (typeof organizationErrorCodes)[number];
 
 const errorBody = (
   code: OrganizationErrorCode,

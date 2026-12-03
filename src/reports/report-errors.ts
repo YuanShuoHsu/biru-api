@@ -6,7 +6,7 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 export const reportErrorCodes = ['rangeInvalid', 'rangeTooLong'] as const;
 
-export type ReportErrorCode = (typeof reportErrorCodes)[number];
+type ReportErrorCode = (typeof reportErrorCodes)[number];
 
 export const badRequestError = (code: ReportErrorCode) =>
   new BadRequestException({

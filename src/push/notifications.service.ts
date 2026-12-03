@@ -21,7 +21,7 @@ import { pinnedAgent, resolvePublicAddresses } from './public-address.js';
 
 const PUSH_TIMEOUT_MS = 10_000;
 
-export type PushRecipient = { waitlistTicketId: string } | { orderId: string };
+type PushRecipient = { waitlistTicketId: string } | { orderId: string };
 
 export type PushMessage = {
   title: I18nPath;

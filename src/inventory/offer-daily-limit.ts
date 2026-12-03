@@ -41,7 +41,7 @@ import { badRequestError } from '../menus/menu-errors.js';
 
 type Tx = Pick<DrizzleDB, 'select' | 'update'>;
 
-export interface BusinessDay {
+interface BusinessDay {
   of: (time: number) => string;
   startOf: (time: number) => Date;
 }

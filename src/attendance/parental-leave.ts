@@ -22,7 +22,7 @@ export const parentalMode = (
     ? ('daily' as const)
     : ('continuous' as const);
 
-export interface ParentalCase {
+interface ParentalCase {
   id: string;
   eventDate: Date;
   childId?: string | null;
