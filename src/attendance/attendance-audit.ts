@@ -98,6 +98,7 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'payroll.draft': { resource: 'payslip', action: 'create' },
   'payroll.reviewed': { resource: 'payslip', action: 'review' },
   'payroll.published': { resource: 'payslip', action: 'publish' },
+  'payroll.statements.export': { resource: 'payslip', action: 'export' },
   'payroll.earningType.create': { resource: 'earningType', action: 'create' },
   'payroll.earningType.rename': { resource: 'earningType', action: 'update' },
   'payroll.earningType.restore': { resource: 'earningType', action: 'restore' },

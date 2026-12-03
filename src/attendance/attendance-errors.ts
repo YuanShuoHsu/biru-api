@@ -107,6 +107,7 @@ export const attendanceErrorCodes = [
   'parentalTotalLimit',
   'partTimeLadderRequiresPartTime',
   'payrollBlocked',
+  'payrollExportTooLarge',
   'payrollLocked',
   'payrollRuleSetMissing',
   'payrollSourceChanged',
@@ -143,17 +144,24 @@ export const attendanceErrorCodes = [
 
 export type AttendanceErrorCode = (typeof attendanceErrorCodes)[number];
 
-const translate = (code: AttendanceErrorCode) =>
-  I18nContext.current<I18nTranslations>()?.t(`common.attendance.${code}`) ??
-  code;
+const translate = (code: AttendanceErrorCode, args?: Record<string, unknown>) =>
+  I18nContext.current<I18nTranslations>()?.t(`common.attendance.${code}`, {
+    args,
+  }) ?? code;
 
-const errorBody = (code: AttendanceErrorCode) => ({
+const errorBody = (
+  code: AttendanceErrorCode,
+  args?: Record<string, unknown>,
+) => ({
   code,
-  message: translate(code),
+  message: translate(code, args),
 });
 
-export const badRequestError = (code: AttendanceErrorCode) =>
-  new BadRequestException({ error: 'Bad Request', ...errorBody(code) });
+export const badRequestError = (
+  code: AttendanceErrorCode,
+  args?: Record<string, unknown>,
+) =>
+  new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
 export const conflictError = (code: AttendanceErrorCode) =>
   new ConflictException({ error: 'Conflict', ...errorBody(code) });

@@ -6,6 +6,7 @@ import { PayrollEarningsService } from './payroll-earnings.service.js';
 import { PayrollWithholdingController } from './payroll-withholding.controller.js';
 import { PayrollWithholdingService } from './payroll-withholding.service.js';
 import { PayrollRulesService } from './payroll-rules.service.js';
+import { PayrollStatementCsvService } from './payroll-statement-csv.service.js';
 import { PayrollController } from './payroll.controller.js';
 import { PayrollService } from './payroll.service.js';
 
@@ -21,6 +22,7 @@ import { PayrollService } from './payroll.service.js';
     PayrollRulesService,
     PayrollEarningsService,
     PayrollWithholdingService,
+    PayrollStatementCsvService,
   ],
   exports: [PayrollEarningsService, PayrollRulesService, PayrollService],
 })
