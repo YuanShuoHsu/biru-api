@@ -478,6 +478,8 @@ export type I18nTranslations = {
             "pickupTooCloseToClosing": string;
             "pickupTooFarAhead": string;
             "pickupTooSoon": string;
+            "qrCardPdfTooLong": string;
+            "qrCardPdfUnsupportedCharacter": string;
             "statusChanged": string;
             "tableNumberOutOfRange": string;
         };
@@ -500,6 +502,14 @@ export type I18nTranslations = {
             "perUserLimitReached": string;
             "reportMonthNotStarted": string;
             "settingNotFound": string;
+        };
+        "qrCards": {
+            "scanToJoinWaitlist": string;
+            "scanToOrder": string;
+            "table": string;
+            "waitlist": string;
+            "wifiName": string;
+            "wifiPassword": string;
         };
         "quant": {
             "aiKeyInvalid": string;

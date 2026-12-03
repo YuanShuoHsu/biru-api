@@ -46,6 +46,8 @@ export const orderErrorCodes = [
   'pickupTooCloseToClosing',
   'pickupTooFarAhead',
   'pickupTooSoon',
+  'qrCardPdfTooLong',
+  'qrCardPdfUnsupportedCharacter',
   'statusChanged',
   'tableNumberOutOfRange',
 ] as const;

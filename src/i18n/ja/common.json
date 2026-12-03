@@ -404,6 +404,8 @@
     "pickupTooCloseToClosing": "この受取時間は閉店時間に近すぎます。別の時間を選択してください",
     "pickupTooFarAhead": "この受取時間は予約可能な範囲を超えています。別の時間を選択してください",
     "pickupTooSoon": "この受取時間では準備が間に合いません。別の時間を選択してください",
+    "qrCardPdfTooLong": "店舗名が長すぎて、QRコードがカードに収まりません。店舗名を短くしてからもう一度お試しください",
+    "qrCardPdfUnsupportedCharacter": "QRカードPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
     "statusChanged": "注文のステータスが変更されました。ページを更新してもう一度お試しください",
     "tableNumberOutOfRange": "テーブル番号は 1 から店内テーブル数までの範囲で指定してください"
   },
@@ -426,6 +428,14 @@
     "perUserLimitReached": "このクーポンは既に交換済みです",
     "reportMonthNotStarted": "レポートの月はまだ始まっていません",
     "settingNotFound": "ねこ缶のルールがまだ設定されていません"
+  },
+  "qrCards": {
+    "scanToJoinWaitlist": "QRコードを読み取って順番待ちに登録",
+    "scanToOrder": "QRコードを読み取って注文",
+    "table": "テーブル {tableNumber}",
+    "waitlist": "順番待ち",
+    "wifiName": "Wi-Fi：{ssid}",
+    "wifiPassword": "パスワード：{password}"
   },
   "quant": {
     "aiKeyInvalid": "Claude API キーの検証に失敗しました：{message}",
