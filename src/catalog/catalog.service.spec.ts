@@ -954,3 +954,44 @@ describe('CatalogService', () => {
     });
   });
 });
+
+describe('CatalogService.updateSection 鎖定', () => {
+  it('讀現有分類時以 no key update 鎖住該列後才更新', async () => {
+    const calls: string[] = [];
+    const tx = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            for: (strength: string) => {
+              calls.push(`lock:${strength}`);
+              return Promise.resolve([{ ownerOrganizationId: null }]);
+            },
+          }),
+        }),
+      }),
+      update: () => ({
+        set: () => ({
+          where: () => ({
+            returning: () => {
+              calls.push('update');
+              return Promise.resolve([{ id: 'drinks' }]);
+            },
+          }),
+        }),
+      }),
+    };
+    const db = {
+      transaction: (run: (t: typeof tx) => unknown) => run(tx),
+    };
+    const service = new CatalogService(
+      db as unknown as DrizzleDB,
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
+    );
+
+    await service.updateSection('drinks', { name: name('飲品') });
+
+    expect(calls).toEqual(['lock:no key update', 'update']);
+  });
+});
