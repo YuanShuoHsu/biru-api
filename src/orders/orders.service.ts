@@ -186,11 +186,7 @@ import {
   awaitsCustomerCupSql,
   isOwnCupItem,
 } from './own-cup.js';
-import {
-  BOARD_AT,
-  BOARD_WINDOW_MS,
-  KITCHEN_RECALL_WINDOW_MS,
-} from './order-board-window.js';
+import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
 import { pickupHoursError } from './pickup-hours.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import { orderPrepMinutes } from './prep-estimate.js';
@@ -1146,52 +1142,9 @@ export class OrdersService {
     );
   }
 
-  listKitchenOrders(
-    organizationSlug: string,
-    query: KitchenOrdersQueryDto,
-  ): Promise<KitchenOrderResponseDto[]> {
-    return this.findKitchenOrders(organizationSlug, query, {
-      hidesAwaitingCup: true,
-      orderBy: [
-        asc(sql`COALESCE(${order.pickupTime}, ${order.paymentDate})`),
-        asc(order.createdAt),
-        asc(order.id),
-      ],
-      where: and(
-        eq(order.orderStatus, 'OrderProcessing'),
-        gte(
-          BOARD_AT,
-          utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
-        ),
-      ),
-    });
-  }
-
-  listRecentKitchenOrders(
-    organizationSlug: string,
-    query: KitchenOrdersQueryDto,
-  ): Promise<KitchenOrderResponseDto[]> {
-    return this.findKitchenOrders(organizationSlug, query, {
-      hidesAwaitingCup: false,
-      orderBy: [desc(order.readyAt), asc(order.id)],
-      where: and(
-        eq(order.orderStatus, 'OrderPickupAvailable'),
-        gte(
-          order.readyAt,
-          utcTimestampParam(new Date(Date.now() - KITCHEN_RECALL_WINDOW_MS)),
-        ),
-      ),
-    });
-  }
-
-  private async findKitchenOrders(
+  async listKitchenOrders(
     organizationSlug: string,
     { printerId, stationId }: KitchenOrdersQueryDto,
-    {
-      hidesAwaitingCup,
-      orderBy,
-      where,
-    }: { hidesAwaitingCup: boolean; orderBy: SQL[]; where: SQL | undefined },
   ): Promise<KitchenOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
@@ -1213,7 +1166,11 @@ export class OrdersService {
     const found = await this.db.query.order.findMany({
       where: and(
         eq(order.sellerId, org.id),
-        where,
+        eq(order.orderStatus, 'OrderProcessing'),
+        gte(
+          BOARD_AT,
+          utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
+        ),
         printerIds
           ? exists(
               this.db
@@ -1230,29 +1187,28 @@ export class OrdersService {
                 ),
             )
           : undefined,
-        hidesAwaitingCup
-          ? or(
-              notExists(
-                this.db
-                  .select({ id: orderItem.id })
-                  .from(orderItem)
-                  .where(eq(orderItem.orderId, order.id)),
+        or(
+          notExists(
+            this.db
+              .select({ id: orderItem.id })
+              .from(orderItem)
+              .where(eq(orderItem.orderId, order.id)),
+          ),
+          exists(
+            this.db
+              .select({ id: orderItem.id })
+              .from(orderItem)
+              .where(
+                and(eq(orderItem.orderId, order.id), not(awaitsCustomerCupSql)),
               ),
-              exists(
-                this.db
-                  .select({ id: orderItem.id })
-                  .from(orderItem)
-                  .where(
-                    and(
-                      eq(orderItem.orderId, order.id),
-                      not(awaitsCustomerCupSql),
-                    ),
-                  ),
-              ),
-            )
-          : undefined,
+          ),
+        ),
       ),
-      orderBy,
+      orderBy: [
+        asc(sql`COALESCE(${order.pickupTime}, ${order.paymentDate})`),
+        asc(order.createdAt),
+        asc(order.id),
+      ],
       limit: ADMIN_BOARD_COLUMN_LIMIT,
       with: ADMIN_ORDER_RELATIONS,
     });
@@ -1288,7 +1244,7 @@ export class OrdersService {
         .filter(
           (item) =>
             (!stationItemIds || stationItemIds.has(item.id)) &&
-            !(hidesAwaitingCup && awaitsCustomerCup(item)),
+            !awaitsCustomerCup(item),
         )
         .map((item) => ({
           ...item,
@@ -1381,12 +1337,6 @@ export class OrdersService {
           toAdminOrder({
             ...current,
             ...updated,
-            ...(rule.clearsPreparedItems && {
-              items: current.items.map((item) => ({
-                ...item,
-                preparedAt: null,
-              })),
-            }),
           }),
         );
       }
@@ -1423,17 +1373,6 @@ export class OrdersService {
         ),
       )
       .returning();
-
-    if (rule.clearsPreparedItems && updated.length)
-      await tx
-        .update(orderItem)
-        .set({ preparedAt: null })
-        .where(
-          inArray(
-            orderItem.orderId,
-            updated.map(({ id }) => id),
-          ),
-        );
 
     const lowStock: LowStockReachedEvent[] = [];
     const offerStockChanged = new Set<string>();
@@ -1539,102 +1478,6 @@ export class OrdersService {
     } satisfies OrderUpdatedEvent);
 
     return { ...found, ...updated };
-  }
-
-  async setOrderItemPrepared(
-    organizationSlug: string,
-    orderId: string,
-    orderItemId: string,
-    prepared: boolean,
-  ): Promise<OrderItemResponseDto> {
-    const org = await this.getOrgBySlug(organizationSlug);
-
-    const { item: updated, transition } = await this.db.transaction(
-      async (tx) => {
-        const [found] = await tx
-          .select({ orderStatus: order.orderStatus })
-          .from(order)
-          .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
-          .for('update');
-        if (!found) throw notFoundError('orderNotFound');
-        if (
-          found.orderStatus !== 'OrderProcessing' &&
-          (prepared || found.orderStatus !== 'OrderPickupAvailable')
-        )
-          throw badRequestError('statusChanged');
-
-        const [previous] = await tx
-          .select({ preparedAt: orderItem.preparedAt })
-          .from(orderItem)
-          .where(
-            and(eq(orderItem.id, orderItemId), eq(orderItem.orderId, orderId)),
-          );
-        if (!previous) throw notFoundError('orderItemNotFound');
-
-        const [item] = await tx
-          .update(orderItem)
-          .set({
-            preparedAt: prepared
-              ? sql`coalesce(${orderItem.preparedAt}, now())`
-              : null,
-          })
-          .where(eq(orderItem.id, orderItemId))
-          .returning();
-
-        const refundedQuantities = refundedQuantitiesOf(
-          await tx
-            .select({ items: refund.items })
-            .from(refund)
-            .where(eq(refund.orderId, orderId)),
-        );
-        const isFullyRefunded = ({
-          id,
-          orderQuantity,
-        }: Pick<OrderItem, 'id' | 'orderQuantity'>) =>
-          (refundedQuantities.get(id) ?? 0) >= orderQuantity;
-
-        if (prepared && isFullyRefunded(item))
-          throw badRequestError('orderItemRefunded');
-
-        const transition = prepared
-          ? (
-              await tx
-                .select({
-                  id: orderItem.id,
-                  orderQuantity: orderItem.orderQuantity,
-                  preparedAt: orderItem.preparedAt,
-                })
-                .from(orderItem)
-                .where(eq(orderItem.orderId, orderId))
-            ).every(
-              (other) => other.preparedAt !== null || isFullyRefunded(other),
-            )
-            ? findTransition('admin', 'OrderProcessing', 'OrderPickupAvailable')
-            : undefined
-          : found.orderStatus === 'OrderPickupAvailable' &&
-              previous.preparedAt &&
-              !isFullyRefunded(item)
-            ? findTransition('admin', 'OrderPickupAvailable', 'OrderProcessing')
-            : undefined;
-        if (
-          transition &&
-          !(await this.runTransition(tx, transition, [orderId])).updated.length
-        )
-          throw badRequestError('statusChanged');
-
-        return { item, transition };
-      },
-    );
-
-    if (transition)
-      this.emitTransitioned(transition, [{ id: orderId, sellerId: org.id }]);
-
-    this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
-      orderId,
-      organizationId: org.id,
-    } satisfies OrderUpdatedEvent);
-
-    return updated;
   }
 
   async receiveOrderItemCup(

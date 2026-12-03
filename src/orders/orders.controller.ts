@@ -71,7 +71,6 @@ import {
   OrderReceiptResponseDto,
   OrderResponseDto,
 } from './dto/order-response.dto.js';
-import { SetOrderItemPreparedDto } from './dto/set-order-item-prepared.dto.js';
 import { orderAccessToken } from './order-access-token.js';
 import { OrderCsvService } from './order-csv.service.js';
 import {
@@ -211,20 +210,6 @@ export class OrdersController {
     return this.ordersService.listKitchenOrders(organizationSlug, query);
   }
 
-  @Get('kitchen/recent')
-  @Roles({ order: ['read'] }, 'organizationSlug')
-  @ApiOperation({
-    summary:
-      '查詢最近 15 分鐘內轉為可取餐、可叫回廚房的訂單（依轉為可取餐的時間由新到舊）',
-  })
-  @ApiOkResponse({ type: [KitchenOrderResponseDto] })
-  findRecentKitchenOrders(
-    @Param('organizationSlug') organizationSlug: string,
-    @Query() query: KitchenOrdersQueryDto,
-  ): Promise<KitchenOrderResponseDto[]> {
-    return this.ordersService.listRecentKitchenOrders(organizationSlug, query);
-  }
-
   @Get('prep-estimate')
   @ApiOperation({ summary: '查詢目前出餐約需幾分鐘（公開）' })
   findPrepEstimate(
@@ -273,35 +258,6 @@ export class OrdersController {
       organizationSlug,
       orderId,
       dto,
-    );
-  }
-
-  @Patch(':orderId/items/:orderItemId/prepared')
-  @Roles({ order: ['update'] }, 'organizationSlug')
-  @Audit(
-    {
-      resource: 'order',
-      idSource: { param: 'orderItemId' },
-      via: { table: 'orderItem', ownerColumn: 'orderId' },
-    },
-    { resource: 'order', idSource: { param: 'orderId' } },
-  )
-  @ApiOperation({
-    summary:
-      '標記品項做好或取消標記（訂單製作中才可；最後一項做好時訂單自動轉為可取餐，可取餐時取消做好的品項會退回製作中）',
-  })
-  @ApiOkResponse({ type: OrderItemResponseDto })
-  setItemPrepared(
-    @Param('organizationSlug') organizationSlug: string,
-    @Param('orderId') orderId: string,
-    @Param('orderItemId') orderItemId: string,
-    @Body() { prepared }: SetOrderItemPreparedDto,
-  ): Promise<OrderItemResponseDto> {
-    return this.ordersService.setOrderItemPrepared(
-      organizationSlug,
-      orderId,
-      orderItemId,
-      prepared,
     );
   }
 
