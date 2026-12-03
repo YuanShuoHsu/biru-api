@@ -669,6 +669,12 @@ export class RecipesService {
     } catch (error) {
       if (isUniqueViolation(error))
         throw conflictError('recipeIngredientExists');
+      if (isForeignKeyViolation(error))
+        throw notFoundError(
+          pgConstraint(error) === 'recipe_ingredient_recipe_id_recipe_id_fk'
+            ? 'recipeNotFound'
+            : 'ingredientNotFound',
+        );
       throw error;
     }
   }
@@ -796,6 +802,7 @@ export class RecipesService {
       .select({ recipeId: recipeIngredient.recipeId })
       .from(recipeIngredient)
       .where(eq(recipeIngredient.id, recipeIngredientId));
+    if (!row) throw notFoundError('recipeIngredientNotFound');
 
     const materials = await this.materialsOf([row.recipeId], true);
     const material = materials

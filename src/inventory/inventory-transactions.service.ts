@@ -532,6 +532,14 @@ export class InventoryTransactionsService {
           )
           .orderBy(asc(ingredient.id))
           .for('update');
+        if (
+          locked.length !==
+          new Set([
+            ingredientId,
+            ...used.map(({ ingredientId }) => ingredientId),
+          ]).size
+        )
+          throw notFoundError('ingredientNotFound');
 
         const shortfalls = used.flatMap(({ ingredientId, quantity }) => {
           const material = locked.find(({ id }) => id === ingredientId);
@@ -742,6 +750,8 @@ export class InventoryTransactionsService {
           .where(inArray(ingredient.id, [...quantities.keys()]))
           .orderBy(asc(ingredient.id))
           .for('update');
+        if (locked.length !== quantities.size)
+          throw notFoundError('ingredientNotFound');
 
         const shortfalls = [...quantities].flatMap(([ingredientId, used]) => {
           const material = locked.find(({ id }) => id === ingredientId);
@@ -856,7 +866,8 @@ export class InventoryTransactionsService {
               eq(supplier.id, supplierId),
               eq(supplier.organizationId, organizationId),
             ),
-          );
+          )
+          .for('key share');
         if (!found) throw notFoundError('supplierNotFound');
       }
 
@@ -877,7 +888,9 @@ export class InventoryTransactionsService {
             ),
             eq(ingredient.organizationId, organizationId),
           ),
-        );
+        )
+        .orderBy(asc(ingredient.id))
+        .for('update');
 
       const entries = items.map(({ ingredientId, packages, quantity }) => {
         const spec = specs.find(({ id }) => id === ingredientId);
