@@ -32,6 +32,8 @@ const csvCell = (value: CsvCell): string => {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
+export const dollars = (cents: string) => Number(cents) / 100;
+
 export const toCsv = (rows: CsvCell[][]): string =>
   `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 
@@ -155,7 +157,6 @@ export class ReportCsvService {
     const lang = toLanguage(I18nContext.current()?.lang);
     const t = (key: CsvColumn) =>
       this.i18n.t(`common.reports.csv.${key}`, { lang });
-    const dollars = (cents: string) => Number(cents) / 100;
     const amounts = (row: typeof totals) => [
       row.headcount,
       dollars(row.grossCents),

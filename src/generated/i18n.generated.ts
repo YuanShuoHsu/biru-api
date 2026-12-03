@@ -170,6 +170,7 @@ export type I18nTranslations = {
             "parentalTotalLimit": string;
             "partTimeLadderRequiresPartTime": string;
             "payrollBlocked": string;
+            "payrollExportTooLarge": string;
             "payrollLocked": string;
             "payrollRuleSetMissing": string;
             "payrollSourceChanged": string;
@@ -587,7 +588,10 @@ export type I18nTranslations = {
                 "customerName": string;
                 "customerTelephone": string;
                 "day": string;
+                "deduction": string;
                 "discount": string;
+                "email": string;
+                "employee": string;
                 "employerInsurance": string;
                 "employerPension": string;
                 "gross": string;
@@ -601,13 +605,16 @@ export type I18nTranslations = {
                 "menuItem": string;
                 "missingEmployerInsurance": string;
                 "mode": string;
+                "month": string;
                 "net": string;
+                "netPay": string;
                 "noJobTitle": string;
                 "note": string;
                 "opening": string;
                 "orderNumber": string;
                 "orderStatus": string;
                 "orders": string;
+                "paidOn": string;
                 "paymentDate": string;
                 "paymentMethod": string;
                 "personnelCost": string;
@@ -621,6 +628,7 @@ export type I18nTranslations = {
                 "revenue": string;
                 "revenueExcludingTax": string;
                 "standardCost": string;
+                "status": string;
                 "subtotal": string;
                 "tableNumber": string;
                 "theoreticalConsumption": string;
@@ -665,6 +673,11 @@ export type I18nTranslations = {
                 "Jkopay": string;
                 "TWQR": string;
                 "WeiXin": string;
+            };
+            "payslipStatuses": {
+                "draft": string;
+                "reviewed": string;
+                "published": string;
             };
             "rangeInvalid": string;
             "rangeTooLong": string;
