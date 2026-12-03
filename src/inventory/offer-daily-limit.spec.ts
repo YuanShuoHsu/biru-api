@@ -170,6 +170,7 @@ describe('24 小時營業門市的換日點', () => {
       ['new', 'Mo-Su 00:00-00:00'],
       ['first', 'Mo-Su 00:00-00:00'],
       ['regular', 'Mo-Su 07:00-22:00'],
+      ['brand', 'Mo-Su 06:00-04:00'],
     ])
       await client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ($1, $1, $1, now(), 'TW', '桃園市', '大園區', '中正東路一段', $2)`,
@@ -210,6 +211,7 @@ describe('24 小時營業門市的換日點', () => {
   });
 
   it('follows the whole brand until the store has 28 days of orders', async () => {
+    await addOrders('brand', 40, (hour) => (hour === 5 ? 0 : 3));
     await addOrders(
       'new',
       7,
