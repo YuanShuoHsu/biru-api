@@ -88,11 +88,7 @@ describe('WaitlistService.createTicket', () => {
   });
 
   it.each([
-    [
-      'waitlistDisabled',
-      { enabled: false, groups },
-      ALWAYS_OPEN,
-    ],
+    ['waitlistDisabled', { enabled: false, groups }, ALWAYS_OPEN],
     ['waitlistClosed', { enabled: true, groups }, NEVER_OPEN],
     ['waitlistCutoff', { enabled: true, groups }, CLOSING_SOON],
   ])(
