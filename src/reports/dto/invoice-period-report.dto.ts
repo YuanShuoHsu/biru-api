@@ -7,7 +7,7 @@ import {
   type InvoiceStatus,
 } from '../../db/schema/invoices.js';
 
-export const INVOICE_PERIOD_PATTERN = /^20\d{2}-(0[13579]|11)$/;
+const INVOICE_PERIOD_PATTERN = /^20\d{2}-(0[13579]|11)$/;
 
 export class InvoicePeriodReportQueryDto {
   @ApiProperty({
@@ -18,13 +18,10 @@ export class InvoicePeriodReportQueryDto {
   period: string;
 }
 
-export const INVOICE_ANOMALY_KINDS = [
-  'notIssued',
-  'refundInvoiceFailed',
-] as const;
+const INVOICE_ANOMALY_KINDS = ['notIssued', 'refundInvoiceFailed'] as const;
 export type InvoiceAnomalyKind = (typeof INVOICE_ANOMALY_KINDS)[number];
 
-export class InvoicePeriodAmountDto {
+class InvoicePeriodAmountDto {
   @ApiProperty({ description: '含稅金額' }) amount: number;
 
   @ApiProperty({

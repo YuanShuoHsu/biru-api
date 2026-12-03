@@ -6,9 +6,9 @@ import type {
   WithholdingTable,
 } from '../db/schema/payroll.js';
 
-export const MINIMUM_EMPLOYER_PENSION_PERCENT = 6;
+const MINIMUM_EMPLOYER_PENSION_PERCENT = 6;
 
-export const HEALTH_INSURANCE_WEEKLY_MINUTES = 12 * 60;
+const HEALTH_INSURANCE_WEEKLY_MINUTES = 12 * 60;
 
 export const LABOR_INSURANCE_MANDATORY_HEADCOUNT = 5;
 
@@ -16,9 +16,8 @@ const MINIMUM_INSURABLE_AGE = 15;
 
 const MAXIMUM_INSURABLE_AGE = 65;
 
-export const employmentInsuranceEligible = (
-  legalStatus: AttendanceLegalStatus,
-) => legalStatus === 'national' || legalStatus === 'spouse';
+const employmentInsuranceEligible = (legalStatus: AttendanceLegalStatus) =>
+  legalStatus === 'national' || legalStatus === 'spouse';
 
 export const pensionApplicable = (legalStatus: AttendanceLegalStatus) =>
   legalStatus !== 'foreignStudent' && legalStatus !== 'otherForeigner';
@@ -354,7 +353,7 @@ export function tableWithholding(
 }
 
 // 薪資所得扣繳辦法 §7 II 1：非每月給付之薪資未達稅額表無配偶及受扶養親屬者之起扣點免扣
-export function withholdingThresholdCents(
+function withholdingThresholdCents(
   table: WithholdingTable,
   exemptTaxCents: bigint,
 ) {
