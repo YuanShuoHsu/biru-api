@@ -143,6 +143,7 @@ describe('NotificationsService.notify', () => {
         title: `ja|push.waitlist_called.title|${JSON.stringify(CALLED.args)}`,
         body: `ja|push.waitlist_called.body|${JSON.stringify(CALLED.args)}`,
         path: '/ja/waitlist/biru/t1',
+        tag: 't1',
       }),
       {
         agent: expect.any(Agent),
@@ -181,6 +182,9 @@ describe('NotificationsService.notify', () => {
     await serviceWith(VAPID).notify({ orderId: 'o1' }, { push: CALLED, email });
 
     expect(email).not.toHaveBeenCalled();
+    expect(
+      JSON.parse(sendNotification.mock.calls[0][1] as string),
+    ).toMatchObject({ tag: 'o1' });
     expect(sendNotification).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ endpoint: 'https://push.example.com/order' }),
       expect.any(String),

@@ -80,7 +80,15 @@ export class NotificationsService {
         );
       if (
         subscriptions.length &&
-        (!push || (await this.pushAll(subscriptions, push, this.vapidDetails)))
+        (!push ||
+          (await this.pushAll(
+            subscriptions,
+            push,
+            'orderId' in recipient
+              ? recipient.orderId
+              : recipient.waitlistTicketId,
+            this.vapidDetails,
+          )))
       )
         return;
     }
@@ -90,11 +98,12 @@ export class NotificationsService {
   private async pushAll(
     subscriptions: PushSubscription[],
     message: PushMessage,
+    tag: string,
     vapidDetails: VapidDetails,
   ): Promise<boolean> {
     const delivered = await Promise.all(
       subscriptions.map((subscription) =>
-        this.pushTo(subscription, message, vapidDetails),
+        this.pushTo(subscription, message, tag, vapidDetails),
       ),
     );
     return delivered.includes(true);
@@ -103,6 +112,7 @@ export class NotificationsService {
   private async pushTo(
     { id, endpoint, p256dh, auth, lang }: PushSubscription,
     { title, body, args, path, ttlSeconds }: PushMessage,
+    tag: string,
     vapidDetails: VapidDetails,
   ): Promise<boolean> {
     const { hostname, protocol } = new URL(endpoint);
@@ -124,6 +134,7 @@ export class NotificationsService {
           title: this.i18n.t(title, { lang, args }),
           body: this.i18n.t(body, { lang, args }),
           path: `/${lang}${path}`,
+          tag,
         }),
         {
           agent,
