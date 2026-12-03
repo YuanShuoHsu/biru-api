@@ -294,7 +294,11 @@ export class CatalogService {
   }
 
   async items(catalogSectionId: string): Promise<WithImageRef<CatalogItem>[]> {
-    await this.section(catalogSectionId);
+    const found = await this.db.query.catalogSection.findFirst({
+      where: eq(catalogSection.id, catalogSectionId),
+      columns: { id: true },
+    });
+    if (!found) throw notFoundError('catalogSectionNotFound');
 
     return this.db.query.catalogItem.findMany({
       ...imageRefQuery,
