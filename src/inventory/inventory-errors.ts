@@ -17,6 +17,7 @@ export const inventoryErrorCodes = [
   'modifierRecipeYieldNotOne',
   'packageRequired',
   'packageUnitIncompatible',
+  'priceHistoryNotFound',
   'purchaseFieldsOnSourcedIngredient',
   'receiptNotFound',
   'receiptPackageMissing',

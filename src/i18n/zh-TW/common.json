@@ -237,6 +237,7 @@
     "modifierRecipeYieldNotOne": "綁定選項的食譜份量必須為 1",
     "packageRequired": "沒有來源食譜的食材須填寫包裝價格、內容量與單位",
     "packageUnitIncompatible": "內容量單位與庫存單位不相容",
+    "priceHistoryNotFound": "找不到這項食材的這筆報價紀錄",
     "purchaseFieldsOnSourcedIngredient": "由來源食譜製成的食材不能設定包裝價格、內容量或供應商",
     "receiptNotFound": "找不到這張進貨單",
     "receiptPackageMissing": "這項食材沒有設定包裝規格，請直接填寫數量",
