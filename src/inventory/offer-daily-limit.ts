@@ -13,10 +13,12 @@ import {
 
 import {
   DAY_MS,
+  PLATFORM_UTC_OFFSET_MS,
   platformDateString,
   platformDayNumber,
 } from '../common/constants/timezone.js';
 import {
+  DEFAULT_BUSINESS_DAY_START_MINUTES,
   openingCalendar,
   type OpeningCalendar,
 } from '../common/utils/opening-hours.js';
@@ -61,17 +63,149 @@ export const businessDayOf = (calendar: OpeningCalendar): BusinessDay => {
   };
 };
 
-export const loadOpeningCalendar = async (
+const QUIET_HOUR_WINDOW_DAYS = 90;
+const QUIET_HOUR_MIN_DAYS = 28;
+const HOUR_MS = 60 * 60 * 1000;
+const HOURS_FROM_DEFAULT = Array.from(
+  { length: 24 },
+  (_, offset) => (DEFAULT_BUSINESS_DAY_START_MINUTES / 60 + offset) % 24,
+);
+
+export const weekStartOf = (dayNumber: number): number =>
+  dayNumber - ((((dayNumber + 3) % 7) + 7) % 7);
+
+const dayStart = (dayNumber: number) =>
+  dayNumber * DAY_MS - PLATFORM_UTC_OFFSET_MS;
+
+export interface HourlyOrders {
+  hour: number;
+  orders: number;
+}
+
+export const quietestHourStartMinutes = (
+  hourlyOrders: HourlyOrders[],
+  weekStart: number,
+  isOpenAt: (time: number) => boolean,
+): number | null => {
+  const from = weekStart - QUIET_HOUR_WINDOW_DAYS;
+  const inWindow = hourlyOrders.filter(({ hour }) => {
+    const day = Math.floor(hour / 24);
+    return from <= day && day < weekStart;
+  });
+  const firstDay = Math.min(
+    ...inWindow.map(({ hour }) => Math.floor(hour / 24)),
+  );
+  const openAt = (hour: number) =>
+    isOpenAt(dayStart(0) + (hour + 0.5) * HOUR_MS);
+  const days = Array.from(
+    { length: Math.max(0, weekStart - Math.max(from, firstDay)) },
+    (_, index) => Math.max(from, firstDay) + index,
+  );
+  const openDays = days.filter((day) =>
+    HOURS_FROM_DEFAULT.some((hour) => openAt(day * 24 + hour)),
+  );
+  if (openDays.length < QUIET_HOUR_MIN_DAYS) return null;
+
+  const ordersByHour = new Map(
+    inWindow.map(({ hour, orders }) => [hour, orders]),
+  );
+  let quietest: { average: number; hour: number } | null = null;
+  for (const hour of HOURS_FROM_DEFAULT) {
+    const openHours = openDays
+      .map((day) => day * 24 + hour)
+      .filter((at) => openAt(at));
+    if (!openHours.length) continue;
+
+    const average =
+      openHours.reduce((total, at) => total + (ordersByHour.get(at) ?? 0), 0) /
+      openHours.length;
+    if (!quietest || average < quietest.average) quietest = { average, hour };
+  }
+
+  return quietest && quietest.hour * 60;
+};
+
+const loadHourlyOrders = (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string | null,
+  fromDay: number,
+  throughDay: number,
+): Promise<HourlyOrders[]> => {
+  const hour = sql<number>`floor((extract(epoch from ${order.createdAt}) + ${sql.raw(String(PLATFORM_UTC_OFFSET_MS / 1000))}) / ${sql.raw(String(HOUR_MS / 1000))})::int`;
+
+  return db
+    .select({ hour, orders: sql<number>`count(*)::int` })
+    .from(order)
+    .where(
+      and(
+        organizationId === null
+          ? undefined
+          : eq(order.sellerId, organizationId),
+        gte(order.createdAt, new Date(dayStart(fromDay))),
+        lt(order.createdAt, new Date(dayStart(throughDay))),
+      ),
+    )
+    .groupBy(hour);
+};
+
+const quietStartCache = new Map<string, number>();
+const QUIET_START_CACHE_LIMIT = 10_000;
+
+const loadQuietStartMinutes = async (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+  openingHours: string | null,
+  weekStarts: number[],
+): Promise<Map<number, number>> => {
+  const result = new Map<number, number>();
+  const missing = weekStarts.filter((weekStart) => {
+    const cached = quietStartCache.get(`${organizationId}:${weekStart}`);
+    if (cached !== undefined) result.set(weekStart, cached);
+    return cached === undefined;
+  });
+  if (!missing.length) return result;
+
+  const fromDay = Math.min(...missing) - QUIET_HOUR_WINDOW_DAYS;
+  const throughDay = Math.max(...missing);
+  const [storeOrders, specials] = await Promise.all([
+    loadHourlyOrders(db, organizationId, fromDay, throughDay),
+    loadSpecialHours(
+      db,
+      organizationId,
+      dayStart(fromDay),
+      dayStart(throughDay),
+    ),
+  ]);
+  const calendar = openingCalendar(openingHours, specials);
+  let brandOrders: HourlyOrders[] | undefined;
+
+  for (const weekStart of missing) {
+    let minutes = quietestHourStartMinutes(storeOrders, weekStart, (time) =>
+      calendar.isOpenAt(new Date(time)),
+    );
+    if (minutes === null) {
+      brandOrders ??= await loadHourlyOrders(db, null, fromDay, throughDay);
+      minutes =
+        quietestHourStartMinutes(brandOrders, weekStart, () => true) ??
+        DEFAULT_BUSINESS_DAY_START_MINUTES;
+    }
+    result.set(weekStart, minutes);
+
+    if (quietStartCache.size >= QUIET_START_CACHE_LIMIT)
+      quietStartCache.clear();
+    quietStartCache.set(`${organizationId}:${weekStart}`, minutes);
+  }
+
+  return result;
+};
+
+const loadSpecialHours = (
   db: Pick<DrizzleDB, 'select'>,
   organizationId: string,
   from: number,
-  through = from,
-): Promise<OpeningCalendar> => {
-  const [found] = await db
-    .select({ openingHours: organization.openingHours })
-    .from(organization)
-    .where(eq(organization.id, organizationId));
-  const specials = await db
+  through: number,
+) =>
+  db
     .select({
       openingHours: organizationSpecialHours.openingHours,
       validFrom: organizationSpecialHours.validFrom,
@@ -89,7 +223,47 @@ export const loadOpeningCalendar = async (
     )
     .orderBy(asc(organizationSpecialHours.validFrom));
 
-  return openingCalendar(found?.openingHours ?? null, specials);
+export const loadOpeningCalendar = async (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+  from: number,
+  through = from,
+): Promise<OpeningCalendar> => {
+  const [found] = await db
+    .select({ openingHours: organization.openingHours })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  const openingHours = found?.openingHours ?? null;
+  const specials = await loadSpecialHours(db, organizationId, from, through);
+  const calendar = openingCalendar(openingHours, specials);
+
+  const firstDay = platformDayNumber(from) - 1;
+  const today = platformDayNumber(Date.now());
+  const weekStarts = new Set(
+    Array.from(
+      { length: platformDayNumber(through) + 2 - firstDay },
+      (_, index) => firstDay + index,
+    )
+      .filter((dayNumber) => !calendar.hasClosingGap(dayNumber))
+      .map(weekStartOf)
+      .filter((weekStart) => weekStart <= today),
+  );
+  if (!weekStarts.size) return calendar;
+
+  const quietStarts = await loadQuietStartMinutes(
+    db,
+    organizationId,
+    openingHours,
+    [...weekStarts],
+  );
+
+  return openingCalendar(
+    openingHours,
+    specials,
+    (dayNumber) =>
+      quietStarts.get(weekStartOf(dayNumber)) ??
+      DEFAULT_BUSINESS_DAY_START_MINUTES,
+  );
 };
 
 export const loadBusinessDay = async (
