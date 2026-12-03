@@ -6,6 +6,7 @@ import type { OrderMode, PaymentMethod } from '../db/schema/orders.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import { toLanguage } from '../common/utils/language.js';
+import { roundMoney } from '../common/utils/money.js';
 import { localize } from '../menus/menus-public.service.js';
 
 import { BreakEvenReportService } from './break-even-report.service.js';
@@ -196,7 +197,7 @@ export class ReportCsvService {
     const t = (key: CsvColumn) =>
       this.i18n.t(`common.reports.csv.${key}`, { lang });
     const sum = (values: number[]) =>
-      Math.round(values.reduce((total, value) => total + value, 0) * 100) / 100;
+      roundMoney(values.reduce((total, value) => total + value, 0));
 
     return toCsv([
       [

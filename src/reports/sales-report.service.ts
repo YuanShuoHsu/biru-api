@@ -26,6 +26,7 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
+import { roundMoney } from '../common/utils/money.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { localize } from '../menus/menus-public.service.js';
 import {
@@ -54,8 +55,6 @@ export const isItemGroupBy = (
   groupBy: SalesReportQueryDto['groupBy'],
 ): groupBy is ItemSalesReportGroupBy =>
   groupBy === 'menuItem' || groupBy === 'category';
-
-const roundMoney = (amount: number) => Math.round(amount * 100) / 100;
 
 const localTime = (at: SQL | Column) =>
   sql`${at} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE}`;
