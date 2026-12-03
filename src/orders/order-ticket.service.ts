@@ -31,6 +31,7 @@ import { Interval } from '@nestjs/schedule';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
+import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import { menuItem, menuSection } from '../db/schema/menus.js';
 import type {
   Order,
@@ -82,7 +83,10 @@ import {
 const rethrowNameTaken = (error: unknown): never => {
   if (
     isUniqueViolation(error) &&
-    pgConstraint(error) === 'printer_organizationId_orderTicket_name_idx'
+    [
+      'printer_organizationId_orderTicket_name_idx',
+      'kitchenStation_organizationId_name_idx',
+    ].includes(pgConstraint(error) ?? '')
   )
     throw conflictError('printerNameTaken');
   throw error;
@@ -261,13 +265,27 @@ export class OrderTicketService implements PrintJobSource {
           { name },
         );
 
-        const [created] = existing.length
-          ? [registered.printer]
-          : await tx
-              .update(printerTable)
-              .set({ isDefault: true })
-              .where(eq(printerTable.id, registered.printer.id))
-              .returning();
+        const [{ sortOrder }] = await tx
+          .select({
+            sortOrder: sql<number>`coalesce(max(${kitchenStation.sortOrder}) + 1, 0)::integer`,
+          })
+          .from(kitchenStation)
+          .where(eq(kitchenStation.organizationId, organizationId));
+        const [station] = await tx
+          .insert(kitchenStation)
+          .values({
+            id: registered.printer.id,
+            name,
+            organizationId,
+            sortOrder,
+          })
+          .returning({ id: kitchenStation.id });
+
+        const [created] = await tx
+          .update(printerTable)
+          .set({ isDefault: !existing.length, kitchenStationId: station.id })
+          .where(eq(printerTable.id, registered.printer.id))
+          .returning();
 
         const processing = await tx
           .select({ id: order.id })
@@ -365,19 +383,30 @@ export class OrderTicketService implements PrintJobSource {
     const organizationId =
       await this.printersService.findOrganizationId(organizationSlug);
 
-    const [updated] = await this.db
-      .update(printerTable)
-      .set({ name })
-      .where(
-        and(
-          eq(printerTable.id, printerId),
-          eq(printerTable.organizationId, organizationId),
-          eq(printerTable.purpose, 'orderTicket'),
-        ),
-      )
-      .returning()
+    const updated = await this.db
+      .transaction(async (tx) => {
+        const [renamed] = await tx
+          .update(printerTable)
+          .set({ name })
+          .where(
+            and(
+              eq(printerTable.id, printerId),
+              eq(printerTable.organizationId, organizationId),
+              eq(printerTable.purpose, 'orderTicket'),
+            ),
+          )
+          .returning();
+        if (!renamed) throw menuNotFoundError('printerNotFound');
+
+        if (renamed.kitchenStationId)
+          await tx
+            .update(kitchenStation)
+            .set({ name, updatedAt: new Date() })
+            .where(eq(kitchenStation.id, renamed.kitchenStationId));
+
+        return renamed;
+      })
       .catch(rethrowNameTaken);
-    if (!updated) throw menuNotFoundError('printerNotFound');
 
     return this.printersService.toDto(updated);
   }
@@ -415,7 +444,10 @@ export class OrderTicketService implements PrintJobSource {
             .for('update');
 
           const [deleted] = await tx
-            .select({ isDefault: printerTable.isDefault })
+            .select({
+              isDefault: printerTable.isDefault,
+              kitchenStationId: printerTable.kitchenStationId,
+            })
             .from(printerTable)
             .where(
               and(
@@ -466,6 +498,10 @@ export class OrderTicketService implements PrintJobSource {
             .returning({ orderId: orderTicketJob.orderId });
 
           await tx.delete(printerTable).where(eq(printerTable.id, printerId));
+          if (deleted.kitchenStationId)
+            await tx
+              .delete(kitchenStation)
+              .where(eq(kitchenStation.id, deleted.kitchenStationId));
 
           if (deleted.isDefault)
             await tx

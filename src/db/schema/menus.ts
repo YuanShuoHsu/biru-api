@@ -31,6 +31,7 @@ import {
   sweetnessLevelEnum,
   type LocalizedText,
 } from './enums.js';
+import { kitchenStation } from './kitchen-stations.js';
 import { orderModeEnum } from './orders.js';
 import { organization } from './organizations.js';
 import { printer } from './printers.js';
@@ -84,6 +85,10 @@ export const menuSection = pgTable(
       (): AnyPgColumn => printer.id,
       { onDelete: 'set null' },
     ),
+    kitchenStationId: text('kitchen_station_id').references(
+      () => kitchenStation.id,
+      { onDelete: 'set null' },
+    ),
     sortOrder: integer('sort_order').notNull().default(0),
     catalogSectionId: text('catalog_section_id').references(
       () => catalogSection.id,
@@ -102,6 +107,7 @@ export const menuSection = pgTable(
     index('menuSection_orderTicketPrinterId_idx').on(
       table.orderTicketPrinterId,
     ),
+    index('menuSection_kitchenStationId_idx').on(table.kitchenStationId),
   ],
 );
 
@@ -164,6 +170,10 @@ export const menuItem = pgTable(
       (): AnyPgColumn => printer.id,
       { onDelete: 'set null' },
     ),
+    kitchenStationId: text('kitchen_station_id').references(
+      () => kitchenStation.id,
+      { onDelete: 'set null' },
+    ),
     sortOrder: integer('sort_order').notNull().default(0),
     catalogItemId: text('catalog_item_id').references(() => catalogItem.id),
     ...timestamps,
@@ -177,6 +187,7 @@ export const menuItem = pgTable(
     ),
     index('menuItem_menuSectionId_idx').on(table.menuSectionId),
     index('menuItem_orderTicketPrinterId_idx').on(table.orderTicketPrinterId),
+    index('menuItem_kitchenStationId_idx').on(table.kitchenStationId),
     check(
       'menuItem_fixed_sweetness_level',
       sql`(${table.sweetness} = 'Fixed') = (${table.fixedSweetnessLevel} IS NOT NULL)`,

@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
+import { kitchenStation } from './kitchen-stations.js';
 import { order } from './orders.js';
 import { organization } from './organizations.js';
 import { refund } from './refunds.js';
@@ -45,6 +46,10 @@ export const printer = pgTable(
     name: text('name'),
     // 沒指定工作單印表機的品項印到這台；有工作單印表機時恰好一台
     isDefault: boolean('is_default').notNull().default(false),
+    kitchenStationId: text('kitchen_station_id').references(
+      () => kitchenStation.id,
+      { onDelete: 'set null' },
+    ),
     username: text('username').notNull().unique(),
     digestHa1: text('digest_ha1').notNull(),
     digestNonce: text('digest_nonce'),
@@ -64,9 +69,14 @@ export const printer = pgTable(
     uniqueIndex('printer_organizationId_default_idx')
       .on(table.organizationId)
       .where(sql`${table.isDefault}`),
+    index('printer_kitchenStationId_idx').on(table.kitchenStationId),
     check(
       'printer_isDefault_check',
       sql`not ${table.isDefault} or ${table.purpose} = 'orderTicket'`,
+    ),
+    check(
+      'printer_kitchenStationId_check',
+      sql`${table.kitchenStationId} is null or ${table.purpose} = 'orderTicket'`,
     ),
   ],
 );

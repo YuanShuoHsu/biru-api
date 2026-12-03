@@ -54,7 +54,7 @@ const normalize = (text: string) =>
     .filter((char) => char === '\n' || (char.codePointAt(0) ?? 0) >= 0x20)
     .join('');
 
-export const createTextLayout = (
+const createTextLayout = (
   doc: PDFKit.PDFDocument,
   piecesOf: (text: string) => GlyphPiece[],
   blankLineFont: () => string,

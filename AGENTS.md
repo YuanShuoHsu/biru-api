@@ -31,6 +31,7 @@ pnpm run test:e2e        # 端對端測試：AppModule 跑在記憶體內的 PGl
 pnpm run lint            # oxlint（type-aware）
 pnpm exec tsc --noEmit -p tsconfig.json   # 連 spec 一起做型別檢查：build 用的 tsconfig.build.json 排除了 spec，lint 也抓不到型別錯誤
 pnpm run format          # Prettier 格式化
+pnpm run format:check    # 檢查格式但不寫入
 
 # 資料庫（Drizzle Kit）
 pnpm drizzle-kit generate   # 依 schema 變更產生 migration
@@ -46,7 +47,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 從 `develop` 開分支，所有 PR 都開向 `develop`（GitHub 的預設分支）。絕不開向 `master`：只 merge 進 `master` 的 PR 永遠不會進到 `develop`，之後從 `develop` 開的分支會漏掉它，`master` merge 回來時也會衝突。因為 `develop` 是預設分支，PR 裡的 `Closes #n` 會在 PR merge 進 `develop` 時關閉 issue；只完成 issue 一部分的 PR 用 `Part of #n`。
 
-每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `lint`、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這四個，外加上面的 `tsc` 型別檢查（CI 不跑），並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook，CI 也不檢查格式）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
+每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `format:check`、`lint`、上面的 `tsc` 型別檢查、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這幾個，並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
 
 ## 架構（Architecture）
 
@@ -131,6 +132,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
 - `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
 - `printers.ts` — `printer`、`orderTicketJob`
+- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：目前每台工作單印表機各有一個同 id、同名的工作站，隨印表機建立、改名與刪除（`OrderTicketService`），分類與品項寫入 `orderTicketPrinterId` 時一併寫入該印表機的工作站；出單仍以 `order_ticket_printer_id` 為準，工作站和印表機一樣不留存刪除（`UNTRACKED_TABLES`）（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
 - `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）
@@ -249,6 +251,8 @@ Service 用 `DRIZZLE` injection token 注入 Drizzle DB 實例：
 ```typescript
 constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 ```
+
+沒有 join 的 select 欄位裡，`sql` template 直接插入的欄位會拿掉表名（drizzle-orm `pg-core/dialect.js` 的 `buildSelection`），相關子查詢會對到子查詢自己表的同名欄位；關聯條件要包在 `eq(...)` 等 operator 裡（見 `EquipmentService.selectTasks`）。
 
 ### 角色與權限（Roles & Auth）
 

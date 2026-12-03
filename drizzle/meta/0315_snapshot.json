@@ -1,5 +1,5 @@
 {
-  "id": "8cb03458-3d57-4215-9f57-aba9198b49b5",
+  "id": "ff33252a-975d-437f-8272-e5d3161fcee8",
   "prevId": "5d0d2031-f682-449a-a0e4-4c8e2ec6fa33",
   "version": "7",
   "dialect": "postgresql",
@@ -7054,6 +7054,116 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.kitchen_station": {
+      "name": "kitchen_station",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_expediter": {
+          "name": "is_expediter",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "kitchenStation_organizationId_idx": {
+          "name": "kitchenStation_organizationId_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "kitchenStation_organizationId_name_idx": {
+          "name": "kitchenStation_organizationId_name_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "kitchen_station_organization_id_organization_id_fk": {
+          "name": "kitchen_station_organization_id_organization_id_fk",
+          "tableFrom": "kitchen_station",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.member_tier_history": {
       "name": "member_tier_history",
       "schema": "",
@@ -7424,6 +7534,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "kitchen_station_id": {
+          "name": "kitchen_station_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "sort_order": {
           "name": "sort_order",
           "type": "integer",
@@ -7533,6 +7649,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "menuItem_kitchenStationId_idx": {
+          "name": "menuItem_kitchenStationId_idx",
+          "columns": [
+            {
+              "expression": "kitchen_station_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -7568,6 +7699,19 @@
           "tableTo": "printer",
           "columnsFrom": [
             "order_ticket_printer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "menu_item_kitchen_station_id_kitchen_station_id_fk": {
+          "name": "menu_item_kitchen_station_id_kitchen_station_id_fk",
+          "tableFrom": "menu_item",
+          "tableTo": "kitchen_station",
+          "columnsFrom": [
+            "kitchen_station_id"
           ],
           "columnsTo": [
             "id"
@@ -7967,6 +8111,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "kitchen_station_id": {
+          "name": "kitchen_station_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "sort_order": {
           "name": "sort_order",
           "type": "integer",
@@ -8083,6 +8233,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "menuSection_kitchenStationId_idx": {
+          "name": "menuSection_kitchenStationId_idx",
+          "columns": [
+            {
+              "expression": "kitchen_station_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -8118,6 +8283,19 @@
           "tableTo": "printer",
           "columnsFrom": [
             "order_ticket_printer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "menu_section_kitchen_station_id_kitchen_station_id_fk": {
+          "name": "menu_section_kitchen_station_id_kitchen_station_id_fk",
+          "tableFrom": "menu_section",
+          "tableTo": "kitchen_station",
+          "columnsFrom": [
+            "kitchen_station_id"
           ],
           "columnsTo": [
             "id"
@@ -12366,6 +12544,12 @@
           "notNull": true,
           "default": false
         },
+        "kitchen_station_id": {
+          "name": "kitchen_station_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "username": {
           "name": "username",
           "type": "text",
@@ -12486,6 +12670,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "printer_kitchenStationId_idx": {
+          "name": "printer_kitchenStationId_idx",
+          "columns": [
+            {
+              "expression": "kitchen_station_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -12500,6 +12699,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "printer_kitchen_station_id_kitchen_station_id_fk": {
+          "name": "printer_kitchen_station_id_kitchen_station_id_fk",
+          "tableFrom": "printer",
+          "tableTo": "kitchen_station",
+          "columnsFrom": [
+            "kitchen_station_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -12518,6 +12730,10 @@
         "printer_isDefault_check": {
           "name": "printer_isDefault_check",
           "value": "not \"printer\".\"is_default\" or \"printer\".\"purpose\" = 'orderTicket'"
+        },
+        "printer_kitchenStationId_check": {
+          "name": "printer_kitchenStationId_check",
+          "value": "\"printer\".\"kitchen_station_id\" is null or \"printer\".\"purpose\" = 'orderTicket'"
         }
       },
       "isRLSEnabled": false
@@ -12570,6 +12786,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "waitlist_ticket_id": {
+          "name": "waitlist_ticket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -12615,6 +12843,36 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "push_subscription_orderId_idx": {
+          "name": "push_subscription_orderId_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "push_subscription_waitlistTicketId_idx": {
+          "name": "push_subscription_waitlistTicketId_idx",
+          "columns": [
+            {
+              "expression": "waitlist_ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -12630,141 +12888,10 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.push_subscription_target": {
-      "name": "push_subscription_target",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
         },
-        "subscription_id": {
-          "name": "subscription_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "waitlist_ticket_id": {
-          "name": "waitlist_ticket_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "push_subscription_target_subscription_order_unique": {
-          "name": "push_subscription_target_subscription_order_unique",
-          "columns": [
-            {
-              "expression": "subscription_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "push_subscription_target_subscription_waitlist_ticket_unique": {
-          "name": "push_subscription_target_subscription_waitlist_ticket_unique",
-          "columns": [
-            {
-              "expression": "subscription_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "waitlist_ticket_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "push_subscription_target_orderId_idx": {
-          "name": "push_subscription_target_orderId_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "push_subscription_target_waitlistTicketId_idx": {
-          "name": "push_subscription_target_waitlistTicketId_idx",
-          "columns": [
-            {
-              "expression": "waitlist_ticket_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "push_subscription_target_subscription_id_push_subscription_id_fk": {
-          "name": "push_subscription_target_subscription_id_push_subscription_id_fk",
-          "tableFrom": "push_subscription_target",
-          "tableTo": "push_subscription",
-          "columnsFrom": [
-            "subscription_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "push_subscription_target_order_id_order_id_fk": {
-          "name": "push_subscription_target_order_id_order_id_fk",
-          "tableFrom": "push_subscription_target",
+        "push_subscription_order_id_order_id_fk": {
+          "name": "push_subscription_order_id_order_id_fk",
+          "tableFrom": "push_subscription",
           "tableTo": "order",
           "columnsFrom": [
             "order_id"
@@ -12775,9 +12902,9 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "push_subscription_target_waitlist_ticket_id_waitlist_ticket_id_fk": {
-          "name": "push_subscription_target_waitlist_ticket_id_waitlist_ticket_id_fk",
-          "tableFrom": "push_subscription_target",
+        "push_subscription_waitlist_ticket_id_waitlist_ticket_id_fk": {
+          "name": "push_subscription_waitlist_ticket_id_waitlist_ticket_id_fk",
+          "tableFrom": "push_subscription",
           "tableTo": "waitlist_ticket",
           "columnsFrom": [
             "waitlist_ticket_id"
@@ -12792,12 +12919,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "push_subscription_target_one_target": {
-          "name": "push_subscription_target_one_target",
-          "value": "num_nonnulls(\"push_subscription_target\".\"order_id\", \"push_subscription_target\".\"waitlist_ticket_id\") = 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.quant_ai_agent_token": {

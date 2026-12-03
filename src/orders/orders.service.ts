@@ -47,7 +47,7 @@ import { ORDER_FLOW_STATUSES, order, orderItem } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
 import type { OrderTicketJob, Printer } from '../db/schema/printers.js';
-import { orderTicketJob } from '../db/schema/printers.js';
+import { orderTicketJob, printer } from '../db/schema/printers.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import { menuItem, modifier } from '../db/schema/menus.js';
@@ -1148,9 +1148,9 @@ export class OrdersService {
 
   listKitchenOrders(
     organizationSlug: string,
-    { printerId }: KitchenOrdersQueryDto,
+    query: KitchenOrdersQueryDto,
   ): Promise<KitchenOrderResponseDto[]> {
-    return this.findKitchenOrders(organizationSlug, printerId, {
+    return this.findKitchenOrders(organizationSlug, query, {
       hidesAwaitingCup: true,
       orderBy: [
         asc(sql`COALESCE(${order.pickupTime}, ${order.paymentDate})`),
@@ -1169,9 +1169,9 @@ export class OrdersService {
 
   listRecentKitchenOrders(
     organizationSlug: string,
-    { printerId }: KitchenOrdersQueryDto,
+    query: KitchenOrdersQueryDto,
   ): Promise<KitchenOrderResponseDto[]> {
-    return this.findKitchenOrders(organizationSlug, printerId, {
+    return this.findKitchenOrders(organizationSlug, query, {
       hidesAwaitingCup: false,
       orderBy: [desc(order.readyAt), asc(order.id)],
       where: and(
@@ -1186,7 +1186,7 @@ export class OrdersService {
 
   private async findKitchenOrders(
     organizationSlug: string,
-    printerId: string | undefined,
+    { printerId, stationId }: KitchenOrdersQueryDto,
     {
       hidesAwaitingCup,
       orderBy,
@@ -1195,11 +1195,26 @@ export class OrdersService {
   ): Promise<KitchenOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
+    const printerIds = stationId
+      ? (
+          await this.db
+            .select({ id: printer.id })
+            .from(printer)
+            .where(
+              and(
+                eq(printer.organizationId, org.id),
+                eq(printer.kitchenStationId, stationId),
+                printerId ? eq(printer.id, printerId) : undefined,
+              ),
+            )
+        ).map(({ id }) => id)
+      : printerId && [printerId];
+
     const found = await this.db.query.order.findMany({
       where: and(
         eq(order.sellerId, org.id),
         where,
-        printerId
+        printerIds
           ? exists(
               this.db
                 .select({ id: orderTicketJob.id })
@@ -1207,7 +1222,7 @@ export class OrdersService {
                 .where(
                   and(
                     eq(orderTicketJob.orderId, order.id),
-                    eq(orderTicketJob.printerId, printerId),
+                    inArray(orderTicketJob.printerId, printerIds),
                     eq(orderTicketJob.kind, 'order'),
                     eq(orderTicketJob.copy, 'original'),
                     ne(orderTicketJob.status, 'cancelled'),
@@ -1258,10 +1273,11 @@ export class OrdersService {
 
     return found.flatMap((current) => {
       const stationItemIds =
-        printerId &&
+        printerIds &&
         new Set(
           current.orderTicketJobs.flatMap((job) =>
-            job.printerId === printerId &&
+            !!job.printerId &&
+            printerIds.includes(job.printerId) &&
             job.kind === 'order' &&
             job.copy === 'original'
               ? job.orderItemIds
