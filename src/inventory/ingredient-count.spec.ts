@@ -10,6 +10,7 @@ import { ingredient } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 
@@ -29,7 +30,11 @@ describe('盤點的低庫存通知', () => {
     db = pglite as unknown as DrizzleDB;
     eventEmitter = new EventEmitter2();
     service = new InventoryTransactionsService(db, eventEmitter);
-    ingredients = new IngredientsService(db, service);
+    ingredients = new IngredientsService(
+      db,
+      service,
+      new IngredientPriceHistoryService(db),
+    );
   }, 60_000);
 
   afterAll(async () => {

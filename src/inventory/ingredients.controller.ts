@@ -25,6 +25,8 @@ import { Roles } from '../menus/decorators/roles.decorator.js';
 
 import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
 import { UpdateIngredientDto } from './dto/create-ingredient.dto.js';
+import { IngredientPriceHistoryQueryDto } from './dto/ingredient-price-history-query.dto.js';
+import { IngredientPriceHistoryListResponseDto } from './dto/ingredient-price-history-response.dto.js';
 import { CreateInventoryTransactionDto } from './dto/create-inventory-transaction.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import {
@@ -35,6 +37,7 @@ import {
   InventoryTransactionListResponseDto,
   InventoryTransactionResponseDto,
 } from './dto/inventory-transaction-response.dto.js';
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryTransactionCsvService } from './inventory-transaction-csv.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
@@ -45,6 +48,7 @@ import { MenuStockInterceptor } from './menu-stock.interceptor.js';
 @Controller('ingredients/:ingredientId')
 export class IngredientsController {
   constructor(
+    private readonly ingredientPriceHistoryService: IngredientPriceHistoryService,
     private readonly ingredientsService: IngredientsService,
     private readonly inventoryTransactionCsvService: InventoryTransactionCsvService,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
@@ -78,6 +82,17 @@ export class IngredientsController {
   @ApiOperation({ summary: '刪除食材' })
   remove(@Param('ingredientId') ingredientId: string): Promise<void> {
     return this.ingredientsService.remove(ingredientId);
+  }
+
+  @Get('price-history')
+  @Roles({ purchasing: ['read'] }, 'ingredientId')
+  @ApiOperation({ summary: '查詢食材報價歷史' })
+  @ApiOkResponse({ type: IngredientPriceHistoryListResponseDto })
+  findPriceHistory(
+    @Param('ingredientId') ingredientId: string,
+    @Query() query: IngredientPriceHistoryQueryDto,
+  ): Promise<IngredientPriceHistoryListResponseDto> {
+    return this.ingredientPriceHistoryService.findAll(ingredientId, query);
   }
 
   @Get('inventory-transactions')

@@ -2220,6 +2220,13 @@
       "when": 1796275503097,
       "tag": "0316_push_subscription_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 317,
+      "version": "7",
+      "when": 1796282025232,
+      "tag": "0317_ingredient_price_history",
+      "breakpoints": true
     }
   ]
 }
