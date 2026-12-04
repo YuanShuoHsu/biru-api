@@ -5,10 +5,14 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsEmail,
+  IsInt,
   IsOptional,
   IsString,
   IsUrl,
   IsNotEmpty,
+  Max,
+  Min,
 } from 'class-validator';
 import { trim } from '../../common/utils/trim.js';
 
@@ -23,6 +27,18 @@ export class CreateSupplierDto {
   @IsOptional()
   @IsString()
   telephone?: string | null;
+
+  @ApiPropertyOptional({ description: '採購單寄送的對象' })
+  @IsOptional()
+  @IsEmail()
+  email?: string | null;
+
+  @ApiPropertyOptional({ description: '叫貨到送達的天數' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  leadDays?: number | null;
 
   @ApiPropertyOptional({
     default: false,

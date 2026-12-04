@@ -12,6 +12,8 @@ import { MenuStockService } from './menu-stock.service.js';
 import { MenuItemInventoryController } from './menu-item-inventory.controller.js';
 import { ModifierInventoryController } from './modifier-inventory.controller.js';
 import { OrganizationInventoryController } from './organization-inventory.controller.js';
+import { PurchaseOrdersController } from './purchase-orders.controller.js';
+import { PurchaseOrdersService } from './purchase-orders.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
 import { SuppliersController } from './suppliers.controller.js';
@@ -24,6 +26,7 @@ import { SuppliersService } from './suppliers.service.js';
     IngredientsController,
     MenuItemInventoryController,
     ModifierInventoryController,
+    PurchaseOrdersController,
     RecipesController,
     SuppliersController,
   ],
@@ -34,6 +37,7 @@ import { SuppliersService } from './suppliers.service.js';
     InventoryTransactionCsvService,
     InventoryTransactionsService,
     MenuStockService,
+    PurchaseOrdersService,
     RecipesService,
     SuppliersService,
   ],

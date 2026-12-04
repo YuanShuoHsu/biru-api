@@ -10,6 +10,7 @@ import { OrganizationDeletedRecordsController } from './deleted-records/organiza
 import { EquipmentController } from './equipment/equipment.controller.js';
 import { IngredientsController } from './inventory/ingredients.controller.js';
 import { OrganizationInventoryController } from './inventory/organization-inventory.controller.js';
+import { PurchaseOrdersController } from './inventory/purchase-orders.controller.js';
 import { RecipesController } from './inventory/recipes.controller.js';
 import { MenusController } from './menus/menus.controller.js';
 import { OperatingCostsController } from './operating-costs/operating-costs.controller.js';
@@ -40,6 +41,11 @@ const LIST_ENDPOINTS: [string, string, string][] = [
     '/organizations/{organizationSlug}/equipment/{equipmentId}/tasks/{taskId}/logs',
     'EquipmentMaintenanceLogListResponseDto',
     'EquipmentMaintenanceLogResponseDto',
+  ],
+  [
+    '/organizations/{organizationSlug}/inventory/purchase-orders',
+    'PurchaseOrderListResponseDto',
+    'PurchaseOrderSummaryDto',
   ],
   [
     '/deleted-records',
@@ -151,6 +157,7 @@ describe('list endpoints OpenAPI', () => {
         OrganizationDeletedRecordsController,
         IngredientsController,
         OrganizationInventoryController,
+        PurchaseOrdersController,
         RecipesController,
         MenusController,
         OperatingCostsController,

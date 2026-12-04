@@ -51,12 +51,24 @@ export const wasteReasonEnum = pgEnum('waste_reason', [
 ]);
 export type WasteReason = (typeof wasteReasonEnum.enumValues)[number];
 
+export const purchaseOrderStatusEnum = pgEnum('purchase_order_status', [
+  'draft',
+  'submitted',
+  'partiallyReceived',
+  'received',
+  'cancelled',
+]);
+export type PurchaseOrderStatus =
+  (typeof purchaseOrderStatusEnum.enumValues)[number];
+
 // https://schema.org/Organization
 export const supplier = pgTable(
   'supplier',
   {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
+    email: text('email'),
+    leadDays: integer('lead_days'),
     note: text('note'),
     organizationId: text('organization_id')
       .notNull()
@@ -184,6 +196,64 @@ export const inventoryReceipt = pgTable(
 );
 
 export type InventoryReceipt = typeof inventoryReceipt.$inferSelect;
+
+export const purchaseOrder = pgTable(
+  'purchase_order',
+  {
+    id: text('id').primaryKey(),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    note: text('note'),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    status: purchaseOrderStatusEnum('status').notNull().default('draft'),
+    submittedAt: timestamp('submitted_at'),
+    supplierId: text('supplier_id').references(() => supplier.id, {
+      onDelete: 'set null',
+    }),
+    ...timestamps,
+  },
+  (table) => [
+    index('purchaseOrder_organizationId_createdAt_idx').on(
+      table.organizationId,
+      table.createdAt,
+    ),
+    index('purchaseOrder_createdBy_idx').on(table.createdBy),
+    index('purchaseOrder_supplierId_idx').on(table.supplierId),
+  ],
+);
+
+export const purchaseOrderItem = pgTable(
+  'purchase_order_item',
+  {
+    id: text('id').primaryKey(),
+    eligibleQuantity: numeric('eligible_quantity', {
+      precision: 12,
+      scale: 3,
+    }).notNull(),
+    eligibleQuantityUnitCode: unitCodeEnum(
+      'eligible_quantity_unit_code',
+    ).notNull(),
+    ingredientId: text('ingredient_id')
+      .notNull()
+      .references(() => ingredient.id, { onDelete: 'cascade' }),
+    purchaseOrderId: text('purchase_order_id')
+      .notNull()
+      .references(() => purchaseOrder.id, { onDelete: 'cascade' }),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    unitPrice: numeric('unit_price', { precision: 10, scale: 2 }),
+    ...timestamps,
+  },
+  (table) => [
+    index('purchaseOrderItem_ingredientId_idx').on(table.ingredientId),
+    uniqueIndex('purchaseOrderItem_purchaseOrderId_ingredientId_uidx').on(
+      table.purchaseOrderId,
+      table.ingredientId,
+    ),
+  ],
+);
 
 export const inventoryTransaction = pgTable(
   'inventory_transaction',
