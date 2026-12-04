@@ -114,6 +114,18 @@ describe('mail templates', () => {
     },
   );
 
+  it('html 標上收件者的語言', async () => {
+    const html = await render('send-two-factor-otp', {
+      ...base,
+      browser_name: 'Chrome',
+      i18nLang: 'ja',
+      name: 'Ann',
+      operating_system: 'macOS',
+    });
+
+    expect(html).toMatch(/<html lang=["']ja["']/);
+  });
+
   it('雙括號與三括號裡的名稱都只 escape 一次', async () => {
     const html = await render('organization-invitation', {
       ...base,
