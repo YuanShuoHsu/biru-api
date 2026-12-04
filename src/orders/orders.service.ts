@@ -953,6 +953,7 @@ export class OrdersService {
             orderByDirection(sql`length(${order.orderNumber})`, sortDirection),
             orderByDirection(order.orderNumber, sortDirection),
             desc(order.createdAt),
+            desc(order.id),
           ]
         : sortBy
           ? [
@@ -962,8 +963,9 @@ export class OrdersService {
                 ORDER_SORT_NULLS[sortBy],
               ),
               desc(order.createdAt),
+              desc(order.id),
             ]
-          : [desc(order.createdAt)];
+          : [desc(order.createdAt), desc(order.id)];
 
     const where = and(
       eq(order.sellerId, organizationId),
