@@ -146,6 +146,7 @@ export const order = pgTable(
     tradeNo: text('trade_no'),
     authorizationNo: text('authorization_no'),
     reconciledAt: timestamp('reconciled_at'),
+    pointsSettledAt: timestamp('points_settled_at'),
     // 不設外鍵：共享單閒置兩小時就刪除，之後仍要靠這個 id 認出同一群組的各輪訂單
     sharedCartId: text('shared_cart_id'),
     // https://schema.org/customer
@@ -172,6 +173,11 @@ export const order = pgTable(
     ),
     index('order_sellerId_readyAt_idx').on(table.sellerId, table.readyAt),
     index('order_sharedCartId_idx').on(table.sharedCartId),
+    index('order_sellerId_pointsUnsettled_idx')
+      .on(table.sellerId)
+      .where(
+        sql`${table.pointsSettledAt} is null and ${table.paymentDate} is not null and ${table.userId} is not null`,
+      ),
     index('order_paymentDue_createdAt_idx')
       .on(table.createdAt)
       .where(sql`${table.orderStatus} = 'OrderPaymentDue'`),
