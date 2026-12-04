@@ -6,7 +6,6 @@ import {
   asc,
   count,
   eq,
-  gt,
   gte,
   ilike,
   inArray,
@@ -1559,12 +1558,12 @@ export class InventoryTransactionsService {
       .groupBy(
         inventoryLot.ingredientId,
         inventoryLotAllocation.lotId,
-        inventoryLot.expiresAt,
+        inventoryLot.expiresOn,
         inventoryLot.createdAt,
       )
       .having(sql`sum(${inventoryLotAllocation.quantity}) > 0`)
       .orderBy(
-        asc(inventoryLot.expiresAt),
+        asc(inventoryLot.expiresOn),
         asc(inventoryLot.createdAt),
         asc(inventoryLotAllocation.lotId),
       );
@@ -1870,11 +1869,11 @@ export class InventoryTransactionsService {
       .where(
         and(
           eq(inventoryLot.ingredientId, source.ingredientId),
-          gt(inventoryLot.remaining, '0'),
+          sql`${inventoryLot.remaining} > 0`,
         ),
       )
       .orderBy(
-        asc(inventoryLot.expiresAt),
+        asc(inventoryLot.expiresOn),
         asc(inventoryLot.createdAt),
         asc(inventoryLot.id),
       )

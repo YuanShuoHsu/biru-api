@@ -1,5 +1,5 @@
 {
-  "id": "bfc43bb3-9b90-4d4a-96f2-c52b6ad01165",
+  "id": "fc839a20-dd8f-4d0e-a22b-1ec509e5afb3",
   "prevId": "f68fde13-001b-4ded-a71b-adad951c954b",
   "version": "7",
   "dialect": "postgresql",
@@ -5711,9 +5711,9 @@
           "primaryKey": true,
           "notNull": true
         },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp",
+        "expires_on": {
+          "name": "expires_on",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
@@ -5781,8 +5781,8 @@
         }
       },
       "indexes": {
-        "inventoryLot_ingredientId_expiresAt_createdAt_idx": {
-          "name": "inventoryLot_ingredientId_expiresAt_createdAt_idx",
+        "inventoryLot_ingredientId_expiresOn_createdAt_idx": {
+          "name": "inventoryLot_ingredientId_expiresOn_createdAt_idx",
           "columns": [
             {
               "expression": "ingredient_id",
@@ -5791,7 +5791,7 @@
               "nulls": "last"
             },
             {
-              "expression": "expires_at",
+              "expression": "expires_on",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

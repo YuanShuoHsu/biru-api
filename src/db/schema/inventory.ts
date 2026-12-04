@@ -8,6 +8,7 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   index,
   type AnyPgColumn,
   integer,
@@ -304,7 +305,7 @@ export const inventoryLot = pgTable(
   'inventory_lot',
   {
     id: text('id').primaryKey(),
-    expiresAt: timestamp('expires_at'),
+    expiresOn: date('expires_on'),
     ingredientId: text('ingredient_id')
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
@@ -326,8 +327,8 @@ export const inventoryLot = pgTable(
     updatedAt: timestamps.updatedAt,
   },
   (table) => [
-    index('inventoryLot_ingredientId_expiresAt_createdAt_idx')
-      .on(table.ingredientId, table.expiresAt, table.createdAt)
+    index('inventoryLot_ingredientId_expiresOn_createdAt_idx')
+      .on(table.ingredientId, table.expiresOn, table.createdAt)
       .where(sql`"remaining" > 0`),
     index('inventoryLot_organizationId_idx').on(table.organizationId),
     index('inventoryLot_receiptId_idx').on(table.receiptId),
