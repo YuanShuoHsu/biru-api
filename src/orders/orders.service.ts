@@ -1015,7 +1015,7 @@ export class OrdersService {
     const [data, [{ total }]] = await Promise.all([
       this.db.query.order.findMany({
         where,
-        orderBy: [desc(order.createdAt)],
+        orderBy: [desc(order.createdAt), desc(order.id)],
         limit,
         offset,
         columns: ORDER_RECEIPT_COLUMNS,

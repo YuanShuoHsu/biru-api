@@ -26,7 +26,7 @@ describe('OrdersService.listOrders', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
+      { expectedPoints: () => Promise.resolve(new Map()) } as never,
     );
 
     await client.exec(
@@ -77,7 +77,9 @@ describe('OrdersService.listOrders', () => {
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, updated_at) values
          ('c', '{}', 'pickup', '3', 'OrderDelivered', 'Cash', 'tie-org', 100, '2026-01-01 00:00:00', now()),
          ('b', '{}', 'pickup', '2', 'OrderDelivered', 'Cash', 'tie-org', 100, '2026-01-01 00:00:00', now()),
-         ('a', '{}', 'pickup', '1', 'OrderDelivered', 'Cash', 'tie-org', 100, '2026-01-01 00:00:00', now());`,
+         ('a', '{}', 'pickup', '1', 'OrderDelivered', 'Cash', 'tie-org', 100, '2026-01-01 00:00:00', now());
+       insert into "user" (id, name, first_name, email, lang) values ('member', 'Member', 'Member', 'member@example.com', 'zh-TW');
+       update "order" set user_id = 'member' where seller_id = 'tie-org';`,
     );
 
     const ids: string[] = [];
@@ -90,5 +92,16 @@ describe('OrdersService.listOrders', () => {
     }
 
     expect(ids).toEqual(['c', 'b', 'a']);
+
+    const memberIds: string[] = [];
+    for (const offset of [0, 1, 2]) {
+      const { data } = await service.listUserOrders('member', {
+        limit: 1,
+        offset,
+      });
+      memberIds.push(...data.map(({ id }) => id));
+    }
+
+    expect(memberIds).toEqual(['c', 'b', 'a']);
   });
 });
