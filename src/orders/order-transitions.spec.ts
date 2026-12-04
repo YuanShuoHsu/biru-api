@@ -155,6 +155,17 @@ describe('訂單狀態轉換規則表', () => {
     ).toEqual([['OrderProcessing', 'OrderPickupAvailable']]);
   });
 
+  it('從待付款轉成終止狀態的規則都會收回點數，其他規則不會', () => {
+    expect(
+      ORDER_TRANSITIONS.filter(({ revokesPoints }) => revokesPoints).map(
+        ({ fromStatus, toStatus }) => [fromStatus, toStatus],
+      ),
+    ).toEqual([
+      ['OrderPaymentDue', 'OrderCancelled'],
+      ['OrderPaymentDue', 'OrderProblem'],
+    ]);
+  });
+
   it('凡是會還券的規則也會還庫存', () => {
     for (const rule of ORDER_TRANSITIONS.filter(
       ({ restoresCoupon }) => restoresCoupon,
@@ -245,7 +256,11 @@ const createService = ({
     resetDailyLimits: vi.fn().mockResolvedValue(undefined),
   };
   const orderTickets = { enqueueOrder: vi.fn(), withdrawOrder: vi.fn() };
-  const points = { earnForOrder: vi.fn(), withdrawUnusedEarn: vi.fn() };
+  const points = {
+    earnForOrder: vi.fn(),
+    revokeForCancelledOrder: vi.fn(),
+    withdrawUnusedEarn: vi.fn(),
+  };
   const eventEmitter = new EventEmitter2();
   const emit = vi.spyOn(eventEmitter, 'emit');
 
@@ -285,8 +300,8 @@ const emittedEvents = (emit: { mock: { calls: unknown[][] } }) =>
   emit.mock.calls.map(([event]) => event);
 
 describe('OrdersService.applyTransitions', () => {
-  it('取消未付款訂單會還券、還庫存並通知，不算付款', async () => {
-    const { couponsService, emit, inventory, service } = createService({
+  it('取消未付款訂單會還券、還庫存、收回殘留的點數並通知，不算付款', async () => {
+    const { couponsService, emit, inventory, points, service } = createService({
       current: unpaid,
       updated: [{ ...unpaid, orderStatus: 'OrderCancelled' }],
     });
@@ -298,6 +313,10 @@ describe('OrdersService.applyTransitions', () => {
       orderId: 'o1',
     });
     expect(inventory.restoreAll).toHaveBeenCalledWith('o1', expect.anything());
+    expect(points.revokeForCancelledOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      'o1',
+    );
     expect(emittedEvents(emit)).toEqual([ORDER_STATUS_UPDATED_EVENT]);
   });
 
@@ -497,7 +516,7 @@ describe('OrdersService.recordPaymentResult', () => {
     );
   });
 
-  it('付款失敗轉異常並還券、還庫存，不入點', async () => {
+  it('付款失敗轉異常並還券、還庫存、收回殘留的點數，不入點', async () => {
     const { inventory, points, service } = createService({
       current: pending,
       updated: [
@@ -509,6 +528,10 @@ describe('OrdersService.recordPaymentResult', () => {
       service.recordPaymentResult(paymentBody({ RtnCode: '10100058' })),
     ).resolves.toBe('handled');
     expect(inventory.restoreAll).toHaveBeenCalledWith('o1', expect.anything());
+    expect(points.revokeForCancelledOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      'o1',
+    );
     expect(points.earnForOrder).not.toHaveBeenCalled();
   });
 

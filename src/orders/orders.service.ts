@@ -736,6 +736,7 @@ export class OrdersService {
             ...(total <= 0 && {
               orderStatus: 'OrderProcessing' as const,
               paymentDate: new Date(),
+              pointsSettledAt: new Date(),
               ...POINTS_SNAPSHOT_SET,
             }),
           })
@@ -1391,6 +1392,9 @@ export class OrdersService {
 
       if (rule.withdrawsPoints)
         await this.pointsService.withdrawUnusedEarn(tx, id);
+
+      if (rule.revokesPoints)
+        await this.pointsService.revokeForCancelledOrder(tx, id);
 
       if (rule.restoresCoupon && discountCode)
         await this.couponsService.restore(tx, {

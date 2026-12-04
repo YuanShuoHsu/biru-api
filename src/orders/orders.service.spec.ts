@@ -823,7 +823,7 @@ describe('OrdersService.createOrder', () => {
       ).toHaveBeenCalledExactlyOnceWith(tx, ORG_ID, resolvedItems, 'user');
     });
 
-    it('全額折抵直接成立且不開發票', async () => {
+    it('全額折抵直接成立、不必等補漏就蓋入點判定章，且不開發票', async () => {
       const { inserted, service } = createService({
         applied: {
           coupon: { code: 'FREE', id: 'free' },
@@ -844,6 +844,7 @@ describe('OrdersService.createOrder', () => {
         ...POINTS_SNAPSHOT_SET,
         orderStatus: 'OrderProcessing',
         paymentDate: expect.any(Date),
+        pointsSettledAt: expect.any(Date),
       });
       expect(inserted.has(invoice)).toBe(false);
     });
