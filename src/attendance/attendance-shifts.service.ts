@@ -108,6 +108,7 @@ import {
   intervalWithinPeriods,
   workPermitRequired,
 } from './attendance-rules.js';
+import { AttendanceHolidaySubstituteCandidatesQueryDto } from './dto/attendance-holiday-substitute.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import {
   ATTENDANCE_SHIFT_DATE_FILTER_FIELDS,
@@ -172,6 +173,7 @@ const clockOutAt = sql<Date | null>`CASE
 
 const CALENDAR_SHIFT_LIMIT = 500;
 const CALENDAR_MAX_DAYS = 62;
+const HOLIDAY_SUBSTITUTE_SEARCH_DAYS = 90;
 
 export function assertCalendarRange({
   from,
@@ -637,6 +639,45 @@ export class AttendanceShiftsService {
     actor: AttendanceActor,
     { from, to }: AttendanceShiftRangeQueryDto,
   ) {
+    assertCalendarRange({ from, to });
+    return this.allShifts(
+      actor,
+      and(
+        sql`${attendanceShift.endsAt} > ${new Date(from)}`,
+        lt(attendanceShift.startsAt, new Date(to)),
+      ),
+    );
+  }
+
+  async holidaySubstituteCandidates(
+    actor: AttendanceActor,
+    { employeeId, holidayDate }: AttendanceHolidaySubstituteCandidatesQueryDto,
+  ) {
+    const holiday = new Date(
+      `${holidayDate}T00:00:00${STORE_UTC_OFFSET}`,
+    ).getTime();
+    const from =
+      holiday -
+      ((toPlatformTime(new Date(holiday)).getUTCDay() + 6) % 7) * DAY_MS;
+    const until =
+      Math.max(holiday, platformMidnight(Date.now())) +
+      HOLIDAY_SUBSTITUTE_SEARCH_DAYS * DAY_MS;
+    return {
+      data: await this.allShifts(
+        actor,
+        and(
+          eq(attendanceShift.employeeId, employeeId),
+          eq(attendanceShift.dayKind, 'workday'),
+          ne(attendanceShift.status, 'cancelled'),
+          sql`${attendanceShift.endsAt} > ${new Date(from)}`,
+          lt(attendanceShift.startsAt, new Date(until)),
+        ),
+      ),
+      searchUntil: platformDateString(new Date(until)),
+    };
+  }
+
+  private async allShifts(actor: AttendanceActor, scope: SQL | undefined) {
     const shifts: Awaited<ReturnType<typeof this.shifts>>['data'] = [];
     let total: number;
     do {
@@ -649,10 +690,7 @@ export class AttendanceShiftsService {
           sortDirection: 'asc',
         },
         false,
-        and(
-          sql`${attendanceShift.endsAt} > ${new Date(from)}`,
-          lt(attendanceShift.startsAt, new Date(to)),
-        ),
+        scope,
       );
       shifts.push(...page.data);
       total = page.total;
