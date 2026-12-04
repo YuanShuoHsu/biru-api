@@ -91,6 +91,15 @@ describe('AttendanceShiftsService.holidaySubstituteCandidates', () => {
     expect(result.data.map(({ id }) => id)).toEqual(['weekStart']);
   });
 
+  it('別店的員工只回空清單', async () => {
+    const result = await service.holidaySubstituteCandidates(
+      { ...actor, organizationId: 'elsewhere' },
+      { employeeId: 'emp', holidayDate: '2026-01-01' },
+    );
+
+    expect(result.data).toEqual([]);
+  });
+
   it('全店班表行事曆一次最多查 62 天', async () => {
     await expect(
       service.calendarShifts(actor, {

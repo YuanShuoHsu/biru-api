@@ -51,6 +51,7 @@ import {
   platformDateString,
   platformMidnight,
   PLATFORM_TIMEZONE,
+  PLATFORM_UTC_OFFSET_MS,
   STORE_UTC_OFFSET,
   toPlatformTime,
 } from '../common/constants/timezone.js';
@@ -106,6 +107,7 @@ import {
   summarizeEvents,
   unreviewedOvertime,
   intervalWithinPeriods,
+  weekStartOfDate,
   workPermitRequired,
 } from './attendance-rules.js';
 import { AttendanceHolidaySubstituteCandidatesQueryDto } from './dto/attendance-holiday-substitute.dto.js';
@@ -656,9 +658,7 @@ export class AttendanceShiftsService {
     const holiday = new Date(
       `${holidayDate}T00:00:00${STORE_UTC_OFFSET}`,
     ).getTime();
-    const from =
-      holiday -
-      ((toPlatformTime(new Date(holiday)).getUTCDay() + 6) % 7) * DAY_MS;
+    const from = weekStartOfDate(holidayDate) - PLATFORM_UTC_OFFSET_MS;
     const until =
       Math.max(holiday, platformMidnight(Date.now())) +
       HOLIDAY_SUBSTITUTE_SEARCH_DAYS * DAY_MS;
@@ -668,7 +668,6 @@ export class AttendanceShiftsService {
         and(
           eq(attendanceShift.employeeId, employeeId),
           eq(attendanceShift.dayKind, 'workday'),
-          ne(attendanceShift.status, 'cancelled'),
           sql`${attendanceShift.endsAt} > ${new Date(from)}`,
           lt(attendanceShift.startsAt, new Date(until)),
         ),
