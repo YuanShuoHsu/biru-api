@@ -173,6 +173,17 @@ const clockOutAt = sql<Date | null>`CASE
 const CALENDAR_SHIFT_LIMIT = 500;
 const CALENDAR_MAX_DAYS = 62;
 
+export function assertCalendarRange({
+  from,
+  to,
+}: AttendanceShiftRangeQueryDto) {
+  if (
+    new Date(to).getTime() - new Date(from).getTime() >
+    CALENDAR_MAX_DAYS * DAY_MS
+  )
+    throw badRequestError('calendarRangeTooLong');
+}
+
 const SHIFT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   teamName: 'last',
   clockInAt: 'last',
@@ -685,11 +696,7 @@ export class AttendanceShiftsService {
     actor: AttendanceActor,
     { from, to }: AttendanceShiftRangeQueryDto,
   ) {
-    if (
-      new Date(to).getTime() - new Date(from).getTime() >
-      CALENDAR_MAX_DAYS * DAY_MS
-    )
-      throw badRequestError('calendarRangeTooLong');
+    assertCalendarRange({ from, to });
     const fromDate = platformDateString(new Date(from));
     const toDate = platformDateString(new Date(to));
     const [employees, statutory] = await Promise.all([
