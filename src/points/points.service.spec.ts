@@ -417,6 +417,16 @@ describe('PointsService.findAllForOrganization', () => {
     );
   };
 
+  const settledOrderIds = async () =>
+    (
+      await db
+        .select({ id: order.id })
+        .from(order)
+        .where(isNotNull(order.pointsSettledAt))
+    )
+      .map(({ id }) => id)
+      .sort();
+
   it('列表前先為本店已付款的會員訂單補入點數，不含他店與訪客訂單', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', ORG, null);
@@ -655,6 +665,71 @@ describe('PointsService.findAllForOrganization', () => {
     expect((await service.findAllForOrganization('biru')).total).toBe(1);
   });
 
+  describe('入點判定蓋章', () => {
+    it('補入點數時，已付款且未結束的會員訂單都蓋章，不滿 1 點與啟用前付款的也算', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await addPaidOrder('small', ORG, 'amy', { unitPrice: '9' });
+      await addPaidOrder('beforeEnabled', ORG, 'amy', {
+        paymentDate: '2025-12-01',
+      });
+      await addPaidOrder('guest', ORG, null);
+      await addPaidOrder('unpaid', ORG, 'amy', {
+        orderStatus: 'OrderPaymentDue',
+        paymentDate: null,
+      });
+      await addPaidOrder('cancelled', ORG, 'amy', {
+        orderStatus: 'OrderCancelled',
+      });
+
+      await service.findAllForOrganization('biru');
+
+      expect(await settledOrderIds()).toEqual(['beforeEnabled', 'o1', 'small']);
+    });
+
+    it('已蓋章的訂單不再掃描入點', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await client.query(
+        `update "order" set points_settled_at = now() where id = 'o1'`,
+      );
+
+      expect((await service.findAllForOrganization('biru')).total).toBe(0);
+      expect((await service.getAllMine('amy')).balance).toBe(0);
+    });
+
+    it('已入點但還沒蓋章的訂單補蓋章，不重複入點', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await db.insert(pointTransaction).values({
+        id: 'earned',
+        orderId: 'o1',
+        points: 10,
+        remainingPoints: 10,
+        type: 'earn',
+        userId: 'amy',
+      });
+
+      await service.getAllMine('amy');
+
+      expect(await settledOrderIds()).toEqual(['o1']);
+      expect(await db.select().from(pointTransaction)).toHaveLength(1);
+    });
+
+    it('補蓋章不改動訂單的 updated_at', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await client.query(
+        `update "order" set updated_at = '2026-02-01' where id = 'o1'`,
+      );
+
+      await service.findAllForOrganization('biru');
+
+      const [found] = await db
+        .select({ updatedAt: order.updatedAt })
+        .from(order)
+        .where(eq(order.id, 'o1'));
+      expect(found.updatedAt).toEqual(new Date('2026-02-01T00:00:00Z'));
+      expect(await settledOrderIds()).toEqual(['o1']);
+    });
+  });
+
   describe('earnForOrder', () => {
     it('只為這筆已付款的會員訂單入點，重複呼叫不重複入點', async () => {
       await addPaidOrder('o1', ORG, 'amy');
@@ -704,6 +779,28 @@ describe('PointsService.findAllForOrganization', () => {
         );
 
       expect(await db.select().from(pointTransaction)).toEqual([]);
+      expect(await settledOrderIds()).toEqual(['beforeEnabled', 'small']);
+    });
+
+    it('入點後蓋章，已入點的訂單再付款時也蓋章', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await addPaidOrder('earned', ORG, 'amy');
+      await db.insert(pointTransaction).values({
+        id: 'earned',
+        orderId: 'earned',
+        points: 10,
+        remainingPoints: 4,
+        type: 'earn',
+        userId: 'amy',
+      });
+
+      for (const id of ['o1', 'earned'])
+        await db.transaction((tx) =>
+          service.earnForOrder(tx as unknown as DrizzleDB, id),
+        );
+
+      expect(await settledOrderIds()).toEqual(['earned', 'o1']);
+      expect(await db.select().from(pointTransaction)).toHaveLength(2);
     });
 
     it('入點後先抵扣會員的欠點', async () => {
@@ -885,6 +982,19 @@ describe('PointsService.findAllForOrganization', () => {
           .map(({ id }) => id)
           .sort(),
       ).toEqual(['revoke', 'revoked', 'used']);
+    });
+
+    it('清掉入點判定的蓋章，之後再付款時重新判定', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await db.transaction((tx) =>
+        service.earnForOrder(tx as unknown as DrizzleDB, 'o1'),
+      );
+
+      await db.transaction((tx) =>
+        service.withdrawUnusedEarn(tx as unknown as DrizzleDB, 'o1'),
+      );
+
+      expect(await settledOrderIds()).toEqual([]);
     });
   });
 

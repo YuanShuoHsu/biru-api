@@ -98,6 +98,8 @@ const EXPIRING_SOON_DAYS = 30;
 
 const EXPIRY_REMINDER_FIRST_DAY = 24;
 
+const SETTLE_BATCH_SIZE = 1000;
+
 const MAX_NON_OWNER_ADJUST_POINTS = Math.floor(
   OWNER_ONLY_ADJUSTMENT_AMOUNT / AMOUNT_PER_POINT,
 );
@@ -205,7 +207,11 @@ export class PointsService {
     tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     orderId: string,
   ): Promise<void> {
-    const [earn] = await this.unrecordedEarns(tx, { orderId });
+    const {
+      earns: [earn],
+      settledOrderIds,
+    } = await this.unrecordedEarns(tx, { orderId });
+    await this.markPointsSettled(tx, settledOrderIds);
     if (!earn) return;
 
     await tx.insert(pointTransaction).values(earn).onConflictDoNothing();
@@ -217,6 +223,11 @@ export class PointsService {
     tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     orderId: string,
   ): Promise<void> {
+    await tx
+      .update(order)
+      .set({ pointsSettledAt: null })
+      .where(eq(order.id, orderId));
+
     const revoked = alias(pointTransaction, 'revoked');
 
     const [withdrawn] = await tx
@@ -259,6 +270,7 @@ export class PointsService {
         orderId: order.id,
         organizationId: order.sellerId,
         paymentDate: order.paymentDate,
+        recorded: sql<boolean>`bool_or(${pointTransaction.id} IS NOT NULL)`,
         subtotal: EARN_SUBTOTAL,
         userId: order.userId,
       })
@@ -282,21 +294,20 @@ export class PointsService {
                   : eq(order.sellerId, scope.organizationId),
                 isNotNull(order.userId),
               ),
+          'orderId' in scope ? undefined : isNull(order.pointsSettledAt),
           isNotNull(order.paymentDate),
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
-          sql`${EARN_AMOUNT_PER_POINT} > 0`,
-          isNull(pointTransaction.id),
         ),
       )
       .groupBy(order.id, pointSetting.id);
 
-    return unrecorded.flatMap((row) => {
+    const earns = unrecorded.flatMap((row) => {
       const points = earnedPoints(
         row.subtotal,
         row.discount,
         row.amountPerPoint,
       );
-      if (points <= 0) return [];
+      if (row.recorded || points <= 0) return [];
 
       return [
         {
@@ -311,13 +322,38 @@ export class PointsService {
         },
       ];
     });
+
+    return { earns, settledOrderIds: unrecorded.map((row) => row.orderId) };
+  }
+
+  private async markPointsSettled(
+    db: Pick<DrizzleDB, 'update'>,
+    orderIds: string[],
+  ): Promise<void> {
+    for (let start = 0; start < orderIds.length; start += SETTLE_BATCH_SIZE)
+      await db
+        .update(order)
+        // 不動 updated_at：已完成看板依它排序，個資清除也依它計算保存期限
+        .set({
+          pointsSettledAt: new Date(),
+          updatedAt: sql`${order.updatedAt}`,
+        })
+        .where(
+          and(
+            inArray(order.id, orderIds.slice(start, start + SETTLE_BATCH_SIZE)),
+            isNotNull(order.paymentDate),
+          ),
+        );
   }
 
   // Lazy 入點：已付款且未取消的訂單補入 earn；已取消訂單的點數收回
   private async syncEarned(
     scope: { userId: string } | { organizationId: string },
   ): Promise<void> {
-    const earns = await this.unrecordedEarns(this.db, scope);
+    const { earns, settledOrderIds } = await this.unrecordedEarns(
+      this.db,
+      scope,
+    );
     if (earns.length > 0) {
       await this.db
         .insert(pointTransaction)
@@ -329,6 +365,7 @@ export class PointsService {
           await this.memberTiers.upgrade(tx, userId);
         });
     }
+    await this.markPointsSettled(this.db, settledOrderIds);
 
     const revoked = alias(pointTransaction, 'revoked');
 
