@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -131,6 +131,35 @@ describe('ImagesService', () => {
           extension: 'png',
         }),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it.each([
+      [
+        '回 503',
+        () =>
+          Promise.resolve(
+            new Response('x', {
+              status: 503,
+              headers: { 'content-type': 'text/plain' },
+            }),
+          ),
+      ],
+      ['連線失敗', () => Promise.reject(new TypeError('fetch failed'))],
+      [
+        '逾時',
+        () => Promise.reject(new DOMException('timeout', 'TimeoutError')),
+      ],
+    ])('物件儲存%s時回 503', async (_, respond) => {
+      vi.stubGlobal('fetch', vi.fn().mockImplementation(respond));
+
+      await expect(
+        service.find({
+          kind: 'banner',
+          id: 'banner-3',
+          version,
+          extension: 'png',
+        }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
 });
