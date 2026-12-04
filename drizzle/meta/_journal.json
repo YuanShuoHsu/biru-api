@@ -2248,6 +2248,13 @@
       "when": 1796350375592,
       "tag": "0320_order_points_settled_at",
       "breakpoints": true
+    },
+    {
+      "idx": 321,
+      "version": "7",
+      "when": 1796368403359,
+      "tag": "0321_inventory_lots",
+      "breakpoints": true
     }
   ]
 }

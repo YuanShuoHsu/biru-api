@@ -300,6 +300,62 @@ export const inventoryTransaction = pgTable(
 
 export type InventoryTransaction = typeof inventoryTransaction.$inferSelect;
 
+export const inventoryLot = pgTable(
+  'inventory_lot',
+  {
+    id: text('id').primaryKey(),
+    expiresAt: timestamp('expires_at'),
+    ingredientId: text('ingredient_id')
+      .notNull()
+      .references(() => ingredient.id, { onDelete: 'cascade' }),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    productionBatchId: text('production_batch_id'),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    receiptId: text('receipt_id').references(() => inventoryReceipt.id),
+    remaining: numeric('remaining', { precision: 12, scale: 3 }).notNull(),
+    transactionId: text('transaction_id').references(
+      () => inventoryTransaction.id,
+      { onDelete: 'cascade' },
+    ),
+    unitCost: numeric('unit_cost', { precision: 16, scale: 6 }),
+    createdAt: timestamp('created_at')
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+    updatedAt: timestamps.updatedAt,
+  },
+  (table) => [
+    index('inventoryLot_ingredientId_expiresAt_createdAt_idx')
+      .on(table.ingredientId, table.expiresAt, table.createdAt)
+      .where(sql`"remaining" > 0`),
+    index('inventoryLot_organizationId_idx').on(table.organizationId),
+    index('inventoryLot_receiptId_idx').on(table.receiptId),
+    index('inventoryLot_transactionId_idx').on(table.transactionId),
+    check('inventoryLot_remaining_check', sql`${table.remaining} >= 0`),
+  ],
+);
+
+export const inventoryLotAllocation = pgTable(
+  'inventory_lot_allocation',
+  {
+    id: text('id').primaryKey(),
+    lotId: text('lot_id')
+      .notNull()
+      .references(() => inventoryLot.id, { onDelete: 'cascade' }),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    transactionId: text('transaction_id')
+      .notNull()
+      .references(() => inventoryTransaction.id, { onDelete: 'cascade' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('inventoryLotAllocation_lotId_idx').on(table.lotId),
+    index('inventoryLotAllocation_transactionId_idx').on(table.transactionId),
+    check('inventoryLotAllocation_quantity_check', sql`${table.quantity} <> 0`),
+  ],
+);
+
 // https://schema.org/Recipe
 export const recipe = pgTable(
   'recipe',
