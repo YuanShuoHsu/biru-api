@@ -26,7 +26,7 @@ describe('OrdersService.listOrders', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
+      { expectedPoints: () => Promise.resolve(new Map()) } as never,
     );
 
     await client.exec(
@@ -69,4 +69,39 @@ describe('OrdersService.listOrders', () => {
       expect(data.map(({ id }) => id)).toEqual(ids);
     },
   );
+
+  it('同時建立的訂單換頁時以 id 決定順序，不重複也不漏列', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('tie-org', 'Biru Tie', 'biru-tie', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, updated_at) values
+         ('c', '{}', 'pickup', '3', 'OrderDelivered', 'Cash', 'tie-org', 100, '2026-01-01 00:00:00', now()),
+         ('b', '{}', 'pickup', '2', 'OrderDelivered', 'Cash', 'tie-org', 100, '2026-01-01 00:00:00', now()),
+         ('a', '{}', 'pickup', '1', 'OrderDelivered', 'Cash', 'tie-org', 100, '2026-01-01 00:00:00', now());
+       insert into "user" (id, name, first_name, email, lang) values ('member', 'Member', 'Member', 'member@example.com', 'zh-TW');
+       update "order" set user_id = 'member' where seller_id = 'tie-org';`,
+    );
+
+    const ids: string[] = [];
+    for (const offset of [0, 1, 2]) {
+      const { data } = await service.listOrders('biru-tie', {
+        limit: 1,
+        offset,
+      });
+      ids.push(...data.map(({ id }) => id));
+    }
+
+    expect(ids).toEqual(['c', 'b', 'a']);
+
+    const memberIds: string[] = [];
+    for (const offset of [0, 1, 2]) {
+      const { data } = await service.listUserOrders('member', {
+        limit: 1,
+        offset,
+      });
+      memberIds.push(...data.map(({ id }) => id));
+    }
+
+    expect(memberIds).toEqual(['c', 'b', 'a']);
+  });
 });

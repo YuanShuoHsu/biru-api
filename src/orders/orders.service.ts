@@ -953,6 +953,7 @@ export class OrdersService {
             orderByDirection(sql`length(${order.orderNumber})`, sortDirection),
             orderByDirection(order.orderNumber, sortDirection),
             desc(order.createdAt),
+            desc(order.id),
           ]
         : sortBy
           ? [
@@ -962,8 +963,9 @@ export class OrdersService {
                 ORDER_SORT_NULLS[sortBy],
               ),
               desc(order.createdAt),
+              desc(order.id),
             ]
-          : [desc(order.createdAt)];
+          : [desc(order.createdAt), desc(order.id)];
 
     const where = and(
       eq(order.sellerId, organizationId),
@@ -1013,7 +1015,7 @@ export class OrdersService {
     const [data, [{ total }]] = await Promise.all([
       this.db.query.order.findMany({
         where,
-        orderBy: [desc(order.createdAt)],
+        orderBy: [desc(order.createdAt), desc(order.id)],
         limit,
         offset,
         columns: ORDER_RECEIPT_COLUMNS,
