@@ -27,6 +27,7 @@ import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
 import { UpdateIngredientDto } from './dto/create-ingredient.dto.js';
 import { IngredientPriceHistoryQueryDto } from './dto/ingredient-price-history-query.dto.js';
 import { IngredientPriceHistoryListResponseDto } from './dto/ingredient-price-history-response.dto.js';
+import { IngredientPriceImpactResponseDto } from './dto/ingredient-price-impact-response.dto.js';
 import { CreateInventoryTransactionDto } from './dto/create-inventory-transaction.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import {
@@ -93,6 +94,17 @@ export class IngredientsController {
     @Query() query: IngredientPriceHistoryQueryDto,
   ): Promise<IngredientPriceHistoryListResponseDto> {
     return this.ingredientPriceHistoryService.findAll(ingredientId, query);
+  }
+
+  @Get('price-history/:historyId/impact')
+  @Roles({ operatingCost: ['read'] }, 'ingredientId')
+  @ApiOperation({ summary: '試算報價變動對配方成本與成本率的影響' })
+  @ApiOkResponse({ type: IngredientPriceImpactResponseDto })
+  findPriceImpact(
+    @Param('ingredientId') ingredientId: string,
+    @Param('historyId') historyId: string,
+  ): Promise<IngredientPriceImpactResponseDto> {
+    return this.ingredientPriceHistoryService.impact(ingredientId, historyId);
   }
 
   @Get('inventory-transactions')

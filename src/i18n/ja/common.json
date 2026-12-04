@@ -237,6 +237,7 @@
     "modifierRecipeYieldNotOne": "オプションに紐づけるレシピの出来高は 1 にしてください",
     "packageRequired": "元レシピのない食材には、包装の価格・内容量・単位を入力してください",
     "packageUnitIncompatible": "内容量の単位と在庫単位に互換性がありません",
+    "priceHistoryNotFound": "この食材の価格履歴が見つかりません",
     "purchaseFieldsOnSourcedIngredient": "元レシピから作る食材には、包装の価格・内容量・仕入先を設定できません",
     "receiptNotFound": "入荷伝票が見つかりません",
     "receiptPackageMissing": "この食材には包装規格が設定されていません。数量で入力してください",

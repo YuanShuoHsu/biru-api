@@ -311,6 +311,7 @@ export type I18nTranslations = {
             "modifierRecipeYieldNotOne": string;
             "packageRequired": string;
             "packageUnitIncompatible": string;
+            "priceHistoryNotFound": string;
             "purchaseFieldsOnSourcedIngredient": string;
             "receiptNotFound": string;
             "receiptPackageMissing": string;

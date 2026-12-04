@@ -237,6 +237,7 @@
     "modifierRecipeYieldNotOne": "绑定选项的食谱份量必须为 1",
     "packageRequired": "没有来源食谱的食材须填写包装价格、内容量与单位",
     "packageUnitIncompatible": "内容量单位与库存单位不兼容",
+    "priceHistoryNotFound": "找不到这项食材的这笔报价记录",
     "purchaseFieldsOnSourcedIngredient": "由来源食谱制成的食材不能设定包装价格、内容量或供应商",
     "receiptNotFound": "找不到这张进货单",
     "receiptPackageMissing": "这项食材没有设置包装规格，请直接填写数量",
