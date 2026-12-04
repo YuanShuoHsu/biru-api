@@ -30,6 +30,7 @@ export interface OrderTransitionRule {
   recordsPayment?: boolean;
   restoresCoupon?: boolean;
   restoresInventory?: boolean;
+  revokesPoints?: boolean;
   toStatus: OrderStatus;
   triggers: readonly OrderTransitionTrigger[];
   where?: () => SQL;
@@ -51,6 +52,7 @@ export const CANCEL_UNPAID_ORDER: OrderTransitionRule = {
   fromStatus: 'OrderPaymentDue',
   restoresCoupon: true,
   restoresInventory: true,
+  revokesPoints: true,
   toStatus: 'OrderCancelled',
   triggers: ['admin', 'expiry'],
 };
@@ -120,6 +122,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     fromStatus: 'OrderPaymentDue',
     restoresCoupon: true,
     restoresInventory: true,
+    revokesPoints: true,
     toStatus: 'OrderProblem',
     triggers: ['payment'],
   },

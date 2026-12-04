@@ -258,10 +258,33 @@ export class PointsService {
       ]);
   }
 
+  async revokeForCancelledOrder(
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
+    orderId: string,
+  ): Promise<void> {
+    const [earned] = await tx
+      .select({ id: pointTransaction.id })
+      .from(pointTransaction)
+      .where(
+        and(
+          eq(pointTransaction.orderId, orderId),
+          eq(pointTransaction.type, 'earn'),
+        ),
+      )
+      .limit(1);
+    if (!earned) return;
+
+    await this.revokeForOrder(tx, {
+      kind: 'cancel',
+      orderBecomesTerminal: true,
+      orderId,
+      ratio: 1,
+    });
+  }
+
   private async unrecordedEarns(
     db: Pick<DrizzleDB, 'select'>,
-    scope:
-      { userId: string } | { organizationId: string } | { orderId: string },
+    scope: { organizationId: string } | { orderId: string },
   ) {
     const unrecorded = await db
       .select({
@@ -286,14 +309,10 @@ export class PointsService {
       )
       .where(
         and(
-          'userId' in scope
-            ? eq(order.userId, scope.userId)
-            : and(
-                'orderId' in scope
-                  ? eq(order.id, scope.orderId)
-                  : eq(order.sellerId, scope.organizationId),
-                isNotNull(order.userId),
-              ),
+          'orderId' in scope
+            ? eq(order.id, scope.orderId)
+            : eq(order.sellerId, scope.organizationId),
+          isNotNull(order.userId),
           'orderId' in scope ? undefined : isNull(order.pointsSettledAt),
           isNotNull(order.paymentDate),
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
@@ -346,10 +365,7 @@ export class PointsService {
         );
   }
 
-  // Lazy 入點：已付款且未取消的訂單補入 earn；已取消訂單的點數收回
-  private async syncEarned(
-    scope: { userId: string } | { organizationId: string },
-  ): Promise<void> {
+  private async syncEarned(scope: { organizationId: string }): Promise<void> {
     const { earns, settledOrderIds } = await this.unrecordedEarns(
       this.db,
       scope,
@@ -386,9 +402,7 @@ export class PointsService {
       )
       .where(
         and(
-          'userId' in scope
-            ? eq(pointTransaction.userId, scope.userId)
-            : eq(pointTransaction.organizationId, scope.organizationId),
+          eq(pointTransaction.organizationId, scope.organizationId),
           eq(pointTransaction.type, 'earn'),
           gte(pointTransaction.remainingPoints, 0),
           isNull(revoked.id),
@@ -957,8 +971,6 @@ export class PointsService {
       organizationSlug,
     );
 
-    if (offset === 0) await this.syncEarned({ organizationId });
-
     const fieldMap: Record<string, Column | SQL> = {
       userEmail: user.email,
       userName: user.name,
@@ -1111,8 +1123,6 @@ export class PointsService {
     if (!(await this.isCustomerOf(organizationId, target.id)))
       throw couponNotFoundError('memberNotFound');
 
-    await this.syncEarned({ userId: target.id });
-
     const created = await this.db.transaction(async (tx) => {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`points_adjust:${organizationId}:${target.id}`}, 0))`,
@@ -1231,8 +1241,6 @@ export class PointsService {
     query: PointsPaginationQueryDto = {},
   ): Promise<MyPointsDto> {
     const { limit = 10, offset = 0 } = query;
-
-    await this.syncEarned({ userId });
 
     const [transactions, [{ balance, transactionsTotal }], expiringLots] =
       await Promise.all([
@@ -1425,8 +1433,6 @@ export class PointsService {
     userId: string,
     couponId: string,
   ): Promise<UserCouponResponseDto> {
-    await this.syncEarned({ userId });
-
     const found = await this.db.query.coupon.findFirst({
       where: and(
         eq(coupon.id, couponId),
