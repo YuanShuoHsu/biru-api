@@ -392,6 +392,16 @@ describe('attendance services', () => {
     ).rejects.toMatchObject({ response: { code: 'calendarRangeTooLong' } });
     expect(select).not.toHaveBeenCalled();
   });
+  it('rejects a leave calendar range over 62 days before querying', async () => {
+    const { db, select } = database([]);
+    await expect(
+      requestsService(db).calendarLeaves(actor, {
+        from: '2000-01-01T00:00:00+08:00',
+        to: '2099-12-31T00:00:00+08:00',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'calendarRangeTooLong' } });
+    expect(select).not.toHaveBeenCalled();
+  });
   it('accepts a day kind calendar range of exactly 62 days', async () => {
     const { db, select } = database([[], []]);
     await new AttendanceShiftsService(db).calendarDayKinds(actor, {

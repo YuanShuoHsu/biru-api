@@ -137,7 +137,10 @@ import {
   plannedWorkDays,
 } from './overtime-limit.js';
 import { parseInterval } from './shift-intervals.js';
-import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import {
+  AttendanceShiftsService,
+  assertCalendarRange,
+} from './attendance-shifts.service.js';
 import { unfinishedShift } from './shift-queries.js';
 import {
   assertIndependentReview,
@@ -465,6 +468,7 @@ export class AttendanceRequestsService {
     actor: AttendanceActor,
     { from, to }: AttendanceShiftRangeQueryDto,
   ) {
+    assertCalendarRange({ from, to });
     const leaves: Awaited<ReturnType<typeof this.requests>>['data'] = [];
     let total: number;
     do {
