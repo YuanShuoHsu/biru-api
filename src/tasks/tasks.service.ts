@@ -50,11 +50,11 @@ export class TasksService {
 
   @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
   async handleWaitlistOverdueCron() {
-    const since = this.lastOverdueCheck;
-    this.lastOverdueCheck = new Date();
+    const checkedAt = new Date();
 
     try {
-      await this.waitlistService.emitNewlyOverdue(since);
+      await this.waitlistService.emitNewlyOverdue(this.lastOverdueCheck);
+      this.lastOverdueCheck = checkedAt;
     } catch (error) {
       this.logger.error('處理逾時候位號碼牌失敗', error);
     }
