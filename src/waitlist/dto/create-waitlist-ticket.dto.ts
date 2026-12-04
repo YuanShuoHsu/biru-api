@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Transform, type TransformFnParams } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import {
@@ -11,7 +11,13 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { trim } from '../../common/utils/trim.js';
+
+const toE164 = ({ value }: Pick<TransformFnParams, 'value'>): unknown =>
+  typeof value === 'string'
+    ? (parsePhoneNumberFromString(value)?.number ?? value)
+    : value;
 
 export class CreateWaitlistTicketDto {
   @ApiPropertyOptional()
@@ -33,5 +39,6 @@ export class CreateWaitlistTicketDto {
 
   @ApiProperty({ description: 'E.164', example: '+886912345678' })
   @IsPhoneNumber()
+  @Transform(toE164)
   phoneNumber: string;
 }
