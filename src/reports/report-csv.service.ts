@@ -8,8 +8,12 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { toLanguage } from '../common/utils/language.js';
 import { roundMoney } from '../common/utils/money.js';
 import { localize } from '../menus/menus-public.service.js';
+import { payrollPeriod } from '../payroll/payroll-calculation.js';
 
-import { BreakEvenReportService } from './break-even-report.service.js';
+import {
+  BreakEvenReportService,
+  costOfGoodsSoldOf,
+} from './break-even-report.service.js';
 import type { BreakEvenReportQueryDto } from './dto/break-even-report.dto.js';
 import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js';
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
@@ -188,11 +192,13 @@ export class ReportCsvService {
     organizationId: string,
     query: BreakEvenReportQueryDto,
   ): Promise<string> {
-    const { costOfGoodsSold, rows } =
-      await this.breakEvenReportService.getBreakEvenReport(
-        organizationId,
-        query,
-      );
+    const { start, end } = payrollPeriod(query.month);
+    const items = await this.breakEvenReportService.itemsOf(
+      organizationId,
+      start,
+      end,
+    );
+    const costOfGoodsSold = costOfGoodsSoldOf(items);
     const lang = toLanguage(I18nContext.current()?.lang);
     const t = (key: CsvColumn) =>
       this.i18n.t(`common.reports.csv.${key}`, { lang });
@@ -208,7 +214,7 @@ export class ReportCsvService {
         t('grossProfit'),
         t('grossMarginRate'),
       ],
-      ...rows.map((row) => [
+      ...items.map((row) => [
         row.name,
         row.quantity,
         row.revenue,
@@ -218,8 +224,8 @@ export class ReportCsvService {
       ]),
       [
         t('total'),
-        sum(rows.map(({ quantity }) => quantity)),
-        sum(rows.map(({ revenue }) => revenue)),
+        sum(items.map(({ quantity }) => quantity)),
+        sum(items.map(({ revenue }) => revenue)),
         costOfGoodsSold,
         null,
         null,

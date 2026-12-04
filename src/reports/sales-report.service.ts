@@ -88,9 +88,14 @@ export class SalesReportService {
     const { groupBy } = query;
     const { since, until } = parseReportRange(query);
 
-    const rows = isItemGroupBy(groupBy)
-      ? await this.itemRows(organizationId, since, until, groupBy)
-      : await this.orderRows(organizationId, since, until, groupBy);
+    const [rows, totalRows] = isItemGroupBy(groupBy)
+      ? await Promise.all([
+          this.itemRows(organizationId, since, until, groupBy),
+          this.orderRows(organizationId, since, until),
+        ])
+      : await this.orderRows(organizationId, since, until, groupBy).then(
+          (orderRows) => [orderRows, orderRows] as const,
+        );
     rows.sort((a, b) => {
       switch (groupBy) {
         case 'day':
@@ -102,9 +107,6 @@ export class SalesReportService {
       }
     });
 
-    const totalRows = isItemGroupBy(groupBy)
-      ? await this.orderRows(organizationId, since, until)
-      : rows;
     const totals = totalRows.reduce<SalesReportTotalsDto>(
       (sum, row) => ({
         orders: sum.orders + row.orders,

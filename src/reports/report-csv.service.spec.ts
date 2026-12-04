@@ -72,7 +72,7 @@ describe('ReportCsvService', () => {
   const salesReportService = { getSalesReport: vi.fn() };
   const inventoryReportService = { getInventoryReport: vi.fn() };
   const personnelCostReportService = { getPersonnelCostReport: vi.fn() };
-  const breakEvenReportService = { getBreakEvenReport: vi.fn() };
+  const breakEvenReportService = { itemsOf: vi.fn() };
   const menuEngineeringReportService = { getMenuEngineeringReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
@@ -117,29 +117,28 @@ describe('ReportCsvService', () => {
   });
 
   it('exports every break-even item row with the cost of goods as the total cost', async () => {
-    breakEvenReportService.getBreakEvenReport.mockResolvedValue({
-      costOfGoodsSold: 80,
-      rows: [
-        {
-          menuItemId: 'latte',
-          name: '拿鐵',
-          quantity: 3,
-          revenue: 300,
-          cost: 80,
-          grossProfit: 220,
-          grossMarginRate: 0.7333,
-        },
-        {
-          menuItemId: 'cake',
-          name: '蛋糕',
-          quantity: 2,
-          revenue: 200,
-          cost: null,
-          grossProfit: null,
-          grossMarginRate: null,
-        },
-      ],
-    });
+    breakEvenReportService.itemsOf.mockResolvedValue([
+      {
+        menuItemId: 'latte',
+        name: '拿鐵',
+        quantity: 3,
+        revenue: 300,
+        cost: 80,
+        grossCost: 84,
+        grossProfit: 220,
+        grossMarginRate: 0.7333,
+      },
+      {
+        menuItemId: 'cake',
+        name: '蛋糕',
+        quantity: 2,
+        revenue: 200,
+        cost: null,
+        grossCost: null,
+        grossProfit: null,
+        grossMarginRate: null,
+      },
+    ]);
 
     await expect(service.breakEven('org', { month: '2026-10' })).resolves.toBe(
       '\uFEFF品項,份數,未稅營收,標準成本,毛利,毛利率\r\n' +
@@ -147,9 +146,10 @@ describe('ReportCsvService', () => {
         '蛋糕,2,200,,,\r\n' +
         '合計,5,500,80,,\r\n',
     );
-    expect(breakEvenReportService.getBreakEvenReport).toHaveBeenCalledWith(
+    expect(breakEvenReportService.itemsOf).toHaveBeenCalledWith(
       'org',
-      { month: '2026-10' },
+      new Date('2026-09-30T16:00:00.000Z'),
+      new Date('2026-10-31T16:00:00.000Z'),
     );
   });
 
