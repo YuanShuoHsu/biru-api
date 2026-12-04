@@ -129,7 +129,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`
 - `refunds.ts` — `refund`
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
-- `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
+- `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見「Ingredient Stock」）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
 - `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
 - `printers.ts` — `printer`、`orderTicketJob`
 - `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：目前每台工作單印表機各有一個同 id、同名的工作站，隨印表機建立、改名與刪除（`OrderTicketService`），分類與品項寫入 `orderTicketPrinterId` 時一併寫入該印表機的工作站；出單仍以 `order_ticket_printer_id` 為準，工作站和印表機一樣不留存刪除（`UNTRACKED_TABLES`）（#695）
@@ -215,7 +215,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 食材庫存（Ingredient Stock）
 
-`ingredient.inventory_level` 只會因超賣而變成負數：已付款的訂單（OrderProblem → OrderProcessing，`src/orders/order-transitions.ts` 的 `consumesInventory`）消耗庫存時不帶 `enforceStock`，因為已付款的訂單不能拒絕，`record` 會在低庫存通知裡把該食材標為 `oversold`。其他所有情況都讓庫存保持非負：下單時使用 `enforceStock`，盤點與期初庫存在 DTO 中驗證為非負。負數代表帳不對、員工必須重新盤點；不要把它當成拒絕已付款訂單的理由，也不要接受負數的盤點。
+`ingredient.inventory_level` 只會因超賣而變成負數：已付款的訂單（OrderProblem → OrderProcessing，`src/orders/order-transitions.ts` 的 `consumesInventory`）消耗庫存時不帶 `enforceStock`，因為已付款的訂單不能拒絕，`record` 會在低庫存通知裡把該食材標為 `oversold`。其他所有情況都讓庫存保持非負：下單時使用 `enforceStock`，盤點與期初庫存在 DTO 中驗證為非負。負數代表帳不對、員工必須重新盤點；不要把它當成拒絕已付款訂單的理由，也不要接受負數的盤點。每個食材的 `inventory_lot.remaining` 總和恆等於 `max(0, inventory_level)`：增量建一批，減量依 `expires_on`（空值最後）先到期先出扣批次並寫 `inventory_lot_allocation`，超賣超出批次的部分不分配，`restoreAll` 先退回原批次；所以 `inventory_level` 只能經 `record`／`recordCount` 改變，它們會呼叫 `syncLots`。
 
 訂單消耗也會扣除外帶包材：每個存有封口方式的品項與加購，依其供應溫度（`SERVING_TEMPERATURE_OF_LEVEL`）、其客製選項 snapshot 帶的 `cupSize`（下單時從 `catalog_modifier` 複製；預設 `12oz`）與該封口方式找到對應的 `takeaway_packaging` 列，得到一個每份消耗一次的配方，和其他配方一樣（包括 `enforceStock`）。封口方式只在下單時決定一次（`OrderPricingService`），存在 `order_item.cup_seal` 與加購 snapshot 的 `cupSeal`：取 `cupSeal` 客製選項，否則取全品牌預設（`DEFAULT_CUP_SEAL`：封膜，依供應溫度的包材列，熱飲為紙膜、冰飲為塑膠膜），所以顧客只有在例外時才選封口方式（杯蓋，或自備杯）。沒有 `takeaway_packaging` 列的門市沒有預設，只用客製選項帶的封口方式（每張訂單查一次）。內用訂單、沒有供應溫度的品項與 `customerProvidedCup` 品項沒有封口方式。消耗與出單（會印出預設封口方式讓員工看到）都讀儲存的封口方式，絕不重新計算，所以沒有封口方式的品項（包括儲存它之前下的每張訂單）不扣任何東西、也不檢查任何東西；找不到對應列時也一樣。
 

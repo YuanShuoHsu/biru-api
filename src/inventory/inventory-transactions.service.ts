@@ -41,6 +41,8 @@ import type {
 } from '../db/schema/enums.js';
 import {
   ingredient,
+  inventoryLot,
+  inventoryLotAllocation,
   inventoryReceipt,
   inventoryTransaction,
   recipe,
@@ -123,6 +125,19 @@ type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 export type StockSource = { menuItemId: string } | { modifierId: string };
 
 type PackagingServings = { servings: number; source: StockSource };
+
+type LotSource = Pick<
+  InventoryTransaction,
+  'id' | 'ingredientId' | 'organizationId'
+> &
+  Partial<
+    Pick<InventoryTransaction, 'productionBatchId' | 'receiptId' | 'unitCost'>
+  >;
+
+type ReturnableLot = { lotId: string; quantity: number };
+
+const toMilli = (value: string | number) => Math.round(Number(value) * 1000);
+const fromMilli = (milli: number) => (milli / 1000).toFixed(3);
 
 export class InsufficientStockError extends Error {
   constructor(readonly source: StockSource) {
@@ -434,6 +449,7 @@ export class InventoryTransactionsService {
       .set({ inventoryLevel: String(inventoryLevel) })
       .where(eq(ingredient.id, ingredientId))
       .returning({ balance: ingredient.inventoryLevel });
+    await this.syncLots(tx, created, balance);
 
     return {
       created: { ...created, balance, orderNumber: null, reason: 'count' },
@@ -1523,9 +1539,44 @@ export class InventoryTransactionsService {
       }));
     if (!entries.length) return offerStockChanged;
 
+    const allocated = await tx
+      .select({
+        ingredientId: inventoryLot.ingredientId,
+        lotId: inventoryLotAllocation.lotId,
+        quantity: sql<string>`sum(${inventoryLotAllocation.quantity})`,
+      })
+      .from(inventoryLotAllocation)
+      .innerJoin(
+        inventoryTransaction,
+        eq(inventoryTransaction.id, inventoryLotAllocation.transactionId),
+      )
+      .innerJoin(
+        inventoryLot,
+        eq(inventoryLot.id, inventoryLotAllocation.lotId),
+      )
+      .where(eq(inventoryTransaction.orderId, orderId))
+      .groupBy(
+        inventoryLot.ingredientId,
+        inventoryLotAllocation.lotId,
+        inventoryLot.expiresOn,
+        inventoryLot.createdAt,
+      )
+      .having(sql`sum(${inventoryLotAllocation.quantity}) > 0`)
+      .orderBy(
+        asc(inventoryLot.expiresOn),
+        asc(inventoryLot.createdAt),
+        asc(inventoryLotAllocation.lotId),
+      );
+    const returnableLots = new Map<string, ReturnableLot[]>();
+    for (const { ingredientId, lotId, quantity } of allocated)
+      returnableLots.set(ingredientId, [
+        ...(returnableLots.get(ingredientId) ?? []),
+        { lotId, quantity: toMilli(quantity) },
+      ]);
+
     await this.record(
       entries,
-      { orderId, organizationId: rows[0].organizationId },
+      { orderId, organizationId: rows[0].organizationId, returnableLots },
       tx,
     );
 
@@ -1689,6 +1740,7 @@ export class InventoryTransactionsService {
       orderId,
       organizationId,
       receiptId,
+      returnableLots,
       wasteBatchId,
       wasteMenuItemId,
       wasteReason,
@@ -1701,6 +1753,7 @@ export class InventoryTransactionsService {
       orderId?: string;
       organizationId: string;
       receiptId?: string;
+      returnableLots?: Map<string, ReturnableLot[]>;
       wasteBatchId?: string;
       wasteMenuItemId?: string;
       wasteReason?: WasteReason;
@@ -1742,30 +1795,29 @@ export class InventoryTransactionsService {
           throw new InsufficientStockError(source);
       }
 
+    const values = entries.map(({ ingredientId, quantity, unitCost }) => ({
+      id: randomUUID(),
+      createdBy,
+      productionBatchId,
+      ingredientId,
+      note,
+      orderId,
+      organizationId,
+      quantity: String(quantity),
+      receiptId,
+      unitCost,
+      wasteBatchId,
+      wasteMenuItemId,
+      wasteReason,
+      wasteServings,
+    }));
     const created = await tx
       .insert(inventoryTransaction)
-      .values(
-        entries.map(({ ingredientId, quantity, unitCost }) => ({
-          id: randomUUID(),
-          createdBy,
-          productionBatchId,
-          ingredientId,
-          note,
-          orderId,
-          organizationId,
-          quantity: String(quantity),
-          receiptId,
-          unitCost,
-          wasteBatchId,
-          wasteMenuItemId,
-          wasteReason,
-          wasteServings,
-        })),
-      )
+      .values(values)
       .returning();
 
     const lowStock: LowStockReachedEvent['ingredients'] = [];
-    for (const { ingredientId, quantity } of entries) {
+    for (const [index, { ingredientId, quantity }] of entries.entries()) {
       const [updated] = await tx
         .update(ingredient)
         .set({
@@ -1776,6 +1828,13 @@ export class InventoryTransactionsService {
 
       const before = locked.find(({ id }) => id === ingredientId);
       if (!updated || !before) continue;
+
+      await this.syncLots(
+        tx,
+        values[index],
+        updated.inventoryLevel,
+        returnableLots?.get(ingredientId),
+      );
 
       const level = Number(before.inventoryLevel);
       const nextLevel = Number(updated.inventoryLevel);
@@ -1796,5 +1855,79 @@ export class InventoryTransactionsService {
     }
 
     return { created, lowStock };
+  }
+
+  private async syncLots(
+    tx: Tx,
+    source: LotSource,
+    inventoryLevel: string,
+    returnable: ReturnableLot[] = [],
+  ): Promise<void> {
+    const lots = await tx
+      .select({ id: inventoryLot.id, remaining: inventoryLot.remaining })
+      .from(inventoryLot)
+      .where(
+        and(
+          eq(inventoryLot.ingredientId, source.ingredientId),
+          sql`${inventoryLot.remaining} > 0`,
+        ),
+      )
+      .orderBy(
+        asc(inventoryLot.expiresOn),
+        asc(inventoryLot.createdAt),
+        asc(inventoryLot.id),
+      )
+      .for('update');
+    let excess =
+      lots.reduce((sum, { remaining }) => sum + toMilli(remaining), 0) -
+      Math.max(0, toMilli(inventoryLevel));
+    const allocations: { lotId: string; quantity: number }[] = [];
+
+    for (const { id, remaining } of lots) {
+      if (excess <= 0) break;
+      const taken = Math.min(excess, toMilli(remaining));
+      await tx
+        .update(inventoryLot)
+        .set({ remaining: fromMilli(toMilli(remaining) - taken) })
+        .where(eq(inventoryLot.id, id));
+      allocations.push({ lotId: id, quantity: taken });
+      excess -= taken;
+    }
+
+    for (const { lotId, quantity } of returnable) {
+      if (excess >= 0) break;
+      const returned = Math.min(-excess, quantity);
+      await tx
+        .update(inventoryLot)
+        .set({
+          remaining: sql`${inventoryLot.remaining} + ${fromMilli(returned)}`,
+        })
+        .where(eq(inventoryLot.id, lotId));
+      allocations.push({ lotId, quantity: -returned });
+      excess += returned;
+    }
+
+    if (allocations.length)
+      await tx.insert(inventoryLotAllocation).values(
+        allocations.map(({ lotId, quantity }) => ({
+          id: randomUUID(),
+          lotId,
+          quantity: fromMilli(quantity),
+          transactionId: source.id,
+        })),
+      );
+
+    if (excess < 0)
+      await tx.insert(inventoryLot).values({
+        id: randomUUID(),
+        ingredientId: source.ingredientId,
+        organizationId: source.organizationId,
+        productionBatchId: source.productionBatchId,
+        quantity: fromMilli(-excess),
+        receiptId: source.receiptId,
+        remaining: fromMilli(-excess),
+        transactionId: source.id,
+        unitCost: source.unitCost,
+      });
   }
 }
