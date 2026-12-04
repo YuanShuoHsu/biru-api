@@ -333,7 +333,7 @@ export class PointsService {
     for (let start = 0; start < orderIds.length; start += SETTLE_BATCH_SIZE)
       await db
         .update(order)
-        // 不動 updated_at：已完成看板依它排序，個資清除也依它計算保存期限
+        // 補蓋章不能改到更新時間，否則舊訂單會跑到已完成看板最前面，推播訂閱也會被延後清除
         .set({
           pointsSettledAt: new Date(),
           updatedAt: sql`${order.updatedAt}`,

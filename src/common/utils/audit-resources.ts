@@ -156,7 +156,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     equipmentMaintenanceLog: ['performedBy', 'taskId'],
     equipmentMaintenanceTask: ['equipmentId'],
     offer: ['dailyLimitResetOn'],
-    order: ['heldOfferStock'],
+    order: ['heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
