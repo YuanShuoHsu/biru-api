@@ -21,11 +21,13 @@ import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import { AttendanceHolidaySubstituteCandidatesQueryDto } from './dto/attendance-holiday-substitute.dto.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
 import { AttendanceShiftPaginationQueryDto } from './dto/attendance-shift-pagination-query.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import {
   AttendanceCalendarDayKindsResponseDto,
+  AttendanceHolidaySubstituteCandidatesResponseDto,
   AttendancePunchResponseDto,
   AttendanceShiftRecordResponseDto,
   AttendanceShiftResponseDto,
@@ -110,6 +112,20 @@ export class AttendanceShiftsController {
     @Query() query: AttendanceShiftRangeQueryDto,
   ): Promise<AttendanceShiftResponseDto[]> {
     return this.attendanceShiftsService.calendarShifts(
+      actor(req, session),
+      query,
+    );
+  }
+
+  @Get('holiday-substitutes/candidate-shifts')
+  @Roles({ shift: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '可指定為補假日的工作日班次' })
+  holidaySubstituteCandidates(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceHolidaySubstituteCandidatesQueryDto,
+  ): Promise<AttendanceHolidaySubstituteCandidatesResponseDto> {
+    return this.attendanceShiftsService.holidaySubstituteCandidates(
       actor(req, session),
       query,
     );

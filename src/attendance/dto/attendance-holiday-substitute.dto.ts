@@ -59,6 +59,13 @@ export class CreateAttendanceHolidaySubstituteDto {
   @IsUUID() shiftId: string;
 }
 
+export class AttendanceHolidaySubstituteCandidatesQueryDto {
+  @IsUUID() employeeId: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  holidayDate: string;
+}
+
 class AttendanceHolidaySubstituteResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() employeeId: string;

@@ -121,6 +121,13 @@ export class AttendanceShiftsResponseDto {
   @ApiProperty() total: number;
 }
 
+export class AttendanceHolidaySubstituteCandidatesResponseDto {
+  @ApiProperty({ isArray: true, type: AttendanceShiftResponseDto })
+  data: AttendanceShiftResponseDto[];
+  @ApiProperty({ description: '搜尋範圍的結束日（不含），台灣日期' })
+  searchUntil: string;
+}
+
 class AttendanceCalendarDayKindResponseDto {
   @ApiProperty() employeeId: string;
   @ApiProperty() employeeName: string;
