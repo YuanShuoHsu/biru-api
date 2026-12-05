@@ -130,7 +130,7 @@ type PackagingServings = { servings: number; source: StockSource };
 
 type LotSource = Pick<
   InventoryTransaction,
-  'id' | 'ingredientId' | 'organizationId'
+  'id' | 'ingredientId' | 'organizationId' | 'quantity'
 > &
   Partial<
     Pick<InventoryTransaction, 'productionBatchId' | 'receiptId' | 'unitCost'>
@@ -469,7 +469,7 @@ export class InventoryTransactionsService {
         note: dto.note,
         organizationId: found.organizationId,
         quantity: String(quantity),
-        // 數量變少時沒有買價可記；進價一律由食材規格推算，不採信呼叫端傳來的值
+        // 進價一律由食材規格推算，不採信呼叫端傳來的值
         unitCost: quantity > 0 ? unitPrice : null,
       })
       .returning();
@@ -479,10 +479,16 @@ export class InventoryTransactionsService {
       .set({ inventoryLevel: String(inventoryLevel) })
       .where(eq(ingredient.id, ingredientId))
       .returning({ balance: ingredient.inventoryLevel });
-    await this.syncLots(tx, created, balance);
+    const lotCost = await this.syncLots(tx, created, balance);
 
     return {
-      created: { ...created, balance, orderNumber: null, reason: 'count' },
+      created: {
+        ...created,
+        ...lotCost,
+        balance,
+        orderNumber: null,
+        reason: 'count',
+      },
       lowStock:
         !found.unlimitedStock &&
         reachesThreshold(
@@ -2074,12 +2080,16 @@ export class InventoryTransactionsService {
       const before = locked.find(({ id }) => id === ingredientId);
       if (!updated || !before) continue;
 
-      await this.syncLots(
+      const lotCost = await this.syncLots(
         tx,
         { ...values[index], expiresOn },
         updated.inventoryLevel,
         returnableLots?.get(ingredientId),
       );
+      if (lotCost) {
+        const at = created.findIndex(({ id }) => id === values[index].id);
+        created[at] = { ...created[at], ...lotCost };
+      }
 
       const level = Number(before.inventoryLevel);
       const nextLevel = Number(updated.inventoryLevel);
@@ -2107,9 +2117,13 @@ export class InventoryTransactionsService {
     source: LotSource,
     inventoryLevel: string,
     returnable: ReturnableLot[] = [],
-  ): Promise<void> {
+  ): Promise<Pick<InventoryTransaction, 'unitCost'> | undefined> {
     const lots = await tx
-      .select({ id: inventoryLot.id, remaining: inventoryLot.remaining })
+      .select({
+        id: inventoryLot.id,
+        remaining: inventoryLot.remaining,
+        unitCost: inventoryLot.unitCost,
+      })
       .from(inventoryLot)
       .where(
         and(
@@ -2123,8 +2137,9 @@ export class InventoryTransactionsService {
       lots.reduce((sum, { remaining }) => sum + toMilli(remaining), 0) -
       Math.max(0, toMilli(inventoryLevel));
     const allocations: { lotId: string; quantity: number }[] = [];
+    let drawnLotsCosted = true;
 
-    for (const { id, remaining } of lots) {
+    for (const { id, remaining, unitCost } of lots) {
       if (excess <= 0) break;
       const taken = Math.min(excess, toMilli(remaining));
       await tx
@@ -2132,6 +2147,7 @@ export class InventoryTransactionsService {
         .set({ remaining: fromMilli(toMilli(remaining) - taken) })
         .where(eq(inventoryLot.id, id));
       allocations.push({ lotId: id, quantity: taken });
+      drawnLotsCosted &&= unitCost !== null;
       excess -= taken;
     }
 
@@ -2171,5 +2187,31 @@ export class InventoryTransactionsService {
         transactionId: source.id,
         unitCost: source.unitCost,
       });
+
+    if (
+      Number(source.quantity) >= 0 ||
+      !allocations.length ||
+      !drawnLotsCosted ||
+      toMilli(inventoryLevel) < 0
+    )
+      return undefined;
+
+    const [{ lotCost }] = await tx
+      .select({
+        lotCost: sql<string>`round(sum(${inventoryLotAllocation.quantity} * ${inventoryLot.unitCost}) / sum(${inventoryLotAllocation.quantity}), 6)`,
+      })
+      .from(inventoryLotAllocation)
+      .innerJoin(
+        inventoryLot,
+        eq(inventoryLot.id, inventoryLotAllocation.lotId),
+      )
+      .where(eq(inventoryLotAllocation.transactionId, source.id));
+    const [updated] = await tx
+      .update(inventoryTransaction)
+      .set({ unitCost: lotCost })
+      .where(eq(inventoryTransaction.id, source.id))
+      .returning({ unitCost: inventoryTransaction.unitCost });
+
+    return updated;
   }
 }
