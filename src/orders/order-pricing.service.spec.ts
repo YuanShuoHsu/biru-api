@@ -1012,6 +1012,69 @@ describe('客製選項限定供應溫度', () => {
     ).rejects.toThrow('common.orders.menuItemOptionsInvalid:拿鐵');
   });
 
+  it('加購的飲品用自己的溫度判斷，不看主品項的溫度', async () => {
+    const tea = {
+      ...menuItemOf('tea', '紅茶'),
+      servingTemperatures: ['Hot', 'Iced'],
+    };
+    const modifiers = [icedFoam];
+    const service = createService(
+      [drink, tea],
+      [],
+      null,
+      [drink.id, tea.id].map((menuItemId) => ({
+        menuItemId,
+        modifierGroup: {
+          id: 'foam',
+          maxSelectionCount: 1,
+          minSelectionCount: 0,
+          modifiers,
+        },
+      })),
+      modifiers,
+      [
+        {
+          addOnMenuItemId: tea.id,
+          addOnMenuSectionId: null,
+          menuItemId: drink.id,
+        },
+      ],
+    );
+    const withAddOn = (level: 'Hot' | 'NoIce') =>
+      cartItemOf({
+        servingTemperatureLevel: 'Hot',
+        addOns: [
+          {
+            menuItemId: tea.id,
+            modifiers: { foam: [icedFoam.id] },
+            servingTemperatureLevel: level,
+          },
+        ],
+      });
+
+    const [item] = await service.resolveOrderItems(
+      'org',
+      [withAddOn('NoIce')],
+      'counter',
+    );
+    expect(
+      item.addOns[0].modifiers.map(({ modifierId }) => modifierId),
+    ).toEqual([icedFoam.id]);
+    await expect(
+      service.resolveOrderItems('org', [withAddOn('Hot')], 'counter'),
+    ).rejects.toThrow('common.orders.menuItemOptionsInvalid:紅茶');
+
+    const [reconciled] = await service.reconcileCustomizations(
+      'org',
+      [withAddOn('Hot')],
+      'counter',
+    );
+    expect(reconciled).toMatchObject({
+      customizationChanged: true,
+      addOns: [{ menuItemId: tea.id, modifiers: {} }],
+    });
+  });
+
   it('沒有供應溫度的品項不受溫度條件限制', async () => {
     const food = { ...drink, servingTemperatures: [] };
 
