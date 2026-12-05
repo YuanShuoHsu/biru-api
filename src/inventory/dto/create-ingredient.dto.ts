@@ -125,6 +125,18 @@ export class CreateIngredientDto {
   @Max(3650)
   shelfLifeDays?: number | null;
 
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 3650,
+    description:
+      '開封後的保存天數，開封當天算第 1 天；開封時批次到期日改為開封推算日與原到期日較早者。帶 recipeId 時不能設定',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  openedShelfLifeDays?: number | null;
+
   @ApiPropertyOptional({ description: '採購連結' })
   @IsOptional()
   @IsUrl({ protocols: ['http', 'https'], require_protocol: true })

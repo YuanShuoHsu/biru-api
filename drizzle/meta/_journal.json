@@ -2262,6 +2262,13 @@
       "when": 1796443467110,
       "tag": "0322_inventory_shelf_life_days",
       "breakpoints": true
+    },
+    {
+      "idx": 323,
+      "version": "7",
+      "when": 1796460982278,
+      "tag": "0323_inventory_lot_opening",
+      "breakpoints": true
     }
   ]
 }

@@ -168,3 +168,22 @@ describe('CreateIngredientDto shelfLifeDays', () => {
     expect(await errorsOf(shelfLifeDays)).toEqual(['shelfLifeDays']);
   });
 });
+
+describe('CreateIngredientDto openedShelfLifeDays', () => {
+  const errorsOf = async (openedShelfLifeDays: unknown) =>
+    (
+      await validate(
+        plainToInstance(UpdateIngredientDto, { openedShelfLifeDays }),
+      )
+    ).map(({ property }) => property);
+
+  it.each([1, 3650, null])('accepts %s', async (openedShelfLifeDays) => {
+    expect(await errorsOf(openedShelfLifeDays)).toEqual([]);
+  });
+
+  it.each([0, 3651, 1.5, '3'])('rejects %s', async (openedShelfLifeDays) => {
+    expect(await errorsOf(openedShelfLifeDays)).toEqual([
+      'openedShelfLifeDays',
+    ]);
+  });
+});

@@ -83,6 +83,7 @@ import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
 import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
 import { CreateInventoryTransactionDto } from './dto/create-inventory-transaction.dto.js';
 import { CreateProductWasteDto } from './dto/create-product-waste.dto.js';
+import { OpenedLotResponseDto } from './dto/opened-lot-response.dto.js';
 import {
   INVENTORY_TRANSACTION_DATE_FILTER_FIELDS,
   INVENTORY_TRANSACTION_ENUM_FILTER_FIELDS,
@@ -143,6 +144,25 @@ const expiryDateOf = (madeAt: Date, shelfLifeDays: number | null) =>
         new Date(madeAt.getTime() + (shelfLifeDays - 1) * DAY_MS),
       )
     : null;
+
+const LOT_CONSUMPTION_ORDER = [
+  asc(inventoryLot.expiresOn),
+  asc(inventoryLot.openedAt),
+  asc(inventoryLot.createdAt),
+  asc(inventoryLot.id),
+];
+
+const toOpenedLot = ({
+  expiresOn,
+  id,
+  openedAt,
+  remaining,
+}: typeof inventoryLot.$inferSelect): OpenedLotResponseDto => ({
+  expiresOn,
+  id,
+  openedAt: openedAt!,
+  remaining,
+});
 
 const toMilli = (value: string | number) => Math.round(Number(value) * 1000);
 const fromMilli = (milli: number) => (milli / 1000).toFixed(3);
@@ -732,6 +752,98 @@ export class InventoryTransactionsService {
       orderNumber: null,
       reason: 'waste',
     };
+  }
+
+  async openPackage(
+    ingredientId: string,
+    openedBy: string,
+    now = new Date(),
+  ): Promise<OpenedLotResponseDto> {
+    return this.db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({
+          eligibleQuantity: ingredient.eligibleQuantity,
+          eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
+          openedShelfLifeDays: ingredient.openedShelfLifeDays,
+          recipeId: ingredient.recipeId,
+          unlimitedStock: ingredient.unlimitedStock,
+        })
+        .from(ingredient)
+        .where(eq(ingredient.id, ingredientId))
+        .for('update');
+      if (!found) throw notFoundError('ingredientNotFound');
+      if (found.recipeId)
+        throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
+      if (found.unlimitedStock) throw badRequestError('unlimitedStockOpen');
+      if (found.openedShelfLifeDays === null)
+        throw badRequestError('openedShelfLifeDaysMissing');
+      const packageBaseQuantity = baseQuantityOf(found);
+      if (!packageBaseQuantity) throw badRequestError('openPackageMissing');
+
+      const [lot] = await tx
+        .select()
+        .from(inventoryLot)
+        .where(
+          and(
+            eq(inventoryLot.ingredientId, ingredientId),
+            sql`${inventoryLot.remaining} > 0`,
+            isNull(inventoryLot.openedAt),
+            or(
+              isNull(inventoryLot.expiresOn),
+              gte(inventoryLot.expiresOn, platformDateString(now)),
+            ),
+          ),
+        )
+        .orderBy(...LOT_CONSUMPTION_ORDER)
+        .limit(1)
+        .for('update');
+      if (!lot) throw badRequestError('noUnopenedLot');
+
+      const openedExpiresOn = expiryDateOf(now, found.openedShelfLifeDays)!;
+      const opened = {
+        expiresOn:
+          lot.expiresOn && lot.expiresOn < openedExpiresOn
+            ? lot.expiresOn
+            : openedExpiresOn,
+        openedAt: now,
+        openedBy,
+      };
+      const packageMilli = toMilli(packageBaseQuantity);
+      const remainingMilli = toMilli(lot.remaining);
+
+      if (remainingMilli <= packageMilli) {
+        const [updated] = await tx
+          .update(inventoryLot)
+          .set(opened)
+          .where(eq(inventoryLot.id, lot.id))
+          .returning();
+        return toOpenedLot(updated);
+      }
+
+      await tx
+        .update(inventoryLot)
+        .set({
+          quantity: fromMilli(toMilli(lot.quantity) - packageMilli),
+          remaining: fromMilli(remainingMilli - packageMilli),
+        })
+        .where(eq(inventoryLot.id, lot.id));
+      const [created] = await tx
+        .insert(inventoryLot)
+        .values({
+          ...opened,
+          id: randomUUID(),
+          ingredientId: lot.ingredientId,
+          organizationId: lot.organizationId,
+          productionBatchId: lot.productionBatchId,
+          quantity: fromMilli(packageMilli),
+          receiptId: lot.receiptId,
+          remaining: fromMilli(packageMilli),
+          transactionId: lot.transactionId,
+          unitCost: lot.unitCost,
+        })
+        .returning();
+      return toOpenedLot(created);
+    });
   }
 
   async wasteExpiredLots(now = new Date()): Promise<string[]> {
@@ -2005,11 +2117,7 @@ export class InventoryTransactionsService {
           sql`${inventoryLot.remaining} > 0`,
         ),
       )
-      .orderBy(
-        asc(inventoryLot.expiresOn),
-        asc(inventoryLot.createdAt),
-        asc(inventoryLot.id),
-      )
+      .orderBy(...LOT_CONSUMPTION_ORDER)
       .for('update');
     let excess =
       lots.reduce((sum, { remaining }) => sum + toMilli(remaining), 0) -

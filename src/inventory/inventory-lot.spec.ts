@@ -38,10 +38,11 @@ describe('食材庫存批次與先到期先出', () => {
 
   beforeEach(async () => {
     await client.exec(
-      'truncate "order", recipe, ingredient, menu, organization cascade',
+      'truncate "order", recipe, ingredient, menu, organization, "user" cascade',
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('${ORG}', 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into "user" (id, name, first_name, email, lang) values ('staff', 'Staff', 'Staff', 'staff@example.com', 'zh-TW');
        insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, price, eligible_quantity, eligible_quantity_unit_code)
          values ('milk', '${ORG}', '{"zh-TW":"牛奶"}', 'MLT', 0, 100, 1, 'LTR');
@@ -498,6 +499,207 @@ describe('食材庫存批次與先到期先出', () => {
       backfilled.rows.find(({ ingredient_id }) => ingredient_id === 'foam')
         ?.unit_cost,
     ).toBe('0.050000');
+  });
+
+  describe('開封一個包裝', () => {
+    const openedLots = async () =>
+      (
+        await client.query<{
+          id: string;
+          quantity: string;
+          remaining: string;
+          expires_on: string | null;
+          opened_at: string | null;
+          opened_by: string | null;
+          receipt_id: string | null;
+          transaction_id: string | null;
+          unit_cost: string | null;
+        }>(
+          `select id, quantity, remaining, to_char(expires_on, 'YYYY-MM-DD') as expires_on,
+             to_char(opened_at, 'YYYY-MM-DD"T"HH24:MI:SS') as opened_at, opened_by, receipt_id, transaction_id, unit_cost
+           from inventory_lot where ingredient_id = 'milk' order by created_at, id`,
+        )
+      ).rows;
+    const errorCodeOf = (promise: Promise<unknown>) =>
+      promise.then(
+        () => null,
+        (error: { getResponse(): { code: string } }) =>
+          error.getResponse().code,
+      );
+    const NOW = new Date('2026-12-04T16:30:00Z');
+
+    beforeEach(() =>
+      client.exec(
+        `update ingredient set opened_shelf_life_days = 3 where id = 'milk'`,
+      ),
+    );
+
+    it('批次多於一個包裝時拆出開封的一包，剩餘總和不變', async () => {
+      await receive('2500');
+      const [source] = await lots();
+
+      const opened = await service.openPackage('milk', 'staff', NOW);
+
+      expect(opened).toEqual({
+        id: expect.any(String),
+        expiresOn: '2026-12-07',
+        openedAt: NOW,
+        remaining: '1000.000',
+      });
+      expect(await openedLots()).toEqual([
+        expect.objectContaining({
+          id: source.id,
+          quantity: '1500.000',
+          remaining: '1500.000',
+          expires_on: null,
+          opened_at: null,
+          opened_by: null,
+        }),
+        {
+          id: opened.id,
+          quantity: '1000.000',
+          remaining: '1000.000',
+          expires_on: '2026-12-07',
+          opened_at: '2026-12-04T16:30:00',
+          opened_by: 'staff',
+          receipt_id: source.receipt_id,
+          transaction_id: source.transaction_id,
+          unit_cost: source.unit_cost,
+        },
+      ]);
+      await expectInvariant();
+      expect(await allocations()).toEqual([]);
+    });
+
+    it('批次不多於一個包裝時整批開封', async () => {
+      await receive('800');
+      const [source] = await lots();
+
+      const opened = await service.openPackage('milk', 'staff', NOW);
+
+      expect(opened).toMatchObject({ id: source.id, remaining: '800.000' });
+      expect(await openedLots()).toEqual([
+        expect.objectContaining({
+          id: source.id,
+          quantity: '800.000',
+          remaining: '800.000',
+          expires_on: '2026-12-07',
+          opened_at: '2026-12-04T16:30:00',
+          opened_by: 'staff',
+        }),
+      ]);
+    });
+
+    it('原到期日較早時保留原到期日', async () => {
+      await receive('2000');
+      await client.exec(`update inventory_lot set expires_on = '2026-12-06'`);
+
+      const opened = await service.openPackage('milk', 'staff', NOW);
+
+      expect(opened.expiresOn).toBe('2026-12-06');
+    });
+
+    it('先到期的未開封批次先開封，已開封的批次不會再被選到', async () => {
+      await receive('1000');
+      await receive('1000');
+      const [later, sooner] = await lots();
+      await client.query(
+        `update inventory_lot set expires_on = '2026-12-31' where id = $1`,
+        [later.id],
+      );
+      await client.query(
+        `update inventory_lot set expires_on = '2026-12-20' where id = $1`,
+        [sooner.id],
+      );
+
+      expect((await service.openPackage('milk', 'staff', NOW)).id).toBe(
+        sooner.id,
+      );
+      expect((await service.openPackage('milk', 'staff', NOW)).id).toBe(
+        later.id,
+      );
+      expect(await errorCodeOf(service.openPackage('milk', 'staff', NOW))).toBe(
+        'noUnopenedLot',
+      );
+    });
+
+    it('同一天到期時先扣已開封的包裝', async () => {
+      await receive('2000');
+      await client.exec(`update inventory_lot set expires_on = '2026-12-06'`);
+      const opened = await service.openPackage('milk', 'staff', NOW);
+
+      await placeOrder('o1', 1);
+
+      expect(await allocations()).toEqual([
+        { lot_id: opened.id, quantity: '200.000' },
+      ]);
+      await expectInvariant();
+    });
+
+    it('食材沒有開封後保存天數、沒有包裝規格或沒有未開封批次時回 400', async () => {
+      await receive('1000');
+      await client.exec(
+        `update ingredient set opened_shelf_life_days = null where id = 'milk'`,
+      );
+      expect(await errorCodeOf(service.openPackage('milk', 'staff', NOW))).toBe(
+        'openedShelfLifeDaysMissing',
+      );
+
+      await client.exec(
+        `update ingredient set opened_shelf_life_days = 3, eligible_quantity = null, eligible_quantity_unit_code = null where id = 'milk'`,
+      );
+      expect(await errorCodeOf(service.openPackage('milk', 'staff', NOW))).toBe(
+        'openPackageMissing',
+      );
+
+      await client.exec(
+        `update ingredient set eligible_quantity = 1, eligible_quantity_unit_code = 'LTR' where id = 'milk';
+         update inventory_lot set remaining = 0;
+         update ingredient set inventory_level = 0 where id = 'milk';`,
+      );
+      expect(await errorCodeOf(service.openPackage('milk', 'staff', NOW))).toBe(
+        'noUnopenedLot',
+      );
+      expect(
+        await errorCodeOf(service.openPackage('missing', 'staff', NOW)),
+      ).toBe('ingredientNotFound');
+    });
+
+    it('已過期的未開封批次不會被選到', async () => {
+      await receive('1000');
+      await receive('1000');
+      const [expired, fresh] = await lots();
+      await client.query(
+        `update inventory_lot set expires_on = '2026-12-04' where id = $1`,
+        [expired.id],
+      );
+      await client.query(
+        `update inventory_lot set expires_on = '2026-12-05' where id = $1`,
+        [fresh.id],
+      );
+
+      expect((await service.openPackage('milk', 'staff', NOW)).id).toBe(
+        fresh.id,
+      );
+      expect(await errorCodeOf(service.openPackage('milk', 'staff', NOW))).toBe(
+        'noUnopenedLot',
+      );
+    });
+
+    it('不限量或由來源食譜製成的食材不能開封', async () => {
+      await receive('1000');
+      await client.exec(
+        `update ingredient set unlimited_stock = true where id = 'milk'`,
+      );
+      expect(await errorCodeOf(service.openPackage('milk', 'staff', NOW))).toBe(
+        'unlimitedStockOpen',
+      );
+
+      await addFoam();
+      expect(await errorCodeOf(service.openPackage('foam', 'staff', NOW))).toBe(
+        'openedShelfLifeDaysOnSourcedIngredient',
+      );
+    });
   });
 
   describe('到期批次記為報廢', () => {

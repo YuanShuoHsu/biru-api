@@ -235,6 +235,10 @@
     "insufficientStock": "部分原料庫存不足，無法製作這一批。請先進貨或盤點",
     "inventoryTransactionExportTooLarge": "符合條件的庫存異動超過 {max} 筆，請縮小篩選範圍（例如時間）後再匯出",
     "modifierRecipeYieldNotOne": "綁定選項的食譜份量必須為 1",
+    "noUnopenedLot": "目前沒有未開封的庫存可以開封",
+    "openPackageMissing": "請先設定這項食材的包裝規格",
+    "openedShelfLifeDaysMissing": "請先設定這項食材開封後的保存天數",
+    "openedShelfLifeDaysOnSourcedIngredient": "由來源食譜製成的食材不能設定開封後的保存天數",
     "packageRequired": "沒有來源食譜的食材須填寫包裝價格、內容量與單位",
     "packageUnitIncompatible": "內容量單位與庫存單位不相容",
     "priceHistoryNotFound": "找不到這項食材的這筆報價紀錄",
@@ -268,6 +272,7 @@
     "sourceRecipeUnitIncompatible": "食譜產量單位與食材庫存單位不相容",
     "sourceRecipeYieldMissing": "請先設定食譜的產量與單位，才能作為食材的來源食譜",
     "supplierNotFound": "找不到這個供應商，可能已被刪除",
+    "unlimitedStockOpen": "不限量的食材不追蹤效期，不需要開封",
     "unlimitedStockWaste": "不限量的食材不扣庫存，無法登記報廢。如需報廢，請先取消「不限量」並重新盤點",
     "wasteExceedsStock": "報廢量超過帳上數量，請先盤點",
     "wasteRecipeMissing": "這個品項與所選的選項沒有需要扣庫存的食譜食材，無法報廢"
