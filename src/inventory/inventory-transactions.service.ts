@@ -12,6 +12,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  min,
   or,
   sql,
   type Column,
@@ -576,26 +577,51 @@ export class InventoryTransactionsService {
             ingredients: shortfalls,
           });
 
-        const { created, lowStock } = await this.record(
+        const batchOptions = {
+          createdBy,
+          productionBatchId: randomUUID(),
+          note,
+          organizationId,
+        };
+        const consumed = await this.record(
+          used.map(({ ingredientId, quantity }) => ({
+            ingredientId,
+            quantity: -quantity,
+          })),
+          batchOptions,
+          tx,
+        );
+        const [{ materialExpiresOn }] = consumed.created.length
+          ? await tx
+              .select({ materialExpiresOn: min(inventoryLot.expiresOn) })
+              .from(inventoryLotAllocation)
+              .innerJoin(
+                inventoryLot,
+                eq(inventoryLot.id, inventoryLotAllocation.lotId),
+              )
+              .where(
+                inArray(
+                  inventoryLotAllocation.transactionId,
+                  consumed.created.map(({ id }) => id),
+                ),
+              )
+          : [{ materialExpiresOn: null }];
+        const [earliestExpiresOn = null] = [
+          expiryDateOf(new Date(), target.shelfLifeDays),
+          materialExpiresOn,
+        ]
+          .filter((date): date is string => date !== null)
+          .sort();
+        const producedRecord = await this.record(
           [
-            ...used.map(({ ingredientId, quantity }) => ({
-              ingredientId,
-              quantity: -quantity,
-            })),
             {
-              expiresOn:
-                expiresOn ?? expiryDateOf(new Date(), target.shelfLifeDays),
+              expiresOn: expiresOn ?? earliestExpiresOn,
               ingredientId,
               quantity: produced,
               unitCost: target.unitPrice?.toString() ?? null,
             },
           ],
-          {
-            createdBy,
-            productionBatchId: randomUUID(),
-            note,
-            organizationId,
-          },
+          batchOptions,
           tx,
         );
 
@@ -605,9 +631,9 @@ export class InventoryTransactionsService {
           .where(eq(ingredient.id, ingredientId));
 
         return {
-          batch: created.find((row) => row.ingredientId === ingredientId)!,
+          batch: producedRecord.created[0],
           balance,
-          lowStock,
+          lowStock: [...consumed.lowStock, ...producedRecord.lowStock],
         };
       },
     );
@@ -912,7 +938,7 @@ export class InventoryTransactionsService {
         .orderBy(asc(ingredient.id))
         .for('update');
 
-      const receivedOn = receivedAt ? new Date(receivedAt) : new Date();
+      const receivedAtDate = receivedAt ? new Date(receivedAt) : new Date();
       const entries = items.map(
         ({ expiresOn, ingredientId, packages, quantity }) => {
           const spec = specs.find(({ id }) => id === ingredientId);
@@ -925,7 +951,7 @@ export class InventoryTransactionsService {
 
           return {
             expiresOn:
-              expiresOn ?? expiryDateOf(receivedOn, spec.shelfLifeDays),
+              expiresOn ?? expiryDateOf(receivedAtDate, spec.shelfLifeDays),
             ingredientId,
             quantity: Number(
               (packages != null
@@ -947,7 +973,7 @@ export class InventoryTransactionsService {
           idempotencyKey,
           note,
           organizationId,
-          receivedAt: receivedOn,
+          receivedAt: receivedAtDate,
           supplierId,
         })
         .onConflictDoNothing({

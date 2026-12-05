@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { I18nContext } from 'nestjs-i18n';
 
@@ -479,6 +479,49 @@ describe('來源食譜', () => {
         supplierName: null,
       });
       expect(linked.unitPrice).toBeCloseTo(0.1);
+    });
+
+    it('有來源食譜的食材新增或更新時帶保存天數回 400', async () => {
+      const sauce = await createSauce();
+
+      await expect(
+        ingredients.update(sauce.id, { shelfLifeDays: 3 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(
+        await codeOf(ingredients.update(sauce.id, { shelfLifeDays: 3 })),
+      ).toBe('shelfLifeDaysOnSourcedIngredient');
+      expect(
+        await codeOf(
+          ingredients.create(ORG, {
+            name: { 'zh-TW': '自製番茄醬' },
+            recipeId: 'sauceRecipe',
+            unitCode: 'GRM',
+            shelfLifeDays: 3,
+          }),
+        ),
+      ).toBe('shelfLifeDaysOnSourcedIngredient');
+      expect(
+        await ingredients.update(sauce.id, { shelfLifeDays: null }),
+      ).toMatchObject({ shelfLifeDays: null });
+    });
+
+    it('指定來源食譜時清掉保存天數', async () => {
+      await db.insert(ingredient).values({
+        id: 'paste',
+        eligibleQuantity: '500',
+        eligibleQuantityUnitCode: 'GRM',
+        name: { 'zh-TW': '番茄糊' },
+        organizationId: ORG,
+        price: '80',
+        shelfLifeDays: 30,
+        unitCode: 'GRM',
+      });
+
+      const linked = await ingredients.update('paste', {
+        recipeId: 'sauceRecipe',
+      });
+
+      expect(linked.shelfLifeDays).toBeNull();
     });
 
     it('取消來源食譜時包裝與價錢必填', async () => {

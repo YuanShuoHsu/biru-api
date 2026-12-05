@@ -20,7 +20,7 @@ export class CreateIngredientBatchDto {
   @ApiPropertyOptional({
     example: '2026-12-08',
     description:
-      '這批的到期日（YYYY-MM-DD，台灣日期）；省略時由來源食譜的 shelfLifeDays 從製作日推算，兩者皆無則不記到期日',
+      '這批的到期日（YYYY-MM-DD，台灣日期）；省略時取「來源食譜的 shelfLifeDays 從製作日推算」與「這批扣用的原料批次最早到期日」中較早者，兩者皆無則不記到期日',
   })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)

@@ -117,7 +117,7 @@ export class CreateIngredientDto {
     minimum: 1,
     maximum: 3650,
     description:
-      '進貨後的保存天數，收貨當天算第 1 天；進貨時據此推算批次到期日。自製半成品改用來源食譜的 shelfLifeDays',
+      '進貨後的保存天數，收貨當天算第 1 天；進貨時據此推算批次到期日。帶 recipeId 時不能設定，改用來源食譜的 shelfLifeDays',
   })
   @IsOptional()
   @IsInt()
