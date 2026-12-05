@@ -4,7 +4,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
-import { ingredient, supplier } from '../db/schema/inventory.js';
+import { ingredient, inventoryLot, supplier } from '../db/schema/inventory.js';
 import { menu, menuItem } from '../db/schema/menus.js';
 import { order, orderItem, type OrderStatus } from '../db/schema/orders.js';
 import { member } from '../db/schema/organizations.js';
@@ -524,6 +524,8 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
             },
           ],
           lowStock: [],
+          expiringToday: [],
+          expired: [],
         },
         {
           organizationName: 'other',
@@ -546,6 +548,8 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
               supplierName: '鮮奶坊',
             },
           ],
+          expiringToday: [],
+          expired: [],
         },
       ],
     });
@@ -620,6 +624,46 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
 
     expect(notified).toBe(0);
     expect(sendPlatformDailyDigest).not.toHaveBeenCalled();
+  });
+
+  it('只有今天到期或已過期食材的門市也列入總覽，與門市低庫存摘要的清單相同', async () => {
+    await client.exec('truncate "order", point_transaction cascade');
+    await db.insert(inventoryLot).values(
+      (
+        [
+          ['quietBeans', '2026-10-23', '300'],
+          ['quietBeans', '2026-10-22', '20'],
+          ['beans', '2026-10-24', '100'],
+        ] as const
+      ).map(([ingredientId, expiresOn, remaining], index) => ({
+        id: `lot${index}`,
+        expiresOn,
+        ingredientId,
+        organizationId: ingredientId === 'quietBeans' ? 'quiet' : 'other',
+        quantity: '500',
+        remaining,
+      })),
+    );
+
+    await service.notifyPlatformDailyDigest(NOW);
+
+    const toRoot = sendPlatformDailyDigest.mock.calls.find(
+      ([{ recipient }]) => recipient.email === 'root@example.com',
+    )![0];
+    expect(
+      toRoot.stores.map(
+        ({ organizationName }: { organizationName: string }) =>
+          organizationName,
+      ),
+    ).toEqual(['other', 'quiet']);
+    expect(toRoot.stores[0]).toMatchObject({ expiringToday: [], expired: [] });
+    expect(toRoot.stores[1]).toMatchObject({
+      lowStock: [],
+      expiringToday: [
+        { name: 'quietBeans（中）', quantity: 300, unitCode: 'GRM' },
+      ],
+      expired: [{ name: 'quietBeans（中）', quantity: 20, unitCode: 'GRM' }],
+    });
   });
 
   it('沒有任何門市有資料時不寄信', async () => {

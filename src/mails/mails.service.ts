@@ -114,6 +114,14 @@ type LowStockLine = {
   unitCode: UnitCode;
 };
 
+type ExpiryLine = {
+  name: string;
+  quantity: number;
+  unitCode: UnitCode;
+};
+
+const EXPIRY_GROUPS = ['expiringToday', 'expired'] as const;
+
 type AccountMailRecipient = Pick<User, 'email' | 'name'> &
   Partial<Pick<User, 'lang'>>;
 
@@ -718,6 +726,7 @@ export class MailsService {
     organizationName,
     path,
     ingredients,
+    ...expiry
   }: {
     recipient: { email: string; lang: Language };
     organizationName: string;
@@ -730,12 +739,25 @@ export class MailsService {
       supplierId: string | null;
       supplierName: string | null;
     }[];
+    expiringToday: ExpiryLine[];
+    expired: ExpiryLine[];
   }): Promise<void> {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
+    const lowStock = ingredients.length > 0;
     const translate = {
-      args: { count: ingredients.length, organizationName, productName },
+      args: {
+        count: lowStock
+          ? ingredients.length
+          : new Set(
+              EXPIRY_GROUPS.flatMap((key) =>
+                expiry[key].map(({ name }) => name),
+              ),
+            ).size,
+        organizationName,
+        productName,
+      },
       lang,
     };
     const numberFormat = new Intl.NumberFormat(lang, {
@@ -769,22 +791,41 @@ export class MailsService {
 
     await this.sendOrThrow({
       to: email,
-      subject: this.i18n.t('mail.low_stock_digest.subject', translate),
+      subject: lowStock
+        ? this.i18n.t('mail.low_stock_digest.subject', translate)
+        : this.i18n.t('mail.low_stock_digest.expiry_subject', translate),
       template: 'digest',
       context: {
-        action: this.i18n.t('mail.low_stock_digest.action', options),
-        groups: [...groups.values()].map(({ supplierName, items }) => ({
-          heading:
-            supplierName ??
-            this.i18n.t('mail.low_stock_digest.no_supplier', options),
-          items,
-        })),
+        action: lowStock
+          ? this.i18n.t('mail.low_stock_digest.action', options)
+          : this.i18n.t('mail.low_stock_digest.expiry_action', options),
+        groups: [
+          ...[...groups.values()].map(({ supplierName, items }) => ({
+            heading:
+              supplierName ??
+              this.i18n.t('mail.low_stock_digest.no_supplier', options),
+            items,
+          })),
+          ...this.expiryGroups(
+            lang,
+            numberFormat,
+            {
+              expiringToday: 'mail.low_stock_digest.expiring_today',
+              expired: 'mail.low_stock_digest.expired',
+            },
+            expiry,
+          ).map(([heading, ...items]) => ({ heading, items })),
+        ],
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.low_stock_digest.intro', translate),
+        intro: lowStock
+          ? this.i18n.t('mail.low_stock_digest.intro', translate)
+          : this.i18n.t('mail.low_stock_digest.expiry_intro', translate),
         productName,
         salutation: this.i18n.t('mail.low_stock_digest.salutation', translate),
-        title: this.i18n.t('mail.low_stock_digest.title', options),
+        title: lowStock
+          ? this.i18n.t('mail.low_stock_digest.title', options)
+          : this.i18n.t('mail.low_stock_digest.expiry_title', options),
         trouble_hint: this.i18n.t(
           'mail.low_stock_digest.trouble_hint',
           options,
@@ -942,6 +983,8 @@ export class MailsService {
       } | null;
       pointAdjustments: PointAdjustmentLine[];
       lowStock: (LowStockLine & { supplierName: string | null })[];
+      expiringToday: ExpiryLine[];
+      expired: ExpiryLine[];
     }[];
   }): Promise<void> {
     const productName = PRODUCT_NAME;
@@ -977,6 +1020,7 @@ export class MailsService {
             sales,
             pointAdjustments,
             lowStock,
+            ...expiry
           }) => {
             const money = new Intl.NumberFormat(lang, {
               style: 'currency',
@@ -1099,6 +1143,15 @@ export class MailsService {
                       ),
                     ]
                   : []),
+                ...this.expiryGroups(
+                  lang,
+                  quantity,
+                  {
+                    expiringToday: 'mail.platform_daily_digest.expiring_today',
+                    expired: 'mail.platform_daily_digest.expired',
+                  },
+                  expiry,
+                ).flat(),
               ],
             };
           },
@@ -1141,6 +1194,45 @@ export class MailsService {
       },
       lang,
     });
+  }
+
+  private expiryGroups(
+    lang: Language,
+    quantity: Intl.NumberFormat,
+    headings: Record<
+      (typeof EXPIRY_GROUPS)[number],
+      | 'mail.low_stock_digest.expiring_today'
+      | 'mail.low_stock_digest.expired'
+      | 'mail.platform_daily_digest.expiring_today'
+      | 'mail.platform_daily_digest.expired'
+    >,
+    lines: Record<(typeof EXPIRY_GROUPS)[number], ExpiryLine[]>,
+  ): string[][] {
+    return EXPIRY_GROUPS.flatMap((key) =>
+      lines[key].length
+        ? [
+            [
+              this.i18n.t(headings[key], {
+                args: { count: lines[key].length },
+                lang,
+              }),
+              ...lines[key].map(({ name, quantity: amount, unitCode }) =>
+                this.i18n.t('mail.low_stock_digest.expiry_item', {
+                  args: {
+                    name,
+                    quantity: quantity.format(amount),
+                    unit: this.i18n.t(
+                      `mail.low_stock_digest.units.${unitCode}`,
+                      { lang },
+                    ),
+                  },
+                  lang,
+                }),
+              ),
+            ],
+          ]
+        : [],
+    );
   }
 
   private pointAdjustmentLine(
