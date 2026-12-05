@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { createHash, randomUUID } from 'crypto';
 import {
@@ -209,6 +209,8 @@ export const INVENTORY_TRANSACTION_EXPORT_MAX_ROWS = 10_000;
 
 @Injectable()
 export class InventoryTransactionsService {
+  private readonly logger = new Logger(InventoryTransactionsService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly eventEmitter: EventEmitter2,
@@ -730,6 +732,91 @@ export class InventoryTransactionsService {
       orderNumber: null,
       reason: 'waste',
     };
+  }
+
+  async wasteExpiredLots(now = new Date()): Promise<string[]> {
+    const expiredBefore = platformDateString(now);
+    const expiredLot = and(
+      lt(inventoryLot.expiresOn, expiredBefore),
+      sql`${inventoryLot.remaining} > 0`,
+    );
+    const organizations = await this.db
+      .selectDistinct({ id: inventoryLot.organizationId })
+      .from(inventoryLot)
+      .innerJoin(ingredient, eq(ingredient.id, inventoryLot.ingredientId))
+      .where(and(expiredLot, eq(ingredient.unlimitedStock, false)))
+      .orderBy(asc(inventoryLot.organizationId));
+
+    const wasted: string[] = [];
+    for (const { id: organizationId } of organizations) {
+      try {
+        const lowStock = await this.db.transaction(async (tx) => {
+          const ingredients = await tx
+            .select({ id: ingredient.id, unitPrice: unitPriceSql })
+            .from(ingredient)
+            .where(
+              and(
+                eq(ingredient.organizationId, organizationId),
+                eq(ingredient.unlimitedStock, false),
+                inArray(
+                  ingredient.id,
+                  tx
+                    .select({ id: inventoryLot.ingredientId })
+                    .from(inventoryLot)
+                    .where(expiredLot),
+                ),
+              ),
+            )
+            .orderBy(asc(ingredient.id))
+            .for('update');
+          if (!ingredients.length) return null;
+
+          const expired = await tx
+            .select({
+              ingredientId: inventoryLot.ingredientId,
+              quantity: sql<string>`sum(${inventoryLot.remaining})`,
+            })
+            .from(inventoryLot)
+            .where(
+              and(
+                expiredLot,
+                inArray(
+                  inventoryLot.ingredientId,
+                  ingredients.map(({ id }) => id),
+                ),
+              ),
+            )
+            .groupBy(inventoryLot.ingredientId)
+            .orderBy(asc(inventoryLot.ingredientId));
+
+          const { lowStock } = await this.record(
+            expired.map(({ ingredientId, quantity }) => ({
+              ingredientId,
+              quantity: -Number(quantity),
+              unitCost:
+                ingredients
+                  .find(({ id }) => id === ingredientId)
+                  ?.unitPrice?.toString() ?? null,
+            })),
+            { organizationId, wasteReason: 'expired' },
+            tx,
+          );
+
+          return lowStock;
+        });
+        if (!lowStock) continue;
+
+        this.notifyLowStock(organizationId, lowStock);
+        wasted.push(organizationId);
+      } catch (error) {
+        this.logger.error(
+          `Failed to waste expired lots of organization ${organizationId}`,
+          error,
+        );
+      }
+    }
+
+    return wasted;
   }
 
   async wasteProduct(

@@ -12,6 +12,7 @@ import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
+import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
@@ -35,6 +36,7 @@ export class TasksService {
     private readonly couponsService: CouponsService,
     private readonly deletedRecordsService: DeletedRecordsService,
     private readonly inventoryNotificationsService: InventoryNotificationsService,
+    private readonly inventoryTransactionsService: InventoryTransactionsService,
     private readonly memberTiersService: MemberTiersService,
     private readonly menuStockService: MenuStockService,
     private readonly orderNotificationsService: OrderNotificationsService,
@@ -97,6 +99,24 @@ export class TasksService {
       if (failed) this.logger.error(`${failed} 位會員的到期等級評定失敗`);
     } catch (error) {
       this.logger.error('評定到期的會員等級失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleExpiredLotsCron() {
+    try {
+      const organizations =
+        await this.inventoryTransactionsService.wasteExpiredLots();
+      for (const organizationId of organizations)
+        await this.menuStockService.refresh(organizationId);
+
+      if (organizations.length)
+        this.logger.log(`${organizations.length} 間門市的到期批次已記為報廢`);
+    } catch (error) {
+      this.logger.error('到期批次記為報廢失敗', error);
     }
   }
 

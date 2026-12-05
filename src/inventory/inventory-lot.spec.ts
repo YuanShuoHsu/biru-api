@@ -499,4 +499,110 @@ describe('食材庫存批次與先到期先出', () => {
         ?.unit_cost,
     ).toBe('0.050000');
   });
+
+  describe('到期批次記為報廢', () => {
+    const expire = (id: string, expiresOn: string) =>
+      client.query(`update inventory_lot set expires_on = $2 where id = $1`, [
+        id,
+        expiresOn,
+      ]);
+
+    it('台灣日期已過到期日的批次全數報廢，當天到期與沒有到期日的保留', async () => {
+      await receive('300');
+      await receive('200');
+      await receive('100');
+      await receive('50');
+      const [yesterday, today, , none] = await lots();
+      await expire(yesterday.id, '2026-12-04');
+      await expire(today.id, '2026-12-05');
+      await client.query(
+        `update inventory_lot set expires_on = '2026-12-31' where id not in ($1, $2, $3)`,
+        [yesterday.id, today.id, none.id],
+      );
+      await client.query(
+        `update inventory_lot set expires_on = null where id = $1`,
+        [none.id],
+      );
+
+      const organizations = await service.wasteExpiredLots(
+        new Date('2026-12-04T16:00:00Z'),
+      );
+
+      expect(organizations).toEqual([ORG]);
+      expect(
+        (await lots()).find(({ id }) => id === yesterday.id)?.remaining,
+      ).toBe('0.000');
+      expect((await lots()).find(({ id }) => id === today.id)?.remaining).toBe(
+        '200.000',
+      );
+      const {
+        rows: [wasted],
+      } = await client.query<{
+        quantity: string;
+        unit_cost: string;
+        waste_reason: string;
+        created_by: string | null;
+      }>(
+        `select quantity, unit_cost, waste_reason, created_by from inventory_transaction where waste_reason is not null`,
+      );
+      expect(wasted).toEqual({
+        quantity: '-300.000',
+        unit_cost: '0.100000',
+        waste_reason: 'expired',
+        created_by: null,
+      });
+      expect(await allocations()).toContainEqual({
+        lot_id: yesterday.id,
+        quantity: '300.000',
+      });
+      await expectInvariant();
+    });
+
+    it('台灣午夜前不報廢前一天到期的批次', async () => {
+      await receive('300');
+      const [lot] = await lots();
+      await expire(lot.id, '2026-12-04');
+
+      expect(
+        await service.wasteExpiredLots(new Date('2026-12-04T15:59:59Z')),
+      ).toEqual([]);
+      expect((await lots())[0].remaining).toBe('300.000');
+    });
+
+    it('無限庫存食材的到期批次不報廢', async () => {
+      await receive('300');
+      const [lot] = await lots();
+      await expire(lot.id, '2026-12-01');
+      await client.exec(
+        `update ingredient set unlimited_stock = true where id = 'milk'`,
+      );
+
+      expect(
+        await service.wasteExpiredLots(new Date('2026-12-05T00:00:00Z')),
+      ).toEqual([]);
+      expect((await lots())[0].remaining).toBe('300.000');
+    });
+
+    it('庫存降到門檻時發出低庫存事件', async () => {
+      const events = new EventEmitter2();
+      const emitted = vi.fn();
+      events.on('inventory.lowStockReached', emitted);
+      const notifying = new InventoryTransactionsService(db, events);
+      await client.exec(
+        `update ingredient set low_stock_threshold = 100 where id = 'milk'`,
+      );
+      await receive('300');
+      await receive('50');
+      const [expired] = await lots();
+      await expire(expired.id, '2026-12-01');
+
+      await notifying.wasteExpiredLots(new Date('2026-12-05T00:00:00Z'));
+
+      expect(emitted).toHaveBeenCalledWith({
+        organizationId: ORG,
+        ingredients: [{ id: 'milk', name: { 'zh-TW': '牛奶' } }],
+      });
+      await expectInvariant();
+    });
+  });
 });
