@@ -12,6 +12,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  min,
   or,
   sql,
   type Column,
@@ -19,7 +20,7 @@ import {
 } from 'drizzle-orm';
 
 import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
-import { DAY_MS } from '../common/constants/timezone.js';
+import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import { UNIT_FACTORS } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -132,9 +133,16 @@ type LotSource = Pick<
 > &
   Partial<
     Pick<InventoryTransaction, 'productionBatchId' | 'receiptId' | 'unitCost'>
-  >;
+  > & { expiresOn?: string | null };
 
 type ReturnableLot = { lotId: string; quantity: number };
+
+const expiryDateOf = (madeAt: Date, shelfLifeDays: number | null) =>
+  shelfLifeDays
+    ? platformDateString(
+        new Date(madeAt.getTime() + (shelfLifeDays - 1) * DAY_MS),
+      )
+    : null;
 
 const toMilli = (value: string | number) => Math.round(Number(value) * 1000);
 const fromMilli = (milli: number) => (milli / 1000).toFixed(3);
@@ -479,7 +487,7 @@ export class InventoryTransactionsService {
   async produceBatch(
     organizationId: string,
     ingredientId: string,
-    { note, quantity }: CreateIngredientBatchDto,
+    { expiresOn, note, quantity }: CreateIngredientBatchDto,
     canReadPurchasing = true,
     createdBy?: string,
   ): Promise<InventoryTransactionResponseDto> {
@@ -490,6 +498,7 @@ export class InventoryTransactionsService {
             recipeId: ingredient.recipeId,
             recipeYieldQuantity: recipe.recipeYieldQuantity,
             recipeYieldUnitCode: recipe.recipeYieldUnitCode,
+            shelfLifeDays: recipe.shelfLifeDays,
             unitPrice: unitPriceSql,
           })
           .from(ingredient)
@@ -568,24 +577,51 @@ export class InventoryTransactionsService {
             ingredients: shortfalls,
           });
 
-        const { created, lowStock } = await this.record(
+        const batchOptions = {
+          createdBy,
+          productionBatchId: randomUUID(),
+          note,
+          organizationId,
+        };
+        const consumed = await this.record(
+          used.map(({ ingredientId, quantity }) => ({
+            ingredientId,
+            quantity: -quantity,
+          })),
+          batchOptions,
+          tx,
+        );
+        const [{ materialExpiresOn }] = consumed.created.length
+          ? await tx
+              .select({ materialExpiresOn: min(inventoryLot.expiresOn) })
+              .from(inventoryLotAllocation)
+              .innerJoin(
+                inventoryLot,
+                eq(inventoryLot.id, inventoryLotAllocation.lotId),
+              )
+              .where(
+                inArray(
+                  inventoryLotAllocation.transactionId,
+                  consumed.created.map(({ id }) => id),
+                ),
+              )
+          : [{ materialExpiresOn: null }];
+        const [earliestExpiresOn = null] = [
+          expiryDateOf(new Date(), target.shelfLifeDays),
+          materialExpiresOn,
+        ]
+          .filter((date): date is string => date !== null)
+          .sort();
+        const producedRecord = await this.record(
           [
-            ...used.map(({ ingredientId, quantity }) => ({
-              ingredientId,
-              quantity: -quantity,
-            })),
             {
+              expiresOn: expiresOn ?? earliestExpiresOn,
               ingredientId,
               quantity: produced,
               unitCost: target.unitPrice?.toString() ?? null,
             },
           ],
-          {
-            createdBy,
-            productionBatchId: randomUUID(),
-            note,
-            organizationId,
-          },
+          batchOptions,
           tx,
         );
 
@@ -595,9 +631,9 @@ export class InventoryTransactionsService {
           .where(eq(ingredient.id, ingredientId));
 
         return {
-          batch: created.find((row) => row.ingredientId === ingredientId)!,
+          batch: producedRecord.created[0],
           balance,
-          lowStock,
+          lowStock: [...consumed.lowStock, ...producedRecord.lowStock],
         };
       },
     );
@@ -886,6 +922,7 @@ export class InventoryTransactionsService {
           eligibleQuantity: ingredient.eligibleQuantity,
           eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
           recipeId: ingredient.recipeId,
+          shelfLifeDays: ingredient.shelfLifeDays,
           unitPrice: unitPriceSql,
         })
         .from(ingredient)
@@ -901,26 +938,31 @@ export class InventoryTransactionsService {
         .orderBy(asc(ingredient.id))
         .for('update');
 
-      const entries = items.map(({ ingredientId, packages, quantity }) => {
-        const spec = specs.find(({ id }) => id === ingredientId);
-        if (!spec) throw notFoundError('ingredientNotFound');
-        if (spec.recipeId) throw badRequestError('receiptSourcedIngredient');
+      const receivedAtDate = receivedAt ? new Date(receivedAt) : new Date();
+      const entries = items.map(
+        ({ expiresOn, ingredientId, packages, quantity }) => {
+          const spec = specs.find(({ id }) => id === ingredientId);
+          if (!spec) throw notFoundError('ingredientNotFound');
+          if (spec.recipeId) throw badRequestError('receiptSourcedIngredient');
 
-        const packageBaseQuantity = baseQuantityOf(spec);
-        if (packages != null && !packageBaseQuantity)
-          throw badRequestError('receiptPackageMissing');
+          const packageBaseQuantity = baseQuantityOf(spec);
+          if (packages != null && !packageBaseQuantity)
+            throw badRequestError('receiptPackageMissing');
 
-        return {
-          ingredientId,
-          quantity: Number(
-            (packages != null
-              ? Number(packages) * packageBaseQuantity!
-              : Number(quantity)
-            ).toFixed(3),
-          ),
-          unitCost: spec.unitPrice?.toString() ?? null,
-        };
-      });
+          return {
+            expiresOn:
+              expiresOn ?? expiryDateOf(receivedAtDate, spec.shelfLifeDays),
+            ingredientId,
+            quantity: Number(
+              (packages != null
+                ? Number(packages) * packageBaseQuantity!
+                : Number(quantity)
+              ).toFixed(3),
+            ),
+            unitCost: spec.unitPrice?.toString() ?? null,
+          };
+        },
+      );
 
       const [receipt] = await tx
         .insert(inventoryReceipt)
@@ -931,7 +973,7 @@ export class InventoryTransactionsService {
           idempotencyKey,
           note,
           organizationId,
-          receivedAt: receivedAt ? new Date(receivedAt) : new Date(),
+          receivedAt: receivedAtDate,
           supplierId,
         })
         .onConflictDoNothing({
@@ -1728,6 +1770,7 @@ export class InventoryTransactionsService {
 
   private async record(
     entries: {
+      expiresOn?: string | null;
       ingredientId: string;
       quantity: number;
       unitCost?: string | null;
@@ -1817,7 +1860,10 @@ export class InventoryTransactionsService {
       .returning();
 
     const lowStock: LowStockReachedEvent['ingredients'] = [];
-    for (const [index, { ingredientId, quantity }] of entries.entries()) {
+    for (const [
+      index,
+      { expiresOn, ingredientId, quantity },
+    ] of entries.entries()) {
       const [updated] = await tx
         .update(ingredient)
         .set({
@@ -1831,7 +1877,7 @@ export class InventoryTransactionsService {
 
       await this.syncLots(
         tx,
-        values[index],
+        { ...values[index], expiresOn },
         updated.inventoryLevel,
         returnableLots?.get(ingredientId),
       );
@@ -1920,6 +1966,7 @@ export class InventoryTransactionsService {
     if (excess < 0)
       await tx.insert(inventoryLot).values({
         id: randomUUID(),
+        expiresOn: source.expiresOn,
         ingredientId: source.ingredientId,
         organizationId: source.organizationId,
         productionBatchId: source.productionBatchId,

@@ -73,6 +73,18 @@ export class CreateRecipeDto {
   recipeYieldUnitCode?: UnitCode | null;
 
   @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 3650,
+    description:
+      '作為食材來源食譜時，做好後的保存天數，製作當天算第 1 天；自製批次據此推算到期日',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  shelfLifeDays?: number | null;
+
+  @ApiPropertyOptional({
     type: [LocalizedTextDto],
     example: [{ 'zh-TW': '吉利丁片泡冷水軟化，約 5 分鐘。' }],
   })

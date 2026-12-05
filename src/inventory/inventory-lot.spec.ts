@@ -269,6 +269,169 @@ describe('食材庫存批次與先到期先出', () => {
     await expectInvariant();
   });
 
+  const expiries = async (ingredientId = 'milk') =>
+    (
+      await client.query<{ expires_on: string | null }>(
+        `select to_char(expires_on, 'YYYY-MM-DD') as expires_on
+         from inventory_lot where ingredient_id = $1 order by created_at, id`,
+        [ingredientId],
+      )
+    ).rows.map(({ expires_on }) => expires_on);
+
+  it('進貨依食材保存天數從收貨的台灣日期推算到期日，收貨當天算第 1 天', async () => {
+    await client.exec(
+      `update ingredient set shelf_life_days = 7 where id = 'milk'`,
+    );
+
+    await service.receive(
+      ORG,
+      {
+        receivedAt: '2026-12-04T16:30:00Z',
+        items: [{ ingredientId: 'milk', quantity: '1000' }],
+      },
+      null,
+    );
+
+    expect(await expiries()).toEqual(['2026-12-11']);
+  });
+
+  it('進貨單列帶的到期日優先於保存天數推算', async () => {
+    await client.exec(
+      `update ingredient set shelf_life_days = 7 where id = 'milk'`,
+    );
+
+    await service.receive(
+      ORG,
+      {
+        receivedAt: '2026-12-05T02:00:00Z',
+        items: [
+          { ingredientId: 'milk', quantity: '1000', expiresOn: '2026-12-08' },
+        ],
+      },
+      null,
+    );
+
+    expect(await expiries()).toEqual(['2026-12-08']);
+  });
+
+  it('食材沒有保存天數、進貨也沒填到期日時不記到期日', async () => {
+    await receive('1000');
+
+    expect(await expiries()).toEqual([null]);
+  });
+
+  it('自製批次依來源食譜的保存天數從製作日推算到期日，可由 expiresOn 覆寫', async () => {
+    await addFoam();
+    await client.exec(
+      `update recipe set shelf_life_days = 3 where id = 'foam-recipe'`,
+    );
+    await receive('1000');
+
+    vi.useFakeTimers({
+      now: new Date('2026-12-05T17:00:00Z'),
+      toFake: ['Date'],
+    });
+    const estimated = await service
+      .produceBatch(ORG, 'foam', { quantity: '400' })
+      .finally(() => vi.useRealTimers());
+    const overridden = await service.produceBatch(ORG, 'foam', {
+      quantity: '400',
+      expiresOn: '2026-12-07',
+    });
+
+    const { rows } = await client.query<{
+      transaction_id: string;
+      expires_on: string | null;
+    }>(
+      `select transaction_id, to_char(expires_on, 'YYYY-MM-DD') as expires_on
+       from inventory_lot where ingredient_id = 'foam'`,
+    );
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { transaction_id: estimated.id, expires_on: '2026-12-08' },
+        { transaction_id: overridden.id, expires_on: '2026-12-07' },
+      ]),
+    );
+    expect(rows).toHaveLength(2);
+    expect(await expiries()).toEqual([null]);
+  });
+
+  it('自製批次的推算到期日不晚於扣用的原料批次中最早的到期日', async () => {
+    await addFoam();
+    await client.exec(
+      `update recipe set shelf_life_days = 3 where id = 'foam-recipe'`,
+    );
+    await receive('300');
+    await receive('300');
+    await receive('300');
+    const [first, second] = await lots();
+    await client.query(
+      `update inventory_lot set expires_on = '2026-12-06' where id = $1`,
+      [first.id],
+    );
+    await client.query(
+      `update inventory_lot set expires_on = '2026-12-01' where id = $1`,
+      [second.id],
+    );
+
+    vi.useFakeTimers({
+      now: new Date('2026-12-02T02:00:00Z'),
+      toFake: ['Date'],
+    });
+    const capped = await service
+      .produceBatch(ORG, 'foam', { quantity: '400' })
+      .finally(() => vi.useRealTimers());
+    const overridden = await service.produceBatch(ORG, 'foam', {
+      quantity: '400',
+      expiresOn: '2026-12-20',
+    });
+
+    const { rows } = await client.query<{
+      transaction_id: string;
+      expires_on: string | null;
+    }>(
+      `select transaction_id, to_char(expires_on, 'YYYY-MM-DD') as expires_on
+       from inventory_lot where ingredient_id = 'foam'`,
+    );
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { transaction_id: capped.id, expires_on: '2026-12-01' },
+        { transaction_id: overridden.id, expires_on: '2026-12-20' },
+      ]),
+    );
+  });
+
+  it('來源食譜沒有保存天數時，自製批次取扣用原料批次的最早到期日', async () => {
+    await addFoam();
+    await receive('1000');
+    await client.exec(`update inventory_lot set expires_on = '2026-12-09'`);
+
+    await service.produceBatch(ORG, 'foam', { quantity: '400' });
+
+    expect(await expiries('foam')).toEqual(['2026-12-09']);
+  });
+
+  it('來源食譜沒有保存天數時，自製批次不記到期日', async () => {
+    await addFoam();
+    await receive('1000');
+
+    await service.produceBatch(ORG, 'foam', { quantity: '400' });
+
+    expect(await expiries('foam')).toEqual([null]);
+  });
+
+  it('盤盈產生的批次不記到期日', async () => {
+    await client.exec(
+      `update ingredient set shelf_life_days = 7 where id = 'milk'`,
+    );
+
+    await db.transaction((tx) =>
+      service.recordCount('milk', { inventoryLevel: '500' }, tx),
+    );
+
+    expect(await expiries()).toEqual([null]);
+  });
+
   it('建立食材時帶期初庫存，建立期初批', async () => {
     const ingredients = new IngredientsService(
       db,

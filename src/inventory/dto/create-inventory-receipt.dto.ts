@@ -39,6 +39,16 @@ class CreateInventoryReceiptItemDto {
   @Matches(/^(?=.*[1-9])\d{1,9}(\.\d{1,3})?$/)
   @IsNumberString()
   quantity?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-31',
+    description:
+      '這批的到期日（YYYY-MM-DD，台灣日期），依包裝標示填寫；省略時由食材的 shelfLifeDays 從收貨日推算，兩者皆無則不記到期日',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  expiresOn?: string;
 }
 
 export class CreateInventoryReceiptDto {

@@ -334,6 +334,7 @@ export type I18nTranslations = {
             "recipeModifierTaken": string;
             "recipeNotFound": string;
             "recipeYieldUnpaired": string;
+            "shelfLifeDaysOnSourcedIngredient": string;
             "sourceRecipeHasMenuItem": string;
             "sourceRecipeHasModifier": string;
             "sourceRecipeNested": string;

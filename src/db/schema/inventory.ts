@@ -116,6 +116,7 @@ export const ingredient = pgTable(
     recipeId: text('recipe_id').references((): AnyPgColumn => recipe.id, {
       onDelete: 'no action',
     }),
+    shelfLifeDays: integer('shelf_life_days'),
     sortOrder: integer('sort_order').notNull().default(0),
     supplierId: text('supplier_id').references(() => supplier.id, {
       onDelete: 'set null',
@@ -129,6 +130,7 @@ export const ingredient = pgTable(
     index('ingredient_organizationId_idx').on(table.organizationId),
     index('ingredient_recipeId_idx').on(table.recipeId),
     index('ingredient_supplierId_idx').on(table.supplierId),
+    check('ingredient_shelfLifeDays_check', sql`${table.shelfLifeDays} > 0`),
   ],
 );
 
@@ -379,6 +381,7 @@ export const recipe = pgTable(
       scale: 3,
     }),
     recipeYieldUnitCode: unitCodeEnum('recipe_yield_unit_code'),
+    shelfLifeDays: integer('shelf_life_days'),
     ...timestamps,
   },
   (table) => [
@@ -389,6 +392,7 @@ export const recipe = pgTable(
       'recipe_menuItemId_modifierId_check',
       sql`${table.menuItemId} is null or ${table.modifierId} is null`,
     ),
+    check('recipe_shelfLifeDays_check', sql`${table.shelfLifeDays} > 0`),
   ],
 );
 
