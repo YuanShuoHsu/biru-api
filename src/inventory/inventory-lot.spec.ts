@@ -810,4 +810,97 @@ describe('食材庫存批次與先到期先出', () => {
       await expectInvariant();
     });
   });
+
+  describe('扣量的成本取自扣用批次的進價', () => {
+    const setLotCost = (id: string, unitCost: string | null) =>
+      client.query(`update inventory_lot set unit_cost = $2 where id = $1`, [
+        id,
+        unitCost,
+      ]);
+
+    const deductionCosts = async () =>
+      (
+        await client.query<{ unit_cost: string | null }>(
+          `select unit_cost from inventory_transaction where quantity < 0 order by created_at, id`,
+        )
+      ).rows.map(({ unit_cost }) => unit_cost);
+
+    it('耗損跨批扣用時，依分配量加權各批進價', async () => {
+      await receive('500');
+      await receive('500');
+      const [first, second] = await lots();
+      await setLotCost(first.id, '0.150000');
+      await setLotCost(second.id, '0.200000');
+
+      const wasted = await service.waste('milk', {
+        quantity: '600',
+        wasteReason: 'other',
+      });
+
+      expect(wasted.unitCost).toBe('0.158333');
+      expect(await deductionCosts()).toEqual(['0.158333']);
+    });
+
+    it('產品耗損回傳扣用批次的進價', async () => {
+      await receive('500');
+      const [lot] = await lots();
+      await setLotCost(lot.id, '0.150000');
+
+      const [wasted] = await service.wasteProduct(ORG, {
+        menuItemId: 'latte',
+        servings: 1,
+        wasteReason: 'other',
+      });
+
+      expect(wasted.unitCost).toBe('0.150000');
+      expect(await deductionCosts()).toEqual(['0.150000']);
+    });
+
+    it('扣用的批次沒有進價時，維持食材目前單價', async () => {
+      await receive('500');
+      await receive('500');
+      const [first, second] = await lots();
+      await setLotCost(first.id, '0.150000');
+      await setLotCost(second.id, null);
+
+      const wasted = await service.waste('milk', {
+        quantity: '600',
+        wasteReason: 'other',
+      });
+
+      expect(wasted.unitCost).toBe('0.100000');
+      expect(await deductionCosts()).toEqual(['0.100000']);
+    });
+
+    it('盤虧取扣用批次的進價', async () => {
+      await receive('500');
+      const [lot] = await lots();
+      await setLotCost(lot.id, '0.150000');
+
+      const counted = await service.create('milk', { inventoryLevel: '400' });
+
+      expect(counted.unitCost).toBe('0.150000');
+      expect(await deductionCosts()).toEqual(['0.150000']);
+    });
+
+    it('訂單消耗取扣用批次的進價', async () => {
+      await receive('500');
+      const [lot] = await lots();
+      await setLotCost(lot.id, '0.150000');
+
+      await placeOrder('o1', 1);
+
+      expect(await deductionCosts()).toEqual(['0.150000']);
+    });
+
+    it('超賣超出批次時，訂單消耗不記成本', async () => {
+      await receive('300');
+      const [lot] = await lots();
+      await setLotCost(lot.id, '0.150000');
+
+      await placeOrder('o1', 2);
+
+      expect(await deductionCosts()).toEqual([null]);
+    });
+  });
 });
