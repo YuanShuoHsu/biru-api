@@ -24,6 +24,8 @@ export class IngredientResponseDto {
   })
   inventoryLevelUnitText: string | null;
   @ApiPropertyOptional() lowStockThreshold: string | null;
+  @ApiPropertyOptional({ description: '進貨後的保存天數，收貨當天算第 1 天' })
+  shelfLifeDays: number | null;
   @ApiPropertyOptional({
     description: '一個包裝的價錢；無 purchasing 權限時不回傳',
   })
