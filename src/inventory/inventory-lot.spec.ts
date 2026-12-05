@@ -512,12 +512,12 @@ describe('食材庫存批次與先到期先出', () => {
       await receive('200');
       await receive('100');
       await receive('50');
-      const [yesterday, today, , none] = await lots();
+      const [later, today, yesterday, none] = await lots();
       await expire(yesterday.id, '2026-12-04');
       await expire(today.id, '2026-12-05');
       await client.query(
-        `update inventory_lot set expires_on = '2026-12-31' where id not in ($1, $2, $3)`,
-        [yesterday.id, today.id, none.id],
+        `update inventory_lot set expires_on = '2026-12-31' where id = $1`,
+        [later.id],
       );
       await client.query(
         `update inventory_lot set expires_on = null where id = $1`,
@@ -535,6 +535,9 @@ describe('食材庫存批次與先到期先出', () => {
       expect((await lots()).find(({ id }) => id === today.id)?.remaining).toBe(
         '200.000',
       );
+      expect((await lots()).find(({ id }) => id === later.id)?.remaining).toBe(
+        '300.000',
+      );
       const {
         rows: [wasted],
       } = await client.query<{
@@ -546,14 +549,14 @@ describe('食材庫存批次與先到期先出', () => {
         `select quantity, unit_cost, waste_reason, created_by from inventory_transaction where waste_reason is not null`,
       );
       expect(wasted).toEqual({
-        quantity: '-300.000',
+        quantity: '-100.000',
         unit_cost: '0.100000',
         waste_reason: 'expired',
         created_by: null,
       });
       expect(await allocations()).toContainEqual({
         lot_id: yesterday.id,
-        quantity: '300.000',
+        quantity: '100.000',
       });
       await expectInvariant();
     });

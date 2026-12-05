@@ -789,7 +789,7 @@ export class InventoryTransactionsService {
             .groupBy(inventoryLot.ingredientId)
             .orderBy(asc(inventoryLot.ingredientId));
 
-          const { lowStock } = await this.record(
+          const { created, lowStock } = await this.record(
             expired.map(({ ingredientId, quantity }) => ({
               ingredientId,
               quantity: -Number(quantity),
@@ -802,7 +802,7 @@ export class InventoryTransactionsService {
             tx,
           );
 
-          return lowStock;
+          return created.length ? lowStock : null;
         });
         if (!lowStock) continue;
 
