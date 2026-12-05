@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { CronExpression } from '@nestjs/schedule';
 
+import type { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import type { WaitlistService } from '../waitlist/waitlist.service.js';
 
@@ -10,9 +11,7 @@ describe('TasksService.handleOfferDailyLimitResetCron', () => {
   const resetDailyLimits = vi.fn<MenuStockService['resetDailyLimits']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(undefined, undefined, undefined, undefined, undefined, undefined, {
-    resetDailyLimits,
-  });
+  )(...Array<undefined>(7), { resetDailyLimits });
 
   beforeEach(() => {
     resetDailyLimits.mockReset();
@@ -53,11 +52,48 @@ describe('TasksService.handleOfferDailyLimitResetCron', () => {
   });
 });
 
+describe('TasksService.handleExpiredLotsCron', () => {
+  const wasteExpiredLots =
+    vi.fn<InventoryTransactionsService['wasteExpiredLots']>();
+  const refresh = vi.fn<MenuStockService['refresh']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(5), { wasteExpiredLots }, undefined, { refresh });
+
+  beforeEach(() => {
+    wasteExpiredLots.mockReset();
+    refresh.mockReset();
+  });
+
+  it('台灣時間每天午夜執行', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleExpiredLotsCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({
+      cronTime: CronExpression.EVERY_DAY_AT_MIDNIGHT,
+      timeZone: 'Asia/Taipei',
+    });
+  });
+
+  it('報廢到期批次後更新那些門市的售完狀態', async () => {
+    wasteExpiredLots.mockResolvedValue(['a', 'b']);
+
+    await service.handleExpiredLotsCron();
+
+    expect(refresh.mock.calls).toEqual([['a'], ['b']]);
+  });
+});
+
 describe('TasksService.handleWaitlistOverdueCron', () => {
   const emitNewlyOverdue = vi.fn<WaitlistService['emitNewlyOverdue']>();
   const createService = () =>
     new (TasksService as unknown as new (...args: unknown[]) => TasksService)(
-      ...Array<undefined>(13),
+      ...Array<undefined>(14),
       { emitNewlyOverdue },
     );
 
