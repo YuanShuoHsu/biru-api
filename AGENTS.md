@@ -252,7 +252,7 @@ Service 用 `DRIZZLE` injection token 注入 Drizzle DB 實例：
 constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 ```
 
-沒有 join 的 select 欄位裡，`sql` template 直接插入的欄位會拿掉表名（drizzle-orm `pg-core/dialect.js` 的 `buildSelection`），相關子查詢會對到子查詢自己表的同名欄位；關聯條件要包在 `eq(...)` 等 operator 裡（見 `EquipmentService.selectTasks`）。
+沒有 join 的 select 欄位裡，`sql` template 直接插入的欄位會拿掉表名（drizzle-orm `pg-core/dialect.js` 的 `buildSelection`），相關子查詢會對到子查詢自己表的同名欄位；關聯條件要包在 `eq(...)` 等 operator 裡（見 `EquipmentService.selectTasks`）。relational query 的 alias 由每層關聯名稱串成，超過 63 bytes 會被 Postgres 截斷，巢狀很深時內外層會撞名而以 `42703` 失敗：這時改用另一個 join 查詢。
 
 ### 角色與權限（Roles & Auth）
 
