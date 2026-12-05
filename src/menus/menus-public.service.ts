@@ -1,10 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { catalogModifier } from '../db/schema/catalog.js';
 import {
   DEFAULT_LANGUAGE,
   type Language,
   type LocalizedText,
+  type ServingTemperature,
 } from '../db/schema/enums.js';
 import {
   menu,
@@ -13,6 +15,7 @@ import {
   menuItemModifierGroup,
   menuSection,
   modifier,
+  modifierGroup,
   offer,
   type Modifier,
   type ModifierGroup,
@@ -93,6 +96,7 @@ const mapModifierGroups = (
   }[],
   lang: Language,
   priceCurrency: string,
+  servingTemperaturesOf: Map<string, ServingTemperature[]>,
 ) =>
   modifierGroups
     .map(({ sortOrder, modifierGroup: group }) => ({
@@ -107,6 +111,7 @@ const mapModifierGroups = (
           ...withImageRefUrl('modifier', mod),
           priceCurrency,
           displayName: localize(mod.displayName, lang) || '',
+          servingTemperatures: servingTemperaturesOf.get(mod.id) ?? null,
         })),
       createdAt: group.createdAt,
       updatedAt: group.updatedAt,
@@ -204,13 +209,39 @@ export class PublicMenusService {
       ),
     ];
 
-    const addOnModifierGroupRows =
+    const [addOnModifierGroupRows, modifierTemperatures] = await Promise.all([
       addOnItemIds.length > 0
-        ? await this.db.query.menuItemModifierGroup.findMany({
+        ? this.db.query.menuItemModifierGroup.findMany({
             where: inArray(menuItemModifierGroup.menuItemId, addOnItemIds),
             ...modifierGroupsQuery,
           })
-        : [];
+        : Promise.resolve([]),
+      this.db
+        .select({
+          id: modifier.id,
+          servingTemperatures: catalogModifier.servingTemperatures,
+        })
+        .from(modifier)
+        .innerJoin(
+          modifierGroup,
+          eq(modifierGroup.id, modifier.modifierGroupId),
+        )
+        .innerJoin(
+          catalogModifier,
+          eq(catalogModifier.id, modifier.catalogModifierId),
+        )
+        .where(
+          and(
+            eq(modifierGroup.menuId, orderMenu.id),
+            isNotNull(catalogModifier.servingTemperatures),
+          ),
+        ),
+    ]);
+    const servingTemperaturesOf = new Map(
+      modifierTemperatures.flatMap(({ id, servingTemperatures }) =>
+        servingTemperatures ? [[id, servingTemperatures] as const] : [],
+      ),
+    );
 
     const addOnRowsByItemId = new Map<string, typeof addOnModifierGroupRows>();
     for (const row of addOnModifierGroupRows) {
@@ -224,7 +255,7 @@ export class PublicMenusService {
     const addOnModifierGroupsByItemId = new Map(
       [...addOnRowsByItemId].map(([itemId, rows]) => [
         itemId,
-        mapModifierGroups(rows, lang, priceCurrency),
+        mapModifierGroups(rows, lang, priceCurrency, servingTemperaturesOf),
       ]),
     );
 
@@ -281,6 +312,7 @@ export class PublicMenusService {
               modifierGroups,
               lang,
               priceCurrency,
+              servingTemperaturesOf,
             ),
           })),
       }))

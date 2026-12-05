@@ -195,6 +195,7 @@ export const catalogModifier = pgTable(
       .default(false),
     cupSize: cupSizeEnum('cup_size'),
     cupSeal: cupSealEnum('cup_seal'),
+    servingTemperatures: servingTemperatureEnum('serving_temperatures').array(),
     sortOrder: integer('sort_order').notNull().default(0),
     ...timestamps,
   },

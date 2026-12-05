@@ -1,0 +1,1 @@
+ALTER TABLE "catalog_modifier" ADD COLUMN "serving_temperatures" "serving_temperature"[];
