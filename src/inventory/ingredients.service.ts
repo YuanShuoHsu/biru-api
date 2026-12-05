@@ -330,6 +330,8 @@ export class IngredientsService {
       throw badRequestError('purchaseFieldsOnSourcedIngredient');
     if (dto.recipeId && dto.shelfLifeDays != null)
       throw badRequestError('shelfLifeDaysOnSourcedIngredient');
+    if (dto.recipeId && dto.openedShelfLifeDays != null)
+      throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
     const priceCurrency = await getOrganizationCurrency(
       this.db,
       organizationId,
@@ -403,6 +405,8 @@ export class IngredientsService {
         throw badRequestError('purchaseFieldsOnSourcedIngredient');
       if (dto.shelfLifeDays != null)
         throw badRequestError('shelfLifeDaysOnSourcedIngredient');
+      if (dto.openedShelfLifeDays != null)
+        throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
     } else if (
       existing.recipeId &&
       (!merged.price ||
@@ -435,6 +439,7 @@ export class IngredientsService {
                     ...dto,
                     eligibleQuantity: null,
                     eligibleQuantityUnitCode: null,
+                    openedShelfLifeDays: null,
                     price: null,
                     shelfLifeDays: null,
                     supplierId: null,

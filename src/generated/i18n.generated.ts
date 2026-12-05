@@ -309,6 +309,10 @@ export type I18nTranslations = {
             "insufficientStock": string;
             "inventoryTransactionExportTooLarge": string;
             "modifierRecipeYieldNotOne": string;
+            "noUnopenedLot": string;
+            "openPackageMissing": string;
+            "openedShelfLifeDaysMissing": string;
+            "openedShelfLifeDaysOnSourcedIngredient": string;
             "packageRequired": string;
             "packageUnitIncompatible": string;
             "priceHistoryNotFound": string;
@@ -342,6 +346,7 @@ export type I18nTranslations = {
             "sourceRecipeUnitIncompatible": string;
             "sourceRecipeYieldMissing": string;
             "supplierNotFound": string;
+            "unlimitedStockOpen": string;
             "unlimitedStockWaste": string;
             "wasteExceedsStock": string;
             "wasteRecipeMissing": string;

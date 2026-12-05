@@ -38,6 +38,7 @@ import {
   InventoryTransactionListResponseDto,
   InventoryTransactionResponseDto,
 } from './dto/inventory-transaction-response.dto.js';
+import { OpenedLotResponseDto } from './dto/opened-lot-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryTransactionCsvService } from './inventory-transaction-csv.service.js';
@@ -175,6 +176,19 @@ export class IngredientsController {
       ingredientId,
       dto,
       canReadPurchasing,
+      session.user.id,
+    );
+  }
+
+  @Post('open')
+  @Roles({ inventoryTransaction: ['create'] }, 'ingredientId')
+  @ApiOperation({ summary: '開封一個包裝' })
+  openPackage(
+    @Param('ingredientId') ingredientId: string,
+    @Session() session: UserSession,
+  ): Promise<OpenedLotResponseDto> {
+    return this.inventoryTransactionsService.openPackage(
+      ingredientId,
       session.user.id,
     );
   }

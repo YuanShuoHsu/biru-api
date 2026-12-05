@@ -505,6 +505,24 @@ describe('來源食譜', () => {
       ).toMatchObject({ shelfLifeDays: null });
     });
 
+    it('有來源食譜的食材新增或更新時帶開封後保存天數回 400', async () => {
+      const sauce = await createSauce();
+
+      expect(
+        await codeOf(ingredients.update(sauce.id, { openedShelfLifeDays: 3 })),
+      ).toBe('openedShelfLifeDaysOnSourcedIngredient');
+      expect(
+        await codeOf(
+          ingredients.create(ORG, {
+            name: { 'zh-TW': '自製番茄醬' },
+            recipeId: 'sauceRecipe',
+            unitCode: 'GRM',
+            openedShelfLifeDays: 3,
+          }),
+        ),
+      ).toBe('openedShelfLifeDaysOnSourcedIngredient');
+    });
+
     it('指定來源食譜時清掉保存天數', async () => {
       await db.insert(ingredient).values({
         id: 'paste',
@@ -512,6 +530,7 @@ describe('來源食譜', () => {
         eligibleQuantityUnitCode: 'GRM',
         name: { 'zh-TW': '番茄糊' },
         organizationId: ORG,
+        openedShelfLifeDays: 7,
         price: '80',
         shelfLifeDays: 30,
         unitCode: 'GRM',
@@ -522,6 +541,7 @@ describe('來源食譜', () => {
       });
 
       expect(linked.shelfLifeDays).toBeNull();
+      expect(linked.openedShelfLifeDays).toBeNull();
     });
 
     it('取消來源食譜時包裝與價錢必填', async () => {

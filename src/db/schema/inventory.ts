@@ -108,6 +108,7 @@ export const ingredient = pgTable(
     }),
     name: jsonb('name').notNull().$type<LocalizedText>(),
     note: text('note'),
+    openedShelfLifeDays: integer('opened_shelf_life_days'),
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
@@ -131,6 +132,10 @@ export const ingredient = pgTable(
     index('ingredient_recipeId_idx').on(table.recipeId),
     index('ingredient_supplierId_idx').on(table.supplierId),
     check('ingredient_shelfLifeDays_check', sql`${table.shelfLifeDays} > 0`),
+    check(
+      'ingredient_openedShelfLifeDays_check',
+      sql`${table.openedShelfLifeDays} > 0`,
+    ),
   ],
 );
 
@@ -311,6 +316,10 @@ export const inventoryLot = pgTable(
     ingredientId: text('ingredient_id')
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
+    openedAt: timestamp('opened_at'),
+    openedBy: text('opened_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
@@ -332,6 +341,7 @@ export const inventoryLot = pgTable(
     index('inventoryLot_ingredientId_expiresOn_createdAt_idx')
       .on(table.ingredientId, table.expiresOn, table.createdAt)
       .where(sql`"remaining" > 0`),
+    index('inventoryLot_openedBy_idx').on(table.openedBy),
     index('inventoryLot_organizationId_idx').on(table.organizationId),
     index('inventoryLot_receiptId_idx').on(table.receiptId),
     index('inventoryLot_transactionId_idx').on(table.transactionId),
