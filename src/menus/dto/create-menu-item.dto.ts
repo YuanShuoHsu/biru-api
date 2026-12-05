@@ -47,6 +47,20 @@ const servingTemperatureOrder = (value: ServingTemperature) => {
   return index === -1 ? Infinity : index;
 };
 
+// 去重並依 enum 順序排序，同一組溫度在 DB 只有一種寫法；非法值保留給 @IsEnum 擋
+export const normalizeServingTemperatures = ({
+  value,
+}: {
+  value: unknown;
+}): unknown =>
+  Array.isArray(value)
+    ? [...new Set(value)].sort(
+        (a, b) =>
+          servingTemperatureOrder(a as ServingTemperature) -
+          servingTemperatureOrder(b as ServingTemperature),
+      )
+    : value;
+
 export class CreateMenuItemDto {
   @ApiProperty({
     type: LocalizedTextDto,
@@ -85,16 +99,7 @@ export class CreateMenuItemDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @IsEnum(servingTemperatureEnum.enumValues, { each: true })
-  // 去重並依 enum 順序排序，同一組溫度在 DB 只有一種寫法；非法值保留給 @IsEnum 擋
-  @Transform(({ value }: { value: unknown }) =>
-    Array.isArray(value)
-      ? [...new Set(value)].sort(
-          (a, b) =>
-            servingTemperatureOrder(a as ServingTemperature) -
-            servingTemperatureOrder(b as ServingTemperature),
-        )
-      : value,
-  )
+  @Transform(normalizeServingTemperatures)
   servingTemperatures?: ServingTemperature[];
 
   @ApiPropertyOptional({

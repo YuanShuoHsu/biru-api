@@ -123,6 +123,18 @@ const servesTemperature = (
   level: ServingTemperatureLevel,
 ) => item.servingTemperatures.includes(SERVING_TEMPERATURE_OF_LEVEL[level]);
 
+const allowsTemperature = (
+  mod: {
+    catalogModifier: { servingTemperatures: string[] | null } | null;
+  },
+  level: ServingTemperatureLevel | null,
+) =>
+  !level ||
+  !mod.catalogModifier?.servingTemperatures ||
+  mod.catalogModifier.servingTemperatures.includes(
+    SERVING_TEMPERATURE_OF_LEVEL[level],
+  );
+
 const isAddOnOf = (
   links: MenuItemAddOn[],
   parentId: string,
@@ -145,15 +157,20 @@ const requiredSelectionCount = (
     modifiers: {
       availability: ItemAvailability | null;
       availableModes: OrderMode[];
+      catalogModifier: { servingTemperatures: string[] | null } | null;
     }[];
   },
   mode: OrderMode,
+  level: ServingTemperatureLevel | null,
 ) => {
   const listed = modifiers.filter(
     ({ availability }) => availability !== 'Discontinued',
   );
   return listed.length === 0 ||
-    listed.some(({ availableModes }) => availableModes.includes(mode))
+    listed.some(
+      (mod) =>
+        mod.availableModes.includes(mode) && allowsTemperature(mod, level),
+    )
     ? minSelectionCount
     : 0;
 };
@@ -274,6 +291,7 @@ export class OrderPricingService {
                   cupSeal: true,
                   cupSize: true,
                   customerProvidedCup: true,
+                  servingTemperatures: true,
                 },
               },
               modifierGroup: true,
@@ -291,6 +309,9 @@ export class OrderPricingService {
             with: {
               modifiers: {
                 columns: { availability: true, availableModes: true },
+                with: {
+                  catalogModifier: { columns: { servingTemperatures: true } },
+                },
               },
             },
           },
@@ -448,6 +469,7 @@ export class OrderPricingService {
     const resolveModifierSnapshots = (
       item: ReturnType<typeof getMenuItem>,
       modifiersInput: Record<string, string[]>,
+      servingTemperatureLevel: ServingTemperatureLevel | null,
     ): OrderItemModifierSnapshot[] => {
       const groups = groupsByMenuItemId.get(item.id) ?? [];
 
@@ -461,7 +483,8 @@ export class OrderPricingService {
       for (const group of groups) {
         const count = modifiersInput[group.id]?.length ?? 0;
         if (
-          count < requiredSelectionCount(group, mode) ||
+          count <
+            requiredSelectionCount(group, mode, servingTemperatureLevel) ||
           (group.maxSelectionCount != null && count > group.maxSelectionCount)
         )
           throw optionsInvalid(item);
@@ -470,7 +493,11 @@ export class OrderPricingService {
       return Object.entries(modifiersInput).flatMap(([groupId, modIds]) =>
         modIds.map((modId) => {
           const mod = modifierMap.get(modId);
-          if (!mod || mod.modifierGroupId !== groupId)
+          if (
+            !mod ||
+            mod.modifierGroupId !== groupId ||
+            !allowsTemperature(mod, servingTemperatureLevel)
+          )
             throw optionsInvalid(item);
           if (!mod.availableModes.includes(mode))
             throw badRequestError('modifierUnavailableForMode', {
@@ -513,7 +540,11 @@ export class OrderPricingService {
       const sweetnessLevel = resolveSweetnessLevel(item, addOn.sweetnessLevel);
       const unitPrice = getOfferPrice(item);
       const modifiers = discountOwnCup(
-        resolveModifierSnapshots(item, addOn.modifiers),
+        resolveModifierSnapshots(
+          item,
+          addOn.modifiers,
+          servingTemperatureLevel,
+        ),
         Number(unitPrice),
       );
       const cupSeal = cupSealOf(
@@ -545,7 +576,11 @@ export class OrderPricingService {
       );
       const itemPrice = Number(getOfferPrice(item));
       const itemModifiers = discountOwnCup(
-        resolveModifierSnapshots(item, cartItem.modifiers),
+        resolveModifierSnapshots(
+          item,
+          cartItem.modifiers,
+          servingTemperatureLevel,
+        ),
         itemPrice,
       );
       const addOns = cartItem.addOns.map((addOn) =>
@@ -685,6 +720,7 @@ export class OrderPricingService {
       const keepModifiers = (
         target: { id: string },
         selections: Record<string, string[]>,
+        level: ServingTemperatureLevel | null,
       ) => {
         const kept: Record<string, string[]> = {};
         for (const group of groupsByMenuItemId.get(target.id) ?? []) {
@@ -693,10 +729,12 @@ export class OrderPricingService {
             return (
               mod?.modifierGroupId === group.id &&
               mod.availableModes.includes(mode) &&
-              !isUnavailable(mod.availability)
+              !isUnavailable(mod.availability) &&
+              allowsTemperature(mod, level)
             );
           });
-          if (ids.length < requiredSelectionCount(group, mode)) changed = true;
+          if (ids.length < requiredSelectionCount(group, mode, level))
+            changed = true;
           if (
             ids.length > 0 &&
             (group.maxSelectionCount == null ||
@@ -741,22 +779,31 @@ export class OrderPricingService {
           changed = true;
           return [];
         }
+        const servingTemperatureLevel = keepTemperature(
+          addOnItem,
+          addOn.servingTemperatureLevel,
+        );
         return [
           {
             menuItemId: addOnItem.id,
-            modifiers: keepModifiers(addOnItem, addOn.modifiers),
-            servingTemperatureLevel: keepTemperature(
+            modifiers: keepModifiers(
               addOnItem,
-              addOn.servingTemperatureLevel,
+              addOn.modifiers,
+              servingTemperatureLevel,
             ),
+            servingTemperatureLevel,
             sweetnessLevel: keepSweetness(addOnItem, addOn.sweetnessLevel),
           },
         ];
       });
-      const modifiers = keepModifiers(item, input.modifiers);
       const servingTemperatureLevel = keepTemperature(
         item,
         input.servingTemperatureLevel,
+      );
+      const modifiers = keepModifiers(
+        item,
+        input.modifiers,
+        servingTemperatureLevel,
       );
       const sweetnessLevel = keepSweetness(item, input.sweetnessLevel);
 

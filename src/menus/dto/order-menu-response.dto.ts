@@ -113,6 +113,16 @@ class OrderMenuModifierResponseDto {
   })
   availableModes: OrderMode[];
 
+  @ApiProperty({
+    description:
+      '只在品項選了這些供應溫度時可選；null 代表不限，沒有供應溫度的品項一律可選',
+    enum: servingTemperatureEnum.enumValues,
+    enumName: 'ServingTemperature',
+    isArray: true,
+    nullable: true,
+  })
+  servingTemperatures: ServingTemperature[] | null;
+
   @ApiProperty()
   sortOrder: number;
 

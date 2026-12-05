@@ -900,3 +900,148 @@ describe('OrderPricingService.resolveOrderItems', () => {
     });
   });
 });
+
+describe('客製選項限定供應溫度', () => {
+  const drink = {
+    ...menuItemOf('latte', '拿鐵'),
+    servingTemperatures: ['Hot', 'Iced'],
+  };
+  const cheeseFoamOf = (id: string, servingTemperatures: string[] | null) => ({
+    availability: 'InStock',
+    availableModes: ['counter'],
+    catalogModifier: {
+      cupSeal: null,
+      cupSize: null,
+      customerProvidedCup: false,
+      servingTemperatures,
+    },
+    displayName: { 'zh-TW': id },
+    id,
+    modifierGroup: { displayName: { 'zh-TW': '奶蓋' }, menuId: MENU_ID },
+    modifierGroupId: 'foam',
+    priceAdjustment: '20.00',
+  });
+  const icedFoam = cheeseFoamOf('iced-foam', ['Iced']);
+  const anyFoam = cheeseFoamOf('any-foam', null);
+
+  const serviceOf = (
+    minSelectionCount: number,
+    modifiers: ReturnType<typeof cheeseFoamOf>[],
+    menuItems: object[] = [drink],
+  ) =>
+    createService(
+      menuItems,
+      [],
+      null,
+      [
+        {
+          menuItemId: drink.id,
+          modifierGroup: {
+            id: 'foam',
+            maxSelectionCount: 1,
+            minSelectionCount,
+            modifiers,
+          },
+        },
+      ],
+      modifiers,
+    );
+
+  it('冰飲可以選限冰飲的選項', async () => {
+    const [item] = await serviceOf(0, [icedFoam]).resolveOrderItems(
+      'org',
+      [
+        cartItemOf({
+          modifiers: { foam: [icedFoam.id] },
+          servingTemperatureLevel: 'LessIce',
+        }),
+      ],
+      'counter',
+    );
+
+    expect(item.modifiers.map(({ modifierId }) => modifierId)).toEqual([
+      icedFoam.id,
+    ]);
+  });
+
+  it('熱飲選了限冰飲的選項就擋下，不限溫度的選項照樣可選', async () => {
+    const service = serviceOf(0, [icedFoam, anyFoam]);
+
+    await expect(
+      service.resolveOrderItems(
+        'org',
+        [
+          cartItemOf({
+            modifiers: { foam: [icedFoam.id] },
+            servingTemperatureLevel: 'Hot',
+          }),
+        ],
+        'counter',
+      ),
+    ).rejects.toThrow('common.orders.menuItemOptionsInvalid:拿鐵');
+
+    const [item] = await service.resolveOrderItems(
+      'org',
+      [
+        cartItemOf({
+          modifiers: { foam: [anyFoam.id] },
+          servingTemperatureLevel: 'Hot',
+        }),
+      ],
+      'counter',
+    );
+    expect(item.modifiers.map(({ modifierId }) => modifierId)).toEqual([
+      anyFoam.id,
+    ]);
+  });
+
+  it('必選群組的選項在這個溫度全被擋下時不必選，仍有可選的選項時必選', async () => {
+    const [item] = await serviceOf(1, [icedFoam]).resolveOrderItems(
+      'org',
+      [cartItemOf({ servingTemperatureLevel: 'Warm' })],
+      'counter',
+    );
+    expect(item.modifiers).toEqual([]);
+
+    await expect(
+      serviceOf(1, [icedFoam]).resolveOrderItems(
+        'org',
+        [cartItemOf({ servingTemperatureLevel: 'NoIce' })],
+        'counter',
+      ),
+    ).rejects.toThrow('common.orders.menuItemOptionsInvalid:拿鐵');
+  });
+
+  it('沒有供應溫度的品項不受溫度條件限制', async () => {
+    const food = { ...drink, servingTemperatures: [] };
+
+    const [item] = await serviceOf(1, [icedFoam], [food]).resolveOrderItems(
+      'org',
+      [cartItemOf({ modifiers: { foam: [icedFoam.id] } })],
+      'counter',
+    );
+
+    expect(item.modifiers.map(({ modifierId }) => modifierId)).toEqual([
+      icedFoam.id,
+    ]);
+  });
+
+  it('再點一次時拿掉這個溫度不能選的選項，並標記客製已變更', async () => {
+    const [item] = await serviceOf(0, [icedFoam]).reconcileCustomizations(
+      'org',
+      [
+        cartItemOf({
+          modifiers: { foam: [icedFoam.id] },
+          servingTemperatureLevel: 'Hot',
+        }),
+      ],
+      'counter',
+    );
+
+    expect(item).toMatchObject({
+      customizationChanged: true,
+      modifiers: {},
+      servingTemperatureLevel: 'Hot',
+    });
+  });
+});
