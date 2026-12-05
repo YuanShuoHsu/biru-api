@@ -466,7 +466,7 @@ describe('MailsService 語系', () => {
     );
   });
 
-  it('平台總覽逐店列出前一日比較、尖峰、熱銷、每筆補扣點與低庫存食材，統計失敗的門市註明無法取得', async () => {
+  it('平台總覽逐店列出前一日比較、尖峰、熱銷、每筆補扣點、低庫存與今天到期、已過期的食材，統計失敗的門市註明無法取得', async () => {
     const sales = {
       current: { orders: 0, revenue: 0 },
       previous: { orders: 0, revenue: 0 },
@@ -479,6 +479,8 @@ describe('MailsService 語系', () => {
       path: '/dashboard',
       pointAdjustments: [],
       lowStock: [],
+      expiringToday: [],
+      expired: [],
     };
 
     await service.sendPlatformDailyDigest({
@@ -538,6 +540,11 @@ describe('MailsService 語系', () => {
               supplierName: null,
             },
           ],
+          expiringToday: [{ name: '鮮奶', quantity: 1000, unitCode: 'MLT' }],
+          expired: [
+            { name: '可頌', quantity: 3, unitCode: 'H87' },
+            { name: '奶油', quantity: 0.25, unitCode: 'KGM' },
+          ],
         },
       ],
     });
@@ -564,7 +571,66 @@ describe('MailsService 語系', () => {
       '這家門市的營業統計暫時無法取得，請到儀表板查看。',
       '目前低庫存食材：1 項',
       '燕麥奶：剩 0 L（警示量 1 L，缺 1 L），供應商：未指定供應商',
+      '今天到期食材：1 項',
+      '鮮奶：1,000 mL',
+      '已過期食材：2 項',
+      '可頌：3 個',
+      '奶油：0.25 kg',
     ]);
+  });
+
+  it('門市低庫存摘要在供應商分組後列出今天到期與已過期的食材', async () => {
+    await service.sendLowStockDigest({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      path: '/inventory/ingredients?organization=biru&lowStock=true',
+      ingredients: [
+        {
+          name: '鮮奶',
+          inventoryLevel: '100',
+          lowStockThreshold: '500',
+          unitCode: 'MLT',
+          supplierId: 'dairy',
+          supplierName: '鮮奶坊',
+        },
+      ],
+      expiringToday: [{ name: '鮮奶', quantity: 100, unitCode: 'MLT' }],
+      expired: [{ name: '可頌', quantity: 3, unitCode: 'H87' }],
+    });
+
+    expect(sent[0].subject).toBe('Biru：1 項食材低於警示量');
+    expect(sent[0].html).toContain('今天到期：1 項，請優先使用');
+    expect(sent[0].html).toContain('已過期：1 項，請確認已丟棄');
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '鮮奶：剩 100 mL（警示量 500 mL，缺 400 mL）',
+      '鮮奶：100 mL',
+      '可頌：3 個',
+    ]);
+  });
+
+  it('門市沒有低庫存食材時以效期提醒的主旨與說明寄出', async () => {
+    await service.sendLowStockDigest({
+      recipient: { email: 'ann@example.com', lang: 'en' },
+      organizationName: 'Biru',
+      path: '/inventory/ingredients?organization=biru',
+      ingredients: [],
+      expiringToday: [{ name: 'Milk', quantity: 100, unitCode: 'MLT' }],
+      expired: [
+        { name: 'Milk', quantity: 50, unitCode: 'MLT' },
+        { name: 'Croissant', quantity: 3, unitCode: 'H87' },
+      ],
+    });
+
+    expect(sent[0].subject).toBe(
+      'Biru: 2 ingredients expiring today or expired',
+    );
+    expect(sent[0].html).toContain('Ingredient expiry reminder');
+    expect(sent[0].html).toContain('View ingredients');
+    expect(sent[0].html).not.toContain('low-stock');
   });
 
   it('測試信用請求者的 lang', async () => {

@@ -15,6 +15,10 @@ import { member, organization } from '../db/schema/organizations.js';
 import { pointTransaction } from '../db/schema/points.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  type ExpiringIngredient,
+  findExpiringIngredients,
+} from '../inventory/expiring-lots.js';
 import { MailsService } from '../mails/mails.service.js';
 import { localize } from '../menus/menus-public.service.js';
 
@@ -40,6 +44,13 @@ const adjustedBetween = (since: Date, until: Date) =>
 
 const dashboardPath = (slug: string) =>
   `${DASHBOARD_PAGE}?${new URLSearchParams({ organization: slug, range: 'yesterday' })}`;
+
+const localizeExpiring = (rows: ExpiringIngredient[], lang: Language) =>
+  rows.map(({ name, quantity, unitCode }) => ({
+    name: localize(name, lang) ?? '',
+    quantity,
+    unitCode,
+  }));
 
 const localizeTopItems = (
   items: {
@@ -174,6 +185,10 @@ export class OrderNotificationsService {
     if (!admins.length) return 0;
 
     const { since, until } = yesterdayOf(now);
+    const { expiringToday, expired } = await findExpiringIngredients(
+      this.db,
+      now,
+    );
     const [stores, adjustments, lowStock] = await Promise.all([
       this.db
         .select({
@@ -201,6 +216,13 @@ export class OrderNotificationsService {
                   ),
                 ),
             ),
+            inArray(organization.id, [
+              ...new Set(
+                [...expiringToday, ...expired].map(
+                  ({ organizationId }) => organizationId,
+                ),
+              ),
+            ]),
           ),
         )
         .orderBy(asc(organization.name)),
@@ -263,6 +285,10 @@ export class OrderNotificationsService {
               ? [{ ...row, lowStockThreshold: lowStockThreshold! }]
               : [],
         ),
+        expiringToday: expiringToday.filter(
+          ({ organizationId }) => organizationId === id,
+        ),
+        expired: expired.filter(({ organizationId }) => organizationId === id),
       });
     }
     if (!sections.length) return 0;
@@ -287,6 +313,11 @@ export class OrderNotificationsService {
               ...row,
               name: localize(name, recipient.lang) ?? '',
             })),
+            expiringToday: localizeExpiring(
+              section.expiringToday,
+              recipient.lang,
+            ),
+            expired: localizeExpiring(section.expired, recipient.lang),
           })),
         });
         notified += 1;

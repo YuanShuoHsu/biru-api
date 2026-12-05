@@ -975,6 +975,13 @@ export type I18nTranslations = {
             "item": string;
             "no_supplier": string;
             "action": string;
+            "expiring_today": string;
+            "expired": string;
+            "expiry_item": string;
+            "expiry_subject": string;
+            "expiry_title": string;
+            "expiry_intro": string;
+            "expiry_action": string;
             "units": {
                 "GRM": string;
                 "KGM": string;
@@ -1013,6 +1020,8 @@ export type I18nTranslations = {
             "point_adjustments": string;
             "low_stock": string;
             "low_stock_item": string;
+            "expiring_today": string;
+            "expired": string;
             "sales_unavailable": string;
             "action": string;
             "salutation": string;
