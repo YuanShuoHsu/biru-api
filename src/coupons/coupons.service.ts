@@ -639,15 +639,18 @@ export class CouponsService {
   ): Promise<CouponListResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
 
-    const scopedQuery =
-      query.filterField === 'applicableOrganizationIds'
-        ? {
-            ...query,
-            filterField: undefined,
-            filterOperator: undefined,
-            filterValue: undefined,
-          }
-        : query;
+    const scopedQuery = {
+      ...query,
+      ...(query.filterField === 'applicableOrganizationIds' && {
+        filterField: undefined,
+        filterOperator: undefined,
+        filterValue: undefined,
+      }),
+      ...(query.sortBy === 'applicableOrganizationIds' && {
+        sortBy: undefined,
+        sortDirection: undefined,
+      }),
+    };
 
     return this.findAll(scopedQuery, org.id);
   }
