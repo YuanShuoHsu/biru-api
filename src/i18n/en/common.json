@@ -704,7 +704,7 @@
       "waitlistGroupChanged": "The party size groups changed after this ticket ended, so it can't go back into the queue. Add the party as a new ticket.",
       "waitlistGroupsInUse": "Party size groups can't change while tickets are waiting or called. Seat, skip or cancel them first.",
       "waitlistGroupsInvalid": "Party size groups must start at 1 and be continuous without overlaps.",
-      "waitlistIdempotencyConflict": "The waitlist details have changed. Close the form and try again.",
+      "waitlistIdempotencyConflict": "The earlier attempt was already registered with different details. Check the waitlist instead of registering again.",
       "waitlistPartySizeUnavailable": "No group covers this party size.",
       "waitlistPhoneInQueue": "This phone number is already on the waitlist.",
       "waitlistQrRequired": "Guests must scan the QR code in the store to take a number.",
