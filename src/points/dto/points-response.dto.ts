@@ -53,6 +53,18 @@ export class OrganizationPointTransactionDto {
   type: PointTransactionType;
   @ApiProperty() userEmail: string;
   @ApiProperty() userName: string;
+  @ApiProperty({
+    description: '補扣點的操作者姓名；非 adjust 或帳號已刪除時為 null',
+    nullable: true,
+    type: String,
+  })
+  adjustedByName: string | null;
+  @ApiProperty({
+    description: '補扣點的操作者 email；與 adjustedByName 同時為 null',
+    nullable: true,
+    type: String,
+  })
+  adjustedByEmail: string | null;
 }
 
 export class OrganizationPointTransactionListResponseDto {

@@ -1954,6 +1954,41 @@ describe('PointsService.findAllForOrganization', () => {
     expect((await service.getAllMine('amy')).balance).toBe(40);
   });
 
+  it('補扣點列出調整人的姓名與 email，其他明細為 null', async () => {
+    await addPaidOrder('o1', ORG, 'amy');
+    await syncOrganization();
+    const created = await service.adjustForOrganization(
+      'biru',
+      { email: 'amy@example.com', note: '客訴補償', points: 30 },
+      'bob',
+      'admin',
+    );
+
+    expect(created).toEqual(
+      expect.objectContaining({
+        adjustedByEmail: 'bob@example.com',
+        adjustedByName: 'bob',
+      }),
+    );
+    const { data } = await service.findAllForOrganization('biru');
+    expect(data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          adjustedByEmail: 'bob@example.com',
+          adjustedByName: 'bob',
+          id: created.id,
+          type: 'adjust',
+        }),
+        expect.objectContaining({
+          adjustedByEmail: null,
+          adjustedByName: null,
+          type: 'earn',
+        }),
+      ]),
+    );
+    expect(data).toHaveLength(2);
+  });
+
   it('扣點只從本店剩餘點數扣', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', OTHER_ORG, 'amy');
