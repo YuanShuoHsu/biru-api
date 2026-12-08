@@ -903,4 +903,64 @@ describe('食材庫存批次與先到期先出', () => {
       expect(await deductionCosts()).toEqual([null]);
     });
   });
+
+  describe('批次列表', () => {
+    const NOW = new Date('2026-12-04T16:30:00Z');
+
+    it('依先到期先出的扣用順序列出有剩餘的批次，帶開封者', async () => {
+      await client.exec(
+        `update ingredient set opened_shelf_life_days = 3 where id = 'milk'`,
+      );
+      await receive('1000');
+      await receive('1000');
+      await receive('500');
+      const [later, sooner, used] = await lots();
+      await client.query(
+        `update inventory_lot set expires_on = '2026-12-31' where id = $1`,
+        [later.id],
+      );
+      await client.query(
+        `update inventory_lot set expires_on = '2026-12-20' where id = $1`,
+        [sooner.id],
+      );
+      await client.query(
+        `update inventory_lot set expires_on = '2026-12-10', remaining = 0 where id = $1`,
+        [used.id],
+      );
+      await client.exec(
+        `update ingredient set inventory_level = 2000 where id = 'milk'`,
+      );
+      const opened = await service.openPackage('milk', 'staff', NOW);
+
+      expect(await service.findLots('milk', true)).toEqual([
+        expect.objectContaining({
+          id: opened.id,
+          expiresOn: '2026-12-07',
+          openedAt: NOW,
+          openedByName: 'Staff',
+          openedByEmail: 'staff@example.com',
+          remaining: '1000.000',
+          receiptId: sooner.receipt_id,
+          unitCost: sooner.unit_cost,
+        }),
+        expect.objectContaining({
+          id: later.id,
+          expiresOn: '2026-12-31',
+          openedAt: null,
+          openedByName: null,
+          openedByEmail: null,
+          quantity: '1000.000',
+          remaining: '1000.000',
+        }),
+      ]);
+    });
+
+    it('沒有 purchasing 權限時不回傳進價', async () => {
+      await receive('1000');
+
+      const [lot] = await service.findLots('milk', false);
+
+      expect(lot).not.toHaveProperty('unitCost');
+    });
+  });
 });
