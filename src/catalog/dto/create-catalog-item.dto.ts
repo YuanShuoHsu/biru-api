@@ -1,11 +1,15 @@
 import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsNumberString,
   IsOptional,
+  IsString,
   Matches,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -49,4 +53,17 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   @IsOptional()
   @IsBoolean()
   discontinued?: boolean;
+
+  @ApiPropertyOptional({
+    description: '在這個品項停用的目錄客製選項 id；整組取代',
+    type: [String],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? [...new Set(value)] : value,
+  )
+  excludedModifierIds?: string[];
 }

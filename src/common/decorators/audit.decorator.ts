@@ -16,6 +16,7 @@ export type AuditIdSource =
   | { column: string; organization: true };
 
 export type AuditSubTable =
+  | 'catalogItemExcludedModifier'
   | 'cashDeviceEvent'
   | 'checklistTemplateItem'
   | 'offer'

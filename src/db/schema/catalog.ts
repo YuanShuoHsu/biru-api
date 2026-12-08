@@ -236,6 +236,34 @@ export const catalogItemModifierGroup = pgTable(
 export type CatalogItemModifierGroup =
   typeof catalogItemModifierGroup.$inferSelect;
 
+export const catalogItemExcludedModifier = pgTable(
+  'catalog_item_excluded_modifier',
+  {
+    id: text('id').primaryKey(),
+    catalogItemId: text('catalog_item_id')
+      .notNull()
+      .references(() => catalogItem.id, { onDelete: 'cascade' }),
+    catalogModifierId: text('catalog_modifier_id')
+      .notNull()
+      .references(() => catalogModifier.id, { onDelete: 'cascade' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('catalogItemExcludedModifier_catalogItemId_idx').on(
+      table.catalogItemId,
+    ),
+    index('catalogItemExcludedModifier_catalogModifierId_idx').on(
+      table.catalogModifierId,
+    ),
+    uniqueIndex(
+      'catalogItemExcludedModifier_catalogItemId_catalogModifierId_uidx',
+    ).on(table.catalogItemId, table.catalogModifierId),
+  ],
+);
+
+export type CatalogItemExcludedModifier =
+  typeof catalogItemExcludedModifier.$inferSelect;
+
 export const catalogSectionRelations = relations(
   catalogSection,
   ({ one, many }) => ({
@@ -266,6 +294,7 @@ export const catalogItemRelations = relations(catalogItem, ({ one, many }) => ({
   }),
   addOns: many(catalogItemAddOn, { relationName: 'catalogItemAddOns' }),
   modifierGroups: many(catalogItemModifierGroup),
+  excludedModifiers: many(catalogItemExcludedModifier),
 }));
 
 export const catalogItemAddOnRelations = relations(
@@ -319,6 +348,20 @@ export const catalogItemModifierGroupRelations = relations(
     catalogModifierGroup: one(catalogModifierGroup, {
       fields: [catalogItemModifierGroup.catalogModifierGroupId],
       references: [catalogModifierGroup.id],
+    }),
+  }),
+);
+
+export const catalogItemExcludedModifierRelations = relations(
+  catalogItemExcludedModifier,
+  ({ one }) => ({
+    catalogItem: one(catalogItem, {
+      fields: [catalogItemExcludedModifier.catalogItemId],
+      references: [catalogItem.id],
+    }),
+    catalogModifier: one(catalogModifier, {
+      fields: [catalogItemExcludedModifier.catalogModifierId],
+      references: [catalogModifier.id],
     }),
   }),
 );

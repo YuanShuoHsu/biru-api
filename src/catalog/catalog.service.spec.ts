@@ -1,14 +1,20 @@
+import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 
 import { PGlite } from '@electric-sql/pglite';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { from, lastValueFrom } from 'rxjs';
 
 import { createPGlite } from '../../test/pglite.js';
+import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
+import { auditLog } from '../db/schema/audit.js';
 import {
   catalogItem,
   catalogItemAddOn,
+  catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifier,
   catalogModifierGroup,
@@ -26,6 +32,7 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 
+import { AdminCatalogController } from './admin-catalog.controller.js';
 import { CatalogService } from './catalog.service.js';
 
 const ORG = 'org';
@@ -498,6 +505,190 @@ describe('CatalogService', () => {
       expect(await errorCode(service.item('missing'))).toBe(
         'catalogItemNotFound',
       );
+    });
+
+    describe('excludedModifierIds', () => {
+      beforeEach(async () => {
+        await db
+          .insert(catalogModifierGroup)
+          .values({ id: 'foam', displayName: name('奶蓋') });
+        await db.insert(catalogModifier).values([
+          {
+            id: 'matcha',
+            catalogModifierGroupId: 'foam',
+            displayName: name('抹茶'),
+          },
+          {
+            id: 'hojicha',
+            catalogModifierGroupId: 'foam',
+            displayName: name('焙茶'),
+          },
+        ]);
+      });
+
+      afterEach(async () => {
+        await db
+          .delete(catalogModifierGroup)
+          .where(eq(catalogModifierGroup.id, 'foam'));
+      });
+
+      const excludedRows = () =>
+        db
+          .select({
+            catalogItemId: catalogItemExcludedModifier.catalogItemId,
+            catalogModifierId: catalogItemExcludedModifier.catalogModifierId,
+          })
+          .from(catalogItemExcludedModifier)
+          .orderBy(
+            asc(catalogItemExcludedModifier.catalogItemId),
+            asc(catalogItemExcludedModifier.catalogModifierId),
+          );
+
+      it('建立品項時一併寫入停用的選項，讀取與列表都回傳', async () => {
+        const created = await service.createItem('coffee', {
+          name: name('麥芽可可拿鐵'),
+          excludedModifierIds: ['matcha', 'hojicha'],
+        });
+
+        expect(created.excludedModifierIds).toEqual(['hojicha', 'matcha']);
+        expect((await service.item(created.id)).excludedModifierIds).toEqual([
+          'hojicha',
+          'matcha',
+        ]);
+        expect(
+          (await service.items('coffee')).map(({ id, excludedModifierIds }) => [
+            id,
+            excludedModifierIds,
+          ]),
+        ).toEqual([
+          [created.id, ['hojicha', 'matcha']],
+          ['latte', []],
+          ['mocha', []],
+        ]);
+      });
+
+      it('更新時整組取代，沒帶就保留，空陣列清空，不動其他品項', async () => {
+        await db.insert(catalogItemExcludedModifier).values([
+          {
+            id: 'latte-matcha',
+            catalogItemId: 'latte',
+            catalogModifierId: 'matcha',
+          },
+          {
+            id: 'mocha-matcha',
+            catalogItemId: 'mocha',
+            catalogModifierId: 'matcha',
+          },
+        ]);
+
+        expect(
+          await service.updateItem('latte', {
+            excludedModifierIds: ['hojicha', 'matcha'],
+          }),
+        ).toMatchObject({ excludedModifierIds: ['hojicha', 'matcha'] });
+        expect(
+          await db
+            .select({ id: catalogItemExcludedModifier.id })
+            .from(catalogItemExcludedModifier)
+            .where(eq(catalogItemExcludedModifier.id, 'latte-matcha')),
+        ).toHaveLength(1);
+        expect(
+          await service.updateItem('latte', { discontinued: true }),
+        ).toMatchObject({ excludedModifierIds: ['hojicha', 'matcha'] });
+        expect(
+          await service.updateItem('latte', { excludedModifierIds: [] }),
+        ).toMatchObject({ excludedModifierIds: [] });
+        expect(await excludedRows()).toEqual([
+          { catalogItemId: 'mocha', catalogModifierId: 'matcha' },
+        ]);
+      });
+
+      it('PATCH 只帶停用選項時，以品項為對象寫入異動紀錄', async () => {
+        await db.delete(auditLog);
+        const body = { excludedModifierIds: ['matcha'] };
+        const request = {
+          body,
+          method: 'PATCH',
+          params: { catalogItemId: 'latte' },
+          user: { id: 'admin', name: '管理員', email: 'admin@example.com' },
+        };
+        const handler: unknown = Reflect.get(
+          AdminCatalogController.prototype,
+          'updateItem',
+        );
+        const context = {
+          getClass: () => AdminCatalogController,
+          getHandler: () => handler,
+          getType: () => 'http',
+          switchToHttp: () => ({ getRequest: () => request }),
+        } as unknown as ExecutionContext;
+        const next: CallHandler = {
+          handle: () => from(service.updateItem('latte', body)),
+        };
+
+        await lastValueFrom(
+          new AuditInterceptor(
+            new Reflector(),
+            db as unknown as DrizzleDB,
+          ).intercept(context, next),
+        );
+
+        await vi.waitFor(async () =>
+          expect(await db.select().from(auditLog)).toEqual([
+            expect.objectContaining({
+              action: 'update',
+              resource: 'catalogItem',
+              resourceId: 'latte',
+              resourceLabel: name('拿鐵'),
+              changes: expect.objectContaining({
+                catalogModifierId: { before: null, after: 'matcha' },
+              }),
+            }),
+          ]),
+        );
+      });
+
+      it('選項不存在時回找不到，不寫入任何變更', async () => {
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              discontinued: true,
+              excludedModifierIds: ['matcha', 'missing'],
+            }),
+          ),
+        ).toBe('catalogModifierNotFound');
+        expect(await excludedRows()).toEqual([]);
+        expect((await service.item('latte')).discontinued).toBe(false);
+        expect(
+          await errorCode(
+            service.createItem('coffee', {
+              name: name('美式'),
+              excludedModifierIds: ['missing'],
+            }),
+          ),
+        ).toBe('catalogModifierNotFound');
+      });
+
+      it('刪除品項或選項時連帶刪除停用設定，刪除品項時回傳原本的設定', async () => {
+        await db.insert(catalogItemExcludedModifier).values([
+          {
+            id: 'latte-matcha',
+            catalogItemId: 'latte',
+            catalogModifierId: 'matcha',
+          },
+          {
+            id: 'mocha-hojicha',
+            catalogItemId: 'mocha',
+            catalogModifierId: 'hojicha',
+          },
+        ]);
+
+        expect((await service.deleteItem('latte')).excludedModifierIds).toEqual(
+          ['matcha'],
+        );
+        await service.deleteModifier('hojicha');
+        expect(await excludedRows()).toEqual([]);
+      });
     });
 
     describe('deleteItem', () => {

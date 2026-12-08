@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
-import { catalogModifier } from '../db/schema/catalog.js';
+import {
+  catalogItemExcludedModifier,
+  catalogModifier,
+} from '../db/schema/catalog.js';
 import {
   DEFAULT_LANGUAGE,
   type Language,
@@ -209,39 +212,82 @@ export class PublicMenusService {
       ),
     ];
 
-    const [addOnModifierGroupRows, modifierTemperatures] = await Promise.all([
-      addOnItemIds.length > 0
-        ? this.db.query.menuItemModifierGroup.findMany({
-            where: inArray(menuItemModifierGroup.menuItemId, addOnItemIds),
-            ...modifierGroupsQuery,
+    const menuItemIds = [
+      ...orderMenu.menuSections.flatMap(({ menuItems }) =>
+        menuItems.map(({ id }) => id),
+      ),
+      ...addOnItemIds,
+    ];
+
+    const [addOnModifierGroupRows, modifierTemperatures, excludedModifiers] =
+      await Promise.all([
+        addOnItemIds.length > 0
+          ? this.db.query.menuItemModifierGroup.findMany({
+              where: inArray(menuItemModifierGroup.menuItemId, addOnItemIds),
+              ...modifierGroupsQuery,
+            })
+          : Promise.resolve([]),
+        this.db
+          .select({
+            id: modifier.id,
+            servingTemperatures: catalogModifier.servingTemperatures,
           })
-        : Promise.resolve([]),
-      this.db
-        .select({
-          id: modifier.id,
-          servingTemperatures: catalogModifier.servingTemperatures,
-        })
-        .from(modifier)
-        .innerJoin(
-          modifierGroup,
-          eq(modifierGroup.id, modifier.modifierGroupId),
-        )
-        .innerJoin(
-          catalogModifier,
-          eq(catalogModifier.id, modifier.catalogModifierId),
-        )
-        .where(
-          and(
-            eq(modifierGroup.menuId, orderMenu.id),
-            isNotNull(catalogModifier.servingTemperatures),
+          .from(modifier)
+          .innerJoin(
+            modifierGroup,
+            eq(modifierGroup.id, modifier.modifierGroupId),
+          )
+          .innerJoin(
+            catalogModifier,
+            eq(catalogModifier.id, modifier.catalogModifierId),
+          )
+          .where(
+            and(
+              eq(modifierGroup.menuId, orderMenu.id),
+              isNotNull(catalogModifier.servingTemperatures),
+            ),
           ),
-        ),
-    ]);
+        this.db
+          .select({ menuItemId: menuItem.id, modifierId: modifier.id })
+          .from(catalogItemExcludedModifier)
+          .innerJoin(
+            menuItem,
+            eq(
+              menuItem.catalogItemId,
+              catalogItemExcludedModifier.catalogItemId,
+            ),
+          )
+          .innerJoin(
+            modifier,
+            eq(
+              modifier.catalogModifierId,
+              catalogItemExcludedModifier.catalogModifierId,
+            ),
+          )
+          .innerJoin(
+            modifierGroup,
+            eq(modifierGroup.id, modifier.modifierGroupId),
+          )
+          .where(
+            and(
+              inArray(menuItem.id, menuItemIds),
+              eq(modifierGroup.menuId, orderMenu.id),
+            ),
+          )
+          .orderBy(asc(modifier.id)),
+      ]);
     const servingTemperaturesOf = new Map(
       modifierTemperatures.flatMap(({ id, servingTemperatures }) =>
         servingTemperatures ? [[id, servingTemperatures] as const] : [],
       ),
     );
+
+    const excludedModifierIdsOf = new Map<string, string[]>();
+    for (const { menuItemId, modifierId } of excludedModifiers)
+      excludedModifierIdsOf.set(menuItemId, [
+        ...(excludedModifierIdsOf.get(menuItemId) ?? []),
+        modifierId,
+      ]);
 
     const addOnRowsByItemId = new Map<string, typeof addOnModifierGroupRows>();
     for (const row of addOnModifierGroupRows) {
@@ -304,6 +350,7 @@ export class PublicMenusService {
                     recommendedSweetnessLevel,
                     offers: offers.map((row) => ({ ...row, priceCurrency })),
                     modifierGroups: addOnModifierGroupsByItemId.get(id) || [],
+                    excludedModifierIds: excludedModifierIdsOf.get(id) ?? [],
                   }),
                 ),
               }),
@@ -314,6 +361,7 @@ export class PublicMenusService {
               priceCurrency,
               servingTemperaturesOf,
             ),
+            excludedModifierIds: excludedModifierIdsOf.get(item.id) ?? [],
           })),
       }))
       .filter(({ menuItems }) => menuItems.length > 0);

@@ -4,7 +4,12 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { eq } from 'drizzle-orm';
 import { createPGlite } from '../../test/pglite.js';
-import { catalogModifier, catalogModifierGroup } from '../db/schema/catalog.js';
+import {
+  catalogItem,
+  catalogItemExcludedModifier,
+  catalogModifier,
+  catalogModifierGroup,
+} from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
 import {
   menu,
@@ -271,6 +276,69 @@ describe('PublicMenusService.findOrderMenu', () => {
       await db
         .delete(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, 'catalog-extras'));
+    }
+  });
+
+  it('品項與加購品項回傳在這個品項停用的門市選項 id，沒有停用的為空陣列', async () => {
+    const db = drizzle(client, { schema });
+    await db.insert(catalogItem).values([
+      { id: 'catalog-latte', name: { 'zh-TW': '拿鐵' } },
+      { id: 'catalog-oolong', name: { 'zh-TW': '烏龍茶' } },
+    ]);
+    await db.insert(catalogModifierGroup).values({
+      id: 'catalog-extras',
+      displayName: { 'zh-TW': '加料' },
+    });
+    await db.insert(catalogModifier).values([
+      {
+        id: 'catalog-boba',
+        catalogModifierGroupId: 'catalog-extras',
+        displayName: { 'zh-TW': '珍珠' },
+      },
+      {
+        id: 'catalog-jelly',
+        catalogModifierGroupId: 'catalog-extras',
+        displayName: { 'zh-TW': '仙草' },
+      },
+    ]);
+    await db.insert(catalogItemExcludedModifier).values({
+      id: 'latte-no-boba',
+      catalogItemId: 'catalog-latte',
+      catalogModifierId: 'catalog-boba',
+    });
+    for (const [id, catalogItemId] of [
+      ['latte', 'catalog-latte'],
+      ['oolong', 'catalog-oolong'],
+    ])
+      await db
+        .update(menuItem)
+        .set({ catalogItemId })
+        .where(eq(menuItem.id, id));
+    for (const id of ['boba', 'jelly'])
+      await db
+        .update(modifier)
+        .set({ catalogModifierId: `catalog-${id}` })
+        .where(eq(modifier.id, id));
+
+    try {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+      const latte = sections.get('drinks')?.menuItems[0];
+      const oolong = sections.get('tea')?.menuItems[0];
+
+      expect(latte?.excludedModifierIds).toEqual(['boba']);
+      expect(oolong?.excludedModifierIds).toEqual([]);
+      expect(oolong?.addOns[0].menuItems[0].excludedModifierIds).toEqual([
+        'boba',
+      ]);
+      expect(latte?.addOns[0].menuItems[0].excludedModifierIds).toEqual([]);
+    } finally {
+      await db.update(menuItem).set({ catalogItemId: null });
+      await db.update(modifier).set({ catalogModifierId: null });
+      await db
+        .delete(catalogModifierGroup)
+        .where(eq(catalogModifierGroup.id, 'catalog-extras'));
+      await db.delete(catalogItem);
     }
   });
 
