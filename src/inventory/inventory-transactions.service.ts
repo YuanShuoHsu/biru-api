@@ -65,6 +65,7 @@ import {
   orderItem,
   type OrderItemModifierSnapshot,
 } from '../db/schema/orders.js';
+import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   LOW_STOCK_REACHED_EVENT,
@@ -83,6 +84,7 @@ import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
 import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
 import { CreateInventoryTransactionDto } from './dto/create-inventory-transaction.dto.js';
 import { CreateProductWasteDto } from './dto/create-product-waste.dto.js';
+import { IngredientLotResponseDto } from './dto/ingredient-lot-response.dto.js';
 import { OpenedLotResponseDto } from './dto/opened-lot-response.dto.js';
 import {
   INVENTORY_TRANSACTION_DATE_FILTER_FIELDS,
@@ -758,6 +760,41 @@ export class InventoryTransactionsService {
       orderNumber: null,
       reason: 'waste',
     };
+  }
+
+  async findLots(
+    ingredientId: string,
+    canReadPurchasing: boolean,
+  ): Promise<IngredientLotResponseDto[]> {
+    const rows = await this.db
+      .select({
+        createdAt: inventoryLot.createdAt,
+        expiresOn: inventoryLot.expiresOn,
+        id: inventoryLot.id,
+        openedAt: inventoryLot.openedAt,
+        openedBy: inventoryLot.openedBy,
+        openedByEmail: user.email,
+        openedByName: user.name,
+        productionBatchId: inventoryLot.productionBatchId,
+        quantity: inventoryLot.quantity,
+        receiptId: inventoryLot.receiptId,
+        remaining: inventoryLot.remaining,
+        unitCost: inventoryLot.unitCost,
+      })
+      .from(inventoryLot)
+      .leftJoin(user, eq(user.id, inventoryLot.openedBy))
+      .where(
+        and(
+          eq(inventoryLot.ingredientId, ingredientId),
+          sql`${inventoryLot.remaining} > 0`,
+        ),
+      )
+      .orderBy(...LOT_CONSUMPTION_ORDER);
+
+    return rows.map(({ unitCost, ...row }) => ({
+      ...row,
+      ...(canReadPurchasing && { unitCost }),
+    }));
   }
 
   async openPackage(

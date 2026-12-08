@@ -29,6 +29,7 @@ import { IngredientPriceHistoryQueryDto } from './dto/ingredient-price-history-q
 import { IngredientPriceHistoryListResponseDto } from './dto/ingredient-price-history-response.dto.js';
 import { IngredientPriceImpactResponseDto } from './dto/ingredient-price-impact-response.dto.js';
 import { CreateInventoryTransactionDto } from './dto/create-inventory-transaction.dto.js';
+import { IngredientLotResponseDto } from './dto/ingredient-lot-response.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import {
   InventoryTransactionExportQueryDto,
@@ -177,6 +178,20 @@ export class IngredientsController {
       dto,
       canReadPurchasing,
       session.user.id,
+    );
+  }
+
+  @Get('lots')
+  @Roles({ inventory: ['read'] }, 'ingredientId')
+  @ApiOperation({ summary: '列出尚有剩餘的批次（依先到期先出的扣用順序）' })
+  @ApiOkResponse({ type: [IngredientLotResponseDto] })
+  findLots(
+    @Param('ingredientId') ingredientId: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<IngredientLotResponseDto[]> {
+    return this.inventoryTransactionsService.findLots(
+      ingredientId,
+      canReadPurchasing,
     );
   }
 
