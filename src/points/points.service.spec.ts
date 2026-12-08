@@ -1957,6 +1957,10 @@ describe('PointsService.findAllForOrganization', () => {
   it('補扣點列出調整人的姓名與 email，其他明細為 null', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await syncOrganization();
+    await db
+      .update(schema.user)
+      .set({ name: 'Bob 店長' })
+      .where(eq(schema.user.id, 'bob'));
     const created = await service.adjustForOrganization(
       'biru',
       { email: 'amy@example.com', note: '客訴補償', points: 30 },
@@ -1967,7 +1971,7 @@ describe('PointsService.findAllForOrganization', () => {
     expect(created).toEqual(
       expect.objectContaining({
         adjustedByEmail: 'bob@example.com',
-        adjustedByName: 'bob',
+        adjustedByName: 'Bob 店長',
       }),
     );
     const { data } = await service.findAllForOrganization('biru');
@@ -1975,9 +1979,10 @@ describe('PointsService.findAllForOrganization', () => {
       expect.arrayContaining([
         expect.objectContaining({
           adjustedByEmail: 'bob@example.com',
-          adjustedByName: 'bob',
+          adjustedByName: 'Bob 店長',
           id: created.id,
           type: 'adjust',
+          userEmail: 'amy@example.com',
         }),
         expect.objectContaining({
           adjustedByEmail: null,
