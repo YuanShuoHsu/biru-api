@@ -140,7 +140,7 @@
     "cashDeviceInUse": "This cash device has recorded transactions, so it can't be deleted. Set it to inactive instead",
     "cashDeviceNotFound": "The cash device wasn't found. It may have been deleted",
     "cashDeviceRefillEmpty": "Enter at least one denomination to refill",
-    "idempotencyConflict": "The retry payload changed; close and reopen the form."
+    "idempotencyConflict": "The earlier attempt was already recorded with different details. Check the records list instead of recording it again."
   },
   "catalog": {
     "catalogItemListed": "These stores still have a listing of this item: {names}. It can't be deleted yet",
