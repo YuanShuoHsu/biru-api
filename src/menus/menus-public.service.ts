@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
   catalogItemExcludedModifier,
   catalogModifier,
+  catalogModifierRule,
 } from '../db/schema/catalog.js';
 import {
   DEFAULT_LANGUAGE,
@@ -92,6 +94,11 @@ const modifierGroupsQuery = {
   },
 };
 
+type ModifierRuleIds = {
+  requiresModifierIds: string[];
+  excludesModifierIds: string[];
+};
+
 const mapModifierGroups = (
   modifierGroups: {
     sortOrder: number;
@@ -100,6 +107,7 @@ const mapModifierGroups = (
   lang: Language,
   priceCurrency: string,
   servingTemperaturesOf: Map<string, ServingTemperature[]>,
+  ruleIdsOf: Map<string, ModifierRuleIds>,
 ) =>
   modifierGroups
     .map(({ sortOrder, modifierGroup: group }) => ({
@@ -115,6 +123,9 @@ const mapModifierGroups = (
           priceCurrency,
           displayName: localize(mod.displayName, lang) || '',
           servingTemperatures: servingTemperaturesOf.get(mod.id) ?? null,
+          requiresModifierIds: [],
+          excludesModifierIds: [],
+          ...ruleIdsOf.get(mod.id),
         })),
       createdAt: group.createdAt,
       updatedAt: group.updatedAt,
@@ -219,6 +230,42 @@ export class PublicMenusService {
       ...addOnItemIds,
     ];
 
+    const otherModifier = alias(modifier, 'other_modifier');
+    const otherModifierGroup = alias(modifierGroup, 'other_modifier_group');
+    const pendingModifierRules = this.db
+      .select({
+        modifierId: modifier.id,
+        otherModifierId: otherModifier.id,
+        kind: catalogModifierRule.kind,
+      })
+      .from(catalogModifierRule)
+      .innerJoin(
+        modifier,
+        eq(modifier.catalogModifierId, catalogModifierRule.catalogModifierId),
+      )
+      .innerJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
+      .innerJoin(
+        otherModifier,
+        eq(
+          otherModifier.catalogModifierId,
+          catalogModifierRule.otherCatalogModifierId,
+        ),
+      )
+      .innerJoin(
+        otherModifierGroup,
+        eq(otherModifierGroup.id, otherModifier.modifierGroupId),
+      )
+      .where(
+        and(
+          eq(modifierGroup.menuId, orderMenu.id),
+          eq(otherModifierGroup.menuId, orderMenu.id),
+        ),
+      )
+      .orderBy(asc(otherModifier.id))
+      .execute();
+    // 先接住，否則下面的 Promise.all 先失敗時它會變成 unhandled rejection
+    pendingModifierRules.catch(() => undefined);
+
     const [addOnModifierGroupRows, modifierTemperatures, excludedModifiers] =
       await Promise.all([
         addOnItemIds.length > 0
@@ -276,6 +323,7 @@ export class PublicMenusService {
           )
           .orderBy(asc(modifier.id)),
       ]);
+    const modifierRules = await pendingModifierRules;
     const servingTemperaturesOf = new Map(
       modifierTemperatures.flatMap(({ id, servingTemperatures }) =>
         servingTemperatures ? [[id, servingTemperatures] as const] : [],
@@ -289,6 +337,27 @@ export class PublicMenusService {
         modifierId,
       ]);
 
+    const ruleIdsOf = new Map<string, ModifierRuleIds>();
+    const addRuleId = (
+      modifierId: string,
+      key: keyof ModifierRuleIds,
+      otherModifierId: string,
+    ) => {
+      const ruleIds = ruleIdsOf.get(modifierId) ?? {
+        requiresModifierIds: [],
+        excludesModifierIds: [],
+      };
+      ruleIds[key].push(otherModifierId);
+      ruleIdsOf.set(modifierId, ruleIds);
+    };
+    for (const { modifierId, otherModifierId, kind } of modifierRules)
+      if (kind === 'requires')
+        addRuleId(modifierId, 'requiresModifierIds', otherModifierId);
+      else {
+        addRuleId(modifierId, 'excludesModifierIds', otherModifierId);
+        addRuleId(otherModifierId, 'excludesModifierIds', modifierId);
+      }
+
     const addOnRowsByItemId = new Map<string, typeof addOnModifierGroupRows>();
     for (const row of addOnModifierGroupRows) {
       const rows = addOnRowsByItemId.get(row.menuItemId) || [];
@@ -301,7 +370,13 @@ export class PublicMenusService {
     const addOnModifierGroupsByItemId = new Map(
       [...addOnRowsByItemId].map(([itemId, rows]) => [
         itemId,
-        mapModifierGroups(rows, lang, priceCurrency, servingTemperaturesOf),
+        mapModifierGroups(
+          rows,
+          lang,
+          priceCurrency,
+          servingTemperaturesOf,
+          ruleIdsOf,
+        ),
       ]),
     );
 
@@ -360,6 +435,7 @@ export class PublicMenusService {
               lang,
               priceCurrency,
               servingTemperaturesOf,
+              ruleIdsOf,
             ),
             excludedModifierIds: excludedModifierIdsOf.get(item.id) ?? [],
           })),

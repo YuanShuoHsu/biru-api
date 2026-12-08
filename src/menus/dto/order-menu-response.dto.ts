@@ -123,6 +123,20 @@ class OrderMenuModifierResponseDto {
   })
   servingTemperatures: ServingTemperature[] | null;
 
+  @ApiProperty({
+    description:
+      '要先選了其中任一個才能選這個選項的門市客製選項（modifier）id；只計算品項 modifierGroups 內有的選項，都不在時不限制',
+    type: [String],
+  })
+  requiresModifierIds: string[];
+
+  @ApiProperty({
+    description:
+      '不能和這個選項一起選的門市客製選項（modifier）id，已含對方設定的反向條件',
+    type: [String],
+  })
+  excludesModifierIds: string[];
+
   @ApiProperty()
   sortOrder: number;
 

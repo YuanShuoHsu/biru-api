@@ -6,7 +6,9 @@ import {
   eq,
   inArray,
   isNull,
+  ne,
   notInArray,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -24,10 +26,13 @@ import {
   catalogItemModifierGroup,
   catalogModifier,
   catalogModifierGroup,
+  catalogModifierRule,
+  catalogModifierRuleKindEnum,
   catalogSection,
   type CatalogItem,
   type CatalogModifier,
   type CatalogModifierGroup,
+  type CatalogModifierRuleKind,
   type CatalogSection,
 } from '../db/schema/catalog.js';
 import {
@@ -165,6 +170,137 @@ const replaceExcludedModifiers = async (
           catalogItemId,
           catalogModifierId,
         })),
+      )
+      .onConflictDoNothing();
+};
+
+type ModifierRuleIds = {
+  requiresModifierIds: string[];
+  excludesModifierIds: string[];
+};
+
+type ModifierRuleRow = {
+  otherCatalogModifierId: string;
+  kind: CatalogModifierRuleKind;
+};
+
+const modifierRulesQuery = {
+  with: {
+    rules: {
+      columns: { otherCatalogModifierId: true, kind: true },
+      orderBy: asc(catalogModifierRule.otherCatalogModifierId),
+    },
+  },
+} as const;
+
+const toModifierRuleIds = (rules: ModifierRuleRow[]): ModifierRuleIds => {
+  const idsOf = (kind: CatalogModifierRuleKind) =>
+    rules
+      .filter((rule) => rule.kind === kind)
+      .map(({ otherCatalogModifierId }) => otherCatalogModifierId);
+
+  return {
+    requiresModifierIds: idsOf('requires'),
+    excludesModifierIds: idsOf('excludes'),
+  };
+};
+
+const withModifierRuleIds = <T extends { rules: ModifierRuleRow[] }>({
+  rules,
+  ...row
+}: T): Omit<T, 'rules'> & ModifierRuleIds => ({
+  ...row,
+  ...toModifierRuleIds(rules),
+});
+
+const selectModifierRuleIds = async (
+  tx: Transaction,
+  catalogModifierId: string,
+) =>
+  toModifierRuleIds(
+    await tx
+      .select({
+        otherCatalogModifierId: catalogModifierRule.otherCatalogModifierId,
+        kind: catalogModifierRule.kind,
+      })
+      .from(catalogModifierRule)
+      .where(eq(catalogModifierRule.catalogModifierId, catalogModifierId))
+      .orderBy(asc(catalogModifierRule.otherCatalogModifierId)),
+  );
+
+const replaceModifierRules = async (
+  tx: Transaction,
+  catalogModifierId: string,
+  idsOf: Partial<Record<CatalogModifierRuleKind, string[]>>,
+) => {
+  const kinds = catalogModifierRuleKindEnum.enumValues.filter(
+    (kind) => idsOf[kind],
+  );
+  if (!kinds.length) return;
+  const rules = kinds.flatMap((kind) =>
+    (idsOf[kind] ?? []).map((otherCatalogModifierId) => ({
+      kind,
+      otherCatalogModifierId,
+    })),
+  );
+  const otherIds = rules.map(
+    ({ otherCatalogModifierId }) => otherCatalogModifierId,
+  );
+  if (
+    otherIds.includes(catalogModifierId) ||
+    new Set(otherIds).size !== otherIds.length
+  )
+    throw badRequestError('catalogModifierRuleInvalid');
+
+  if (otherIds.length) {
+    const found = await tx
+      .select({ id: catalogModifier.id })
+      .from(catalogModifier)
+      .where(inArray(catalogModifier.id, otherIds))
+      .for('key share');
+    if (found.length !== otherIds.length)
+      throw notFoundError('catalogModifierNotFound');
+
+    const [reverse] = await tx
+      .select({ id: catalogModifierRule.id })
+      .from(catalogModifierRule)
+      .where(
+        and(
+          inArray(catalogModifierRule.catalogModifierId, otherIds),
+          eq(catalogModifierRule.otherCatalogModifierId, catalogModifierId),
+        ),
+      )
+      .limit(1);
+    if (reverse) throw badRequestError('catalogModifierRuleInvalid');
+  }
+
+  await tx.delete(catalogModifierRule).where(
+    and(
+      eq(catalogModifierRule.catalogModifierId, catalogModifierId),
+      or(
+        ...kinds.map((kind) => {
+          const ids = idsOf[kind] ?? [];
+          return ids.length
+            ? or(
+                and(
+                  eq(catalogModifierRule.kind, kind),
+                  notInArray(catalogModifierRule.otherCatalogModifierId, ids),
+                ),
+                and(
+                  ne(catalogModifierRule.kind, kind),
+                  inArray(catalogModifierRule.otherCatalogModifierId, ids),
+                ),
+              )
+            : eq(catalogModifierRule.kind, kind);
+        }),
+      ),
+    ),
+  );
+  if (rules.length)
+    await tx
+      .insert(catalogModifierRule)
+      .values(
+        rules.map((rule) => ({ id: uuidv4(), catalogModifierId, ...rule })),
       )
       .onConflictDoNothing();
 };
@@ -642,8 +778,12 @@ export class CatalogService {
 
   async createModifier(
     catalogModifierGroupId: string,
-    data: CreateCatalogModifierDto,
-  ): Promise<CatalogModifier> {
+    {
+      requiresModifierIds,
+      excludesModifierIds,
+      ...data
+    }: CreateCatalogModifierDto,
+  ): Promise<CatalogModifier & ModifierRuleIds> {
     await this.modifierGroup(catalogModifierGroupId);
     const image = await this.imageStorage.store('catalogModifier', data.image);
 
@@ -672,45 +812,67 @@ export class CatalogService {
           image,
         })
         .returning();
+      await replaceModifierRules(tx, created.id, {
+        requires: requiresModifierIds,
+        excludes: excludesModifierIds,
+      });
 
-      return created;
+      return {
+        ...created,
+        ...(await selectModifierRuleIds(tx, created.id)),
+      };
     });
   }
 
   async modifiers(
     catalogModifierGroupId: string,
-  ): Promise<WithImageRef<CatalogModifier>[]> {
+  ): Promise<(WithImageRef<CatalogModifier> & ModifierRuleIds)[]> {
     await this.modifierGroup(catalogModifierGroupId);
 
-    return this.db.query.catalogModifier.findMany({
+    const rows = await this.db.query.catalogModifier.findMany({
       ...imageRefQuery,
+      ...modifierRulesQuery,
       where: eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
       orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
     });
+
+    return rows.map(withModifierRuleIds);
   }
 
-  async modifier(id: string): Promise<CatalogModifier> {
+  async modifier(id: string): Promise<CatalogModifier & ModifierRuleIds> {
     const found = await this.db.query.catalogModifier.findFirst({
+      ...modifierRulesQuery,
       where: eq(catalogModifier.id, id),
     });
     if (!found) throw notFoundError('catalogModifierNotFound');
 
-    return found;
+    return withModifierRuleIds(found);
   }
 
   async updateModifier(
     id: string,
-    data: UpdateCatalogModifierDto,
-  ): Promise<CatalogModifier> {
+    {
+      requiresModifierIds,
+      excludesModifierIds,
+      ...data
+    }: UpdateCatalogModifierDto,
+  ): Promise<CatalogModifier & ModifierRuleIds> {
     const image = await this.imageStorage.store('catalogModifier', data.image);
-    const [updated] = await this.db
-      .update(catalogModifier)
-      .set({ ...data, image, updatedAt: new Date() })
-      .where(eq(catalogModifier.id, id))
-      .returning();
-    if (!updated) throw notFoundError('catalogModifierNotFound');
 
-    return updated;
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(catalogModifier)
+        .set({ ...data, image, updatedAt: new Date() })
+        .where(eq(catalogModifier.id, id))
+        .returning();
+      if (!updated) throw notFoundError('catalogModifierNotFound');
+      await replaceModifierRules(tx, id, {
+        requires: requiresModifierIds,
+        excludes: excludesModifierIds,
+      });
+
+      return { ...updated, ...(await selectModifierRuleIds(tx, id)) };
+    });
   }
 
   async reorderModifiers(
@@ -725,7 +887,7 @@ export class CatalogService {
     );
   }
 
-  async deleteModifier(id: string): Promise<CatalogModifier> {
+  async deleteModifier(id: string): Promise<CatalogModifier & ModifierRuleIds> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
         .select({ id: catalogModifier.id })
@@ -739,13 +901,14 @@ export class CatalogService {
         'organizations',
         await organizationsOverriding(tx, eq(modifier.catalogModifierId, id)),
       );
+      const ruleIds = await selectModifierRuleIds(tx, id);
 
       const [deleted] = await tx
         .delete(catalogModifier)
         .where(eq(catalogModifier.id, id))
         .returning();
 
-      return deleted;
+      return { ...deleted, ...ruleIds };
     });
   }
 }

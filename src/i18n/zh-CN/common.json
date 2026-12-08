@@ -151,6 +151,7 @@
     "catalogModifierGroupNotFound": "找不到选项群组，可能已被删除",
     "catalogModifierInUse": "以下门店仍在使用此选项：{names}，暂时无法删除",
     "catalogModifierNotFound": "找不到选项，可能已被删除",
+    "catalogModifierRuleInvalid": "选项的条件不能指向自己、同时需要又排除同一个选项，或与对方选项已设置的条件重复",
     "catalogSectionHasItems": "此分类下还有商品，请先移动或删除",
     "catalogSectionHasSubsections": "此分类下还有子分类，请先移动或删除",
     "catalogSectionInUse": "仍有门店设置了此分类，暂时无法删除",

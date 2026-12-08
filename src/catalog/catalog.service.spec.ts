@@ -18,6 +18,7 @@ import {
   catalogItemModifierGroup,
   catalogModifier,
   catalogModifierGroup,
+  catalogModifierRule,
   catalogSection,
 } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
@@ -1113,6 +1114,216 @@ describe('CatalogService', () => {
       expect(await errorCode(service.modifier('missing'))).toBe(
         'catalogModifierNotFound',
       );
+    });
+
+    describe('modifier rules', () => {
+      const ruleRows = () =>
+        db
+          .select({
+            catalogModifierId: catalogModifierRule.catalogModifierId,
+            otherCatalogModifierId: catalogModifierRule.otherCatalogModifierId,
+            kind: catalogModifierRule.kind,
+          })
+          .from(catalogModifierRule)
+          .orderBy(
+            asc(catalogModifierRule.catalogModifierId),
+            asc(catalogModifierRule.otherCatalogModifierId),
+          );
+
+      it('建立選項時一併寫入需要與排除的選項，讀取與列表都回傳', async () => {
+        const created = await service.createModifier('toppings', {
+          displayName: name('奶蓋'),
+          requiresModifierIds: ['none', 'half'],
+          excludesModifierIds: ['pearl'],
+        });
+
+        const ruleIds = {
+          requiresModifierIds: ['half', 'none'],
+          excludesModifierIds: ['pearl'],
+        };
+        expect(created).toMatchObject(ruleIds);
+        expect(await service.modifier(created.id)).toMatchObject(ruleIds);
+        expect(
+          (await service.modifiers('toppings')).map(
+            ({ id, requiresModifierIds, excludesModifierIds }) => [
+              id,
+              requiresModifierIds,
+              excludesModifierIds,
+            ],
+          ),
+        ).toEqual([
+          [created.id, ['half', 'none'], ['pearl']],
+          ['pearl', [], []],
+        ]);
+      });
+
+      it('更新時各自整組取代，沒帶的種類保留，換種類時改寫同一對，不動其他選項', async () => {
+        await db.insert(catalogModifierRule).values([
+          {
+            id: 'pearl-half',
+            catalogModifierId: 'pearl',
+            otherCatalogModifierId: 'half',
+            kind: 'requires',
+          },
+          {
+            id: 'none-half',
+            catalogModifierId: 'none',
+            otherCatalogModifierId: 'half',
+            kind: 'excludes',
+          },
+        ]);
+
+        expect(
+          await service.updateModifier('pearl', {
+            excludesModifierIds: ['none'],
+          }),
+        ).toMatchObject({
+          requiresModifierIds: ['half'],
+          excludesModifierIds: ['none'],
+        });
+        expect(
+          await service.updateModifier('pearl', {
+            requiresModifierIds: ['none'],
+          }),
+        ).toMatchObject({
+          requiresModifierIds: ['none'],
+          excludesModifierIds: [],
+        });
+        expect(
+          await service.updateModifier('pearl', { displayName: name('珍珠') }),
+        ).toMatchObject({ requiresModifierIds: ['none'] });
+        expect(
+          await service.updateModifier('pearl', { requiresModifierIds: [] }),
+        ).toMatchObject({ requiresModifierIds: [], excludesModifierIds: [] });
+        expect(await ruleRows()).toEqual([
+          {
+            catalogModifierId: 'none',
+            otherCatalogModifierId: 'half',
+            kind: 'excludes',
+          },
+        ]);
+      });
+
+      it('拒絕指向自己、同一個選項同時需要又排除，或對方已有反向條件，不寫入任何變更', async () => {
+        await db.insert(catalogModifierRule).values({
+          id: 'half-pearl',
+          catalogModifierId: 'half',
+          otherCatalogModifierId: 'pearl',
+          kind: 'excludes',
+        });
+
+        for (const body of [
+          { requiresModifierIds: ['pearl'] },
+          { requiresModifierIds: ['none'], excludesModifierIds: ['none'] },
+          { excludesModifierIds: ['half'] },
+        ])
+          expect(
+            await errorCode(
+              service.updateModifier('pearl', {
+                displayName: name('黑糖珍珠'),
+                ...body,
+              }),
+            ),
+          ).toBe('catalogModifierRuleInvalid');
+        expect(await ruleRows()).toEqual([
+          {
+            catalogModifierId: 'half',
+            otherCatalogModifierId: 'pearl',
+            kind: 'excludes',
+          },
+        ]);
+        expect((await service.modifier('pearl')).displayName).toEqual(
+          name('珍珠'),
+        );
+      });
+
+      it('選項不存在時回找不到', async () => {
+        expect(
+          await errorCode(
+            service.updateModifier('pearl', {
+              requiresModifierIds: ['half', 'missing'],
+            }),
+          ),
+        ).toBe('catalogModifierNotFound');
+        expect(
+          await errorCode(
+            service.createModifier('toppings', {
+              displayName: name('奶蓋'),
+              excludesModifierIds: ['missing'],
+            }),
+          ),
+        ).toBe('catalogModifierNotFound');
+        expect(await ruleRows()).toEqual([]);
+      });
+
+      it('刪除任一邊的選項時連帶刪除條件，刪除時回傳原本的條件', async () => {
+        await db.insert(catalogModifierRule).values([
+          {
+            id: 'pearl-half',
+            catalogModifierId: 'pearl',
+            otherCatalogModifierId: 'half',
+            kind: 'requires',
+          },
+          {
+            id: 'none-pearl',
+            catalogModifierId: 'none',
+            otherCatalogModifierId: 'pearl',
+            kind: 'excludes',
+          },
+        ]);
+
+        expect(await service.deleteModifier('pearl')).toMatchObject({
+          requiresModifierIds: ['half'],
+          excludesModifierIds: [],
+        });
+        expect(await ruleRows()).toEqual([]);
+      });
+
+      it('PATCH 只帶條件時，以選項為對象寫入異動紀錄', async () => {
+        await db.delete(auditLog);
+        const body = { excludesModifierIds: ['half'] };
+        const request = {
+          body,
+          method: 'PATCH',
+          params: { catalogModifierId: 'pearl' },
+          user: { id: 'admin', name: '管理員', email: 'admin@example.com' },
+        };
+        const handler: unknown = Reflect.get(
+          AdminCatalogController.prototype,
+          'updateModifier',
+        );
+        const context = {
+          getClass: () => AdminCatalogController,
+          getHandler: () => handler,
+          getType: () => 'http',
+          switchToHttp: () => ({ getRequest: () => request }),
+        } as unknown as ExecutionContext;
+        const next: CallHandler = {
+          handle: () => from(service.updateModifier('pearl', body)),
+        };
+
+        await lastValueFrom(
+          new AuditInterceptor(
+            new Reflector(),
+            db as unknown as DrizzleDB,
+          ).intercept(context, next),
+        );
+
+        await vi.waitFor(async () =>
+          expect(await db.select().from(auditLog)).toEqual([
+            expect.objectContaining({
+              action: 'update',
+              resource: 'catalogModifier',
+              resourceId: 'pearl',
+              resourceLabel: name('珍珠'),
+              changes: expect.objectContaining({
+                otherCatalogModifierId: { before: null, after: 'half' },
+                kind: { before: null, after: 'excludes' },
+              }),
+            }),
+          ]),
+        );
+      });
     });
 
     describe('deleteModifier', () => {

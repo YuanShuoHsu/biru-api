@@ -151,6 +151,7 @@
     "catalogModifierGroupNotFound": "オプショングループが見つかりません。削除された可能性があります",
     "catalogModifierInUse": "次の店舗がまだこのオプションを使用しています：{names}。現在は削除できません",
     "catalogModifierNotFound": "オプションが見つかりません。削除された可能性があります",
+    "catalogModifierRuleInvalid": "オプションの条件は、自分自身を指定すること、同じオプションを必須と除外の両方に指定すること、相手のオプションに設定済みの条件と重複することはできません",
     "catalogSectionHasItems": "このカテゴリにはまだ商品があります。先に移動または削除してください",
     "catalogSectionHasSubsections": "このカテゴリにはまだサブカテゴリがあります。先に移動または削除してください",
     "catalogSectionInUse": "店舗にこのカテゴリの設定が残っているため、まだ削除できません",

@@ -2283,6 +2283,13 @@
       "when": 1796731118565,
       "tag": "0325_catalog_item_excluded_modifier",
       "breakpoints": true
+    },
+    {
+      "idx": 326,
+      "version": "7",
+      "when": 1796757723689,
+      "tag": "0326_catalog_modifier_rule",
+      "breakpoints": true
     }
   ]
 }

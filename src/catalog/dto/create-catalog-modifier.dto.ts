@@ -2,11 +2,13 @@ import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
   IsBoolean,
   IsEnum,
   IsOptional,
+  IsString,
   ValidateIf,
 } from 'class-validator';
 
@@ -20,6 +22,9 @@ import {
 } from '../../db/schema/enums.js';
 import { normalizeServingTemperatures } from '../../menus/dto/create-menu-item.dto.js';
 import { CreateModifierDto } from '../../menus/dto/create-modifier.dto.js';
+
+const uniqueIds = ({ value }: { value: unknown }) =>
+  Array.isArray(value) ? [...new Set(value)] : value;
 
 export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
   'displayName',
@@ -68,4 +73,28 @@ export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
   @IsEnum(servingTemperatureEnum.enumValues, { each: true })
   @Transform(normalizeServingTemperatures)
   servingTemperatures?: ServingTemperature[] | null;
+
+  @ApiPropertyOptional({
+    description:
+      '要先選了其中任一個目錄客製選項才能選這個選項；只計算品項上有的選項，都不在品項上時不限制；整組取代',
+    type: [String],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Transform(uniqueIds)
+  requiresModifierIds?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      '不能和這個選項一起選的目錄客製選項，雙向生效（對方不必再設定）；整組取代',
+    type: [String],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Transform(uniqueIds)
+  excludesModifierIds?: string[];
 }

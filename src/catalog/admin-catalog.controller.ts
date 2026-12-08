@@ -260,7 +260,14 @@ export class AdminCatalogController {
   }
 
   @Post('modifier-groups/:catalogModifierGroupId/modifiers')
-  @Audit('catalogModifier', { response: true })
+  @Audit(
+    { resource: 'catalogModifier', idSource: { response: true } },
+    {
+      resource: 'catalogModifier',
+      idSource: { column: 'catalogModifierId', response: true },
+      via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
+    },
+  )
   @ApiOperation({ summary: '在目錄選項群組建立選項' })
   async createModifier(
     @Param('catalogModifierGroupId') catalogModifierGroupId: string,
@@ -308,7 +315,14 @@ export class AdminCatalogController {
   }
 
   @Patch('modifiers/:catalogModifierId')
-  @Audit('catalogModifier', { param: 'catalogModifierId' })
+  @Audit(
+    { resource: 'catalogModifier', idSource: { param: 'catalogModifierId' } },
+    {
+      resource: 'catalogModifier',
+      idSource: { column: 'catalogModifierId', param: 'catalogModifierId' },
+      via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
+    },
+  )
   @ApiOperation({ summary: '更新目錄選項' })
   async updateModifier(
     @Param('catalogModifierId') catalogModifierId: string,

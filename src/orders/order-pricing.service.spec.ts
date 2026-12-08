@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { I18nContext } from 'nestjs-i18n';
 
+import { catalogModifierRule } from '../db/schema/catalog.js';
 import type { PriceSpecification } from '../db/schema/menus.js';
 import type { OrderMode } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -47,9 +48,15 @@ const createService = (
     eligibleQuantityOf = {},
     excludedModifiers = [],
     execute = vi.fn(),
+    modifierRules = [],
   }: {
     eligibleQuantityOf?: Record<string, { maxValue: number }>;
     excludedModifiers?: { menuItemId: string; catalogModifierId: string }[];
+    modifierRules?: {
+      catalogModifierId: string;
+      otherCatalogModifierId: string;
+      kind: 'requires' | 'excludes';
+    }[];
     execute?: ReturnType<typeof vi.fn>;
   } = {},
 ) => {
@@ -60,8 +67,11 @@ const createService = (
   const db = {
     execute,
     select: () => ({
-      from: () => ({
-        where: () => noRows,
+      from: (table: unknown) => ({
+        where: () =>
+          table === catalogModifierRule
+            ? Promise.resolve(modifierRules)
+            : noRows,
         innerJoin: () => ({
           where: () => Promise.resolve(excludedModifiers),
         }),
@@ -1284,5 +1294,181 @@ describe('品項停用的客製選項', () => {
     );
 
     expect(item).toMatchObject({ customizationChanged: true, modifiers: {} });
+  });
+});
+
+describe('客製選項之間的需要與排除條件', () => {
+  const drink = menuItemOf('drink', '奶茶');
+  const optionOf = (groupId: string, id: string) => ({
+    availability: 'InStock',
+    availableModes: ['counter'],
+    catalogModifier: {
+      cupSeal: null,
+      cupSize: null,
+      customerProvidedCup: false,
+      servingTemperatures: null,
+    },
+    catalogModifierId: `catalog-${id}`,
+    displayName: { 'zh-TW': id },
+    id,
+    modifierGroup: { displayName: { 'zh-TW': groupId }, menuId: MENU_ID },
+    modifierGroupId: groupId,
+    priceAdjustment: null,
+  });
+  const small = optionOf('size', 'small');
+  const large = optionOf('size', 'large');
+  const boba = optionOf('topping', 'boba');
+  const jelly = optionOf('topping', 'jelly');
+  const foam = optionOf('topping', 'foam');
+  const rules = [
+    {
+      catalogModifierId: boba.catalogModifierId,
+      otherCatalogModifierId: large.catalogModifierId,
+      kind: 'requires' as const,
+    },
+    {
+      catalogModifierId: foam.catalogModifierId,
+      otherCatalogModifierId: jelly.catalogModifierId,
+      kind: 'excludes' as const,
+    },
+    {
+      catalogModifierId: jelly.catalogModifierId,
+      otherCatalogModifierId: 'catalog-pudding',
+      kind: 'requires' as const,
+    },
+  ];
+
+  const serviceOf = (
+    toppings: ReturnType<typeof optionOf>[],
+    { minToppings = 0, modifierRules = rules } = {},
+  ) => {
+    const sizes = [small, large];
+    return createService(
+      [drink],
+      [],
+      null,
+      [
+        {
+          menuItemId: drink.id,
+          modifierGroup: {
+            id: 'size',
+            maxSelectionCount: 1,
+            minSelectionCount: 1,
+            modifiers: sizes,
+          },
+        },
+        {
+          menuItemId: drink.id,
+          modifierGroup: {
+            id: 'topping',
+            maxSelectionCount: 2,
+            minSelectionCount: minToppings,
+            modifiers: toppings,
+          },
+        },
+      ],
+      [...sizes, ...toppings],
+      [],
+      undefined,
+      { modifierRules },
+    );
+  };
+  const order = (
+    service: OrderPricingService,
+    size: { id: string },
+    toppings: { id: string }[],
+  ) =>
+    service.resolveOrderItems(
+      'org',
+      [
+        cartItemOf({
+          menuItemId: drink.id,
+          modifiers: {
+            size: [size.id],
+            topping: toppings.map(({ id }) => id),
+          },
+        }),
+      ],
+      'counter',
+    );
+
+  it('需要的選項沒選就擋下，選了才放行', async () => {
+    const service = serviceOf([boba, jelly, foam]);
+
+    await expect(order(service, small, [boba])).rejects.toThrow(
+      'common.orders.menuItemOptionsInvalid:奶茶',
+    );
+    const [item] = await order(service, large, [boba]);
+    expect(item.modifiers.map(({ modifierId }) => modifierId)).toEqual([
+      large.id,
+      boba.id,
+    ]);
+  });
+
+  it('排除雙向生效：規則設在任一邊，兩個一起選都擋下', async () => {
+    const service = serviceOf([boba, jelly, foam]);
+
+    await expect(order(service, large, [foam, jelly])).rejects.toThrow(
+      'common.orders.menuItemOptionsInvalid:奶茶',
+    );
+    await expect(order(service, large, [jelly, foam])).rejects.toThrow(
+      'common.orders.menuItemOptionsInvalid:奶茶',
+    );
+    await expect(order(service, large, [foam, boba])).resolves.toHaveLength(1);
+  });
+
+  it('需要的選項都不在這個品項上時不限制', async () => {
+    await expect(
+      order(serviceOf([boba, jelly, foam]), small, [jelly]),
+    ).resolves.toHaveLength(1);
+  });
+
+  it('沒有任何條件時行為不變', async () => {
+    await expect(
+      order(serviceOf([boba, jelly, foam], { modifierRules: [] }), small, [
+        foam,
+        jelly,
+      ]),
+    ).resolves.toHaveLength(1);
+  });
+
+  it('必選群組的選項都因條件不成立而不能選時不必選，條件成立時仍必選', async () => {
+    const service = serviceOf([boba], { minToppings: 1 });
+
+    await expect(order(service, small, [])).resolves.toHaveLength(1);
+    await expect(order(service, large, [])).rejects.toThrow(
+      'common.orders.menuItemOptionsInvalid:奶茶',
+    );
+  });
+
+  it('再點一次時拿掉條件不成立的選項，並標記客製已變更', async () => {
+    const service = serviceOf([boba, jelly, foam]);
+    const reconcile = (size: { id: string }, toppings: { id: string }[]) =>
+      service.reconcileCustomizations(
+        'org',
+        [
+          cartItemOf({
+            menuItemId: drink.id,
+            modifiers: {
+              size: [size.id],
+              topping: toppings.map(({ id }) => id),
+            },
+          }),
+        ],
+        'counter',
+      );
+
+    expect((await reconcile(small, [boba]))[0]).toMatchObject({
+      customizationChanged: true,
+      modifiers: { size: [small.id] },
+    });
+    expect((await reconcile(large, [foam, jelly]))[0]).toMatchObject({
+      customizationChanged: true,
+      modifiers: { size: [large.id] },
+    });
+    expect((await reconcile(large, [boba, foam]))[0]).toMatchObject({
+      customizationChanged: false,
+      modifiers: { size: [large.id], topping: [boba.id, foam.id] },
+    });
   });
 });

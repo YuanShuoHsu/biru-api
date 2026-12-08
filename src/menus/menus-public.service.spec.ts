@@ -9,6 +9,7 @@ import {
   catalogItemExcludedModifier,
   catalogModifier,
   catalogModifierGroup,
+  catalogModifierRule,
 } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
 import {
@@ -339,6 +340,94 @@ describe('PublicMenusService.findOrderMenu', () => {
         .delete(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, 'catalog-extras'));
       await db.delete(catalogItem);
+    }
+  });
+
+  it('選項回傳需要與排除的門市選項 id，排除含反向條件，不在這份菜單的選項略過，加購品項底下也是', async () => {
+    const db = drizzle(client, { schema });
+    await db.insert(catalogModifierGroup).values({
+      id: 'catalog-extras',
+      displayName: { 'zh-TW': '加料' },
+    });
+    await db.insert(catalogModifier).values(
+      ['boba', 'jelly', 'pudding', 'taro'].map((id) => ({
+        id: `catalog-${id}`,
+        catalogModifierGroupId: 'catalog-extras',
+        displayName: { 'zh-TW': id },
+      })),
+    );
+    await db.insert(catalogModifierRule).values([
+      {
+        id: 'boba-pudding',
+        catalogModifierId: 'catalog-boba',
+        otherCatalogModifierId: 'catalog-pudding',
+        kind: 'requires',
+      },
+      {
+        id: 'boba-taro',
+        catalogModifierId: 'catalog-boba',
+        otherCatalogModifierId: 'catalog-taro',
+        kind: 'requires',
+      },
+      {
+        id: 'jelly-boba',
+        catalogModifierId: 'catalog-jelly',
+        otherCatalogModifierId: 'catalog-boba',
+        kind: 'excludes',
+      },
+    ]);
+    await db.insert(modifier).values({
+      id: 'pudding',
+      modifierGroupId: 'extras',
+      displayName: { 'zh-TW': '布丁' },
+      sortOrder: 2,
+    });
+    for (const id of ['boba', 'jelly', 'pudding'])
+      await db
+        .update(modifier)
+        .set({ catalogModifierId: `catalog-${id}` })
+        .where(eq(modifier.id, id));
+
+    try {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+      const rulesOf = (
+        groups: {
+          modifiers: {
+            id: string;
+            requiresModifierIds: string[];
+            excludesModifierIds: string[];
+          }[];
+        }[],
+      ) =>
+        groups[0].modifiers.map(
+          ({ id, requiresModifierIds, excludesModifierIds }) => [
+            id,
+            requiresModifierIds,
+            excludesModifierIds,
+          ],
+        );
+      const expected = [
+        ['boba', ['pudding'], ['jelly']],
+        ['jelly', [], ['boba']],
+        ['pudding', [], []],
+      ];
+
+      expect(
+        rulesOf(sections.get('drinks')?.menuItems[0].modifierGroups ?? []),
+      ).toEqual(expected);
+      expect(
+        rulesOf(
+          sections.get('tea')?.menuItems[0].addOns[0].menuItems[0]
+            .modifierGroups ?? [],
+        ),
+      ).toEqual(expected);
+    } finally {
+      await db.delete(modifier).where(eq(modifier.id, 'pudding'));
+      await db.update(modifier).set({ catalogModifierId: null });
+      await db
+        .delete(catalogModifierGroup)
+        .where(eq(catalogModifierGroup.id, 'catalog-extras'));
     }
   });
 
