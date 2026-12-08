@@ -3,8 +3,10 @@ import { ApiProperty, PickType } from '@nestjs/swagger';
 import {
   cupSealEnum,
   cupSizeEnum,
+  servingTemperatureEnum,
   type CupSeal,
   type CupSize,
+  type ServingTemperature,
 } from '../../db/schema/enums.js';
 import { ModifierResponseDto } from '../../menus/dto/modifier-response.dto.js';
 
@@ -45,6 +47,15 @@ export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
     nullable: true,
   })
   cupSeal: CupSeal | null;
+
+  @ApiProperty({
+    description: '只在品項選了這些供應溫度時可選；null 代表不限',
+    enum: servingTemperatureEnum.enumValues,
+    enumName: 'ServingTemperature',
+    isArray: true,
+    nullable: true,
+  })
+  servingTemperatures: ServingTemperature[] | null;
 }
 
 export class CatalogModifierListResponseDto {

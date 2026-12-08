@@ -408,6 +408,59 @@ describe('CouponsService 依到期日、總量與折扣類型篩選排序', () =
   });
 });
 
+describe('CouponsService 依適用門市排序', () => {
+  let client: PGlite;
+  let service: CouponsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new CouponsService(
+      db as unknown as DrizzleDB,
+      {} as OrderPricingService,
+    );
+
+    for (const [id, createdAt] of [
+      ['alpha', '2026-01-01T00:00:00Z'],
+      ['beta', '2026-02-01T00:00:00Z'],
+    ])
+      await client.query(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $1, $1, $2, 'TW', '桃園市', '大園區', '中正東路一段')`,
+        [id, createdAt],
+      );
+    await db.insert(coupon).values([
+      {
+        applicableOrganizationIds: ['beta', 'alpha'],
+        code: 'both',
+        discountType: 'fixed',
+        discountValue: '50',
+        id: 'both',
+      },
+      {
+        applicableOrganizationIds: ['beta'],
+        code: 'beta-only',
+        discountType: 'fixed',
+        discountValue: '50',
+        id: 'beta-only',
+      },
+    ]);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('排序鍵依門市建立順序組成，不看券上選取門市的順序', async () => {
+    const { data } = await service.findAll({
+      sortBy: 'applicableOrganizationIds',
+      sortDirection: 'asc',
+    });
+
+    expect(data.map(({ id }) => id)).toEqual(['both', 'beta-only']);
+  });
+});
+
 describe('CouponsService 門市範圍的券列表', () => {
   let client: PGlite;
   let service: CouponsService;

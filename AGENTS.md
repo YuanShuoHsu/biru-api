@@ -215,7 +215,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 食材庫存（Ingredient Stock）
 
-`ingredient.inventory_level` 只會因超賣而變成負數：已付款的訂單（OrderProblem → OrderProcessing，`src/orders/order-transitions.ts` 的 `consumesInventory`）消耗庫存時不帶 `enforceStock`，因為已付款的訂單不能拒絕，`record` 會在低庫存通知裡把該食材標為 `oversold`。其他所有情況都讓庫存保持非負：下單時使用 `enforceStock`，盤點與期初庫存在 DTO 中驗證為非負。負數代表帳不對、員工必須重新盤點；不要把它當成拒絕已付款訂單的理由，也不要接受負數的盤點。每個食材的 `inventory_lot.remaining` 總和恆等於 `max(0, inventory_level)`：增量建一批，減量依 `expires_on`（空值最後）先到期先出扣批次並寫 `inventory_lot_allocation`，同一天到期時先扣已開封批，超賣超出批次的部分不分配，`restoreAll` 先退回原批次，開封（`openPackage`）把一個包裝拆成已開封批並縮短到期日、不改剩餘總和；所以 `inventory_level` 只能經 `record`／`recordCount` 改變，它們會呼叫 `syncLots`。
+`ingredient.inventory_level` 只會因超賣而變成負數：已付款的訂單（OrderProblem → OrderProcessing，`src/orders/order-transitions.ts` 的 `consumesInventory`）消耗庫存時不帶 `enforceStock`，因為已付款的訂單不能拒絕，`record` 會在低庫存通知裡把該食材標為 `oversold`。其他所有情況都讓庫存保持非負：下單時使用 `enforceStock`，盤點與期初庫存在 DTO 中驗證為非負。負數代表帳不對、員工必須重新盤點；不要把它當成拒絕已付款訂單的理由，也不要接受負數的盤點。每個食材的 `inventory_lot.remaining` 總和恆等於 `max(0, inventory_level)`：增量建一批，減量依 `expires_on`（空值最後）先到期先出扣批次並寫 `inventory_lot_allocation`，同一天到期時先扣已開封批，超賣超出批次的部分不分配，`restoreAll` 先退回原批次，開封（`openPackage`）把一個包裝拆成已開封批並縮短到期日、不改剩餘總和；所以 `inventory_level` 只能經 `record`／`recordCount` 改變，它們會呼叫 `syncLots`。扣量全部由有進價的批次承擔時，`syncLots` 把該異動的 `unit_cost` 改寫成扣到的批次加權進價（個別辨認法，[所得稅法 §44](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340003&flno=44)），否則維持呼叫端傳入的值。
 
 訂單消耗也會扣除外帶包材：每個存有封口方式的品項與加購，依其供應溫度（`SERVING_TEMPERATURE_OF_LEVEL`）、其客製選項 snapshot 帶的 `cupSize`（下單時從 `catalog_modifier` 複製；預設 `12oz`）與該封口方式找到對應的 `takeaway_packaging` 列，得到一個每份消耗一次的配方，和其他配方一樣（包括 `enforceStock`）。封口方式只在下單時決定一次（`OrderPricingService`），存在 `order_item.cup_seal` 與加購 snapshot 的 `cupSeal`：取 `cupSeal` 客製選項，否則取全品牌預設（`DEFAULT_CUP_SEAL`：封膜，依供應溫度的包材列，熱飲為紙膜、冰飲為塑膠膜），所以顧客只有在例外時才選封口方式（杯蓋，或自備杯）。沒有 `takeaway_packaging` 列的門市沒有預設，只用客製選項帶的封口方式（每張訂單查一次）。內用訂單、沒有供應溫度的品項與 `customerProvidedCup` 品項沒有封口方式。消耗與出單（會印出預設封口方式讓員工看到）都讀儲存的封口方式，絕不重新計算，所以沒有封口方式的品項（包括儲存它之前下的每張訂單）不扣任何東西、也不檢查任何東西；找不到對應列時也一樣。
 
@@ -235,7 +235,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 - 人事成本是該月已發布的薪資單（`PersonnelCostReportService.monthCosts`），再加上該月每位沒有薪資單的員工，依班表與薪資條件算出的薪資單（`PayrollService.estimateSnapshots`，一個不寫入薪資單的唯讀 transaction）；算不出薪資單的員工計入 `unestimatedEmployees`。只有在沒有任何員工能算出成本時，才用 `personnel` 列這個手動估算。
 - 營收含稅（計入的訂單減去已確認的退款，與銷售報表相同）；營業稅以 `BUSINESS_TAX_RATE`（5%，營業稅法 §10，`src/common/constants/business-tax.ts`）拆出。
 - 成本扣除可扣抵的進項稅額，也就是門市取得統一發票的支出中的 5%：有 `input_tax_deductible` 的固定成本列（人事成本絕不算）、來自有 `uniform_invoice` 供應商的食材（`netUnitPriceSql`，也包括自製食材的原料），以及 ECPay 手續費。一筆成本是否有發票，記錄為該列或供應商上的事實，不從類別推斷。報表的 `businessTaxPayable` 是銷項稅額減去這些進項稅額，是依該月成本的估算；申報以實際的進項發票為準。
-- 銷貨成本是標準成本：售出份數（`orderItemMovements`）× 每個品項、加購與客製選項以目前食材價格計算的配方成本，所以無限庫存的食材也會計入。沒有配方的品項，或配方含未定價食材的品項，成本未知，會同時從成本與決定成本率的營收中排除；沒有配方的客製選項成本為 0。
+- 銷貨成本是標準成本：售出份數（`orderItemMovements`）× 每個品項、加購與客製選項以目前食材價格計算的配方成本，所以無限庫存的食材也會計入。不要改用批次進價（`inventory_transaction.unit_cost`）：損益兩平是依目前價格預估之後的銷售，批次進價反映的是過去的進貨，也不涵蓋無限庫存的食材。沒有配方的品項，或配方含未定價食材的品項，成本未知，會同時從成本與決定成本率的營收中排除；沒有配方的客製選項成本為 0。
 - 金流手續費是 ECPay 回報的 `PaymentTypeChargeFee`（交易手續費 + 交易處理費），由 `recordPaymentResult` 從 ReturnURL 通知與對帳查詢存到已付款的 `ecpay_payment_attempt.charge_fee`；現金訂單成本為 0。沒有記錄手續費的 ECPay 訂單計入 `unknownFeeOrders`，不用猜的。站內付 2.0 的付款結果處理後，也必須以同樣方式記錄 `ChargeFee` + `ProcessFee`。
 - 銷貨成本率與手續費率取至今或至月底的 `RATE_WINDOW_DAYS`（90）天銷售，而不是只看當月，讓月初的數字保持穩定；在還沒有可計算成本的銷售前，成本率是該門市菜單品項的配方成本除以售價的平均（`costRateSource: 'menu'`），手續費率維持 null。
 - 損益兩平 = 固定成本 ÷ ((1 − 成本率 − 手續費率) ÷ 1.05)，再除以該月依營業時間與特殊營業時間算出的營業天數（`OpeningCalendar.isOpenOn`）。`targetProfit` 是營所稅後的數字：加進固定成本前先以 `monthlyPreTaxProfitFor` 換算成稅前，`incomeTax` 把該月年化計算（`src/reports/income-tax.ts`，所得稅法 §5：12 萬免稅、20%、以超過部分的一半為上限），所以兩者都是年度稅額的估算。
@@ -252,7 +252,7 @@ Service 用 `DRIZZLE` injection token 注入 Drizzle DB 實例：
 constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 ```
 
-沒有 join 的 select 欄位裡，`sql` template 直接插入的欄位會拿掉表名（drizzle-orm `pg-core/dialect.js` 的 `buildSelection`），相關子查詢會對到子查詢自己表的同名欄位；關聯條件要包在 `eq(...)` 等 operator 裡（見 `EquipmentService.selectTasks`）。
+沒有 join 的 select 欄位裡，`sql` template 直接插入的欄位會拿掉表名（drizzle-orm `pg-core/dialect.js` 的 `buildSelection`），相關子查詢會對到子查詢自己表的同名欄位；關聯條件要包在 `eq(...)` 等 operator 裡（見 `EquipmentService.selectTasks`）。relational query 的 alias 由每層關聯名稱串成，超過 63 bytes 會被 Postgres 截斷，巢狀很深時內外層會撞名而以 `42703` 失敗：這時改用另一個 join 查詢。
 
 ### 角色與權限（Roles & Auth）
 

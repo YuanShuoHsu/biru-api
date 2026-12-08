@@ -53,3 +53,32 @@ describe('catalog modifier cup fields', () => {
     },
   );
 });
+
+describe('catalog modifier serving temperatures', () => {
+  it.each([CreateCatalogModifierDto, UpdateCatalogModifierDto])(
+    '%p 接受 null 與供應溫度清單，去重並依列舉順序排序',
+    async (cls) => {
+      expect(
+        await errorsOf(cls, { displayName, servingTemperatures: null }),
+      ).toEqual([]);
+      const dto = plainToInstance(cls, {
+        displayName,
+        servingTemperatures: ['Hot', 'Iced', 'Hot'],
+      });
+      expect(await validate(dto)).toEqual([]);
+      expect(dto).toHaveProperty('servingTemperatures', ['Iced', 'Hot']);
+    },
+  );
+
+  it.each([CreateCatalogModifierDto, UpdateCatalogModifierDto])(
+    '%p 拒絕空清單與不在列舉內的溫度',
+    async (cls) => {
+      expect(
+        await errorsOf(cls, { displayName, servingTemperatures: [] }),
+      ).toEqual(['servingTemperatures']);
+      expect(
+        await errorsOf(cls, { displayName, servingTemperatures: ['Warm'] }),
+      ).toEqual(['servingTemperatures']);
+    },
+  );
+});
