@@ -159,7 +159,12 @@ export class EquipmentService {
         sortOrder: sql`(select coalesce(max(${equipmentMaintenanceTask.sortOrder}) + 1, 0) from ${equipmentMaintenanceTask} where ${equipmentMaintenanceTask.equipmentId} = ${equipmentId})`,
       })
       .returning()
-      .catch(notFoundOnForeignKeyViolation('equipmentNotFound'));
+      .catch(
+        notFoundOnForeignKeyViolation(
+          'equipmentNotFound',
+          'equipment_maintenance_task_equipment_id_equipment_id_fk',
+        ),
+      );
 
     return { ...row, lastPerformedAt: null };
   }
@@ -249,7 +254,13 @@ export class EquipmentService {
         performedBy: userId,
         note,
       })
-      .catch(notFoundOnForeignKeyViolation('equipmentMaintenanceTaskNotFound'));
+      .catch(
+        notFoundOnForeignKeyViolation(
+          'equipmentMaintenanceTaskNotFound',
+          // Postgres 把超過 63 bytes 的約束名稱截斷
+          'equipment_maintenance_log_task_id_equipment_maintenance_task_id',
+        ),
+      );
 
     const [row] = await this.selectLogs().where(
       eq(equipmentMaintenanceLog.id, id),

@@ -2,7 +2,10 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { I18nContext } from 'nestjs-i18n';
 
-import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
+import {
+  isForeignKeyViolation,
+  pgConstraint,
+} from '../common/utils/pg-errors.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 export const equipmentErrorCodes = [
@@ -27,8 +30,9 @@ export const notFoundError = (code: EquipmentErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });
 
 export const notFoundOnForeignKeyViolation =
-  (code: EquipmentErrorCode) =>
+  (code: EquipmentErrorCode, constraint: string) =>
   (error: unknown): never => {
-    if (isForeignKeyViolation(error)) throw notFoundError(code);
+    if (isForeignKeyViolation(error) && pgConstraint(error) === constraint)
+      throw notFoundError(code);
     throw error;
   };

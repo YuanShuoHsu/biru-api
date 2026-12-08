@@ -186,26 +186,43 @@ describe('EquipmentService', () => {
         .spyOn(service as unknown as Record<typeof name, () => unknown>, name)
         .mockResolvedValue(undefined);
     const restores = [passChecks('findEquipment'), passChecks('findTask')];
-    await service.remove('biru', machine.id);
+    try {
+      await service.remove('biru', machine.id);
 
-    for (const [attempt, code] of [
-      [
-        service.createTask('biru', machine.id, {
-          name: '除垢',
-          intervalDays: 30,
-        }),
-        'equipmentNotFound',
-      ],
-      [
-        service.createLog('biru', machine.id, task.id, 'staff', {}),
-        'equipmentMaintenanceTaskNotFound',
-      ],
-    ] as const) {
-      const { error, response } = await codeOf(attempt);
-      expect(error).toBeInstanceOf(NotFoundException);
-      expect(response).toMatchObject({ code });
+      for (const [attempt, code] of [
+        [
+          service.createTask('biru', machine.id, {
+            name: '除垢',
+            intervalDays: 30,
+          }),
+          'equipmentNotFound',
+        ],
+        [
+          service.createLog('biru', machine.id, task.id, 'staff', {}),
+          'equipmentMaintenanceTaskNotFound',
+        ],
+      ] as const) {
+        const { error, response } = await codeOf(attempt);
+        expect(error).toBeInstanceOf(NotFoundException);
+        expect(response).toMatchObject({ code });
+      }
+    } finally {
+      for (const spy of restores) spy.mockRestore();
     }
-    for (const spy of restores) spy.mockRestore();
+  });
+
+  it('操作者帳號不存在的寫入錯誤不會被當成保養項目不存在', async () => {
+    const machine = await service.create('biru', { name: '咖啡機' });
+    const task = await service.createTask('biru', machine.id, {
+      name: '清洗',
+      intervalDays: 1,
+    });
+
+    const error = await service
+      .createLog('biru', machine.id, task.id, 'ghost', {})
+      .catch((caught: unknown) => caught);
+
+    expect(error).not.toBeInstanceOf(NotFoundException);
   });
 
   describe('完成保養', () => {
