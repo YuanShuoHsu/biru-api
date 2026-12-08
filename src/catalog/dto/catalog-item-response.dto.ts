@@ -37,6 +37,12 @@ export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
   @ApiProperty()
   discontinued: boolean;
 
+  @ApiProperty({
+    description: '在這個品項停用的目錄客製選項 id',
+    type: [String],
+  })
+  excludedModifierIds: string[];
+
   @ApiProperty()
   sortOrder: number;
 }

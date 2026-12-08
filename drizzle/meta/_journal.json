@@ -2276,6 +2276,13 @@
       "when": 1796464075660,
       "tag": "0324_catalog_modifier_serving_temperatures",
       "breakpoints": true
+    },
+    {
+      "idx": 325,
+      "version": "7",
+      "when": 1796731118565,
+      "tag": "0325_catalog_item_excluded_modifier",
+      "breakpoints": true
     }
   ]
 }

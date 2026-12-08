@@ -1,6 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  notInArray,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -11,6 +20,7 @@ import { localizedTextSql } from '../common/utils/localized-text.js';
 import { reorderSortOrders } from '../common/utils/sort-order.js';
 import {
   catalogItem,
+  catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifier,
   catalogModifierGroup,
@@ -79,6 +89,84 @@ const assertNoReferences = (
       ),
     },
   );
+};
+
+type WithExcludedModifierIds<T> = T & { excludedModifierIds: string[] };
+
+const excludedModifiersQuery = {
+  with: {
+    excludedModifiers: {
+      columns: { catalogModifierId: true },
+      orderBy: asc(catalogItemExcludedModifier.catalogModifierId),
+    },
+  },
+} as const;
+
+const withExcludedModifierIds = <
+  T extends { excludedModifiers: { catalogModifierId: string }[] },
+>({
+  excludedModifiers,
+  ...row
+}: T): WithExcludedModifierIds<Omit<T, 'excludedModifiers'>> => ({
+  ...row,
+  excludedModifierIds: excludedModifiers.map(
+    ({ catalogModifierId }) => catalogModifierId,
+  ),
+});
+
+const selectExcludedModifierIds = async (
+  tx: Transaction,
+  catalogItemId: string,
+) =>
+  (
+    await tx
+      .select({ id: catalogItemExcludedModifier.catalogModifierId })
+      .from(catalogItemExcludedModifier)
+      .where(eq(catalogItemExcludedModifier.catalogItemId, catalogItemId))
+      .orderBy(asc(catalogItemExcludedModifier.catalogModifierId))
+  ).map(({ id }) => id);
+
+const replaceExcludedModifiers = async (
+  tx: Transaction,
+  catalogItemId: string,
+  catalogModifierIds: string[] | undefined,
+) => {
+  if (!catalogModifierIds) return;
+
+  if (catalogModifierIds.length) {
+    const found = await tx
+      .select({ id: catalogModifier.id })
+      .from(catalogModifier)
+      .where(inArray(catalogModifier.id, catalogModifierIds))
+      .for('key share');
+    if (found.length !== catalogModifierIds.length)
+      throw notFoundError('catalogModifierNotFound');
+  }
+
+  await tx
+    .delete(catalogItemExcludedModifier)
+    .where(
+      and(
+        eq(catalogItemExcludedModifier.catalogItemId, catalogItemId),
+        catalogModifierIds.length
+          ? notInArray(
+              catalogItemExcludedModifier.catalogModifierId,
+              catalogModifierIds,
+            )
+          : undefined,
+      ),
+    );
+  if (catalogModifierIds.length)
+    await tx
+      .insert(catalogItemExcludedModifier)
+      .values(
+        catalogModifierIds.map((catalogModifierId) => ({
+          id: uuidv4(),
+          catalogItemId,
+          catalogModifierId,
+        })),
+      )
+      .onConflictDoNothing();
 };
 
 const organizationsOverriding = (tx: Transaction, where: SQL) =>
@@ -254,8 +342,8 @@ export class CatalogService {
 
   async createItem(
     catalogSectionId: string,
-    data: CreateCatalogItemDto,
-  ): Promise<CatalogItem> {
+    { excludedModifierIds, ...data }: CreateCatalogItemDto,
+  ): Promise<WithExcludedModifierIds<CatalogItem>> {
     assertPromoDateRange(data.priceSpecification);
     assertBrandSection(
       await this.db.query.catalogSection.findFirst({
@@ -289,38 +377,48 @@ export class CatalogService {
           ...resolveDrinkOptions(NEW_MENU_ITEM_DRINK_OPTIONS, data),
         })
         .returning();
+      await replaceExcludedModifiers(tx, created.id, excludedModifierIds);
 
-      return created;
+      return {
+        ...created,
+        excludedModifierIds: await selectExcludedModifierIds(tx, created.id),
+      };
     });
   }
 
-  async items(catalogSectionId: string): Promise<WithImageRef<CatalogItem>[]> {
+  async items(
+    catalogSectionId: string,
+  ): Promise<WithExcludedModifierIds<WithImageRef<CatalogItem>>[]> {
     const found = await this.db.query.catalogSection.findFirst({
       where: eq(catalogSection.id, catalogSectionId),
       columns: { id: true },
     });
     if (!found) throw notFoundError('catalogSectionNotFound');
 
-    return this.db.query.catalogItem.findMany({
+    const rows = await this.db.query.catalogItem.findMany({
       ...imageRefQuery,
+      ...excludedModifiersQuery,
       where: eq(catalogItem.catalogSectionId, catalogSectionId),
       orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
     });
+
+    return rows.map(withExcludedModifierIds);
   }
 
-  async item(id: string): Promise<CatalogItem> {
+  async item(id: string): Promise<WithExcludedModifierIds<CatalogItem>> {
     const found = await this.db.query.catalogItem.findFirst({
+      ...excludedModifiersQuery,
       where: eq(catalogItem.id, id),
     });
     if (!found) throw notFoundError('catalogItemNotFound');
 
-    return found;
+    return withExcludedModifierIds(found);
   }
 
   async updateItem(
     id: string,
-    data: UpdateCatalogItemDto,
-  ): Promise<CatalogItem> {
+    { excludedModifierIds, ...data }: UpdateCatalogItemDto,
+  ): Promise<WithExcludedModifierIds<CatalogItem>> {
     assertPromoDateRange(data.priceSpecification);
     const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
       (field) => data[field] !== undefined,
@@ -354,8 +452,12 @@ export class CatalogService {
         .where(eq(catalogItem.id, id))
         .returning();
       if (!updated) throw notFoundError('catalogItemNotFound');
+      await replaceExcludedModifiers(tx, id, excludedModifierIds);
 
-      return updated;
+      return {
+        ...updated,
+        excludedModifierIds: await selectExcludedModifierIds(tx, id),
+      };
     });
   }
 
@@ -368,7 +470,7 @@ export class CatalogService {
     );
   }
 
-  async deleteItem(id: string): Promise<CatalogItem> {
+  async deleteItem(id: string): Promise<WithExcludedModifierIds<CatalogItem>> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
         .select({ id: catalogItem.id })
@@ -385,13 +487,14 @@ export class CatalogService {
         .where(eq(menuItem.catalogItemId, id))
         .orderBy(asc(organization.name), asc(organization.id));
       assertNoReferences('catalogItemListed', 'organizations', organizations);
+      const excludedModifierIds = await selectExcludedModifierIds(tx, id);
 
       const [deleted] = await tx
         .delete(catalogItem)
         .where(eq(catalogItem.id, id))
         .returning();
 
-      return deleted;
+      return { ...deleted, excludedModifierIds };
     });
   }
 

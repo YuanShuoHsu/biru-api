@@ -45,9 +45,11 @@ const createService = (
   findTakeawayPackaging = vi.fn().mockResolvedValue(undefined),
   {
     eligibleQuantityOf = {},
+    excludedModifiers = [],
     execute = vi.fn(),
   }: {
     eligibleQuantityOf?: Record<string, { maxValue: number }>;
+    excludedModifiers?: { menuItemId: string; catalogModifierId: string }[];
     execute?: ReturnType<typeof vi.fn>;
   } = {},
 ) => {
@@ -57,7 +59,14 @@ const createService = (
   });
   const db = {
     execute,
-    select: () => ({ from: () => ({ where: () => noRows }) }),
+    select: () => ({
+      from: () => ({
+        where: () => noRows,
+        innerJoin: () => ({
+          where: () => Promise.resolve(excludedModifiers),
+        }),
+      }),
+    }),
     query: {
       menuSection: { findMany: vi.fn().mockResolvedValue(menuSections) },
       menu: {
@@ -1106,5 +1115,174 @@ describe('客製選項限定供應溫度', () => {
       modifiers: {},
       servingTemperatureLevel: 'Hot',
     });
+  });
+});
+
+describe('品項停用的客製選項', () => {
+  const drink = {
+    ...menuItemOf('malt-latte', '麥芽可可拿鐵'),
+    catalogItemId: 'catalog-malt-latte',
+  };
+  const tea = {
+    ...menuItemOf('tea', '紅茶'),
+    catalogItemId: 'catalog-tea',
+  };
+  const toppingOf = (id: string) => ({
+    availability: 'InStock',
+    availableModes: ['counter'],
+    catalogModifier: {
+      cupSeal: null,
+      cupSize: null,
+      customerProvidedCup: false,
+      servingTemperatures: null,
+    },
+    catalogModifierId: `catalog-${id}`,
+    displayName: { 'zh-TW': id },
+    id,
+    modifierGroup: { displayName: { 'zh-TW': '加料' }, menuId: MENU_ID },
+    modifierGroupId: 'topping',
+    priceAdjustment: '20.00',
+  });
+  const matcha = toppingOf('matcha');
+  const boba = toppingOf('boba');
+  const excludedModifiers = [
+    { menuItemId: drink.id, catalogModifierId: matcha.catalogModifierId },
+  ];
+
+  const serviceOf = (
+    minSelectionCount: number,
+    modifiers: ReturnType<typeof toppingOf>[],
+    menuItemAddOns: object[] = [],
+  ) =>
+    createService(
+      [drink, tea],
+      [],
+      null,
+      [drink.id, tea.id].map((menuItemId) => ({
+        menuItemId,
+        modifierGroup: {
+          id: 'topping',
+          maxSelectionCount: 1,
+          minSelectionCount,
+          modifiers,
+        },
+      })),
+      modifiers,
+      menuItemAddOns,
+      undefined,
+      { excludedModifiers },
+    );
+
+  it('選了品項停用的選項就擋下，其他選項與其他品項不受影響', async () => {
+    const service = serviceOf(0, [matcha, boba]);
+
+    await expect(
+      service.resolveOrderItems(
+        'org',
+        [
+          cartItemOf({
+            menuItemId: drink.id,
+            modifiers: { topping: [matcha.id] },
+          }),
+        ],
+        'counter',
+      ),
+    ).rejects.toThrow('common.orders.menuItemOptionsInvalid:麥芽可可拿鐵');
+
+    const items = await service.resolveOrderItems(
+      'org',
+      [
+        cartItemOf({
+          menuItemId: drink.id,
+          modifiers: { topping: [boba.id] },
+        }),
+        cartItemOf({
+          menuItemId: tea.id,
+          modifiers: { topping: [matcha.id] },
+        }),
+      ],
+      'counter',
+    );
+    expect(
+      items.map(({ modifiers }) =>
+        modifiers.map(({ modifierId }) => modifierId),
+      ),
+    ).toEqual([[boba.id], [matcha.id]]);
+  });
+
+  it('必選群組的選項全被這個品項停用時不必選，其他品項仍必選', async () => {
+    const service = serviceOf(1, [matcha]);
+
+    const [item] = await service.resolveOrderItems(
+      'org',
+      [cartItemOf({ menuItemId: drink.id })],
+      'counter',
+    );
+    expect(item.modifiers).toEqual([]);
+
+    await expect(
+      service.resolveOrderItems(
+        'org',
+        [cartItemOf({ menuItemId: tea.id })],
+        'counter',
+      ),
+    ).rejects.toThrow('common.orders.menuItemOptionsInvalid:紅茶');
+  });
+
+  it('加購品用自己的停用清單，不看主品項的', async () => {
+    const service = serviceOf(
+      0,
+      [matcha],
+      [
+        {
+          addOnMenuItemId: drink.id,
+          addOnMenuSectionId: null,
+          menuItemId: tea.id,
+        },
+        {
+          addOnMenuItemId: tea.id,
+          addOnMenuSectionId: null,
+          menuItemId: drink.id,
+        },
+      ],
+    );
+    const withAddOn = (menuItemId: string, addOnMenuItemId: string) =>
+      cartItemOf({
+        menuItemId,
+        addOns: [
+          { menuItemId: addOnMenuItemId, modifiers: { topping: [matcha.id] } },
+        ],
+      });
+
+    const [item] = await service.resolveOrderItems(
+      'org',
+      [withAddOn(drink.id, tea.id)],
+      'counter',
+    );
+    expect(
+      item.addOns[0].modifiers.map(({ modifierId }) => modifierId),
+    ).toEqual([matcha.id]);
+    await expect(
+      service.resolveOrderItems(
+        'org',
+        [withAddOn(tea.id, drink.id)],
+        'counter',
+      ),
+    ).rejects.toThrow('common.orders.menuItemOptionsInvalid:麥芽可可拿鐵');
+  });
+
+  it('再點一次時拿掉品項停用的選項，並標記客製已變更', async () => {
+    const [item] = await serviceOf(0, [matcha, boba]).reconcileCustomizations(
+      'org',
+      [
+        cartItemOf({
+          menuItemId: drink.id,
+          modifiers: { topping: [matcha.id] },
+        }),
+      ],
+      'counter',
+    );
+
+    expect(item).toMatchObject({ customizationChanged: true, modifiers: {} });
   });
 });
