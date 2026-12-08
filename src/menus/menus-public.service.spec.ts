@@ -2,7 +2,9 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { eq } from 'drizzle-orm';
 import { createPGlite } from '../../test/pglite.js';
+import { catalogModifier, catalogModifierGroup } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
 import {
   menu,
@@ -209,6 +211,67 @@ describe('PublicMenusService.findOrderMenu', () => {
       sections.get('tea')?.menuItems[0].addOns[0].menuItems[0].modifierGroups[0]
         .modifiers[0].imageUrl,
     ).toBe(boba.imageUrl);
+  });
+
+  it('選項回傳品牌目錄設定的可選溫度，沒設定或沒接上目錄的為 null，加購品項底下也是', async () => {
+    const db = drizzle(client, { schema });
+    await db.insert(catalogModifierGroup).values({
+      id: 'catalog-extras',
+      displayName: { 'zh-TW': '加料' },
+    });
+    await db.insert(catalogModifier).values([
+      {
+        id: 'catalog-boba',
+        catalogModifierGroupId: 'catalog-extras',
+        displayName: { 'zh-TW': '珍珠' },
+        servingTemperatures: ['Iced'],
+      },
+      {
+        id: 'catalog-jelly',
+        catalogModifierGroupId: 'catalog-extras',
+        displayName: { 'zh-TW': '仙草' },
+      },
+    ]);
+    await db
+      .update(modifier)
+      .set({ catalogModifierId: 'catalog-boba' })
+      .where(eq(modifier.id, 'boba'));
+
+    try {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+      const modifiersOf = (
+        groups: { modifiers: { id: string; servingTemperatures: unknown }[] }[],
+      ) =>
+        groups[0].modifiers.map(({ id, servingTemperatures }) => [
+          id,
+          servingTemperatures,
+        ]);
+
+      expect(
+        modifiersOf(sections.get('drinks')?.menuItems[0].modifierGroups ?? []),
+      ).toEqual([
+        ['boba', ['Iced']],
+        ['jelly', null],
+      ]);
+      expect(
+        modifiersOf(
+          sections.get('tea')?.menuItems[0].addOns[0].menuItems[0]
+            .modifierGroups ?? [],
+        ),
+      ).toEqual([
+        ['boba', ['Iced']],
+        ['jelly', null],
+      ]);
+    } finally {
+      await db
+        .update(modifier)
+        .set({ catalogModifierId: null })
+        .where(eq(modifier.id, 'boba'));
+      await db
+        .delete(catalogModifierGroup)
+        .where(eq(catalogModifierGroup.id, 'catalog-extras'));
+    }
   });
 
   it('排序值與 offer 建立時間相同時，依 id 排出固定順序', async () => {

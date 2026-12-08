@@ -2269,6 +2269,13 @@
       "when": 1796460982278,
       "tag": "0323_inventory_lot_opening",
       "breakpoints": true
+    },
+    {
+      "idx": 324,
+      "version": "7",
+      "when": 1796464075660,
+      "tag": "0324_catalog_modifier_serving_temperatures",
+      "breakpoints": true
     }
   ]
 }
