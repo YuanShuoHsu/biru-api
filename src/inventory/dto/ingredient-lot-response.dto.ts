@@ -20,6 +20,7 @@ export class IngredientLotResponseDto {
   @ApiProperty({ nullable: true, type: String })
   productionBatchId: string | null;
   @ApiProperty({ nullable: true, type: Date }) openedAt: Date | null;
+  @ApiProperty({ nullable: true, type: String }) openedBy: string | null;
   @ApiProperty({ nullable: true, type: String }) openedByName: string | null;
   @ApiProperty({ nullable: true, type: String }) openedByEmail: string | null;
   @ApiProperty() createdAt: Date;

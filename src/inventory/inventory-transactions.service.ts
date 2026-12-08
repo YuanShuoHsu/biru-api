@@ -772,6 +772,7 @@ export class InventoryTransactionsService {
         expiresOn: inventoryLot.expiresOn,
         id: inventoryLot.id,
         openedAt: inventoryLot.openedAt,
+        openedBy: inventoryLot.openedBy,
         openedByEmail: user.email,
         openedByName: user.name,
         productionBatchId: inventoryLot.productionBatchId,
