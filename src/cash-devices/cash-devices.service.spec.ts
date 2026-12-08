@@ -24,13 +24,18 @@ const KEY = '0b9a3c4e-6f1d-4c2a-9e8b-7d5f3a1c2b4e';
 const OTHER_KEY = '5e2f8a1b-3c4d-4e6f-8a9b-0c1d2e3f4a5b';
 
 describe('CashDevicesService', () => {
+  const queries: string[] = [];
+
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: CashDevicesService;
 
   beforeAll(async () => {
     client = createPGlite();
-    db = drizzle(client, { schema });
+    db = drizzle(client, {
+      logger: { logQuery: (query) => queries.push(query) },
+      schema,
+    });
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new CashDevicesService(db as unknown as DrizzleDB);
     await client.exec(
@@ -197,6 +202,27 @@ describe('CashDevicesService', () => {
         idempotencyKey,
         denominations,
       });
+
+    it('補幣先以 FOR SHARE 鎖住機台，再查重送並寫入', async () => {
+      const device = await service.create('biru', { name: '櫃台' });
+      queries.length = 0;
+
+      await refill(device.id);
+
+      const lock = queries.findIndex(
+        (query) =>
+          query.includes('from "cash_device"') && query.endsWith('for share'),
+      );
+      const replay = queries.findIndex((query) =>
+        query.includes('from "cash_device_event"'),
+      );
+      const insert = queries.findIndex((query) =>
+        query.startsWith('insert into "cash_device_event"'),
+      );
+      expect(lock).toBeGreaterThanOrEqual(0);
+      expect(lock).toBeLessThan(replay);
+      expect(replay).toBeLessThan(insert);
+    });
 
     it('補幣的金額由面額張數算出，略過張數為 0 的面額並記下操作者', async () => {
       const device = await service.create('biru', { name: '櫃台' });
