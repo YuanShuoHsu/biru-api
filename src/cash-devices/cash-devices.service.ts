@@ -341,36 +341,49 @@ export class CashDevicesService {
     });
   }
 
-  private async record(
+  private record(
     organizationId: string,
     deviceId: string,
     userId: string,
     input: CashDeviceEventInput,
   ): Promise<CashDeviceEventResponseDto> {
-    const device = await this.findOne(organizationId, deviceId);
-    const replay = await this.findReplay(deviceId, input);
-    if (replay) return replay;
-    if (device.status === 'inactive') throw conflictError('cashDeviceInactive');
+    return this.db.transaction(async (tx) => {
+      const [device] = await tx
+        .select({ status: cashDevice.status })
+        .from(cashDevice)
+        .where(this.ownDevice(organizationId, deviceId))
+        .for('share');
+      if (!device) throw notFoundError('cashDeviceNotFound');
 
-    await this.db
-      .insert(cashDeviceEvent)
-      .values({
-        ...input,
-        id: randomUUID(),
-        organizationId,
-        deviceId,
-        createdBy: userId,
-        occurredAt: new Date(),
-      })
-      .onConflictDoNothing({
-        target: [cashDeviceEvent.deviceId, cashDeviceEvent.idempotencyKey],
-      });
+      const replay = await this.findReplay(tx, deviceId, input);
+      if (replay) return replay;
+      if (device.status === 'inactive')
+        throw conflictError('cashDeviceInactive');
 
-    return (await this.findReplay(deviceId, input))!;
+      await tx
+        .insert(cashDeviceEvent)
+        .values({
+          ...input,
+          id: randomUUID(),
+          organizationId,
+          deviceId,
+          createdBy: userId,
+          occurredAt: new Date(),
+        })
+        .onConflictDoNothing({
+          target: [cashDeviceEvent.deviceId, cashDeviceEvent.idempotencyKey],
+        });
+
+      return (await this.findReplay(tx, deviceId, input))!;
+    });
   }
 
-  private async findReplay(deviceId: string, input: CashDeviceEventInput) {
-    const [row] = await this.selectEvents().where(
+  private async findReplay(
+    db: Pick<DrizzleDB, 'select'>,
+    deviceId: string,
+    input: CashDeviceEventInput,
+  ) {
+    const [row] = await this.selectEvents(db).where(
       and(
         eq(cashDeviceEvent.deviceId, deviceId),
         eq(cashDeviceEvent.idempotencyKey, input.idempotencyKey),
@@ -382,8 +395,8 @@ export class CashDevicesService {
     return toEventResponse(row);
   }
 
-  private selectEvents() {
-    return this.db
+  private selectEvents(db: Pick<DrizzleDB, 'select'> = this.db) {
+    return db
       .select({
         ...getTableColumns(cashDeviceEvent),
         createdByName: user.name,
