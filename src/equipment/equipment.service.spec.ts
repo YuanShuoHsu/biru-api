@@ -14,6 +14,7 @@ import { from, lastValueFrom } from 'rxjs';
 
 import { createPGlite } from '../../test/pglite.js';
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
+import { pgConstraint } from '../common/utils/pg-errors.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -223,6 +224,9 @@ describe('EquipmentService', () => {
       .catch((caught: unknown) => caught);
 
     expect(error).not.toBeInstanceOf(NotFoundException);
+    expect(pgConstraint(error)).toBe(
+      'equipment_maintenance_log_performed_by_user_id_fk',
+    );
   });
 
   describe('完成保養', () => {
