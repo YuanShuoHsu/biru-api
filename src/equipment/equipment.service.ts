@@ -36,7 +36,11 @@ import type {
   UpdateEquipmentDto,
   UpdateEquipmentMaintenanceTaskDto,
 } from './dto/equipment.dto.js';
-import { badRequestError, notFoundError } from './equipment-errors.js';
+import {
+  badRequestError,
+  notFoundError,
+  notFoundOnForeignKeyViolation,
+} from './equipment-errors.js';
 
 @Injectable()
 export class EquipmentService {
@@ -154,7 +158,8 @@ export class EquipmentService {
         intervalDays,
         sortOrder: sql`(select coalesce(max(${equipmentMaintenanceTask.sortOrder}) + 1, 0) from ${equipmentMaintenanceTask} where ${equipmentMaintenanceTask.equipmentId} = ${equipmentId})`,
       })
-      .returning();
+      .returning()
+      .catch(notFoundOnForeignKeyViolation('equipmentNotFound'));
 
     return { ...row, lastPerformedAt: null };
   }
@@ -235,13 +240,16 @@ export class EquipmentService {
     if (performed > now) throw badRequestError('equipmentMaintenanceInFuture');
 
     const id = randomUUID();
-    await this.db.insert(equipmentMaintenanceLog).values({
-      id,
-      taskId,
-      performedAt: performed,
-      performedBy: userId,
-      note,
-    });
+    await this.db
+      .insert(equipmentMaintenanceLog)
+      .values({
+        id,
+        taskId,
+        performedAt: performed,
+        performedBy: userId,
+        note,
+      })
+      .catch(notFoundOnForeignKeyViolation('equipmentMaintenanceTaskNotFound'));
 
     const [row] = await this.selectLogs().where(
       eq(equipmentMaintenanceLog.id, id),

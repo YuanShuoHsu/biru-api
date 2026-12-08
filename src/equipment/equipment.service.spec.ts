@@ -175,6 +175,39 @@ describe('EquipmentService', () => {
     });
   });
 
+  it('檢查之後、寫入之前上層剛被刪除時回 404 而不是 500', async () => {
+    const machine = await service.create('biru', { name: '咖啡機' });
+    const task = await service.createTask('biru', machine.id, {
+      name: '清洗',
+      intervalDays: 1,
+    });
+    const passChecks = (name: 'findEquipment' | 'findTask') =>
+      vi
+        .spyOn(service as unknown as Record<typeof name, () => unknown>, name)
+        .mockResolvedValue(undefined);
+    const restores = [passChecks('findEquipment'), passChecks('findTask')];
+    await service.remove('biru', machine.id);
+
+    for (const [attempt, code] of [
+      [
+        service.createTask('biru', machine.id, {
+          name: '除垢',
+          intervalDays: 30,
+        }),
+        'equipmentNotFound',
+      ],
+      [
+        service.createLog('biru', machine.id, task.id, 'staff', {}),
+        'equipmentMaintenanceTaskNotFound',
+      ],
+    ] as const) {
+      const { error, response } = await codeOf(attempt);
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect(response).toMatchObject({ code });
+    }
+    for (const spy of restores) spy.mockRestore();
+  });
+
   describe('完成保養', () => {
     const setup = async () => {
       const machine = await service.create('biru', { name: '咖啡機' });
