@@ -2,6 +2,7 @@ import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsNumberString,
@@ -59,6 +60,7 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
+  @ArrayMaxSize(100)
   @IsString({ each: true })
   @Transform(({ value }: { value: unknown }) =>
     Array.isArray(value) ? [...new Set(value)] : value,

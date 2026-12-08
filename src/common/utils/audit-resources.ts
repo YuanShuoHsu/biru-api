@@ -12,6 +12,7 @@ import { cashDevice, cashDeviceEvent } from '../../db/schema/cash-devices.js';
 import {
   catalogItem,
   catalogItemAddOn,
+  catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifier,
   catalogModifierGroup,
@@ -125,6 +126,7 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
+  catalogItemExcludedModifier,
   cashDeviceEvent,
   checklistTemplateItem,
   offer,
@@ -225,6 +227,10 @@ const FK_LABEL_SOURCES: Partial<
       table: catalogModifierGroup,
       column: 'displayName',
     },
+  },
+  catalogItemExcludedModifier: {
+    catalogItemId: { table: catalogItem, column: 'name' },
+    catalogModifierId: { table: catalogModifier, column: 'displayName' },
   },
   catalogItemAddOn: {
     addOnCatalogItemId: { table: catalogItem, column: 'name' },

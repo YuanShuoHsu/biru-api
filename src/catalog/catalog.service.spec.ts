@@ -1,11 +1,16 @@
+import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 
 import { PGlite } from '@electric-sql/pglite';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { from, lastValueFrom } from 'rxjs';
 
 import { createPGlite } from '../../test/pglite.js';
+import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
+import { auditLog } from '../db/schema/audit.js';
 import {
   catalogItem,
   catalogItemAddOn,
@@ -27,6 +32,7 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 
+import { AdminCatalogController } from './admin-catalog.controller.js';
 import { CatalogService } from './catalog.service.js';
 
 const ORG = 'org';
@@ -595,6 +601,51 @@ describe('CatalogService', () => {
         expect(await excludedRows()).toEqual([
           { catalogItemId: 'mocha', catalogModifierId: 'matcha' },
         ]);
+      });
+
+      it('PATCH 只帶停用選項時，以品項為對象寫入異動紀錄', async () => {
+        await db.delete(auditLog);
+        const body = { excludedModifierIds: ['matcha'] };
+        const request = {
+          body,
+          method: 'PATCH',
+          params: { catalogItemId: 'latte' },
+          user: { id: 'admin', name: '管理員', email: 'admin@example.com' },
+        };
+        const handler: unknown = Reflect.get(
+          AdminCatalogController.prototype,
+          'updateItem',
+        );
+        const context = {
+          getClass: () => AdminCatalogController,
+          getHandler: () => handler,
+          getType: () => 'http',
+          switchToHttp: () => ({ getRequest: () => request }),
+        } as unknown as ExecutionContext;
+        const next: CallHandler = {
+          handle: () => from(service.updateItem('latte', body)),
+        };
+
+        await lastValueFrom(
+          new AuditInterceptor(
+            new Reflector(),
+            db as unknown as DrizzleDB,
+          ).intercept(context, next),
+        );
+
+        await vi.waitFor(async () =>
+          expect(await db.select().from(auditLog)).toEqual([
+            expect.objectContaining({
+              action: 'update',
+              resource: 'catalogItem',
+              resourceId: 'latte',
+              resourceLabel: name('拿鐵'),
+              changes: expect.objectContaining({
+                catalogModifierId: { before: null, after: 'matcha' },
+              }),
+            }),
+          ]),
+        );
       });
 
       it('選項不存在時回找不到，不寫入任何變更', async () => {

@@ -115,7 +115,17 @@ export class AdminCatalogController {
   }
 
   @Post('sections/:catalogSectionId/items')
-  @Audit('catalogItem', { response: true })
+  @Audit(
+    { resource: 'catalogItem', idSource: { response: true } },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', response: true },
+      via: {
+        table: 'catalogItemExcludedModifier',
+        ownerColumn: 'catalogItemId',
+      },
+    },
+  )
   @ApiOperation({ summary: '在品牌目錄分類建立品項' })
   async createItem(
     @Param('catalogSectionId') catalogSectionId: string,
@@ -163,7 +173,17 @@ export class AdminCatalogController {
   }
 
   @Patch('items/:catalogItemId')
-  @Audit('catalogItem', { param: 'catalogItemId' })
+  @Audit(
+    { resource: 'catalogItem', idSource: { param: 'catalogItemId' } },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
+      via: {
+        table: 'catalogItemExcludedModifier',
+        ownerColumn: 'catalogItemId',
+      },
+    },
+  )
   @ApiOperation({ summary: '更新目錄品項' })
   async updateItem(
     @Param('catalogItemId') catalogItemId: string,

@@ -223,7 +223,8 @@ class OrderMenuAddOnItemResponseDto {
   modifierGroups: OrderMenuModifierGroupResponseDto[];
 
   @ApiProperty({
-    description: '在這個品項停用的客製選項 id，選項仍會列出但不可選',
+    description:
+      '在這個品項停用的門市客製選項（modifier）id，對應 modifierGroups 內選項的 id；選項仍會列出但不可選',
     type: [String],
   })
   excludedModifierIds: string[];
@@ -349,7 +350,8 @@ class OrderMenuItemResponseDto {
   modifierGroups: OrderMenuModifierGroupResponseDto[];
 
   @ApiProperty({
-    description: '在這個品項停用的客製選項 id，選項仍會列出但不可選',
+    description:
+      '在這個品項停用的門市客製選項（modifier）id，對應 modifierGroups 內選項的 id；選項仍會列出但不可選',
     type: [String],
   })
   excludedModifierIds: string[];
