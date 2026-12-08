@@ -228,6 +228,7 @@
     "subject": "{date} 全平台營業總覽",
     "title": "昨日全平台總覽",
     "intro": "{date} 共有 {count} 家門市有營業或貓罐頭調整，或目前有低庫存、今天到期或已過期的食材，各門市概況如下；點門市名稱可開啟該店的儀表板。",
+    "intro_no_stores": "{date} 沒有門市有營業或貓罐頭調整，目前也沒有低庫存、今天到期或已過期的食材。",
     "refunds": "退款：{refundedOrders} 筆",
     "top_items": "熱銷品項：{items}",
     "item": "{name} {sold} 份",
@@ -237,6 +238,8 @@
     "expiring_today": "今天到期食材：{count} 項",
     "expired": "已過期食材：{count} 項",
     "sales_unavailable": "這家門市的營業統計暫時無法取得，請到儀表板查看。",
+    "image_storage": "圖片儲存空間",
+    "swept_images": "已刪除超過 7 天沒有任何資料使用的圖片：{count} 張",
     "action": "查看所有門市",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"

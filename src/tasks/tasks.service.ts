@@ -11,6 +11,7 @@ import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageOrphansService } from '../images/image-orphans.service.js';
 import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
@@ -35,6 +36,7 @@ export class TasksService {
     private readonly attendanceNotificationsService: AttendanceNotificationsService,
     private readonly couponsService: CouponsService,
     private readonly deletedRecordsService: DeletedRecordsService,
+    private readonly imageOrphansService: ImageOrphansService,
     private readonly inventoryNotificationsService: InventoryNotificationsService,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
     private readonly memberTiersService: MemberTiersService,
@@ -193,9 +195,20 @@ export class TasksService {
     timeZone: PLATFORM_TIMEZONE,
   })
   async handlePlatformDailyDigestCron() {
+    let sweptImages = 0;
+    try {
+      const { kinds } = await this.imageOrphansService.sweep(true);
+      sweptImages = kinds.reduce((sum, { count }) => sum + count, 0);
+    } catch (error) {
+      this.logger.error('清除孤兒圖片失敗', error);
+    }
+
     try {
       const notified =
-        await this.orderNotificationsService.notifyPlatformDailyDigest();
+        await this.orderNotificationsService.notifyPlatformDailyDigest(
+          new Date(),
+          sweptImages,
+        );
 
       if (notified) this.logger.log(`寄出 ${notified} 封全平台每日總覽`);
     } catch (error) {

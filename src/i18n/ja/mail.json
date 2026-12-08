@@ -228,6 +228,7 @@
     "subject": "{date} の全店舗サマリー",
     "title": "昨日の全店舗サマリー",
     "intro": "{date} に売上・ねこ缶の調整があった店舗、または現在在庫不足・本日期限・期限切れの食材がある店舗は {count} 店です。店舗名から各店のダッシュボードを開けます。",
+    "intro_no_stores": "{date} に売上・ねこ缶の調整があった店舗はなく、現在在庫不足・本日期限・期限切れの食材がある店舗もありません。",
     "refunds": "返金：{refundedOrders} 件",
     "top_items": "売れ筋商品：{items}",
     "item": "{name} {sold} 点",
@@ -237,6 +238,8 @@
     "expiring_today": "本日期限の食材：{count} 品目",
     "expired": "期限切れの食材：{count} 品目",
     "sales_unavailable": "この店舗の売上データを取得できませんでした。ダッシュボードで確認してください。",
+    "image_storage": "画像ストレージ",
+    "swept_images": "7 日以上どのデータにも使われていない画像を削除しました：{count} 枚",
     "action": "すべての店舗を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"

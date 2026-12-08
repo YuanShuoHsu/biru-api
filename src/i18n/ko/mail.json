@@ -228,6 +228,7 @@
     "subject": "{date} 전체 매장 요약",
     "title": "어제 전체 매장 요약",
     "intro": "{date}에 매출 또는 고양이 캔 조정이 있었거나 현재 재고 부족·오늘 만료·만료된 식재료가 있는 매장은 {count}곳입니다. 매장 이름을 누르면 해당 매장의 대시보드가 열립니다.",
+    "intro_no_stores": "{date}에 매출 또는 고양이 캔 조정이 있었던 매장이 없고, 현재 재고 부족·오늘 만료·만료된 식재료가 있는 매장도 없습니다.",
     "refunds": "환불: {refundedOrders}건",
     "top_items": "인기 메뉴: {items}",
     "item": "{name} {sold}개",
@@ -237,6 +238,8 @@
     "expiring_today": "오늘 만료 식재료: {count}개",
     "expired": "만료된 식재료: {count}개",
     "sales_unavailable": "이 매장의 매출 통계를 불러오지 못했습니다. 대시보드에서 확인해 주세요.",
+    "image_storage": "이미지 저장소",
+    "swept_images": "7일 넘게 어떤 데이터에서도 사용되지 않은 이미지를 삭제했습니다: {count}개",
     "action": "전체 매장 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."

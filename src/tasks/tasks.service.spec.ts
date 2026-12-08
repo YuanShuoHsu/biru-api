@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { CronExpression } from '@nestjs/schedule';
 
+import type { ImageOrphansService } from '../images/image-orphans.service.js';
 import type { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
+import type { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import type { WaitlistService } from '../waitlist/waitlist.service.js';
 
 import { TasksService } from './tasks.service.js';
@@ -11,7 +13,7 @@ describe('TasksService.handleOfferDailyLimitResetCron', () => {
   const resetDailyLimits = vi.fn<MenuStockService['resetDailyLimits']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(...Array<undefined>(7), { resetDailyLimits });
+  )(...Array<undefined>(8), { resetDailyLimits });
 
   beforeEach(() => {
     resetDailyLimits.mockReset();
@@ -58,7 +60,7 @@ describe('TasksService.handleExpiredLotsCron', () => {
   const refresh = vi.fn<MenuStockService['refresh']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(...Array<undefined>(5), { wasteExpiredLots }, undefined, { refresh });
+  )(...Array<undefined>(6), { wasteExpiredLots }, undefined, { refresh });
 
   beforeEach(() => {
     wasteExpiredLots.mockReset();
@@ -93,7 +95,7 @@ describe('TasksService.handleWaitlistOverdueCron', () => {
   const emitNewlyOverdue = vi.fn<WaitlistService['emitNewlyOverdue']>();
   const createService = () =>
     new (TasksService as unknown as new (...args: unknown[]) => TasksService)(
-      ...Array<undefined>(14),
+      ...Array<undefined>(15),
       { emitNewlyOverdue },
     );
 
@@ -138,5 +140,65 @@ describe('TasksService.handleWaitlistOverdueCron', () => {
     expect(emitNewlyOverdue.mock.calls[1][0]).toEqual(
       new Date('2026-12-04T10:01:00Z'),
     );
+  });
+});
+
+describe('TasksService.handlePlatformDailyDigestCron', () => {
+  const sweep = vi.fn<ImageOrphansService['sweep']>();
+  const notifyPlatformDailyDigest =
+    vi.fn<OrderNotificationsService['notifyPlatformDailyDigest']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(4), { sweep }, ...Array<undefined>(4), {
+    notifyPlatformDailyDigest,
+  });
+
+  beforeEach(() => {
+    sweep.mockReset();
+    notifyPlatformDailyDigest.mockReset().mockResolvedValue(1);
+  });
+
+  it('台灣時間每天 8 點執行', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handlePlatformDailyDigestCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({
+      cronTime: CronExpression.EVERY_DAY_AT_8AM,
+      timeZone: 'Asia/Taipei',
+    });
+  });
+
+  it('實際刪除孤兒圖片，並把刪除的總數列進全平台每日總覽', async () => {
+    sweep.mockResolvedValue({
+      applied: true,
+      kinds: [
+        { kind: 'banner', scanned: 3, count: 2, keys: ['banner/a.png'] },
+        { kind: 'user', scanned: 1, count: 1, keys: ['user/b.png'] },
+      ],
+    });
+
+    await service.handlePlatformDailyDigestCron();
+
+    expect(sweep).toHaveBeenCalledWith(true);
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(expect.any(Date), 3);
+  });
+
+  it('清除失敗時記錄錯誤，總覽照常寄出', async () => {
+    const error = new Error('s3 down');
+    sweep.mockRejectedValue(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await service.handlePlatformDailyDigestCron();
+
+    expect(logged).toHaveBeenCalledWith('清除孤兒圖片失敗', error);
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(expect.any(Date), 0);
+    logged.mockRestore();
   });
 });

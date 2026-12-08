@@ -9,6 +9,6 @@ import { ImagesService } from './images.service.js';
 @Module({
   controllers: [ImagesController, AdminImagesController],
   providers: [ImagesService, ImageStorageService, ImageOrphansService],
-  exports: [ImageStorageService],
+  exports: [ImageStorageService, ImageOrphansService],
 })
 export class ImagesModule {}

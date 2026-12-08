@@ -487,6 +487,7 @@ describe('MailsService 語系', () => {
       recipient: { email: 'root@example.com', lang: 'zh-TW' },
       date: new Date('2026-10-21T16:00:00Z'),
       path: '/organizations',
+      sweptImages: 0,
       stores: [
         {
           ...store,
@@ -577,6 +578,30 @@ describe('MailsService 語系', () => {
       '可頌：3 個',
       '奶油：0.25 kg',
     ]);
+  });
+
+  it('平台總覽在門市之後列出清除的孤兒圖片數，沒有門市時改用沒有門市的說明', async () => {
+    await service.sendPlatformDailyDigest({
+      recipient: { email: 'root@example.com', lang: 'zh-TW' },
+      date: new Date('2026-10-21T16:00:00Z'),
+      path: '/organizations',
+      sweptImages: 2,
+      stores: [],
+    });
+
+    expect(sent[0].html).toContain(
+      '沒有門市有營業或貓罐頭調整，目前也沒有低庫存、今天到期或已過期的食材。',
+    );
+    expect(
+      [...sent[0].html.matchAll(/<h2[^>]*>(.*?)<\/h2>/gs)].map(([, heading]) =>
+        heading.trim(),
+      ),
+    ).toEqual(['圖片儲存空間']);
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual(['已刪除超過 7 天沒有任何資料使用的圖片：2 張']);
   });
 
   it('門市低庫存摘要在供應商分組後列出今天到期與已過期的食材', async () => {
