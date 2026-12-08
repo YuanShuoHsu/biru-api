@@ -140,7 +140,7 @@
     "cashDeviceInUse": "이 현금 기기에는 거래 기록이 있어 삭제할 수 없습니다. 대신 비활성으로 설정해 주세요",
     "cashDeviceNotFound": "현금 기기를 찾을 수 없습니다. 삭제되었을 수 있습니다",
     "cashDeviceRefillEmpty": "보충할 권종을 하나 이상 입력해 주세요",
-    "idempotencyConflict": "재시도 내용이 변경되었습니다. 양식을 다시 여세요."
+    "idempotencyConflict": "이전 요청이 다른 내용으로 이미 기록되었습니다. 다시 기록하지 말고 기록 목록을 확인하세요."
   },
   "catalog": {
     "catalogItemListed": "다음 매장에 아직 이 상품의 등록 데이터가 있습니다: {names}. 지금은 삭제할 수 없습니다",

@@ -140,7 +140,7 @@
     "cashDeviceInUse": "この現金端末には取引記録があるため削除できません。代わりに無効にしてください",
     "cashDeviceNotFound": "現金端末が見つかりません。削除された可能性があります",
     "cashDeviceRefillEmpty": "補充する金種を1つ以上入力してください",
-    "idempotencyConflict": "再送内容が変更されています。フォームを開き直してください。"
+    "idempotencyConflict": "前回の送信は異なる内容ですでに記録されています。もう一度記録せず、記録一覧を確認してください。"
   },
   "catalog": {
     "catalogItemListed": "次の店舗にまだこの商品の掲載データがあります：{names}。現在は削除できません",
