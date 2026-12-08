@@ -228,6 +228,7 @@
     "subject": "{date} platform overview",
     "title": "Yesterday across all stores",
     "intro": "Stores with sales or Cat Treat adjustments on {date}, or with low-stock, expiring-today or expired ingredients right now: {count}. Select a store name to open its dashboard.",
+    "intro_no_stores": "No store had sales or Cat Treat adjustments on {date}, and none has low-stock, expiring-today or expired ingredients right now.",
     "refunds": "Refunded orders: {refundedOrders}",
     "top_items": "Best sellers: {items}",
     "item": "{name} ({sold} sold)",
@@ -237,6 +238,8 @@
     "expiring_today": "Ingredients expiring today: {count}",
     "expired": "Expired ingredients: {count}",
     "sales_unavailable": "Sales figures for this store couldn't be loaded; check its dashboard.",
+    "image_storage": "Image storage",
+    "swept_images": "Images unused by any record for over 7 days deleted: {count}",
     "action": "View all stores",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."

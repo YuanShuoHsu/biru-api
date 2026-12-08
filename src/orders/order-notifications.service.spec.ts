@@ -494,6 +494,7 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
       recipient: { email: 'root@example.com', lang: 'zh-TW' },
       date: YESTERDAY_START,
       path: '/organizations',
+      sweptImages: 0,
       stores: [
         {
           organizationName: 'biru',
@@ -675,6 +676,20 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
 
     expect(notified).toBe(0);
     expect(sendPlatformDailyDigest).not.toHaveBeenCalled();
+  });
+
+  it('沒有任何門市有資料、但清除了孤兒圖片時仍寄出總覽', async () => {
+    await client.exec(
+      'truncate "order", point_transaction, ingredient cascade',
+    );
+
+    const notified = await service.notifyPlatformDailyDigest(NOW, 3);
+
+    expect(notified).toBe(2);
+    expect(sendPlatformDailyDigest.mock.calls[0][0]).toMatchObject({
+      sweptImages: 3,
+      stores: [],
+    });
   });
 
   it('沒有平台管理員時不寄信', async () => {

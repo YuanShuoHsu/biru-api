@@ -102,18 +102,19 @@ export class ImageStorageService {
 
     const errors: _Error[] = [];
     for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
-      const { Errors = [] } = await this.storage.client.send(
-        new DeleteObjectsCommand({
-          Bucket: this.storage.bucket,
-          Delete: {
-            Objects: keys
-              .slice(i, i + DELETE_BATCH_SIZE)
-              .map((Key) => ({ Key })),
-            Quiet: true,
-          },
-        }),
-      );
-      errors.push(...Errors);
+      const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
+      try {
+        const { Errors = [] } = await this.storage.client.send(
+          new DeleteObjectsCommand({
+            Bucket: this.storage.bucket,
+            Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+          }),
+        );
+        errors.push(...Errors);
+      } catch (error) {
+        const Code = error instanceof Error ? error.name : 'UnknownError';
+        errors.push(...batch.map((Key) => ({ Key, Code })));
+      }
     }
 
     return errors;

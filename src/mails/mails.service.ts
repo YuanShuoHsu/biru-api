@@ -965,11 +965,13 @@ export class MailsService {
     recipient: { email, lang },
     date,
     path,
+    sweptImages,
     stores,
   }: {
     recipient: { email: string; lang: Language };
     date: Date;
     path: string;
+    sweptImages: number;
     stores: {
       organizationName: string;
       currency: string;
@@ -1012,153 +1014,176 @@ export class MailsService {
       template: 'digest',
       context: {
         action: this.i18n.t('mail.platform_daily_digest.action', options),
-        groups: stores.map(
-          ({
-            organizationName,
-            currency,
-            path: storePath,
-            sales,
-            pointAdjustments,
-            lowStock,
-            ...expiry
-          }) => {
-            const money = new Intl.NumberFormat(lang, {
-              style: 'currency',
+        groups: stores
+          .map(
+            ({
+              organizationName,
               currency,
-              maximumFractionDigits: 0,
-            });
-            const salesArgs = sales && {
-              average: money.format(
-                sales.current.orders
-                  ? sales.current.revenue / sales.current.orders
-                  : 0,
-              ),
-              orders: sales.current.orders,
-              peakHour: hourRange(sales.peakHour.hour),
-              peakOrders: sales.peakHour.orders,
-              previousOrders: sales.previous.orders,
-              previousRevenue: money.format(sales.previous.revenue),
-              refundedOrders: sales.refundedOrders,
-              revenue: money.format(sales.current.revenue),
-              topItems: sales.topItems.length
-                ? list.format(
-                    sales.topItems.map(({ name, sold }) =>
-                      this.i18n.t('mail.platform_daily_digest.item', {
-                        args: { name, sold },
-                        lang,
-                      }),
-                    ),
-                  )
-                : null,
-            };
-            const args = {
-              adjustments: pointAdjustments.length,
-              lowStock: lowStock.length,
-              points: signed.format(
-                pointAdjustments.reduce((sum, { points }) => sum + points, 0),
-              ),
-            };
-            return {
-              heading: organizationName,
-              url: `${adminUrl}${storePath}`,
-              items: [
-                ...(salesArgs
-                  ? [
-                      this.i18n.t('mail.daily_sales_digest.revenue', {
-                        args: salesArgs,
-                        lang,
-                      }),
-                      this.i18n.t('mail.daily_sales_digest.orders', {
-                        args: salesArgs,
-                        lang,
-                      }),
-                      ...(salesArgs.orders
-                        ? [
-                            this.i18n.t('mail.daily_sales_digest.average', {
-                              args: salesArgs,
-                              lang,
-                            }),
-                            this.i18n.t('mail.daily_sales_digest.peak_hour', {
-                              args: salesArgs,
-                              lang,
-                            }),
-                          ]
-                        : []),
-                      this.i18n.t('mail.platform_daily_digest.refunds', {
-                        args: salesArgs,
-                        lang,
-                      }),
-                      ...(salesArgs.topItems
-                        ? [
-                            this.i18n.t(
-                              'mail.platform_daily_digest.top_items',
-                              { args: { items: salesArgs.topItems }, lang },
-                            ),
-                          ]
-                        : []),
-                    ]
-                  : [
-                      this.i18n.t(
-                        'mail.platform_daily_digest.sales_unavailable',
-                        options,
+              path: storePath,
+              sales,
+              pointAdjustments,
+              lowStock,
+              ...expiry
+            }): { heading: string; url?: string; items: string[] } => {
+              const money = new Intl.NumberFormat(lang, {
+                style: 'currency',
+                currency,
+                maximumFractionDigits: 0,
+              });
+              const salesArgs = sales && {
+                average: money.format(
+                  sales.current.orders
+                    ? sales.current.revenue / sales.current.orders
+                    : 0,
+                ),
+                orders: sales.current.orders,
+                peakHour: hourRange(sales.peakHour.hour),
+                peakOrders: sales.peakHour.orders,
+                previousOrders: sales.previous.orders,
+                previousRevenue: money.format(sales.previous.revenue),
+                refundedOrders: sales.refundedOrders,
+                revenue: money.format(sales.current.revenue),
+                topItems: sales.topItems.length
+                  ? list.format(
+                      sales.topItems.map(({ name, sold }) =>
+                        this.i18n.t('mail.platform_daily_digest.item', {
+                          args: { name, sold },
+                          lang,
+                        }),
                       ),
-                    ]),
-                ...(pointAdjustments.length
-                  ? [
-                      this.i18n.t(
-                        'mail.platform_daily_digest.point_adjustments',
-                        { args, lang },
-                      ),
-                      ...pointAdjustments.map((adjustment) =>
-                        this.pointAdjustmentLine(lang, signed, adjustment),
-                      ),
-                    ]
-                  : []),
-                ...(lowStock.length
-                  ? [
-                      this.i18n.t('mail.platform_daily_digest.low_stock', {
-                        args,
-                        lang,
-                      }),
-                      ...lowStock.map(({ supplierName, ...ingredient }) =>
-                        this.i18n.t(
-                          'mail.platform_daily_digest.low_stock_item',
-                          {
-                            args: {
-                              item: this.lowStockLine(
+                    )
+                  : null,
+              };
+              const args = {
+                adjustments: pointAdjustments.length,
+                lowStock: lowStock.length,
+                points: signed.format(
+                  pointAdjustments.reduce((sum, { points }) => sum + points, 0),
+                ),
+              };
+              return {
+                heading: organizationName,
+                url: `${adminUrl}${storePath}`,
+                items: [
+                  ...(salesArgs
+                    ? [
+                        this.i18n.t('mail.daily_sales_digest.revenue', {
+                          args: salesArgs,
+                          lang,
+                        }),
+                        this.i18n.t('mail.daily_sales_digest.orders', {
+                          args: salesArgs,
+                          lang,
+                        }),
+                        ...(salesArgs.orders
+                          ? [
+                              this.i18n.t('mail.daily_sales_digest.average', {
+                                args: salesArgs,
                                 lang,
-                                quantity,
-                                ingredient,
+                              }),
+                              this.i18n.t('mail.daily_sales_digest.peak_hour', {
+                                args: salesArgs,
+                                lang,
+                              }),
+                            ]
+                          : []),
+                        this.i18n.t('mail.platform_daily_digest.refunds', {
+                          args: salesArgs,
+                          lang,
+                        }),
+                        ...(salesArgs.topItems
+                          ? [
+                              this.i18n.t(
+                                'mail.platform_daily_digest.top_items',
+                                { args: { items: salesArgs.topItems }, lang },
                               ),
-                              supplier:
-                                supplierName ??
-                                this.i18n.t(
-                                  'mail.low_stock_digest.no_supplier',
-                                  options,
-                                ),
-                            },
-                            lang,
-                          },
+                            ]
+                          : []),
+                      ]
+                    : [
+                        this.i18n.t(
+                          'mail.platform_daily_digest.sales_unavailable',
+                          options,
                         ),
-                      ),
-                    ]
-                  : []),
-                ...this.expiryGroups(
-                  lang,
-                  quantity,
-                  {
-                    expiringToday: 'mail.platform_daily_digest.expiring_today',
-                    expired: 'mail.platform_daily_digest.expired',
-                  },
-                  expiry,
-                ).flat(),
-              ],
-            };
-          },
-        ),
+                      ]),
+                  ...(pointAdjustments.length
+                    ? [
+                        this.i18n.t(
+                          'mail.platform_daily_digest.point_adjustments',
+                          { args, lang },
+                        ),
+                        ...pointAdjustments.map((adjustment) =>
+                          this.pointAdjustmentLine(lang, signed, adjustment),
+                        ),
+                      ]
+                    : []),
+                  ...(lowStock.length
+                    ? [
+                        this.i18n.t('mail.platform_daily_digest.low_stock', {
+                          args,
+                          lang,
+                        }),
+                        ...lowStock.map(({ supplierName, ...ingredient }) =>
+                          this.i18n.t(
+                            'mail.platform_daily_digest.low_stock_item',
+                            {
+                              args: {
+                                item: this.lowStockLine(
+                                  lang,
+                                  quantity,
+                                  ingredient,
+                                ),
+                                supplier:
+                                  supplierName ??
+                                  this.i18n.t(
+                                    'mail.low_stock_digest.no_supplier',
+                                    options,
+                                  ),
+                              },
+                              lang,
+                            },
+                          ),
+                        ),
+                      ]
+                    : []),
+                  ...this.expiryGroups(
+                    lang,
+                    quantity,
+                    {
+                      expiringToday:
+                        'mail.platform_daily_digest.expiring_today',
+                      expired: 'mail.platform_daily_digest.expired',
+                    },
+                    expiry,
+                  ).flat(),
+                ],
+              };
+            },
+          )
+          .concat(
+            sweptImages
+              ? {
+                  heading: this.i18n.t(
+                    'mail.platform_daily_digest.image_storage',
+                    options,
+                  ),
+                  items: [
+                    this.i18n.t('mail.platform_daily_digest.swept_images', {
+                      args: { count: sweptImages },
+                      lang,
+                    }),
+                  ],
+                }
+              : [],
+          ),
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.platform_daily_digest.intro', translate),
+        intro: this.i18n.t(
+          stores.length
+            ? 'mail.platform_daily_digest.intro'
+            : 'mail.platform_daily_digest.intro_no_stores',
+          translate,
+        ),
         productName,
         salutation: this.i18n.t(
           'mail.platform_daily_digest.salutation',

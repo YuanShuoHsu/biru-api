@@ -1019,6 +1019,7 @@ export type I18nTranslations = {
             "subject": string;
             "title": string;
             "intro": string;
+            "intro_no_stores": string;
             "refunds": string;
             "top_items": string;
             "item": string;
@@ -1028,6 +1029,8 @@ export type I18nTranslations = {
             "expiring_today": string;
             "expired": string;
             "sales_unavailable": string;
+            "image_storage": string;
+            "swept_images": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;

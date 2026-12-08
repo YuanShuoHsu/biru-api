@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 
 import {
@@ -462,6 +463,28 @@ describe('ImageOrphansService', () => {
     expect(result.kinds.flatMap(({ keys }) => keys)).toEqual(deletedKeys());
   });
 
+  it('apply 時把每個圖片種類刪除的 key 寫進 log，刪除失敗的 key 不列入', async () => {
+    deleteErrors = (keys) =>
+      keys.includes('banner/orphan.png')
+        ? [{ Key: 'banner/orphan.png', Code: 'AccessDenied' }]
+        : [];
+    const logged = vi
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+    const warned = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+
+    await createService().sweep(true);
+
+    expect(logged.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringContaining('已刪除 2 個孤兒圖片'),
+      'menuItem：menuItem/not-image-table.png, menuItem/orphan.png',
+    ]);
+    logged.mockRestore();
+    warned.mockRestore();
+  });
+
   it('apply 時每批最多刪除 1000 個', async () => {
     objects['storePhoto/'] = Array.from({ length: 2500 }, (_, i) => ({
       Key: `storePhoto/${i}.png`,
@@ -493,6 +516,31 @@ describe('ImageOrphansService', () => {
     expect(storePhoto?.count).toBe(1499);
     expect(storePhoto?.keys).not.toContain('storePhoto/1200.png');
     expect(kindOf(result, 'banner')?.keys).toEqual(['banner/orphan.png']);
+  });
+
+  it('某一批刪除時拋出例外，之前刪掉的批次仍回報，該批計為刪除失敗', async () => {
+    objects['storePhoto/'] = Array.from({ length: 1500 }, (_, i) => ({
+      Key: `storePhoto/${i}.png`,
+      LastModified: OLD,
+    }));
+    deleteErrors = (keys) => {
+      if (keys.includes('storePhoto/1200.png')) throw new Error('network');
+      return [];
+    };
+    const warned = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+
+    const result = await createService().sweep(true);
+
+    const storePhoto = kindOf(result, 'storePhoto');
+    expect(storePhoto?.keys).toContain('storePhoto/0.png');
+    expect(storePhoto?.keys).not.toContain('storePhoto/1200.png');
+    expect(result.kinds.flatMap(({ keys }) => keys)).toHaveLength(1000);
+    expect(warned).toHaveBeenCalledWith(
+      expect.stringContaining('storePhoto/1200.png (Error)'),
+    );
+    warned.mockRestore();
   });
 
   it('沒設定儲存空間時回傳空結果且不呼叫 S3', async () => {

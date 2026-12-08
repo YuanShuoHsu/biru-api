@@ -177,7 +177,10 @@ export class OrderNotificationsService {
     return notified;
   }
 
-  async notifyPlatformDailyDigest(now = new Date()): Promise<number> {
+  async notifyPlatformDailyDigest(
+    now = new Date(),
+    sweptImages = 0,
+  ): Promise<number> {
     const admins = await this.db
       .select({ email: user.email, lang: user.lang })
       .from(user)
@@ -291,7 +294,7 @@ export class OrderNotificationsService {
         expired: expired.filter(({ organizationId }) => organizationId === id),
       });
     }
-    if (!sections.length) return 0;
+    if (!sections.length && !sweptImages) return 0;
 
     let notified = 0;
     for (const recipient of admins) {
@@ -300,6 +303,7 @@ export class OrderNotificationsService {
           recipient,
           date: since,
           path: ORGANIZATIONS_PAGE,
+          sweptImages,
           stores: sections.map((section) => ({
             ...section,
             sales: section.sales && {
