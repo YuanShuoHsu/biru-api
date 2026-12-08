@@ -78,10 +78,12 @@ export class ImageOrphansService {
       return { kind, scanned, count: remaining.length, keys: remaining };
     });
 
-    const swept = kinds.flatMap(({ keys }) => keys);
     this.logger.log(
-      `${apply ? '已刪除' : '找到'} ${swept.length} 個孤兒圖片（${kinds.map(({ kind, count }) => `${kind} ${count}`).join('、')}）${swept.length ? `：${swept.join(', ')}` : ''}`,
+      `${apply ? '已刪除' : '找到'} ${kinds.reduce((sum, { count }) => sum + count, 0)} 個孤兒圖片（${kinds.map(({ kind, count }) => `${kind} ${count}`).join('、')}）`,
     );
+    for (const { kind, keys } of kinds) {
+      if (keys.length) this.logger.log(`${kind}：${keys.join(', ')}`);
+    }
 
     return { applied: apply, kinds };
   }
