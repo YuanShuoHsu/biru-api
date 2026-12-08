@@ -204,7 +204,6 @@ describe('24 小時營業門市的換日點', () => {
     expect(await infoOf('first', '2026-09-08T12:00')).toEqual({
       basis: 'default',
       date: '2026-09-08',
-      endsAt: new Date(at('2026-09-09T04:00')),
       startsAt: new Date(at('2026-09-08T04:00')),
     });
   });
@@ -221,17 +220,7 @@ describe('24 小時營業門市的換日點', () => {
     expect(await infoOf('steady', '2026-09-08T04:59')).toEqual({
       basis: 'storeOrders',
       date: '2026-09-07',
-      endsAt: new Date(at('2026-09-08T05:00')),
       startsAt: new Date(at('2026-09-07T05:00')),
-    });
-  });
-
-  it('ends at the start of the next business day in the following week', async () => {
-    expect(await infoOf('steady', '2026-09-13T12:00')).toEqual({
-      basis: 'storeOrders',
-      date: '2026-09-13',
-      endsAt: new Date(at('2026-09-14T05:00')),
-      startsAt: new Date(at('2026-09-13T05:00')),
     });
   });
 
@@ -257,7 +246,6 @@ describe('24 小時營業門市的換日點', () => {
     expect(await infoOf('regular', '2026-09-08T12:00')).toEqual({
       basis: 'closingGap',
       date: '2026-09-08',
-      endsAt: new Date(at('2026-09-09T02:30')),
       startsAt: new Date(at('2026-09-08T02:30')),
     });
   });

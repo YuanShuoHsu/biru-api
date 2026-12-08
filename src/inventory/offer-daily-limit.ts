@@ -253,6 +253,7 @@ const loadCalendarWithQuietStarts = async (
   organizationId: string,
   from: number,
   through: number,
+  asOf: number,
 ): Promise<{
   calendar: OpeningCalendar;
   quietStarts: Map<number, QuietStart>;
@@ -266,7 +267,7 @@ const loadCalendarWithQuietStarts = async (
   const calendar = openingCalendar(openingHours, specials);
 
   const firstDay = platformDayNumber(from) - 1;
-  const today = platformDayNumber(Date.now());
+  const today = platformDayNumber(asOf);
   const weekStarts = new Set(
     Array.from(
       { length: platformDayNumber(through) + 2 - firstDay },
@@ -303,8 +304,15 @@ export const loadOpeningCalendar = async (
   from: number,
   through = from,
 ): Promise<OpeningCalendar> =>
-  (await loadCalendarWithQuietStarts(db, organizationId, from, through))
-    .calendar;
+  (
+    await loadCalendarWithQuietStarts(
+      db,
+      organizationId,
+      from,
+      through,
+      Date.now(),
+    )
+  ).calendar;
 
 export const loadBusinessDay = async (
   db: Pick<DrizzleDB, 'select'>,
@@ -317,7 +325,6 @@ export const loadBusinessDay = async (
 export interface BusinessDayInfo {
   basis: BusinessDayBasis;
   date: string;
-  endsAt: Date;
   startsAt: Date;
 }
 
@@ -330,7 +337,8 @@ export const loadBusinessDayInfo = async (
     db,
     organizationId,
     now,
-    now + DAY_MS,
+    now,
+    now,
   );
   const dayNumber = businessDayNumberAt(calendar, now);
 
@@ -339,7 +347,6 @@ export const loadBusinessDayInfo = async (
       ? 'closingGap'
       : (quietStarts.get(weekStartOf(dayNumber))?.basis ?? 'default'),
     date: platformDateString(new Date(dayNumber * DAY_MS)),
-    endsAt: new Date(calendar.businessDayStart(dayNumber + 1)),
     startsAt: new Date(calendar.businessDayStart(dayNumber)),
   };
 };
