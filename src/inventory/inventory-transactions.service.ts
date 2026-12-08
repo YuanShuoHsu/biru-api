@@ -118,7 +118,9 @@ import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
 import {
   businessDayOf,
   loadBusinessDay,
+  loadBusinessDayInfo,
   loadOpeningCalendar,
+  type BusinessDayInfo,
 } from './offer-daily-limit.js';
 import { baseQuantityOf, pricingOf, unitPriceSql } from './pricing.js';
 
@@ -1376,6 +1378,10 @@ export class InventoryTransactionsService {
         ),
       }),
     );
+  }
+
+  findBusinessDay(organizationId: string): Promise<BusinessDayInfo> {
+    return loadBusinessDayInfo(this.db, organizationId, Date.now());
   }
 
   async findBatchSuggestions(
