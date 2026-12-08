@@ -8,6 +8,7 @@ import { I18nContext } from 'nestjs-i18n';
 
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
+import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { ORDER_ENDED_STATUSES, order } from '../db/schema/orders.js';
 import { pushSubscription, pushSubscriptionTarget } from '../db/schema/push.js';
 import {
@@ -137,7 +138,7 @@ export class PushService {
                   inArray(waitlistTicket.status, [...WAITLIST_ENDED_STATUSES]),
                   lt(
                     sql`COALESCE(${waitlistTicket.endedAt}, ${waitlistTicket.createdAt})`,
-                    settled,
+                    utcTimestampParam(settled),
                   ),
                 ),
               ),
