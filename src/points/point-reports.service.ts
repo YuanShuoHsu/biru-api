@@ -186,6 +186,7 @@ export class PointReportsService {
         eq(pointTransaction.id, pointAllocation.consumerTransactionId),
       )
       .leftJoin(userCoupon, eq(userCoupon.id, pointTransaction.userCouponId))
+      .where(sql`${pointAllocation.createdAt} < ${end}`)
       .groupBy(pointAllocation.sourceOrganizationId);
   }
 
