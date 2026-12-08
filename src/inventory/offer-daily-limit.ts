@@ -46,16 +46,18 @@ interface BusinessDay {
   startOf: (time: number) => Date;
 }
 
-export const businessDayOf = (calendar: OpeningCalendar): BusinessDay => {
-  const dayNumberAt = (time: number) => {
-    const today = platformDayNumber(time);
+const businessDayNumberAt = (calendar: OpeningCalendar, time: number) => {
+  const today = platformDayNumber(time);
 
-    return (
-      [today + 1, today].find(
-        (dayNumber) => calendar.businessDayStart(dayNumber) <= time,
-      ) ?? today - 1
-    );
-  };
+  return (
+    [today + 1, today].find(
+      (dayNumber) => calendar.businessDayStart(dayNumber) <= time,
+    ) ?? today - 1
+  );
+};
+
+export const businessDayOf = (calendar: OpeningCalendar): BusinessDay => {
+  const dayNumberAt = (time: number) => businessDayNumberAt(calendar, time);
 
   return {
     of: (time) => platformDateString(new Date(dayNumberAt(time) * DAY_MS)),
@@ -148,7 +150,21 @@ const loadHourlyOrders = (
     .groupBy(hour);
 };
 
-const quietStartCache = new Map<string, number>();
+export const BUSINESS_DAY_BASES = [
+  'closingGap',
+  'storeOrders',
+  'brandOrders',
+  'default',
+] as const;
+
+export type BusinessDayBasis = (typeof BUSINESS_DAY_BASES)[number];
+
+interface QuietStart {
+  basis: Exclude<BusinessDayBasis, 'closingGap'>;
+  minutes: number;
+}
+
+const quietStartCache = new Map<string, QuietStart>();
 const QUIET_START_CACHE_LIMIT = 10_000;
 
 const loadQuietStartMinutes = async (
@@ -156,8 +172,8 @@ const loadQuietStartMinutes = async (
   organizationId: string,
   openingHours: string | null,
   weekStarts: number[],
-): Promise<Map<number, number>> => {
-  const result = new Map<number, number>();
+): Promise<Map<number, QuietStart>> => {
+  const result = new Map<number, QuietStart>();
   const missing = weekStarts.filter((weekStart) => {
     const cached = quietStartCache.get(`${organizationId}:${weekStart}`);
     if (cached !== undefined) result.set(weekStart, cached);
@@ -180,20 +196,29 @@ const loadQuietStartMinutes = async (
   let brandOrders: HourlyOrders[] | undefined;
 
   for (const weekStart of missing) {
-    let minutes = quietestHourStartMinutes(storeOrders, weekStart, (time) =>
-      calendar.isOpenAt(new Date(time)),
+    const storeMinutes = quietestHourStartMinutes(
+      storeOrders,
+      weekStart,
+      (time) => calendar.isOpenAt(new Date(time)),
     );
-    if (minutes === null) {
+    let quietStart: QuietStart;
+    if (storeMinutes === null) {
       brandOrders ??= await loadHourlyOrders(db, null, fromDay, throughDay);
-      minutes =
-        quietestHourStartMinutes(brandOrders, weekStart, () => true) ??
-        DEFAULT_BUSINESS_DAY_START_MINUTES;
-    }
-    result.set(weekStart, minutes);
+      const brandMinutes = quietestHourStartMinutes(
+        brandOrders,
+        weekStart,
+        () => true,
+      );
+      quietStart =
+        brandMinutes === null
+          ? { basis: 'default', minutes: DEFAULT_BUSINESS_DAY_START_MINUTES }
+          : { basis: 'brandOrders', minutes: brandMinutes };
+    } else quietStart = { basis: 'storeOrders', minutes: storeMinutes };
+    result.set(weekStart, quietStart);
 
     if (quietStartCache.size >= QUIET_START_CACHE_LIMIT)
       quietStartCache.clear();
-    quietStartCache.set(`${organizationId}:${weekStart}`, minutes);
+    quietStartCache.set(`${organizationId}:${weekStart}`, quietStart);
   }
 
   return result;
@@ -223,12 +248,16 @@ const loadSpecialHours = (
     )
     .orderBy(asc(organizationSpecialHours.validFrom));
 
-export const loadOpeningCalendar = async (
+const loadCalendarWithQuietStarts = async (
   db: Pick<DrizzleDB, 'select'>,
   organizationId: string,
   from: number,
-  through = from,
-): Promise<OpeningCalendar> => {
+  through: number,
+  asOf: number,
+): Promise<{
+  calendar: OpeningCalendar;
+  quietStarts: Map<number, QuietStart>;
+}> => {
   const [found] = await db
     .select({ openingHours: organization.openingHours })
     .from(organization)
@@ -238,7 +267,7 @@ export const loadOpeningCalendar = async (
   const calendar = openingCalendar(openingHours, specials);
 
   const firstDay = platformDayNumber(from) - 1;
-  const today = platformDayNumber(Date.now());
+  const today = platformDayNumber(asOf);
   const weekStarts = new Set(
     Array.from(
       { length: platformDayNumber(through) + 2 - firstDay },
@@ -248,7 +277,7 @@ export const loadOpeningCalendar = async (
       .map(weekStartOf)
       .filter((weekStart) => weekStart <= today),
   );
-  if (!weekStarts.size) return calendar;
+  if (!weekStarts.size) return { calendar, quietStarts: new Map() };
 
   const quietStarts = await loadQuietStartMinutes(
     db,
@@ -257,14 +286,33 @@ export const loadOpeningCalendar = async (
     [...weekStarts],
   );
 
-  return openingCalendar(
-    openingHours,
-    specials,
-    (dayNumber) =>
-      quietStarts.get(weekStartOf(dayNumber)) ??
-      DEFAULT_BUSINESS_DAY_START_MINUTES,
-  );
+  return {
+    calendar: openingCalendar(
+      openingHours,
+      specials,
+      (dayNumber) =>
+        quietStarts.get(weekStartOf(dayNumber))?.minutes ??
+        DEFAULT_BUSINESS_DAY_START_MINUTES,
+    ),
+    quietStarts,
+  };
 };
+
+export const loadOpeningCalendar = async (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+  from: number,
+  through = from,
+): Promise<OpeningCalendar> =>
+  (
+    await loadCalendarWithQuietStarts(
+      db,
+      organizationId,
+      from,
+      through,
+      Date.now(),
+    )
+  ).calendar;
 
 export const loadBusinessDay = async (
   db: Pick<DrizzleDB, 'select'>,
@@ -273,6 +321,35 @@ export const loadBusinessDay = async (
   through = from,
 ): Promise<BusinessDay> =>
   businessDayOf(await loadOpeningCalendar(db, organizationId, from, through));
+
+export interface BusinessDayInfo {
+  basis: BusinessDayBasis;
+  date: string;
+  startsAt: Date;
+}
+
+export const loadBusinessDayInfo = async (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+  now: number,
+): Promise<BusinessDayInfo> => {
+  const { calendar, quietStarts } = await loadCalendarWithQuietStarts(
+    db,
+    organizationId,
+    now,
+    now,
+    now,
+  );
+  const dayNumber = businessDayNumberAt(calendar, now);
+
+  return {
+    basis: calendar.hasClosingGap(dayNumber)
+      ? 'closingGap'
+      : (quietStarts.get(weekStartOf(dayNumber))?.basis ?? 'default'),
+    date: platformDateString(new Date(dayNumber * DAY_MS)),
+    startsAt: new Date(calendar.businessDayStart(dayNumber)),
+  };
+};
 
 const dueOffers = (
   db: Pick<DrizzleDB, 'select'>,

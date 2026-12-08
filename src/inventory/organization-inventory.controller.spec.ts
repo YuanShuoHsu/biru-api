@@ -36,4 +36,10 @@ describe('OrganizationInventoryController', () => {
     });
     expect(rolesOf('createIngredientBatch').action).toEqual(roles.action);
   });
+
+  it('營業日資訊開放給門市的任何成員', () => {
+    expect(rolesOf('findBusinessDay')).toEqual({
+      organizationParam: 'organizationSlug',
+    });
+  });
 });

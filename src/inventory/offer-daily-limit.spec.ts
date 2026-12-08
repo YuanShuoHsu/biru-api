@@ -11,6 +11,7 @@ import {
   businessDayOf,
   type HourlyOrders,
   loadBusinessDay,
+  loadBusinessDayInfo,
   quietestHourStartMinutes,
   weekStartOf,
 } from './offer-daily-limit.js';
@@ -191,12 +192,20 @@ describe('24 小時營業門市的換日點', () => {
       )
     ).startOf(at(local));
 
+  const infoOf = (organizationId: string, local: string) =>
+    loadBusinessDayInfo(drizzle(client, { schema }), organizationId, at(local));
+
   it('starts at 04:00 before any store has 28 days of orders', async () => {
     await addOrders('first', 10, (hour) => (hour === 6 ? 0 : 1));
 
     expect(await startOf('first', '2026-09-08T12:00')).toEqual(
       new Date(at('2026-09-08T04:00')),
     );
+    expect(await infoOf('first', '2026-09-08T12:00')).toEqual({
+      basis: 'default',
+      date: '2026-09-08',
+      startsAt: new Date(at('2026-09-08T04:00')),
+    });
   });
 
   it('starts at the quietest hour of the 90 days before the week', async () => {
@@ -208,6 +217,11 @@ describe('24 小時營業門市的換日點', () => {
     expect(await startOf('steady', '2026-09-08T04:59')).toEqual(
       new Date(at('2026-09-07T05:00')),
     );
+    expect(await infoOf('steady', '2026-09-08T04:59')).toEqual({
+      basis: 'storeOrders',
+      date: '2026-09-07',
+      startsAt: new Date(at('2026-09-07T05:00')),
+    });
   });
 
   it('follows the whole brand until the store has 28 days of orders', async () => {
@@ -222,11 +236,17 @@ describe('24 小時營業門市的換日點', () => {
     expect(await startOf('new', '2026-09-15T12:00')).toEqual(
       new Date(at('2026-09-15T05:00')),
     );
+    expect((await infoOf('new', '2026-09-15T12:00')).basis).toBe('brandOrders');
   });
 
   it('keeps the closing gap for a store that closes overnight', async () => {
     expect(await startOf('regular', '2026-09-08T12:00')).toEqual(
       new Date(at('2026-09-08T02:30')),
     );
+    expect(await infoOf('regular', '2026-09-08T12:00')).toEqual({
+      basis: 'closingGap',
+      date: '2026-09-08',
+      startsAt: new Date(at('2026-09-08T02:30')),
+    });
   });
 });
