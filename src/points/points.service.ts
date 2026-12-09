@@ -370,17 +370,15 @@ export class PointsService {
       this.db,
       scope,
     );
-    if (earns.length > 0) {
-      await this.db
-        .insert(pointTransaction)
-        .values(earns)
-        .onConflictDoNothing();
-      for (const userId of new Set(earns.map((earn) => earn.userId)))
-        await this.db.transaction(async (tx) => {
-          await this.settleDebts(tx, userId);
-          await this.memberTiers.upgrade(tx, userId);
-        });
-    }
+    for (const userId of new Set(earns.map((earn) => earn.userId)))
+      await this.db.transaction(async (tx) => {
+        await tx
+          .insert(pointTransaction)
+          .values(earns.filter((earn) => earn.userId === userId))
+          .onConflictDoNothing();
+        await this.settleDebts(tx, userId);
+        await this.memberTiers.upgrade(tx, userId);
+      });
     await this.markPointsSettled(this.db, settledOrderIds);
 
     const revoked = alias(pointTransaction, 'revoked');
@@ -414,9 +412,7 @@ export class PointsService {
       );
     if (revocable.length === 0) return;
 
-    const removableIds = revocable
-      .filter((r) => r.remainingPoints === r.points)
-      .map((r) => r.id);
+    const removable = revocable.filter((r) => r.remainingPoints === r.points);
     const drainableOrderIds = revocable
       .filter(
         (r) =>
@@ -425,31 +421,33 @@ export class PointsService {
       )
       .map((r) => r.orderId);
 
-    if (removableIds.length > 0) {
-      const removed = await this.db
-        .delete(pointTransaction)
-        .where(
-          and(
-            inArray(pointTransaction.id, removableIds),
-            eq(pointTransaction.remainingPoints, pointTransaction.points),
-          ),
-        )
-        .returning({
-          expiresAt: pointTransaction.expiresAt,
-          points: pointTransaction.points,
-          userId: pointTransaction.userId,
-        });
-      for (const userId of new Set(removed.map((row) => row.userId)))
-        await this.db.transaction((tx) =>
-          this.memberTiers.reassessAfterRefund(
+    for (const userId of new Set(removable.map((r) => r.userId)))
+      await this.db.transaction(async (tx) => {
+        const removed = await tx
+          .delete(pointTransaction)
+          .where(
+            and(
+              inArray(
+                pointTransaction.id,
+                removable.filter((r) => r.userId === userId).map((r) => r.id),
+              ),
+              eq(pointTransaction.remainingPoints, pointTransaction.points),
+            ),
+          )
+          .returning({
+            expiresAt: pointTransaction.expiresAt,
+            points: pointTransaction.points,
+          });
+        if (removed.length > 0)
+          await this.memberTiers.reassessAfterRefund(
             tx,
             userId,
-            removed
-              .filter((row) => row.userId === userId)
-              .map(({ expiresAt, points }) => ({ expiresAt, points: -points })),
-          ),
-        );
-    }
+            removed.map(({ expiresAt, points }) => ({
+              expiresAt,
+              points: -points,
+            })),
+          );
+      });
     for (const orderId of drainableOrderIds)
       await this.db.transaction((tx) =>
         this.revokeForOrder(tx, {
