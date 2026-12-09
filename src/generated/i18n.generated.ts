@@ -284,7 +284,10 @@ export type I18nTranslations = {
         };
         "equipment": {
             "equipmentMaintenanceInFuture": string;
+            "equipmentMaintenanceIntervalRequired": string;
+            "equipmentMaintenanceMenuItemsRequired": string;
             "equipmentMaintenanceTaskNotFound": string;
+            "equipmentMenuItemNotFound": string;
             "equipmentNotFound": string;
         };
         "exceptions": {
@@ -1018,6 +1021,7 @@ export type I18nTranslations = {
             "due_today": string;
             "due_soon": string;
             "item": string;
+            "item_servings": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;

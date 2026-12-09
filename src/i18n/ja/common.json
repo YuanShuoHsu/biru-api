@@ -210,7 +210,10 @@
   },
   "equipment": {
     "equipmentMaintenanceInFuture": "保守の完了日時に未来の日時は指定できません。",
+    "equipmentMaintenanceIntervalRequired": "メンテナンスの周期を日数、提供数、またはその両方で設定してください。",
+    "equipmentMaintenanceMenuItemsRequired": "提供数を数えるメニュー品目を選択してください。",
     "equipmentMaintenanceTaskNotFound": "この保守項目が見つかりません。削除された可能性があります。",
+    "equipmentMenuItemNotFound": "選択したメニュー品目の一部が見つかりません。削除されたか、この店舗の品目ではない可能性があります。",
     "equipmentNotFound": "この設備が見つかりません。削除された可能性があります。"
   },
   "exceptions": {

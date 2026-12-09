@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, asc, eq, inArray, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -11,7 +11,13 @@ import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MailsService } from '../mails/mails.service.js';
 
-import { dueAtSql, MAINTENANCE_REMINDER_DAYS } from './maintenance-due.js';
+import {
+  dueAtSql,
+  isOverdue,
+  MAINTENANCE_REMINDER_DAYS,
+  servingsReachedSql,
+  servingsSinceLastSql,
+} from './maintenance-due.js';
 
 const DASHBOARD_PAGE = '/dashboard';
 
@@ -35,14 +41,20 @@ export class EquipmentNotificationsService {
         equipmentName: equipment.name,
         name: equipmentMaintenanceTask.name,
         dueAt: dueAtSql(),
+        intervalServings: equipmentMaintenanceTask.intervalServings,
+        servingsSinceLast: servingsSinceLastSql(),
       })
       .from(equipmentMaintenanceTask)
       .innerJoin(
         equipment,
         eq(equipment.id, equipmentMaintenanceTask.equipmentId),
       )
-      .where(lt(dueAtSql(), utcTimestampParam(until)))
-      .orderBy(asc(dueAtSql()), asc(equipmentMaintenanceTask.id));
+      .where(or(lt(dueAtSql(), utcTimestampParam(until)), servingsReachedSql()))
+      .orderBy(
+        desc(servingsReachedSql()),
+        sql`${dueAtSql()} asc nulls first`,
+        asc(equipmentMaintenanceTask.id),
+      );
     if (!tasks.length) return 0;
 
     const recipients = await this.db
@@ -71,22 +83,31 @@ export class EquipmentNotificationsService {
         .filter(
           ({ organizationId }) => organizationId === recipient.organizationId,
         )
-        .map(({ equipmentName, name, dueAt }) => ({
-          equipmentName,
-          name,
-          dueAt,
-        }));
+        .map(
+          ({
+            equipmentName,
+            name,
+            dueAt,
+            intervalServings,
+            servingsSinceLast,
+          }) => ({
+            equipmentName,
+            name,
+            dueAt,
+            intervalServings,
+            servingsSinceLast,
+          }),
+        );
+      const pending = ofStore.filter((line) => !isOverdue(line, now));
 
       try {
         await this.mails.sendMaintenanceDigest({
           recipient,
           organizationName: recipient.storeName,
           path: `${DASHBOARD_PAGE}?${new URLSearchParams({ organization: recipient.storeSlug })}`,
-          overdue: ofStore.filter(({ dueAt }) => dueAt <= now),
-          dueToday: ofStore.filter(
-            ({ dueAt }) => dueAt > now && dueAt < endOfToday,
-          ),
-          dueSoon: ofStore.filter(({ dueAt }) => dueAt >= endOfToday),
+          overdue: ofStore.filter((line) => isOverdue(line, now)),
+          dueToday: pending.filter(({ dueAt }) => dueAt! < endOfToday),
+          dueSoon: pending.filter(({ dueAt }) => dueAt! >= endOfToday),
         });
         notified += 1;
       } catch (error) {

@@ -10,18 +10,27 @@ import {
   getTableColumns,
   inArray,
   lt,
+  notInArray,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import {
+  isCheckViolation,
+  isForeignKeyViolation,
+  pgConstraint,
+} from '../common/utils/pg-errors.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
 import {
   equipment,
   equipmentMaintenanceLog,
   equipmentMaintenanceTask,
+  equipmentMaintenanceTaskMenuItem,
 } from '../db/schema/equipment.js';
+import { menu, menuItem } from '../db/schema/menus.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -49,9 +58,39 @@ import {
 } from './equipment-errors.js';
 import {
   dueAtSql,
+  isOverdue,
   lastPerformedAtSql,
   MAINTENANCE_REMINDER_DAYS,
+  menuItemIdsSql,
+  servingsReachedSql,
+  servingsSinceLastSql,
 } from './maintenance-due.js';
+
+type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
+
+// Postgres 把超過 63 bytes 的約束名稱截斷
+const TASK_MENU_ITEM_FK =
+  'equipment_maintenance_task_menu_item_menu_item_id_menu_item_id_';
+const TASK_MENU_ITEM_TASK_FK =
+  'equipment_maintenance_task_menu_item_task_id_equipment_maintena';
+
+const rejectIntervalViolation = (error: unknown): never => {
+  if (
+    isCheckViolation(error) &&
+    pgConstraint(error) === 'equipment_maintenance_task_interval_required'
+  )
+    throw badRequestError('equipmentMaintenanceIntervalRequired');
+  throw error;
+};
+
+const rejectMissingLinkTarget = (error: unknown): never => {
+  if (isForeignKeyViolation(error) && pgConstraint(error) === TASK_MENU_ITEM_FK)
+    throw badRequestError('equipmentMenuItemNotFound');
+  return notFoundOnForeignKeyViolation(
+    'equipmentMaintenanceTaskNotFound',
+    TASK_MENU_ITEM_TASK_FK,
+  )(error);
+};
 
 @Injectable()
 export class EquipmentService {
@@ -118,8 +157,10 @@ export class EquipmentService {
         equipmentName: equipment.name,
         name: equipmentMaintenanceTask.name,
         intervalDays: equipmentMaintenanceTask.intervalDays,
+        intervalServings: equipmentMaintenanceTask.intervalServings,
         lastPerformedAt: lastPerformedAtSql(),
         dueAt: dueAtSql(),
+        servingsSinceLast: servingsSinceLastSql(),
       })
       .from(equipmentMaintenanceTask)
       .innerJoin(
@@ -129,19 +170,26 @@ export class EquipmentService {
       .where(
         and(
           eq(equipment.organizationId, organizationId),
-          lt(
-            dueAtSql(),
-            utcTimestampParam(
-              new Date(
-                platformMidnight(now.getTime()) + (withinDays + 1) * DAY_MS,
+          or(
+            lt(
+              dueAtSql(),
+              utcTimestampParam(
+                new Date(
+                  platformMidnight(now.getTime()) + (withinDays + 1) * DAY_MS,
+                ),
               ),
             ),
+            servingsReachedSql(),
           ),
         ),
       )
-      .orderBy(asc(dueAtSql()), asc(equipmentMaintenanceTask.id));
+      .orderBy(
+        desc(servingsReachedSql()),
+        sql`${dueAtSql()} asc nulls first`,
+        asc(equipmentMaintenanceTask.id),
+      );
 
-    return rows.map((row) => ({ ...row, overdue: row.dueAt <= now }));
+    return rows.map((row) => ({ ...row, overdue: isOverdue(row, now) }));
   }
 
   async create(
@@ -196,26 +244,37 @@ export class EquipmentService {
   async createTask(
     organizationId: string,
     equipmentId: string,
-    { name, intervalDays }: CreateEquipmentMaintenanceTaskDto,
+    {
+      name,
+      intervalDays = null,
+      intervalServings = null,
+      menuItemIds = [],
+    }: CreateEquipmentMaintenanceTaskDto,
   ): Promise<EquipmentMaintenanceTaskResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
+    this.assertIntervals({ intervalDays, intervalServings, menuItemIds });
+    await this.assertOwnMenuItems(organizationId, menuItemIds);
 
-    const [{ id }] = await this.db
-      .insert(equipmentMaintenanceTask)
-      .values({
-        id: randomUUID(),
-        equipmentId,
-        name,
-        intervalDays,
-        sortOrder: sql`(select coalesce(max(${equipmentMaintenanceTask.sortOrder}) + 1, 0) from ${equipmentMaintenanceTask} where ${equipmentMaintenanceTask.equipmentId} = ${equipmentId})`,
-      })
-      .returning({ id: equipmentMaintenanceTask.id })
-      .catch(
-        notFoundOnForeignKeyViolation(
-          'equipmentNotFound',
-          'equipment_maintenance_task_equipment_id_equipment_id_fk',
-        ),
-      );
+    const id = randomUUID();
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(equipmentMaintenanceTask)
+        .values({
+          id,
+          equipmentId,
+          name,
+          intervalDays,
+          intervalServings,
+          sortOrder: sql`(select coalesce(max(${equipmentMaintenanceTask.sortOrder}) + 1, 0) from ${equipmentMaintenanceTask} where ${equipmentMaintenanceTask.equipmentId} = ${equipmentId})`,
+        })
+        .catch(
+          notFoundOnForeignKeyViolation(
+            'equipmentNotFound',
+            'equipment_maintenance_task_equipment_id_equipment_id_fk',
+          ),
+        );
+      await this.replaceMenuItems(tx, id, menuItemIds);
+    });
 
     return this.findTask(equipmentId, id);
   }
@@ -224,15 +283,39 @@ export class EquipmentService {
     organizationId: string,
     equipmentId: string,
     taskId: string,
-    { name, intervalDays }: UpdateEquipmentMaintenanceTaskDto,
+    {
+      name,
+      intervalDays,
+      intervalServings,
+      menuItemIds,
+    }: UpdateEquipmentMaintenanceTaskDto,
   ): Promise<EquipmentMaintenanceTaskResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
+    const current = await this.findTask(equipmentId, taskId);
+    this.assertIntervals({
+      intervalDays:
+        intervalDays === undefined ? current.intervalDays : intervalDays,
+      intervalServings:
+        intervalServings === undefined
+          ? current.intervalServings
+          : intervalServings,
+      menuItemIds: menuItemIds ?? current.menuItemIds,
+    });
+    if (menuItemIds) await this.assertOwnMenuItems(organizationId, menuItemIds);
 
-    if ([name, intervalDays].some((value) => value !== undefined))
-      await this.db
-        .update(equipmentMaintenanceTask)
-        .set({ name, intervalDays, updatedAt: new Date() })
-        .where(this.ownTask(equipmentId, taskId));
+    await this.db.transaction(async (tx) => {
+      if (
+        [name, intervalDays, intervalServings].some(
+          (value) => value !== undefined,
+        )
+      )
+        await tx
+          .update(equipmentMaintenanceTask)
+          .set({ name, intervalDays, intervalServings, updatedAt: new Date() })
+          .where(this.ownTask(equipmentId, taskId))
+          .catch(rejectIntervalViolation);
+      if (menuItemIds) await this.replaceMenuItems(tx, taskId, menuItemIds);
+    });
 
     return this.findTask(equipmentId, taskId);
   }
@@ -320,6 +403,73 @@ export class EquipmentService {
     return row;
   }
 
+  private assertIntervals({
+    intervalDays,
+    intervalServings,
+    menuItemIds,
+  }: {
+    intervalDays: number | null;
+    intervalServings: number | null;
+    menuItemIds: string[];
+  }) {
+    if (intervalDays === null && intervalServings === null)
+      throw badRequestError('equipmentMaintenanceIntervalRequired');
+    if (intervalServings !== null && !menuItemIds.length)
+      throw badRequestError('equipmentMaintenanceMenuItemsRequired');
+  }
+
+  private async assertOwnMenuItems(
+    organizationId: string,
+    menuItemIds: string[],
+  ) {
+    if (!menuItemIds.length) return;
+
+    const [{ total }] = await this.db
+      .select({ total: count() })
+      .from(menuItem)
+      .innerJoin(menu, eq(menu.id, menuItem.menuId))
+      .where(
+        and(
+          eq(menu.organizationId, organizationId),
+          inArray(menuItem.id, menuItemIds),
+        ),
+      );
+    if (total !== menuItemIds.length)
+      throw badRequestError('equipmentMenuItemNotFound');
+  }
+
+  private async replaceMenuItems(
+    tx: Tx,
+    taskId: string,
+    menuItemIds: string[],
+  ) {
+    await tx
+      .delete(equipmentMaintenanceTaskMenuItem)
+      .where(
+        and(
+          eq(equipmentMaintenanceTaskMenuItem.taskId, taskId),
+          menuItemIds.length
+            ? notInArray(
+                equipmentMaintenanceTaskMenuItem.menuItemId,
+                menuItemIds,
+              )
+            : undefined,
+        ),
+      );
+    if (menuItemIds.length)
+      await tx
+        .insert(equipmentMaintenanceTaskMenuItem)
+        .values(
+          menuItemIds.map((menuItemId) => ({
+            id: randomUUID(),
+            taskId,
+            menuItemId,
+          })),
+        )
+        .onConflictDoNothing()
+        .catch(rejectMissingLinkTarget);
+  }
+
   private async findEquipment(organizationId: string, id: string) {
     const [row] = await this.db
       .select()
@@ -337,12 +487,16 @@ export class EquipmentService {
     return row;
   }
 
-  private selectTasks(where: SQL | undefined) {
-    return this.db
+  private async selectTasks(
+    where: SQL | undefined,
+  ): Promise<EquipmentMaintenanceTaskResponseDto[]> {
+    const rows = await this.db
       .select({
         ...getTableColumns(equipmentMaintenanceTask),
+        menuItemIds: menuItemIdsSql(),
         lastPerformedAt: lastPerformedAtSql(),
         dueAt: dueAtSql(),
+        servingsSinceLast: servingsSinceLastSql(),
       })
       .from(equipmentMaintenanceTask)
       .where(where)
@@ -350,6 +504,9 @@ export class EquipmentService {
         asc(equipmentMaintenanceTask.sortOrder),
         asc(equipmentMaintenanceTask.id),
       );
+    const now = new Date();
+
+    return rows.map((row) => ({ ...row, overdue: isOverdue(row, now) }));
   }
 
   private selectLogs() {

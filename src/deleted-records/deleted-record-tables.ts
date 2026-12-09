@@ -104,6 +104,7 @@ export const RESTORE_PERMISSIONS: Partial<
   equipment: { equipment: ['create'] },
   equipment_maintenance_log: { equipment: ['maintain'] },
   equipment_maintenance_task: { equipment: ['update'] },
+  equipment_maintenance_task_menu_item: { equipment: ['update'] },
   ingredient: { inventory: ['create'] },
   ingredient_price_history: { inventory: ['create'] },
   inventory_lot: { inventoryTransaction: ['create'] },

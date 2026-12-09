@@ -210,7 +210,10 @@
   },
   "equipment": {
     "equipmentMaintenanceInFuture": "The maintenance completion time can't be later than now.",
+    "equipmentMaintenanceIntervalRequired": "Set a maintenance interval in days, servings, or both.",
+    "equipmentMaintenanceMenuItemsRequired": "Choose the menu items whose servings count toward this maintenance.",
     "equipmentMaintenanceTaskNotFound": "This maintenance task couldn't be found. It may have been deleted.",
+    "equipmentMenuItemNotFound": "Some of the selected menu items couldn't be found in this store. They may have been deleted.",
     "equipmentNotFound": "This equipment couldn't be found. It may have been deleted."
   },
   "exceptions": {

@@ -225,6 +225,7 @@
     "due_today": "오늘 기한: {count}건",
     "due_soon": "{days}일 이내 기한: {count}건",
     "item": "{equipment}: {task} (기한 {date})",
+    "item_servings": "{equipment}: {task} (지난 점검 후 {servings}잔 제공, 주기 {interval}잔)",
     "action": "대시보드 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."

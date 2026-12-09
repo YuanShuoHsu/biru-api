@@ -64,13 +64,34 @@ describe('CreateEquipmentMaintenanceTaskDto', () => {
       }),
     ).toEqual(errors);
   });
+
+  it.each([
+    [{ intervalServings: 3000, menuItemIds: ['latte'] }, []],
+    [{ intervalServings: 0 }, ['intervalServings']],
+    [{ intervalServings: 1_000_001 }, ['intervalServings']],
+    [{ menuItemIds: ['latte', 'latte'] }, ['menuItemIds']],
+    [{ menuItemIds: 'latte' }, ['menuItemIds']],
+  ])('使用量週期 %j', async (fields, errors) => {
+    expect(
+      await errorsOf(CreateEquipmentMaintenanceTaskDto, {
+        name: '換濾心',
+        ...fields,
+      }),
+    ).toEqual(errors);
+  });
 });
 
 describe('UpdateEquipmentMaintenanceTaskDto', () => {
-  it('rejects a null interval', async () => {
+  it('以 null 清除其中一種週期，但名稱不能是 null', async () => {
     expect(
-      await errorsOf(UpdateEquipmentMaintenanceTaskDto, { intervalDays: null }),
-    ).toEqual(['intervalDays']);
+      await errorsOf(UpdateEquipmentMaintenanceTaskDto, {
+        intervalDays: null,
+        intervalServings: null,
+      }),
+    ).toEqual([]);
+    expect(
+      await errorsOf(UpdateEquipmentMaintenanceTaskDto, { name: null }),
+    ).toEqual(['name']);
   });
 });
 
