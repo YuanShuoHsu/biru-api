@@ -741,7 +741,6 @@ describe('SharedCartsService', () => {
       expect(guest.cart).toEqual({
         checkout: null,
         code: null,
-        currency: 'TWD',
         expiresAt: expect.any(Date),
         items: [],
         me: {
@@ -754,6 +753,7 @@ describe('SharedCartsService', () => {
         mode: 'pickup',
         outgoingRequest: null,
         participants: [],
+        priceCurrency: 'TWD',
         requests: [],
         socketToken: expect.any(String),
         subtotal: '0.00',
@@ -1854,7 +1854,7 @@ describe('SharedCartsService', () => {
         { amount: '230.00', unitPrice: '115.00' },
         { amount: '240.00', unitPrice: '80.00' },
       ]);
-      expect(cart).toMatchObject({ currency: 'TWD', subtotal: '470.00' });
+      expect(cart).toMatchObject({ priceCurrency: 'TWD', subtotal: '470.00' });
     });
 
     it('leaves an item that can no longer be ordered unpriced and out of the subtotal', async () => {
@@ -1885,6 +1885,73 @@ describe('SharedCartsService', () => {
       }
     });
 
+    it('leaves an item outside its available hours unpriced unless the cart is for pickup', async () => {
+      const dineIn = await service.create(
+        SLUG,
+        { mode: 'dineIn' },
+        null,
+        tableSession(3),
+        undefined,
+      );
+      await addItems(dineIn, [item('latte'), item('cake')]);
+      const pickup = await startPickup();
+      await addItems(pickup, [item('cake')]);
+      const laterHour = String(
+        (new Date().getUTCHours() + 8 + 2) % 24,
+      ).padStart(2, '0');
+      await db
+        .update(schema.offer)
+        .set({ availableHours: `Mo-Su ${laterHour}:00-${laterHour}:30` })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const { cart } = await service.findCurrent(
+          SLUG,
+          null,
+          cookiesOf(dineIn.issued),
+        );
+        expect(cart.items).toMatchObject([
+          { amount: '100.00', menuItemId: 'latte', unitPrice: '100.00' },
+          { amount: null, menuItemId: 'cake', unitPrice: null },
+        ]);
+        expect(cart.subtotal).toBe('100.00');
+        expect(
+          (await service.findCurrent(SLUG, null, cookiesOf(pickup.issued))).cart
+            .items,
+        ).toMatchObject([{ amount: '80.00', unitPrice: '80.00' }]);
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availableHours: null })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('prices each participant within a purchase limit the order only checks at checkout', async () => {
+      await db
+        .update(schema.offer)
+        .set({ eligibleQuantity: { maxValue: 1 } })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const host = await startPickup();
+        const guest = await joinApproved(host);
+        await addItems(host, [item('cake')]);
+        const { cart } = await addItems(guest, [item('cake')]);
+
+        expect(cart.items).toMatchObject([
+          { amount: '80.00', unitPrice: '80.00' },
+          { amount: '80.00', unitPrice: '80.00' },
+        ]);
+        expect(cart.subtotal).toBe('160.00');
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ eligibleQuantity: null })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
     it('shows a pending requester no subtotal', async () => {
       const host = await startPickup();
       await addItems(host, [item('latte', 2)]);
@@ -1892,7 +1959,7 @@ describe('SharedCartsService', () => {
 
       expect(
         (await service.findCurrent(SLUG, null, cookiesOf(guest.issued))).cart,
-      ).toMatchObject({ currency: 'TWD', items: [], subtotal: '0.00' });
+      ).toMatchObject({ items: [], priceCurrency: 'TWD', subtotal: '0.00' });
     });
 
     it('refuses items of another cart', async () => {

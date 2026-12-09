@@ -52,7 +52,7 @@ class SharedCartItemResponseDto extends CreateOrderItemDto {
 
   @ApiProperty({
     description:
-      '每份單價，含客製選項、加購與自備杯折抵；品項或選項目前無法點選時為 null，送單會被拒絕',
+      '每份單價，含客製選項、加購與自備杯折抵；品項或選項目前無法點選（自取以外的模式含現在不在供應時段）時為 null，送單會被拒絕。限購等跨品項的檢查在送單時才做，所以不是 null 也可能被拒絕',
     nullable: true,
     type: String,
   })
@@ -137,7 +137,10 @@ export class SharedCartResponseDto {
   })
   subtotal: string;
 
-  currency: string;
+  @ApiProperty({
+    description: 'unitPrice、amount 與 subtotal 的幣別；來自店家設定',
+  })
+  priceCurrency: string;
 
   @ApiProperty({
     description:

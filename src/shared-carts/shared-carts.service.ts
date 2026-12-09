@@ -729,11 +729,13 @@ export class SharedCartsService {
     mode: OrderMode,
   ): Promise<(ResolvedOrderItem | null)[]> {
     if (!items.length) return [];
+    const availableAt = mode === 'pickup' ? null : new Date();
     try {
       return await this.orderPricingService.resolveOrderItems(
         organizationId,
         items,
         mode,
+        availableAt,
       );
     } catch (error) {
       if (!isClientError(error)) throw error;
@@ -746,6 +748,7 @@ export class SharedCartsService {
           organizationId,
           [item],
           mode,
+          availableAt,
         );
         prices.push(price);
       } catch (error) {
@@ -844,7 +847,6 @@ export class SharedCartsService {
       cart: {
         checkout: isActive ? liveCheckout(cart) : null,
         code: isActive ? cart.code : null,
-        currency: org.currency,
         expiresAt: isActive
           ? new Date(cart.lastActivityAt.getTime() + SHARED_CART_TTL_MS)
           : new Date(me.requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS),
@@ -873,6 +875,7 @@ export class SharedCartsService {
             ...profileOf(person),
             isMe: person.id === participantId,
           })),
+        priceCurrency: org.currency,
         requests: visible
           .filter(({ status }) => status === 'pending')
           .map((person) => ({
