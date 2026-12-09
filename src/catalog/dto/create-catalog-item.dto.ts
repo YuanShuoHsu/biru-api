@@ -17,6 +17,22 @@ import {
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { CreateMenuItemDto } from '../../menus/dto/create-menu-item.dto.js';
 
+export class CatalogItemAddOnDto {
+  @ApiPropertyOptional({
+    description: '加購的目錄品項 id；與 catalogSectionId 擇一',
+  })
+  @IsOptional()
+  @IsString()
+  catalogItemId?: string;
+
+  @ApiPropertyOptional({
+    description: '加購的目錄分類 id；與 catalogItemId 擇一',
+  })
+  @IsOptional()
+  @IsString()
+  catalogSectionId?: string;
+}
+
 export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   'name',
   'description',
@@ -78,4 +94,18 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   @ArrayUnique()
   @IsString({ each: true })
   modifierGroupIds?: string[];
+
+  @ApiPropertyOptional({
+    description: '這個品項的加購目標，依陣列順序排列；整組取代',
+    type: [CatalogItemAddOnDto],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique(({ catalogItemId, catalogSectionId }: CatalogItemAddOnDto) =>
+    JSON.stringify([catalogItemId, catalogSectionId]),
+  )
+  @ValidateNested({ each: true })
+  @Type(() => CatalogItemAddOnDto)
+  addOns?: CatalogItemAddOnDto[];
 }

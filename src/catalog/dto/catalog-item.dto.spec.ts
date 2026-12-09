@@ -80,3 +80,59 @@ describe('catalog item modifier groups', () => {
     },
   );
 });
+
+describe('catalog item add-ons', () => {
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 接受加購品項與分類並保留順序，也接受空陣列',
+    async (cls) => {
+      const addOns = [{ catalogSectionId: 'cake' }, { catalogItemId: 'latte' }];
+      const dto = plainToInstance(cls, { name, addOns });
+      expect(await validate(dto)).toEqual([]);
+      expect(dto).toHaveProperty('addOns', addOns);
+      expect(
+        await validate(plainToInstance(cls, { name, addOns: [] })),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 拒絕 null、非陣列、非物件的加購、非字串的 id、重複的目標與超過 100 個',
+    async (cls) => {
+      for (const addOns of [
+        null,
+        { catalogItemId: 'latte' },
+        ['latte'],
+        [{ catalogItemId: 1 }],
+        [{ catalogSectionId: ['cake'] }],
+        [
+          { catalogItemId: 'latte' },
+          { catalogSectionId: 'cake' },
+          { catalogItemId: 'latte' },
+        ],
+        [{ catalogSectionId: 'cake' }, { catalogSectionId: 'cake' }],
+        Array.from({ length: 101 }, (_, index) => ({
+          catalogItemId: `item-${index}`,
+        })),
+      ])
+        expect(
+          (await validate(plainToInstance(cls, { name, addOns }))).map(
+            ({ property }) => property,
+          ),
+        ).toEqual(['addOns']);
+    },
+  );
+
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 同一 id 分別作為品項與分類時不算重複',
+    async (cls) => {
+      expect(
+        await validate(
+          plainToInstance(cls, {
+            name,
+            addOns: [{ catalogItemId: 'cake' }, { catalogSectionId: 'cake' }],
+          }),
+        ),
+      ).toEqual([]);
+    },
+  );
+});

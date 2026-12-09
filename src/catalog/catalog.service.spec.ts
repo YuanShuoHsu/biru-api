@@ -933,6 +933,318 @@ describe('CatalogService', () => {
       });
     });
 
+    describe('addOns', () => {
+      beforeEach(async () => {
+        await db.insert(catalogItem).values([
+          {
+            id: 'local-cake',
+            ownerOrganizationId: ORG,
+            catalogSectionId: 'local',
+            name: name('本店蛋糕'),
+          },
+          {
+            id: 'other-cake',
+            ownerOrganizationId: OTHER_ORG,
+            catalogSectionId: 'other-local',
+            name: name('他店蛋糕'),
+          },
+        ]);
+      });
+
+      const addOnRows = () =>
+        db
+          .select({
+            id: catalogItemAddOn.id,
+            catalogItemId: catalogItemAddOn.catalogItemId,
+            addOnCatalogItemId: catalogItemAddOn.addOnCatalogItemId,
+            addOnCatalogSectionId: catalogItemAddOn.addOnCatalogSectionId,
+            sortOrder: catalogItemAddOn.sortOrder,
+          })
+          .from(catalogItemAddOn)
+          .orderBy(
+            asc(catalogItemAddOn.catalogItemId),
+            asc(catalogItemAddOn.sortOrder),
+          );
+
+      const toItem = (id: string) => ({
+        catalogItemId: id,
+        catalogSectionId: null,
+      });
+      const toSection = (id: string) => ({
+        catalogItemId: null,
+        catalogSectionId: id,
+      });
+
+      it('建立品項時依傳入順序寫入加購品項與分類，讀取與列表都依順序回傳', async () => {
+        const created = await service.createItem('coffee', {
+          name: name('麥芽可可拿鐵'),
+          addOns: [{ catalogSectionId: 'drinks' }, { catalogItemId: 'latte' }],
+        });
+
+        const expected = [toSection('drinks'), toItem('latte')];
+        expect(created.addOns).toEqual(expected);
+        expect((await service.item(created.id)).addOns).toEqual(expected);
+        expect(
+          (await service.items('coffee')).map(({ id, addOns }) => [id, addOns]),
+        ).toEqual([
+          [created.id, expected],
+          ['latte', []],
+          ['mocha', []],
+        ]);
+      });
+
+      it('更新時整組取代並依新順序排列，沿用既有加購列，沒帶就保留，空陣列清空，不動其他品項', async () => {
+        await db.insert(catalogItemAddOn).values([
+          {
+            id: 'latte-mocha',
+            catalogItemId: 'latte',
+            addOnCatalogItemId: 'mocha',
+            sortOrder: 0,
+          },
+          {
+            id: 'latte-drinks',
+            catalogItemId: 'latte',
+            addOnCatalogSectionId: 'drinks',
+            sortOrder: 1,
+          },
+          {
+            id: 'mocha-latte',
+            catalogItemId: 'mocha',
+            addOnCatalogItemId: 'latte',
+            sortOrder: 0,
+          },
+        ]);
+        const mochaLatte = {
+          id: 'mocha-latte',
+          catalogItemId: 'mocha',
+          addOnCatalogItemId: 'latte',
+          addOnCatalogSectionId: null,
+          sortOrder: 0,
+        };
+
+        expect(
+          await service.updateItem('latte', {
+            addOns: [
+              { catalogSectionId: 'drinks' },
+              { catalogItemId: 'tea' },
+              { catalogItemId: 'mocha' },
+            ],
+          }),
+        ).toMatchObject({
+          addOns: [toSection('drinks'), toItem('tea'), toItem('mocha')],
+        });
+        expect(await addOnRows()).toEqual([
+          {
+            id: 'latte-drinks',
+            catalogItemId: 'latte',
+            addOnCatalogItemId: null,
+            addOnCatalogSectionId: 'drinks',
+            sortOrder: 0,
+          },
+          {
+            id: expect.any(String),
+            catalogItemId: 'latte',
+            addOnCatalogItemId: 'tea',
+            addOnCatalogSectionId: null,
+            sortOrder: 1,
+          },
+          {
+            id: 'latte-mocha',
+            catalogItemId: 'latte',
+            addOnCatalogItemId: 'mocha',
+            addOnCatalogSectionId: null,
+            sortOrder: 2,
+          },
+          mochaLatte,
+        ]);
+        expect(
+          await service.updateItem('latte', { discontinued: true }),
+        ).toMatchObject({
+          addOns: [toSection('drinks'), toItem('tea'), toItem('mocha')],
+        });
+        expect(
+          await service.updateItem('latte', {
+            addOns: [{ catalogItemId: 'tea' }],
+          }),
+        ).toMatchObject({ addOns: [toItem('tea')] });
+        expect(await service.updateItem('latte', { addOns: [] })).toMatchObject(
+          { addOns: [] },
+        );
+        expect(await addOnRows()).toEqual([mochaLatte]);
+      });
+
+      it('每筆加購沒有或同時指定品項與分類、或加購自己時拒絕，不寫入任何變更', async () => {
+        for (const addOns of [
+          [{}],
+          [{ catalogItemId: 'mocha', catalogSectionId: 'drinks' }],
+        ])
+          expect(
+            await errorCode(
+              service.updateItem('latte', { discontinued: true, addOns }),
+            ),
+          ).toBe('catalogItemAddOnTargetRequired');
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              discontinued: true,
+              addOns: [{ catalogItemId: 'mocha' }, { catalogItemId: 'latte' }],
+            }),
+          ),
+        ).toBe('catalogItemAddOnSelf');
+        expect(await addOnRows()).toEqual([]);
+        expect((await service.item('latte')).discontinued).toBe(false);
+      });
+
+      it('加購的品項或分類不存在時回找不到，不寫入任何變更', async () => {
+        for (const addOns of [
+          [{ catalogItemId: 'mocha' }, { catalogItemId: 'missing' }],
+          [{ catalogItemId: 'mocha' }, { catalogSectionId: 'missing' }],
+        ])
+          expect(
+            await errorCode(
+              service.updateItem('latte', { discontinued: true, addOns }),
+            ),
+          ).toBe('catalogItemAddOnTargetNotFound');
+        expect(await addOnRows()).toEqual([]);
+        expect((await service.item('latte')).discontinued).toBe(false);
+        expect(
+          await errorCode(
+            service.createItem('coffee', {
+              name: name('美式'),
+              addOns: [{ catalogSectionId: 'missing' }],
+            }),
+          ),
+        ).toBe('catalogItemAddOnTargetNotFound');
+        expect(await sortOrdersOf('coffee')).toEqual([
+          ['latte', 0],
+          ['mocha', 1],
+        ]);
+      });
+
+      it('品牌品項只能加購品牌品項與分類，獨家品項可再加購同門市的獨家品項與分類', async () => {
+        for (const addOns of [
+          [{ catalogItemId: 'mocha' }, { catalogItemId: 'local-cake' }],
+          [{ catalogSectionId: 'local' }],
+        ])
+          expect(await errorCode(service.updateItem('latte', { addOns }))).toBe(
+            'catalogItemAddOnOwnerMismatch',
+          );
+        await db
+          .update(catalogItem)
+          .set({ ownerOrganizationId: ORG })
+          .where(eq(catalogItem.id, 'latte'));
+        for (const addOns of [
+          [{ catalogItemId: 'other-cake' }],
+          [{ catalogSectionId: 'other-local' }],
+        ])
+          expect(await errorCode(service.updateItem('latte', { addOns }))).toBe(
+            'catalogItemAddOnOwnerMismatch',
+          );
+        expect(await addOnRows()).toEqual([]);
+        expect(
+          await service.updateItem('latte', {
+            addOns: [
+              { catalogItemId: 'local-cake' },
+              { catalogSectionId: 'local' },
+              { catalogItemId: 'mocha' },
+              { catalogSectionId: 'drinks' },
+            ],
+          }),
+        ).toMatchObject({
+          addOns: [
+            toItem('local-cake'),
+            toSection('local'),
+            toItem('mocha'),
+            toSection('drinks'),
+          ],
+        });
+      });
+
+      it('PATCH 只帶加購時，以品項為對象寫入異動紀錄', async () => {
+        await db.delete(auditLog);
+        const body = { addOns: [{ catalogItemId: 'mocha' }] };
+        const request = {
+          body,
+          method: 'PATCH',
+          params: { catalogItemId: 'latte' },
+          user: { id: 'admin', name: '管理員', email: 'admin@example.com' },
+        };
+        const handler: unknown = Reflect.get(
+          AdminCatalogController.prototype,
+          'updateItem',
+        );
+        const context = {
+          getClass: () => AdminCatalogController,
+          getHandler: () => handler,
+          getType: () => 'http',
+          switchToHttp: () => ({ getRequest: () => request }),
+        } as unknown as ExecutionContext;
+        const next: CallHandler = {
+          handle: () => from(service.updateItem('latte', body)),
+        };
+
+        await lastValueFrom(
+          new AuditInterceptor(
+            new Reflector(),
+            db as unknown as DrizzleDB,
+          ).intercept(context, next),
+        );
+
+        await vi.waitFor(async () =>
+          expect(await db.select().from(auditLog)).toEqual([
+            expect.objectContaining({
+              action: 'update',
+              resource: 'catalogItem',
+              resourceId: 'latte',
+              resourceLabel: name('拿鐵'),
+              changes: expect.objectContaining({
+                addOnCatalogItemId: { before: null, after: 'mocha' },
+              }),
+            }),
+          ]),
+        );
+      });
+
+      it('刪除品項時連帶刪除加購並回傳原本的加購', async () => {
+        await db.insert(catalogItemAddOn).values([
+          {
+            id: 'latte-drinks',
+            catalogItemId: 'latte',
+            addOnCatalogSectionId: 'drinks',
+            sortOrder: 0,
+          },
+          {
+            id: 'latte-mocha',
+            catalogItemId: 'latte',
+            addOnCatalogItemId: 'mocha',
+            sortOrder: 1,
+          },
+        ]);
+
+        expect((await service.deleteItem('latte')).addOns).toEqual([
+          toSection('drinks'),
+          toItem('mocha'),
+        ]);
+        expect(await addOnRows()).toEqual([]);
+      });
+
+      it('刪除分類時連帶刪除以它為目標的加購', async () => {
+        await db
+          .insert(catalogSection)
+          .values({ id: 'seasonal', name: name('季節限定') });
+        await service.updateItem('latte', {
+          addOns: [
+            { catalogSectionId: 'seasonal' },
+            { catalogItemId: 'mocha' },
+          ],
+        });
+
+        await service.deleteSection('seasonal');
+
+        expect((await service.item('latte')).addOns).toEqual([toItem('mocha')]);
+      });
+    });
+
     describe('deleteItem', () => {
       it('還有門市上架列時拒絕並列出門市，已下架的上架列也算', async () => {
         await db.insert(menuItem).values([

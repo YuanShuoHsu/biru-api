@@ -143,6 +143,10 @@
     "idempotencyConflict": "前回の送信は異なる内容ですでに記録されています。もう一度記録せず、記録一覧を確認してください。"
   },
   "catalog": {
+    "catalogItemAddOnOwnerMismatch": "ブランド商品にはブランドの商品またはカテゴリのみ、店舗限定商品には同じ店舗の限定商品またはカテゴリも追加購入に指定できます",
+    "catalogItemAddOnSelf": "追加購入商品に商品自身は指定できません",
+    "catalogItemAddOnTargetNotFound": "追加購入の商品またはカテゴリが見つかりません。削除された可能性があります",
+    "catalogItemAddOnTargetRequired": "追加購入には商品かカテゴリをどちらか一つだけ指定してください",
     "catalogItemListed": "次の店舗にまだこの商品の掲載データがあります：{names}。現在は削除できません",
     "catalogItemModifierGroupOwnerMismatch": "ブランド商品にはブランドのオプショングループのみ、店舗限定商品には同じ店舗の限定グループも連結できます",
     "catalogItemNotFound": "商品が見つかりません。削除された可能性があります",

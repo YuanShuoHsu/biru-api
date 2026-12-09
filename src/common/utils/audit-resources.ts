@@ -127,6 +127,7 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
+  catalogItemAddOn,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifierRule,
