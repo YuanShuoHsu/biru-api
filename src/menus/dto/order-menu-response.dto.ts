@@ -162,7 +162,7 @@ class OrderMenuModifierGroupResponseDto {
 
   @ApiProperty({
     description:
-      '最少選擇數量；>= 1 代表必選。群組內每個選項都因溫度不符、被這個品項停用或 requiredModifiersMissing 而不可選時不必選；互斥與還沒選到需要的選項不算',
+      '最少選擇數量；>= 1 代表必選。群組內每個選項都因溫度不符、被這個品項停用、requiredModifiersMissing，或 requiresModifierIds 全因品項選的溫度不可選而不可選時不必選；互斥與還沒選到需要的選項不算',
   })
   minSelectionCount: number;
 
