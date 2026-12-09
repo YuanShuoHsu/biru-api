@@ -278,6 +278,48 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     ]);
   });
 
+  it('每日排程只處理今年還沒拿到生日券的壽星', async () => {
+    const may20 = new Date('2026-05-20T04:00:00Z');
+
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(1);
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(0);
+  });
+
+  it('去年拿過生日券的壽星今年仍會拿到', async () => {
+    await db.insert(userCoupon).values({
+      couponId: 'birthday',
+      createdAt: new Date('2025-12-31T15:59:59Z'),
+      id: 'last-year',
+      source: 'birthday',
+      userId: 'may',
+    });
+
+    await expect(
+      service.issueBirthdayCoupons(new Date('2026-05-20T04:00:00Z')),
+    ).resolves.toBe(1);
+    await expect(
+      wallet().then((rows) => rows.filter((row) => row.userId === 'may')),
+    ).resolves.toHaveLength(2);
+  });
+
+  it('新增第二張生日券時，已拿過第一張的壽星仍會補到新券', async () => {
+    const may20 = new Date('2026-05-20T04:00:00Z');
+    await service.issueBirthdayCoupons(may20);
+    await db.insert(coupon).values({
+      code: 'BIRTHDAY2',
+      discountType: 'fixed',
+      discountValue: '50',
+      id: 'birthday-2',
+      issueTrigger: 'birthday',
+    });
+
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(1);
+    await expect(wallet()).resolves.toEqual([
+      { couponId: 'birthday', source: 'birthday', userId: 'may' },
+      { couponId: 'birthday-2', source: 'birthday', userId: 'may' },
+    ]);
+  });
+
   it('生日券的總量已用完時不發券', async () => {
     await db
       .update(coupon)
