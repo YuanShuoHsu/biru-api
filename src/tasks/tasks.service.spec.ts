@@ -13,7 +13,7 @@ describe('TasksService.handleOfferDailyLimitResetCron', () => {
   const resetDailyLimits = vi.fn<MenuStockService['resetDailyLimits']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(...Array<undefined>(8), { resetDailyLimits });
+  )(...Array<undefined>(9), { resetDailyLimits });
 
   beforeEach(() => {
     resetDailyLimits.mockReset();
@@ -60,7 +60,7 @@ describe('TasksService.handleExpiredLotsCron', () => {
   const refresh = vi.fn<MenuStockService['refresh']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(...Array<undefined>(6), { wasteExpiredLots }, undefined, { refresh });
+  )(...Array<undefined>(7), { wasteExpiredLots }, undefined, { refresh });
 
   beforeEach(() => {
     wasteExpiredLots.mockReset();
@@ -95,7 +95,7 @@ describe('TasksService.handleWaitlistOverdueCron', () => {
   const emitNewlyOverdue = vi.fn<WaitlistService['emitNewlyOverdue']>();
   const createService = () =>
     new (TasksService as unknown as new (...args: unknown[]) => TasksService)(
-      ...Array<undefined>(15),
+      ...Array<undefined>(16),
       { emitNewlyOverdue },
     );
 
@@ -149,7 +149,7 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
     vi.fn<OrderNotificationsService['notifyPlatformDailyDigest']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(...Array<undefined>(4), { sweep }, ...Array<undefined>(4), {
+  )(...Array<undefined>(5), { sweep }, ...Array<undefined>(4), {
     notifyPlatformDailyDigest,
   });
 

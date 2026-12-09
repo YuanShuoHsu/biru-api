@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ApiProperty,
   ApiPropertyOptional,
@@ -86,6 +86,16 @@ export class EquipmentQueryDto extends PickType(PaginationQueryDto, [
   'offset',
 ] as const) {}
 
+export class EquipmentMaintenanceDueQueryDto {
+  @ApiPropertyOptional({ description: '列出幾天內到期的保養項目（含已逾期）' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  withinDays?: number = 7;
+}
+
 export class EquipmentMaintenanceTaskResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() equipmentId: string;
@@ -94,8 +104,21 @@ export class EquipmentMaintenanceTaskResponseDto {
   @ApiProperty() sortOrder: number;
   @ApiProperty({ nullable: true, type: Date })
   lastPerformedAt: Date | null;
+  @ApiProperty() dueAt: Date;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
+}
+
+export class EquipmentMaintenanceDueResponseDto {
+  @ApiProperty() id: string;
+  @ApiProperty() equipmentId: string;
+  @ApiProperty() equipmentName: string;
+  @ApiProperty() name: string;
+  @ApiProperty() intervalDays: number;
+  @ApiProperty({ nullable: true, type: Date })
+  lastPerformedAt: Date | null;
+  @ApiProperty() dueAt: Date;
+  @ApiProperty() overdue: boolean;
 }
 
 export class EquipmentResponseDto {

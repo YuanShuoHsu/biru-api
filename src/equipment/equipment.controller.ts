@@ -33,6 +33,8 @@ import {
   CreateEquipmentDto,
   CreateEquipmentMaintenanceTaskDto,
   EquipmentListResponseDto,
+  EquipmentMaintenanceDueQueryDto,
+  EquipmentMaintenanceDueResponseDto,
   EquipmentMaintenanceTaskResponseDto,
   EquipmentQueryDto,
   EquipmentResponseDto,
@@ -56,6 +58,19 @@ export class EquipmentController {
     @Query() query: EquipmentQueryDto,
   ): Promise<EquipmentListResponseDto> {
     return this.equipmentService.findAll(organizationId, query);
+  }
+
+  @Get('maintenance/due')
+  @Roles({ equipment: ['read'] }, 'organizationSlug')
+  @ApiOkResponse({ type: [EquipmentMaintenanceDueResponseDto] })
+  @ApiOperation({
+    summary: '查詢已逾期與指定天數內到期的保養項目，依到期時間排序',
+  })
+  findDue(
+    @OrganizationId() organizationId: string,
+    @Query() query: EquipmentMaintenanceDueQueryDto,
+  ): Promise<EquipmentMaintenanceDueResponseDto[]> {
+    return this.equipmentService.findDue(organizationId, query);
   }
 
   @Post()
