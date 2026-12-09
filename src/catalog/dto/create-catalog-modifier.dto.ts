@@ -76,7 +76,7 @@ export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
 
   @ApiPropertyOptional({
     description:
-      '要先選了其中任一個目錄客製選項才能選這個選項；只計算品項上有的選項，都不在品項上時不限制；整組取代',
+      '要先選了其中任一個目錄客製選項才能選這個選項；只計算這個品項上有、未停售、沒被這個品項停用且符合所選溫度的選項，一個都沒有時這個選項在這個品項不可選；整組取代',
     type: [String],
   })
   @ValidateIf((_, value) => value !== undefined)
