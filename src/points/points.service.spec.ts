@@ -892,6 +892,32 @@ describe('PointsService.findAllForOrganization', () => {
       );
     };
 
+    it('補漏中途失敗時不留下沒評定等級的入點，下次補漏照樣升級', async () => {
+      for (const [id, userId] of [
+        ['o1', 'amy'],
+        ['o2', 'bob'],
+      ])
+        await addPaidOrder(id, ORG, userId, {
+          paymentDate: new Date().toISOString(),
+          unitPrice: '600',
+        });
+      vi.spyOn(MemberTiersService.prototype, 'upgrade').mockRejectedValueOnce(
+        new Error('connection lost'),
+      );
+
+      await expect(syncOrganization()).rejects.toThrow('connection lost');
+      vi.restoreAllMocks();
+      await syncOrganization();
+
+      expect(await tiers()).toEqual(
+        expect.arrayContaining([
+          { tier: 'bronze', userId: 'amy' },
+          { tier: 'bronze', userId: 'bob' },
+        ]),
+      );
+      expect(await settledOrderIds()).toEqual(['o1', 'o2']);
+    });
+
     it('入點後在同一個 transaction 升級', async () => {
       await addEarnedOrder('o1');
 
