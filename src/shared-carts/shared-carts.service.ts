@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
@@ -21,6 +21,7 @@ import {
 } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
+import { sumOrderItems } from '../common/utils/order-items.js';
 import { organizationClosedError } from '../common/utils/organization-closure.js';
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import {
@@ -48,7 +49,10 @@ import {
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { badRequestError as orderBadRequestError } from '../orders/order-errors.js';
-import { OrderPricingService } from '../orders/order-pricing.service.js';
+import {
+  OrderPricingService,
+  type ResolvedOrderItem,
+} from '../orders/order-pricing.service.js';
 import {
   isOpenDineInTable,
   verifyOrderQrSession,
@@ -96,6 +100,7 @@ type SharedCartUser = { id: string; name: string; sessionId: string };
 
 type Org = {
   closedAt: Date | null;
+  currency: string;
   dineInTableCount: number | null;
   id: string;
   qrSecret: string | null;
@@ -116,6 +121,9 @@ export type SharedCartResult = {
   cart: SharedCartResponseDto;
   issued: IssuedSharedCartParticipant;
 };
+
+const isClientError = (error: unknown) =>
+  error instanceof HttpException && error.getStatus() < 500;
 
 export const sharedCartCode = () =>
   randomInt(0, 10_000).toString().padStart(4, '0');
@@ -445,7 +453,12 @@ export class SharedCartsService {
   private async getOrg(slug: string): Promise<Org> {
     const org = await this.db.query.organization.findFirst({
       where: eq(organization.slug, slug),
-      columns: { closedAt: true, dineInTableCount: true, id: true },
+      columns: {
+        closedAt: true,
+        currency: true,
+        dineInTableCount: true,
+        id: true,
+      },
     });
     if (!org) throw organizationNotFoundError();
     return { ...org, qrSecret: await this.orderQrService.secretOf(org.id) };
@@ -710,6 +723,38 @@ export class SharedCartsService {
     );
   }
 
+  private async priceItems(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+  ): Promise<(ResolvedOrderItem | null)[]> {
+    if (!items.length) return [];
+    try {
+      return await this.orderPricingService.resolveOrderItems(
+        organizationId,
+        items,
+        mode,
+      );
+    } catch (error) {
+      if (!isClientError(error)) throw error;
+    }
+
+    const prices: (ResolvedOrderItem | null)[] = [];
+    for (const item of items)
+      try {
+        const [price] = await this.orderPricingService.resolveOrderItems(
+          organizationId,
+          [item],
+          mode,
+        );
+        prices.push(price);
+      } catch (error) {
+        if (!isClientError(error)) throw error;
+        prices.push(null);
+      }
+    return prices;
+  }
+
   private async view(
     org: Org,
     deviceKey: string,
@@ -783,6 +828,7 @@ export class SharedCartsService {
           .where(eq(sharedCartItem.sharedCartId, cart.id))
           .orderBy(asc(sharedCartItem.createdAt), asc(sharedCartItem.id))
       : [];
+    const prices = await this.priceItems(org.id, items, cart.mode);
 
     const profileOf = (person: (typeof people)[number]) => {
       const shown = shownProfile(person);
@@ -798,10 +844,18 @@ export class SharedCartsService {
       cart: {
         checkout: isActive ? liveCheckout(cart) : null,
         code: isActive ? cart.code : null,
+        currency: org.currency,
         expiresAt: isActive
           ? new Date(cart.lastActivityAt.getTime() + SHARED_CART_TTL_MS)
           : new Date(me.requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS),
-        items,
+        items: items.map((item, index) => {
+          const price = prices[index];
+          return {
+            ...item,
+            amount: price ? sumOrderItems([price]).toFixed(2) : null,
+            unitPrice: price?.unitPrice ?? null,
+          };
+        }),
         me: { ...profileOf(me), status: me.status },
         mode: cart.mode,
         outgoingRequest:
@@ -825,6 +879,9 @@ export class SharedCartsService {
             ...profileOf(person),
             requestedAt: person.requestedAt,
           })),
+        subtotal: Math.round(
+          sumOrderItems(prices.filter((price) => price !== null)),
+        ).toFixed(2),
         socketToken: issueSharedCartSocketToken(
           org.id,
           org.qrSecret,

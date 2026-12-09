@@ -138,7 +138,10 @@ describe('SharedCartsService', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('elsewhere', 'Elsewhere', 'elsewhere', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('elsewhere-menu', 'elsewhere', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}'), ('foreign', 'elsewhere-menu', '{"zh-TW":"別家"}');
-       insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now()), ('foreign-offer', 'foreign', 50, now());`,
+       insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now()), ('foreign-offer', 'foreign', 50, now());
+       insert into modifier_group (id, menu_id, display_name) values ('extras', 'menu', '{"zh-TW":"加料"}');
+       insert into modifier (id, modifier_group_id, display_name, price_adjustment) values ('extra-shot', 'extras', '{"zh-TW":"加濃縮"}', 15);
+       insert into menu_item_modifier_group (id, menu_item_id, modifier_group_id) values ('latte-extras', 'latte', 'extras');`,
     );
   }, 120_000);
 
@@ -738,6 +741,7 @@ describe('SharedCartsService', () => {
       expect(guest.cart).toEqual({
         checkout: null,
         code: null,
+        currency: 'TWD',
         expiresAt: expect.any(Date),
         items: [],
         me: {
@@ -752,6 +756,7 @@ describe('SharedCartsService', () => {
         participants: [],
         requests: [],
         socketToken: expect.any(String),
+        subtotal: '0.00',
         tableNumber: null,
       });
       expect(
@@ -1529,6 +1534,7 @@ describe('SharedCartsService', () => {
       expect(cart.items).toEqual([
         {
           addOns: [],
+          amount: null,
           id: 'item',
           menuItemId: 'latte',
           modifiers: { size: ['large'] },
@@ -1536,6 +1542,7 @@ describe('SharedCartsService', () => {
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: 'HalfSugar',
+          unitPrice: null,
         },
       ]);
       const [row] = await db.select().from(sharedCart);
@@ -1672,6 +1679,7 @@ describe('SharedCartsService', () => {
       expect(added.cart.items).toEqual([
         {
           addOns: [],
+          amount: '200.00',
           id: expect.any(String),
           menuItemId: 'latte',
           modifiers: {},
@@ -1679,6 +1687,7 @@ describe('SharedCartsService', () => {
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: null,
+          unitPrice: '100.00',
         },
         expect.objectContaining({
           menuItemId: 'cake',
@@ -1830,6 +1839,60 @@ describe('SharedCartsService', () => {
       expect(await db.select().from(sharedCartItem)).toMatchObject([
         { menuItemId: 'latte' },
       ]);
+    });
+
+    it('prices every item and the subtotal in the store currency', async () => {
+      const host = await startPickup();
+      const guest = await joinApproved(host);
+
+      await addItems(host, [
+        { ...item('latte', 2), modifiers: { extras: ['extra-shot'] } },
+      ]);
+      const { cart } = await addItems(guest, [item('cake', 3)]);
+
+      expect(cart.items).toMatchObject([
+        { amount: '230.00', unitPrice: '115.00' },
+        { amount: '240.00', unitPrice: '80.00' },
+      ]);
+      expect(cart).toMatchObject({ currency: 'TWD', subtotal: '470.00' });
+    });
+
+    it('leaves an item that can no longer be ordered unpriced and out of the subtotal', async () => {
+      const host = await startPickup();
+      await addItems(host, [item('latte', 2), item('cake')]);
+      await db
+        .update(schema.offer)
+        .set({ availability: 'SoldOut' })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const { cart } = await service.findCurrent(
+          SLUG,
+          null,
+          cookiesOf(host.issued),
+        );
+
+        expect(cart.items).toMatchObject([
+          { amount: '200.00', menuItemId: 'latte', unitPrice: '100.00' },
+          { amount: null, menuItemId: 'cake', unitPrice: null },
+        ]);
+        expect(cart.subtotal).toBe('200.00');
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availability: 'InStock' })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('shows a pending requester no subtotal', async () => {
+      const host = await startPickup();
+      await addItems(host, [item('latte', 2)]);
+      const guest = await requestToJoin(host.cart.code);
+
+      expect(
+        (await service.findCurrent(SLUG, null, cookiesOf(guest.issued))).cart,
+      ).toMatchObject({ currency: 'TWD', items: [], subtotal: '0.00' });
     });
 
     it('refuses items of another cart', async () => {
