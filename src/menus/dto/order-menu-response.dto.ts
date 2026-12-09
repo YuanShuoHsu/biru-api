@@ -125,14 +125,20 @@ class OrderMenuModifierResponseDto {
 
   @ApiProperty({
     description:
-      '要先選了其中任一個才能選這個選項的門市客製選項（modifier）id；只計算品項 modifierGroups 內有的選項，都不在時不限制',
+      '這個品項上、要先選了其中任一個才能選這個選項的門市客製選項（modifier）id，對應 modifierGroups 內選項的 id',
     type: [String],
   })
   requiresModifierIds: string[];
 
   @ApiProperty({
     description:
-      '不能和這個選項一起選的門市客製選項（modifier）id，已含對方設定的反向條件',
+      '這個選項設了需要先選的選項，但這個品項上一個都沒有，所以在這個品項不可選；不論客人選了什麼都成立，必選群組的選項全因此或溫度、品項停用而不可選時，該群組不必選',
+  })
+  requiredModifiersMissing: boolean;
+
+  @ApiProperty({
+    description:
+      '這個品項上、不能和這個選項一起選的門市客製選項（modifier）id，已含對方設定的反向條件；它與還沒選到需要的選項都不會讓必選群組變成不必選',
     type: [String],
   })
   excludesModifierIds: string[];
