@@ -688,7 +688,7 @@
       "waitlistGroupChanged": "This ticket can no longer be restored. Please take a new number.",
       "waitlistGroupsInUse": "The party size groups are being updated. Please try again shortly.",
       "waitlistGroupsInvalid": "The party size groups are invalid.",
-      "waitlistIdempotencyConflict": "Your waitlist details have changed. Please take a number again.",
+      "waitlistIdempotencyConflict": "You already took a number with different details. This is your ticket. To change it, cancel it and take a new number.",
       "waitlistPartySizeUnavailable": "We can't take this party size on the waitlist. Please ask a member of staff.",
       "waitlistPhoneInQueue": "This phone number is already on the waitlist.",
       "waitlistQrRequired": "Please scan the QR code in the store to take a number.",

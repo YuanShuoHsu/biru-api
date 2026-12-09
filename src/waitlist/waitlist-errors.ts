@@ -49,7 +49,13 @@ export const badRequestError = (
 export const conflictError = (
   code: WaitlistErrorCode,
   audience: WaitlistAudience,
-) => new ConflictException({ error: 'Conflict', ...errorBody(code, audience) });
+  details?: Record<string, unknown>,
+) =>
+  new ConflictException({
+    error: 'Conflict',
+    ...details,
+    ...errorBody(code, audience),
+  });
 
 export const notFoundError = (
   code: WaitlistErrorCode,

@@ -688,7 +688,7 @@
       "waitlistGroupChanged": "이 번호표는 더 이상 복원할 수 없습니다. 번호표를 다시 받아 주세요.",
       "waitlistGroupsInUse": "인원 그룹을 조정하고 있습니다. 잠시 후 다시 시도해 주세요.",
       "waitlistGroupsInvalid": "인원 그룹 설정이 올바르지 않습니다.",
-      "waitlistIdempotencyConflict": "대기 정보가 변경되었습니다. 다시 번호표를 받아 주세요.",
+      "waitlistIdempotencyConflict": "이미 다른 내용으로 번호표를 받으셨습니다. 이것이 고객님의 번호표입니다. 변경하려면 취소한 후 번호표를 다시 받아 주세요.",
       "waitlistPartySizeUnavailable": "이 인원으로는 대기 등록을 받을 수 없습니다. 직원에게 문의해 주세요.",
       "waitlistPhoneInQueue": "이 전화번호는 이미 대기 중입니다.",
       "waitlistQrRequired": "매장 내 QR 코드를 스캔하여 번호표를 받아 주세요.",

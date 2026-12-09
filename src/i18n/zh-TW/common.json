@@ -688,7 +688,7 @@
       "waitlistGroupChanged": "這張號碼牌已無法恢復，請重新取號。",
       "waitlistGroupsInUse": "候位分組正在調整，請稍後再試。",
       "waitlistGroupsInvalid": "候位分組設定有誤。",
-      "waitlistIdempotencyConflict": "取號內容已變更，請重新取號。",
+      "waitlistIdempotencyConflict": "你先前已用不同的內容取號，這是你的號碼牌。需要更改請先取消再重新取號。",
       "waitlistPartySizeUnavailable": "無法受理此用餐人數的候位，請洽現場服務人員。",
       "waitlistPhoneInQueue": "此電話號碼已在候位中，請勿重複取號。",
       "waitlistQrRequired": "請掃描門市現場的 QR code 取號。",
