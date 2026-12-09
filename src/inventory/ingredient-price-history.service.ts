@@ -39,7 +39,7 @@ type Quote = Pick<
   'eligibleQuantity' | 'eligibleQuantityUnitCode' | 'price'
 >;
 
-const unitPriceOfQuote = (quote: Quote): number | null => {
+export const unitPriceOfQuote = (quote: Quote): number | null => {
   const baseQuantity = baseQuantityOf(quote);
 
   return quote.price != null && baseQuantity
@@ -48,6 +48,12 @@ const unitPriceOfQuote = (quote: Quote): number | null => {
 };
 
 const roundRate = (rate: number) => Math.round(rate * 10000) / 10000;
+
+export const unitPriceChangeRate = (
+  before: number | null,
+  after: number | null,
+): number | null =>
+  before && after !== null ? roundRate(after / before - 1) : null;
 
 const numberOrNull = (value: string | null) =>
   value === null ? null : Number(value);
@@ -287,10 +293,7 @@ export class IngredientPriceHistoryService {
       currency: current.currency,
       unitPriceBefore,
       unitPriceAfter,
-      changeRate:
-        unitPriceBefore && unitPriceAfter !== null
-          ? roundRate(unitPriceAfter / unitPriceBefore - 1)
-          : null,
+      changeRate: unitPriceChangeRate(unitPriceBefore, unitPriceAfter),
       items: rows.map((row) => {
         const price = numberOrNull(row.price);
         const costBefore = numberOrNull(row.costBefore);

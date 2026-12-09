@@ -206,6 +206,17 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "price_change_digest": {
+    "subject": "{organizationName}: 식재료 {count}개의 견적가가 {threshold} 이상 변동",
+    "title": "식재료 가격 변동 알림",
+    "intro": "{organizationName}에서 어제 식재료 {count}개의 단가가 이전 견적보다 {threshold} 이상 변동했습니다. 이 식재료를 사용하는 상품의 원가와 판매가를 확인해 주세요.",
+    "increased": "가격 인상: {count}개",
+    "decreased": "가격 인하: {count}개",
+    "item": "{name}: {quantity} {unit}당 {price} (단가 변동 {rate})",
+    "action": "식재료 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "daily_sales_digest": {
     "subject": "{organizationName}: {date} 영업 요약",
     "title": "어제 영업 요약",

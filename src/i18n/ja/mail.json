@@ -206,6 +206,17 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "price_change_digest": {
+    "subject": "{organizationName}：{count} 件の食材の見積価格が {threshold} 以上変動",
+    "title": "食材価格の変動のお知らせ",
+    "intro": "{organizationName} で昨日、{count} 件の食材の単価が前回の見積から {threshold} 以上変動しました。これらを使う商品の原価と販売価格をご確認ください。",
+    "increased": "値上がり：{count} 件",
+    "decreased": "値下がり：{count} 件",
+    "item": "{name}：{price}／{quantity} {unit}（単価の変動 {rate}）",
+    "action": "食材を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "daily_sales_digest": {
     "subject": "{organizationName}：{date} の営業サマリー",
     "title": "昨日の営業サマリー",

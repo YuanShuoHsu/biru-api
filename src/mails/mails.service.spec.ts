@@ -658,6 +658,47 @@ describe('MailsService 語系', () => {
     expect(sent[0].html).not.toContain('low-stock');
   });
 
+  it('食材報價變動摘要把漲價與降價分組，列出新報價與單位價格變動率', async () => {
+    await service.sendPriceChangeDigest({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/inventory/ingredients?organization=biru',
+      threshold: 0.1,
+      ingredients: [
+        {
+          name: '鮮奶',
+          price: '112.00',
+          eligibleQuantity: '1000.000',
+          eligibleQuantityUnitCode: 'MLT',
+          changeRate: 0.125,
+        },
+        {
+          name: '咖啡豆',
+          price: '450.50',
+          eligibleQuantity: '1.000',
+          eligibleQuantityUnitCode: 'KGM',
+          changeRate: -0.1,
+        },
+      ],
+    });
+
+    expect(sent[0].subject).toBe('Biru：2 項食材報價變動 10% 以上');
+    expect(
+      [...sent[0].html.matchAll(/<h2[^>]*>(.*?)<\/h2>/gs)].map(([, heading]) =>
+        heading.trim(),
+      ),
+    ).toEqual(['漲價：1 項', '降價：1 項']);
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '鮮奶：$112／1,000 mL（單位價格變動 +12.5%）',
+      '咖啡豆：$450.50／1 kg（單位價格變動 -10%）',
+    ]);
+  });
+
   it('測試信用請求者的 lang', async () => {
     await service.sendTestEmail({ email: 'ann@example.com' }, 'ja');
     await service.sendTestEmail({ email: 'ann@example.com' }, undefined);

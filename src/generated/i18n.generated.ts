@@ -998,6 +998,17 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "price_change_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "increased": string;
+            "decreased": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "daily_sales_digest": {
             "subject": string;
             "title": string;
