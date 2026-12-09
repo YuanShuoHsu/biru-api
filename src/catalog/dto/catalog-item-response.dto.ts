@@ -43,6 +43,12 @@ export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
   })
   excludedModifierIds: string[];
 
+  @ApiProperty({
+    description: '這個品項連結的目錄選項群組 id，依排列順序',
+    type: [String],
+  })
+  modifierGroupIds: string[];
+
   @ApiProperty()
   sortOrder: number;
 }

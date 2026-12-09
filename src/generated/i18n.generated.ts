@@ -218,6 +218,7 @@ export type I18nTranslations = {
         };
         "catalog": {
             "catalogItemListed": string;
+            "catalogItemModifierGroupOwnerMismatch": string;
             "catalogItemNotFound": string;
             "catalogItemSectionOwnerMismatch": string;
             "catalogModifierGroupInUse": string;

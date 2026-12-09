@@ -121,6 +121,14 @@ export class AdminCatalogController {
       resource: 'catalogItem',
       idSource: { column: 'catalogItemId', response: true },
       via: {
+        table: 'catalogItemModifierGroup',
+        ownerColumn: 'catalogItemId',
+      },
+    },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', response: true },
+      via: {
         table: 'catalogItemExcludedModifier',
         ownerColumn: 'catalogItemId',
       },
@@ -175,6 +183,14 @@ export class AdminCatalogController {
   @Patch('items/:catalogItemId')
   @Audit(
     { resource: 'catalogItem', idSource: { param: 'catalogItemId' } },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
+      via: {
+        table: 'catalogItemModifierGroup',
+        ownerColumn: 'catalogItemId',
+      },
+    },
     {
       resource: 'catalogItem',
       idSource: { column: 'catalogItemId', param: 'catalogItemId' },
