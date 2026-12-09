@@ -1927,6 +1927,54 @@ describe('SharedCartsService', () => {
       }
     });
 
+    it('refuses to add or change to an item outside its available hours unless the cart is for pickup', async () => {
+      const dineIn = await service.create(
+        SLUG,
+        { mode: 'dineIn' },
+        null,
+        tableSession(3),
+        undefined,
+      );
+      const { cart } = await addItems(dineIn, [item('latte')]);
+      const pickup = await startPickup();
+      const laterHour = String(
+        (new Date().getUTCHours() + 8 + 2) % 24,
+      ).padStart(2, '0');
+      await db
+        .update(schema.offer)
+        .set({ availableHours: `Mo-Su ${laterHour}:00-${laterHour}:30` })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        await expect(addItems(dineIn, [item('cake')])).rejects.toMatchObject({
+          response: { code: 'menuItemUnavailableAtTime' },
+        });
+        await expect(
+          service.updateItem(
+            SLUG,
+            cart.items[0].id,
+            item('cake'),
+            null,
+            cookiesOf(dineIn.issued),
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'menuItemUnavailableAtTime' },
+        });
+        expect(
+          (await addItems(pickup, [item('cake')])).cart.items,
+        ).toMatchObject([{ menuItemId: 'cake', unitPrice: '80.00' }]);
+        expect(
+          (await service.findCurrent(SLUG, null, cookiesOf(dineIn.issued))).cart
+            .items,
+        ).toMatchObject([{ menuItemId: 'latte' }]);
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availableHours: null })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
     it('prices each participant within a purchase limit the order only checks at checkout', async () => {
       await db
         .update(schema.offer)

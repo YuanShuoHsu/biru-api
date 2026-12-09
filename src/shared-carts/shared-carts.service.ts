@@ -128,6 +128,9 @@ const isClientError = (error: unknown) =>
 export const sharedCartCode = () =>
   randomInt(0, 10_000).toString().padStart(4, '0');
 
+const availableAtFor = (mode: OrderMode) =>
+  mode === 'pickup' ? null : new Date();
+
 const randomAnimal = () =>
   SHARED_CART_ANIMAL_AVATARS[randomInt(SHARED_CART_ANIMAL_AVATARS.length)];
 
@@ -729,7 +732,7 @@ export class SharedCartsService {
     mode: OrderMode,
   ): Promise<(ResolvedOrderItem | null)[]> {
     if (!items.length) return [];
-    const availableAt = mode === 'pickup' ? null : new Date();
+    const availableAt = availableAtFor(mode);
     try {
       return await this.orderPricingService.resolveOrderItems(
         organizationId,
@@ -1211,6 +1214,7 @@ export class SharedCartsService {
         org.id,
         items,
         active.mode,
+        availableAtFor(active.mode),
       );
 
     const changed = await this.db.transaction(async (tx) => {
