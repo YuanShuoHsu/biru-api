@@ -704,7 +704,7 @@
       "waitlistGroupChanged": "這張號碼牌結束後人數分組已變更，無法退回，請改為代客重新登記。",
       "waitlistGroupsInUse": "還有候位中或已叫號的號碼牌時不能修改人數分組，請先將它們入座、過號或取消。",
       "waitlistGroupsInvalid": "人數分組須從 1 開始連續且不可重疊。",
-      "waitlistIdempotencyConflict": "登記內容已變更，請關閉表單重新操作。",
+      "waitlistIdempotencyConflict": "先前那次已用不同內容登記，請在候位列表確認，不要重複登記。",
       "waitlistPartySizeUnavailable": "沒有符合此人數的分組。",
       "waitlistPhoneInQueue": "此電話號碼已在候位中。",
       "waitlistQrRequired": "顧客須掃描門市現場的 QR code 才能取號。",

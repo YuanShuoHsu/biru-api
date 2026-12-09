@@ -704,7 +704,7 @@
       "waitlistGroupChanged": "この整理券の終了後に人数区分が変更されたため、元に戻せません。代理登録で新しく登録してください。",
       "waitlistGroupsInUse": "待機中または呼び出し中の整理券がある間は人数区分を変更できません。先に案内済み、スキップ、キャンセルのいずれかにしてください。",
       "waitlistGroupsInvalid": "人数区分は 1 から連続し、重複しないように設定してください。",
-      "waitlistIdempotencyConflict": "登録内容が変更されました。フォームを閉じてもう一度操作してください。",
+      "waitlistIdempotencyConflict": "前回の送信は異なる内容ですでに登録されています。もう一度登録せず、順番待ち一覧を確認してください。",
       "waitlistPartySizeUnavailable": "この人数に該当する区分がありません。",
       "waitlistPhoneInQueue": "この電話番号はすでに順番待ちに登録されています。",
       "waitlistQrRequired": "お客様は店内のQRコードを読み取らないと番号札を取れません。",
