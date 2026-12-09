@@ -145,8 +145,11 @@ export class MyClaimableCouponDto extends CustomerCouponDto {
 
 class CouponRecipientResponseDto {
   @ApiProperty() id: string;
+  @ApiPropertyOptional({ nullable: true }) grantedByName?: string | null;
   @ApiPropertyOptional({ nullable: true }) grantedByEmail?: string | null;
-  @ApiProperty({ description: '發放者帳號已刪除（email 因此為 null）' })
+  @ApiProperty({
+    description: '發放者帳號已刪除（姓名與 email 因此為 null）',
+  })
   grantedByDeleted: boolean;
   @ApiProperty({
     enum: userCouponSourceEnum.enumValues,
