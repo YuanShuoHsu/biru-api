@@ -3,6 +3,7 @@
     "activeShiftExists": "还有尚未下班的班次，请先完成下班或补卡。",
     "annualLeaveDeferralInUse": "下一期已用掉递延的特休时数，无法撤销递延协议。",
     "annualLeaveDeferralInvalid": "这个特休年度无法记录递延协议，可能已有协议、已离职或年度不存在。",
+    "attendanceShiftExportTooLarge": "符合条件的班表超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "belowMinimumWorkingAge": "依劳基法不得雇用未满 15 岁的人。",
     "belowStatutoryPaidPercent": "给薪比例不得低于法定标准。",
     "calendarLeaveInterval": "产假事件期间须为法定天数的完整日历日（起讫 00:00，结束日不含）。",
@@ -525,6 +526,8 @@
       "adjusted": "调整",
       "balance": "异动后库存",
       "category": "分类",
+      "clockInAt": "上班打卡",
+      "clockOutAt": "下班打卡",
       "closing": "期末",
       "consumed": "耗用",
       "createdAt": "创建时间",
@@ -532,6 +535,7 @@
       "customerName": "顾客姓名",
       "customerTelephone": "顾客电话",
       "day": "日期",
+      "dayKind": "日期类型",
       "deduction": "应扣金额",
       "discount": "折扣",
       "email": "电子邮箱",
@@ -571,10 +575,13 @@
       "refundedQuantity": "退款份数",
       "revenue": "营收",
       "revenueExcludingTax": "未税营收",
+      "shiftEndsAt": "班次结束",
+      "shiftStartsAt": "班次开始",
       "standardCost": "标准成本",
       "status": "状态",
       "subtotal": "小计",
       "tableNumber": "桌号",
+      "team": "团队",
       "theoreticalConsumption": "理论耗用",
       "total": "合计",
       "unit": "单位",
@@ -584,6 +591,12 @@
       "wasted": "报废",
       "wastedCost": "报废成本",
       "wasteReason": "报废原因"
+    },
+    "dayKinds": {
+      "holiday": "法定节假日",
+      "regularLeave": "例假",
+      "restDay": "休息日",
+      "workday": "工作日"
     },
     "inventoryTransactionReasons": {
       "batch": "制作批次",
@@ -625,6 +638,12 @@
     },
     "rangeInvalid": "结束时间必须晚于开始时间。",
     "rangeTooLong": "报表区间最多 366 天。",
+    "shiftStates": {
+      "completed": "已下班",
+      "resting": "休息中",
+      "scheduled": "未上班",
+      "working": "工作中"
+    },
     "uncategorized": "未分类",
     "units": {
       "GRM": "克",

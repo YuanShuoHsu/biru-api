@@ -7,8 +7,15 @@ import {
   Post,
   Query,
   Req,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -20,10 +27,14 @@ import {
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceShiftCsvService } from './attendance-shift-csv.service.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
 import { AttendanceHolidaySubstituteCandidatesQueryDto } from './dto/attendance-holiday-substitute.dto.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
-import { AttendanceShiftPaginationQueryDto } from './dto/attendance-shift-pagination-query.dto.js';
+import {
+  AttendanceShiftExportQueryDto,
+  AttendanceShiftPaginationQueryDto,
+} from './dto/attendance-shift-pagination-query.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import {
   AttendanceCalendarDayKindsResponseDto,
@@ -50,6 +61,7 @@ import {
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceShiftsController {
   constructor(
+    private readonly attendanceShiftCsvService: AttendanceShiftCsvService,
     private readonly attendanceShiftsService: AttendanceShiftsService,
   ) {}
 
@@ -101,6 +113,27 @@ export class AttendanceShiftsController {
       query,
       false,
     );
+  }
+
+  @Get('shifts/export.csv')
+  @Roles({ shift: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出全店班表 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportShifts(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceShiftExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.attendanceShiftCsvService.shifts(
+      actor(req, session),
+      query,
+    );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="attendance-shifts.csv"',
+    });
   }
 
   @Get('shifts/calendar')

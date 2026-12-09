@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { IsIn, IsOptional } from 'class-validator';
 
@@ -65,3 +65,8 @@ export class AttendanceShiftPaginationQueryDto extends PaginationQueryDto {
   @IsIn(['true'])
   incompleteAttendance?: 'true';
 }
+
+export class AttendanceShiftExportQueryDto extends OmitType(
+  AttendanceShiftPaginationQueryDto,
+  ['limit', 'offset', 'unreviewedOvertime', 'incompleteAttendance'] as const,
+) {}

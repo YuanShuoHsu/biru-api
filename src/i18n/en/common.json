@@ -3,6 +3,7 @@
     "activeShiftExists": "Another shift is still open. Clock out or correct it first.",
     "annualLeaveDeferralInUse": "The next period has already used the deferred annual leave, so the deferral agreement cannot be revoked.",
     "annualLeaveDeferralInvalid": "A deferral agreement cannot be recorded for this annual leave year. It may already exist, the employee may have left, or the year does not exist.",
+    "attendanceShiftExportTooLarge": "More than {max} shifts match. Narrow the filters (for example, by date) and export again.",
     "belowMinimumWorkingAge": "The Labor Standards Act prohibits employing anyone under 15.",
     "belowStatutoryPaidPercent": "The paid percentage cannot be below the statutory rate.",
     "calendarLeaveInterval": "Use the statutory number of full calendar days, from midnight to midnight (exclusive end).",
@@ -525,6 +526,8 @@
       "adjusted": "Adjusted",
       "balance": "Stock after",
       "category": "Category",
+      "clockInAt": "Clock-in",
+      "clockOutAt": "Clock-out",
       "closing": "Closing",
       "consumed": "Consumed",
       "createdAt": "Created at",
@@ -532,6 +535,7 @@
       "customerName": "Customer name",
       "customerTelephone": "Customer phone",
       "day": "Date",
+      "dayKind": "Day classification",
       "deduction": "Deductions",
       "discount": "Discount",
       "email": "Email",
@@ -571,10 +575,13 @@
       "refundedQuantity": "Refunded quantity",
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",
+      "shiftEndsAt": "Shift end",
+      "shiftStartsAt": "Shift start",
       "standardCost": "Standard cost",
       "status": "Status",
       "subtotal": "Subtotal",
       "tableNumber": "Table",
+      "team": "Team",
       "theoreticalConsumption": "Theoretical consumption",
       "total": "Total",
       "unit": "Unit",
@@ -584,6 +591,12 @@
       "wasted": "Waste",
       "wastedCost": "Waste cost",
       "wasteReason": "Waste reason"
+    },
+    "dayKinds": {
+      "holiday": "Public holiday",
+      "regularLeave": "Regular day off",
+      "restDay": "Rest day",
+      "workday": "Workday"
     },
     "inventoryTransactionReasons": {
       "batch": "Batch made",
@@ -625,6 +638,12 @@
     },
     "rangeInvalid": "The end time must be later than the start time.",
     "rangeTooLong": "The report can cover at most 366 days.",
+    "shiftStates": {
+      "completed": "Clocked out",
+      "resting": "On break",
+      "scheduled": "Not clocked in",
+      "working": "Working"
+    },
     "uncategorized": "Uncategorized",
     "units": {
       "GRM": "g",

@@ -3,6 +3,7 @@
     "activeShiftExists": "未退勤のシフトがあります。先に退勤または修正してください。",
     "annualLeaveDeferralInUse": "次の期間で繰り越した特別休暇をすでに使用しているため、繰越協定を取り消せません。",
     "annualLeaveDeferralInvalid": "この特別休暇年度には繰越協定を記録できません。既に協定がある、退職済み、または年度が存在しない可能性があります。",
+    "attendanceShiftExportTooLarge": "条件に一致するシフトが {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
     "belowMinimumWorkingAge": "労働基準法により 15 歳未満の者を雇用することはできません。",
     "belowStatutoryPaidPercent": "支給率は法定基準を下回れません。",
     "calendarLeaveInterval": "法定日数を暦日で指定してください（午前0時から午前0時、終了日を含まない）。",
@@ -525,6 +526,8 @@
       "adjusted": "調整",
       "balance": "変動後在庫",
       "category": "カテゴリ",
+      "clockInAt": "出勤打刻",
+      "clockOutAt": "退勤打刻",
       "closing": "期末在庫",
       "consumed": "消費",
       "createdAt": "作成日時",
@@ -532,6 +535,7 @@
       "customerName": "お客様名",
       "customerTelephone": "顧客電話番号",
       "day": "日付",
+      "dayKind": "日区分",
       "deduction": "控除額",
       "discount": "割引",
       "email": "メールアドレス",
@@ -571,10 +575,13 @@
       "refundedQuantity": "返金数量",
       "revenue": "売上",
       "revenueExcludingTax": "税抜売上",
+      "shiftEndsAt": "シフト終了",
+      "shiftStartsAt": "シフト開始",
       "standardCost": "標準原価",
       "status": "ステータス",
       "subtotal": "小計",
       "tableNumber": "テーブル",
+      "team": "チーム",
       "theoreticalConsumption": "理論消費量",
       "total": "合計",
       "unit": "単位",
@@ -584,6 +591,12 @@
       "wasted": "廃棄",
       "wastedCost": "廃棄コスト",
       "wasteReason": "廃棄理由"
+    },
+    "dayKinds": {
+      "holiday": "祝日",
+      "regularLeave": "法定休日",
+      "restDay": "休息日",
+      "workday": "勤務日"
     },
     "inventoryTransactionReasons": {
       "batch": "仕込み",
@@ -625,6 +638,12 @@
     },
     "rangeInvalid": "終了日時は開始日時より後にしてください。",
     "rangeTooLong": "レポートの期間は最大 366 日です。",
+    "shiftStates": {
+      "completed": "退勤済み",
+      "resting": "休憩中",
+      "scheduled": "未出勤",
+      "working": "勤務中"
+    },
     "uncategorized": "未分類",
     "units": {
       "GRM": "グラム",
