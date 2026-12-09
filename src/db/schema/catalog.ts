@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   numeric,
+  pgEnum,
   pgTable,
   text,
   uniqueIndex,
@@ -264,6 +265,47 @@ export const catalogItemExcludedModifier = pgTable(
 export type CatalogItemExcludedModifier =
   typeof catalogItemExcludedModifier.$inferSelect;
 
+export const catalogModifierRuleKindEnum = pgEnum(
+  'catalog_modifier_rule_kind',
+  ['requires', 'excludes'],
+);
+
+export type CatalogModifierRuleKind =
+  (typeof catalogModifierRuleKindEnum.enumValues)[number];
+
+export const catalogModifierRule = pgTable(
+  'catalog_modifier_rule',
+  {
+    id: text('id').primaryKey(),
+    catalogModifierId: text('catalog_modifier_id')
+      .notNull()
+      .references(() => catalogModifier.id, { onDelete: 'cascade' }),
+    otherCatalogModifierId: text('other_catalog_modifier_id')
+      .notNull()
+      .references(() => catalogModifier.id, { onDelete: 'cascade' }),
+    kind: catalogModifierRuleKindEnum('kind').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index('catalogModifierRule_catalogModifierId_idx').on(
+      table.catalogModifierId,
+    ),
+    index('catalogModifierRule_otherCatalogModifierId_idx').on(
+      table.otherCatalogModifierId,
+    ),
+    uniqueIndex('catalogModifierRule_catalogModifierId_otherId_uidx').on(
+      table.catalogModifierId,
+      table.otherCatalogModifierId,
+    ),
+    check(
+      'catalogModifierRule_not_self',
+      sql`${table.catalogModifierId} <> ${table.otherCatalogModifierId}`,
+    ),
+  ],
+);
+
+export type CatalogModifierRule = typeof catalogModifierRule.$inferSelect;
+
 export const catalogSectionRelations = relations(
   catalogSection,
   ({ one, many }) => ({
@@ -330,11 +372,12 @@ export const catalogModifierGroupRelations = relations(
 
 export const catalogModifierRelations = relations(
   catalogModifier,
-  ({ one }) => ({
+  ({ one, many }) => ({
     catalogModifierGroup: one(catalogModifierGroup, {
       fields: [catalogModifier.catalogModifierGroupId],
       references: [catalogModifierGroup.id],
     }),
+    rules: many(catalogModifierRule, { relationName: 'catalogModifierRules' }),
   }),
 );
 
@@ -361,6 +404,21 @@ export const catalogItemExcludedModifierRelations = relations(
     }),
     catalogModifier: one(catalogModifier, {
       fields: [catalogItemExcludedModifier.catalogModifierId],
+      references: [catalogModifier.id],
+    }),
+  }),
+);
+
+export const catalogModifierRuleRelations = relations(
+  catalogModifierRule,
+  ({ one }) => ({
+    catalogModifier: one(catalogModifier, {
+      fields: [catalogModifierRule.catalogModifierId],
+      references: [catalogModifier.id],
+      relationName: 'catalogModifierRules',
+    }),
+    otherCatalogModifier: one(catalogModifier, {
+      fields: [catalogModifierRule.otherCatalogModifierId],
       references: [catalogModifier.id],
     }),
   }),

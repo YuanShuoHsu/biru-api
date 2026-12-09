@@ -225,6 +225,7 @@ export type I18nTranslations = {
             "catalogModifierGroupNotFound": string;
             "catalogModifierInUse": string;
             "catalogModifierNotFound": string;
+            "catalogModifierRuleInvalid": string;
             "catalogSectionHasItems": string;
             "catalogSectionHasSubsections": string;
             "catalogSectionInUse": string;

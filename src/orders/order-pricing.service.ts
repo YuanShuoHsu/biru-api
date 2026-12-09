@@ -12,8 +12,11 @@ import { platformDateString } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
 
-import { asc, eq, inArray } from 'drizzle-orm';
-import { catalogItemExcludedModifier } from '../db/schema/catalog.js';
+import { asc, eq, inArray, or } from 'drizzle-orm';
+import {
+  catalogItemExcludedModifier,
+  catalogModifierRule,
+} from '../db/schema/catalog.js';
 import {
   DEFAULT_LANGUAGE,
   type CupSeal,
@@ -136,16 +139,45 @@ const allowsTemperature = (
     SERVING_TEMPERATURE_OF_LEVEL[level],
   );
 
+type ModifierRules = Map<
+  string,
+  { requires: Set<string>; excludes: Set<string> }
+>;
+
+type ModifierContext = {
+  level: ServingTemperatureLevel | null;
+  excludedModifierIds: ReadonlySet<string> | undefined;
+  rules: ModifierRules;
+  listedModifierIds: ReadonlySet<string>;
+  selectedModifierIds: ReadonlySet<string>;
+};
+
+const violatesRules = (
+  catalogModifierId: string,
+  { rules, listedModifierIds, selectedModifierIds }: ModifierContext,
+) => {
+  const rule = rules.get(catalogModifierId);
+  if (!rule) return false;
+  const requires = [...rule.requires].filter((id) => listedModifierIds.has(id));
+  return (
+    [...rule.excludes].some((id) => selectedModifierIds.has(id)) ||
+    (requires.length > 0 && !requires.some((id) => selectedModifierIds.has(id)))
+  );
+};
+
 const allowsModifier = (
   mod: {
     catalogModifierId: string | null;
     catalogModifier: { servingTemperatures: string[] | null } | null;
   },
-  level: ServingTemperatureLevel | null,
-  excludedModifierIds: ReadonlySet<string> | undefined,
+  context: ModifierContext,
 ) =>
-  allowsTemperature(mod, level) &&
-  !(mod.catalogModifierId && excludedModifierIds?.has(mod.catalogModifierId));
+  allowsTemperature(mod, context.level) &&
+  !(
+    mod.catalogModifierId &&
+    (context.excludedModifierIds?.has(mod.catalogModifierId) ||
+      violatesRules(mod.catalogModifierId, context))
+  );
 
 const isAddOnOf = (
   links: MenuItemAddOn[],
@@ -174,8 +206,7 @@ const requiredSelectionCount = (
     }[];
   },
   mode: OrderMode,
-  level: ServingTemperatureLevel | null,
-  excludedModifierIds: ReadonlySet<string> | undefined,
+  context: ModifierContext,
 ) => {
   const listed = modifiers.filter(
     ({ availability }) => availability !== 'Discontinued',
@@ -183,8 +214,7 @@ const requiredSelectionCount = (
   return listed.length === 0 ||
     listed.some(
       (mod) =>
-        mod.availableModes.includes(mode) &&
-        allowsModifier(mod, level, excludedModifierIds),
+        mod.availableModes.includes(mode) && allowsModifier(mod, context),
     )
     ? minSelectionCount
     : 0;
@@ -273,6 +303,15 @@ export class OrderPricingService {
       ]),
     ];
 
+    const itemCatalogModifierIds = this.db
+      .select({ id: modifier.catalogModifierId })
+      .from(menuItemModifierGroup)
+      .innerJoin(
+        modifier,
+        eq(modifier.modifierGroupId, menuItemModifierGroup.modifierGroupId),
+      )
+      .where(inArray(menuItemModifierGroup.menuItemId, allMenuItemIds));
+
     const [
       orgMenu,
       menuItems,
@@ -281,6 +320,7 @@ export class OrderPricingService {
       itemModifierGroups,
       itemAddOns,
       excludedModifiers,
+      modifierRuleRows,
     ] = await Promise.all([
       this.db.query.menu.findFirst({
         columns: { id: true },
@@ -354,6 +394,25 @@ export class OrderPricingService {
           eq(menuItem.catalogItemId, catalogItemExcludedModifier.catalogItemId),
         )
         .where(inArray(menuItem.id, allMenuItemIds)),
+      this.db
+        .select({
+          catalogModifierId: catalogModifierRule.catalogModifierId,
+          otherCatalogModifierId: catalogModifierRule.otherCatalogModifierId,
+          kind: catalogModifierRule.kind,
+        })
+        .from(catalogModifierRule)
+        .where(
+          or(
+            inArray(
+              catalogModifierRule.catalogModifierId,
+              itemCatalogModifierIds,
+            ),
+            inArray(
+              catalogModifierRule.otherCatalogModifierId,
+              itemCatalogModifierIds,
+            ),
+          ),
+        ),
     ]);
     if (!orgMenu) return null;
 
@@ -389,16 +448,57 @@ export class OrderPricingService {
           catalogModifierId,
         ),
       );
+    const modifierRules: ModifierRules = new Map();
+    const rulesOf = (catalogModifierId: string) => {
+      const rules = modifierRules.get(catalogModifierId) ?? {
+        requires: new Set<string>(),
+        excludes: new Set<string>(),
+      };
+      modifierRules.set(catalogModifierId, rules);
+      return rules;
+    };
+    for (const {
+      catalogModifierId,
+      otherCatalogModifierId,
+      kind,
+    } of modifierRuleRows) {
+      rulesOf(catalogModifierId)[kind].add(otherCatalogModifierId);
+      if (kind === 'excludes')
+        rulesOf(otherCatalogModifierId).excludes.add(catalogModifierId);
+    }
+    const catalogModifierIdsOf = (ids: Iterable<string | null | undefined>) =>
+      new Set([...ids].filter((id): id is string => !!id));
+    const modifierContext = (
+      menuItemId: string,
+      level: ServingTemperatureLevel | null,
+      selections: Record<string, string[]>,
+    ): ModifierContext => ({
+      level,
+      excludedModifierIds: excludedModifierIdsOf.get(menuItemId),
+      rules: modifierRules,
+      listedModifierIds: catalogModifierIdsOf(
+        (groupsByMenuItemId.get(menuItemId) ?? []).flatMap(({ modifiers }) =>
+          modifiers
+            .filter(({ availability }) => availability !== 'Discontinued')
+            .map(({ catalogModifierId }) => catalogModifierId),
+        ),
+      ),
+      selectedModifierIds: catalogModifierIdsOf(
+        Object.values(selections)
+          .flat()
+          .map((id) => modifierMap.get(id)?.catalogModifierId),
+      ),
+    });
     const offerMap = new Map<string, (typeof offers)[number]>();
     for (const o of offers)
       if (o.menuItemId && !offerMap.has(o.menuItemId))
         offerMap.set(o.menuItemId, o);
 
     return {
-      excludedModifierIdsOf,
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
+      modifierContext,
       modifierMap,
       offerMap,
       orgMenu,
@@ -422,10 +522,10 @@ export class OrderPricingService {
     if (!catalog) throw notFoundError('menuChanged');
     const hasTakeawayPackaging = !!packaging;
     const {
-      excludedModifierIdsOf,
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
+      modifierContext,
       modifierMap,
       offerMap,
       orgMenu,
@@ -513,7 +613,11 @@ export class OrderPricingService {
       servingTemperatureLevel: ServingTemperatureLevel | null,
     ): OrderItemModifierSnapshot[] => {
       const groups = groupsByMenuItemId.get(item.id) ?? [];
-      const excludedModifierIds = excludedModifierIdsOf.get(item.id);
+      const context = modifierContext(
+        item.id,
+        servingTemperatureLevel,
+        modifiersInput,
+      );
 
       for (const [groupId, modIds] of Object.entries(modifiersInput)) {
         if (modIds.length === 0) continue;
@@ -525,13 +629,7 @@ export class OrderPricingService {
       for (const group of groups) {
         const count = modifiersInput[group.id]?.length ?? 0;
         if (
-          count <
-            requiredSelectionCount(
-              group,
-              mode,
-              servingTemperatureLevel,
-              excludedModifierIds,
-            ) ||
+          count < requiredSelectionCount(group, mode, context) ||
           (group.maxSelectionCount != null && count > group.maxSelectionCount)
         )
           throw optionsInvalid(item);
@@ -543,7 +641,7 @@ export class OrderPricingService {
           if (
             !mod ||
             mod.modifierGroupId !== groupId ||
-            !allowsModifier(mod, servingTemperatureLevel, excludedModifierIds)
+            !allowsModifier(mod, context)
           )
             throw optionsInvalid(item);
           if (!mod.availableModes.includes(mode))
@@ -740,10 +838,10 @@ export class OrderPricingService {
       items.length > 0 ? await this.loadCatalog(organizationId, items) : null;
     if (!catalog) return [];
     const {
-      excludedModifierIdsOf,
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
+      modifierContext,
       modifierMap,
       offerMap,
     } = catalog;
@@ -770,35 +868,48 @@ export class OrderPricingService {
         selections: Record<string, string[]>,
         level: ServingTemperatureLevel | null,
       ) => {
-        const kept: Record<string, string[]> = {};
-        const excludedModifierIds = excludedModifierIdsOf.get(target.id);
-        for (const group of groupsByMenuItemId.get(target.id) ?? []) {
-          const ids = (selections[group.id] ?? []).filter((id) => {
-            const mod = modifierMap.get(id);
-            return (
-              mod?.modifierGroupId === group.id &&
-              mod.availableModes.includes(mode) &&
-              !isUnavailable(mod.availability) &&
-              allowsModifier(mod, level, excludedModifierIds)
-            );
-          });
-          if (
-            ids.length <
-            requiredSelectionCount(group, mode, level, excludedModifierIds)
-          )
-            changed = true;
-          if (
-            ids.length > 0 &&
-            (group.maxSelectionCount == null ||
-              ids.length <= group.maxSelectionCount)
-          )
-            kept[group.id] = ids;
+        const groups = groupsByMenuItemId.get(target.id) ?? [];
+        const countOf = (ids: Record<string, string[]>) =>
+          Object.values(ids).flat().length;
+        const keepAllowed = (current: Record<string, string[]>) => {
+          const context = modifierContext(target.id, level, current);
+          return Object.fromEntries(
+            groups.map((group) => {
+              const ids = (current[group.id] ?? []).filter((id) => {
+                const mod = modifierMap.get(id);
+                return (
+                  mod?.modifierGroupId === group.id &&
+                  mod.availableModes.includes(mode) &&
+                  !isUnavailable(mod.availability) &&
+                  allowsModifier(mod, context)
+                );
+              });
+              return [
+                group.id,
+                group.maxSelectionCount != null &&
+                ids.length > group.maxSelectionCount
+                  ? []
+                  : ids,
+              ];
+            }),
+          );
+        };
+        let allowed = keepAllowed(selections);
+        let next = keepAllowed(allowed);
+        while (countOf(next) < countOf(allowed)) {
+          allowed = next;
+          next = keepAllowed(allowed);
         }
-        if (
-          Object.values(kept).flat().length !==
-          Object.values(selections).flat().length
-        )
-          changed = true;
+
+        const context = modifierContext(target.id, level, allowed);
+        const kept: Record<string, string[]> = {};
+        for (const group of groups) {
+          const ids = allowed[group.id];
+          if (ids.length < requiredSelectionCount(group, mode, context))
+            changed = true;
+          if (ids.length > 0) kept[group.id] = ids;
+        }
+        if (countOf(kept) !== countOf(selections)) changed = true;
         return kept;
       };
 

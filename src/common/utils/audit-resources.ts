@@ -16,6 +16,7 @@ import {
   catalogItemModifierGroup,
   catalogModifier,
   catalogModifierGroup,
+  catalogModifierRule,
   catalogSection,
 } from '../../db/schema/catalog.js';
 import {
@@ -127,6 +128,7 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   catalogItemExcludedModifier,
+  catalogModifierRule,
   cashDeviceEvent,
   checklistTemplateItem,
   offer,
@@ -231,6 +233,10 @@ const FK_LABEL_SOURCES: Partial<
   catalogItemExcludedModifier: {
     catalogItemId: { table: catalogItem, column: 'name' },
     catalogModifierId: { table: catalogModifier, column: 'displayName' },
+  },
+  catalogModifierRule: {
+    catalogModifierId: { table: catalogModifier, column: 'displayName' },
+    otherCatalogModifierId: { table: catalogModifier, column: 'displayName' },
   },
   catalogItemAddOn: {
     addOnCatalogItemId: { table: catalogItem, column: 'name' },

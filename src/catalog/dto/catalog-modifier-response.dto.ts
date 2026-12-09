@@ -56,6 +56,19 @@ export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
     nullable: true,
   })
   servingTemperatures: ServingTemperature[] | null;
+
+  @ApiProperty({
+    description: '要先選了其中任一個才能選這個選項的目錄客製選項 id',
+    type: [String],
+  })
+  requiresModifierIds: string[];
+
+  @ApiProperty({
+    description:
+      '這個選項設定為不能一起選的目錄客製選項 id（不含對方設定的反向條件）',
+    type: [String],
+  })
+  excludesModifierIds: string[];
 }
 
 export class CatalogModifierListResponseDto {

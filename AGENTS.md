@@ -118,7 +118,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `organizations.ts` — `organization`、`organizationSlugHistory`、`organizationQrSecret`、`organizationOperatingType`、`organizationSpecialHours`、`team`、`teamMember`、`member`、`invitation`
   — 不能公開的門市資料要放在以 `organization_id` 為 key 的獨立資料表，絕不放在 `organization` 上：匿名的門市列表與查詢（`GET /api/organizations`、`/api/organizations/:slug`）會回傳整列。`organizationOperatingType` 存直營／加盟分類，只有平台管理員能透過 API 讀取與設定（其變更仍會記進該門市自己的異動紀錄）；沒有這列資料的門市為 `unclassified`
 - `menus.ts` — `menu`、`menuSection`、`menuItem`、`offer`、`menuItemAddOn`、`modifierGroup`、`modifier`、`menuItemModifierGroup`
-- `catalog.ts` — `catalogSection`、`catalogItem`、`catalogItemAddOn`、`catalogModifierGroup`、`catalogModifier`、`catalogItemModifierGroup`、`catalogItemExcludedModifier`（品牌目錄，`docs/menu-catalog.md`）
+- `catalog.ts` — `catalogSection`、`catalogItem`、`catalogItemAddOn`、`catalogModifierGroup`、`catalogModifier`、`catalogItemModifierGroup`、`catalogItemExcludedModifier`、`catalogModifierRule`（品牌目錄，`docs/menu-catalog.md`）
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）

@@ -17,6 +17,7 @@ export type AuditIdSource =
 
 export type AuditSubTable =
   | 'catalogItemExcludedModifier'
+  | 'catalogModifierRule'
   | 'cashDeviceEvent'
   | 'checklistTemplateItem'
   | 'offer'

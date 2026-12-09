@@ -151,6 +151,7 @@
     "catalogModifierGroupNotFound": "The option group wasn't found. It may have been deleted",
     "catalogModifierInUse": "These stores still use this option: {names}. It can't be deleted yet",
     "catalogModifierNotFound": "The option wasn't found. It may have been deleted",
+    "catalogModifierRuleInvalid": "An option's conditions can't point to itself, both require and exclude the same option, or repeat a condition already set on the other option",
     "catalogSectionHasItems": "This section still has items. Move or delete them first",
     "catalogSectionHasSubsections": "This section still has subsections. Move or delete them first",
     "catalogSectionInUse": "Stores still have settings for this section, so it can't be deleted yet",

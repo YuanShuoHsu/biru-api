@@ -82,3 +82,40 @@ describe('catalog modifier serving temperatures', () => {
     },
   );
 });
+
+describe('catalog modifier rules', () => {
+  it.each([CreateCatalogModifierDto, UpdateCatalogModifierDto])(
+    '%p 接受需要與排除的選項 id 清單並去重，也接受空陣列',
+    async (cls) => {
+      const dto = plainToInstance(cls, {
+        displayName,
+        requiresModifierIds: ['large', 'medium', 'large'],
+        excludesModifierIds: [],
+      });
+      expect(await validate(dto)).toEqual([]);
+      expect(dto).toMatchObject({
+        requiresModifierIds: ['large', 'medium'],
+        excludesModifierIds: [],
+      });
+    },
+  );
+
+  it.each([CreateCatalogModifierDto, UpdateCatalogModifierDto])(
+    '%p 拒絕 null、非陣列、非字串的 id 與超過 100 個',
+    async (cls) => {
+      for (const ids of [
+        null,
+        'large',
+        [1],
+        Array.from({ length: 101 }, (_, index) => `modifier-${index}`),
+      ])
+        expect(
+          await errorsOf(cls, {
+            displayName,
+            requiresModifierIds: ids,
+            excludesModifierIds: ids,
+          }),
+        ).toEqual(['requiresModifierIds', 'excludesModifierIds']);
+    },
+  );
+});

@@ -151,6 +151,7 @@
     "catalogModifierGroupNotFound": "找不到選項群組，可能已被刪除",
     "catalogModifierInUse": "以下門市仍在使用此選項：{names}，暫時無法刪除",
     "catalogModifierNotFound": "找不到選項，可能已被刪除",
+    "catalogModifierRuleInvalid": "選項的條件不能指向自己、同時需要又排除同一個選項，或和對方選項已設定的條件重複",
     "catalogSectionHasItems": "此分類底下還有商品，請先移動或刪除",
     "catalogSectionHasSubsections": "此分類底下還有子分類，請先移動或刪除",
     "catalogSectionInUse": "仍有門市設定了此分類，暫時無法刪除",
