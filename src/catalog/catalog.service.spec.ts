@@ -1102,6 +1102,31 @@ describe('CatalogService', () => {
         ]);
       });
 
+      it('更新時刪除同時指定品項與分類的舊加購列，不留下另一個目標', async () => {
+        await db.insert(catalogItemAddOn).values({
+          id: 'latte-both',
+          catalogItemId: 'latte',
+          addOnCatalogItemId: 'mocha',
+          addOnCatalogSectionId: 'drinks',
+          sortOrder: 0,
+        });
+
+        expect(
+          await service.updateItem('latte', {
+            addOns: [{ catalogItemId: 'mocha' }],
+          }),
+        ).toMatchObject({ addOns: [toItem('mocha')] });
+        expect(await addOnRows()).toEqual([
+          {
+            id: expect.not.stringMatching(/^latte-both$/),
+            catalogItemId: 'latte',
+            addOnCatalogItemId: 'mocha',
+            addOnCatalogSectionId: null,
+            sortOrder: 0,
+          },
+        ]);
+      });
+
       it('每筆加購沒有或同時指定品項與分類、或加購自己時拒絕，不寫入任何變更', async () => {
         for (const addOns of [
           [{}],

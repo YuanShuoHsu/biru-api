@@ -309,12 +309,14 @@ const replaceAddOns = async (
     itemIds.length
       ? and(
           isNotNull(catalogItemAddOn.addOnCatalogItemId),
+          isNull(catalogItemAddOn.addOnCatalogSectionId),
           inArray(catalogItemAddOn.addOnCatalogItemId, itemIds),
         )
       : undefined,
     sectionIds.length
       ? and(
           isNotNull(catalogItemAddOn.addOnCatalogSectionId),
+          isNull(catalogItemAddOn.addOnCatalogItemId),
           inArray(catalogItemAddOn.addOnCatalogSectionId, sectionIds),
         )
       : undefined,
