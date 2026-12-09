@@ -1530,7 +1530,7 @@ export class InventoryTransactionsService {
       ]),
     );
 
-    const caps = await this.dailyLimitCaps(
+    const caps = await this.loadDailyLimitCaps(
       ingredients.map(({ id }) => id),
       today,
     );
@@ -1572,7 +1572,7 @@ export class InventoryTransactionsService {
     );
   }
 
-  private async dailyLimitCaps(
+  private async loadDailyLimitCaps(
     ingredientIds: string[],
     today: string,
   ): Promise<Map<string, number | null>> {
@@ -1637,16 +1637,16 @@ export class InventoryTransactionsService {
           menuItemId,
           uncapped,
         }) =>
-          menuItemId
-            ? [
-                {
-                  ingredientId,
-                  perServing: Number(requiredQuantity) / recipeYield,
-                  remainingServings: remainingServingsOf(menuItemId),
-                },
-              ]
-            : uncapped
-              ? [{ ingredientId, perServing: 0, remainingServings: null }]
+          uncapped
+            ? [{ ingredientId, perServing: 0, remainingServings: null }]
+            : menuItemId
+              ? [
+                  {
+                    ingredientId,
+                    perServing: Number(requiredQuantity) / recipeYield,
+                    remainingServings: remainingServingsOf(menuItemId),
+                  },
+                ]
               : [],
       ),
     );

@@ -1294,7 +1294,7 @@ describe('庫存扣除、還原與自動售完', () => {
         });
       });
 
-      it('也被不限量的品項或客製選項用到時沒有上限', async () => {
+      it('也被客製選項的食譜用到時沒有上限', async () => {
         await addModifier('extra');
         await addModifierRecipe('extra', { syrup: '10' });
 
