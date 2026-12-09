@@ -9,9 +9,13 @@ import {
   eq,
   getTableColumns,
   inArray,
+  lt,
   sql,
   type SQL,
 } from 'drizzle-orm';
+
+import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
 import {
   equipment,
@@ -30,6 +34,8 @@ import type {
   CreateEquipmentDto,
   CreateEquipmentMaintenanceTaskDto,
   EquipmentListResponseDto,
+  EquipmentMaintenanceDueQueryDto,
+  EquipmentMaintenanceDueResponseDto,
   EquipmentMaintenanceTaskResponseDto,
   EquipmentQueryDto,
   EquipmentResponseDto,
@@ -41,6 +47,11 @@ import {
   notFoundError,
   notFoundOnForeignKeyViolation,
 } from './equipment-errors.js';
+import {
+  dueAtSql,
+  lastPerformedAtSql,
+  MAINTENANCE_REMINDER_DAYS,
+} from './maintenance-due.js';
 
 @Injectable()
 export class EquipmentService {
@@ -91,6 +102,46 @@ export class EquipmentService {
     );
 
     return { ...row, tasks };
+  }
+
+  async findDue(
+    organizationId: string,
+    {
+      withinDays = MAINTENANCE_REMINDER_DAYS,
+    }: EquipmentMaintenanceDueQueryDto = {},
+    now = new Date(),
+  ): Promise<EquipmentMaintenanceDueResponseDto[]> {
+    const rows = await this.db
+      .select({
+        id: equipmentMaintenanceTask.id,
+        equipmentId: equipmentMaintenanceTask.equipmentId,
+        equipmentName: equipment.name,
+        name: equipmentMaintenanceTask.name,
+        intervalDays: equipmentMaintenanceTask.intervalDays,
+        lastPerformedAt: lastPerformedAtSql(),
+        dueAt: dueAtSql(),
+      })
+      .from(equipmentMaintenanceTask)
+      .innerJoin(
+        equipment,
+        eq(equipment.id, equipmentMaintenanceTask.equipmentId),
+      )
+      .where(
+        and(
+          eq(equipment.organizationId, organizationId),
+          lt(
+            dueAtSql(),
+            utcTimestampParam(
+              new Date(
+                platformMidnight(now.getTime()) + (withinDays + 1) * DAY_MS,
+              ),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(dueAtSql()), asc(equipmentMaintenanceTask.id));
+
+    return rows.map((row) => ({ ...row, overdue: row.dueAt <= now }));
   }
 
   async create(
@@ -149,7 +200,7 @@ export class EquipmentService {
   ): Promise<EquipmentMaintenanceTaskResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
 
-    const [row] = await this.db
+    const [{ id }] = await this.db
       .insert(equipmentMaintenanceTask)
       .values({
         id: randomUUID(),
@@ -158,7 +209,7 @@ export class EquipmentService {
         intervalDays,
         sortOrder: sql`(select coalesce(max(${equipmentMaintenanceTask.sortOrder}) + 1, 0) from ${equipmentMaintenanceTask} where ${equipmentMaintenanceTask.equipmentId} = ${equipmentId})`,
       })
-      .returning()
+      .returning({ id: equipmentMaintenanceTask.id })
       .catch(
         notFoundOnForeignKeyViolation(
           'equipmentNotFound',
@@ -166,7 +217,7 @@ export class EquipmentService {
         ),
       );
 
-    return { ...row, lastPerformedAt: null };
+    return this.findTask(equipmentId, id);
   }
 
   async updateTask(
@@ -290,10 +341,8 @@ export class EquipmentService {
     return this.db
       .select({
         ...getTableColumns(equipmentMaintenanceTask),
-        lastPerformedAt:
-          sql<Date | null>`(select max(${equipmentMaintenanceLog.performedAt}) from ${equipmentMaintenanceLog} where ${eq(equipmentMaintenanceLog.taskId, equipmentMaintenanceTask.id)})`.mapWith(
-            equipmentMaintenanceLog.performedAt,
-          ),
+        lastPerformedAt: lastPerformedAtSql(),
+        dueAt: dueAtSql(),
       })
       .from(equipmentMaintenanceTask)
       .where(where)

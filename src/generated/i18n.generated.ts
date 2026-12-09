@@ -1010,6 +1010,18 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "maintenance_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "overdue": string;
+            "due_today": string;
+            "due_soon": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "daily_sales_digest": {
             "subject": string;
             "title": string;

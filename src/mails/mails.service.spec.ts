@@ -699,6 +699,51 @@ describe('MailsService 語系', () => {
     ]);
   });
 
+  it('設備保養提醒把已逾期、今天到期與 7 天內到期分組，以台灣時間的日期列出到期日', async () => {
+    await service.sendMaintenanceDigest({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      path: '/dashboard?organization=biru',
+      overdue: [
+        {
+          equipmentName: '咖啡機',
+          name: '除垢',
+          dueAt: new Date('2026-11-30T16:30:00Z'),
+        },
+      ],
+      dueToday: [
+        {
+          equipmentName: '磨豆機',
+          name: '清刀盤',
+          dueAt: new Date('2026-12-09T03:00:00Z'),
+        },
+      ],
+      dueSoon: [
+        {
+          equipmentName: '製冰機',
+          name: '清洗濾網',
+          dueAt: new Date('2026-12-12T00:00:00Z'),
+        },
+      ],
+    });
+
+    expect(sent[0].subject).toBe('Biru：3 項設備保養已逾期或將在 7 天內到期');
+    expect(
+      [...sent[0].html.matchAll(/<h2[^>]*>(.*?)<\/h2>/gs)].map(([, heading]) =>
+        heading.trim(),
+      ),
+    ).toEqual(['已逾期：1 項', '今天到期：1 項', '7 天內到期：1 項']);
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '咖啡機：除垢（到期日 2026年12月1日）',
+      '磨豆機：清刀盤（到期日 2026年12月9日）',
+      '製冰機：清洗濾網（到期日 2026年12月12日）',
+    ]);
+  });
+
   it('測試信用請求者的 lang', async () => {
     await service.sendTestEmail({ email: 'ann@example.com' }, 'ja');
     await service.sendTestEmail({ email: 'ann@example.com' }, undefined);

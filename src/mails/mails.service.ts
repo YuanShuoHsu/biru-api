@@ -24,6 +24,7 @@ import {
 } from '../db/schema/organizations.js';
 import { user, type User } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { MAINTENANCE_REMINDER_DAYS } from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
 import { UAParser } from 'ua-parser-js';
 
@@ -128,6 +129,12 @@ export type PriceChangeLine = {
   eligibleQuantity: string;
   eligibleQuantityUnitCode: UnitCode;
   changeRate: number;
+};
+
+type MaintenanceDueLine = {
+  equipmentName: string;
+  name: string;
+  dueAt: Date;
 };
 
 type AccountMailRecipient = Pick<User, 'email' | 'name'> &
@@ -940,6 +947,91 @@ export class MailsService {
         title: this.i18n.t('mail.price_change_digest.title', options),
         trouble_hint: this.i18n.t(
           'mail.price_change_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendMaintenanceDigest({
+    recipient: { email, lang },
+    organizationName,
+    path,
+    overdue,
+    dueToday,
+    dueSoon,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    path: string;
+    overdue: MaintenanceDueLine[];
+    dueToday: MaintenanceDueLine[];
+    dueSoon: MaintenanceDueLine[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: PLATFORM_TIMEZONE,
+    });
+    const translate = {
+      args: {
+        count: overdue.length + dueToday.length + dueSoon.length,
+        days: MAINTENANCE_REMINDER_DAYS,
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const groups = (
+      [
+        ['mail.maintenance_digest.overdue', overdue],
+        ['mail.maintenance_digest.due_today', dueToday],
+        ['mail.maintenance_digest.due_soon', dueSoon],
+      ] as const
+    ).flatMap(([heading, lines]) =>
+      lines.length
+        ? [
+            {
+              heading: this.i18n.t(heading, {
+                args: { count: lines.length, days: MAINTENANCE_REMINDER_DAYS },
+                lang,
+              }),
+              items: lines.map(({ equipmentName, name, dueAt }) =>
+                this.i18n.t('mail.maintenance_digest.item', {
+                  args: {
+                    equipment: equipmentName,
+                    task: name,
+                    date: dateFormat.format(dueAt),
+                  },
+                  lang,
+                }),
+              ),
+            },
+          ]
+        : [],
+    );
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.maintenance_digest.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.maintenance_digest.action', options),
+        groups,
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.maintenance_digest.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.maintenance_digest.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.maintenance_digest.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.maintenance_digest.trouble_hint',
           options,
         ),
         url,

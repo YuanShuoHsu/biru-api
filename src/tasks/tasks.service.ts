@@ -11,6 +11,7 @@ import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { EquipmentNotificationsService } from '../equipment/equipment-notifications.service.js';
 import { ImageOrphansService } from '../images/image-orphans.service.js';
 import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
@@ -36,6 +37,7 @@ export class TasksService {
     private readonly attendanceNotificationsService: AttendanceNotificationsService,
     private readonly couponsService: CouponsService,
     private readonly deletedRecordsService: DeletedRecordsService,
+    private readonly equipmentNotificationsService: EquipmentNotificationsService,
     private readonly imageOrphansService: ImageOrphansService,
     private readonly inventoryNotificationsService: InventoryNotificationsService,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
@@ -187,6 +189,21 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封食材報價變動摘要`);
     } catch (error) {
       this.logger.error('寄送食材報價變動摘要失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleMaintenanceDigestCron() {
+    try {
+      const notified =
+        await this.equipmentNotificationsService.notifyMaintenanceDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封設備保養提醒`);
+    } catch (error) {
+      this.logger.error('寄送設備保養提醒失敗', error);
     }
   }
 

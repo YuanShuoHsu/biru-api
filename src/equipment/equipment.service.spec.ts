@@ -394,6 +394,123 @@ describe('EquipmentService', () => {
     });
   });
 
+  describe('到期', () => {
+    const now = new Date('2026-12-09T04:00:00Z');
+
+    const taskCreatedAt = (taskId: string, createdAt: string) =>
+      client.query(
+        `update equipment_maintenance_task set created_at = $2 where id = $1`,
+        [taskId, createdAt],
+      );
+
+    it('到期時間為最近一次完成時間加上週期，沒有紀錄時從項目建立時間起算', async () => {
+      const machine = await service.create('biru', { name: '咖啡機' });
+      const rinse = await service.createTask('biru', machine.id, {
+        name: '清洗沖煮頭',
+        intervalDays: 1,
+      });
+      const descale = await service.createTask('biru', machine.id, {
+        name: '除垢',
+        intervalDays: 30,
+      });
+      await taskCreatedAt(rinse.id, '2026-10-01 00:00:00');
+      await taskCreatedAt(descale.id, '2026-10-01 00:00:00');
+      await service.createLog('biru', machine.id, rinse.id, 'staff', {
+        performedAt: '2026-11-01T09:00:00+08:00',
+      });
+      await service.createLog('biru', machine.id, rinse.id, 'staff', {
+        performedAt: '2026-11-03T09:00:00+08:00',
+      });
+
+      expect(rinse.dueAt).toEqual(
+        new Date(rinse.createdAt.getTime() + 24 * 60 * 60 * 1000),
+      );
+      await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+        tasks: [
+          { id: rinse.id, dueAt: new Date('2026-11-04T01:00:00Z') },
+          { id: descale.id, dueAt: new Date('2026-10-31T00:00:00Z') },
+        ],
+      });
+    });
+
+    it('列出已逾期與到台灣時間今天之後第 withinDays 天結束前到期的本店項目，依到期時間排序並標示逾期', async () => {
+      const machine = await service.create('biru', { name: '咖啡機' });
+      const grinder = await service.create('biru', { name: '磨豆機' });
+      const other = await service.create('cafe', { name: '別店' });
+      const tasks = {
+        overdue: await service.createTask('biru', machine.id, {
+          name: '除垢',
+          intervalDays: 30,
+        }),
+        today: await service.createTask('biru', grinder.id, {
+          name: '清豆槽',
+          intervalDays: 1,
+        }),
+        soon: await service.createTask('biru', grinder.id, {
+          name: '清刀盤',
+          intervalDays: 7,
+        }),
+        edge: await service.createTask('biru', grinder.id, {
+          name: '校正',
+          intervalDays: 7,
+        }),
+        later: await service.createTask('biru', machine.id, {
+          name: '換濾芯',
+          intervalDays: 90,
+        }),
+        other: await service.createTask('cafe', other.id, {
+          name: '清洗',
+          intervalDays: 1,
+        }),
+      };
+      await taskCreatedAt(tasks.overdue.id, '2026-11-01 00:00:00');
+      await taskCreatedAt(tasks.today.id, '2026-12-08 15:00:00');
+      await taskCreatedAt(tasks.soon.id, '2026-12-05 00:00:00');
+      await taskCreatedAt(tasks.edge.id, '2026-12-09 16:00:00');
+      await taskCreatedAt(tasks.later.id, '2026-12-01 00:00:00');
+      await taskCreatedAt(tasks.other.id, '2026-11-01 00:00:00');
+
+      await expect(service.findDue('biru', {}, now)).resolves.toEqual([
+        {
+          id: tasks.overdue.id,
+          equipmentId: machine.id,
+          equipmentName: '咖啡機',
+          name: '除垢',
+          intervalDays: 30,
+          lastPerformedAt: null,
+          dueAt: new Date('2026-12-01T00:00:00Z'),
+          overdue: true,
+        },
+        expect.objectContaining({
+          id: tasks.today.id,
+          dueAt: new Date('2026-12-09T15:00:00Z'),
+          overdue: false,
+        }),
+        expect.objectContaining({
+          id: tasks.soon.id,
+          equipmentName: '磨豆機',
+          dueAt: new Date('2026-12-12T00:00:00Z'),
+          overdue: false,
+        }),
+      ]);
+      await expect(
+        service.findDue('biru', { withinDays: 0 }, now),
+      ).resolves.toMatchObject([
+        { id: tasks.overdue.id },
+        { id: tasks.today.id },
+      ]);
+      await expect(
+        service.findDue('biru', { withinDays: 365 }, now),
+      ).resolves.toMatchObject([
+        { id: tasks.overdue.id },
+        { id: tasks.today.id },
+        { id: tasks.soon.id },
+        { id: tasks.edge.id },
+        { id: tasks.later.id },
+      ]);
+    });
+  });
+
   describe('還原', () => {
     const actor = { id: 'staff', name: 'Staff', email: 'staff@example.com' };
     const ownerScope = { organizationId: 'biru', role: 'owner', closed: false };
