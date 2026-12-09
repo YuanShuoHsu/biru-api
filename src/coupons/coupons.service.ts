@@ -16,6 +16,7 @@ import {
   lt,
   lte,
   ne,
+  notExists,
   notInArray,
   or,
   sql,
@@ -47,7 +48,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
 import {
-  PLATFORM_UTC_OFFSET_MS,
+  platformMonthStart,
   toPlatformTime,
 } from '../common/constants/timezone.js';
 
@@ -1043,11 +1044,34 @@ export class CouponsService {
     );
     if (birthdayCoupons.length === 0) return 0;
 
+    const startOfYear = platformMonthStart(
+      toPlatformTime(now).getUTCFullYear(),
+      0,
+    );
     const members = await this.db
       .select({ id: user.id })
       .from(user)
       .where(
-        sql`extract(month from ${user.birthDate}) = ${toPlatformTime(now).getUTCMonth() + 1}`,
+        and(
+          sql`extract(month from ${user.birthDate}) = ${toPlatformTime(now).getUTCMonth() + 1}`,
+          or(
+            ...birthdayCoupons.map((c) =>
+              notExists(
+                this.db
+                  .select({ id: userCoupon.id })
+                  .from(userCoupon)
+                  .where(
+                    and(
+                      eq(userCoupon.couponId, c.id),
+                      eq(userCoupon.userId, user.id),
+                      eq(userCoupon.source, 'birthday'),
+                      gte(userCoupon.createdAt, startOfYear),
+                    ),
+                  ),
+              ),
+            ),
+          ),
+        ),
       );
 
     for (const { id } of members) {
@@ -1137,9 +1161,9 @@ export class CouponsService {
             )
               continue;
 
-            const startOfYear = new Date(
-              Date.UTC(taiwanNow.getUTCFullYear(), 0, 1) -
-                PLATFORM_UTC_OFFSET_MS,
+            const startOfYear = platformMonthStart(
+              taiwanNow.getUTCFullYear(),
+              0,
             );
             const [{ value: issuedThisYear }] = await tx
               .select({ value: count() })
