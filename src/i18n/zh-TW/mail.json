@@ -206,6 +206,17 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "price_change_digest": {
+    "subject": "{organizationName}：{count} 項食材報價變動 {threshold} 以上",
+    "title": "食材報價變動提醒",
+    "intro": "{organizationName} 昨天有 {count} 項食材的單位價格與前一次報價相比變動 {threshold} 以上，請檢查用到它們的品項成本與售價。",
+    "increased": "漲價：{count} 項",
+    "decreased": "降價：{count} 項",
+    "item": "{name}：{price}／{quantity} {unit}（單位價格 {rate}）",
+    "action": "查看食材",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "daily_sales_digest": {
     "subject": "{organizationName}：{date} 營業摘要",
     "title": "昨日營業摘要",

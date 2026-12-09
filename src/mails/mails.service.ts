@@ -122,6 +122,14 @@ type ExpiryLine = {
 
 const EXPIRY_GROUPS = ['expiringToday', 'expired'] as const;
 
+export type PriceChangeLine = {
+  name: string;
+  price: string;
+  eligibleQuantity: string;
+  eligibleQuantityUnitCode: UnitCode;
+  changeRate: number;
+};
+
 type AccountMailRecipient = Pick<User, 'email' | 'name'> &
   Partial<Pick<User, 'lang'>>;
 
@@ -828,6 +836,106 @@ export class MailsService {
           : this.i18n.t('mail.low_stock_digest.expiry_title', options),
         trouble_hint: this.i18n.t(
           'mail.low_stock_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendPriceChangeDigest({
+    recipient: { email, lang },
+    organizationName,
+    currency,
+    path,
+    threshold,
+    ingredients,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    currency: string;
+    path: string;
+    threshold: number;
+    ingredients: PriceChangeLine[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const money = new Intl.NumberFormat(lang, { style: 'currency', currency });
+    const quantity = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 });
+    const rate = new Intl.NumberFormat(lang, {
+      style: 'percent',
+      maximumFractionDigits: 1,
+      signDisplay: 'exceptZero',
+    });
+    const translate = {
+      args: {
+        count: ingredients.length,
+        organizationName,
+        productName,
+        threshold: new Intl.NumberFormat(lang, { style: 'percent' }).format(
+          threshold,
+        ),
+      },
+      lang,
+    };
+    const groups = (
+      [
+        [
+          'mail.price_change_digest.increased',
+          ingredients.filter(({ changeRate }) => changeRate > 0),
+        ],
+        [
+          'mail.price_change_digest.decreased',
+          ingredients.filter(({ changeRate }) => changeRate < 0),
+        ],
+      ] as const
+    ).flatMap(([heading, lines]) =>
+      lines.length
+        ? [
+            {
+              heading: this.i18n.t(heading, {
+                args: { count: lines.length },
+                lang,
+              }),
+              items: lines.map((line) =>
+                this.i18n.t('mail.price_change_digest.item', {
+                  args: {
+                    name: line.name,
+                    price: money.format(Number(line.price)),
+                    quantity: quantity.format(Number(line.eligibleQuantity)),
+                    rate: rate.format(line.changeRate),
+                    unit: this.i18n.t(
+                      `mail.low_stock_digest.units.${line.eligibleQuantityUnitCode}`,
+                      options,
+                    ),
+                  },
+                  lang,
+                }),
+              ),
+            },
+          ]
+        : [],
+    );
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.price_change_digest.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.price_change_digest.action', options),
+        groups,
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.price_change_digest.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.price_change_digest.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.price_change_digest.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.price_change_digest.trouble_hint',
           options,
         ),
         url,

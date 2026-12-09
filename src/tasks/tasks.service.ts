@@ -179,6 +179,21 @@ export class TasksService {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
   })
+  async handlePriceChangeDigestCron() {
+    try {
+      const notified =
+        await this.inventoryNotificationsService.notifyPriceChangeDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封食材報價變動摘要`);
+    } catch (error) {
+      this.logger.error('寄送食材報價變動摘要失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
   async handleDailySalesDigestCron() {
     try {
       const notified =
