@@ -125,14 +125,20 @@ class OrderMenuModifierResponseDto {
 
   @ApiProperty({
     description:
-      '要先選了其中任一個才能選這個選項的門市客製選項（modifier）id；只計算品項 modifierGroups 內有的選項，都不在時不限制',
+      '這個品項上（不含被這個品項停用的）、要先選了其中任一個才能選這個選項的門市客製選項（modifier）id，對應 modifierGroups 內選項的 id；全都因品項選的溫度不可選時，這個選項也不可選',
     type: [String],
   })
   requiresModifierIds: string[];
 
   @ApiProperty({
     description:
-      '不能和這個選項一起選的門市客製選項（modifier）id，已含對方設定的反向條件',
+      '設了需要先選的選項，但這個品項上一個都沒有（或都被這個品項停用），所以在這個品項不可選',
+  })
+  requiredModifiersMissing: boolean;
+
+  @ApiProperty({
+    description:
+      '這個品項上、不能和這個選項一起選的門市客製選項（modifier）id，已含對方設定的反向條件',
     type: [String],
   })
   excludesModifierIds: string[];
@@ -154,7 +160,10 @@ class OrderMenuModifierGroupResponseDto {
   @ApiProperty()
   displayName: string;
 
-  @ApiProperty({ description: '最少選擇數量；>= 1 代表必選' })
+  @ApiProperty({
+    description:
+      '最少選擇數量；>= 1 代表必選。群組內每個選項都因溫度不符、被這個品項停用、requiredModifiersMissing，或 requiresModifierIds 全因品項選的溫度不可選而不可選時不必選；互斥與還沒選到需要的選項不算',
+  })
   minSelectionCount: number;
 
   @ApiPropertyOptional({ description: '最多選擇數量；null 為不限' })
