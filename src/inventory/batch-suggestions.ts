@@ -57,6 +57,7 @@ export const suggestBatches = ({
   createdAt,
   usedToday,
   inventoryLevel,
+  expiredQuantity,
   yieldQuantity,
 }: {
   openToday: boolean;
@@ -64,6 +65,7 @@ export const suggestBatches = ({
   createdAt: number;
   usedToday: number;
   inventoryLevel: number;
+  expiredQuantity: number;
   yieldQuantity: number | null;
 }): BatchSuggestion => {
   const sampleUsages = samples
@@ -80,7 +82,8 @@ export const suggestBatches = ({
   if (!yieldQuantity)
     return { ...result, suggestedBatches: null, reason: 'yieldMissing' };
 
-  const remaining = typicalUsage - usedToday - inventoryLevel;
+  const remaining =
+    typicalUsage - usedToday - (inventoryLevel - expiredQuantity);
 
   return {
     ...result,
