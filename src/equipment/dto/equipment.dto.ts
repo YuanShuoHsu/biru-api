@@ -20,6 +20,7 @@ import {
 
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 import { trim } from '../../common/utils/trim.js';
+import { MAINTENANCE_REMINDER_DAYS } from '../maintenance-due.js';
 
 export class CreateEquipmentDto {
   @ApiProperty({ example: '義式咖啡機' })
@@ -87,13 +88,16 @@ export class EquipmentQueryDto extends PickType(PaginationQueryDto, [
 ] as const) {}
 
 export class EquipmentMaintenanceDueQueryDto {
-  @ApiPropertyOptional({ description: '列出幾天內到期的保養項目（含已逾期）' })
+  @ApiPropertyOptional({
+    description:
+      '列出到台灣時間今天之後第幾天結束前到期的保養項目（含已逾期），0 為今天',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(365)
-  withinDays?: number = 7;
+  withinDays?: number = MAINTENANCE_REMINDER_DAYS;
 }
 
 export class EquipmentMaintenanceTaskResponseDto {

@@ -104,7 +104,7 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
     ]);
   });
 
-  it('把已逾期與今天到期的保養項目合成一封，寄給該門市每位 owner 與 admin（含以平台管理員身分加入的）', async () => {
+  it('把已逾期、今天到期與 7 天內到期的保養項目合成一封，寄給該門市每位成員（含以平台管理員身分加入的），不寄給停權的帳號', async () => {
     await task('descale', 'espresso', 30, '2026-11-01T00:00:00Z');
     await task('rinse', 'espresso', 1, '2026-12-01T00:00:00Z');
     await db.insert(equipmentMaintenanceLog).values({
@@ -114,8 +114,9 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
     });
     await task('burrs', 'grinder', 7, '2026-12-02T15:00:00Z');
     await task('filter', 'grinder', 7, '2026-12-02T16:00:00Z');
+    await task('gasket', 'espresso', 7, '2026-12-08T15:59:00Z');
 
-    expect(await service.notifyMaintenanceDigest(now)).toBe(3);
+    expect(await service.notifyMaintenanceDigest(now)).toBe(4);
     expect(
       new Set(
         sendMaintenanceDigest.mock.calls.map(
@@ -127,6 +128,7 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
         'admin@example.com',
         'owner@example.com',
         'platformAdmin@example.com',
+        'staff@example.com',
       ]),
     );
     expect(sentTo('owner@example.com')).toEqual({
@@ -155,11 +157,23 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
           dueAt: new Date('2026-12-09T15:00:00Z'),
         },
       ],
+      dueSoon: [
+        {
+          equipmentName: '磨豆機',
+          name: 'filter',
+          dueAt: new Date('2026-12-09T16:00:00Z'),
+        },
+        {
+          equipmentName: '咖啡機',
+          name: 'gasket',
+          dueAt: new Date('2026-12-15T15:59:00Z'),
+        },
+      ],
     });
   });
 
-  it('沒有已逾期或今天到期的項目時不寄信，明天才到期的不列', async () => {
-    await task('filter', 'grinder', 7, '2026-12-02T16:00:00Z');
+  it('沒有已逾期或 7 天內到期的項目時不寄信，第 8 天以後才到期的不列', async () => {
+    await task('filter', 'grinder', 7, '2026-12-08T16:00:00Z');
     await task('descale', 'espresso', 30, '2026-11-20T00:00:00Z');
 
     expect(await service.notifyMaintenanceDigest(now)).toBe(0);
@@ -171,16 +185,18 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
     await task('clean', 'otherMachine', 1, '2026-12-01T00:00:00Z');
     sendMaintenanceDigest.mockRejectedValueOnce(new Error('smtp'));
 
-    expect(await service.notifyMaintenanceDigest(now)).toBe(3);
-    expect(sendMaintenanceDigest).toHaveBeenCalledTimes(4);
+    expect(await service.notifyMaintenanceDigest(now)).toBe(4);
+    expect(sendMaintenanceDigest).toHaveBeenCalledTimes(5);
     expect(sentTo('otherOwner@example.com')).toMatchObject({
       path: '/dashboard?organization=other',
       overdue: [{ equipmentName: '別店咖啡機', name: 'clean' }],
       dueToday: [],
+      dueSoon: [],
     });
-    expect(sentTo('admin@example.com')).toMatchObject({
+    expect(sentTo('staff@example.com')).toMatchObject({
       overdue: [{ name: 'descale' }],
       dueToday: [],
+      dueSoon: [],
     });
   });
 });

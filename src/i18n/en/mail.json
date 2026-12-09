@@ -218,11 +218,12 @@
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
   "maintenance_digest": {
-    "subject": "{organizationName}: {count} equipment maintenance tasks overdue or due today",
+    "subject": "{organizationName}: {count} equipment maintenance tasks overdue or due within {days} days",
     "title": "Equipment maintenance reminder",
-    "intro": "{organizationName} has {count} equipment maintenance tasks that are overdue or due today. Please complete them and record the maintenance.",
+    "intro": "{organizationName} has {count} equipment maintenance tasks that are overdue or due within {days} days. Please complete them and record the maintenance.",
     "overdue": "Overdue: {count}",
     "due_today": "Due today: {count}",
+    "due_soon": "Due within {days} days: {count}",
     "item": "{equipment}: {task} (due {date})",
     "action": "View dashboard",
     "salutation": "Thanks,<br>The {productName} Team",

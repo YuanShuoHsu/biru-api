@@ -5,6 +5,8 @@ import {
   equipmentMaintenanceTask,
 } from '../db/schema/equipment.js';
 
+export const MAINTENANCE_REMINDER_DAYS = 7;
+
 export const lastPerformedAtSql = () =>
   sql<Date | null>`(select max(${equipmentMaintenanceLog.performedAt}) from ${equipmentMaintenanceLog} where ${eq(equipmentMaintenanceLog.taskId, equipmentMaintenanceTask.id)})`.mapWith(
     equipmentMaintenanceLog.performedAt,

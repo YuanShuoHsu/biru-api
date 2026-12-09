@@ -218,11 +218,12 @@
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
   "maintenance_digest": {
-    "subject": "{organizationName}：{count} 项设备保养已逾期或今天到期",
+    "subject": "{organizationName}：{count} 项设备保养已逾期或将在 {days} 天内到期",
     "title": "设备保养提醒",
-    "intro": "{organizationName} 有 {count} 项设备保养已逾期或今天到期，请完成保养后记录。",
+    "intro": "{organizationName} 有 {count} 项设备保养已逾期或将在 {days} 天内到期，请完成保养后记录。",
     "overdue": "已逾期：{count} 项",
     "due_today": "今天到期：{count} 项",
+    "due_soon": "{days} 天内到期：{count} 项",
     "item": "{equipment}：{task}（到期日 {date}）",
     "action": "查看仪表板",
     "salutation": "谢谢，<br>{productName} 团队",

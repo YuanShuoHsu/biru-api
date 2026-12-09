@@ -14,7 +14,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { DAY_MS } from '../common/constants/timezone.js';
+import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
 import {
@@ -47,7 +47,11 @@ import {
   notFoundError,
   notFoundOnForeignKeyViolation,
 } from './equipment-errors.js';
-import { dueAtSql, lastPerformedAtSql } from './maintenance-due.js';
+import {
+  dueAtSql,
+  lastPerformedAtSql,
+  MAINTENANCE_REMINDER_DAYS,
+} from './maintenance-due.js';
 
 @Injectable()
 export class EquipmentService {
@@ -102,7 +106,9 @@ export class EquipmentService {
 
   async findDue(
     organizationId: string,
-    { withinDays = 7 }: EquipmentMaintenanceDueQueryDto = {},
+    {
+      withinDays = MAINTENANCE_REMINDER_DAYS,
+    }: EquipmentMaintenanceDueQueryDto = {},
     now = new Date(),
   ): Promise<EquipmentMaintenanceDueResponseDto[]> {
     const rows = await this.db
@@ -125,7 +131,11 @@ export class EquipmentService {
           eq(equipment.organizationId, organizationId),
           lt(
             dueAtSql(),
-            utcTimestampParam(new Date(now.getTime() + withinDays * DAY_MS)),
+            utcTimestampParam(
+              new Date(
+                platformMidnight(now.getTime()) + (withinDays + 1) * DAY_MS,
+              ),
+            ),
           ),
         ),
       )

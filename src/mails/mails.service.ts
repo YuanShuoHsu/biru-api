@@ -24,6 +24,7 @@ import {
 } from '../db/schema/organizations.js';
 import { user, type User } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { MAINTENANCE_REMINDER_DAYS } from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
 import { UAParser } from 'ua-parser-js';
 
@@ -959,12 +960,14 @@ export class MailsService {
     path,
     overdue,
     dueToday,
+    dueSoon,
   }: {
     recipient: { email: string; lang: Language };
     organizationName: string;
     path: string;
     overdue: MaintenanceDueLine[];
     dueToday: MaintenanceDueLine[];
+    dueSoon: MaintenanceDueLine[];
   }): Promise<void> {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
@@ -975,7 +978,8 @@ export class MailsService {
     });
     const translate = {
       args: {
-        count: overdue.length + dueToday.length,
+        count: overdue.length + dueToday.length + dueSoon.length,
+        days: MAINTENANCE_REMINDER_DAYS,
         organizationName,
         productName,
       },
@@ -985,13 +989,14 @@ export class MailsService {
       [
         ['mail.maintenance_digest.overdue', overdue],
         ['mail.maintenance_digest.due_today', dueToday],
+        ['mail.maintenance_digest.due_soon', dueSoon],
       ] as const
     ).flatMap(([heading, lines]) =>
       lines.length
         ? [
             {
               heading: this.i18n.t(heading, {
-                args: { count: lines.length },
+                args: { count: lines.length, days: MAINTENANCE_REMINDER_DAYS },
                 lang,
               }),
               items: lines.map(({ equipmentName, name, dueAt }) =>

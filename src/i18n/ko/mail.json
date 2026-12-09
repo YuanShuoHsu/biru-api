@@ -218,11 +218,12 @@
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
   "maintenance_digest": {
-    "subject": "{organizationName}: 기한이 지났거나 오늘까지인 설비 점검 {count}건",
+    "subject": "{organizationName}: 기한이 지났거나 {days}일 이내에 기한인 설비 점검 {count}건",
     "title": "설비 점검 알림",
-    "intro": "{organizationName}에 기한이 지났거나 오늘까지인 설비 점검이 {count}건 있습니다. 점검을 완료한 후 기록해 주세요.",
+    "intro": "{organizationName}에 기한이 지났거나 {days}일 이내에 기한이 되는 설비 점검이 {count}건 있습니다. 점검을 완료한 후 기록해 주세요.",
     "overdue": "기한 경과: {count}건",
     "due_today": "오늘 기한: {count}건",
+    "due_soon": "{days}일 이내 기한: {count}건",
     "item": "{equipment}: {task} (기한 {date})",
     "action": "대시보드 보기",
     "salutation": "감사합니다.<br>{productName} 팀",

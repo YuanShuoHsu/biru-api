@@ -11,7 +11,7 @@ import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MailsService } from '../mails/mails.service.js';
 
-import { dueAtSql } from './maintenance-due.js';
+import { dueAtSql, MAINTENANCE_REMINDER_DAYS } from './maintenance-due.js';
 
 const DASHBOARD_PAGE = '/dashboard';
 
@@ -25,7 +25,9 @@ export class EquipmentNotificationsService {
   ) {}
 
   async notifyMaintenanceDigest(now = new Date()): Promise<number> {
-    const endOfToday = new Date(platformMidnight(now.getTime()) + DAY_MS);
+    const today = platformMidnight(now.getTime());
+    const endOfToday = new Date(today + DAY_MS);
+    const until = new Date(today + MAINTENANCE_REMINDER_DAYS * DAY_MS);
 
     const tasks = await this.db
       .select({
@@ -39,7 +41,7 @@ export class EquipmentNotificationsService {
         equipment,
         eq(equipment.id, equipmentMaintenanceTask.equipmentId),
       )
-      .where(lt(dueAtSql(), utcTimestampParam(endOfToday)))
+      .where(lt(dueAtSql(), utcTimestampParam(until)))
       .orderBy(asc(dueAtSql()), asc(equipmentMaintenanceTask.id));
     if (!tasks.length) return 0;
 
@@ -59,7 +61,6 @@ export class EquipmentNotificationsService {
           inArray(member.organizationId, [
             ...new Set(tasks.map(({ organizationId }) => organizationId)),
           ]),
-          inArray(member.role, ['owner', 'admin']),
           notBanned(now),
         ),
       );
@@ -82,7 +83,10 @@ export class EquipmentNotificationsService {
           organizationName: recipient.storeName,
           path: `${DASHBOARD_PAGE}?${new URLSearchParams({ organization: recipient.storeSlug })}`,
           overdue: ofStore.filter(({ dueAt }) => dueAt <= now),
-          dueToday: ofStore.filter(({ dueAt }) => dueAt > now),
+          dueToday: ofStore.filter(
+            ({ dueAt }) => dueAt > now && dueAt < endOfToday,
+          ),
+          dueSoon: ofStore.filter(({ dueAt }) => dueAt >= endOfToday),
         });
         notified += 1;
       } catch (error) {

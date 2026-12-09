@@ -1015,6 +1015,7 @@ export type I18nTranslations = {
             "intro": string;
             "overdue": string;
             "due_today": string;
+            "due_soon": string;
             "item": string;
             "action": string;
             "salutation": string;

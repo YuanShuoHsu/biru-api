@@ -218,11 +218,12 @@
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
   "maintenance_digest": {
-    "subject": "{organizationName}：{count} 項設備保養已逾期或今天到期",
+    "subject": "{organizationName}：{count} 項設備保養已逾期或將在 {days} 天內到期",
     "title": "設備保養提醒",
-    "intro": "{organizationName} 有 {count} 項設備保養已逾期或今天到期，請完成保養後記錄。",
+    "intro": "{organizationName} 有 {count} 項設備保養已逾期或將在 {days} 天內到期，請完成保養後記錄。",
     "overdue": "已逾期：{count} 項",
     "due_today": "今天到期：{count} 項",
+    "due_soon": "{days} 天內到期：{count} 項",
     "item": "{equipment}：{task}（到期日 {date}）",
     "action": "查看儀表板",
     "salutation": "謝謝，<br>{productName} 團隊",

@@ -433,7 +433,7 @@ describe('EquipmentService', () => {
       });
     });
 
-    it('列出已逾期與指定天數內到期的本店項目，依到期時間排序並標示逾期', async () => {
+    it('列出已逾期與到台灣時間今天之後第 withinDays 天結束前到期的本店項目，依到期時間排序並標示逾期', async () => {
       const machine = await service.create('biru', { name: '咖啡機' });
       const grinder = await service.create('biru', { name: '磨豆機' });
       const other = await service.create('cafe', { name: '別店' });
@@ -442,8 +442,16 @@ describe('EquipmentService', () => {
           name: '除垢',
           intervalDays: 30,
         }),
+        today: await service.createTask('biru', grinder.id, {
+          name: '清豆槽',
+          intervalDays: 1,
+        }),
         soon: await service.createTask('biru', grinder.id, {
           name: '清刀盤',
+          intervalDays: 7,
+        }),
+        edge: await service.createTask('biru', grinder.id, {
+          name: '校正',
           intervalDays: 7,
         }),
         later: await service.createTask('biru', machine.id, {
@@ -456,7 +464,9 @@ describe('EquipmentService', () => {
         }),
       };
       await taskCreatedAt(tasks.overdue.id, '2026-11-01 00:00:00');
+      await taskCreatedAt(tasks.today.id, '2026-12-08 15:00:00');
       await taskCreatedAt(tasks.soon.id, '2026-12-05 00:00:00');
+      await taskCreatedAt(tasks.edge.id, '2026-12-09 16:00:00');
       await taskCreatedAt(tasks.later.id, '2026-12-01 00:00:00');
       await taskCreatedAt(tasks.other.id, '2026-11-01 00:00:00');
 
@@ -472,6 +482,11 @@ describe('EquipmentService', () => {
           overdue: true,
         },
         expect.objectContaining({
+          id: tasks.today.id,
+          dueAt: new Date('2026-12-09T15:00:00Z'),
+          overdue: false,
+        }),
+        expect.objectContaining({
           id: tasks.soon.id,
           equipmentName: '磨豆機',
           dueAt: new Date('2026-12-12T00:00:00Z'),
@@ -480,12 +495,17 @@ describe('EquipmentService', () => {
       ]);
       await expect(
         service.findDue('biru', { withinDays: 0 }, now),
-      ).resolves.toMatchObject([{ id: tasks.overdue.id }]);
+      ).resolves.toMatchObject([
+        { id: tasks.overdue.id },
+        { id: tasks.today.id },
+      ]);
       await expect(
         service.findDue('biru', { withinDays: 365 }, now),
       ).resolves.toMatchObject([
         { id: tasks.overdue.id },
+        { id: tasks.today.id },
         { id: tasks.soon.id },
+        { id: tasks.edge.id },
         { id: tasks.later.id },
       ]);
     });

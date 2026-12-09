@@ -218,11 +218,12 @@
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
   "maintenance_digest": {
-    "subject": "{organizationName}：期限切れまたは本日期限の設備メンテナンス {count} 件",
+    "subject": "{organizationName}：期限切れまたは {days} 日以内に期限の設備メンテナンス {count} 件",
     "title": "設備メンテナンスのお知らせ",
-    "intro": "{organizationName} には期限切れまたは本日が期限の設備メンテナンスが {count} 件あります。実施後、メンテナンスの記録を残してください。",
+    "intro": "{organizationName} には期限切れまたは {days} 日以内に期限を迎える設備メンテナンスが {count} 件あります。実施後、メンテナンスの記録を残してください。",
     "overdue": "期限切れ：{count} 件",
     "due_today": "本日期限：{count} 件",
+    "due_soon": "{days} 日以内に期限：{count} 件",
     "item": "{equipment}：{task}（期限 {date}）",
     "action": "ダッシュボードを見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
