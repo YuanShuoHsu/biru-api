@@ -415,6 +415,7 @@ export const payrollEarning = pgTable(
   },
   (t) => [
     index('payroll_earning_employee_month_idx').on(t.employeeId, t.month),
+    index('payroll_earning_earning_type_idx').on(t.earningTypeId),
   ],
 );
 

@@ -1,0 +1,1 @@
+CREATE INDEX "payroll_earning_earning_type_idx" ON "payroll_earning" USING btree ("earning_type_id");
