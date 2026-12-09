@@ -44,6 +44,29 @@ export const median = (values: number[]): number | null => {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 
+export interface DemandSource {
+  ingredientId: string;
+  perServing: number;
+  remainingServings: number | null;
+}
+
+export const dailyLimitCaps = (
+  sources: DemandSource[],
+): Map<string, number | null> => {
+  const caps = new Map<string, number | null>();
+  for (const { ingredientId, perServing, remainingServings } of sources) {
+    const cap = caps.get(ingredientId);
+    caps.set(
+      ingredientId,
+      cap === null || remainingServings === null
+        ? null
+        : (cap ?? 0) + Math.max(0, remainingServings) * perServing,
+    );
+  }
+
+  return caps;
+};
+
 interface BatchSuggestion {
   typicalUsage: number | null;
   sampleDays: number;
@@ -59,6 +82,7 @@ export const suggestBatches = ({
   inventoryLevel,
   expiredQuantity,
   yieldQuantity,
+  dailyLimitCap,
 }: {
   openToday: boolean;
   samples: { start: number; usage: number }[];
@@ -67,6 +91,7 @@ export const suggestBatches = ({
   inventoryLevel: number;
   expiredQuantity: number;
   yieldQuantity: number | null;
+  dailyLimitCap: number | null;
 }): BatchSuggestion => {
   const sampleUsages = samples
     .filter(({ start }) => start >= createdAt)
@@ -82,8 +107,12 @@ export const suggestBatches = ({
   if (!yieldQuantity)
     return { ...result, suggestedBatches: null, reason: 'yieldMissing' };
 
+  const expectedDemand = typicalUsage - usedToday;
   const remaining =
-    typicalUsage - usedToday - (inventoryLevel - expiredQuantity);
+    (dailyLimitCap === null
+      ? expectedDemand
+      : Math.min(expectedDemand, dailyLimitCap)) -
+    (inventoryLevel - expiredQuantity);
 
   return {
     ...result,

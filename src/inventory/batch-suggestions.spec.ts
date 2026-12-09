@@ -2,6 +2,7 @@ import { DAY_MS } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 
 import {
+  dailyLimitCaps,
   median,
   sameWeekdayWindows,
   suggestBatches,
@@ -20,6 +21,7 @@ const base = {
   inventoryLevel: 0,
   expiredQuantity: 0,
   yieldQuantity: 50,
+  dailyLimitCap: null,
 };
 
 describe('sameWeekdayWindows', () => {
@@ -57,6 +59,28 @@ describe('median', () => {
 
   it('沒有值時為 null', () => {
     expect(median([])).toBeNull();
+  });
+});
+
+describe('dailyLimitCaps', () => {
+  it('所有用途都是每日限量品項時，加總今日剩餘份數 × 每份用量，負數視為 0', () => {
+    expect(
+      dailyLimitCaps([
+        { ingredientId: 'syrup', perServing: 30, remainingServings: 4 },
+        { ingredientId: 'syrup', perServing: 10, remainingServings: 2 },
+        { ingredientId: 'syrup', perServing: 10, remainingServings: -1 },
+      ]),
+    ).toEqual(new Map([['syrup', 140]]));
+  });
+
+  it('有任何不限量的用途時沒有上限', () => {
+    expect(
+      dailyLimitCaps([
+        { ingredientId: 'syrup', perServing: 30, remainingServings: 4 },
+        { ingredientId: 'syrup', perServing: 0, remainingServings: null },
+        { ingredientId: 'syrup', perServing: 10, remainingServings: 2 },
+      ]),
+    ).toEqual(new Map([['syrup', null]]));
   });
 });
 
@@ -131,6 +155,18 @@ describe('suggestBatches', () => {
     expect(
       suggestBatches({ ...base, usedToday: 60, inventoryLevel: 70 }),
     ).toMatchObject({ suggestedBatches: 0, reason: null });
+  });
+
+  it('剩餘需求不超過每日限量品項的今日剩餘用量', () => {
+    expect(
+      suggestBatches({ ...base, usedToday: 10, dailyLimitCap: 40 }),
+    ).toMatchObject({ typicalUsage: 100, suggestedBatches: 1, reason: null });
+  });
+
+  it('每日限量的上限大於預估需求時照預估需求', () => {
+    expect(suggestBatches({ ...base, dailyLimitCap: 500 })).toMatchObject({
+      suggestedBatches: 2,
+    });
   });
 
   it('剩餘需求剛好是整數批時容忍浮點誤差', () => {
