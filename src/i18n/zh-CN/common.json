@@ -689,7 +689,7 @@
       "waitlistGroupChanged": "这张号码牌已无法恢复，请重新取号。",
       "waitlistGroupsInUse": "排队分组正在调整，请稍后再试。",
       "waitlistGroupsInvalid": "排队分组设置有误。",
-      "waitlistIdempotencyConflict": "取号内容已变更，请重新取号。",
+      "waitlistIdempotencyConflict": "你之前已用不同的内容取号，这是你的号码牌。需要更改请先取消再重新取号。",
       "waitlistPartySizeUnavailable": "无法受理此用餐人数的排队，请咨询现场服务人员。",
       "waitlistPhoneInQueue": "此电话号码已在排队中，请勿重复取号。",
       "waitlistQrRequired": "请扫描门店现场的二维码取号。",

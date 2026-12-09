@@ -269,6 +269,7 @@ describe('WaitlistService.createTicket', () => {
       else
         await expect(result).rejects.toMatchObject({
           message: 'waitlistIdempotencyConflict',
+          response: expect.objectContaining({ ticketId: 't' }),
           status: 409,
         });
     },

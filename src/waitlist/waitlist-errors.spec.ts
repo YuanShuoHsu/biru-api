@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { I18nContext } from 'nestjs-i18n';
 
 import { languagesEnum } from '../db/schema/enums.js';
 
-import { notFoundError, waitlistErrorCodes } from './waitlist-errors.js';
+import {
+  conflictError,
+  notFoundError,
+  waitlistErrorCodes,
+} from './waitlist-errors.js';
 
 const waitlistMessagesOf = (language: string) =>
   (
@@ -45,6 +49,30 @@ describe('notFoundError', () => {
       code: 'waitlistTicketNotFound',
       error: 'Not Found',
       message: 'translated:common.waitlist.staff.waitlistTicketNotFound',
+    });
+  });
+});
+
+describe('conflictError', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('回應帶上明細', () => {
+    vi.spyOn(I18nContext, 'current').mockReturnValue({
+      t: (key: string) => `translated:${key}`,
+    } as unknown as I18nContext);
+
+    const error = conflictError('waitlistIdempotencyConflict', 'guest', {
+      ticketId: 't',
+    });
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(error.getResponse()).toEqual({
+      code: 'waitlistIdempotencyConflict',
+      error: 'Conflict',
+      message: 'translated:common.waitlist.guest.waitlistIdempotencyConflict',
+      ticketId: 't',
     });
   });
 });

@@ -419,6 +419,7 @@ export class WaitlistService {
         throw conflictError(
           'waitlistIdempotencyConflict',
           byStaff ? 'staff' : 'guest',
+          { ticketId: existing.id },
         );
       return existing;
     };

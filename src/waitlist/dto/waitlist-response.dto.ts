@@ -128,6 +128,11 @@ export class AdminWaitlistResponseDto {
 export class WaitlistErrorResponseDto {
   @ApiProperty({ enum: waitlistErrorCodes, enumName: 'WaitlistErrorCode' })
   message: WaitlistErrorCode;
+  @ApiPropertyOptional({
+    description:
+      '只在 waitlistIdempotencyConflict 時出現：先前以同一把 Idempotency-Key 建立的號碼牌 id',
+  })
+  ticketId?: string;
   @ApiProperty({ example: 'Conflict' }) error: string;
   @ApiProperty() statusCode: number;
   @ApiProperty() path: string;

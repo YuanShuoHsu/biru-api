@@ -689,7 +689,7 @@
       "waitlistGroupChanged": "この整理券は元に戻せません。もう一度番号札をお取りください。",
       "waitlistGroupsInUse": "人数区分を変更中です。しばらくしてからもう一度お試しください。",
       "waitlistGroupsInvalid": "人数区分の設定が正しくありません。",
-      "waitlistIdempotencyConflict": "順番待ちの内容が変更されました。もう一度受付してください。",
+      "waitlistIdempotencyConflict": "先ほど別の内容で受付済みです。こちらがお客様の整理券です。変更する場合は、キャンセルしてからもう一度番号札をお取りください。",
       "waitlistPartySizeUnavailable": "この人数では受付できません。スタッフにお声がけください。",
       "waitlistPhoneInQueue": "この電話番号はすでに順番待ちに登録されています。",
       "waitlistQrRequired": "店内のQRコードを読み取って番号札をお取りください。",
