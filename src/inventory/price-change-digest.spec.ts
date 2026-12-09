@@ -187,15 +187,19 @@ describe('InventoryNotificationsService.notifyPriceChangeDigest', () => {
   });
 
   it('各門市只收到自己食材的變動，單一收件人寄送失敗時繼續寄給其他人', async () => {
+    await quote('milk', '2026-12-01T00:00:00Z', '100');
+    await quote('milk', '2026-12-08T02:00:00Z', '120');
     await quote('otherBeans', '2026-12-01T00:00:00Z', '100');
     await quote('otherBeans', '2026-12-08T02:00:00Z', '150');
     sendPriceChangeDigest.mockRejectedValueOnce(new Error('smtp'));
 
-    expect(await service.notifyPriceChangeDigest(now)).toBe(0);
-    expect(sendPriceChangeDigest).toHaveBeenCalledTimes(1);
-    expect(sendPriceChangeDigest.mock.calls[0][0]).toMatchObject({
-      recipient: { email: 'otherOwner@example.com' },
-      ingredients: [expect.objectContaining({ changeRate: 0.5 })],
-    });
+    expect(await service.notifyPriceChangeDigest(now)).toBe(2);
+    expect(sendPriceChangeDigest).toHaveBeenCalledTimes(3);
+    expect(sentTo('otherOwner@example.com').ingredients).toEqual([
+      expect.objectContaining({ name: 'otherBeans', changeRate: 0.5 }),
+    ]);
+    expect(sentTo('owner@example.com').ingredients).toEqual([
+      expect.objectContaining({ name: 'milk (en)', changeRate: 0.2 }),
+    ]);
   });
 });

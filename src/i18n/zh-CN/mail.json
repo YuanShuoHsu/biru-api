@@ -212,7 +212,7 @@
     "intro": "{organizationName} 昨天有 {count} 项食材的单位价格与前一次报价相比变动 {threshold} 以上，请检查用到它们的品项成本与售价。",
     "increased": "涨价：{count} 项",
     "decreased": "降价：{count} 项",
-    "item": "{name}：{price}／{quantity} {unit}（单位价格 {rate}）",
+    "item": "{name}：{price}／{quantity} {unit}（单位价格变动 {rate}）",
     "action": "查看食材",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"

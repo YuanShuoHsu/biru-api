@@ -675,7 +675,7 @@ describe('MailsService 語系', () => {
         },
         {
           name: '咖啡豆',
-          price: '450.00',
+          price: '450.50',
           eligibleQuantity: '1.000',
           eligibleQuantityUnitCode: 'KGM',
           changeRate: -0.1,
@@ -694,8 +694,8 @@ describe('MailsService 語系', () => {
         item.trim(),
       ),
     ).toEqual([
-      '鮮奶：$112.00／1,000 mL（單位價格 +12.5%）',
-      '咖啡豆：$450.00／1 kg（單位價格 -10%）',
+      '鮮奶：$112／1,000 mL（單位價格變動 +12.5%）',
+      '咖啡豆：$450.50／1 kg（單位價格變動 -10%）',
     ]);
   });
 

@@ -212,7 +212,7 @@
     "intro": "{organizationName} で昨日、{count} 件の食材の単価が前回の見積から {threshold} 以上変動しました。これらを使う商品の原価と販売価格をご確認ください。",
     "increased": "値上がり：{count} 件",
     "decreased": "値下がり：{count} 件",
-    "item": "{name}：{price}／{quantity} {unit}（単価 {rate}）",
+    "item": "{name}：{price}／{quantity} {unit}（単価の変動 {rate}）",
     "action": "食材を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"

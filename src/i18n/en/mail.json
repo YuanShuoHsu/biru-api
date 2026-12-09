@@ -212,7 +212,7 @@
     "intro": "Yesterday the unit price of {count} ingredients at {organizationName} changed by {threshold} or more from their previous quote. Check the cost and price of the items that use them.",
     "increased": "Price up: {count}",
     "decreased": "Price down: {count}",
-    "item": "{name}: {price} per {quantity} {unit} (unit price {rate})",
+    "item": "{name}: {price} per {quantity} {unit} (unit price change {rate})",
     "action": "View ingredients",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."

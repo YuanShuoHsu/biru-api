@@ -861,7 +861,11 @@ export class MailsService {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
-    const money = new Intl.NumberFormat(lang, { style: 'currency', currency });
+    const money = new Intl.NumberFormat(lang, {
+      style: 'currency',
+      currency,
+      trailingZeroDisplay: 'stripIfInteger',
+    });
     const quantity = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 });
     const rate = new Intl.NumberFormat(lang, {
       style: 'percent',
