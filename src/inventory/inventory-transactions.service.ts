@@ -1503,11 +1503,35 @@ export class InventoryTransactionsService {
         usage.map(Number),
       ]),
     );
+    const expiredLots = await this.db
+      .select({
+        ingredientId: inventoryLot.ingredientId,
+        remaining: sql<string>`sum(${inventoryLot.remaining})`,
+      })
+      .from(inventoryLot)
+      .where(
+        and(
+          inArray(
+            inventoryLot.ingredientId,
+            ingredients.map(({ id }) => id),
+          ),
+          lt(inventoryLot.expiresOn, platformDateString(new Date(now))),
+          sql`${inventoryLot.remaining} > 0`,
+        ),
+      )
+      .groupBy(inventoryLot.ingredientId);
+    const expiredByIngredient = new Map(
+      expiredLots.map(({ ingredientId, remaining }) => [
+        ingredientId,
+        Number(remaining),
+      ]),
+    );
 
     return ingredients.map(
       ({ id, createdAt, recipeYieldQuantity, recipeYieldUnitCode, ...row }) => {
         const usage = usageByIngredient.get(id) ?? windows.map(() => 0);
         const usedToday = usage[samples.length];
+        const expiredQuantity = expiredByIngredient.get(id) ?? 0;
         const yieldQuantity =
           (recipeYieldQuantity &&
             recipeYieldUnitCode &&
@@ -1518,6 +1542,7 @@ export class InventoryTransactionsService {
           ingredientId: id,
           ...row,
           usedToday,
+          expiredQuantity,
           yieldQuantity,
           ...suggestBatches({
             openToday: calendar.isOpenOn(todayNumber),
@@ -1528,6 +1553,7 @@ export class InventoryTransactionsService {
             createdAt: createdAt.getTime(),
             usedToday,
             inventoryLevel: Number(row.inventoryLevel),
+            expiredQuantity,
             yieldQuantity,
           }),
         };

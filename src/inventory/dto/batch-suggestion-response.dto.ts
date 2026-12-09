@@ -30,6 +30,11 @@ export class BatchSuggestionDto {
   })
   usedToday: number;
   @ApiProperty({
+    description:
+      '目前庫存中已過到期日、還沒報廢的批次剩餘量（基準單位），不計入可用庫存',
+  })
+  expiredQuantity: number;
+  @ApiProperty({
     description: '每批產量（基準單位）；來源食譜沒有產量時為 null',
     nullable: true,
     type: Number,

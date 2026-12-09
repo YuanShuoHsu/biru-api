@@ -18,6 +18,7 @@ const base = {
   createdAt: 0,
   usedToday: 0,
   inventoryLevel: 0,
+  expiredQuantity: 0,
   yieldQuantity: 50,
 };
 
@@ -118,6 +119,12 @@ describe('suggestBatches', () => {
     expect(
       suggestBatches({ ...base, samples: samplesOf([60, 100, 140, 300]) }),
     ).toMatchObject({ typicalUsage: 120, suggestedBatches: 3 });
+  });
+
+  it('庫存扣掉已過期還沒報廢的量', () => {
+    expect(
+      suggestBatches({ ...base, inventoryLevel: 80, expiredQuantity: 30 }),
+    ).toMatchObject({ suggestedBatches: 1, reason: null });
   });
 
   it('已用量與庫存足夠時建議 0 批', () => {

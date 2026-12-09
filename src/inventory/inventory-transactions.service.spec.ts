@@ -12,6 +12,7 @@ import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
 import {
   ingredient,
+  inventoryLot,
   inventoryTransaction,
   recipe,
 } from '../db/schema/inventory.js';
@@ -1201,6 +1202,7 @@ describe('庫存扣除、還原與自動售完', () => {
         typicalUsage: 300,
         sampleDays: 4,
         usedToday: 100,
+        expiredQuantity: 0,
         yieldQuantity: 100,
         suggestedBatches: 2,
         reason: null,
@@ -1221,6 +1223,36 @@ describe('庫存扣除、還原與自動售完', () => {
           ({ ingredientId }) => ingredientId === 'base',
         ),
       ).toMatchObject({ typicalUsage: 40, usedToday: 15, suggestedBatches: 1 });
+    });
+
+    it('已過到期日還沒報廢的批次不計入可用庫存，今天到期的仍可用', async () => {
+      for (const day of SAMPLE_DAYS)
+        await addTransaction('syrup', '-150', at(`${day}T10:00:00`), {
+          orderId: 'o1',
+        });
+      await db.insert(inventoryLot).values(
+        [
+          { id: 'expired', expiresOn: '2026-12-01', remaining: '10' },
+          { id: 'used-up', expiresOn: '2026-11-30', remaining: '0' },
+          { id: 'today', expiresOn: '2026-12-02', remaining: '20' },
+          { id: 'no-expiry', expiresOn: null, remaining: '20' },
+        ].map((lot) => ({
+          ...lot,
+          ingredientId: 'syrup',
+          organizationId: ORG,
+          quantity: lot.remaining,
+        })),
+      );
+
+      expect(
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'syrup',
+        ),
+      ).toMatchObject({
+        inventoryLevel: '50.000',
+        expiredQuantity: 10,
+        suggestedBatches: 2,
+      });
     });
 
     it('沒有任何異動時用量為 0', async () => {
