@@ -343,7 +343,7 @@ describe('PublicMenusService.findOrderMenu', () => {
     }
   });
 
-  it('選項回傳需要與排除的門市選項 id，排除含反向條件，不在這份菜單的選項略過，加購品項底下也是', async () => {
+  it('選項回傳這個品項上需要與排除的門市選項 id，排除含反向條件；需要的選項都不在品項上時標記，加購品項底下也是', async () => {
     const db = drizzle(client, { schema });
     await db.insert(catalogModifierGroup).values({
       id: 'catalog-extras',
@@ -366,6 +366,12 @@ describe('PublicMenusService.findOrderMenu', () => {
       {
         id: 'boba-taro',
         catalogModifierId: 'catalog-boba',
+        otherCatalogModifierId: 'catalog-taro',
+        kind: 'requires',
+      },
+      {
+        id: 'pudding-taro',
+        catalogModifierId: 'catalog-pudding',
         otherCatalogModifierId: 'catalog-taro',
         kind: 'requires',
       },
@@ -396,21 +402,28 @@ describe('PublicMenusService.findOrderMenu', () => {
           modifiers: {
             id: string;
             requiresModifierIds: string[];
+            requiredModifiersMissing: boolean;
             excludesModifierIds: string[];
           }[];
         }[],
       ) =>
         groups[0].modifiers.map(
-          ({ id, requiresModifierIds, excludesModifierIds }) => [
+          ({
             id,
             requiresModifierIds,
+            requiredModifiersMissing,
+            excludesModifierIds,
+          }) => [
+            id,
+            requiresModifierIds,
+            requiredModifiersMissing,
             excludesModifierIds,
           ],
         );
       const expected = [
-        ['boba', ['pudding'], ['jelly']],
-        ['jelly', [], ['boba']],
-        ['pudding', [], []],
+        ['boba', ['pudding'], false, ['jelly']],
+        ['jelly', [], false, ['boba']],
+        ['pudding', [], true, []],
       ];
 
       expect(
