@@ -144,6 +144,7 @@
   },
   "catalog": {
     "catalogItemListed": "以下門市仍有此商品的上架資料：{names}，暫時無法刪除",
+    "catalogItemModifierGroupOwnerMismatch": "品牌商品只能連結品牌選項群組；門市獨家商品也可連結同一門市的獨家群組",
     "catalogItemNotFound": "找不到商品，可能已被刪除",
     "catalogItemSectionOwnerMismatch": "品牌商品只能放在品牌分類",
     "catalogModifierGroupInUse": "以下門市仍在使用此群組的選項：{names}，暫時無法刪除",

@@ -144,6 +144,7 @@
   },
   "catalog": {
     "catalogItemListed": "以下门店仍有此商品的上架数据：{names}，暂时无法删除",
+    "catalogItemModifierGroupOwnerMismatch": "品牌商品只能关联品牌选项群组；门店独家商品也可关联同一门店的独家群组",
     "catalogItemNotFound": "找不到商品，可能已被删除",
     "catalogItemSectionOwnerMismatch": "品牌商品只能放在品牌分类",
     "catalogModifierGroupInUse": "以下门店仍在使用此群组的选项：{names}，暂时无法删除",

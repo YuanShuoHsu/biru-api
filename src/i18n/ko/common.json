@@ -144,6 +144,7 @@
   },
   "catalog": {
     "catalogItemListed": "다음 매장에 아직 이 상품의 등록 데이터가 있습니다: {names}. 지금은 삭제할 수 없습니다",
+    "catalogItemModifierGroupOwnerMismatch": "브랜드 상품에는 브랜드 옵션 그룹만, 매장 전용 상품에는 같은 매장의 전용 그룹도 연결할 수 있습니다",
     "catalogItemNotFound": "상품을 찾을 수 없습니다. 삭제되었을 수 있습니다",
     "catalogItemSectionOwnerMismatch": "브랜드 상품은 브랜드 카테고리에만 둘 수 있습니다",
     "catalogModifierGroupInUse": "다음 매장에서 아직 이 그룹의 옵션을 사용하고 있습니다: {names}. 지금은 삭제할 수 없습니다",

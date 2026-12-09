@@ -3,6 +3,7 @@ import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsNumberString,
@@ -66,4 +67,15 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
     Array.isArray(value) ? [...new Set(value)] : value,
   )
   excludedModifierIds?: string[];
+
+  @ApiPropertyOptional({
+    description: '這個品項連結的目錄選項群組 id，依陣列順序排列；整組取代',
+    type: [String],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsString({ each: true })
+  modifierGroupIds?: string[];
 }

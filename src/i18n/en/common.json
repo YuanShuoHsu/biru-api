@@ -144,6 +144,7 @@
   },
   "catalog": {
     "catalogItemListed": "These stores still have a listing of this item: {names}. It can't be deleted yet",
+    "catalogItemModifierGroupOwnerMismatch": "Brand items can only link brand modifier groups; store-exclusive items can also link the same store's exclusive groups",
     "catalogItemNotFound": "Item not found. It may have been deleted",
     "catalogItemSectionOwnerMismatch": "Brand items can only be placed in brand sections",
     "catalogModifierGroupInUse": "These stores still use options in this group: {names}. It can't be deleted yet",

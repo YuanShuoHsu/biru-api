@@ -692,6 +692,247 @@ describe('CatalogService', () => {
       });
     });
 
+    describe('modifierGroupIds', () => {
+      beforeEach(async () => {
+        await db.insert(catalogModifierGroup).values([
+          { id: 'milk', displayName: name('奶類') },
+          { id: 'syrup', displayName: name('糖漿') },
+          {
+            id: 'local-topping',
+            ownerOrganizationId: ORG,
+            displayName: name('本店配料'),
+          },
+          {
+            id: 'other-topping',
+            ownerOrganizationId: OTHER_ORG,
+            displayName: name('他店配料'),
+          },
+        ]);
+      });
+
+      afterEach(async () => {
+        await db.delete(catalogModifierGroup);
+      });
+
+      const linkRows = () =>
+        db
+          .select({
+            id: catalogItemModifierGroup.id,
+            catalogItemId: catalogItemModifierGroup.catalogItemId,
+            catalogModifierGroupId:
+              catalogItemModifierGroup.catalogModifierGroupId,
+            sortOrder: catalogItemModifierGroup.sortOrder,
+          })
+          .from(catalogItemModifierGroup)
+          .orderBy(
+            asc(catalogItemModifierGroup.catalogItemId),
+            asc(catalogItemModifierGroup.sortOrder),
+          );
+
+      it('建立品項時依傳入順序連結群組，讀取與列表都依順序回傳', async () => {
+        const created = await service.createItem('coffee', {
+          name: name('麥芽可可拿鐵'),
+          modifierGroupIds: ['syrup', 'milk'],
+        });
+
+        expect(created.modifierGroupIds).toEqual(['syrup', 'milk']);
+        expect((await service.item(created.id)).modifierGroupIds).toEqual([
+          'syrup',
+          'milk',
+        ]);
+        expect(
+          (await service.items('coffee')).map(({ id, modifierGroupIds }) => [
+            id,
+            modifierGroupIds,
+          ]),
+        ).toEqual([
+          [created.id, ['syrup', 'milk']],
+          ['latte', []],
+          ['mocha', []],
+        ]);
+      });
+
+      it('更新時整組取代並依新順序排列，沿用既有連結列，沒帶就保留，空陣列清空，不動其他品項', async () => {
+        await db.insert(catalogItemModifierGroup).values([
+          {
+            id: 'latte-milk',
+            catalogItemId: 'latte',
+            catalogModifierGroupId: 'milk',
+            sortOrder: 0,
+          },
+          {
+            id: 'mocha-milk',
+            catalogItemId: 'mocha',
+            catalogModifierGroupId: 'milk',
+            sortOrder: 0,
+          },
+        ]);
+
+        expect(
+          await service.updateItem('latte', {
+            modifierGroupIds: ['syrup', 'milk'],
+          }),
+        ).toMatchObject({ modifierGroupIds: ['syrup', 'milk'] });
+        expect(await linkRows()).toEqual([
+          {
+            id: expect.any(String),
+            catalogItemId: 'latte',
+            catalogModifierGroupId: 'syrup',
+            sortOrder: 0,
+          },
+          {
+            id: 'latte-milk',
+            catalogItemId: 'latte',
+            catalogModifierGroupId: 'milk',
+            sortOrder: 1,
+          },
+          {
+            id: 'mocha-milk',
+            catalogItemId: 'mocha',
+            catalogModifierGroupId: 'milk',
+            sortOrder: 0,
+          },
+        ]);
+        expect(
+          await service.updateItem('latte', { discontinued: true }),
+        ).toMatchObject({ modifierGroupIds: ['syrup', 'milk'] });
+        expect(
+          await service.updateItem('latte', { modifierGroupIds: ['milk'] }),
+        ).toMatchObject({ modifierGroupIds: ['milk'] });
+        expect(
+          await service.updateItem('latte', { modifierGroupIds: [] }),
+        ).toMatchObject({ modifierGroupIds: [] });
+        expect(await linkRows()).toEqual([
+          {
+            id: 'mocha-milk',
+            catalogItemId: 'mocha',
+            catalogModifierGroupId: 'milk',
+            sortOrder: 0,
+          },
+        ]);
+      });
+
+      it('群組不存在時回找不到，不寫入任何變更', async () => {
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              discontinued: true,
+              modifierGroupIds: ['milk', 'missing'],
+            }),
+          ),
+        ).toBe('catalogModifierGroupNotFound');
+        expect(await linkRows()).toEqual([]);
+        expect((await service.item('latte')).discontinued).toBe(false);
+        expect(
+          await errorCode(
+            service.createItem('coffee', {
+              name: name('美式'),
+              modifierGroupIds: ['missing'],
+            }),
+          ),
+        ).toBe('catalogModifierGroupNotFound');
+        expect(await sortOrdersOf('coffee')).toEqual([
+          ['latte', 0],
+          ['mocha', 1],
+        ]);
+      });
+
+      it('品牌品項只能連品牌群組，獨家品項可再連同門市的獨家群組', async () => {
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              modifierGroupIds: ['milk', 'local-topping'],
+            }),
+          ),
+        ).toBe('catalogItemModifierGroupOwnerMismatch');
+        await db
+          .update(catalogItem)
+          .set({ ownerOrganizationId: ORG })
+          .where(eq(catalogItem.id, 'latte'));
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              modifierGroupIds: ['other-topping'],
+            }),
+          ),
+        ).toBe('catalogItemModifierGroupOwnerMismatch');
+        expect(await linkRows()).toEqual([]);
+        expect(
+          await service.updateItem('latte', {
+            modifierGroupIds: ['local-topping', 'milk'],
+          }),
+        ).toMatchObject({ modifierGroupIds: ['local-topping', 'milk'] });
+      });
+
+      it('PATCH 只帶群組連結時，以品項為對象寫入異動紀錄', async () => {
+        await db.delete(auditLog);
+        const body = { modifierGroupIds: ['milk'] };
+        const request = {
+          body,
+          method: 'PATCH',
+          params: { catalogItemId: 'latte' },
+          user: { id: 'admin', name: '管理員', email: 'admin@example.com' },
+        };
+        const handler: unknown = Reflect.get(
+          AdminCatalogController.prototype,
+          'updateItem',
+        );
+        const context = {
+          getClass: () => AdminCatalogController,
+          getHandler: () => handler,
+          getType: () => 'http',
+          switchToHttp: () => ({ getRequest: () => request }),
+        } as unknown as ExecutionContext;
+        const next: CallHandler = {
+          handle: () => from(service.updateItem('latte', body)),
+        };
+
+        await lastValueFrom(
+          new AuditInterceptor(
+            new Reflector(),
+            db as unknown as DrizzleDB,
+          ).intercept(context, next),
+        );
+
+        await vi.waitFor(async () =>
+          expect(await db.select().from(auditLog)).toEqual([
+            expect.objectContaining({
+              action: 'update',
+              resource: 'catalogItem',
+              resourceId: 'latte',
+              resourceLabel: name('拿鐵'),
+              changes: expect.objectContaining({
+                catalogModifierGroupId: { before: null, after: 'milk' },
+              }),
+            }),
+          ]),
+        );
+      });
+
+      it('刪除品項時連帶刪除連結並回傳原本的群組', async () => {
+        await db.insert(catalogItemModifierGroup).values([
+          {
+            id: 'latte-syrup',
+            catalogItemId: 'latte',
+            catalogModifierGroupId: 'syrup',
+            sortOrder: 0,
+          },
+          {
+            id: 'latte-milk',
+            catalogItemId: 'latte',
+            catalogModifierGroupId: 'milk',
+            sortOrder: 1,
+          },
+        ]);
+
+        expect((await service.deleteItem('latte')).modifierGroupIds).toEqual([
+          'syrup',
+          'milk',
+        ]);
+        expect(await linkRows()).toEqual([]);
+      });
+    });
+
     describe('deleteItem', () => {
       it('還有門市上架列時拒絕並列出門市，已下架的上架列也算', async () => {
         await db.insert(menuItem).values([

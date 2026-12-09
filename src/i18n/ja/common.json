@@ -144,6 +144,7 @@
   },
   "catalog": {
     "catalogItemListed": "次の店舗にまだこの商品の掲載データがあります：{names}。現在は削除できません",
+    "catalogItemModifierGroupOwnerMismatch": "ブランド商品にはブランドのオプショングループのみ、店舗限定商品には同じ店舗の限定グループも連結できます",
     "catalogItemNotFound": "商品が見つかりません。削除された可能性があります",
     "catalogItemSectionOwnerMismatch": "ブランド商品はブランドのカテゴリにのみ配置できます",
     "catalogModifierGroupInUse": "次の店舗がまだこのグループのオプションを使用しています：{names}。現在は削除できません",
