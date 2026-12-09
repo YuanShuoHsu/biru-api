@@ -1299,14 +1299,18 @@ describe('品項停用的客製選項', () => {
 
 describe('客製選項之間的需要與排除條件', () => {
   const drink = menuItemOf('drink', '奶茶');
-  const optionOf = (groupId: string, id: string) => ({
+  const optionOf = (
+    groupId: string,
+    id: string,
+    servingTemperatures: string[] | null = null,
+  ) => ({
     availability: 'InStock',
     availableModes: ['counter'],
     catalogModifier: {
       cupSeal: null,
       cupSize: null,
       customerProvidedCup: false,
-      servingTemperatures: null,
+      servingTemperatures,
     },
     catalogModifierId: `catalog-${id}`,
     displayName: { 'zh-TW': id },
@@ -1346,11 +1350,19 @@ describe('客製選項之間的需要與排除條件', () => {
 
   const serviceOf = (
     toppings: ReturnType<typeof optionOf>[],
-    { minToppings = 0, modifierRules = rules } = {},
+    {
+      minToppings = 0,
+      modifierRules = rules,
+      item = drink as object,
+      sizes = [small, large],
+      excludedModifiers = [] as {
+        menuItemId: string;
+        catalogModifierId: string;
+      }[],
+    } = {},
   ) => {
-    const sizes = [small, large];
     return createService(
-      [drink],
+      [item],
       [],
       null,
       [
@@ -1376,19 +1388,21 @@ describe('客製選項之間的需要與排除條件', () => {
       [...sizes, ...toppings],
       [],
       undefined,
-      { modifierRules },
+      { excludedModifiers, modifierRules },
     );
   };
   const order = (
     service: OrderPricingService,
     size: { id: string } | null,
     toppings: { id: string }[],
+    servingTemperatureLevel?: CreateOrderItemDto['servingTemperatureLevel'],
   ) =>
     service.resolveOrderItems(
       'org',
       [
         cartItemOf({
           menuItemId: drink.id,
+          servingTemperatureLevel,
           modifiers: {
             size: size ? [size.id] : [],
             topping: toppings.map(({ id }) => id),
@@ -1464,6 +1478,40 @@ describe('客製選項之間的需要與排除條件', () => {
       'common.orders.menuItemOptionsInvalid:奶茶',
     );
     await expect(order(service, large, [boba])).resolves.toHaveLength(1);
+  });
+
+  it('需要的選項被這個品項停用時，視為不在品項上：依賴它的選項不可選，必選群組豁免', async () => {
+    const service = serviceOf([boba], {
+      minToppings: 1,
+      excludedModifiers: [
+        { menuItemId: drink.id, catalogModifierId: large.catalogModifierId },
+      ],
+    });
+
+    await expect(order(service, small, [])).resolves.toHaveLength(1);
+    await expect(order(service, small, [boba])).rejects.toThrow(
+      'common.orders.menuItemOptionsInvalid:奶茶',
+    );
+  });
+
+  it('需要的選項因品項選的溫度不可選時，依賴它的選項不可選，必選群組豁免', async () => {
+    const icedLarge = optionOf('size', 'large', ['Iced']);
+    const service = serviceOf([boba], {
+      minToppings: 1,
+      item: { ...drink, servingTemperatures: ['Hot', 'Iced'] },
+      sizes: [small, icedLarge],
+    });
+
+    await expect(order(service, small, [], 'Hot')).resolves.toHaveLength(1);
+    await expect(order(service, small, [boba], 'Hot')).rejects.toThrow(
+      'common.orders.menuItemOptionsInvalid:奶茶',
+    );
+    await expect(order(service, small, [], 'RegularIce')).rejects.toThrow(
+      'common.orders.menuItemOptionsInvalid:奶茶',
+    );
+    await expect(
+      order(service, icedLarge, [boba], 'RegularIce'),
+    ).resolves.toHaveLength(1);
   });
 
   it('選了排除整個必選群組的選項時，該群組仍必選，兩邊都擋下', async () => {
