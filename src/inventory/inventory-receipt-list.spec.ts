@@ -186,9 +186,20 @@ describe('進貨單列表、明細與預帶建議', () => {
       supplierId: `${ORG}-dairy`,
       supplierName: '乳品行',
     });
-    expect(
-      receipt.inventoryTransactions.map(({ ingredientId }) => ingredientId),
-    ).toEqual(expect.arrayContaining(['cream', 'milk']));
+    expect(receipt.inventoryTransactions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ingredientId: 'cream',
+          ingredientName: { 'zh-TW': 'cream' },
+          unitCode: 'MLT',
+        }),
+        expect.objectContaining({
+          ingredientId: 'milk',
+          ingredientName: { 'zh-TW': 'milk' },
+          unitCode: 'MLT',
+        }),
+      ]),
+    );
 
     const restricted = await service.findReceipt(ORG, dairyReceipt, false);
 

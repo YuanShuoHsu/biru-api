@@ -5,8 +5,18 @@ import {
   PickType,
 } from '@nestjs/swagger';
 
+import { UNIT_FACTORS } from '../../common/constants/units.js';
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
+import type { LocalizedText } from '../../db/schema/enums.js';
+import type { UnitCode } from '../../db/schema/inventory.js';
 import { IngredientResponseDto } from './ingredient-response.dto.js';
 import { InventoryTransactionResponseDto } from './inventory-transaction-response.dto.js';
+
+class InventoryReceiptTransactionDto extends InventoryTransactionResponseDto {
+  @ApiProperty({ type: LocalizedTextDto }) ingredientName: LocalizedText;
+  @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
+  unitCode: UnitCode;
+}
 
 export class InventoryReceiptResponseDto {
   @ApiProperty() id: string;
@@ -31,8 +41,8 @@ export class InventoryReceiptResponseDto {
     type: String,
   })
   createdBy: string | null;
-  @ApiProperty({ type: [InventoryTransactionResponseDto] })
-  inventoryTransactions: InventoryTransactionResponseDto[];
+  @ApiProperty({ type: [InventoryReceiptTransactionDto] })
+  inventoryTransactions: InventoryReceiptTransactionDto[];
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
 }
