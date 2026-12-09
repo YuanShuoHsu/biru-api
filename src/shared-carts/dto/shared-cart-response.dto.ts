@@ -49,6 +49,21 @@ class SharedCartRequestResponseDto extends SharedCartProfileResponseDto {
 class SharedCartItemResponseDto extends CreateOrderItemDto {
   id: string;
   participantId: string;
+
+  @ApiProperty({
+    description:
+      '每份單價，含客製選項、加購與自備杯折抵；品項或選項目前無法點選（自取以外的模式含現在不在供應時段）時為 null，送單會被拒絕。限購等跨品項的檢查在送單時才做，所以不是 null 也可能被拒絕',
+    nullable: true,
+    type: String,
+  })
+  unitPrice: string | null;
+
+  @ApiProperty({
+    description: 'unitPrice × quantity；unitPrice 為 null 時為 null',
+    nullable: true,
+    type: String,
+  })
+  amount: string | null;
 }
 
 class SharedCartOutgoingRequestDto {
@@ -115,6 +130,17 @@ export class SharedCartResponseDto {
     type: [SharedCartItemResponseDto],
   })
   items: SharedCartItemResponseDto[];
+
+  @ApiProperty({
+    description:
+      '可計價品項的 amount 合計，四捨五入到整數；不含優惠券與點數折抵。待允許或沒有品項時為 0.00',
+  })
+  subtotal: string;
+
+  @ApiProperty({
+    description: 'unitPrice、amount 與 subtotal 的幣別；來自店家設定',
+  })
+  priceCurrency: string;
 
   @ApiProperty({
     description:
