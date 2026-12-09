@@ -1027,6 +1027,7 @@ export class PointsService {
       }),
     );
 
+    const adjuster = alias(user, 'adjuster');
     const [data, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -1041,10 +1042,13 @@ export class PointsService {
           type: pointTransaction.type,
           userEmail: user.email,
           userName: user.name,
+          adjustedByName: adjuster.name,
+          adjustedByEmail: adjuster.email,
         })
         .from(pointTransaction)
         .innerJoin(user, eq(pointTransaction.userId, user.id))
         .leftJoin(order, eq(pointTransaction.orderId, order.id))
+        .leftJoin(adjuster, eq(pointTransaction.adjustedBy, adjuster.id))
         .where(where)
         .orderBy(...orderBy)
         .limit(limit)
@@ -1115,9 +1119,15 @@ export class PointsService {
         maxPoints: MAX_NON_OWNER_ADJUST_POINTS,
       });
 
-    const target = await this.db.query.user.findFirst({
-      where: eq(user.email, email.trim().toLowerCase()),
-    });
+    const [target, adjuster] = await Promise.all([
+      this.db.query.user.findFirst({
+        where: eq(user.email, email.trim().toLowerCase()),
+      }),
+      this.db.query.user.findFirst({
+        columns: { email: true, name: true },
+        where: eq(user.id, adjustedBy),
+      }),
+    ]);
     if (!target) throw couponNotFoundError('memberNotFound');
     if (target.id === adjustedBy) throw badRequestError('adjustSelf');
     if (!(await this.isCustomerOf(organizationId, target.id)))
@@ -1233,6 +1243,8 @@ export class PointsService {
       type: created.type,
       userEmail: target.email,
       userName: target.name,
+      adjustedByName: adjuster?.name ?? null,
+      adjustedByEmail: adjuster?.email ?? null,
     };
   }
 
