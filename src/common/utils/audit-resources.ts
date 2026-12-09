@@ -28,6 +28,7 @@ import {
   equipment,
   equipmentMaintenanceLog,
   equipmentMaintenanceTask,
+  equipmentMaintenanceTaskMenuItem,
 } from '../../db/schema/equipment.js';
 import {
   ingredient,
@@ -132,6 +133,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   catalogModifierRule,
   cashDeviceEvent,
   checklistTemplateItem,
+  equipmentMaintenanceTaskMenuItem,
   offer,
   operatingType: organizationOperatingType,
   orderItem,
@@ -234,6 +236,10 @@ const FK_LABEL_SOURCES: Partial<
   catalogItemExcludedModifier: {
     catalogItemId: { table: catalogItem, column: 'name' },
     catalogModifierId: { table: catalogModifier, column: 'displayName' },
+  },
+  equipmentMaintenanceTaskMenuItem: {
+    menuItemId: { table: menuItem, column: 'name' },
+    taskId: { table: equipmentMaintenanceTask, column: 'name' },
   },
   catalogModifierRule: {
     catalogModifierId: { table: catalogModifier, column: 'displayName' },

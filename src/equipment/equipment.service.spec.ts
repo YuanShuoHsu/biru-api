@@ -683,6 +683,141 @@ describe('EquipmentService', () => {
       });
     });
 
+    it('已確認的部分退款扣回退掉的份數，主品項與加購一致，未確認的不扣', async () => {
+      const machine = await service.create('biru', { name: '咖啡機' });
+      const filter = await service.createTask('biru', machine.id, {
+        name: '換濾心',
+        intervalServings: 100,
+        menuItemIds: ['latte'],
+      });
+      await createdAt(filter.id, '2026-12-01 00:00:00');
+      await serve('OrderDelivered', '2026-12-02 01:00:00', [
+        { menuItemId: 'latte', quantity: 3 },
+        { menuItemId: 'cake', quantity: 2, addOns: ['latte'] },
+      ]);
+      const orderId = `o${orderNumber}`;
+      await client.query(
+        `insert into refund (id, order_id, amount, scope, channel, status, items) values
+          ('confirmed', $1, 100, 'partial', 'manual', 'refunded', $2),
+          ('pending', $1, 100, 'partial', 'manual', 'pending', $3)`,
+        [
+          orderId,
+          JSON.stringify([
+            { orderItemId: `${orderId}-0`, quantity: 1, amount: '100' },
+            { orderItemId: `${orderId}-1`, quantity: 1, amount: '100' },
+          ]),
+          JSON.stringify([
+            { orderItemId: `${orderId}-0`, quantity: 2, amount: '200' },
+          ]),
+        ],
+      );
+
+      await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+        tasks: [{ id: filter.id, servingsSinceLast: 3 }],
+      });
+    });
+
+    it('建立與只改計數品項時異動紀錄記下品項的增減', async () => {
+      const machine = await service.create('biru', { name: '咖啡機' });
+      const interceptor = new AuditInterceptor(
+        new Reflector(),
+        db as unknown as DrizzleDB,
+      );
+      const run = async (
+        method: 'POST' | 'PATCH',
+        params: Record<string, string>,
+        call: () => Promise<{ id: string }>,
+      ) => {
+        const handler: unknown = Reflect.get(
+          EquipmentController.prototype,
+          method === 'POST' ? 'createTask' : 'updateTask',
+        );
+        const context = {
+          getClass: () => EquipmentController,
+          getHandler: () => handler,
+          getType: () => 'http',
+          switchToHttp: () => ({
+            getRequest: () => ({
+              body: {},
+              method,
+              organizationId: 'biru',
+              params: {
+                organizationSlug: 'biru',
+                equipmentId: machine.id,
+                ...params,
+              },
+              user: { id: 'staff', name: 'Staff', email: 'staff@example.com' },
+            }),
+          }),
+        } as unknown as ExecutionContext;
+
+        return (await lastValueFrom(
+          interceptor.intercept(context, { handle: () => from(call()) }),
+        )) as { id: string };
+      };
+
+      const task = await run('POST', {}, () =>
+        service.createTask('biru', machine.id, {
+          name: '換濾心',
+          intervalServings: 100,
+          menuItemIds: ['latte'],
+        }),
+      );
+      await vi.waitFor(async () =>
+        expect(await db.select().from(schema.auditLog)).toHaveLength(2),
+      );
+      const before = await service.findOne('biru', machine.id);
+      await run('PATCH', { taskId: task.id }, () =>
+        service.updateTask('biru', machine.id, task.id, {
+          menuItemIds: ['cake'],
+        }),
+      );
+
+      await vi.waitFor(async () =>
+        expect(
+          (await db.select().from(schema.auditLog)).map(
+            ({ action, resource, resourceId, changes }) => ({
+              action,
+              resource,
+              resourceId,
+              menuItemId: (changes as Record<string, unknown>).menuItemId,
+            }),
+          ),
+        ).toEqual(
+          expect.arrayContaining([
+            {
+              action: 'create',
+              resource: 'equipmentMaintenanceTask',
+              resourceId: task.id,
+              menuItemId: undefined,
+            },
+            {
+              action: 'update',
+              resource: 'equipmentMaintenanceTask',
+              resourceId: task.id,
+              menuItemId: { before: null, after: 'latte' },
+            },
+            {
+              action: 'update',
+              resource: 'equipmentMaintenanceTask',
+              resourceId: task.id,
+              menuItemId: { before: 'latte', after: null },
+            },
+            {
+              action: 'update',
+              resource: 'equipmentMaintenanceTask',
+              resourceId: task.id,
+              menuItemId: { before: null, after: 'cake' },
+            },
+          ]),
+        ),
+      );
+      const [after] = (await service.findOne('biru', machine.id)).tasks;
+      expect(after.updatedAt.getTime()).toBeGreaterThanOrEqual(
+        before.tasks[0].updatedAt.getTime(),
+      );
+    });
+
     it('兩種週期都設定時先到的先觸發', async () => {
       const machine = await service.create('biru', { name: '咖啡機' });
       const byDays = await service.createTask('biru', machine.id, {

@@ -19,6 +19,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
@@ -100,7 +101,7 @@ export class CreateEquipmentMaintenanceTaskDto {
     type: [String],
     description: '計數出餐份數的本店菜單品項，整組取代',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(200)
   @ArrayUnique()

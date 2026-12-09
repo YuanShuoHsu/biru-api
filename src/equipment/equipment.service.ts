@@ -18,7 +18,6 @@ import {
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import {
-  isCheckViolation,
   isForeignKeyViolation,
   pgConstraint,
 } from '../common/utils/pg-errors.js';
@@ -73,15 +72,6 @@ const TASK_MENU_ITEM_FK =
   'equipment_maintenance_task_menu_item_menu_item_id_menu_item_id_';
 const TASK_MENU_ITEM_TASK_FK =
   'equipment_maintenance_task_menu_item_task_id_equipment_maintena';
-
-const rejectIntervalViolation = (error: unknown): never => {
-  if (
-    isCheckViolation(error) &&
-    pgConstraint(error) === 'equipment_maintenance_task_interval_required'
-  )
-    throw badRequestError('equipmentMaintenanceIntervalRequired');
-  throw error;
-};
 
 const rejectMissingLinkTarget = (error: unknown): never => {
   if (isForeignKeyViolation(error) && pgConstraint(error) === TASK_MENU_ITEM_FK)
@@ -253,7 +243,7 @@ export class EquipmentService {
   ): Promise<EquipmentMaintenanceTaskResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
     this.assertIntervals({ intervalDays, intervalServings, menuItemIds });
-    await this.assertOwnMenuItems(organizationId, menuItemIds);
+    await this.assertOwnMenuItems(this.db, organizationId, menuItemIds);
 
     const id = randomUUID();
     await this.db.transaction(async (tx) => {
@@ -291,29 +281,41 @@ export class EquipmentService {
     }: UpdateEquipmentMaintenanceTaskDto,
   ): Promise<EquipmentMaintenanceTaskResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
-    const current = await this.findTask(equipmentId, taskId);
-    this.assertIntervals({
-      intervalDays:
-        intervalDays === undefined ? current.intervalDays : intervalDays,
-      intervalServings:
-        intervalServings === undefined
-          ? current.intervalServings
-          : intervalServings,
-      menuItemIds: menuItemIds ?? current.menuItemIds,
-    });
-    if (menuItemIds) await this.assertOwnMenuItems(organizationId, menuItemIds);
 
     await this.db.transaction(async (tx) => {
-      if (
-        [name, intervalDays, intervalServings].some(
-          (value) => value !== undefined,
-        )
-      )
-        await tx
-          .update(equipmentMaintenanceTask)
-          .set({ name, intervalDays, intervalServings, updatedAt: new Date() })
-          .where(this.ownTask(equipmentId, taskId))
-          .catch(rejectIntervalViolation);
+      const [current] = await tx
+        .select({
+          intervalDays: equipmentMaintenanceTask.intervalDays,
+          intervalServings: equipmentMaintenanceTask.intervalServings,
+        })
+        .from(equipmentMaintenanceTask)
+        .where(this.ownTask(equipmentId, taskId))
+        .for('update');
+      if (!current) throw notFoundError('equipmentMaintenanceTaskNotFound');
+
+      this.assertIntervals({
+        intervalDays:
+          intervalDays === undefined ? current.intervalDays : intervalDays,
+        intervalServings:
+          intervalServings === undefined
+            ? current.intervalServings
+            : intervalServings,
+        menuItemIds:
+          menuItemIds ??
+          (
+            await tx
+              .select({ id: equipmentMaintenanceTaskMenuItem.menuItemId })
+              .from(equipmentMaintenanceTaskMenuItem)
+              .where(eq(equipmentMaintenanceTaskMenuItem.taskId, taskId))
+          ).map(({ id }) => id),
+      });
+      if (menuItemIds)
+        await this.assertOwnMenuItems(tx, organizationId, menuItemIds);
+
+      await tx
+        .update(equipmentMaintenanceTask)
+        .set({ name, intervalDays, intervalServings, updatedAt: new Date() })
+        .where(this.ownTask(equipmentId, taskId));
       if (menuItemIds) await this.replaceMenuItems(tx, taskId, menuItemIds);
     });
 
@@ -419,12 +421,13 @@ export class EquipmentService {
   }
 
   private async assertOwnMenuItems(
+    db: DrizzleDB | Tx,
     organizationId: string,
     menuItemIds: string[],
   ) {
     if (!menuItemIds.length) return;
 
-    const [{ total }] = await this.db
+    const [{ total }] = await db
       .select({ total: count() })
       .from(menuItem)
       .innerJoin(menu, eq(menu.id, menuItem.menuId))

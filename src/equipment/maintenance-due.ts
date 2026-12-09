@@ -7,6 +7,8 @@ import {
   equipmentMaintenanceTaskMenuItem,
 } from '../db/schema/equipment.js';
 import { order, orderItem, type OrderStatus } from '../db/schema/orders.js';
+import { refund } from '../db/schema/refunds.js';
+import { isConfirmedRefund } from '../orders/counted-orders.js';
 
 export const MAINTENANCE_REMINDER_DAYS = 7;
 
@@ -31,9 +33,19 @@ export const dueAtSql = () =>
 // 單表 select 會拿掉最外層欄位的表名，子查詢包成巢狀 SQL 才保留
 const servedSinceCycleStartSql = () =>
   sql`(${sql`
-  select coalesce(sum(${orderItem.orderQuantity}), 0)::int
+  select coalesce(sum(greatest(${orderItem.orderQuantity} - refunded.quantity, 0)), 0)::int
   from ${order}
   join ${orderItem} on ${eq(orderItem.orderId, order.id)}
+  cross join lateral (
+    select coalesce(sum((refunded_item.value ->> 'quantity')::int), 0) as quantity
+    from ${refund}
+    cross join lateral jsonb_array_elements(coalesce(${refund.items}, '[]'::jsonb)) as refunded_item
+    where ${and(
+      eq(refund.orderId, order.id),
+      isConfirmedRefund,
+      sql`refunded_item.value ->> 'orderItemId' = ${orderItem.id}`,
+    )}
+  ) as refunded
   cross join lateral (
     select ${orderItem.menuItemId}
     union all

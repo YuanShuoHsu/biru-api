@@ -71,6 +71,7 @@ describe('CreateEquipmentMaintenanceTaskDto', () => {
     [{ intervalServings: 1_000_001 }, ['intervalServings']],
     [{ menuItemIds: ['latte', 'latte'] }, ['menuItemIds']],
     [{ menuItemIds: 'latte' }, ['menuItemIds']],
+    [{ menuItemIds: null }, ['menuItemIds']],
   ])('使用量週期 %j', async (fields, errors) => {
     expect(
       await errorsOf(CreateEquipmentMaintenanceTaskDto, {
@@ -92,6 +93,9 @@ describe('UpdateEquipmentMaintenanceTaskDto', () => {
     expect(
       await errorsOf(UpdateEquipmentMaintenanceTaskDto, { name: null }),
     ).toEqual(['name']);
+    expect(
+      await errorsOf(UpdateEquipmentMaintenanceTaskDto, { menuItemIds: null }),
+    ).toEqual(['menuItemIds']);
   });
 });
 
