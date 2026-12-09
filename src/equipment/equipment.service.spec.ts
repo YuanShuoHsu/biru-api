@@ -766,7 +766,10 @@ describe('EquipmentService', () => {
       await vi.waitFor(async () =>
         expect(await db.select().from(schema.auditLog)).toHaveLength(2),
       );
-      const before = await service.findOne('biru', machine.id);
+      await client.query(
+        `update equipment_maintenance_task set updated_at = '2026-01-01 00:00:00' where id = $1`,
+        [task.id],
+      );
       await run('PATCH', { taskId: task.id }, () =>
         service.updateTask('biru', machine.id, task.id, {
           menuItemIds: ['cake'],
@@ -812,9 +815,13 @@ describe('EquipmentService', () => {
           ]),
         ),
       );
+      const logs = await db.select().from(schema.auditLog);
+      expect(
+        logs.filter(({ changes }) => changes && 'taskId' in changes),
+      ).toEqual([]);
       const [after] = (await service.findOne('biru', machine.id)).tasks;
-      expect(after.updatedAt.getTime()).toBeGreaterThanOrEqual(
-        before.tasks[0].updatedAt.getTime(),
+      expect(after.updatedAt.getTime()).toBeGreaterThan(
+        new Date('2026-01-01T00:00:00Z').getTime(),
       );
     });
 

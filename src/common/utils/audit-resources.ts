@@ -162,6 +162,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     cashDeviceEvent: ['createdBy', 'deviceId', 'occurredAt'],
     equipmentMaintenanceLog: ['performedBy', 'taskId'],
     equipmentMaintenanceTask: ['equipmentId'],
+    equipmentMaintenanceTaskMenuItem: ['taskId'],
     offer: ['dailyLimitResetOn'],
     order: ['heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
@@ -239,7 +240,6 @@ const FK_LABEL_SOURCES: Partial<
   },
   equipmentMaintenanceTaskMenuItem: {
     menuItemId: { table: menuItem, column: 'name' },
-    taskId: { table: equipmentMaintenanceTask, column: 'name' },
   },
   catalogModifierRule: {
     catalogModifierId: { table: catalogModifier, column: 'displayName' },
