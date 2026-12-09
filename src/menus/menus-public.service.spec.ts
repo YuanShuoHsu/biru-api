@@ -343,7 +343,7 @@ describe('PublicMenusService.findOrderMenu', () => {
     }
   });
 
-  it('選項回傳這個品項上需要與排除的門市選項 id，排除含反向條件；需要的選項都不在品項上時標記，加購品項底下也是', async () => {
+  it('選項回傳這個品項上需要與排除的門市選項 id，排除含反向條件；需要的選項都不在品項上或被品項停用時標記，不在菜單上的選項的規則不影響，加購品項底下也是', async () => {
     const db = drizzle(client, { schema });
     await db.insert(catalogModifierGroup).values({
       id: 'catalog-extras',
@@ -381,6 +381,12 @@ describe('PublicMenusService.findOrderMenu', () => {
         otherCatalogModifierId: 'catalog-boba',
         kind: 'excludes',
       },
+      {
+        id: 'taro-jelly',
+        catalogModifierId: 'catalog-taro',
+        otherCatalogModifierId: 'catalog-jelly',
+        kind: 'excludes',
+      },
     ]);
     await db.insert(modifier).values({
       id: 'pudding',
@@ -395,8 +401,6 @@ describe('PublicMenusService.findOrderMenu', () => {
         .where(eq(modifier.id, id));
 
     try {
-      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
-      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
       const rulesOf = (
         groups: {
           modifiers: {
@@ -420,27 +424,52 @@ describe('PublicMenusService.findOrderMenu', () => {
             excludesModifierIds,
           ],
         );
+      const rulesOfLatte = async () => {
+        const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+        const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+        return [
+          rulesOf(sections.get('drinks')?.menuItems[0].modifierGroups ?? []),
+          rulesOf(
+            sections.get('tea')?.menuItems[0].addOns[0].menuItems[0]
+              .modifierGroups ?? [],
+          ),
+        ];
+      };
       const expected = [
         ['boba', ['pudding'], false, ['jelly']],
         ['jelly', [], false, ['boba']],
         ['pudding', [], true, []],
       ];
 
-      expect(
-        rulesOf(sections.get('drinks')?.menuItems[0].modifierGroups ?? []),
-      ).toEqual(expected);
-      expect(
-        rulesOf(
-          sections.get('tea')?.menuItems[0].addOns[0].menuItems[0]
-            .modifierGroups ?? [],
-        ),
-      ).toEqual(expected);
+      expect(await rulesOfLatte()).toEqual([expected, expected]);
+
+      await db
+        .insert(catalogItem)
+        .values({ id: 'catalog-latte', name: { 'zh-TW': '拿鐵' } });
+      await db.insert(catalogItemExcludedModifier).values({
+        id: 'latte-no-pudding',
+        catalogItemId: 'catalog-latte',
+        catalogModifierId: 'catalog-pudding',
+      });
+      await db
+        .update(menuItem)
+        .set({ catalogItemId: 'catalog-latte' })
+        .where(eq(menuItem.id, 'latte'));
+      const withoutPudding = [
+        ['boba', [], true, ['jelly']],
+        ['jelly', [], false, ['boba']],
+        ['pudding', [], true, []],
+      ];
+
+      expect(await rulesOfLatte()).toEqual([withoutPudding, withoutPudding]);
     } finally {
       await db.delete(modifier).where(eq(modifier.id, 'pudding'));
       await db.update(modifier).set({ catalogModifierId: null });
+      await db.update(menuItem).set({ catalogItemId: null });
       await db
         .delete(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, 'catalog-extras'));
+      await db.delete(catalogItem);
     }
   });
 

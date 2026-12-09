@@ -12,7 +12,7 @@ import { platformDateString } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
 
-import { asc, eq, inArray, or } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import {
   catalogItemExcludedModifier,
   catalogModifierRule,
@@ -147,17 +147,17 @@ type ModifierContext = {
   level: ServingTemperatureLevel | null;
   excludedModifierIds: ReadonlySet<string> | undefined;
   rules: ModifierRules;
-  listedModifierIds: ReadonlySet<string>;
+  offeredModifierIds: ReadonlySet<string>;
   selectedModifierIds: ReadonlySet<string>;
 };
 
 const lacksRequiredModifiers = (
   catalogModifierId: string,
-  { rules, listedModifierIds }: ModifierContext,
+  { rules, offeredModifierIds }: ModifierContext,
 ) => {
   const requires = rules.get(catalogModifierId)?.requires;
   return (
-    !!requires?.size && ![...requires].some((id) => listedModifierIds.has(id))
+    !!requires?.size && ![...requires].some((id) => offeredModifierIds.has(id))
   );
 };
 
@@ -417,15 +417,9 @@ export class OrderPricingService {
         })
         .from(catalogModifierRule)
         .where(
-          or(
-            inArray(
-              catalogModifierRule.catalogModifierId,
-              itemCatalogModifierIds,
-            ),
-            inArray(
-              catalogModifierRule.otherCatalogModifierId,
-              itemCatalogModifierIds,
-            ),
+          inArray(
+            catalogModifierRule.catalogModifierId,
+            itemCatalogModifierIds,
           ),
         ),
     ]);
@@ -470,23 +464,34 @@ export class OrderPricingService {
       menuItemId: string,
       level: ServingTemperatureLevel | null,
       selections: Record<string, string[]>,
-    ): ModifierContext => ({
-      level,
-      excludedModifierIds: excludedModifierIdsOf.get(menuItemId),
-      rules: modifierRules,
-      listedModifierIds: catalogModifierIdsOf(
-        (groupsByMenuItemId.get(menuItemId) ?? []).flatMap(({ modifiers }) =>
-          modifiers
-            .filter(({ availability }) => availability !== 'Discontinued')
-            .map(({ catalogModifierId }) => catalogModifierId),
+    ): ModifierContext => {
+      const excludedModifierIds = excludedModifierIdsOf.get(menuItemId);
+      return {
+        level,
+        excludedModifierIds,
+        rules: modifierRules,
+        offeredModifierIds: catalogModifierIdsOf(
+          (groupsByMenuItemId.get(menuItemId) ?? []).flatMap(({ modifiers }) =>
+            modifiers
+              .filter(
+                (mod) =>
+                  mod.availability !== 'Discontinued' &&
+                  allowsTemperature(mod, level) &&
+                  !(
+                    mod.catalogModifierId &&
+                    excludedModifierIds?.has(mod.catalogModifierId)
+                  ),
+              )
+              .map(({ catalogModifierId }) => catalogModifierId),
+          ),
         ),
-      ),
-      selectedModifierIds: catalogModifierIdsOf(
-        Object.values(selections)
-          .flat()
-          .map((id) => modifierMap.get(id)?.catalogModifierId),
-      ),
-    });
+        selectedModifierIds: catalogModifierIdsOf(
+          Object.values(selections)
+            .flat()
+            .map((id) => modifierMap.get(id)?.catalogModifierId),
+        ),
+      };
+    };
     const offerMap = new Map<string, (typeof offers)[number]>();
     for (const o of offers)
       if (o.menuItemId && !offerMap.has(o.menuItemId))

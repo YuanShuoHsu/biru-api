@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
   catalogItemExcludedModifier,
   catalogModifier,
@@ -103,10 +103,12 @@ const mapModifierGroups = (
   priceCurrency: string,
   servingTemperaturesOf: Map<string, ServingTemperature[]>,
   modifierRules: ModifierRules,
+  excludedModifierIds: string[],
 ) => {
   const listedModifiers = modifierGroups.flatMap(({ modifierGroup }) =>
     modifierGroup.modifiers.filter(
-      ({ availability }) => availability !== 'Discontinued',
+      ({ availability, id }) =>
+        availability !== 'Discontinued' && !excludedModifierIds.includes(id),
     ),
   );
   const listedIdsAmong = (catalogModifierIds: Set<string> | undefined) =>
@@ -262,16 +264,7 @@ export class PublicMenusService {
       })
       .from(catalogModifierRule)
       .where(
-        or(
-          inArray(
-            catalogModifierRule.catalogModifierId,
-            menuCatalogModifierIds,
-          ),
-          inArray(
-            catalogModifierRule.otherCatalogModifierId,
-            menuCatalogModifierIds,
-          ),
-        ),
+        inArray(catalogModifierRule.catalogModifierId, menuCatalogModifierIds),
       )
       .execute();
     // 先接住，否則下面的 Promise.all 先失敗時它會變成 unhandled rejection
@@ -367,6 +360,7 @@ export class PublicMenusService {
           priceCurrency,
           servingTemperaturesOf,
           modifierRules,
+          excludedModifierIdsOf.get(itemId) ?? [],
         ),
       ]),
     );
@@ -427,6 +421,7 @@ export class PublicMenusService {
               priceCurrency,
               servingTemperaturesOf,
               modifierRules,
+              excludedModifierIdsOf.get(item.id) ?? [],
             ),
             excludedModifierIds: excludedModifierIdsOf.get(item.id) ?? [],
           })),
