@@ -40,6 +40,13 @@ export class BatchSuggestionDto {
     type: Number,
   })
   yieldQuantity: number | null;
+  @ApiProperty({
+    description:
+      '今天剩餘需求的上限（基準單位）：這個半成品只被每日限量品項的食譜用到時，為各品項今日剩餘份數 × 每份用量的合計；有任何不限量的用途時為 null',
+    nullable: true,
+    type: Number,
+  })
+  dailyLimitCap: number | null;
   @ApiProperty({ nullable: true, type: Number })
   suggestedBatches: number | null;
   @ApiProperty({

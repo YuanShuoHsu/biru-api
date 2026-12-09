@@ -6,6 +6,7 @@ import {
   asc,
   count,
   eq,
+  gt,
   gte,
   ilike,
   inArray,
@@ -74,6 +75,7 @@ import {
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
 
 import {
+  dailyLimitCaps,
   SAMPLE_WEEKS,
   sameWeekdayWindows,
   suggestBatches,
@@ -1452,7 +1454,8 @@ export class InventoryTransactionsService {
       now - (SAMPLE_WEEKS * 7 + 1) * DAY_MS,
       now,
     );
-    const todayNumber = Date.parse(businessDayOf(calendar).of(now)) / DAY_MS;
+    const today = businessDayOf(calendar).of(now);
+    const todayNumber = Date.parse(today) / DAY_MS;
     const samples = sameWeekdayWindows(calendar, todayNumber);
     const windows = [
       ...samples,
@@ -1527,9 +1530,15 @@ export class InventoryTransactionsService {
       ]),
     );
 
+    const caps = await this.loadDailyLimitCaps(
+      ingredients.map(({ id }) => id),
+      today,
+    );
+
     return ingredients.map(
       ({ id, createdAt, recipeYieldQuantity, recipeYieldUnitCode, ...row }) => {
         const usage = usageByIngredient.get(id) ?? windows.map(() => 0);
+        const dailyLimitCap = caps.get(id) ?? null;
         const usedToday = usage[samples.length];
         const expiredQuantity = expiredByIngredient.get(id) ?? 0;
         const yieldQuantity =
@@ -1544,6 +1553,7 @@ export class InventoryTransactionsService {
           usedToday,
           expiredQuantity,
           yieldQuantity,
+          dailyLimitCap,
           ...suggestBatches({
             openToday: calendar.isOpenOn(todayNumber),
             samples: samples.map(({ start }, index) => ({
@@ -1555,9 +1565,90 @@ export class InventoryTransactionsService {
             inventoryLevel: Number(row.inventoryLevel),
             expiredQuantity,
             yieldQuantity,
+            dailyLimitCap,
           }),
         };
       },
+    );
+  }
+
+  private async loadDailyLimitCaps(
+    ingredientIds: string[],
+    today: string,
+  ): Promise<Map<string, number | null>> {
+    const consumers = await this.db
+      .select({
+        ingredientId: recipeIngredient.ingredientId,
+        requiredQuantity: recipeIngredient.requiredQuantity,
+        recipeYield: recipe.recipeYield,
+        menuItemId: recipe.menuItemId,
+        uncapped: sql<boolean>`(${recipe.modifierId} is not null
+          or exists (select 1 from ${ingredient} where ${ingredient.recipeId} = ${recipe.id})
+          or exists (select 1 from ${takeawayPackaging} where ${takeawayPackaging.recipeId} = ${recipe.id}))`,
+      })
+      .from(recipeIngredient)
+      .innerJoin(recipe, eq(recipe.id, recipeIngredient.recipeId))
+      .where(
+        and(
+          inArray(recipeIngredient.ingredientId, ingredientIds),
+          gt(recipeIngredient.requiredQuantity, '0'),
+        ),
+      );
+    const menuItemIds = [
+      ...new Set(
+        consumers.flatMap(({ menuItemId }) => (menuItemId ? [menuItemId] : [])),
+      ),
+    ];
+    const offers = menuItemIds.length
+      ? await this.db
+          .select({
+            menuItemId: offer.menuItemId,
+            dailyLimit: offer.dailyLimit,
+            dailyLimitResetOn: offer.dailyLimitResetOn,
+            inventoryLevel: offer.inventoryLevel,
+          })
+          .from(offer)
+          .where(inArray(offer.menuItemId, menuItemIds))
+          .orderBy(asc(offer.createdAt), asc(offer.id))
+      : [];
+    const offerByMenuItemId = new Map<string, (typeof offers)[number]>();
+    for (const row of offers)
+      if (row.menuItemId && !offerByMenuItemId.has(row.menuItemId))
+        offerByMenuItemId.set(row.menuItemId, row);
+
+    const remainingServingsOf = (menuItemId: string) => {
+      const found = offerByMenuItemId.get(menuItemId);
+      if (!found || found.dailyLimit === null) return null;
+      const remaining = found.inventoryLevel?.value;
+
+      return found.dailyLimitResetOn !== null &&
+        found.dailyLimitResetOn >= today &&
+        typeof remaining === 'number'
+        ? remaining
+        : found.dailyLimit;
+    };
+
+    return dailyLimitCaps(
+      consumers.flatMap(
+        ({
+          ingredientId,
+          requiredQuantity,
+          recipeYield,
+          menuItemId,
+          uncapped,
+        }) =>
+          uncapped
+            ? [{ ingredientId, perServing: 0, remainingServings: null }]
+            : menuItemId
+              ? [
+                  {
+                    ingredientId,
+                    perServing: Number(requiredQuantity) / recipeYield,
+                    remainingServings: remainingServingsOf(menuItemId),
+                  },
+                ]
+              : [],
+      ),
     );
   }
 

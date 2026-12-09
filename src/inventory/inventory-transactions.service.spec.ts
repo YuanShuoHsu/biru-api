@@ -15,6 +15,7 @@ import {
   inventoryLot,
   inventoryTransaction,
   recipe,
+  recipeIngredient,
 } from '../db/schema/inventory.js';
 import { modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -1204,6 +1205,7 @@ describe('庫存扣除、還原與自動售完', () => {
         usedToday: 100,
         expiredQuantity: 0,
         yieldQuantity: 100,
+        dailyLimitCap: null,
         suggestedBatches: 2,
         reason: null,
       });
@@ -1252,6 +1254,77 @@ describe('庫存扣除、還原與自動售完', () => {
         inventoryLevel: '50.000',
         expiredQuantity: 10,
         suggestedBatches: 2,
+      });
+    });
+
+    describe('每日限量品項的上限', () => {
+      const syrupOf = async () =>
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'syrup',
+        );
+
+      beforeEach(async () => {
+        for (const day of SAMPLE_DAYS)
+          await addTransaction('syrup', '-300', at(`${day}T10:00:00`), {
+            orderId: 'o1',
+          });
+        await addItem('pudding', { remaining: 4 });
+        await addRecipe('pudding', { syrup: '60' }, 2);
+        await client.query(
+          `update offer set daily_limit = 10, daily_limit_reset_on = '2026-12-02' where menu_item_id = 'pudding'`,
+        );
+      });
+
+      it('只被每日限量品項用到時，剩餘需求以今日剩餘份數 × 每份用量為上限', async () => {
+        expect(await syrupOf()).toMatchObject({
+          typicalUsage: 300,
+          dailyLimitCap: 120,
+          suggestedBatches: 1,
+        });
+      });
+
+      it('今天還沒恢復限量時以每日限量計算', async () => {
+        await client.query(
+          `update offer set daily_limit_reset_on = '2026-12-01' where menu_item_id = 'pudding'`,
+        );
+
+        expect(await syrupOf()).toMatchObject({
+          dailyLimitCap: 300,
+          suggestedBatches: 3,
+        });
+      });
+
+      it('也被客製選項的食譜用到時沒有上限', async () => {
+        await addModifier('extra');
+        await addModifierRecipe('extra', { syrup: '10' });
+
+        expect(await syrupOf()).toMatchObject({
+          dailyLimitCap: null,
+          suggestedBatches: 3,
+        });
+      });
+
+      it('也被其他半成品的食譜用到時沒有上限', async () => {
+        await db.insert(recipe).values({
+          id: 'creamRecipe',
+          name: { 'zh-TW': '奶霜' },
+          organizationId: ORG,
+        });
+        await db.insert(recipeIngredient).values({
+          id: 'cream-syrup',
+          recipeId: 'creamRecipe',
+          ingredientId: 'syrup',
+          requiredQuantity: '5',
+        });
+        await db.insert(ingredient).values({
+          id: 'cream',
+          name: { 'zh-TW': 'cream' },
+          organizationId: ORG,
+          unitCode: 'MLT',
+          recipeId: 'creamRecipe',
+        });
+
+        expect(await syrupOf()).toMatchObject({ dailyLimitCap: null });
       });
     });
 
