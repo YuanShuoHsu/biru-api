@@ -906,6 +906,7 @@ describe('PointsService.findAllForOrganization', () => {
       );
 
       await expect(syncOrganization()).rejects.toThrow('connection lost');
+      expect(await db.select().from(pointTransaction)).toEqual([]);
       vi.restoreAllMocks();
       await syncOrganization();
 
@@ -916,6 +917,32 @@ describe('PointsService.findAllForOrganization', () => {
         ]),
       );
       expect(await settledOrderIds()).toEqual(['o1', 'o2']);
+    });
+
+    it('補漏收回中途失敗時不留下沒重新評定的刪除，下次補漏照樣降級', async () => {
+      await addPaidOrder('o1', ORG, 'amy', {
+        paymentDate: new Date().toISOString(),
+        unitPrice: '600',
+      });
+      await syncOrganization();
+      await client.query(
+        `update "order" set order_status = 'OrderCancelled' where id = 'o1'`,
+      );
+      vi.spyOn(
+        MemberTiersService.prototype,
+        'reassessAfterRefund',
+      ).mockRejectedValueOnce(new Error('connection lost'));
+
+      await expect(syncOrganization()).rejects.toThrow('connection lost');
+      expect(await db.select().from(pointTransaction)).toHaveLength(1);
+      vi.restoreAllMocks();
+      await syncOrganization();
+
+      expect(await db.select().from(pointTransaction)).toEqual([]);
+      expect(await reasons()).toEqual([
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
+      ]);
     });
 
     it('入點後在同一個 transaction 升級', async () => {
