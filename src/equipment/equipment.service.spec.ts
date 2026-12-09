@@ -14,6 +14,7 @@ import { from, lastValueFrom } from 'rxjs';
 
 import { createPGlite } from '../../test/pglite.js';
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
+import { pgConstraint } from '../common/utils/pg-errors.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -173,6 +174,59 @@ describe('EquipmentService', () => {
       name: '別店',
       tasks: [{ name: '清洗' }],
     });
+  });
+
+  it('檢查之後、寫入之前上層剛被刪除時回 404 而不是 500', async () => {
+    const machine = await service.create('biru', { name: '咖啡機' });
+    const task = await service.createTask('biru', machine.id, {
+      name: '清洗',
+      intervalDays: 1,
+    });
+    const passChecks = (name: 'findEquipment' | 'findTask') =>
+      vi
+        .spyOn(service as unknown as Record<typeof name, () => unknown>, name)
+        .mockResolvedValue(undefined);
+    const restores = [passChecks('findEquipment'), passChecks('findTask')];
+    try {
+      await service.remove('biru', machine.id);
+
+      for (const [attempt, code] of [
+        [
+          service.createTask('biru', machine.id, {
+            name: '除垢',
+            intervalDays: 30,
+          }),
+          'equipmentNotFound',
+        ],
+        [
+          service.createLog('biru', machine.id, task.id, 'staff', {}),
+          'equipmentMaintenanceTaskNotFound',
+        ],
+      ] as const) {
+        const { error, response } = await codeOf(attempt);
+        expect(error).toBeInstanceOf(NotFoundException);
+        expect(response).toMatchObject({ code });
+      }
+    } finally {
+      for (const spy of restores) spy.mockRestore();
+    }
+  });
+
+  it('操作者帳號不存在的寫入錯誤不會被當成保養項目不存在', async () => {
+    const machine = await service.create('biru', { name: '咖啡機' });
+    const task = await service.createTask('biru', machine.id, {
+      name: '清洗',
+      intervalDays: 1,
+    });
+
+    const error = await service
+      .createLog('biru', machine.id, task.id, 'ghost', {})
+      .catch((caught: unknown) => caught);
+
+    expect(error).not.toBeInstanceOf(NotFoundException);
+    expect(pgConstraint(error)).toBe(
+      'equipment_maintenance_log_performed_by_user_id_fk',
+    );
   });
 
   describe('完成保養', () => {
