@@ -96,12 +96,16 @@ describe('catalog item add-ons', () => {
   );
 
   it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
-    '%p 拒絕 null、非陣列、非物件的加購、非字串的 id、重複的目標與超過 100 個',
+    '%p 拒絕 null、非陣列、非物件或 null 的加購、空字串或非字串的 id、重複的目標與超過 100 個',
     async (cls) => {
       for (const addOns of [
         null,
         { catalogItemId: 'latte' },
         ['latte'],
+        [null],
+        [{ catalogItemId: '' }],
+        [{ catalogSectionId: '' }],
+        [{ catalogItemId: '', catalogSectionId: 'cake' }],
         [{ catalogItemId: 1 }],
         [{ catalogSectionId: ['cake'] }],
         [

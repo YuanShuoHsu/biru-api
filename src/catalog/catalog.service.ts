@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   ne,
+  not,
   notInArray,
   or,
   sql,
@@ -282,14 +283,14 @@ const replaceAddOns = async (
   const rows = addOns.map((addOn, sortOrder) => ({
     id: uuidv4(),
     catalogItemId,
-    addOnCatalogItemId: addOn.catalogItemId || null,
-    addOnCatalogSectionId: addOn.catalogSectionId || null,
+    addOnCatalogItemId: addOn.catalogItemId ?? null,
+    addOnCatalogSectionId: addOn.catalogSectionId ?? null,
     sortOrder,
   }));
   const itemRows = rows.filter((row) => row.addOnCatalogItemId);
   const sectionRows = rows.filter((row) => row.addOnCatalogSectionId);
-  const itemIds = addOns.flatMap((addOn) => addOn.catalogItemId || []);
-  const sectionIds = addOns.flatMap((addOn) => addOn.catalogSectionId || []);
+  const itemIds = addOns.flatMap((addOn) => addOn.catalogItemId ?? []);
+  const sectionIds = addOns.flatMap((addOn) => addOn.catalogSectionId ?? []);
 
   const targets = [
     ...(await lockAddOnTargets(tx, catalogItem, itemIds)),
@@ -304,26 +305,24 @@ const replaceAddOns = async (
   )
     throw badRequestError('catalogItemAddOnOwnerMismatch');
 
+  const kept = or(
+    itemIds.length
+      ? and(
+          isNotNull(catalogItemAddOn.addOnCatalogItemId),
+          inArray(catalogItemAddOn.addOnCatalogItemId, itemIds),
+        )
+      : undefined,
+    sectionIds.length
+      ? and(
+          isNotNull(catalogItemAddOn.addOnCatalogSectionId),
+          inArray(catalogItemAddOn.addOnCatalogSectionId, sectionIds),
+        )
+      : undefined,
+  );
   await tx
     .delete(catalogItemAddOn)
     .where(
-      and(
-        eq(catalogItemAddOn.catalogItemId, catalogItemId),
-        or(
-          and(
-            isNotNull(catalogItemAddOn.addOnCatalogItemId),
-            itemIds.length
-              ? notInArray(catalogItemAddOn.addOnCatalogItemId, itemIds)
-              : undefined,
-          ),
-          and(
-            isNotNull(catalogItemAddOn.addOnCatalogSectionId),
-            sectionIds.length
-              ? notInArray(catalogItemAddOn.addOnCatalogSectionId, sectionIds)
-              : undefined,
-          ),
-        ),
-      ),
+      and(eq(catalogItemAddOn.catalogItemId, catalogItemId), kept && not(kept)),
     );
   for (const [values, target] of [
     [itemRows, catalogItemAddOn.addOnCatalogItemId],

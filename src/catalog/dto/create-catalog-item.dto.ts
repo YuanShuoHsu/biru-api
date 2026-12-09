@@ -6,6 +6,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsNotEmpty,
   IsNumberString,
   IsOptional,
   IsString,
@@ -23,6 +24,7 @@ export class CatalogItemAddOnDto {
   })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   catalogItemId?: string;
 
   @ApiPropertyOptional({
@@ -30,6 +32,7 @@ export class CatalogItemAddOnDto {
   })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   catalogSectionId?: string;
 }
 
