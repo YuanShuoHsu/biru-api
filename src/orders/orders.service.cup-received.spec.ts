@@ -104,9 +104,6 @@ describe('OrdersService.receiveOrderItemCup', () => {
 
     expect(await cupReceivedAtOf('own-cup')).toBeInstanceOf(Date);
     expect(await cupReceivedAtOf('add-on-cup')).toBeNull();
-    expect(
-      (await client.query('select id from order_ticket_job')).rows,
-    ).toEqual([]);
     expect(emit).toHaveBeenCalledWith(ORDER_UPDATED_EVENT, {
       orderId: 'processing',
       organizationId: 'org',

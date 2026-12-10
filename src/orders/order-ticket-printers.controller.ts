@@ -70,7 +70,8 @@ export class OrderTicketPrintersController {
   @ApiCreatedResponse({ type: PrinterCredentialsDto })
   @ApiOperation({
     deprecated: true,
-    summary: '新增工作單印表機，並把目前製作中的訂單排進它的佇列',
+    summary:
+      '已停用：新增工作單印表機；只把目前製作中的訂單排進它的佇列，新訂單不再排工作單',
   })
   create(
     @Param('organizationSlug') organizationSlug: string,

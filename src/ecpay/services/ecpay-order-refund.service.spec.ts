@@ -597,7 +597,7 @@ describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', (
       `update refund set created_at = now() - interval '31 minutes', updated_at = now() - interval '31 minutes'`,
     );
 
-  it('綠界回覆中斷的退款，待補正確認退刷後才發出一次，再補正也不重發，也不排退款單', async () => {
+  it('綠界回覆中斷的退款，待補正確認退刷後才發出一次，再補正也不重發', async () => {
     doActionRefund.mockRejectedValue(
       new EcpayResultUnknownError(new Error('timeout')),
     );
@@ -624,9 +624,6 @@ describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', (
     expect((await client.query(`select status from refund`)).rows).toEqual([
       { status: 'settled' },
     ]);
-    expect(
-      (await client.query(`select id from order_ticket_job`)).rows,
-    ).toEqual([]);
   });
 
   it('綠界拒絕或對帳確認未退刷的退款不發出', async () => {

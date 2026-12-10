@@ -42,7 +42,7 @@ class OrderItemModifierSnapshotDto {
   @ApiProperty() modifierName: string;
   @ApiPropertyOptional() priceAdjustment?: string | null;
   @ApiPropertyOptional({
-    description: '客人自備杯；收杯前這杯不排工作單',
+    description: '客人自備杯',
   })
   customerProvidedCup?: boolean;
   @ApiPropertyOptional({
