@@ -115,9 +115,13 @@ const LOW_REVIEW_LINE_LIMIT = 10;
 const LOW_REVIEW_COMMENT_MAX_GRAPHEMES = 100;
 
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter
+const graphemeSegmenter = new Intl.Segmenter(undefined, {
+  granularity: 'grapheme',
+});
+
 const truncateGraphemes = (value: string, max: number) => {
   const graphemes = Array.from(
-    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value),
+    graphemeSegmenter.segment(value),
     ({ segment }) => segment,
   );
   return graphemes.length > max
