@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
 
@@ -39,8 +40,9 @@ export class SuppliersController {
   update(
     @Param('supplierId') supplierId: string,
     @Body() dto: UpdateSupplierDto,
+    @Session() session: UserSession,
   ): Promise<SupplierResponseDto> {
-    return this.suppliersService.update(supplierId, dto);
+    return this.suppliersService.update(supplierId, dto, session.user.id);
   }
 
   @Delete()
