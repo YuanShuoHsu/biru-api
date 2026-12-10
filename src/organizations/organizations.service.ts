@@ -34,7 +34,10 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { getDeletableOrganizationIds } from '../auth/deletion-guards.js';
 import { isAuthorized } from '../auth/permissions.js';
 
-import { PICKUP_MAX_ADVANCE_DAYS } from '../common/constants/pickup.js';
+import {
+  PICKUP_ADVANCE_DAYS,
+  PICKUP_RULES,
+} from '../common/constants/pickup.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import type { StatsBucketQueryDto } from '../common/dto/stats-bucket-query.dto.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
@@ -75,12 +78,17 @@ import {
   notFoundError,
 } from './organization-errors.js';
 
+const withPickupRules = <T extends Organization>(row: T): T => ({
+  ...row,
+  ...PICKUP_RULES,
+});
+
 const upcomingSpecialHoursWindow = () => {
   const now = Date.now();
 
   return {
     from: new Date(now - DAY_MS),
-    through: new Date(now + (PICKUP_MAX_ADVANCE_DAYS + 1) * DAY_MS),
+    through: new Date(now + (PICKUP_ADVANCE_DAYS + 1) * DAY_MS),
   };
 };
 
@@ -106,7 +114,7 @@ export class OrganizationsService {
     );
 
     return organizations.map((org) => ({
-      ...org,
+      ...withPickupRules(org),
       specialHours: specialHours.get(org.id) ?? [],
     }));
   }
@@ -294,7 +302,7 @@ export class OrganizationsService {
         where: eq(organization.id, organizationId),
       });
       if (!current) throw organizationNotFoundError();
-      if (current.closedAt) return current;
+      if (current.closedAt) return withPickupRules(current);
 
       const [[{ orders }], [{ unreconciledOrders }], [{ tickets }]] =
         await Promise.all([
@@ -346,14 +354,14 @@ export class OrganizationsService {
         ),
       )
       .returning();
-    if (updated) return updated;
+    if (updated) return withPickupRules(updated);
 
     const current = await this.db.query.organization.findFirst({
       where: eq(organization.id, organizationId),
     });
     if (!current) throw organizationNotFoundError();
 
-    return current;
+    return withPickupRules(current);
   }
 
   async setMenuSettings(
@@ -374,7 +382,7 @@ export class OrganizationsService {
           .where(eq(organization.id, organizationId));
     if (!updated) throw organizationNotFoundError();
 
-    return updated;
+    return withPickupRules(updated);
   }
 
   async setReviewSettings(
@@ -388,7 +396,7 @@ export class OrganizationsService {
       .returning();
     if (!updated) throw organizationNotFoundError();
 
-    return updated;
+    return withPickupRules(updated);
   }
 
   async operatingType(
@@ -471,7 +479,7 @@ export class OrganizationsService {
     );
 
     return rows.map(({ organization: row, role, joinedAsPlatformAdmin }) => ({
-      ...row,
+      ...withPickupRules(row),
       canUpdate: isAuthorized(role, { organization: ['update'] }),
       deletable: deletableIds.has(row.id),
       joinedAsPlatformAdmin,
@@ -482,7 +490,7 @@ export class OrganizationsService {
     const current = await this.db.query.organization.findFirst({
       where: eq(organization.slug, slug),
     });
-    if (current) return current;
+    if (current) return withPickupRules(current);
 
     const previous = await this.db.query.organizationSlugHistory.findFirst({
       where: eq(organizationSlugHistory.slug, slug),
@@ -491,11 +499,11 @@ export class OrganizationsService {
 
     if (!previous) return null;
 
-    return (
-      (await this.db.query.organization.findFirst({
-        where: eq(organization.id, previous.organizationId),
-      })) ?? null
-    );
+    const renamed = await this.db.query.organization.findFirst({
+      where: eq(organization.id, previous.organizationId),
+    });
+
+    return renamed ? withPickupRules(renamed) : null;
   }
 
   upcomingSpecialHours(organizationId: string) {

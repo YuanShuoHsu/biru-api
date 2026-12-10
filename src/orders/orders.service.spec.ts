@@ -142,9 +142,6 @@ const createService = ({
           dineInTableCount: 12,
           id: ORG_ID,
           openingHours,
-          pickupCutoffMinutes: 15,
-          pickupLeadMinutes: 15,
-          pickupMaxAdvanceDays: 7,
         }),
       },
       organizationSpecialHours: {
@@ -492,6 +489,55 @@ describe('OrdersService.createOrder', () => {
         pickupTime: new Date(pickupAt(15)),
       });
     });
+
+    it('最多可預約到 7 天後當天結束', async () => {
+      const { inserted, service } = createService();
+      const lastSlot = '2026-11-04T23:45:00+08:00';
+
+      await service.createOrder(
+        'slug',
+        dtoOf({ mode: 'pickup', pickupTime: lastSlot }),
+        null,
+        'zh-TW',
+        null,
+      );
+      expect(inserted.get(order)).toMatchObject({
+        pickupTime: new Date(lastSlot),
+      });
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ mode: 'pickup', pickupTime: '2026-11-05T00:00:00+08:00' }),
+          null,
+          'zh-TW',
+          null,
+        ),
+      ).rejects.toThrow('common.orders.pickupTooFarAhead');
+    });
+
+    it.each([
+      ['We 09:00-18:00', 'resolves'],
+      ['We 09:00-17:55', 'rejects'],
+    ] as const)(
+      '打烊前 15 分鐘停止自取（營業時間 %s）',
+      async (openingHours, outcome) => {
+        const { service } = createService({ openingHours });
+        const result = service.createOrder(
+          'slug',
+          dtoOf({ mode: 'pickup', pickupTime: '2026-10-28T17:45:00+08:00' }),
+          null,
+          'zh-TW',
+          null,
+        );
+
+        if (outcome === 'resolves') await expect(result).resolves.toBeDefined();
+        else
+          await expect(result).rejects.toThrow(
+            'common.orders.pickupTooCloseToClosing',
+          );
+      },
+    );
 
     it('特殊營業日整天公休時拒絕自取', async () => {
       const { db, service } = createService({

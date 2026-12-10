@@ -55,10 +55,10 @@ describe('PrepEstimateService', () => {
     service = new PrepEstimateService(db as unknown as DrizzleDB);
 
     await client.exec(
-      `insert into organization (id, name, slug, pickup_lead_minutes, created_at, address_country, address_locality, address_region, street_address) values
-         ('org', 'Biru', 'biru', 8, now(), 'TW', '桃園市', '大園區', '中正東路一段'),
-         ('other', 'Other', 'other', 8, now(), 'TW', '桃園市', '大園區', '中正東路一段'),
-         ('busy', 'Busy', 'busy', 8, now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('busy', 'Busy', 'busy', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name) values
          ('latte', 'menu', '{"zh-TW":"拿鐵"}'),
@@ -110,7 +110,7 @@ describe('PrepEstimateService', () => {
   it('只計入本店看板時間窗內製作中、取餐時間已近的訂單，並進位到 5 分鐘', async () => {
     await expect(service.findBySlug('biru')).resolves.toEqual({
       basis: 'leadTime',
-      estimatedMinutes: 40,
+      estimatedMinutes: 50,
       queuedOrders: 2,
     });
   });
@@ -118,31 +118,27 @@ describe('PrepEstimateService', () => {
   it('帶本單備餐時間時，估算與下單驗證用同一個製作時間', async () => {
     await expect(service.findBySlug('biru', 30)).resolves.toEqual({
       basis: 'leadTime',
-      estimatedMinutes: 60,
+      estimatedMinutes: 65,
       queuedOrders: 2,
     });
     await expect(service.findBySlug('biru', 5)).resolves.toEqual({
       basis: 'leadTime',
-      estimatedMinutes: 40,
+      estimatedMinutes: 50,
       queuedOrders: 2,
     });
   });
 
   it('下單驗證以本單製作時間加上佇列', async () => {
-    await expect(
-      service.prepMinutesWith({ id: 'org', pickupLeadMinutes: 8 }, 30),
-    ).resolves.toBe(58);
+    await expect(service.prepMinutesWith('org', 30)).resolves.toBe(65);
   });
 
   it('近 30 分鐘出餐達 5 張時，排隊訂單以實際出餐速率估算', async () => {
     await expect(service.findBySlug('other')).resolves.toEqual({
       basis: 'observed',
-      estimatedMinutes: 15,
+      estimatedMinutes: 20,
       queuedOrders: 1,
     });
-    await expect(
-      service.prepMinutesWith({ id: 'other', pickupLeadMinutes: 8 }, 30),
-    ).resolves.toBeCloseTo(34);
+    await expect(service.prepMinutesWith('other', 30)).resolves.toBeCloseTo(34);
   });
 
   it('出餐速率只取最近 20 張出餐的訂單', async () => {
@@ -161,22 +157,20 @@ describe('PrepEstimateService', () => {
         ],
       );
 
-    await expect(
-      service.prepMinutesWith({ id: 'busy', pickupLeadMinutes: 8 }, 30),
-    ).resolves.toBeCloseTo(31);
+    await expect(service.prepMinutesWith('busy', 30)).resolves.toBeCloseTo(31);
   });
 
   it('各品項回估算採用的備餐時間，與近 14 天本店非預約已出餐訂單的製作時間中位數', async () => {
     await client.exec(
-      `insert into organization (id, name, slug, pickup_lead_minutes, created_at, address_country, address_locality, address_region, street_address) values
-         ('timed', 'Timed', 'timed', 8, now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('timed', 'Timed', 'timed', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('timed-menu', 'timed', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name, created_at) values
          ('mocha', 'timed-menu', '{"zh-TW":"摩卡"}', now() - interval '3 minutes'),
          ('scone', 'timed-menu', '{"zh-TW":"司康"}', now() - interval '2 minutes'),
          ('tea', 'timed-menu', '{"zh-TW":"紅茶"}', now() - interval '1 minute');
        insert into offer (id, menu_item_id, price, delivery_lead_time_minutes, created_at) values
-         ('mocha-offer', 'mocha', 100, 12, now());`,
+         ('mocha-offer', 'mocha', 100, 20, now());`,
     );
     const addReady = async (
       id: string,
@@ -228,21 +222,21 @@ describe('PrepEstimateService', () => {
 
     await expect(service.findPrepTimesBySlug('timed')).resolves.toEqual([
       {
-        leadTimeMinutes: 12,
+        leadTimeMinutes: 20,
         medianMinutes: 14,
         menuItemId: 'mocha',
         name: { 'zh-TW': '摩卡' },
         sampleSize: 5,
       },
       {
-        leadTimeMinutes: 8,
+        leadTimeMinutes: 15,
         medianMinutes: 15,
         menuItemId: 'scone',
         name: { 'zh-TW': '司康' },
         sampleSize: 6,
       },
       {
-        leadTimeMinutes: 8,
+        leadTimeMinutes: 15,
         medianMinutes: null,
         menuItemId: 'tea',
         name: { 'zh-TW': '紅茶' },
@@ -256,8 +250,8 @@ describe('PrepEstimateService', () => {
 
   it('還沒收杯的自備杯品項不計入等候時間，整張都在等杯的訂單不排隊', async () => {
     await client.exec(
-      `insert into organization (id, name, slug, pickup_lead_minutes, created_at, address_country, address_locality, address_region, street_address) values
-         ('cups', 'Cups', 'cups', 8, now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('cups', 'Cups', 'cups', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal) values
          ('cup-waiting', '{"name":"客人"}', 'pickup', '1', 'OrderProcessing', 'Cash', 'cups', 100),
          ('cup-mixed', '{"name":"客人"}', 'pickup', '2', 'OrderProcessing', 'Cash', 'cups', 200);
@@ -266,15 +260,14 @@ describe('PrepEstimateService', () => {
          ('mixed-cake', 'cup-mixed', 'cake', 'cake', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]'),
          ('mixed-latte', 'cup-mixed', 'latte', 'latte', 1, 100, null);`,
     );
-    const org = { id: 'cups', pickupLeadMinutes: 8 };
 
-    await expect(service.prepMinutesWith(org, 30)).resolves.toBe(38);
+    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(45);
 
     await client.query(
       `update order_item set cup_received_at = now() where id = 'waiting-cake'`,
     );
 
-    await expect(service.prepMinutesWith(org, 30)).resolves.toBe(58);
+    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(65);
   });
 
   it('找不到門市時回 404', async () => {
