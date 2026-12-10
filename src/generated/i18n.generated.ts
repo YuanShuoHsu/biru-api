@@ -432,6 +432,7 @@ export type I18nTranslations = {
             "modifierGroupAttached": string;
             "modifierGroupNotFound": string;
             "modifierNotFound": string;
+            "offerExists": string;
             "offerNotFound": string;
             "parentSectionDescendant": string;
             "parentSectionNotFound": string;

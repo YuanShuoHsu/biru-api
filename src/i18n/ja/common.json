@@ -358,6 +358,7 @@
     "modifierGroupAttached": "このオプショングループはすでにこの商品に紐付けられています",
     "modifierGroupNotFound": "オプショングループが見つかりません。削除された可能性があります",
     "modifierNotFound": "オプションが見つかりません。削除された可能性があります",
+    "offerExists": "この品目にはすでに価格があります。既存の価格を編集してください",
     "offerNotFound": "品目の価格が見つかりません。削除された可能性があります",
     "parentSectionDescendant": "カテゴリを自身のサブカテゴリの下に移動できません",
     "parentSectionNotFound": "親セクションが見つかりません。削除された可能性があります",

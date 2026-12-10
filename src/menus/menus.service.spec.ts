@@ -803,6 +803,25 @@ describe('MenusService localized text filters and sorting', () => {
         }),
       ).resolves.toMatchObject({ menuItemId: 'latte' });
     });
+
+    it('品項已有定價時回 409，不再新增一筆不會生效的定價', async () => {
+      await db
+        .insert(offer)
+        .values({ id: 'mocha-offer', menuItemId: 'mocha', price: '80' });
+      try {
+        await expect(
+          service.createOffer('mocha', ORG, { price: '120' }),
+        ).rejects.toMatchObject({
+          response: { code: 'offerExists' },
+          status: 409,
+        });
+        expect(
+          await db.select().from(offer).where(eq(offer.menuItemId, 'mocha')),
+        ).toHaveLength(1);
+      } finally {
+        await db.delete(offer).where(eq(offer.menuItemId, 'mocha'));
+      }
+    });
   });
 
   describe('加購對象', () => {
