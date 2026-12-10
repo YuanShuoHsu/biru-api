@@ -196,7 +196,7 @@ describe('訂單狀態轉換規則表', () => {
 type OrderRow = {
   discountCode: string | null;
   id: string;
-  items?: { id: string; preparedAt: Date | null }[];
+  items?: { id: string }[];
   orderStatus: OrderStatus;
   paymentDate?: Date | null;
   paymentMethod: PaymentMethod;
@@ -362,7 +362,7 @@ describe('OrdersService.applyTransitions', () => {
   it('退回待付款會撤下還沒送出的工作單與還沒用到的點數，不再排新的', async () => {
     const processing: OrderRow = {
       ...unpaid,
-      items: [{ id: 'i1', preparedAt: new Date() }],
+      items: [{ id: 'i1' }],
       orderStatus: 'OrderProcessing',
     };
     const { orderTickets, points, service } = createService({

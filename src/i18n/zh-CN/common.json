@@ -239,6 +239,10 @@
     "companyNotFound": "找不到这个统一编号的公司或商业登记资料，请手动填写名称与地址",
     "lookupUnavailable": "目前无法查询公司登记资料，请手动填写名称与地址"
   },
+  "images": {
+    "imageFileInvalid": "请上传不超过 1 MB 的 PNG、JPEG 或 WebP 图片",
+    "imageUrlNotAllowed": "图片网址无效，请重新上传图片"
+  },
   "inventory": {
     "idempotencyConflict": "这张进货单已用不同内容送出过，请关闭表单后再试一次",
     "ingredientInUse": "这项食材仍被食谱使用，请先从食谱中移除",
@@ -254,11 +258,28 @@
     "packageUnitIncompatible": "内容量单位与库存单位不兼容",
     "priceHistoryNotFound": "找不到这项食材的这笔报价记录",
     "purchaseFieldsOnSourcedIngredient": "由来源食谱制成的食材不能设定包装价格、内容量或供应商",
+    "purchaseOrderEmailFailed": "采购单发送给供应商失败，采购单仍是草稿，请稍后重试",
     "purchaseOrderIngredientNotSupplied": "这项食材不是由这家供应商供应，请先在食材或供应商设置中绑定",
     "purchaseOrderItemsMissing": "这张采购单没有任何品项，请先加入要订的货",
     "purchaseOrderNotDraft": "只有草稿可以修改或删除",
     "purchaseOrderNotFound": "找不到这张采购单，可能已被删除",
     "purchaseOrderPackageMissing": "这项食材没有设置包装规格，请先设置包装价格、内容量与单位才能订货",
+    "purchaseOrderPdf": {
+      "cancelled": "采购单（已取消）",
+      "draft": "草稿",
+      "ingredient": "品项",
+      "note": "备注：{note}",
+      "number": "采购单编号：{id}",
+      "package": "包装规格",
+      "quantity": "包数",
+      "submittedAt": "提交时间：{time}",
+      "subtotal": "小计",
+      "supplier": "供应商：{name}",
+      "title": "采购单",
+      "total": "合计：{total}",
+      "unitPrice": "单价"
+    },
+    "purchaseOrderPdfUnsupportedCharacter": "采购单 PDF 无法印出这些字符：{text}，请修改后重试",
     "purchaseOrderSourcedIngredient": "这项食材由来源食谱制成，请用制作批次入库，不能订货",
     "purchaseOrderStatusConflict": "这张采购单目前的状态无法执行此操作，请刷新后再试",
     "purchaseOrderSupplierMissing": "这张采购单的供应商已被删除，无法提交",
@@ -529,10 +550,18 @@
     "resultUnknown": "退款已送出但绿界尚未回复结果，请勿重复操作。系统会自动核对，确认后这笔退款会更新状态。"
   },
   "reports": {
+    "attendanceFlags": {
+      "absent": "缺勤",
+      "early": "早退",
+      "late": "迟到",
+      "missingClockOut": "未打下班卡"
+    },
     "csv": {
       "actualConsumption": "实际耗用",
       "adjusted": "调整",
+      "attendanceFlags": "出勤异常",
       "balance": "异动后库存",
+      "breakMinutes": "休息（分钟）",
       "caseReference": "事件编号",
       "category": "分类",
       "clockInAt": "上班打卡",
@@ -606,7 +635,8 @@
       "variance": "差异",
       "wasted": "报废",
       "wastedCost": "报废成本",
-      "wasteReason": "报废原因"
+      "wasteReason": "报废原因",
+      "workedHours": "计入工时（小时）"
     },
     "dayKinds": {
       "holiday": "法定节假日",

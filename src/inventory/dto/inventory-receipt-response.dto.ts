@@ -16,6 +16,13 @@ class InventoryReceiptTransactionDto extends InventoryTransactionResponseDto {
   @ApiProperty({ type: LocalizedTextDto }) ingredientName: LocalizedText;
   @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
   unitCode: UnitCode;
+  @ApiPropertyOptional({
+    description:
+      '數量乘進價，四捨五入到小數兩位；未定價時為 null；無 purchasing 權限時不回傳',
+    nullable: true,
+    type: String,
+  })
+  subtotal?: string | null;
 }
 
 export class InventoryReceiptResponseDto {
@@ -41,6 +48,17 @@ export class InventoryReceiptResponseDto {
     type: String,
   })
   createdBy: string | null;
+  @ApiProperty({ nullable: true, type: String })
+  createdByName: string | null;
+  @ApiProperty({ nullable: true, type: String })
+  createdByEmail: string | null;
+  @ApiPropertyOptional({
+    description:
+      '各項數量乘進價、先四捨五入到小數兩位再相加；有未定價的品項時為 null；無 purchasing 權限時不回傳',
+    nullable: true,
+    type: String,
+  })
+  totalCost?: string | null;
   @ApiProperty({ type: [InventoryReceiptTransactionDto] })
   inventoryTransactions: InventoryReceiptTransactionDto[];
   @ApiProperty() createdAt: Date;
@@ -49,15 +67,10 @@ export class InventoryReceiptResponseDto {
 
 class InventoryReceiptSummaryDto extends OmitType(InventoryReceiptResponseDto, [
   'inventoryTransactions',
+  'createdByName',
+  'createdByEmail',
 ] as const) {
   @ApiProperty() itemCount: number;
-  @ApiPropertyOptional({
-    description:
-      '各項數量乘進價的合計；有未定價的品項時為 null；無 purchasing 權限時不回傳',
-    nullable: true,
-    type: String,
-  })
-  totalCost?: string | null;
 }
 
 export class InventoryReceiptListResponseDto {

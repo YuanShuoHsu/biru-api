@@ -940,6 +940,44 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).not.toContain('門市說明');
   });
 
+  it('採購單信附上 PDF，門市名稱與備註都會被跳脫，寄送失敗時往外丟', async () => {
+    const pdf = Buffer.from('%PDF-1.4');
+    const order = {
+      email: 'farm@example.com',
+      filename: 'purchase-order-po-1.pdf',
+      lang: 'zh-TW' as const,
+      note: '<b>週五前</b>',
+      organizationName: '<i>Biru</i>',
+      pdf,
+      supplierName: '牧場',
+    };
+
+    await service.sendPurchaseOrder(order);
+    await service.sendPurchaseOrder({ ...order, note: null });
+
+    expect(vi.mocked(sendMail).mock.calls.at(-2)?.[0]).toMatchObject({
+      to: 'farm@example.com',
+      attachments: [
+        {
+          filename: 'purchase-order-po-1.pdf',
+          content: pdf,
+          contentType: 'application/pdf',
+        },
+      ],
+    });
+    expect(sent[0].subject).toBe('<i>Biru</i> 採購單');
+    expect(sent[0].html).toContain('牧場 您好');
+    expect(sent[0].html).toContain('備註：&lt;b&gt;週五前&lt;/b&gt;');
+    expect(sent[0].html).toContain('&lt;i&gt;Biru&lt;/i&gt; 敬上');
+    expect(sent[0].html).not.toContain('<i>Biru</i>');
+    expect(sent[1].html).not.toContain('備註');
+
+    vi.mocked(sendMail).mockRejectedValueOnce(smtpError());
+    await expect(service.sendPurchaseOrder(order)).rejects.toThrow(
+      'Failed to send purchase-order email to f***@example.com',
+    );
+  });
+
   it('候位取消信沒有門市說明時不留空白段落', async () => {
     const ticket = {
       email: 'amy@example.com',

@@ -277,7 +277,7 @@ const cupSealOf = (
 
 type Customization = Omit<CreateOrderItemDto, 'quantity'>;
 
-const isClientError = (error: unknown) =>
+const isClientError = (error: unknown): error is HttpException =>
   error instanceof HttpException && error.getStatus() < 500;
 
 export interface ResolvedOrderItem {
@@ -544,17 +544,17 @@ export class OrderPricingService {
     items: CreateOrderItemDto[],
     mode: OrderMode,
     availableAt: Date | null,
-  ): Promise<(ResolvedOrderItem | null)[]> {
+  ): Promise<(ResolvedOrderItem | HttpException)[]> {
     const pricer = await this.itemPricer(
       organizationId,
       items,
       mode,
       availableAt,
     ).catch((error: unknown) => {
-      if (isClientError(error)) return null;
+      if (isClientError(error)) return error;
       throw error;
     });
-    if (!pricer) return items.map(() => null);
+    if (pricer instanceof HttpException) return items.map(() => pricer);
     return items.map((item) => {
       try {
         const resolved = pricer.resolveItem(item);
@@ -565,7 +565,7 @@ export class OrderPricingService {
           );
         return resolved;
       } catch (error) {
-        if (isClientError(error)) return null;
+        if (isClientError(error)) return error;
         throw error;
       }
     });

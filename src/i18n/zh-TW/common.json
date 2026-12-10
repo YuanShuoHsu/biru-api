@@ -239,6 +239,10 @@
     "companyNotFound": "找不到這個統一編號的公司或商業登記資料，請手動填寫名稱與地址",
     "lookupUnavailable": "目前無法查詢公司登記資料，請手動填寫名稱與地址"
   },
+  "images": {
+    "imageFileInvalid": "請上傳 1 MB 以內的 PNG、JPEG 或 WebP 圖片",
+    "imageUrlNotAllowed": "圖片網址無效，請重新上傳圖片"
+  },
   "inventory": {
     "idempotencyConflict": "這張進貨單已用不同內容送出過，請關閉表單後再試一次",
     "ingredientInUse": "這項食材仍被食譜使用，請先從食譜中移除",
@@ -254,11 +258,28 @@
     "packageUnitIncompatible": "內容量單位與庫存單位不相容",
     "priceHistoryNotFound": "找不到這項食材的這筆報價紀錄",
     "purchaseFieldsOnSourcedIngredient": "由來源食譜製成的食材不能設定包裝價格、內容量或供應商",
+    "purchaseOrderEmailFailed": "採購單寄給供應商失敗，採購單仍是草稿，請稍後再試",
     "purchaseOrderIngredientNotSupplied": "這項食材不是由這家供應商供應，請先在食材或供應商設定綁定",
     "purchaseOrderItemsMissing": "這張採購單沒有任何品項，請先加入要叫的貨",
     "purchaseOrderNotDraft": "只有草稿可以修改或刪除",
     "purchaseOrderNotFound": "找不到這張採購單，可能已被刪除",
     "purchaseOrderPackageMissing": "這項食材沒有設定包裝規格，請先設定包裝價格、內容量與單位才能叫貨",
+    "purchaseOrderPdf": {
+      "cancelled": "採購單（已取消）",
+      "draft": "草稿",
+      "ingredient": "品項",
+      "note": "備註：{note}",
+      "number": "採購單編號：{id}",
+      "package": "包裝規格",
+      "quantity": "包數",
+      "submittedAt": "送出時間：{time}",
+      "subtotal": "小計",
+      "supplier": "供應商：{name}",
+      "title": "採購單",
+      "total": "合計：{total}",
+      "unitPrice": "單價"
+    },
+    "purchaseOrderPdfUnsupportedCharacter": "採購單 PDF 無法印出這些字元：{text}，請修改後再試",
     "purchaseOrderSourcedIngredient": "這項食材由來源食譜製成，請用製作批次入庫，不能叫貨",
     "purchaseOrderStatusConflict": "這張採購單目前的狀態無法執行這個操作，請重新整理後再試",
     "purchaseOrderSupplierMissing": "這張採購單的供應商已被刪除，無法送出",
@@ -529,10 +550,18 @@
     "resultUnknown": "退款已送出但綠界尚未回覆結果，請勿重複操作。系統會自動核對，確認後這筆退款會更新狀態。"
   },
   "reports": {
+    "attendanceFlags": {
+      "absent": "缺勤",
+      "early": "早退",
+      "late": "遲到",
+      "missingClockOut": "未打下班卡"
+    },
     "csv": {
       "actualConsumption": "實際耗用",
       "adjusted": "調整",
+      "attendanceFlags": "出勤異常",
       "balance": "異動後庫存",
+      "breakMinutes": "休息（分鐘）",
       "caseReference": "事件編號",
       "category": "分類",
       "clockInAt": "上班打卡",
@@ -606,7 +635,8 @@
       "variance": "差異",
       "wasted": "報廢",
       "wastedCost": "報廢成本",
-      "wasteReason": "報廢原因"
+      "wasteReason": "報廢原因",
+      "workedHours": "計入工時（小時）"
     },
     "dayKinds": {
       "holiday": "國定假日",

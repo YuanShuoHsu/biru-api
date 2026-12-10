@@ -54,6 +54,7 @@ import {
 import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 
 import type { OperatingTypeResponseDto } from './dto/operating-type.dto.js';
+import type { UpdateOrganizationMenuSettingsDto } from './dto/organization-menu-settings.dto.js';
 import type {
   OrganizationWifiResponseDto,
   UpdateOrganizationWifiDto,
@@ -352,6 +353,27 @@ export class OrganizationsService {
     if (!current) throw organizationNotFoundError();
 
     return current;
+  }
+
+  async setMenuSettings(
+    organizationId: string,
+    settings: UpdateOrganizationMenuSettingsDto,
+  ): Promise<Organization> {
+    const [updated] = Object.values(settings).some(
+      (value) => value !== undefined,
+    )
+      ? await this.db
+          .update(organization)
+          .set(settings)
+          .where(eq(organization.id, organizationId))
+          .returning()
+      : await this.db
+          .select()
+          .from(organization)
+          .where(eq(organization.id, organizationId));
+    if (!updated) throw organizationNotFoundError();
+
+    return updated;
   }
 
   async operatingType(

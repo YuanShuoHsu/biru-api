@@ -851,3 +851,67 @@ describe('OrganizationsService Wi-Fi', () => {
     expect(found).not.toHaveProperty('password');
   });
 });
+
+describe('OrganizationsService 目錄開關', () => {
+  let client: PGlite;
+  let service: OrganizationsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+        ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+    `);
+    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('新門市兩個開關都關閉', async () => {
+    await expect(service.setMenuSettings('biru', {})).resolves.toMatchObject({
+      allowLocalMenuItems: false,
+      allowLocalPricing: false,
+    });
+  });
+
+  it('只改送出的開關，也只改到指定門市', async () => {
+    await service.setMenuSettings('biru', { allowLocalMenuItems: true });
+
+    await expect(
+      service.setMenuSettings('biru', { allowLocalPricing: true }),
+    ).resolves.toMatchObject({
+      allowLocalMenuItems: true,
+      allowLocalPricing: true,
+    });
+    await expect(service.setMenuSettings('other', {})).resolves.toMatchObject({
+      allowLocalMenuItems: false,
+      allowLocalPricing: false,
+    });
+
+    await expect(
+      service.setMenuSettings('biru', { allowLocalMenuItems: false }),
+    ).resolves.toMatchObject({
+      allowLocalMenuItems: false,
+      allowLocalPricing: true,
+    });
+  });
+
+  it('門市不存在時回 404', async () => {
+    const notFound = {
+      response: { code: 'organizationNotFound' },
+      status: 404,
+    };
+
+    await expect(
+      service.setMenuSettings('missing', { allowLocalPricing: true }),
+    ).rejects.toMatchObject(notFound);
+    await expect(service.setMenuSettings('missing', {})).rejects.toMatchObject(
+      notFound,
+    );
+  });
+});

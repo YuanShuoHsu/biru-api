@@ -313,6 +313,10 @@ export type I18nTranslations = {
             "companyNotFound": string;
             "lookupUnavailable": string;
         };
+        "images": {
+            "imageFileInvalid": string;
+            "imageUrlNotAllowed": string;
+        };
         "inventory": {
             "idempotencyConflict": string;
             "ingredientInUse": string;
@@ -328,11 +332,28 @@ export type I18nTranslations = {
             "packageUnitIncompatible": string;
             "priceHistoryNotFound": string;
             "purchaseFieldsOnSourcedIngredient": string;
+            "purchaseOrderEmailFailed": string;
             "purchaseOrderIngredientNotSupplied": string;
             "purchaseOrderItemsMissing": string;
             "purchaseOrderNotDraft": string;
             "purchaseOrderNotFound": string;
             "purchaseOrderPackageMissing": string;
+            "purchaseOrderPdf": {
+                "cancelled": string;
+                "draft": string;
+                "ingredient": string;
+                "note": string;
+                "number": string;
+                "package": string;
+                "quantity": string;
+                "submittedAt": string;
+                "subtotal": string;
+                "supplier": string;
+                "title": string;
+                "total": string;
+                "unitPrice": string;
+            };
+            "purchaseOrderPdfUnsupportedCharacter": string;
             "purchaseOrderSourcedIngredient": string;
             "purchaseOrderStatusConflict": string;
             "purchaseOrderSupplierMissing": string;
@@ -603,10 +624,18 @@ export type I18nTranslations = {
             "resultUnknown": string;
         };
         "reports": {
+            "attendanceFlags": {
+                "absent": string;
+                "early": string;
+                "late": string;
+                "missingClockOut": string;
+            };
             "csv": {
                 "actualConsumption": string;
                 "adjusted": string;
+                "attendanceFlags": string;
                 "balance": string;
+                "breakMinutes": string;
                 "caseReference": string;
                 "category": string;
                 "clockInAt": string;
@@ -681,6 +710,7 @@ export type I18nTranslations = {
                 "wasted": string;
                 "wastedCost": string;
                 "wasteReason": string;
+                "workedHours": string;
             };
             "dayKinds": {
                 "holiday": string;
@@ -1071,6 +1101,13 @@ export type I18nTranslations = {
             "action": string;
             "salutation": string;
             "trouble_hint": string;
+        };
+        "purchase_order": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "note": string;
+            "salutation": string;
         };
         "maintenance_digest": {
             "subject": string;

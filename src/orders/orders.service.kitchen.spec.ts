@@ -136,15 +136,15 @@ describe('OrdersService kitchen lists', () => {
     });
 
     await client.exec(
-      `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, prepared_at) values
-         ('latte', 'paid-early', 'm1', '拿鐵', 1, 100, now()),
-         ('cake', 'paid-early', 'm2', '蛋糕', 2, 100, null),
-         ('tea', 'paid-late', 'm3', '紅茶', 1, 100, null),
-         ('soda', 'scheduled', 'm4', '汽水', 1, 100, null),
-         ('elsewhere', 'other-store', 'm1', '拿鐵', 1, 100, null),
-         ('ready-latte', 'ready-new', 'm1', '拿鐵', 1, 100, now()),
-         ('ready-cake', 'ready-new', 'm2', '蛋糕', 1, 100, now()),
-         ('old-tea', 'ready-old', 'm3', '紅茶', 1, 100, now());
+      `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values
+         ('latte', 'paid-early', 'm1', '拿鐵', 1, 100),
+         ('cake', 'paid-early', 'm2', '蛋糕', 2, 100),
+         ('tea', 'paid-late', 'm3', '紅茶', 1, 100),
+         ('soda', 'scheduled', 'm4', '汽水', 1, 100),
+         ('elsewhere', 'other-store', 'm1', '拿鐵', 1, 100),
+         ('ready-latte', 'ready-new', 'm1', '拿鐵', 1, 100),
+         ('ready-cake', 'ready-new', 'm2', '蛋糕', 1, 100),
+         ('old-tea', 'ready-old', 'm3', '紅茶', 1, 100);
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, cup_received_at) values
          ('own-cup-waiting', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null),
          ('own-cup-received', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', now()),
@@ -201,14 +201,13 @@ describe('OrdersService kitchen lists', () => {
     ]);
   });
 
-  it('帶出品項做好的標記、已退款數量與工作單印表機', async () => {
+  it('帶出品項的已退款數量與工作單印表機', async () => {
     const [paidEarly] = await service.listKitchenOrders('biru', {});
 
     expect(paidEarly.items).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: 'latte',
-          preparedAt: expect.any(Date),
           refundedQuantity: 0,
         }),
         expect.objectContaining({ id: 'cake', refundedQuantity: 1 }),

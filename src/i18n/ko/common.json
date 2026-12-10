@@ -239,6 +239,10 @@
     "companyNotFound": "이 사업자 등록번호에 해당하는 회사 또는 상업 등록 정보를 찾을 수 없습니다. 상호와 주소를 직접 입력해 주세요",
     "lookupUnavailable": "지금은 회사 등록 정보를 조회할 수 없습니다. 상호와 주소를 직접 입력해 주세요"
   },
+  "images": {
+    "imageFileInvalid": "1 MB 이하의 PNG, JPEG 또는 WebP 이미지를 업로드해 주세요",
+    "imageUrlNotAllowed": "이미지 URL이 올바르지 않습니다. 이미지를 다시 업로드해 주세요"
+  },
   "inventory": {
     "idempotencyConflict": "이 입고는 다른 내용으로 이미 제출되었습니다. 양식을 닫고 다시 시도하세요",
     "ingredientInUse": "이 식자재는 아직 레시피에 사용되고 있습니다. 먼저 레시피에서 제거해 주세요",
@@ -254,11 +258,28 @@
     "packageUnitIncompatible": "내용량 단위와 재고 단위가 호환되지 않습니다",
     "priceHistoryNotFound": "이 식자재의 가격 기록을 찾을 수 없습니다",
     "purchaseFieldsOnSourcedIngredient": "원본 레시피로 만드는 재료에는 포장 가격, 용량, 공급업체를 설정할 수 없습니다",
+    "purchaseOrderEmailFailed": "발주서를 공급업체에 이메일로 보내지 못했습니다. 발주서는 아직 초안입니다. 잠시 후 다시 시도해 주세요",
     "purchaseOrderIngredientNotSupplied": "이 식재료는 이 공급업체에서 공급하지 않습니다. 먼저 식재료 또는 공급업체 설정에서 연결해 주세요",
     "purchaseOrderItemsMissing": "이 발주서에 품목이 없습니다. 먼저 발주할 품목을 추가해 주세요",
     "purchaseOrderNotDraft": "초안만 수정하거나 삭제할 수 있습니다",
     "purchaseOrderNotFound": "이 발주서를 찾을 수 없습니다. 삭제되었을 수 있습니다",
     "purchaseOrderPackageMissing": "이 식재료에는 포장 규격이 없습니다. 발주하기 전에 포장 가격, 용량, 단위를 설정해 주세요",
+    "purchaseOrderPdf": {
+      "cancelled": "발주서 (취소됨)",
+      "draft": "초안",
+      "ingredient": "품목",
+      "note": "비고: {note}",
+      "number": "발주 번호: {id}",
+      "package": "포장 규격",
+      "quantity": "포장 수",
+      "submittedAt": "발주 일시: {time}",
+      "subtotal": "소계",
+      "supplier": "공급업체: {name}",
+      "title": "발주서",
+      "total": "합계: {total}",
+      "unitPrice": "단가"
+    },
+    "purchaseOrderPdfUnsupportedCharacter": "발주서 PDF로 인쇄할 수 없는 문자가 있습니다: {text}. 텍스트를 수정한 뒤 다시 시도해 주세요",
     "purchaseOrderSourcedIngredient": "이 식재료는 원본 레시피로 만들어집니다. 발주 대신 생산 배치로 입고해 주세요",
     "purchaseOrderStatusConflict": "이 발주서의 현재 상태에서는 이 작업을 할 수 없습니다. 새로고침 후 다시 시도해 주세요",
     "purchaseOrderSupplierMissing": "이 발주서의 공급업체가 삭제되어 제출할 수 없습니다",
@@ -529,10 +550,18 @@
     "resultUnknown": "환불을 전송했지만 ECPay의 결과가 아직 도착하지 않았습니다. 다시 시도하지 마세요. 시스템이 자동으로 대조한 뒤 확인되면 이 환불의 상태를 갱신합니다."
   },
   "reports": {
+    "attendanceFlags": {
+      "absent": "결근",
+      "early": "조퇴",
+      "late": "지각",
+      "missingClockOut": "퇴근 미기록"
+    },
     "csv": {
       "actualConsumption": "실제 소모량",
       "adjusted": "조정",
+      "attendanceFlags": "근태 이상",
       "balance": "변동 후 재고",
+      "breakMinutes": "휴식 시간(분)",
       "caseReference": "사유 번호",
       "category": "카테고리",
       "clockInAt": "출근 기록",
@@ -606,7 +635,8 @@
       "variance": "차이",
       "wasted": "폐기",
       "wastedCost": "폐기 비용",
-      "wasteReason": "폐기 사유"
+      "wasteReason": "폐기 사유",
+      "workedHours": "계산 근무 시간"
     },
     "dayKinds": {
       "holiday": "공휴일",

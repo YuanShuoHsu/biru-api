@@ -239,6 +239,10 @@
     "companyNotFound": "この統一編号に該当する会社・商業登記が見つかりません。名称と住所を入力してください",
     "lookupUnavailable": "現在、会社登記の照会を利用できません。名称と住所を入力してください"
   },
+  "images": {
+    "imageFileInvalid": "1 MB 以下の PNG、JPEG、WebP 形式の画像をアップロードしてください",
+    "imageUrlNotAllowed": "画像の URL が無効です。画像をもう一度アップロードしてください"
+  },
   "inventory": {
     "idempotencyConflict": "この入荷は別の内容ですでに送信されています。フォームを閉じてもう一度操作してください",
     "ingredientInUse": "この食材はまだレシピで使われています。先にレシピから外してください",
@@ -254,11 +258,28 @@
     "packageUnitIncompatible": "内容量の単位と在庫単位に互換性がありません",
     "priceHistoryNotFound": "この食材の価格履歴が見つかりません",
     "purchaseFieldsOnSourcedIngredient": "元レシピから作る食材には、包装の価格・内容量・仕入先を設定できません",
+    "purchaseOrderEmailFailed": "発注書を仕入先にメール送信できませんでした。発注書は下書きのままです。しばらくしてからもう一度お試しください",
     "purchaseOrderIngredientNotSupplied": "この食材はこの仕入先から仕入れていません。先に食材または仕入先の設定で紐付けてください",
     "purchaseOrderItemsMissing": "この発注書には品目がありません。先に発注する品目を追加してください",
     "purchaseOrderNotDraft": "編集・削除できるのは下書きのみです",
     "purchaseOrderNotFound": "この発注書が見つかりません。削除された可能性があります",
     "purchaseOrderPackageMissing": "この食材には包装規格が設定されていません。発注する前に包装価格、内容量、単位を設定してください",
+    "purchaseOrderPdf": {
+      "cancelled": "発注書（取消済み）",
+      "draft": "下書き",
+      "ingredient": "品目",
+      "note": "備考：{note}",
+      "number": "発注番号：{id}",
+      "package": "荷姿",
+      "quantity": "数量",
+      "submittedAt": "発注日時：{time}",
+      "subtotal": "小計",
+      "supplier": "仕入先：{name}",
+      "title": "発注書",
+      "total": "合計：{total}",
+      "unitPrice": "単価"
+    },
+    "purchaseOrderPdfUnsupportedCharacter": "発注書PDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
     "purchaseOrderSourcedIngredient": "この食材は元レシピから作られます。発注ではなく製造バッチで入庫してください",
     "purchaseOrderStatusConflict": "この発注書の現在のステータスではこの操作はできません。再読み込みしてからもう一度お試しください",
     "purchaseOrderSupplierMissing": "この発注書の仕入先は削除されているため、送信できません",
@@ -529,10 +550,18 @@
     "resultUnknown": "返金を送信しましたが、ECPay からの結果がまだ届いていません。再操作はしないでください。システムが自動的に照合し、確認後にこの返金の状態を更新します。"
   },
   "reports": {
+    "attendanceFlags": {
+      "absent": "欠勤",
+      "early": "早退",
+      "late": "遅刻",
+      "missingClockOut": "退勤打刻なし"
+    },
     "csv": {
       "actualConsumption": "実消費量",
       "adjusted": "調整",
+      "attendanceFlags": "勤怠の異常",
       "balance": "変動後在庫",
+      "breakMinutes": "休憩（分）",
       "caseReference": "事由番号",
       "category": "カテゴリ",
       "clockInAt": "出勤打刻",
@@ -606,7 +635,8 @@
       "variance": "差異",
       "wasted": "廃棄",
       "wastedCost": "廃棄コスト",
-      "wasteReason": "廃棄理由"
+      "wasteReason": "廃棄理由",
+      "workedHours": "計上時間"
     },
     "dayKinds": {
       "holiday": "祝日",
