@@ -1,4 +1,5 @@
 import {
+  isUnstorableDateTime,
   isUnstorableText,
   isUniqueViolation,
   pgErrorCode,
@@ -26,5 +27,16 @@ describe('isUnstorableText', () => {
     expect(isUnstorableText(new Error('boom'))).toBe(false);
     expect(isUnstorableText(null)).toBe(false);
     expect(isUnstorableText(undefined)).toBe(false);
+  });
+});
+
+describe('isUnstorableDateTime', () => {
+  it('只有超過西元 9999 年的時間被讀成時區位移的 22009 算數', () => {
+    expect(isUnstorableDateTime({ cause: { code: '22009' } })).toBe(true);
+    expect(isUnstorableDateTime({ cause: { code: '22007' } })).toBe(false);
+    expect(isUnstorableDateTime({ cause: { code: '22008' } })).toBe(false);
+    expect(isUnstorableDateTime({ cause: { code: '22021' } })).toBe(false);
+    expect(isUnstorableDateTime(new Error('boom'))).toBe(false);
+    expect(isUnstorableDateTime(null)).toBe(false);
   });
 });

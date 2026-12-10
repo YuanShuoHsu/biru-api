@@ -14,5 +14,8 @@ export const isCheckViolation = (error: unknown) =>
 export const isUnstorableText = (error: unknown) =>
   ['22021', '22P05'].includes(pgErrorCode(error) ?? '');
 
+export const isUnstorableDateTime = (error: unknown) =>
+  pgErrorCode(error) === '22009';
+
 export const pgConstraint = (error: unknown) =>
   (error as { cause?: { constraint?: string } }).cause?.constraint;

@@ -105,8 +105,8 @@ describe('AllWsExceptionsFilter', () => {
     });
   });
 
-  it.each(['22021', '22P05'])(
-    '資料庫拒收的文字（%s，含 NUL）送出翻譯後的 badRequest',
+  it.each(['22021', '22P05', '22009'])(
+    '資料庫拒收的值（%s：含 NUL 的文字或超過西元 9999 年的時間）送出翻譯後的 badRequest',
     (code) => {
       const { emit, catch: handle } = setup();
 

@@ -14,7 +14,7 @@ import { captureException } from '@sentry/nestjs';
 
 import { I18nContext, I18nValidationException } from 'nestjs-i18n';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
-import { isUnstorableText } from '../utils/pg-errors.js';
+import { isUnstorableDateTime, isUnstorableText } from '../utils/pg-errors.js';
 
 @Catch()
 export class AllExceptionsFilter
@@ -29,7 +29,9 @@ export class AllExceptionsFilter
     const i18n = I18nContext.current<I18nTranslations>(host);
 
     const exception =
-      isUnstorableText(caught) || caught instanceof I18nValidationException
+      isUnstorableText(caught) ||
+      isUnstorableDateTime(caught) ||
+      caught instanceof I18nValidationException
         ? new BadRequestException({
             error: 'Bad Request',
             code: 'badRequest',
