@@ -290,7 +290,7 @@ describe('ReportCsvService', () => {
     );
   });
 
-  it('names menu items, labels uncategorized rows and leaves the total quantity empty', async () => {
+  it('names menu items, labels uncategorized rows and leaves the total quantity and feedback empty', async () => {
     salesReportService.getSalesReport.mockResolvedValue({
       groupBy: 'category',
       rows: [
@@ -299,6 +299,8 @@ describe('ReportCsvService', () => {
           name: { 'zh-TW': '咖啡' },
           quantity: 4,
           refundedQuantity: 1,
+          likes: 3,
+          dislikes: 1,
           ...totals,
         },
         {
@@ -306,6 +308,8 @@ describe('ReportCsvService', () => {
           name: { 'zh-TW': '未分類' },
           quantity: 1,
           refundedQuantity: 0,
+          likes: 0,
+          dislikes: 0,
           ...totals,
         },
       ],
@@ -315,10 +319,10 @@ describe('ReportCsvService', () => {
     await expect(
       service.sales('org', { ...range, groupBy: 'category' }),
     ).resolves.toBe(
-      '\uFEFF分類,訂單數,份數,退款份數,營收,折扣,退款,淨額\r\n' +
-        '咖啡,3,4,1,300,10,50,250\r\n' +
-        '未分類,3,1,0,300,10,50,250\r\n' +
-        '合計,3,,,300,10,50,250\r\n',
+      '\uFEFF分類,訂單數,份數,退款份數,讚,倒讚,營收,折扣,退款,淨額\r\n' +
+        '咖啡,3,4,1,3,1,300,10,50,250\r\n' +
+        '未分類,3,1,0,0,0,300,10,50,250\r\n' +
+        '合計,3,,,,,300,10,50,250\r\n',
     );
   });
 
