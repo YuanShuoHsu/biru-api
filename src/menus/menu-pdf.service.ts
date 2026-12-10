@@ -135,6 +135,14 @@ export class MenuPdfService {
       ];
       return [
         ...item.modifierGroups
+          .map(({ displayName, modifiers }) => ({
+            displayName,
+            modifiers: modifiers.filter(
+              (modifier) =>
+                !modifier.requiredModifiersMissing &&
+                !item.excludedModifierIds.includes(modifier.id),
+            ),
+          }))
           .filter(({ modifiers }) => modifiers.length > 0)
           .map(({ displayName, modifiers }) =>
             option(
