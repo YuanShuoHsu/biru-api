@@ -3,6 +3,7 @@
     "activeShiftExists": "未退勤のシフトがあります。先に退勤または修正してください。",
     "annualLeaveDeferralInUse": "次の期間で繰り越した特別休暇をすでに使用しているため、繰越協定を取り消せません。",
     "annualLeaveDeferralInvalid": "この特別休暇年度には繰越協定を記録できません。既に協定がある、退職済み、または年度が存在しない可能性があります。",
+    "attendanceAnnualLeaveNoticeExportTooLarge": "条件に一致する年次有給休暇の通知が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceHolidaySubstituteExportTooLarge": "条件に一致する祝日の振替休日が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceLeaveBalanceExportTooLarge": "条件に一致する休暇残数が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceLeaveCaseExportTooLarge": "条件に一致する事由別休暇枠が {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
@@ -552,6 +553,13 @@
     "resultUnknown": "返金を送信しましたが、ECPay からの結果がまだ届いていません。再操作はしないでください。システムが自動的に照合し、確認後にこの返金の状態を更新します。"
   },
   "reports": {
+    "annualLeaveSettlements": {
+      "ongoing": "年度途中",
+      "paid": "精算済み",
+      "deferred": "合意により翌年度へ繰越",
+      "unrecorded": "精算記録なし",
+      "nothingUnused": "未消化なし"
+    },
     "attendanceFlags": {
       "absent": "欠勤",
       "early": "早退",
@@ -567,6 +575,7 @@
       "balance": "変動後在庫",
       "breakMinutes": "休憩（分）",
       "buyerIdentifier": "買い手の統一番号",
+      "carriedIn": "前年度からの繰越",
       "caseReference": "事由番号",
       "category": "カテゴリ",
       "clockInAt": "出勤打刻",
@@ -600,6 +609,7 @@
       "invoiceType": "インボイスの種類",
       "issuedAt": "発行日時",
       "jobTitle": "職種",
+      "leaveDates": "取得日",
       "leaveEndsAt": "休暇終了",
       "leaveStartsAt": "休暇開始",
       "leaveType": "休暇種類",
@@ -612,6 +622,7 @@
       "netPay": "差引支給額",
       "noJobTitle": "職種未設定",
       "note": "備考",
+      "notifiedAt": "取得通知日",
       "opening": "期首在庫",
       "orderNumber": "注文番号",
       "orderStatus": "注文状況",
@@ -632,6 +643,7 @@
       "refundedQuantity": "返金数量",
       "revenue": "売上",
       "revenueExcludingTax": "税抜売上",
+      "settlement": "未消化分の扱い",
       "shiftEndsAt": "シフト終了",
       "shiftStartsAt": "シフト開始",
       "standardCost": "標準原価",
@@ -646,6 +658,8 @@
       "unit": "単位",
       "unitCost": "単位原価",
       "unitGrossProfit": "1品あたり粗利",
+      "unused": "未消化量",
+      "unusedLeavePay": "未消化年休の精算額",
       "used": "使用量",
       "variance": "差異",
       "voidedAt": "無効化日時",

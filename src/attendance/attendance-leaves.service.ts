@@ -99,6 +99,7 @@ import {
   ATTENDANCE_ANNUAL_LEAVE_NOTICE_ENUM_FILTER_FIELDS,
   ATTENDANCE_ANNUAL_LEAVE_NOTICE_NUMBER_FILTER_FIELDS,
   ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS,
+  AttendanceAnnualLeaveNoticeExportQueryDto,
   AttendanceAnnualLeaveNoticePaginationQueryDto,
 } from './dto/attendance-annual-leave-notice-pagination-query.dto.js';
 import { CreateAttendanceAnnualLeaveDeferralDto } from './dto/create-attendance-annual-leave-deferral.dto.js';
@@ -176,6 +177,7 @@ export const ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS = 10_000;
 
 export const ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS = 10_000;
 
+export const ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS = 10_000;
 export const ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS = 10_000;
 
 @Injectable()
@@ -1274,6 +1276,86 @@ export class AttendanceLeavesService {
     const employeeId = mine
       ? (await requireEmployee(actor, this.db)).id
       : undefined;
+    return this.pageAnnualLeaveNotices(
+      await this.loadAnnualLeaveNotices(actor, employeeId),
+      query,
+    );
+  }
+
+  async exportAnnualLeaveNotices(
+    actor: AttendanceActor,
+    query: AttendanceAnnualLeaveNoticeExportQueryDto,
+  ) {
+    const { data, total } = this.pageAnnualLeaveNotices(
+      await this.loadAnnualLeaveNotices(actor),
+      Object.assign(
+        new AttendanceAnnualLeaveNoticePaginationQueryDto(),
+        query,
+        {
+          limit: ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS,
+          offset: 0,
+        },
+      ),
+    );
+    if (total > ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceAnnualLeaveNoticeExportTooLarge', {
+        max: ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS.toLocaleString(
+          'en',
+        ),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'annualLeaveNotice.export',
+        actor.organizationId,
+        Object.fromEntries(
+          Object.entries({
+            ...redactAuditFields(
+              Object.fromEntries(Object.entries(query)),
+              new Set([
+                'quickFilterValue',
+                ...(query.filterField &&
+                ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS.some(
+                  (field) => field === query.filterField,
+                )
+                  ? ['filterValue']
+                  : []),
+              ]),
+            ),
+            rowCount: total,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private pageAnnualLeaveNotices<
+    Row extends {
+      id: string;
+      employeeName: string;
+      periodStart: Date;
+    },
+  >(rows: Row[], query: AttendanceAnnualLeaveNoticePaginationQueryDto) {
+    return pageInMemory(rows, query, {
+      defaultSort: (first, second) =>
+        second.periodStart.getTime() - first.periodStart.getTime() ||
+        first.employeeName.localeCompare(second.employeeName),
+      stringFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS,
+      dateFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_DATE_FILTER_FIELDS,
+      enumFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_ENUM_FILTER_FIELDS,
+      numberFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_NUMBER_FILTER_FIELDS,
+      textFields: ['employeeName', 'employeeEmail'],
+    });
+  }
+
+  private async loadAnnualLeaveNotices(
+    actor: AttendanceActor,
+    employeeId?: string,
+  ) {
     const [policy] = await this.db
       .select({ id: attendanceLeaveType.id })
       .from(attendanceLeaveType)
@@ -1283,7 +1365,7 @@ export class AttendanceLeavesService {
           eq(attendanceLeaveType.statutoryKind, 'annual'),
         ),
       );
-    if (!policy) return { data: [], total: 0 };
+    if (!policy) return [];
     const employees = await this.db
       .select({
         ...getTableColumns(attendanceEmployee),
@@ -1299,7 +1381,7 @@ export class AttendanceLeavesService {
         ),
       );
     const employeeIds = employees.map((employee) => employee.id);
-    if (!employees.length) return { data: [], total: 0 };
+    if (!employees.length) return [];
     const [requests, hoursOf, deferrals, statements, notified] =
       await Promise.all([
         this.db
@@ -1344,7 +1426,7 @@ export class AttendanceLeavesService {
           .where(inArray(attendanceAnnualLeaveNotice.employeeId, employeeIds)),
       ]);
     const now = new Date();
-    const rows = employees.flatMap((employee) => {
+    return employees.flatMap((employee) => {
       const own = requests.filter(
         (request) => request.employeeId === employee.id,
       );
@@ -1446,16 +1528,6 @@ export class AttendanceLeavesService {
           payouts,
         };
       });
-    });
-    return pageInMemory(rows, query, {
-      defaultSort: (first, second) =>
-        second.periodStart.getTime() - first.periodStart.getTime() ||
-        first.employeeName.localeCompare(second.employeeName),
-      stringFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS,
-      dateFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_DATE_FILTER_FIELDS,
-      enumFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_ENUM_FILTER_FIELDS,
-      numberFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_NUMBER_FILTER_FIELDS,
-      textFields: ['employeeName', 'employeeEmail'],
     });
   }
 
