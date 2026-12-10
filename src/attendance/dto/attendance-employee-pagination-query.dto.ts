@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { IsIn, IsOptional } from 'class-validator';
 
@@ -52,3 +52,8 @@ export class AttendanceEmployeePaginationQueryDto extends PaginationQueryDto {
   @IsIn(ATTENDANCE_EMPLOYEE_SORT_FIELDS)
   sortBy?: AttendanceEmployeeSortField;
 }
+
+export class AttendanceEmployeeExportQueryDto extends OmitType(
+  AttendanceEmployeePaginationQueryDto,
+  ['limit', 'offset'] as const,
+) {}

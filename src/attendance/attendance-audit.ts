@@ -41,6 +41,7 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'employee.update': { resource: 'employee', action: 'update' },
   'employee.restore': { resource: 'employee', action: 'restore' },
   'employee.delete': { resource: 'employee', action: 'delete' },
+  'employee.export': { resource: 'employee', action: 'export' },
   'settings.update': { resource: 'attendanceSetting', action: 'update' },
   'leaveCase.create': { resource: 'leaveCase', action: 'create' },
   'leaveCase.update': { resource: 'leaveCase', action: 'update' },

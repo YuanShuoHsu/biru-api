@@ -78,6 +78,7 @@ export type I18nTranslations = {
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
             "attendanceAnnualLeaveNoticeExportTooLarge": string;
+            "attendanceEmployeeExportTooLarge": string;
             "attendanceHolidaySubstituteExportTooLarge": string;
             "attendanceLeaveBalanceExportTooLarge": string;
             "attendanceLeaveCaseExportTooLarge": string;
@@ -679,12 +680,14 @@ export type I18nTranslations = {
                 "employee": string;
                 "employerInsurance": string;
                 "employerPension": string;
+                "employmentType": string;
                 "eventDate": string;
                 "granted": string;
                 "gross": string;
                 "grossMarginRate": string;
                 "grossProfit": string;
                 "headcount": string;
+                "hiredAt": string;
                 "holidayDate": string;
                 "holidayName": string;
                 "hour": string;
@@ -742,6 +745,7 @@ export type I18nTranslations = {
                 "tableNumber": string;
                 "tax": string;
                 "team": string;
+                "terminatedAt": string;
                 "theoreticalConsumption": string;
                 "total": string;
                 "unit": string;
@@ -763,6 +767,16 @@ export type I18nTranslations = {
                 "regularLeave": string;
                 "restDay": string;
                 "workday": string;
+            };
+            "employeeStatuses": {
+                "unconfigured": string;
+                "upcoming": string;
+                "active": string;
+                "terminated": string;
+            };
+            "employmentTypes": {
+                "fullTime": string;
+                "partTime": string;
             };
             "holidaySubstituteStatuses": {
                 "pending": string;

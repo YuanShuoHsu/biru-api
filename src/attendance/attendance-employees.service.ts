@@ -90,6 +90,7 @@ import {
   ATTENDANCE_EMPLOYEE_DATE_FILTER_FIELDS,
   ATTENDANCE_EMPLOYEE_ENUM_FILTER_FIELDS,
   ATTENDANCE_EMPLOYEE_STRING_FILTER_FIELDS,
+  AttendanceEmployeeExportQueryDto,
   AttendanceEmployeePaginationQueryDto,
 } from './dto/attendance-employee-pagination-query.dto.js';
 import { SaveAttendanceEmployeeDto } from './dto/save-attendance-employee.dto.js';
@@ -115,6 +116,8 @@ import {
   workPermitOrderSql,
   workPermitStatusSql,
 } from './work-permit-status.js';
+
+export const ATTENDANCE_EMPLOYEE_EXPORT_MAX_ROWS = 10_000;
 
 const EMPLOYEE_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   jobTitle: 'last',
@@ -332,6 +335,71 @@ export class AttendanceEmployeesService {
       }),
       total,
     };
+  }
+
+  async exportMembers(
+    actor: AttendanceActor,
+    query: AttendanceEmployeeExportQueryDto,
+  ) {
+    const { where, order } = this.listQuery(
+      eq(member.organizationId, actor.organizationId),
+      query,
+    );
+    const rows = await this.db
+      .select({
+        id: member.id,
+        name: user.name,
+        email: user.email,
+        jobTitle: attendanceEmployee.jobTitle,
+        hiredAt: attendanceEmployee.hiredAt,
+        terminatedAt: attendanceEmployee.terminatedAt,
+        employmentType: employmentTypeSql,
+        status: employeeStatusSql,
+      })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .leftJoin(
+        attendanceEmployee,
+        and(
+          eq(attendanceEmployee.organizationId, member.organizationId),
+          eq(attendanceEmployee.userId, member.userId),
+        ),
+      )
+      .where(where)
+      .orderBy(order, asc(member.id))
+      .limit(ATTENDANCE_EMPLOYEE_EXPORT_MAX_ROWS + 1);
+    if (rows.length > ATTENDANCE_EMPLOYEE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceEmployeeExportTooLarge', {
+        max: ATTENDANCE_EMPLOYEE_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'employee.export',
+        actor.organizationId,
+        Object.fromEntries(
+          Object.entries({
+            ...redactAuditFields(
+              Object.fromEntries(Object.entries(query)),
+              new Set([
+                'quickFilterValue',
+                ...(query.filterField &&
+                ATTENDANCE_EMPLOYEE_STRING_FILTER_FIELDS.some(
+                  (field) => field === query.filterField,
+                )
+                  ? ['filterValue']
+                  : []),
+              ]),
+            ),
+            rowCount: rows.length,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
+    );
+
+    return rows;
   }
 
   async members(

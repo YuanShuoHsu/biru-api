@@ -4,6 +4,7 @@
     "annualLeaveDeferralInUse": "다음 기간에 이월된 연차를 이미 사용하여 이월 합의를 철회할 수 없습니다.",
     "annualLeaveDeferralInvalid": "이 연차 연도에는 이월 합의를 기록할 수 없습니다. 이미 합의가 있거나, 퇴직했거나, 해당 연도가 없을 수 있습니다.",
     "attendanceAnnualLeaveNoticeExportTooLarge": "조건에 맞는 연차휴가 통지가 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
+    "attendanceEmployeeExportTooLarge": "조건에 맞는 직원이 {max}건을 초과합니다. 필터 범위(예: 재직 상태)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceHolidaySubstituteExportTooLarge": "조건에 맞는 공휴일 대체휴일이 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceLeaveBalanceExportTooLarge": "조건에 맞는 휴가 잔여량이 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceLeaveCaseExportTooLarge": "조건에 맞는 사유별 휴가 한도가 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
@@ -605,12 +606,14 @@
       "employee": "직원",
       "employerInsurance": "고용주 부담 보험료",
       "employerPension": "고용주 연금",
+      "employmentType": "근무 형태",
       "eventDate": "사유 발생일",
       "granted": "부여량",
       "gross": "총 지급액",
       "grossMarginRate": "매출총이익률",
       "grossProfit": "매출총이익",
       "headcount": "인원",
+      "hiredAt": "입사일",
       "holidayDate": "공휴일",
       "holidayName": "공휴일 명칭",
       "hour": "시간대",
@@ -668,6 +671,7 @@
       "tableNumber": "테이블",
       "tax": "세액",
       "team": "팀",
+      "terminatedAt": "퇴사일",
       "theoreticalConsumption": "이론 소모량",
       "total": "합계",
       "unit": "단위",
@@ -689,6 +693,16 @@
       "regularLeave": "정기 휴일",
       "restDay": "휴무일",
       "workday": "근무일"
+    },
+    "employeeStatuses": {
+      "unconfigured": "미설정",
+      "upcoming": "입사 전",
+      "active": "재직 중",
+      "terminated": "퇴사"
+    },
+    "employmentTypes": {
+      "fullTime": "풀타임",
+      "partTime": "파트타임"
     },
     "holidaySubstituteStatuses": {
       "pending": "미지정",
