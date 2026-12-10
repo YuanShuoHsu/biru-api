@@ -7,14 +7,10 @@ import {
   getHoldUntil,
   isOverdue,
   isRevert,
-  isValidGroups,
+  WAITLIST_GROUPS,
 } from './waitlist-rules.js';
 
-const groups = [
-  { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
-  { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
-  { maxPartySize: 10, minPartySize: 5, prefix: 'C' },
-];
+const groups = WAITLIST_GROUPS;
 
 describe('waitlist rules', () => {
   it('allows undoing a mistaken call, no-show, seat or cancel', () => {
@@ -46,27 +42,12 @@ describe('waitlist rules', () => {
     expect(canTransition('cancelled', 'called')).toBe(false);
   });
 
-  it('accepts contiguous groups in any order', () => {
-    expect(isValidGroups(groups)).toBe(true);
-    expect(isValidGroups([...groups].reverse())).toBe(true);
-  });
-
-  it('rejects gaps, overlaps and empty groups', () => {
-    expect(isValidGroups([])).toBe(false);
-    expect(
-      isValidGroups([
-        { maxPartySize: 2, minPartySize: 1 },
-        { maxPartySize: 6, minPartySize: 4 },
-      ]),
-    ).toBe(false);
-    expect(
-      isValidGroups([
-        { maxPartySize: 3, minPartySize: 1 },
-        { maxPartySize: 6, minPartySize: 3 },
-      ]),
-    ).toBe(false);
-    expect(isValidGroups([{ maxPartySize: 4, minPartySize: 2 }])).toBe(false);
-    expect(isValidGroups([{ maxPartySize: 1, minPartySize: 2 }])).toBe(false);
+  it('splits parties into brand-wide groups of 1–2, 3–4 and 5–10', () => {
+    expect(WAITLIST_GROUPS).toEqual([
+      { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
+      { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
+      { maxPartySize: 10, minPartySize: 5, prefix: 'C' },
+    ]);
   });
 
   it('finds the group by party size', () => {

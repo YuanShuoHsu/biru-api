@@ -18,17 +18,25 @@ import {
 } from './waitlist-group.dto.js';
 
 export class UpdateWaitlistSettingsDto {
-  @ApiProperty({ description: '打烊前幾分鐘停止顧客自助取號', example: 60 })
+  @ApiProperty({
+    deprecated: true,
+    description: '已停用，送出的值會被忽略',
+    example: 60,
+  })
   @IsInt()
   @Min(0)
   @Max(240)
   cutoffMinutes: number;
 
-  @ApiProperty()
+  @ApiProperty({ deprecated: true, description: '已停用，送出的值會被忽略' })
   @IsBoolean()
   enabled: boolean;
 
-  @ApiProperty({ type: [UpdateWaitlistGroupDto] })
+  @ApiProperty({
+    deprecated: true,
+    description: '已停用，送出的值會被忽略',
+    type: [UpdateWaitlistGroupDto],
+  })
   @IsArray()
   @ArrayMaxSize(26)
   @ValidateNested({ each: true })

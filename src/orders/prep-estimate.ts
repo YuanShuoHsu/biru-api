@@ -1,3 +1,5 @@
+import { PICKUP_MIN_LEAD_MINUTES } from '../common/constants/pickup.js';
+
 const MINUTE_MS = 60 * 1000;
 
 const DISPLAY_STEP_MINUTES = 5;
@@ -85,10 +87,8 @@ export const itemLeadTimeMinutes = (
     ...addOns.map((addOn) => leadTimeOf(addOn.menuItemId)),
   );
 
-export const orderPrepMinutes = (
-  pickupLeadMinutes: number,
-  itemLeadMinutes: number[],
-): number => Math.max(pickupLeadMinutes, 0, ...itemLeadMinutes);
+export const orderPrepMinutes = (itemLeadMinutes: number[]): number =>
+  Math.max(PICKUP_MIN_LEAD_MINUTES, ...itemLeadMinutes);
 
 export const estimatePrepMinutes = (
   queue: QueuedOrder[],
