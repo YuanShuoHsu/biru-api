@@ -633,9 +633,12 @@ export type I18nTranslations = {
             "csv": {
                 "actualConsumption": string;
                 "adjusted": string;
+                "allowanceNumber": string;
+                "amountIncludingTax": string;
                 "attendanceFlags": string;
                 "balance": string;
                 "breakMinutes": string;
+                "buyerIdentifier": string;
                 "caseReference": string;
                 "category": string;
                 "clockInAt": string;
@@ -650,6 +653,7 @@ export type I18nTranslations = {
                 "dayKind": string;
                 "deduction": string;
                 "discount": string;
+                "documentType": string;
                 "email": string;
                 "employee": string;
                 "employerInsurance": string;
@@ -662,6 +666,9 @@ export type I18nTranslations = {
                 "headcount": string;
                 "hour": string;
                 "ingredient": string;
+                "invoiceNumber": string;
+                "invoiceType": string;
+                "issuedAt": string;
                 "jobTitle": string;
                 "leaveEndsAt": string;
                 "leaveStartsAt": string;
@@ -699,6 +706,7 @@ export type I18nTranslations = {
                 "status": string;
                 "subtotal": string;
                 "tableNumber": string;
+                "tax": string;
                 "team": string;
                 "theoreticalConsumption": string;
                 "total": string;
@@ -707,6 +715,7 @@ export type I18nTranslations = {
                 "unitGrossProfit": string;
                 "used": string;
                 "variance": string;
+                "voidedAt": string;
                 "wasted": string;
                 "wastedCost": string;
                 "wasteReason": string;
@@ -725,6 +734,15 @@ export type I18nTranslations = {
                 "receive": string;
                 "restore": string;
                 "waste": string;
+            };
+            "invoiceDocuments": {
+                "allowance": string;
+                "invoice": string;
+            };
+            "invoiceTypes": {
+                "company": string;
+                "donate": string;
+                "personal": string;
             };
             "leaveDurationUnits": {
                 "days": string;

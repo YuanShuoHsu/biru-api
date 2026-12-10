@@ -559,9 +559,12 @@
     "csv": {
       "actualConsumption": "실제 소모량",
       "adjusted": "조정",
+      "allowanceNumber": "에누리 번호",
+      "amountIncludingTax": "세금 포함 금액",
       "attendanceFlags": "근태 이상",
       "balance": "변동 후 재고",
       "breakMinutes": "휴식 시간(분)",
+      "buyerIdentifier": "구매자 사업자 번호",
       "caseReference": "사유 번호",
       "category": "카테고리",
       "clockInAt": "출근 기록",
@@ -576,6 +579,7 @@
       "dayKind": "일자 유형",
       "deduction": "공제액",
       "discount": "할인",
+      "documentType": "문서",
       "email": "이메일",
       "employee": "직원",
       "employerInsurance": "고용주 부담 보험료",
@@ -588,6 +592,9 @@
       "headcount": "인원",
       "hour": "시간대",
       "ingredient": "식자재",
+      "invoiceNumber": "세금계산서 번호",
+      "invoiceType": "세금계산서 유형",
+      "issuedAt": "발행 시간",
       "jobTitle": "직책",
       "leaveEndsAt": "휴가 종료",
       "leaveStartsAt": "휴가 시작",
@@ -625,6 +632,7 @@
       "status": "상태",
       "subtotal": "소계",
       "tableNumber": "테이블",
+      "tax": "세액",
       "team": "팀",
       "theoreticalConsumption": "이론 소모량",
       "total": "합계",
@@ -633,6 +641,7 @@
       "unitGrossProfit": "1개당 매출총이익",
       "used": "사용량",
       "variance": "차이",
+      "voidedAt": "취소 시간",
       "wasted": "폐기",
       "wastedCost": "폐기 비용",
       "wasteReason": "폐기 사유",
@@ -651,6 +660,15 @@
       "receive": "입고",
       "restore": "주문 환불",
       "waste": "폐기"
+    },
+    "invoiceDocuments": {
+      "allowance": "에누리",
+      "invoice": "세금계산서"
+    },
+    "invoiceTypes": {
+      "company": "법인(사업자 번호 포함)",
+      "donate": "기부",
+      "personal": "개인"
     },
     "leaveDurationUnits": {
       "days": "일",

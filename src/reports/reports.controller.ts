@@ -197,6 +197,23 @@ export class ReportsController {
     );
   }
 
+  @Get('invoices/export.csv')
+  @Roles({ operatingCost: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '匯出發票期別明細 CSV：期內開立的每張發票（含已作廢）與每張折讓；稅額只列打統一編號的單據',
+  })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  exportInvoices(
+    @OrganizationId() organizationId: string,
+    @Query() query: InvoicePeriodReportQueryDto,
+  ): Promise<StreamableFile> {
+    return this.reportCsvService
+      .invoices(organizationId, query.period)
+      .then((csv) => csvFile(csv, `invoices-${query.period}.csv`));
+  }
+
   @Get('menu-engineering')
   @Roles({ operatingCost: ['read'] }, 'organizationSlug')
   @ApiOperation({

@@ -17,7 +17,7 @@ import {
 } from 'drizzle-orm';
 
 import { invoice, invoiceAllowance } from '../db/schema/invoices.js';
-import type { InvoiceStatus } from '../db/schema/invoices.js';
+import type { InvoiceStatus, InvoiceType } from '../db/schema/invoices.js';
 import { order } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -86,6 +86,45 @@ const toTotals = ({
   tax: company.tax + taxIncludedIn(consumer.amount),
 });
 
+const periodRange = (period: string) => {
+  const [year, month] = period.split('-').map(Number);
+  const since = platformMonthStart(year, month - 1);
+  const until = platformMonthStart(year, month + 1);
+  const inPeriod = (column: Parameters<typeof gte>[0]) =>
+    and(
+      gte(column, utcTimestampParam(since)),
+      lt(column, utcTimestampParam(until)),
+    );
+
+  return { since, until, inPeriod };
+};
+
+const salesAmount = sql<string>`round(${order.total})`;
+
+export interface InvoiceDetailRow {
+  kind: 'invoice' | 'allowance';
+  issuedAt: Date | null;
+  invoiceNumber: string | null;
+  allowanceNumber: string | null;
+  type: InvoiceType;
+  customerIdentifier: string | null;
+  orderNumber: string;
+  amount: number;
+  tax: number | null;
+  status: InvoiceStatus | null;
+  voidedAt: Date | null;
+}
+
+const companyTaxOf = (type: InvoiceType, amount: number) =>
+  type === 'company'
+    ? roundMoney(amount - Math.round(amount / (1 + BUSINESS_TAX_RATE)))
+    : null;
+
+const byIssuedAt = (a: InvoiceDetailRow, b: InvoiceDetailRow) =>
+  (a.issuedAt?.getTime() ?? 0) - (b.issuedAt?.getTime() ?? 0) ||
+  (a.invoiceNumber ?? '').localeCompare(b.invoiceNumber ?? '') ||
+  a.kind.localeCompare(b.kind);
+
 const byCountedAt = (a: InvoiceAnomalyDto, b: InvoiceAnomalyDto) =>
   a.countedAt.getTime() - b.countedAt.getTime() ||
   a.orderNumber.localeCompare(b.orderNumber);
@@ -98,15 +137,7 @@ export class InvoicePeriodReportService {
     organizationId: string,
     period: string,
   ): Promise<InvoicePeriodReportResponseDto> {
-    const [year, month] = period.split('-').map(Number);
-    const since = platformMonthStart(year, month - 1);
-    const until = platformMonthStart(year, month + 1);
-    const inPeriod = (column: Parameters<typeof gte>[0]) =>
-      and(
-        gte(column, utcTimestampParam(since)),
-        lt(column, utcTimestampParam(until)),
-      );
-    const salesAmount = sql`round(${order.total})`;
+    const { since, until, inPeriod } = periodRange(period);
 
     const anomalyColumns = {
       orderId: order.id,
@@ -244,5 +275,72 @@ export class InvoicePeriodReportService {
         })),
       ].sort(byCountedAt),
     };
+  }
+
+  async getInvoiceDetails(
+    organizationId: string,
+    period: string,
+  ): Promise<InvoiceDetailRow[]> {
+    const { inPeriod } = periodRange(period);
+    const invoiceColumns = {
+      invoiceNumber: invoice.invoiceNumber,
+      type: invoice.type,
+      customerIdentifier: invoice.customerIdentifier,
+      orderNumber: order.orderNumber,
+    };
+
+    const [invoices, allowances] = await Promise.all([
+      this.db
+        .select({
+          ...invoiceColumns,
+          issuedAt: invoice.invoiceDate,
+          amount: salesAmount,
+          status: invoice.status,
+          voidedAt: invoice.voidedAt,
+        })
+        .from(invoice)
+        .innerJoin(order, eq(order.id, invoice.orderId))
+        .where(
+          and(
+            eq(order.sellerId, organizationId),
+            inArray(invoice.status, ['issued', 'voided']),
+            inPeriod(invoice.invoiceDate),
+          ),
+        ),
+      this.db
+        .select({
+          ...invoiceColumns,
+          issuedAt: invoiceAllowance.issuedAt,
+          allowanceNumber: invoiceAllowance.allowanceNo,
+          amount: invoiceAllowance.amount,
+        })
+        .from(invoiceAllowance)
+        .innerJoin(invoice, eq(invoice.id, invoiceAllowance.invoiceId))
+        .innerJoin(order, eq(order.id, invoice.orderId))
+        .where(
+          and(
+            eq(order.sellerId, organizationId),
+            inPeriod(invoiceAllowance.issuedAt),
+          ),
+        ),
+    ]);
+
+    return [
+      ...invoices.map((row) => ({
+        ...row,
+        kind: 'invoice' as const,
+        allowanceNumber: null,
+        amount: Number(row.amount),
+        tax: companyTaxOf(row.type, Number(row.amount)),
+      })),
+      ...allowances.map((row) => ({
+        ...row,
+        kind: 'allowance' as const,
+        amount: Number(row.amount),
+        tax: companyTaxOf(row.type, Number(row.amount)),
+        status: null,
+        voidedAt: null,
+      })),
+    ].sort(byIssuedAt);
   }
 }
