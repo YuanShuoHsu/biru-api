@@ -57,10 +57,7 @@ export const menu = pgTable(
     image: text('image'),
     ...timestamps,
   },
-  (table) => [
-    index('menu_organizationId_idx').on(table.organizationId),
-    unique('menu_organizationId_unique').on(table.organizationId),
-  ],
+  (table) => [unique('menu_organizationId_unique').on(table.organizationId)],
 );
 
 export type Menu = typeof menu.$inferSelect;
@@ -97,7 +94,6 @@ export const menuSection = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('menuSection_menuId_idx').on(table.menuId),
     index('menuSection_catalogSectionId_idx').on(table.catalogSectionId),
     uniqueIndex('menuSection_menuId_catalogSectionId_uidx').on(
       table.menuId,
@@ -179,7 +175,6 @@ export const menuItem = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('menuItem_menuId_idx').on(table.menuId),
     index('menuItem_catalogItemId_idx').on(table.catalogItemId),
     uniqueIndex('menuItem_menuId_catalogItemId_uidx').on(
       table.menuId,
@@ -271,7 +266,6 @@ export const menuItemAddOn = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('menuItemAddOn_menuItemId_idx').on(table.menuItemId),
     index('menuItemAddOn_addOnMenuItemId_idx').on(table.addOnMenuItemId),
     index('menuItemAddOn_addOnMenuSectionId_idx').on(table.addOnMenuSectionId),
     uniqueIndex('menuItemAddOn_menuItemId_addOnMenuItemId_uidx').on(
@@ -357,7 +351,6 @@ export const menuItemModifierGroup = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('menuItemModifierGroup_menuItemId_idx').on(table.menuItemId),
     index('menuItemModifierGroup_modifierGroupId_idx').on(
       table.modifierGroupId,
     ),

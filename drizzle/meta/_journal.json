@@ -2325,6 +2325,13 @@
       "when": 1796901093783,
       "tag": "0331_order_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 332,
+      "version": "7",
+      "when": 1796905276010,
+      "tag": "0332_drop_redundant_indexes",
+      "breakpoints": true
     }
   ]
 }
