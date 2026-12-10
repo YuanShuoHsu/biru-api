@@ -836,6 +836,7 @@ export class CouponsService {
       this.db
         .select({
           id: userCoupon.id,
+          grantedByName: granter.name,
           grantedByEmail: granter.email,
           grantedByDeleted: sql<boolean>`${userCoupon.grantedBy} IS NOT NULL AND ${granter.id} IS NULL`,
           source: userCoupon.source,
