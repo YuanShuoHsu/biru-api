@@ -1,4 +1,12 @@
-import type { I18nService, TranslateOptions } from 'nestjs-i18n';
+import type { ArgumentsHost } from '@nestjs/common';
+
+import {
+  I18nContext,
+  type I18nService,
+  type TranslateOptions,
+} from 'nestjs-i18n';
+
+import type { I18nTranslations } from '../../generated/i18n.generated.js';
 
 const PLACEHOLDER = /\uE000(\d+)\uE001/g;
 
@@ -32,7 +40,7 @@ export const maskStringArgs = <T>(args: T) => {
 export type LiteralArgsI18n<K> = Pick<I18nService<K>, 't'>;
 
 export const withLiteralArgs = <K>(
-  i18n: I18nService<K>,
+  i18n: I18nService<K> | I18nContext<K>,
 ): LiteralArgsI18n<K> => ({
   t: ((key: string, options?: TranslateOptions) => {
     const { args, restore } = maskStringArgs(options?.args);
@@ -41,3 +49,8 @@ export const withLiteralArgs = <K>(
     );
   }) as I18nService<K>['t'],
 });
+
+export const currentI18n = (host?: ArgumentsHost) => {
+  const context = I18nContext.current<I18nTranslations>(host);
+  return context && withLiteralArgs(context);
+};

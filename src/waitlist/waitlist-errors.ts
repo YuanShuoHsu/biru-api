@@ -4,9 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const waitlistErrorCodes = [
   'waitlistClosed',
@@ -31,10 +29,7 @@ export type WaitlistAudience = 'guest' | 'staff';
 
 const errorBody = (code: WaitlistErrorCode, audience: WaitlistAudience) => ({
   code,
-  message:
-    I18nContext.current<I18nTranslations>()?.t(
-      `common.waitlist.${audience}.${code}`,
-    ) ?? code,
+  message: currentI18n()?.t(`common.waitlist.${audience}.${code}`) ?? code,
 });
 
 export const badRequestError = (
