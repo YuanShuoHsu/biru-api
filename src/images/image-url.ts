@@ -15,6 +15,7 @@ export const IMAGE_KINDS = [
   'catalogSection',
   'catalogItem',
   'catalogModifier',
+  'ingredient',
 ] as const;
 
 export type ImageKind = (typeof IMAGE_KINDS)[number];

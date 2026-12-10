@@ -94,6 +94,19 @@ export class ImageUploadsController {
     return { url: await this.imageStorage.upload(kind, file) };
   }
 
+  @Post('organizations/:organizationSlug/images/ingredient')
+  @Roles(
+    { inventory: { actions: ['create', 'update'], connector: 'OR' } },
+    'organizationSlug',
+  )
+  @ImageUpload()
+  @ApiOperation({ summary: '上傳門市食材的圖片' })
+  async uploadIngredient(
+    @ImageFile() file: Express.Multer.File,
+  ): Promise<ImageUploadResponseDto> {
+    return { url: await this.imageStorage.upload('ingredient', file) };
+  }
+
   @Post('organizations/:organizationSlug/images/:kind')
   @Roles(
     { menu: { actions: ['create', 'update'], connector: 'OR' } },

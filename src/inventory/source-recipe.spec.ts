@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { I18nContext } from 'nestjs-i18n';
 
@@ -16,6 +17,7 @@ import {
   recipeIngredient,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -57,6 +59,9 @@ describe('來源食譜', () => {
       db,
       transactions,
       new IngredientPriceHistoryService(db),
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
     );
     recipes = new RecipesService(db);
   }, 60_000);
