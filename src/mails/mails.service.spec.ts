@@ -917,9 +917,10 @@ describe('MailsService 語系', () => {
     expect(vi.mocked(sendMail).mock.calls).toHaveLength(calls);
   });
 
-  it('門市公休退款信用會員的語系，附上跳脫後的門市說明與退款金額；訪客用預設語系', async () => {
+  it('門市公休退款信用會員的語系，附上跳脫後的門市說明、門市幣別的退款金額與 24 小時制取餐時間；訪客用預設語系', async () => {
     const order = {
       amount: '120.00',
+      currency: 'TWD',
       email: 'amy@example.com',
       note: '<b>颱風</b>',
       orderNumber: 'A-001',
@@ -927,15 +928,20 @@ describe('MailsService 語系', () => {
       pickupTime: new Date('2026-11-21T04:30:00Z'),
     };
 
-    await service.sendOrderStoreClosed({ ...order, lang: 'en' });
+    await service.sendOrderStoreClosed({
+      ...order,
+      currency: 'JPY',
+      lang: 'en',
+    });
     await service.sendOrderStoreClosed({ ...order, lang: null, note: null });
 
     expect(sent[0].subject).toBe(
       'Biru: order A-001 has been cancelled and refunded',
     );
-    expect(sent[0].html).toContain('NT$120');
+    expect(sent[0].html).toContain('¥120');
     expect(sent[0].html).toContain('&lt;b&gt;颱風&lt;/b&gt;');
     expect(sent[0].html).toContain('href="http://localhost:3000/en"');
+    expect(sent[1].html).toMatch(/2026\/11\/21\s12:30/);
     expect(sent[1].subject).toBe('Biru：訂單 A-001 已取消並退款');
     expect(sent[1].html).not.toContain('門市說明');
   });

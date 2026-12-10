@@ -1624,6 +1624,7 @@ export class MailsService {
 
   public async sendOrderStoreClosed({
     amount,
+    currency,
     email,
     lang: recipientLang,
     note,
@@ -1632,6 +1633,7 @@ export class MailsService {
     pickupTime,
   }: {
     amount: string;
+    currency: string;
     email: string;
     lang: Language | null;
     note: string | null;
@@ -1647,7 +1649,7 @@ export class MailsService {
     const translate = {
       args: {
         amount: new Intl.NumberFormat(lang, {
-          currency: 'TWD',
+          currency,
           maximumFractionDigits: 0,
           style: 'currency',
         }).format(Number(amount)),
@@ -1656,6 +1658,7 @@ export class MailsService {
         organizationName,
         pickupTime: new Intl.DateTimeFormat(lang, {
           dateStyle: 'medium',
+          hourCycle: 'h23',
           timeStyle: 'short',
           timeZone: PLATFORM_TIMEZONE,
         }).format(pickupTime),
