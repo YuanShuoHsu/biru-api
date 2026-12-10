@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
+
 import type { BusinessInfoResponseDto } from './dto/business-info-response.dto.js';
 
 interface GcisCompany {
