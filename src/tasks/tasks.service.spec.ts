@@ -117,7 +117,7 @@ describe('TasksService.handleWaitlistOverdueCron', () => {
           'handleWaitlistOverdueCron',
         )?.value as object,
       ),
-    ).not.toHaveProperty('disabled', true);
+    ).not.toHaveProperty('disabled');
   });
 
   it('推送失敗時不前移檢查時間，下一分鐘從同一個起點補推', async () => {
