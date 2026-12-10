@@ -95,7 +95,7 @@ describe('TasksService.handleWaitlistOverdueCron', () => {
   const emitNewlyOverdue = vi.fn<WaitlistService['emitNewlyOverdue']>();
   const createService = () =>
     new (TasksService as unknown as new (...args: unknown[]) => TasksService)(
-      ...Array<undefined>(16),
+      ...Array<undefined>(17),
       { emitNewlyOverdue },
     );
 

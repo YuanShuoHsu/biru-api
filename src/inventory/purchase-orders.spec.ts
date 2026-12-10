@@ -17,7 +17,10 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { PurchaseOrdersController } from './purchase-orders.controller.js';
-import { PurchaseOrdersService } from './purchase-orders.service.js';
+import {
+  PurchaseOrdersService,
+  suggestedPackages,
+} from './purchase-orders.service.js';
 import { SuppliersService } from './suppliers.service.js';
 
 const ORG = 'org';
@@ -433,6 +436,143 @@ describe('採購單', () => {
     expect(await suppliers.findOne(created.id)).toMatchObject({
       email: null,
       leadDays: 0,
+    });
+  });
+  describe('每日自動產生草稿', () => {
+    const lowStock = (id: string, level: number, threshold: number) =>
+      client.exec(
+        `update ingredient set inventory_level = ${level}, low_stock_threshold = ${threshold} where id = '${id}'`,
+      );
+
+    const draftsOf = async (organizationId: string) => {
+      const { data } = await service.findAll(organizationId, {
+        status: 'draft',
+      });
+      return Promise.all(
+        data.map(({ id }) => service.findOne(organizationId, id)),
+      );
+    };
+
+    it('建議包數＝近 28 天日均用量 ×（送達天數 + 1）− 庫存，無條件進位且至少 1 包', () => {
+      expect(
+        suggestedPackages({
+          dailyUsage: 1000,
+          leadDays: 2,
+          inventoryLevel: 500,
+          packageBaseQuantity: 2000,
+        }),
+      ).toBe(2);
+      expect(
+        suggestedPackages({
+          dailyUsage: 1500,
+          leadDays: null,
+          inventoryLevel: -300,
+          packageBaseQuantity: 2000,
+        }),
+      ).toBe(2);
+      expect(
+        suggestedPackages({
+          dailyUsage: 0,
+          leadDays: 3,
+          inventoryLevel: 100,
+          packageBaseQuantity: 1000,
+        }),
+      ).toBe(1);
+    });
+
+    it('依門市與供應商替低庫存食材各開一張草稿，用量只算昨天以前 28 天的生產原料與報廢扣量', async () => {
+      await client.exec(
+        `update supplier set lead_days = 2 where id = '${ORG}-farm';
+         insert into inventory_transaction (id, ingredient_id, organization_id, quantity, waste_reason, created_at) values
+           ('spilled', 'milk', '${ORG}', -28000, 'spilled', now() - interval '2 days');
+         insert into inventory_transaction (id, ingredient_id, organization_id, quantity, production_batch_id, created_at) values
+           ('batch', 'milk', '${ORG}', -28000, 'b1', now() - interval '3 days'),
+           ('batch-yield', 'milk', '${ORG}', 5000, 'b2', now() - interval '3 days'),
+           ('old-batch', 'milk', '${ORG}', -28000, 'b3', now() - interval '40 days');
+         insert into inventory_transaction (id, ingredient_id, organization_id, quantity, waste_reason) values
+           ('today', 'milk', '${ORG}', -1000000, 'spilled');
+         insert into inventory_transaction (id, ingredient_id, organization_id, quantity, created_at) values
+           ('count', 'milk', '${ORG}', 50000, now() - interval '2 days');`,
+      );
+      for (const id of ['milk', 'flour', 'other-milk', 'butter', 'water'])
+        await lowStock(id, 500, 1000);
+
+      expect(await service.generateDrafts()).toBe(3);
+
+      const drafts = await draftsOf(ORG);
+      expect(
+        drafts
+          .map(({ supplierId, createdBy, items }) => ({
+            supplierId,
+            createdBy,
+            items: items.map(({ ingredientId, quantity, unitPrice }) => ({
+              ingredientId,
+              quantity,
+              unitPrice,
+            })),
+          }))
+          .sort((a, b) => a.supplierId!.localeCompare(b.supplierId!)),
+      ).toEqual([
+        {
+          supplierId: 'mill',
+          createdBy: null,
+          items: [
+            { ingredientId: 'flour', quantity: '1.000', unitPrice: '50.00' },
+          ],
+        },
+        {
+          supplierId: `${ORG}-farm`,
+          createdBy: null,
+          items: [
+            { ingredientId: 'milk', quantity: '3.000', unitPrice: '200.00' },
+          ],
+        },
+      ]);
+      expect(await draftsOf(OTHER_ORG)).toEqual([
+        expect.objectContaining({
+          supplierId: `${OTHER_ORG}-farm`,
+          items: [expect.objectContaining({ ingredientId: 'other-milk' })],
+        }),
+      ]);
+    });
+
+    it('補進同供應商既有的草稿，已在未結案採購單上的食材不再叫貨', async () => {
+      const manual = await draft();
+      await lowStock('milk', 500, 1000);
+      await lowStock('flour', 500, 1000);
+      await client.exec(
+        `update ingredient set supplier_id = '${ORG}-farm' where id = 'flour'`,
+      );
+
+      expect(await service.generateDrafts()).toBe(1);
+      const [merged] = await draftsOf(ORG);
+      expect(merged.id).toBe(manual.id);
+      expect(
+        merged.items.map(({ ingredientId, quantity }) => [
+          ingredientId,
+          quantity,
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['milk', '3.000'],
+          ['cream', '1.500'],
+          ['flour', '1.000'],
+        ]),
+      );
+      expect(merged.items).toHaveLength(3);
+
+      expect(await service.generateDrafts()).toBe(0);
+
+      await setStatus(manual.id, 'submitted');
+      expect(await service.generateDrafts()).toBe(0);
+
+      await setStatus(manual.id, 'cancelled');
+      expect(await service.generateDrafts()).toBe(1);
+      const [fresh] = await draftsOf(ORG);
+      expect(fresh.id).not.toBe(manual.id);
+      expect(
+        fresh.items.map(({ ingredientId }) => ingredientId).sort(),
+      ).toEqual(['flour', 'milk']);
     });
   });
 });

@@ -16,6 +16,7 @@ import { ImageOrphansService } from '../images/image-orphans.service.js';
 import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
+import { PurchaseOrdersService } from '../inventory/purchase-orders.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import { OrdersService } from '../orders/orders.service.js';
@@ -47,6 +48,7 @@ export class TasksService {
     private readonly ordersService: OrdersService,
     private readonly payrollRulesService: PayrollRulesService,
     private readonly pointsService: PointsService,
+    private readonly purchaseOrdersService: PurchaseOrdersService,
     private readonly pushService: PushService,
     private readonly sharedCartsService: SharedCartsService,
     private readonly waitlistService: WaitlistService,
@@ -174,6 +176,20 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封低庫存摘要`);
     } catch (error) {
       this.logger.error('寄送低庫存摘要失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handlePurchaseOrderDraftsCron() {
+    try {
+      const drafted = await this.purchaseOrdersService.generateDrafts();
+
+      if (drafted) this.logger.log(`產生或補入 ${drafted} 張採購單草稿`);
+    } catch (error) {
+      this.logger.error('產生採購單草稿失敗', error);
     }
   }
 
