@@ -920,6 +920,78 @@ describe('OrderPricingService.resolveOrderItems', () => {
   });
 });
 
+describe('OrderPricingService.resolveEachOrderItem', () => {
+  it('點不了的品項回 null，其餘照常計價，整份購物車只載入一次菜單', async () => {
+    const findTakeawayPackaging = vi.fn().mockResolvedValue(undefined);
+    const service = createService(
+      [latte, { ...cookie, sweetness: 'Adjustable' }],
+      [],
+      null,
+      [],
+      [],
+      [],
+      findTakeawayPackaging,
+    );
+
+    const prices = await service.resolveEachOrderItem(
+      'org',
+      [
+        cartItemOf({ quantity: 2 }),
+        cartItemOf({ menuItemId: cookie.id }),
+        cartItemOf({ menuItemId: 'deleted' }),
+      ],
+      'counter',
+      null,
+    );
+
+    expect(prices).toMatchObject([
+      { menuItemId: latte.id, orderQuantity: 2, unitPrice: '100.00' },
+      null,
+      null,
+    ]);
+    expect(findTakeawayPackaging).toHaveBeenCalledTimes(1);
+  });
+
+  it('限購逐列比對，不把各列的份數加總', async () => {
+    const service = createService([latte], [], null, [], [], [], undefined, {
+      eligibleQuantityOf: { [latte.id]: { maxValue: 2 } },
+    });
+
+    await expect(
+      service.resolveEachOrderItem(
+        'org',
+        [
+          cartItemOf({ quantity: 2 }),
+          cartItemOf({ quantity: 2 }),
+          cartItemOf({ quantity: 3 }),
+        ],
+        'counter',
+        null,
+      ),
+    ).resolves.toMatchObject([
+      { orderQuantity: 2 },
+      { orderQuantity: 2 },
+      null,
+    ]);
+  });
+
+  it('不是客人造成的錯誤照樣拋出', async () => {
+    const service = createService(
+      [latte],
+      [],
+      null,
+      [],
+      [],
+      [],
+      vi.fn().mockRejectedValue(new Error('connection lost')),
+    );
+
+    await expect(
+      service.resolveEachOrderItem('org', [cartItemOf()], 'counter', null),
+    ).rejects.toThrow('connection lost');
+  });
+});
+
 describe('客製選項限定供應溫度', () => {
   const drink = {
     ...menuItemOf('latte', '拿鐵'),

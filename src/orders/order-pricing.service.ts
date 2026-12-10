@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { I18nContext } from 'nestjs-i18n';
 
 import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
@@ -277,6 +277,9 @@ const cupSealOf = (
 
 type Customization = Omit<CreateOrderItemDto, 'quantity'>;
 
+const isClientError = (error: unknown) =>
+  error instanceof HttpException && error.getStatus() < 500;
+
 export interface ResolvedOrderItem {
   id: string;
   addOns: OrderItemAddOnSnapshot[];
@@ -515,6 +518,65 @@ export class OrderPricingService {
     availableAt: Date | null = null,
     userId: string | null = null,
   ): Promise<ResolvedOrderItem[]> {
+    const { limits, resolveItem } = await this.itemPricer(
+      organizationId,
+      items,
+      mode,
+      availableAt,
+    );
+    const resolved = items.map(resolveItem);
+    if (limits.size)
+      assertEligibleQuantities(
+        limits,
+        servingsByMenuItemId(resolved),
+        userId
+          ? await purchasedToday(this.db, organizationId, userId, [
+              ...limits.keys(),
+            ])
+          : undefined,
+      );
+
+    return resolved;
+  }
+
+  async resolveEachOrderItem(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+    availableAt: Date | null,
+  ): Promise<(ResolvedOrderItem | null)[]> {
+    const pricer = await this.itemPricer(
+      organizationId,
+      items,
+      mode,
+      availableAt,
+    ).catch((error: unknown) => {
+      if (isClientError(error)) return null;
+      throw error;
+    });
+    if (!pricer) return items.map(() => null);
+    return items.map((item) => {
+      try {
+        const resolved = pricer.resolveItem(item);
+        if (pricer.limits.size)
+          assertEligibleQuantities(
+            pricer.limits,
+            servingsByMenuItemId([resolved]),
+          );
+        return resolved;
+      } catch (error) {
+        if (isClientError(error)) return null;
+        throw error;
+      }
+    });
+  }
+
+  private async itemPricer(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+    availableAt: Date | null,
+  ) {
     const [catalog, packaging] = await Promise.all([
       this.loadCatalog(organizationId, items),
       this.db.query.takeawayPackaging.findFirst({
@@ -712,7 +774,7 @@ export class OrderPricingService {
       };
     };
 
-    const resolved = items.map((cartItem) => {
+    const resolveItem = (cartItem: CreateOrderItemDto): ResolvedOrderItem => {
       const item = getMenuItem(cartItem.menuItemId);
       const servingTemperatureLevel = resolveServingTemperatureLevel(
         item,
@@ -771,7 +833,7 @@ export class OrderPricingService {
         servingTemperatureLevel,
         sweetnessLevel,
       };
-    });
+    };
 
     const limits = new Map<string, EligibleQuantityLimit>();
     for (const [menuItemId, { eligibleQuantity }] of offerMap)
@@ -780,18 +842,8 @@ export class OrderPricingService {
           maxValue: eligibleQuantity.maxValue,
           name: this.localName(menuItemMap.get(menuItemId)?.name),
         });
-    if (limits.size)
-      assertEligibleQuantities(
-        limits,
-        servingsByMenuItemId(resolved),
-        userId
-          ? await purchasedToday(this.db, organizationId, userId, [
-              ...limits.keys(),
-            ])
-          : undefined,
-      );
 
-    return resolved;
+    return { limits, resolveItem };
   }
 
   async assertMemberEligibleQuantities(

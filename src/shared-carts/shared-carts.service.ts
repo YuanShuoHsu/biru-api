@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 
-import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
@@ -121,9 +121,6 @@ export type SharedCartResult = {
   cart: SharedCartResponseDto;
   issued: IssuedSharedCartParticipant;
 };
-
-const isClientError = (error: unknown) =>
-  error instanceof HttpException && error.getStatus() < 500;
 
 export const sharedCartCode = () =>
   randomInt(0, 10_000).toString().padStart(4, '0');
@@ -732,33 +729,12 @@ export class SharedCartsService {
     mode: OrderMode,
   ): Promise<(ResolvedOrderItem | null)[]> {
     if (!items.length) return [];
-    const availableAt = availableAtFor(mode);
-    try {
-      return await this.orderPricingService.resolveOrderItems(
-        organizationId,
-        items,
-        mode,
-        availableAt,
-      );
-    } catch (error) {
-      if (!isClientError(error)) throw error;
-    }
-
-    const prices: (ResolvedOrderItem | null)[] = [];
-    for (const item of items)
-      try {
-        const [price] = await this.orderPricingService.resolveOrderItems(
-          organizationId,
-          [item],
-          mode,
-          availableAt,
-        );
-        prices.push(price);
-      } catch (error) {
-        if (!isClientError(error)) throw error;
-        prices.push(null);
-      }
-    return prices;
+    return this.orderPricingService.resolveEachOrderItem(
+      organizationId,
+      items,
+      mode,
+      availableAtFor(mode),
+    );
   }
 
   private async view(
