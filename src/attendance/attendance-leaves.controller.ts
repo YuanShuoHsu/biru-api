@@ -29,11 +29,15 @@ import {
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceLeaveBalanceCsvService } from './attendance-leave-balance-csv.service.js';
 import { AttendanceLeaveCaseCsvService } from './attendance-leave-case-csv.service.js';
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
 import { AttendanceAnnualLeaveNoticePaginationQueryDto } from './dto/attendance-annual-leave-notice-pagination-query.dto.js';
 import { AttendanceAnnualLeaveNoticesResponseDto } from './dto/attendance-annual-leave-notice-response.dto.js';
-import { AttendanceLeaveBalancePaginationQueryDto } from './dto/attendance-leave-balance-pagination-query.dto.js';
+import {
+  AttendanceLeaveBalanceExportQueryDto,
+  AttendanceLeaveBalancePaginationQueryDto,
+} from './dto/attendance-leave-balance-pagination-query.dto.js';
 import {
   AttendanceLeaveBalanceRecordResponseDto,
   AttendanceLeaveBalancesResponseDto,
@@ -67,6 +71,7 @@ import { SaveAttendanceLeaveTypeDto } from './dto/save-attendance-leave-type.dto
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceLeavesController {
   constructor(
+    private readonly attendanceLeaveBalanceCsvService: AttendanceLeaveBalanceCsvService,
     private readonly attendanceLeaveCaseCsvService: AttendanceLeaveCaseCsvService,
     private readonly attendanceLeavesService: AttendanceLeavesService,
   ) {}
@@ -308,6 +313,27 @@ export class AttendanceLeavesController {
       query,
       false,
     );
+  }
+
+  @Get('leave-balances/export.csv')
+  @Roles({ leaveBalance: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出全店假別餘額 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportLeaveBalances(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceLeaveBalanceExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.attendanceLeaveBalanceCsvService.leaveBalances(
+      actor(req, session),
+      query,
+    );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="attendance-leave-balances.csv"',
+    });
   }
 
   @Put('leave-balances')

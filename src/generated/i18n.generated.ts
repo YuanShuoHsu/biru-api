@@ -77,6 +77,7 @@ export type I18nTranslations = {
             "activeShiftExists": string;
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
+            "attendanceLeaveBalanceExportTooLarge": string;
             "attendanceLeaveCaseExportTooLarge": string;
             "attendanceShiftExportTooLarge": string;
             "belowMinimumWorkingAge": string;
@@ -690,6 +691,8 @@ export type I18nTranslations = {
                 "paidPercent": string;
                 "paymentDate": string;
                 "paymentMethod": string;
+                "periodEndsAt": string;
+                "periodStartsAt": string;
                 "personnelCost": string;
                 "pickupTime": string;
                 "quantity": string;
@@ -720,6 +723,7 @@ export type I18nTranslations = {
                 "wastedCost": string;
                 "wasteReason": string;
                 "workedHours": string;
+                "year": string;
             };
             "dayKinds": {
                 "holiday": string;
