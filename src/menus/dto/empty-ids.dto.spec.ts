@@ -30,11 +30,12 @@ describe('menu DTO foreign key ids', () => {
   });
 
   it.each([
+    [UpdateMenuSectionDto, 'parentSectionId'],
     [UpdateMenuSectionDto, 'orderTicketPrinterId'],
     [UpdateMenuItemDto, 'orderTicketPrinterId'],
     [UpdateMenuItemAddOnDto, 'addOnMenuItemId'],
     [UpdateMenuItemAddOnDto, 'addOnMenuSectionId'],
   ] as const)('%o still clears %s with null', async (cls, field) => {
-    expect(await errorsOf(cls, { [field]: null })).not.toContain(field);
+    expect(await errorsOf(cls, { [field]: null })).toEqual([]);
   });
 });
