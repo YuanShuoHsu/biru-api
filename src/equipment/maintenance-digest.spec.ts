@@ -7,6 +7,7 @@ import {
   equipment,
   equipmentMaintenanceLog,
   equipmentMaintenanceTask,
+  equipmentMaintenanceTaskMenuItem,
 } from '../db/schema/equipment.js';
 import * as schema from '../db/schema/index.js';
 import { member } from '../db/schema/organizations.js';
@@ -143,6 +144,8 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
           equipmentName: '咖啡機',
           name: 'descale',
           dueAt: new Date('2026-12-01T00:00:00Z'),
+          intervalServings: null,
+          servingsSinceLast: null,
         },
       ],
       dueToday: [
@@ -150,11 +153,15 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
           equipmentName: '咖啡機',
           name: 'rinse',
           dueAt: new Date('2026-12-09T03:00:00Z'),
+          intervalServings: null,
+          servingsSinceLast: null,
         },
         {
           equipmentName: '磨豆機',
           name: 'burrs',
           dueAt: new Date('2026-12-09T15:00:00Z'),
+          intervalServings: null,
+          servingsSinceLast: null,
         },
       ],
       dueSoon: [
@@ -162,13 +169,65 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
           equipmentName: '磨豆機',
           name: 'filter',
           dueAt: new Date('2026-12-09T16:00:00Z'),
+          intervalServings: null,
+          servingsSinceLast: null,
         },
         {
           equipmentName: '咖啡機',
           name: 'gasket',
           dueAt: new Date('2026-12-15T15:59:00Z'),
+          intervalServings: null,
+          servingsSinceLast: null,
         },
       ],
+    });
+  });
+
+  it('出餐份數達到使用量週期的項目列在已逾期，排在依日期逾期的項目前面', async () => {
+    await client.exec(`
+      insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
+      insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}');
+      insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at) values
+        ('o1', '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 315, '2026-12-08 01:00:00');
+      insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values
+        ('o1-latte', 'o1', 'latte', '拿鐵', 3, 105);
+    `);
+    await task('descale', 'espresso', 30, '2026-11-01T00:00:00Z');
+    await db.insert(equipmentMaintenanceTask).values([
+      {
+        id: 'filter',
+        equipmentId: 'espresso',
+        name: 'filter',
+        intervalServings: 3,
+        createdAt: new Date('2026-12-01T00:00:00Z'),
+      },
+      {
+        id: 'gasket',
+        equipmentId: 'espresso',
+        name: 'gasket',
+        intervalServings: 4,
+        createdAt: new Date('2026-12-01T00:00:00Z'),
+      },
+    ]);
+    await db.insert(equipmentMaintenanceTaskMenuItem).values([
+      { id: 'filter-latte', taskId: 'filter', menuItemId: 'latte' },
+      { id: 'gasket-latte', taskId: 'gasket', menuItemId: 'latte' },
+    ]);
+
+    await service.notifyMaintenanceDigest(now);
+
+    expect(sentTo('owner@example.com')).toMatchObject({
+      overdue: [
+        {
+          name: 'filter',
+          dueAt: null,
+          intervalServings: 3,
+          servingsSinceLast: 3,
+        },
+        { name: 'descale' },
+      ],
+      dueToday: [],
+      dueSoon: [],
     });
   });
 

@@ -10,7 +10,10 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 export const equipmentErrorCodes = [
   'equipmentMaintenanceInFuture',
+  'equipmentMaintenanceIntervalRequired',
+  'equipmentMaintenanceMenuItemsRequired',
   'equipmentMaintenanceTaskNotFound',
+  'equipmentMenuItemNotFound',
   'equipmentNotFound',
 ] as const;
 

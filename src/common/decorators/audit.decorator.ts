@@ -21,6 +21,7 @@ export type AuditSubTable =
   | 'catalogModifierRule'
   | 'cashDeviceEvent'
   | 'checklistTemplateItem'
+  | 'equipmentMaintenanceTaskMenuItem'
   | 'offer'
   | 'operatingType'
   | 'orderItem'

@@ -225,6 +225,7 @@
     "due_today": "今天到期：{count} 項",
     "due_soon": "{days} 天內到期：{count} 項",
     "item": "{equipment}：{task}（到期日 {date}）",
+    "item_servings": "{equipment}：{task}（上次保養後已出餐 {servings} 份，週期 {interval} 份）",
     "action": "查看儀表板",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"

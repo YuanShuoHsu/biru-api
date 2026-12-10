@@ -225,6 +225,7 @@
     "due_today": "Due today: {count}",
     "due_soon": "Due within {days} days: {count}",
     "item": "{equipment}: {task} (due {date})",
+    "item_servings": "{equipment}: {task} ({servings} of {interval} servings since last maintenance)",
     "action": "View dashboard",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."

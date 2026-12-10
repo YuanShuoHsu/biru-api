@@ -24,7 +24,10 @@ import {
 } from '../db/schema/organizations.js';
 import { user, type User } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import { MAINTENANCE_REMINDER_DAYS } from '../equipment/maintenance-due.js';
+import {
+  MAINTENANCE_REMINDER_DAYS,
+  servingsReached,
+} from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
 import { UAParser } from 'ua-parser-js';
 
@@ -134,7 +137,9 @@ export type PriceChangeLine = {
 type MaintenanceDueLine = {
   equipmentName: string;
   name: string;
-  dueAt: Date;
+  dueAt: Date | null;
+  intervalServings: number | null;
+  servingsSinceLast: number | null;
 };
 
 type AccountMailRecipient = Pick<User, 'email' | 'name'> &
@@ -999,15 +1004,25 @@ export class MailsService {
                 args: { count: lines.length, days: MAINTENANCE_REMINDER_DAYS },
                 lang,
               }),
-              items: lines.map(({ equipmentName, name, dueAt }) =>
-                this.i18n.t('mail.maintenance_digest.item', {
-                  args: {
-                    equipment: equipmentName,
-                    task: name,
-                    date: dateFormat.format(dueAt),
-                  },
-                  lang,
-                }),
+              items: lines.map((line) =>
+                servingsReached(line)
+                  ? this.i18n.t('mail.maintenance_digest.item_servings', {
+                      args: {
+                        equipment: line.equipmentName,
+                        task: line.name,
+                        servings: line.servingsSinceLast,
+                        interval: line.intervalServings,
+                      },
+                      lang,
+                    })
+                  : this.i18n.t('mail.maintenance_digest.item', {
+                      args: {
+                        equipment: line.equipmentName,
+                        task: line.name,
+                        date: dateFormat.format(line.dueAt!),
+                      },
+                      lang,
+                    }),
               ),
             },
           ]

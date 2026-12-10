@@ -699,7 +699,7 @@ describe('MailsService 語系', () => {
     ]);
   });
 
-  it('設備保養提醒把已逾期、今天到期與 7 天內到期分組，以台灣時間的日期列出到期日', async () => {
+  it('設備保養提醒把已逾期、今天到期與 7 天內到期分組，以台灣時間的日期列出到期日，達到使用量週期的列出出餐份數', async () => {
     await service.sendMaintenanceDigest({
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
@@ -709,6 +709,15 @@ describe('MailsService 語系', () => {
           equipmentName: '咖啡機',
           name: '除垢',
           dueAt: new Date('2026-11-30T16:30:00Z'),
+          intervalServings: null,
+          servingsSinceLast: null,
+        },
+        {
+          equipmentName: '咖啡機',
+          name: '換濾心',
+          dueAt: null,
+          intervalServings: 3000,
+          servingsSinceLast: 3012,
         },
       ],
       dueToday: [
@@ -716,6 +725,8 @@ describe('MailsService 語系', () => {
           equipmentName: '磨豆機',
           name: '清刀盤',
           dueAt: new Date('2026-12-09T03:00:00Z'),
+          intervalServings: null,
+          servingsSinceLast: null,
         },
       ],
       dueSoon: [
@@ -723,22 +734,25 @@ describe('MailsService 語系', () => {
           equipmentName: '製冰機',
           name: '清洗濾網',
           dueAt: new Date('2026-12-12T00:00:00Z'),
+          intervalServings: null,
+          servingsSinceLast: null,
         },
       ],
     });
 
-    expect(sent[0].subject).toBe('Biru：3 項設備保養已逾期或將在 7 天內到期');
+    expect(sent[0].subject).toBe('Biru：4 項設備保養已逾期或將在 7 天內到期');
     expect(
       [...sent[0].html.matchAll(/<h2[^>]*>(.*?)<\/h2>/gs)].map(([, heading]) =>
         heading.trim(),
       ),
-    ).toEqual(['已逾期：1 項', '今天到期：1 項', '7 天內到期：1 項']);
+    ).toEqual(['已逾期：2 項', '今天到期：1 項', '7 天內到期：1 項']);
     expect(
       [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
         item.trim(),
       ),
     ).toEqual([
       '咖啡機：除垢（到期日 2026年12月1日）',
+      '咖啡機：換濾心（上次保養後已出餐 3012 份，週期 3000 份）',
       '磨豆機：清刀盤（到期日 2026年12月9日）',
       '製冰機：清洗濾網（到期日 2026年12月12日）',
     ]);
