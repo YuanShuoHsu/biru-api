@@ -335,6 +335,11 @@
     },
     "voidWriteFailed": "發票 {invoiceNumber} 已於綠界作廢，但本機未寫入，請以查證功能確認後人工補正"
   },
+  "kitchenStations": {
+    "kitchenStationHasPrinter": "還有工作單印表機使用這個工作站，請先移除那台印表機",
+    "kitchenStationNameTaken": "這間店已有同名的工作站，請換一個名稱",
+    "kitchenStationNotFound": "找不到這個工作站，可能已被刪除"
+  },
   "memberTiers": {
     "bronze": "幼貓",
     "gold": "貓星人",
@@ -349,6 +354,8 @@
     "addOnTargetRequired": "加購要指定一個品項或一個分類，只能擇一",
     "eligibleQuantityExceedsDailyLimit": "限購只能設在有每日限量的品項，且不能大於每日限量",
     "fixedSweetnessLevelRequired": "甜度設為固定時，請選擇固定甜度",
+    "kitchenStationNotFound": "找不到這個工作站，可能已被刪除",
+    "kitchenStationWithPrinter": "工作單印表機與工作站只能擇一指定",
     "menuItemModifierGroupNotFound": "這個選項群組沒有掛載到這個品項，可能已被移除",
     "menuItemNotFound": "找不到這個品項，可能已被刪除",
     "menuNotFound": "找不到這個菜單，可能已被刪除",
@@ -358,6 +365,7 @@
     "modifierGroupAttached": "這個選項群組已經掛載到這個品項",
     "modifierGroupNotFound": "找不到這個選項群組，可能已被刪除",
     "modifierNotFound": "找不到這個選項，可能已被刪除",
+    "offerExists": "這個品項已經有價格，請改為編輯現有價格",
     "offerNotFound": "找不到這個品項價格，可能已被刪除",
     "parentSectionDescendant": "分類不能移到自己的子分類底下",
     "parentSectionNotFound": "找不到上層分類，可能已被刪除",

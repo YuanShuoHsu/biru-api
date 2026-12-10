@@ -67,7 +67,10 @@ describe('inventory errors', () => {
   );
 
   it('衝突錯誤帶上明細，並把參數交給翻譯', () => {
-    const t = vi.fn((key: string) => `translated:${key}`);
+    const t = vi.fn(
+      (key: string, options?: { args?: object }) =>
+        `translated:${key}:${JSON.stringify(options?.args)}`,
+    );
     vi.spyOn(I18nContext, 'current').mockReturnValue({
       t,
     } as unknown as I18nContext);
@@ -82,10 +85,8 @@ describe('inventory errors', () => {
       code: 'recipeInUseAsSource',
       error: 'Conflict',
       ingredients: [{ id: 'sauce' }],
-      message: 'translated:common.inventory.recipeInUseAsSource',
-    });
-    expect(t).toHaveBeenCalledWith('common.inventory.recipeInUseAsSource', {
-      args: { names: '番茄醬' },
+      message:
+        'translated:common.inventory.recipeInUseAsSource:{"names":"番茄醬"}',
     });
   });
 });

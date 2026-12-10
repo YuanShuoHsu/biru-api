@@ -37,6 +37,13 @@ export class MenuItemResponseDto {
   })
   orderTicketPrinterId: string | null;
 
+  @ApiProperty({
+    description: '工作站；null 時沿用所屬分類',
+    nullable: true,
+    type: String,
+  })
+  kitchenStationId: string | null;
+
   @ApiProperty({ type: LocalizedTextDto })
   name: LocalizedText;
 

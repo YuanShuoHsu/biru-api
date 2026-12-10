@@ -36,7 +36,6 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { I18nContext } from 'nestjs-i18n';
 
 import {
   ANONYMOUS_THROTTLER,
@@ -44,7 +43,7 @@ import {
 } from '../common/constants/throttle.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 @Controller('ecpay')
 export class EcpayController {
@@ -169,9 +168,8 @@ export class EcpayController {
         error: 'Bad Request',
         code: 'returnUrlNotAllowed',
         message:
-          I18nContext.current<I18nTranslations>()?.t(
-            'common.exceptions.returnUrlNotAllowed',
-          ) ?? 'returnUrlNotAllowed',
+          currentI18n()?.t('common.exceptions.returnUrlNotAllowed') ??
+          'returnUrlNotAllowed',
       });
 
     if (

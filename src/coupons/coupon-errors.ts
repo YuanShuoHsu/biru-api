@@ -5,9 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const couponErrorCodes = [
   'alreadyClaimed',
@@ -43,7 +41,7 @@ type CouponErrorCode = (typeof couponErrorCodes)[number];
 const errorBody = (code: CouponErrorCode, args?: Record<string, unknown>) => ({
   code,
   message:
-    I18nContext.current<I18nTranslations>()?.t(`common.coupons.${code}`, {
+    currentI18n()?.t(`common.coupons.${code}`, {
       args,
     }) ?? code,
 });

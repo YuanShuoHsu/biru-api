@@ -5,10 +5,9 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Cron, Interval } from '@nestjs/schedule';
-import { I18nContext } from 'nestjs-i18n';
 
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 import type { DonateCodeResponseDto } from './dto/donate-code-response.dto.js';
 
@@ -72,9 +71,8 @@ export class DonateCodesService implements OnModuleInit {
         error: 'Service Unavailable',
         code: 'donateCodesUnavailable',
         message:
-          I18nContext.current<I18nTranslations>()?.t(
-            'common.donateCodes.listUnavailable',
-          ) ?? 'donateCodesUnavailable',
+          currentI18n()?.t('common.donateCodes.listUnavailable') ??
+          'donateCodesUnavailable',
       });
 
     return this.donateCodes;

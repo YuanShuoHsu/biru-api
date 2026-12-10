@@ -60,7 +60,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - **Auth**：`better-auth` 套件包在 `AuthModule` 裡，處理 email／密碼註冊、驗證與 Google OAuth
 - **i18n**：`nestjs-i18n`，支援 `en`、`ja`、`ko`、`zh-CN`、`zh-TW`；由 `LanguageResolver`（`src/common/resolvers/`）依序從 `lang` query 參數、`x-lang`、`Accept-Language` 解析，每一項都經 `pickLanguage`（`src/common/utils/language.ts`，依 q 值排序，`zh-HK`／`zh-Hant` → `zh-TW`）正規化；用它，不要用 nestjs-i18n 內建的 resolver
   — 信件與通知用收件者的 `user.lang`，不是 request 的語言：Google 註冊時從頁面語言設定它（`src/auth/sign-up-language.ts`），兩個前端在已登入使用者從語言選單選擇語言時儲存它（造訪其他語系的 URL 不會改變它）
-  — 送給別人的翻譯（信件、推播、出單、PDF）的 args 可能含他人輸入的文字，所以這類 service 用 `withLiteralArgs`（`src/common/utils/i18n-literal-args.ts`）包住注入的 `I18nService`：nestjs-i18n 代入 args 後才展開結果裡的 `$t(...)`
+  — nestjs-i18n 代入 args 後才展開結果裡的 `$t(...)`，所以 args 帶字串（名稱、留言、暱稱等他人輸入的文字）的翻譯，注入的 `I18nService` 要用 `withLiteralArgs` 包住，request 內的翻譯（錯誤訊息等）用 `currentI18n()` 取代 `I18nContext.current()?.t`（皆在 `src/common/utils/i18n-literal-args.ts`）
   — `src/generated/i18n.generated.ts` 由執行中的 app 重新產生（開機時，以及 `dist/i18n` 變動時），`build` 不會產生它；所以在 `src/i18n/*/*.json` 新增 key（只插入，不重新排序既有的 key）後，要先跑一次 app，才寫用到它的 `i18n.t()` 呼叫，否則 `build` 會因未知的 key 失敗。app 開不起來時（沒有資料庫），手動加上該 key 的 `"<key>": string;` 這一行，位置照 key 在 JSON 檔中的位置，也就是產生器寫入的順序，不是字母順序（刪掉的 key 也要刪掉那一行），並在下次 app 執行時確認它沒有變動
   — 同樣的原因，在同一個 checkout 跑 `build` 前要先停掉 app（包括 `start:dev`）：`build` 會刪掉 `dist/`，app 會把這個檔重寫成幾乎是空的，接著 `build` 就會在每個 `i18n.t()` 呼叫失敗。用 `git checkout -- src/generated/i18n.generated.ts` 復原；但如果對它有手動修改，要先 commit，否則 checkout 會把修改丟掉
 - **金流**：ECPay 整合（`src/ecpay/`），含 AIO 結帳與發票服務
@@ -70,44 +70,45 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 ### 模組對照（Module Map）
 
-| 模組                 | 路徑                   | 用途                                                                                           |
-| -------------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
-| DrizzleModule        | `src/drizzle/`         | **全域**：透過 `DRIZZLE` token 注入 DB 實例                                                    |
-| AuthModule           | `src/auth/`            | better-auth 設定、access-control statement、email 驗證                                         |
-| OrganizationsModule  | `src/organizations/`   | 組織（tenant）、團隊、成員                                                                     |
-| UsersModule          | `src/users/`           | 管理員的使用者列表、統計、批次刪除、session（單一使用者的讀取／更新／移除：better-auth admin） |
-| MenusModule          | `src/menus/`           | 菜單、分類、品項、offer、加購、客製選項                                                        |
-| CatalogModule        | `src/catalog/`         | 品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD 與排序               |
-| OrdersModule         | `src/orders/`          | 訂單生命週期、付款紀錄、品項銷售報表                                                           |
-| SharedCartsModule    | `src/shared-carts/`    | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
-| CouponsModule        | `src/coupons/`         | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
-| PointsModule         | `src/points/`          | 會員點數交易、兌換、全品牌點數規則                                                             |
-| MemberTiersModule    | `src/member-tiers/`    | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
-| BannersModule        | `src/banners/`         | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
-| StorePhotosModule    | `src/store-photos/`    | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
-| ImagesModule         | `src/images/`          | 圖片端點、S3 相容儲存上傳與孤兒清理（見「Images」）                                            |
-| DonateCodesModule    | `src/donate-codes/`    | 發票捐贈碼查詢                                                                                 |
-| GcisModule           | `src/gcis/`            | 經濟部商工登記查詢（統一編號查詢）                                                             |
-| EcpayModule          | `src/ecpay/`           | 金流閘道（AIO 結帳 + 發票）                                                                    |
-| EventsModule         | `src/events/`          | Socket.io gateway（訂單狀態／菜單更新）                                                        |
-| MailsModule          | `src/mails/`           | 交易類信件寄送                                                                                 |
-| AttendanceModule     | `src/attendance/`      | 員工、班表、打卡、請假申請與餘額                                                               |
-| PayrollModule        | `src/payroll/`         | 薪資條件、薪資單，以及官方規則集的匯入                                                         |
-| TasksModule          | `src/tasks/`           | 排程工作：保存期限清除、通知、資料匯入                                                         |
-| InventoryModule      | `src/inventory/`       | 供應商、食材、配方、庫存異動、低庫存提醒                                                       |
-| WaitlistModule       | `src/waitlist/`        | 候位設定與號碼牌                                                                               |
-| PrintersModule       | `src/printers/`        | 出單機與訂單出單工作（由 OrdersModule 與 EcpayModule import，不是 AppModule）                  |
-| StoreLayoutModule    | `src/store-layout/`    | 各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）                                       |
-| AuditModule          | `src/audit/`           | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
-| DeletedRecordsModule | `src/deleted-records/` | `deleted_record` 的擷取、列表與還原                                                            |
-| QuantModule          | `src/quant/`           | Pionex 交易機器人、市場資料與 AI 決策                                                          |
-| ReportsModule        | `src/reports/`         | 銷售、庫存、人事成本與損益兩平報表，以及其 CSV 匯出                                            |
-| PushModule           | `src/push/`            | Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由 Waitlist、Orders import）     |
-| HealthModule         | `src/health/`          | `GET /api/health`（Terminus）：用 `select 1` 檢查資料庫                                        |
-| ChecklistsModule     | `src/checklists/`      | 例行檢查表：各門市的檢查表模板與執行紀錄                                                       |
-| CashDevicesModule    | `src/cash-devices/`    | 現金自助繳費機台：各門市的現金機台與其事件帳                                                   |
-| EquipmentModule      | `src/equipment/`       | 門市設備：各門市的設備、保養項目與完成保養的紀錄                                               |
-| OperatingCostsModule | `src/operating-costs/` | 固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）                              |
+| 模組                  | 路徑                    | 用途                                                                                           |
+| --------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| DrizzleModule         | `src/drizzle/`          | **全域**：透過 `DRIZZLE` token 注入 DB 實例                                                    |
+| AuthModule            | `src/auth/`             | better-auth 設定、access-control statement、email 驗證                                         |
+| OrganizationsModule   | `src/organizations/`    | 組織（tenant）、團隊、成員                                                                     |
+| UsersModule           | `src/users/`            | 管理員的使用者列表、統計、批次刪除、session（單一使用者的讀取／更新／移除：better-auth admin） |
+| MenusModule           | `src/menus/`            | 菜單、分類、品項、offer、加購、客製選項                                                        |
+| CatalogModule         | `src/catalog/`          | 品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD 與排序               |
+| OrdersModule          | `src/orders/`           | 訂單生命週期、付款紀錄、品項銷售報表                                                           |
+| SharedCartsModule     | `src/shared-carts/`     | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
+| CouponsModule         | `src/coupons/`          | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
+| PointsModule          | `src/points/`           | 會員點數交易、兌換、全品牌點數規則                                                             |
+| MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
+| BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
+| StorePhotosModule     | `src/store-photos/`     | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
+| ImagesModule          | `src/images/`           | 圖片端點、S3 相容儲存上傳與孤兒清理（見「Images」）                                            |
+| DonateCodesModule     | `src/donate-codes/`     | 發票捐贈碼查詢                                                                                 |
+| GcisModule            | `src/gcis/`             | 經濟部商工登記查詢（統一編號查詢）                                                             |
+| EcpayModule           | `src/ecpay/`            | 金流閘道（AIO 結帳 + 發票）                                                                    |
+| EventsModule          | `src/events/`           | Socket.io gateway（訂單狀態／菜單更新）                                                        |
+| MailsModule           | `src/mails/`            | 交易類信件寄送                                                                                 |
+| AttendanceModule      | `src/attendance/`       | 員工、班表、打卡、請假申請與餘額                                                               |
+| PayrollModule         | `src/payroll/`          | 薪資條件、薪資單，以及官方規則集的匯入                                                         |
+| TasksModule           | `src/tasks/`            | 排程工作：保存期限清除、通知、資料匯入                                                         |
+| InventoryModule       | `src/inventory/`        | 供應商、食材、配方、庫存異動、低庫存提醒                                                       |
+| WaitlistModule        | `src/waitlist/`         | 候位設定與號碼牌                                                                               |
+| PrintersModule        | `src/printers/`         | 出單機與訂單出單工作（由 OrdersModule 與 EcpayModule import，不是 AppModule）                  |
+| StoreLayoutModule     | `src/store-layout/`     | 各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）                                       |
+| AuditModule           | `src/audit/`            | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
+| DeletedRecordsModule  | `src/deleted-records/`  | `deleted_record` 的擷取、列表與還原                                                            |
+| QuantModule           | `src/quant/`            | Pionex 交易機器人、市場資料與 AI 決策                                                          |
+| ReportsModule         | `src/reports/`          | 銷售、庫存、人事成本與損益兩平報表，以及其 CSV 匯出                                            |
+| PushModule            | `src/push/`             | Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由 Waitlist、Orders import）     |
+| HealthModule          | `src/health/`           | `GET /api/health`（Terminus）：用 `select 1` 檢查資料庫                                        |
+| ChecklistsModule      | `src/checklists/`       | 例行檢查表：各門市的檢查表模板與執行紀錄                                                       |
+| CashDevicesModule     | `src/cash-devices/`     | 現金自助繳費機台：各門市的現金機台與其事件帳                                                   |
+| EquipmentModule       | `src/equipment/`        | 門市設備：各門市的設備、保養項目與完成保養的紀錄                                               |
+| OperatingCostsModule  | `src/operating-costs/`  | 固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）                              |
+| KitchenStationsModule | `src/kitchen-stations/` | 各門市的工作站（製作畫面依它分流）：列表、新增、改名與刪除                                     |
 
 大多數以門市為範圍的路由都巢狀在 `organizations/:organizationSlug/...` 底下。個人的路由在 `users/me/...` 底下（訂單、優惠券、點數）。
 
@@ -133,7 +134,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見「Ingredient Stock」）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
 - `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
 - `printers.ts` — `printer`、`orderTicketJob`
-- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：目前每台工作單印表機各有一個同 id、同名的工作站，隨印表機建立、改名與刪除（`OrderTicketService`），分類與品項寫入 `orderTicketPrinterId` 時一併寫入該印表機的工作站；訂單不再排工作單，重印仍以 `order_ticket_printer_id` 為準，工作站和印表機一樣不留存刪除（`UNTRACKED_TABLES`）（#695）
+- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：由 `KitchenStationsModule` 獨立新增、改名與刪除（仍有工作單印表機指向的不能刪），分類與品項可直接寫入 `kitchenStationId`（同時寫入該工作站的印表機，沒有則為 null）；舊的工作單印表機端點仍會隨印表機建立、改名與刪除同 id 的工作站（`OrderTicketService`），寫入 `orderTicketPrinterId` 時也一併寫入該印表機的工作站，所以兩個欄位維持一致；訂單不再排工作單，重印仍以 `order_ticket_printer_id` 為準（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
 - `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）
@@ -288,7 +289,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - 全域 pipe：`I18nValidationPipe`，帶 `transform`、`whitelist`、`forbidNonWhitelisted`
 - 全域 filter：`AllExceptionsFilter`（支援 i18n，只限 HTTP：`useGlobalFilters` 不會作用到 WebSocket gateway）。gateway 以 class 層級的 `@UseFilters` 綁定 `AllWsExceptionsFilter`（`src/common/filters/`）：`@SubscribeMessage` handler 中的任何例外（guard、pipe 或 handler 本身）都會以 `exception` 事件送出 `{ status: 'error', message, statusCode?, ...response 欄位（例如 code）, cause: { pattern, data } }`（沒有 HTTP 的 `path`／`success`／`timestamp`；由物件建立的 `WsException` 或 `HttpException` 會原樣展開，所以只有該物件有 `message` 時才會有 `message`），和 `AllExceptionsFilter` 一樣翻譯，並從 `cause.data` 移除 `accessToken`；ack 永遠不會被呼叫。要拒絕訊息就拋出翻譯過的 `HttpException`／`WsException`，絕不回傳 `false`
   — 兩個 filter 都把每個驗證錯誤（`I18nValidationException`）回成 400 `common.exceptions.badRequest`，所以 class-validator 的訊息永遠不會送到 client；使用者必須看到的原因，要從該模組的 `*-errors.ts`（例如 `src/menus/menu-errors.ts`）拋出帶代碼、已翻譯的錯誤
-  — 兩者也會把 Postgres 拒絕儲存的文字（NUL byte：pg `22021`／`22P05`，`isUnstorableText`）回成 400 `badRequest`，所以要存進 Postgres 的值不需要自己檢查 NUL；送到別處（ECPay、信件）的文字仍要檢查。NOT NULL 違反（`23502`）則回 500，而 `@IsOptional()` 也放行 `null`，所以可省略、不可為 null 的欄位改用 `@ValidateIf((_, value) => value !== undefined)`
+  — 兩者也會把 Postgres 拒絕儲存的文字（NUL byte：pg `22021`／`22P05`，`isUnstorableText`）與綁定的 `Date` 換成 UTC 超過西元 9999 年時 `toISOString()` 產生的 `+010000-…`（pg `22009`，`isUnstorableDateTime`；DTO 的 `@IsRFC3339` + `@IsISO8601({ strict: true })` 會放行例如 `9999-12-31T23:00:00-08:00`）回成 400 `badRequest`，所以要存進 Postgres 的值不需要自己檢查 NUL，綁成 `Date` 的時間也不需要檢查年份上限（原樣寫入 timestamptz 或 jsonb 的字串不在此列）；送到別處（ECPay、信件）的文字仍要檢查。NOT NULL 違反（`23502`）則回 500，而 `@IsOptional()` 也放行 `null`，所以可省略、不可為 null 的欄位改用 `@ValidateIf((_, value) => value !== undefined)`
 - 全域 guard（`AppModule`）：先 `RolesGuard`，再 `ThrottlerGuard`
 - 健康檢查：`GET /api/health` 回 200；`select 1` 失敗或超過 3 秒時回 503（只回狀態，pg 錯誤寫進 log）。它是匿名的且不限流，因為 Render 的檢查不經過 Cloudflare，不帶 client IP，會全部共用 `ip:missing` 這個 bucket。Render 要在服務的 Settings → Health Checks 路徑設為 `/api/health` 後才會用它
 - 限流：全域 100 次／60 秒（`src/common/constants/throttle.ts` 的 `THROTTLERS`）。`throttleTracker` 把已登入的請求依 user id 分 bucket，其餘依 `clientIp`；沒有可用 IP 的請求共用一個 `ip:missing` bucket。它自己查 session，因為 `AppModule` 的 guard 在 better-auth 的 `AuthGuard` 之前執行，`req.user` 還沒設定。匿名點餐、ECPay 結帳、載具條碼檢查、候位號碼牌、優惠券檢查與公司查詢路由，用 `@Throttle` 在具名的 `anonymous`／`hourly` throttler 上加上 30 次／分與 150 次／小時。每個 throttler（包括全域的）只有在設定 `CLIENT_IP_HEADER` 或 `TRUSTED_PROXIES` 後才生效：兩者都沒設時，`req.ip` 是 proxy 的位址，所有呼叫者會共用一個 bucket，任何限制都會讓整個平台被限流。具名 throttler 除非路由覆寫，否則不限次數，它們的 `skipIf` 也會連同路由的覆寫一起略過。預估點數路由刻意不放在具名 throttler 上：它把不適用的優惠券當作沒有折扣，而不是拒絕，所以無法用來猜代碼

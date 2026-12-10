@@ -2353,6 +2353,13 @@
       "when": 1796920043779,
       "tag": "0335_coupon_expires_at",
       "breakpoints": true
+    },
+    {
+      "idx": 336,
+      "version": "7",
+      "when": 1796929455692,
+      "tag": "0336_kitchen_station_audit_and_deleted_record",
+      "breakpoints": true
     }
   ]
 }

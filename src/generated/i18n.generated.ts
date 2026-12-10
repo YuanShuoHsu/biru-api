@@ -409,6 +409,11 @@ export type I18nTranslations = {
             };
             "voidWriteFailed": string;
         };
+        "kitchenStations": {
+            "kitchenStationHasPrinter": string;
+            "kitchenStationNameTaken": string;
+            "kitchenStationNotFound": string;
+        };
         "memberTiers": {
             "bronze": string;
             "gold": string;
@@ -423,6 +428,8 @@ export type I18nTranslations = {
             "addOnTargetRequired": string;
             "eligibleQuantityExceedsDailyLimit": string;
             "fixedSweetnessLevelRequired": string;
+            "kitchenStationNotFound": string;
+            "kitchenStationWithPrinter": string;
             "menuItemModifierGroupNotFound": string;
             "menuItemNotFound": string;
             "menuNotFound": string;
@@ -432,6 +439,7 @@ export type I18nTranslations = {
             "modifierGroupAttached": string;
             "modifierGroupNotFound": string;
             "modifierNotFound": string;
+            "offerExists": string;
             "offerNotFound": string;
             "parentSectionDescendant": string;
             "parentSectionNotFound": string;

@@ -1,8 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { type Column, type SQL, sql } from 'drizzle-orm';
-import { I18nContext } from 'nestjs-i18n';
 
-import type { I18nTranslations } from '../../generated/i18n.generated.js';
 import {
   PLATFORM_TIMEZONE,
   platformMonthStart,
@@ -12,6 +10,7 @@ import type {
   StatsBucketQueryDto,
   StatsBucketUnit,
 } from '../dto/stats-bucket-query.dto.js';
+import { currentI18n } from './i18n-literal-args.js';
 
 const BUCKET_UNIT_MS: Record<Exclude<StatsBucketUnit, 'month'>, number> = {
   day: 24 * 60 * 60 * 1000,
@@ -36,9 +35,7 @@ const badRequest = (code: 'badRequest' | 'statsSinceNotMonthStart') =>
   new BadRequestException({
     error: 'Bad Request',
     code,
-    message:
-      I18nContext.current<I18nTranslations>()?.t(`common.exceptions.${code}`) ??
-      code,
+    message: currentI18n()?.t(`common.exceptions.${code}`) ?? code,
   });
 
 const getMonthWindow = (

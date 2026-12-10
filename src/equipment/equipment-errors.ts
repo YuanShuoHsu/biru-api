@@ -1,12 +1,10 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import {
   isForeignKeyViolation,
   pgConstraint,
 } from '../common/utils/pg-errors.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 export const equipmentErrorCodes = [
   'equipmentMaintenanceInFuture',
@@ -21,9 +19,7 @@ type EquipmentErrorCode = (typeof equipmentErrorCodes)[number];
 
 const errorBody = (code: EquipmentErrorCode) => ({
   code,
-  message:
-    I18nContext.current<I18nTranslations>()?.t(`common.equipment.${code}`) ??
-    code,
+  message: currentI18n()?.t(`common.equipment.${code}`) ?? code,
 });
 
 export const badRequestError = (code: EquipmentErrorCode) =>

@@ -784,16 +784,19 @@ describe('來源食譜', () => {
         recipeId: 'sauceRecipe',
         unitCode: 'GRM',
       });
-      const t = vi.fn((key: string) => key);
       vi.spyOn(I18nContext, 'current').mockReturnValue({
         lang: 'en',
-        t,
+        t: (key: string, options?: { args?: object }) =>
+          `${key}:${JSON.stringify(options?.args)}`,
       } as unknown as I18nContext);
 
-      await recipes.remove('sauceRecipe').catch(() => undefined);
+      const error = await recipes
+        .remove('sauceRecipe')
+        .catch((caught: ConflictException) => caught);
 
-      expect(t).toHaveBeenCalledWith('common.inventory.recipeInUseAsSource', {
-        args: { names: 'Pizza sauce and 自製番茄醬' },
+      expect((error as ConflictException).getResponse()).toMatchObject({
+        message:
+          'common.inventory.recipeInUseAsSource:{"names":"Pizza sauce and 自製番茄醬"}',
       });
       vi.restoreAllMocks();
     });

@@ -33,6 +33,7 @@ export class CouponResponseDto {
     nullable: true,
   })
   issueTrigger?: CouponIssueTrigger | null;
+  @ApiPropertyOptional() maxDiscountedQuantity?: number | null;
   @ApiPropertyOptional({ type: [String] }) menuItemIds?: string[] | null;
   @ApiPropertyOptional({
     description: '指定品項的名稱清單（依 menuItemIds 順序，管理列表顯示用）',
