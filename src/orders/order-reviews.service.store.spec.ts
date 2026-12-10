@@ -58,6 +58,8 @@ describe('OrderReviewsService (store)', () => {
          ('r-erased-guest', 'erased-guest', 'other', 3, null, null, null, null, '2026-10-02 02:00:00'),
          ('r-old-member', 'old-member', 'other', 3, '普通', null, null, null, '2026-10-03 02:00:00'),
          ('r-old-open-guest', 'old-open-guest', 'other', 3, '普通', null, null, null, '2026-10-04 02:00:00');
+       update order_review set submitted_at = created_at;
+       update order_review set submitted_at = '2026-11-25 02:00:00' where id = 'r1';
        insert into order_review_item (id, review_id, order_item_id, liked) values
          ('r1-latte', 'r1', 'o1-latte', true),
          ('r1-mocha', 'r1', 'o1-mocha', false);`,
@@ -93,6 +95,7 @@ describe('OrderReviewsService (store)', () => {
       repliedAt: null,
       createdAt: expect.any(Date),
       updatedAt: expect.any(Date),
+      submittedAt: new Date('2026-11-25T02:00:00Z'),
       canReply: true,
     });
   });
@@ -127,10 +130,24 @@ describe('OrderReviewsService (store)', () => {
       },
       ['r1'],
     ],
+    [
+      {
+        filterField: 'submittedAt',
+        filterOperator: 'onOrAfter',
+        filterValue: '2026-11-21',
+      },
+      ['r1'],
+    ],
     [{ quickFilterValue: 'A001' }, ['r1']],
     [{ quickFilterValue: '少糖' }, ['r2']],
   ] as const)('filters by %j', async (query, expected) => {
     expect(await idsOf(query)).toEqual(expected);
+  });
+
+  it('sorts by when the customer last changed the rating or comment', async () => {
+    expect(
+      await idsOf({ sortBy: 'submittedAt', sortDirection: 'desc' }),
+    ).toEqual(['r1', 'r3', 'r2']);
   });
 
   it('sorts by rating and pages the list', async () => {

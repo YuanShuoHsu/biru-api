@@ -138,6 +138,24 @@ describe('OrderReviewsService', () => {
     expect(resubmitted).toBe(true);
   });
 
+  it('keeps the submission time when the rating and comment are sent unchanged', async () => {
+    await client.query(
+      `update order_review set submitted_at = created_at - interval '1 day' where order_id = 'guest-order'`,
+    );
+
+    await service.upsertReview('biru', 'guest-order', null, guestToken, {
+      rating: 2,
+      items: [{ orderItemId: 'latte', liked: true }],
+    });
+
+    const {
+      rows: [{ resubmitted }],
+    } = await client.query<{ resubmitted: boolean }>(
+      `select submitted_at > created_at as resubmitted from order_review where order_id = 'guest-order'`,
+    );
+    expect(resubmitted).toBe(false);
+  });
+
   it('shows the store reply to the customer', async () => {
     await client.query(
       `update order_review set reply = '謝謝', replied_at = now(), replied_by = 'staff' where order_id = 'guest-order'`,

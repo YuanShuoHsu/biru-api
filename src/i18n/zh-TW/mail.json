@@ -262,6 +262,7 @@
     "low_reviews": "低分回饋（{count} 則）",
     "low_review": "訂單 {orderNumber}：{rating} 星，{comment}",
     "low_review_no_comment": "訂單 {orderNumber}：{rating} 星",
+    "low_reviews_more": "另有 {count} 則，請到「訂單回饋」頁查看",
     "action": "查看營運儀表板",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"

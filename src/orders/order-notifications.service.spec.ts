@@ -373,7 +373,7 @@ describe('OrderNotificationsService.notifyDailySalesDigest', () => {
     for (const [digest] of sendDailySalesDigest.mock.calls)
       expect(digest).toMatchObject({
         reviewsPath:
-          '/orders/reviews?organization=biru&filterField=rating&filterOperator=%3C%3D&filterValue=2',
+          '/orders/reviews?organization=biru&filterField=rating&filterOperator=%3C%3D&filterValue=2&sortBy=submittedAt&sortDirection=desc',
         lowReviews: [
           { orderNumber: 'o3', rating: 1, comment: '太冰' },
           { orderNumber: 'o1', rating: 2, comment: null },
@@ -607,6 +607,8 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
             },
           ],
           lowReviews: [],
+          reviewsPath:
+            '/orders/reviews?organization=biru&filterField=rating&filterOperator=%3C%3D&filterValue=2&sortBy=submittedAt&sortDirection=desc',
           lowStock: [],
           expiringToday: [],
           expired: [],
@@ -624,6 +626,8 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
           },
           pointAdjustments: [],
           lowReviews: [],
+          reviewsPath:
+            '/orders/reviews?organization=other&filterField=rating&filterOperator=%3C%3D&filterValue=2&sortBy=submittedAt&sortDirection=desc',
           lowStock: [
             {
               name: 'milk（中）',

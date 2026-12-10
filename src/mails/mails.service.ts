@@ -111,6 +111,22 @@ type PointAdjustmentLine = {
   reason: string | null;
 };
 
+const LOW_REVIEW_LINE_LIMIT = 10;
+const LOW_REVIEW_COMMENT_MAX_GRAPHEMES = 100;
+
+// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter
+const truncateGraphemes = (value: string, max: number) => {
+  const graphemes = Array.from(
+    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value),
+    ({ segment }) => segment,
+  );
+  return graphemes.length > max
+    ? `${graphemes.slice(0, max).join('')}…`
+    : value;
+};
+
+type DigestItem = string | { text: string; url: string };
+
 type LowReviewLine = {
   orderNumber: string;
   rating: number;
@@ -1213,7 +1229,7 @@ export class MailsService {
           lang,
         }),
         url: `${adminUrl}${reviewsPath}`,
-        items: lowReviews.map((review) => this.lowReviewLine(lang, review)),
+        items: this.lowReviewLines(lang, lowReviews),
       });
 
     await this.sendOrThrow({
@@ -1265,6 +1281,7 @@ export class MailsService {
       } | null;
       pointAdjustments: PointAdjustmentLine[];
       lowReviews: LowReviewLine[];
+      reviewsPath: string;
       lowStock: (LowStockLine & { supplierName: string | null })[];
       expiringToday: ExpiryLine[];
       expired: ExpiryLine[];
@@ -1304,9 +1321,10 @@ export class MailsService {
               sales,
               pointAdjustments,
               lowReviews,
+              reviewsPath,
               lowStock,
               ...expiry
-            }): { heading: string; url?: string; items: string[] } => {
+            }): { heading: string; url?: string; items: DigestItem[] } => {
               const money = new Intl.NumberFormat(lang, {
                 style: 'currency',
                 currency,
@@ -1401,13 +1419,14 @@ export class MailsService {
                     : []),
                   ...(lowReviews.length
                     ? [
-                        this.i18n.t('mail.platform_daily_digest.low_reviews', {
-                          args: { count: lowReviews.length },
-                          lang,
-                        }),
-                        ...lowReviews.map((review) =>
-                          this.lowReviewLine(lang, review),
-                        ),
+                        {
+                          text: this.i18n.t(
+                            'mail.platform_daily_digest.low_reviews',
+                            { args: { count: lowReviews.length }, lang },
+                          ),
+                          url: `${adminUrl}${reviewsPath}`,
+                        },
+                        ...this.lowReviewLines(lang, lowReviews),
                       ]
                     : []),
                   ...(lowStock.length
@@ -1553,13 +1572,37 @@ export class MailsService {
     );
   }
 
+  private lowReviewLines(lang: Language, reviews: LowReviewLine[]): string[] {
+    const hidden = reviews.length - LOW_REVIEW_LINE_LIMIT;
+    return [
+      ...reviews
+        .slice(0, LOW_REVIEW_LINE_LIMIT)
+        .map((review) => this.lowReviewLine(lang, review)),
+      ...(hidden > 0
+        ? [
+            this.i18n.t('mail.daily_sales_digest.low_reviews_more', {
+              args: { count: hidden },
+              lang,
+            }),
+          ]
+        : []),
+    ];
+  }
+
   private lowReviewLine(
     lang: Language,
     { orderNumber, rating, comment }: LowReviewLine,
   ): string {
     return comment
       ? this.i18n.t('mail.daily_sales_digest.low_review', {
-          args: { orderNumber, rating, comment },
+          args: {
+            orderNumber,
+            rating,
+            comment: truncateGraphemes(
+              comment,
+              LOW_REVIEW_COMMENT_MAX_GRAPHEMES,
+            ),
+          },
           lang,
         })
       : this.i18n.t('mail.daily_sales_digest.low_review_no_comment', {

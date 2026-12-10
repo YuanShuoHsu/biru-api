@@ -83,6 +83,7 @@ const storeReviewColumns = (now: Date) => ({
   repliedAt: orderReview.repliedAt,
   createdAt: orderReview.createdAt,
   updatedAt: orderReview.updatedAt,
+  submittedAt: orderReview.submittedAt,
   canReply: sql<boolean>`(${isGuestPersonalDataExpired(now)}) IS NOT TRUE`,
 });
 
@@ -170,7 +171,7 @@ export class OrderReviewsService {
 
       const existing = await tx.query.orderReview.findFirst({
         where: eq(orderReview.orderId, orderId),
-        columns: { id: true, createdAt: true },
+        columns: { id: true, createdAt: true, rating: true, comment: true },
       });
       if (
         existing &&
@@ -182,7 +183,13 @@ export class OrderReviewsService {
       const [review] = existing
         ? await tx
             .update(orderReview)
-            .set({ ...content, submittedAt: new Date() })
+            .set({
+              ...content,
+              ...(content.rating !== existing.rating ||
+              content.comment !== existing.comment
+                ? { submittedAt: new Date() }
+                : {}),
+            })
             .where(eq(orderReview.id, existing.id))
             .returning()
         : await tx
@@ -249,6 +256,7 @@ export class OrderReviewsService {
       rating: orderReview.rating,
       hasReply: sql`(${orderReview.reply} IS NOT NULL)`,
       createdAt: orderReview.createdAt,
+      submittedAt: orderReview.submittedAt,
     };
 
     const where = and(

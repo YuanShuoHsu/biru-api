@@ -1169,6 +1169,7 @@ export type I18nTranslations = {
             "low_reviews": string;
             "low_review": string;
             "low_review_no_comment": string;
+            "low_reviews_more": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;

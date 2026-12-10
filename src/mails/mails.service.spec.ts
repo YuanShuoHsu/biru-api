@@ -479,6 +479,7 @@ describe('MailsService 語系', () => {
       path: '/dashboard',
       pointAdjustments: [],
       lowReviews: [],
+      reviewsPath: '/orders/reviews?organization=biru',
       lowStock: [],
       expiringToday: [],
       expired: [],
@@ -555,8 +556,11 @@ describe('MailsService 語系', () => {
       ],
     });
 
+    expect(sent[0].html).toMatch(
+      /<a href="[^"]*\/zh-TW\/orders\/reviews\?organization=biru"[^>]*>低分回饋：2 則<\/a>/,
+    );
     const items = [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(
-      ([, item]) => item.trim(),
+      ([, item]) => item.replace(/<[^>]+>/g, '').trim(),
     );
     expect(items).toEqual([
       '營收：$300（前一日 $150）',
@@ -585,6 +589,44 @@ describe('MailsService 語系', () => {
       '已過期食材：2 項',
       '可頌：3 個',
       '奶油：0.25 kg',
+    ]);
+  });
+
+  it('門市摘要的低分回饋最多列 10 則、留言最多 100 字，其餘以則數提示', async () => {
+    const longComment = `${'太'.repeat(99)}👍🏽多出來的字`;
+    await service.sendDailySalesDigest({
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      date: new Date('2026-10-21T16:00:00Z'),
+      path: '/dashboard',
+      current: { orders: 0, revenue: 0 },
+      previous: { orders: 0, revenue: 0 },
+      peakHour: { hour: 0, orders: 0 },
+      pointAdjustments: [],
+      lowReviews: [
+        { orderNumber: 'A000', rating: 1, comment: longComment },
+        ...Array.from({ length: 11 }, (_, index) => ({
+          orderNumber: `A${String(index + 1).padStart(3, '0')}`,
+          rating: 2,
+          comment: null,
+        })),
+      ],
+      reviewsPath: '/orders/reviews?organization=biru',
+      refundedOrders: 0,
+      topItems: [],
+    });
+
+    const items = [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)]
+      .map(([, item]) => item.trim())
+      .filter((item) => item.startsWith('訂單 ') || item.startsWith('另有'));
+    expect(items).toEqual([
+      `訂單 A000：1 星，${'太'.repeat(99)}👍🏽…`,
+      ...Array.from(
+        { length: 9 },
+        (_, index) => `訂單 A${String(index + 1).padStart(3, '0')}：2 星`,
+      ),
+      '另有 2 則，請到「訂單回饋」頁查看',
     ]);
   });
 
