@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, asc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { union } from 'drizzle-orm/pg-core';
 
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import {
@@ -89,13 +90,23 @@ export class MenuStockService {
     if (organizationId)
       return (await this.resetOrganizationDailyLimits(organizationId)) ? 1 : 0;
 
-    const organizations = await this.db
-      .selectDistinct({ id: menu.organizationId })
-      .from(offer)
-      .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
-      .innerJoin(menu, eq(menu.id, menuItem.menuId))
-      .where(isNotNull(offer.dailyLimit))
-      .orderBy(asc(menu.organizationId));
+    const organizations = await union(
+      this.db
+        .selectDistinct({ id: menu.organizationId })
+        .from(offer)
+        .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+        .innerJoin(menu, eq(menu.id, menuItem.menuId))
+        .where(isNotNull(offer.dailyLimit)),
+      this.db
+        .selectDistinct({ id: menu.organizationId })
+        .from(modifier)
+        .innerJoin(
+          modifierGroup,
+          eq(modifierGroup.id, modifier.modifierGroupId),
+        )
+        .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+        .where(isNotNull(modifier.dailyLimit)),
+    ).orderBy(asc(menu.organizationId));
 
     let reset = 0;
     for (const { id } of organizations)
@@ -154,6 +165,7 @@ export class MenuStockService {
           autoSoldOut: modifier.autoSoldOut,
           availability: modifier.availability,
           id: modifier.id,
+          inventoryLevel: modifier.inventoryLevel,
         })
         .from(modifier)
         .innerJoin(
@@ -166,6 +178,7 @@ export class MenuStockService {
             eq(menu.organizationId, organizationId),
             or(
               eq(modifier.autoSoldOut, true),
+              isNotNull(modifier.inventoryLevel),
               inArray(
                 modifier.id,
                 tx
@@ -219,8 +232,12 @@ export class MenuStockService {
             inventoryLevel.value < 1) ||
           shortMenuItems.has(menuItemId),
       );
-      const modifierChanges = soldOutChanges(modifiers, ({ id }) =>
-        shortModifiers.has(id),
+      const modifierChanges = soldOutChanges(
+        modifiers,
+        ({ id, inventoryLevel }) =>
+          (typeof inventoryLevel?.value === 'number' &&
+            inventoryLevel.value < 1) ||
+          shortModifiers.has(id),
       );
 
       const updatedAt = new Date();

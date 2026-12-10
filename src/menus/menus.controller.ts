@@ -70,8 +70,10 @@ import {
 } from './dto/modifier-response.dto.js';
 import { OfferResponseDto } from './dto/offer-response.dto.js';
 import { ReorderDto } from './dto/reorder.dto.js';
-import { UpdateItemAvailabilityDto } from './dto/update-item-availability.dto.js';
-import { UpdateOfferAvailabilityDto } from './dto/update-offer-availability.dto.js';
+import {
+  UpdateModifierAvailabilityDto,
+  UpdateOfferAvailabilityDto,
+} from './dto/update-offer-availability.dto.js';
 import { UpdateMenuItemAddOnDto } from './dto/update-menu-item-add-on.dto.js';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto.js';
 import { UpdateMenuSectionDto } from './dto/update-menu-section.dto.js';
@@ -718,9 +720,9 @@ export class MenusController {
   @Patch('modifiers/:modifierId/availability')
   @Roles({ itemAvailability: ['update'] }, 'modifierId')
   @Audit('modifier', { param: 'modifierId' })
-  @ApiOperation({ summary: '更新選項供應狀態' })
+  @ApiOperation({ summary: '更新選項供應狀態與剩餘數量' })
   async updateModifierAvailability(
-    @Body() updateItemAvailabilityDto: UpdateItemAvailabilityDto,
+    @Body() updateModifierAvailabilityDto: UpdateModifierAvailabilityDto,
     @Param('modifierId') modifierId: string,
     @OrganizationId() organizationId: string,
     @HasPermission({ menu: ['update'] }) canUpdateMenu: boolean,
@@ -728,7 +730,7 @@ export class MenusController {
     const updated = await this.menusService.updateModifierAvailability({
       where: { id: modifierId },
       organizationId,
-      data: updateItemAvailabilityDto,
+      data: updateModifierAvailabilityDto,
       canUpdateMenu,
     });
 

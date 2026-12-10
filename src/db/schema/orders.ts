@@ -140,6 +140,9 @@ export const order = pgTable(
     idempotencyKey: text('idempotency_key'),
     idempotencyFingerprint: text('idempotency_fingerprint'),
     heldOfferStock: jsonb('held_offer_stock').$type<Record<string, number>>(),
+    heldModifierStock: jsonb('held_modifier_stock').$type<
+      Record<string, number>
+    >(),
     partySize: integer('party_size'),
     pickupTime: timestamp('pickup_time'),
     readyAt: timestamp('ready_at'),

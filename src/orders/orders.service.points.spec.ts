@@ -33,7 +33,7 @@ describe('OrdersService 轉換時的點數', () => {
       db as unknown as DrizzleDB,
       {} as never,
       {
-        lockHeldOfferStock: vi.fn(),
+        lockHeldStock: vi.fn(),
         restoreAll: vi.fn().mockResolvedValue(false),
       } as never,
       {} as never,

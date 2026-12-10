@@ -29,6 +29,7 @@ import type { RecipesService } from '../inventory/recipes.service.js';
 import type { CreateMenuItemModifierGroupDto } from './dto/create-menu-item-modifier-group.dto.js';
 import type { CreateMenuItemDto } from './dto/create-menu-item.dto.js';
 import type { UpdateOfferDto } from './dto/update-offer.dto.js';
+import type { UpdateModifierAvailabilityDto } from './dto/update-offer-availability.dto.js';
 import { MenusService } from './menus.service.js';
 
 const defaultBusinessDay = businessDayOf(openingCalendar(null, []));
@@ -1035,6 +1036,56 @@ describe('MenusService localized text filters and sorting', () => {
         dailyLimit: null,
         dailyLimitResetOn: null,
         inventoryLevel: { value: 2 },
+      });
+    });
+
+    it('選項：沒有 menu:update 時能改今日剩餘、不能改每日限量；有則以限量重算今日剩餘', async () => {
+      await setModifier('InStock');
+      const update = (
+        data: UpdateModifierAvailabilityDto,
+        canUpdateMenu: boolean,
+      ) =>
+        service.updateModifierAvailability({
+          where: { id: 'jelly' },
+          organizationId: ORG,
+          data,
+          canUpdateMenu,
+        });
+
+      await expect(
+        update(
+          { availability: 'InStock', inventoryLevel: { value: 3 } },
+          false,
+        ),
+      ).resolves.toMatchObject({ inventoryLevel: { value: 3 } });
+      await expect(
+        update({ availability: 'InStock', dailyLimit: 5 }, false),
+      ).rejects.toMatchObject(forbidden);
+      await expect(
+        update(
+          {
+            availability: 'InStock',
+            dailyLimit: 8,
+            inventoryLevel: { value: 3 },
+          },
+          true,
+        ),
+      ).resolves.toMatchObject({
+        dailyLimit: 8,
+        dailyLimitResetOn: defaultBusinessDay.of(Date.now()),
+        inventoryLevel: { value: 8 },
+      });
+
+      await expect(
+        service.updateModifier({
+          where: { id: 'jelly' },
+          organizationId: ORG,
+          data: { dailyLimit: null, inventoryLevel: null },
+        }),
+      ).resolves.toMatchObject({
+        dailyLimit: null,
+        dailyLimitResetOn: null,
+        inventoryLevel: null,
       });
     });
 

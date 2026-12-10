@@ -317,6 +317,11 @@ export const modifier = pgTable(
       .array()
       .notNull()
       .default(orderModeEnum.enumValues),
+    inventoryLevel: jsonb('inventory_level').$type<QuantitativeValue>(),
+    dailyLimit: integer('daily_limit'),
+    dailyLimitResetOn: date('daily_limit_reset_on'),
+    // https://schema.org/eligibleQuantity
+    eligibleQuantity: jsonb('eligible_quantity').$type<EligibleQuantity>(),
     sortOrder: integer('sort_order').notNull().default(0),
     menuId: text('menu_id').references(() => menu.id, { onDelete: 'cascade' }),
     catalogModifierId: text('catalog_modifier_id').references(
