@@ -388,7 +388,6 @@ const CUSTOMER_FILTER_FIELDS = new Set<string>([
 ]);
 
 const ORDER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
-  confirmationNumber: 'last',
   customerTelephone: 'last',
   customerEmail: 'last',
   paymentDate: 'last',
