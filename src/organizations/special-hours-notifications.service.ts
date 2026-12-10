@@ -43,7 +43,7 @@ export class SpecialHoursNotificationsService {
               sellerId: true,
             },
             with: {
-              seller: { columns: { name: true } },
+              seller: { columns: { currency: true, name: true } },
               user: { columns: { lang: true } },
             },
           },
@@ -63,6 +63,7 @@ export class SpecialHoursNotificationsService {
 
       await this.mails.sendOrderStoreClosed({
         amount: settled.amount,
+        currency: seller.currency,
         email,
         lang: user?.lang ?? null,
         note:

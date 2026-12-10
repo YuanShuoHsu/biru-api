@@ -81,6 +81,7 @@ describe('SpecialHoursNotificationsService', () => {
     await vi.waitFor(() => expect(sendOrderStoreClosed).toHaveBeenCalled());
     expect(sendOrderStoreClosed).toHaveBeenCalledExactlyOnceWith({
       amount: '100.00',
+      currency: 'TWD',
       email: 'amy@example.com',
       lang: 'ja',
       note: '颱風停業',
