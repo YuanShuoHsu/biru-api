@@ -16,6 +16,7 @@ import { timestamps } from './columns.helpers.js';
 import { coupon } from './coupons.js';
 import {
   cupSealEnum,
+  languagesEnum,
   servingTemperatureLevelEnum,
   sweetnessLevelEnum,
   type CupSeal,
@@ -110,6 +111,7 @@ export const order = pgTable(
     id: text('id').primaryKey(),
     confirmationNumber: text('confirmation_number').unique(),
     customer: jsonb('customer').$type<OrderCustomerSnapshot>().notNull(),
+    locale: languagesEnum('locale'),
     discount: numeric('discount', { precision: 10, scale: 2 }),
     discountCode: text('discount_code'),
     couponId: text('coupon_id').references((): AnyPgColumn => coupon.id, {

@@ -38,6 +38,7 @@ export class SpecialHoursNotificationsService {
           order: {
             columns: {
               customer: true,
+              locale: true,
               orderNumber: true,
               pickupTime: true,
               sellerId: true,
@@ -52,7 +53,8 @@ export class SpecialHoursNotificationsService {
       const email = settled?.order.customer.email;
       if (!email || !settled.order.pickupTime) return;
 
-      const { orderNumber, pickupTime, seller, sellerId, user } = settled.order;
+      const { locale, orderNumber, pickupTime, seller, sellerId, user } =
+        settled.order;
       const dates = [pickupTime, new Date(pickupTime.getTime() - DAY_MS)];
       const specialHours = await findSpecialHours(
         this.db,
@@ -65,7 +67,7 @@ export class SpecialHoursNotificationsService {
         amount: settled.amount,
         currency: seller.currency,
         email,
-        lang: user?.lang ?? null,
+        lang: user?.lang ?? locale,
         note:
           dates
             .flatMap((date) =>

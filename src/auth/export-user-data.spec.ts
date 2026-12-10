@@ -125,9 +125,9 @@ describe('POST /export-user-data', () => {
        values ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
     );
     await client.query(
-      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, user_id, idempotency_key) values
-         ('ann-order', '{}', 'pickup', 'A001', 'Cash', 'biru', 100, $1, 'ann-key'),
-         ('bo-order', '{}', 'pickup', 'B001', 'Cash', 'biru', 200, $2, null)`,
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, user_id, idempotency_key, locale) values
+         ('ann-order', '{}', 'pickup', 'A001', 'Cash', 'biru', 100, $1, 'ann-key', 'ja'),
+         ('bo-order', '{}', 'pickup', 'B001', 'Cash', 'biru', 200, $2, null, null)`,
       [ann, bo],
     );
     await client.query(
@@ -368,6 +368,7 @@ describe('POST /export-user-data', () => {
     expect(data.orders).toEqual([
       expect.not.objectContaining({ idempotencyKey: expect.anything() }),
     ]);
+    expect(data.orders).toEqual([expect.objectContaining({ locale: 'ja' })]);
     expect(data.sessions).toEqual([
       expect.not.objectContaining({ token: expect.anything() }),
     ]);
