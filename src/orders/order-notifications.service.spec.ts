@@ -323,22 +323,26 @@ describe('OrderNotificationsService.notifyDailySalesDigest', () => {
     ]);
   });
 
-  it('列出前一天送出、2 星以下的回饋並連到回饋列表，3 星以上與其他日子的不列', async () => {
+  it('列出前一天送出（含修改後送出）、2 星以下的回饋並連到回饋列表，3 星以上與其他日子的不列', async () => {
+    await insertOrder('o4', 'org', '2026-10-15T06:00:00Z', [
+      { menuItemId: 'latte', quantity: 1, unitPrice: 100 },
+    ]);
     await db.insert(orderReview).values([
       {
-        id: 'r-low-2',
+        id: 'r-edited-low',
         orderId: 'o1',
         organizationId: 'org',
         rating: 2,
-        createdAt: new Date('2026-10-22T03:00:00Z'),
+        createdAt: new Date('2026-10-19T03:00:00Z'),
+        submittedAt: new Date('2026-10-22T03:00:00Z'),
       },
       {
-        id: 'r-low-1',
+        id: 'r-low',
         orderId: 'o3',
         organizationId: 'org',
         rating: 1,
         comment: '太冰',
-        createdAt: new Date('2026-10-22T05:00:00Z'),
+        submittedAt: new Date('2026-10-22T05:00:00Z'),
       },
       {
         id: 'r-ok',
@@ -346,14 +350,21 @@ describe('OrderNotificationsService.notifyDailySalesDigest', () => {
         organizationId: 'org',
         rating: 3,
         comment: '普通',
-        createdAt: new Date('2026-10-22T04:00:00Z'),
+        submittedAt: new Date('2026-10-22T04:00:00Z'),
       },
       {
         id: 'r-before-midnight',
         orderId: 'unpaid',
         organizationId: 'org',
         rating: 1,
-        createdAt: new Date('2026-10-21T15:59:00Z'),
+        submittedAt: new Date('2026-10-21T15:59:00Z'),
+      },
+      {
+        id: 'r-at-midnight',
+        orderId: 'o4',
+        organizationId: 'org',
+        rating: 1,
+        submittedAt: new Date('2026-10-22T16:00:00Z'),
       },
     ]);
 
@@ -361,7 +372,8 @@ describe('OrderNotificationsService.notifyDailySalesDigest', () => {
 
     for (const [digest] of sendDailySalesDigest.mock.calls)
       expect(digest).toMatchObject({
-        reviewsPath: '/orders/reviews?organization=biru',
+        reviewsPath:
+          '/orders/reviews?organization=biru&filterField=rating&filterOperator=%3C%3D&filterValue=2',
         lowReviews: [
           { orderNumber: 'o3', rating: 1, comment: '太冰' },
           { orderNumber: 'o1', rating: 2, comment: null },
@@ -376,7 +388,7 @@ describe('OrderNotificationsService.notifyDailySalesDigest', () => {
       orderId: 'older',
       organizationId: 'other',
       rating: 1,
-      createdAt: new Date('2026-10-22T03:00:00Z'),
+      submittedAt: new Date('2026-10-22T03:00:00Z'),
     });
 
     await service.notifyDailySalesDigest(NOW);
@@ -651,7 +663,7 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
       organizationId: 'quiet',
       rating: 2,
       comment: '等太久',
-      createdAt: new Date('2026-10-22T03:00:00Z'),
+      submittedAt: new Date('2026-10-22T03:00:00Z'),
     });
 
     await service.notifyPlatformDailyDigest(NOW);

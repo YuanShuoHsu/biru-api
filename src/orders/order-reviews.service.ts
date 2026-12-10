@@ -182,7 +182,7 @@ export class OrderReviewsService {
       const [review] = existing
         ? await tx
             .update(orderReview)
-            .set(content)
+            .set({ ...content, submittedAt: new Date() })
             .where(eq(orderReview.id, existing.id))
             .returning()
         : await tx

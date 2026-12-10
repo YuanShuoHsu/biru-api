@@ -48,15 +48,20 @@ const adjustedBetween = (since: Date, until: Date) =>
 const lowReviewedBetween = (since: Date, until: Date) =>
   and(
     lte(orderReview.rating, LOW_REVIEW_MAX_RATING),
-    gte(orderReview.createdAt, utcTimestampParam(since)),
-    lt(orderReview.createdAt, utcTimestampParam(until)),
+    gte(orderReview.submittedAt, utcTimestampParam(since)),
+    lt(orderReview.submittedAt, utcTimestampParam(until)),
   );
 
 const dashboardPath = (slug: string) =>
   `${DASHBOARD_PAGE}?${new URLSearchParams({ organization: slug, range: 'yesterday' })}`;
 
 const reviewsPath = (slug: string) =>
-  `${REVIEWS_PAGE}?${new URLSearchParams({ organization: slug })}`;
+  `${REVIEWS_PAGE}?${new URLSearchParams({
+    organization: slug,
+    filterField: 'rating',
+    filterOperator: '<=',
+    filterValue: String(LOW_REVIEW_MAX_RATING),
+  })}`;
 
 const localizeExpiring = (rows: ExpiringIngredient[], lang: Language) =>
   rows.map(({ name, quantity, unitCode }) => ({
@@ -403,7 +408,7 @@ export class OrderNotificationsService {
       .from(orderReview)
       .innerJoin(order, eq(order.id, orderReview.orderId))
       .where(lowReviewedBetween(since, until))
-      .orderBy(asc(orderReview.rating), asc(orderReview.createdAt));
+      .orderBy(asc(orderReview.rating), asc(orderReview.submittedAt));
   }
 
   private lowReviewedOrganization(since: Date, until: Date) {
