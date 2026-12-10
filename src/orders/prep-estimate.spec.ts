@@ -54,10 +54,10 @@ describe('prep estimate', () => {
     ).toBe(12);
   });
 
-  it('單張製作時間不短於門市備餐時間', () => {
-    expect(orderPrepMinutes(10, [3, 8])).toBe(10);
-    expect(orderPrepMinutes(10, [3, 25])).toBe(25);
-    expect(orderPrepMinutes(-5, [])).toBe(0);
+  it('單張製作時間不短於自取最短準備時間 15 分鐘', () => {
+    expect(orderPrepMinutes([3, 8])).toBe(15);
+    expect(orderPrepMinutes([3, 25])).toBe(25);
+    expect(orderPrepMinutes([])).toBe(15);
   });
 
   it('沒有製作中的訂單時只算本單', () => {

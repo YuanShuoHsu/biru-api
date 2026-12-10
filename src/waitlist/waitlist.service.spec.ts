@@ -20,26 +20,24 @@ const NEVER_OPEN = 'Mo 00:00-00:01';
 const CLOSING_SOON = 'Tu 09:00-12:30';
 
 const createService = ({
+  dineInTableCount = 10,
   openingHours = ALWAYS_OPEN,
   qrSecret = null,
-  setting,
   specialHours = [],
   ticket,
 }: {
+  dineInTableCount?: number | null;
   openingHours?: string | null;
   qrSecret?: string | null;
   specialHours?: SpecialOpeningHours[];
-  setting?: {
-    enabled: boolean;
-    groups: unknown[];
-    cutoffMinutes?: number;
-  };
   ticket?: Record<string, unknown>;
 }) => {
   const db = {
     query: {
       organization: {
-        findFirst: vi.fn().mockResolvedValue({ id: 'org', openingHours }),
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ dineInTableCount, id: 'org', openingHours }),
       },
       organizationQrSecret: {
         findFirst: vi
@@ -49,7 +47,6 @@ const createService = ({
       organizationSpecialHours: {
         findMany: vi.fn().mockResolvedValue(specialHours),
       },
-      waitlistSetting: { findFirst: vi.fn().mockResolvedValue(setting) },
       waitlistTicket: { findFirst: vi.fn().mockResolvedValue(ticket) },
     },
     transaction: vi.fn(),
@@ -67,9 +64,6 @@ const createService = ({
 };
 
 const dto = { name: '王小明', partySize: 2, phoneNumber: '+886912345678' };
-const groups = [{ maxPartySize: 4, minPartySize: 1, prefix: 'A' }];
-
-const openSetting = { enabled: true, groups };
 
 describe('WaitlistService.createTicket', () => {
   let qrSession: string;
@@ -86,13 +80,16 @@ describe('WaitlistService.createTicket', () => {
   });
 
   it.each([
-    ['waitlistDisabled', { enabled: false, groups }, ALWAYS_OPEN],
-    ['waitlistClosed', { enabled: true, groups }, NEVER_OPEN],
-    ['waitlistCutoff', { enabled: true, groups }, CLOSING_SOON],
+    ['waitlistDisabled', null, ALWAYS_OPEN],
+    ['waitlistClosed', 10, NEVER_OPEN],
+    ['waitlistCutoff', 10, CLOSING_SOON],
   ])(
     'rejects with %s before asking for a QR session',
-    async (code, setting, openingHours) => {
-      const { db, service } = createService({ openingHours, setting });
+    async (code, dineInTableCount, openingHours) => {
+      const { db, service } = createService({
+        dineInTableCount,
+        openingHours,
+      });
 
       await expect(
         service.createTicket('slug', dto, null, 'zh-TW', null, false),
@@ -103,7 +100,6 @@ describe('WaitlistService.createTicket', () => {
 
   it('rejects with waitlistClosed on a closed special day', async () => {
     const { db, service } = createService({
-      setting: { enabled: true, groups },
       specialHours: [
         {
           openingHours: null,
@@ -119,13 +115,10 @@ describe('WaitlistService.createTicket', () => {
     expect(db.transaction).not.toHaveBeenCalled();
   });
 
-  it.each([0, 30])(
-    'lets customers in when the cutoff is %i minutes',
-    async (cutoffMinutes) => {
-      const { db, service } = createService({
-        openingHours: CLOSING_SOON,
-        setting: { cutoffMinutes, enabled: true, groups },
-      });
+  it.each(['Tu 09:00-13:00', 'Tu 09:00-15:00'])(
+    'lets customers in at least 60 minutes before closing (%s)',
+    async (openingHours) => {
+      const { db, service } = createService({ openingHours });
       db.transaction.mockRejectedValue(new Error('reached transaction'));
 
       await expect(
@@ -143,14 +136,12 @@ describe('WaitlistService.createTicket', () => {
   );
 
   it('rejects a party size outside every group', async () => {
-    const { service } = createService({
-      setting: { enabled: true, groups },
-    });
+    const { service } = createService({});
 
     await expect(
       service.createTicket(
         'slug',
-        { ...dto, partySize: 5 },
+        { ...dto, partySize: 11 },
         null,
         'zh-TW',
         null,
@@ -184,7 +175,7 @@ describe('WaitlistService.createTicket', () => {
       () => qrSession,
     ],
   ])('rejects a guest with %s', async (_, qrSecret, value) => {
-    const { db, service } = createService({ qrSecret, setting: openSetting });
+    const { db, service } = createService({ qrSecret });
 
     await expect(
       service.createTicket('slug', dto, null, 'zh-TW', null, false, value()),
@@ -195,7 +186,6 @@ describe('WaitlistService.createTicket', () => {
   it('accepts a session signed with the rotated secret', async () => {
     const { db, service } = createService({
       qrSecret: 'rotated-secret',
-      setting: openSetting,
     });
     db.transaction.mockRejectedValue(new Error('reached transaction'));
 
@@ -214,7 +204,6 @@ describe('WaitlistService.createTicket', () => {
 
   it('replays an existing ticket without a session', async () => {
     const { db, service } = createService({
-      setting: openSetting,
       ticket: {
         calledAt: null,
         confirmedAt: null,
@@ -242,7 +231,6 @@ describe('WaitlistService.createTicket', () => {
         .update(JSON.stringify(dto))
         .digest('hex');
       const { service } = createService({
-        setting: openSetting,
         ticket: {
           calledAt: null,
           confirmedAt: null,
@@ -275,42 +263,14 @@ describe('WaitlistService.createTicket', () => {
     },
   );
 
-  it('refuses a ticket whose group changed while it waited for the store lock', async () => {
-    const { db, service } = createService({ setting: openSetting });
-    const tx = {
-      query: {
-        waitlistSetting: {
-          findFirst: vi.fn().mockResolvedValue({
-            groups: [{ maxPartySize: 4, minPartySize: 1, prefix: 'B' }],
-          }),
-        },
-        waitlistTicket: { findFirst: vi.fn().mockResolvedValue(undefined) },
-      },
-      select: () => ({
-        from: () => ({ where: () => ({ for: () => Promise.resolve([]) }) }),
-      }),
-    };
-    db.query.waitlistTicket.findFirst.mockResolvedValue(undefined);
-    db.transaction.mockImplementation((run: (t: typeof tx) => unknown) =>
-      run(tx),
-    );
-
-    await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', null, true),
-    ).rejects.toMatchObject({ message: 'waitlistGroupsInUse', status: 409 });
-  });
-
   it('stamps the queue time and the service date once the store lock is held, so a ticket that waited for the lock queues behind the numbers issued before it and is dated by the day it got them', async () => {
-    const { db, service } = createService({ setting: openSetting });
+    const { db, service } = createService({});
     const lockedAt = new Date('2026-10-06T16:00:01Z');
     const values = vi.fn((row: Record<string, unknown>) => ({
       returning: () => Promise.resolve([{ ...row, status: 'waiting' }]),
     }));
     const tx = {
       query: {
-        waitlistSetting: {
-          findFirst: vi.fn().mockResolvedValue({ groups }),
-        },
         waitlistTicket: { findFirst: vi.fn().mockResolvedValue(undefined) },
       },
       select: () => ({
@@ -351,7 +311,6 @@ describe('WaitlistService.createTicket', () => {
 
   it('replays a ticket recorded without a fingerprint for any request', async () => {
     const { service } = createService({
-      setting: openSetting,
       ticket: {
         calledAt: null,
         confirmedAt: null,
@@ -387,22 +346,19 @@ describe('WaitlistService.createTicket by staff', () => {
   });
 
   it.each([
-    ['closed', { enabled: true, groups }, NEVER_OPEN],
-    ['cutoff', { enabled: true, groups }, CLOSING_SOON],
-  ])(
-    'passes the %s check through to numbering',
-    async (_, setting, openingHours) => {
-      const { db, service } = createService({ openingHours, setting });
-      db.transaction.mockRejectedValue(new Error('reached transaction'));
+    ['closed', NEVER_OPEN],
+    ['cutoff', CLOSING_SOON],
+  ])('passes the %s check through to numbering', async (_, openingHours) => {
+    const { db, service } = createService({ openingHours });
+    db.transaction.mockRejectedValue(new Error('reached transaction'));
 
-      await expect(
-        service.createTicket('slug', dto, null, 'zh-TW', null, true),
-      ).rejects.toThrow('reached transaction');
-    },
-  );
+    await expect(
+      service.createTicket('slug', dto, null, 'zh-TW', null, true),
+    ).rejects.toThrow('reached transaction');
+  });
 
   it('does not require a QR session', async () => {
-    const { db, service } = createService({ setting: openSetting });
+    const { db, service } = createService({});
     db.transaction.mockRejectedValue(new Error('reached transaction'));
 
     await expect(
@@ -412,10 +368,8 @@ describe('WaitlistService.createTicket by staff', () => {
     expect(db.query.organizationSpecialHours.findMany).not.toHaveBeenCalled();
   });
 
-  it('still rejects when the waitlist is disabled', async () => {
-    const { service } = createService({
-      setting: { enabled: false, groups },
-    });
+  it('still rejects when the store has no dine-in tables', async () => {
+    const { service } = createService({ dineInTableCount: null });
 
     await expect(
       service.createTicket('slug', dto, null, 'zh-TW', null, true),
@@ -453,7 +407,6 @@ describe('WaitlistService.confirmTicket', () => {
   it('returns an already confirmed ticket without writing again', async () => {
     const confirmedAt = new Date('2026-10-06T12:01:00Z');
     const { db, service } = createService({
-      setting: { enabled: true, groups },
       ticket: {
         calledAt: new Date('2026-10-06T12:00:00Z'),
         confirmedAt,
@@ -491,7 +444,7 @@ describe('WaitlistService.transitionTicket', () => {
     to: 'called' | 'waiting' = 'called',
     queued?: { id: string },
     phoneNumber: string | null = '+886912345678',
-    savedGroups: typeof groups = groups,
+    prefix = 'A',
     ended: { endedAt: Date; serviceDate: string } = {
       endedAt: new Date('2026-10-06T03:00:00Z'),
       serviceDate: '2026-10-06',
@@ -506,7 +459,7 @@ describe('WaitlistService.transitionTicket', () => {
       organizationId: 'org',
       partySize: 2,
       phoneNumber,
-      prefix: 'A',
+      prefix,
       status: from,
     };
     const set = vi.fn((values: Record<string, unknown>) => ({
@@ -518,18 +471,12 @@ describe('WaitlistService.transitionTicket', () => {
     const findQueued = vi.fn().mockResolvedValue(queued);
     const tx = {
       query: {
-        waitlistSetting: {
-          findFirst: vi.fn().mockResolvedValue({ groups: savedGroups }),
-        },
         waitlistTicket: { findFirst: findQueued },
       },
       select: () => ({ from: () => ({ where: () => ({ for: lock }) }) }),
       update: () => ({ set }),
     };
-    const { db, service } = createService({
-      setting: { enabled: true, groups },
-      ticket,
-    });
+    const { db, service } = createService({ ticket });
     db.transaction.mockImplementation((run: (t: typeof tx) => unknown) =>
       run(tx),
     );
@@ -589,10 +536,7 @@ describe('WaitlistService.transitionTicket', () => {
   ] as const)(
     'refuses to revert a %s ticket whose party size now falls in another group',
     async (from, to) => {
-      const { result, set } = transition(from, to, undefined, undefined, [
-        { maxPartySize: 1, minPartySize: 1, prefix: 'A' },
-        { maxPartySize: 4, minPartySize: 2, prefix: 'B' },
-      ]);
+      const { result, set } = transition(from, to, undefined, undefined, 'B');
 
       await expect(result).rejects.toThrow('waitlistGroupChanged');
       expect(set).not.toHaveBeenCalled();
@@ -605,10 +549,7 @@ describe('WaitlistService.transitionTicket', () => {
       'waiting',
       undefined,
       null,
-      [
-        { maxPartySize: 1, minPartySize: 1, prefix: 'A' },
-        { maxPartySize: 4, minPartySize: 2, prefix: 'B' },
-      ],
+      'B',
     );
 
     await expect(result).rejects.toThrow('waitlistGroupChanged');
@@ -692,15 +633,7 @@ describe('WaitlistService.getPublicStatusByOrganizationId', () => {
     }));
 
   it('shows the latest called number and waiting count per group', async () => {
-    const { db, service } = createService({
-      setting: {
-        enabled: true,
-        groups: [
-          { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
-          { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
-        ],
-      },
-    });
+    const { db, service } = createService({});
     Object.assign(db, {
       select: selectReturning([
         { calledAt: null, number: 5, prefix: 'A', status: 'waiting' },
@@ -727,20 +660,13 @@ describe('WaitlistService.getPublicStatusByOrganizationId', () => {
       groups: [
         { currentTicketNumber: 'A004', prefix: 'A', waitingCount: 2 },
         { currentTicketNumber: null, prefix: 'B', waitingCount: 0 },
+        { currentTicketNumber: null, prefix: 'C', waitingCount: 0 },
       ],
     });
   });
 
   it('lists up to five numbers still on call per group, latest first', async () => {
-    const { db, service } = createService({
-      setting: {
-        enabled: true,
-        groups: [
-          { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
-          { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
-        ],
-      },
-    });
+    const { db, service } = createService({});
     const calledAt = (minute: number) =>
       new Date(`2026-10-06T04:${String(minute).padStart(2, '0')}:00Z`);
     Object.assign(db, {
@@ -769,6 +695,7 @@ describe('WaitlistService.getPublicStatusByOrganizationId', () => {
           prefix: 'A',
         },
         { calledTicketNumbers: [], currentTicketNumber: 'B001', prefix: 'B' },
+        { calledTicketNumbers: [], currentTicketNumber: null, prefix: 'C' },
       ],
     });
   });
@@ -783,7 +710,6 @@ describe('WaitlistService.getPublicStatusByOrganizationId', () => {
       validThrough: '2026-10-06',
     };
     const { db, service } = createService({
-      setting: { enabled: true, groups: [] },
       specialHours: [
         {
           id: 'yesterday',
@@ -820,7 +746,6 @@ describe('WaitlistService.getPublicStatusByOrganizationId', () => {
 describe('WaitlistService.getTicket', () => {
   it('combines the hold deadline, queue position and current number', async () => {
     const { db, service } = createService({
-      setting: { enabled: true, groups },
       ticket: {
         calledAt: new Date('2026-10-06T12:00:00Z'),
         confirmedAt: null,
@@ -1023,96 +948,36 @@ describe('WaitlistService.emitNewlyOverdue', () => {
   });
 });
 
-describe('WaitlistService.updateSettings', () => {
-  const stored = [
-    { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
-    { maxPartySize: 10, minPartySize: 3, prefix: 'B' },
-  ];
-  const settingsDto = (
-    groups: { maxPartySize: number; minPartySize: number }[],
-  ) => ({
-    cutoffMinutes: 30,
-    enabled: true,
-    graceMinutes: 0,
-    groups,
-    holdMinutes: 30,
-  });
+describe('WaitlistService.getSettingsBySlug', () => {
+  it.each([
+    [10, true],
+    [1, true],
+    [null, false],
+    [0, false],
+  ])(
+    'opens the waitlist only when the store has dine-in tables (%j)',
+    async (dineInTableCount, enabled) => {
+      const { service } = createService({ dineInTableCount });
 
-  const update = (
-    groups: { maxPartySize: number; minPartySize: number }[],
-    queued?: { id: string },
-  ) => {
-    const values = vi.fn<
-      (row: object) => { onConflictDoUpdate: () => Promise<void> }
-    >(() => ({ onConflictDoUpdate: () => Promise.resolve() }));
-    const insert = vi.fn(() => ({ values }));
-    const tx = {
-      insert,
-      query: {
-        waitlistSetting: {
-          findFirst: vi.fn().mockResolvedValue({ groups: stored }),
-        },
-        waitlistTicket: { findFirst: vi.fn().mockResolvedValue(queued) },
-      },
-      select: () => ({
-        from: () => ({ where: () => ({ for: () => Promise.resolve([]) }) }),
-      }),
-    };
-    const { db, service } = createService({
-      setting: { enabled: true, groups: stored },
-    });
-    db.transaction.mockImplementation((run: (t: typeof tx) => unknown) =>
-      run(tx),
-    );
+      await expect(service.getSettingsBySlug('slug')).resolves.toEqual({
+        cutoffMinutes: 60,
+        enabled,
+        groups: [
+          { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
+          { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
+          { maxPartySize: 10, minPartySize: 5, prefix: 'C' },
+        ],
+      });
+    },
+  );
 
-    return {
-      insert,
-      result: service.updateSettings('slug', settingsDto(groups)),
-      values,
-    };
-  };
+  it('does not write any setting', async () => {
+    const { db, service } = createService({});
 
-  it('refuses to change the party size ranges while tickets are queued', async () => {
-    const { insert, result } = update(
-      [
-        { maxPartySize: 4, minPartySize: 1 },
-        { maxPartySize: 10, minPartySize: 5 },
-      ],
-      { id: 'queued' },
-    );
+    await service.getSettingsBySlug('slug');
 
-    await expect(result).rejects.toThrow('waitlistGroupsInUse');
-    expect(insert).not.toHaveBeenCalled();
-  });
-
-  it('saves other settings while tickets are queued if the ranges stay', async () => {
-    const { insert, result } = update(
-      [
-        { maxPartySize: 10, minPartySize: 3 },
-        { maxPartySize: 2, minPartySize: 1 },
-      ],
-      { id: 'queued' },
-    );
-
-    await expect(result).resolves.toBeDefined();
-    expect(insert).toHaveBeenCalled();
-  });
-
-  it('ignores the retired hold and grace minutes', async () => {
-    const { result, values } = update([{ maxPartySize: 10, minPartySize: 1 }]);
-
-    const settings = await result;
-    expect(settings).not.toHaveProperty('holdMinutes');
-    expect(settings).not.toHaveProperty('graceMinutes');
-    expect(values.mock.calls[0][0]).not.toHaveProperty('holdMinutes');
-    expect(values.mock.calls[0][0]).not.toHaveProperty('graceMinutes');
-  });
-
-  it('changes the party size ranges when no ticket is queued', async () => {
-    const { insert, result } = update([{ maxPartySize: 10, minPartySize: 1 }]);
-
-    await expect(result).resolves.toBeDefined();
-    expect(insert).toHaveBeenCalled();
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(db.update).not.toHaveBeenCalled();
   });
 });
 

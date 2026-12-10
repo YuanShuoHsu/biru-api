@@ -3,6 +3,10 @@ import { Injectable } from '@nestjs/common';
 import { I18nService } from 'nestjs-i18n';
 
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
 import type { Language } from '../db/schema/enums.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { localize } from '../menus/menus-public.service.js';
@@ -36,7 +40,11 @@ export const purchaseOrderPdfName = (id: string) => `purchase-order-${id}`;
 
 @Injectable()
 export class PurchaseOrderPdfService {
-  constructor(private readonly i18n: I18nService<I18nTranslations>) {}
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
+
+  constructor(i18n: I18nService<I18nTranslations>) {
+    this.i18n = withLiteralArgs(i18n);
+  }
 
   async render(
     storeName: string,

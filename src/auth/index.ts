@@ -42,11 +42,7 @@ import {
   IMAGE_DATA_URL_MAX_LENGTH,
   IMAGE_DATA_URL_PATTERN,
 } from '../common/constants/image.js';
-import {
-  getPickupMaxLeadMinutes,
-  PICKUP_MAX_ADVANCE_DAYS,
-  PICKUP_MAX_CUTOFF_MINUTES,
-} from '../common/constants/pickup.js';
+import { PICKUP_RULES } from '../common/constants/pickup.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import {
   AUTH_CLIENT_IP_HEADER,
@@ -86,11 +82,18 @@ const getInitialOrganization = async (userId: string) => {
   return membership?.organization;
 };
 
-const PICKUP_FIELD_MAXIMUMS = {
-  pickupLeadMinutes: getPickupMaxLeadMinutes(PICKUP_MAX_ADVANCE_DAYS),
-  pickupMaxAdvanceDays: PICKUP_MAX_ADVANCE_DAYS,
-  pickupCutoffMinutes: PICKUP_MAX_CUTOFF_MINUTES,
-};
+// 只送自取欄位的更新若改成 undefined，drizzle 會因沒有欄位可 set 而 500，所以更新時沿用目前的值
+const ignorePickupRules = <T extends Record<string, unknown>>(
+  data: T,
+  current?: Partial<Record<keyof typeof PICKUP_RULES, number>>,
+): T => ({
+  ...data,
+  ...Object.fromEntries(
+    Object.keys(PICKUP_RULES)
+      .filter((key) => Object.hasOwn(data, key))
+      .map((key) => [key, current?.[key as keyof typeof PICKUP_RULES]]),
+  ),
+});
 
 const REQUIRED_TEXT_FIELDS = [
   'name',
@@ -105,13 +108,7 @@ const REQUIRED_TEXT_FIELDS = [
 const GOOGLE_MAPS_EMBED_URL =
   /^https:\/\/www\.google\.com\/maps\/embed(\/v1\/[a-z]+)?([?#][^\n]*)?$/;
 
-const assertValidOrganizationInput = (
-  data: Record<string, unknown>,
-  current?: Pick<
-    typeof schema.organization.$inferSelect,
-    'pickupLeadMinutes' | 'pickupMaxAdvanceDays'
-  >,
-) => {
+const assertValidOrganizationInput = (data: Record<string, unknown>) => {
   for (const field of REQUIRED_TEXT_FIELDS) {
     const value = data[field];
     if (
@@ -145,35 +142,6 @@ const assertValidOrganizationInput = (
     throw new APIError('BAD_REQUEST', {
       message: 'currency must be one the payment gateway accepts',
       code: 'UNSUPPORTED_CURRENCY',
-    });
-
-  for (const [field, max] of Object.entries(PICKUP_FIELD_MAXIMUMS)) {
-    const value = data[field];
-    if (value === undefined) continue;
-
-    if (
-      typeof value !== 'number' ||
-      !Number.isInteger(value) ||
-      value < 0 ||
-      value > max
-    )
-      throw new APIError('BAD_REQUEST', {
-        message: `${field} must be an integer from 0 to ${max}`,
-      });
-  }
-
-  const leadMinutes = data.pickupLeadMinutes ?? current?.pickupLeadMinutes;
-  const advanceDays =
-    data.pickupMaxAdvanceDays ?? current?.pickupMaxAdvanceDays;
-  if (
-    (data.pickupLeadMinutes !== undefined ||
-      data.pickupMaxAdvanceDays !== undefined) &&
-    typeof leadMinutes === 'number' &&
-    typeof advanceDays === 'number' &&
-    leadMinutes > getPickupMaxLeadMinutes(advanceDays)
-  )
-    throw new APIError('BAD_REQUEST', {
-      message: `pickupLeadMinutes must be shorter than ${advanceDays + 1} days`,
     });
 
   const { dineInTableCount } = data;
@@ -500,7 +468,11 @@ export const createAuth = (
             await assertSlugAvailable(data.slug);
 
             return {
-              data: await withStoredImage(imageStorage, 'organization', data),
+              data: await withStoredImage(
+                imageStorage,
+                'organization',
+                ignorePickupRules(data),
+              ),
             };
           },
           beforeUpdateOrganization: async ({ organization: data, member }) => {
@@ -508,7 +480,7 @@ export const createAuth = (
               where: eq(schema.organization.id, member.organizationId),
             });
 
-            assertValidOrganizationInput(data, current);
+            assertValidOrganizationInput(data);
 
             authHookState().snapshot = current;
 
@@ -529,7 +501,11 @@ export const createAuth = (
             }
 
             return {
-              data: await withStoredImage(imageStorage, 'organization', data),
+              data: await withStoredImage(
+                imageStorage,
+                'organization',
+                ignorePickupRules(data, current),
+              ),
             };
           },
           afterUpdateOrganization: async ({

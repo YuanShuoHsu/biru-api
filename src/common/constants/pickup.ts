@@ -1,6 +1,13 @@
-export const PICKUP_MAX_ADVANCE_DAYS = 30;
+export const PICKUP_MIN_LEAD_MINUTES = 15;
 
-export const PICKUP_MAX_CUTOFF_MINUTES = 24 * 60;
+export const PICKUP_ADVANCE_DAYS = 7;
 
-export const getPickupMaxLeadMinutes = (advanceDays: number) =>
-  (advanceDays + 1) * 24 * 60 - 1;
+export const PICKUP_CUTOFF_MINUTES = 15;
+
+export const PICKUP_MAX_LEAD_MINUTES = 31 * 24 * 60 - 1;
+
+export const PICKUP_RULES = {
+  pickupCutoffMinutes: PICKUP_CUTOFF_MINUTES,
+  pickupLeadMinutes: PICKUP_MIN_LEAD_MINUTES,
+  pickupMaxAdvanceDays: PICKUP_ADVANCE_DAYS,
+};

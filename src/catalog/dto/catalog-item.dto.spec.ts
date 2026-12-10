@@ -140,3 +140,17 @@ describe('catalog item add-ons', () => {
     },
   );
 });
+
+describe('catalog item id arrays', () => {
+  it.each([
+    [CreateCatalogItemDto, 'excludedModifierIds'],
+    [CreateCatalogItemDto, 'modifierGroupIds'],
+    [UpdateCatalogItemDto, 'excludedModifierIds'],
+    [UpdateCatalogItemDto, 'modifierGroupIds'],
+  ] as const)('%o 拒絕含空字串的 %s', async (cls, field) => {
+    const errors = await validate(
+      plainToInstance(cls, { name, [field]: ['latte', ''] }),
+    );
+    expect(errors.map(({ property }) => property)).toContain(field);
+  });
+});

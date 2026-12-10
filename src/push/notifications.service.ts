@@ -7,6 +7,10 @@ import { I18nService } from 'nestjs-i18n';
 import webpush, { type RequestOptions } from 'web-push';
 
 import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
+import {
   pushSubscription,
   pushSubscriptionTarget,
   type PushSubscription,
@@ -38,12 +42,14 @@ type VapidDetails = NonNullable<RequestOptions['vapidDetails']>;
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
   private readonly vapidDetails: VapidDetails | null;
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     configService: ConfigService,
   ) {
+    this.i18n = withLiteralArgs(i18n);
     const publicKey = configService.get<string>('NEXT_PUBLIC_VAPID_PUBLIC_KEY');
     const privateKey = configService.get<string>('VAPID_PRIVATE_KEY');
     const contact = configService.get<string>('MAIL_USER');

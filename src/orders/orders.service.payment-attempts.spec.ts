@@ -96,4 +96,17 @@ describe('OrdersService.createPaymentAttempt', () => {
     expect(await attemptCount('o3')).toBe(0);
     spy.mockRestore();
   });
+
+  it('自取訂單在取餐前 15 分鐘過了付款期限才列入對帳', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at, pickup_time) values
+         ('due', '{"name":"客人"}', 'pickup', '4', 'OrderPaymentDue', 'Credit', 'c4', 'org', 100, now() - interval '20 minutes', now() + interval '10 minutes'),
+         ('not-due', '{"name":"客人"}', 'pickup', '5', 'OrderPaymentDue', 'Credit', 'c5', 'org', 100, now() - interval '20 minutes', now() + interval '20 minutes');`,
+    );
+
+    const ids = (await service.findOrdersToReconcile(100)).map(({ id }) => id);
+
+    expect(ids).toContain('due');
+    expect(ids).not.toContain('not-due');
+  });
 });

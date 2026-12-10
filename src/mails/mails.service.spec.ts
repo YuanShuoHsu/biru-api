@@ -222,6 +222,51 @@ describe('MailsService 語系', () => {
     expect(sent.map(({ html }) => html).join()).not.toContain('Street Rd.');
   });
 
+  it('名稱裡的 $t(...) 照字面寄出，不會被展開成其他翻譯', async () => {
+    await db
+      .update(schema.organization)
+      .set({ name: '$t(mail.organization_invitation.action_button)' })
+      .where(eq(schema.organization.id, 'store'));
+    onTestFinished(async () => {
+      await db
+        .update(schema.organization)
+        .set({ name: 'Biru' })
+        .where(eq(schema.organization.id, 'store'));
+    });
+
+    await service.sendInvitationEmail(
+      {
+        id: 'invitation',
+        email: 'new@example.com',
+        role: 'member',
+        organization: {
+          id: 'store',
+          name: '$t(mail.organization_invitation.action_button)',
+        },
+        inviter: {
+          user: {
+            name: '$t(mail.organization_invitation.roles.admin)',
+            email: 'owner@example.com',
+          },
+        },
+      },
+      request('zh-TW'),
+    );
+
+    expect(sent[0].subject).toContain(
+      '$t(mail.organization_invitation.action_button)',
+    );
+    expect(sent[0].html).toContain(
+      '$t(mail.organization_invitation.roles.admin) 邀請您',
+    );
+    expect(sent[0].html).toContain(
+      '上的 $t(mail.organization_invitation.action_button)。',
+    );
+    expect(sent[0].html).toContain(
+      '$t(mail.organization_invitation.action_button)<br>',
+    );
+  });
+
   it('門市地址的 HTML 會被跳脫，國家代碼不合法時照原樣顯示', async () => {
     await db
       .update(schema.organization)
@@ -507,9 +552,19 @@ describe('MailsService 語系', () => {
           pointAdjustments: [
             { adjuster: 'Ann', member: 'Bob', points: 50, reason: '補登' },
             { adjuster: null, member: 'Bob', points: -20, reason: null },
+            {
+              adjuster: 'Ann',
+              member: '$t(mail.platform_daily_digest.title)',
+              points: 10,
+              reason: '$t(mail.platform_daily_digest.action)',
+            },
           ],
           lowReviews: [
-            { orderNumber: 'A001', rating: 1, comment: '<b>太冰</b>' },
+            {
+              orderNumber: 'A001',
+              rating: 1,
+              comment: '<b>太冰</b> $t(mail.platform_daily_digest.title)',
+            },
             { orderNumber: 'A002', rating: 2, comment: null },
           ],
         },
@@ -569,11 +624,12 @@ describe('MailsService 語系', () => {
       '尖峰時段：14:00–15:00（2 筆）',
       '退款：1 筆',
       '熱銷品項：拿鐵 2 份和摩卡 1 份',
-      '貓罐頭人工調整：2 筆，合計 +30 個',
+      '貓罐頭人工調整：3 筆，合計 +40 個',
       'Ann 為 Bob 調整 +50 個貓罐頭：補登',
       '— 為 Bob 調整 -20 個貓罐頭：',
+      'Ann 為 $t(mail.platform_daily_digest.title) 調整 +10 個貓罐頭：$t(mail.platform_daily_digest.action)',
       '低分回饋：2 則',
-      '訂單 A001：1 星，&lt;b&gt;太冰&lt;/b&gt;',
+      '訂單 A001：1 星，&lt;b&gt;太冰&lt;/b&gt; $t(mail.platform_daily_digest.title)',
       '訂單 A002：2 星',
       '營收：$0（前一日 $0）',
       '訂單：0 筆（前一日 0 筆）',

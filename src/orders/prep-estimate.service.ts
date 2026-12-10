@@ -16,7 +16,7 @@ import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
 import { menu, menuItem, offer } from '../db/schema/menus.js';
 import { order } from '../db/schema/orders.js';
-import { type Organization, organization } from '../db/schema/organizations.js';
+import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -44,8 +44,6 @@ const OBSERVED_ORDERS_LIMIT = 20;
 
 const ITEM_OBSERVED_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
-type PrepEstimateOrganization = Pick<Organization, 'id' | 'pickupLeadMinutes'>;
-
 @Injectable()
 export class PrepEstimateService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
@@ -69,13 +67,13 @@ export class PrepEstimateService {
   }
 
   async prepMinutesWith(
-    org: PrepEstimateOrganization,
+    organizationId: string,
     ownPrepMinutes: number,
   ): Promise<number> {
     const now = new Date();
     const [queue, pace] = await Promise.all([
-      this.queueOf(org, now),
-      this.paceOf(org.id, now),
+      this.queueOf(organizationId, now),
+      this.paceOf(organizationId, now),
     ]);
 
     return estimatePrepMinutes(queue, ownPrepMinutes, now, pace).minutes;
@@ -83,7 +81,7 @@ export class PrepEstimateService {
 
   async findPrepTimesBySlug(slug: string): Promise<PrepTimeResponseDto[]> {
     const org = await this.db.query.organization.findFirst({
-      columns: { id: true, pickupLeadMinutes: true },
+      columns: { id: true },
       where: eq(organization.slug, slug),
     });
     if (!org) throw organizationNotFoundError();
@@ -125,9 +123,7 @@ export class PrepEstimateService {
     return items.map(({ menuItemId, name }) => ({
       menuItemId,
       name,
-      leadTimeMinutes: orderPrepMinutes(org.pickupLeadMinutes, [
-        leadTimeOf(menuItemId),
-      ]),
+      leadTimeMinutes: orderPrepMinutes([leadTimeOf(menuItemId)]),
       ...observedOf(menuItemId),
     }));
   }
@@ -148,19 +144,19 @@ export class PrepEstimateService {
     leadMinutes = 0,
   ): Promise<PrepEstimateResponseDto | null> {
     const org = await this.db.query.organization.findFirst({
-      columns: { id: true, pickupLeadMinutes: true },
+      columns: { id: true },
       where,
     });
     if (!org) return null;
 
     const now = new Date();
     const [queue, pace] = await Promise.all([
-      this.queueOf(org, now),
+      this.queueOf(org.id, now),
       this.paceOf(org.id, now),
     ]);
     const { minutes, queuedOrders } = estimatePrepMinutes(
       queue,
-      orderPrepMinutes(org.pickupLeadMinutes, [leadMinutes]),
+      orderPrepMinutes([leadMinutes]),
       now,
       pace,
     );
@@ -203,13 +199,13 @@ export class PrepEstimateService {
   }
 
   private async queueOf(
-    org: PrepEstimateOrganization,
+    organizationId: string,
     now: Date,
   ): Promise<QueuedOrder[]> {
     const processing = await this.db.query.order.findMany({
       columns: { pickupTime: true },
       where: and(
-        eq(order.sellerId, org.id),
+        eq(order.sellerId, organizationId),
         eq(order.orderStatus, 'OrderProcessing'),
         gte(
           BOARD_AT,
@@ -247,7 +243,6 @@ export class PrepEstimateService {
     return making.map(({ items, pickupTime }) => ({
       pickupTime,
       prepMinutes: orderPrepMinutes(
-        org.pickupLeadMinutes,
         items.map((item) =>
           itemLeadTimeMinutes(leadTimeOf, item.menuItemId, item.addOns ?? []),
         ),

@@ -4,6 +4,10 @@ import { eq } from 'drizzle-orm';
 import { I18nService } from 'nestjs-i18n';
 
 import { PRODUCT_NAME } from '../common/constants/product.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
 import type { Language } from '../db/schema/enums.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -38,11 +42,15 @@ const NOTE_GAP = mm(6);
 
 @Injectable()
 export class MenuPdfService {
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     private readonly publicMenusService: PublicMenusService,
-  ) {}
+  ) {
+    this.i18n = withLiteralArgs(i18n);
+  }
 
   async orderMenu(organizationId: string, lang: Language): Promise<Buffer> {
     const [menu, store] = await Promise.all([

@@ -119,3 +119,16 @@ describe('catalog modifier rules', () => {
     },
   );
 });
+
+describe('catalog modifier rule ids', () => {
+  it.each([
+    [CreateCatalogModifierDto, 'requiresModifierIds'],
+    [CreateCatalogModifierDto, 'excludesModifierIds'],
+    [UpdateCatalogModifierDto, 'requiresModifierIds'],
+    [UpdateCatalogModifierDto, 'excludesModifierIds'],
+  ] as const)('%o 拒絕含空字串的 %s', async (cls, field) => {
+    expect(
+      await errorsOf(cls, { displayName, [field]: ['oat-milk', ''] }),
+    ).toContain(field);
+  });
+});

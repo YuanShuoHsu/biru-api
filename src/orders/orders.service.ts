@@ -56,6 +56,11 @@ import {
   ADMIN_BOARD_DONE_COLUMN_LIMIT,
 } from '../common/constants/board.js';
 import {
+  PICKUP_ADVANCE_DAYS,
+  PICKUP_CUTOFF_MINUTES,
+  PICKUP_MIN_LEAD_MINUTES,
+} from '../common/constants/pickup.js';
+import {
   STORE_UTC_OFFSET,
   STORE_UTC_OFFSET_MS,
 } from '../common/constants/timezone.js';
@@ -233,14 +238,13 @@ const PAYMENT_DEADLINE = sql`GREATEST(
   ${order.createdAt} + make_interval(secs => ${MIN_PAYMENT_WINDOW_MS / 1000}),
   LEAST(
     ${order.createdAt} + make_interval(secs => ${PAYMENT_WINDOW_MS / 1000}),
-    ${order.pickupTime} - make_interval(mins => ${organization.pickupLeadMinutes})
+    ${order.pickupTime} - make_interval(mins => ${PICKUP_MIN_LEAD_MINUTES})
   )
 )`.mapWith(order.createdAt);
 
-const paymentDeadlineOf = (
+export const paymentDeadlineOf = (
   createdAt: Date,
   pickupTime: Date | null,
-  leadMinutes: number,
 ): Date => {
   const latest = createdAt.getTime() + PAYMENT_WINDOW_MS;
   if (!pickupTime) return new Date(latest);
@@ -248,7 +252,10 @@ const paymentDeadlineOf = (
   return new Date(
     Math.max(
       createdAt.getTime() + MIN_PAYMENT_WINDOW_MS,
-      Math.min(latest, pickupTime.getTime() - leadMinutes * 60 * 1000),
+      Math.min(
+        latest,
+        pickupTime.getTime() - PICKUP_MIN_LEAD_MINUTES * 60 * 1000,
+      ),
     ),
   );
 };
@@ -531,8 +538,8 @@ export class OrdersService {
     if (pickupTime.getTime() % (PICKUP_MINUTES_STEP * 60 * 1000) !== 0)
       throw badRequestError('pickupTimeInvalid');
 
-    const advanceDays = Math.max(org.pickupMaxAdvanceDays, 0);
-    const advanceLimit = startOfDay().getTime() + (advanceDays + 1) * DAY_MS;
+    const advanceLimit =
+      startOfDay().getTime() + (PICKUP_ADVANCE_DAYS + 1) * DAY_MS;
     if (pickupTime.getTime() >= advanceLimit)
       throw badRequestError('pickupTooFarAhead');
 
@@ -540,16 +547,11 @@ export class OrdersService {
       this.db,
       org.id,
       new Date(pickupTime.getTime() - DAY_MS),
-      new Date(
-        pickupTime.getTime() +
-          Math.max(org.pickupCutoffMinutes, 0) * 60_000 +
-          DAY_MS,
-      ),
+      new Date(pickupTime.getTime() + PICKUP_CUTOFF_MINUTES * 60_000 + DAY_MS),
     );
 
     const hoursError = pickupHoursError(
       openingCalendar(org.openingHours, specialHours),
-      org.pickupCutoffMinutes,
       pickupTime,
     );
     if (hoursError) throw badRequestError(hoursError);
@@ -635,11 +637,8 @@ export class OrdersService {
 
     if (pickupTime) {
       const prepMinutes = await this.prepEstimateService.prepMinutesWith(
-        org,
-        orderPrepMinutes(
-          org.pickupLeadMinutes,
-          orderItemsData.map((i) => i.leadTimeMinutes),
-        ),
+        org.id,
+        orderPrepMinutes(orderItemsData.map((i) => i.leadTimeMinutes)),
       );
       if (
         pickupTime.getTime() <
@@ -1553,7 +1552,7 @@ export class OrdersService {
   > {
     const found = await this.db.query.order.findFirst({
       where: eq(order.id, orderId),
-      with: { items: true, seller: true },
+      with: { items: true },
     });
     if (!found) throw notFoundError('orderNotFound');
 
@@ -1561,11 +1560,7 @@ export class OrdersService {
     if (found.paymentMethod === 'Cash' || !confirmationNumber)
       throw badRequestError('onlinePaymentNotRequired');
 
-    const deadline = paymentDeadlineOf(
-      found.createdAt,
-      found.pickupTime,
-      found.seller.pickupLeadMinutes,
-    );
+    const deadline = paymentDeadlineOf(found.createdAt, found.pickupTime);
 
     const merchantTradeNo = generateMerchantTradeNo();
 
@@ -1791,7 +1786,6 @@ export class OrdersService {
         paymentMethod: order.paymentMethod,
       })
       .from(order)
-      .innerJoin(organization, eq(order.sellerId, organization.id))
       .where(
         or(
           and(

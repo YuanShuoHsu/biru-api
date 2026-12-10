@@ -10,7 +10,10 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
-import { PICKUP_MAX_ADVANCE_DAYS } from '../common/constants/pickup.js';
+import {
+  PICKUP_ADVANCE_DAYS,
+  PICKUP_RULES,
+} from '../common/constants/pickup.js';
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import { resolveAuditLabels } from '../common/utils/audit-resources.js';
 import * as schema from '../db/schema/index.js';
@@ -163,6 +166,28 @@ describe('OrganizationsService 團隊介紹', () => {
     } finally {
       await client.exec(
         "delete from organization_slug_history where id in ('h1', 'h2')",
+      );
+    }
+  });
+
+  it('回應的自取規則一律是全品牌常數，不讀門市欄位', async () => {
+    await client.exec(
+      `update organization set pickup_lead_minutes = 60, pickup_max_advance_days = 30, pickup_cutoff_minutes = 90 where id = 'biru'`,
+    );
+
+    try {
+      expect(await service.organizationBySlug('biru')).toMatchObject(
+        PICKUP_RULES,
+      );
+      expect(
+        (await service.organizations()).find(({ id }) => id === 'biru'),
+      ).toMatchObject(PICKUP_RULES);
+      expect(await service.setMenuSettings('biru', {})).toMatchObject(
+        PICKUP_RULES,
+      );
+    } finally {
+      await client.exec(
+        `update organization set pickup_lead_minutes = 15, pickup_max_advance_days = 7, pickup_cutoff_minutes = 15 where id = 'biru'`,
       );
     }
   });
@@ -598,13 +623,13 @@ describe('OrganizationsService.upcomingSpecialHours', () => {
       insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours, note) values
         ('ended', 'biru', '${day(-4)}', '${day(-2)}', null, null),
         ('ongoing', 'biru', '${day(-1)}', '${day(0)}', null, '颱風停業'),
-        ('last', 'biru', '${day(PICKUP_MAX_ADVANCE_DAYS)}', '${day(PICKUP_MAX_ADVANCE_DAYS + 2)}', 'Mo-Su 10:00-15:00', null),
-        ('beyond', 'biru', '${day(PICKUP_MAX_ADVANCE_DAYS + 3)}', '${day(PICKUP_MAX_ADVANCE_DAYS + 3)}', null, null),
+        ('last', 'biru', '${day(PICKUP_ADVANCE_DAYS)}', '${day(PICKUP_ADVANCE_DAYS + 2)}', 'Mo-Su 10:00-15:00', null),
+        ('beyond', 'biru', '${day(PICKUP_ADVANCE_DAYS + 3)}', '${day(PICKUP_ADVANCE_DAYS + 3)}', null, null),
         ('other-ended', 'other', '${day(-3)}', '${day(-2)}', null, null),
         ('other-yesterday', 'other', '${day(-1)}', '${day(-1)}', null, null),
         ('other', 'other', '${day(1)}', '${day(1)}', null, null),
-        ('other-day-after-last', 'other', '${day(PICKUP_MAX_ADVANCE_DAYS + 1)}', '${day(PICKUP_MAX_ADVANCE_DAYS + 1)}', null, null),
-        ('other-beyond', 'other', '${day(PICKUP_MAX_ADVANCE_DAYS + 2)}', '${day(PICKUP_MAX_ADVANCE_DAYS + 2)}', null, null);
+        ('other-day-after-last', 'other', '${day(PICKUP_ADVANCE_DAYS + 1)}', '${day(PICKUP_ADVANCE_DAYS + 1)}', null, null),
+        ('other-beyond', 'other', '${day(PICKUP_ADVANCE_DAYS + 2)}', '${day(PICKUP_ADVANCE_DAYS + 2)}', null, null);
     `);
   }, 60_000);
 
@@ -625,8 +650,8 @@ describe('OrganizationsService.upcomingSpecialHours', () => {
         id: 'last',
         note: null,
         openingHours: 'Mo-Su 10:00-15:00',
-        validFrom: day(PICKUP_MAX_ADVANCE_DAYS),
-        validThrough: day(PICKUP_MAX_ADVANCE_DAYS + 2),
+        validFrom: day(PICKUP_ADVANCE_DAYS),
+        validThrough: day(PICKUP_ADVANCE_DAYS + 2),
       },
     ]);
   });

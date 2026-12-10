@@ -11,11 +11,11 @@ import type {
   WaitlistTicketStatus,
 } from '../db/schema/waitlist.js';
 
-export const DEFAULT_CUTOFF_MINUTES = 60;
+export const WAITLIST_CUTOFF_MINUTES = 60;
 export const CALLED_HOLD_MINUTES = 10;
 const CONFIRMED_HOLD_MINUTES = 20;
 
-export const DEFAULT_WAITLIST_GROUPS: WaitlistGroup[] = [
+export const WAITLIST_GROUPS: WaitlistGroup[] = [
   { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
   { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
   { maxPartySize: 10, minPartySize: 5, prefix: 'C' },
@@ -58,20 +58,6 @@ export const getAvailableTransitions = (
   from: WaitlistTicketStatus,
 ): StaffTransitionStatus[] =>
   STAFF_TRANSITION_STATUSES.filter((to) => canTransition(from, to));
-
-export const isValidGroups = (
-  groups: Omit<WaitlistGroup, 'prefix'>[],
-): boolean => {
-  if (!groups.length) return false;
-
-  const sorted = [...groups].sort((a, b) => a.minPartySize - b.minPartySize);
-
-  return sorted.every(
-    ({ maxPartySize, minPartySize }, index) =>
-      minPartySize <= maxPartySize &&
-      minPartySize === (index ? sorted[index - 1].maxPartySize + 1 : 1),
-  );
-};
 
 export const findGroup = (
   groups: WaitlistGroup[],

@@ -29,6 +29,10 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
@@ -176,13 +180,15 @@ type ItemsByPrinter = Map<string, string[]>;
 @Injectable()
 export class OrderTicketService implements PrintJobSource {
   private readonly logger = new Logger(OrderTicketService.name);
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly eventEmitter: EventEmitter2,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     private readonly printersService: PrintersService,
   ) {
+    this.i18n = withLiteralArgs(i18n);
     printersService.registerSource('orderTicket', this);
   }
 

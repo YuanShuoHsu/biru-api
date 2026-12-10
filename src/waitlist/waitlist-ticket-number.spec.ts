@@ -41,14 +41,7 @@ describe('WaitlistService.createTicket number after midnight', () => {
       addressRegion: '臺北市',
       postalCode: '100',
       streetAddress: '忠孝西路一段 1 號',
-    });
-    await db.insert(schema.waitlistSetting).values({
-      organizationId: 'store',
-      enabled: true,
-      groups: [
-        { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
-        { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
-      ],
+      dineInTableCount: 4,
     });
   }, 60_000);
 

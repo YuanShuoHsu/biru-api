@@ -14,6 +14,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import {
+  ApiBody,
   ApiExtraModels,
   ApiHeader,
   ApiOkResponse,
@@ -327,16 +328,14 @@ export class WaitlistController {
 
   @Put('settings')
   @Roles({ waitlistSetting: ['update'] }, 'organizationSlug')
-  @Audit({
-    resource: 'organization',
-    idSource: { column: 'organizationId', organization: true },
-    via: { table: 'waitlistSetting', ownerColumn: 'organizationId' },
+  @ApiOperation({
+    deprecated: true,
+    summary: '已停用：候位設定改為全品牌規則，送出的值會被忽略，回傳目前的設定',
   })
-  @ApiOperation({ summary: '更新候位設定' })
+  @ApiBody({ type: UpdateWaitlistSettingsDto })
   updateSettings(
     @Param('organizationSlug') organizationSlug: string,
-    @Body() dto: UpdateWaitlistSettingsDto,
   ): Promise<WaitlistSettingsResponseDto> {
-    return this.waitlistService.updateSettings(organizationSlug, dto);
+    return this.waitlistService.getSettingsBySlug(organizationSlug);
   }
 }
