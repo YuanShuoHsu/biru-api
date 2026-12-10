@@ -47,7 +47,7 @@ import type { OrderTicketJob, Printer } from '../db/schema/printers.js';
 import { orderTicketJob, printer } from '../db/schema/printers.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
-import { menuItem, modifier } from '../db/schema/menus.js';
+import { menuItem, menuSection, modifier } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -1143,20 +1143,39 @@ export class OrdersService {
   ): Promise<KitchenOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
-    const printerIds = stationId
+    const stationIds = printerId
       ? (
           await this.db
-            .select({ id: printer.id })
+            .select({ id: printer.kitchenStationId })
             .from(printer)
             .where(
               and(
                 eq(printer.organizationId, org.id),
-                eq(printer.kitchenStationId, stationId),
-                printerId ? eq(printer.id, printerId) : undefined,
+                eq(printer.id, printerId),
               ),
             )
-        ).map(({ id }) => id)
-      : printerId && [printerId];
+        ).flatMap(({ id }) =>
+          id && (!stationId || id === stationId) ? [id] : [],
+        )
+      : stationId && [stationId];
+
+    if (stationIds && !stationIds.length) return [];
+
+    const stationItemIds = (stationIds: string[], where?: SQL) =>
+      this.db
+        .select({ id: orderItem.id })
+        .from(orderItem)
+        .innerJoin(menuItem, eq(menuItem.id, orderItem.menuItemId))
+        .leftJoin(menuSection, eq(menuSection.id, menuItem.menuSectionId))
+        .where(
+          and(
+            where,
+            inArray(
+              sql`coalesce(${menuItem.kitchenStationId}, ${menuSection.kitchenStationId})`,
+              stationIds,
+            ),
+          ),
+        );
 
     const found = await this.db.query.order.findMany({
       where: and(
@@ -1166,20 +1185,12 @@ export class OrdersService {
           BOARD_AT,
           utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
         ),
-        printerIds
+        stationIds
           ? exists(
-              this.db
-                .select({ id: orderTicketJob.id })
-                .from(orderTicketJob)
-                .where(
-                  and(
-                    eq(orderTicketJob.orderId, order.id),
-                    inArray(orderTicketJob.printerId, printerIds),
-                    eq(orderTicketJob.kind, 'order'),
-                    eq(orderTicketJob.copy, 'original'),
-                    ne(orderTicketJob.status, 'cancelled'),
-                  ),
-                ),
+              stationItemIds(
+                stationIds,
+                and(eq(orderItem.orderId, order.id), not(awaitsCustomerCupSql)),
+              ),
             )
           : undefined,
         or(
@@ -1222,23 +1233,26 @@ export class OrdersService {
         : [],
     );
 
+    const stationItems =
+      stationIds &&
+      found.length &&
+      new Set(
+        (
+          await stationItemIds(
+            stationIds,
+            inArray(
+              orderItem.orderId,
+              found.map(({ id }) => id),
+            ),
+          )
+        ).map(({ id }) => id),
+      );
+
     return found.flatMap((current) => {
-      const stationItemIds =
-        printerIds &&
-        new Set(
-          current.orderTicketJobs.flatMap((job) =>
-            !!job.printerId &&
-            printerIds.includes(job.printerId) &&
-            job.kind === 'order' &&
-            job.copy === 'original'
-              ? job.orderItemIds
-              : [],
-          ),
-        );
       const items = current.items
         .filter(
           (item) =>
-            (!stationItemIds || stationItemIds.has(item.id)) &&
+            (!stationItems || stationItems.has(item.id)) &&
             !awaitsCustomerCup(item),
         )
         .map((item) => ({
@@ -1246,7 +1260,7 @@ export class OrdersService {
           refundedQuantity: refundedQuantities.get(item.id) ?? 0,
         }));
 
-      return stationItemIds && !items.length
+      return stationItems && !items.length
         ? []
         : [Object.assign(toAdminOrderWithInvoice(current), { items })];
     });
