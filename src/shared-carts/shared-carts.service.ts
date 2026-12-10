@@ -68,7 +68,10 @@ import {
   type JoinSharedCartDto,
   type SharedCartProfileDto,
 } from './dto/shared-cart.dto.js';
-import type { SharedCartResponseDto } from './dto/shared-cart-response.dto.js';
+import type {
+  SharedCartItemUnavailableCode,
+  SharedCartResponseDto,
+} from './dto/shared-cart-response.dto.js';
 import {
   badRequestError,
   conflictError,
@@ -129,16 +132,11 @@ const availableAtFor = (mode: OrderMode) =>
   mode === 'pickup' ? null : new Date();
 
 const unavailableReasonOf = (error: HttpException) => {
-  const response = error.getResponse();
-  if (
-    typeof response === 'object' &&
-    'code' in response &&
-    'message' in response &&
-    typeof response.code === 'string' &&
-    typeof response.message === 'string'
-  )
-    return { code: response.code, message: response.message };
-  return unavailableReasonOf(orderBadRequestError('menuItemUnavailable'));
+  const { code, message } = error.getResponse() as {
+    code: SharedCartItemUnavailableCode;
+    message: string;
+  };
+  return { code, message };
 };
 
 const randomAnimal = () =>

@@ -8,6 +8,7 @@ import {
   type SharedCartParticipantStatus,
 } from '../../db/schema/shared-carts.js';
 import { CreateOrderItemDto } from '../../orders/dto/create-order.dto.js';
+import { orderErrorCodes } from '../../orders/order-errors.js';
 
 class SharedCartProfileResponseDto {
   id: string;
@@ -46,12 +47,15 @@ class SharedCartRequestResponseDto extends SharedCartProfileResponseDto {
   requestedAt: Date;
 }
 
+export type SharedCartItemUnavailableCode = (typeof orderErrorCodes)[number];
+
 class SharedCartItemUnavailableDto {
   @ApiProperty({
-    description:
-      '與送單時會回的錯誤代碼相同，例如 menuItemUnavailable、menuItemUnavailableAtTime、modifierUnavailable、eligibleQuantityExceeded',
+    description: '與送單時會回的錯誤代碼相同',
+    enum: orderErrorCodes,
+    enumName: 'OrderErrorCode',
   })
-  code: string;
+  code: SharedCartItemUnavailableCode;
 
   @ApiProperty({ description: '依請求語系翻譯的原因' })
   message: string;
