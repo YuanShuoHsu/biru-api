@@ -28,12 +28,14 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
 
+import { I18nLang } from 'nestjs-i18n';
 import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
+import { toLanguage } from '../common/utils/language.js';
 import { orderStatusEnum, type OrderStatus } from '../db/schema/orders.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 
@@ -107,6 +109,7 @@ export class OrdersController {
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: CreateOrderDto,
     @IdempotencyKey() idempotencyKey: string | null,
+    @I18nLang() lang: string,
     @Session() session: UserSession | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -118,6 +121,7 @@ export class OrdersController {
       organizationSlug,
       dto,
       session?.user.id || null,
+      toLanguage(lang),
       idempotencyKey,
       qrSessionValue,
       req.cookies as Record<string, unknown> | undefined,

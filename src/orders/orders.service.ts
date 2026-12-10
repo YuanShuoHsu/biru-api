@@ -35,6 +35,7 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 import { auditLog } from '../db/schema/audit.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
+import type { Language } from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
 import { orderReview } from '../db/schema/order-reviews.js';
@@ -561,6 +562,7 @@ export class OrdersService {
     organizationSlug: string,
     dto: CreateOrderDto,
     userId: string | null,
+    locale: Language,
     idempotencyKey: string | null,
     qrSessionValue?: string,
     sharedCartCookies?: SharedCartCookies,
@@ -718,6 +720,7 @@ export class OrdersService {
             mode: dto.mode,
             orderNumber: String(pickupDayCount + 1),
             customer: dto.customer,
+            locale,
             paymentMethod: dto.payment,
             orderStatus: 'OrderPaymentDue',
             confirmationNumber,

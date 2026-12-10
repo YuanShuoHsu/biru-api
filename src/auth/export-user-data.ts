@@ -42,6 +42,7 @@ const ORDER_COLUMNS = {
   confirmationNumber: true,
   orderStatus: true,
   customer: true,
+  locale: true,
   orderDate: true,
   paymentMethod: true,
   paymentMethodId: true,

@@ -236,6 +236,7 @@ describe('OrdersService.createOrder', () => {
           'slug',
           dtoOf({ mode: 'pickup', payment: 'Cash' }),
           null,
+          'zh-TW',
           null,
         ),
       ).rejects.toThrow('cashUnavailableForMode');
@@ -250,6 +251,7 @@ describe('OrdersService.createOrder', () => {
           'slug',
           dtoOf({ pickupTime: '2026-10-22T12:00:00+08:00' }),
           null,
+          'zh-TW',
           null,
         ),
       ).rejects.toThrow('pickupTimeUnavailableForMode');
@@ -269,6 +271,7 @@ describe('OrdersService.createOrder', () => {
           'slug',
           dtoOf({ mode: 'dineIn', tableNumber: 7 }),
           null,
+          'zh-TW',
           null,
           qrSessionOf(),
         ),
@@ -287,6 +290,7 @@ describe('OrdersService.createOrder', () => {
             'slug',
             dtoOf({ mode: 'dineIn', tableNumber: 7 }),
             null,
+            'zh-TW',
             null,
             qrSession,
           ),
@@ -304,6 +308,7 @@ describe('OrdersService.createOrder', () => {
           'slug',
           dtoOf({ mode: 'dineIn', partySize: 2, tableNumber: 13 }),
           null,
+          'zh-TW',
           null,
           sessionOf('dineIn', 13),
         ),
@@ -318,11 +323,27 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf({ mode: 'dineIn', partySize: 2, tableNumber: 7 }),
         null,
+        'zh-TW',
         null,
         sessionOf('dineIn', 7),
       );
 
       expect(inserted.get(order)).toMatchObject({ tableNumber: 7 });
+    });
+
+    it('訂單記下顧客下單時的語系', async () => {
+      const { inserted, service } = createService();
+
+      await service.createOrder(
+        'slug',
+        dtoOf({ mode: 'dineIn', partySize: 2, tableNumber: 7 }),
+        null,
+        'ja',
+        null,
+        sessionOf('dineIn', 7),
+      );
+
+      expect(inserted.get(order)).toMatchObject({ locale: 'ja' });
     });
 
     it('尚未換過 QR secret 的門市沿用舊金鑰', async () => {
@@ -332,6 +353,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf({ mode: 'dineIn', partySize: 2, tableNumber: 7 }),
         null,
+        'zh-TW',
         null,
         sessionOf('dineIn', 7, ORG_ID, null),
       );
@@ -361,6 +383,7 @@ describe('OrdersService.createOrder', () => {
           'slug',
           dtoOf({ mode, payment }),
           null,
+          'zh-TW',
           null,
           scanned ? sessionOf(...scanned) : undefined,
         ),
@@ -379,6 +402,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf({ mode, payment }),
         null,
+        'zh-TW',
         null,
         sessionOf(mode),
       );
@@ -413,7 +437,7 @@ describe('OrdersService.createOrder', () => {
       ]);
 
       await expect(
-        service.createOrder('slug', pickupDto(30), null, null),
+        service.createOrder('slug', pickupDto(30), null, 'zh-TW', null),
       ).rejects.toThrow('common.orders.pickupTooSoon');
       expect(db.transaction).not.toHaveBeenCalled();
     });
@@ -424,7 +448,7 @@ describe('OrdersService.createOrder', () => {
         { ...resolvedItems[0], leadTimeMinutes: 40 },
       ]);
 
-      await service.createOrder('slug', pickupDto(45), null, null);
+      await service.createOrder('slug', pickupDto(45), null, 'zh-TW', null);
 
       expect(inserted.get(order)).toMatchObject({
         pickupTime: new Date(pickupAt(45)),
@@ -435,7 +459,7 @@ describe('OrdersService.createOrder', () => {
       const { db, service } = createService();
 
       await expect(
-        service.createOrder('slug', pickupDto(0), null, null),
+        service.createOrder('slug', pickupDto(0), null, 'zh-TW', null),
       ).rejects.toThrow('common.orders.pickupTooSoon');
       expect(db.transaction).not.toHaveBeenCalled();
     });
@@ -444,7 +468,7 @@ describe('OrdersService.createOrder', () => {
       const { db, service } = createService({ queuedPrepMinutes: 20 });
 
       await expect(
-        service.createOrder('slug', pickupDto(30), null, null),
+        service.createOrder('slug', pickupDto(30), null, 'zh-TW', null),
       ).rejects.toThrow('common.orders.pickupTooSoon');
       expect(db.transaction).not.toHaveBeenCalled();
     });
@@ -452,7 +476,7 @@ describe('OrdersService.createOrder', () => {
     it('取餐時間留足佇列與本單製作時間可以下單', async () => {
       const { inserted, service } = createService({ queuedPrepMinutes: 20 });
 
-      await service.createOrder('slug', pickupDto(45), null, null);
+      await service.createOrder('slug', pickupDto(45), null, 'zh-TW', null);
 
       expect(inserted.get(order)).toMatchObject({
         pickupTime: new Date(pickupAt(45)),
@@ -462,7 +486,7 @@ describe('OrdersService.createOrder', () => {
     it('品項備餐時間比門市短時，仍以門市備餐時間為準', async () => {
       const { inserted, service } = createService();
 
-      await service.createOrder('slug', pickupDto(15), null, null);
+      await service.createOrder('slug', pickupDto(15), null, 'zh-TW', null);
 
       expect(inserted.get(order)).toMatchObject({
         pickupTime: new Date(pickupAt(15)),
@@ -481,7 +505,7 @@ describe('OrdersService.createOrder', () => {
       });
 
       await expect(
-        service.createOrder('slug', pickupDto(45), null, null),
+        service.createOrder('slug', pickupDto(45), null, 'zh-TW', null),
       ).rejects.toThrow('common.orders.pickupOutsideOpeningHours');
       expect(db.transaction).not.toHaveBeenCalled();
     });
@@ -498,7 +522,7 @@ describe('OrdersService.createOrder', () => {
         ],
       });
 
-      await service.createOrder('slug', pickupDto(45), null, null);
+      await service.createOrder('slug', pickupDto(45), null, 'zh-TW', null);
 
       expect(inserted.get(order)).toMatchObject({
         pickupTime: new Date(pickupAt(45)),
@@ -517,9 +541,21 @@ describe('OrdersService.createOrder', () => {
         ],
       });
 
-      await service.createOrder('slug', pickupDto(15 * 60), null, null);
+      await service.createOrder(
+        'slug',
+        pickupDto(15 * 60),
+        null,
+        'zh-TW',
+        null,
+      );
       await expect(
-        service.createOrder('slug', pickupDto(16 * 60 + 30), null, null),
+        service.createOrder(
+          'slug',
+          pickupDto(16 * 60 + 30),
+          null,
+          'zh-TW',
+          null,
+        ),
       ).rejects.toThrow('common.orders.pickupOutsideOpeningHours');
 
       expect(inserted.get(order)).toMatchObject({
@@ -539,7 +575,7 @@ describe('OrdersService.createOrder', () => {
       });
 
       await expect(
-        service.createOrder('slug', pickupDto(45), null, null),
+        service.createOrder('slug', pickupDto(45), null, 'zh-TW', null),
       ).rejects.toThrow('common.orders.pickupOutsideOpeningHours');
     });
   });
@@ -557,6 +593,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         baseDto,
         null,
+        'zh-TW',
         'key',
         sessionOf('counter'),
       );
@@ -577,7 +614,14 @@ describe('OrdersService.createOrder', () => {
       });
 
       await expect(
-        service.createOrder('slug', baseDto, null, 'key', sessionOf('counter')),
+        service.createOrder(
+          'slug',
+          baseDto,
+          null,
+          'zh-TW',
+          'key',
+          sessionOf('counter'),
+        ),
       ).resolves.toBeDefined();
       expect(db.transaction).not.toHaveBeenCalled();
     });
@@ -588,7 +632,14 @@ describe('OrdersService.createOrder', () => {
       });
 
       await expect(
-        service.createOrder('slug', baseDto, null, 'key', sessionOf('counter')),
+        service.createOrder(
+          'slug',
+          baseDto,
+          null,
+          'zh-TW',
+          'key',
+          sessionOf('counter'),
+        ),
       ).rejects.toThrow(ConflictException);
       expect(db.transaction).not.toHaveBeenCalled();
     });
@@ -602,6 +653,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         baseDto,
         null,
+        'zh-TW',
         'key',
         sessionOf('counter'),
       );
@@ -617,6 +669,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         baseDto,
         null,
+        'zh-TW',
         'key',
         sessionOf('counter'),
       );
@@ -636,6 +689,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         baseDto,
         null,
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -658,6 +712,7 @@ describe('OrdersService.createOrder', () => {
           'slug',
           baseDto,
           'member',
+          'zh-TW',
           null,
           sessionOf('counter'),
         ),
@@ -673,6 +728,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         baseDto,
         null,
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -692,6 +748,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         baseDto,
         null,
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -713,6 +770,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         baseDto,
         null,
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -734,7 +792,14 @@ describe('OrdersService.createOrder', () => {
       });
 
       await expect(
-        service.createOrder('slug', baseDto, null, null, sessionOf('counter')),
+        service.createOrder(
+          'slug',
+          baseDto,
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
       ).rejects.toMatchObject({
         status: 400,
         response: {
@@ -751,7 +816,14 @@ describe('OrdersService.createOrder', () => {
       });
 
       await expect(
-        service.createOrder('slug', baseDto, null, null, sessionOf('counter')),
+        service.createOrder(
+          'slug',
+          baseDto,
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
       ).rejects.toMatchObject({
         status: 400,
         response: {
@@ -774,6 +846,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf({ discountCode: 'save30' }),
         'user',
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -807,6 +880,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf(),
         'user',
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -814,6 +888,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf(),
         null,
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -836,6 +911,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf({ discountCode: 'FREE' }),
         'user',
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -856,7 +932,14 @@ describe('OrdersService.createOrder', () => {
       ]);
 
       await expect(
-        service.createOrder('slug', baseDto, null, null, sessionOf('counter')),
+        service.createOrder(
+          'slug',
+          baseDto,
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
       ).rejects.toThrow('common.orders.orderTotalTooLarge');
       expect(db.transaction).not.toHaveBeenCalled();
     });
@@ -882,6 +965,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf({ invoice: { ...stray, type } }),
         null,
+        'zh-TW',
         null,
         sessionOf('counter'),
       );
@@ -933,6 +1017,7 @@ describe('OrdersService.createOrder', () => {
         'slug',
         dtoOf({ invoice: { carrierNum: '/ABC1234', type: 'personal' } }),
         null,
+        'zh-TW',
         null,
         sessionOf('counter'),
       );

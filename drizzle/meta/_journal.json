@@ -2318,6 +2318,13 @@
       "when": 1796894045415,
       "tag": "0330_organization_google_review_url",
       "breakpoints": true
+    },
+    {
+      "idx": 331,
+      "version": "7",
+      "when": 1796901093783,
+      "tag": "0331_order_locale",
+      "breakpoints": true
     }
   ]
 }
