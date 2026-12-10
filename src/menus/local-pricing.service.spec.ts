@@ -59,6 +59,15 @@ describe('offerPricingChanged', () => {
     expect(offerPricingChanged(next, current)).toBe(true);
   });
 
+  it('既有售價為空時，送出 0 也算改價', () => {
+    expect(
+      offerPricingChanged(
+        { price: '0' },
+        { price: null, priceSpecification: null },
+      ),
+    ).toBe(true);
+  });
+
   it('還沒有定價時，送出售價就算改價，只清除促銷則不算', () => {
     expect(offerPricingChanged({ price: '120.00' }, undefined)).toBe(true);
     expect(offerPricingChanged({ priceSpecification: null }, undefined)).toBe(
@@ -88,7 +97,9 @@ describe('LocalPricingService', () => {
       insert into menu_item (id, menu_section_id, menu_id, name, sort_order) values
         ('latte', 'section', 'menu', '{"zh-TW":"拿鐵"}', 0),
         ('tea', 'section', 'menu', '{"zh-TW":"紅茶"}', 1);
-      insert into offer (id, menu_item_id, price) values ('latte-offer', 'latte', '120.00');
+      insert into offer (id, menu_item_id, price, created_at) values
+        ('latte-later-offer', 'latte', '999.00', now()),
+        ('latte-offer', 'latte', '120.00', now() - interval '1 day');
       insert into modifier_group (id, menu_id, display_name) values ('group', 'menu', '{"zh-TW":"加料"}');
       insert into modifier (id, modifier_group_id, display_name, price_adjustment) values
         ('foam', 'group', '{"zh-TW":"奶蓋"}', 20);
@@ -128,6 +139,17 @@ describe('LocalPricingService', () => {
       ).rejects.toMatchObject({
         response: { code: 'priceSetByBrand' },
       });
+    });
+
+    it('品項有多筆定價時，以品項更新實際寫入的最早一筆比對', async () => {
+      await expect(
+        service.assertOfferPricing(
+          'org',
+          false,
+          { price: '999' },
+          { menuItemId: 'latte' },
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('店家角色送回相同的售價，或只改其他欄位時照常通過', async () => {

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 
 import {
   modifier,
@@ -43,14 +43,15 @@ export const offerPricingChanged = (
 ): boolean =>
   !!next &&
   ((next.price !== undefined &&
-    (!current || !sameAmount(next.price, current.price))) ||
+    (!current ||
+      current.price === null ||
+      Number(next.price) !== Number(current.price))) ||
     (next.priceSpecification !== undefined &&
       !sameSpecification(
         next.priceSpecification,
         current?.priceSpecification,
       )));
 
-// docs/menu-catalog.md「權限」：門市售價的寫入受 allow_local_pricing 管制，關閉時只有平台管理員能改
 @Injectable()
 export class LocalPricingService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
@@ -80,6 +81,7 @@ export class LocalPricingService {
               ? eq(offer.id, current.offerId)
               : eq(offer.menuItemId, current.menuItemId),
           )
+          .orderBy(asc(offer.createdAt), asc(offer.id))
           .limit(1)
       : [];
     if (offerPricingChanged(next, row)) throw forbiddenError('priceSetByBrand');
