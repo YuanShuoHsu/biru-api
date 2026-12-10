@@ -71,6 +71,10 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
     resource: 'holidaySubstitute',
     action: 'delete',
   },
+  'holidaySubstitute.export': {
+    resource: 'holidaySubstitute',
+    action: 'export',
+  },
   'request.create': { resource: 'attendanceRequest', action: 'create' },
   'request.review': { resource: 'attendanceRequest', action: 'review' },
   'request.reviewExtraWork': {

@@ -3,6 +3,7 @@
     "activeShiftExists": "還有尚未下班的班次，請先完成下班或補卡。",
     "annualLeaveDeferralInUse": "下一期已經用掉遞延的特休時數，無法撤銷遞延協議。",
     "annualLeaveDeferralInvalid": "這個特休年度無法記錄遞延協議，可能已有協議、已離職或年度不存在。",
+    "attendanceHolidaySubstituteExportTooLarge": "符合條件的國定假日補假超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",
     "attendanceLeaveBalanceExportTooLarge": "符合條件的休假額度超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",
     "attendanceLeaveCaseExportTooLarge": "符合條件的事件假額度超過 {max} 筆，請縮小篩選範圍（例如日期）後再匯出",
     "attendanceShiftExportTooLarge": "符合條件的班表超過 {max} 筆，請縮小篩選範圍（例如日期）後再匯出",
@@ -591,6 +592,8 @@
       "grossMarginRate": "毛利率",
       "grossProfit": "毛利",
       "headcount": "人數",
+      "holidayDate": "國定假日",
+      "holidayName": "節日",
       "hour": "小時",
       "ingredient": "食材",
       "invoiceNumber": "發票號碼",
@@ -633,6 +636,7 @@
       "shiftStartsAt": "班次開始",
       "standardCost": "標準成本",
       "status": "狀態",
+      "substituteDate": "補假日",
       "subtotal": "小計",
       "tableNumber": "桌號",
       "tax": "稅額",
@@ -656,6 +660,11 @@
       "regularLeave": "例假",
       "restDay": "休息日",
       "workday": "工作日"
+    },
+    "holidaySubstituteStatuses": {
+      "pending": "待指定",
+      "designated": "已指定",
+      "notOwed": "無須補假，請撤銷"
     },
     "inventoryTransactionReasons": {
       "batch": "製作批次",

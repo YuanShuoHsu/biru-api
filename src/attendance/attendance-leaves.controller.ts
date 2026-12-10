@@ -29,6 +29,7 @@ import {
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceHolidaySubstituteCsvService } from './attendance-holiday-substitute-csv.service.js';
 import { AttendanceLeaveBalanceCsvService } from './attendance-leave-balance-csv.service.js';
 import { AttendanceLeaveCaseCsvService } from './attendance-leave-case-csv.service.js';
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
@@ -57,6 +58,7 @@ import {
 } from './dto/attendance-leave-type-response.dto.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
 import {
+  AttendanceHolidaySubstituteExportQueryDto,
   AttendanceHolidaySubstitutePaginationQueryDto,
   AttendanceHolidaySubstitutesResponseDto,
   CreateAttendanceHolidaySubstituteDto,
@@ -71,6 +73,7 @@ import { SaveAttendanceLeaveTypeDto } from './dto/save-attendance-leave-type.dto
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceLeavesController {
   constructor(
+    private readonly attendanceHolidaySubstituteCsvService: AttendanceHolidaySubstituteCsvService,
     private readonly attendanceLeaveBalanceCsvService: AttendanceLeaveBalanceCsvService,
     private readonly attendanceLeaveCaseCsvService: AttendanceLeaveCaseCsvService,
     private readonly attendanceLeavesService: AttendanceLeavesService,
@@ -404,6 +407,28 @@ export class AttendanceLeavesController {
       actor(req, session),
       query,
     );
+  }
+
+  @Get('holiday-substitutes/export.csv')
+  @Roles({ shift: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出國定假日遇例休應補假 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportHolidaySubstitutes(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceHolidaySubstituteExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv =
+      await this.attendanceHolidaySubstituteCsvService.holidaySubstitutes(
+        actor(req, session),
+        query,
+      );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="attendance-holiday-substitutes.csv"',
+    });
   }
 
   @Post('holiday-substitutes')

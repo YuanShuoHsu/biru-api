@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
 import {
@@ -50,6 +50,11 @@ export class AttendanceHolidaySubstitutePaginationQueryDto extends PaginationQue
   @IsIn(ATTENDANCE_HOLIDAY_SUBSTITUTE_FILTER_FIELDS)
   sortBy?: AttendanceHolidaySubstituteFilterField;
 }
+
+export class AttendanceHolidaySubstituteExportQueryDto extends OmitType(
+  AttendanceHolidaySubstitutePaginationQueryDto,
+  ['limit', 'offset'] as const,
+) {}
 
 export class CreateAttendanceHolidaySubstituteDto {
   @IsUUID() employeeId: string;
