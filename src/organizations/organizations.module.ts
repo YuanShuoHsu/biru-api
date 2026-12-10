@@ -13,6 +13,7 @@ import { OrganizationClosureController } from './organization-closure.controller
 import { OrganizationMenuSettingsController } from './organization-menu-settings.controller.js';
 import { OrganizationOperatingTypeController } from './organization-operating-type.controller.js';
 import { OrganizationPlatformAdminController } from './organization-platform-admin.controller.js';
+import { OrganizationReviewSettingsController } from './organization-review-settings.controller.js';
 import { OrganizationWifiController } from './organization-wifi.controller.js';
 import { OrganizationsController } from './organizations.controller.js';
 import { OrganizationsService } from './organizations.service.js';
@@ -30,6 +31,7 @@ import { SpecialHoursService } from './special-hours.service.js';
     OrganizationMenuSettingsController,
     OrganizationOperatingTypeController,
     OrganizationPlatformAdminController,
+    OrganizationReviewSettingsController,
     OrganizationWifiController,
     OrganizationsController,
     SpecialHoursController,

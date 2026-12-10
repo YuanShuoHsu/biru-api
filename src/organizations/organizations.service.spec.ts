@@ -915,3 +915,48 @@ describe('OrganizationsService 目錄開關', () => {
     );
   });
 });
+
+describe('OrganizationsService Google 評論連結', () => {
+  let client: PGlite;
+  let service: OrganizationsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+        ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+    `);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('設定後出現在公開的門市資料，清除後為 null，且只改到指定門市', async () => {
+    const googleReviewUrl = 'https://g.page/r/CbiruCoffee/review';
+
+    await expect(
+      service.setReviewSettings('biru', { googleReviewUrl }),
+    ).resolves.toMatchObject({ id: 'biru', googleReviewUrl });
+    await expect(service.organizationBySlug('biru')).resolves.toMatchObject({
+      googleReviewUrl,
+    });
+    await expect(service.organizationBySlug('other')).resolves.toMatchObject({
+      googleReviewUrl: null,
+    });
+
+    await expect(
+      service.setReviewSettings('biru', { googleReviewUrl: null }),
+    ).resolves.toMatchObject({ googleReviewUrl: null });
+  });
+
+  it('找不到門市時回 404', async () => {
+    await expect(
+      service.setReviewSettings('missing', { googleReviewUrl: null }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+});
