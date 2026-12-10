@@ -16,7 +16,7 @@ import { I18nContext, I18nService, I18nValidationException } from 'nestjs-i18n';
 import type { Socket } from 'socket.io';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
 import { LanguageResolver } from '../resolvers/language.resolver.js';
-import { isUnstorableText } from '../utils/pg-errors.js';
+import { isUnstorableDateTime, isUnstorableText } from '../utils/pg-errors.js';
 
 const languageResolver = new LanguageResolver();
 
@@ -46,7 +46,9 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
       I18nContext.current(host)?.lang ?? languageResolver.resolve(host);
 
     const exception =
-      isUnstorableText(caught) || caught instanceof I18nValidationException
+      isUnstorableText(caught) ||
+      isUnstorableDateTime(caught) ||
+      caught instanceof I18nValidationException
         ? new BadRequestException({
             error: 'Bad Request',
             code: 'badRequest',

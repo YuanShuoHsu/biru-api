@@ -42,8 +42,8 @@ describe('AllExceptionsFilter', () => {
     vi.mocked(captureException).mockClear();
   });
 
-  it.each(['22021', '22P05'])(
-    '資料庫拒收的文字（%s，含 NUL）回 400 與翻譯後的 badRequest',
+  it.each(['22021', '22P05', '22009'])(
+    '資料庫拒收的值（%s：含 NUL 的文字或超過西元 9999 年的時間）回 400 與翻譯後的 badRequest',
     (code) => {
       const { reply, catch: handle } = setup();
 
