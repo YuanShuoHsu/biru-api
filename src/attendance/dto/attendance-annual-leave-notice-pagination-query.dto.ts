@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { IsIn, IsOptional } from 'class-validator';
 
@@ -69,3 +69,8 @@ export class AttendanceAnnualLeaveNoticePaginationQueryDto extends PaginationQue
   @IsIn(ATTENDANCE_ANNUAL_LEAVE_NOTICE_SORT_FIELDS)
   sortBy?: AttendanceAnnualLeaveNoticeSortField;
 }
+
+export class AttendanceAnnualLeaveNoticeExportQueryDto extends OmitType(
+  AttendanceAnnualLeaveNoticePaginationQueryDto,
+  ['limit', 'offset'] as const,
+) {}

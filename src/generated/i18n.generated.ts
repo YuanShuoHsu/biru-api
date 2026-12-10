@@ -77,6 +77,7 @@ export type I18nTranslations = {
             "activeShiftExists": string;
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
+            "attendanceAnnualLeaveNoticeExportTooLarge": string;
             "attendanceLeaveBalanceExportTooLarge": string;
             "attendanceLeaveCaseExportTooLarge": string;
             "attendanceShiftExportTooLarge": string;
@@ -625,6 +626,13 @@ export type I18nTranslations = {
             "resultUnknown": string;
         };
         "reports": {
+            "annualLeaveSettlements": {
+                "ongoing": string;
+                "paid": string;
+                "deferred": string;
+                "unrecorded": string;
+                "nothingUnused": string;
+            };
             "attendanceFlags": {
                 "absent": string;
                 "early": string;
@@ -640,6 +648,7 @@ export type I18nTranslations = {
                 "balance": string;
                 "breakMinutes": string;
                 "buyerIdentifier": string;
+                "carriedIn": string;
                 "caseReference": string;
                 "category": string;
                 "clockInAt": string;
@@ -683,6 +692,7 @@ export type I18nTranslations = {
                 "netPay": string;
                 "noJobTitle": string;
                 "note": string;
+                "notifiedAt": string;
                 "opening": string;
                 "orderNumber": string;
                 "orderStatus": string;
@@ -703,6 +713,7 @@ export type I18nTranslations = {
                 "refundedQuantity": string;
                 "revenue": string;
                 "revenueExcludingTax": string;
+                "settlement": string;
                 "shiftEndsAt": string;
                 "shiftStartsAt": string;
                 "standardCost": string;
@@ -716,6 +727,8 @@ export type I18nTranslations = {
                 "unit": string;
                 "unitCost": string;
                 "unitGrossProfit": string;
+                "unused": string;
+                "unusedLeavePay": string;
                 "used": string;
                 "variance": string;
                 "voidedAt": string;
