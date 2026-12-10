@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, isNull, lte, or, sql } from 'drizzle-orm';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
 import { isForeignKeyViolation, pgConstraint } from './pg-errors.js';
 
@@ -25,7 +25,7 @@ export const withinCapacity = () =>
   or(
     isNull(coupon.totalLimit),
     // RQB（db.query）會把 where 內 sql fragment 的所有 Column 改寫成主表別名，跨表欄位須寫死別名
-    sql`${coupon.usedCount} + (SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."used_at" IS NULL) < ${coupon.totalLimit}`,
+    sql`${coupon.usedCount} + (SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."used_at" IS NULL AND ("uc"."expires_at" IS NULL OR "uc"."expires_at" > (now() AT TIME ZONE 'UTC'))) < ${coupon.totalLimit}`,
   );
 
 export const withinValidity = () => {
@@ -35,6 +35,9 @@ export const withinValidity = () => {
     or(isNull(coupon.validThrough), gte(coupon.validThrough, now)),
   );
 };
+
+export const walletCouponUnexpired = (now = new Date()) =>
+  or(isNull(userCoupon.expiresAt), gt(userCoupon.expiresAt, now));
 
 export const isCouponDeleted = (error: unknown) =>
   isForeignKeyViolation(error) &&

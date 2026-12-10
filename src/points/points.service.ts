@@ -52,7 +52,11 @@ import {
   platformDayNumber,
   platformMidnight,
 } from '../common/constants/timezone.js';
-import { withinCapacity, withinValidity } from '../common/utils/coupons.js';
+import {
+  walletCouponUnexpired,
+  withinCapacity,
+  withinValidity,
+} from '../common/utils/coupons.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
@@ -1491,7 +1495,11 @@ export class PointsService {
           .select({ value: count() })
           .from(userCoupon)
           .where(
-            and(eq(userCoupon.couponId, found.id), isNull(userCoupon.usedAt)),
+            and(
+              eq(userCoupon.couponId, found.id),
+              isNull(userCoupon.usedAt),
+              walletCouponUnexpired(),
+            ),
           );
         if (locked.usedCount + reserved >= locked.totalLimit)
           throw couponBadRequestError('usedUp');
@@ -1579,6 +1587,7 @@ export class PointsService {
       },
       source: voucher.source,
       usedAt: voucher.usedAt,
+      expiresAt: voucher.expiresAt,
       createdAt: voucher.createdAt,
     };
   }

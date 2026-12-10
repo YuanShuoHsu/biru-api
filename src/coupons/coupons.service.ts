@@ -57,6 +57,7 @@ import {
   isCouponDeleted,
   notPointsRedeem,
   usableInCurrency,
+  walletCouponUnexpired,
   withinCapacity,
   withinValidity,
 } from '../common/utils/coupons.js';
@@ -191,7 +192,13 @@ const countUnusedWalletCoupons = async (
   const [{ value }] = await db
     .select({ value: count() })
     .from(userCoupon)
-    .where(and(eq(userCoupon.couponId, couponId), isNull(userCoupon.usedAt)));
+    .where(
+      and(
+        eq(userCoupon.couponId, couponId),
+        isNull(userCoupon.usedAt),
+        walletCouponUnexpired(),
+      ),
+    );
   return value;
 };
 
@@ -215,6 +222,7 @@ const toUserCouponResponse = (
   coupon: toCustomerCoupon(c),
   source: voucher.source,
   usedAt: voucher.usedAt,
+  expiresAt: voucher.expiresAt,
   createdAt: voucher.createdAt,
 });
 
@@ -601,7 +609,7 @@ export class CouponsService {
             .select({
               couponId: userCoupon.couponId,
               reserved: count(
-                sql`case when ${userCoupon.usedAt} is null then 1 end`,
+                sql`case when ${userCoupon.usedAt} is null and ${walletCouponUnexpired()} then 1 end`,
               ),
             })
             .from(userCoupon)
@@ -1183,6 +1191,10 @@ export class CouponsService {
             await tx.insert(userCoupon).values({
               id: randomUUID(),
               couponId: c.id,
+              expiresAt: platformMonthStart(
+                taiwanNow.getUTCFullYear(),
+                found.birthDate.getUTCMonth() + 1,
+              ),
               source: 'birthday',
               userId,
             });
@@ -1250,9 +1262,14 @@ export class CouponsService {
     const org = await this.getOrgBySlug(organizationSlug);
     if (userId) await this.issueEligibleCoupons(org.id, userId);
 
-    const vouchers = userId
+    const now = new Date();
+    const wallet = userId
       ? await this.db
-          .select({ id: userCoupon.id, coupon })
+          .select({
+            id: userCoupon.id,
+            expiresAt: userCoupon.expiresAt,
+            coupon,
+          })
           .from(userCoupon)
           .innerJoin(coupon, eq(userCoupon.couponId, coupon.id))
           .where(
@@ -1267,8 +1284,9 @@ export class CouponsService {
           )
           .orderBy(desc(userCoupon.createdAt))
       : [];
+    const vouchers = wallet.filter((v) => !v.expiresAt || now < v.expiresAt);
 
-    const walletCouponIds = vouchers.map((v) => v.coupon.id);
+    const walletCouponIds = wallet.map((v) => v.coupon.id);
 
     const publicCoupons = await this.db.query.coupon.findMany({
       where: and(
@@ -1300,10 +1318,12 @@ export class CouponsService {
       ...vouchers.map((v) => ({
         ...toCustomerCoupon(v.coupon),
         userCouponId: v.id,
+        expiresAt: v.expiresAt,
       })),
       ...publicCoupons.map((c) => ({
         ...toCustomerCoupon(c),
         userCouponId: null,
+        expiresAt: null,
       })),
     ];
   }
@@ -1516,6 +1536,7 @@ export class CouponsService {
         coupon: toCustomerCoupon(c),
         source: voucher.source,
         usedAt: voucher.usedAt,
+        expiresAt: voucher.expiresAt,
         createdAt: voucher.createdAt,
       };
     });
@@ -1630,16 +1651,20 @@ export class CouponsService {
     if (found.validThrough && now > found.validThrough)
       throw badRequestError('expired');
 
-    const voucher = userId
-      ? await this.db.query.userCoupon.findFirst({
-          where: and(
-            eq(userCoupon.couponId, found.id),
-            eq(userCoupon.userId, userId),
-            isNull(userCoupon.usedAt),
-          ),
-          orderBy: [desc(userCoupon.createdAt)],
-        })
-      : undefined;
+    const unusedVoucher = (where?: SQL) =>
+      userId
+        ? this.db.query.userCoupon.findFirst({
+            where: and(
+              eq(userCoupon.couponId, found.id),
+              eq(userCoupon.userId, userId),
+              isNull(userCoupon.usedAt),
+              where,
+            ),
+            orderBy: [desc(userCoupon.createdAt)],
+          })
+        : undefined;
+    const voucher = await unusedVoucher(walletCouponUnexpired(now));
+    if (!voucher && (await unusedVoucher())) throw badRequestError('expired');
 
     if (!voucher && found.pointsCost !== null)
       throw badRequestError('pointsOnly');
@@ -1915,6 +1940,7 @@ export class CouponsService {
           and(
             eq(userCoupon.id, applied.userCouponId),
             isNull(userCoupon.usedAt),
+            walletCouponUnexpired(),
           ),
         )
         .returning({ id: userCoupon.id });

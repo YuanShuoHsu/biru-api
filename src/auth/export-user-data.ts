@@ -127,6 +127,7 @@ const USER_COUPON_COLUMNS = {
   source: true,
   orderId: true,
   usedAt: true,
+  expiresAt: true,
   createdAt: true,
 } as const;
 

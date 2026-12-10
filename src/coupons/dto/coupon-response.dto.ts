@@ -95,6 +95,7 @@ export class CustomerCouponDto {
 
 export class AvailableCouponDto extends CustomerCouponDto {
   @ApiPropertyOptional({ nullable: true }) userCouponId: string | null;
+  @ApiProperty({ nullable: true, type: Date }) expiresAt: Date | null;
 }
 
 export class ClaimableCouponDto extends CustomerCouponDto {
@@ -110,6 +111,7 @@ export class UserCouponResponseDto {
   })
   source: UserCouponSource;
   @ApiPropertyOptional() usedAt?: Date | null;
+  @ApiProperty({ nullable: true, type: Date }) expiresAt: Date | null;
   @ApiProperty() createdAt: Date;
 }
 
