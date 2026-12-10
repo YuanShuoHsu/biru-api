@@ -76,10 +76,10 @@ describe('cancelExpiredInvitations', () => {
 
   it('到期時間剛好等於現在就視為已過期，和 better-auth 判斷有效的 expiresAt > now 互補', async () => {
     const now = new Date('2026-10-24T08:00:00Z');
-    await invite('edge', 'biru', 'amy@example.com', now.getTime() - Date.now());
     vi.useFakeTimers({ now, toFake: ['Date'] });
 
     try {
+      await invite('edge', 'biru', 'amy@example.com', 0);
       await runInAuthTransaction(db, () =>
         cancelExpiredInvitations('biru', 'amy@example.com'),
       );

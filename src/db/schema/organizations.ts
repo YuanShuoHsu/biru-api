@@ -191,7 +191,6 @@ export const teamMember = pgTable(
     createdAt: timestamp('created_at'),
   },
   (table) => [
-    index('teamMember_teamId_idx').on(table.teamId),
     index('teamMember_userId_idx').on(table.userId),
     uniqueIndex('teamMember_teamId_userId_unique').on(
       table.teamId,
@@ -221,7 +220,6 @@ export const member = pgTable(
     createdAt: timestamp('created_at').notNull(),
   },
   (table) => [
-    index('member_organizationId_idx').on(table.organizationId),
     index('member_userId_idx').on(table.userId),
     uniqueIndex('member_organizationId_userId_unique').on(
       table.organizationId,

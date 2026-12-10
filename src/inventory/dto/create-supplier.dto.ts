@@ -13,6 +13,7 @@ import {
   IsNotEmpty,
   Max,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { trim } from '../../common/utils/trim.js';
 
@@ -45,7 +46,7 @@ export class CreateSupplierDto {
     description:
       '這家開立統一發票給本店：進價的 5% 營業稅可扣抵，損益平衡以未稅成本計算',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   uniformInvoice?: boolean;
 

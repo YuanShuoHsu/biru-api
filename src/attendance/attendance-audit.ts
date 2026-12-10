@@ -53,6 +53,7 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'leaveType.delete': { resource: 'leaveType', action: 'delete' },
   'leaveBalance.create': { resource: 'leaveBalance', action: 'create' },
   'leaveBalance.update': { resource: 'leaveBalance', action: 'update' },
+  'leaveBalance.export': { resource: 'leaveBalance', action: 'export' },
   'leave.consume': { resource: 'leaveBalance', action: 'consume' },
   'leave.restore': { resource: 'leaveBalance', action: 'refund' },
   'leaveBalance.defer': { resource: 'leaveDeferral', action: 'create' },

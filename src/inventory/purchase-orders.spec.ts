@@ -28,6 +28,7 @@ import {
   PurchaseOrdersService,
   suggestedPackages,
 } from './purchase-orders.service.js';
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { SuppliersService } from './suppliers.service.js';
 
 const ORG = 'org';
@@ -522,7 +523,10 @@ describe('採購單', () => {
   });
 
   it('供應商可以存取 email 與叫貨到送達的天數', async () => {
-    const suppliers = new SuppliersService(db);
+    const suppliers = new SuppliersService(
+      db,
+      new IngredientPriceHistoryService(db),
+    );
 
     const created = await suppliers.create(ORG, {
       name: '果園',

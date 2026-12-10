@@ -306,8 +306,9 @@ export class OrganizationInventoryController {
   createSupplier(
     @OrganizationId() organizationId: string,
     @Body() dto: CreateSupplierDto,
+    @Session() session: UserSession,
   ): Promise<SupplierResponseDto> {
-    return this.suppliersService.create(organizationId, dto);
+    return this.suppliersService.create(organizationId, dto, session.user.id);
   }
 
   @Get('recipes')

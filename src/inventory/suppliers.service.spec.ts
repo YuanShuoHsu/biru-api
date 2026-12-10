@@ -7,9 +7,15 @@ import { I18nContext } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
-import { ingredient, recipe, supplier } from '../db/schema/inventory.js';
+import {
+  ingredient,
+  ingredientPriceHistory,
+  recipe,
+  supplier,
+} from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { SuppliersService } from './suppliers.service.js';
 
 const ORG = 'org';
@@ -23,7 +29,10 @@ describe('SuppliersService.findOne', () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new SuppliersService(db as unknown as DrizzleDB);
+    service = new SuppliersService(
+      db as unknown as DrizzleDB,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -32,11 +41,14 @@ describe('SuppliersService.findOne', () => {
 
   beforeEach(async () => {
     await client.exec(
-      'truncate ingredient, recipe, supplier, organization cascade',
+      'truncate ingredient, recipe, supplier, organization, "user" cascade',
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG],
+    );
+    await client.exec(
+      `insert into "user" (id, name, first_name, email, lang) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW')`,
     );
     await db
       .insert(supplier)
@@ -189,6 +201,72 @@ describe('SuppliersService.findOne', () => {
       'apple',
       'zebra',
     ]);
+  });
+
+  describe('改綁有報價的食材', () => {
+    const historyOfMatcha = () =>
+      db
+        .select({
+          supplierId: ingredientPriceHistory.supplierId,
+          createdBy: ingredientPriceHistory.createdBy,
+        })
+        .from(ingredientPriceHistory)
+        .where(eq(ingredientPriceHistory.ingredientId, 'matcha'))
+        .orderBy(ingredientPriceHistory.createdAt, ingredientPriceHistory.id);
+
+    beforeEach(async () => {
+      await db.insert(ingredient).values({
+        id: 'matcha',
+        name: { 'zh-TW': '抹茶粉' },
+        organizationId: ORG,
+        supplierId: 'supplier',
+        unitCode: 'GRM',
+        price: '500',
+        eligibleQuantity: '1000',
+        eligibleQuantityUnitCode: 'GRM',
+      });
+      await db.insert(ingredientPriceHistory).values({
+        id: 'initial',
+        ingredientId: 'matcha',
+        price: '500',
+        eligibleQuantity: '1000',
+        eligibleQuantityUnitCode: 'GRM',
+        supplierId: 'supplier',
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      });
+    });
+
+    it('從其他供應商改綁時記一筆新供應商的報價', async () => {
+      const created = await service.create(
+        ORG,
+        { name: '八女', ingredientIds: ['matcha'] },
+        'amy',
+      );
+
+      expect(await historyOfMatcha()).toEqual([
+        { supplierId: 'supplier', createdBy: null },
+        { supplierId: created.id, createdBy: 'amy' },
+      ]);
+    });
+
+    it('解除綁定時記一筆沒有供應商的報價', async () => {
+      await service.update('supplier', { ingredientIds: ['zebra'] }, 'amy');
+
+      expect(await historyOfMatcha()).toEqual([
+        { supplierId: 'supplier', createdBy: null },
+        { supplierId: null, createdBy: 'amy' },
+      ]);
+    });
+
+    it('綁定清單沒變時不記', async () => {
+      await service.update(
+        'supplier',
+        { ingredientIds: ['matcha', 'zebra', 'apple', 'untranslated'] },
+        'amy',
+      );
+
+      expect(await historyOfMatcha()).toHaveLength(1);
+    });
   });
 
   it('找不到供應商時回 404', async () => {

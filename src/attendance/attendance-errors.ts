@@ -14,6 +14,7 @@ export const attendanceErrorCodes = [
   'activeShiftExists',
   'annualLeaveDeferralInUse',
   'annualLeaveDeferralInvalid',
+  'attendanceLeaveBalanceExportTooLarge',
   'attendanceLeaveCaseExportTooLarge',
   'attendanceShiftExportTooLarge',
   'belowMinimumWorkingAge',

@@ -3,6 +3,7 @@
     "activeShiftExists": "Another shift is still open. Clock out or correct it first.",
     "annualLeaveDeferralInUse": "The next period has already used the deferred annual leave, so the deferral agreement cannot be revoked.",
     "annualLeaveDeferralInvalid": "A deferral agreement cannot be recorded for this annual leave year. It may already exist, the employee may have left, or the year does not exist.",
+    "attendanceLeaveBalanceExportTooLarge": "More than {max} leave balances match. Narrow the filters (for example, by employee) and export again.",
     "attendanceLeaveCaseExportTooLarge": "More than {max} event leave allowances match. Narrow the filters (for example, by date) and export again.",
     "attendanceShiftExportTooLarge": "More than {max} shifts match. Narrow the filters (for example, by date) and export again.",
     "belowMinimumWorkingAge": "The Labor Standards Act prohibits employing anyone under 15.",
@@ -616,6 +617,8 @@
       "paidPercent": "Paid percentage (%)",
       "paymentDate": "Payment date",
       "paymentMethod": "Payment method",
+      "periodEndsAt": "Period end",
+      "periodStartsAt": "Period start",
       "personnelCost": "Personnel cost",
       "pickupTime": "Pickup time",
       "quantity": "Quantity",
@@ -645,7 +648,8 @@
       "wasted": "Waste",
       "wastedCost": "Waste cost",
       "wasteReason": "Waste reason",
-      "workedHours": "Counted hours"
+      "workedHours": "Counted hours",
+      "year": "Year"
     },
     "dayKinds": {
       "holiday": "Public holiday",

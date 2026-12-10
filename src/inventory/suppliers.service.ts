@@ -47,9 +47,10 @@ import {
   SupplierIngredientResponseDto,
   SupplierResponseDto,
 } from './dto/supplier-response.dto.js';
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { badRequestError, notFoundError } from './inventory-errors.js';
 
-type Tx = Pick<DrizzleDB, 'update'>;
+type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
 const SUPPLIER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   telephone: 'last',
@@ -61,7 +62,10 @@ const SUPPLIER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
 
 @Injectable()
 export class SuppliersService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly ingredientPriceHistoryService: IngredientPriceHistoryService,
+  ) {}
 
   async findAll(
     organizationId: string,
@@ -198,6 +202,7 @@ export class SuppliersService {
   async create(
     organizationId: string,
     { ingredientIds, ...dto }: CreateSupplierDto,
+    createdBy?: string,
   ): Promise<SupplierResponseDto> {
     await this.assertIngredientsInOrganization(ingredientIds, organizationId);
 
@@ -207,7 +212,8 @@ export class SuppliersService {
         .values({ ...dto, id: randomUUID(), organizationId })
         .returning();
 
-      if (ingredientIds) await this.bindIngredients(tx, row.id, ingredientIds);
+      if (ingredientIds)
+        await this.bindIngredients(tx, row.id, ingredientIds, createdBy);
 
       return row;
     });
@@ -218,6 +224,7 @@ export class SuppliersService {
   async update(
     supplierId: string,
     { ingredientIds, ...dto }: UpdateSupplierDto,
+    createdBy?: string,
   ): Promise<SupplierResponseDto> {
     const [existing] = await this.db
       .select({ organizationId: supplier.organizationId })
@@ -243,7 +250,7 @@ export class SuppliersService {
       if (!row) throw notFoundError('supplierNotFound');
 
       if (ingredientIds)
-        await this.bindIngredients(tx, supplierId, ingredientIds);
+        await this.bindIngredients(tx, supplierId, ingredientIds, createdBy);
 
       return row;
     });
@@ -289,8 +296,9 @@ export class SuppliersService {
     tx: Tx,
     supplierId: string,
     ingredientIds: string[],
+    createdBy?: string,
   ): Promise<void> {
-    await tx
+    const unbound = await tx
       .update(ingredient)
       .set({ supplierId: null })
       .where(
@@ -300,22 +308,27 @@ export class SuppliersService {
             ? notInArray(ingredient.id, ingredientIds)
             : undefined,
         ),
-      );
+      )
+      .returning();
 
-    if (!ingredientIds.length) return;
+    const bound = ingredientIds.length
+      ? await tx
+          .update(ingredient)
+          .set({ supplierId })
+          .where(
+            and(
+              inArray(ingredient.id, ingredientIds),
+              or(
+                isNull(ingredient.supplierId),
+                ne(ingredient.supplierId, supplierId),
+              ),
+            ),
+          )
+          .returning()
+      : [];
 
-    await tx
-      .update(ingredient)
-      .set({ supplierId })
-      .where(
-        and(
-          inArray(ingredient.id, ingredientIds),
-          or(
-            isNull(ingredient.supplierId),
-            ne(ingredient.supplierId, supplierId),
-          ),
-        ),
-      );
+    for (const row of [...unbound, ...bound])
+      await this.ingredientPriceHistoryService.record(tx, row, createdBy);
   }
 
   async remove(supplierId: string): Promise<void> {

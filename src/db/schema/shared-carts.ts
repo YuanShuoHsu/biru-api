@@ -117,7 +117,6 @@ export const sharedCartParticipant = pgTable(
       .defaultNow(),
   },
   (table) => [
-    index('shared_cart_participant_sharedCartId_idx').on(table.sharedCartId),
     uniqueIndex('shared_cart_participant_sharedCartId_deviceKey_unique').on(
       table.sharedCartId,
       table.deviceKey,

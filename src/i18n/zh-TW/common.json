@@ -3,6 +3,7 @@
     "activeShiftExists": "還有尚未下班的班次，請先完成下班或補卡。",
     "annualLeaveDeferralInUse": "下一期已經用掉遞延的特休時數，無法撤銷遞延協議。",
     "annualLeaveDeferralInvalid": "這個特休年度無法記錄遞延協議，可能已有協議、已離職或年度不存在。",
+    "attendanceLeaveBalanceExportTooLarge": "符合條件的休假額度超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",
     "attendanceLeaveCaseExportTooLarge": "符合條件的事件假額度超過 {max} 筆，請縮小篩選範圍（例如日期）後再匯出",
     "attendanceShiftExportTooLarge": "符合條件的班表超過 {max} 筆，請縮小篩選範圍（例如日期）後再匯出",
     "belowMinimumWorkingAge": "依勞基法不得僱用未滿 15 歲的人。",
@@ -616,6 +617,8 @@
       "paidPercent": "給薪比例（%）",
       "paymentDate": "付款時間",
       "paymentMethod": "付款方式",
+      "periodEndsAt": "期間結束",
+      "periodStartsAt": "期間開始",
       "personnelCost": "人事成本",
       "pickupTime": "取餐時間",
       "quantity": "份數",
@@ -645,7 +648,8 @@
       "wasted": "報廢",
       "wastedCost": "報廢成本",
       "wasteReason": "報廢原因",
-      "workedHours": "計入工時（小時）"
+      "workedHours": "計入工時（小時）",
+      "year": "年度"
     },
     "dayKinds": {
       "holiday": "國定假日",

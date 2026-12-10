@@ -136,7 +136,6 @@ export const catalogItemAddOn = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('catalogItemAddOn_catalogItemId_idx').on(table.catalogItemId),
     index('catalogItemAddOn_addOnCatalogItemId_idx').on(
       table.addOnCatalogItemId,
     ),
@@ -224,7 +223,6 @@ export const catalogItemModifierGroup = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('catalogItemModifierGroup_catalogItemId_idx').on(table.catalogItemId),
     index('catalogItemModifierGroup_catalogModifierGroupId_idx').on(
       table.catalogModifierGroupId,
     ),
@@ -250,9 +248,6 @@ export const catalogItemExcludedModifier = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('catalogItemExcludedModifier_catalogItemId_idx').on(
-      table.catalogItemId,
-    ),
     index('catalogItemExcludedModifier_catalogModifierId_idx').on(
       table.catalogModifierId,
     ),
@@ -287,9 +282,6 @@ export const catalogModifierRule = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('catalogModifierRule_catalogModifierId_idx').on(
-      table.catalogModifierId,
-    ),
     index('catalogModifierRule_otherCatalogModifierId_idx').on(
       table.otherCatalogModifierId,
     ),
