@@ -13,6 +13,10 @@ import type { NodemailerError } from 'nodemailer';
 import type { AttendanceNotificationKind } from '../attendance/attendance-notification.events.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
 import { isLanguage, pickLanguage } from '../common/utils/language.js';
 import { notBanned } from '../common/utils/users.js';
 import { type Language } from '../db/schema/enums.js';
@@ -163,13 +167,16 @@ type AccountMailTemplate = keyof typeof ACCOUNT_MAIL_SUBJECTS;
 @Injectable()
 export class MailsService {
   private readonly logger = new Logger(MailsService.name);
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
 
   constructor(
     private readonly configService: ConfigService,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     private readonly mailerService: MailerService,
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-  ) {}
+  ) {
+    this.i18n = withLiteralArgs(i18n);
+  }
 
   private get supportUrl(): string {
     return `mailto:${this.configService.get<string>('MAIL_USER')}`;
