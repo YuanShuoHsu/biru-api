@@ -262,6 +262,7 @@
     "low_reviews": "Low ratings ({count})",
     "low_review": "Order {orderNumber}: {rating} stars, {comment}",
     "low_review_no_comment": "Order {orderNumber}: {rating} stars",
+    "low_reviews_more": "{count} more on the Order Feedback page",
     "action": "Open the dashboard",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."

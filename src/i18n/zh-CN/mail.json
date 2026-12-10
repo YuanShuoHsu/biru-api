@@ -262,6 +262,7 @@
     "low_reviews": "低分反馈（{count} 条）",
     "low_review": "订单 {orderNumber}：{rating} 星，{comment}",
     "low_review_no_comment": "订单 {orderNumber}：{rating} 星",
+    "low_reviews_more": "另有 {count} 条，请到“订单反馈”页查看",
     "action": "查看运营仪表板",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"

@@ -61,6 +61,8 @@ const reviewsPath = (slug: string) =>
     filterField: 'rating',
     filterOperator: '<=',
     filterValue: String(LOW_REVIEW_MAX_RATING),
+    sortBy: 'submittedAt',
+    sortDirection: 'desc',
   })}`;
 
 const localizeExpiring = (rows: ExpiringIngredient[], lang: Language) =>
@@ -329,6 +331,7 @@ export class OrderNotificationsService {
         lowReviews: lowReviews.flatMap(({ organizationId, ...review }) =>
           organizationId === id ? [review] : [],
         ),
+        reviewsPath: reviewsPath(slug),
         lowStock: lowStock.flatMap(
           ({ organizationId, lowStockThreshold, ...row }) =>
             organizationId === id

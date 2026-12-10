@@ -262,6 +262,7 @@
     "low_reviews": "低評価のフィードバック（{count} 件）",
     "low_review": "注文 {orderNumber}：{rating} つ星、{comment}",
     "low_review_no_comment": "注文 {orderNumber}：{rating} つ星",
+    "low_reviews_more": "ほか {count} 件は「注文へのご意見」ページでご確認ください",
     "action": "ダッシュボードを開く",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"

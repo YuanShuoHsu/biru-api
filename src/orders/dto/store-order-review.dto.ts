@@ -15,7 +15,10 @@ import { trim } from '../../common/utils/trim.js';
 
 export const STORE_ORDER_REVIEW_NUMBER_FILTER_FIELDS = ['rating'] as const;
 export const STORE_ORDER_REVIEW_BOOLEAN_FILTER_FIELDS = ['hasReply'] as const;
-export const STORE_ORDER_REVIEW_DATE_FILTER_FIELDS = ['createdAt'] as const;
+export const STORE_ORDER_REVIEW_DATE_FILTER_FIELDS = [
+  'createdAt',
+  'submittedAt',
+] as const;
 const STORE_ORDER_REVIEW_FILTER_FIELDS = [
   ...STORE_ORDER_REVIEW_NUMBER_FILTER_FIELDS,
   ...STORE_ORDER_REVIEW_BOOLEAN_FILTER_FIELDS,
@@ -25,7 +28,11 @@ const STORE_ORDER_REVIEW_FILTER_FIELDS = [
 type StoreOrderReviewFilterField =
   (typeof STORE_ORDER_REVIEW_FILTER_FIELDS)[number];
 
-const STORE_ORDER_REVIEW_SORT_FIELDS = ['createdAt', 'rating'] as const;
+const STORE_ORDER_REVIEW_SORT_FIELDS = [
+  'createdAt',
+  'rating',
+  'submittedAt',
+] as const;
 
 type StoreOrderReviewSortField =
   (typeof STORE_ORDER_REVIEW_SORT_FIELDS)[number];
@@ -98,6 +105,12 @@ export class StoreOrderReviewDto {
   createdAt: Date;
 
   updatedAt: Date;
+
+  @ApiProperty({
+    description:
+      '顧客最後一次改變評分或留言的時間；每日摘要以它判斷前一天的低分回饋',
+  })
+  submittedAt: Date;
 
   @ApiProperty({
     description: 'false 時新增或修改回覆會以 orderReviewReplyExpired 拒絕',
