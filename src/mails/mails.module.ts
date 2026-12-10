@@ -28,6 +28,9 @@ import { MailsService } from './mails.service.js';
                 host: config.get('MAIL_HOST'),
                 port: 587,
                 secure: false,
+                // https://nodemailer.com/smtp
+                connectionTimeout: 10_000,
+                socketTimeout: 60_000,
                 auth: {
                   user: config.get('MAIL_USER'),
                   pass: config.get('MAIL_PASS'),
