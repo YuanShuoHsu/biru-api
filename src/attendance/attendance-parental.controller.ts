@@ -8,8 +8,15 @@ import {
   Post,
   Query,
   Req,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -20,6 +27,7 @@ import {
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceParentalReturnCsvService } from './attendance-parental-return-csv.service.js';
 import { AttendanceParentalService } from './attendance-parental.service.js';
 import { AssignAttendanceParentalChildDto } from './dto/assign-attendance-parental-child.dto.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
@@ -29,7 +37,10 @@ import {
   AttendanceParentalChildRecordResponseDto,
   AttendanceParentalChildrenResponseDto,
 } from './dto/attendance-parental-child-response.dto.js';
-import { AttendanceParentalReturnPaginationQueryDto } from './dto/attendance-parental-return-pagination-query.dto.js';
+import {
+  AttendanceParentalReturnExportQueryDto,
+  AttendanceParentalReturnPaginationQueryDto,
+} from './dto/attendance-parental-return-pagination-query.dto.js';
 import {
   AttendanceParentalReturnRecordResponseDto,
   AttendanceParentalReturnsResponseDto,
@@ -44,6 +55,7 @@ import { UpdateAttendanceParentalChildDto } from './dto/update-attendance-parent
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceParentalController {
   constructor(
+    private readonly attendanceParentalReturnCsvService: AttendanceParentalReturnCsvService,
     private readonly attendanceParentalService: AttendanceParentalService,
   ) {}
 
@@ -150,6 +162,27 @@ export class AttendanceParentalController {
       query,
       false,
     );
+  }
+
+  @Get('return-requests/export.csv')
+  @Roles({ parentalReturn: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出全店提前復職申請 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportReturnRequests(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceParentalReturnExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.attendanceParentalReturnCsvService.parentalReturns(
+      actor(req, session),
+      query,
+    );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="attendance-parental-returns.csv"',
+    });
   }
 
   @Get('me/return-requests')

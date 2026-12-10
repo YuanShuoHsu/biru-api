@@ -7,6 +7,7 @@
     "attendanceHolidaySubstituteExportTooLarge": "符合条件的国定假日补假超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveBalanceExportTooLarge": "符合条件的休假额度超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveCaseExportTooLarge": "符合条件的事件假额度超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
+    "attendanceParentalReturnExportTooLarge": "符合条件的提前复职申请超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceShiftExportTooLarge": "符合条件的班表超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "belowMinimumWorkingAge": "依劳基法不得雇用未满 15 岁的人。",
     "belowStatutoryPaidPercent": "给薪比例不得低于法定标准。",
@@ -635,6 +636,8 @@
       "orderNumber": "订单编号",
       "orderStatus": "订单状态",
       "orders": "订单数",
+      "originalLeaveEndsAt": "原留停结束",
+      "originalLeaveStartsAt": "原留停开始",
       "paidOn": "发薪日",
       "paidPercent": "给薪比例（%）",
       "paymentDate": "付款时间",
@@ -649,8 +652,10 @@
       "received": "入库",
       "refunded": "退款",
       "refundedQuantity": "退款份数",
+      "returnsAt": "复职日期",
       "revenue": "营收",
       "revenueExcludingTax": "未税营收",
+      "reviewReason": "审核说明",
       "settlement": "未休处理",
       "shiftEndsAt": "班次结束",
       "shiftStartsAt": "班次开始",
@@ -724,6 +729,12 @@
       "OrderProblem": "订单异常",
       "OrderProcessing": "准备中",
       "OrderReturned": "已退款"
+    },
+    "parentalReturnStatuses": {
+      "pending": "待审核",
+      "approved": "已批准",
+      "rejected": "已驳回",
+      "withdrawn": "已撤回"
     },
     "paymentMethods": {
       "ApplePay": "Apple Pay",

@@ -7,6 +7,7 @@
     "attendanceHolidaySubstituteExportTooLarge": "条件に一致する祝日の振替休日が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceLeaveBalanceExportTooLarge": "条件に一致する休暇残数が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceLeaveCaseExportTooLarge": "条件に一致する事由別休暇枠が {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
+    "attendanceParentalReturnExportTooLarge": "条件に一致する早期復職申請が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceShiftExportTooLarge": "条件に一致するシフトが {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
     "belowMinimumWorkingAge": "労働基準法により 15 歳未満の者を雇用することはできません。",
     "belowStatutoryPaidPercent": "支給率は法定基準を下回れません。",
@@ -635,6 +636,8 @@
       "orderNumber": "注文番号",
       "orderStatus": "注文状況",
       "orders": "注文数",
+      "originalLeaveEndsAt": "当初の休業終了",
+      "originalLeaveStartsAt": "当初の休業開始",
       "paidOn": "支給日",
       "paidPercent": "有給割合（%）",
       "paymentDate": "支払い日時",
@@ -649,8 +652,10 @@
       "received": "入庫",
       "refunded": "返金",
       "refundedQuantity": "返金数量",
+      "returnsAt": "復職日",
       "revenue": "売上",
       "revenueExcludingTax": "税抜売上",
+      "reviewReason": "審査理由",
       "settlement": "未消化分の扱い",
       "shiftEndsAt": "シフト終了",
       "shiftStartsAt": "シフト開始",
@@ -724,6 +729,12 @@
       "OrderProblem": "注文エラー",
       "OrderProcessing": "準備中",
       "OrderReturned": "返金済み"
+    },
+    "parentalReturnStatuses": {
+      "pending": "審査待ち",
+      "approved": "承認済み",
+      "rejected": "却下",
+      "withdrawn": "取り下げ済み"
     },
     "paymentMethods": {
       "ApplePay": "Apple Pay",

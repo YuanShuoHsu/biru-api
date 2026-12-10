@@ -12,6 +12,7 @@ import { AttendanceLeaveCaseCsvService } from './attendance-leave-case-csv.servi
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
 import { AttendanceNotificationsService } from './attendance-notifications.service.js';
 import { AttendanceParentalController } from './attendance-parental.controller.js';
+import { AttendanceParentalReturnCsvService } from './attendance-parental-return-csv.service.js';
 import { AttendanceParentalService } from './attendance-parental.service.js';
 import { AttendanceRequestsController } from './attendance-requests.controller.js';
 import { AttendanceRequestsService } from './attendance-requests.service.js';
@@ -44,6 +45,7 @@ import { AttendanceShiftsService } from './attendance-shifts.service.js';
     AttendanceHolidaySubstituteCsvService,
     AttendanceNotificationsService,
     AttendanceParentalService,
+    AttendanceParentalReturnCsvService,
   ],
   exports: [
     AttendanceEmployeesService,

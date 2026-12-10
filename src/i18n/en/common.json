@@ -7,6 +7,7 @@
     "attendanceHolidaySubstituteExportTooLarge": "More than {max} holiday substitutes match. Narrow the filters (for example, by employee) and export again.",
     "attendanceLeaveBalanceExportTooLarge": "More than {max} leave balances match. Narrow the filters (for example, by employee) and export again.",
     "attendanceLeaveCaseExportTooLarge": "More than {max} event leave allowances match. Narrow the filters (for example, by date) and export again.",
+    "attendanceParentalReturnExportTooLarge": "More than {max} early return requests match. Narrow the filters (for example, by employee) and export again.",
     "attendanceShiftExportTooLarge": "More than {max} shifts match. Narrow the filters (for example, by date) and export again.",
     "belowMinimumWorkingAge": "The Labor Standards Act prohibits employing anyone under 15.",
     "belowStatutoryPaidPercent": "The paid percentage cannot be below the statutory rate.",
@@ -635,6 +636,8 @@
       "orderNumber": "Order number",
       "orderStatus": "Order status",
       "orders": "Orders",
+      "originalLeaveEndsAt": "Original leave end",
+      "originalLeaveStartsAt": "Original leave start",
       "paidOn": "Pay date",
       "paidPercent": "Paid percentage (%)",
       "paymentDate": "Payment date",
@@ -649,8 +652,10 @@
       "received": "Received",
       "refunded": "Refunded",
       "refundedQuantity": "Refunded quantity",
+      "returnsAt": "Return date",
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",
+      "reviewReason": "Review reason",
       "settlement": "Unused leave",
       "shiftEndsAt": "Shift end",
       "shiftStartsAt": "Shift start",
@@ -724,6 +729,12 @@
       "OrderProblem": "Problem",
       "OrderProcessing": "Processing",
       "OrderReturned": "Refunded"
+    },
+    "parentalReturnStatuses": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn"
     },
     "paymentMethods": {
       "ApplePay": "Apple Pay",
