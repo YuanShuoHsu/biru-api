@@ -2346,6 +2346,13 @@
       "when": 1796912762097,
       "tag": "0334_order_review_submitted_at",
       "breakpoints": true
+    },
+    {
+      "idx": 335,
+      "version": "7",
+      "when": 1796920043779,
+      "tag": "0335_coupon_expires_at",
+      "breakpoints": true
     }
   ]
 }

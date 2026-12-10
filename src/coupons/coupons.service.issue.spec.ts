@@ -278,6 +278,41 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     ]);
   });
 
+  const expiries = () =>
+    db
+      .select({ source: userCoupon.source, expiresAt: userCoupon.expiresAt })
+      .from(userCoupon)
+      .orderBy(userCoupon.source);
+
+  it('生日券在生日月份結束（台灣時間）時到期', async () => {
+    await service.issueBirthdayCoupons(new Date('2026-04-30T16:00:00Z'));
+
+    await expect(expiries()).resolves.toEqual([
+      { source: 'birthday', expiresAt: new Date('2026-05-31T16:00:00Z') },
+    ]);
+  });
+
+  it('12 月壽星的生日券在隔年 1 月 1 日（台灣時間）到期', async () => {
+    await client.query(
+      `insert into "user" (id, name, email, first_name, birth_date) values
+        ('dec', '十二月', 'dec@example.com', '十二月', '1990-12-31')`,
+    );
+
+    await service.issueBirthdayCoupons(new Date('2026-12-31T15:59:59Z'));
+
+    await expect(expiries()).resolves.toEqual([
+      { source: 'birthday', expiresAt: new Date('2026-12-31T16:00:00Z') },
+    ]);
+  });
+
+  it('註冊禮沒有個人到期日', async () => {
+    await service.issueSignupCoupons('none');
+
+    await expect(expiries()).resolves.toEqual([
+      { source: 'signup', expiresAt: null },
+    ]);
+  });
+
   it('每日排程只處理今年還沒拿到生日券的壽星', async () => {
     const may20 = new Date('2026-05-20T04:00:00Z');
 

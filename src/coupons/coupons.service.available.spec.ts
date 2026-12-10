@@ -1,12 +1,16 @@
 import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
-import { coupon } from '../db/schema/coupons.js';
+import { coupon, userCoupon } from '../db/schema/coupons.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import type { OrderPricingService } from '../orders/order-pricing.service.js';
+import type {
+  OrderPricingService,
+  ResolvedOrderItem,
+} from '../orders/order-pricing.service.js';
 
 import { CouponsService } from './coupons.service.js';
 
@@ -171,5 +175,108 @@ describe('CouponsService.getAvailable 每人限用次數', () => {
 
   it('未登入時仍不列出有每人限用次數的券', async () => {
     expect(await availableIds(null)).toEqual(['anyone']);
+  });
+
+  describe('錢包券的個人到期日', () => {
+    const past = new Date(Date.now() - 60_000);
+    const future = new Date(Date.now() + 60 * 60_000);
+    const items = [
+      {
+        menuItemId: 'cake',
+        menuSectionIds: ['dessert'],
+        orderQuantity: 1,
+        unitPrice: '100.00',
+      },
+    ] as ResolvedOrderItem[];
+
+    const addVoucher = (
+      id: string,
+      couponId: string,
+      expiresAt: Date | null,
+      createdAt = new Date(),
+    ) =>
+      db.insert(userCoupon).values({
+        couponId,
+        createdAt,
+        expiresAt,
+        id,
+        source: 'birthday',
+        userId: 'a',
+      });
+
+    beforeEach(async () => {
+      await db.insert(coupon).values({
+        code: 'BDAY',
+        discountType: 'fixed',
+        discountValue: '50',
+        id: 'bday',
+      });
+    });
+
+    it('已過期的錢包券不列出，同一張公開券也不會改以公開券列出', async () => {
+      await addVoucher('expired-bday', 'bday', past);
+      await addVoucher('expired-anyone', 'anyone', past);
+
+      expect(await availableIds('a')).toEqual(['once', 'scoped', 'twice']);
+      expect(await availableIds('b')).toContain('anyone');
+    });
+
+    it('未過期與沒有到期日的錢包券照常列出並帶到期日', async () => {
+      await addVoucher('future-bday', 'bday', future);
+      await addVoucher('wallet-anyone', 'anyone', null, past);
+
+      const available = await service.getAvailable('biru', 'a');
+      expect(available.filter((c) => c.userCouponId)).toEqual([
+        expect.objectContaining({
+          expiresAt: future,
+          id: 'bday',
+          userCouponId: 'future-bday',
+        }),
+        expect.objectContaining({
+          expiresAt: null,
+          id: 'anyone',
+          userCouponId: 'wallet-anyone',
+        }),
+      ]);
+    });
+
+    it('只剩已過期的錢包券時，以代碼使用也回已過期', async () => {
+      await addVoucher('expired-bday', 'bday', past);
+
+      await expect(
+        service.getApplicableCoupon('org', 'BDAY', items, 'a'),
+      ).rejects.toMatchObject({ response: { code: 'expired' } });
+    });
+
+    it('同一張券有未過期的錢包券時使用它，而不是較新的已過期券', async () => {
+      await addVoucher(
+        'future-bday',
+        'bday',
+        future,
+        new Date(Date.now() - 1000),
+      );
+      await addVoucher('expired-bday', 'bday', past);
+
+      await expect(
+        service.getApplicableCoupon('org', 'BDAY', items, 'a'),
+      ).resolves.toMatchObject({ discount: 50, userCouponId: 'future-bday' });
+    });
+
+    it('核銷時錢包券已過期就拒絕', async () => {
+      await addVoucher('expired-bday', 'bday', past);
+      const [found] = await db
+        .select()
+        .from(coupon)
+        .where(eq(coupon.id, 'bday'));
+
+      await expect(
+        service.redeem(db as unknown as DrizzleDB, {
+          coupon: found,
+          orderId: 'order',
+          userCouponId: 'expired-bday',
+          userId: 'a',
+        }),
+      ).rejects.toMatchObject({ response: { code: 'usedUp' } });
+    });
   });
 });

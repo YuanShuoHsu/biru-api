@@ -1579,6 +1579,7 @@ export class PointsService {
       },
       source: voucher.source,
       usedAt: voucher.usedAt,
+      expiresAt: voucher.expiresAt,
       createdAt: voucher.createdAt,
     };
   }
