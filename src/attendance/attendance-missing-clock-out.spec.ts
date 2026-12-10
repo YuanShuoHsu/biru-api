@@ -197,6 +197,19 @@ describe('AttendanceNotificationsService.notifyMissingClockOuts', () => {
     expect(sendMissingClockOut).not.toHaveBeenCalled();
   });
 
+  it('完全沒打卡的班次不佔用每輪檢查的班次上限', async () => {
+    await addShift('absent', 6);
+    const { startsAt } = await addShift('forgot', 5);
+    await punch('forgot', 'clockIn', startsAt);
+    const listed = vi.spyOn(shifts, 'shifts');
+
+    await expect(service.notifyMissingClockOuts(now)).resolves.toBe(1);
+    await expect(listed.mock.results[0].value).resolves.toMatchObject({
+      total: 1,
+    });
+    listed.mockRestore();
+  });
+
   it('提醒標記不出現在班次清單的回應', async () => {
     const { startsAt } = await addShift('forgot', 5);
     await punch('forgot', 'clockIn', startsAt);
