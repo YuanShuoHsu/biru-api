@@ -288,6 +288,20 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
       expect(itemDiscounts).toEqual([0, 45]);
     });
 
+    it('高單價的份折完後，剩下的額度落到下一行', async () => {
+      const { discount, itemDiscounts } = await applicableOf({
+        discountType: 'percentage',
+        discountValue: '50',
+        maxDiscountedQuantity: 2,
+        menuSectionIds: ['coffee', 'dessert'],
+        scope: 'item',
+      });
+
+      // (89.5 + 65) × 50% = 77.25，依 65 : 89.5 分攤
+      expect(discount).toBe(77);
+      expect(itemDiscounts).toEqual([32.39, 44.61]);
+    });
+
     it('上限超過符合的份數時照常折', async () => {
       await expect(
         discountOf({
