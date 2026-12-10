@@ -1,7 +1,11 @@
 import {
   applyDecorators,
+  type CallHandler,
   Controller,
-  HttpStatus,
+  type ExecutionContext,
+  HttpException,
+  Injectable,
+  type NestInterceptor,
   Param,
   ParseFilePipeBuilder,
   Post,
@@ -11,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type {} from 'multer';
+import type { Observable } from 'rxjs';
 import { ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { IMAGE_UPLOAD_MAX_BYTES } from '../common/constants/image.js';
@@ -34,22 +39,39 @@ const ImageFile = () =>
         fileType: /^image\/(?:png|jpeg|webp)$/,
         overrideMimeType: true,
       })
-      .addMaxSizeValidator({ maxSize: IMAGE_UPLOAD_MAX_BYTES })
       .build({
-        errorHttpStatusCode: HttpStatus.BAD_REQUEST,
         exceptionFactory: () => badRequestError('imageFileInvalid'),
       }),
   );
+
+const MulterInterceptor = FileInterceptor('file', {
+  limits: { fileSize: IMAGE_UPLOAD_MAX_BYTES, files: 1 },
+});
+
+@Injectable()
+class ImageFileInterceptor implements NestInterceptor {
+  private readonly multer = new MulterInterceptor();
+
+  async intercept(
+    context: ExecutionContext,
+    next: CallHandler,
+  ): Promise<Observable<unknown>> {
+    // multer 的錯誤（超過上限、多個檔案）在 handler 執行前拋出；handler 的錯誤走回傳的 Observable，不經過這裡
+    try {
+      return await this.multer.intercept(context, next);
+    } catch (error) {
+      if (error instanceof HttpException)
+        throw badRequestError('imageFileInvalid');
+      throw error;
+    }
+  }
+}
 
 // https://docs.nestjs.com/custom-decorators#decorator-composition
 // https://docs.nestjs.com/openapi/operations#file-upload
 const ImageUpload = () =>
   applyDecorators(
-    UseInterceptors(
-      FileInterceptor('file', {
-        limits: { fileSize: IMAGE_UPLOAD_MAX_BYTES, files: 1 },
-      }),
-    ),
+    UseInterceptors(ImageFileInterceptor),
     ApiConsumes('multipart/form-data'),
     ApiBody({ type: ImageUploadDto }),
   );

@@ -13,7 +13,6 @@ import {
 
 import { badRequestError } from './image-errors.js';
 import {
-  IMAGE_EXTENSION_VALUES,
   imageVersion,
   parseImageDataUrl,
   type ImageKind,
@@ -104,9 +103,7 @@ export class ImageStorageService {
 
     return (
       url.startsWith(this.storage.publicUrl) &&
-      new RegExp(
-        `^/${kind}/[0-9a-f]{16}\\.(?:${IMAGE_EXTENSION_VALUES.join('|')})$`,
-      ).test(key)
+      new RegExp(`^/${kind}/[0-9a-f]{16}\\.(?:png|jpg|webp)$`).test(key)
     );
   }
 

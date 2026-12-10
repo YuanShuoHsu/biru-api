@@ -1,4 +1,5 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import { Test } from '@nestjs/testing';
 
 import request from 'supertest';
@@ -6,6 +7,7 @@ import type { App } from 'supertest/types.js';
 
 import { IMAGE_UPLOAD_MAX_BYTES } from '../common/constants/image.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
+import { ROLES_KEY } from '../menus/decorators/roles.decorator.js';
 
 import { ImageStorageService } from './image-storage.service.js';
 import { ImageUploadsController } from './image-uploads.controller.js';
@@ -108,16 +110,69 @@ describe('ImageUploadsController', () => {
     expect(response.body).toMatchObject({ code: 'imageFileInvalid' });
   });
 
-  it('超過上限時不上傳', async () => {
-    await request(app.getHttpServer())
+  it('超過上限時以 imageFileInvalid 拒絕且不上傳', async () => {
+    const response = await request(app.getHttpServer())
       .post('/images/banner')
       .attach(
         'file',
         Buffer.concat([PNG, Buffer.alloc(IMAGE_UPLOAD_MAX_BYTES)]),
         'photo.png',
       )
-      .expect(413);
+      .expect(400);
 
+    expect(response.body).toMatchObject({ code: 'imageFileInvalid' });
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('剛好 1 MB 的檔案可以上傳', async () => {
+    await request(app.getHttpServer())
+      .post('/images/banner')
+      .attach(
+        'file',
+        Buffer.concat([PNG, Buffer.alloc(IMAGE_UPLOAD_MAX_BYTES - PNG.length)]),
+        'photo.png',
+      )
+      .expect(201);
+  });
+
+  it('多於一個檔案時以 imageFileInvalid 拒絕', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/images/banner')
+      .attach('file', PNG, 'a.png')
+      .attach('file', PNG, 'b.png')
+      .expect(400);
+
+    expect(response.body).toMatchObject({ code: 'imageFileInvalid' });
+  });
+});
+
+describe('ImageUploadsController 權限', () => {
+  const metadataOf = (key: string, handler: string): unknown =>
+    Reflect.getMetadata(
+      key,
+      Object.getOwnPropertyDescriptor(ImageUploadsController.prototype, handler)
+        ?.value as object,
+    );
+
+  it('平台管理員的種類以 AdminGuard 把關', () => {
+    expect(metadataOf(GUARDS_METADATA, 'uploadAdmin')).toEqual([AdminGuard]);
+  });
+
+  it.each([
+    [
+      'uploadMenu',
+      { menu: { actions: ['create', 'update'], connector: 'OR' } },
+    ],
+    ['uploadLogo', { organization: ['update'] }],
+  ])('%s 依門市權限把關', (handler, action) => {
+    expect(metadataOf(ROLES_KEY, handler)).toEqual({
+      action,
+      organizationParam: 'organizationSlug',
+    });
+  });
+
+  it('頭像只要登入，不限角色', () => {
+    expect(metadataOf(ROLES_KEY, 'uploadAvatar')).toBeUndefined();
+    expect(metadataOf(GUARDS_METADATA, 'uploadAvatar')).toBeUndefined();
   });
 });
