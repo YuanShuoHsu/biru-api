@@ -115,6 +115,12 @@ type PointAdjustmentLine = {
   reason: string | null;
 };
 
+type LowReviewLine = {
+  orderNumber: string;
+  rating: number;
+  comment: string | null;
+};
+
 type LowStockLine = {
   name: string;
   inventoryLevel: string;
@@ -1112,6 +1118,8 @@ export class MailsService {
     previous,
     peakHour,
     pointAdjustments,
+    lowReviews,
+    reviewsPath,
     refundedOrders,
     topItems,
   }: {
@@ -1124,11 +1132,14 @@ export class MailsService {
     previous: { orders: number; revenue: number };
     peakHour: { hour: number; orders: number };
     pointAdjustments: PointAdjustmentLine[];
+    lowReviews: LowReviewLine[];
+    reviewsPath: string;
     refundedOrders: number;
     topItems: { name: string; sold: number }[];
   }): Promise<void> {
     const productName = PRODUCT_NAME;
-    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const adminUrl = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}`;
+    const url = `${adminUrl}${path}`;
     const options = { lang };
     const money = new Intl.NumberFormat(lang, {
       style: 'currency',
@@ -1154,7 +1165,7 @@ export class MailsService {
       revenue: money.format(current.revenue),
     };
     const translate = { args, lang };
-    const groups = [
+    const groups: { heading: string; url?: string; items: string[] }[] = [
       {
         heading: this.i18n.t('mail.daily_sales_digest.overview', options),
         items: (
@@ -1202,6 +1213,15 @@ export class MailsService {
         ),
       });
     }
+    if (lowReviews.length)
+      groups.push({
+        heading: this.i18n.t('mail.daily_sales_digest.low_reviews', {
+          args: { count: lowReviews.length },
+          lang,
+        }),
+        url: `${adminUrl}${reviewsPath}`,
+        items: lowReviews.map((review) => this.lowReviewLine(lang, review)),
+      });
 
     await this.sendOrThrow({
       to: email,
@@ -1251,6 +1271,7 @@ export class MailsService {
         topItems: { name: string; sold: number }[];
       } | null;
       pointAdjustments: PointAdjustmentLine[];
+      lowReviews: LowReviewLine[];
       lowStock: (LowStockLine & { supplierName: string | null })[];
       expiringToday: ExpiryLine[];
       expired: ExpiryLine[];
@@ -1289,6 +1310,7 @@ export class MailsService {
               path: storePath,
               sales,
               pointAdjustments,
+              lowReviews,
               lowStock,
               ...expiry
             }): { heading: string; url?: string; items: string[] } => {
@@ -1381,6 +1403,17 @@ export class MailsService {
                         ),
                         ...pointAdjustments.map((adjustment) =>
                           this.pointAdjustmentLine(lang, signed, adjustment),
+                        ),
+                      ]
+                    : []),
+                  ...(lowReviews.length
+                    ? [
+                        this.i18n.t('mail.platform_daily_digest.low_reviews', {
+                          args: { count: lowReviews.length },
+                          lang,
+                        }),
+                        ...lowReviews.map((review) =>
+                          this.lowReviewLine(lang, review),
                         ),
                       ]
                     : []),
@@ -1525,6 +1558,21 @@ export class MailsService {
           ]
         : [],
     );
+  }
+
+  private lowReviewLine(
+    lang: Language,
+    { orderNumber, rating, comment }: LowReviewLine,
+  ): string {
+    return comment
+      ? this.i18n.t('mail.daily_sales_digest.low_review', {
+          args: { orderNumber, rating, comment },
+          lang,
+        })
+      : this.i18n.t('mail.daily_sales_digest.low_review_no_comment', {
+          args: { orderNumber, rating },
+          lang,
+        });
   }
 
   private pointAdjustmentLine(

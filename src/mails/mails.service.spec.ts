@@ -523,6 +523,7 @@ describe('MailsService 語系', () => {
       currency: 'TWD',
       path: '/dashboard',
       pointAdjustments: [],
+      lowReviews: [],
       lowStock: [],
       expiringToday: [],
       expired: [],
@@ -556,6 +557,14 @@ describe('MailsService 語系', () => {
               points: 10,
               reason: '$t(mail.platform_daily_digest.action)',
             },
+          ],
+          lowReviews: [
+            {
+              orderNumber: 'A001',
+              rating: 1,
+              comment: '<b>太冰</b> $t(mail.platform_daily_digest.title)',
+            },
+            { orderNumber: 'A002', rating: 2, comment: null },
           ],
         },
         {
@@ -615,6 +624,9 @@ describe('MailsService 語系', () => {
       'Ann 為 Bob 調整 +50 個貓罐頭：補登',
       '— 為 Bob 調整 -20 個貓罐頭：',
       'Ann 為 $t(mail.platform_daily_digest.title) 調整 +10 個貓罐頭：$t(mail.platform_daily_digest.action)',
+      '低分回饋：2 則',
+      '訂單 A001：1 星，&lt;b&gt;太冰&lt;/b&gt; $t(mail.platform_daily_digest.title)',
+      '訂單 A002：2 星',
       '營收：$0（前一日 $0）',
       '訂單：0 筆（前一日 0 筆）',
       '退款：0 筆',
@@ -642,7 +654,7 @@ describe('MailsService 語系', () => {
     });
 
     expect(sent[0].html).toContain(
-      '沒有門市有營業或貓罐頭調整，目前也沒有低庫存、今天到期或已過期的食材。',
+      '沒有門市有營業、貓罐頭調整或低分回饋，目前也沒有低庫存、今天到期或已過期的食材。',
     );
     expect(
       [...sent[0].html.matchAll(/<h2[^>]*>(.*?)<\/h2>/gs)].map(([, heading]) =>
