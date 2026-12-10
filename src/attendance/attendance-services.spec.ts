@@ -633,7 +633,7 @@ describe('AttendanceRequestsService.reviewExtraWorkBatch', () => {
     const service = requestsService({ transaction } as unknown as DrizzleDB);
     const target = service as unknown as {
       shifts: AttendanceShiftsService;
-      reviewExtraWorkIn: () => Promise<unknown>;
+      reviewExtraWorkIn: (tx: unknown, ...rest: unknown[]) => Promise<unknown>;
       notifyReviewed: () => void;
     };
     vi.spyOn(target.shifts, 'shifts').mockResolvedValue({
@@ -669,6 +669,7 @@ describe('AttendanceRequestsService.reviewExtraWorkBatch', () => {
     });
     expect(reviewIn).toHaveBeenCalledTimes(2);
     expect(transaction).toHaveBeenCalledTimes(1);
+    expect(reviewIn.mock.calls[1][0]).toBe(reviewIn.mock.calls[0][0]);
     expect(notify).not.toHaveBeenCalled();
   });
 });
