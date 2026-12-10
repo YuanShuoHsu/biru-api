@@ -217,6 +217,13 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "purchase_order": {
+    "subject": "{organizationName} 発注書",
+    "title": "発注書",
+    "intro": "{supplierName} 御中　{organizationName} より発注いたします。品目と数量は添付の発注書PDFをご確認ください。",
+    "note": "備考：{note}",
+    "salutation": "{organizationName}"
+  },
   "maintenance_digest": {
     "subject": "{organizationName}：期限切れまたは {days} 日以内に期限の設備メンテナンス {count} 件",
     "title": "設備メンテナンスのお知らせ",

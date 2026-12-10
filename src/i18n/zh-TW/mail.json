@@ -217,6 +217,13 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "purchase_order": {
+    "subject": "{organizationName} 採購單",
+    "title": "採購單",
+    "intro": "{supplierName} 您好，{organizationName} 向您下單，品項與數量請見附件的採購單 PDF。",
+    "note": "備註：{note}",
+    "salutation": "{organizationName} 敬上"
+  },
   "maintenance_digest": {
     "subject": "{organizationName}：{count} 項設備保養已逾期或將在 {days} 天內到期",
     "title": "設備保養提醒",

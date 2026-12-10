@@ -2,12 +2,16 @@ import {
   type CallHandler,
   type ExecutionContext,
   HttpException,
+  Logger,
 } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { I18nService } from 'nestjs-i18n';
+import { readFileSync } from 'node:fs';
 import { from, lastValueFrom } from 'rxjs';
 
 import { createPGlite } from '../../test/pglite.js';
@@ -15,7 +19,10 @@ import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
 import { auditLog } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { I18nTranslations } from '../generated/i18n.generated.js';
+import type { MailsService } from '../mails/mails.service.js';
 
+import { PurchaseOrderPdfService } from './purchase-order-pdf.service.js';
 import { PurchaseOrdersController } from './purchase-orders.controller.js';
 import {
   PurchaseOrdersService,
@@ -25,6 +32,29 @@ import { SuppliersService } from './suppliers.service.js';
 
 const ORG = 'org';
 const OTHER_ORG = 'other';
+
+const i18n = {
+  t: (key: string, { lang, args }: { lang: string; args?: object }) => {
+    const [namespace, ...path] = key.split('.');
+    const text = path.reduce<unknown>(
+      (node, part) => (node as Record<string, unknown>)[part],
+      JSON.parse(
+        readFileSync(
+          new URL(`../i18n/${lang}/${namespace}.json`, import.meta.url),
+          'utf8',
+        ),
+      ),
+    ) as string;
+    return Object.entries(args ?? {}).reduce(
+      (result, [name, value]) => result.replace(`{${name}}`, String(value)),
+      text,
+    );
+  },
+} as unknown as I18nService<I18nTranslations>;
+
+const configService = {
+  getOrThrow: () => 'zh-TW',
+} as unknown as ConfigService;
 
 const failureOf = async (promise: Promise<unknown>) => {
   try {
@@ -44,13 +74,19 @@ describe('採購單', () => {
   let client: PGlite;
   let db: DrizzleDB;
   let service: PurchaseOrdersService;
+  const sendPurchaseOrder = vi.fn<MailsService['sendPurchaseOrder']>();
 
   beforeAll(async () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new PurchaseOrdersService(db);
+    service = new PurchaseOrdersService(
+      db,
+      configService,
+      { sendPurchaseOrder } as unknown as MailsService,
+      new PurchaseOrderPdfService(i18n),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -58,6 +94,7 @@ describe('採購單', () => {
   });
 
   beforeEach(async () => {
+    sendPurchaseOrder.mockReset().mockResolvedValue();
     await client.exec('truncate "user", organization cascade');
     for (const id of [ORG, OTHER_ORG])
       await client.exec(
@@ -290,6 +327,75 @@ describe('採購單', () => {
     expect((await service.transition(ORG, order.id, 'cancel')).status).toBe(
       'cancelled',
     );
+  });
+
+  it('供應商沒有 email 時送出不寄信', async () => {
+    const order = await draft();
+
+    await service.transition(ORG, order.id, 'submit');
+
+    expect(sendPurchaseOrder).not.toHaveBeenCalled();
+  });
+
+  it('供應商有 email 時送出寄出附 PDF 的採購單，用預設語系', async () => {
+    const order = await draft();
+    await client.exec(
+      `update supplier set email = 'farm@example.com' where id = '${ORG}-farm'`,
+    );
+
+    const submitted = await service.transition(ORG, order.id, 'submit');
+
+    expect(submitted.status).toBe('submitted');
+    expect(sendPurchaseOrder).toHaveBeenCalledExactlyOnceWith({
+      email: 'farm@example.com',
+      filename: `purchase-order-${order.id}.pdf`,
+      lang: 'zh-TW',
+      note: '週五前送達',
+      organizationName: ORG,
+      pdf: expect.any(Buffer),
+      supplierName: '牧場',
+    });
+    const [{ pdf }] = sendPurchaseOrder.mock.calls[0];
+    expect(pdf.toString('latin1').startsWith('%PDF-1.4\n')).toBe(true);
+  });
+
+  it('寄信失敗時回 502，採購單維持草稿可以重送', async () => {
+    const order = await draft();
+    await client.exec(
+      `update supplier set email = 'farm@example.com' where id = '${ORG}-farm'`,
+    );
+    sendPurchaseOrder.mockRejectedValueOnce(new Error('smtp down'));
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+
+    expect(
+      await failureOf(service.transition(ORG, order.id, 'submit')),
+    ).toEqual({ code: 'purchaseOrderEmailFailed', status: 502 });
+    expect(logged).toHaveBeenCalledWith(new Error('smtp down'));
+    logged.mockRestore();
+    expect(await service.findOne(ORG, order.id)).toMatchObject({
+      status: 'draft',
+      submittedAt: null,
+    });
+
+    expect((await service.transition(ORG, order.id, 'submit')).status).toBe(
+      'submitted',
+    );
+  });
+
+  it('任何狀態的採購單都能下載 PDF，其他門市的查不到', async () => {
+    const order = await draft();
+
+    for (const status of ['draft', 'cancelled']) {
+      await setStatus(order.id, status);
+      const pdf = await service.pdf(ORG, order.id, 'en');
+      expect(pdf.toString('latin1').startsWith('%PDF-1.4\n')).toBe(true);
+    }
+    expect(await failureOf(service.pdf(OTHER_ORG, order.id, 'en'))).toEqual({
+      code: 'purchaseOrderNotFound',
+      status: 404,
+    });
   });
 
   it('草稿可以直接取消', async () => {
