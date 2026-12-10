@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 
@@ -29,6 +30,7 @@ export const menuErrorCodes = [
   'parentSectionDescendant',
   'parentSectionNotFound',
   'parentSectionSelf',
+  'priceSetByBrand',
   'printerNotFound',
   'promoDateRangeInvalid',
   'selectionCountInvalid',
@@ -52,6 +54,9 @@ export const badRequestError = (
 
 export const conflictError = (code: MenuErrorCode) =>
   new ConflictException({ error: 'Conflict', ...errorBody(code) });
+
+export const forbiddenError = (code: MenuErrorCode) =>
+  new ForbiddenException({ error: 'Forbidden', ...errorBody(code) });
 
 export const notFoundError = (code: MenuErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });

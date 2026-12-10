@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { I18nLang } from 'nestjs-i18n';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
@@ -80,6 +81,7 @@ import { UpdateModifierGroupDto } from './dto/update-modifier-group.dto.js';
 import { UpdateModifierDto } from './dto/update-modifier.dto.js';
 import { UpdateOfferDto } from './dto/update-offer.dto.js';
 import { MenuEventsInterceptor } from './interceptors/menu-events.interceptor.js';
+import { LocalPricingService } from './local-pricing.service.js';
 import { notFoundError } from './menu-errors.js';
 import { MenuPdfService } from './menu-pdf.service.js';
 import { MenusService } from './menus.service.js';
@@ -92,6 +94,7 @@ export class MenusController {
   constructor(
     private readonly menuPdfService: MenuPdfService,
     private readonly menusService: MenusService,
+    private readonly localPricingService: LocalPricingService,
   ) {}
 
   @Get('organizations/:organizationId/menus')
@@ -278,7 +281,14 @@ export class MenusController {
     @Body() createMenuItemDto: CreateMenuItemDto,
     @Param('sectionId') sectionId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<MenuItemResponseDto> {
+    await this.localPricingService.assertOfferPricing(
+      organizationId,
+      session.user.role === 'admin',
+      createMenuItemDto.offer,
+      null,
+    );
     const created = await this.menusService.createMenuItem(
       sectionId,
       organizationId,
@@ -356,7 +366,14 @@ export class MenusController {
     @Body() updateMenuItemDto: UpdateMenuItemDto,
     @Param('menuItemId') menuItemId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<MenuItemResponseDto> {
+    await this.localPricingService.assertOfferPricing(
+      organizationId,
+      session.user.role === 'admin',
+      updateMenuItemDto.offer,
+      { menuItemId },
+    );
     const updated = await this.menusService.updateMenuItem({
       where: { id: menuItemId },
       organizationId,
@@ -397,11 +414,19 @@ export class MenusController {
     via: { table: 'offer', ownerColumn: 'menuItemId' },
   })
   @ApiOperation({ summary: '建立品項定價' })
-  createOffer(
+  async createOffer(
     @Body() createOfferDto: CreateOfferDto,
     @Param('menuItemId') menuItemId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<OfferResponseDto> {
+    await this.localPricingService.assertOfferPricing(
+      organizationId,
+      session.user.role === 'admin',
+      createOfferDto,
+      null,
+    );
+
     return this.menusService.createOffer(
       menuItemId,
       organizationId,
@@ -427,11 +452,19 @@ export class MenusController {
     via: { table: 'offer', ownerColumn: 'menuItemId' },
   })
   @ApiOperation({ summary: '更新品項定價' })
-  updateOffer(
+  async updateOffer(
     @Body() updateOfferDto: UpdateOfferDto,
     @Param('offerId') offerId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<OfferResponseDto> {
+    await this.localPricingService.assertOfferPricing(
+      organizationId,
+      session.user.role === 'admin',
+      updateOfferDto,
+      { offerId },
+    );
+
     return this.menusService.updateOffer({
       where: { id: offerId },
       organizationId,
@@ -640,7 +673,14 @@ export class MenusController {
     @Body() createModifierDto: CreateModifierDto,
     @Param('groupId') groupId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<ModifierResponseDto> {
+    await this.localPricingService.assertModifierPricing(
+      organizationId,
+      session.user.role === 'admin',
+      createModifierDto.priceAdjustment,
+      null,
+    );
     const created = await this.menusService.createModifier(
       groupId,
       organizationId,
@@ -705,7 +745,14 @@ export class MenusController {
     @Body() updateModifierDto: UpdateModifierDto,
     @Param('modifierId') modifierId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<ModifierResponseDto> {
+    await this.localPricingService.assertModifierPricing(
+      organizationId,
+      session.user.role === 'admin',
+      updateModifierDto.priceAdjustment,
+      modifierId,
+    );
     const updated = await this.menusService.updateModifier({
       where: { id: modifierId },
       organizationId,
