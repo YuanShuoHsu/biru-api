@@ -5,7 +5,6 @@ import {
   date,
   index,
   integer,
-  numeric,
   pgEnum,
   pgTable,
   text,

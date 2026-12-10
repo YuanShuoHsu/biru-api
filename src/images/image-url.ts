@@ -109,7 +109,7 @@ export const imageRefQuery = {
 
 // https://orm.drizzle.team/docs/select#partial-select
 export const withoutImage = <TColumns extends { image: AnyColumn }>({
-  image,
+  image: _image,
   ...columns
 }: TColumns) => columns;
 
