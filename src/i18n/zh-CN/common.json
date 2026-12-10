@@ -3,6 +3,7 @@
     "activeShiftExists": "还有尚未下班的班次，请先完成下班或补卡。",
     "annualLeaveDeferralInUse": "下一期已用掉递延的特休时数，无法撤销递延协议。",
     "annualLeaveDeferralInvalid": "这个特休年度无法记录递延协议，可能已有协议、已离职或年度不存在。",
+    "attendanceAnnualLeaveNoticeExportTooLarge": "符合条件的特休通知超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveBalanceExportTooLarge": "符合条件的休假额度超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveCaseExportTooLarge": "符合条件的事件假额度超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "attendanceShiftExportTooLarge": "符合条件的班表超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
@@ -551,6 +552,13 @@
     "resultUnknown": "退款已送出但绿界尚未回复结果，请勿重复操作。系统会自动核对，确认后这笔退款会更新状态。"
   },
   "reports": {
+    "annualLeaveSettlements": {
+      "ongoing": "年度进行中",
+      "paid": "已结清",
+      "deferred": "已协议递延至下一年度",
+      "unrecorded": "尚无结算记录",
+      "nothingUnused": "无未休"
+    },
     "attendanceFlags": {
       "absent": "缺勤",
       "early": "早退",
@@ -566,6 +574,7 @@
       "balance": "异动后库存",
       "breakMinutes": "休息（分钟）",
       "buyerIdentifier": "买方统一编号",
+      "carriedIn": "上年度递延",
       "caseReference": "事件编号",
       "category": "分类",
       "clockInAt": "上班打卡",
@@ -597,6 +606,7 @@
       "invoiceType": "发票类型",
       "issuedAt": "开立时间",
       "jobTitle": "职位",
+      "leaveDates": "特休日期",
       "leaveEndsAt": "请假结束",
       "leaveStartsAt": "请假开始",
       "leaveType": "假别",
@@ -609,6 +619,7 @@
       "netPay": "实发薪资",
       "noJobTitle": "未设置职位",
       "note": "备注",
+      "notifiedAt": "取得特休告知日",
       "opening": "期初",
       "orderNumber": "订单编号",
       "orderStatus": "订单状态",
@@ -629,6 +640,7 @@
       "refundedQuantity": "退款份数",
       "revenue": "营收",
       "revenueExcludingTax": "未税营收",
+      "settlement": "未休处理",
       "shiftEndsAt": "班次结束",
       "shiftStartsAt": "班次开始",
       "standardCost": "标准成本",
@@ -642,6 +654,8 @@
       "unit": "单位",
       "unitCost": "单位成本",
       "unitGrossProfit": "每份毛利",
+      "unused": "未休额度",
+      "unusedLeavePay": "特休未休工资",
       "used": "已用额度",
       "variance": "差异",
       "voidedAt": "作废时间",
