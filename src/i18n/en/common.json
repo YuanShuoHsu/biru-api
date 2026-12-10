@@ -365,6 +365,7 @@
     "modifierGroupAttached": "This option group is already attached to the item",
     "modifierGroupNotFound": "The option group wasn't found. It may have been deleted",
     "modifierNotFound": "The option wasn't found. It may have been deleted",
+    "offerExists": "This item already has a price. Edit the existing price instead",
     "offerNotFound": "The item's price wasn't found. It may have been deleted",
     "parentSectionDescendant": "A section can't be moved under its own subsection",
     "parentSectionNotFound": "The parent section wasn't found. It may have been deleted",

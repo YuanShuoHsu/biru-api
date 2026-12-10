@@ -1207,15 +1207,30 @@ export class MenusService {
     data: CreateOfferDto,
   ): Promise<OfferWithCurrency> {
     assertPromoDateRange(data.priceSpecification);
-    const [created] = await this.db
-      .insert(offer)
-      .values({
-        id: uuidv4(),
-        menuItemId,
-        ...data,
-        ...(await dailyLimitChanges(this.db, organizationId, undefined, data)),
-      })
-      .returning();
+    const created = await this.db.transaction(async (tx) => {
+      await tx
+        .select({ id: menuItem.id })
+        .from(menuItem)
+        .where(eq(menuItem.id, menuItemId))
+        .for('no key update');
+      const [existing] = await tx
+        .select({ id: offer.id })
+        .from(offer)
+        .where(eq(offer.menuItemId, menuItemId))
+        .limit(1);
+      if (existing) throw conflictError('offerExists');
+
+      const [inserted] = await tx
+        .insert(offer)
+        .values({
+          id: uuidv4(),
+          menuItemId,
+          ...data,
+          ...(await dailyLimitChanges(tx, organizationId, undefined, data)),
+        })
+        .returning();
+      return inserted;
+    });
 
     return {
       ...created,

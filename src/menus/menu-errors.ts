@@ -25,6 +25,7 @@ export const menuErrorCodes = [
   'modifierGroupAttached',
   'modifierGroupNotFound',
   'modifierNotFound',
+  'offerExists',
   'offerNotFound',
   'parentSectionDescendant',
   'parentSectionNotFound',

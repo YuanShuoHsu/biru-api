@@ -365,6 +365,7 @@
     "modifierGroupAttached": "这个选项群组已经挂载到这个品项",
     "modifierGroupNotFound": "找不到这个选项群组，可能已被删除",
     "modifierNotFound": "找不到这个选项，可能已被删除",
+    "offerExists": "这个品项已经有价格，请改为编辑现有价格",
     "offerNotFound": "找不到这个品项价格，可能已被删除",
     "parentSectionDescendant": "分类不能移到自己的子分类下",
     "parentSectionNotFound": "找不到上层分类，可能已被删除",
