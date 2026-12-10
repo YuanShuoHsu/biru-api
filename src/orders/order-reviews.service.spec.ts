@@ -107,6 +107,9 @@ describe('OrderReviewsService', () => {
   });
 
   it('replaces the rating, comment and item likes within 7 days', async () => {
+    await client.query(
+      `update order_review set submitted_at = created_at - interval '1 day' where order_id = 'guest-order'`,
+    );
     await service.upsertReview('biru', 'guest-order', null, guestToken, {
       rating: 2,
       items: [{ orderItemId: 'latte', liked: false }],
@@ -127,6 +130,12 @@ describe('OrderReviewsService', () => {
       'select count(*)::int as count from order_review',
     );
     expect(rows).toEqual([{ count: 1 }]);
+    const {
+      rows: [{ resubmitted }],
+    } = await client.query<{ resubmitted: boolean }>(
+      `select submitted_at > created_at as resubmitted from order_review where order_id = 'guest-order'`,
+    );
+    expect(resubmitted).toBe(true);
   });
 
   it('shows the store reply to the customer', async () => {
