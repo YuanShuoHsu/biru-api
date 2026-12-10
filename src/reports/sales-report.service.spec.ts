@@ -447,6 +447,8 @@ describe('SalesReportService', () => {
           orders: 1,
           quantity: 2,
           refundedQuantity: 1,
+          likes: 0,
+          dislikes: 0,
           revenue: 180,
           discount: 20,
           refunded: 90,
@@ -458,6 +460,8 @@ describe('SalesReportService', () => {
           orders: 1,
           quantity: 1,
           refundedQuantity: 0,
+          likes: 0,
+          dislikes: 0,
           revenue: 54,
           discount: 6,
           refunded: 0,
@@ -469,6 +473,8 @@ describe('SalesReportService', () => {
           orders: 1,
           quantity: 1,
           refundedQuantity: 0,
+          likes: 0,
+          dislikes: 0,
           revenue: 50,
           discount: 0,
           refunded: 0,
@@ -480,6 +486,8 @@ describe('SalesReportService', () => {
           orders: 1,
           quantity: 2,
           refundedQuantity: 1,
+          likes: 0,
+          dislikes: 0,
           revenue: 36,
           discount: 4,
           refunded: 18,
@@ -495,6 +503,84 @@ describe('SalesReportService', () => {
         net: 212,
       },
     });
+  });
+
+  it('依品項分組時列出計入訂單中該品項收到的讚與倒讚數，不計被排除的訂單、其他門市與加購', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('feedback', 'Feedback', 'feedback', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('feedback-other', 'Feedback Other', 'feedback-other', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    const addReview = async (
+      orderId: string,
+      organizationId: string,
+      items: [string, boolean][],
+    ) => {
+      await client.query(
+        `insert into order_review (id, order_id, organization_id, rating) values ($1, $1, $2, 4)`,
+        [orderId, organizationId],
+      );
+      for (const [orderItemId, liked] of items)
+        await client.query(
+          `insert into order_review_item (id, review_id, order_item_id, liked) values ($1, $2, $1, $3)`,
+          [orderItemId, orderId, liked],
+        );
+    };
+    const oat = {
+      menuItemId: 'oat',
+      menuItemName: '燕麥奶',
+      unitPrice: '15.00',
+      modifiers: [],
+    };
+
+    await addOrder('fb-a', { sellerId: 'feedback', subtotal: 180 });
+    await addOrderItem('fb-a-latte', 'fb-a', 'latte', '拿鐵', 1, 120, [oat]);
+    await addOrderItem('fb-a-cake', 'fb-a', 'cake', '蛋糕', 1, 60);
+    await addReview('fb-a', 'feedback', [
+      ['fb-a-latte', true],
+      ['fb-a-cake', false],
+    ]);
+    await addOrder('fb-b', { sellerId: 'feedback', subtotal: 240 });
+    await addOrderItem('fb-b-latte', 'fb-b', 'latte', '拿鐵', 2, 120);
+    await addReview('fb-b', 'feedback', [['fb-b-latte', true]]);
+    await addOrder('fb-c', { sellerId: 'feedback', subtotal: 50 });
+    await addOrderItem('fb-c-gone', 'fb-c', 'gone', '已下架', 1, 50);
+    await addOrder('fb-cancelled', {
+      orderStatus: 'OrderCancelled',
+      sellerId: 'feedback',
+      subtotal: 120,
+    });
+    await addOrderItem(
+      'fb-cancelled-latte',
+      'fb-cancelled',
+      'latte',
+      '拿鐵',
+      1,
+      120,
+    );
+    await addReview('fb-cancelled', 'feedback', [
+      ['fb-cancelled-latte', false],
+    ]);
+    await addOrder('fb-other', { sellerId: 'feedback-other', subtotal: 60 });
+    await addOrderItem('fb-other-cake', 'fb-other', 'cake', '蛋糕', 1, 60);
+    await addReview('fb-other', 'feedback-other', [['fb-other-cake', false]]);
+
+    const feedbackOf = async (groupBy: 'menuItem' | 'category') =>
+      (await service.getSalesReport('feedback', { ...range, groupBy })).rows
+        .map(({ key, likes, dislikes }) => [key, likes, dislikes])
+        .sort(([a], [b]) => String(a).localeCompare(String(b)));
+
+    await expect(feedbackOf('menuItem')).resolves.toEqual([
+      ['cake', 0, 1],
+      ['gone', 0, 0],
+      ['latte', 2, 0],
+      ['oat', 0, 0],
+    ]);
+    await expect(feedbackOf('category')).resolves.toEqual([
+      ['coffee', 2, 0],
+      ['extras', 0, 0],
+      [UNCATEGORIZED_KEY, 0, 1],
+    ]);
   });
 
   describe('分頁、排序與篩選', () => {

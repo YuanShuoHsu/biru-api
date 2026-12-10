@@ -103,7 +103,9 @@ export class ReportCsvService {
       [
         t(groupBy),
         t('orders'),
-        ...(isItem ? [t('quantity'), t('refundedQuantity')] : []),
+        ...(isItem
+          ? [t('quantity'), t('refundedQuantity'), t('likes'), t('dislikes')]
+          : []),
         t('revenue'),
         t('discount'),
         t('refunded'),
@@ -112,13 +114,15 @@ export class ReportCsvService {
       ...rows.map((row) => [
         label(row.key, row.name),
         row.orders,
-        ...(isItem ? [row.quantity, row.refundedQuantity] : []),
+        ...(isItem
+          ? [row.quantity, row.refundedQuantity, row.likes, row.dislikes]
+          : []),
         ...amounts(row),
       ]),
       [
         t('total'),
         totals.orders,
-        ...(isItem ? [null, null] : []),
+        ...(isItem ? [null, null, null, null] : []),
         ...amounts(totals),
       ],
     ]);

@@ -18,6 +18,7 @@ import {
   languagesEnum,
 } from '../db/schema/enums.js';
 import { menuItem, menuSection } from '../db/schema/menus.js';
+import { orderReviewItem } from '../db/schema/order-reviews.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -262,6 +263,8 @@ export class SalesReportService {
       revenue: number;
       discount: number;
       refunded: number;
+      likes: number;
+      dislikes: number;
     }>(sql`
       WITH sold AS (
         SELECT
@@ -273,9 +276,18 @@ export class SalesReportService {
           ${order.subtotal} AS subtotal,
           COALESCE(${order.discount}, 0) AS order_discount,
           CASE WHEN bool_and(${orderItem.discount} IS NOT NULL) OVER (PARTITION BY ${order.id})
-            THEN ${orderItem.discount} END AS line_discount
+            THEN ${orderItem.discount} END AS line_discount,
+          feedback.likes,
+          feedback.dislikes
         FROM ${orderItem}
         JOIN ${order} ON ${order.id} = ${orderItem.orderId}
+        CROSS JOIN LATERAL (
+          SELECT
+            COUNT(*) FILTER (WHERE ${orderReviewItem.liked}) AS likes,
+            COUNT(*) FILTER (WHERE NOT ${orderReviewItem.liked}) AS dislikes
+          FROM ${orderReviewItem}
+          WHERE ${orderReviewItem.orderItemId} = ${orderItem.id}
+        ) AS feedback
         WHERE ${and(
           eq(order.sellerId, organizationId),
           isCountedOrder,
@@ -316,7 +328,9 @@ export class SalesReportService {
           0 AS refunded_quantity,
           share * subtotal - COALESCE(line_discount, share * order_discount) AS revenue,
           COALESCE(line_discount, share * order_discount) AS discount,
-          0 AS refunded
+          0 AS refunded,
+          likes,
+          dislikes
         FROM sold
         UNION ALL
         SELECT
@@ -326,7 +340,9 @@ export class SalesReportService {
           quantity,
           0,
           0,
-          amount * weight / NULLIF(SUM(weight) OVER (PARTITION BY refund_id), 0)
+          amount * weight / NULLIF(SUM(weight) OVER (PARTITION BY refund_id), 0),
+          0,
+          0
         FROM refunded
       )
       SELECT
@@ -337,7 +353,9 @@ export class SalesReportService {
         SUM(line.refunded_quantity)::int AS "refundedQuantity",
         ROUND(COALESCE(SUM(part.share * line.revenue), 0), 2)::float8 AS revenue,
         ROUND(COALESCE(SUM(part.share * line.discount), 0), 2)::float8 AS discount,
-        ROUND(COALESCE(SUM(part.share * line.refunded), 0), 2)::float8 AS refunded
+        ROUND(COALESCE(SUM(part.share * line.refunded), 0), 2)::float8 AS refunded,
+        COALESCE(SUM(line.likes) FILTER (WHERE part.is_main), 0)::int AS likes,
+        COALESCE(SUM(line.dislikes) FILTER (WHERE part.is_main), 0)::int AS dislikes
       FROM line
       JOIN ${orderItem} ON ${orderItem.id} = line.order_item_id
       CROSS JOIN LATERAL (
@@ -355,11 +373,12 @@ export class SalesReportService {
           ${orderItem.menuItemId},
           ${orderItem.menuItemName},
           (${orderItem.unitPrice} - COALESCE((SELECT SUM(price) FROM add_on), 0))
-            / NULLIF(${orderItem.unitPrice}, 0)
+            / NULLIF(${orderItem.unitPrice}, 0),
+          true
         UNION ALL
-        SELECT menu_item_id, menu_item_name, price / NULLIF(${orderItem.unitPrice}, 0)
+        SELECT menu_item_id, menu_item_name, price / NULLIF(${orderItem.unitPrice}, 0), false
         FROM add_on
-      ) AS part(menu_item_id, menu_item_name, share)
+      ) AS part(menu_item_id, menu_item_name, share, is_main)
       LEFT JOIN ${menuItem} ON ${menuItem.id} = part.menu_item_id
       LEFT JOIN ${menuSection} ON ${menuSection.id} = ${menuItem.menuSectionId}
       GROUP BY 1

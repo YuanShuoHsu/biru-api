@@ -664,6 +664,7 @@ export type I18nTranslations = {
                 "dayKind": string;
                 "deduction": string;
                 "discount": string;
+                "dislikes": string;
                 "documentType": string;
                 "email": string;
                 "employee": string;
@@ -687,6 +688,7 @@ export type I18nTranslations = {
                 "leaveEndsAt": string;
                 "leaveStartsAt": string;
                 "leaveType": string;
+                "likes": string;
                 "menuEngineeringCategory": string;
                 "menuItem": string;
                 "missingEmployerInsurance": string;
