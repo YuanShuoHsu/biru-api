@@ -1690,9 +1690,18 @@ export class InventoryTransactionsService {
           ),
         ),
       this.db
-        .select({ inventoryTransaction, balance: ledger.balance })
+        .select({
+          inventoryTransaction,
+          balance: ledger.balance,
+          ingredientName: ingredient.name,
+          unitCode: ingredient.unitCode,
+        })
         .from(inventoryTransaction)
         .innerJoin(ledger, eq(ledger.id, inventoryTransaction.id))
+        .innerJoin(
+          ingredient,
+          eq(ingredient.id, inventoryTransaction.ingredientId),
+        )
         .where(inReceipt)
         .orderBy(
           asc(inventoryTransaction.createdAt),
@@ -1708,11 +1717,15 @@ export class InventoryTransactionsService {
         supplierId: undefined,
         supplierName: undefined,
       }),
-      inventoryTransactions: rows.map((row) =>
-        this.toLedgerRow(canReadPurchasing)({
-          ...row,
-          orderNumber: null,
-          reason: 'receive',
+      inventoryTransactions: rows.map(
+        ({ ingredientName, unitCode, ...row }) => ({
+          ...this.toLedgerRow(canReadPurchasing)({
+            ...row,
+            orderNumber: null,
+            reason: 'receive',
+          }),
+          ingredientName,
+          unitCode,
         }),
       ),
     };
