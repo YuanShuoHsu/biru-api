@@ -60,7 +60,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - **Auth**：`better-auth` 套件包在 `AuthModule` 裡，處理 email／密碼註冊、驗證與 Google OAuth
 - **i18n**：`nestjs-i18n`，支援 `en`、`ja`、`ko`、`zh-CN`、`zh-TW`；由 `LanguageResolver`（`src/common/resolvers/`）依序從 `lang` query 參數、`x-lang`、`Accept-Language` 解析，每一項都經 `pickLanguage`（`src/common/utils/language.ts`，依 q 值排序，`zh-HK`／`zh-Hant` → `zh-TW`）正規化；用它，不要用 nestjs-i18n 內建的 resolver
   — 信件與通知用收件者的 `user.lang`，不是 request 的語言：Google 註冊時從頁面語言設定它（`src/auth/sign-up-language.ts`），兩個前端在已登入使用者從語言選單選擇語言時儲存它（造訪其他語系的 URL 不會改變它）
-  — 送給別人的翻譯（信件、推播、出單、PDF）的 args 可能含他人輸入的文字，所以這類 service 用 `withLiteralArgs`（`src/common/utils/i18n-literal-args.ts`）包住注入的 `I18nService`：nestjs-i18n 代入 args 後才展開結果裡的 `$t(...)`
+  — nestjs-i18n 代入 args 後才展開結果裡的 `$t(...)`，所以 args 帶字串（名稱、留言、暱稱等他人輸入的文字）的翻譯，注入的 `I18nService` 要用 `withLiteralArgs` 包住，request 內的翻譯（錯誤訊息等）用 `currentI18n()` 取代 `I18nContext.current()?.t`（皆在 `src/common/utils/i18n-literal-args.ts`）
   — `src/generated/i18n.generated.ts` 由執行中的 app 重新產生（開機時，以及 `dist/i18n` 變動時），`build` 不會產生它；所以在 `src/i18n/*/*.json` 新增 key（只插入，不重新排序既有的 key）後，要先跑一次 app，才寫用到它的 `i18n.t()` 呼叫，否則 `build` 會因未知的 key 失敗。app 開不起來時（沒有資料庫），手動加上該 key 的 `"<key>": string;` 這一行，位置照 key 在 JSON 檔中的位置，也就是產生器寫入的順序，不是字母順序（刪掉的 key 也要刪掉那一行），並在下次 app 執行時確認它沒有變動
   — 同樣的原因，在同一個 checkout 跑 `build` 前要先停掉 app（包括 `start:dev`）：`build` 會刪掉 `dist/`，app 會把這個檔重寫成幾乎是空的，接著 `build` 就會在每個 `i18n.t()` 呼叫失敗。用 `git checkout -- src/generated/i18n.generated.ts` 復原；但如果對它有手動修改，要先 commit，否則 checkout 會把修改丟掉
 - **金流**：ECPay 整合（`src/ecpay/`），含 AIO 結帳與發票服務
