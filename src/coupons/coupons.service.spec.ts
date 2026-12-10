@@ -43,6 +43,7 @@ const baseCoupon: Partial<Coupon> = {
   discountValue: '50',
   id: 'coupon',
   isActive: true,
+  maxDiscountedQuantity: null,
   menuItemIds: null,
   menuSectionIds: null,
   minSubtotal: null,
@@ -259,6 +260,59 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
 
     expect(itemDiscounts).toEqual([0, 45]);
   });
+
+  describe('每筆最多折幾份', () => {
+    it('只折上限內的份數', async () => {
+      const { discount, itemDiscounts } = await applicableOf({
+        discountValue: '100',
+        maxDiscountedQuantity: 1,
+        menuItemIds: ['latte'],
+        scope: 'item',
+      });
+
+      expect(discount).toBe(65);
+      expect(itemDiscounts).toEqual([65, 0]);
+    });
+
+    it('先折單價最高的份', async () => {
+      const { discount, itemDiscounts } = await applicableOf({
+        discountType: 'percentage',
+        discountValue: '50',
+        maxDiscountedQuantity: 1,
+        menuSectionIds: ['coffee', 'dessert'],
+        scope: 'item',
+      });
+
+      // 89.5 × 50% = 44.75
+      expect(discount).toBe(45);
+      expect(itemDiscounts).toEqual([0, 45]);
+    });
+
+    it('高單價的份折完後，剩下的額度落到下一行', async () => {
+      const { discount, itemDiscounts } = await applicableOf({
+        discountType: 'percentage',
+        discountValue: '50',
+        maxDiscountedQuantity: 2,
+        menuSectionIds: ['coffee', 'dessert'],
+        scope: 'item',
+      });
+
+      // (89.5 + 65) × 50% = 77.25，依 65 : 89.5 分攤
+      expect(discount).toBe(77);
+      expect(itemDiscounts).toEqual([32.39, 44.61]);
+    });
+
+    it('上限超過符合的份數時照常折', async () => {
+      await expect(
+        discountOf({
+          discountValue: '200',
+          maxDiscountedQuantity: 5,
+          menuItemIds: ['latte'],
+          scope: 'item',
+        }),
+      ).resolves.toBe(130);
+    });
+  });
 });
 
 describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => {
@@ -404,6 +458,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     'code',
     'discountType',
     'discountValue',
+    'maxDiscountedQuantity',
     'menuItemIds',
     'menuSectionIds',
     'scope',
@@ -412,6 +467,14 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await audit('coupon', 'coupon', daysAgo(5), { [column]: {} });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
+  });
+
+  it('有最多折幾份時只推回折到的份數', async () => {
+    await seedCoupon({ discountValue: '100', maxDiscountedQuantity: 1 });
+
+    await expect(service.inferItemDiscounts(placed())).resolves.toEqual([
+      65, 0,
+    ]);
   });
 
   it('券在下單前一刻改過也不推算，因為下單時讀券早於訂單建立', async () => {

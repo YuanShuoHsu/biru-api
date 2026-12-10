@@ -153,6 +153,7 @@ const COUPON_SCOPE_COLUMNS = [
   'code',
   'discountType',
   'discountValue',
+  'maxDiscountedQuantity',
   'menuItemIds',
   'menuSectionIds',
   'scope',
@@ -237,6 +238,34 @@ const isEligibleFor =
     found.scope === 'order' ||
     !!found.menuItemIds?.includes(item.menuItemId) ||
     item.menuSectionIds.some((id) => found.menuSectionIds?.includes(id));
+
+const discountedLineTotals = (
+  found: Pick<
+    Coupon,
+    'maxDiscountedQuantity' | 'menuItemIds' | 'menuSectionIds' | 'scope'
+  >,
+  items: {
+    menuItemId: string;
+    menuSectionIds: string[];
+    orderQuantity: number;
+    unitPrice: string;
+  }[],
+): number[] => {
+  const isEligible = isEligibleFor(found);
+  const quantities = items.map((item) =>
+    isEligible(item) ? item.orderQuantity : 0,
+  );
+  let remaining = found.maxDiscountedQuantity ?? Infinity;
+  for (const index of [...items.keys()].sort(
+    (a, b) => Number(items[b].unitPrice) - Number(items[a].unitPrice),
+  )) {
+    quantities[index] = Math.min(quantities[index], remaining);
+    remaining -= quantities[index];
+  }
+  return items.map((item, index) => Number(item.unitPrice) * quantities[index]);
+};
+
+const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
 
 const couponDiscount = (
   found: Pick<Coupon, 'discountType' | 'discountValue'>,
@@ -439,6 +468,8 @@ export class CouponsService {
         isPublic: pointsRedeem ? false : (dto.isPublic ?? false),
         issueMinSpend: issueMinSpend?.toFixed(2),
         issueTrigger,
+        maxDiscountedQuantity:
+          scope === 'item' ? dto.maxDiscountedQuantity : null,
         menuItemIds: scope === 'item' ? dto.menuItemIds : null,
         menuSectionIds: scope === 'item' ? dto.menuSectionIds : null,
         minSubtotal: dto.minSubtotal?.toFixed(2),
@@ -972,6 +1003,8 @@ export class CouponsService {
         isPublic: pointsRedeem ? false : dto.isPublic,
         issueMinSpend: pointsRedeem ? null : dto.issueMinSpend?.toFixed(2),
         issueTrigger: pointsRedeem ? null : dto.issueTrigger,
+        maxDiscountedQuantity:
+          scope === 'item' ? dto.maxDiscountedQuantity : null,
         menuItemIds: scope === 'item' ? dto.menuItemIds : null,
         menuSectionIds: scope === 'item' ? dto.menuSectionIds : null,
         minSubtotal:
@@ -1685,20 +1718,14 @@ export class CouponsService {
         amount: Math.round(Number(found.minSubtotal)),
       });
 
-    const isEligible = isEligibleFor(found);
-    const discount = couponDiscount(
-      found,
-      sumOrderItems(items.filter(isEligible)),
-    );
+    const lineTotals = discountedLineTotals(found, items);
+    const discount = couponDiscount(found, sum(lineTotals));
     if (discount <= 0) throw badRequestError('notApplicable');
 
     return {
       coupon: found,
       discount,
-      itemDiscounts: allocateDiscount(
-        discount,
-        items.map((item) => (isEligible(item) ? sumOrderItems([item]) : 0)),
-      ),
+      itemDiscounts: allocateDiscount(discount, lineTotals),
       userCouponId: voucher?.id || null,
     };
   }
@@ -1820,21 +1847,17 @@ export class CouponsService {
     `);
     if (!audit.covered || audit.changed) return null;
 
-    const isEligible = isEligibleFor(found);
-    const lines = placed.items.map((item) => ({
-      ...item,
-      menuSectionIds: sectionsOf.get(item.menuItemId) ?? [],
-    }));
-    const discount = couponDiscount(
+    const lineTotals = discountedLineTotals(
       found,
-      sumOrderItems(lines.filter(isEligible)),
+      placed.items.map((item) => ({
+        ...item,
+        menuSectionIds: sectionsOf.get(item.menuItemId) ?? [],
+      })),
     );
+    const discount = couponDiscount(found, sum(lineTotals));
     if (discount !== Number(placed.discount)) return null;
 
-    return allocateDiscount(
-      discount,
-      lines.map((line) => (isEligible(line) ? sumOrderItems([line]) : 0)),
-    );
+    return allocateDiscount(discount, lineTotals);
   }
 
   private async findCouponByCode(organizationId: string, code: string) {
