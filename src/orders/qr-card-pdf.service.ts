@@ -6,6 +6,10 @@ import { I18nService } from 'nestjs-i18n';
 import QRCode from 'qrcode';
 
 import { PRODUCT_NAME } from '../common/constants/product.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
 import type { Language } from '../db/schema/enums.js';
 import {
@@ -56,11 +60,15 @@ const QR_QUIET_MODULES = 4;
 
 @Injectable()
 export class QrCardPdfService {
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     private readonly configService: ConfigService,
-  ) {}
+  ) {
+    this.i18n = withLiteralArgs(i18n);
+  }
 
   private async storeOf(organizationId: string) {
     const [store] = await this.db

@@ -7,6 +7,7 @@ import Handlebars from 'handlebars';
 import { I18nService } from 'nestjs-i18n';
 import { join } from 'node:path';
 import { PRODUCT_NAME } from '../common/constants/product.js';
+import { maskStringArgs } from '../common/utils/i18n-literal-args.js';
 
 import { MailsController } from './mails.controller.js';
 import { MailsService } from './mails.service.js';
@@ -43,10 +44,15 @@ import { MailsService } from './mails.service.js';
           template: {
             dir: join(process.cwd(), 'views', 'mail'),
             adapter: new HandlebarsAdapter({
-              t: i18n.hbsHelper,
-              tHtml: (key: string, args: object, options: object) =>
-                i18n.hbsHelper(
-                  key,
+              t: (key: string, args: object, options?: object) => {
+                if (!options) return i18n.hbsHelper(key, args, options);
+                const masked = maskStringArgs(args);
+                return masked.restore(
+                  i18n.hbsHelper(key, masked.args, options),
+                );
+              },
+              tHtml: (key: string, args: object, options: object) => {
+                const masked = maskStringArgs(
                   Object.fromEntries(
                     Object.entries(args).map(([name, value]) => [
                       name,
@@ -55,8 +61,11 @@ import { MailsService } from './mails.service.js';
                         : value,
                     ]),
                   ),
-                  options,
-                ),
+                );
+                return masked.restore(
+                  i18n.hbsHelper(key, masked.args, options),
+                );
+              },
             }),
             options: {
               strict: true,
