@@ -191,13 +191,6 @@ export function assertCalendarRange({
     throw badRequestError('calendarRangeTooLong');
 }
 
-const SHIFT_STATE_BY_RANK = Object.fromEntries(
-  Object.entries(SHIFT_STATE_RANK).map(([state, rank]) => [
-    rank,
-    state as keyof typeof SHIFT_STATE_RANK,
-  ]),
-);
-
 const SHIFT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   teamName: 'last',
   clockInAt: 'last',
@@ -280,6 +273,16 @@ const assertShiftWithoutRecords = async (
   if (event || request || leave) throw conflictError('shiftHasRecords');
 };
 
+const groupBy = <T, K>(items: T[], key: (item: T) => K) => {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const group = groups.get(key(item));
+    if (group) group.push(item);
+    else groups.set(key(item), [item]);
+  }
+  return groups;
+};
+
 @Injectable()
 export class AttendanceShiftsService {
   constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
@@ -331,6 +334,80 @@ export class AttendanceShiftsService {
         .where(where),
     ]);
     if (!rows.length) return { data: [], total };
+    return { data: await this.withSummaries(actor, rows), total };
+  }
+
+  async exportShifts(
+    actor: AttendanceActor,
+    query: AttendanceShiftExportQueryDto,
+  ) {
+    const { where, orderBy } = this.listQuery(actor, query);
+    const rows = await this.db
+      .select({
+        shift: shiftRecordColumns,
+        employeeName: user.name,
+        employeeEmail: user.email,
+        teamName: team.name,
+        clockInAt,
+        clockOutAt,
+      })
+      .from(attendanceShift)
+      .innerJoin(
+        attendanceEmployee,
+        eq(attendanceEmployee.id, attendanceShift.employeeId),
+      )
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .leftJoin(team, eq(team.id, attendanceShift.teamId))
+      .where(where)
+      .orderBy(...orderBy)
+      .limit(ATTENDANCE_SHIFT_EXPORT_MAX_ROWS + 1);
+    if (rows.length > ATTENDANCE_SHIFT_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceShiftExportTooLarge', {
+        max: ATTENDANCE_SHIFT_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    const data = rows.length ? await this.withSummaries(actor, rows) : [];
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'shift.export',
+        actor.organizationId,
+        Object.fromEntries(
+          Object.entries({
+            ...redactAuditFields(
+              Object.fromEntries(Object.entries(query)),
+              new Set([
+                'quickFilterValue',
+                ...(query.filterField &&
+                ATTENDANCE_SHIFT_STRING_FILTER_FIELDS.some(
+                  (field) => field === query.filterField,
+                )
+                  ? ['filterValue']
+                  : []),
+              ]),
+            ),
+            rowCount: rows.length,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private async withSummaries(
+    actor: AttendanceActor,
+    rows: {
+      shift: ShiftRecord;
+      employeeName: string;
+      employeeEmail: string;
+      teamName: string | null;
+      clockInAt: Date | null;
+      clockOutAt: Date | null;
+    }[],
+  ) {
     const ids = rows.map((row) => row.shift.id);
     const [events, corrections, overtime, [settings], leaves] =
       await Promise.all([
@@ -410,6 +487,13 @@ export class AttendanceShiftsService {
             ),
           ),
       ]);
+    const eventsByShift = groupBy(events, (event) => event.shiftId);
+    const correctionByShift = new Map<string, (typeof corrections)[number]>();
+    for (const request of corrections)
+      if (request.shiftId && !correctionByShift.has(request.shiftId))
+        correctionByShift.set(request.shiftId, request);
+    const overtimeByShift = groupBy(overtime, (request) => request.shiftId);
+    const leavesByEmployee = groupBy(leaves, (leave) => leave.employeeId);
     const now = Date.now();
     const data = rows.map((row) => {
       const {
@@ -420,16 +504,14 @@ export class AttendanceShiftsService {
         clockInAt,
         clockOutAt,
       } = row;
-      const rawEvents = events
-        .filter((event) => event.shiftId === shift.id)
-        .map(({ action, occurredAt, paidBreak }) => ({
+      const rawEvents = (eventsByShift.get(shift.id) ?? []).map(
+        ({ action, occurredAt, paidBreak }) => ({
           action,
           occurredAt: occurredAt.toISOString(),
           paidBreak,
-        }));
-      const correctedEvents = corrections.find(
-        (request) => request.shiftId === shift.id,
-      )?.correctedEvents;
+        }),
+      );
+      const correctedEvents = correctionByShift.get(shift.id)?.correctedEvents;
       const effectiveEvents = correctedEvents ?? rawEvents;
       const summary = summarizeEvents(effectiveEvents, shift);
       const extraWork =
@@ -437,12 +519,10 @@ export class AttendanceShiftsService {
           ? unreviewedOvertime(
               countedIntervals(effectiveEvents, shift),
               shift,
-              overtime
-                .filter((request) => request.shiftId === shift.id)
-                .map((request) => ({
-                  start: request.startsAt.getTime(),
-                  end: request.endsAt.getTime(),
-                })),
+              (overtimeByShift.get(shift.id) ?? []).map((request) => ({
+                start: request.startsAt.getTime(),
+                end: request.endsAt.getTime(),
+              })),
             )
           : [];
       const first = effectiveEvents[0],
@@ -452,7 +532,7 @@ export class AttendanceShiftsService {
         dayKind: shift.dayKind,
         leaveSeconds: scheduledLeaveSeconds(
           shift,
-          leaves.filter((leave) => leave.employeeId === shift.employeeId),
+          leavesByEmployee.get(shift.employeeId) ?? [],
         ),
         state: summary.state,
         workSeconds: scheduledWorkSeconds(shift),
@@ -489,71 +569,7 @@ export class AttendanceShiftsService {
           now > shift.endsAt.getTime() + punchLeewayMs(shift),
       };
     });
-    return { data, total };
-  }
-
-  async exportShifts(
-    actor: AttendanceActor,
-    query: AttendanceShiftExportQueryDto,
-  ) {
-    const { where, orderBy, fieldMap } = this.listQuery(actor, query);
-    const rows = await this.db
-      .select({
-        employeeName: user.name,
-        employeeEmail: user.email,
-        teamName: team.name,
-        dayKind: attendanceShift.dayKind,
-        startsAt: attendanceShift.startsAt,
-        endsAt: attendanceShift.endsAt,
-        clockInAt,
-        clockOutAt,
-        stateRank: sql<number>`${fieldMap.state}`.mapWith(Number),
-      })
-      .from(attendanceShift)
-      .innerJoin(
-        attendanceEmployee,
-        eq(attendanceEmployee.id, attendanceShift.employeeId),
-      )
-      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-      .leftJoin(team, eq(team.id, attendanceShift.teamId))
-      .where(where)
-      .orderBy(...orderBy)
-      .limit(ATTENDANCE_SHIFT_EXPORT_MAX_ROWS + 1);
-    if (rows.length > ATTENDANCE_SHIFT_EXPORT_MAX_ROWS)
-      throw badRequestError('attendanceShiftExportTooLarge', {
-        max: ATTENDANCE_SHIFT_EXPORT_MAX_ROWS.toLocaleString('en'),
-      });
-
-    await this.db.transaction((tx) =>
-      writeAudit(
-        tx,
-        actor,
-        'shift.export',
-        actor.organizationId,
-        Object.fromEntries(
-          Object.entries({
-            ...redactAuditFields(
-              Object.fromEntries(Object.entries(query)),
-              new Set([
-                'quickFilterValue',
-                ...(query.filterField &&
-                ATTENDANCE_SHIFT_STRING_FILTER_FIELDS.some(
-                  (field) => field === query.filterField,
-                )
-                  ? ['filterValue']
-                  : []),
-              ]),
-            ),
-            rowCount: rows.length,
-          }).filter(([, value]) => value !== undefined),
-        ),
-      ),
-    );
-
-    return rows.map(({ stateRank, ...row }) => ({
-      ...row,
-      state: SHIFT_STATE_BY_RANK[stateRank],
-    }));
+    return data;
   }
 
   private listQuery(

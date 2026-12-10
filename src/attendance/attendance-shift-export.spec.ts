@@ -65,58 +65,55 @@ describe('AttendanceShiftsService.exportShifts', () => {
     await client.close();
   });
 
-  it('輸出店內所有未取消的班次與打卡，不受列表分頁限制，順序與狀態與列表相同', async () => {
+  it('輸出店內所有未取消的班次與打卡，不受列表分頁限制，順序、狀態、出勤異常、工時與休息都與列表相同', async () => {
     const rows = await service.exportShifts(actor, {});
     const { data } = await service.shifts(actor, {}, false);
 
+    expect(rows).toEqual(data);
     expect(rows).toEqual([
-      {
+      expect.objectContaining({
         employeeName: 'Amy',
-        employeeEmail: 'amy@example.com',
         teamName: null,
         dayKind: 'restDay',
-        startsAt: new Date('2026-01-10T01:00:00Z'),
-        endsAt: new Date('2026-01-10T05:00:00Z'),
         clockInAt: null,
         clockOutAt: null,
         state: 'scheduled',
-      },
-      {
+        late: false,
+        early: false,
+        absent: false,
+        missingClockOut: false,
+        workedSeconds: 0,
+        breakSeconds: 0,
+      }),
+      expect.objectContaining({
         employeeName: 'Ben',
-        employeeEmail: 'ben@example.com',
         teamName: null,
         dayKind: 'workday',
-        startsAt: new Date('2026-01-06T01:00:00Z'),
-        endsAt: new Date('2026-01-06T09:00:00Z'),
         clockInAt: new Date('2026-01-06T01:05:00Z'),
         clockOutAt: null,
         state: 'working',
-      },
-      {
+        late: true,
+        early: false,
+        absent: false,
+        missingClockOut: true,
+        workedSeconds: 0,
+        breakSeconds: 0,
+      }),
+      expect.objectContaining({
         employeeName: 'Amy',
-        employeeEmail: 'amy@example.com',
         teamName: 'Bar',
         dayKind: 'workday',
-        startsAt: new Date('2026-01-05T01:00:00Z'),
-        endsAt: new Date('2026-01-05T09:00:00Z'),
         clockInAt: new Date('2026-01-05T00:58:00Z'),
         clockOutAt: new Date('2026-01-05T09:02:00Z'),
         state: 'completed',
-      },
+        late: false,
+        early: false,
+        absent: false,
+        missingClockOut: false,
+        workedSeconds: 29040,
+        breakSeconds: 0,
+      }),
     ]);
-    expect(
-      rows.map(({ employeeName, startsAt, state }) => [
-        employeeName,
-        startsAt,
-        state,
-      ]),
-    ).toEqual(
-      data.map(({ employeeName, startsAt, state }) => [
-        employeeName,
-        startsAt,
-        state,
-      ]),
-    );
   });
 
   it('套用與列表相同的篩選與排序', async () => {

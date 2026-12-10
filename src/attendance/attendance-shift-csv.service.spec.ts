@@ -30,7 +30,7 @@ const i18n = {
 describe('AttendanceShiftCsvService', () => {
   const actor = { organizationId: 'org', userId: 'owner' } as AttendanceActor;
 
-  it('passes the filters on, translates headers, day kinds and states and writes times in Taiwan time', async () => {
+  it('passes the filters on, translates headers, day kinds, states and attendance flags, writes times in Taiwan time and durations as hours and minutes', async () => {
     const attendanceShiftsService = {
       exportShifts: vi.fn().mockResolvedValue([
         {
@@ -43,6 +43,12 @@ describe('AttendanceShiftCsvService', () => {
           clockInAt: new Date('2026-01-05T00:58:00Z'),
           clockOutAt: new Date('2026-01-05T09:02:30Z'),
           state: 'completed',
+          late: true,
+          early: true,
+          absent: false,
+          missingClockOut: false,
+          workedSeconds: 29040,
+          breakSeconds: 1800,
         },
         {
           employeeName: 'Ben',
@@ -54,6 +60,12 @@ describe('AttendanceShiftCsvService', () => {
           clockInAt: null,
           clockOutAt: null,
           state: 'scheduled',
+          late: false,
+          early: false,
+          absent: true,
+          missingClockOut: false,
+          workedSeconds: 0,
+          breakSeconds: 0,
         },
       ]),
     };
@@ -73,9 +85,9 @@ describe('AttendanceShiftCsvService', () => {
       query,
     );
     expect(csv).toBe(
-      '﻿員工,電子信箱,團隊,日期類型,班次開始,班次結束,上班打卡,下班打卡,狀態\r\n' +
-        'Amy,amy@example.com,Bar,工作日,2026-01-05 09:00:00,2026-01-05 17:00:00,2026-01-05 08:58:00,2026-01-05 17:02:30,已下班\r\n' +
-        'Ben,ben@example.com,,休息日,2026-01-11 00:00:00,2026-01-11 04:00:00,,,未上班\r\n',
+      '﻿員工,電子信箱,團隊,日期類型,班次開始,班次結束,上班打卡,下班打卡,狀態,出勤異常,計入工時（小時）,休息（分鐘）\r\n' +
+        'Amy,amy@example.com,Bar,工作日,2026-01-05 09:00:00,2026-01-05 17:00:00,2026-01-05 08:58:00,2026-01-05 17:02:30,已下班,遲到 / 早退,8.07,30\r\n' +
+        'Ben,ben@example.com,,休息日,2026-01-11 00:00:00,2026-01-11 04:00:00,,,未上班,缺勤,0,0\r\n',
     );
   });
 });

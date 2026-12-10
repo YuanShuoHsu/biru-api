@@ -14,6 +14,13 @@ import type { AttendanceActor } from './attendance-actor.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
 import type { AttendanceShiftExportQueryDto } from './dto/attendance-shift-pagination-query.dto.js';
 
+const ATTENDANCE_FLAGS = [
+  'late',
+  'early',
+  'absent',
+  'missingClockOut',
+] as const;
+
 @Injectable()
 export class AttendanceShiftCsvService {
   constructor(
@@ -41,6 +48,9 @@ export class AttendanceShiftCsvService {
         t('clockInAt'),
         t('clockOutAt'),
         t('status'),
+        t('attendanceFlags'),
+        t('workedHours'),
+        t('breakMinutes'),
       ],
       ...rows.map((row) => [
         row.employeeName,
@@ -52,6 +62,13 @@ export class AttendanceShiftCsvService {
         platformTime(row.clockInAt),
         platformTime(row.clockOutAt),
         this.i18n.t(`common.reports.shiftStates.${row.state}`, { lang }),
+        ATTENDANCE_FLAGS.filter((flag) => row[flag])
+          .map((flag) =>
+            this.i18n.t(`common.reports.attendanceFlags.${flag}`, { lang }),
+          )
+          .join(' / '),
+        Math.round((row.workedSeconds / 3600) * 100) / 100,
+        Math.round((row.breakSeconds / 60) * 10) / 10,
       ]),
     ]);
   }
