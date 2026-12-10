@@ -483,6 +483,10 @@ const replaceModifierRules = async (
     if (found.length !== otherIds.length)
       throw notFoundError('catalogModifierNotFound');
 
+    // 兩個選項同時互設規則時，各自檢查都看不到對方未提交的反向規則
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended('catalog_modifier_rules', 0))`,
+    );
     const [reverse] = await tx
       .select({ id: catalogModifierRule.id })
       .from(catalogModifierRule)
