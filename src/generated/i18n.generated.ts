@@ -312,6 +312,10 @@ export type I18nTranslations = {
             "companyNotFound": string;
             "lookupUnavailable": string;
         };
+        "images": {
+            "imageFileInvalid": string;
+            "imageUrlNotAllowed": string;
+        };
         "inventory": {
             "idempotencyConflict": string;
             "ingredientInUse": string;

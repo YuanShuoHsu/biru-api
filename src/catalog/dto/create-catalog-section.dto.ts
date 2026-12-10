@@ -10,7 +10,7 @@ import {
 } from 'class-validator';
 import {
   IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
+  IMAGE_INPUT_PATTERN,
 } from '../../common/constants/image.js';
 import {
   IsLocalizedText,
@@ -51,6 +51,6 @@ export class CreateCatalogSectionDto {
   @IsOptional()
   @IsString()
   @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_DATA_URL_PATTERN)
+  @Matches(IMAGE_INPUT_PATTERN)
   image?: string | null;
 }

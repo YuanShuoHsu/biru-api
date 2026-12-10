@@ -99,4 +99,57 @@ describe('ImageStorageService', () => {
     expect(await createService(S3_ENV).store('banner', value)).toBe(value);
     expect(send).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['其他網域', 'https://evil.example.com/banner/0123456789abcdef.png'],
+    ['其他種類', 'https://images.example.com/menuItem/0123456789abcdef.png'],
+    ['不是產生的 key', 'https://images.example.com/banner/photo.png'],
+    ['多一層路徑', 'https://images.example.com/banner/x/0123456789abcdef.png'],
+  ])('%s的 https 網址以 imageUrlNotAllowed 拒絕', async (_label, value) => {
+    await expect(
+      createService(S3_ENV).store('banner', value),
+    ).rejects.toMatchObject({ response: { code: 'imageUrlNotAllowed' } });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('沒有設定儲存空間時拒絕所有 https 網址', async () => {
+    await expect(
+      createService({}).store(
+        'banner',
+        'https://images.example.com/banner/0123456789abcdef.png',
+      ),
+    ).rejects.toMatchObject({ response: { code: 'imageUrlNotAllowed' } });
+  });
+
+  it.each(['user', 'organization'] as const)(
+    '%s 的 https 網址照舊原樣回傳',
+    async (kind) => {
+      const avatar = 'https://lh3.googleusercontent.com/a/photo';
+
+      expect(await createService(S3_ENV).store(kind, avatar)).toBe(avatar);
+    },
+  );
+
+  it('上傳的檔案以內容的類型存到該種類底下', async () => {
+    const buffer = Buffer.from('iVBORw0KGgo=', 'base64');
+
+    const url = await createService(S3_ENV).upload('menuItem', {
+      buffer,
+      mimetype: 'image/png',
+    } as Express.Multer.File);
+
+    expect(url).toBe(
+      `https://images.example.com/menuItem/${imageVersion(image)}.png`,
+    );
+  });
+
+  it('沒有設定儲存空間時上傳回傳 data URL', async () => {
+    const url = await createService({}).upload('banner', {
+      buffer: Buffer.from('iVBORw0KGgo=', 'base64'),
+      mimetype: 'image/png',
+    } as Express.Multer.File);
+
+    expect(url).toBe(image);
+    expect(send).not.toHaveBeenCalled();
+  });
 });

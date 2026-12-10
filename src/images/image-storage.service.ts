@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type {} from 'multer';
 
 import {
   DeleteObjectsCommand,
@@ -10,6 +11,7 @@ import {
   type _Object,
 } from '@aws-sdk/client-s3';
 
+import { badRequestError } from './image-errors.js';
 import {
   imageVersion,
   parseImageDataUrl,
@@ -61,6 +63,13 @@ export class ImageStorageService {
     image: T,
   ): Promise<T | string> {
     const parsed = image ? parseImageDataUrl(image) : null;
+    if (
+      image?.startsWith('https://') &&
+      kind !== 'user' &&
+      kind !== 'organization' &&
+      !this.isStoredUrl(kind, image)
+    )
+      throw badRequestError('imageUrlNotAllowed');
     if (!this.storage || !image || !parsed) return image;
 
     const key = `${kind}/${imageVersion(image)}.${parsed.extension}`;
@@ -75,6 +84,27 @@ export class ImageStorageService {
     );
 
     return `${this.storage.publicUrl}/${key}`;
+  }
+
+  upload(
+    kind: ImageKind | 'user' | 'organization',
+    { buffer, mimetype }: Express.Multer.File,
+  ): Promise<string> {
+    return this.store(
+      kind,
+      `data:${mimetype};base64,${buffer.toString('base64')}`,
+    );
+  }
+
+  private isStoredUrl(kind: ImageKind, url: string) {
+    if (!this.storage) return false;
+
+    const key = url.slice(this.storage.publicUrl.length);
+
+    return (
+      url.startsWith(this.storage.publicUrl) &&
+      new RegExp(`^/${kind}/[0-9a-f]{16}\\.(?:png|jpg|webp)$`).test(key)
+    );
   }
 
   async list(prefix: string): Promise<_Object[] | null> {

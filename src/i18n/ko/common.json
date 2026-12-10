@@ -238,6 +238,10 @@
     "companyNotFound": "이 사업자 등록번호에 해당하는 회사 또는 상업 등록 정보를 찾을 수 없습니다. 상호와 주소를 직접 입력해 주세요",
     "lookupUnavailable": "지금은 회사 등록 정보를 조회할 수 없습니다. 상호와 주소를 직접 입력해 주세요"
   },
+  "images": {
+    "imageFileInvalid": "1 MB 이하의 PNG, JPEG 또는 WebP 이미지를 업로드해 주세요",
+    "imageUrlNotAllowed": "이미지 URL이 올바르지 않습니다. 이미지를 다시 업로드해 주세요"
+  },
   "inventory": {
     "idempotencyConflict": "이 입고는 다른 내용으로 이미 제출되었습니다. 양식을 닫고 다시 시도하세요",
     "ingredientInUse": "이 식자재는 아직 레시피에 사용되고 있습니다. 먼저 레시피에서 제거해 주세요",

@@ -238,6 +238,10 @@
     "companyNotFound": "找不到這個統一編號的公司或商業登記資料，請手動填寫名稱與地址",
     "lookupUnavailable": "目前無法查詢公司登記資料，請手動填寫名稱與地址"
   },
+  "images": {
+    "imageFileInvalid": "請上傳 1 MB 以內的 PNG、JPEG 或 WebP 圖片",
+    "imageUrlNotAllowed": "圖片網址無效，請重新上傳圖片"
+  },
   "inventory": {
     "idempotencyConflict": "這張進貨單已用不同內容送出過，請關閉表單後再試一次",
     "ingredientInUse": "這項食材仍被食譜使用，請先從食譜中移除",

@@ -238,6 +238,10 @@
     "companyNotFound": "この統一編号に該当する会社・商業登記が見つかりません。名称と住所を入力してください",
     "lookupUnavailable": "現在、会社登記の照会を利用できません。名称と住所を入力してください"
   },
+  "images": {
+    "imageFileInvalid": "1 MB 以下の PNG、JPEG、WebP 形式の画像をアップロードしてください",
+    "imageUrlNotAllowed": "画像の URL が無効です。画像をもう一度アップロードしてください"
+  },
   "inventory": {
     "idempotencyConflict": "この入荷は別の内容ですでに送信されています。フォームを閉じてもう一度操作してください",
     "ingredientInUse": "この食材はまだレシピで使われています。先にレシピから外してください",
