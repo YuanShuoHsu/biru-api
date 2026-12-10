@@ -42,7 +42,10 @@ export class EcpayAttentionService {
   async findByOrganization(
     organizationSlug: string,
   ): Promise<EcpayAttentionItemDto[]> {
-    const orgId = await getOrganizationIdBySlug(this.db, organizationSlug);
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const now = Date.now();
     const settleStale = new Date(now - SETTLE_GRACE_MS);
@@ -61,7 +64,7 @@ export class EcpayAttentionService {
         .innerJoin(order, eq(order.id, refund.orderId))
         .where(
           and(
-            eq(order.sellerId, orgId),
+            eq(order.sellerId, organizationId),
             lt(refund.createdAt, settleStale),
             or(
               and(
@@ -87,7 +90,7 @@ export class EcpayAttentionService {
         .innerJoin(order, eq(order.id, invoice.orderId))
         .where(
           and(
-            eq(order.sellerId, orgId),
+            eq(order.sellerId, organizationId),
             isNotNull(order.paymentDate),
             lt(invoice.createdAt, issueStale),
             or(
@@ -107,7 +110,12 @@ export class EcpayAttentionService {
           orderNumber: order.orderNumber,
         })
         .from(order)
-        .where(and(eq(order.sellerId, orgId), isProblemAwaitingRecheck(now)))
+        .where(
+          and(
+            eq(order.sellerId, organizationId),
+            isProblemAwaitingRecheck(now),
+          ),
+        )
         .orderBy(desc(order.updatedAt))
         .limit(LIMIT_PER_TYPE),
 
@@ -131,7 +139,7 @@ export class EcpayAttentionService {
         .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
         .where(
           and(
-            eq(order.sellerId, orgId),
+            eq(order.sellerId, organizationId),
             gte(
               ecpayCallbackLog.createdAt,
               new Date(now - CALLBACK_LOOKBACK_MS),

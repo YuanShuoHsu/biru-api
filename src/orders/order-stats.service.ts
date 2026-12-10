@@ -55,7 +55,10 @@ export class OrderStatsService {
     query: StatsBucketQueryDto,
     canReadRevenue: boolean,
   ): Promise<OrderStatsResponseDto> {
-    const orgId = await getOrganizationIdBySlug(this.db, organizationSlug);
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const {
       bucketIndexOf,
@@ -66,7 +69,7 @@ export class OrderStatsService {
       until,
     } = getStatsWindow(query);
 
-    const counted = and(eq(order.sellerId, orgId), isCountedOrder);
+    const counted = and(eq(order.sellerId, organizationId), isCountedOrder);
     const inRange = (from: Date, to: Date) =>
       and(
         counted,
@@ -76,7 +79,7 @@ export class OrderStatsService {
     const inPeriod = inRange(since, until);
     const refundsInRange = (from: Date, to: Date) =>
       and(
-        eq(order.sellerId, orgId),
+        eq(order.sellerId, organizationId),
         isConfirmedRefund,
         gte(refund.createdAt, utcTimestampParam(from)),
         lt(refund.createdAt, utcTimestampParam(to)),
@@ -98,7 +101,7 @@ export class OrderStatsService {
       })
       .from(refund)
       .innerJoin(order, eq(order.id, refund.orderId))
-      .where(and(eq(order.sellerId, orgId), isConfirmedRefund))
+      .where(and(eq(order.sellerId, organizationId), isConfirmedRefund))
       .groupBy(refund.orderId)
       .as('first_refund');
     const localHour = sql<number>`EXTRACT(HOUR FROM ${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::int`;
@@ -112,7 +115,7 @@ export class OrderStatsService {
           : 'servingTemperatureLevel';
 
       return this.db.execute<{ level: Level; sold: number }>(sql`
-        WITH movements AS (${orderItemMovements(orgId, since, until)}),
+        WITH movements AS (${orderItemMovements(organizationId, since, until)}),
         served AS (
           SELECT oi.${sql.raw(column)}::text AS level, m.quantity
           FROM movements m
@@ -224,7 +227,7 @@ export class OrderStatsService {
         modifierName: string;
         sold: number;
       }>(sql`
-        WITH movements AS (${orderItemMovements(orgId, since, until)}),
+        WITH movements AS (${orderItemMovements(organizationId, since, until)}),
         chosen AS (
           SELECT chosen_modifier.value AS modifier, m.quantity, oi.created_at
           FROM movements m

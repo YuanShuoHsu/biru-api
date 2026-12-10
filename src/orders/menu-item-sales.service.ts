@@ -67,8 +67,11 @@ export class MenuItemSalesService {
     since: Date,
     until?: Date,
   ): Promise<MenuItemSalesResponseDto[]> {
-    const orgId = await getOrganizationIdBySlug(this.db, organizationSlug);
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
-    return this.querySales(orgId, since, until);
+    return this.querySales(organizationId, since, until);
   }
 }
