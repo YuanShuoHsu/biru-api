@@ -1,7 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import {
   IMAGE_DATA_URL_MAX_LENGTH,
   IMAGE_INPUT_PATTERN,
@@ -18,6 +24,7 @@ export class CreateMenuSectionDto {
   @ApiPropertyOptional({ description: 'Parent section ID for nested sections' })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   parentSectionId?: string;
 
   @ApiProperty({
@@ -50,5 +57,6 @@ export class CreateMenuSectionDto {
   })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   orderTicketPrinterId?: string | null;
 }
