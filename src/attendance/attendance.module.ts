@@ -5,6 +5,7 @@ import { MailsModule } from '../mails/mails.module.js';
 import { AttendanceEmployeesController } from './attendance-employees.controller.js';
 import { AttendanceEmployeesService } from './attendance-employees.service.js';
 import { AttendanceLeavesController } from './attendance-leaves.controller.js';
+import { AttendanceLeaveCaseCsvService } from './attendance-leave-case-csv.service.js';
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
 import { AttendanceNotificationsService } from './attendance-notifications.service.js';
 import { AttendanceParentalController } from './attendance-parental.controller.js';
@@ -34,6 +35,7 @@ import { AttendanceShiftsService } from './attendance-shifts.service.js';
     AttendanceShiftCsvService,
     AttendanceRequestsService,
     AttendanceLeavesService,
+    AttendanceLeaveCaseCsvService,
     AttendanceNotificationsService,
     AttendanceParentalService,
   ],

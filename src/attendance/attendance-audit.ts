@@ -46,6 +46,7 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'leaveCase.update': { resource: 'leaveCase', action: 'update' },
   'leaveCase.restore': { resource: 'leaveCase', action: 'restore' },
   'leaveCase.delete': { resource: 'leaveCase', action: 'delete' },
+  'leaveCase.export': { resource: 'leaveCase', action: 'export' },
   'leaveType.create': { resource: 'leaveType', action: 'create' },
   'leaveType.update': { resource: 'leaveType', action: 'update' },
   'leaveType.restore': { resource: 'leaveType', action: 'restore' },

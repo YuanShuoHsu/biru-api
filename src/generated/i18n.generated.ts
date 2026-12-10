@@ -77,6 +77,7 @@ export type I18nTranslations = {
             "activeShiftExists": string;
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
+            "attendanceLeaveCaseExportTooLarge": string;
             "attendanceShiftExportTooLarge": string;
             "belowMinimumWorkingAge": string;
             "belowStatutoryPaidPercent": string;
@@ -635,6 +636,7 @@ export type I18nTranslations = {
                 "attendanceFlags": string;
                 "balance": string;
                 "breakMinutes": string;
+                "caseReference": string;
                 "category": string;
                 "clockInAt": string;
                 "clockOutAt": string;
@@ -652,6 +654,8 @@ export type I18nTranslations = {
                 "employee": string;
                 "employerInsurance": string;
                 "employerPension": string;
+                "eventDate": string;
+                "granted": string;
                 "gross": string;
                 "grossMarginRate": string;
                 "grossProfit": string;
@@ -659,6 +663,9 @@ export type I18nTranslations = {
                 "hour": string;
                 "ingredient": string;
                 "jobTitle": string;
+                "leaveEndsAt": string;
+                "leaveStartsAt": string;
+                "leaveType": string;
                 "menuEngineeringCategory": string;
                 "menuItem": string;
                 "missingEmployerInsurance": string;
@@ -673,6 +680,7 @@ export type I18nTranslations = {
                 "orderStatus": string;
                 "orders": string;
                 "paidOn": string;
+                "paidPercent": string;
                 "paymentDate": string;
                 "paymentMethod": string;
                 "personnelCost": string;
@@ -697,6 +705,7 @@ export type I18nTranslations = {
                 "unit": string;
                 "unitCost": string;
                 "unitGrossProfit": string;
+                "used": string;
                 "variance": string;
                 "wasted": string;
                 "wastedCost": string;
@@ -716,6 +725,10 @@ export type I18nTranslations = {
                 "receive": string;
                 "restore": string;
                 "waste": string;
+            };
+            "leaveDurationUnits": {
+                "days": string;
+                "minutes": string;
             };
             "menuEngineeringCategories": {
                 "dog": string;
@@ -754,6 +767,29 @@ export type I18nTranslations = {
                 "resting": string;
                 "scheduled": string;
                 "working": string;
+            };
+            "statutoryLeaveKinds": {
+                "annual": string;
+                "familyCare": string;
+                "funeral3": string;
+                "funeral6": string;
+                "funeral8": string;
+                "hospitalSick": string;
+                "jobSearch": string;
+                "marriage": string;
+                "maternity": string;
+                "menstrual": string;
+                "miscarriage28": string;
+                "miscarriage5": string;
+                "miscarriage7": string;
+                "occupationalInjury": string;
+                "official": string;
+                "parental": string;
+                "paternity": string;
+                "personal": string;
+                "pregnancyRest": string;
+                "prenatal": string;
+                "sick": string;
             };
             "uncategorized": string;
             "units": {

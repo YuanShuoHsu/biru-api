@@ -9,8 +9,15 @@ import {
   Put,
   Query,
   Req,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -22,6 +29,7 @@ import {
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceLeaveCaseCsvService } from './attendance-leave-case-csv.service.js';
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
 import { AttendanceAnnualLeaveNoticePaginationQueryDto } from './dto/attendance-annual-leave-notice-pagination-query.dto.js';
 import { AttendanceAnnualLeaveNoticesResponseDto } from './dto/attendance-annual-leave-notice-response.dto.js';
@@ -30,7 +38,10 @@ import {
   AttendanceLeaveBalanceRecordResponseDto,
   AttendanceLeaveBalancesResponseDto,
 } from './dto/attendance-leave-balance-response.dto.js';
-import { AttendanceLeaveCasePaginationQueryDto } from './dto/attendance-leave-case-pagination-query.dto.js';
+import {
+  AttendanceLeaveCaseExportQueryDto,
+  AttendanceLeaveCasePaginationQueryDto,
+} from './dto/attendance-leave-case-pagination-query.dto.js';
 import {
   AttendanceLeaveCaseRecordResponseDto,
   AttendanceLeaveCasesResponseDto,
@@ -56,6 +67,7 @@ import { SaveAttendanceLeaveTypeDto } from './dto/save-attendance-leave-type.dto
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceLeavesController {
   constructor(
+    private readonly attendanceLeaveCaseCsvService: AttendanceLeaveCaseCsvService,
     private readonly attendanceLeavesService: AttendanceLeavesService,
   ) {}
 
@@ -72,6 +84,27 @@ export class AttendanceLeavesController {
       query,
       false,
     );
+  }
+
+  @Get('leave-cases/export.csv')
+  @Roles({ leaveCase: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出全店請假案件 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportLeaveCases(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceLeaveCaseExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.attendanceLeaveCaseCsvService.leaveCases(
+      actor(req, session),
+      query,
+    );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="attendance-leave-cases.csv"',
+    });
   }
 
   @Get('me/leave-cases')

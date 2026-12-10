@@ -40,6 +40,7 @@ import {
   attendanceLeaveType,
   attendanceRequest,
   attendanceShift,
+  type StatutoryLeaveKind,
 } from '../db/schema/attendance.js';
 import { payrollStatement } from '../db/schema/payroll.js';
 import { user } from '../db/schema/users.js';
@@ -52,6 +53,7 @@ import {
   assertPayrollUnlocked,
   auditChanges,
   lockOrganization,
+  redactAuditFields,
   writeAudit,
   type RestoredRecord,
   type Transaction,
@@ -80,6 +82,7 @@ import {
   ATTENDANCE_LEAVE_CASE_ENUM_FILTER_FIELDS,
   ATTENDANCE_LEAVE_CASE_NUMBER_FILTER_FIELDS,
   ATTENDANCE_LEAVE_CASE_STRING_FILTER_FIELDS,
+  AttendanceLeaveCaseExportQueryDto,
   AttendanceLeaveCasePaginationQueryDto,
 } from './dto/attendance-leave-case-pagination-query.dto.js';
 import {
@@ -167,6 +170,8 @@ const statutoryLeaveKindOrderSql = sql<number>`case ${attendanceLeaveType.statut
   sql` `,
 )} end`;
 
+export const ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS = 10_000;
+
 @Injectable()
 export class AttendanceLeavesService {
   constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
@@ -176,9 +181,83 @@ export class AttendanceLeavesService {
     query: AttendanceLeaveCasePaginationQueryDto,
     mine: boolean,
   ) {
+    const { limit = 10, offset = 0 } = query;
+    const employeeId = mine
+      ? (await requireEmployee(actor, this.db)).id
+      : undefined;
+    const { where, orderBy } = this.leaveCaseListQuery(actor, query, [
+      employeeId ? eq(attendanceLeaveCase.employeeId, employeeId) : undefined,
+    ]);
+    const [rows, [{ total }]] = await Promise.all([
+      this.selectLeaveCases(where, orderBy).limit(limit).offset(offset),
+      this.db
+        .select({ total: count() })
+        .from(attendanceLeaveCase)
+        .innerJoin(
+          attendanceEmployee,
+          eq(attendanceEmployee.id, attendanceLeaveCase.employeeId),
+        )
+        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+        .innerJoin(
+          attendanceLeaveType,
+          eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
+        )
+        .where(where),
+    ]);
+    if (!rows.length) return { data: [], total };
+    return { data: await this.withLeaveCaseUsage(rows), total };
+  }
+
+  async exportLeaveCases(
+    actor: AttendanceActor,
+    query: AttendanceLeaveCaseExportQueryDto,
+  ) {
+    const { where, orderBy } = this.leaveCaseListQuery(actor, query);
+    const rows = await this.selectLeaveCases(where, orderBy).limit(
+      ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS + 1,
+    );
+    if (rows.length > ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceLeaveCaseExportTooLarge', {
+        max: ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    const data = rows.length ? await this.withLeaveCaseUsage(rows) : [];
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'leaveCase.export',
+        actor.organizationId,
+        Object.fromEntries(
+          Object.entries({
+            ...redactAuditFields(
+              Object.fromEntries(Object.entries(query)),
+              new Set([
+                'quickFilterValue',
+                ...(query.filterField &&
+                ATTENDANCE_LEAVE_CASE_STRING_FILTER_FIELDS.some(
+                  (field) => field === query.filterField,
+                )
+                  ? ['filterValue']
+                  : []),
+              ]),
+            ),
+            rowCount: rows.length,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private leaveCaseListQuery(
+    actor: AttendanceActor,
+    query: AttendanceLeaveCaseExportQueryDto,
+    conditions: (SQL | undefined)[] = [],
+  ) {
     const {
-      limit = 10,
-      offset = 0,
       filterField,
       filterOperator,
       filterValue,
@@ -187,9 +266,6 @@ export class AttendanceLeavesService {
       sortBy,
       sortDirection = 'desc',
     } = query;
-    const employeeId = mine
-      ? (await requireEmployee(actor, this.db)).id
-      : undefined;
     const fieldMap: Record<string, Column | SQL> = {
       employeeName: user.name,
       employeeEmail: user.email,
@@ -205,7 +281,7 @@ export class AttendanceLeavesService {
     };
     const where = and(
       eq(attendanceLeaveCase.organizationId, actor.organizationId),
-      employeeId ? eq(attendanceLeaveCase.employeeId, employeeId) : undefined,
+      ...conditions,
       filterField && filterOperator
         ? buildFilterCondition(
             filterField,
@@ -240,61 +316,53 @@ export class AttendanceLeavesService {
         ],
       }),
     );
-    const [rows, [{ total }]] = await Promise.all([
-      this.db
-        .select({
-          id: attendanceLeaveCase.id,
-          employeeId: attendanceLeaveCase.employeeId,
-          employeeName: user.name,
-          employeeEmail: user.email,
-          leaveTypeId: attendanceLeaveCase.leaveTypeId,
-          leaveTypeName: attendanceLeaveType.name,
-          leaveTypeStatutoryKind: attendanceLeaveType.statutoryKind,
-          reference: attendanceLeaveCase.reference,
-          childId: attendanceLeaveCase.childId,
-          eventDate: attendanceLeaveCase.eventDate,
-          startsAt: attendanceLeaveCase.startsAt,
-          endsAt: attendanceLeaveCase.endsAt,
-          grantedMinutes: attendanceLeaveCase.grantedMinutes,
-          paidPercent: attendanceLeaveCase.paidPercent,
-          reason: attendanceLeaveCase.reason,
-        })
-        .from(attendanceLeaveCase)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, attendanceLeaveCase.employeeId),
-        )
-        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .innerJoin(
-          attendanceLeaveType,
-          eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
-        )
-        .where(where)
-        .orderBy(
-          orderByDirection(
-            sortBy ? fieldMap[sortBy] : attendanceLeaveCase.createdAt,
-            sortDirection,
-            sortBy === 'reference' ? 'last' : undefined,
-          ),
-          asc(attendanceLeaveCase.id),
-        )
-        .limit(limit)
-        .offset(offset),
-      this.db
-        .select({ total: count() })
-        .from(attendanceLeaveCase)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, attendanceLeaveCase.employeeId),
-        )
-        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .innerJoin(
-          attendanceLeaveType,
-          eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
-        )
-        .where(where),
-    ]);
-    if (!rows.length) return { data: [], total };
+    const orderBy = [
+      orderByDirection(
+        sortBy ? fieldMap[sortBy] : attendanceLeaveCase.createdAt,
+        sortDirection,
+        sortBy === 'reference' ? 'last' : undefined,
+      ),
+      asc(attendanceLeaveCase.id),
+    ];
+    return { where, orderBy };
+  }
+
+  private selectLeaveCases(where: SQL | undefined, orderBy: SQL[]) {
+    return this.db
+      .select({
+        id: attendanceLeaveCase.id,
+        employeeId: attendanceLeaveCase.employeeId,
+        employeeName: user.name,
+        employeeEmail: user.email,
+        leaveTypeId: attendanceLeaveCase.leaveTypeId,
+        leaveTypeName: attendanceLeaveType.name,
+        leaveTypeStatutoryKind: attendanceLeaveType.statutoryKind,
+        reference: attendanceLeaveCase.reference,
+        childId: attendanceLeaveCase.childId,
+        eventDate: attendanceLeaveCase.eventDate,
+        startsAt: attendanceLeaveCase.startsAt,
+        endsAt: attendanceLeaveCase.endsAt,
+        grantedMinutes: attendanceLeaveCase.grantedMinutes,
+        paidPercent: attendanceLeaveCase.paidPercent,
+        reason: attendanceLeaveCase.reason,
+      })
+      .from(attendanceLeaveCase)
+      .innerJoin(
+        attendanceEmployee,
+        eq(attendanceEmployee.id, attendanceLeaveCase.employeeId),
+      )
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .innerJoin(
+        attendanceLeaveType,
+        eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
+      )
+      .where(where)
+      .orderBy(...orderBy);
+  }
+
+  private async withLeaveCaseUsage<
+    T extends { id: string; leaveTypeStatutoryKind: StatutoryLeaveKind },
+  >(rows: T[]) {
     const usage = await this.db
       .select({
         leaveCaseId: attendanceRequest.leaveCaseId,
@@ -311,15 +379,14 @@ export class AttendanceLeavesService {
         ),
       )
       .groupBy(attendanceRequest.leaveCaseId);
-    return {
-      data: rows.map((row) => ({
-        ...row,
-        calendarLeave: isCalendarLeave(row.leaveTypeStatutoryKind),
-        usedMinutes:
-          usage.find((item) => item.leaveCaseId === row.id)?.minutes ?? 0,
-      })),
-      total,
-    };
+    const usedMinutes = new Map(
+      usage.map((item) => [item.leaveCaseId, item.minutes]),
+    );
+    return rows.map((row) => ({
+      ...row,
+      calendarLeave: isCalendarLeave(row.leaveTypeStatutoryKind),
+      usedMinutes: usedMinutes.get(row.id) ?? 0,
+    }));
   }
 
   private async resolveLeaveCase(
