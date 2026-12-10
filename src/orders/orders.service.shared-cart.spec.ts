@@ -140,7 +140,6 @@ describe('OrdersService.createOrder from a shared cart', () => {
       } as never,
       orderPricing,
       orderQr,
-      {} as never,
       eventEmitter,
       {
         refresh: () => Promise.resolve(),

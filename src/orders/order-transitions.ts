@@ -26,7 +26,6 @@ export interface OrderTransitionRule {
   direction: OrderTransitionDirection;
   extraSet?: () => PgUpdateSetSource<typeof order>;
   fromStatus: OrderStatus;
-  printsOrderTicket?: boolean;
   recordsPayment?: boolean;
   restoresCoupon?: boolean;
   restoresInventory?: boolean;
@@ -34,7 +33,6 @@ export interface OrderTransitionRule {
   toStatus: OrderStatus;
   triggers: readonly OrderTransitionTrigger[];
   where?: () => SQL;
-  withdrawsOrderTicket?: boolean;
   withdrawsPoints?: boolean;
 }
 
@@ -63,7 +61,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     direction: 'advance',
     extraSet: () => ({ ...POINTS_SNAPSHOT_SET, paymentDate: new Date() }),
     fromStatus: 'OrderPaymentDue',
-    printsOrderTicket: true,
     recordsPayment: true,
     toStatus: 'OrderProcessing',
     triggers: ['admin'],
@@ -91,7 +88,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     fromStatus: 'OrderProcessing',
     toStatus: 'OrderPaymentDue',
     triggers: ['admin'],
-    withdrawsOrderTicket: true,
     withdrawsPoints: true,
   },
   {
@@ -112,7 +108,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     direction: 'advance',
     extraSet: () => POINTS_SNAPSHOT_SET,
     fromStatus: 'OrderPaymentDue',
-    printsOrderTicket: true,
     recordsPayment: true,
     toStatus: 'OrderProcessing',
     triggers: ['payment'],
@@ -131,7 +126,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     direction: 'advance',
     extraSet: () => POINTS_SNAPSHOT_SET,
     fromStatus: 'OrderProblem',
-    printsOrderTicket: true,
     recordsPayment: true,
     toStatus: 'OrderProcessing',
     triggers: ['payment'],

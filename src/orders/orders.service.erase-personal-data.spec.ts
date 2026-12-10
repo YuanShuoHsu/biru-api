@@ -26,7 +26,6 @@ describe('OrdersService.erasePersonalData', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
     );
 
     const contact = `'{"name":"王小明","email":"ming@example.com","telephone":"+886912345678","remark":"少冰"}'`;

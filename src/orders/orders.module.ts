@@ -79,7 +79,6 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     MenuItemSalesService,
     OrderNotificationsService,
     OrderQrService,
-    OrderTicketService,
     OrdersService,
     PrepEstimateService,
     QrCardPdfService,

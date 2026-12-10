@@ -25,6 +25,7 @@ export class AdminOrderResponseDto extends OrderResponseDto {
   refundChannel: RefundChannel;
 
   @ApiProperty({
+    deprecated: true,
     description: '在途（排隊、列印中、結果不明）的工作單與退品單',
     isArray: true,
     type: OrderTicketJobDto,
@@ -32,6 +33,7 @@ export class AdminOrderResponseDto extends OrderResponseDto {
   orderTicketJobs: OrderTicketJobDto[];
 
   @ApiProperty({
+    deprecated: true,
     description: '這張訂單的正本已送出的工作單印表機，重印只能選這些',
     isArray: true,
     type: String,
@@ -39,6 +41,7 @@ export class AdminOrderResponseDto extends OrderResponseDto {
   orderTicketPrinterIds: string[];
 
   @ApiProperty({
+    deprecated: true,
     description:
       '訂單狀態是否允許重印工作單；店家有沒有工作單印表機要另外看印表機清單',
   })
