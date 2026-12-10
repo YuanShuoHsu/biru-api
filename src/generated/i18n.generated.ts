@@ -1166,6 +1166,9 @@ export type I18nTranslations = {
             "item": string;
             "point_adjustments": string;
             "point_adjustment": string;
+            "low_reviews": string;
+            "low_review": string;
+            "low_review_no_comment": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;
@@ -1179,6 +1182,7 @@ export type I18nTranslations = {
             "top_items": string;
             "item": string;
             "point_adjustments": string;
+            "low_reviews": string;
             "low_stock": string;
             "low_stock_item": string;
             "expiring_today": string;

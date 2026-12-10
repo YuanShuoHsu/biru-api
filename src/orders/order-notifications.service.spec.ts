@@ -6,6 +6,7 @@ import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { ingredient, inventoryLot, supplier } from '../db/schema/inventory.js';
 import { menu, menuItem } from '../db/schema/menus.js';
+import { orderReview } from '../db/schema/order-reviews.js';
 import { order, orderItem, type OrderStatus } from '../db/schema/orders.js';
 import { member } from '../db/schema/organizations.js';
 import { pointTransaction } from '../db/schema/points.js';
@@ -322,6 +323,75 @@ describe('OrderNotificationsService.notifyDailySalesDigest', () => {
     ]);
   });
 
+  it('列出前一天送出、2 星以下的回饋並連到回饋列表，3 星以上與其他日子的不列', async () => {
+    await db.insert(orderReview).values([
+      {
+        id: 'r-low-2',
+        orderId: 'o1',
+        organizationId: 'org',
+        rating: 2,
+        createdAt: new Date('2026-10-22T03:00:00Z'),
+      },
+      {
+        id: 'r-low-1',
+        orderId: 'o3',
+        organizationId: 'org',
+        rating: 1,
+        comment: '太冰',
+        createdAt: new Date('2026-10-22T05:00:00Z'),
+      },
+      {
+        id: 'r-ok',
+        orderId: 'o2',
+        organizationId: 'org',
+        rating: 3,
+        comment: '普通',
+        createdAt: new Date('2026-10-22T04:00:00Z'),
+      },
+      {
+        id: 'r-before-midnight',
+        orderId: 'unpaid',
+        organizationId: 'org',
+        rating: 1,
+        createdAt: new Date('2026-10-21T15:59:00Z'),
+      },
+    ]);
+
+    await service.notifyDailySalesDigest(NOW);
+
+    for (const [digest] of sendDailySalesDigest.mock.calls)
+      expect(digest).toMatchObject({
+        reviewsPath: '/orders/reviews?organization=biru',
+        lowReviews: [
+          { orderNumber: 'o3', rating: 1, comment: '太冰' },
+          { orderNumber: 'o1', rating: 2, comment: null },
+        ],
+      });
+    expect(sendDailySalesDigest).toHaveBeenCalledTimes(2);
+  });
+
+  it('昨天沒有訂單、只有低分回饋的門市也寄出摘要', async () => {
+    await db.insert(orderReview).values({
+      id: 'r-other',
+      orderId: 'older',
+      organizationId: 'other',
+      rating: 1,
+      createdAt: new Date('2026-10-22T03:00:00Z'),
+    });
+
+    await service.notifyDailySalesDigest(NOW);
+
+    const other = sendDailySalesDigest.mock.calls
+      .map(([digest]) => digest)
+      .filter(({ organizationName }) => organizationName === 'other');
+    expect(other).toHaveLength(1);
+    expect(other[0]).toMatchObject({
+      recipient: { email: 'otherOwner@example.com' },
+      current: { orders: 0 },
+      lowReviews: [{ orderNumber: 'older', rating: 1 }],
+    });
+  });
+
   it('單一收件人寄送失敗時，其他收件人照常寄出', async () => {
     sendDailySalesDigest.mockRejectedValueOnce(new Error('smtp'));
 
@@ -524,6 +594,7 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
               reason: null,
             },
           ],
+          lowReviews: [],
           lowStock: [],
           expiringToday: [],
           expired: [],
@@ -540,6 +611,7 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
             topItems: [],
           },
           pointAdjustments: [],
+          lowReviews: [],
           lowStock: [
             {
               name: 'milk（中）',
@@ -559,6 +631,47 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
         ([{ recipient }]) => recipient.email === 'unbannedRoot@example.com',
       )![0].stores[1].lowStock[0].name,
     ).toBe('milk');
+  });
+
+  it('只有前一天低分回饋的門市也列入總覽', async () => {
+    await db.insert(order).values({
+      id: 'quiet-order',
+      customer: { name: 'quiet' },
+      mode: 'counter',
+      orderNumber: 'Q001',
+      orderStatus: 'OrderDelivered',
+      paymentDate: new Date('2026-10-10T06:00:00Z'),
+      paymentMethod: 'Cash',
+      sellerId: 'quiet',
+      subtotal: '100',
+    });
+    await db.insert(orderReview).values({
+      id: 'r-quiet',
+      orderId: 'quiet-order',
+      organizationId: 'quiet',
+      rating: 2,
+      comment: '等太久',
+      createdAt: new Date('2026-10-22T03:00:00Z'),
+    });
+
+    await service.notifyPlatformDailyDigest(NOW);
+
+    const [{ stores }] = sendPlatformDailyDigest.mock.calls[0];
+    expect(
+      stores.map(
+        ({
+          organizationName,
+          lowReviews,
+        }: {
+          organizationName: string;
+          lowReviews: unknown[];
+        }) => [organizationName, lowReviews],
+      ),
+    ).toEqual([
+      ['biru', []],
+      ['other', []],
+      ['quiet', [{ orderNumber: 'Q001', rating: 2, comment: '等太久' }]],
+    ]);
   });
 
   it('熱銷品項依每位平台管理員的語言顯示目前品名，已刪除的品項沿用訂單上的品名', async () => {
