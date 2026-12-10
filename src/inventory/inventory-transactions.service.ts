@@ -231,6 +231,16 @@ const RECEIPT_COLUMNS = {
   updatedAt: inventoryReceipt.updatedAt,
 };
 
+const receiptLineCost = sql<
+  string | null
+>`round(${inventoryTransaction.quantity} * ${inventoryTransaction.unitCost}, 2)`;
+
+const receiptTotalCost = sql<
+  string | null
+>`(select case when count(*) = count(${inventoryTransaction.unitCost})
+  then sum(${receiptLineCost}) end
+  from ${inventoryTransaction} where ${eq(inventoryTransaction.receiptId, inventoryReceipt.id)})`;
+
 export const INVENTORY_TRANSACTION_EXPORT_MAX_ROWS = 10_000;
 
 @Injectable()
@@ -1282,18 +1292,13 @@ export class InventoryTransactionsService {
       sql<number>`(select count(*) from ${inventoryTransaction} where ${inReceipt})`.mapWith(
         Number,
       );
-    const totalCost = sql<
-      string | null
-    >`(select case when count(*) = count(${inventoryTransaction.unitCost})
-      then round(sum(${inventoryTransaction.quantity} * ${inventoryTransaction.unitCost}), 2) end
-      from ${inventoryTransaction} where ${inReceipt})`;
     const supplierName = sql`(select ${supplier.name} from ${supplier} where ${supplier.id} = ${inventoryReceipt.supplierId})`;
 
     const fieldMap: Record<string, Column | SQL> = {
       supplierName,
       note: inventoryReceipt.note,
       itemCount,
-      totalCost,
+      totalCost: receiptTotalCost,
       receivedAt: inventoryReceipt.receivedAt,
       createdAt: inventoryReceipt.createdAt,
     };
@@ -1349,7 +1354,11 @@ export class InventoryTransactionsService {
 
     const [rows, [{ total }]] = await Promise.all([
       this.db
-        .select({ ...RECEIPT_COLUMNS, itemCount, totalCost })
+        .select({
+          ...RECEIPT_COLUMNS,
+          itemCount,
+          totalCost: receiptTotalCost,
+        })
         .from(inventoryReceipt)
         .leftJoin(supplier, eq(supplier.id, inventoryReceipt.supplierId))
         .where(where)
@@ -1680,9 +1689,15 @@ export class InventoryTransactionsService {
 
     const [[receipt], rows] = await Promise.all([
       this.db
-        .select(RECEIPT_COLUMNS)
+        .select({
+          ...RECEIPT_COLUMNS,
+          totalCost: receiptTotalCost,
+          createdByName: user.name,
+          createdByEmail: user.email,
+        })
         .from(inventoryReceipt)
         .leftJoin(supplier, eq(supplier.id, inventoryReceipt.supplierId))
+        .leftJoin(user, eq(user.id, inventoryReceipt.createdBy))
         .where(
           and(
             eq(inventoryReceipt.id, receiptId),
@@ -1695,6 +1710,7 @@ export class InventoryTransactionsService {
           balance: ledger.balance,
           ingredientName: ingredient.name,
           unitCode: ingredient.unitCode,
+          subtotal: receiptLineCost,
         })
         .from(inventoryTransaction)
         .innerJoin(ledger, eq(ledger.id, inventoryTransaction.id))
@@ -1716,14 +1732,16 @@ export class InventoryTransactionsService {
       ...(!canReadPurchasing && {
         supplierId: undefined,
         supplierName: undefined,
+        totalCost: undefined,
       }),
       inventoryTransactions: rows.map(
-        ({ ingredientName, unitCode, ...row }) => ({
+        ({ ingredientName, unitCode, subtotal, ...row }) => ({
           ...this.toLedgerRow(canReadPurchasing)({
             ...row,
             orderNumber: null,
             reason: 'receive',
           }),
+          ...(canReadPurchasing && { subtotal }),
           ingredientName,
           unitCode,
         }),

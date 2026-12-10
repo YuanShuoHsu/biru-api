@@ -209,6 +209,80 @@ describe('進貨單列表、明細與預帶建議', () => {
       expect(row).not.toHaveProperty('unitCost');
   });
 
+  it('明細附點收人、各項小計與合計，合計等於各項小計相加，且與列表的合計相同', async () => {
+    await client.exec(
+      `insert into "user" (id, name, first_name, email, lang) values ('staff', 'Staff', 'Staff', 'staff@example.com', 'zh-TW');
+       insert into ingredient (id, organization_id, name, unit_code, inventory_level, low_stock_threshold, unlimited_stock, eligible_quantity, eligible_quantity_unit_code, price, supplier_id, sort_order) values
+         ('sugar-a', '${ORG}', '{"zh-TW":"sugar"}', 'MLT', 0, 0, false, 3, 'LTR', 100, '${ORG}-farm', 0),
+         ('sugar-b', '${ORG}', '{"zh-TW":"sugar"}', 'MLT', 0, 0, false, 3, 'LTR', 100, '${ORG}-farm', 0),
+         ('sugar-c', '${ORG}', '{"zh-TW":"sugar"}', 'MLT', 0, 0, false, 3, 'LTR', 100, '${ORG}-farm', 0);`,
+    );
+
+    const received = await service.receive(
+      ORG,
+      {
+        supplierId: `${ORG}-farm`,
+        items: ['sugar-a', 'sugar-b', 'sugar-c'].map((ingredientId) => ({
+          ingredientId,
+          quantity: '10',
+        })),
+      },
+      null,
+      true,
+      'staff',
+    );
+    const receipt = await service.findReceipt(ORG, received.id, true);
+
+    expect(received).toEqual(receipt);
+    expect(receipt).toMatchObject({
+      createdBy: 'staff',
+      createdByName: 'Staff',
+      createdByEmail: 'staff@example.com',
+      totalCost: '0.99',
+    });
+    expect(
+      receipt.inventoryTransactions.map(({ subtotal }) => subtotal),
+    ).toEqual(['0.33', '0.33', '0.33']);
+    expect(
+      (await service.findAllReceipts(ORG)).data.find(
+        ({ id }) => id === received.id,
+      )?.totalCost,
+    ).toBe('0.99');
+
+    await client.exec(`delete from "user" where id = 'staff'`);
+
+    expect(await service.findReceipt(ORG, received.id, true)).toMatchObject({
+      createdByName: null,
+      createdByEmail: null,
+    });
+  });
+
+  it('有未定價的品項時合計為 null，未定價那項的小計也是 null', async () => {
+    const receipt = await service.findReceipt(ORG, dairyReceipt, true);
+
+    expect(receipt.totalCost).toBeNull();
+    expect(
+      Object.fromEntries(
+        receipt.inventoryTransactions.map(({ ingredientId, subtotal }) => [
+          ingredientId,
+          subtotal,
+        ]),
+      ),
+    ).toEqual({ cream: null, milk: '1.00' });
+    expect(receipt).toMatchObject({
+      createdByName: null,
+      createdByEmail: null,
+    });
+  });
+
+  it('沒有採購權限時明細不回傳合計與小計', async () => {
+    const receipt = await service.findReceipt(ORG, farmReceipt, false);
+
+    expect(receipt.totalCost).toBeUndefined();
+    for (const row of receipt.inventoryTransactions)
+      expect(row).not.toHaveProperty('subtotal');
+  });
+
   it('看不到其他門市的進貨單', async () => {
     expect(await codeOf(service.findReceipt(ORG, otherReceipt, true))).toBe(
       'receiptNotFound',
