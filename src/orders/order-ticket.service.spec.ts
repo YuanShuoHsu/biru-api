@@ -23,7 +23,10 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { PrintersService } from '../printers/printers.service.js';
 
-import { OrderTicketService } from './order-ticket.service.js';
+import {
+  OrderTicketService,
+  orderTicketPrinterIdsOf,
+} from './order-ticket.service.js';
 
 describe('OrderTicketService 出單機（PGlite）', () => {
   const ORG = 'org-1';
@@ -409,6 +412,79 @@ describe('OrderTicketService 出單機（PGlite）', () => {
 
       expect(await enqueuedItemIds()).toEqual(['own-cup']);
     });
+  });
+
+  describe('補印只算已送出的正本', () => {
+    let barId: string;
+
+    const insertOriginal = (id: string, status: string, itemId = 'i1') =>
+      client.query(
+        `insert into order_ticket_job (id, order_id, organization_id, printer_id, kind, copy, status, order_item_ids)
+         values ($1, 'o1', $2, $3, 'order', 'original', $4, array[$5])`,
+        [id, ORG, barId, status, itemId],
+      );
+
+    beforeEach(async () => {
+      barId = (await service.createPrinter('biru', '吧台')).id;
+      await client.query(
+        `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
+         values ('o1', '{"name":"王小明"}', 'counter', '1', 'Cash', $1, 100, 'OrderProcessing')`,
+        [ORG],
+      );
+      await client.query(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, unit_price, order_quantity)
+         values ('i1', 'o1', 'm1', '{}', 100, 1)`,
+      );
+    });
+
+    it('正本還在排隊時不能補印同一台，也不列在可補印的印表機', async () => {
+      await insertOriginal('original', 'queued');
+
+      await expect(
+        service.reprint('biru', 'o1', [barId]),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(
+        orderTicketPrinterIdsOf(
+          await db
+            .select()
+            .from(orderTicketJob)
+            .where(eq(orderTicketJob.orderId, 'o1')),
+        ),
+      ).toEqual([]);
+    });
+
+    it('同一台有已印與排隊中的正本時，只補印已印那張的品項', async () => {
+      await client.query(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, unit_price, order_quantity)
+         values ('i2', 'o1', 'm1', '{}', 100, 1)`,
+      );
+      await insertOriginal('printed', 'printed');
+      await insertOriginal('queued', 'queued', 'i2');
+
+      await service.reprint('biru', 'o1', [barId]);
+
+      const reprints = await db
+        .select({ orderItemIds: orderTicketJob.orderItemIds })
+        .from(orderTicketJob)
+        .where(eq(orderTicketJob.copy, 'reprint'));
+      expect(reprints).toEqual([{ orderItemIds: ['i1'] }]);
+    });
+
+    it.each(['sent', 'unknown', 'printed'])(
+      '正本為 %s 時補印同一台的品項',
+      async (status) => {
+        await insertOriginal('original', status);
+
+        await expect(
+          service.reprint('biru', 'o1', [barId]),
+        ).resolves.toMatchObject([{ status: 'queued' }]);
+        const reprints = await db
+          .select({ orderItemIds: orderTicketJob.orderItemIds })
+          .from(orderTicketJob)
+          .where(eq(orderTicketJob.copy, 'reprint'));
+        expect(reprints).toEqual([{ orderItemIds: ['i1'] }]);
+      },
+    );
   });
 
   describe('工作單標出每杯的封口', () => {

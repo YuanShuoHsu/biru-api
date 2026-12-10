@@ -32,7 +32,7 @@ export class AdminOrderResponseDto extends OrderResponseDto {
   orderTicketJobs: OrderTicketJobDto[];
 
   @ApiProperty({
-    description: '這張訂單有分到品項的工作單印表機，重印只能選這些',
+    description: '這張訂單的正本已送出的工作單印表機，重印只能選這些',
     isArray: true,
     type: String,
   })

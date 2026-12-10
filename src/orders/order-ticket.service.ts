@@ -105,6 +105,9 @@ const LEFT_QUEUE_STATUSES = [
   'printed',
 ] as const satisfies PrintJobStatus[];
 
+const isLeftQueue = (status: PrintJobStatus) =>
+  LEFT_QUEUE_STATUSES.some((left) => left === status);
+
 const MAX_JOBS_PER_POLL = 20;
 
 const PRINTER_REMOVAL_ATTEMPTS = 3;
@@ -145,7 +148,7 @@ export const toOrderTicketJobDto = (
   status: job.status,
 });
 
-/** 這張訂單有分到品項的印表機，補印只能選這些 */
+/** 這張訂單的正本已送出的印表機，補印只能選這些；正本還在排隊時補印會讓同一台多印一份 */
 export const orderTicketPrinterIdsOf = (
   jobs: Pick<OrderTicketJob, 'copy' | 'kind' | 'printerId' | 'status'>[],
 ): string[] => [
@@ -154,7 +157,7 @@ export const orderTicketPrinterIdsOf = (
       printerId &&
       kind === 'order' &&
       copy === 'original' &&
-      status !== 'cancelled'
+      isLeftQueue(status)
         ? [printerId]
         : [],
     ),
@@ -869,7 +872,7 @@ export class OrderTicketService implements PrintJobSource {
           eq(orderTicketJob.orderId, orderId),
           eq(orderTicketJob.kind, 'order'),
           eq(orderTicketJob.copy, 'original'),
-          ne(orderTicketJob.status, 'cancelled'),
+          inArray(orderTicketJob.status, [...LEFT_QUEUE_STATUSES]),
         ),
       );
 

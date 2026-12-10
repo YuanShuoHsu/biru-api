@@ -215,7 +215,7 @@ describe('OrdersService kitchen lists', () => {
       ]),
     );
     expect(paidEarly.items).toHaveLength(2);
-    expect(paidEarly.orderTicketPrinterIds).toEqual(['bar', 'kitchen']);
+    expect(paidEarly.orderTicketPrinterIds).toEqual(['bar']);
   });
 
   it('指定印表機時只列那台未取消正本工作單負責的品項，沒有品項的訂單不列', async () => {
