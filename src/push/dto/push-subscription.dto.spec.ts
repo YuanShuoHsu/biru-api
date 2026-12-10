@@ -14,7 +14,11 @@ const errorsOf = async (body: object) =>
 const BROWSER_JSON = {
   endpoint: 'https://fcm.googleapis.com/fcm/send/abc:APA91bE',
   expirationTime: null,
-  keys: { p256dh: 'BNc', auth: 'tBH' },
+  keys: {
+    p256dh:
+      'BGPjNME2fN2ZlROvGnRZEoOnrQ7TjihYMF0YcI7tA5ZRkvA-T8TlRu6FXAxztXVCSqPg9eriCrVqO4Hl-5qswbw',
+    auth: '6V1EsZWjHpZYDz6kz6iDmQ',
+  },
 };
 
 describe('CreatePushSubscriptionDto', () => {
@@ -31,6 +35,28 @@ describe('CreatePushSubscriptionDto', () => {
     const { keys } = BROWSER_JSON;
     expect(await errorsOf({ endpoint, keys, app: 'storefront' })).toEqual([]);
   });
+
+  it.each([
+    [{ p256dh: BROWSER_JSON.keys.p256dh.slice(0, -2) }, 'p256dh'],
+    [{ p256dh: '' }, 'p256dh'],
+    [{ auth: BROWSER_JSON.keys.auth.slice(0, -4) }, 'auth'],
+    [{ auth: '' }, 'auth'],
+  ])(
+    'rejects keys web-push would refuse to encrypt for: %o',
+    async (override, property) => {
+      const errors = await validate(
+        plainToInstance(CreatePushSubscriptionDto, {
+          endpoint: BROWSER_JSON.endpoint,
+          keys: { ...BROWSER_JSON.keys, ...override },
+          app: 'storefront',
+        }),
+      );
+      expect(errors.map(({ property }) => property)).toEqual(['keys']);
+      expect(errors[0].children?.map(({ property }) => property)).toEqual([
+        property,
+      ]);
+    },
+  );
 
   it('rejects a non-https endpoint and missing keys', async () => {
     expect(

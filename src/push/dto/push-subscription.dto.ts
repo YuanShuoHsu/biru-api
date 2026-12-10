@@ -65,15 +65,33 @@ export class DeletePushSubscriptionDto {
   endpoint: string;
 }
 
+// web-push 送出前以同樣的長度拒絕金鑰，且不是 WebPushError，所以訂閱不會因此被刪
+@ValidatorConstraint({ name: 'decodedByteLength' })
+class DecodedByteLength implements ValidatorConstraintInterface {
+  validate(value: unknown, { constraints }: ValidationArguments): boolean {
+    const [min, max = Infinity] = constraints as [number, number?];
+    const length =
+      typeof value === 'string' ? Buffer.from(value, 'base64url').length : 0;
+
+    return length >= min && length <= max;
+  }
+
+  defaultMessage({ property }: ValidationArguments): string {
+    return `${property} 的 base64url 解碼長度不符`;
+  }
+}
+
 class PushSubscriptionKeysDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(256)
+  @Validate(DecodedByteLength, [65, 65])
   p256dh: string;
 
   @IsString()
   @IsNotEmpty()
   @MaxLength(256)
+  @Validate(DecodedByteLength, [16])
   auth: string;
 }
 
