@@ -59,7 +59,7 @@ describe('CreateOfferDto', () => {
     ).toEqual(['inventoryLevel.value']);
   });
 
-  it.each([0, 11519])(
+  it.each([0, 44639])(
     'accepts a lead time of %i minutes',
     async (deliveryLeadTimeMinutes) => {
       expect(await errorsOf({ price: '100', deliveryLeadTimeMinutes })).toEqual(
@@ -68,7 +68,7 @@ describe('CreateOfferDto', () => {
     },
   );
 
-  it.each([11520, 3000000000])(
+  it.each([44640, 3000000000])(
     'rejects a lead time of %i minutes, longer than the pickup window',
     async (deliveryLeadTimeMinutes) => {
       expect(await errorsOf({ price: '100', deliveryLeadTimeMinutes })).toEqual(
