@@ -3,6 +3,7 @@
     "activeShiftExists": "未退勤のシフトがあります。先に退勤または修正してください。",
     "annualLeaveDeferralInUse": "次の期間で繰り越した特別休暇をすでに使用しているため、繰越協定を取り消せません。",
     "annualLeaveDeferralInvalid": "この特別休暇年度には繰越協定を記録できません。既に協定がある、退職済み、または年度が存在しない可能性があります。",
+    "attendanceLeaveBalanceExportTooLarge": "条件に一致する休暇残数が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceLeaveCaseExportTooLarge": "条件に一致する事由別休暇枠が {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
     "attendanceShiftExportTooLarge": "条件に一致するシフトが {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
     "belowMinimumWorkingAge": "労働基準法により 15 歳未満の者を雇用することはできません。",
@@ -616,6 +617,8 @@
       "paidPercent": "有給割合（%）",
       "paymentDate": "支払い日時",
       "paymentMethod": "支払方法",
+      "periodEndsAt": "期間終了",
+      "periodStartsAt": "期間開始",
       "personnelCost": "人件費",
       "pickupTime": "受け取り時間",
       "quantity": "数量",
@@ -645,7 +648,8 @@
       "wasted": "廃棄",
       "wastedCost": "廃棄コスト",
       "wasteReason": "廃棄理由",
-      "workedHours": "計上時間"
+      "workedHours": "計上時間",
+      "year": "年度"
     },
     "dayKinds": {
       "holiday": "祝日",

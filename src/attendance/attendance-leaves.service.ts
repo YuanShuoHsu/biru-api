@@ -75,6 +75,7 @@ import {
   ATTENDANCE_LEAVE_BALANCE_ENUM_FILTER_FIELDS,
   ATTENDANCE_LEAVE_BALANCE_NUMBER_FILTER_FIELDS,
   ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS,
+  AttendanceLeaveBalanceExportQueryDto,
   AttendanceLeaveBalancePaginationQueryDto,
 } from './dto/attendance-leave-balance-pagination-query.dto.js';
 import {
@@ -171,6 +172,8 @@ const statutoryLeaveKindOrderSql = sql<number>`case ${attendanceLeaveType.statut
 )} end`;
 
 export const ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS = 10_000;
+
+export const ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS = 10_000;
 
 @Injectable()
 export class AttendanceLeavesService {
@@ -988,7 +991,78 @@ export class AttendanceLeavesService {
     const employeeId = mine
       ? (await requireEmployee(actor, this.db)).id
       : undefined;
-    const rows = await this.db.transaction(async (tx) => {
+    return this.pageLeaveBalances(
+      await this.loadLeaveBalances(actor, employeeId),
+      query,
+    );
+  }
+
+  async exportLeaveBalances(
+    actor: AttendanceActor,
+    query: AttendanceLeaveBalanceExportQueryDto,
+  ) {
+    const { data, total } = this.pageLeaveBalances(
+      await this.loadLeaveBalances(actor),
+      Object.assign(new AttendanceLeaveBalancePaginationQueryDto(), query, {
+        limit: ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS,
+        offset: 0,
+      }),
+    );
+    if (total > ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceLeaveBalanceExportTooLarge', {
+        max: ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'leaveBalance.export',
+        actor.organizationId,
+        Object.fromEntries(
+          Object.entries({
+            ...redactAuditFields(
+              Object.fromEntries(Object.entries(query)),
+              new Set([
+                'quickFilterValue',
+                ...(query.filterField &&
+                ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS.some(
+                  (field) => field === query.filterField,
+                )
+                  ? ['filterValue']
+                  : []),
+              ]),
+            ),
+            rowCount: total,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private pageLeaveBalances<
+    Row extends {
+      id: string;
+      employeeName: string;
+      leaveTypeName: string;
+    },
+  >(rows: Row[], query: AttendanceLeaveBalancePaginationQueryDto) {
+    return pageInMemory(rows, query, {
+      defaultSort: (first, second) =>
+        first.employeeName.localeCompare(second.employeeName) ||
+        first.leaveTypeName.localeCompare(second.leaveTypeName),
+      stringFields: ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS,
+      dateFields: ATTENDANCE_LEAVE_BALANCE_DATE_FILTER_FIELDS,
+      enumFields: ATTENDANCE_LEAVE_BALANCE_ENUM_FILTER_FIELDS,
+      numberFields: ATTENDANCE_LEAVE_BALANCE_NUMBER_FILTER_FIELDS,
+      textFields: ['employeeName', 'employeeEmail', 'leaveTypeName'],
+    });
+  }
+
+  private loadLeaveBalances(actor: AttendanceActor, employeeId?: string) {
+    return this.db.transaction(async (tx) => {
       const balances = await tx
         .select()
         .from(attendanceLeaveBalance)
@@ -1118,16 +1192,6 @@ export class AttendanceLeavesService {
         })),
         ...statutory.map((balance) => ({ ...balance, ...named(balance) })),
       ];
-    });
-    return pageInMemory(rows, query, {
-      defaultSort: (first, second) =>
-        first.employeeName.localeCompare(second.employeeName) ||
-        first.leaveTypeName.localeCompare(second.leaveTypeName),
-      stringFields: ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS,
-      dateFields: ATTENDANCE_LEAVE_BALANCE_DATE_FILTER_FIELDS,
-      enumFields: ATTENDANCE_LEAVE_BALANCE_ENUM_FILTER_FIELDS,
-      numberFields: ATTENDANCE_LEAVE_BALANCE_NUMBER_FILTER_FIELDS,
-      textFields: ['employeeName', 'employeeEmail', 'leaveTypeName'],
     });
   }
 
