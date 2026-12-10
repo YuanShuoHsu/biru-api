@@ -67,6 +67,7 @@ export const organization = pgTable(
       .notNull()
       .default(false),
     allowLocalPricing: boolean('allow_local_pricing').notNull().default(false),
+    googleReviewUrl: text('google_review_url'),
   },
   (table) => [
     check(

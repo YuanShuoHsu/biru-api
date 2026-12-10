@@ -1,0 +1,1 @@
+ALTER TABLE "organization" ADD COLUMN "google_review_url" text;

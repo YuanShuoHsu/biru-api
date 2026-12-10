@@ -82,6 +82,13 @@ export class OrganizationResponseDto {
 
   @ApiProperty({ description: '門市可自訂售價、促銷價與客製選項加價' })
   allowLocalPricing: boolean;
+
+  @ApiProperty({
+    description: '顧客送出訂單回饋後看到的 Google 評論連結；null 代表不顯示',
+    nullable: true,
+    type: String,
+  })
+  googleReviewUrl: string | null;
 }
 
 export class OrganizationDetailResponseDto extends OrganizationResponseDto {

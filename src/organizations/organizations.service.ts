@@ -55,6 +55,7 @@ import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 
 import type { OperatingTypeResponseDto } from './dto/operating-type.dto.js';
 import type { UpdateOrganizationMenuSettingsDto } from './dto/organization-menu-settings.dto.js';
+import type { UpdateOrganizationReviewSettingsDto } from './dto/organization-review-settings.dto.js';
 import type {
   OrganizationWifiResponseDto,
   UpdateOrganizationWifiDto,
@@ -371,6 +372,20 @@ export class OrganizationsService {
           .select()
           .from(organization)
           .where(eq(organization.id, organizationId));
+    if (!updated) throw organizationNotFoundError();
+
+    return updated;
+  }
+
+  async setReviewSettings(
+    organizationId: string,
+    { googleReviewUrl }: UpdateOrganizationReviewSettingsDto,
+  ): Promise<Organization> {
+    const [updated] = await this.db
+      .update(organization)
+      .set({ googleReviewUrl })
+      .where(eq(organization.id, organizationId))
+      .returning();
     if (!updated) throw organizationNotFoundError();
 
     return updated;
