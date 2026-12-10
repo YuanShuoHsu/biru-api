@@ -61,7 +61,6 @@ import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice, invoiceAllowance } from '../../db/schema/invoices.js';
 import type { OrderCustomerSnapshot } from '../../db/schema/orders.js';
 import { order } from '../../db/schema/orders.js';
-import { organization } from '../../db/schema/organizations.js';
 import type {
   Refund,
   RefundInvoiceAction,
@@ -75,7 +74,7 @@ import type { I18nTranslations } from '../../generated/i18n.generated.js';
 
 import { CRON_ENABLED } from '../../common/constants/cron.js';
 import { toActiveInvoice } from '../../common/utils/invoices.js';
-import { organizationNotFoundError } from '../../common/utils/organizations.js';
+import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { CouponsService } from '../../coupons/coupons.service.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../../events/order-status-updated.event.js';
 import {
@@ -204,14 +203,13 @@ export class EcpayOrderRefundService {
   }
 
   private async findRefundableOrder(organizationSlug: string, orderId: string) {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, organizationId)),
       with: { invoices: true, items: true },
     });
     if (!found) throw notFoundError('orderNotFound');
@@ -923,16 +921,15 @@ export class EcpayOrderRefundService {
     organizationSlug: string,
     orderId: string,
   ): Promise<OrderRefundDto[]> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const found = await this.db
       .select({ id: order.id })
       .from(order)
-      .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)));
+      .where(and(eq(order.id, orderId), eq(order.sellerId, organizationId)));
     if (!found.length) throw notFoundError('orderNotFound');
 
     return this.selectRefunds(eq(refund.orderId, orderId));

@@ -36,6 +36,7 @@ export const orderReview = pgTable(
     repliedBy: text('replied_by').references(() => user.id, {
       onDelete: 'set null',
     }),
+    replyNotifiedAt: timestamp('reply_notified_at'),
     ...timestamps,
   },
   (table) => [
@@ -72,8 +73,12 @@ export const orderReviewItem = pgTable(
   ],
 );
 
-export const orderReviewRelations = relations(orderReview, ({ many }) => ({
+export const orderReviewRelations = relations(orderReview, ({ many, one }) => ({
   items: many(orderReviewItem),
+  order: one(order, {
+    fields: [orderReview.orderId],
+    references: [order.id],
+  }),
 }));
 
 export const orderReviewItemRelations = relations(

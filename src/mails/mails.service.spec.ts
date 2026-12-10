@@ -946,6 +946,28 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).not.toContain('門市說明');
   });
 
+  it('回饋回覆信用收件者的語系，附上跳脫後的回覆與訂單連結；沒有語系時用預設語系', async () => {
+    const reply = {
+      email: 'amy@example.com',
+      orderNumber: 'A-001',
+      organizationName: 'Biru',
+      path: '/order/pickup/biru/complete?orderId=o1',
+      reply: '<b>謝謝</b>',
+    };
+
+    await service.sendOrderReviewReply({ ...reply, lang: 'en' });
+    await service.sendOrderReviewReply({ ...reply, lang: null });
+
+    expect(sent[0].subject).toBe(
+      'Biru replied to your feedback on order A-001',
+    );
+    expect(sent[0].html).toContain('&lt;b&gt;謝謝&lt;/b&gt;');
+    expect(sent[0].html).toContain(
+      'href="http://localhost:3000/en/order/pickup/biru/complete?orderId=o1"',
+    );
+    expect(sent[1].subject).toBe('Biru 回覆了您對訂單 A-001 的回饋');
+  });
+
   it('採購單信附上 PDF，門市名稱與備註都會被跳脫，寄送失敗時往外丟', async () => {
     const pdf = Buffer.from('%PDF-1.4');
     const order = {

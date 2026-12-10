@@ -1,5 +1,5 @@
 {
-  "id": "b6c47c6e-2cd8-48eb-8eaa-87ce45c1183f",
+  "id": "fbff0103-d77d-4a6e-881f-de8f9c041dc3",
   "prevId": "56f25fe0-a678-4c49-9342-e6b6e93b4e86",
   "version": "7",
   "dialect": "postgresql",
@@ -3230,6 +3230,21 @@
         }
       },
       "indexes": {
+        "catalogItemAddOn_catalogItemId_idx": {
+          "name": "catalogItemAddOn_catalogItemId_idx",
+          "columns": [
+            {
+              "expression": "catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "catalogItemAddOn_addOnCatalogItemId_idx": {
           "name": "catalogItemAddOn_addOnCatalogItemId_idx",
           "columns": [
@@ -3388,6 +3403,21 @@
         }
       },
       "indexes": {
+        "catalogItemExcludedModifier_catalogItemId_idx": {
+          "name": "catalogItemExcludedModifier_catalogItemId_idx",
+          "columns": [
+            {
+              "expression": "catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "catalogItemExcludedModifier_catalogModifierId_idx": {
           "name": "catalogItemExcludedModifier_catalogModifierId_idx",
           "columns": [
@@ -3504,6 +3534,21 @@
         }
       },
       "indexes": {
+        "catalogItemModifierGroup_catalogItemId_idx": {
+          "name": "catalogItemModifierGroup_catalogItemId_idx",
+          "columns": [
+            {
+              "expression": "catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "catalogItemModifierGroup_catalogModifierGroupId_idx": {
           "name": "catalogItemModifierGroup_catalogModifierGroupId_idx",
           "columns": [
@@ -3837,6 +3882,21 @@
         }
       },
       "indexes": {
+        "catalogModifierRule_catalogModifierId_idx": {
+          "name": "catalogModifierRule_catalogModifierId_idx",
+          "columns": [
+            {
+              "expression": "catalog_modifier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "catalogModifierRule_otherCatalogModifierId_idx": {
           "name": "catalogModifierRule_otherCatalogModifierId_idx",
           "columns": [
@@ -6709,6 +6769,21 @@
           "method": "btree",
           "with": {}
         },
+        "inventoryTransaction_organizationId_idx": {
+          "name": "inventoryTransaction_organizationId_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "inventoryTransaction_organizationId_createdAt_idx": {
           "name": "inventoryTransaction_organizationId_createdAt_idx",
           "columns": [
@@ -7386,6 +7461,21 @@
           "columns": [
             {
               "expression": "ingredient_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "recipeIngredient_recipeId_idx": {
+          "name": "recipeIngredient_recipeId_idx",
+          "columns": [
+            {
+              "expression": "recipe_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8271,6 +8361,21 @@
         }
       },
       "indexes": {
+        "kitchenStation_organizationId_idx": {
+          "name": "kitchenStation_organizationId_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "kitchenStation_organizationId_name_idx": {
           "name": "kitchenStation_organizationId_name_idx",
           "columns": [
@@ -8534,7 +8639,23 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "menu_organizationId_idx": {
+          "name": "menu_organizationId_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "menu_organization_id_organization_id_fk": {
           "name": "menu_organization_id_organization_id_fk",
@@ -8703,6 +8824,21 @@
         }
       },
       "indexes": {
+        "menuItem_menuId_idx": {
+          "name": "menuItem_menuId_idx",
+          "columns": [
+            {
+              "expression": "menu_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "menuItem_catalogItemId_idx": {
           "name": "menuItem_catalogItemId_idx",
           "columns": [
@@ -8918,6 +9054,21 @@
         }
       },
       "indexes": {
+        "menuItemAddOn_menuItemId_idx": {
+          "name": "menuItemAddOn_menuItemId_idx",
+          "columns": [
+            {
+              "expression": "menu_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "menuItemAddOn_addOnMenuItemId_idx": {
           "name": "menuItemAddOn_addOnMenuItemId_idx",
           "columns": [
@@ -9083,6 +9234,21 @@
         }
       },
       "indexes": {
+        "menuItemModifierGroup_menuItemId_idx": {
+          "name": "menuItemModifierGroup_menuItemId_idx",
+          "columns": [
+            {
+              "expression": "menu_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "menuItemModifierGroup_modifierGroupId_idx": {
           "name": "menuItemModifierGroup_modifierGroupId_idx",
           "columns": [
@@ -9242,6 +9408,21 @@
         }
       },
       "indexes": {
+        "menuSection_menuId_idx": {
+          "name": "menuSection_menuId_idx",
+          "columns": [
+            {
+              "expression": "menu_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "menuSection_catalogSectionId_idx": {
           "name": "menuSection_catalogSectionId_idx",
           "columns": [
@@ -10028,6 +10209,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reply_notified_at": {
+          "name": "reply_notified_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -10505,6 +10692,21 @@
         }
       },
       "indexes": {
+        "order_sellerId_idx": {
+          "name": "order_sellerId_idx",
+          "columns": [
+            {
+              "expression": "seller_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "order_sellerId_createdAt_idx": {
           "name": "order_sellerId_createdAt_idx",
           "columns": [
@@ -10552,6 +10754,21 @@
           "columns": [
             {
               "expression": "order_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "order_confirmationNumber_idx": {
+          "name": "order_confirmationNumber_idx",
+          "columns": [
+            {
+              "expression": "confirmation_number",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -11171,6 +11388,21 @@
         }
       },
       "indexes": {
+        "member_organizationId_idx": {
+          "name": "member_organizationId_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "member_userId_idx": {
           "name": "member_userId_idx",
           "columns": [
@@ -11873,6 +12105,21 @@
         }
       },
       "indexes": {
+        "teamMember_teamId_idx": {
+          "name": "teamMember_teamId_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "teamMember_userId_idx": {
           "name": "teamMember_userId_idx",
           "columns": [
@@ -16013,6 +16260,21 @@
         }
       },
       "indexes": {
+        "shared_cart_participant_sharedCartId_idx": {
+          "name": "shared_cart_participant_sharedCartId_idx",
+          "columns": [
+            {
+              "expression": "shared_cart_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "shared_cart_participant_sharedCartId_deviceKey_unique": {
           "name": "shared_cart_participant_sharedCartId_deviceKey_unique",
           "columns": [

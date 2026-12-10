@@ -13,7 +13,6 @@ import {
   sql,
 } from 'drizzle-orm';
 import { order } from '../db/schema/orders.js';
-import { organization } from '../db/schema/organizations.js';
 import { refund, type RefundReasonCode } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -41,7 +40,7 @@ import type {
   OrderStatsResponseDto,
   OrderStatsTotalsDto,
 } from './dto/order-stats.dto.js';
-import { organizationNotFoundError } from '../common/utils/organizations.js';
+import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
 
 const COUPON_LIMIT = 10;
 const MODIFIER_LIMIT = 10;
@@ -56,11 +55,10 @@ export class OrderStatsService {
     query: StatsBucketQueryDto,
     canReadRevenue: boolean,
   ): Promise<OrderStatsResponseDto> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const {
       bucketIndexOf,
@@ -71,7 +69,7 @@ export class OrderStatsService {
       until,
     } = getStatsWindow(query);
 
-    const counted = and(eq(order.sellerId, org.id), isCountedOrder);
+    const counted = and(eq(order.sellerId, organizationId), isCountedOrder);
     const inRange = (from: Date, to: Date) =>
       and(
         counted,
@@ -81,7 +79,7 @@ export class OrderStatsService {
     const inPeriod = inRange(since, until);
     const refundsInRange = (from: Date, to: Date) =>
       and(
-        eq(order.sellerId, org.id),
+        eq(order.sellerId, organizationId),
         isConfirmedRefund,
         gte(refund.createdAt, utcTimestampParam(from)),
         lt(refund.createdAt, utcTimestampParam(to)),
@@ -103,7 +101,7 @@ export class OrderStatsService {
       })
       .from(refund)
       .innerJoin(order, eq(order.id, refund.orderId))
-      .where(and(eq(order.sellerId, org.id), isConfirmedRefund))
+      .where(and(eq(order.sellerId, organizationId), isConfirmedRefund))
       .groupBy(refund.orderId)
       .as('first_refund');
     const localHour = sql<number>`EXTRACT(HOUR FROM ${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::int`;
@@ -117,7 +115,7 @@ export class OrderStatsService {
           : 'servingTemperatureLevel';
 
       return this.db.execute<{ level: Level; sold: number }>(sql`
-        WITH movements AS (${orderItemMovements(org.id, since, until)}),
+        WITH movements AS (${orderItemMovements(organizationId, since, until)}),
         served AS (
           SELECT oi.${sql.raw(column)}::text AS level, m.quantity
           FROM movements m
@@ -229,7 +227,7 @@ export class OrderStatsService {
         modifierName: string;
         sold: number;
       }>(sql`
-        WITH movements AS (${orderItemMovements(org.id, since, until)}),
+        WITH movements AS (${orderItemMovements(organizationId, since, until)}),
         chosen AS (
           SELECT chosen_modifier.value AS modifier, m.quantity, oi.created_at
           FROM movements m

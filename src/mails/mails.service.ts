@@ -1695,4 +1695,53 @@ export class MailsService {
       },
     });
   }
+
+  public async sendOrderReviewReply({
+    email,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+    reply,
+  }: {
+    email: string;
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+    reply: string;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: { orderNumber, organizationName, productName },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.order_review_reply.subject', translate),
+      template: 'order-review-reply',
+      context: {
+        action: this.i18n.t('mail.order_review_reply.action', options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.order_review_reply.intro', translate),
+        productName,
+        reply,
+        salutation: this.i18n.t(
+          'mail.order_review_reply.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.order_review_reply.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.order_review_reply.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
 }

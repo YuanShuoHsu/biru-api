@@ -182,6 +182,14 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "order_review_reply": {
+    "subject": "{organizationName} 回复了您对订单 {orderNumber} 的反馈",
+    "title": "店家已回复您的反馈",
+    "intro": "{organizationName} 回复了您对订单 {orderNumber} 的反馈：",
+    "action": "查看回复",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "low_stock_digest": {
     "subject": "{organizationName}：{count} 项食材低于警示量",
     "title": "低库存提醒",
