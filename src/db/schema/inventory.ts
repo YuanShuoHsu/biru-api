@@ -295,7 +295,6 @@ export const inventoryTransaction = pgTable(
   },
   (table) => [
     index('inventoryTransaction_ingredientId_idx').on(table.ingredientId),
-    index('inventoryTransaction_organizationId_idx').on(table.organizationId),
     index('inventoryTransaction_organizationId_createdAt_idx').on(
       table.organizationId,
       table.createdAt,
@@ -428,7 +427,6 @@ export const recipeIngredient = pgTable(
   },
   (table) => [
     index('recipeIngredient_ingredientId_idx').on(table.ingredientId),
-    index('recipeIngredient_recipeId_idx').on(table.recipeId),
     uniqueIndex('recipeIngredient_recipeId_ingredientId_uidx').on(
       table.recipeId,
       table.ingredientId,

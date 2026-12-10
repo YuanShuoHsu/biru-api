@@ -1,6 +1,5 @@
 import {
   boolean,
-  index,
   integer,
   pgTable,
   text,
@@ -23,7 +22,6 @@ export const kitchenStation = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('kitchenStation_organizationId_idx').on(table.organizationId),
     uniqueIndex('kitchenStation_organizationId_name_idx').on(
       table.organizationId,
       table.name,

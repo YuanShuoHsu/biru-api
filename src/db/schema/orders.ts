@@ -158,11 +158,9 @@ export const order = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('order_sellerId_idx').on(table.sellerId),
     index('order_sellerId_createdAt_idx').on(table.sellerId, table.createdAt),
     index('order_sellerId_total_idx').on(table.sellerId, table.total),
     index('order_orderNumber_idx').on(table.orderNumber),
-    index('order_confirmationNumber_idx').on(table.confirmationNumber),
     index('order_userId_createdAt_idx').on(table.userId, table.createdAt),
     index('order_couponId_userId_idx').on(table.couponId, table.userId),
     index('order_sellerId_salesAt_idx').on(
