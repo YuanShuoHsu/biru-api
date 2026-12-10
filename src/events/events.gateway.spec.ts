@@ -411,10 +411,17 @@ describe('EventsGateway room joins', () => {
       {
         api: { getSession: () => session.promise },
       } as unknown as AuthService,
-      {} as PublicMenusService,
-      { canReadOrderById } as unknown as OrdersService,
+      {
+        findOrderMenu: () => Promise.resolve(null),
+      } as unknown as PublicMenusService,
+      {
+        canReadOrderById,
+        listPublicBoardByOrganizationId: () => Promise.resolve([]),
+      } as unknown as OrdersService,
       {} as PrepEstimateService,
-      {} as WaitlistService,
+      {
+        getPublicStatusByOrganizationId: () => Promise.resolve(null),
+      } as unknown as WaitlistService,
       {} as SharedCartsService,
       {
         query: {
@@ -451,15 +458,20 @@ describe('EventsGateway room joins', () => {
 
     const arrive = (event: unknown, body: unknown) => onAny(event, body);
     const handle = (event: string, body: object) =>
-      (
-        gateway[event as keyof EventsGateway] as (
-          client: Socket,
-          body: object,
-          i18n: { t: (key: string) => string },
-        ) => Promise<unknown>
-      ).call(gateway, client as unknown as Socket, body, {
-        t: (key) => `translated:${key}`,
-      });
+      event === 'orderMenu'
+        ? gateway.findOrderMenu(
+            client as unknown as Socket,
+            body as { organizationId: string; lang: 'zh-TW' },
+          )
+        : (
+            gateway[event as keyof EventsGateway] as (
+              client: Socket,
+              body: object,
+              i18n: { t: (key: string) => string },
+            ) => Promise<unknown>
+          ).call(gateway, client as unknown as Socket, body, {
+            t: (key) => `translated:${key}`,
+          });
     const send = (event: string, body: object) => {
       arrive(event, body);
       return handle(event, body);
@@ -517,6 +529,57 @@ describe('EventsGateway room joins', () => {
       expect(context.rooms.has(room)).toBe(true);
     },
   );
+
+  const publicJoins = [
+    ['orderMenu', 'leaveOrderMenu', 'org:org'],
+    [
+      'joinPublicOrdersBoard',
+      'leavePublicOrdersBoard',
+      'public-orders-board:org',
+    ],
+    ['joinPublicWaitlist', 'leavePublicWaitlist', 'public-waitlist:org'],
+  ] as const;
+
+  it.each(publicJoins)(
+    '%s 處理前已收到 leave 時最後不在 room',
+    async (join, leave, room) => {
+      const context = setup();
+      const body = { organizationId: 'org' };
+
+      context.arrive(join, body);
+      context.arrive(leave, body);
+      await context.handle(join, body);
+      await context.handle(leave, body);
+
+      expect(context.rooms.has(room)).toBe(false);
+    },
+  );
+
+  it.each(publicJoins)(
+    '%s 之前緩衝的 leave 較晚處理時仍留在 room',
+    async (join, leave, room) => {
+      const context = setup();
+      const body = { organizationId: 'org' };
+
+      context.arrive(leave, body);
+      context.arrive(join, body);
+      await context.handle(join, body);
+      await context.handle(leave, body);
+
+      expect(context.rooms.has(room)).toBe(true);
+    },
+  );
+
+  it('公開 room 的請求數達上限後不再加入', async () => {
+    const context = setup();
+
+    for (let i = 0; i < 100; i += 1)
+      await context.send('joinPublicWaitlist', { organizationId: `o${i}` });
+    await context.send('joinPublicOrdersBoard', { organizationId: 'org' });
+
+    expect(context.rooms.size).toBe(100);
+    expect(context.rooms.has('public-orders-board:org')).toBe(false);
+  });
 
   const storeJoins = joins.slice(1);
 
@@ -609,6 +672,8 @@ describe('EventsGateway room joins', () => {
     ['joinOrder', { orderId: 'o'.repeat(65) }],
     ['joinOrder', { orderId: 'o1', accessToken: 't'.repeat(65) }],
     ['joinWaitlist', { organizationId: 'o'.repeat(65) }],
+    ['orderMenu', { organizationId: 'o'.repeat(65) }],
+    ['joinPublicWaitlist', { organizationId: 5 }],
     ['leaveOrdersBoard', null],
     ['joinOrdersBoard', 'org'],
     [{ toString: 1 }, { organizationId: 'org' }],
