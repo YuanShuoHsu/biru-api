@@ -3,10 +3,10 @@ import { readFileSync } from 'fs';
 import type { PGlite } from '@electric-sql/pglite';
 import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Test } from '@nestjs/testing';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
-import { Test } from '@nestjs/testing';
 import { I18nModule, I18nService } from 'nestjs-i18n';
 import { join } from 'node:path';
 
@@ -348,6 +348,7 @@ describe('OrderTicketService 出單機（PGlite）', () => {
         }),
       ],
     }).compile();
+    onTestFinished(() => moduleRef.close());
     const ticketService = new OrderTicketService(
       db as unknown as DrizzleDB,
       new EventEmitter2(),
@@ -379,7 +380,6 @@ describe('OrderTicketService 出單機（PGlite）', () => {
     const [entry] = await ticketService.poll(printer!);
 
     expect(entry.receipt).toContain('點餐人：$t(common.orderTickets.refund)');
-    await moduleRef.close();
   });
 
   describe('自備環保杯的品項收杯後才出單', () => {
