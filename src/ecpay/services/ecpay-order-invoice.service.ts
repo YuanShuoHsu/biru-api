@@ -85,7 +85,10 @@ import {
   COUNTED_ORDER_STATUSES,
   isCountedOrder,
 } from '../../orders/counted-orders.js';
-import { organizationNotFoundError } from '../../common/utils/organizations.js';
+import {
+  getOrganizationIdBySlug,
+  organizationNotFoundError,
+} from '../../common/utils/organizations.js';
 import { notFoundError } from '../../orders/order-errors.js';
 import type { PrintJobDto } from '../../printers/dto/printer.dto.js';
 
@@ -616,14 +619,10 @@ export class EcpayOrderInvoiceService {
     organizationSlug: string,
     orderId: string,
   ): Promise<OrderInvoiceVerificationDto> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const orgId = await getOrganizationIdBySlug(this.db, organizationSlug);
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, orgId)),
       with: {
         invoices: {
           orderBy: (invoices, { desc }) => desc(invoices.createdAt),
@@ -657,14 +656,10 @@ export class EcpayOrderInvoiceService {
     organizationSlug: string,
     orderId: string,
   ): Promise<VoidedInvoiceDto[]> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const orgId = await getOrganizationIdBySlug(this.db, organizationSlug);
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, orgId)),
       columns: { id: true },
     });
     if (!found) throw notFoundError('orderNotFound');
@@ -693,14 +688,10 @@ export class EcpayOrderInvoiceService {
     organizationSlug: string,
     orderId: string,
   ): Promise<{ data: PrintableInvoice; organizationId: string }> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const orgId = await getOrganizationIdBySlug(this.db, organizationSlug);
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, orgId)),
       with: { invoices: true },
     });
 
@@ -708,7 +699,7 @@ export class EcpayOrderInvoiceService {
     if (!data) throw invoiceNotFoundError('invoiceNotFound');
     if (!isPrintable(data)) throw conflictError('notPrintable');
 
-    return { data, organizationId: org.id };
+    return { data, organizationId: orgId };
   }
 
   private async getPrint(

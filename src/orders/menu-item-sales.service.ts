@@ -1,13 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { eq, sql } from 'drizzle-orm';
-import { organization } from '../db/schema/organizations.js';
+import { sql } from 'drizzle-orm';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
 import { orderItemMovements } from './counted-orders.js';
 import type { MenuItemSalesResponseDto } from './dto/menu-item-sales.dto.js';
-import { organizationNotFoundError } from '../common/utils/organizations.js';
+import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
 
 export const SALES_WINDOW_DAYS = 30;
 
@@ -68,12 +67,8 @@ export class MenuItemSalesService {
     since: Date,
     until?: Date,
   ): Promise<MenuItemSalesResponseDto[]> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const orgId = await getOrganizationIdBySlug(this.db, organizationSlug);
 
-    return this.querySales(org.id, since, until);
+    return this.querySales(orgId, since, until);
   }
 }

@@ -75,7 +75,10 @@ import type { I18nTranslations } from '../../generated/i18n.generated.js';
 
 import { CRON_ENABLED } from '../../common/constants/cron.js';
 import { toActiveInvoice } from '../../common/utils/invoices.js';
-import { organizationNotFoundError } from '../../common/utils/organizations.js';
+import {
+  getOrganizationIdBySlug,
+  organizationNotFoundError,
+} from '../../common/utils/organizations.js';
 import { CouponsService } from '../../coupons/coupons.service.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../../events/order-status-updated.event.js';
 import {
@@ -923,16 +926,12 @@ export class EcpayOrderRefundService {
     organizationSlug: string,
     orderId: string,
   ): Promise<OrderRefundDto[]> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const orgId = await getOrganizationIdBySlug(this.db, organizationSlug);
 
     const found = await this.db
       .select({ id: order.id })
       .from(order)
-      .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)));
+      .where(and(eq(order.id, orderId), eq(order.sellerId, orgId)));
     if (!found.length) throw notFoundError('orderNotFound');
 
     return this.selectRefunds(eq(refund.orderId, orderId));
