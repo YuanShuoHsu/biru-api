@@ -7,7 +7,6 @@ import {
 import { Cron, Interval } from '@nestjs/schedule';
 import { I18nContext } from 'nestjs-i18n';
 
-import { CRON_ENABLED } from '../common/constants/cron.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
@@ -28,10 +27,7 @@ export class DonateCodesService implements OnModuleInit {
     await this.refresh();
   }
 
-  @Cron('0 3 * * 1', {
-    disabled: !CRON_ENABLED,
-    timeZone: PLATFORM_TIMEZONE,
-  })
+  @Cron('0 3 * * 1', { timeZone: PLATFORM_TIMEZONE })
   async refresh() {
     try {
       const entries: DonateCodeResponseDto[] = [];

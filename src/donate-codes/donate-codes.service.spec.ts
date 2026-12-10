@@ -1,4 +1,5 @@
 import { ServiceUnavailableException } from '@nestjs/common';
+import { ScheduleModule, SchedulerRegistry } from '@nestjs/schedule';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { DonateCodesService } from './donate-codes.service.js';
@@ -20,6 +21,22 @@ describe('DonateCodesService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('每週更新不受 CRON_ENABLED 限制：清單只存在本行程的記憶體', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([{ donateCode: '919', donateNm: '協會' }])),
+    );
+    const app = await Test.createTestingModule({
+      imports: [ScheduleModule.forRoot()],
+      providers: [DonateCodesService],
+    }).compile();
+    await app.init();
+
+    const jobs = [...app.get(SchedulerRegistry).getCronJobs().values()];
+    expect(jobs.map(({ isActive }) => isActive)).toEqual([true]);
+
+    await app.close();
   });
 
   it('電子發票 API 沒有回應時逾時放棄，保留原本的捐贈碼', async () => {
