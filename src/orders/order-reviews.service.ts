@@ -10,6 +10,8 @@ import {
   eq,
   ilike,
   inArray,
+  isNotNull,
+  isNull,
   notExists,
   notInArray,
   type SQL,
@@ -313,15 +315,6 @@ export class OrderReviewsService {
     reply: string,
   ): Promise<StoreOrderReviewDto> {
     const now = new Date();
-    const [previous] = await this.db
-      .select({ reply: orderReview.reply })
-      .from(orderReview)
-      .where(
-        and(
-          eq(orderReview.id, reviewId),
-          eq(orderReview.organizationId, organizationId),
-        ),
-      );
     const review = await this.setReply(
       organizationId,
       reviewId,
@@ -329,7 +322,18 @@ export class OrderReviewsService {
       { reply, repliedAt: now, repliedBy },
       isGuestPersonalDataExpired(now),
     );
-    if (!previous?.reply)
+    const [unnotified] = await this.db
+      .update(orderReview)
+      .set({ replyNotifiedAt: now })
+      .where(
+        and(
+          eq(orderReview.id, reviewId),
+          isNotNull(orderReview.reply),
+          isNull(orderReview.replyNotifiedAt),
+        ),
+      )
+      .returning({ id: orderReview.id });
+    if (unnotified)
       this.eventEmitter.emit(ORDER_REVIEW_REPLIED_EVENT, {
         reviewId,
       } satisfies OrderReviewRepliedEvent);

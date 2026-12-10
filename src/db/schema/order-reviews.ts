@@ -36,6 +36,7 @@ export const orderReview = pgTable(
     repliedBy: text('replied_by').references(() => user.id, {
       onDelete: 'set null',
     }),
+    replyNotifiedAt: timestamp('reply_notified_at'),
     ...timestamps,
   },
   (table) => [

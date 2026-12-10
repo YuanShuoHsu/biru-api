@@ -170,6 +170,28 @@ describe('OrderReviewsService (store)', () => {
     });
   });
 
+  it('notifies the customer only once per review, even after the reply is removed and sent again', async () => {
+    await client.exec(
+      `update order_review set reply = null, replied_at = null, replied_by = null, reply_notified_at = null where id = 'r3'`,
+    );
+    emit.mockClear();
+
+    await Promise.all([
+      service.reply('org', 'r3', 'staff', '謝謝'),
+      service.reply('org', 'r3', 'staff', '謝謝光臨'),
+    ]);
+    await service.removeReply('org', 'r3');
+    await service.reply('org', 'r3', 'staff', '再次謝謝');
+
+    expect(emit).toHaveBeenCalledExactlyOnceWith(ORDER_REVIEW_REPLIED_EVENT, {
+      reviewId: 'r3',
+    });
+    const { rows } = await client.query<{ notified: boolean }>(
+      `select reply_notified_at is not null as notified from order_review where id = 'r3'`,
+    );
+    expect(rows).toEqual([{ notified: true }]);
+  });
+
   it('removes the reply', async () => {
     await expect(service.removeReply('org', 'r2')).resolves.toMatchObject({
       id: 'r2',
