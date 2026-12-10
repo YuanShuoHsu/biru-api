@@ -6,6 +6,7 @@ import {
   asc,
   count,
   eq,
+  getTableColumns,
   ilike,
   inArray,
   ne,
@@ -40,6 +41,7 @@ import {
   assertPayrollUnlocked,
   auditChanges,
   lockOrganization,
+  redactAuditFields,
   type RestoredRecord,
   type Transaction,
   writeAudit,
@@ -66,6 +68,7 @@ import {
   ATTENDANCE_PARENTAL_RETURN_DATE_FILTER_FIELDS,
   ATTENDANCE_PARENTAL_RETURN_ENUM_FILTER_FIELDS,
   ATTENDANCE_PARENTAL_RETURN_STRING_FILTER_FIELDS,
+  AttendanceParentalReturnExportQueryDto,
   AttendanceParentalReturnPaginationQueryDto,
 } from './dto/attendance-parental-return-pagination-query.dto.js';
 import { CreateAttendanceParentalChildDto } from './dto/create-attendance-parental-child.dto.js';
@@ -83,6 +86,8 @@ import {
   matchParentalChild,
 } from './parental-ledger.js';
 import { assertIndependentReview } from './review-separation.js';
+
+export const ATTENDANCE_PARENTAL_RETURN_EXPORT_MAX_ROWS = 10_000;
 
 @Injectable()
 export class AttendanceParentalService {
@@ -468,9 +473,76 @@ export class AttendanceParentalService {
     query: AttendanceParentalReturnPaginationQueryDto,
     mine: boolean,
   ) {
+    const { limit = 10, offset = 0 } = query;
+    const employee = mine ? await requireEmployee(actor, this.db) : null;
+    const { where, orderBy } = this.parentalReturnListQuery(actor, query, [
+      employee
+        ? eq(attendanceParentalReturn.employeeId, employee.id)
+        : undefined,
+    ]);
+    const [rows, [{ total }]] = await Promise.all([
+      this.selectParentalReturns(where, orderBy).limit(limit).offset(offset),
+      this.db
+        .select({ total: count() })
+        .from(attendanceParentalReturn)
+        .innerJoin(
+          attendanceEmployee,
+          eq(attendanceEmployee.id, attendanceParentalReturn.employeeId),
+        )
+        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+        .where(where),
+    ]);
+    return { data: rows, total };
+  }
+
+  async exportParentalReturns(
+    actor: AttendanceActor,
+    query: AttendanceParentalReturnExportQueryDto,
+  ) {
+    const { where, orderBy } = this.parentalReturnListQuery(actor, query);
+    const rows = await this.selectParentalReturns(where, orderBy).limit(
+      ATTENDANCE_PARENTAL_RETURN_EXPORT_MAX_ROWS + 1,
+    );
+    if (rows.length > ATTENDANCE_PARENTAL_RETURN_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceParentalReturnExportTooLarge', {
+        max: ATTENDANCE_PARENTAL_RETURN_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'parentalReturn.export',
+        actor.organizationId,
+        Object.fromEntries(
+          Object.entries({
+            ...redactAuditFields(
+              Object.fromEntries(Object.entries(query)),
+              new Set([
+                'quickFilterValue',
+                ...(query.filterField &&
+                ATTENDANCE_PARENTAL_RETURN_STRING_FILTER_FIELDS.some(
+                  (field) => field === query.filterField,
+                )
+                  ? ['filterValue']
+                  : []),
+              ]),
+            ),
+            rowCount: rows.length,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
+    );
+
+    return rows;
+  }
+
+  private parentalReturnListQuery(
+    actor: AttendanceActor,
+    query: AttendanceParentalReturnExportQueryDto,
+    conditions: (SQL | undefined)[] = [],
+  ) {
     const {
-      limit = 10,
-      offset = 0,
       filterField,
       filterOperator,
       filterValue,
@@ -479,7 +551,6 @@ export class AttendanceParentalService {
       sortBy,
       sortDirection = 'desc',
     } = query;
-    const employee = mine ? await requireEmployee(actor, this.db) : null;
     const fieldMap: Record<string, Column | SQL> = {
       employeeName: user.name,
       employeeEmail: user.email,
@@ -492,9 +563,7 @@ export class AttendanceParentalService {
     };
     const where = and(
       eq(attendanceParentalReturn.organizationId, actor.organizationId),
-      employee
-        ? eq(attendanceParentalReturn.employeeId, employee.id)
-        : undefined,
+      ...conditions,
       filterField && filterOperator
         ? buildFilterCondition(
             filterField,
@@ -526,48 +595,32 @@ export class AttendanceParentalService {
         ],
       }),
     );
-    const [rows, [{ total }]] = await Promise.all([
-      this.db
-        .select({
-          item: attendanceParentalReturn,
-          employeeName: user.name,
-          employeeEmail: user.email,
-        })
-        .from(attendanceParentalReturn)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, attendanceParentalReturn.employeeId),
-        )
-        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .where(where)
-        .orderBy(
-          orderByDirection(
-            sortBy ? fieldMap[sortBy] : attendanceParentalReturn.createdAt,
-            sortDirection,
-            sortBy === 'reviewReason' ? 'last' : undefined,
-          ),
-          asc(attendanceParentalReturn.id),
-        )
-        .limit(limit)
-        .offset(offset),
-      this.db
-        .select({ total: count() })
-        .from(attendanceParentalReturn)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, attendanceParentalReturn.employeeId),
-        )
-        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .where(where),
-    ]);
-    return {
-      data: rows.map(({ item, employeeEmail, employeeName }) => ({
-        ...item,
-        employeeEmail,
-        employeeName,
-      })),
-      total,
-    };
+    const orderBy = [
+      orderByDirection(
+        sortBy ? fieldMap[sortBy] : attendanceParentalReturn.createdAt,
+        sortDirection,
+        sortBy === 'reviewReason' ? 'last' : undefined,
+      ),
+      asc(attendanceParentalReturn.id),
+    ];
+    return { where, orderBy };
+  }
+
+  private selectParentalReturns(where: SQL | undefined, orderBy: SQL[]) {
+    return this.db
+      .select({
+        ...getTableColumns(attendanceParentalReturn),
+        employeeEmail: user.email,
+        employeeName: user.name,
+      })
+      .from(attendanceParentalReturn)
+      .innerJoin(
+        attendanceEmployee,
+        eq(attendanceEmployee.id, attendanceParentalReturn.employeeId),
+      )
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .where(where)
+      .orderBy(...orderBy);
   }
 
   async createParentalReturn(

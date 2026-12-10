@@ -102,6 +102,7 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'parentalReturn.create': { resource: 'parentalReturn', action: 'create' },
   'parentalReturn.review': { resource: 'parentalReturn', action: 'review' },
   'parentalReturn.withdraw': { resource: 'parentalReturn', action: 'withdraw' },
+  'parentalReturn.export': { resource: 'parentalReturn', action: 'export' },
   'payroll.terms': { resource: 'payrollTerm', action: 'update' },
   'payroll.draft': { resource: 'payslip', action: 'create' },
   'payroll.reviewed': { resource: 'payslip', action: 'review' },

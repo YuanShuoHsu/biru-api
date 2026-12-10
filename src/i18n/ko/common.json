@@ -7,6 +7,7 @@
     "attendanceHolidaySubstituteExportTooLarge": "조건에 맞는 공휴일 대체휴일이 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceLeaveBalanceExportTooLarge": "조건에 맞는 휴가 잔여량이 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceLeaveCaseExportTooLarge": "조건에 맞는 사유별 휴가 한도가 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
+    "attendanceParentalReturnExportTooLarge": "조건에 맞는 조기 복직 신청이 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceShiftExportTooLarge": "조건에 맞는 근무가 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
     "belowMinimumWorkingAge": "근로기준법에 따라 15세 미만을 고용할 수 없습니다.",
     "belowStatutoryPaidPercent": "지급 비율은 법정 기준보다 낮을 수 없습니다.",
@@ -627,6 +628,8 @@
       "orderNumber": "주문 번호",
       "orderStatus": "주문 상태",
       "orders": "주문 수",
+      "originalLeaveEndsAt": "원래 휴직 종료",
+      "originalLeaveStartsAt": "원래 휴직 시작",
       "paidOn": "지급일",
       "paidPercent": "유급 비율(%)",
       "paymentDate": "결제 일시",
@@ -641,8 +644,10 @@
       "received": "입고",
       "refunded": "환불",
       "refundedQuantity": "환불 수량",
+      "returnsAt": "복직일",
       "revenue": "매출",
       "revenueExcludingTax": "세금 제외 매출",
+      "reviewReason": "검토 사유",
       "settlement": "미사용 처리",
       "shiftEndsAt": "근무 종료",
       "shiftStartsAt": "근무 시작",
@@ -716,6 +721,12 @@
       "OrderProblem": "주문 오류",
       "OrderProcessing": "준비 중",
       "OrderReturned": "환불 완료"
+    },
+    "parentalReturnStatuses": {
+      "pending": "승인 대기",
+      "approved": "승인됨",
+      "rejected": "반려됨",
+      "withdrawn": "철회됨"
     },
     "paymentMethods": {
       "ApplePay": "Apple Pay",

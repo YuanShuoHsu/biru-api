@@ -81,6 +81,7 @@ export type I18nTranslations = {
             "attendanceHolidaySubstituteExportTooLarge": string;
             "attendanceLeaveBalanceExportTooLarge": string;
             "attendanceLeaveCaseExportTooLarge": string;
+            "attendanceParentalReturnExportTooLarge": string;
             "attendanceShiftExportTooLarge": string;
             "belowMinimumWorkingAge": string;
             "belowStatutoryPaidPercent": string;
@@ -701,6 +702,8 @@ export type I18nTranslations = {
                 "orderNumber": string;
                 "orderStatus": string;
                 "orders": string;
+                "originalLeaveEndsAt": string;
+                "originalLeaveStartsAt": string;
                 "paidOn": string;
                 "paidPercent": string;
                 "paymentDate": string;
@@ -715,8 +718,10 @@ export type I18nTranslations = {
                 "received": string;
                 "refunded": string;
                 "refundedQuantity": string;
+                "returnsAt": string;
                 "revenue": string;
                 "revenueExcludingTax": string;
+                "reviewReason": string;
                 "settlement": string;
                 "shiftEndsAt": string;
                 "shiftStartsAt": string;
@@ -790,6 +795,12 @@ export type I18nTranslations = {
                 "OrderProblem": string;
                 "OrderProcessing": string;
                 "OrderReturned": string;
+            };
+            "parentalReturnStatuses": {
+                "pending": string;
+                "approved": string;
+                "rejected": string;
+                "withdrawn": string;
             };
             "paymentMethods": {
                 "ApplePay": string;
