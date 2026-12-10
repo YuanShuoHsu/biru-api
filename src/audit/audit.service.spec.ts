@@ -297,7 +297,9 @@ describe('AuditService.listForOrganization search', () => {
       'cost-rent',
     ]);
     expect(await ids('admin', { resource: 'operatingCost' })).toEqual([]);
-    expect(await ids('admin', {})).not.toContain('cost-rent');
+    const adminIds = await ids('admin', {});
+    expect(adminIds).toContain('order-label');
+    expect(adminIds).not.toContain('cost-rent');
   });
 
   it('filters by actor across both sources', async () => {
