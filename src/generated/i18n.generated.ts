@@ -77,6 +77,7 @@ export type I18nTranslations = {
             "activeShiftExists": string;
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
+            "attendanceShiftExportTooLarge": string;
             "belowMinimumWorkingAge": string;
             "belowStatutoryPaidPercent": string;
             "calendarLeaveInterval": string;
@@ -606,6 +607,8 @@ export type I18nTranslations = {
                 "adjusted": string;
                 "balance": string;
                 "category": string;
+                "clockInAt": string;
+                "clockOutAt": string;
                 "closing": string;
                 "consumed": string;
                 "createdAt": string;
@@ -613,6 +616,7 @@ export type I18nTranslations = {
                 "customerName": string;
                 "customerTelephone": string;
                 "day": string;
+                "dayKind": string;
                 "deduction": string;
                 "discount": string;
                 "email": string;
@@ -652,10 +656,13 @@ export type I18nTranslations = {
                 "refundedQuantity": string;
                 "revenue": string;
                 "revenueExcludingTax": string;
+                "shiftEndsAt": string;
+                "shiftStartsAt": string;
                 "standardCost": string;
                 "status": string;
                 "subtotal": string;
                 "tableNumber": string;
+                "team": string;
                 "theoreticalConsumption": string;
                 "total": string;
                 "unit": string;
@@ -665,6 +672,12 @@ export type I18nTranslations = {
                 "wasted": string;
                 "wastedCost": string;
                 "wasteReason": string;
+            };
+            "dayKinds": {
+                "holiday": string;
+                "regularLeave": string;
+                "restDay": string;
+                "workday": string;
             };
             "inventoryTransactionReasons": {
                 "batch": string;
@@ -706,6 +719,12 @@ export type I18nTranslations = {
             };
             "rangeInvalid": string;
             "rangeTooLong": string;
+            "shiftStates": {
+                "completed": string;
+                "resting": string;
+                "scheduled": string;
+                "working": string;
+            };
             "uncategorized": string;
             "units": {
                 "GRM": string;

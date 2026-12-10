@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { I18nContext, I18nService } from 'nestjs-i18n';
 
+import { toPlatformTime } from '../common/constants/timezone.js';
 import type { OrderMode, PaymentMethod } from '../db/schema/orders.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
@@ -38,6 +39,9 @@ const csvCell = (value: CsvCell): string => {
 };
 
 export const dollars = (cents: string) => Number(cents) / 100;
+
+export const platformTime = (date: Date | null) =>
+  date && toPlatformTime(date).toISOString().slice(0, 19).replace('T', ' ');
 
 export const toCsv = (rows: CsvCell[][]): string =>
   `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;

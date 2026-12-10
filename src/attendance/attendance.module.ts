@@ -11,6 +11,7 @@ import { AttendanceParentalController } from './attendance-parental.controller.j
 import { AttendanceParentalService } from './attendance-parental.service.js';
 import { AttendanceRequestsController } from './attendance-requests.controller.js';
 import { AttendanceRequestsService } from './attendance-requests.service.js';
+import { AttendanceShiftCsvService } from './attendance-shift-csv.service.js';
 import { AttendanceShiftTypesController } from './attendance-shift-types.controller.js';
 import { AttendanceShiftTypesService } from './attendance-shift-types.service.js';
 import { AttendanceShiftsController } from './attendance-shifts.controller.js';
@@ -30,6 +31,7 @@ import { AttendanceShiftsService } from './attendance-shifts.service.js';
     AttendanceEmployeesService,
     AttendanceShiftTypesService,
     AttendanceShiftsService,
+    AttendanceShiftCsvService,
     AttendanceRequestsService,
     AttendanceLeavesService,
     AttendanceNotificationsService,

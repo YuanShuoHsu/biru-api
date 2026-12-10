@@ -61,6 +61,7 @@ import {
   assertPayrollUnlocked,
   lockEmployee,
   lockOrganization,
+  redactAuditFields,
   type Transaction,
   writeAudit,
   writeAudits,
@@ -116,6 +117,7 @@ import {
   ATTENDANCE_SHIFT_DATE_FILTER_FIELDS,
   ATTENDANCE_SHIFT_ENUM_FILTER_FIELDS,
   ATTENDANCE_SHIFT_STRING_FILTER_FIELDS,
+  AttendanceShiftExportQueryDto,
   AttendanceShiftPaginationQueryDto,
 } from './dto/attendance-shift-pagination-query.dto.js';
 import {
@@ -174,6 +176,7 @@ const clockOutAt = sql<Date | null>`CASE
   END`.mapWith(attendanceShift.startsAt);
 
 const CALENDAR_SHIFT_LIMIT = 500;
+export const ATTENDANCE_SHIFT_EXPORT_MAX_ROWS = 10_000;
 const CALENDAR_MAX_DAYS = 62;
 const HOLIDAY_SUBSTITUTE_SEARCH_DAYS = 90;
 
@@ -187,6 +190,13 @@ export function assertCalendarRange({
   )
     throw badRequestError('calendarRangeTooLong');
 }
+
+const SHIFT_STATE_BY_RANK = Object.fromEntries(
+  Object.entries(SHIFT_STATE_RANK).map(([state, rank]) => [
+    rank,
+    state as keyof typeof SHIFT_STATE_RANK,
+  ]),
+);
 
 const SHIFT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   teamName: 'last',
@@ -280,74 +290,14 @@ export class AttendanceShiftsService {
     mine: boolean,
     scope?: SQL,
   ) {
-    const {
-      limit = 10,
-      offset = 0,
-      filterField,
-      filterOperator,
-      filterValue,
-      quickFilterEnums,
-      quickFilterValue,
-      sortBy,
-      sortDirection = 'desc',
-    } = query;
+    const { limit = 10, offset = 0 } = query;
     const employeeId = mine
       ? (await requireEmployee(actor, this.db)).id
       : undefined;
-    const fieldMap: Record<string, Column | SQL> = {
-      employeeName: user.name,
-      employeeEmail: user.email,
-      teamName: team.name,
-      startsAt: attendanceShift.startsAt,
-      endsAt: attendanceShift.endsAt,
-      clockInAt: sql`(${clockInAt}) AT TIME ZONE 'UTC'`,
-      clockOutAt: sql`(${clockOutAt}) AT TIME ZONE 'UTC'`,
-      dayKind: attendanceShift.dayKind,
-      state: sql`CASE COALESCE(
-        ${approvedCorrectedEvents} -> -1 ->> 'action',
-        (SELECT event.action::text
-           FROM ${attendanceEvent} event
-          WHERE event.shift_id = ${attendanceShift.id}
-          ORDER BY event.occurred_at DESC
-          LIMIT 1))
-        ${shiftStateCase} ELSE ${SHIFT_STATE_RANK.scheduled} END`,
-    };
-    const where = and(
-      eq(attendanceShift.organizationId, actor.organizationId),
-      ne(attendanceShift.status, 'cancelled'),
+    const { where, orderBy } = this.listQuery(actor, query, [
       employeeId ? eq(attendanceShift.employeeId, employeeId) : undefined,
       scope,
-      filterField && filterOperator
-        ? buildFilterCondition(
-            filterField,
-            filterOperator,
-            filterValue,
-            fieldMap,
-            ATTENDANCE_SHIFT_STRING_FILTER_FIELDS,
-            ATTENDANCE_SHIFT_DATE_FILTER_FIELDS,
-            ATTENDANCE_SHIFT_ENUM_FILTER_FIELDS,
-          )
-        : undefined,
-      buildQuickFilterCondition({
-        enumFields: ATTENDANCE_SHIFT_ENUM_FILTER_FIELDS,
-        fieldMap,
-        quickFilterEnums,
-        quickFilterValue,
-        textConditions: (value) => [
-          ilike(user.name, `%${escapeLike(value)}%`),
-          ilike(user.email, `%${escapeLike(value)}%`),
-          ilike(team.name, `%${escapeLike(value)}%`),
-          ilike(
-            localTimeText(attendanceShift.startsAt),
-            `%${escapeLike(value)}%`,
-          ),
-          ilike(
-            localTimeText(attendanceShift.endsAt),
-            `%${escapeLike(value)}%`,
-          ),
-        ],
-      }),
-    );
+    ]);
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -366,14 +316,7 @@ export class AttendanceShiftsService {
         .innerJoin(user, eq(user.id, attendanceEmployee.userId))
         .leftJoin(team, eq(team.id, attendanceShift.teamId))
         .where(where)
-        .orderBy(
-          orderByDirection(
-            sortBy ? fieldMap[sortBy] : attendanceShift.startsAt,
-            sortDirection,
-            SHIFT_SORT_NULLS[sortBy ?? ''],
-          ),
-          asc(attendanceShift.id),
-        )
+        .orderBy(...orderBy)
         .limit(limit)
         .offset(offset),
       this.db
@@ -547,6 +490,148 @@ export class AttendanceShiftsService {
       };
     });
     return { data, total };
+  }
+
+  async exportShifts(
+    actor: AttendanceActor,
+    query: AttendanceShiftExportQueryDto,
+  ) {
+    const { where, orderBy, fieldMap } = this.listQuery(actor, query);
+    const rows = await this.db
+      .select({
+        employeeName: user.name,
+        employeeEmail: user.email,
+        teamName: team.name,
+        dayKind: attendanceShift.dayKind,
+        startsAt: attendanceShift.startsAt,
+        endsAt: attendanceShift.endsAt,
+        clockInAt,
+        clockOutAt,
+        stateRank: sql<number>`${fieldMap.state}`.mapWith(Number),
+      })
+      .from(attendanceShift)
+      .innerJoin(
+        attendanceEmployee,
+        eq(attendanceEmployee.id, attendanceShift.employeeId),
+      )
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .leftJoin(team, eq(team.id, attendanceShift.teamId))
+      .where(where)
+      .orderBy(...orderBy)
+      .limit(ATTENDANCE_SHIFT_EXPORT_MAX_ROWS + 1);
+    if (rows.length > ATTENDANCE_SHIFT_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceShiftExportTooLarge', {
+        max: ATTENDANCE_SHIFT_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'shift.export',
+        actor.organizationId,
+        Object.fromEntries(
+          Object.entries({
+            ...redactAuditFields(
+              Object.fromEntries(Object.entries(query)),
+              new Set([
+                'quickFilterValue',
+                ...(query.filterField &&
+                ATTENDANCE_SHIFT_STRING_FILTER_FIELDS.some(
+                  (field) => field === query.filterField,
+                )
+                  ? ['filterValue']
+                  : []),
+              ]),
+            ),
+            rowCount: rows.length,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
+    );
+
+    return rows.map(({ stateRank, ...row }) => ({
+      ...row,
+      state: SHIFT_STATE_BY_RANK[stateRank],
+    }));
+  }
+
+  private listQuery(
+    actor: AttendanceActor,
+    query: AttendanceShiftExportQueryDto,
+    conditions: (SQL | undefined)[] = [],
+  ) {
+    const {
+      filterField,
+      filterOperator,
+      filterValue,
+      quickFilterEnums,
+      quickFilterValue,
+      sortBy,
+      sortDirection = 'desc',
+    } = query;
+    const fieldMap: Record<string, Column | SQL> = {
+      employeeName: user.name,
+      employeeEmail: user.email,
+      teamName: team.name,
+      startsAt: attendanceShift.startsAt,
+      endsAt: attendanceShift.endsAt,
+      clockInAt: sql`(${clockInAt}) AT TIME ZONE 'UTC'`,
+      clockOutAt: sql`(${clockOutAt}) AT TIME ZONE 'UTC'`,
+      dayKind: attendanceShift.dayKind,
+      state: sql`CASE COALESCE(
+        ${approvedCorrectedEvents} -> -1 ->> 'action',
+        (SELECT event.action::text
+           FROM ${attendanceEvent} event
+          WHERE event.shift_id = ${attendanceShift.id}
+          ORDER BY event.occurred_at DESC
+          LIMIT 1))
+        ${shiftStateCase} ELSE ${SHIFT_STATE_RANK.scheduled} END`,
+    };
+    const where = and(
+      eq(attendanceShift.organizationId, actor.organizationId),
+      ne(attendanceShift.status, 'cancelled'),
+      ...conditions,
+      filterField && filterOperator
+        ? buildFilterCondition(
+            filterField,
+            filterOperator,
+            filterValue,
+            fieldMap,
+            ATTENDANCE_SHIFT_STRING_FILTER_FIELDS,
+            ATTENDANCE_SHIFT_DATE_FILTER_FIELDS,
+            ATTENDANCE_SHIFT_ENUM_FILTER_FIELDS,
+          )
+        : undefined,
+      buildQuickFilterCondition({
+        enumFields: ATTENDANCE_SHIFT_ENUM_FILTER_FIELDS,
+        fieldMap,
+        quickFilterEnums,
+        quickFilterValue,
+        textConditions: (value) => [
+          ilike(user.name, `%${escapeLike(value)}%`),
+          ilike(user.email, `%${escapeLike(value)}%`),
+          ilike(team.name, `%${escapeLike(value)}%`),
+          ilike(
+            localTimeText(attendanceShift.startsAt),
+            `%${escapeLike(value)}%`,
+          ),
+          ilike(
+            localTimeText(attendanceShift.endsAt),
+            `%${escapeLike(value)}%`,
+          ),
+        ],
+      }),
+    );
+    const orderBy = [
+      orderByDirection(
+        sortBy ? fieldMap[sortBy] : attendanceShift.startsAt,
+        sortDirection,
+        SHIFT_SORT_NULLS[sortBy ?? ''],
+      ),
+      asc(attendanceShift.id),
+    ];
+    return { where, orderBy, fieldMap };
   }
 
   async punchableShifts(actor: AttendanceActor) {
