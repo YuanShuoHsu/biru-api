@@ -756,8 +756,19 @@ export class AttendanceRequestsService {
         (shift) => shift.id === id,
       )?.unreviewedOvertime;
       if (!intervals?.length) throw badRequestError('invalidInterval');
-      for (const interval of intervals)
-        await this.reviewExtraWork(actor, id, { ...dto, ...interval });
+      const requests = await this.db.transaction(async (tx) => {
+        const reviewed: AttendanceRequestRow[] = [];
+        for (const interval of intervals)
+          reviewed.push(
+            await this.reviewExtraWorkIn(tx, actor, id, {
+              ...dto,
+              ...interval,
+            }),
+          );
+        return reviewed;
+      });
+      for (const request of requests)
+        this.notifyReviewed(actor, request, 'extraWork', dto.status);
     });
   }
 
@@ -766,127 +777,134 @@ export class AttendanceRequestsService {
     shiftId: string,
     dto: ReviewAttendanceExtraWorkDto,
   ) {
-    const request = await this.db.transaction(async (tx) => {
-      await lockOrganization(tx, actor.organizationId);
-      const [row] = await tx
-        .select({ shift: attendanceShift, userId: attendanceEmployee.userId })
-        .from(attendanceShift)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, attendanceShift.employeeId),
-        )
-        .where(
-          and(
-            eq(attendanceShift.id, shiftId),
-            eq(attendanceShift.organizationId, actor.organizationId),
-            ne(attendanceShift.status, 'cancelled'),
-          ),
-        );
-      if (!row) throw notFoundError();
-      await assertIndependentReview(tx, actor, 'attendanceRequest', [
-        row.userId,
-      ]);
-      const { shift } = row;
-      const interval = parseInterval(dto.startsAt, dto.endsAt);
-      const reason = reviewReasonOf(dto);
-      const [correction] = await tx
-        .select({ correctedEvents: attendanceRequest.correctedEvents })
-        .from(attendanceRequest)
-        .where(
-          and(
-            eq(attendanceRequest.shiftId, shift.id),
-            eq(attendanceRequest.kind, 'correction'),
-            eq(attendanceRequest.status, 'approved'),
-          ),
-        )
-        .orderBy(desc(attendanceRequest.reviewedAt))
-        .limit(1);
-      const events =
-        correction?.correctedEvents ??
-        (
-          await tx
-            .select()
-            .from(attendanceEvent)
-            .where(eq(attendanceEvent.shiftId, shift.id))
-            .orderBy(asc(attendanceEvent.occurredAt))
-        ).map(({ action, occurredAt, paidBreak }) => ({
-          action,
-          occurredAt: occurredAt.toISOString(),
-          paidBreak,
-        }));
-      const overtime = await tx
-        .select()
-        .from(attendanceRequest)
-        .where(
-          and(
-            eq(attendanceRequest.shiftId, shift.id),
-            eq(attendanceRequest.kind, 'overtime'),
-            inArray(attendanceRequest.status, [
-              'pending',
-              'approved',
-              'rejected',
-            ]),
-          ),
-        );
-      if (overtime.some((request) => request.status === 'pending'))
-        throw conflictError('pendingRequestExists');
-      const extraWork =
-        summarizeEvents(events, shift).state === 'completed'
-          ? unreviewedOvertime(
-              countedIntervals(events, shift),
-              shift,
-              overtime.map((request) => ({
-                start: request.startsAt.getTime(),
-                end: request.endsAt.getTime(),
-              })),
-            )
-          : [];
-      if (
-        !extraWork.some(
-          ({ start, end }) =>
-            start <= interval.startsAt.getTime() &&
-            interval.endsAt.getTime() <= end,
-        )
+    const request = await this.db.transaction((tx) =>
+      this.reviewExtraWorkIn(tx, actor, shiftId, dto),
+    );
+    this.notifyReviewed(actor, request, 'extraWork', dto.status);
+    return request;
+  }
+
+  private async reviewExtraWorkIn(
+    tx: Transaction,
+    actor: AttendanceActor,
+    shiftId: string,
+    dto: ReviewAttendanceExtraWorkDto,
+  ) {
+    await lockOrganization(tx, actor.organizationId);
+    const [row] = await tx
+      .select({ shift: attendanceShift, userId: attendanceEmployee.userId })
+      .from(attendanceShift)
+      .innerJoin(
+        attendanceEmployee,
+        eq(attendanceEmployee.id, attendanceShift.employeeId),
       )
-        throw badRequestError('invalidInterval');
-      await this.assertRequestPayrollUnlocked(tx, {
-        kind: 'overtime',
+      .where(
+        and(
+          eq(attendanceShift.id, shiftId),
+          eq(attendanceShift.organizationId, actor.organizationId),
+          ne(attendanceShift.status, 'cancelled'),
+        ),
+      );
+    if (!row) throw notFoundError();
+    await assertIndependentReview(tx, actor, 'attendanceRequest', [row.userId]);
+    const { shift } = row;
+    const interval = parseInterval(dto.startsAt, dto.endsAt);
+    const reason = reviewReasonOf(dto);
+    const [correction] = await tx
+      .select({ correctedEvents: attendanceRequest.correctedEvents })
+      .from(attendanceRequest)
+      .where(
+        and(
+          eq(attendanceRequest.shiftId, shift.id),
+          eq(attendanceRequest.kind, 'correction'),
+          eq(attendanceRequest.status, 'approved'),
+        ),
+      )
+      .orderBy(desc(attendanceRequest.reviewedAt))
+      .limit(1);
+    const events =
+      correction?.correctedEvents ??
+      (
+        await tx
+          .select()
+          .from(attendanceEvent)
+          .where(eq(attendanceEvent.shiftId, shift.id))
+          .orderBy(asc(attendanceEvent.occurredAt))
+      ).map(({ action, occurredAt, paidBreak }) => ({
+        action,
+        occurredAt: occurredAt.toISOString(),
+        paidBreak,
+      }));
+    const overtime = await tx
+      .select()
+      .from(attendanceRequest)
+      .where(
+        and(
+          eq(attendanceRequest.shiftId, shift.id),
+          eq(attendanceRequest.kind, 'overtime'),
+          inArray(attendanceRequest.status, [
+            'pending',
+            'approved',
+            'rejected',
+          ]),
+        ),
+      );
+    if (overtime.some((request) => request.status === 'pending'))
+      throw conflictError('pendingRequestExists');
+    const extraWork =
+      summarizeEvents(events, shift).state === 'completed'
+        ? unreviewedOvertime(
+            countedIntervals(events, shift),
+            shift,
+            overtime.map((request) => ({
+              start: request.startsAt.getTime(),
+              end: request.endsAt.getTime(),
+            })),
+          )
+        : [];
+    if (
+      !extraWork.some(
+        ({ start, end }) =>
+          start <= interval.startsAt.getTime() &&
+          interval.endsAt.getTime() <= end,
+      )
+    )
+      throw badRequestError('invalidInterval');
+    await this.assertRequestPayrollUnlocked(tx, {
+      kind: 'overtime',
+      organizationId: actor.organizationId,
+      employeeId: shift.employeeId,
+      shiftId: shift.id,
+      ...interval,
+    });
+    if (dto.status === 'approved')
+      await this.assertOvertimeFits(tx, shift, interval);
+    const reviewedAt = new Date();
+    const [request] = await tx
+      .insert(attendanceRequest)
+      .values({
+        id: randomUUID(),
         organizationId: actor.organizationId,
         employeeId: shift.employeeId,
         shiftId: shift.id,
-        ...interval,
-      });
-      if (dto.status === 'approved')
-        await this.assertOvertimeFits(tx, shift, interval);
-      const reviewedAt = new Date();
-      const [request] = await tx
-        .insert(attendanceRequest)
-        .values({
-          id: randomUUID(),
-          organizationId: actor.organizationId,
-          employeeId: shift.employeeId,
-          shiftId: shift.id,
-          kind: 'overtime',
-          status: dto.status,
-          ...interval,
-          reason,
-          reviewedBy: actor.userId,
-          reviewReason: reason || null,
-          reviewedAt,
-        })
-        .returning();
-      if (dto.status === 'approved')
-        await this.approveOvertime(tx, actor, request, dto);
-      await writeAudit(tx, actor, 'request.reviewExtraWork', request.id, {
-        shiftId: shift.id,
-        startsAt: dto.startsAt,
-        endsAt: dto.endsAt,
+        kind: 'overtime',
         status: dto.status,
+        ...interval,
         reason,
-      });
-      return request;
+        reviewedBy: actor.userId,
+        reviewReason: reason || null,
+        reviewedAt,
+      })
+      .returning();
+    if (dto.status === 'approved')
+      await this.approveOvertime(tx, actor, request, dto);
+    await writeAudit(tx, actor, 'request.reviewExtraWork', request.id, {
+      shiftId: shift.id,
+      startsAt: dto.startsAt,
+      endsAt: dto.endsAt,
+      status: dto.status,
+      reason,
     });
-    this.notifyReviewed(actor, request, 'extraWork', dto.status);
     return request;
   }
 
