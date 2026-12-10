@@ -279,6 +279,12 @@ export const createAuth = (
       },
       // https://www.better-auth.com/docs/concepts/cookies
       cookiePrefix: process.env.COOKIE_PREFIX,
+      // https://www.better-auth.com/docs/reference/options#backgroundtasks
+      backgroundTasks: {
+        handler: (promise) => {
+          promise.catch(() => {});
+        },
+      },
     },
     appName: 'biru-api',
     databaseHooks: {
