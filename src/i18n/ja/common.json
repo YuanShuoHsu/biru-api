@@ -559,9 +559,12 @@
     "csv": {
       "actualConsumption": "実消費量",
       "adjusted": "調整",
+      "allowanceNumber": "値引伝票番号",
+      "amountIncludingTax": "税込金額",
       "attendanceFlags": "勤怠の異常",
       "balance": "変動後在庫",
       "breakMinutes": "休憩（分）",
+      "buyerIdentifier": "買い手の統一番号",
       "caseReference": "事由番号",
       "category": "カテゴリ",
       "clockInAt": "出勤打刻",
@@ -576,6 +579,7 @@
       "dayKind": "日区分",
       "deduction": "控除額",
       "discount": "割引",
+      "documentType": "書類",
       "email": "メールアドレス",
       "employee": "従業員",
       "employerInsurance": "雇用主負担保険料",
@@ -588,6 +592,9 @@
       "headcount": "人数",
       "hour": "時間帯",
       "ingredient": "食材",
+      "invoiceNumber": "インボイス番号",
+      "invoiceType": "インボイスの種類",
+      "issuedAt": "発行日時",
       "jobTitle": "職種",
       "leaveEndsAt": "休暇終了",
       "leaveStartsAt": "休暇開始",
@@ -625,6 +632,7 @@
       "status": "ステータス",
       "subtotal": "小計",
       "tableNumber": "テーブル",
+      "tax": "税額",
       "team": "チーム",
       "theoreticalConsumption": "理論消費量",
       "total": "合計",
@@ -633,6 +641,7 @@
       "unitGrossProfit": "1品あたり粗利",
       "used": "使用量",
       "variance": "差異",
+      "voidedAt": "無効化日時",
       "wasted": "廃棄",
       "wastedCost": "廃棄コスト",
       "wasteReason": "廃棄理由",
@@ -651,6 +660,15 @@
       "receive": "入荷",
       "restore": "返品戻し",
       "waste": "廃棄"
+    },
+    "invoiceDocuments": {
+      "allowance": "値引伝票",
+      "invoice": "インボイス"
+    },
+    "invoiceTypes": {
+      "company": "法人（統一番号あり）",
+      "donate": "寄付",
+      "personal": "個人"
     },
     "leaveDurationUnits": {
       "days": "日",

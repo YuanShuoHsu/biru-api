@@ -559,9 +559,12 @@
     "csv": {
       "actualConsumption": "实际耗用",
       "adjusted": "调整",
+      "allowanceNumber": "折让单号",
+      "amountIncludingTax": "含税金额",
       "attendanceFlags": "出勤异常",
       "balance": "异动后库存",
       "breakMinutes": "休息（分钟）",
+      "buyerIdentifier": "买方统一编号",
       "caseReference": "事件编号",
       "category": "分类",
       "clockInAt": "上班打卡",
@@ -576,6 +579,7 @@
       "dayKind": "日期类型",
       "deduction": "应扣金额",
       "discount": "折扣",
+      "documentType": "单据",
       "email": "电子邮箱",
       "employee": "员工",
       "employerInsurance": "雇主劳健保",
@@ -588,6 +592,9 @@
       "headcount": "人数",
       "hour": "小时",
       "ingredient": "食材",
+      "invoiceNumber": "发票号码",
+      "invoiceType": "发票类型",
+      "issuedAt": "开立时间",
       "jobTitle": "职位",
       "leaveEndsAt": "请假结束",
       "leaveStartsAt": "请假开始",
@@ -625,6 +632,7 @@
       "status": "状态",
       "subtotal": "小计",
       "tableNumber": "桌号",
+      "tax": "税额",
       "team": "团队",
       "theoreticalConsumption": "理论耗用",
       "total": "合计",
@@ -633,6 +641,7 @@
       "unitGrossProfit": "每份毛利",
       "used": "已用额度",
       "variance": "差异",
+      "voidedAt": "作废时间",
       "wasted": "报废",
       "wastedCost": "报废成本",
       "wasteReason": "报废原因",
@@ -651,6 +660,15 @@
       "receive": "进货",
       "restore": "退单回补",
       "waste": "报废"
+    },
+    "invoiceDocuments": {
+      "allowance": "折让",
+      "invoice": "发票"
+    },
+    "invoiceTypes": {
+      "company": "公司（打统编）",
+      "donate": "捐赠",
+      "personal": "个人"
     },
     "leaveDurationUnits": {
       "days": "天",

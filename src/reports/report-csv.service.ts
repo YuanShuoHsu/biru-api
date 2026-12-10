@@ -20,6 +20,7 @@ import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import type { SalesReportQueryDto } from './dto/sales-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
+import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { SalesReportService, isItemGroupBy } from './sales-report.service.js';
@@ -52,6 +53,7 @@ export class ReportCsvService {
     private readonly breakEvenReportService: BreakEvenReportService,
     private readonly i18n: I18nService<I18nTranslations>,
     private readonly inventoryReportService: InventoryReportService,
+    private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
     private readonly salesReportService: SalesReportService,
@@ -157,6 +159,47 @@ export class ReportCsvService {
       ]),
     ]);
   }
+
+  async invoices(organizationId: string, period: string): Promise<string> {
+    const rows = await this.invoicePeriodReportService.getInvoiceDetails(
+      organizationId,
+      period,
+    );
+    const lang = toLanguage(I18nContext.current()?.lang);
+    const t = (key: CsvColumn) =>
+      this.i18n.t(`common.reports.csv.${key}`, { lang });
+
+    return toCsv([
+      [
+        t('documentType'),
+        t('issuedAt'),
+        t('invoiceNumber'),
+        t('allowanceNumber'),
+        t('invoiceType'),
+        t('buyerIdentifier'),
+        t('orderNumber'),
+        t('amountIncludingTax'),
+        t('tax'),
+        t('status'),
+        t('voidedAt'),
+      ],
+      ...rows.map((row) => [
+        this.i18n.t(`common.reports.invoiceDocuments.${row.kind}`, { lang }),
+        platformTime(row.issuedAt),
+        row.invoiceNumber,
+        row.allowanceNumber,
+        this.i18n.t(`common.reports.invoiceTypes.${row.type}`, { lang }),
+        row.customerIdentifier,
+        row.orderNumber,
+        row.amount,
+        row.tax,
+        row.status &&
+          this.i18n.t(`common.invoices.status.${row.status}`, { lang }),
+        platformTime(row.voidedAt),
+      ]),
+    ]);
+  }
+
   async personnel(organizationId: string, month: string): Promise<string> {
     const { rows, totals } =
       await this.personnelCostReportService.getPersonnelCostReport(

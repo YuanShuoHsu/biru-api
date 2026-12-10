@@ -559,9 +559,12 @@
     "csv": {
       "actualConsumption": "Actual consumption",
       "adjusted": "Adjusted",
+      "allowanceNumber": "Credit note number",
+      "amountIncludingTax": "Amount (tax included)",
       "attendanceFlags": "Attendance issues",
       "balance": "Stock after",
       "breakMinutes": "Break minutes",
+      "buyerIdentifier": "Buyer tax ID",
       "caseReference": "Event reference",
       "category": "Category",
       "clockInAt": "Clock-in",
@@ -576,6 +579,7 @@
       "dayKind": "Day classification",
       "deduction": "Deductions",
       "discount": "Discount",
+      "documentType": "Document",
       "email": "Email",
       "employee": "Employee",
       "employerInsurance": "Employer insurance",
@@ -588,6 +592,9 @@
       "headcount": "Headcount",
       "hour": "Hour",
       "ingredient": "Ingredient",
+      "invoiceNumber": "Invoice number",
+      "invoiceType": "Invoice type",
+      "issuedAt": "Issued at",
       "jobTitle": "Job title",
       "leaveEndsAt": "Leave end",
       "leaveStartsAt": "Leave start",
@@ -625,6 +632,7 @@
       "status": "Status",
       "subtotal": "Subtotal",
       "tableNumber": "Table",
+      "tax": "Tax",
       "team": "Team",
       "theoreticalConsumption": "Theoretical consumption",
       "total": "Total",
@@ -633,6 +641,7 @@
       "unitGrossProfit": "Gross profit per unit",
       "used": "Used",
       "variance": "Variance",
+      "voidedAt": "Voided at",
       "wasted": "Waste",
       "wastedCost": "Waste cost",
       "wasteReason": "Waste reason",
@@ -651,6 +660,15 @@
       "receive": "Delivery received",
       "restore": "Order refund",
       "waste": "Waste"
+    },
+    "invoiceDocuments": {
+      "allowance": "Credit note",
+      "invoice": "Invoice"
+    },
+    "invoiceTypes": {
+      "company": "Company (with tax ID)",
+      "donate": "Donated",
+      "personal": "Personal"
     },
     "leaveDurationUnits": {
       "days": "Days",

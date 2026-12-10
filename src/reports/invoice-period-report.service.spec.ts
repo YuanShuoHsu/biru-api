@@ -187,4 +187,107 @@ describe('InvoicePeriodReportService', () => {
       { orderId: 'other-missing', kind: 'notIssued' },
     ]);
   });
+
+  describe('getInvoiceDetails', () => {
+    beforeAll(async () => {
+      await client.exec(
+        `update invoice set invoice_number = 'AB' || lpad(right(order_id, 8), 8, '0');
+         update invoice set voided_at = '2026-11-12T02:00:00' where id = 'inv-voided';
+         update invoice set customer_identifier = '12345678' where id = 'inv-reissued';`,
+      );
+    });
+
+    it('列出期內開立的每張發票（含已作廢）與期內開立的折讓，依開立時間排序，稅額只列打統編的單據', async () => {
+      const rows = await service.getInvoiceDetails('org', '2026-11');
+
+      expect(
+        rows.map(({ kind, orderNumber, amount, tax, status }) => ({
+          kind,
+          orderNumber,
+          amount,
+          tax,
+          status,
+        })),
+      ).toEqual([
+        {
+          kind: 'invoice',
+          orderNumber: '1',
+          amount: 105,
+          tax: null,
+          status: 'issued',
+        },
+        {
+          kind: 'invoice',
+          orderNumber: '2',
+          amount: 210,
+          tax: null,
+          status: 'voided',
+        },
+        {
+          kind: 'invoice',
+          orderNumber: '2',
+          amount: 210,
+          tax: 10,
+          status: 'issued',
+        },
+        {
+          kind: 'invoice',
+          orderNumber: '14',
+          amount: 10,
+          tax: null,
+          status: 'issued',
+        },
+        {
+          kind: 'invoice',
+          orderNumber: '15',
+          amount: 10,
+          tax: null,
+          status: 'issued',
+        },
+        {
+          kind: 'invoice',
+          orderNumber: '16',
+          amount: 10,
+          tax: null,
+          status: 'issued',
+        },
+        {
+          kind: 'invoice',
+          orderNumber: '3',
+          amount: 1000,
+          tax: null,
+          status: 'issued',
+        },
+        {
+          kind: 'allowance',
+          orderNumber: '3',
+          amount: 300,
+          tax: null,
+          status: null,
+        },
+      ]);
+      expect(rows[1]).toMatchObject({
+        voidedAt: new Date('2026-11-12T02:00:00Z'),
+        invoiceNumber: 'ABreissued',
+      });
+      expect(rows[2]).toMatchObject({
+        type: 'company',
+        customerIdentifier: '12345678',
+      });
+      expect(rows[7]).toMatchObject({
+        issuedAt: new Date('2026-12-25T02:00:00Z'),
+        allowanceNumber: 'A1',
+        invoiceNumber: 'ABllowance',
+      });
+    });
+
+    it('只列該門市的發票與折讓', async () => {
+      const rows = await service.getInvoiceDetails('other', '2026-11');
+
+      expect(rows.map(({ kind, amount }) => ({ kind, amount }))).toEqual([
+        { kind: 'invoice', amount: 105 },
+        { kind: 'allowance', amount: 50 },
+      ]);
+    });
+  });
 });

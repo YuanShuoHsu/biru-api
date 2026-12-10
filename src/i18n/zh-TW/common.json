@@ -559,9 +559,12 @@
     "csv": {
       "actualConsumption": "實際耗用",
       "adjusted": "調整",
+      "allowanceNumber": "折讓單號",
+      "amountIncludingTax": "含稅金額",
       "attendanceFlags": "出勤異常",
       "balance": "異動後庫存",
       "breakMinutes": "休息（分鐘）",
+      "buyerIdentifier": "買方統一編號",
       "caseReference": "事件編號",
       "category": "分類",
       "clockInAt": "上班打卡",
@@ -576,6 +579,7 @@
       "dayKind": "日期類型",
       "deduction": "應扣金額",
       "discount": "折扣",
+      "documentType": "單據",
       "email": "電子信箱",
       "employee": "員工",
       "employerInsurance": "雇主勞健保",
@@ -588,6 +592,9 @@
       "headcount": "人數",
       "hour": "小時",
       "ingredient": "食材",
+      "invoiceNumber": "發票號碼",
+      "invoiceType": "發票類型",
+      "issuedAt": "開立時間",
       "jobTitle": "職位",
       "leaveEndsAt": "請假結束",
       "leaveStartsAt": "請假開始",
@@ -625,6 +632,7 @@
       "status": "狀態",
       "subtotal": "小計",
       "tableNumber": "桌號",
+      "tax": "稅額",
       "team": "團隊",
       "theoreticalConsumption": "理論耗用",
       "total": "合計",
@@ -633,6 +641,7 @@
       "unitGrossProfit": "每份毛利",
       "used": "已用額度",
       "variance": "差異",
+      "voidedAt": "作廢時間",
       "wasted": "報廢",
       "wastedCost": "報廢成本",
       "wasteReason": "報廢原因",
@@ -651,6 +660,15 @@
       "receive": "進貨",
       "restore": "退單回補",
       "waste": "報廢"
+    },
+    "invoiceDocuments": {
+      "allowance": "折讓",
+      "invoice": "發票"
+    },
+    "invoiceTypes": {
+      "company": "公司（打統編）",
+      "donate": "捐贈",
+      "personal": "個人"
     },
     "leaveDurationUnits": {
       "days": "天",

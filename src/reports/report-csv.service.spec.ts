@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { I18nService } from 'nestjs-i18n';
 
 import { unitCodeEnum } from '../db/schema/inventory.js';
+import { invoiceTypeEnum } from '../db/schema/invoices.js';
 import { paymentMethodEnum } from '../db/schema/orders.js';
 import { languagesEnum } from '../db/schema/enums.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
@@ -10,6 +11,7 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { BreakEvenReportService } from './break-even-report.service.js';
 import { MENU_ENGINEERING_CATEGORIES } from './dto/menu-engineering-report.dto.js';
 import type { InventoryReportService } from './inventory-report.service.js';
+import type { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import type { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
@@ -38,9 +40,8 @@ describe('report csv labels', () => {
   it.each(languagesEnum.enumValues)(
     '%s labels every payment method, unit and menu engineering class',
     (lang) => {
-      const { menuEngineeringCategories, paymentMethods, units } = translations(
-        lang,
-      ).reports as Record<string, Record<string, string>>;
+      const { invoiceTypes, menuEngineeringCategories, paymentMethods, units } =
+        translations(lang).reports as Record<string, Record<string, string>>;
       expect(Object.keys(menuEngineeringCategories).sort()).toEqual(
         [...MENU_ENGINEERING_CATEGORIES, 'unpriced'].sort(),
       );
@@ -49,6 +50,9 @@ describe('report csv labels', () => {
       );
       expect(Object.keys(units).sort()).toEqual(
         [...unitCodeEnum.enumValues].sort(),
+      );
+      expect(Object.keys(invoiceTypes).sort()).toEqual(
+        [...invoiceTypeEnum.enumValues].sort(),
       );
     },
   );
@@ -74,10 +78,12 @@ describe('ReportCsvService', () => {
   const personnelCostReportService = { getPersonnelCostReport: vi.fn() };
   const breakEvenReportService = { itemsOf: vi.fn() };
   const menuEngineeringReportService = { getMenuEngineeringReport: vi.fn() };
+  const invoicePeriodReportService = { getInvoiceDetails: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
     i18n,
     inventoryReportService as unknown as InventoryReportService,
+    invoicePeriodReportService as unknown as InvoicePeriodReportService,
     menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
     salesReportService as unknown as SalesReportService,
@@ -201,6 +207,47 @@ describe('ReportCsvService', () => {
     expect(
       menuEngineeringReportService.getMenuEngineeringReport,
     ).toHaveBeenCalledWith('org', range);
+  });
+
+  it('writes one row per invoice and credit note in Taiwan time with labelled document, type and status', async () => {
+    invoicePeriodReportService.getInvoiceDetails.mockResolvedValue([
+      {
+        kind: 'invoice',
+        issuedAt: new Date('2026-11-10T02:00:00Z'),
+        invoiceNumber: 'AB00000001',
+        allowanceNumber: null,
+        type: 'personal',
+        customerIdentifier: null,
+        orderNumber: '2',
+        amount: 210,
+        tax: null,
+        status: 'voided',
+        voidedAt: new Date('2026-11-12T02:00:00Z'),
+      },
+      {
+        kind: 'allowance',
+        issuedAt: new Date('2026-12-25T02:00:00Z'),
+        invoiceNumber: 'AB00000002',
+        allowanceNumber: 'A1',
+        type: 'company',
+        customerIdentifier: '12345678',
+        orderNumber: '3',
+        amount: 300,
+        tax: 14,
+        status: null,
+        voidedAt: null,
+      },
+    ]);
+
+    await expect(service.invoices('org', '2026-11')).resolves.toBe(
+      '\uFEFF單據,開立時間,發票號碼,折讓單號,發票類型,買方統一編號,訂單編號,含稅金額,稅額,狀態,作廢時間\r\n' +
+        '發票,2026-11-10 10:00:00,AB00000001,,個人,,2,210,,已作廢,2026-11-12 10:00:00\r\n' +
+        '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,12345678,3,300,14,,\r\n',
+    );
+    expect(invoicePeriodReportService.getInvoiceDetails).toHaveBeenCalledWith(
+      'org',
+      '2026-11',
+    );
   });
 
   it('writes hour rows as hh:00 like the reports page', async () => {
