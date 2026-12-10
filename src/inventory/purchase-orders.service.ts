@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import {
   and,
@@ -23,6 +24,7 @@ import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
+import type { Language } from '../db/schema/enums.js';
 import {
   type Ingredient,
   ingredient,
@@ -35,6 +37,7 @@ import {
 import { organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { MailsService } from '../mails/mails.service.js';
 
 import {
   CreatePurchaseOrderDto,
@@ -44,6 +47,7 @@ import {
   UpdatePurchaseOrderDto,
 } from './dto/purchase-order.dto.js';
 import {
+  badGatewayError,
   badRequestError,
   conflictError,
   notFoundError,
@@ -52,11 +56,17 @@ import { lowStockSql } from './low-stock.js';
 import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
 import { baseQuantityOf } from './pricing.js';
 import {
+  PurchaseOrderPdfService,
+  purchaseOrderPdfName,
+} from './purchase-order-pdf.service.js';
+import {
   PURCHASE_ORDER_TRANSITIONS,
   type PurchaseOrderAction,
 } from './purchase-order-transitions.js';
 
 type Tx = Pick<DrizzleDB, 'delete' | 'insert' | 'select' | 'update'>;
+
+type Reader = Pick<DrizzleDB, 'select'>;
 
 type ItemInput = CreatePurchaseOrderDto['items'][number];
 
@@ -138,7 +148,12 @@ const ownOrder = (organizationId: string, id: string) =>
 export class PurchaseOrdersService {
   private readonly logger = new Logger(PurchaseOrdersService.name);
 
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly configService: ConfigService,
+    private readonly mailsService: MailsService,
+    private readonly purchaseOrderPdfService: PurchaseOrderPdfService,
+  ) {}
 
   async findAll(
     organizationId: string,
@@ -166,13 +181,35 @@ export class PurchaseOrdersService {
     return { data, total };
   }
 
-  async findOne(
+  findOne(
     organizationId: string,
     id: string,
   ): Promise<PurchaseOrderResponseDto> {
+    return this.detail(
+      this.db,
+      organizationId,
+      id,
+      toLanguage(I18nContext.current()?.lang),
+    );
+  }
+
+  async pdf(
+    organizationId: string,
+    id: string,
+    lang: Language,
+  ): Promise<Buffer> {
+    return (await this.document(this.db, organizationId, id, lang)).pdf;
+  }
+
+  private async detail(
+    db: Reader,
+    organizationId: string,
+    id: string,
+    lang: Language,
+  ): Promise<PurchaseOrderResponseDto> {
     const [[order], items] = await Promise.all([
-      this.selectOrders(ownOrder(organizationId, id)),
-      this.db
+      this.selectOrders(ownOrder(organizationId, id), undefined, db),
+      db
         .select({
           id: purchaseOrderItem.id,
           ingredientId: purchaseOrderItem.ingredientId,
@@ -190,18 +227,35 @@ export class PurchaseOrdersService {
         )
         .where(eq(purchaseOrderItem.purchaseOrderId, id))
         .orderBy(
-          asc(
-            localizedTextSql(
-              ingredient.name,
-              toLanguage(I18nContext.current()?.lang),
-            ),
-          ),
+          asc(localizedTextSql(ingredient.name, lang)),
           asc(purchaseOrderItem.id),
         ),
     ]);
     if (!order) throw notFoundError('purchaseOrderNotFound');
 
     return { ...order, items };
+  }
+
+  private async document(
+    db: Reader,
+    organizationId: string,
+    id: string,
+    lang: Language,
+  ) {
+    const [order, [store]] = await Promise.all([
+      this.detail(db, organizationId, id, lang),
+      db
+        .select({ name: organization.name })
+        .from(organization)
+        .where(eq(organization.id, organizationId)),
+    ]);
+    const pdf = await this.purchaseOrderPdfService.render(
+      store.name,
+      order,
+      lang,
+    );
+
+    return { order, pdf, storeName: store.name };
   }
 
   async create(
@@ -274,8 +328,13 @@ export class PurchaseOrdersService {
     id: string,
     action: PurchaseOrderAction,
   ): Promise<PurchaseOrderResponseDto> {
-    const { checksSuppliedItems, extraSet, fromStatuses, toStatus } =
-      PURCHASE_ORDER_TRANSITIONS[action];
+    const {
+      checksSuppliedItems,
+      emailsSupplier,
+      extraSet,
+      fromStatuses,
+      toStatus,
+    } = PURCHASE_ORDER_TRANSITIONS[action];
 
     await this.db.transaction(async (tx) => {
       const [existing] = await tx
@@ -296,6 +355,8 @@ export class PurchaseOrdersService {
         .update(purchaseOrder)
         .set({ ...extraSet?.(), status: toStatus })
         .where(eq(purchaseOrder.id, id));
+
+      if (emailsSupplier) await this.emailSupplier(tx, organizationId, id);
     });
 
     return this.findOne(organizationId, id);
@@ -498,11 +559,48 @@ export class PurchaseOrdersService {
     });
   }
 
+  private async emailSupplier(
+    tx: Reader,
+    organizationId: string,
+    id: string,
+  ): Promise<void> {
+    const [recipient] = await tx
+      .select({ email: supplier.email })
+      .from(purchaseOrder)
+      .innerJoin(supplier, eq(supplier.id, purchaseOrder.supplierId))
+      .where(eq(purchaseOrder.id, id));
+    if (!recipient?.email) return;
+
+    const lang = this.configService.getOrThrow<Language>('FALLBACK_LANGUAGE');
+    const { order, pdf, storeName } = await this.document(
+      tx,
+      organizationId,
+      id,
+      lang,
+    );
+
+    await this.mailsService
+      .sendPurchaseOrder({
+        email: recipient.email,
+        filename: `${purchaseOrderPdfName(id)}.pdf`,
+        lang,
+        note: order.note,
+        organizationName: storeName,
+        pdf,
+        supplierName: order.supplierName ?? '',
+      })
+      .catch((error: unknown) => {
+        this.logger.error(error);
+        throw badGatewayError('purchaseOrderEmailFailed');
+      });
+  }
+
   private selectOrders<T extends Record<string, SQL> = Record<never, never>>(
     where: SQL | undefined,
     extra?: T,
+    db: Reader = this.db,
   ) {
-    return this.db
+    return db
       .select({ ...PURCHASE_ORDER_COLUMNS, ...(extra as T) })
       .from(purchaseOrder)
       .innerJoin(

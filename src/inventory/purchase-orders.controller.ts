@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
@@ -18,13 +19,19 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { I18nLang } from 'nestjs-i18n';
 
 import {
   Audit,
   type AuditTarget,
 } from '../common/decorators/audit.decorator.js';
+import { toLanguage } from '../common/utils/language.js';
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import {
+  ApiQrCardPdf,
+  qrCardPdfFile,
+} from '../orders/qr-card-pdf.decorator.js';
 
 import {
   CreatePurchaseOrderDto,
@@ -33,6 +40,7 @@ import {
   PurchaseOrderResponseDto,
   UpdatePurchaseOrderDto,
 } from './dto/purchase-order.dto.js';
+import { purchaseOrderPdfName } from './purchase-order-pdf.service.js';
 import { PurchaseOrdersService } from './purchase-orders.service.js';
 
 const ITEMS_OF_PARAM: AuditTarget = {
@@ -67,6 +75,25 @@ export class PurchaseOrdersController {
     @Param('purchaseOrderId') purchaseOrderId: string,
   ): Promise<PurchaseOrderResponseDto> {
     return this.purchaseOrdersService.findOne(organizationId, purchaseOrderId);
+  }
+
+  @Get(':purchaseOrderId/pdf')
+  @Roles({ purchasing: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '下載採購單 PDF（A4）' })
+  @ApiQrCardPdf()
+  async pdf(
+    @OrganizationId() organizationId: string,
+    @Param('purchaseOrderId') purchaseOrderId: string,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    return qrCardPdfFile(
+      await this.purchaseOrdersService.pdf(
+        organizationId,
+        purchaseOrderId,
+        toLanguage(lang),
+      ),
+      purchaseOrderPdfName(purchaseOrderId),
+    );
   }
 
   @Post()
@@ -120,7 +147,10 @@ export class PurchaseOrdersController {
   @Roles({ purchasing: ['update'] }, 'organizationSlug')
   @Audit('purchaseOrder', { param: 'purchaseOrderId' })
   @ApiOkResponse({ type: PurchaseOrderResponseDto })
-  @ApiOperation({ summary: '送出採購單草稿' })
+  @ApiOperation({
+    summary:
+      '送出採購單草稿；供應商有 email 時同時寄出附 PDF 的採購單，寄送失敗則維持草稿',
+  })
   submit(
     @OrganizationId() organizationId: string,
     @Param('purchaseOrderId') purchaseOrderId: string,

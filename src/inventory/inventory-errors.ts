@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   NotFoundException,
@@ -23,11 +24,13 @@ export const inventoryErrorCodes = [
   'packageUnitIncompatible',
   'priceHistoryNotFound',
   'purchaseFieldsOnSourcedIngredient',
+  'purchaseOrderEmailFailed',
   'purchaseOrderIngredientNotSupplied',
   'purchaseOrderItemsMissing',
   'purchaseOrderNotDraft',
   'purchaseOrderNotFound',
   'purchaseOrderPackageMissing',
+  'purchaseOrderPdfUnsupportedCharacter',
   'purchaseOrderSourcedIngredient',
   'purchaseOrderStatusConflict',
   'purchaseOrderSupplierMissing',
@@ -92,6 +95,9 @@ export const conflictError = (
     ...details,
     ...errorBody(code, args),
   });
+
+export const badGatewayError = (code: InventoryErrorCode) =>
+  new BadGatewayException({ error: 'Bad Gateway', ...errorBody(code) });
 
 export const notFoundError = (code: InventoryErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });

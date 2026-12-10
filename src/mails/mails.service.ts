@@ -959,6 +959,47 @@ export class MailsService {
     });
   }
 
+  public async sendPurchaseOrder({
+    email,
+    filename,
+    lang,
+    note,
+    organizationName,
+    pdf,
+    supplierName,
+  }: {
+    email: string;
+    filename: string;
+    lang: Language;
+    note: string | null;
+    organizationName: string;
+    pdf: Buffer;
+    supplierName: string;
+  }): Promise<void> {
+    const options = { lang };
+    const translate = {
+      args: { note, organizationName, supplierName },
+      lang,
+    };
+
+    // https://nodemailer.com/message/attachments
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.purchase_order.subject', translate),
+      template: 'purchase-order',
+      attachments: [{ filename, content: pdf, contentType: 'application/pdf' }],
+      context: {
+        detail: note && this.i18n.t('mail.purchase_order.note', translate),
+        home_url: `${this.configService.get<string>('NEXT_URL')}/${lang}`,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.purchase_order.intro', translate),
+        productName: PRODUCT_NAME,
+        salutation: this.i18n.t('mail.purchase_order.salutation', translate),
+        title: this.i18n.t('mail.purchase_order.title', options),
+      },
+    });
+  }
+
   public async sendMaintenanceDigest({
     recipient: { email, lang },
     organizationName,

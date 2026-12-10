@@ -217,6 +217,13 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "purchase_order": {
+    "subject": "Purchase order from {organizationName}",
+    "title": "Purchase order",
+    "intro": "Hello {supplierName}, {organizationName} would like to place an order. The items and quantities are in the attached purchase order PDF.",
+    "note": "Note: {note}",
+    "salutation": "Best regards, {organizationName}"
+  },
   "maintenance_digest": {
     "subject": "{organizationName}: {count} equipment maintenance tasks overdue or due within {days} days",
     "title": "Equipment maintenance reminder",
