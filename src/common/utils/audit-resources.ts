@@ -167,6 +167,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     offer: ['dailyLimitResetOn'],
     order: ['heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
+    orderReview: ['replyNotifiedAt'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
       'ecpayRtnCode',

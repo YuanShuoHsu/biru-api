@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   and,
@@ -9,6 +10,8 @@ import {
   eq,
   ilike,
   inArray,
+  isNotNull,
+  isNull,
   notExists,
   notInArray,
   type SQL,
@@ -28,6 +31,10 @@ import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
+import {
+  ORDER_REVIEW_REPLIED_EVENT,
+  type OrderReviewRepliedEvent,
+} from '../events/order-review-replied.event.js';
 
 import type {
   OrderReviewItemDto,
@@ -84,6 +91,7 @@ export class OrderReviewsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly ordersService: OrdersService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   private findOrder(
@@ -307,13 +315,29 @@ export class OrderReviewsService {
     reply: string,
   ): Promise<StoreOrderReviewDto> {
     const now = new Date();
-    return this.setReply(
+    const review = await this.setReply(
       organizationId,
       reviewId,
       now,
       { reply, repliedAt: now, repliedBy },
       isGuestPersonalDataExpired(now),
     );
+    const [unnotified] = await this.db
+      .update(orderReview)
+      .set({ replyNotifiedAt: now })
+      .where(
+        and(
+          eq(orderReview.id, reviewId),
+          isNotNull(orderReview.reply),
+          isNull(orderReview.replyNotifiedAt),
+        ),
+      )
+      .returning({ id: orderReview.id });
+    if (unnotified)
+      this.eventEmitter.emit(ORDER_REVIEW_REPLIED_EVENT, {
+        reviewId,
+      } satisfies OrderReviewRepliedEvent);
+    return review;
   }
 
   async removeReply(

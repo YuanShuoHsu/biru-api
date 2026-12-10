@@ -182,6 +182,14 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "order_review_reply": {
+    "subject": "{organizationName}에서 주문 {orderNumber}에 대한 피드백에 답변했습니다",
+    "title": "매장에서 피드백에 답변했습니다",
+    "intro": "{organizationName}에서 주문 {orderNumber}에 대한 피드백에 답변했습니다:",
+    "action": "답변 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "low_stock_digest": {
     "subject": "{organizationName}: 재고 경고량 이하 식재료 {count}개",
     "title": "재고 부족 알림",

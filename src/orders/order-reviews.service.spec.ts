@@ -41,7 +41,7 @@ describe('OrderReviewsService', () => {
       {} as never,
       {} as never,
     );
-    service = new OrderReviewsService(db, ordersService);
+    service = new OrderReviewsService(db, ordersService, {} as never);
 
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
