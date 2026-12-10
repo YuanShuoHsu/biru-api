@@ -17,8 +17,6 @@ import type { AttendanceLeaveCaseExportQueryDto } from './dto/attendance-leave-c
 
 const MINUTES_PER_DAY = 24 * 60;
 
-const roundAmount = (value: number) => Math.round(value * 100) / 100;
-
 @Injectable()
 export class AttendanceLeaveCaseCsvService {
   constructor(
@@ -54,7 +52,8 @@ export class AttendanceLeaveCaseCsvService {
         t('reason'),
       ],
       ...rows.map((row) => {
-        const minutesPerUnit = row.calendarLeave ? MINUTES_PER_DAY : 60;
+        const amount = (minutes: number) =>
+          row.calendarLeave ? minutes / MINUTES_PER_DAY : minutes;
         return [
           row.employeeName,
           row.employeeEmail,
@@ -68,10 +67,10 @@ export class AttendanceLeaveCaseCsvService {
           platformDateString(row.eventDate),
           platformTime(row.startsAt),
           platformTime(row.endsAt),
-          roundAmount(row.grantedMinutes / minutesPerUnit),
-          roundAmount(row.usedMinutes / minutesPerUnit),
+          amount(row.grantedMinutes),
+          amount(row.usedMinutes),
           this.i18n.t(
-            `common.reports.leaveDurationUnits.${row.calendarLeave ? 'days' : 'hours'}`,
+            `common.reports.leaveDurationUnits.${row.calendarLeave ? 'days' : 'minutes'}`,
             { lang },
           ),
           row.paidPercent,

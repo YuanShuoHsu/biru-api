@@ -3,7 +3,7 @@
     "activeShiftExists": "종료되지 않은 근무가 있습니다. 먼저 퇴근 또는 정정하세요.",
     "annualLeaveDeferralInUse": "다음 기간에 이월된 연차를 이미 사용하여 이월 합의를 철회할 수 없습니다.",
     "annualLeaveDeferralInvalid": "이 연차 연도에는 이월 합의를 기록할 수 없습니다. 이미 합의가 있거나, 퇴직했거나, 해당 연도가 없을 수 있습니다.",
-    "attendanceLeaveCaseExportTooLarge": "조건에 맞는 휴가 사유가 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
+    "attendanceLeaveCaseExportTooLarge": "조건에 맞는 사유별 휴가 한도가 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceShiftExportTooLarge": "조건에 맞는 근무가 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
     "belowMinimumWorkingAge": "근로기준법에 따라 15세 미만을 고용할 수 없습니다.",
     "belowStatutoryPaidPercent": "지급 비율은 법정 기준보다 낮을 수 없습니다.",
@@ -552,7 +552,7 @@
       "employerInsurance": "고용주 부담 보험료",
       "employerPension": "고용주 연금",
       "eventDate": "사유 발생일",
-      "granted": "부여 시간",
+      "granted": "부여량",
       "gross": "총 지급액",
       "grossMarginRate": "매출총이익률",
       "grossProfit": "매출총이익",
@@ -602,7 +602,7 @@
       "unit": "단위",
       "unitCost": "단위 원가",
       "unitGrossProfit": "1개당 매출총이익",
-      "used": "사용 시간",
+      "used": "사용량",
       "variance": "차이",
       "wasted": "폐기",
       "wastedCost": "폐기 비용",
@@ -624,7 +624,7 @@
     },
     "leaveDurationUnits": {
       "days": "일",
-      "hours": "시간"
+      "minutes": "분"
     },
     "menuEngineeringCategories": {
       "dog": "도그",

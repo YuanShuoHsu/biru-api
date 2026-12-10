@@ -698,7 +698,7 @@ export type I18nTranslations = {
             };
             "leaveDurationUnits": {
                 "days": string;
-                "hours": string;
+                "minutes": string;
             };
             "menuEngineeringCategories": {
                 "dog": string;

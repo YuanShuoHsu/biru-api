@@ -30,7 +30,7 @@ const i18n = {
 describe('AttendanceLeaveCaseCsvService', () => {
   const actor = { organizationId: 'org', userId: 'owner' } as AttendanceActor;
 
-  it('passes the filters on, translates headers, statutory leave names and units and writes times in Taiwan time', async () => {
+  it('passes the filters on, translates headers, statutory leave names and units, writes calendar leave in days and other leave in whole minutes and writes times in Taiwan time', async () => {
     const attendanceLeavesService = {
       exportLeaveCases: vi.fn().mockResolvedValue([
         {
@@ -86,7 +86,7 @@ describe('AttendanceLeaveCaseCsvService', () => {
     expect(csv).toBe(
       '﻿員工,電子信箱,假別,事件編號,事件日期,請假開始,請假結束,核給額度,已用額度,單位,給薪比例（%）,原因\r\n' +
         'Amy,amy@example.com,產假,M-1,2026-02-01,2026-02-01 00:00:00,2026-03-29 00:00:00,56,2,天,100,生產\r\n' +
-        'Ben,ben@example.com,Birthday,,2026-03-01,2026-03-01 09:00:00,2026-03-01 17:30:00,8,0.33,小時,50,"生日, 休息"\r\n',
+        'Ben,ben@example.com,Birthday,,2026-03-01,2026-03-01 09:00:00,2026-03-01 17:30:00,480,20,分鐘,50,"生日, 休息"\r\n',
     );
   });
 });

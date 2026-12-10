@@ -3,7 +3,7 @@
     "activeShiftExists": "还有尚未下班的班次，请先完成下班或补卡。",
     "annualLeaveDeferralInUse": "下一期已用掉递延的特休时数，无法撤销递延协议。",
     "annualLeaveDeferralInvalid": "这个特休年度无法记录递延协议，可能已有协议、已离职或年度不存在。",
-    "attendanceLeaveCaseExportTooLarge": "符合条件的请假案件超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
+    "attendanceLeaveCaseExportTooLarge": "符合条件的事件假额度超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "attendanceShiftExportTooLarge": "符合条件的班表超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "belowMinimumWorkingAge": "依劳基法不得雇用未满 15 岁的人。",
     "belowStatutoryPaidPercent": "给薪比例不得低于法定标准。",
@@ -624,7 +624,7 @@
     },
     "leaveDurationUnits": {
       "days": "天",
-      "hours": "小时"
+      "minutes": "分钟"
     },
     "menuEngineeringCategories": {
       "dog": "待检讨",
