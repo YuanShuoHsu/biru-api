@@ -240,6 +240,22 @@ describe('CouponsService.getAvailable 每人限用次數', () => {
       ]);
     });
 
+    it('別人已過期未使用的錢包券不佔公開券的總量', async () => {
+      await db
+        .update(coupon)
+        .set({ totalLimit: 1 })
+        .where(eq(coupon.id, 'anyone'));
+      await db.insert(userCoupon).values({
+        couponId: 'anyone',
+        expiresAt: past,
+        id: 'expired-b',
+        source: 'birthday',
+        userId: 'b',
+      });
+
+      expect(await availableIds('a')).toContain('anyone');
+    });
+
     it('只剩已過期的錢包券時，以代碼使用也回已過期', async () => {
       await addVoucher('expired-bday', 'bday', past);
 

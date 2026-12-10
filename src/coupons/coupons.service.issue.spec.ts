@@ -393,6 +393,28 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     ).resolves.toEqual([]);
   });
 
+  it('已過期未使用的生日券不再佔總量，下一位壽星仍拿得到', async () => {
+    await db
+      .update(coupon)
+      .set({ totalLimit: 1 })
+      .where(eq(coupon.id, 'birthday'));
+    await db.insert(userCoupon).values({
+      couponId: 'birthday',
+      expiresAt: new Date('2026-05-31T16:00:00Z'),
+      id: 'expired',
+      source: 'birthday',
+      userId: 'none',
+    });
+
+    await service.issueBirthdayCoupons(new Date('2026-06-01T04:00:00Z'));
+
+    await expect(
+      wallet().then((rows) => rows.filter((row) => row.userId === 'june')),
+    ).resolves.toEqual([
+      { couponId: 'birthday', source: 'birthday', userId: 'june' },
+    ]);
+  });
+
   it('沒有啟用中的生日券時不發券', async () => {
     await db.delete(coupon);
 

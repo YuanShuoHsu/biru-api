@@ -192,7 +192,13 @@ const countUnusedWalletCoupons = async (
   const [{ value }] = await db
     .select({ value: count() })
     .from(userCoupon)
-    .where(and(eq(userCoupon.couponId, couponId), isNull(userCoupon.usedAt)));
+    .where(
+      and(
+        eq(userCoupon.couponId, couponId),
+        isNull(userCoupon.usedAt),
+        walletCouponUnexpired(),
+      ),
+    );
   return value;
 };
 
@@ -603,7 +609,7 @@ export class CouponsService {
             .select({
               couponId: userCoupon.couponId,
               reserved: count(
-                sql`case when ${userCoupon.usedAt} is null then 1 end`,
+                sql`case when ${userCoupon.usedAt} is null and ${walletCouponUnexpired()} then 1 end`,
               ),
             })
             .from(userCoupon)
