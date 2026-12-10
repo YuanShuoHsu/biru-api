@@ -158,6 +158,22 @@ describe('MenuPdfService', () => {
     findFirst.mockResolvedValue({ name: '碧露 信義店' });
   });
 
+  const renderedOptions = async () => {
+    const translate = vi.spyOn(service['i18n'], 't');
+    await service.orderMenu('org-1', 'zh-TW');
+    return Object.fromEntries(
+      translate.mock.calls
+        .filter(([key]) => key === 'common.menus.pdf.option')
+        .map(([, options]) => {
+          const { name, values } = options?.args as {
+            name: string;
+            values: string;
+          };
+          return [name, values];
+        }),
+    );
+  };
+
   afterEach(() => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
@@ -471,15 +487,7 @@ describe('MenuPdfService', () => {
     } as unknown as (typeof item.addOns)[number]);
     publicMenusService.findOrderMenu.mockResolvedValue(menu);
 
-    const translate = vi.spyOn(service['i18n'], 't');
-
-    await service.orderMenu('org-1', 'zh-TW');
-
-    const options = translate.mock.calls
-      .filter(([key]) => key === 'common.menus.pdf.option')
-      .map(([, options]) => options?.args as { name: string; values: string })
-      .map(({ name, values }) => [name, values]);
-    expect(Object.fromEntries(options)).toEqual({
+    expect(await renderedOptions()).toEqual({
       辣度: '不辣・大辣\u00a0+10',
       加購: '加麵\u00a0+20・加蛋\u00a0+15',
     });
@@ -516,13 +524,7 @@ describe('MenuPdfService', () => {
     item.excludedModifierIds = ['no-ice', 'hot'];
     publicMenusService.findOrderMenu.mockResolvedValue(menu);
 
-    await service.orderMenu('org-1', 'zh-TW');
-
-    const options = t.mock.calls
-      .filter(([key]) => key === 'common.menus.pdf.option')
-      .map(([, { args }]) => args as { name: string; values: string })
-      .map(({ name, values }) => [name, values]);
-    expect(Object.fromEntries(options)).toEqual({
+    expect(await renderedOptions()).toEqual({
       冰量: '正常冰',
       奶蓋: '加奶蓋\u00a0+15',
       加購: '加麵\u00a0+20',
