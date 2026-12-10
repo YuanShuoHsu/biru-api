@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
@@ -127,6 +127,19 @@ export const sharedCartCode = () =>
 
 const availableAtFor = (mode: OrderMode) =>
   mode === 'pickup' ? null : new Date();
+
+const unavailableReasonOf = (error: HttpException) => {
+  const response = error.getResponse();
+  if (
+    typeof response === 'object' &&
+    'code' in response &&
+    'message' in response &&
+    typeof response.code === 'string' &&
+    typeof response.message === 'string'
+  )
+    return { code: response.code, message: response.message };
+  return unavailableReasonOf(orderBadRequestError('menuItemUnavailable'));
+};
 
 const randomAnimal = () =>
   SHARED_CART_ANIMAL_AVATARS[randomInt(SHARED_CART_ANIMAL_AVATARS.length)];
@@ -727,7 +740,7 @@ export class SharedCartsService {
     organizationId: string,
     items: CreateOrderItemDto[],
     mode: OrderMode,
-  ): Promise<(ResolvedOrderItem | null)[]> {
+  ): Promise<(ResolvedOrderItem | HttpException)[]> {
     if (!items.length) return [];
     return this.orderPricingService.resolveEachOrderItem(
       organizationId,
@@ -831,10 +844,18 @@ export class SharedCartsService {
           : new Date(me.requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS),
         items: items.map((item, index) => {
           const price = prices[index];
+          if (price instanceof HttpException)
+            return {
+              ...item,
+              amount: null,
+              unavailable: unavailableReasonOf(price),
+              unitPrice: null,
+            };
           return {
             ...item,
-            amount: price ? sumOrderItems([price]).toFixed(2) : null,
-            unitPrice: price?.unitPrice ?? null,
+            amount: sumOrderItems([price]).toFixed(2),
+            unavailable: null,
+            unitPrice: price.unitPrice,
           };
         }),
         me: { ...profileOf(me), status: me.status },
@@ -862,7 +883,12 @@ export class SharedCartsService {
             requestedAt: person.requestedAt,
           })),
         subtotal: Math.round(
-          sumOrderItems(prices.filter((price) => price !== null)),
+          sumOrderItems(
+            prices.filter(
+              (price): price is ResolvedOrderItem =>
+                !(price instanceof HttpException),
+            ),
+          ),
         ).toFixed(2),
         socketToken: issueSharedCartSocketToken(
           org.id,

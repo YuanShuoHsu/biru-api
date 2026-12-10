@@ -46,6 +46,17 @@ class SharedCartRequestResponseDto extends SharedCartProfileResponseDto {
   requestedAt: Date;
 }
 
+class SharedCartItemUnavailableDto {
+  @ApiProperty({
+    description:
+      '與送單時會回的錯誤代碼相同，例如 menuItemUnavailable、menuItemUnavailableAtTime、modifierUnavailable、eligibleQuantityExceeded',
+  })
+  code: string;
+
+  @ApiProperty({ description: '依請求語系翻譯的原因' })
+  message: string;
+}
+
 class SharedCartItemResponseDto extends CreateOrderItemDto {
   id: string;
   participantId: string;
@@ -64,6 +75,13 @@ class SharedCartItemResponseDto extends CreateOrderItemDto {
     type: String,
   })
   amount: string | null;
+
+  @ApiProperty({
+    description: 'unitPrice 為 null 的原因；能計價時為 null',
+    nullable: true,
+    type: SharedCartItemUnavailableDto,
+  })
+  unavailable: SharedCartItemUnavailableDto | null;
 }
 
 class SharedCartOutgoingRequestDto {

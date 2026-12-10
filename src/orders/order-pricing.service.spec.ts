@@ -921,7 +921,7 @@ describe('OrderPricingService.resolveOrderItems', () => {
 });
 
 describe('OrderPricingService.resolveEachOrderItem', () => {
-  it('點不了的品項回 null，其餘照常計價，整份購物車只載入一次菜單', async () => {
+  it('點不了的品項回傳送單時會拋出的錯誤，其餘照常計價，整份購物車只載入一次菜單', async () => {
     const findTakeawayPackaging = vi.fn().mockResolvedValue(undefined);
     const service = createService(
       [latte, { ...cookie, sweetness: 'Adjustable' }],
@@ -946,8 +946,8 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
 
     expect(prices).toMatchObject([
       { menuItemId: latte.id, orderQuantity: 2, unitPrice: '100.00' },
-      null,
-      null,
+      { response: { code: 'menuItemOptionsInvalid' } },
+      { response: { code: 'menuChanged' } },
     ]);
     expect(findTakeawayPackaging).toHaveBeenCalledTimes(1);
   });
@@ -971,7 +971,7 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
     ).resolves.toMatchObject([
       { orderQuantity: 2 },
       { orderQuantity: 2 },
-      null,
+      { response: { code: 'eligibleQuantityExceeded' } },
     ]);
   });
 

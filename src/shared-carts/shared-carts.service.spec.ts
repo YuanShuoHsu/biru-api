@@ -1542,6 +1542,10 @@ describe('SharedCartsService', () => {
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: 'HalfSugar',
+          unavailable: {
+            code: 'menuItemOptionsInvalid',
+            message: 'menuItemOptionsInvalid',
+          },
           unitPrice: null,
         },
       ]);
@@ -1687,6 +1691,7 @@ describe('SharedCartsService', () => {
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: null,
+          unavailable: null,
           unitPrice: '100.00',
         },
         expect.objectContaining({
@@ -1873,8 +1878,18 @@ describe('SharedCartsService', () => {
         );
 
         expect(cart.items).toMatchObject([
-          { amount: '200.00', menuItemId: 'latte', unitPrice: '100.00' },
-          { amount: null, menuItemId: 'cake', unitPrice: null },
+          {
+            amount: '200.00',
+            menuItemId: 'latte',
+            unavailable: null,
+            unitPrice: '100.00',
+          },
+          {
+            amount: null,
+            menuItemId: 'cake',
+            unavailable: { code: 'menuItemUnavailable' },
+            unitPrice: null,
+          },
         ]);
         expect(cart.subtotal).toBe('200.00');
       } finally {
@@ -1912,7 +1927,12 @@ describe('SharedCartsService', () => {
         );
         expect(cart.items).toMatchObject([
           { amount: '100.00', menuItemId: 'latte', unitPrice: '100.00' },
-          { amount: null, menuItemId: 'cake', unitPrice: null },
+          {
+            amount: null,
+            menuItemId: 'cake',
+            unavailable: { code: 'menuItemUnavailableAtTime' },
+            unitPrice: null,
+          },
         ]);
         expect(cart.subtotal).toBe('100.00');
         expect(
