@@ -17,7 +17,7 @@ export class KitchenOrdersQueryDto {
 
   @ApiPropertyOptional({
     description:
-      '只列這個工作站負責的品項（品項的工作站，沒有則取所屬分類的工作站），沒有品項的訂單不列',
+      '只列這個工作站負責的品項（品項的工作站，沒有則沿上層分類找；都沒有或品項已刪除時每個工作站都列），沒有品項的訂單不列',
   })
   @IsOptional()
   @IsString()
