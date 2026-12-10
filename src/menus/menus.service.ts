@@ -411,9 +411,13 @@ export class MenusService {
       kitchenStationId,
       orderTicketPrinterId,
     }: Pick<CreateMenuItemDto, 'kitchenStationId' | 'orderTicketPrinterId'>,
+    currentPrinterId?: string | null,
   ): Promise<
     Partial<Pick<MenuItem, 'kitchenStationId' | 'orderTicketPrinterId'>>
   > {
+    // 舊後台每次存檔都會送回 orderTicketPrinterId；沒變就不能蓋掉直接指定的工作站
+    if (orderTicketPrinterId === currentPrinterId)
+      orderTicketPrinterId = undefined;
     if (kitchenStationId === undefined)
       return this.orderTicketStation(tx, menuId, orderTicketPrinterId);
     if (orderTicketPrinterId !== undefined)
@@ -615,7 +619,10 @@ export class MenusService {
 
     return this.db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ menuId: menuSection.menuId })
+        .select({
+          menuId: menuSection.menuId,
+          orderTicketPrinterId: menuSection.orderTicketPrinterId,
+        })
         .from(menuSection)
         .where(eq(menuSection.id, params.where.id));
       if (!current) throw notFoundError('menuSectionNotFound');
@@ -629,6 +636,7 @@ export class MenusService {
         tx,
         current.menuId,
         params.data,
+        current.orderTicketPrinterId,
       );
 
       const [updated] = await tx
@@ -1007,20 +1015,25 @@ export class MenusService {
     const image = await this.imageStorage.store('menuItem', itemData.image);
 
     const result = await this.db.transaction(async (tx) => {
-      const stationTarget =
-        itemData.orderTicketPrinterId || itemData.kitchenStationId;
-      const [current] = stationTarget
+      const touchesStation =
+        itemData.orderTicketPrinterId !== undefined ||
+        itemData.kitchenStationId !== undefined;
+      const [current] = touchesStation
         ? await tx
-            .select({ menuId: menuItem.menuId })
+            .select({
+              menuId: menuItem.menuId,
+              orderTicketPrinterId: menuItem.orderTicketPrinterId,
+            })
             .from(menuItem)
             .where(eq(menuItem.id, params.where.id))
         : [];
-      if (stationTarget && !current) throw notFoundError('menuItemNotFound');
+      if (touchesStation && !current) throw notFoundError('menuItemNotFound');
 
       const station = await this.kitchenStationOf(
         tx,
         current?.menuId ?? '',
         itemData,
+        current?.orderTicketPrinterId,
       );
 
       const [previous] =

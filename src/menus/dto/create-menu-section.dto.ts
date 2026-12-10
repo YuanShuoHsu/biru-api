@@ -62,7 +62,7 @@ export class CreateMenuSectionDto {
 
   @ApiPropertyOptional({
     description:
-      '工作站；不能和 orderTicketPrinterId 同時送出，null 時沿用上層分類',
+      '工作站；不能和不同於目前值的 orderTicketPrinterId 同時送出，null 時沿用上層分類',
     nullable: true,
     type: String,
   })

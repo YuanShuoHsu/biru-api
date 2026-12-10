@@ -1,9 +1,11 @@
 import type { PGlite } from '@electric-sql/pglite';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
+import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { KitchenStationsService } from './kitchen-stations.service.js';
@@ -11,6 +13,7 @@ import { KitchenStationsService } from './kitchen-stations.service.js';
 describe('KitchenStationsService（PGlite）', () => {
   let client: PGlite;
   let service: KitchenStationsService;
+  let deletedRecords: DeletedRecordsService;
 
   const names = async (organizationId: string) =>
     (await service.findAll(organizationId)).map(({ name, sortOrder }) => ({
@@ -23,6 +26,15 @@ describe('KitchenStationsService（PGlite）', () => {
     const db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new KitchenStationsService(db as unknown as DrizzleDB);
+    deletedRecords = new DeletedRecordsService(
+      db as unknown as DrizzleDB,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -139,6 +151,35 @@ describe('KitchenStationsService（PGlite）', () => {
     });
     await expect(names('org')).resolves.toEqual([
       { name: '吧台', sortOrder: 0 },
+    ]);
+  });
+
+  it('刪除的工作站可由能管理門市設定的成員還原', async () => {
+    const station = await service.create('org', '甜點');
+    await service.remove('org', station.id);
+    const {
+      rows: [{ batch_id: batchId }],
+    } = await client.query<{ batch_id: number }>(
+      `select batch_id from deleted_record where record_id = $1`,
+      [station.id],
+    );
+    const actor = { id: 'admin', name: 'admin', email: 'admin@example.com' };
+
+    await expect(
+      deletedRecords.restore([batchId], actor, {
+        organizationId: 'org',
+        role: 'member',
+        closed: false,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    await deletedRecords.restore([batchId], actor, {
+      organizationId: 'org',
+      role: 'admin',
+      closed: false,
+    });
+    await expect(service.findAll('org')).resolves.toMatchObject([
+      { id: station.id, name: '甜點' },
     ]);
   });
 });

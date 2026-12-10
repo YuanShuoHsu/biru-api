@@ -227,4 +227,44 @@ describe('MenusService 寫入工作單印表機時一併寫入它的工作站', 
       kitchen_station_id: null,
     });
   });
+
+  it('指定獨立工作站後，帶著沒變的 orderTicketPrinterId 更新其他欄位，工作站仍保留', async () => {
+    const section = await service.createMenuSection('menu', {
+      name: { 'zh-TW': '烘焙' },
+      kitchenStationId: 'pastry',
+    } as CreateMenuSectionDto);
+    await service.updateMenuSection({
+      where: { id: section.id },
+      data: { name: { 'zh-TW': '烘焙點心' }, orderTicketPrinterId: null },
+    });
+    await expect(stationsOf('menu_section', section.id)).resolves.toEqual({
+      order_ticket_printer_id: null,
+      kitchen_station_id: 'pastry',
+    });
+
+    const item = await service.createMenuItem(section.id, 'org', {
+      name: { 'zh-TW': '司康' },
+      kitchenStationId: 'pastry',
+    } as CreateMenuItemDto);
+    await service.updateMenuItem({
+      where: { id: item.id },
+      organizationId: 'org',
+      data: { name: { 'zh-TW': '原味司康' }, orderTicketPrinterId: null },
+    });
+    await expect(stationsOf('menu_item', item.id)).resolves.toEqual({
+      order_ticket_printer_id: null,
+      kitchen_station_id: 'pastry',
+    });
+
+    await service.updateMenuItem({
+      where: { id: item.id },
+      organizationId: 'org',
+      data: { kitchenStationId: 'bar', orderTicketPrinterId: null },
+    });
+    await expect(stationsOf('menu_item', item.id)).resolves.toEqual({
+      order_ticket_printer_id: 'bar',
+      kitchen_station_id: 'bar',
+    });
+    await expect(mismatches()).resolves.toEqual([]);
+  });
 });
