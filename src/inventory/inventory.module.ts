@@ -45,6 +45,7 @@ import { SuppliersService } from './suppliers.service.js';
     InventoryNotificationsService,
     InventoryTransactionsService,
     MenuStockService,
+    PurchaseOrdersService,
     RecipesService,
   ],
 })

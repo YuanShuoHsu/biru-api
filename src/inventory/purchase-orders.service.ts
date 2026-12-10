@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
   and,
@@ -6,19 +6,30 @@ import {
   count,
   desc,
   eq,
+  gte,
   inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notExists,
   notInArray,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
+import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
+import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import {
+  type Ingredient,
   ingredient,
+  inventoryTransaction,
   purchaseOrder,
   purchaseOrderItem,
+  type PurchaseOrderStatus,
   supplier,
 } from '../db/schema/inventory.js';
 import { organization } from '../db/schema/organizations.js';
@@ -37,6 +48,8 @@ import {
   conflictError,
   notFoundError,
 } from './inventory-errors.js';
+import { lowStockSql } from './low-stock.js';
+import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
 import { baseQuantityOf } from './pricing.js';
 import {
   PURCHASE_ORDER_TRANSITIONS,
@@ -46,6 +59,16 @@ import {
 type Tx = Pick<DrizzleDB, 'delete' | 'insert' | 'select' | 'update'>;
 
 type ItemInput = CreatePurchaseOrderDto['items'][number];
+
+type DraftCandidate = Pick<
+  Ingredient,
+  | 'id'
+  | 'organizationId'
+  | 'eligibleQuantity'
+  | 'eligibleQuantityUnitCode'
+  | 'inventoryLevel'
+  | 'price'
+> & { supplierId: string; leadDays: number | null };
 
 const inOrder = eq(purchaseOrderItem.purchaseOrderId, purchaseOrder.id);
 
@@ -69,6 +92,42 @@ const PURCHASE_ORDER_COLUMNS = {
   updatedAt: purchaseOrder.updatedAt,
 };
 
+export const DRAFT_USAGE_DAYS = 28;
+
+const DEFAULT_LEAD_DAYS = 1;
+
+const MAX_SUGGESTED_PACKAGES = 999_999;
+
+const OPEN_STATUSES: PurchaseOrderStatus[] = [
+  'draft',
+  'submitted',
+  'partiallyReceived',
+];
+
+export const suggestedPackages = ({
+  dailyUsage,
+  leadDays,
+  inventoryLevel,
+  packageBaseQuantity,
+}: {
+  dailyUsage: number;
+  leadDays: number | null;
+  inventoryLevel: number;
+  packageBaseQuantity: number;
+}): number =>
+  Math.min(
+    MAX_SUGGESTED_PACKAGES,
+    Math.max(
+      1,
+      Math.ceil(
+        (dailyUsage * ((leadDays ?? DEFAULT_LEAD_DAYS) + 1) -
+          Math.max(0, inventoryLevel)) /
+          packageBaseQuantity -
+          QUANTITY_TOLERANCE,
+      ),
+    ),
+  );
+
 const ownOrder = (organizationId: string, id: string) =>
   and(
     eq(purchaseOrder.id, id),
@@ -77,6 +136,8 @@ const ownOrder = (organizationId: string, id: string) =>
 
 @Injectable()
 export class PurchaseOrdersService {
+  private readonly logger = new Logger(PurchaseOrdersService.name);
+
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
   async findAll(
@@ -251,6 +312,185 @@ export class PurchaseOrdersService {
       await this.assertExists(organizationId, id);
       throw conflictError('purchaseOrderNotDraft');
     }
+  }
+
+  async generateDrafts(now = new Date()): Promise<number> {
+    const candidates = await this.db
+      .select({
+        id: ingredient.id,
+        organizationId: ingredient.organizationId,
+        supplierId: supplier.id,
+        leadDays: supplier.leadDays,
+        eligibleQuantity: ingredient.eligibleQuantity,
+        eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
+        inventoryLevel: ingredient.inventoryLevel,
+        price: ingredient.price,
+      })
+      .from(ingredient)
+      .innerJoin(
+        supplier,
+        and(
+          eq(supplier.id, ingredient.supplierId),
+          eq(supplier.organizationId, ingredient.organizationId),
+        ),
+      )
+      .where(
+        and(
+          lowStockSql,
+          isNull(ingredient.recipeId),
+          isNotNull(ingredient.eligibleQuantity),
+          isNotNull(ingredient.eligibleQuantityUnitCode),
+          notExists(
+            this.db
+              .select({ id: purchaseOrderItem.id })
+              .from(purchaseOrderItem)
+              .innerJoin(purchaseOrder, inOrder)
+              .where(
+                and(
+                  eq(purchaseOrderItem.ingredientId, ingredient.id),
+                  inArray(purchaseOrder.status, OPEN_STATUSES),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(
+        asc(ingredient.organizationId),
+        asc(supplier.id),
+        asc(ingredient.sortOrder),
+        asc(ingredient.id),
+      );
+    if (!candidates.length) return 0;
+
+    const until = new Date(platformMidnight(now.getTime()));
+    const since = new Date(until.getTime() - DRAFT_USAGE_DAYS * DAY_MS);
+    const usages = await this.db
+      .select({
+        ingredientId: inventoryTransaction.ingredientId,
+        usage: sql<string>`-sum(${inventoryTransaction.quantity})`,
+      })
+      .from(inventoryTransaction)
+      .where(
+        and(
+          inArray(
+            inventoryTransaction.ingredientId,
+            candidates.map(({ id }) => id),
+          ),
+          or(
+            isNotNull(inventoryTransaction.orderId),
+            isNotNull(inventoryTransaction.wasteReason),
+            and(
+              isNotNull(inventoryTransaction.productionBatchId),
+              lt(inventoryTransaction.quantity, '0'),
+            ),
+          ),
+          gte(inventoryTransaction.createdAt, utcTimestampParam(since)),
+          lt(inventoryTransaction.createdAt, utcTimestampParam(until)),
+        ),
+      )
+      .groupBy(inventoryTransaction.ingredientId);
+    const usageById = new Map(
+      usages.map(({ ingredientId, usage }) => [ingredientId, Number(usage)]),
+    );
+
+    const groups = new Map<string, DraftCandidate[]>();
+    for (const candidate of candidates) {
+      const key = `${candidate.organizationId}\u0000${candidate.supplierId}`;
+      groups.set(key, [...(groups.get(key) ?? []), candidate]);
+    }
+
+    let drafted = 0;
+    for (const items of groups.values()) {
+      try {
+        if (await this.draftForSupplier(items, usageById)) drafted += 1;
+      } catch (error) {
+        this.logger.error(error);
+      }
+    }
+
+    return drafted;
+  }
+
+  private async draftForSupplier(
+    items: DraftCandidate[],
+    usageById: Map<string, number>,
+  ): Promise<boolean> {
+    const [{ organizationId, supplierId }] = items;
+
+    return this.db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({ id: supplier.id })
+        .from(supplier)
+        .where(eq(supplier.id, supplierId))
+        .for('key share');
+      if (!found) return false;
+
+      const ordered = await tx
+        .selectDistinct({ ingredientId: purchaseOrderItem.ingredientId })
+        .from(purchaseOrderItem)
+        .innerJoin(purchaseOrder, inOrder)
+        .where(
+          and(
+            inArray(
+              purchaseOrderItem.ingredientId,
+              items.map(({ id }) => id),
+            ),
+            inArray(purchaseOrder.status, OPEN_STATUSES),
+          ),
+        );
+      const pending = items.filter(
+        ({ id }) => !ordered.some(({ ingredientId }) => ingredientId === id),
+      );
+      if (!pending.length) return false;
+
+      const [existing] = await tx
+        .select({ id: purchaseOrder.id })
+        .from(purchaseOrder)
+        .where(
+          and(
+            eq(purchaseOrder.organizationId, organizationId),
+            eq(purchaseOrder.supplierId, supplierId),
+            eq(purchaseOrder.status, 'draft'),
+          ),
+        )
+        .orderBy(desc(purchaseOrder.createdAt), desc(purchaseOrder.id))
+        .limit(1)
+        .for('update');
+      const purchaseOrderId = existing?.id ?? randomUUID();
+      if (existing)
+        await tx
+          .update(purchaseOrder)
+          .set({ updatedAt: new Date() })
+          .where(eq(purchaseOrder.id, purchaseOrderId));
+      else
+        await tx
+          .insert(purchaseOrder)
+          .values({ id: purchaseOrderId, organizationId, supplierId });
+
+      await tx
+        .insert(purchaseOrderItem)
+        .values(
+          pending.map((item) => ({
+            id: randomUUID(),
+            eligibleQuantity: item.eligibleQuantity!,
+            eligibleQuantityUnitCode: item.eligibleQuantityUnitCode!,
+            ingredientId: item.id,
+            purchaseOrderId,
+            quantity: String(
+              suggestedPackages({
+                dailyUsage: (usageById.get(item.id) ?? 0) / DRAFT_USAGE_DAYS,
+                leadDays: item.leadDays,
+                inventoryLevel: Number(item.inventoryLevel),
+                packageBaseQuantity: baseQuantityOf(item)!,
+              }),
+            ),
+            unitPrice: item.price,
+          })),
+        )
+        .onConflictDoNothing();
+
+      return true;
+    });
   }
 
   private selectOrders<T extends Record<string, SQL> = Record<never, never>>(
