@@ -606,6 +606,7 @@
       "invoiceType": "세금계산서 유형",
       "issuedAt": "발행 시간",
       "jobTitle": "직책",
+      "leaveDates": "사용일",
       "leaveEndsAt": "휴가 종료",
       "leaveStartsAt": "휴가 시작",
       "leaveType": "휴가 유형",

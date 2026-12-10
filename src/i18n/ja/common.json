@@ -606,6 +606,7 @@
       "invoiceType": "インボイスの種類",
       "issuedAt": "発行日時",
       "jobTitle": "職種",
+      "leaveDates": "取得日",
       "leaveEndsAt": "休暇終了",
       "leaveStartsAt": "休暇開始",
       "leaveType": "休暇種類",

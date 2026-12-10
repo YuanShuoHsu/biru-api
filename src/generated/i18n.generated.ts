@@ -680,6 +680,7 @@ export type I18nTranslations = {
                 "invoiceType": string;
                 "issuedAt": string;
                 "jobTitle": string;
+                "leaveDates": string;
                 "leaveEndsAt": string;
                 "leaveStartsAt": string;
                 "leaveType": string;

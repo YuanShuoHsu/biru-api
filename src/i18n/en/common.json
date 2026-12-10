@@ -606,6 +606,7 @@
       "invoiceType": "Invoice type",
       "issuedAt": "Issued at",
       "jobTitle": "Job title",
+      "leaveDates": "Leave dates",
       "leaveEndsAt": "Leave end",
       "leaveStartsAt": "Leave start",
       "leaveType": "Leave type",

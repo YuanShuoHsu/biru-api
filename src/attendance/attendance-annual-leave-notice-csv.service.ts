@@ -47,6 +47,7 @@ export class AttendanceAnnualLeaveNoticeCsvService {
         t('granted'),
         t('carriedIn'),
         t('used'),
+        t('leaveDates'),
         t('unused'),
         t('unit'),
         t('settlement'),
@@ -61,6 +62,12 @@ export class AttendanceAnnualLeaveNoticeCsvService {
         row.grantedMinutes,
         row.carriedInMinutes,
         row.usedMinutes,
+        row.leaves
+          .map(
+            ({ endsAt, startsAt }) =>
+              `${platformTime(startsAt)}–${platformTime(endsAt)}`,
+          )
+          .join(' / '),
         row.unusedMinutes,
         minutes,
         this.i18n.t(`common.reports.annualLeaveSettlements.${row.settlement}`, {

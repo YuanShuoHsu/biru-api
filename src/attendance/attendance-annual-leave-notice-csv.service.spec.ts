@@ -30,7 +30,7 @@ const i18n = {
 describe('AttendanceAnnualLeaveNoticeCsvService', () => {
   const actor = { organizationId: 'org', userId: 'owner' } as AttendanceActor;
 
-  it('passes the filters on, translates headers and settlements, sums payouts in dollars and writes times in Taiwan time', async () => {
+  it('passes the filters on, translates headers and settlements, joins leave dates, sums payouts in dollars and writes times in Taiwan time', async () => {
     const attendanceLeavesService = {
       exportAnnualLeaveNotices: vi.fn().mockResolvedValue([
         {
@@ -44,6 +44,18 @@ describe('AttendanceAnnualLeaveNoticeCsvService', () => {
           usedMinutes: 960,
           unusedMinutes: 2880,
           settlement: 'paid',
+          leaves: [
+            {
+              startsAt: new Date('2025-03-03T01:00:00Z'),
+              endsAt: new Date('2025-03-03T10:00:00Z'),
+              leaveMinutes: 480,
+            },
+            {
+              startsAt: new Date('2025-06-02T01:00:00Z'),
+              endsAt: new Date('2025-06-02T10:00:00Z'),
+              leaveMinutes: 480,
+            },
+          ],
           payouts: [
             {
               month: '2025-12',
@@ -70,6 +82,7 @@ describe('AttendanceAnnualLeaveNoticeCsvService', () => {
           usedMinutes: 0,
           unusedMinutes: 4800,
           settlement: 'ongoing',
+          leaves: [],
           payouts: [],
         },
       ]),
@@ -89,9 +102,9 @@ describe('AttendanceAnnualLeaveNoticeCsvService', () => {
       attendanceLeavesService.exportAnnualLeaveNotices,
     ).toHaveBeenCalledWith(actor, query);
     expect(csv).toBe(
-      '﻿員工,電子信箱,期間開始,期間結束,取得特休告知日,核給額度,上年度遞延,已用額度,未休額度,單位,未休處理,特休未休工資\r\n' +
-        'Amy,amy@example.com,2025-01-01 00:00:00,2026-01-01 00:00:00,2025-01-01 09:00:00,3360,480,960,2880,分鐘,已結清,5500.5\r\n' +
-        '"Ben, Jr.",ben@example.com,2026-01-01 00:00:00,2027-01-01 00:00:00,,4800,0,0,4800,分鐘,年度進行中,\r\n',
+      '﻿員工,電子信箱,期間開始,期間結束,取得特休告知日,核給額度,上年度遞延,已用額度,特休日期,未休額度,單位,未休處理,特休未休工資\r\n' +
+        'Amy,amy@example.com,2025-01-01 00:00:00,2026-01-01 00:00:00,2025-01-01 09:00:00,3360,480,960,2025-03-03 09:00:00–2025-03-03 18:00:00 / 2025-06-02 09:00:00–2025-06-02 18:00:00,2880,分鐘,已結清,5500.5\r\n' +
+        '"Ben, Jr.",ben@example.com,2026-01-01 00:00:00,2027-01-01 00:00:00,,4800,0,0,,4800,分鐘,年度進行中,\r\n',
     );
   });
 });

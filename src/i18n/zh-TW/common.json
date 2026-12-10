@@ -606,6 +606,7 @@
       "invoiceType": "發票類型",
       "issuedAt": "開立時間",
       "jobTitle": "職位",
+      "leaveDates": "特休日期",
       "leaveEndsAt": "請假結束",
       "leaveStartsAt": "請假開始",
       "leaveType": "假別",
