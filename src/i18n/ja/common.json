@@ -528,10 +528,18 @@
     "resultUnknown": "返金を送信しましたが、ECPay からの結果がまだ届いていません。再操作はしないでください。システムが自動的に照合し、確認後にこの返金の状態を更新します。"
   },
   "reports": {
+    "attendanceFlags": {
+      "absent": "欠勤",
+      "early": "早退",
+      "late": "遅刻",
+      "missingClockOut": "退勤打刻なし"
+    },
     "csv": {
       "actualConsumption": "実消費量",
       "adjusted": "調整",
+      "attendanceFlags": "勤怠の異常",
       "balance": "変動後在庫",
+      "breakMinutes": "休憩（分）",
       "category": "カテゴリ",
       "clockInAt": "出勤打刻",
       "clockOutAt": "退勤打刻",
@@ -597,7 +605,8 @@
       "variance": "差異",
       "wasted": "廃棄",
       "wastedCost": "廃棄コスト",
-      "wasteReason": "廃棄理由"
+      "wasteReason": "廃棄理由",
+      "workedHours": "計上時間"
     },
     "dayKinds": {
       "holiday": "祝日",

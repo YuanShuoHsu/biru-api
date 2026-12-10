@@ -602,10 +602,18 @@ export type I18nTranslations = {
             "resultUnknown": string;
         };
         "reports": {
+            "attendanceFlags": {
+                "absent": string;
+                "early": string;
+                "late": string;
+                "missingClockOut": string;
+            };
             "csv": {
                 "actualConsumption": string;
                 "adjusted": string;
+                "attendanceFlags": string;
                 "balance": string;
+                "breakMinutes": string;
                 "category": string;
                 "clockInAt": string;
                 "clockOutAt": string;
@@ -672,6 +680,7 @@ export type I18nTranslations = {
                 "wasted": string;
                 "wastedCost": string;
                 "wasteReason": string;
+                "workedHours": string;
             };
             "dayKinds": {
                 "holiday": string;

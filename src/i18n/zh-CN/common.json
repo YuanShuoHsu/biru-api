@@ -528,10 +528,18 @@
     "resultUnknown": "退款已送出但绿界尚未回复结果，请勿重复操作。系统会自动核对，确认后这笔退款会更新状态。"
   },
   "reports": {
+    "attendanceFlags": {
+      "absent": "缺勤",
+      "early": "早退",
+      "late": "迟到",
+      "missingClockOut": "未打下班卡"
+    },
     "csv": {
       "actualConsumption": "实际耗用",
       "adjusted": "调整",
+      "attendanceFlags": "出勤异常",
       "balance": "异动后库存",
+      "breakMinutes": "休息（分钟）",
       "category": "分类",
       "clockInAt": "上班打卡",
       "clockOutAt": "下班打卡",
@@ -597,7 +605,8 @@
       "variance": "差异",
       "wasted": "报废",
       "wastedCost": "报废成本",
-      "wasteReason": "报废原因"
+      "wasteReason": "报废原因",
+      "workedHours": "计入工时（小时）"
     },
     "dayKinds": {
       "holiday": "法定节假日",
