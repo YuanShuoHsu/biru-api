@@ -72,8 +72,12 @@ export const orderReviewItem = pgTable(
   ],
 );
 
-export const orderReviewRelations = relations(orderReview, ({ many }) => ({
+export const orderReviewRelations = relations(orderReview, ({ many, one }) => ({
   items: many(orderReviewItem),
+  order: one(order, {
+    fields: [orderReview.orderId],
+    references: [order.id],
+  }),
 }));
 
 export const orderReviewItemRelations = relations(

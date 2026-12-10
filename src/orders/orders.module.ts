@@ -15,6 +15,7 @@ import { OrderModesController } from './order-modes.controller.js';
 import { OrderCsvService } from './order-csv.service.js';
 import { OrderNotificationsService } from './order-notifications.service.js';
 import { OrderPickupNotificationsService } from './order-pickup-notifications.service.js';
+import { OrderReviewNotificationsService } from './order-review-notifications.service.js';
 import { OrderPricingModule } from './order-pricing.module.js';
 import { OrderQrController } from './order-qr.controller.js';
 import { OrderQrService } from './order-qr.service.js';
@@ -64,6 +65,7 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     OrderCsvService,
     OrderNotificationsService,
     OrderPickupNotificationsService,
+    OrderReviewNotificationsService,
     OrderQrService,
     OrderReviewsService,
     OrderStatsService,

@@ -182,6 +182,14 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "order_review_reply": {
+    "subject": "{organizationName} replied to your feedback on order {orderNumber}",
+    "title": "The store replied to your feedback",
+    "intro": "{organizationName} replied to your feedback on order {orderNumber}:",
+    "action": "View reply",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "low_stock_digest": {
     "subject": "{organizationName}: {count} ingredients at or below their low-stock level",
     "title": "Low-stock reminder",

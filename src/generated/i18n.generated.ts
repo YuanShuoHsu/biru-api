@@ -1067,6 +1067,14 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "order_review_reply": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "low_stock_digest": {
             "subject": string;
             "title": string;
