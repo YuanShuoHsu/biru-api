@@ -5,8 +5,10 @@ import {
   asc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   ne,
+  not,
   notInArray,
   or,
   sql,
@@ -22,6 +24,7 @@ import { localizedTextSql } from '../common/utils/localized-text.js';
 import { reorderSortOrders } from '../common/utils/sort-order.js';
 import {
   catalogItem,
+  catalogItemAddOn,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifier,
@@ -60,7 +63,10 @@ import {
   notFoundError,
   type CatalogErrorCode,
 } from './catalog-errors.js';
-import type { CreateCatalogItemDto } from './dto/create-catalog-item.dto.js';
+import type {
+  CatalogItemAddOnDto,
+  CreateCatalogItemDto,
+} from './dto/create-catalog-item.dto.js';
 import type { CreateCatalogModifierGroupDto } from './dto/create-catalog-modifier-group.dto.js';
 import type { CreateCatalogModifierDto } from './dto/create-catalog-modifier.dto.js';
 import type { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
@@ -96,9 +102,15 @@ const assertNoReferences = (
   );
 };
 
+type ItemAddOn = {
+  catalogItemId: string | null;
+  catalogSectionId: string | null;
+};
+
 type WithItemLinks<T> = T & {
   modifierGroupIds: string[];
   excludedModifierIds: string[];
+  addOns: ItemAddOn[];
 };
 
 const itemLinksQuery = {
@@ -114,6 +126,13 @@ const itemLinksQuery = {
       columns: { catalogModifierId: true },
       orderBy: asc(catalogItemExcludedModifier.catalogModifierId),
     },
+    addOns: {
+      columns: { addOnCatalogItemId: true, addOnCatalogSectionId: true },
+      orderBy: [
+        asc(catalogItemAddOn.sortOrder),
+        asc(catalogItemAddOn.id),
+      ] as SQL[],
+    },
   },
 } as const;
 
@@ -121,12 +140,19 @@ const withItemLinks = <
   T extends {
     modifierGroups: { catalogModifierGroupId: string }[];
     excludedModifiers: { catalogModifierId: string }[];
+    addOns: {
+      addOnCatalogItemId: string | null;
+      addOnCatalogSectionId: string | null;
+    }[];
   },
 >({
   modifierGroups,
   excludedModifiers,
+  addOns,
   ...row
-}: T): WithItemLinks<Omit<T, 'modifierGroups' | 'excludedModifiers'>> => ({
+}: T): WithItemLinks<
+  Omit<T, 'modifierGroups' | 'excludedModifiers' | 'addOns'>
+> => ({
   ...row,
   modifierGroupIds: modifierGroups.map(
     ({ catalogModifierGroupId }) => catalogModifierGroupId,
@@ -134,6 +160,10 @@ const withItemLinks = <
   excludedModifierIds: excludedModifiers.map(
     ({ catalogModifierId }) => catalogModifierId,
   ),
+  addOns: addOns.map(({ addOnCatalogItemId, addOnCatalogSectionId }) => ({
+    catalogItemId: addOnCatalogItemId,
+    catalogSectionId: addOnCatalogSectionId,
+  })),
 });
 
 const selectModifierGroupIds = async (tx: Transaction, catalogItemId: string) =>
@@ -208,6 +238,107 @@ const replaceModifierGroups = async (
           sql`excluded.sort_order`,
         ),
       });
+};
+
+const selectAddOns = (tx: Transaction, catalogItemId: string) =>
+  tx
+    .select({
+      catalogItemId: catalogItemAddOn.addOnCatalogItemId,
+      catalogSectionId: catalogItemAddOn.addOnCatalogSectionId,
+    })
+    .from(catalogItemAddOn)
+    .where(eq(catalogItemAddOn.catalogItemId, catalogItemId))
+    .orderBy(asc(catalogItemAddOn.sortOrder), asc(catalogItemAddOn.id));
+
+const lockAddOnTargets = async (
+  tx: Transaction,
+  table: typeof catalogItem | typeof catalogSection,
+  ids: string[],
+) => {
+  if (!ids.length) return [];
+
+  const found = await tx
+    .select({ ownerOrganizationId: table.ownerOrganizationId })
+    .from(table)
+    .where(inArray(table.id, ids))
+    .for('key share');
+  if (found.length !== ids.length)
+    throw notFoundError('catalogItemAddOnTargetNotFound');
+
+  return found;
+};
+
+const replaceAddOns = async (
+  tx: Transaction,
+  { id: catalogItemId, ownerOrganizationId }: CatalogItem,
+  addOns: CatalogItemAddOnDto[] | undefined,
+) => {
+  if (!addOns) return;
+
+  if (addOns.some((addOn) => !addOn.catalogItemId === !addOn.catalogSectionId))
+    throw badRequestError('catalogItemAddOnTargetRequired');
+  if (addOns.some((addOn) => addOn.catalogItemId === catalogItemId))
+    throw badRequestError('catalogItemAddOnSelf');
+
+  const rows = addOns.map((addOn, sortOrder) => ({
+    id: uuidv4(),
+    catalogItemId,
+    addOnCatalogItemId: addOn.catalogItemId ?? null,
+    addOnCatalogSectionId: addOn.catalogSectionId ?? null,
+    sortOrder,
+  }));
+  const itemRows = rows.filter((row) => row.addOnCatalogItemId);
+  const sectionRows = rows.filter((row) => row.addOnCatalogSectionId);
+  const itemIds = addOns.flatMap((addOn) => addOn.catalogItemId ?? []);
+  const sectionIds = addOns.flatMap((addOn) => addOn.catalogSectionId ?? []);
+
+  const targets = [
+    ...(await lockAddOnTargets(tx, catalogItem, itemIds)),
+    ...(await lockAddOnTargets(tx, catalogSection, sectionIds)),
+  ];
+  if (
+    targets.some(
+      (target) =>
+        target.ownerOrganizationId !== null &&
+        target.ownerOrganizationId !== ownerOrganizationId,
+    )
+  )
+    throw badRequestError('catalogItemAddOnOwnerMismatch');
+
+  const kept = or(
+    itemIds.length
+      ? and(
+          isNotNull(catalogItemAddOn.addOnCatalogItemId),
+          isNull(catalogItemAddOn.addOnCatalogSectionId),
+          inArray(catalogItemAddOn.addOnCatalogItemId, itemIds),
+        )
+      : undefined,
+    sectionIds.length
+      ? and(
+          isNotNull(catalogItemAddOn.addOnCatalogSectionId),
+          isNull(catalogItemAddOn.addOnCatalogItemId),
+          inArray(catalogItemAddOn.addOnCatalogSectionId, sectionIds),
+        )
+      : undefined,
+  );
+  await tx
+    .delete(catalogItemAddOn)
+    .where(
+      and(eq(catalogItemAddOn.catalogItemId, catalogItemId), kept && not(kept)),
+    );
+  for (const [values, target] of [
+    [itemRows, catalogItemAddOn.addOnCatalogItemId],
+    [sectionRows, catalogItemAddOn.addOnCatalogSectionId],
+  ] as const)
+    if (values.length)
+      await tx
+        .insert(catalogItemAddOn)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [catalogItemAddOn.catalogItemId, target],
+          set: { sortOrder: sql`excluded.sort_order`, updatedAt: new Date() },
+          setWhere: ne(catalogItemAddOn.sortOrder, sql`excluded.sort_order`),
+        });
 };
 
 const selectExcludedModifierIds = async (
@@ -569,7 +700,12 @@ export class CatalogService {
 
   async createItem(
     catalogSectionId: string,
-    { modifierGroupIds, excludedModifierIds, ...data }: CreateCatalogItemDto,
+    {
+      modifierGroupIds,
+      excludedModifierIds,
+      addOns,
+      ...data
+    }: CreateCatalogItemDto,
   ): Promise<WithItemLinks<CatalogItem>> {
     assertPromoDateRange(data.priceSpecification);
     assertBrandSection(
@@ -606,11 +742,13 @@ export class CatalogService {
         .returning();
       await replaceModifierGroups(tx, created, modifierGroupIds);
       await replaceExcludedModifiers(tx, created.id, excludedModifierIds);
+      await replaceAddOns(tx, created, addOns);
 
       return {
         ...created,
         modifierGroupIds: await selectModifierGroupIds(tx, created.id),
         excludedModifierIds: await selectExcludedModifierIds(tx, created.id),
+        addOns: await selectAddOns(tx, created.id),
       };
     });
   }
@@ -646,7 +784,12 @@ export class CatalogService {
 
   async updateItem(
     id: string,
-    { modifierGroupIds, excludedModifierIds, ...data }: UpdateCatalogItemDto,
+    {
+      modifierGroupIds,
+      excludedModifierIds,
+      addOns,
+      ...data
+    }: UpdateCatalogItemDto,
   ): Promise<WithItemLinks<CatalogItem>> {
     assertPromoDateRange(data.priceSpecification);
     const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
@@ -683,11 +826,13 @@ export class CatalogService {
       if (!updated) throw notFoundError('catalogItemNotFound');
       await replaceModifierGroups(tx, updated, modifierGroupIds);
       await replaceExcludedModifiers(tx, id, excludedModifierIds);
+      await replaceAddOns(tx, updated, addOns);
 
       return {
         ...updated,
         modifierGroupIds: await selectModifierGroupIds(tx, id),
         excludedModifierIds: await selectExcludedModifierIds(tx, id),
+        addOns: await selectAddOns(tx, id),
       };
     });
   }
@@ -720,13 +865,14 @@ export class CatalogService {
       assertNoReferences('catalogItemListed', 'organizations', organizations);
       const modifierGroupIds = await selectModifierGroupIds(tx, id);
       const excludedModifierIds = await selectExcludedModifierIds(tx, id);
+      const addOns = await selectAddOns(tx, id);
 
       const [deleted] = await tx
         .delete(catalogItem)
         .where(eq(catalogItem.id, id))
         .returning();
 
-      return { ...deleted, modifierGroupIds, excludedModifierIds };
+      return { ...deleted, modifierGroupIds, excludedModifierIds, addOns };
     });
   }
 

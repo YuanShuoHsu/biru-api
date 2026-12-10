@@ -217,6 +217,10 @@ export type I18nTranslations = {
             "idempotencyConflict": string;
         };
         "catalog": {
+            "catalogItemAddOnOwnerMismatch": string;
+            "catalogItemAddOnSelf": string;
+            "catalogItemAddOnTargetNotFound": string;
+            "catalogItemAddOnTargetRequired": string;
             "catalogItemListed": string;
             "catalogItemModifierGroupOwnerMismatch": string;
             "catalogItemNotFound": string;

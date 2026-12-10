@@ -143,6 +143,10 @@
     "idempotencyConflict": "The earlier attempt was already recorded with different details. Check the records list instead of recording it again."
   },
   "catalog": {
+    "catalogItemAddOnOwnerMismatch": "Brand items can only add brand items or categories; store-exclusive items can also add the same store's exclusive items or categories",
+    "catalogItemAddOnSelf": "An add-on can't be the item itself",
+    "catalogItemAddOnTargetNotFound": "Add-on item or category not found. It may have been deleted",
+    "catalogItemAddOnTargetRequired": "An add-on needs exactly one item or one category",
     "catalogItemListed": "These stores still have a listing of this item: {names}. It can't be deleted yet",
     "catalogItemModifierGroupOwnerMismatch": "Brand items can only link brand modifier groups; store-exclusive items can also link the same store's exclusive groups",
     "catalogItemNotFound": "Item not found. It may have been deleted",

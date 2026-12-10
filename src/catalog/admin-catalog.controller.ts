@@ -133,6 +133,11 @@ export class AdminCatalogController {
         ownerColumn: 'catalogItemId',
       },
     },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', response: true },
+      via: { table: 'catalogItemAddOn', ownerColumn: 'catalogItemId' },
+    },
   )
   @ApiOperation({ summary: '在品牌目錄分類建立品項' })
   async createItem(
@@ -198,6 +203,11 @@ export class AdminCatalogController {
         table: 'catalogItemExcludedModifier',
         ownerColumn: 'catalogItemId',
       },
+    },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
+      via: { table: 'catalogItemAddOn', ownerColumn: 'catalogItemId' },
     },
   )
   @ApiOperation({ summary: '更新目錄品項' })

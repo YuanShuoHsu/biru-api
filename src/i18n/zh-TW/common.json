@@ -143,6 +143,10 @@
     "idempotencyConflict": "先前那次已用不同內容記錄，請在紀錄列表確認，不要重複記錄。"
   },
   "catalog": {
+    "catalogItemAddOnOwnerMismatch": "品牌商品只能加購品牌商品或分類；門市獨家商品也可加購同一門市的獨家商品或分類",
+    "catalogItemAddOnSelf": "加購品項不能是品項本身",
+    "catalogItemAddOnTargetNotFound": "找不到加購的商品或分類，可能已被刪除",
+    "catalogItemAddOnTargetRequired": "加購要指定一個品項或一個分類，只能擇一",
     "catalogItemListed": "以下門市仍有此商品的上架資料：{names}，暫時無法刪除",
     "catalogItemModifierGroupOwnerMismatch": "品牌商品只能連結品牌選項群組；門市獨家商品也可連結同一門市的獨家群組",
     "catalogItemNotFound": "找不到商品，可能已被刪除",

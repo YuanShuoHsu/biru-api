@@ -3,6 +3,14 @@ import { ApiProperty, PickType } from '@nestjs/swagger';
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { MenuItemResponseDto } from '../../menus/dto/menu-item-response.dto.js';
 
+export class CatalogItemAddOnResponseDto {
+  @ApiProperty({ nullable: true, type: String })
+  catalogItemId: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  catalogSectionId: string | null;
+}
+
 export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
   'id',
   'name',
@@ -48,6 +56,12 @@ export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
     type: [String],
   })
   modifierGroupIds: string[];
+
+  @ApiProperty({
+    description: '這個品項的加購目標，依排列順序',
+    type: [CatalogItemAddOnResponseDto],
+  })
+  addOns: CatalogItemAddOnResponseDto[];
 
   @ApiProperty()
   sortOrder: number;
