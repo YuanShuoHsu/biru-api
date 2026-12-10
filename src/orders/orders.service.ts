@@ -171,7 +171,6 @@ import { isProblemAwaitingRecheck } from './problem-recheck.js';
 import {
   IN_FLIGHT_ORDER_TICKET_STATUSES,
   orderTicketPrinterIdsOf,
-  OrderTicketService,
   toOrderTicketJobDto,
 } from './order-ticket.service.js';
 import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
@@ -416,7 +415,6 @@ export class OrdersService {
     private readonly inventoryTransactionsService: InventoryTransactionsService,
     private readonly orderPricingService: OrderPricingService,
     private readonly orderQrService: OrderQrService,
-    private readonly orderTicketService: OrderTicketService,
     private readonly eventEmitter: EventEmitter2,
     private readonly menuStockService: MenuStockService,
     private readonly prepEstimateService: PrepEstimateService,
@@ -777,9 +775,6 @@ export class OrdersService {
           await this.inventoryTransactionsService.consume(orderId, tx, {
             enforceStock: true,
           }));
-
-        if (created.orderStatus === 'OrderProcessing')
-          await this.orderTicketService.enqueueOrder(tx, orderId, org.id);
 
         const [createdInvoice] =
           total > 0
@@ -1383,12 +1378,6 @@ export class OrdersService {
       );
 
     for (const { discountCode, id, sellerId } of updated) {
-      if (rule.printsOrderTicket)
-        await this.orderTicketService.enqueueOrder(tx, id, sellerId);
-
-      if (rule.withdrawsOrderTicket)
-        await this.orderTicketService.withdrawOrder(tx, id);
-
       if (rule.recordsPayment) await this.pointsService.earnForOrder(tx, id);
 
       if (rule.withdrawsPoints)
@@ -1527,10 +1516,6 @@ export class OrdersService {
         )
         .returning();
       if (!updated) throw conflictError('cupAlreadyReceived');
-
-      await this.orderTicketService.enqueueOrder(tx, orderId, org.id, [
-        orderItemId,
-      ]);
 
       return updated;
     });

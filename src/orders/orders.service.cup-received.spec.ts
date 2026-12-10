@@ -35,7 +35,6 @@ const OWN_CUP_ADD_ON = JSON.stringify([
 describe('OrdersService.receiveOrderItemCup', () => {
   let client: PGlite;
   let emit: ReturnType<typeof vi.spyOn>;
-  let enqueueOrder: ReturnType<typeof vi.fn>;
   let service: OrdersService;
 
   const cupReceivedAtOf = async (orderItemId: string) =>
@@ -52,14 +51,12 @@ describe('OrdersService.receiveOrderItemCup', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     const eventEmitter = new EventEmitter2();
     emit = vi.spyOn(eventEmitter, 'emit');
-    enqueueOrder = vi.fn().mockResolvedValue([]);
     service = new OrdersService(
       db as unknown as DrizzleDB,
       {} as never,
       {} as never,
       {} as never,
       {} as never,
-      { enqueueOrder } as never,
       eventEmitter,
       {} as never,
       {} as never,
@@ -95,10 +92,9 @@ describe('OrdersService.receiveOrderItemCup', () => {
 
   beforeEach(() => {
     emit.mockClear();
-    enqueueOrder.mockClear();
   });
 
-  it('記下收杯時間、只把這杯排進工作單，並通知看板', async () => {
+  it('記下收杯時間並通知看板，不排工作單', async () => {
     await expect(
       service.receiveOrderItemCup('biru', 'processing', 'own-cup'),
     ).resolves.toMatchObject({
@@ -108,12 +104,9 @@ describe('OrdersService.receiveOrderItemCup', () => {
 
     expect(await cupReceivedAtOf('own-cup')).toBeInstanceOf(Date);
     expect(await cupReceivedAtOf('add-on-cup')).toBeNull();
-    expect(enqueueOrder).toHaveBeenCalledExactlyOnceWith(
-      expect.anything(),
-      'processing',
-      'org',
-      ['own-cup'],
-    );
+    expect(
+      (await client.query('select id from order_ticket_job')).rows,
+    ).toEqual([]);
     expect(emit).toHaveBeenCalledWith(ORDER_UPDATED_EVENT, {
       orderId: 'processing',
       organizationId: 'org',
@@ -127,7 +120,7 @@ describe('OrdersService.receiveOrderItemCup', () => {
     ).resolves.toMatchObject({ cupReceivedAt: expect.any(Date) });
   });
 
-  it('重複收杯時拒絕，不再排單也不改時間', async () => {
+  it('重複收杯時拒絕，不改時間', async () => {
     const first = await cupReceivedAtOf('own-cup');
 
     await expect(
@@ -137,7 +130,6 @@ describe('OrdersService.receiveOrderItemCup', () => {
       response: { code: 'cupAlreadyReceived' },
     });
     expect(await cupReceivedAtOf('own-cup')).toEqual(first);
-    expect(enqueueOrder).not.toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalled();
   });
 
@@ -149,7 +141,6 @@ describe('OrdersService.receiveOrderItemCup', () => {
       response: { code: 'notOwnCupItem' },
     });
     expect(await cupReceivedAtOf('glass')).toBeNull();
-    expect(enqueueOrder).not.toHaveBeenCalled();
   });
 
   it('訂單不屬於這家店時回 404', async () => {
@@ -189,7 +180,6 @@ describe('OrdersService.receiveOrderItemCup', () => {
       response: { code: 'statusChanged' },
     });
     expect(await cupReceivedAtOf('ready-cup')).toBeNull();
-    expect(enqueueOrder).not.toHaveBeenCalled();
   });
 
   it('已全數退款的品項拒絕', async () => {
@@ -200,6 +190,5 @@ describe('OrdersService.receiveOrderItemCup', () => {
       response: { code: 'orderItemRefunded' },
     });
     expect(await cupReceivedAtOf('refunded-cup')).toBeNull();
-    expect(enqueueOrder).not.toHaveBeenCalled();
   });
 });

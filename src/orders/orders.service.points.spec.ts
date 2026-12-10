@@ -38,7 +38,6 @@ describe('OrdersService 轉換時的點數', () => {
       } as never,
       {} as never,
       {} as never,
-      { enqueueOrder: vi.fn(), withdrawOrder: vi.fn() } as never,
       new EventEmitter2(),
       { refresh: vi.fn() } as never,
       {} as never,

@@ -21,7 +21,6 @@ import type { CreateOrderDto } from './dto/create-order.dto.js';
 import { issueOrderQrSession } from './order-qr-token.js';
 import type { OrderQrService } from './order-qr.service.js';
 import type { OrderPricingService } from './order-pricing.service.js';
-import type { OrderTicketService } from './order-ticket.service.js';
 import { OrdersService } from './orders.service.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import type { PrepEstimateService } from './prep-estimate.service.js';
@@ -189,7 +188,6 @@ const createService = ({
       {
         secretOf: vi.fn().mockResolvedValue(qrSecret),
       } as unknown as OrderQrService,
-      { enqueueOrder: vi.fn() } as unknown as OrderTicketService,
       eventEmitter,
       menuStock as unknown as MenuStockService,
       {

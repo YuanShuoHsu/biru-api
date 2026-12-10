@@ -25,7 +25,6 @@ describe('OrdersService.listOrders', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
       { expectedPoints: () => Promise.resolve(new Map()) } as never,
     );
 

@@ -30,7 +30,6 @@ describe('OrdersService.exportOrders', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
     );
 
     const orders = Array.from(

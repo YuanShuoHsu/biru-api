@@ -88,10 +88,8 @@ import {
 import { InventoryTransactionsService } from '../../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../../inventory/menu-stock.service.js';
 import { notFoundError } from '../../orders/order-errors.js';
-import { OrderTicketService } from '../../orders/order-ticket.service.js';
 import {
   getRefundChannel,
-  isOrderTicketPrintable,
   isRefundable,
 } from '../../orders/order-transitions.js';
 import { PointsService } from '../../points/points.service.js';
@@ -174,7 +172,6 @@ export class EcpayOrderRefundService {
     private readonly ecpayGetIssueInvoiceService: EcpayGetIssueInvoiceService,
     private readonly couponsService: CouponsService,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
-    private readonly orderTicketService: OrderTicketService,
     private readonly pointsService: PointsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly i18n: I18nService<I18nTranslations>,
@@ -362,7 +359,7 @@ export class EcpayOrderRefundService {
 
     let offerStockChanged = false;
     const settled = await this.db.transaction(async (tx) => {
-      const [locked] = await tx
+      await tx
         .select({ orderStatus: order.orderStatus })
         .from(order)
         .where(eq(order.id, claimed.orderId))
@@ -374,15 +371,6 @@ export class EcpayOrderRefundService {
         .where(eq(refund.id, claimed.id))
         .for('update');
       if (current?.status !== 'settling') return false;
-
-      // 餐點交出去之後才退款就不必通知吧台
-      if (locked && isOrderTicketPrintable(locked.orderStatus))
-        await this.orderTicketService.enqueueRefund(
-          tx,
-          claimed.id,
-          claimed.orderId,
-          found.sellerId,
-        );
 
       await this.pointsService.revokeForOrder(tx, {
         orderBecomesTerminal: plan.isFull,
