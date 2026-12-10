@@ -15,6 +15,7 @@ export const attendanceErrorCodes = [
   'annualLeaveDeferralInUse',
   'annualLeaveDeferralInvalid',
   'attendanceAnnualLeaveNoticeExportTooLarge',
+  'attendanceHolidaySubstituteExportTooLarge',
   'attendanceLeaveBalanceExportTooLarge',
   'attendanceLeaveCaseExportTooLarge',
   'attendanceShiftExportTooLarge',

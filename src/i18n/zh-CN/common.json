@@ -4,6 +4,7 @@
     "annualLeaveDeferralInUse": "下一期已用掉递延的特休时数，无法撤销递延协议。",
     "annualLeaveDeferralInvalid": "这个特休年度无法记录递延协议，可能已有协议、已离职或年度不存在。",
     "attendanceAnnualLeaveNoticeExportTooLarge": "符合条件的特休通知超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
+    "attendanceHolidaySubstituteExportTooLarge": "符合条件的国定假日补假超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveBalanceExportTooLarge": "符合条件的休假额度超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveCaseExportTooLarge": "符合条件的事件假额度超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "attendanceShiftExportTooLarge": "符合条件的班表超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
@@ -600,6 +601,8 @@
       "grossMarginRate": "毛利率",
       "grossProfit": "毛利",
       "headcount": "人数",
+      "holidayDate": "国定假日",
+      "holidayName": "节日",
       "hour": "小时",
       "ingredient": "食材",
       "invoiceNumber": "发票号码",
@@ -645,6 +648,7 @@
       "shiftStartsAt": "班次开始",
       "standardCost": "标准成本",
       "status": "状态",
+      "substituteDate": "补假日",
       "subtotal": "小计",
       "tableNumber": "桌号",
       "tax": "税额",
@@ -670,6 +674,11 @@
       "regularLeave": "例假",
       "restDay": "休息日",
       "workday": "工作日"
+    },
+    "holidaySubstituteStatuses": {
+      "pending": "待指定",
+      "designated": "已指定",
+      "notOwed": "无须补假，请撤销"
     },
     "inventoryTransactionReasons": {
       "batch": "制作批次",

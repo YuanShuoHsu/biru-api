@@ -78,6 +78,7 @@ export type I18nTranslations = {
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
             "attendanceAnnualLeaveNoticeExportTooLarge": string;
+            "attendanceHolidaySubstituteExportTooLarge": string;
             "attendanceLeaveBalanceExportTooLarge": string;
             "attendanceLeaveCaseExportTooLarge": string;
             "attendanceShiftExportTooLarge": string;
@@ -674,6 +675,8 @@ export type I18nTranslations = {
                 "grossMarginRate": string;
                 "grossProfit": string;
                 "headcount": string;
+                "holidayDate": string;
+                "holidayName": string;
                 "hour": string;
                 "ingredient": string;
                 "invoiceNumber": string;
@@ -719,6 +722,7 @@ export type I18nTranslations = {
                 "shiftStartsAt": string;
                 "standardCost": string;
                 "status": string;
+                "substituteDate": string;
                 "subtotal": string;
                 "tableNumber": string;
                 "tax": string;
@@ -744,6 +748,11 @@ export type I18nTranslations = {
                 "regularLeave": string;
                 "restDay": string;
                 "workday": string;
+            };
+            "holidaySubstituteStatuses": {
+                "pending": string;
+                "designated": string;
+                "notOwed": string;
             };
             "inventoryTransactionReasons": {
                 "batch": string;

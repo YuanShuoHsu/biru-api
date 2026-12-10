@@ -67,6 +67,7 @@ import { countedRequestStatuses } from './attendance-rules.js';
 import {
   ATTENDANCE_HOLIDAY_SUBSTITUTE_DATE_FILTER_FIELDS,
   ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
+  AttendanceHolidaySubstituteExportQueryDto,
   AttendanceHolidaySubstitutePaginationQueryDto,
   CreateAttendanceHolidaySubstituteDto,
 } from './dto/attendance-holiday-substitute.dto.js';
@@ -177,6 +178,7 @@ export const ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS = 10_000;
 export const ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS = 10_000;
 
 export const ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS = 10_000;
+export const ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS = 10_000;
 
 @Injectable()
 export class AttendanceLeavesService {
@@ -1718,12 +1720,92 @@ export class AttendanceLeavesService {
     actor: AttendanceActor,
     query: AttendanceHolidaySubstitutePaginationQueryDto,
   ) {
+    return this.pageHolidaySubstitutes(
+      await this.loadHolidaySubstitutes(actor, query.year),
+      query,
+    );
+  }
+
+  async exportHolidaySubstitutes(
+    actor: AttendanceActor,
+    query: AttendanceHolidaySubstituteExportQueryDto,
+  ) {
+    const { data, total } = this.pageHolidaySubstitutes(
+      await this.loadHolidaySubstitutes(actor, query.year),
+      Object.assign(
+        new AttendanceHolidaySubstitutePaginationQueryDto(),
+        query,
+        {
+          limit: ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS,
+          offset: 0,
+        },
+      ),
+    );
+    if (total > ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceHolidaySubstituteExportTooLarge', {
+        max: ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'holidaySubstitute.export',
+        actor.organizationId,
+        Object.fromEntries(
+          Object.entries({
+            ...redactAuditFields(
+              Object.fromEntries(Object.entries(query)),
+              new Set([
+                'quickFilterValue',
+                ...(query.filterField &&
+                ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS.some(
+                  (field) => field === query.filterField,
+                )
+                  ? ['filterValue']
+                  : []),
+              ]),
+            ),
+            rowCount: total,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private pageHolidaySubstitutes<
+    Row extends {
+      id: string;
+      employeeName: string;
+      holidayDate: string;
+    },
+  >(rows: Row[], query: AttendanceHolidaySubstitutePaginationQueryDto) {
+    return pageInMemory(rows, query, {
+      defaultSort: (first, second) =>
+        first.holidayDate.localeCompare(second.holidayDate) ||
+        first.employeeName.localeCompare(second.employeeName),
+      stringFields: ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
+      dateFields: ATTENDANCE_HOLIDAY_SUBSTITUTE_DATE_FILTER_FIELDS,
+      enumFields: [],
+      numberFields: [],
+      textFields: [
+        'employeeName',
+        'employeeEmail',
+        'holidayName',
+        'holidayDate',
+      ],
+    });
+  }
+
+  private async loadHolidaySubstitutes(actor: AttendanceActor, year: number) {
     const employees = await this.holidaySubstituteEmployees(actor);
     const { holidays, owed, rows } = await loadHolidaySubstitutes(
       this.db,
       employees,
-      `${query.year}-01-01`,
-      `${query.year}-12-31`,
+      `${year}-01-01`,
+      `${year}-12-31`,
     );
     const shifts = rows.length
       ? await this.db
@@ -1745,7 +1827,7 @@ export class AttendanceLeavesService {
       ),
       ...rows.map((row) => `${row.employeeId}:${row.holidayDate}`),
     ]);
-    const data = [...keys].map((key) => {
+    return [...keys].map((key) => {
       const [employeeId, holidayDate] = key.split(':');
       const substitute = rows.find(
         (row) =>
@@ -1770,21 +1852,6 @@ export class AttendanceLeavesService {
           shifts.find((shift) => shift.id === substitute?.shiftId)?.startsAt ??
           null,
       };
-    });
-    return pageInMemory(data, query, {
-      defaultSort: (first, second) =>
-        first.holidayDate.localeCompare(second.holidayDate) ||
-        first.employeeName.localeCompare(second.employeeName),
-      stringFields: ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
-      dateFields: ATTENDANCE_HOLIDAY_SUBSTITUTE_DATE_FILTER_FIELDS,
-      enumFields: [],
-      numberFields: [],
-      textFields: [
-        'employeeName',
-        'employeeEmail',
-        'holidayName',
-        'holidayDate',
-      ],
     });
   }
 
