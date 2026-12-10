@@ -70,7 +70,7 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   priceSpecification?: PriceSpecificationDto | null;
 
   @ApiPropertyOptional({ description: '停止供應，所有門市一起下架' })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   discontinued?: boolean;
 
