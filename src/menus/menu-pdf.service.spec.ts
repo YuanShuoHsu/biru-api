@@ -54,6 +54,7 @@ const menuOf = (sections: { name: string; items: number }[]) =>
         name: `${name} ${index + 1}`,
         description: '冷萃麥茶加氣泡水，上層鋪咖啡奶蓋。',
         offers: [{ price: '140.00' }],
+        excludedModifierIds: [],
         modifierGroups: [
           {
             displayName: '辣度',
@@ -479,6 +480,50 @@ describe('MenuPdfService', () => {
     expect(Object.fromEntries(options)).toEqual({
       辣度: '不辣・大辣\u00a0+10',
       加購: '加麵\u00a0+20・加蛋\u00a0+15',
+    });
+  });
+
+  it('leaves out options the item excludes or that miss their required options', async () => {
+    const menu = menuOf([{ name: '飲品', items: 1 }]);
+    const [item] = menu.sections[0].menuItems;
+    item.modifierGroups = [
+      {
+        displayName: '冰量',
+        modifiers: [
+          { id: 'ice', displayName: '正常冰', priceAdjustment: null },
+          { id: 'no-ice', displayName: '去冰', priceAdjustment: null },
+        ],
+      },
+      {
+        displayName: '溫度',
+        modifiers: [{ id: 'hot', displayName: '熱', priceAdjustment: null }],
+      },
+      {
+        displayName: '奶蓋',
+        modifiers: [
+          { id: 'foam', displayName: '加奶蓋', priceAdjustment: '15.00' },
+          {
+            id: 'extra-foam',
+            displayName: '雙倍奶蓋',
+            priceAdjustment: '25.00',
+            requiredModifiersMissing: true,
+          },
+        ],
+      },
+    ] as unknown as typeof item.modifierGroups;
+    item.excludedModifierIds = ['no-ice', 'hot'];
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    const options = t.mock.calls
+      .filter(([key]) => key === 'common.menus.pdf.option')
+      .map(([, { args }]) => args as { name: string; values: string })
+      .map(({ name, values }) => [name, values]);
+    expect(Object.fromEntries(options)).toEqual({
+      冰量: '正常冰',
+      奶蓋: '加奶蓋\u00a0+15',
+      加購: '加麵\u00a0+20',
     });
   });
 

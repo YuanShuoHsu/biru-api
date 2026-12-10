@@ -9,6 +9,7 @@ import { notBanned } from '../common/utils/users.js';
 import {
   attendanceAnnualLeaveNotice,
   attendanceEmployee,
+  attendanceEvent,
   attendanceRequest,
   attendanceShift,
 } from '../db/schema/attendance.js';
@@ -217,6 +218,8 @@ export class AttendanceNotificationsService {
       ),
       lte(attendanceShift.endsAt, now),
       unfinishedShift,
+      sql`EXISTS (SELECT 1 FROM ${attendanceEvent} punched
+        WHERE punched.shift_id = ${attendanceShift.id})`,
       sql`NOT EXISTS (SELECT 1 FROM ${attendanceRequest} pending
         WHERE pending.shift_id = ${attendanceShift.id}
           AND pending.kind = 'correction' AND pending.status = 'pending')`,
