@@ -222,7 +222,7 @@ describe('OrderTicketService 出單機（PGlite）', () => {
       await expect(mismatches()).resolves.toEqual([]);
     });
 
-    it('移除時一併刪掉工作站（和印表機一樣不留存），品項與分類的兩個欄位一起清空，之後還原的品項也一樣', async () => {
+    it('移除時一併刪掉工作站（工作站的刪除會留存），品項與分類的兩個欄位一起清空，之後還原的品項也一樣', async () => {
       const bar = await service.createPrinter('biru', '吧台');
       const kitchen = await service.createPrinter('biru', '廚房');
       await client.exec(
@@ -246,10 +246,10 @@ describe('OrderTicketService 出單機（PGlite）', () => {
       ]);
       expect(
         await db
-          .select({ recordId: deletedRecord.recordId })
+          .select({ tableName: deletedRecord.tableName })
           .from(deletedRecord)
-          .where(eq(deletedRecord.tableName, 'kitchen_station')),
-      ).toEqual([]);
+          .where(eq(deletedRecord.recordId, kitchen.id)),
+      ).toEqual([{ tableName: 'kitchen_station' }]);
       await expect(mappingsOf('menu_section')).resolves.toEqual([
         {
           id: 'food',

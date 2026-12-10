@@ -39,6 +39,7 @@ import {
   supplier,
 } from '../../db/schema/inventory.js';
 import { invoice } from '../../db/schema/invoices.js';
+import { kitchenStation } from '../../db/schema/kitchen-stations.js';
 import {
   menu,
   menuItem,
@@ -125,6 +126,7 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
   equipmentMaintenanceTask,
   equipmentMaintenanceLog,
   purchaseOrder,
+  kitchenStation,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -186,12 +188,14 @@ const FK_LABEL_SOURCES: Partial<
 > = {
   menuSection: {
     catalogSectionId: { table: catalogSection, column: 'name' },
+    kitchenStationId: { table: kitchenStation, column: 'name' },
     menuId: { table: menu, column: 'name' },
     orderTicketPrinterId: { table: printer, column: 'name' },
     parentSectionId: { table: menuSection, column: 'name' },
   },
   menuItem: {
     catalogItemId: { table: catalogItem, column: 'name' },
+    kitchenStationId: { table: kitchenStation, column: 'name' },
     menuId: { table: menu, column: 'name' },
     menuSectionId: { table: menuSection, column: 'name' },
     orderTicketPrinterId: { table: printer, column: 'name' },

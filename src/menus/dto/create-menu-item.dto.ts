@@ -177,4 +177,15 @@ export class CreateMenuItemDto {
   @IsString()
   @IsNotEmpty()
   orderTicketPrinterId?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      '工作站；不能和不同於目前值的 orderTicketPrinterId 同時送出，null 時沿用所屬分類',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  kitchenStationId?: string | null;
 }

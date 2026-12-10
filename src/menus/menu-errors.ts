@@ -14,6 +14,8 @@ export const menuErrorCodes = [
   'addOnTargetRequired',
   'eligibleQuantityExceedsDailyLimit',
   'fixedSweetnessLevelRequired',
+  'kitchenStationNotFound',
+  'kitchenStationWithPrinter',
   'menuItemModifierGroupNotFound',
   'menuItemNotFound',
   'menuNotFound',

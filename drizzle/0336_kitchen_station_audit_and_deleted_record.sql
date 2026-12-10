@@ -1,0 +1,2 @@
+ALTER TYPE "public"."audit_resource" ADD VALUE 'kitchenStation';--> statement-breakpoint
+CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."kitchen_station" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();

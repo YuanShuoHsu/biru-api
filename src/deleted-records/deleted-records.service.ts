@@ -209,6 +209,7 @@ const AUDIT_TARGETS: Partial<
   cash_device: { resource: 'cashDevice' },
   equipment: { resource: 'equipment' },
   equipment_maintenance_task: { resource: 'equipmentMaintenanceTask' },
+  kitchen_station: { resource: 'kitchenStation' },
   operating_cost: { resource: 'operatingCost' },
   catalog_item: { resource: 'catalogItem' },
   catalog_item_add_on: { resource: 'catalogItemAddOn' },
