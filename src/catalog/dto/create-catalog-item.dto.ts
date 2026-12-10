@@ -82,6 +82,7 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   @IsArray()
   @ArrayMaxSize(100)
   @IsString({ each: true })
+  @IsNotEmpty({ each: true })
   @Transform(({ value }: { value: unknown }) =>
     Array.isArray(value) ? [...new Set(value)] : value,
   )
@@ -96,6 +97,7 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   @ArrayMaxSize(100)
   @ArrayUnique()
   @IsString({ each: true })
+  @IsNotEmpty({ each: true })
   modifierGroupIds?: string[];
 
   @ApiPropertyOptional({

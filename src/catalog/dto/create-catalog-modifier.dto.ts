@@ -7,6 +7,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsNotEmpty,
   IsOptional,
   IsString,
   ValidateIf,
@@ -83,6 +84,7 @@ export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
   @IsArray()
   @ArrayMaxSize(100)
   @IsString({ each: true })
+  @IsNotEmpty({ each: true })
   @Transform(uniqueIds)
   requiresModifierIds?: string[];
 
@@ -95,6 +97,7 @@ export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
   @IsArray()
   @ArrayMaxSize(100)
   @IsString({ each: true })
+  @IsNotEmpty({ each: true })
   @Transform(uniqueIds)
   excludesModifierIds?: string[];
 }
