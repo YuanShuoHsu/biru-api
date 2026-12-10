@@ -23,9 +23,11 @@ import {
   type NullsAs,
   orderByDirection,
 } from '../common/utils/data-grid-sort.js';
+import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
 import {
   auditResourceEnum,
   type AuditChangeLabels,
+  type AuditResource,
 } from '../db/schema/audit.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -67,6 +69,18 @@ const isAuditResource = (
   resource: string,
 ): resource is (typeof auditResourceEnum.enumValues)[number] =>
   auditResourceEnum.enumValues.some((value) => value === resource);
+
+const AUDIT_LOG_READ_PERMISSIONS: Partial<
+  Record<AuditResource, PermissionRequest>
+> = {
+  operatingCost: { operatingCost: ['read'] },
+};
+
+const unreadableAuditResources = (role: string) =>
+  Object.entries(AUDIT_LOG_READ_PERMISSIONS).flatMap(
+    ([resource, permission]) =>
+      permission && !isAuthorized(role, permission) ? [resource] : [],
+  );
 
 const organizationCondition = (
   operator: string,
@@ -297,8 +311,15 @@ export class AuditService {
     scope?: { organizationId: string; role: string },
     resource?: string,
   ): SQL {
+    const unreadable = scope ? unreadableAuditResources(scope.role) : [];
     const auditLogConditions = and(
       scope ? sql`a.organization_id = ${scope.organizationId}` : undefined,
+      unreadable.length
+        ? sql`a.resource::text NOT IN (${sql.join(
+            unreadable.map((value) => sql`${value}`),
+            sql`, `,
+          )})`
+        : undefined,
       resource
         ? isAuditResource(resource)
           ? sql`a.resource = ${resource}`
