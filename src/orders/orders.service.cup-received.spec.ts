@@ -94,7 +94,7 @@ describe('OrdersService.receiveOrderItemCup', () => {
     emit.mockClear();
   });
 
-  it('記下收杯時間並通知看板，不排工作單', async () => {
+  it('記下收杯時間並通知看板', async () => {
     await expect(
       service.receiveOrderItemCup('biru', 'processing', 'own-cup'),
     ).resolves.toMatchObject({
