@@ -4,6 +4,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
+  IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
@@ -174,5 +175,6 @@ export class CreateMenuItemDto {
   })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   orderTicketPrinterId?: string | null;
 }
