@@ -14,6 +14,7 @@ import {
   catalogModifier,
   catalogSection,
 } from '../db/schema/catalog.js';
+import { ingredient } from '../db/schema/inventory.js';
 import { menu, menuItem, menuSection, modifier } from '../db/schema/menus.js';
 import { storePhoto } from '../db/schema/store-photos.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -37,6 +38,7 @@ export const IMAGE_TABLES = {
   catalogSection,
   catalogItem,
   catalogModifier,
+  ingredient,
 } satisfies Record<ImageKind, unknown>;
 
 @Injectable()

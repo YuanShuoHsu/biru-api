@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 
+import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { PGlite } from '@electric-sql/pglite';
@@ -11,6 +12,7 @@ import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { ingredient } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -438,6 +440,9 @@ describe('食材庫存批次與先到期先出', () => {
       db,
       service,
       new IngredientPriceHistoryService(db),
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
     );
 
     const created = await ingredients.create(ORG, {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { PGlite } from '@electric-sql/pglite';
 import { NotFoundException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
@@ -15,6 +16,7 @@ import {
   supplier,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -59,6 +61,9 @@ describe('食材報價歷史', () => {
       db,
       { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
       history,
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
     );
   }, 60_000);
 

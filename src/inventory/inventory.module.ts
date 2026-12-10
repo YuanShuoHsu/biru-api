@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { ImagesModule } from '../images/images.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
@@ -21,7 +22,7 @@ import { SuppliersController } from './suppliers.controller.js';
 import { SuppliersService } from './suppliers.service.js';
 
 @Module({
-  imports: [MailsModule],
+  imports: [ImagesModule, MailsModule],
   controllers: [
     OrganizationInventoryController,
     IngredientsController,

@@ -46,6 +46,8 @@ import {
 } from '../db/schema/inventory.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
+import { withImageUrl } from '../images/image-url.js';
 
 import {
   CreateIngredientDto,
@@ -102,12 +104,17 @@ const omitPurchasing = (dto: IngredientResponseDto): IngredientResponseDto =>
     url: undefined,
   });
 
+const withIngredientImageUrl = <T extends { id: string; image: string | null }>(
+  row: T,
+) => ({ ...row, imageUrl: withImageUrl('ingredient', row).imageUrl });
+
 @Injectable()
 export class IngredientsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
     private readonly ingredientPriceHistoryService: IngredientPriceHistoryService,
+    private readonly imageStorage: ImageStorageService,
   ) {}
 
   async findAll(
@@ -244,7 +251,7 @@ export class IngredientsService {
       data: rows.map(
         ({ ingredient: row, supplierName: name, recipeName, unitPrice }) => {
           const dto = {
-            ...row,
+            ...withIngredientImageUrl(row),
             supplierName: name,
             recipeName,
             priceCurrency,
@@ -311,7 +318,7 @@ export class IngredientsService {
     ]);
 
     const dto = {
-      ...found,
+      ...withIngredientImageUrl(found),
       supplierName,
       recipeName,
       priceCurrency,
@@ -341,6 +348,8 @@ export class IngredientsService {
     await this.assertSupplierInOrganization(dto.supplierId, organizationId);
     if (dto.recipeId)
       await this.assertSourceRecipe(organizationId, dto.recipeId, dto.unitCode);
+    if (dto.image)
+      dto.image = await this.imageStorage.store('ingredient', dto.image);
 
     const created = await this.db.transaction(async (tx) => {
       await tx
@@ -369,7 +378,7 @@ export class IngredientsService {
     });
 
     return {
-      ...created,
+      ...withIngredientImageUrl(created),
       supplierName: await this.supplierNameOf(created.supplierId),
       recipeName: await this.recipeNameOf(created.recipeId),
       priceCurrency,
@@ -428,6 +437,8 @@ export class IngredientsService {
         dto.unitCode ?? existing.unitCode,
         ingredientId,
       );
+    if (dto.image)
+      dto.image = await this.imageStorage.store('ingredient', dto.image);
 
     const counted = await this.db.transaction(async (tx) => {
       const [row] = Object.keys(dto).length
@@ -481,7 +492,7 @@ export class IngredientsService {
     );
 
     return {
-      ...updated,
+      ...withIngredientImageUrl(updated),
       supplierName: await this.supplierNameOf(updated.supplierId),
       recipeName: await this.recipeNameOf(updated.recipeId),
       priceCurrency: existing.priceCurrency,

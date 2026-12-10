@@ -282,6 +282,7 @@ describe('ImageOrphansService', () => {
       'catalogSection/',
       'catalogItem/',
       'catalogModifier/',
+      'ingredient/',
       'user/',
       'organization/',
     ]);

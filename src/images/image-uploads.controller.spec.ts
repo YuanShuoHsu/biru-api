@@ -53,6 +53,7 @@ describe('ImageUploadsController', () => {
     ['/images/banner', 'banner'],
     ['/images/organization', 'organization'],
     ['/organizations/store/images/menuItem', 'menuItem'],
+    ['/organizations/store/images/ingredient', 'ingredient'],
     ['/organizations/store/logo', 'organization'],
     ['/users/me/image', 'user'],
   ])('%s 以 %s 上傳並回傳網址', async (path, kind) => {
@@ -75,6 +76,7 @@ describe('ImageUploadsController', () => {
     ['/images/menuItem'],
     ['/images/user'],
     ['/organizations/store/images/banner'],
+    ['/images/ingredient'],
   ])('%s 不是該路由的種類時回 400', async (path) => {
     await request(app.getHttpServer())
       .post(path)
@@ -162,6 +164,10 @@ describe('ImageUploadsController 權限', () => {
     [
       'uploadMenu',
       { menu: { actions: ['create', 'update'], connector: 'OR' } },
+    ],
+    [
+      'uploadIngredient',
+      { inventory: { actions: ['create', 'update'], connector: 'OR' } },
     ],
     ['uploadLogo', { organization: ['update'] }],
   ])('%s 依門市權限把關', (handler, action) => {
