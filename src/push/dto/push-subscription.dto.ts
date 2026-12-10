@@ -65,7 +65,7 @@ export class DeletePushSubscriptionDto {
   endpoint: string;
 }
 
-// web-push 送出前以同樣的長度拒絕金鑰，且不是 WebPushError，所以訂閱不會因此被刪
+// https://github.com/web-push-libs/web-push/blob/v3.6.7/src/encryption-helper.js
 @ValidatorConstraint({ name: 'decodedByteLength' })
 class DecodedByteLength implements ValidatorConstraintInterface {
   validate(value: unknown, { constraints }: ValidationArguments): boolean {

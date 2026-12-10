@@ -38,6 +38,7 @@ describe('CreatePushSubscriptionDto', () => {
 
   it.each([
     [{ p256dh: BROWSER_JSON.keys.p256dh.slice(0, -2) }, 'p256dh'],
+    [{ p256dh: `${BROWSER_JSON.keys.p256dh}AA` }, 'p256dh'],
     [{ p256dh: '' }, 'p256dh'],
     [{ auth: BROWSER_JSON.keys.auth.slice(0, -4) }, 'auth'],
     [{ auth: '' }, 'auth'],
@@ -57,6 +58,20 @@ describe('CreatePushSubscriptionDto', () => {
       ]);
     },
   );
+
+  it('accepts a longer auth secret and padded standard base64 keys like web-push', async () => {
+    const { endpoint, keys } = BROWSER_JSON;
+    expect(
+      await errorsOf({
+        endpoint,
+        keys: {
+          p256dh: Buffer.from(keys.p256dh, 'base64url').toString('base64'),
+          auth: `${keys.auth}AAAA`,
+        },
+        app: 'storefront',
+      }),
+    ).toEqual([]);
+  });
 
   it('rejects a non-https endpoint and missing keys', async () => {
     expect(
