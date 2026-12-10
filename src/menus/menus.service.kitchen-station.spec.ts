@@ -52,6 +52,10 @@ describe('MenusService 寫入工作單印表機時一併寫入它的工作站', 
         ('bar', 'org', 'orderTicket', '吧台', 'biru-bar', 'ha1', true, 'bar'),
         ('kitchen', 'org', 'orderTicket', '廚房', 'biru-kitchen', 'ha1', false, 'kitchen');
       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
+      insert into kitchen_station (id, organization_id, name, sort_order) values ('pastry', 'org', '甜點', 2);
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('other-org', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into kitchen_station (id, organization_id, name, sort_order) values ('other', 'other-org', '吧台', 0);
     `);
   }, 60_000);
 
@@ -124,5 +128,103 @@ describe('MenusService 寫入工作單印表機時一併寫入它的工作站', 
       kitchen_station_id: null,
     });
     await expect(mismatches()).resolves.toEqual([]);
+  });
+
+  it('直接寫入分類與品項的工作站時，印表機改成該工作站的印表機，沒有就清空', async () => {
+    const section = await service.createMenuSection('menu', {
+      name: { 'zh-TW': '甜點' },
+      kitchenStationId: 'pastry',
+    } as CreateMenuSectionDto);
+    await expect(stationsOf('menu_section', section.id)).resolves.toEqual({
+      order_ticket_printer_id: null,
+      kitchen_station_id: 'pastry',
+    });
+
+    await service.updateMenuSection({
+      where: { id: section.id },
+      data: { kitchenStationId: 'bar' },
+    });
+    await expect(stationsOf('menu_section', section.id)).resolves.toEqual({
+      order_ticket_printer_id: 'bar',
+      kitchen_station_id: 'bar',
+    });
+
+    const item = await service.createMenuItem(section.id, 'org', {
+      name: { 'zh-TW': '可麗露' },
+      kitchenStationId: 'kitchen',
+    } as CreateMenuItemDto);
+    expect(item).toMatchObject({
+      kitchenStationId: 'kitchen',
+      orderTicketPrinterId: 'kitchen',
+    });
+
+    await service.updateMenuItem({
+      where: { id: item.id },
+      organizationId: 'org',
+      data: { kitchenStationId: 'pastry' },
+    });
+    await expect(stationsOf('menu_item', item.id)).resolves.toEqual({
+      order_ticket_printer_id: null,
+      kitchen_station_id: 'pastry',
+    });
+    await expect(mismatches()).resolves.toEqual([]);
+
+    await service.updateMenuItem({
+      where: { id: item.id },
+      organizationId: 'org',
+      data: { kitchenStationId: null },
+    });
+    await expect(stationsOf('menu_item', item.id)).resolves.toEqual({
+      order_ticket_printer_id: null,
+      kitchen_station_id: null,
+    });
+  });
+
+  it('其他門市的工作站回 404，和印表機同時送出回 400', async () => {
+    const section = await service.createMenuSection('menu', {
+      name: { 'zh-TW': '輕食' },
+    } as CreateMenuSectionDto);
+
+    await expect(
+      service.createMenuSection('menu', {
+        name: { 'zh-TW': '外帶' },
+        kitchenStationId: 'other',
+      } as CreateMenuSectionDto),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'kitchenStationNotFound' },
+    });
+    await expect(
+      service.createMenuItem(section.id, 'org', {
+        name: { 'zh-TW': '三明治' },
+        kitchenStationId: 'other',
+      } as CreateMenuItemDto),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'kitchenStationNotFound' },
+    });
+    await expect(
+      service.updateMenuSection({
+        where: { id: section.id },
+        data: { kitchenStationId: 'bar', orderTicketPrinterId: 'bar' },
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'kitchenStationWithPrinter' },
+    });
+    await expect(
+      service.createMenuItem(section.id, 'org', {
+        name: { 'zh-TW': '三明治' },
+        kitchenStationId: null,
+        orderTicketPrinterId: 'bar',
+      } as CreateMenuItemDto),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'kitchenStationWithPrinter' },
+    });
+    await expect(stationsOf('menu_section', section.id)).resolves.toEqual({
+      order_ticket_printer_id: null,
+      kitchen_station_id: null,
+    });
   });
 });

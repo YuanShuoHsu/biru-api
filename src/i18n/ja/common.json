@@ -335,6 +335,11 @@
     },
     "voidWriteFailed": "インボイス {invoiceNumber} は ECPay で無効化されましたが、システムに記録できませんでした。照会機能で確認のうえ手動で修正してください"
   },
+  "kitchenStations": {
+    "kitchenStationHasPrinter": "この調理ステーションを使用しているオーダー伝票プリンターがあります。先にそのプリンターを削除してください",
+    "kitchenStationNameTaken": "この店舗には同じ名前の調理ステーションがすでにあります。別の名前にしてください",
+    "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります"
+  },
   "memberTiers": {
     "bronze": "若猫",
     "gold": "ネコ星人",
@@ -349,6 +354,8 @@
     "addOnTargetRequired": "追加購入には商品かカテゴリをどちらか一つだけ指定してください",
     "eligibleQuantityExceedsDailyLimit": "購入制限は1日の限定数がある商品にのみ設定でき、1日の限定数を超えることはできません",
     "fixedSweetnessLevelRequired": "甘さを固定にする場合は、固定の甘さを選択してください",
+    "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります",
+    "kitchenStationWithPrinter": "オーダー伝票プリンターと調理ステーションはどちらか一方のみ指定できます",
     "menuItemModifierGroupNotFound": "このオプショングループはこの商品に紐付けられていません。外された可能性があります",
     "menuItemNotFound": "品目が見つかりません。削除された可能性があります",
     "menuNotFound": "メニューが見つかりません。削除された可能性があります",

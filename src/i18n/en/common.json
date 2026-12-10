@@ -335,6 +335,11 @@
     },
     "voidWriteFailed": "Invoice {invoiceNumber} was voided at ECPay but could not be recorded locally. Verify it and fix the record manually"
   },
+  "kitchenStations": {
+    "kitchenStationHasPrinter": "An order ticket printer still uses this kitchen station. Please remove that printer first",
+    "kitchenStationNameTaken": "This store already has a kitchen station with this name. Please choose another name",
+    "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted"
+  },
   "memberTiers": {
     "bronze": "Young Cat",
     "gold": "Cat Alien",
@@ -349,6 +354,8 @@
     "addOnTargetRequired": "An add-on needs exactly one item or one category",
     "eligibleQuantityExceedsDailyLimit": "A purchase limit can only be set on an item with a daily limit, and can't exceed the daily limit",
     "fixedSweetnessLevelRequired": "Please choose a fixed sweetness level when sweetness is fixed",
+    "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted",
+    "kitchenStationWithPrinter": "Specify either an order ticket printer or a kitchen station, not both",
     "menuItemModifierGroupNotFound": "This option group isn't attached to the item. It may have been removed",
     "menuItemNotFound": "The item wasn't found. It may have been deleted",
     "menuNotFound": "The menu wasn't found. It may have been deleted",
