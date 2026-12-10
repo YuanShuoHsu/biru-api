@@ -14,7 +14,7 @@ import {
 import {
   IMAGE_ALT_MAX_LENGTH,
   IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
+  IMAGE_INPUT_PATTERN,
 } from '../../common/constants/image.js';
 import {
   IsCompleteLocalizedText,
@@ -28,7 +28,7 @@ export class CreateStorePhotoDto {
   @ApiProperty({ description: '圖片來源（data URL）' })
   @IsString()
   @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_DATA_URL_PATTERN)
+  @Matches(IMAGE_INPUT_PATTERN)
   image: string;
 
   @ApiProperty({

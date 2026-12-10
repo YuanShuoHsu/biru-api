@@ -238,6 +238,10 @@
     "companyNotFound": "No company or business registration was found for this tax ID number. Please enter the name and address.",
     "lookupUnavailable": "The company registry lookup is unavailable right now. Please enter the name and address."
   },
+  "images": {
+    "imageFileInvalid": "Please upload a PNG, JPEG or WebP image of up to 1 MB.",
+    "imageUrlNotAllowed": "The image URL is invalid. Please upload the image again."
+  },
   "inventory": {
     "idempotencyConflict": "This delivery was already submitted with different details. Close the form and try again",
     "ingredientInUse": "This ingredient is still used in a recipe. Remove it from the recipe first",

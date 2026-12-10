@@ -238,6 +238,10 @@
     "companyNotFound": "找不到这个统一编号的公司或商业登记资料，请手动填写名称与地址",
     "lookupUnavailable": "目前无法查询公司登记资料，请手动填写名称与地址"
   },
+  "images": {
+    "imageFileInvalid": "请上传不超过 1 MB 的 PNG、JPEG 或 WebP 图片",
+    "imageUrlNotAllowed": "图片网址无效，请重新上传图片"
+  },
   "inventory": {
     "idempotencyConflict": "这张进货单已用不同内容送出过，请关闭表单后再试一次",
     "ingredientInUse": "这项食材仍被食谱使用，请先从食谱中移除",
