@@ -6,7 +6,9 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
-import type { I18nService } from 'nestjs-i18n';
+import { Test } from '@nestjs/testing';
+import { I18nModule, I18nService } from 'nestjs-i18n';
+import { join } from 'node:path';
 
 import { KITCHEN_STATION_ROUTING_MISMATCHES } from '../../test/kitchen-station-routing.js';
 import { createPGlite } from '../../test/pglite.js';
@@ -335,6 +337,49 @@ describe('OrderTicketService 出單機（PGlite）', () => {
     expect(
       entry.receipt.match(/common\.orderTickets\.participant 小熊/g),
     ).toHaveLength(1);
+  });
+
+  it('點餐人暱稱裡的 $t(...) 照字面印出，不會被展開成其他翻譯', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        I18nModule.forRoot({
+          fallbackLanguage: 'zh-TW',
+          loaderOptions: { path: join(import.meta.dirname, '../i18n/') },
+        }),
+      ],
+    }).compile();
+    const ticketService = new OrderTicketService(
+      db as unknown as DrizzleDB,
+      new EventEmitter2(),
+      moduleRef.get<I18nService<I18nTranslations>>(I18nService),
+      new PrintersService(
+        db as unknown as DrizzleDB,
+        {
+          getOrThrow: () => 'http://api.test',
+        } as unknown as ConfigService,
+      ),
+    );
+    const bar = await ticketService.createPrinter('biru', '吧台');
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
+       values ('o1', '{"name":"王小明"}', 'counter', '1', 'Cash', $1, 100, 'OrderProcessing')`,
+      [ORG],
+    );
+    await client.query(
+      `insert into order_item (id, order_id, menu_item_id, menu_item_name, unit_price, order_quantity, participant_nickname)
+       values ('shared', 'o1', 'm1', '{}', 100, 1, '$t(common.orderTickets.refund)')`,
+    );
+    await db.transaction((tx) =>
+      ticketService.enqueueOrder(tx as unknown as DrizzleDB, 'o1', ORG),
+    );
+
+    const printer = await db.query.printer.findFirst({
+      where: eq(printerTable.id, bar.id),
+    });
+    const [entry] = await ticketService.poll(printer!);
+
+    expect(entry.receipt).toContain('點餐人：$t(common.orderTickets.refund)');
+    await moduleRef.close();
   });
 
   describe('自備環保杯的品項收杯後才出單', () => {

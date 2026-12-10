@@ -470,11 +470,13 @@ describe('MenuPdfService', () => {
     } as unknown as (typeof item.addOns)[number]);
     publicMenusService.findOrderMenu.mockResolvedValue(menu);
 
+    const translate = vi.spyOn(service['i18n'], 't');
+
     await service.orderMenu('org-1', 'zh-TW');
 
-    const options = t.mock.calls
+    const options = translate.mock.calls
       .filter(([key]) => key === 'common.menus.pdf.option')
-      .map(([, { args }]) => args as { name: string; values: string })
+      .map(([, options]) => options?.args as { name: string; values: string })
       .map(({ name, values }) => [name, values]);
     expect(Object.fromEntries(options)).toEqual({
       辣度: '不辣・大辣\u00a0+10',

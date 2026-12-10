@@ -2,7 +2,7 @@ import type { I18nService, TranslateOptions } from 'nestjs-i18n';
 
 const PLACEHOLDER = /\uE000(\d+)\uE001/g;
 
-// nestjs-i18n 代入 args 之後才展開 $t(...)，含使用者輸入的字串值會被當成另一個翻譯 key 展開（node_modules/nestjs-i18n/dist/services/i18n.service.js 的 translateObject）
+// nestjs-i18n 把 args 代入翻譯之後才展開結果中的 $t(...)，使用者輸入的字串要在翻譯後才放回，否則會被換成其他翻譯
 export const maskStringArgs = <T>(args: T) => {
   const values: string[] = [];
   const masked =
