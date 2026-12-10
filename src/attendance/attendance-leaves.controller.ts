@@ -29,10 +29,14 @@ import {
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceAnnualLeaveNoticeCsvService } from './attendance-annual-leave-notice-csv.service.js';
 import { AttendanceLeaveBalanceCsvService } from './attendance-leave-balance-csv.service.js';
 import { AttendanceLeaveCaseCsvService } from './attendance-leave-case-csv.service.js';
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
-import { AttendanceAnnualLeaveNoticePaginationQueryDto } from './dto/attendance-annual-leave-notice-pagination-query.dto.js';
+import {
+  AttendanceAnnualLeaveNoticeExportQueryDto,
+  AttendanceAnnualLeaveNoticePaginationQueryDto,
+} from './dto/attendance-annual-leave-notice-pagination-query.dto.js';
 import { AttendanceAnnualLeaveNoticesResponseDto } from './dto/attendance-annual-leave-notice-response.dto.js';
 import {
   AttendanceLeaveBalanceExportQueryDto,
@@ -71,6 +75,7 @@ import { SaveAttendanceLeaveTypeDto } from './dto/save-attendance-leave-type.dto
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceLeavesController {
   constructor(
+    private readonly attendanceAnnualLeaveNoticeCsvService: AttendanceAnnualLeaveNoticeCsvService,
     private readonly attendanceLeaveBalanceCsvService: AttendanceLeaveBalanceCsvService,
     private readonly attendanceLeaveCaseCsvService: AttendanceLeaveCaseCsvService,
     private readonly attendanceLeavesService: AttendanceLeavesService,
@@ -298,6 +303,28 @@ export class AttendanceLeavesController {
       query,
       false,
     );
+  }
+
+  @Get('annual-leave-notices/export.csv')
+  @Roles({ leaveBalance: ['read'], payslip: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出全店特休年度書面通知 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportAnnualLeaveNotices(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceAnnualLeaveNoticeExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv =
+      await this.attendanceAnnualLeaveNoticeCsvService.annualLeaveNotices(
+        actor(req, session),
+        query,
+      );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="attendance-annual-leave-notices.csv"',
+    });
   }
 
   @Get('leave-balances')

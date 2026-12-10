@@ -3,6 +3,7 @@
     "activeShiftExists": "Another shift is still open. Clock out or correct it first.",
     "annualLeaveDeferralInUse": "The next period has already used the deferred annual leave, so the deferral agreement cannot be revoked.",
     "annualLeaveDeferralInvalid": "A deferral agreement cannot be recorded for this annual leave year. It may already exist, the employee may have left, or the year does not exist.",
+    "attendanceAnnualLeaveNoticeExportTooLarge": "More than {max} annual leave notices match. Narrow the filters (for example, by employee) and export again.",
     "attendanceLeaveBalanceExportTooLarge": "More than {max} leave balances match. Narrow the filters (for example, by employee) and export again.",
     "attendanceLeaveCaseExportTooLarge": "More than {max} event leave allowances match. Narrow the filters (for example, by date) and export again.",
     "attendanceShiftExportTooLarge": "More than {max} shifts match. Narrow the filters (for example, by date) and export again.",
@@ -551,6 +552,13 @@
     "resultUnknown": "The refund was submitted but ECPay has not confirmed the result. Do not retry — the system will reconcile it automatically and update this refund once confirmed."
   },
   "reports": {
+    "annualLeaveSettlements": {
+      "ongoing": "Leave year in progress",
+      "paid": "Paid out",
+      "deferred": "Carried over to next year by agreement",
+      "unrecorded": "No settlement on record",
+      "nothingUnused": "Nothing unused"
+    },
     "attendanceFlags": {
       "absent": "Absent",
       "early": "Left early",
@@ -566,6 +574,7 @@
       "balance": "Stock after",
       "breakMinutes": "Break minutes",
       "buyerIdentifier": "Buyer tax ID",
+      "carriedIn": "Carried over",
       "caseReference": "Event reference",
       "category": "Category",
       "clockInAt": "Clock-in",
@@ -597,6 +606,7 @@
       "invoiceType": "Invoice type",
       "issuedAt": "Issued at",
       "jobTitle": "Job title",
+      "leaveDates": "Leave dates",
       "leaveEndsAt": "Leave end",
       "leaveStartsAt": "Leave start",
       "leaveType": "Leave type",
@@ -609,6 +619,7 @@
       "netPay": "Net pay",
       "noJobTitle": "No job title",
       "note": "Notes",
+      "notifiedAt": "Entitlement notified",
       "opening": "Opening",
       "orderNumber": "Order number",
       "orderStatus": "Order status",
@@ -629,6 +640,7 @@
       "refundedQuantity": "Refunded quantity",
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",
+      "settlement": "Unused leave",
       "shiftEndsAt": "Shift end",
       "shiftStartsAt": "Shift start",
       "standardCost": "Standard cost",
@@ -642,6 +654,8 @@
       "unit": "Unit",
       "unitCost": "Unit cost",
       "unitGrossProfit": "Gross profit per unit",
+      "unused": "Unused",
+      "unusedLeavePay": "Unused annual leave pay",
       "used": "Used",
       "variance": "Variance",
       "voidedAt": "Voided at",

@@ -866,6 +866,22 @@ describe('SalesReportService', () => {
     });
   });
 
+  it.each([
+    ['0000-01-01T00:00:00+08:00', '0000-01-02T00:00:00+08:00'],
+    ['0000-01-01T08:00:00Z', '0000-01-02T00:00:00Z'],
+    ['9999-12-31T00:00:00Z', '9999-12-31T23:00:00-08:00'],
+  ])(
+    '換成 UTC 落在西元 1～9999 年以外時拒絕（%s ～ %s）',
+    async (since, until) => {
+      await expect(
+        service.getSalesReport('org', { since, until, groupBy: 'day' }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'rangeInvalid' },
+      });
+    },
+  );
+
   it('區間超過 366 天時拒絕', async () => {
     await expect(
       service.getSalesReport('org', {
