@@ -41,6 +41,7 @@ describe('CreateCouponDto', () => {
   it.each([
     ['discountValue', 99999999.99],
     ['issueMinSpend', 99999999.99],
+    ['maxDiscountedQuantity', 9999],
     ['minSubtotal', 99999999.99],
     ['perUserLimit', 9999],
     ['pointsCost', 100000],
@@ -55,6 +56,7 @@ describe('CreateCouponDto', () => {
     ['minSubtotal', 100000000],
     ['discountValue', 10.005],
     ['minSubtotal', 99999999.995],
+    ['maxDiscountedQuantity', 10000],
     ['perUserLimit', 10000],
     ['pointsCost', 100001],
     ['totalLimit', 1000001],
