@@ -221,7 +221,6 @@ export const orderItem = pgTable(
     unitPrice: numeric('unit_price', { precision: 10, scale: 2 }).notNull(),
     participantAvatar: text('participant_avatar').$type<SharedCartAvatar>(),
     participantNickname: text('participant_nickname'),
-    preparedAt: timestamp('prepared_at'),
     cupReceivedAt: timestamp('cup_received_at'),
     ...timestamps,
   },
