@@ -480,13 +480,17 @@ describe('採購單', () => {
       ).toBe(1);
     });
 
-    it('依門市與供應商替低庫存食材各開一張草稿，用量只算昨天以前的出餐、生產與報廢', async () => {
+    it('依門市與供應商替低庫存食材各開一張草稿，用量只算昨天以前 28 天的生產原料與報廢扣量', async () => {
       await client.exec(
         `update supplier set lead_days = 2 where id = '${ORG}-farm';
          insert into inventory_transaction (id, ingredient_id, organization_id, quantity, waste_reason, created_at) values
            ('spilled', 'milk', '${ORG}', -28000, 'spilled', now() - interval '2 days');
          insert into inventory_transaction (id, ingredient_id, organization_id, quantity, production_batch_id, created_at) values
-           ('batch', 'milk', '${ORG}', -28000, 'b1', now() - interval '40 days');
+           ('batch', 'milk', '${ORG}', -28000, 'b1', now() - interval '3 days'),
+           ('batch-yield', 'milk', '${ORG}', 5000, 'b2', now() - interval '3 days'),
+           ('old-batch', 'milk', '${ORG}', -28000, 'b3', now() - interval '40 days');
+         insert into inventory_transaction (id, ingredient_id, organization_id, quantity, waste_reason) values
+           ('today', 'milk', '${ORG}', -1000000, 'spilled');
          insert into inventory_transaction (id, ingredient_id, organization_id, quantity, created_at) values
            ('count', 'milk', '${ORG}', 50000, now() - interval '2 days');`,
       );
@@ -520,7 +524,7 @@ describe('採購單', () => {
           supplierId: `${ORG}-farm`,
           createdBy: null,
           items: [
-            { ingredientId: 'milk', quantity: '2.000', unitPrice: '200.00' },
+            { ingredientId: 'milk', quantity: '3.000', unitPrice: '200.00' },
           ],
         },
       ]);

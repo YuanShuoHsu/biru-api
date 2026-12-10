@@ -92,7 +92,7 @@ const PURCHASE_ORDER_COLUMNS = {
   updatedAt: purchaseOrder.updatedAt,
 };
 
-export const DRAFT_USAGE_DAYS = 28;
+const DRAFT_USAGE_DAYS = 28;
 
 const DEFAULT_LEAD_DAYS = 1;
 
@@ -121,9 +121,9 @@ export const suggestedPackages = ({
       1,
       Math.ceil(
         (dailyUsage * ((leadDays ?? DEFAULT_LEAD_DAYS) + 1) -
-          Math.max(0, inventoryLevel)) /
-          packageBaseQuantity -
-          QUANTITY_TOLERANCE,
+          Math.max(0, inventoryLevel) -
+          QUANTITY_TOLERANCE) /
+          packageBaseQuantity,
       ),
     ),
   );
@@ -421,7 +421,12 @@ export class PurchaseOrdersService {
       const [found] = await tx
         .select({ id: supplier.id })
         .from(supplier)
-        .where(eq(supplier.id, supplierId))
+        .where(
+          and(
+            eq(supplier.id, supplierId),
+            eq(supplier.organizationId, organizationId),
+          ),
+        )
         .for('key share');
       if (!found) return false;
 
