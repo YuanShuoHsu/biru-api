@@ -76,6 +76,12 @@ export class OrganizationResponseDto {
     nullable: true,
   })
   closedAt: Date | null;
+
+  @ApiProperty({ description: '門市可自建獨家品項、分類與客製選項' })
+  allowLocalMenuItems: boolean;
+
+  @ApiProperty({ description: '門市可自訂售價、促銷價與客製選項加價' })
+  allowLocalPricing: boolean;
 }
 
 export class OrganizationDetailResponseDto extends OrganizationResponseDto {
