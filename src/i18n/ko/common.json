@@ -247,7 +247,8 @@
   },
   "images": {
     "imageFileInvalid": "1 MB 이하의 PNG, JPEG 또는 WebP 이미지를 업로드해 주세요",
-    "imageUrlNotAllowed": "이미지 URL이 올바르지 않습니다. 이미지를 다시 업로드해 주세요"
+    "imageUrlNotAllowed": "이미지 URL이 올바르지 않습니다. 이미지를 다시 업로드해 주세요",
+    "imageStorageUnavailable": "이미지 저장소에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요"
   },
   "inventory": {
     "idempotencyConflict": "이 입고는 다른 내용으로 이미 제출되었습니다. 양식을 닫고 다시 시도하세요",

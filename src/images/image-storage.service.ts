@@ -11,7 +11,10 @@ import {
   type _Object,
 } from '@aws-sdk/client-s3';
 
-import { badRequestError } from './image-errors.js';
+import {
+  badRequestError,
+  imageStorageUnavailableError,
+} from './image-errors.js';
 import {
   imageVersion,
   parseImageDataUrl,
@@ -73,15 +76,19 @@ export class ImageStorageService {
     if (!this.storage || !image || !parsed) return image;
 
     const key = `${kind}/${imageVersion(image)}.${parsed.extension}`;
-    await this.storage.client.send(
-      new PutObjectCommand({
-        Bucket: this.storage.bucket,
-        Key: key,
-        Body: Buffer.from(parsed.base64, 'base64'),
-        ContentType: parsed.mimeType,
-        CacheControl: 'public, max-age=31536000, immutable',
-      }),
-    );
+    try {
+      await this.storage.client.send(
+        new PutObjectCommand({
+          Bucket: this.storage.bucket,
+          Key: key,
+          Body: Buffer.from(parsed.base64, 'base64'),
+          ContentType: parsed.mimeType,
+          CacheControl: 'public, max-age=31536000, immutable',
+        }),
+      );
+    } catch (error) {
+      throw imageStorageUnavailableError(error);
+    }
 
     return `${this.storage.publicUrl}/${key}`;
   }

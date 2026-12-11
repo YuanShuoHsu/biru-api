@@ -247,7 +247,8 @@
   },
   "images": {
     "imageFileInvalid": "1 MB 以下の PNG、JPEG、WebP 形式の画像をアップロードしてください",
-    "imageUrlNotAllowed": "画像の URL が無効です。画像をもう一度アップロードしてください"
+    "imageUrlNotAllowed": "画像の URL が無効です。画像をもう一度アップロードしてください",
+    "imageStorageUnavailable": "画像の保存先に一時的に接続できません。しばらくしてからもう一度お試しください"
   },
   "inventory": {
     "idempotencyConflict": "この入荷は別の内容ですでに送信されています。フォームを閉じてもう一度操作してください",

@@ -322,6 +322,7 @@ export type I18nTranslations = {
         "images": {
             "imageFileInvalid": string;
             "imageUrlNotAllowed": string;
+            "imageStorageUnavailable": string;
         };
         "inventory": {
             "idempotencyConflict": string;

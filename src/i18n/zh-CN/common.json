@@ -247,7 +247,8 @@
   },
   "images": {
     "imageFileInvalid": "请上传不超过 1 MB 的 PNG、JPEG 或 WebP 图片",
-    "imageUrlNotAllowed": "图片网址无效，请重新上传图片"
+    "imageUrlNotAllowed": "图片网址无效，请重新上传图片",
+    "imageStorageUnavailable": "图片存储暂时无法使用，请稍后再试"
   },
   "inventory": {
     "idempotencyConflict": "这张进货单已用不同内容送出过，请关闭表单后再试一次",

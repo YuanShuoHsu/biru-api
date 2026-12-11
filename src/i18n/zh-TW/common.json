@@ -247,7 +247,8 @@
   },
   "images": {
     "imageFileInvalid": "請上傳 1 MB 以內的 PNG、JPEG 或 WebP 圖片",
-    "imageUrlNotAllowed": "圖片網址無效，請重新上傳圖片"
+    "imageUrlNotAllowed": "圖片網址無效，請重新上傳圖片",
+    "imageStorageUnavailable": "圖片儲存空間暫時無法使用，請稍後再試"
   },
   "inventory": {
     "idempotencyConflict": "這張進貨單已用不同內容送出過，請關閉表單後再試一次",
