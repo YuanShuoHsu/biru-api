@@ -47,6 +47,7 @@ import {
   inventoryLotAllocation,
   inventoryReceipt,
   inventoryTransaction,
+  purchaseOrder,
   recipe,
   recipeIngredient,
   supplier,
@@ -127,6 +128,10 @@ import {
   type BusinessDayInfo,
 } from './offer-daily-limit.js';
 import { baseQuantityOf, pricingOf, unitPriceSql } from './pricing.js';
+import {
+  RECEIVABLE_STATUSES,
+  receivedStatusOf,
+} from './purchase-order-receipts.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
@@ -1149,15 +1154,39 @@ export class InventoryTransactionsService {
     if (replayed)
       return this.findReceipt(organizationId, replayed.id, canReadPurchasing);
 
-    const { items, note, receivedAt, supplierId } = dto;
+    const { items, note, purchaseOrderId, receivedAt } = dto;
     if (
       items.some(
         ({ packages, quantity }) => (packages == null) === (quantity == null),
       )
     )
       throw badRequestError('receiptQuantityRequired');
+    if (purchaseOrderId && !canReadPurchasing) throw accessForbiddenError();
 
     const receiptId = await this.db.transaction(async (tx) => {
+      let supplierId = dto.supplierId;
+      if (purchaseOrderId) {
+        const [order] = await tx
+          .select({
+            status: purchaseOrder.status,
+            supplierId: purchaseOrder.supplierId,
+          })
+          .from(purchaseOrder)
+          .where(
+            and(
+              eq(purchaseOrder.id, purchaseOrderId),
+              eq(purchaseOrder.organizationId, organizationId),
+            ),
+          )
+          .for('update');
+        if (!order) throw notFoundError('purchaseOrderNotFound');
+        if (!RECEIVABLE_STATUSES.includes(order.status))
+          throw conflictError('purchaseOrderNotReceivable');
+        if (supplierId !== undefined && supplierId !== order.supplierId)
+          throw badRequestError('receiptSupplierMismatch');
+        supplierId = order.supplierId ?? undefined;
+      }
+
       if (supplierId) {
         const [found] = await tx
           .select({ id: supplier.id })
@@ -1229,6 +1258,7 @@ export class InventoryTransactionsService {
           idempotencyKey,
           note,
           organizationId,
+          purchaseOrderId,
           receivedAt: receivedAtDate,
           supplierId,
         })
@@ -1246,6 +1276,12 @@ export class InventoryTransactionsService {
         { createdBy, organizationId, receiptId: receipt.id },
         tx,
       );
+
+      if (purchaseOrderId)
+        await tx
+          .update(purchaseOrder)
+          .set({ status: await receivedStatusOf(tx, purchaseOrderId) })
+          .where(eq(purchaseOrder.id, purchaseOrderId));
 
       return receipt.id;
     });

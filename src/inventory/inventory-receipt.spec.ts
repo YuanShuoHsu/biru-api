@@ -9,6 +9,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { ConfigService } from '@nestjs/config';
 import { from, lastValueFrom } from 'rxjs';
 
 import { createPGlite } from '../../test/pglite.js';
@@ -16,22 +17,32 @@ import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
 import { auditLog } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { MailsService } from '../mails/mails.service.js';
 
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 import { OrganizationInventoryController } from './organization-inventory.controller.js';
+import type { PurchaseOrderPdfService } from './purchase-order-pdf.service.js';
+import { PurchaseOrdersService } from './purchase-orders.service.js';
 
 const ORG = 'org';
 const OTHER_ORG = 'other';
 
-const codeOf = async (promise: Promise<unknown>) => {
+const failureOf = async (promise: Promise<unknown>) => {
   try {
     await promise;
   } catch (error) {
-    return ((error as HttpException).getResponse() as { code: string }).code;
+    const exception = error as HttpException;
+    return {
+      code: (exception.getResponse() as { code: string }).code,
+      status: exception.getStatus(),
+    };
   }
 
   throw new Error('expected a rejection');
 };
+
+const codeOf = async (promise: Promise<unknown>) =>
+  (await failureOf(promise)).code;
 
 describe('進貨點收', () => {
   let client: PGlite;
@@ -348,5 +359,229 @@ describe('進貨點收', () => {
 
     expect(a.id).toBe(b.id);
     expect(await levels()).toEqual({ ice: 0, milk: 2100 });
+  });
+
+  describe('對照採購單點收', () => {
+    let purchaseOrders: PurchaseOrdersService;
+
+    beforeAll(() => {
+      purchaseOrders = new PurchaseOrdersService(
+        db,
+        {} as ConfigService,
+        {} as MailsService,
+        {} as PurchaseOrderPdfService,
+      );
+    });
+
+    beforeEach(async () => {
+      await client.exec(
+        `insert into supplier (id, organization_id, name) values ('mill', '${ORG}', '麵粉廠');
+         insert into ingredient (id, organization_id, name, unit_code, inventory_level) values ('oat', '${ORG}', '{"zh-TW":"oat"}', 'MLT', 0);
+         insert into purchase_order (id, organization_id, supplier_id, status) values
+           ('po', '${ORG}', '${ORG}-farm', 'submitted'),
+           ('other-po', '${OTHER_ORG}', '${OTHER_ORG}-farm', 'submitted');
+         insert into purchase_order_item (id, purchase_order_id, ingredient_id, quantity, eligible_quantity, eligible_quantity_unit_code) values
+           ('po-milk', 'po', 'milk', 2, 2, 'LTR'),
+           ('po-ice', 'po', 'ice', 1, 5, 'KGM');`,
+      );
+    });
+
+    const receiveAgainstOrder = (
+      items: { ingredientId: string; packages?: string; quantity?: string }[],
+      extra: { supplierId?: string } = {},
+    ) =>
+      service.receive(
+        ORG,
+        { purchaseOrderId: 'po', items, ...extra },
+        null,
+        true,
+        'staff',
+      );
+
+    const status = async () =>
+      (
+        await client.query<{ status: string }>(
+          `select status from purchase_order where id = 'po'`,
+        )
+      ).rows[0].status;
+
+    it('部分到貨改為部分到貨，逐項累計已到貨量；全部到齊後自動結案', async () => {
+      const receipt = await receiveAgainstOrder([
+        { ingredientId: 'milk', packages: '1' },
+      ]);
+
+      expect(receipt.supplierId).toBe(`${ORG}-farm`);
+      expect(await status()).toBe('partiallyReceived');
+      expect(
+        (await purchaseOrders.findOne(ORG, 'po')).items.map(
+          ({ ingredientId, receivedQuantity }) => ({
+            ingredientId,
+            receivedQuantity,
+          }),
+        ),
+      ).toEqual(
+        expect.arrayContaining([
+          { ingredientId: 'milk', receivedQuantity: '2000.000' },
+          { ingredientId: 'ice', receivedQuantity: '0.000' },
+        ]),
+      );
+
+      await receiveAgainstOrder([
+        { ingredientId: 'milk', quantity: '2000' },
+        { ingredientId: 'ice', quantity: '5000' },
+      ]);
+
+      expect(await status()).toBe('received');
+      expect(await levels()).toMatchObject({ ice: 5000, milk: 4100 });
+    });
+
+    it('多送不影響結案，不在採購單上的食材列為採購單外到貨', async () => {
+      await receiveAgainstOrder([
+        { ingredientId: 'milk', packages: '3' },
+        { ingredientId: 'oat', quantity: '1000' },
+      ]);
+
+      const order = await purchaseOrders.findOne(ORG, 'po');
+      expect(order.status).toBe('partiallyReceived');
+      expect(order.unorderedItems).toEqual([
+        {
+          ingredientId: 'oat',
+          ingredientName: { 'zh-TW': 'oat' },
+          unitCode: 'MLT',
+          receivedQuantity: '1000.000',
+        },
+      ]);
+      expect(
+        order.items.find(({ ingredientId }) => ingredientId === 'milk')
+          ?.receivedQuantity,
+      ).toBe('6000.000');
+    });
+
+    it('沒有對照採購單的進貨不算到貨', async () => {
+      await service.receive(
+        ORG,
+        { items: [{ ingredientId: 'milk', packages: '2' }] },
+        null,
+      );
+
+      expect(await status()).toBe('submitted');
+      expect(
+        (await purchaseOrders.findOne(ORG, 'po')).items.map(
+          ({ receivedQuantity }) => receivedQuantity,
+        ),
+      ).toEqual(['0.000', '0.000']);
+    });
+
+    it.each(['draft', 'received', 'cancelled'])(
+      '%s 的採購單不能對照點收，整張都不寫入',
+      async (current) => {
+        await client.exec(
+          `update purchase_order set status = '${current}' where id = 'po'`,
+        );
+
+        expect(
+          await failureOf(
+            receiveAgainstOrder([{ ingredientId: 'milk', packages: '1' }]),
+          ),
+        ).toEqual({ code: 'purchaseOrderNotReceivable', status: 409 });
+        expect(await receiptCount()).toBe(0);
+        expect(await levels()).toMatchObject({ milk: 100 });
+      },
+    );
+
+    it('供應商與採購單不同時拒絕', async () => {
+      expect(
+        await failureOf(
+          receiveAgainstOrder([{ ingredientId: 'milk', packages: '1' }], {
+            supplierId: 'mill',
+          }),
+        ),
+      ).toEqual({ code: 'receiptSupplierMismatch', status: 400 });
+      expect(await receiptCount()).toBe(0);
+
+      expect(
+        (
+          await receiveAgainstOrder([{ ingredientId: 'milk', packages: '1' }], {
+            supplierId: `${ORG}-farm`,
+          })
+        ).supplierId,
+      ).toBe(`${ORG}-farm`);
+    });
+
+    it('其他門市的採購單視為不存在，沒有採購權限不能對照採購單', async () => {
+      expect(
+        await failureOf(
+          service.receive(
+            ORG,
+            {
+              purchaseOrderId: 'other-po',
+              items: [{ ingredientId: 'milk', packages: '1' }],
+            },
+            null,
+          ),
+        ),
+      ).toEqual({ code: 'purchaseOrderNotFound', status: 404 });
+      expect(
+        await failureOf(
+          service.receive(
+            ORG,
+            {
+              purchaseOrderId: 'po',
+              items: [{ ingredientId: 'milk', packages: '1' }],
+            },
+            null,
+            false,
+          ),
+        ),
+      ).toEqual({ code: 'forbidden', status: 403 });
+      expect(await receiptCount()).toBe(0);
+    });
+
+    it('採購單狀態的變更記在採購單的異動紀錄', async () => {
+      const dto = {
+        purchaseOrderId: 'po',
+        items: [{ ingredientId: 'milk', packages: '1' }],
+      };
+      const request = {
+        body: dto,
+        method: 'POST',
+        organizationId: ORG,
+        params: { organizationSlug: ORG },
+        user: { id: 'staff', name: 'Staff', email: 'staff@example.com' },
+      };
+      const handler: unknown = Reflect.get(
+        OrganizationInventoryController.prototype,
+        'createInventoryReceipt',
+      );
+      const context = {
+        getClass: () => OrganizationInventoryController,
+        getHandler: () => handler,
+        getType: () => 'http',
+        switchToHttp: () => ({ getRequest: () => request }),
+      } as unknown as ExecutionContext;
+      const next: CallHandler = {
+        handle: () => from(service.receive(ORG, dto, null, true, 'staff')),
+      };
+
+      await lastValueFrom(
+        new AuditInterceptor(new Reflector(), db).intercept(context, next),
+      );
+
+      await vi.waitFor(async () =>
+        expect(
+          (await db.select().from(auditLog)).filter(
+            ({ resource }) => resource === 'purchaseOrder',
+          ),
+        ).toEqual([
+          expect.objectContaining({
+            action: 'update',
+            resourceId: 'po',
+            changes: expect.objectContaining({
+              status: { before: 'submitted', after: 'partiallyReceived' },
+            }),
+          }),
+        ]),
+      );
+    });
   });
 });

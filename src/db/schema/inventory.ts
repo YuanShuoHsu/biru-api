@@ -187,6 +187,10 @@ export const inventoryReceipt = pgTable(
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
+    purchaseOrderId: text('purchase_order_id').references(
+      () => purchaseOrder.id,
+      { onDelete: 'set null' },
+    ),
     receivedAt: timestamp('received_at').notNull(),
     supplierId: text('supplier_id').references(() => supplier.id, {
       onDelete: 'set null',
@@ -199,6 +203,7 @@ export const inventoryReceipt = pgTable(
       table.idempotencyKey,
     ),
     index('inventoryReceipt_createdBy_idx').on(table.createdBy),
+    index('inventoryReceipt_purchaseOrderId_idx').on(table.purchaseOrderId),
     index('inventoryReceipt_supplierId_idx').on(table.supplierId),
   ],
 );

@@ -270,6 +270,7 @@
     "purchaseOrderItemsMissing": "This purchase order has no items. Add what to order first",
     "purchaseOrderNotDraft": "Only drafts can be edited or deleted",
     "purchaseOrderNotFound": "Purchase order not found. It may have been deleted",
+    "purchaseOrderNotReceivable": "Only submitted or partially received purchase orders can be received against. Refresh and try again",
     "purchaseOrderPackageMissing": "This ingredient has no package spec. Set its package price, size and unit before ordering it",
     "purchaseOrderPdf": {
       "cancelled": "Purchase order (cancelled)",
@@ -295,6 +296,7 @@
     "receiptPackageMissing": "This ingredient has no package size set. Enter the quantity instead",
     "receiptQuantityRequired": "Enter either the number of packages or the quantity for each item",
     "receiptSourcedIngredient": "This ingredient is made from a source recipe. Record it as a batch instead of receiving it",
+    "receiptSupplierMismatch": "The supplier doesn't match the purchase order's supplier",
     "recipeInUseAsSource": "These house-made ingredients still use this recipe as their source recipe: {names}. Unlink it from them first",
     "recipeIngredientExists": "This ingredient has already been added",
     "recipeIngredientNotFound": "This recipe ingredient wasn't found. It may have been removed",

@@ -5,7 +5,7 @@ import type {
   purchaseOrder,
 } from '../db/schema/inventory.js';
 
-export type PurchaseOrderAction = 'submit' | 'cancel';
+export type PurchaseOrderAction = 'submit' | 'cancel' | 'close';
 
 interface PurchaseOrderTransition {
   checksSuppliedItems?: boolean;
@@ -29,5 +29,9 @@ export const PURCHASE_ORDER_TRANSITIONS: Record<
   cancel: {
     fromStatuses: ['draft', 'submitted'],
     toStatus: 'cancelled',
+  },
+  close: {
+    fromStatuses: ['partiallyReceived'],
+    toStatus: 'received',
   },
 };

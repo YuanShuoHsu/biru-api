@@ -59,6 +59,7 @@ import {
   PurchaseOrderPdfService,
   purchaseOrderPdfName,
 } from './purchase-order-pdf.service.js';
+import { receivedQuantitiesOf } from './purchase-order-receipts.js';
 import {
   PURCHASE_ORDER_TRANSITIONS,
   type PurchaseOrderAction,
@@ -207,7 +208,7 @@ export class PurchaseOrdersService {
     id: string,
     lang: Language,
   ): Promise<PurchaseOrderResponseDto> {
-    const [[order], items] = await Promise.all([
+    const [[order], items, received] = await Promise.all([
       this.selectOrders(ownOrder(organizationId, id), undefined, db),
       db
         .select({
@@ -230,10 +231,27 @@ export class PurchaseOrdersService {
           asc(localizedTextSql(ingredient.name, lang)),
           asc(purchaseOrderItem.id),
         ),
+      receivedQuantitiesOf(db, id).orderBy(
+        asc(localizedTextSql(ingredient.name, lang)),
+        asc(ingredient.id),
+      ),
     ]);
     if (!order) throw notFoundError('purchaseOrderNotFound');
 
-    return { ...order, items };
+    return {
+      ...order,
+      items: items.map((item) => ({
+        ...item,
+        receivedQuantity:
+          received.find(
+            ({ ingredientId }) => ingredientId === item.ingredientId,
+          )?.receivedQuantity ?? '0.000',
+      })),
+      unorderedItems: received.filter(
+        ({ ingredientId }) =>
+          !items.some((item) => item.ingredientId === ingredientId),
+      ),
+    };
   }
 
   private async document(
