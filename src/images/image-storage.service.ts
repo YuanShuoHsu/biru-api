@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type {} from 'multer';
 
@@ -73,15 +73,19 @@ export class ImageStorageService {
     if (!this.storage || !image || !parsed) return image;
 
     const key = `${kind}/${imageVersion(image)}.${parsed.extension}`;
-    await this.storage.client.send(
-      new PutObjectCommand({
-        Bucket: this.storage.bucket,
-        Key: key,
-        Body: Buffer.from(parsed.base64, 'base64'),
-        ContentType: parsed.mimeType,
-        CacheControl: 'public, max-age=31536000, immutable',
-      }),
-    );
+    try {
+      await this.storage.client.send(
+        new PutObjectCommand({
+          Bucket: this.storage.bucket,
+          Key: key,
+          Body: Buffer.from(parsed.base64, 'base64'),
+          ContentType: parsed.mimeType,
+          CacheControl: 'public, max-age=31536000, immutable',
+        }),
+      );
+    } catch (error) {
+      throw new ServiceUnavailableException(undefined, { cause: error });
+    }
 
     return `${this.storage.publicUrl}/${key}`;
   }

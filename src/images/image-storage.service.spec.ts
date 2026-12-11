@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -47,6 +48,16 @@ describe('ImageStorageService', () => {
       ContentType: 'image/png',
       CacheControl: 'public, max-age=31536000, immutable',
     });
+  });
+
+  it('上傳到儲存空間失敗時回 503', async () => {
+    const error = new Error('connect ECONNREFUSED');
+    send.mockRejectedValueOnce(error);
+
+    const stored = createService(S3_ENV).store('banner', image);
+
+    await expect(stored).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(stored).rejects.toMatchObject({ cause: error });
   });
 
   it('以 path-style 連到設定的 endpoint 與 region', async () => {
