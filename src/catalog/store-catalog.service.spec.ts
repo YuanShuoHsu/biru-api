@@ -1,0 +1,248 @@
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../test/pglite.js';
+import { catalogItem, catalogSection } from '../db/schema/catalog.js';
+import * as schema from '../db/schema/index.js';
+import { menu, menuItem, offer } from '../db/schema/menus.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import { StoreCatalogService } from './store-catalog.service.js';
+
+const ORG = 'org';
+const OTHER_ORG = 'other-org';
+
+const name = (text: string) => ({ 'zh-TW': text });
+
+describe('StoreCatalogService', () => {
+  let client: PGlite;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
+  let service: StoreCatalogService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new StoreCatalogService(db as unknown as DrizzleDB);
+    for (const [id, slug] of [
+      [ORG, 'biru'],
+      [OTHER_ORG, 'other'],
+    ])
+      await client.query(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $2, $2, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+        [id, slug],
+      );
+    await db.insert(menu).values([
+      { id: 'menu', organizationId: ORG, name: name('菜單') },
+      { id: 'other-menu', organizationId: OTHER_ORG, name: name('菜單') },
+    ]);
+    await db.insert(catalogSection).values([
+      { id: 'drinks', name: name('飲品'), sortOrder: 0 },
+      { id: 'food', name: name('餐點'), sortOrder: 1 },
+      {
+        id: 'local',
+        ownerOrganizationId: ORG,
+        name: name('本店限定'),
+        sortOrder: 0,
+      },
+      {
+        id: 'other-local',
+        ownerOrganizationId: OTHER_ORG,
+        name: name('他店限定'),
+        sortOrder: 0,
+      },
+    ]);
+    await db.insert(catalogItem).values([
+      {
+        id: 'latte',
+        catalogSectionId: 'drinks',
+        name: name('拿鐵'),
+        suggestedPrice: '120.00',
+        sortOrder: 1,
+      },
+      {
+        id: 'americano',
+        catalogSectionId: 'drinks',
+        name: name('美式'),
+        suggestedPrice: '90.00',
+        sortOrder: 0,
+      },
+      {
+        id: 'bagel',
+        catalogSectionId: 'food',
+        name: name('貝果'),
+        suggestedPrice: '80.00',
+        discontinued: true,
+      },
+      {
+        id: 'mocha',
+        catalogSectionId: 'drinks',
+        name: name('摩卡'),
+        suggestedPrice: '140.00',
+        sortOrder: 2,
+      },
+      {
+        id: 'local-tea',
+        ownerOrganizationId: ORG,
+        catalogSectionId: 'local',
+        name: name('本店烏龍'),
+      },
+      {
+        id: 'other-tea',
+        ownerOrganizationId: OTHER_ORG,
+        catalogSectionId: 'other-local',
+        name: name('他店紅茶'),
+      },
+    ]);
+    await db.insert(menuItem).values([
+      {
+        id: 'mi-latte',
+        menuId: 'menu',
+        catalogItemId: 'latte',
+        name: name('拿鐵'),
+      },
+      {
+        id: 'mi-americano',
+        menuId: 'menu',
+        catalogItemId: 'americano',
+        name: name('美式'),
+      },
+      {
+        id: 'mi-mocha',
+        menuId: 'menu',
+        catalogItemId: 'mocha',
+        name: name('摩卡'),
+      },
+      {
+        id: 'other-mi-bagel',
+        menuId: 'other-menu',
+        catalogItemId: 'bagel',
+        name: name('貝果'),
+      },
+    ]);
+    await db.insert(offer).values([
+      {
+        id: 'offer-latte',
+        menuItemId: 'mi-latte',
+        price: '130.00',
+        availability: 'InStock',
+      },
+      {
+        id: 'offer-americano',
+        menuItemId: 'mi-americano',
+        price: null,
+        availability: 'Discontinued',
+      },
+      {
+        id: 'other-offer-bagel',
+        menuItemId: 'other-mi-bagel',
+        price: '70.00',
+        availability: 'InStock',
+      },
+    ]);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  const ids = async (query: Parameters<StoreCatalogService['items']>[1] = {}) =>
+    (await service.items(ORG, Object.assign({ limit: 100 }, query))).data.map(
+      ({ id }) => id,
+    );
+
+  it('lists brand items and the store’s own items, brand first in catalog order', async () => {
+    const { data, total } = await service.items(ORG, { limit: 100 });
+
+    expect(data.map(({ id }) => id)).toEqual([
+      'americano',
+      'latte',
+      'mocha',
+      'bagel',
+      'local-tea',
+    ]);
+    expect(total).toBe(5);
+    expect(data[0]).toMatchObject({
+      catalogSectionName: name('飲品'),
+      imageRef: null,
+    });
+    expect(data[0]).not.toHaveProperty('image');
+  });
+
+  it('attaches the store’s listing and its first offer', async () => {
+    const { data } = await service.items(ORG, { limit: 100 });
+    const byId = new Map(data.map((row) => [row.id, row]));
+
+    expect(byId.get('latte')?.listing).toMatchObject({
+      menuItemId: 'mi-latte',
+      listed: true,
+      offer: { id: 'offer-latte', price: '130.00', priceCurrency: 'TWD' },
+    });
+    expect(byId.get('americano')?.listing).toMatchObject({
+      menuItemId: 'mi-americano',
+      listed: false,
+      offer: { availability: 'Discontinued' },
+    });
+    expect(byId.get('mocha')?.listing).toEqual({
+      menuItemId: 'mi-mocha',
+      listed: true,
+      offer: null,
+    });
+    expect(byId.get('bagel')?.listing).toBeNull();
+    expect(byId.get('local-tea')?.listing).toBeNull();
+  });
+
+  it('pages and counts every matching item', async () => {
+    const { data, total } = await service.items(ORG, { limit: 2, offset: 2 });
+
+    expect(data.map(({ id }) => id)).toEqual(['mocha', 'bagel']);
+    expect(total).toBe(5);
+  });
+
+  it('filters by listing, ownership, section, price and name', async () => {
+    expect(
+      await ids({
+        filterField: 'listed',
+        filterOperator: 'is',
+        filterValue: 'true',
+      }),
+    ).toEqual(['latte', 'mocha']);
+    expect(
+      await ids({
+        filterField: 'exclusive',
+        filterOperator: 'is',
+        filterValue: 'true',
+      }),
+    ).toEqual(['local-tea']);
+    expect(await ids({ catalogSectionId: 'food' })).toEqual(['bagel']);
+    expect(
+      await ids({
+        filterField: 'price',
+        filterOperator: '>',
+        filterValue: '100',
+      }),
+    ).toEqual(['latte']);
+    expect(
+      await ids({
+        filterField: 'availability',
+        filterOperator: 'is',
+        filterValue: 'Discontinued',
+      }),
+    ).toEqual(['americano']);
+    expect(await ids({ quickFilterValue: '烏龍' })).toEqual(['local-tea']);
+  });
+
+  it('sorts by the chosen field with empty values last', async () => {
+    expect(
+      await ids({ sortBy: 'suggestedPrice', sortDirection: 'desc' }),
+    ).toEqual(['mocha', 'latte', 'americano', 'bagel', 'local-tea']);
+    expect(await ids({ sortBy: 'price', sortDirection: 'asc' })).toEqual([
+      'latte',
+      'americano',
+      'bagel',
+      'local-tea',
+      'mocha',
+    ]);
+  });
+});
