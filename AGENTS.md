@@ -153,7 +153,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 在全新的資料庫上 `drizzle-kit migrate` 會失敗（exit 1、沒有訊息）：它把所有待執行的 migration 放在同一個 transaction 套用，而 `0098`／`0105` 用到 `0084`／`0103` 新增的 enum 值，Postgres 在它們 commit 前會拒絕。改用 `pnpm tsx scripts/migrate-fresh-db.ts` 建立空資料庫：它讓每個 migration 各自在自己的 transaction 中套用，並像 `drizzle-kit migrate` 一樣記錄到 `drizzle.__drizzle_migrations`，所以之後的 migration 仍走 `drizzle-kit migrate`。它需要環境變數中的 `DATABASE_URL`，且會拒絕已經有資料表的資料庫。
 
-接著用 `pnpm tsx scripts/seed-e2e.ts` 為端對端測試填入資料：一間門市（`e2e-store`，經營類型 `direct`，每天全天營業），含菜單、客製選項、一個加購與食材，以及五個已驗證的帳號：平台管理員、門市 `owner`、`admin`、`member`，以及不屬於任何門市的顧客。它需要環境變數中的 `DATABASE_URL`（絕不使用 `.env`）與 `E2E_{PLATFORM_ADMIN,OWNER,ADMIN,MEMBER,CUSTOMER}_{EMAIL,PASSWORD}`，且資料庫一有任何 organization 就拒絕執行，所以它永遠不會寫進共用資料庫。
+接著用 `pnpm tsx scripts/seed-e2e.ts` 為端對端測試填入資料：一間門市（`e2e-store`，經營類型 `direct`，每天全天營業，允許門市自訂售價），含菜單、客製選項、一個加購與食材，以及五個已驗證的帳號：平台管理員、門市 `owner`、`admin`、`member`，以及不屬於任何門市的顧客。它需要環境變數中的 `DATABASE_URL`（絕不使用 `.env`）與 `E2E_{PLATFORM_ADMIN,OWNER,ADMIN,MEMBER,CUSTOMER}_{EMAIL,PASSWORD}`，且資料庫一有任何 organization 就拒絕執行，所以它永遠不會寫進共用資料庫。
 
 每個業務資料表都有 `record_deleted_row` BEFORE DELETE trigger，把該列複製到 `deleted_record`（連帶刪除的子列會落在同一個 `batch_id`，也就是同一個 transaction）。這個 trigger 是在 `0190` 掛到當時已存在的資料表上，所以**新資料表需要在建立它的 migration 裡自己寫 `CREATE TRIGGER`**，除非它屬於 `UNTRACKED_TABLES`（`src/deleted-records/deleted-record-tables.ts`，與 migration 保持一致）。app 啟動時會對缺少 trigger 的資料表記錄警告。這些列 30 天後清除；根資料表在 `RESTORABLE_TABLES` 中的 batch，可由平台管理員還原，或由角色擁有該資料表 `RESTORE_PERMISSIONS` 動作的門市成員還原（還原 owner 成員或邀請需要 `owner`）。排程的保存期限清除必須在其 transaction 內執行 `set_config('app.skip_deleted_record', 'on', true)`，讓過期不被當成刪除擷取（見 `TasksService.purge`）；絕不在連線池上用 session 層級的 `SET`。
 
