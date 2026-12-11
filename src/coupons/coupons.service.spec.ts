@@ -49,6 +49,7 @@ const baseCoupon: Partial<Coupon> = {
   minSubtotal: null,
   perUserLimit: null,
   pointsCost: null,
+  requiredMenuSectionIds: null,
   scope: 'order',
   totalLimit: null,
   usedCount: 0,
@@ -56,7 +57,11 @@ const baseCoupon: Partial<Coupon> = {
   validThrough: null,
 };
 
-const applicableOf = (coupon: Partial<Coupon>, currency = 'TWD') => {
+const applicableOf = (
+  coupon: Partial<Coupon>,
+  currency = 'TWD',
+  orderItems = items,
+) => {
   const db = {
     query: {
       coupon: {
@@ -70,7 +75,7 @@ const applicableOf = (coupon: Partial<Coupon>, currency = 'TWD') => {
     {} as OrderPricingService,
   );
 
-  return service.getApplicableCoupon(ORG_ID, 'code', items, null);
+  return service.getApplicableCoupon(ORG_ID, 'code', orderItems, null);
 };
 
 const discountOf = (coupon: Partial<Coupon>) =>
@@ -313,6 +318,79 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
       ).resolves.toBe(130);
     });
   });
+
+  describe('同單需含分類', () => {
+    const line = (
+      menuItemId: string,
+      menuSectionIds: string[],
+      unitPrice: string,
+      orderQuantity = 1,
+    ) =>
+      ({
+        menuItemId,
+        menuSectionIds,
+        orderQuantity,
+        unitPrice,
+      }) as ResolvedOrderItem;
+    const latte = line('latte', ['coffee', 'drinks'], '60.00');
+    const cake = line('cake', ['dessert'], '90.00');
+    const tart = line('tart', ['dessert'], '70.00');
+    const birthdayGift = {
+      discountType: 'percentage' as const,
+      discountValue: '100',
+      maxDiscountedQuantity: 1,
+      menuSectionIds: ['dessert'],
+      requiredMenuSectionIds: ['drinks'],
+      scope: 'item' as const,
+    };
+
+    it('有指定分類的品項時照常折', async () => {
+      const { discount, itemDiscounts } = await applicableOf(
+        birthdayGift,
+        'TWD',
+        [latte, cake],
+      );
+
+      expect(discount).toBe(90);
+      expect(itemDiscounts).toEqual([0, 90]);
+    });
+
+    it('沒折到的份都不屬於指定分類時拒絕', async () => {
+      await expect(
+        applicableOf(birthdayGift, 'TWD', [cake, tart]),
+      ).rejects.toMatchObject({ response: { code: 'requiredSectionMissing' } });
+    });
+
+    it('被折的那份不算進指定分類', async () => {
+      await expect(
+        applicableOf(
+          { ...birthdayGift, requiredMenuSectionIds: ['dessert'] },
+          'TWD',
+          [cake],
+        ),
+      ).rejects.toMatchObject({ response: { code: 'requiredSectionMissing' } });
+    });
+
+    it('同一行沒折到的份也算', async () => {
+      await expect(
+        applicableOf(
+          { ...birthdayGift, requiredMenuSectionIds: ['dessert'] },
+          'TWD',
+          [line('cake', ['dessert'], '90.00', 2)],
+        ),
+      ).resolves.toMatchObject({ discount: 90 });
+    });
+
+    it.each([null, []])('需含分類為 %j 時不檢查', async (required) => {
+      await expect(
+        applicableOf(
+          { ...birthdayGift, requiredMenuSectionIds: required },
+          'TWD',
+          [cake],
+        ),
+      ).resolves.toMatchObject({ discount: 90 });
+    });
+  });
 });
 
 describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => {
@@ -461,6 +539,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     'maxDiscountedQuantity',
     'menuItemIds',
     'menuSectionIds',
+    'requiredMenuSectionIds',
     'scope',
   ])('下單後改過券的 %s 就不推算', async (column) => {
     await seedCoupon();
@@ -569,6 +648,34 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await audit('menuSection', 'coffee', daysAgo(5), { parentSectionId: {} });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
+  });
+
+  it('需含分類時依目前的分類樹推算，含上層分類', async () => {
+    await seedCoupon({
+      discountValue: '100',
+      maxDiscountedQuantity: 1,
+      menuItemIds: ['cake'],
+      requiredMenuSectionIds: ['drinks'],
+    });
+    await auditMenuTree();
+
+    await expect(
+      service.inferItemDiscounts(placed({ discount: '90.00' })),
+    ).resolves.toEqual([0, 90]);
+  });
+
+  it('沒折到的份都不屬於需含分類就不推算', async () => {
+    await seedCoupon({
+      discountValue: '100',
+      maxDiscountedQuantity: 1,
+      menuItemIds: ['cake'],
+      requiredMenuSectionIds: ['dessert'],
+    });
+    await auditMenuTree();
+
+    await expect(
+      service.inferItemDiscounts(placed({ discount: '90.00' })),
+    ).resolves.toBeNull();
   });
 
   it('品項已不存在就不推算分類', async () => {

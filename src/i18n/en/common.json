@@ -206,6 +206,7 @@
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
+    "requiredSectionMissing": "This promo code also requires an item from a specific category in the same order",
     "scheduleInvalid": "The start time must be earlier than the end time",
     "usedUp": "This promo code has reached its usage limit"
   },

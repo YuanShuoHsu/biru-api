@@ -280,6 +280,7 @@ export type I18nTranslations = {
             "perUserLimitReached": string;
             "percentageTooHigh": string;
             "pointsOnly": string;
+            "requiredSectionMissing": string;
             "scheduleInvalid": string;
             "usedUp": string;
         };
