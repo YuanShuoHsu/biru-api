@@ -296,6 +296,27 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}: invoice filing reminder for {period}, file by {deadline}",
+    "title": "Invoice filing reminder",
+    "intro": "The invoice period {period} at {organizationName} has ended. Check the summary below and resolve any outstanding issues, then download the media filing file from the Ministry of Finance E-Invoice Platform (or have your accountant download it) and file the business tax return by {deadline} (extended to the next working day if it falls on a holiday).",
+    "summary": "Summary",
+    "issued": "Issued: {count} invoices, {amount}",
+    "voided": "Of which voided: {count} invoices, {amount}",
+    "allowances": "Credit notes: {count}, {amount}",
+    "net": "Net: {amount} (tax {tax})",
+    "no_sales": "No invoices or credit notes were issued this period, but a zero return must still be filed.",
+    "anomalies": "Outstanding issues: {count}",
+    "anomaly_item": "Order {orderNumber}: {kind}",
+    "anomaly_kinds": {
+      "notIssued": "invoice not issued",
+      "refundInvoiceFailed": "invoice void or credit note for refund failed"
+    },
+    "more": "{count} more",
+    "action": "View invoice report",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "smtp_test": {
     "subject": "{productName} SMTP test",
     "text": "If you receive this email, your SMTP configuration is correct!"

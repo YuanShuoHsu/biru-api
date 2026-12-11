@@ -296,6 +296,27 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}: {period} 세금계산서 신고 알림, {deadline}까지 신고해 주세요",
+    "title": "세금계산서 신고 알림",
+    "intro": "{organizationName}의 지난 기간({period})이 끝났습니다. 아래 요약을 확인하고 처리할 이상 항목을 해결한 뒤, 재정부 전자세금계산서 통합 서비스 플랫폼에서 신고용 파일을 내려받아(회계사에게 맡길 수도 있습니다) {deadline}까지 영업세 신고를 완료해 주세요(공휴일이면 다음 영업일로 연장).",
+    "summary": "요약",
+    "issued": "발행: {count}건, {amount}",
+    "voided": "그중 취소: {count}건, {amount}",
+    "allowances": "에누리: {count}건, {amount}",
+    "net": "순액: {amount} (세액 {tax})",
+    "no_sales": "이번 기간에 발행한 세금계산서와 에누리가 없지만 무실적 신고는 해야 합니다.",
+    "anomalies": "처리할 이상: {count}건",
+    "anomaly_item": "주문 {orderNumber}: {kind}",
+    "anomaly_kinds": {
+      "notIssued": "세금계산서 미발행",
+      "refundInvoiceFailed": "환불 세금계산서 처리 실패"
+    },
+    "more": "외 {count}건",
+    "action": "세금계산서 보고서 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "smtp_test": {
     "subject": "{productName} SMTP 테스트",
     "text": "이 이메일을 받으셨다면 SMTP 설정이 올바르게 되어 있습니다."

@@ -864,6 +864,133 @@ describe('MailsService 語系', () => {
     ]);
   });
 
+  it('發票申報提醒列出上一期的摘要與最多 10 筆異常，主旨帶期別與台灣時間的申報期限', async () => {
+    await service.sendInvoiceFilingReminder({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/reports?organization=biru&tab=invoices&period=2026-11',
+      deadline: new Date('2027-01-14T16:00:00Z'),
+      report: {
+        period: '2026-11',
+        since: new Date('2026-10-31T16:00:00Z'),
+        until: new Date('2026-12-31T16:00:00Z'),
+        issued: { count: 7, amount: 1555, tax: 74 },
+        voided: { count: 1, amount: 210, tax: 10 },
+        allowances: { count: 1, amount: 300, tax: 14 },
+        net: { amount: 1045, tax: 50 },
+        anomalies: Array.from({ length: 12 }, (_, index) => ({
+          orderId: `order-${index}`,
+          orderNumber: String(index + 1),
+          total: 100,
+          countedAt: new Date('2026-11-05T02:00:00Z'),
+          kind: index === 0 ? 'refundInvoiceFailed' : 'notIssued',
+          invoiceStatus: null,
+          refundId: null,
+          error: null,
+        })),
+      },
+    });
+
+    expect(sent[0].subject).toBe(
+      'Biru：2026/11至2026/12 發票申報提醒，請於 2027年1月15日 前完成申報',
+    );
+    expect(
+      [...sent[0].html.matchAll(/<h2[^>]*>(.*?)<\/h2>/gs)].map(([, heading]) =>
+        heading.trim(),
+      ),
+    ).toEqual(['摘要', '待處理異常：12 筆']);
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '開立：7 張，$1,555',
+      '其中作廢：1 張，$210',
+      '折讓：1 張，$300',
+      '淨額：$1,045（稅額 $50）',
+      '訂單 1：退款發票處理失敗',
+      ...Array.from(
+        { length: 9 },
+        (_, index) => `訂單 ${index + 2}：未開立發票`,
+      ),
+      '另有 2 筆',
+    ]);
+    expect(sent[0].html).toContain('查看發票報表');
+    expect(sent[0].html).toContain(
+      '再到財政部電子發票整合服務平台下載媒體申報檔（也可交由會計師下載），最遲於 2027年1月15日 前完成營業稅申報（遇假日順延）',
+    );
+    expect(sent[0].html).not.toContain('零申報');
+  });
+
+  it('期內沒有開立發票或折讓時，發票申報提醒註明仍須零申報', async () => {
+    const zero = { count: 0, amount: 0, tax: 0 };
+    await service.sendInvoiceFilingReminder({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/reports?organization=biru&tab=invoices&period=2026-11',
+      deadline: new Date('2027-01-14T16:00:00Z'),
+      report: {
+        period: '2026-11',
+        since: new Date('2026-10-31T16:00:00Z'),
+        until: new Date('2026-12-31T16:00:00Z'),
+        issued: zero,
+        voided: zero,
+        allowances: zero,
+        net: { amount: 0, tax: 0 },
+        anomalies: [],
+      },
+    });
+
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '開立：0 張，$0',
+      '其中作廢：0 張，$0',
+      '折讓：0 張，$0',
+      '淨額：$0（稅額 $0）',
+      '本期沒有開立發票或折讓，仍須辦理零申報。',
+    ]);
+  });
+
+  it('期內沒有開立發票但有未開立的已付款訂單時，不寫零申報', async () => {
+    const zero = { count: 0, amount: 0, tax: 0 };
+    await service.sendInvoiceFilingReminder({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/reports?organization=biru&tab=invoices&period=2026-11',
+      deadline: new Date('2027-01-14T16:00:00Z'),
+      report: {
+        period: '2026-11',
+        since: new Date('2026-10-31T16:00:00Z'),
+        until: new Date('2026-12-31T16:00:00Z'),
+        issued: zero,
+        voided: zero,
+        allowances: zero,
+        net: { amount: 0, tax: 0 },
+        anomalies: [
+          {
+            orderId: 'order-1',
+            orderNumber: '1',
+            total: 80,
+            countedAt: new Date('2026-12-05T02:00:00Z'),
+            kind: 'notIssued',
+            invoiceStatus: null,
+            refundId: null,
+            error: null,
+          },
+        ],
+      },
+    });
+
+    expect(sent[0].html).toContain('訂單 1：未開立發票');
+    expect(sent[0].html).not.toContain('零申報');
+  });
+
   it('測試信用請求者的 lang', async () => {
     await service.sendTestEmail({ email: 'ann@example.com' }, 'ja');
     await service.sendTestEmail({ email: 'ann@example.com' }, undefined);

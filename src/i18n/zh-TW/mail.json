@@ -296,6 +296,27 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}：{period} 發票申報提醒，請於 {deadline} 前完成申報",
+    "title": "發票申報提醒",
+    "intro": "{organizationName} 上一期（{period}）已結束，請核對下方摘要並處理待處理的異常，再到財政部電子發票整合服務平台下載媒體申報檔（也可交由會計師下載），最遲於 {deadline} 前完成營業稅申報（遇假日順延）。",
+    "summary": "摘要",
+    "issued": "開立：{count} 張，{amount}",
+    "voided": "其中作廢：{count} 張，{amount}",
+    "allowances": "折讓：{count} 張，{amount}",
+    "net": "淨額：{amount}（稅額 {tax}）",
+    "no_sales": "本期沒有開立發票或折讓，仍須辦理零申報。",
+    "anomalies": "待處理異常：{count} 筆",
+    "anomaly_item": "訂單 {orderNumber}：{kind}",
+    "anomaly_kinds": {
+      "notIssued": "未開立發票",
+      "refundInvoiceFailed": "退款發票處理失敗"
+    },
+    "more": "另有 {count} 筆",
+    "action": "查看發票報表",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "smtp_test": {
     "subject": "{productName} SMTP 測試",
     "text": "如果您收到這封郵件，代表 SMTP 設定正確。"

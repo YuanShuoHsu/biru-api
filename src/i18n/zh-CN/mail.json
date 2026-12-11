@@ -296,6 +296,27 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}：{period} 发票申报提醒，请于 {deadline} 前完成申报",
+    "title": "发票申报提醒",
+    "intro": "{organizationName} 上一期（{period}）已结束，请核对下方摘要并处理待处理的异常，再到财政部电子发票整合服务平台下载媒体申报文件（也可交由会计师下载），最迟于 {deadline} 前完成营业税申报（遇假日顺延）。",
+    "summary": "摘要",
+    "issued": "开立：{count} 张，{amount}",
+    "voided": "其中作废：{count} 张，{amount}",
+    "allowances": "折让：{count} 张，{amount}",
+    "net": "净额：{amount}（税额 {tax}）",
+    "no_sales": "本期没有开立发票或折让，仍须办理零申报。",
+    "anomalies": "待处理异常：{count} 笔",
+    "anomaly_item": "订单 {orderNumber}：{kind}",
+    "anomaly_kinds": {
+      "notIssued": "未开立发票",
+      "refundInvoiceFailed": "退款发票处理失败"
+    },
+    "more": "另有 {count} 笔",
+    "action": "查看发票报表",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "smtp_test": {
     "subject": "{productName} SMTP 测试",
     "text": "如果您收到这封邮件，说明 SMTP 设置正确。"

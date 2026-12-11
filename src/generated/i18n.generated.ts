@@ -1263,6 +1263,27 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "invoice_filing_reminder": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "summary": string;
+            "issued": string;
+            "voided": string;
+            "allowances": string;
+            "net": string;
+            "no_sales": string;
+            "anomalies": string;
+            "anomaly_item": string;
+            "anomaly_kinds": {
+                "notIssued": string;
+                "refundInvoiceFailed": string;
+            };
+            "more": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "smtp_test": {
             "subject": string;
             "text": string;
