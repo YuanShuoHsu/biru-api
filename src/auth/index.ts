@@ -53,6 +53,7 @@ import { isSupportedCurrency } from '../common/utils/currency.js';
 import { isValidOpeningHours } from '../common/utils/opening-hours.js';
 import { db } from '../db/index.js';
 import * as schema from '../db/schema/index.js';
+import { eraseOrderPersonalData } from '../orders/guest-personal-data.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { MailsService } from '../mails/mails.service.js';
@@ -754,6 +755,12 @@ export const createAuth = (
             { user, url, token },
             request,
           );
+        },
+        // https://www.better-auth.com/docs/concepts/users-accounts#delete-user
+        beforeDelete: async (user) => {
+          await eraseOrderPersonalData(authDb(), new Date(), [
+            eq(schema.order.userId, user.id),
+          ]);
         },
       },
     },
