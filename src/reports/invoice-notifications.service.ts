@@ -1,0 +1,104 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+
+import { and, asc, eq } from 'drizzle-orm';
+
+import {
+  DAY_MS,
+  platformMonthStart,
+  toPlatformTime,
+} from '../common/constants/timezone.js';
+import { notBanned } from '../common/utils/users.js';
+import { member, organization } from '../db/schema/organizations.js';
+import { user } from '../db/schema/users.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { MailsService } from '../mails/mails.service.js';
+
+import { InvoicePeriodReportService } from './invoice-period-report.service.js';
+
+const REPORTS_PAGE = '/reports';
+
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340080&flno=35
+const FILING_DEADLINE_DAY = 15;
+
+const previousPeriodOf = (now: Date) => {
+  const local = toPlatformTime(now);
+  const year = local.getUTCFullYear();
+  const currentStart = local.getUTCMonth() - (local.getUTCMonth() % 2);
+  const previousStart = new Date(Date.UTC(year, currentStart - 2, 1));
+
+  return {
+    period: previousStart.toISOString().slice(0, 7),
+    deadline: new Date(
+      platformMonthStart(year, currentStart).getTime() +
+        (FILING_DEADLINE_DAY - 1) * DAY_MS,
+    ),
+  };
+};
+
+@Injectable()
+export class InvoiceNotificationsService {
+  private readonly logger = new Logger(InvoiceNotificationsService.name);
+
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly mails: MailsService,
+    private readonly invoicePeriodReport: InvoicePeriodReportService,
+  ) {}
+
+  async notifyFilingReminder(now = new Date()): Promise<number> {
+    const { period, deadline } = previousPeriodOf(now);
+    const stores = await this.db
+      .select({
+        id: organization.id,
+        name: organization.name,
+        slug: organization.slug,
+        currency: organization.currency,
+      })
+      .from(organization)
+      .orderBy(asc(organization.id));
+
+    let notified = 0;
+    for (const store of stores) {
+      const report = await this.invoicePeriodReport.getInvoicePeriodReport(
+        store.id,
+        period,
+      );
+      if (
+        !report.issued.count &&
+        !report.allowances.count &&
+        !report.anomalies.length
+      )
+        continue;
+
+      const recipients = await this.db
+        .select({ email: user.email, lang: user.lang })
+        .from(member)
+        .innerJoin(user, eq(user.id, member.userId))
+        .where(
+          and(
+            eq(member.organizationId, store.id),
+            eq(member.role, 'owner'),
+            notBanned(now),
+          ),
+        );
+
+      for (const recipient of recipients) {
+        try {
+          await this.mails.sendInvoiceFilingReminder({
+            recipient,
+            organizationName: store.name,
+            currency: store.currency,
+            path: `${REPORTS_PAGE}?${new URLSearchParams({ organization: store.slug, tab: 'invoices', period })}`,
+            deadline,
+            report,
+          });
+          notified += 1;
+        } catch (error) {
+          this.logger.error(error);
+        }
+      }
+    }
+
+    return notified;
+  }
+}

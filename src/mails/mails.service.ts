@@ -33,6 +33,7 @@ import {
   servingsReached,
 } from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
+import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
 import { UAParser } from 'ua-parser-js';
 
 import { SendTestEmailDto } from './dto/send-test-email.dto.js';
@@ -116,6 +117,7 @@ type PointAdjustmentLine = {
 };
 
 const LOW_REVIEW_LINE_LIMIT = 10;
+const INVOICE_ANOMALY_LINE_LIMIT = 10;
 const LOW_REVIEW_COMMENT_MAX_GRAPHEMES = 100;
 
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter
@@ -1121,6 +1123,139 @@ export class MailsService {
         title: this.i18n.t('mail.maintenance_digest.title', options),
         trouble_hint: this.i18n.t(
           'mail.maintenance_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendInvoiceFilingReminder({
+    recipient: { email, lang },
+    organizationName,
+    currency,
+    path,
+    deadline,
+    report,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    currency: string;
+    path: string;
+    deadline: Date;
+    report: InvoicePeriodReportResponseDto;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const money = new Intl.NumberFormat(lang, {
+      style: 'currency',
+      currency,
+      trailingZeroDisplay: 'stripIfInteger',
+    });
+    const translate = {
+      args: {
+        deadline: new Intl.DateTimeFormat(lang, {
+          dateStyle: 'medium',
+          timeZone: PLATFORM_TIMEZONE,
+        }).format(deadline),
+        organizationName,
+        period: new Intl.DateTimeFormat(lang, {
+          year: 'numeric',
+          month: 'long',
+          timeZone: PLATFORM_TIMEZONE,
+        }).formatRange(report.since, new Date(report.until.getTime() - 1)),
+        productName,
+      },
+      lang,
+    };
+    const totals = (
+      key: 'issued' | 'voided' | 'allowances',
+      { count, amount }: { count: number; amount: number },
+    ) =>
+      this.i18n.t(`mail.invoice_filing_reminder.${key}`, {
+        args: { count, amount: money.format(amount) },
+        lang,
+      });
+    const { anomalies } = report;
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.invoice_filing_reminder.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.invoice_filing_reminder.action', options),
+        groups: [
+          {
+            heading: this.i18n.t(
+              'mail.invoice_filing_reminder.summary',
+              options,
+            ),
+            items: [
+              totals('issued', report.issued),
+              totals('voided', report.voided),
+              totals('allowances', report.allowances),
+              this.i18n.t('mail.invoice_filing_reminder.net', {
+                args: {
+                  amount: money.format(report.net.amount),
+                  tax: money.format(report.net.tax),
+                },
+                lang,
+              }),
+            ],
+          },
+          ...(anomalies.length
+            ? [
+                {
+                  heading: this.i18n.t(
+                    'mail.invoice_filing_reminder.anomalies',
+                    { args: { count: anomalies.length }, lang },
+                  ),
+                  items: [
+                    ...anomalies
+                      .slice(0, INVOICE_ANOMALY_LINE_LIMIT)
+                      .map(({ orderNumber, kind }) =>
+                        this.i18n.t(
+                          'mail.invoice_filing_reminder.anomaly_item',
+                          {
+                            args: {
+                              orderNumber,
+                              kind: this.i18n.t(
+                                `mail.invoice_filing_reminder.anomaly_kinds.${kind}`,
+                                options,
+                              ),
+                            },
+                            lang,
+                          },
+                        ),
+                      ),
+                    ...(anomalies.length > INVOICE_ANOMALY_LINE_LIMIT
+                      ? [
+                          this.i18n.t('mail.invoice_filing_reminder.more', {
+                            args: {
+                              count:
+                                anomalies.length - INVOICE_ANOMALY_LINE_LIMIT,
+                            },
+                            lang,
+                          }),
+                        ]
+                      : []),
+                  ],
+                },
+              ]
+            : []),
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.invoice_filing_reminder.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.invoice_filing_reminder.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.invoice_filing_reminder.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.invoice_filing_reminder.trouble_hint',
           options,
         ),
         url,

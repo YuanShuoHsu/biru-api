@@ -296,6 +296,26 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}：{period} の請求書申告のお知らせ（{deadline} までに申告してください）",
+    "title": "請求書申告のお知らせ",
+    "intro": "{organizationName} の前期（{period}）の請求書の期間が終了しました。以下の概要を確認して未対応の異常を処理し、{deadline} までに営業税の申告を完了してください。",
+    "summary": "概要",
+    "issued": "発行：{count} 件、{amount}",
+    "voided": "うち取消：{count} 件、{amount}",
+    "allowances": "返品・値引き：{count} 件、{amount}",
+    "net": "純額：{amount}（税額 {tax}）",
+    "anomalies": "未対応の異常：{count} 件",
+    "anomaly_item": "注文 {orderNumber}：{kind}",
+    "anomaly_kinds": {
+      "notIssued": "請求書未発行",
+      "refundInvoiceFailed": "返金の請求書処理に失敗"
+    },
+    "more": "ほか {count} 件",
+    "action": "請求書レポートを見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "smtp_test": {
     "subject": "{productName} SMTP テスト",
     "text": "このメールが届いていれば、SMTP の設定は正しく行われています。"

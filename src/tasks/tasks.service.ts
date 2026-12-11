@@ -23,6 +23,7 @@ import { OrdersService } from '../orders/orders.service.js';
 import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
 import { PointsService } from '../points/points.service.js';
 import { PushService } from '../push/push.service.js';
+import { InvoiceNotificationsService } from '../reports/invoice-notifications.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
@@ -52,6 +53,7 @@ export class TasksService {
     private readonly pushService: PushService,
     private readonly sharedCartsService: SharedCartsService,
     private readonly waitlistService: WaitlistService,
+    private readonly invoiceNotificationsService: InvoiceNotificationsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -261,6 +263,21 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封全平台每日總覽`);
     } catch (error) {
       this.logger.error('寄送全平台每日總覽失敗', error);
+    }
+  }
+
+  @Cron('0 9 1 1,3,5,7,9,11 *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleInvoiceFilingReminderCron() {
+    try {
+      const notified =
+        await this.invoiceNotificationsService.notifyFilingReminder();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封發票申報提醒`);
+    } catch (error) {
+      this.logger.error('寄送發票申報提醒失敗', error);
     }
   }
 

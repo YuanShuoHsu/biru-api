@@ -296,6 +296,26 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}: invoice filing reminder for {period}, file by {deadline}",
+    "title": "Invoice filing reminder",
+    "intro": "The invoice period {period} at {organizationName} has ended. Check the summary below, resolve any outstanding issues and file the business tax return by {deadline}.",
+    "summary": "Summary",
+    "issued": "Issued: {count} invoices, {amount}",
+    "voided": "Of which voided: {count} invoices, {amount}",
+    "allowances": "Allowances: {count}, {amount}",
+    "net": "Net: {amount} (tax {tax})",
+    "anomalies": "Outstanding issues: {count}",
+    "anomaly_item": "Order {orderNumber}: {kind}",
+    "anomaly_kinds": {
+      "notIssued": "invoice not issued",
+      "refundInvoiceFailed": "refund invoice processing failed"
+    },
+    "more": "{count} more",
+    "action": "View invoice report",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "smtp_test": {
     "subject": "{productName} SMTP test",
     "text": "If you receive this email, your SMTP configuration is correct!"
