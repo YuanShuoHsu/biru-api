@@ -101,6 +101,18 @@ const periodRange = (period: string) => {
 
 const salesAmount = sql<string>`round(${order.total})`;
 
+type InPeriod = ReturnType<typeof periodRange>['inPeriod'];
+
+const issuedInPeriod = (organizationId: string, inPeriod: InPeriod) =>
+  and(
+    eq(order.sellerId, organizationId),
+    inArray(invoice.status, ['issued', 'voided']),
+    inPeriod(invoice.invoiceDate),
+  );
+
+const allowancesInPeriod = (organizationId: string, inPeriod: InPeriod) =>
+  and(eq(order.sellerId, organizationId), inPeriod(invoiceAllowance.issuedAt));
+
 export interface InvoiceDetailRow {
   kind: 'invoice' | 'allowance';
   issuedAt: Date | null;
@@ -158,13 +170,7 @@ export class InvoicePeriodReportService {
           .select(totalsOf(salesAmount))
           .from(invoice)
           .innerJoin(order, eq(order.id, invoice.orderId))
-          .where(
-            and(
-              eq(order.sellerId, organizationId),
-              inArray(invoice.status, ['issued', 'voided']),
-              inPeriod(invoice.invoiceDate),
-            ),
-          )
+          .where(issuedInPeriod(organizationId, inPeriod))
           .groupBy(isCompanyInvoice),
         this.db
           .select(totalsOf(salesAmount))
@@ -183,12 +189,7 @@ export class InvoicePeriodReportService {
           .from(invoiceAllowance)
           .innerJoin(invoice, eq(invoice.id, invoiceAllowance.invoiceId))
           .innerJoin(order, eq(order.id, invoice.orderId))
-          .where(
-            and(
-              eq(order.sellerId, organizationId),
-              inPeriod(invoiceAllowance.issuedAt),
-            ),
-          )
+          .where(allowancesInPeriod(organizationId, inPeriod))
           .groupBy(isCompanyInvoice),
         this.db
           .select(anomalyColumns)
@@ -300,13 +301,7 @@ export class InvoicePeriodReportService {
         })
         .from(invoice)
         .innerJoin(order, eq(order.id, invoice.orderId))
-        .where(
-          and(
-            eq(order.sellerId, organizationId),
-            inArray(invoice.status, ['issued', 'voided']),
-            inPeriod(invoice.invoiceDate),
-          ),
-        ),
+        .where(issuedInPeriod(organizationId, inPeriod)),
       this.db
         .select({
           ...invoiceColumns,
@@ -317,12 +312,7 @@ export class InvoicePeriodReportService {
         .from(invoiceAllowance)
         .innerJoin(invoice, eq(invoice.id, invoiceAllowance.invoiceId))
         .innerJoin(order, eq(order.id, invoice.orderId))
-        .where(
-          and(
-            eq(order.sellerId, organizationId),
-            inPeriod(invoiceAllowance.issuedAt),
-          ),
-        ),
+        .where(allowancesInPeriod(organizationId, inPeriod)),
     ]);
 
     return [
