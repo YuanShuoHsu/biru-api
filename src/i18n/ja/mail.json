@@ -305,6 +305,7 @@
     "voided": "うち取消：{count} 件、{amount}",
     "allowances": "値引伝票：{count} 件、{amount}",
     "net": "純額：{amount}（税額 {tax}）",
+    "no_sales": "今期はインボイスも値引伝票も発行されていませんが、ゼロ申告が必要です。",
     "anomalies": "未対応の異常：{count} 件",
     "anomaly_item": "注文 {orderNumber}：{kind}",
     "anomaly_kinds": {

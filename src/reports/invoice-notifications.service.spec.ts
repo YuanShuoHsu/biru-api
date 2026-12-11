@@ -34,10 +34,13 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
     );
 
     await client.exec(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
-         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
-         ('missing', 'Missing', 'missing', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
-         ('quiet', 'Quiet', 'quiet', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      `insert into organization (id, name, slug, created_at, closed_at, address_country, address_locality, address_region, street_address) values
+         ('org', 'Biru', 'biru', '2026-01-01T00:00:00', null, 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('missing', 'Missing', 'missing', '2026-01-01T00:00:00', null, 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('quiet', 'Quiet', 'quiet', '2026-01-01T00:00:00', null, 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('closedDuring', 'ClosedDuring', 'closed-during', '2026-01-01T00:00:00', '2026-12-10T02:00:00', 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('closedBefore', 'ClosedBefore', 'closed-before', '2026-01-01T00:00:00', '2026-10-31T15:59:59', 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('later', 'Later', 'later', '2026-12-31T16:00:00', null, 'TW', '桃園市', '大園區', '中正東路一段');
        insert into "user" (id, name, email, first_name, lang, banned) values
          ('owner', 'owner', 'owner@example.com', 'owner', 'zh-TW', false),
          ('platformAdmin', 'platformAdmin', 'platformAdmin@example.com', 'platformAdmin', 'en', false),
@@ -45,7 +48,10 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
          ('staff', 'staff', 'staff@example.com', 'staff', 'zh-TW', false),
          ('bannedOwner', 'bannedOwner', 'bannedOwner@example.com', 'bannedOwner', 'zh-TW', true),
          ('missingOwner', 'missingOwner', 'missingOwner@example.com', 'missingOwner', 'zh-TW', false),
-         ('quietOwner', 'quietOwner', 'quietOwner@example.com', 'quietOwner', 'zh-TW', false);
+         ('quietOwner', 'quietOwner', 'quietOwner@example.com', 'quietOwner', 'zh-TW', false),
+         ('closedDuringOwner', 'closedDuringOwner', 'closedDuringOwner@example.com', 'closedDuringOwner', 'zh-TW', false),
+         ('closedBeforeOwner', 'closedBeforeOwner', 'closedBeforeOwner@example.com', 'closedBeforeOwner', 'zh-TW', false),
+         ('laterOwner', 'laterOwner', 'laterOwner@example.com', 'laterOwner', 'zh-TW', false);
        insert into member (id, organization_id, user_id, role, joined_as_platform_admin, created_at) values
          ('m1', 'org', 'owner', 'owner', false, now()),
          ('m2', 'org', 'platformAdmin', 'owner', true, now()),
@@ -53,7 +59,10 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
          ('m4', 'org', 'staff', 'member', false, now()),
          ('m5', 'org', 'bannedOwner', 'owner', false, now()),
          ('m6', 'missing', 'missingOwner', 'owner', false, now()),
-         ('m7', 'quiet', 'quietOwner', 'owner', false, now());
+         ('m7', 'quiet', 'quietOwner', 'owner', false, now()),
+         ('m8', 'closedDuring', 'closedDuringOwner', 'owner', false, now()),
+         ('m9', 'closedBefore', 'closedBeforeOwner', 'owner', false, now()),
+         ('m10', 'later', 'laterOwner', 'owner', false, now());
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, payment_date) values
          ('issued', '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
          ('not-issued', '{"name":"客人"}', 'counter', '2', 'OrderDelivered', 'Cash', 'missing', 80, '2026-12-05T02:00:00', '2026-12-05T02:00:00'),
@@ -73,7 +82,7 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
   });
 
   it('台灣時間 1 月 1 日寄前一年 11 月那一期，期限為當月 15 日', async () => {
-    expect(await service.notifyFilingReminder(now)).toBe(3);
+    expect(await service.notifyFilingReminder(now)).toBe(5);
 
     expect(sentTo('owner@example.com')).toEqual({
       recipient: { email: 'owner@example.com', lang: 'zh-TW' },
@@ -102,17 +111,33 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
         'owner@example.com',
         'platformAdmin@example.com',
         'missingOwner@example.com',
+        'quietOwner@example.com',
+        'closedDuringOwner@example.com',
       ]),
     );
   });
 
-  it('期內沒開發票但有異常的門市也會寄，沒有發票、折讓也沒有異常的門市不寄', async () => {
+  it('期內沒開發票的門市也會寄，零申報同樣要在期限內辦理', async () => {
     await service.notifyFilingReminder(now);
 
     expect(sentTo('missingOwner@example.com')?.report.anomalies).toEqual([
       expect.objectContaining({ orderNumber: '2', kind: 'notIssued' }),
     ]);
-    expect(sentTo('quietOwner@example.com')).toBeUndefined();
+    expect(sentTo('quietOwner@example.com')?.report).toEqual(
+      expect.objectContaining({
+        issued: { count: 0, amount: 0, tax: 0 },
+        allowances: { count: 0, amount: 0, tax: 0 },
+        anomalies: [],
+      }),
+    );
+  });
+
+  it('期內歇業的門市仍寄，期初前已歇業或期末後才建立的門市不寄', async () => {
+    await service.notifyFilingReminder(now);
+
+    expect(sentTo('closedDuringOwner@example.com')).toBeDefined();
+    expect(sentTo('closedBeforeOwner@example.com')).toBeUndefined();
+    expect(sentTo('laterOwner@example.com')).toBeUndefined();
   });
 
   it('不在單數月時寄最近一個已結束的期別', async () => {
@@ -131,7 +156,7 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
 
-    expect(await service.notifyFilingReminder(now)).toBe(2);
+    expect(await service.notifyFilingReminder(now)).toBe(4);
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
   });

@@ -305,6 +305,7 @@
     "voided": "그중 취소: {count}건, {amount}",
     "allowances": "에누리: {count}건, {amount}",
     "net": "순액: {amount} (세액 {tax})",
+    "no_sales": "이번 기간에 발행한 세금계산서와 에누리가 없지만 무실적 신고는 해야 합니다.",
     "anomalies": "처리할 이상: {count}건",
     "anomaly_item": "주문 {orderNumber}: {kind}",
     "anomaly_kinds": {

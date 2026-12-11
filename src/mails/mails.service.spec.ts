@@ -920,6 +920,40 @@ describe('MailsService 語系', () => {
     expect(sent[0].html).toContain(
       '再到財政部電子發票整合服務平台下載媒體申報檔（也可交由會計師下載），最遲於 2027年1月15日 前完成營業稅申報（遇假日順延）',
     );
+    expect(sent[0].html).not.toContain('零申報');
+  });
+
+  it('期內沒有開立發票或折讓時，發票申報提醒註明仍須零申報', async () => {
+    const zero = { count: 0, amount: 0, tax: 0 };
+    await service.sendInvoiceFilingReminder({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/reports?organization=biru&tab=invoices&period=2026-11',
+      deadline: new Date('2027-01-14T16:00:00Z'),
+      report: {
+        period: '2026-11',
+        since: new Date('2026-10-31T16:00:00Z'),
+        until: new Date('2026-12-31T16:00:00Z'),
+        issued: zero,
+        voided: zero,
+        allowances: zero,
+        net: { amount: 0, tax: 0 },
+        anomalies: [],
+      },
+    });
+
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '開立：0 張，$0',
+      '其中作廢：0 張，$0',
+      '折讓：0 張，$0',
+      '淨額：$0（稅額 $0）',
+      '本期沒有開立發票或折讓，仍須辦理零申報。',
+    ]);
   });
 
   it('測試信用請求者的 lang', async () => {

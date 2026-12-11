@@ -1202,6 +1202,14 @@ export class MailsService {
                 },
                 lang,
               }),
+              ...(report.issued.count || report.allowances.count
+                ? []
+                : [
+                    this.i18n.t(
+                      'mail.invoice_filing_reminder.no_sales',
+                      options,
+                    ),
+                  ]),
             ],
           },
           ...(anomalies.length

@@ -1256,6 +1256,7 @@ export type I18nTranslations = {
             "voided": string;
             "allowances": string;
             "net": string;
+            "no_sales": string;
             "anomalies": string;
             "anomaly_item": string;
             "anomaly_kinds": {

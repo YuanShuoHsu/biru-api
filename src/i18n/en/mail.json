@@ -305,6 +305,7 @@
     "voided": "Of which voided: {count} invoices, {amount}",
     "allowances": "Credit notes: {count}, {amount}",
     "net": "Net: {amount} (tax {tax})",
+    "no_sales": "No invoices or credit notes were issued this period, but a zero return must still be filed.",
     "anomalies": "Outstanding issues: {count}",
     "anomaly_item": "Order {orderNumber}: {kind}",
     "anomaly_kinds": {

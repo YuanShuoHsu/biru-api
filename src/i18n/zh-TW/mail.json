@@ -305,6 +305,7 @@
     "voided": "其中作廢：{count} 張，{amount}",
     "allowances": "折讓：{count} 張，{amount}",
     "net": "淨額：{amount}（稅額 {tax}）",
+    "no_sales": "本期沒有開立發票或折讓，仍須辦理零申報。",
     "anomalies": "待處理異常：{count} 筆",
     "anomaly_item": "訂單 {orderNumber}：{kind}",
     "anomaly_kinds": {

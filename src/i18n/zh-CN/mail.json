@@ -305,6 +305,7 @@
     "voided": "其中作废：{count} 张，{amount}",
     "allowances": "折让：{count} 张，{amount}",
     "net": "净额：{amount}（税额 {tax}）",
+    "no_sales": "本期没有开立发票或折让，仍须办理零申报。",
     "anomalies": "待处理异常：{count} 笔",
     "anomaly_item": "订单 {orderNumber}：{kind}",
     "anomaly_kinds": {

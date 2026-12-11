@@ -1,12 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lt, or } from 'drizzle-orm';
 
 import {
   DAY_MS,
   platformMonthStart,
   toPlatformTime,
 } from '../common/constants/timezone.js';
+import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
 import { member, organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
@@ -25,13 +26,13 @@ const previousPeriodOf = (now: Date) => {
   const year = local.getUTCFullYear();
   const currentStart = local.getUTCMonth() - (local.getUTCMonth() % 2);
   const previousStart = new Date(Date.UTC(year, currentStart - 2, 1));
+  const until = platformMonthStart(year, currentStart);
 
   return {
     period: previousStart.toISOString().slice(0, 7),
-    deadline: new Date(
-      platformMonthStart(year, currentStart).getTime() +
-        (FILING_DEADLINE_DAY - 1) * DAY_MS,
-    ),
+    since: platformMonthStart(year, currentStart - 2),
+    until,
+    deadline: new Date(until.getTime() + (FILING_DEADLINE_DAY - 1) * DAY_MS),
   };
 };
 
@@ -46,7 +47,7 @@ export class InvoiceNotificationsService {
   ) {}
 
   async notifyFilingReminder(now = new Date()): Promise<number> {
-    const { period, deadline } = previousPeriodOf(now);
+    const { period, since, until, deadline } = previousPeriodOf(now);
     const stores = await this.db
       .select({
         id: organization.id,
@@ -55,6 +56,15 @@ export class InvoiceNotificationsService {
         currency: organization.currency,
       })
       .from(organization)
+      .where(
+        and(
+          lt(organization.createdAt, utcTimestampParam(until)),
+          or(
+            isNull(organization.closedAt),
+            gte(organization.closedAt, utcTimestampParam(since)),
+          ),
+        ),
+      )
       .orderBy(asc(organization.id));
 
     let notified = 0;
@@ -63,13 +73,6 @@ export class InvoiceNotificationsService {
         store.id,
         period,
       );
-      if (
-        !report.issued.count &&
-        !report.allowances.count &&
-        !report.anomalies.length
-      )
-        continue;
-
       const recipients = await this.db
         .select({ email: user.email, lang: user.lang })
         .from(member)
