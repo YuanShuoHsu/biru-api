@@ -508,7 +508,51 @@ describe('進貨點收', () => {
       ).toBe(`${ORG}-farm`);
     });
 
-    it('其他門市的採購單視為不存在，沒有採購權限不能對照採購單', async () => {
+    it('同一把鍵同時送出，第二張在採購單已結案後仍回傳原進貨單', async () => {
+      const dto = {
+        purchaseOrderId: 'po',
+        items: [
+          { ingredientId: 'milk', packages: '2' },
+          { ingredientId: 'ice', quantity: '5000' },
+        ],
+      };
+      const [a, b] = await Promise.all([
+        service.receive(ORG, dto, 'key-po'),
+        service.receive(ORG, dto, 'key-po'),
+      ]);
+
+      expect(b.id).toBe(a.id);
+      expect(await status()).toBe('received');
+      expect(await receiptCount()).toBe(1);
+      expect(
+        await failureOf(
+          service.receive(
+            ORG,
+            { ...dto, items: [{ ingredientId: 'milk', packages: '1' }] },
+            'key-po',
+          ),
+        ),
+      ).toEqual({ code: 'idempotencyConflict', status: 409 });
+    });
+
+    it('進貨單回傳對照的採購單，沒有採購權限時不回傳', async () => {
+      const receipt = await receiveAgainstOrder([
+        { ingredientId: 'milk', packages: '1' },
+      ]);
+
+      expect(receipt.purchaseOrderId).toBe('po');
+      expect(
+        (await service.findReceipt(ORG, receipt.id, false)).purchaseOrderId,
+      ).toBeUndefined();
+      expect((await service.findAllReceipts(ORG)).data[0].purchaseOrderId).toBe(
+        'po',
+      );
+      expect(
+        (await service.findAllReceipts(ORG, {}, false)).data[0].purchaseOrderId,
+      ).toBeUndefined();
+    });
+
+    it('其他門市的採購單視為不存在，沒有修改採購單的權限不能對照採購單', async () => {
       expect(
         await failureOf(
           service.receive(
@@ -530,6 +574,8 @@ describe('進貨點收', () => {
               items: [{ ingredientId: 'milk', packages: '1' }],
             },
             null,
+            true,
+            'staff',
             false,
           ),
         ),

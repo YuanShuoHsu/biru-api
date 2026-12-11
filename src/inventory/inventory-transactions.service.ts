@@ -230,6 +230,7 @@ const RECEIPT_COLUMNS = {
   createdBy: inventoryReceipt.createdBy,
   note: inventoryReceipt.note,
   organizationId: inventoryReceipt.organizationId,
+  purchaseOrderId: inventoryReceipt.purchaseOrderId,
   receivedAt: inventoryReceipt.receivedAt,
   supplierId: inventoryReceipt.supplierId,
   supplierName: supplier.name,
@@ -1124,13 +1125,14 @@ export class InventoryTransactionsService {
     idempotencyKey: string | null,
     canReadPurchasing = true,
     createdBy?: string,
+    canUpdatePurchasing = true,
   ): Promise<InventoryReceiptResponseDto> {
     const idempotencyFingerprint = idempotencyKey
       ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
       : null;
-    const findReplay = async () => {
+    const findReplay = async (db: Pick<DrizzleDB, 'select'> = this.db) => {
       if (!idempotencyKey) return undefined;
-      const [existing] = await this.db
+      const [existing] = await db
         .select({
           id: inventoryReceipt.id,
           idempotencyFingerprint: inventoryReceipt.idempotencyFingerprint,
@@ -1161,7 +1163,7 @@ export class InventoryTransactionsService {
       )
     )
       throw badRequestError('receiptQuantityRequired');
-    if (purchaseOrderId && !canReadPurchasing) throw accessForbiddenError();
+    if (purchaseOrderId && !canUpdatePurchasing) throw accessForbiddenError();
 
     const receiptId = await this.db.transaction(async (tx) => {
       let supplierId = dto.supplierId;
@@ -1180,6 +1182,7 @@ export class InventoryTransactionsService {
           )
           .for('update');
         if (!order) throw notFoundError('purchaseOrderNotFound');
+        if (await findReplay(tx)) return null;
         if (!RECEIVABLE_STATUSES.includes(order.status))
           throw conflictError('purchaseOrderNotReceivable');
         if (supplierId !== undefined && supplierId !== order.supplierId)
@@ -1410,6 +1413,7 @@ export class InventoryTransactionsService {
           ? row
           : {
               ...row,
+              purchaseOrderId: undefined,
               supplierId: undefined,
               supplierName: undefined,
               totalCost: undefined,
@@ -1766,6 +1770,7 @@ export class InventoryTransactionsService {
     return {
       ...receipt,
       ...(!canReadPurchasing && {
+        purchaseOrderId: undefined,
         supplierId: undefined,
         supplierName: undefined,
         totalCost: undefined,

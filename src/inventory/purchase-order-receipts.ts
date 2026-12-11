@@ -57,7 +57,8 @@ export const receivedStatusOf = async (
         received.find(({ ingredientId }) => ingredientId === item.ingredientId)
           ?.receivedQuantity ?? 0,
       ) >=
-      Number(item.quantity) * baseQuantityOf(item)! - QUANTITY_TOLERANCE,
+      Number((Number(item.quantity) * baseQuantityOf(item)!).toFixed(3)) -
+        QUANTITY_TOLERANCE,
   )
     ? 'received'
     : 'partiallyReceived';
