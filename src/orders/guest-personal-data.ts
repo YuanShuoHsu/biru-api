@@ -93,9 +93,10 @@ const isPersonalDataErasable = (database: DrizzleDB | Transaction, now: Date) =>
 
 export const eraseOrderPersonalData = async (
   database: DrizzleDB | Transaction,
-  scope: SQL | undefined,
+  now: Date,
+  scope: [SQL, ...SQL[]],
 ): Promise<number> => {
-  const isDue = and(scope, isPersonalDataErasable(database, new Date()));
+  const isDue = and(...scope, isPersonalDataErasable(database, now));
 
   let total = 0;
   for (;;) {

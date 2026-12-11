@@ -1846,12 +1846,10 @@ export class OrdersService {
   }
 
   erasePersonalData(): Promise<number> {
-    return eraseOrderPersonalData(
-      this.db,
-      and(
-        isNull(order.userId),
-        lt(order.updatedAt, personalDataCutoff(new Date())),
-      ),
-    );
+    const now = new Date();
+    return eraseOrderPersonalData(this.db, now, [
+      isNull(order.userId),
+      lt(order.updatedAt, personalDataCutoff(now)),
+    ]);
   }
 }

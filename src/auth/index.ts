@@ -758,10 +758,9 @@ export const createAuth = (
         },
         // https://www.better-auth.com/docs/concepts/users-accounts#delete-user
         beforeDelete: async (user) => {
-          await eraseOrderPersonalData(
-            authDb(),
+          await eraseOrderPersonalData(authDb(), new Date(), [
             eq(schema.order.userId, user.id),
-          );
+          ]);
         },
       },
     },
