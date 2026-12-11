@@ -32,6 +32,7 @@ export const couponErrorCodes = [
   'perUserLimitReached',
   'percentageTooHigh',
   'pointsOnly',
+  'requiredSectionMissing',
   'scheduleInvalid',
   'usedUp',
 ] as const;

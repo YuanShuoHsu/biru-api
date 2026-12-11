@@ -163,11 +163,11 @@ describe('CouponsService.update', () => {
     ).resolves.toMatchObject({ isActive: false });
   });
 
-  it('改回整單券時清除原本指定的品項、分類與最多折幾份', async () => {
+  it('改回整單券時清除原本指定的品項、分類、最多折幾份與需同點的分類', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'org', 'org', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
     );
-    const { id } = await service.create({
+    const { id, requiredMenuSectionIds } = await service.create({
       applicableOrganizationIds: ['org'],
       code: 'ITEM',
       discountType: 'fixed',
@@ -175,7 +175,16 @@ describe('CouponsService.update', () => {
       maxDiscountedQuantity: 1,
       menuItemIds: ['latte'],
       menuSectionIds: ['coffee'],
+      requiredMenuSectionIds: ['dessert'],
       scope: 'item',
+    });
+    expect(requiredMenuSectionIds).toEqual(['dessert']);
+
+    await expect(
+      service.update(id, { requiredMenuSectionIds: ['drinks'] }),
+    ).resolves.toMatchObject({
+      menuItemIds: ['latte'],
+      requiredMenuSectionIds: ['drinks'],
     });
 
     const updated = await service.update(id, { scope: 'order' });
@@ -184,19 +193,22 @@ describe('CouponsService.update', () => {
       maxDiscountedQuantity: null,
       menuItemIds: null,
       menuSectionIds: null,
+      requiredMenuSectionIds: null,
       scope: 'order',
     });
   });
 
-  it('整單券不存最多折幾份', async () => {
+  it('整單券不存最多折幾份與需同點的分類', async () => {
     const created = await service.create({
       code: 'ORDER',
       discountType: 'fixed',
       discountValue: 20,
       maxDiscountedQuantity: 1,
+      requiredMenuSectionIds: ['dessert'],
     });
 
     expect(created.maxDiscountedQuantity).toBeNull();
+    expect(created.requiredMenuSectionIds).toBeNull();
   });
 
   it('沒送的欄位維持原值', async () => {

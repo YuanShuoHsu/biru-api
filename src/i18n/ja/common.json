@@ -205,6 +205,7 @@
     "perUserLimitReached": "このクーポンコードは既にご利用済みです",
     "percentageTooHigh": "パーセント割引は100を超えられません",
     "pointsOnly": "このクーポンコードはねこ缶と交換してからご利用いただけます",
+    "requiredSectionMissing": "このクーポンコードは、指定カテゴリーの商品も一緒にご注文の場合にご利用いただけます",
     "scheduleInvalid": "開始日時は終了日時より前にしてください",
     "usedUp": "このクーポンコードは利用上限に達しました"
   },

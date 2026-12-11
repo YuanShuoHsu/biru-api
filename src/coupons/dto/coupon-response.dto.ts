@@ -51,6 +51,8 @@ export class CouponResponseDto {
   @ApiPropertyOptional() minSubtotal?: string | null;
   @ApiPropertyOptional() perUserLimit?: number | null;
   @ApiPropertyOptional() pointsCost?: number | null;
+  @ApiPropertyOptional({ type: [String] })
+  requiredMenuSectionIds?: string[] | null;
   @ApiProperty({ enum: couponScopeEnum.enumValues, enumName: 'CouponScope' })
   scope: CouponScope;
   @ApiPropertyOptional() totalLimit?: number | null;

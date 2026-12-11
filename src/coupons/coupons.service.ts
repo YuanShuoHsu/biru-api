@@ -156,6 +156,7 @@ const COUPON_SCOPE_COLUMNS = [
   'maxDiscountedQuantity',
   'menuItemIds',
   'menuSectionIds',
+  'requiredMenuSectionIds',
   'scope',
 ] satisfies (keyof Coupon)[];
 
@@ -239,7 +240,7 @@ const isEligibleFor =
     !!found.menuItemIds?.includes(item.menuItemId) ||
     item.menuSectionIds.some((id) => found.menuSectionIds?.includes(id));
 
-const discountedLineTotals = (
+const discountedQuantities = (
   found: Pick<
     Coupon,
     'maxDiscountedQuantity' | 'menuItemIds' | 'menuSectionIds' | 'scope'
@@ -262,8 +263,23 @@ const discountedLineTotals = (
     quantities[index] = Math.min(quantities[index], remaining);
     remaining -= quantities[index];
   }
-  return items.map((item, index) => Number(item.unitPrice) * quantities[index]);
+  return quantities;
 };
+
+const lineTotalsOf = (items: { unitPrice: string }[], quantities: number[]) =>
+  items.map((item, index) => Number(item.unitPrice) * quantities[index]);
+
+const hasRequiredSection = (
+  { requiredMenuSectionIds }: Pick<Coupon, 'requiredMenuSectionIds'>,
+  items: { menuSectionIds: string[]; orderQuantity: number }[],
+  discounted: number[],
+) =>
+  !requiredMenuSectionIds?.length ||
+  items.some(
+    (item, index) =>
+      item.orderQuantity > discounted[index] &&
+      item.menuSectionIds.some((id) => requiredMenuSectionIds.includes(id)),
+  );
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
 
@@ -472,6 +488,8 @@ export class CouponsService {
           scope === 'item' ? dto.maxDiscountedQuantity : null,
         menuItemIds: scope === 'item' ? dto.menuItemIds : null,
         menuSectionIds: scope === 'item' ? dto.menuSectionIds : null,
+        requiredMenuSectionIds:
+          scope === 'item' ? dto.requiredMenuSectionIds : null,
         minSubtotal: dto.minSubtotal?.toFixed(2),
         perUserLimit: dto.perUserLimit,
         pointsCost: dto.pointsCost,
@@ -1007,6 +1025,8 @@ export class CouponsService {
           scope === 'item' ? dto.maxDiscountedQuantity : null,
         menuItemIds: scope === 'item' ? dto.menuItemIds : null,
         menuSectionIds: scope === 'item' ? dto.menuSectionIds : null,
+        requiredMenuSectionIds:
+          scope === 'item' ? dto.requiredMenuSectionIds : null,
         minSubtotal:
           dto.minSubtotal === null ? null : dto.minSubtotal?.toFixed(2),
         perUserLimit: dto.perUserLimit,
@@ -1718,7 +1738,11 @@ export class CouponsService {
         amount: Math.round(Number(found.minSubtotal)),
       });
 
-    const lineTotals = discountedLineTotals(found, items);
+    const quantities = discountedQuantities(found, items);
+    if (!hasRequiredSection(found, items, quantities))
+      throw badRequestError('requiredSectionMissing');
+
+    const lineTotals = lineTotalsOf(items, quantities);
     const discount = couponDiscount(found, sum(lineTotals));
     if (discount <= 0) throw badRequestError('notApplicable');
 
@@ -1758,7 +1782,9 @@ export class CouponsService {
 
     const menuItemIds = placed.items.map((item) => item.menuItemId);
     const usesSections =
-      found.scope === 'item' && !!found.menuSectionIds?.length;
+      found.scope === 'item' &&
+      (!!found.menuSectionIds?.length ||
+        !!found.requiredMenuSectionIds?.length);
     const sectionsOf = new Map<string, string[]>();
     if (usesSections) {
       const [menuItems, sections] = await Promise.all([
@@ -1847,13 +1873,14 @@ export class CouponsService {
     `);
     if (!audit.covered || audit.changed) return null;
 
-    const lineTotals = discountedLineTotals(
-      found,
-      placed.items.map((item) => ({
-        ...item,
-        menuSectionIds: sectionsOf.get(item.menuItemId) ?? [],
-      })),
-    );
+    const items = placed.items.map((item) => ({
+      ...item,
+      menuSectionIds: sectionsOf.get(item.menuItemId) ?? [],
+    }));
+    const quantities = discountedQuantities(found, items);
+    if (!hasRequiredSection(found, items, quantities)) return null;
+
+    const lineTotals = lineTotalsOf(items, quantities);
     const discount = couponDiscount(found, sum(lineTotals));
     if (discount !== Number(placed.discount)) return null;
 
