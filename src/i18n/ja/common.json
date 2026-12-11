@@ -4,6 +4,7 @@
     "annualLeaveDeferralInUse": "次の期間で繰り越した特別休暇をすでに使用しているため、繰越協定を取り消せません。",
     "annualLeaveDeferralInvalid": "この特別休暇年度には繰越協定を記録できません。既に協定がある、退職済み、または年度が存在しない可能性があります。",
     "attendanceAnnualLeaveNoticeExportTooLarge": "条件に一致する年次有給休暇の通知が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
+    "attendanceEmployeeExportTooLarge": "条件に一致する従業員が {max} 件を超えています。絞り込み（在籍状態など）を狭めてから再度エクスポートしてください",
     "attendanceHolidaySubstituteExportTooLarge": "条件に一致する祝日の振替休日が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceLeaveBalanceExportTooLarge": "条件に一致する休暇残数が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceLeaveCaseExportTooLarge": "条件に一致する事由別休暇枠が {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
@@ -606,12 +607,14 @@
       "employee": "従業員",
       "employerInsurance": "雇用主負担保険料",
       "employerPension": "雇用主年金拠出",
+      "employmentType": "勤務形態",
       "eventDate": "事由発生日",
       "granted": "付与量",
       "gross": "総支給額",
       "grossMarginRate": "粗利率",
       "grossProfit": "粗利",
       "headcount": "人数",
+      "hiredAt": "入社日",
       "holidayDate": "祝日",
       "holidayName": "祝日名",
       "hour": "時間帯",
@@ -669,6 +672,7 @@
       "tableNumber": "テーブル",
       "tax": "税額",
       "team": "チーム",
+      "terminatedAt": "退職日",
       "theoreticalConsumption": "理論消費量",
       "total": "合計",
       "unit": "単位",
@@ -690,6 +694,16 @@
       "regularLeave": "法定休日",
       "restDay": "休息日",
       "workday": "勤務日"
+    },
+    "employeeStatuses": {
+      "unconfigured": "未設定",
+      "upcoming": "入社前",
+      "active": "在籍中",
+      "terminated": "退職済み"
+    },
+    "employmentTypes": {
+      "fullTime": "フルタイム",
+      "partTime": "パートタイム"
     },
     "holidaySubstituteStatuses": {
       "pending": "未指定",

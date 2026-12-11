@@ -4,6 +4,7 @@
     "annualLeaveDeferralInUse": "The next period has already used the deferred annual leave, so the deferral agreement cannot be revoked.",
     "annualLeaveDeferralInvalid": "A deferral agreement cannot be recorded for this annual leave year. It may already exist, the employee may have left, or the year does not exist.",
     "attendanceAnnualLeaveNoticeExportTooLarge": "More than {max} annual leave notices match. Narrow the filters (for example, by employee) and export again.",
+    "attendanceEmployeeExportTooLarge": "More than {max} employees match. Narrow the filters (for example, by employment status) and export again.",
     "attendanceHolidaySubstituteExportTooLarge": "More than {max} holiday substitutes match. Narrow the filters (for example, by employee) and export again.",
     "attendanceLeaveBalanceExportTooLarge": "More than {max} leave balances match. Narrow the filters (for example, by employee) and export again.",
     "attendanceLeaveCaseExportTooLarge": "More than {max} event leave allowances match. Narrow the filters (for example, by date) and export again.",
@@ -606,12 +607,14 @@
       "employee": "Employee",
       "employerInsurance": "Employer insurance",
       "employerPension": "Employer pension",
+      "employmentType": "Work type",
       "eventDate": "Event date",
       "granted": "Granted",
       "gross": "Gross pay",
       "grossMarginRate": "Gross margin",
       "grossProfit": "Gross profit",
       "headcount": "Headcount",
+      "hiredAt": "Employment start",
       "holidayDate": "Holiday",
       "holidayName": "Holiday name",
       "hour": "Hour",
@@ -669,6 +672,7 @@
       "tableNumber": "Table",
       "tax": "Tax",
       "team": "Team",
+      "terminatedAt": "Employment end",
       "theoreticalConsumption": "Theoretical consumption",
       "total": "Total",
       "unit": "Unit",
@@ -690,6 +694,16 @@
       "regularLeave": "Regular day off",
       "restDay": "Rest day",
       "workday": "Workday"
+    },
+    "employeeStatuses": {
+      "unconfigured": "Not set up",
+      "upcoming": "Not started",
+      "active": "Active",
+      "terminated": "Terminated"
+    },
+    "employmentTypes": {
+      "fullTime": "Full-time",
+      "partTime": "Part-time"
     },
     "holidaySubstituteStatuses": {
       "pending": "Pending",

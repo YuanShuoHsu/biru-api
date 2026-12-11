@@ -4,6 +4,7 @@
     "annualLeaveDeferralInUse": "下一期已用掉递延的特休时数，无法撤销递延协议。",
     "annualLeaveDeferralInvalid": "这个特休年度无法记录递延协议，可能已有协议、已离职或年度不存在。",
     "attendanceAnnualLeaveNoticeExportTooLarge": "符合条件的特休通知超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
+    "attendanceEmployeeExportTooLarge": "符合条件的员工超过 {max} 条，请缩小筛选范围（例如任职状态）后再导出",
     "attendanceHolidaySubstituteExportTooLarge": "符合条件的国定假日补假超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveBalanceExportTooLarge": "符合条件的休假额度超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveCaseExportTooLarge": "符合条件的事件假额度超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
@@ -606,12 +607,14 @@
       "employee": "员工",
       "employerInsurance": "雇主劳健保",
       "employerPension": "雇主劳退提缴",
+      "employmentType": "工作类型",
       "eventDate": "事件日期",
       "granted": "核给额度",
       "gross": "应发薪资",
       "grossMarginRate": "毛利率",
       "grossProfit": "毛利",
       "headcount": "人数",
+      "hiredAt": "入职日",
       "holidayDate": "国定假日",
       "holidayName": "节日",
       "hour": "小时",
@@ -669,6 +672,7 @@
       "tableNumber": "桌号",
       "tax": "税额",
       "team": "团队",
+      "terminatedAt": "离职日",
       "theoreticalConsumption": "理论耗用",
       "total": "合计",
       "unit": "单位",
@@ -690,6 +694,16 @@
       "regularLeave": "例假",
       "restDay": "休息日",
       "workday": "工作日"
+    },
+    "employeeStatuses": {
+      "unconfigured": "未设置",
+      "upcoming": "尚未到职",
+      "active": "在职",
+      "terminated": "已离职"
+    },
+    "employmentTypes": {
+      "fullTime": "全职",
+      "partTime": "兼职"
     },
     "holidaySubstituteStatuses": {
       "pending": "待指定",
