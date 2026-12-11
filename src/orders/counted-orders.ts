@@ -1,4 +1,4 @@
-import { type SQL, and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { type SQL, and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import { order, orderItem, type OrderStatus } from '../db/schema/orders.js';
 import { refund, type RefundStatus } from '../db/schema/refunds.js';
 
@@ -14,6 +14,11 @@ export const COUNTED_ORDER_STATUSES = [
 export const isCountedOrder = inArray(order.orderStatus, [
   ...COUNTED_ORDER_STATUSES,
 ]);
+
+export const isEffectiveOrder = and(
+  isCountedOrder,
+  ne(order.orderStatus, 'OrderReturned'),
+);
 
 // pending 是退刷結果未明，錢可能還沒退出去
 export const isConfirmedRefund = inArray(refund.status, [

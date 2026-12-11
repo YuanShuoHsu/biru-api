@@ -44,6 +44,7 @@ import { ImagesModule } from './images/images.module.js';
 import type { I18nTranslations } from './generated/i18n.generated.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { KitchenStationsModule } from './kitchen-stations/kitchen-stations.module.js';
+import { LeaderboardsModule } from './leaderboards/leaderboards.module.js';
 import { MailsModule } from './mails/mails.module.js';
 import { MemberTiersModule } from './member-tiers/member-tiers.module.js';
 import { MailsService } from './mails/mails.service.js';
@@ -134,6 +135,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     }),
     InventoryModule,
     KitchenStationsModule,
+    LeaderboardsModule,
     MailsModule,
     MemberTiersModule,
     MenusModule,
