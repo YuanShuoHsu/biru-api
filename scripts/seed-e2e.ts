@@ -60,6 +60,7 @@ async function main() {
         addressLocality: '中正區',
         streetAddress: '重慶南路一段 122 號',
         openingHours: 'Mo-Su 00:00-00:00',
+        allowLocalPricing: true,
       });
       await tx
         .insert(schema.organizationOperatingType)
