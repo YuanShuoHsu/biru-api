@@ -115,6 +115,13 @@ class OrderMenuModifierResponseDto {
   })
   dailyLimit: number | null;
 
+  @ApiPropertyOptional({
+    type: EligibleQuantityDto,
+    description: '限購；null 代表不限購',
+    nullable: true,
+  })
+  eligibleQuantity: EligibleQuantityDto | null;
+
   @ApiProperty({
     description: '可販售的點餐模式',
     enum: orderModeEnum.enumValues,
