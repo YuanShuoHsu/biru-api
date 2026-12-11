@@ -1089,6 +1089,53 @@ describe('MenusService localized text filters and sorting', () => {
       });
     });
 
+    it('整包更新只改送來的庫存欄位，沒送的剩餘數與單位保留現值、null 才清除', async () => {
+      await setOffer('InStock');
+      await db
+        .update(offer)
+        .set({ dailyLimit: null, inventoryLevel: { unitText: '杯', value: 5 } })
+        .where(eq(offer.id, 'americano-offer'));
+      const update = (inventoryLevel: UpdateOfferDto['inventoryLevel']) =>
+        service.updateOffer({
+          where: { id: 'americano-offer' },
+          organizationId: ORG,
+          data: { inventoryLevel },
+        });
+
+      await expect(update({ unitText: '份' })).resolves.toMatchObject({
+        inventoryLevel: { unitText: '份', value: 5 },
+      });
+      await expect(
+        service.updateMenuItem({
+          where: { id: 'americano' },
+          organizationId: ORG,
+          data: { offer: { price: '60', inventoryLevel: { value: 3 } } },
+        }),
+      ).resolves.toMatchObject({
+        offer: { inventoryLevel: { unitText: '份', value: 3 } },
+      });
+      await expect(update({ value: null })).resolves.toMatchObject({
+        inventoryLevel: { unitText: '份' },
+      });
+      await expect(update({ unitText: null })).resolves.toMatchObject({
+        inventoryLevel: null,
+      });
+
+      await db
+        .update(modifier)
+        .set({ dailyLimit: null, inventoryLevel: { unitText: '份', value: 4 } })
+        .where(eq(modifier.id, 'jelly'));
+      await expect(
+        service.updateModifier({
+          where: { id: 'jelly' },
+          organizationId: ORG,
+          data: { inventoryLevel: { unitText: '杯' } },
+        }),
+      ).resolves.toMatchObject({
+        inventoryLevel: { unitText: '杯', value: 4 },
+      });
+    });
+
     it('限購只能設在有每日限量的品項，且不能大於每日限量', async () => {
       await setOffer('InStock');
       const update = (data: UpdateOfferDto) =>
