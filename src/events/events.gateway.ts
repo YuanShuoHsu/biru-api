@@ -111,8 +111,11 @@ const ROOM_REQUESTS = new Map<
         : undefined;
     },
   ],
+  ['OrderMenu', byOrganization(organizationRoom)],
   ['OrdersBoard', byOrganization(ordersBoardRoom)],
+  ['PublicOrdersBoard', byOrganization(publicOrdersBoardRoom)],
   ['Waitlist', byOrganization(waitlistRoom)],
+  ['PublicWaitlist', byOrganization(publicWaitlistRoom)],
   ['Inventory', byOrganization(inventoryRoom)],
   ['SharedCart', byOrganization(sharedCartsRequest)],
 ]);
@@ -152,7 +155,10 @@ export class EventsGateway implements OnGatewayConnection {
     client.onAny((event: unknown, body: unknown) => {
       if (typeof event !== 'string' || typeof body !== 'object' || !body)
         return;
-      const [, verb, target] = /^(join|leave)(\w+)$/.exec(event) ?? [];
+      const [, verb, target] =
+        /^(join|leave)(\w+)$/.exec(
+          event === 'orderMenu' ? 'joinOrderMenu' : event,
+        ) ?? [];
       const request =
         target && ROOM_REQUESTS.get(target)?.(body as Record<string, unknown>);
       if (!request) return;
@@ -173,7 +179,7 @@ export class EventsGateway implements OnGatewayConnection {
     @MessageBody() { organizationId, lang }: FindOrderMenuDto,
     @Ack() ack?: (menu: OrderMenuResponseDto | null) => void,
   ) {
-    await client.join(organizationRoom(organizationId));
+    await this.joinIfRequested(client, organizationRoom(organizationId));
 
     ack?.(await this.publicMenusService.findOrderMenu(organizationId, lang));
   }
@@ -183,7 +189,10 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
-    await client.leave(organizationRoom(organizationId));
+    await this.leaveUnlessRequestedAgain(
+      client,
+      organizationRoom(organizationId),
+    );
   }
 
   @OnEvent(MENU_UPDATED_EVENT)
@@ -276,7 +285,7 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
-    await client.join(publicOrdersBoardRoom(organizationId));
+    await this.joinIfRequested(client, publicOrdersBoardRoom(organizationId));
 
     return this.ordersService.listPublicBoardByOrganizationId(organizationId);
   }
@@ -286,7 +295,10 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
-    await client.leave(publicOrdersBoardRoom(organizationId));
+    await this.leaveUnlessRequestedAgain(
+      client,
+      publicOrdersBoardRoom(organizationId),
+    );
   }
 
   @Interval(PUBLIC_BOARD_REFRESH_MS)
@@ -403,7 +415,7 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ): Promise<WaitlistStatusResponseDto> {
-    await client.join(publicWaitlistRoom(organizationId));
+    await this.joinIfRequested(client, publicWaitlistRoom(organizationId));
 
     return this.waitlistService.getPublicStatusByOrganizationId(organizationId);
   }
@@ -413,7 +425,10 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
-    await client.leave(publicWaitlistRoom(organizationId));
+    await this.leaveUnlessRequestedAgain(
+      client,
+      publicWaitlistRoom(organizationId),
+    );
   }
 
   @SubscribeMessage('joinWaitlist')
@@ -608,6 +623,10 @@ export class EventsGateway implements OnGatewayConnection {
       });
 
     return true;
+  }
+
+  private async joinIfRequested(client: Socket, room: string) {
+    if (requestedRooms(client).has(room)) await client.join(room);
   }
 
   private async leaveUnlessRequestedAgain(
