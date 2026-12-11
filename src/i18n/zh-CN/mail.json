@@ -299,7 +299,7 @@
   "invoice_filing_reminder": {
     "subject": "{organizationName}：{period} 发票申报提醒，请于 {deadline} 前完成申报",
     "title": "发票申报提醒",
-    "intro": "{organizationName} 上一期（{period}）的发票已结束，请核对下方摘要并处理待处理的异常，于 {deadline} 前完成营业税申报。",
+    "intro": "{organizationName} 上一期（{period}）已结束，请核对下方摘要并处理待处理的异常，再到财政部电子发票整合服务平台下载媒体申报文件（也可交由会计师下载），最迟于 {deadline} 前完成营业税申报（遇假日顺延）。",
     "summary": "摘要",
     "issued": "开立：{count} 张，{amount}",
     "voided": "其中作废：{count} 张，{amount}",

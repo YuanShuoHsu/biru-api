@@ -297,22 +297,22 @@
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
   "invoice_filing_reminder": {
-    "subject": "{organizationName}：{period} の請求書申告のお知らせ（{deadline} までに申告してください）",
-    "title": "請求書申告のお知らせ",
-    "intro": "{organizationName} の前期（{period}）の請求書の期間が終了しました。以下の概要を確認して未対応の異常を処理し、{deadline} までに営業税の申告を完了してください。",
+    "subject": "{organizationName}：{period} のインボイス申告のお知らせ（{deadline} までに申告してください）",
+    "title": "インボイス申告のお知らせ",
+    "intro": "{organizationName} の前期（{period}）が終了しました。以下の概要を確認して未対応の異常を処理したうえで、財政部の電子インボイス統合サービスプラットフォームから申告用ファイルをダウンロードし（会計士にダウンロードを依頼することもできます）、{deadline} までに営業税の申告を完了してください（休日の場合は翌営業日まで延長）。",
     "summary": "概要",
     "issued": "発行：{count} 件、{amount}",
     "voided": "うち取消：{count} 件、{amount}",
-    "allowances": "返品・値引き：{count} 件、{amount}",
+    "allowances": "値引伝票：{count} 件、{amount}",
     "net": "純額：{amount}（税額 {tax}）",
     "anomalies": "未対応の異常：{count} 件",
     "anomaly_item": "注文 {orderNumber}：{kind}",
     "anomaly_kinds": {
-      "notIssued": "請求書未発行",
-      "refundInvoiceFailed": "返金の請求書処理に失敗"
+      "notIssued": "インボイス未発行",
+      "refundInvoiceFailed": "返金のインボイス処理に失敗"
     },
     "more": "ほか {count} 件",
-    "action": "請求書レポートを見る",
+    "action": "インボイスレポートを見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },

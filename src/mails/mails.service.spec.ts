@@ -917,6 +917,9 @@ describe('MailsService 語系', () => {
       '另有 2 筆',
     ]);
     expect(sent[0].html).toContain('查看發票報表');
+    expect(sent[0].html).toContain(
+      '再到財政部電子發票整合服務平台下載媒體申報檔（也可交由會計師下載），最遲於 2027年1月15日 前完成營業稅申報（遇假日順延）',
+    );
   });
 
   it('測試信用請求者的 lang', async () => {

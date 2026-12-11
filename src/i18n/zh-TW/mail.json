@@ -299,7 +299,7 @@
   "invoice_filing_reminder": {
     "subject": "{organizationName}：{period} 發票申報提醒，請於 {deadline} 前完成申報",
     "title": "發票申報提醒",
-    "intro": "{organizationName} 上一期（{period}）的發票已結束，請核對下方摘要並處理待處理的異常，於 {deadline} 前完成營業稅申報。",
+    "intro": "{organizationName} 上一期（{period}）已結束，請核對下方摘要並處理待處理的異常，再到財政部電子發票整合服務平台下載媒體申報檔（也可交由會計師下載），最遲於 {deadline} 前完成營業稅申報（遇假日順延）。",
     "summary": "摘要",
     "issued": "開立：{count} 張，{amount}",
     "voided": "其中作廢：{count} 張，{amount}",
