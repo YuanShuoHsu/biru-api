@@ -1256,54 +1256,54 @@ export class PointsService {
   ): Promise<MyPointsDto> {
     const { limit = 10, offset = 0 } = query;
 
-    const [transactions, [{ balance, transactionsTotal }], expiringLots] =
-      await Promise.all([
-        this.db
-          .select({
-            confirmationNumber: order.confirmationNumber,
-            couponCode: coupon.code,
-            orderNumber: order.orderNumber,
-            organizationName: organization.name,
-            transaction: pointTransaction,
-          })
-          .from(pointTransaction)
-          .leftJoin(
-            organization,
-            eq(pointTransaction.organizationId, organization.id),
-          )
-          .leftJoin(order, eq(pointTransaction.orderId, order.id))
-          .leftJoin(
-            userCoupon,
-            eq(pointTransaction.userCouponId, userCoupon.id),
-          )
-          .leftJoin(coupon, eq(userCoupon.couponId, coupon.id))
-          .where(eq(pointTransaction.userId, userId))
-          .orderBy(desc(pointTransaction.createdAt), desc(pointTransaction.id))
-          .limit(limit)
-          .offset(offset),
-        this.db
-          .select({
-            balance: this.balance(),
-            transactionsTotal: count(),
-          })
-          .from(pointTransaction)
-          .where(eq(pointTransaction.userId, userId)),
-        this.expiringLots([userId]),
-      ]);
-
-    const redeemables = await this.db.query.coupon.findMany({
-      where: and(
-        eq(coupon.isActive, true),
-        isNotNull(coupon.pointsCost),
-        withinCapacity(),
-        withinValidity(),
-        or(
-          isNull(coupon.perUserLimit),
-          sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
+    const [
+      transactions,
+      [{ balance, transactionsTotal }],
+      expiringLots,
+      redeemables,
+    ] = await Promise.all([
+      this.db
+        .select({
+          confirmationNumber: order.confirmationNumber,
+          couponCode: coupon.code,
+          orderNumber: order.orderNumber,
+          organizationName: organization.name,
+          transaction: pointTransaction,
+        })
+        .from(pointTransaction)
+        .leftJoin(
+          organization,
+          eq(pointTransaction.organizationId, organization.id),
+        )
+        .leftJoin(order, eq(pointTransaction.orderId, order.id))
+        .leftJoin(userCoupon, eq(pointTransaction.userCouponId, userCoupon.id))
+        .leftJoin(coupon, eq(userCoupon.couponId, coupon.id))
+        .where(eq(pointTransaction.userId, userId))
+        .orderBy(desc(pointTransaction.createdAt), desc(pointTransaction.id))
+        .limit(limit)
+        .offset(offset),
+      this.db
+        .select({
+          balance: this.balance(),
+          transactionsTotal: count(),
+        })
+        .from(pointTransaction)
+        .where(eq(pointTransaction.userId, userId)),
+      this.expiringLots([userId]),
+      this.db.query.coupon.findMany({
+        where: and(
+          eq(coupon.isActive, true),
+          isNotNull(coupon.pointsCost),
+          withinCapacity(),
+          withinValidity(),
+          or(
+            isNull(coupon.perUserLimit),
+            sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
+          ),
         ),
-      ),
-      orderBy: [asc(coupon.pointsCost)],
-    });
+        orderBy: [asc(coupon.pointsCost)],
+      }),
+    ]);
 
     const applicableIds = [
       ...new Set(redeemables.flatMap((c) => c.applicableOrganizationIds || [])),
