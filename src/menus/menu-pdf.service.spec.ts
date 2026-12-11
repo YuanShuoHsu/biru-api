@@ -165,7 +165,7 @@ describe('MenuPdfService', () => {
       translate.mock.calls
         .filter(([key]) => key === 'common.menus.pdf.option')
         .map(([, options]) => {
-          const { name, values } = options?.args as {
+          const { name, values } = (options?.args ?? {}) as {
             name: string;
             values: string;
           };
