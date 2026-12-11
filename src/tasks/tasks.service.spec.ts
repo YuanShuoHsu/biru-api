@@ -108,6 +108,18 @@ describe('TasksService.handleWaitlistOverdueCron', () => {
     vi.useRealTimers();
   });
 
+  it('只推送本行程的連線，所以不受 CRON_ENABLED 控制', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleWaitlistOverdueCron',
+        )?.value as object,
+      ),
+    ).not.toHaveProperty('disabled');
+  });
+
   it('推送失敗時不前移檢查時間，下一分鐘從同一個起點補推', async () => {
     const service = createService();
     const logged = vi

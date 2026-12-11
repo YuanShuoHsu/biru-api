@@ -56,7 +56,7 @@ export class TasksService {
 
   private lastOverdueCheck = new Date();
 
-  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  @Cron(CronExpression.EVERY_MINUTE)
   async handleWaitlistOverdueCron() {
     const checkedAt = new Date();
 
