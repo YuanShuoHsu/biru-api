@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gte, lt, sql } from 'drizzle-orm';
 
 import {
@@ -6,6 +6,7 @@ import {
   platformMonthStart,
   toPlatformTime,
 } from '../common/constants/timezone.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
@@ -67,7 +68,7 @@ const VALUE_OF = {
 export class LeaderboardsService {
   private readonly rankings = new Map<
     string,
-    { cachedAt: number; members: RankedMember[] }
+    { cachedAt: number; members: Promise<RankedMember[]> }
   >();
 
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
@@ -131,16 +132,50 @@ export class LeaderboardsService {
     organizationSlug: string | undefined,
     period: string,
   ): Promise<RankedMember[]> {
+    if (period !== ALL_TIME_PERIOD && period > currentPeriod())
+      throw new BadRequestException({
+        error: 'Bad Request',
+        code: 'badRequest',
+        message:
+          currentI18n()?.t('common.exceptions.badRequest') ?? 'badRequest',
+      });
+
     const key = [
       board,
       scope,
       scope === 'store' && organizationSlug,
       period,
     ].join(':');
+    const now = Date.now();
     const cached = this.rankings.get(key);
-    if (cached && Date.now() - cached.cachedAt < RANKING_TTL_MS)
-      return cached.members;
+    if (cached && now - cached.cachedAt < RANKING_TTL_MS) return cached.members;
 
+    this.rankings.delete(key);
+    if (this.rankings.size >= RANKING_CACHE_LIMIT)
+      for (const [cachedKey, { cachedAt }] of this.rankings)
+        if (now - cachedAt >= RANKING_TTL_MS) this.rankings.delete(cachedKey);
+    if (this.rankings.size >= RANKING_CACHE_LIMIT) {
+      const [oldestKey] = this.rankings.keys();
+      this.rankings.delete(oldestKey);
+    }
+
+    const entry = {
+      cachedAt: now,
+      members: this.queryRanking(board, scope, organizationSlug, period),
+    };
+    this.rankings.set(key, entry);
+    entry.members.catch(() => {
+      if (this.rankings.get(key) === entry) this.rankings.delete(key);
+    });
+    return entry.members;
+  }
+
+  private async queryRanking(
+    board: LeaderboardBoard,
+    scope: LeaderboardScope,
+    organizationSlug: string | undefined,
+    period: string,
+  ): Promise<RankedMember[]> {
     const sellerFilter =
       scope === 'store'
         ? eq(
@@ -150,7 +185,7 @@ export class LeaderboardsService {
         : undefined;
     const { from, to } = periodRange(period);
     const value = VALUE_OF[board];
-    const members = await this.db
+    return this.db
       .select({
         userId: user.id,
         rank: sql<number>`RANK() OVER (ORDER BY ${value} DESC)`.mapWith(Number),
@@ -169,9 +204,5 @@ export class LeaderboardsService {
       )
       .groupBy(user.id)
       .orderBy(desc(value), asc(user.id));
-
-    if (this.rankings.size >= RANKING_CACHE_LIMIT) this.rankings.clear();
-    this.rankings.set(key, { cachedAt: Date.now(), members });
-    return members;
   }
 }

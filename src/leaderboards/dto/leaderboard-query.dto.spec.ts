@@ -24,6 +24,9 @@ describe('LeaderboardQueryDto', () => {
     expect(await errorsOf({ ...base, period: 'all' })).toEqual([]);
     expect(await errorsOf({ ...base, period: '2026-12' })).toEqual([]);
     expect(await errorsOf({ ...base, period: '2026-13' })).toEqual(['period']);
+    expect(await errorsOf({ ...base, period: '2026-12all' })).toEqual([
+      'period',
+    ]);
     expect(await errorsOf({ ...base, board: 'game' })).toEqual(['board']);
   });
 

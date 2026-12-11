@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
+import { MONTH_PATTERN } from '../../operating-costs/dto/operating-cost.dto.js';
 
 export const LEADERBOARD_BOARDS = ['spending', 'visits'] as const;
 export type LeaderboardBoard = (typeof LEADERBOARD_BOARDS)[number];
@@ -23,6 +24,9 @@ export const LEADERBOARD_SCOPES = ['brand', 'store'] as const;
 export type LeaderboardScope = (typeof LEADERBOARD_SCOPES)[number];
 
 export const ALL_TIME_PERIOD = 'all';
+const PERIOD_PATTERN = new RegExp(
+  `${MONTH_PATTERN.source}|^${ALL_TIME_PERIOD}$`,
+);
 
 export class LeaderboardQueryDto extends PickType(PaginationQueryDto, [
   'limit',
@@ -47,7 +51,7 @@ export class LeaderboardQueryDto extends PickType(PaginationQueryDto, [
     example: '2026-12',
   })
   @IsOptional()
-  @Matches(/^(20\d{2}-(0[1-9]|1[0-2])|all)$/)
+  @Matches(PERIOD_PATTERN)
   period?: string;
 }
 

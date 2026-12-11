@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -15,6 +15,7 @@ const NOW = new Date('2026-12-15T04:00:00Z');
 describe('LeaderboardsService', () => {
   let client: PGlite;
   let service: LeaderboardsService;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
   let nextId = 0;
 
   const addOrder = async (
@@ -100,9 +101,8 @@ describe('LeaderboardsService', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
-    service = new LeaderboardsService(
-      drizzle(client, { schema }) as unknown as DrizzleDB,
-    );
+    db = drizzle(client, { schema });
+    service = new LeaderboardsService(db as unknown as DrizzleDB);
   });
 
   afterEach(() => {
@@ -207,5 +207,35 @@ describe('LeaderboardsService', () => {
     expect((await list({ organizationSlug: 'b' })).total).toBe(1);
     vi.setSystemTime(NOW.getTime() + 60_000);
     expect((await list({ organizationSlug: 'b' })).total).toBe(2);
+  });
+
+  it('拒絕晚於台北時間當月的月份', async () => {
+    await expect(list({ scope: 'brand', period: '2027-01' })).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(
+      service.listMine('amy', { scope: 'brand', period: '2027-01' }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('同一個 key 同時錯過快取只查一次，查詢失敗不留在快取', async () => {
+    const select = vi.spyOn(db, 'select');
+
+    const [first, second] = await Promise.all([
+      list({ scope: 'brand' }),
+      list({ scope: 'brand' }),
+    ]);
+    expect(second).toEqual(first);
+    expect(select).toHaveBeenCalledTimes(1);
+
+    select.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    await expect(list({ scope: 'brand', period: 'all' })).rejects.toThrow(
+      'boom',
+    );
+    await expect(
+      list({ scope: 'brand', period: 'all' }),
+    ).resolves.toMatchObject({ total: 5 });
   });
 });
