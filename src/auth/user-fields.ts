@@ -28,6 +28,7 @@ export const normalizeUserFields = <T extends Record<string, unknown>>(
 
     if (value != null && typeof value !== 'string')
       throw new APIError('BAD_REQUEST', {
+        code: 'VALIDATION_ERROR',
         message: `${field} must be a string`,
       });
 
