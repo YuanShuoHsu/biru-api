@@ -378,6 +378,7 @@
       "option": "{name}：{values}",
       "separator": "・"
     },
+    "priceSetByBrand": "この店舗の価格はブランドが設定しています。変更はプラットフォーム管理者にお問い合わせください",
     "printerNotFound": "プリンターが見つかりません。削除された可能性があります",
     "promoDateRangeInvalid": "プロモーションの終了日は開始日より前にできません",
     "selectionCountInvalid": "最大選択数は最小選択数以上にしてください"

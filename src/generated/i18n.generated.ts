@@ -452,6 +452,7 @@ export type I18nTranslations = {
                 "option": string;
                 "separator": string;
             };
+            "priceSetByBrand": string;
             "printerNotFound": string;
             "promoDateRangeInvalid": string;
             "selectionCountInvalid": string;

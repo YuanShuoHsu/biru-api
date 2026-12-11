@@ -378,6 +378,7 @@
       "option": "{name}：{values}",
       "separator": "・"
     },
+    "priceSetByBrand": "這間門市的售價由品牌設定，請聯絡平台管理員",
     "printerNotFound": "找不到這台印表機，可能已被移除",
     "promoDateRangeInvalid": "促銷結束日不能早於開始日",
     "selectionCountInvalid": "最多選擇數量不能少於最少選擇數量"
