@@ -53,7 +53,7 @@ describe('BannersService', () => {
     ] as const)
       ids.set(label, (await service.create({ image: label, ...fields })).id);
 
-    expect((await service.findAllActive()).map(({ id }) => id)).toEqual([
+    expect((await service.findAllActive('zh-TW')).map(({ id }) => id)).toEqual([
       ids.get('always'),
       ids.get('running'),
     ]);
@@ -63,11 +63,28 @@ describe('BannersService', () => {
     const image = 'data:image/webp;base64,UklGRg==';
     const created = await service.create({ image });
 
-    expect((await service.findAllActive())[0].imageUrl).toBe(created.imageUrl);
+    expect((await service.findAllActive('zh-TW'))[0].imageUrl).toBe(
+      created.imageUrl,
+    );
     expect((await service.findAll()).data[0].imageUrl).toBe(created.imageUrl);
     expect(created.imageUrl).toBe(
       withImageUrl('banner', { id: created.id, image }).imageUrl,
     );
+  });
+
+  it('前台只回傳公開欄位，替代文字依語言取出，缺該語言時退回預設語言', async () => {
+    const { id, imageUrl } = await service.create({
+      image: 'banner',
+      alt: { 'zh-TW': '秋季新品', en: 'Autumn specials' },
+      url: '/order',
+    });
+    const { id: plainId } = await service.create({ image: 'plain' });
+
+    expect(await service.findAllActive('en')).toEqual([
+      { id, imageUrl, alt: 'Autumn specials', url: '/order' },
+      expect.objectContaining({ id: plainId, alt: '', url: null }),
+    ]);
+    expect((await service.findAllActive('ja'))[0].alt).toBe('秋季新品');
   });
 
   it('更新時可以設定與清除替代文字、連結與上下架時間', async () => {
@@ -206,7 +223,7 @@ describe('BannersService', () => {
       'b',
       'c',
     ]);
-    expect((await service.findAllActive()).map(({ id }) => id)).toEqual([
+    expect((await service.findAllActive('zh-TW')).map(({ id }) => id)).toEqual([
       'a',
       'b',
       'c',
