@@ -79,3 +79,33 @@ describe('PayrollWithholdingService.file', () => {
     expect(values).not.toHaveBeenCalled();
   });
 });
+
+describe('PayrollWithholdingService.mine', () => {
+  it("reads only the caller's own tax identity and certificate requests", async () => {
+    const where = vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'employee', name: 'Amy', legalStatus: 'resident' },
+      ]);
+    const db = {
+      select: () => ({ from: () => ({ innerJoin: () => ({ where }) }) }),
+    };
+    const service = new PayrollWithholdingService(db as unknown as DrizzleDB);
+    const internals = service as unknown as Record<string, unknown>;
+    internals.unitOf = vi.fn().mockResolvedValue({ id: 'unit' });
+    const people = vi.fn().mockResolvedValue({
+      identityOf: () => undefined,
+      requested: () => false,
+    });
+    internals.people = people;
+    internals.statements = vi.fn().mockResolvedValue([]);
+
+    await expect(
+      service.mine({
+        organizationId: 'org',
+        userId: 'user',
+      } as AttendanceActor),
+    ).resolves.toEqual([]);
+    expect(people).toHaveBeenCalledWith('org', 'employee');
+  });
+});
