@@ -1,7 +1,11 @@
 import type { SortDirection } from '../constants/pagination.js';
 import { platformDateString } from '../constants/timezone.js';
 import { PaginationQueryDto } from '../dto/pagination-query.dto.js';
-import { isCalendarDate, parseQuickFilterEnums } from './data-grid-filters.js';
+import {
+  isCalendarDate,
+  NO_VALUE_OPERATORS,
+  parseQuickFilterEnums,
+} from './data-grid-filters.js';
 
 interface MemoryPageOptions<Row> {
   defaultSort: (first: Row, second: Row) => number;
@@ -24,6 +28,8 @@ const memoryStringMatch = (
   operator: string,
   value: string,
 ): boolean => {
+  if (!value && !NO_VALUE_OPERATORS.includes(operator)) return true;
+
   const text = scalarText(raw);
   const target = text.toLocaleLowerCase();
   const keyword = value.toLocaleLowerCase();
