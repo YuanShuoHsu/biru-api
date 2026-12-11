@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, asc, eq, gte, isNull, lt, or } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
 
 import {
   DAY_MS,
@@ -54,17 +54,13 @@ export class InvoiceNotificationsService {
         name: organization.name,
         slug: organization.slug,
         currency: organization.currency,
+        openInPeriod: sql<boolean>`${or(
+          isNull(organization.closedAt),
+          gte(organization.closedAt, utcTimestampParam(since)),
+        )}`,
       })
       .from(organization)
-      .where(
-        and(
-          lt(organization.createdAt, utcTimestampParam(until)),
-          or(
-            isNull(organization.closedAt),
-            gte(organization.closedAt, utcTimestampParam(since)),
-          ),
-        ),
-      )
+      .where(lt(organization.createdAt, utcTimestampParam(until)))
       .orderBy(asc(organization.id));
 
     let notified = 0;
@@ -73,6 +69,14 @@ export class InvoiceNotificationsService {
         store.id,
         period,
       );
+      if (
+        !store.openInPeriod &&
+        !report.issued.count &&
+        !report.allowances.count &&
+        !report.anomalies.length
+      )
+        continue;
+
       const recipients = await this.db
         .select({ email: user.email, lang: user.lang })
         .from(member)

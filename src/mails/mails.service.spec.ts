@@ -956,6 +956,41 @@ describe('MailsService 語系', () => {
     ]);
   });
 
+  it('期內沒有開立發票但有未開立的已付款訂單時，不寫零申報', async () => {
+    const zero = { count: 0, amount: 0, tax: 0 };
+    await service.sendInvoiceFilingReminder({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/reports?organization=biru&tab=invoices&period=2026-11',
+      deadline: new Date('2027-01-14T16:00:00Z'),
+      report: {
+        period: '2026-11',
+        since: new Date('2026-10-31T16:00:00Z'),
+        until: new Date('2026-12-31T16:00:00Z'),
+        issued: zero,
+        voided: zero,
+        allowances: zero,
+        net: { amount: 0, tax: 0 },
+        anomalies: [
+          {
+            orderId: 'order-1',
+            orderNumber: '1',
+            total: 80,
+            countedAt: new Date('2026-12-05T02:00:00Z'),
+            kind: 'notIssued',
+            invoiceStatus: null,
+            refundId: null,
+            error: null,
+          },
+        ],
+      },
+    });
+
+    expect(sent[0].html).toContain('訂單 1：未開立發票');
+    expect(sent[0].html).not.toContain('零申報');
+  });
+
   it('測試信用請求者的 lang', async () => {
     await service.sendTestEmail({ email: 'ann@example.com' }, 'ja');
     await service.sendTestEmail({ email: 'ann@example.com' }, undefined);

@@ -1202,7 +1202,9 @@ export class MailsService {
                 },
                 lang,
               }),
-              ...(report.issued.count || report.allowances.count
+              ...(report.issued.count ||
+              report.allowances.count ||
+              anomalies.length
                 ? []
                 : [
                     this.i18n.t(

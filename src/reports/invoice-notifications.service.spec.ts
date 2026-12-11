@@ -40,6 +40,9 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
          ('quiet', 'Quiet', 'quiet', '2026-01-01T00:00:00', null, 'TW', '桃園市', '大園區', '中正東路一段'),
          ('closedDuring', 'ClosedDuring', 'closed-during', '2026-01-01T00:00:00', '2026-12-10T02:00:00', 'TW', '桃園市', '大園區', '中正東路一段'),
          ('closedBefore', 'ClosedBefore', 'closed-before', '2026-01-01T00:00:00', '2026-10-31T15:59:59', 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('closedAtStart', 'ClosedAtStart', 'closed-at-start', '2026-01-01T00:00:00', '2026-10-31T16:00:00', 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('closedWithRefund', 'ClosedWithRefund', 'closed-with-refund', '2026-01-01T00:00:00', '2026-10-20T02:00:00', 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('justBefore', 'JustBefore', 'just-before', '2026-12-31T15:59:59', null, 'TW', '桃園市', '大園區', '中正東路一段'),
          ('later', 'Later', 'later', '2026-12-31T16:00:00', null, 'TW', '桃園市', '大園區', '中正東路一段');
        insert into "user" (id, name, email, first_name, lang, banned) values
          ('owner', 'owner', 'owner@example.com', 'owner', 'zh-TW', false),
@@ -51,6 +54,9 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
          ('quietOwner', 'quietOwner', 'quietOwner@example.com', 'quietOwner', 'zh-TW', false),
          ('closedDuringOwner', 'closedDuringOwner', 'closedDuringOwner@example.com', 'closedDuringOwner', 'zh-TW', false),
          ('closedBeforeOwner', 'closedBeforeOwner', 'closedBeforeOwner@example.com', 'closedBeforeOwner', 'zh-TW', false),
+         ('closedAtStartOwner', 'closedAtStartOwner', 'closedAtStartOwner@example.com', 'closedAtStartOwner', 'zh-TW', false),
+         ('closedWithRefundOwner', 'closedWithRefundOwner', 'closedWithRefundOwner@example.com', 'closedWithRefundOwner', 'zh-TW', false),
+         ('justBeforeOwner', 'justBeforeOwner', 'justBeforeOwner@example.com', 'justBeforeOwner', 'zh-TW', false),
          ('laterOwner', 'laterOwner', 'laterOwner@example.com', 'laterOwner', 'zh-TW', false);
        insert into member (id, organization_id, user_id, role, joined_as_platform_admin, created_at) values
          ('m1', 'org', 'owner', 'owner', false, now()),
@@ -62,14 +68,21 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
          ('m7', 'quiet', 'quietOwner', 'owner', false, now()),
          ('m8', 'closedDuring', 'closedDuringOwner', 'owner', false, now()),
          ('m9', 'closedBefore', 'closedBeforeOwner', 'owner', false, now()),
-         ('m10', 'later', 'laterOwner', 'owner', false, now());
+         ('m10', 'later', 'laterOwner', 'owner', false, now()),
+         ('m11', 'closedAtStart', 'closedAtStartOwner', 'owner', false, now()),
+         ('m12', 'closedWithRefund', 'closedWithRefundOwner', 'owner', false, now()),
+         ('m13', 'justBefore', 'justBeforeOwner', 'owner', false, now());
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, payment_date) values
          ('issued', '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
          ('not-issued', '{"name":"客人"}', 'counter', '2', 'OrderDelivered', 'Cash', 'missing', 80, '2026-12-05T02:00:00', '2026-12-05T02:00:00'),
-         ('quiet-earlier', '{"name":"客人"}', 'counter', '3', 'OrderDelivered', 'Cash', 'quiet', 105, '2026-10-31T15:00:00', '2026-10-31T15:00:00');
+         ('quiet-earlier', '{"name":"客人"}', 'counter', '3', 'OrderDelivered', 'Cash', 'quiet', 105, '2026-10-31T15:00:00', '2026-10-31T15:00:00'),
+         ('closed-refund', '{"name":"客人"}', 'counter', '4', 'OrderReturned', 'Cash', 'closedWithRefund', 105, '2026-10-10T02:00:00', '2026-10-10T02:00:00');
        insert into invoice (id, order_id, type, status, invoice_date, created_at) values
          ('inv-issued', 'issued', 'personal', 'issued', '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
-         ('inv-quiet', 'quiet-earlier', 'personal', 'issued', '2026-10-31T15:00:00', '2026-10-31T15:00:00');`,
+         ('inv-quiet', 'quiet-earlier', 'personal', 'issued', '2026-10-31T15:00:00', '2026-10-31T15:00:00'),
+         ('inv-closed-refund', 'closed-refund', 'personal', 'issued', '2026-10-10T02:00:00', '2026-10-10T02:00:00');
+       insert into invoice_allowance (id, invoice_id, allowance_no, amount, remaining_amount, issued_at) values
+         ('allowance-closed', 'inv-closed-refund', 'AL0001', 105, 0, '2026-11-10T02:00:00');`,
     );
   }, 60_000);
 
@@ -82,7 +95,7 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
   });
 
   it('台灣時間 1 月 1 日寄前一年 11 月那一期，期限為當月 15 日', async () => {
-    expect(await service.notifyFilingReminder(now)).toBe(5);
+    expect(await service.notifyFilingReminder(now)).toBe(8);
 
     expect(sentTo('owner@example.com')).toEqual({
       recipient: { email: 'owner@example.com', lang: 'zh-TW' },
@@ -113,6 +126,9 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
         'missingOwner@example.com',
         'quietOwner@example.com',
         'closedDuringOwner@example.com',
+        'closedAtStartOwner@example.com',
+        'closedWithRefundOwner@example.com',
+        'justBeforeOwner@example.com',
       ]),
     );
   });
@@ -132,12 +148,22 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
     );
   });
 
-  it('期內歇業的門市仍寄，期初前已歇業或期末後才建立的門市不寄', async () => {
+  it('期內營業過的門市都寄，期初前已歇業且期內沒有發票異動、或期末後才建立的門市不寄', async () => {
     await service.notifyFilingReminder(now);
 
     expect(sentTo('closedDuringOwner@example.com')).toBeDefined();
+    expect(sentTo('closedAtStartOwner@example.com')).toBeDefined();
+    expect(sentTo('justBeforeOwner@example.com')).toBeDefined();
     expect(sentTo('closedBeforeOwner@example.com')).toBeUndefined();
     expect(sentTo('laterOwner@example.com')).toBeUndefined();
+  });
+
+  it('期初前已歇業、但期內開了折讓的門市仍寄', async () => {
+    await service.notifyFilingReminder(now);
+
+    expect(
+      sentTo('closedWithRefundOwner@example.com')?.report.allowances,
+    ).toEqual(expect.objectContaining({ count: 1, amount: 105 }));
   });
 
   it('不在單數月時寄最近一個已結束的期別', async () => {
@@ -156,7 +182,7 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
 
-    expect(await service.notifyFilingReminder(now)).toBe(4);
+    expect(await service.notifyFilingReminder(now)).toBe(7);
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
   });
