@@ -1822,12 +1822,25 @@ export class InventoryTransactionsService {
     if (!servingsByMenuItemId.size)
       return { lowStock: [], offerStockChanged: false };
 
-    const offerStockChanged = await this.holdOfferStock(
+    const offersHeld = await this.holdOfferStock(
       orderId,
       servingsByMenuItemId,
       enforceStock,
       tx,
     );
+    const offerStockChanged =
+      (await this.holdStock(
+        orderId,
+        new Map(
+          [...servingsByModifierId].map(([modifierId, servings]) => [
+            modifierId,
+            { servings, source: { modifierId } },
+          ]),
+        ),
+        enforceStock,
+        tx,
+        'modifier',
+      )) || offersHeld;
 
     const packagingByRecipeId = new Map<string, PackagingServings>();
     if (packagingByKey.size)
@@ -1953,7 +1966,7 @@ export class InventoryTransactionsService {
   }
 
   async restoreAll(orderId: string, tx: Tx): Promise<boolean> {
-    const offerStockChanged = await this.releaseOfferStock(orderId, tx);
+    const offerStockChanged = await this.releaseStock(orderId, tx);
 
     const rows = await tx
       .select({
@@ -2021,26 +2034,30 @@ export class InventoryTransactionsService {
     return offerStockChanged;
   }
 
-  async lockHeldOfferStock(orderIds: string[], tx: Tx): Promise<void> {
+  async lockHeldStock(orderIds: string[], tx: Tx): Promise<void> {
     const orders = await tx
-      .select({ heldOfferStock: order.heldOfferStock })
+      .select({
+        heldModifierStock: order.heldModifierStock,
+        heldOfferStock: order.heldOfferStock,
+      })
       .from(order)
       .where(inArray(order.id, orderIds));
-    const offerIds = [
-      ...new Set(
-        orders.flatMap(({ heldOfferStock }) =>
-          Object.keys(heldOfferStock ?? {}),
-        ),
-      ),
-    ];
-    if (!offerIds.length) return;
 
-    await tx
-      .select({ id: offer.id })
-      .from(offer)
-      .where(inArray(offer.id, offerIds))
-      .orderBy(asc(offer.id))
-      .for('update');
+    for (const [table, held] of [
+      [offer, 'heldOfferStock'],
+      [modifier, 'heldModifierStock'],
+    ] as const) {
+      const ids = [
+        ...new Set(orders.flatMap((found) => Object.keys(found[held] ?? {}))),
+      ];
+      if (ids.length)
+        await tx
+          .select({ id: table.id })
+          .from(table)
+          .where(inArray(table.id, ids))
+          .orderBy(asc(table.id))
+          .for('update');
+    }
   }
 
   private async holdOfferStock(
@@ -2059,61 +2076,94 @@ export class InventoryTransactionsService {
     for (const { id, menuItemId } of offers)
       if (menuItemId && !offerIdByMenuItemId.has(menuItemId))
         offerIdByMenuItemId.set(menuItemId, id);
-    if (!offerIdByMenuItemId.size) return false;
+
+    return this.holdStock(
+      orderId,
+      new Map(
+        [...offerIdByMenuItemId].map(([menuItemId, offerId]) => [
+          offerId,
+          {
+            servings: servingsByMenuItemId.get(menuItemId) ?? 0,
+            source: { menuItemId },
+          },
+        ]),
+      ),
+      enforceStock,
+      tx,
+      'offer',
+    );
+  }
+
+  private async holdStock(
+    orderId: string,
+    servingsById: Map<string, { servings: number; source: StockSource }>,
+    enforceStock: boolean,
+    tx: Tx,
+    kind: 'modifier' | 'offer',
+  ): Promise<boolean> {
+    if (!servingsById.size) return false;
+    const table = kind === 'offer' ? offer : modifier;
 
     const locked = await tx
-      .select({ id: offer.id, inventoryLevel: offer.inventoryLevel })
-      .from(offer)
-      .where(inArray(offer.id, [...offerIdByMenuItemId.values()]))
-      .orderBy(asc(offer.id))
+      .select({ id: table.id, inventoryLevel: table.inventoryLevel })
+      .from(table)
+      .where(inArray(table.id, [...servingsById.keys()]))
+      .orderBy(asc(table.id))
       .for('update');
 
     const held: Record<string, number> = {};
-    for (const [menuItemId, offerId] of offerIdByMenuItemId) {
+    for (const [id, { servings, source }] of servingsById) {
       const inventoryLevel = locked.find(
-        ({ id }) => id === offerId,
+        (row) => row.id === id,
       )?.inventoryLevel;
       const remaining = inventoryLevel?.value;
       if (typeof remaining !== 'number') continue;
 
-      const servings = servingsByMenuItemId.get(menuItemId) ?? 0;
       if (enforceStock && remaining < servings)
-        throw new InsufficientStockError({ menuItemId });
+        throw new InsufficientStockError(source);
 
       const taken = Math.min(remaining, servings);
       if (taken <= 0) continue;
 
       await tx
-        .update(offer)
+        .update(table)
         .set({
           inventoryLevel: { ...inventoryLevel, value: remaining - taken },
           updatedAt: new Date(),
         })
-        .where(eq(offer.id, offerId));
-      held[offerId] = taken;
+        .where(eq(table.id, id));
+      held[id] = taken;
     }
     if (!Object.keys(held).length) return false;
 
     await tx
       .update(order)
-      .set({ heldOfferStock: held })
+      .set(
+        kind === 'offer'
+          ? { heldOfferStock: held }
+          : { heldModifierStock: held },
+      )
       .where(eq(order.id, orderId));
 
     return true;
   }
 
-  private async releaseOfferStock(orderId: string, tx: Tx): Promise<boolean> {
+  private async releaseStock(orderId: string, tx: Tx): Promise<boolean> {
     const [found] = await tx
       .select({
         createdAt: order.createdAt,
+        heldModifierStock: order.heldModifierStock,
         heldOfferStock: order.heldOfferStock,
         sellerId: order.sellerId,
       })
       .from(order)
       .where(eq(order.id, orderId))
       .for('update');
-    const held = Object.entries(found?.heldOfferStock ?? {});
-    if (!held.length) return false;
+    const heldByKind = [
+      [offer, found?.heldOfferStock ?? {}],
+      [modifier, found?.heldModifierStock ?? {}],
+    ] as const;
+    if (heldByKind.every(([, held]) => !Object.keys(held).length)) return false;
     const placedAt = found.createdAt.getTime();
     const now = Date.now();
     const businessDay =
@@ -2123,42 +2173,40 @@ export class InventoryTransactionsService {
     const placedToday =
       businessDay !== null && businessDay.of(placedAt) === businessDay.of(now);
 
-    const locked = await tx
-      .select({
-        dailyLimit: offer.dailyLimit,
-        id: offer.id,
-        inventoryLevel: offer.inventoryLevel,
-      })
-      .from(offer)
-      .where(
-        inArray(
-          offer.id,
-          held.map(([offerId]) => offerId),
-        ),
-      )
-      .orderBy(asc(offer.id))
-      .for('update');
-
-    for (const { dailyLimit, id, inventoryLevel } of locked) {
-      const remaining = inventoryLevel?.value;
-      if (typeof remaining !== 'number') continue;
-      if (dailyLimit !== null && !placedToday) continue;
-
-      await tx
-        .update(offer)
-        .set({
-          inventoryLevel: {
-            ...inventoryLevel,
-            value: remaining + (found?.heldOfferStock?.[id] ?? 0),
-          },
-          updatedAt: new Date(),
+    for (const [table, held] of heldByKind) {
+      if (!Object.keys(held).length) continue;
+      const locked = await tx
+        .select({
+          dailyLimit: table.dailyLimit,
+          id: table.id,
+          inventoryLevel: table.inventoryLevel,
         })
-        .where(eq(offer.id, id));
+        .from(table)
+        .where(inArray(table.id, Object.keys(held)))
+        .orderBy(asc(table.id))
+        .for('update');
+
+      for (const { dailyLimit, id, inventoryLevel } of locked) {
+        const remaining = inventoryLevel?.value;
+        if (typeof remaining !== 'number') continue;
+        if (dailyLimit !== null && !placedToday) continue;
+
+        await tx
+          .update(table)
+          .set({
+            inventoryLevel: {
+              ...inventoryLevel,
+              value: remaining + (held[id] ?? 0),
+            },
+            updatedAt: new Date(),
+          })
+          .where(eq(table.id, id));
+      }
     }
 
     await tx
       .update(order)
-      .set({ heldOfferStock: null })
+      .set({ heldModifierStock: null, heldOfferStock: null })
       .where(eq(order.id, orderId));
 
     return true;

@@ -8,6 +8,8 @@ import {
 } from '../../db/schema/menus.js';
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 
+import { QuantitativeValueDto } from './create-offer.dto.js';
+
 export class ModifierResponseDto {
   @ApiProperty()
   id: string;
@@ -34,9 +36,20 @@ export class ModifierResponseDto {
   availability: ItemAvailability | null;
 
   @ApiProperty({
-    description: 'true 代表系統因食材不足而自動售完，補貨後會自動恢復供應',
+    description:
+      'true 代表系統因剩餘數量歸零或食材不足而自動售完，補貨後會自動恢復供應',
   })
   autoSoldOut: boolean;
+
+  @ApiPropertyOptional({ type: QuantitativeValueDto })
+  inventoryLevel: QuantitativeValueDto | null;
+
+  @ApiPropertyOptional({
+    description: '每日限量；null 代表非每日限量',
+    nullable: true,
+    type: Number,
+  })
+  dailyLimit: number | null;
 
   @ApiProperty({
     description: '可販售的點餐模式',

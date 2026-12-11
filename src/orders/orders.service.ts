@@ -1372,7 +1372,7 @@ export class OrdersService {
     const lowStock: LowStockReachedEvent[] = [];
     const offerStockChanged = new Set<string>();
     if (rule.restoresInventory && updated.length > 1)
-      await this.inventoryTransactionsService.lockHeldOfferStock(
+      await this.inventoryTransactionsService.lockHeldStock(
         updated.map(({ id }) => id),
         tx,
       );

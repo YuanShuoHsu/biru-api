@@ -27,7 +27,9 @@ import {
 } from '../../db/schema/menus.js';
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 
-export class CreateModifierDto {
+import { ModifierStockDto } from './modifier-stock.dto.js';
+
+export class CreateModifierDto extends ModifierStockDto {
   @ApiProperty({
     type: LocalizedTextDto,
     description: '選項名稱，如「半糖」「珍珠」',

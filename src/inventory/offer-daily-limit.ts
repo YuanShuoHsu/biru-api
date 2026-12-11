@@ -26,6 +26,8 @@ import { overlappingSpecialHours } from '../common/utils/organizations.js';
 import {
   menu,
   menuItem,
+  modifier,
+  modifierGroup,
   offer,
   type EligibleQuantity,
   type Offer,
@@ -369,44 +371,82 @@ const dueOffers = (
       ),
     );
 
+const dueModifiers = (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+  today: string,
+) =>
+  db
+    .select({ id: modifier.id })
+    .from(modifier)
+    .innerJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
+    .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+    .where(
+      and(
+        eq(menu.organizationId, organizationId),
+        isNotNull(modifier.dailyLimit),
+        or(
+          isNull(modifier.dailyLimitResetOn),
+          lt(modifier.dailyLimitResetOn, today),
+        ),
+      ),
+    );
+
 export const hasDueDailyLimits = async (
   db: Pick<DrizzleDB, 'select'>,
   organizationId: string,
   today: string,
 ): Promise<boolean> =>
-  (await dueOffers(db, organizationId, today).limit(1)).length > 0;
+  (await dueOffers(db, organizationId, today).limit(1)).length > 0 ||
+  (await dueModifiers(db, organizationId, today).limit(1)).length > 0;
 
 export const resetDailyLimits = async (
   tx: Tx,
   organizationId: string,
   today: string,
 ): Promise<boolean> => {
-  const due = await dueOffers(tx, organizationId, today)
-    .orderBy(asc(offer.id))
-    .for('update', { of: offer });
-  if (!due.length) return false;
+  const dueOfferIds = (
+    await dueOffers(tx, organizationId, today)
+      .orderBy(asc(offer.id))
+      .for('update', { of: offer })
+  ).map(({ id }) => id);
+  const dueModifierIds = (
+    await dueModifiers(tx, organizationId, today)
+      .orderBy(asc(modifier.id))
+      .for('update', { of: modifier })
+  ).map(({ id }) => id);
 
-  await tx
-    .update(offer)
-    .set({
-      inventoryLevel: sql`coalesce(${offer.inventoryLevel}, '{}'::jsonb) || jsonb_build_object('value', ${offer.dailyLimit})`,
-      dailyLimitResetOn: today,
-      updatedAt: new Date(),
-    })
-    .where(
-      inArray(
-        offer.id,
-        due.map(({ id }) => id),
-      ),
-    );
+  if (dueOfferIds.length)
+    await tx
+      .update(offer)
+      .set({
+        inventoryLevel: sql`coalesce(${offer.inventoryLevel}, '{}'::jsonb) || jsonb_build_object('value', ${offer.dailyLimit})`,
+        dailyLimitResetOn: today,
+        updatedAt: new Date(),
+      })
+      .where(inArray(offer.id, dueOfferIds));
+  if (dueModifierIds.length)
+    await tx
+      .update(modifier)
+      .set({
+        inventoryLevel: sql`coalesce(${modifier.inventoryLevel}, '{}'::jsonb) || jsonb_build_object('value', ${modifier.dailyLimit})`,
+        dailyLimitResetOn: today,
+        updatedAt: new Date(),
+      })
+      .where(inArray(modifier.id, dueModifierIds));
 
-  return true;
+  return dueOfferIds.length > 0 || dueModifierIds.length > 0;
 };
+
+const DAILY_LIMITED = {
+  offer: { held: order.heldOfferStock, table: offer },
+  modifier: { held: order.heldModifierStock, table: modifier },
+} as const;
 
 export const dailyLimitChanges = async (
   tx: Tx,
   organizationId: string,
-  offerId: string | undefined,
+  id: string | undefined,
   {
     dailyLimit,
     eligibleQuantity,
@@ -416,20 +456,22 @@ export const dailyLimitChanges = async (
     eligibleQuantity?: EligibleQuantity | null;
     inventoryLevel?: QuantitativeValue | null;
   },
+  kind: keyof typeof DAILY_LIMITED = 'offer',
 ): Promise<
   Partial<Pick<Offer, 'dailyLimit' | 'dailyLimitResetOn' | 'inventoryLevel'>>
 > => {
   if (dailyLimit === undefined && eligibleQuantity === undefined) return {};
 
-  const [current] = offerId
+  const { held, table } = DAILY_LIMITED[kind];
+  const [current] = id
     ? await tx
         .select({
-          dailyLimit: offer.dailyLimit,
-          eligibleQuantity: offer.eligibleQuantity,
-          inventoryLevel: offer.inventoryLevel,
+          dailyLimit: table.dailyLimit,
+          eligibleQuantity: table.eligibleQuantity,
+          inventoryLevel: table.inventoryLevel,
         })
-        .from(offer)
-        .where(eq(offer.id, offerId))
+        .from(table)
+        .where(eq(table.id, id))
         .for('update')
     : [];
   const nextDailyLimit =
@@ -450,10 +492,10 @@ export const dailyLimitChanges = async (
 
   const now = Date.now();
   const businessDay = await loadBusinessDay(tx, organizationId, now);
-  const [{ sold }] = offerId
+  const [{ sold }] = id
     ? await tx
         .select({
-          sold: sql<number>`coalesce(sum((${order.heldOfferStock} ->> ${offerId})::numeric), 0)::float8`,
+          sold: sql<number>`coalesce(sum((${held} ->> ${id})::numeric), 0)::float8`,
         })
         .from(order)
         .where(

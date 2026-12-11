@@ -129,14 +129,16 @@ import {
   MODIFIER_STRING_FILTER_FIELDS,
   type ModifierPaginationQueryDto,
 } from './dto/modifier-pagination-query.dto.js';
-import type { UpdateItemAvailabilityDto } from './dto/update-item-availability.dto.js';
 import type { UpdateMenuItemAddOnDto } from './dto/update-menu-item-add-on.dto.js';
 import type { UpdateMenuItemDto } from './dto/update-menu-item.dto.js';
 import type { UpdateMenuSectionDto } from './dto/update-menu-section.dto.js';
 import type { UpdateMenuDto } from './dto/update-menu.dto.js';
 import type { UpdateModifierGroupDto } from './dto/update-modifier-group.dto.js';
 import type { UpdateModifierDto } from './dto/update-modifier.dto.js';
-import type { UpdateOfferAvailabilityDto } from './dto/update-offer-availability.dto.js';
+import type {
+  UpdateModifierAvailabilityDto,
+  UpdateOfferAvailabilityDto,
+} from './dto/update-offer-availability.dto.js';
 import type { UpdateOfferDto } from './dto/update-offer.dto.js';
 import {
   badRequestError,
@@ -1288,79 +1290,90 @@ export class MenusService {
     };
   }
 
+  private async stockAvailabilityChanges(
+    tx: Pick<DrizzleDB, 'select' | 'update'>,
+    kind: 'modifier' | 'offer',
+    params: {
+      where: { id: string };
+      organizationId: string;
+      data: UpdateOfferAvailabilityDto;
+      canUpdateMenu: boolean;
+    },
+  ) {
+    const table = kind === 'offer' ? offer : modifier;
+    const { dailyLimit, eligibleQuantity, inventoryLevel, ...availability } =
+      params.data;
+
+    let nextInventoryLevel: QuantitativeValue | null | undefined;
+    if (inventoryLevel || !params.canUpdateMenu) {
+      const [current] = await tx
+        .select({
+          availability: table.availability,
+          dailyLimit: table.dailyLimit,
+          eligibleQuantity: table.eligibleQuantity,
+          inventoryLevel: table.inventoryLevel,
+        })
+        .from(table)
+        .where(eq(table.id, params.where.id))
+        .for('update');
+      if (!current) throw notFoundError(`${kind}NotFound`);
+      if (!params.canUpdateMenu) {
+        assertKeepsListing(current.availability, availability.availability);
+        if (dailyLimit !== undefined && dailyLimit !== current.dailyLimit)
+          throw accessForbiddenError();
+        if (
+          eligibleQuantity !== undefined &&
+          (eligibleQuantity?.maxValue ?? null) !==
+            (current.eligibleQuantity?.maxValue ?? null)
+        )
+          throw accessForbiddenError();
+        if (current.availability === 'Discontinued' && inventoryLevel)
+          throw accessForbiddenError();
+      }
+
+      if (inventoryLevel) {
+        // 單位屬菜單定義，itemAvailability 權限改不得，因此併回既有值而非整包覆寫
+        const unitText = current.inventoryLevel?.unitText;
+        nextInventoryLevel =
+          inventoryLevel.value == null && !unitText
+            ? null
+            : {
+                ...(unitText && { unitText }),
+                ...(inventoryLevel.value != null && {
+                  value: inventoryLevel.value,
+                }),
+              };
+      }
+    }
+
+    return {
+      ...availability,
+      ...keepAutoSoldOut(availability.availability, table),
+      ...(nextInventoryLevel !== undefined && {
+        inventoryLevel: nextInventoryLevel,
+      }),
+      ...(eligibleQuantity !== undefined && { eligibleQuantity }),
+      ...(await dailyLimitChanges(
+        tx,
+        params.organizationId,
+        params.where.id,
+        { dailyLimit, eligibleQuantity, inventoryLevel: nextInventoryLevel },
+        kind,
+      )),
+      updatedAt: new Date(),
+    };
+  }
+
   async updateOfferAvailability(params: {
     where: { id: string };
     organizationId: string;
     data: UpdateOfferAvailabilityDto;
     canUpdateMenu: boolean;
   }): Promise<OfferWithCurrency> {
-    const { dailyLimit, eligibleQuantity, inventoryLevel, ...availability } =
-      params.data;
-
     const updated = await this.db.transaction(async (tx) => {
-      let nextInventoryLevel: QuantitativeValue | null | undefined;
-      if (inventoryLevel || !params.canUpdateMenu) {
-        const [current] = await tx
-          .select({
-            availability: offer.availability,
-            dailyLimit: offer.dailyLimit,
-            eligibleQuantity: offer.eligibleQuantity,
-            inventoryLevel: offer.inventoryLevel,
-          })
-          .from(offer)
-          .where(eq(offer.id, params.where.id))
-          .for('update');
-        if (!current) throw notFoundError('offerNotFound');
-        if (!params.canUpdateMenu) {
-          assertKeepsListing(current.availability, availability.availability);
-          if (dailyLimit !== undefined && dailyLimit !== current.dailyLimit)
-            throw accessForbiddenError();
-          if (
-            eligibleQuantity !== undefined &&
-            (eligibleQuantity?.maxValue ?? null) !==
-              (current.eligibleQuantity?.maxValue ?? null)
-          )
-            throw accessForbiddenError();
-          if (current.availability === 'Discontinued' && inventoryLevel)
-            throw accessForbiddenError();
-        }
-
-        if (inventoryLevel) {
-          // 單位屬菜單定義，itemAvailability 權限改不得，因此併回既有值而非整包覆寫
-          const unitText = current.inventoryLevel?.unitText;
-          nextInventoryLevel =
-            inventoryLevel.value == null && !unitText
-              ? null
-              : {
-                  ...(unitText && { unitText }),
-                  ...(inventoryLevel.value != null && {
-                    value: inventoryLevel.value,
-                  }),
-                };
-        }
-      }
-
       const [row] = await tx
         .update(offer)
-        .set({
-          ...availability,
-          ...keepAutoSoldOut(availability.availability, offer),
-          ...(nextInventoryLevel !== undefined && {
-            inventoryLevel: nextInventoryLevel,
-          }),
-          ...(eligibleQuantity !== undefined && { eligibleQuantity }),
-          ...(await dailyLimitChanges(
-            tx,
-            params.organizationId,
-            params.where.id,
-            {
-              dailyLimit,
-              eligibleQuantity,
-              inventoryLevel: nextInventoryLevel,
-            },
-          )),
-          updatedAt: new Date(),
-        })
+        .set(await this.stockAvailabilityChanges(tx, 'offer', params))
         .where(eq(offer.id, params.where.id))
         .returning();
 
@@ -1975,7 +1988,20 @@ export class MenusService {
 
       const [row] = await tx
         .insert(modifier)
-        .values({ id: uuidv4(), modifierGroupId, sortOrder: 0, ...data, image })
+        .values({
+          id: uuidv4(),
+          modifierGroupId,
+          sortOrder: 0,
+          ...data,
+          image,
+          ...(await dailyLimitChanges(
+            tx,
+            organizationId,
+            undefined,
+            data,
+            'modifier',
+          )),
+        })
         .returning();
 
       return row;
@@ -2137,16 +2163,25 @@ export class MenusService {
     data: UpdateModifierDto;
   }): Promise<ModifierWithCurrency> {
     const image = await this.imageStorage.store('modifier', params.data.image);
-    const [updated] = await this.db
-      .update(modifier)
-      .set({
-        ...params.data,
-        image,
-        ...keepAutoSoldOut(params.data.availability, modifier),
-        updatedAt: new Date(),
-      })
-      .where(eq(modifier.id, params.where.id))
-      .returning();
+    const [updated] = await this.db.transaction(async (tx) =>
+      tx
+        .update(modifier)
+        .set({
+          ...params.data,
+          image,
+          ...keepAutoSoldOut(params.data.availability, modifier),
+          ...(await dailyLimitChanges(
+            tx,
+            params.organizationId,
+            params.where.id,
+            params.data,
+            'modifier',
+          )),
+          updatedAt: new Date(),
+        })
+        .where(eq(modifier.id, params.where.id))
+        .returning(),
+    );
     if (!updated) throw notFoundError('modifierNotFound');
 
     return {
@@ -2161,27 +2196,13 @@ export class MenusService {
   async updateModifierAvailability(params: {
     where: { id: string };
     organizationId: string;
-    data: UpdateItemAvailabilityDto;
+    data: UpdateModifierAvailabilityDto;
     canUpdateMenu: boolean;
   }): Promise<ModifierWithCurrency> {
     const updated = await this.db.transaction(async (tx) => {
-      if (!params.canUpdateMenu) {
-        const [current] = await tx
-          .select({ availability: modifier.availability })
-          .from(modifier)
-          .where(eq(modifier.id, params.where.id))
-          .for('update');
-        if (!current) throw notFoundError('modifierNotFound');
-        assertKeepsListing(current.availability, params.data.availability);
-      }
-
       const [row] = await tx
         .update(modifier)
-        .set({
-          availability: params.data.availability,
-          ...keepAutoSoldOut(params.data.availability, modifier),
-          updatedAt: new Date(),
-        })
+        .set(await this.stockAvailabilityChanges(tx, 'modifier', params))
         .where(eq(modifier.id, params.where.id))
         .returning();
 

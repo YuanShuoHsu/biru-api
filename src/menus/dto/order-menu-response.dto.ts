@@ -105,6 +105,16 @@ class OrderMenuModifierResponseDto {
   })
   availability: ItemAvailability | null;
 
+  @ApiPropertyOptional({ type: QuantitativeValueDto })
+  inventoryLevel: QuantitativeValueDto | null;
+
+  @ApiPropertyOptional({
+    description: '每日限量；null 代表非每日限量',
+    nullable: true,
+    type: Number,
+  })
+  dailyLimit: number | null;
+
   @ApiProperty({
     description: '可販售的點餐模式',
     enum: orderModeEnum.enumValues,

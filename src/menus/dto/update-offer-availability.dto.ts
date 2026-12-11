@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
 import {
@@ -59,3 +59,8 @@ export class UpdateOfferAvailabilityDto extends UpdateItemAvailabilityDto {
   @ValidateNested()
   eligibleQuantity?: EligibleQuantityDto | null;
 }
+
+export class UpdateModifierAvailabilityDto extends OmitType(
+  UpdateOfferAvailabilityDto,
+  ['eligibleQuantity'],
+) {}
