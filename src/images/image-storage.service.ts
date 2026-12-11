@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type {} from 'multer';
 
@@ -11,7 +11,10 @@ import {
   type _Object,
 } from '@aws-sdk/client-s3';
 
-import { badRequestError } from './image-errors.js';
+import {
+  badRequestError,
+  imageStorageUnavailableError,
+} from './image-errors.js';
 import {
   imageVersion,
   parseImageDataUrl,
@@ -84,7 +87,7 @@ export class ImageStorageService {
         }),
       );
     } catch (error) {
-      throw new ServiceUnavailableException(undefined, { cause: error });
+      throw imageStorageUnavailableError(error);
     }
 
     return `${this.storage.publicUrl}/${key}`;

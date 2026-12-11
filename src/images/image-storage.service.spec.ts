@@ -57,7 +57,10 @@ describe('ImageStorageService', () => {
     const stored = createService(S3_ENV).store('banner', image);
 
     await expect(stored).rejects.toBeInstanceOf(ServiceUnavailableException);
-    await expect(stored).rejects.toMatchObject({ cause: error });
+    await expect(stored).rejects.toMatchObject({
+      cause: error,
+      response: { code: 'imageStorageUnavailable' },
+    });
   });
 
   it('以 path-style 連到設定的 endpoint 與 region', async () => {

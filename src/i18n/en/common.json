@@ -245,7 +245,8 @@
   },
   "images": {
     "imageFileInvalid": "Please upload a PNG, JPEG or WebP image of up to 1 MB.",
-    "imageUrlNotAllowed": "The image URL is invalid. Please upload the image again."
+    "imageUrlNotAllowed": "The image URL is invalid. Please upload the image again.",
+    "imageStorageUnavailable": "The image storage is temporarily unavailable. Please try again later."
   },
   "inventory": {
     "idempotencyConflict": "This delivery was already submitted with different details. Close the form and try again",
