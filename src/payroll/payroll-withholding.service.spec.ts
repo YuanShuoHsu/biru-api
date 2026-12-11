@@ -81,7 +81,7 @@ describe('PayrollWithholdingService.file', () => {
 });
 
 describe('PayrollWithholdingService.mine', () => {
-  it("reads only the caller's own tax identity and certificate requests", async () => {
+  it("asks for only the caller's own tax identity and certificate requests", async () => {
     const where = vi
       .fn()
       .mockResolvedValue([
