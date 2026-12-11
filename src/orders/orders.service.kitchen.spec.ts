@@ -70,7 +70,23 @@ describe('OrdersService kitchen lists', () => {
          ('bar', 'org', 'orderTicket', '吧台', 'bar', 'ha1', 'bar-station'),
          ('kitchen', 'org', 'orderTicket', '廚房', 'kitchen', 'ha1', 'kitchen-station'),
          ('kitchen-2', 'org', 'orderTicket', '廚房二', 'kitchen-2', 'ha1', 'kitchen-station'),
-         ('elsewhere-bar', 'other', 'orderTicket', '吧台', 'elsewhere-bar', 'ha1', 'elsewhere-station');`,
+         ('elsewhere-bar', 'other', 'orderTicket', '吧台', 'elsewhere-bar', 'ha1', 'elsewhere-station');
+       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
+       insert into menu_section (id, menu_id, name, kitchen_station_id) values
+         ('drinks', 'menu', '{"zh-TW":"飲品"}', 'bar-station'),
+         ('food', 'menu', '{"zh-TW":"餐點"}', 'kitchen-station'),
+         ('misc', 'menu', '{"zh-TW":"其他"}', null);
+       insert into menu_section (id, menu_id, name, parent_section_id) values
+         ('pastry', 'menu', '{"zh-TW":"甜點"}', 'food');
+       insert into menu_item (id, menu_id, menu_section_id, name, kitchen_station_id) values
+         ('m1', 'menu', 'drinks', '{"zh-TW":"拿鐵"}', null),
+         ('m2', 'menu', 'food', '{"zh-TW":"蛋糕"}', null),
+         ('m3', 'menu', 'drinks', '{"zh-TW":"紅茶"}', 'kitchen-station'),
+         ('m4', 'menu', 'drinks', '{"zh-TW":"汽水"}', null),
+         ('m5', 'menu', null, '{"zh-TW":"美式"}', 'kitchen-station'),
+         ('m6', 'menu', 'food', '{"zh-TW":"蛋糕"}', null),
+         ('m7', 'menu', 'pastry', '{"zh-TW":"司康"}', null),
+         ('m8', 'menu', 'misc', '{"zh-TW":"水"}', null);`,
     );
 
     await addOrder('paid-late', { paymentDate: '2026-11-12 03:00:00' });
@@ -143,7 +159,10 @@ describe('OrdersService kitchen lists', () => {
          ('elsewhere', 'other-store', 'm1', '拿鐵', 1, 100),
          ('ready-latte', 'ready-new', 'm1', '拿鐵', 1, 100),
          ('ready-cake', 'ready-new', 'm2', '蛋糕', 1, 100),
-         ('old-tea', 'ready-old', 'm3', '紅茶', 1, 100);
+         ('old-tea', 'ready-old', 'm3', '紅茶', 1, 100),
+         ('scone', 'tie-a', 'm7', '司康', 1, 100),
+         ('water', 'tie-b', 'm8', '水', 1, 100),
+         ('removed', 'tie-b', 'gone', '已下架', 1, 100);
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, cup_received_at) values
          ('own-cup-waiting', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null),
          ('own-cup-received', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', now()),
@@ -216,25 +235,10 @@ describe('OrdersService kitchen lists', () => {
     expect(paidEarly.orderTicketPrinterIds).toEqual(['bar']);
   });
 
-  it('指定印表機時只列那台未取消正本工作單負責的品項，沒有品項的訂單不列', async () => {
-    const itemIdsOf = async (printerId: string) =>
-      (await service.listKitchenOrders('biru', { printerId })).map(
-        ({ id, items }) => [id, items.map((item) => item.id)],
-      );
-
-    await expect(itemIdsOf('bar')).resolves.toEqual([
-      ['paid-early', ['latte']],
-    ]);
-    await expect(itemIdsOf('kitchen')).resolves.toEqual([
-      ['paid-early', ['cake']],
-      ['paid-late', ['tea']],
-    ]);
-  });
-
-  it('指定工作站時列出掛在它上面的每台印表機負責的品項，與印表機並用時只看該台', async () => {
+  it('指定工作站時只列品項的工作站（沒有則取分類的）是它的品項，不看工作單，沒有品項的訂單不列', async () => {
     const itemIdsOf = async (query: {
       printerId?: string;
-      stationId: string;
+      stationId?: string;
     }) =>
       (await service.listKitchenOrders('biru', query)).map(({ id, items }) => [
         id,
@@ -243,20 +247,66 @@ describe('OrdersService kitchen lists', () => {
 
     await expect(itemIdsOf({ stationId: 'bar-station' })).resolves.toEqual([
       ['paid-early', ['latte']],
+      ['scheduled', ['soda']],
+      ['tie-b', ['removed', 'water']],
     ]);
     await expect(itemIdsOf({ stationId: 'kitchen-station' })).resolves.toEqual([
       ['paid-early', ['cake']],
       ['paid-late', ['own-cup-received', 'tea']],
+      ['tie-a', ['scone']],
+      ['tie-b', ['removed', 'water']],
+    ]);
+  });
+
+  it('品項與分類沒設工作站時往上層分類找', async () => {
+    await expect(
+      service.listKitchenOrders('biru', { stationId: 'kitchen-station' }),
+    ).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'tie-a',
+          items: [expect.objectContaining({ id: 'scone' })],
+        }),
+      ]),
+    );
+  });
+
+  it('對不到工作站或品項已刪除的品項每個工作站都列', async () => {
+    for (const stationId of ['bar-station', 'kitchen-station', 'empty-station'])
+      expect(
+        (await service.listKitchenOrders('biru', { stationId }))
+          .find(({ id }) => id === 'tie-b')
+          ?.items.map(({ id }) => id)
+          .sort(),
+      ).toEqual(['removed', 'water']);
+  });
+
+  it('指定印表機時看它所屬的工作站，與工作站並用時印表機要掛在該工作站上', async () => {
+    const itemIdsOf = async (query: {
+      printerId?: string;
+      stationId?: string;
+    }) =>
+      (await service.listKitchenOrders('biru', query)).map(({ id, items }) => [
+        id,
+        items.map((item) => item.id).sort(),
+      ]);
+
+    await expect(itemIdsOf({ printerId: 'kitchen-2' })).resolves.toEqual([
+      ['paid-early', ['cake']],
+      ['paid-late', ['own-cup-received', 'tea']],
+      ['tie-a', ['scone']],
+      ['tie-b', ['removed', 'water']],
     ]);
     await expect(
-      itemIdsOf({ printerId: 'kitchen-2', stationId: 'kitchen-station' }),
-    ).resolves.toEqual([['paid-late', ['own-cup-received']]]);
+      itemIdsOf({ printerId: 'bar', stationId: 'bar-station' }),
+    ).resolves.toEqual([
+      ['paid-early', ['latte']],
+      ['scheduled', ['soda']],
+      ['tie-b', ['removed', 'water']],
+    ]);
     await expect(
       itemIdsOf({ printerId: 'bar', stationId: 'kitchen-station' }),
     ).resolves.toEqual([]);
-    await expect(itemIdsOf({ stationId: 'empty-station' })).resolves.toEqual(
-      [],
-    );
   });
 
   it('別家店的工作站查不到任何訂單', async () => {

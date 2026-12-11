@@ -28,6 +28,7 @@ import {
   ne,
   not,
   notExists,
+  notInArray,
   or,
   sql,
 } from 'drizzle-orm';
@@ -47,7 +48,8 @@ import type { OrderTicketJob, Printer } from '../db/schema/printers.js';
 import { orderTicketJob, printer } from '../db/schema/printers.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
-import { menuItem, modifier } from '../db/schema/menus.js';
+import { kitchenStation } from '../db/schema/kitchen-stations.js';
+import { menu, menuItem, menuSection, modifier } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -1143,20 +1145,27 @@ export class OrdersService {
   ): Promise<KitchenOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
-    const printerIds = stationId
-      ? (
-          await this.db
-            .select({ id: printer.id })
-            .from(printer)
+    const [{ id: kitchenStationId } = { id: null }] =
+      printerId || stationId
+        ? await this.db
+            .select({ id: kitchenStation.id })
+            .from(kitchenStation)
+            .leftJoin(printer, eq(printer.kitchenStationId, kitchenStation.id))
             .where(
               and(
-                eq(printer.organizationId, org.id),
-                eq(printer.kitchenStationId, stationId),
+                eq(kitchenStation.organizationId, org.id),
                 printerId ? eq(printer.id, printerId) : undefined,
+                stationId ? eq(kitchenStation.id, stationId) : undefined,
               ),
             )
-        ).map(({ id }) => id)
-      : printerId && [printerId];
+            .limit(1)
+        : [];
+
+    if ((printerId || stationId) && !kitchenStationId) return [];
+
+    const stationItem =
+      kitchenStationId &&
+      (await this.kitchenStationItemFilter(org.id, kitchenStationId));
 
     const found = await this.db.query.order.findMany({
       where: and(
@@ -1166,18 +1175,16 @@ export class OrdersService {
           BOARD_AT,
           utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
         ),
-        printerIds
+        stationItem
           ? exists(
               this.db
-                .select({ id: orderTicketJob.id })
-                .from(orderTicketJob)
+                .select({ id: orderItem.id })
+                .from(orderItem)
                 .where(
                   and(
-                    eq(orderTicketJob.orderId, order.id),
-                    inArray(orderTicketJob.printerId, printerIds),
-                    eq(orderTicketJob.kind, 'order'),
-                    eq(orderTicketJob.copy, 'original'),
-                    ne(orderTicketJob.status, 'cancelled'),
+                    eq(orderItem.orderId, order.id),
+                    stationItem,
+                    not(awaitsCustomerCupSql),
                   ),
                 ),
             )
@@ -1222,23 +1229,31 @@ export class OrdersService {
         : [],
     );
 
+    const stationItems =
+      stationItem && found.length
+        ? new Set(
+            (
+              await this.db
+                .select({ id: orderItem.id })
+                .from(orderItem)
+                .where(
+                  and(
+                    inArray(
+                      orderItem.orderId,
+                      found.map(({ id }) => id),
+                    ),
+                    stationItem,
+                  ),
+                )
+            ).map(({ id }) => id),
+          )
+        : undefined;
+
     return found.flatMap((current) => {
-      const stationItemIds =
-        printerIds &&
-        new Set(
-          current.orderTicketJobs.flatMap((job) =>
-            !!job.printerId &&
-            printerIds.includes(job.printerId) &&
-            job.kind === 'order' &&
-            job.copy === 'original'
-              ? job.orderItemIds
-              : [],
-          ),
-        );
       const items = current.items
         .filter(
           (item) =>
-            (!stationItemIds || stationItemIds.has(item.id)) &&
+            (!stationItems || stationItems.has(item.id)) &&
             !awaitsCustomerCup(item),
         )
         .map((item) => ({
@@ -1246,10 +1261,71 @@ export class OrdersService {
           refundedQuantity: refundedQuantities.get(item.id) ?? 0,
         }));
 
-      return stationItemIds && !items.length
+      return stationItems && !items.length
         ? []
         : [Object.assign(toAdminOrderWithInvoice(current), { items })];
     });
+  }
+
+  private async kitchenStationItemFilter(
+    organizationId: string,
+    kitchenStationId: string,
+  ): Promise<SQL> {
+    const [items, sections] = await Promise.all([
+      this.db
+        .select({
+          id: menuItem.id,
+          kitchenStationId: menuItem.kitchenStationId,
+          menuSectionId: menuItem.menuSectionId,
+        })
+        .from(menuItem)
+        .innerJoin(menu, eq(menu.id, menuItem.menuId))
+        .where(eq(menu.organizationId, organizationId)),
+      this.db
+        .select({
+          id: menuSection.id,
+          kitchenStationId: menuSection.kitchenStationId,
+          parentSectionId: menuSection.parentSectionId,
+        })
+        .from(menuSection)
+        .innerJoin(menu, eq(menu.id, menuSection.menuId))
+        .where(eq(menu.organizationId, organizationId)),
+    ]);
+
+    const sectionsById = new Map(sections.map((found) => [found.id, found]));
+    const stationOf = (item: (typeof items)[number]) => {
+      if (item.kitchenStationId) return item.kitchenStationId;
+
+      const visited = new Set<string>();
+      for (
+        let sectionId = item.menuSectionId;
+        sectionId && !visited.has(sectionId);
+        sectionId = sectionsById.get(sectionId)?.parentSectionId ?? null
+      ) {
+        visited.add(sectionId);
+        const station = sectionsById.get(sectionId)?.kitchenStationId;
+        if (station) return station;
+      }
+    };
+
+    // 對不到工作站（或品項已刪除）的品項每個工作站都列，否則會從分站畫面消失
+    const routed = items.flatMap((item) => {
+      const station = stationOf(item);
+      return station ? [{ id: item.id, station }] : [];
+    });
+
+    return or(
+      inArray(
+        orderItem.menuItemId,
+        routed
+          .filter(({ station }) => station === kitchenStationId)
+          .map(({ id }) => id),
+      ),
+      notInArray(
+        orderItem.menuItemId,
+        routed.map(({ id }) => id),
+      ),
+    )!;
   }
 
   async listPublicBoard(
