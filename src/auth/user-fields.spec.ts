@@ -68,6 +68,16 @@ describe('normalizeUserFields', () => {
       normalizeUserFields({ phoneNumber: 886912345678 }, 'update'),
     ).toThrow('phoneNumber must be a string');
   });
+
+  it('型別錯誤帶 code，讓 i18n 能翻譯', () => {
+    expect(() =>
+      normalizeUserFields({ phoneNumber: 886912345678 }, 'update'),
+    ).toThrow(
+      expect.objectContaining({
+        body: expect.objectContaining({ code: 'VALIDATION_ERROR' }),
+      }),
+    );
+  });
 });
 
 describe('user_name_phone_not_blank', () => {
