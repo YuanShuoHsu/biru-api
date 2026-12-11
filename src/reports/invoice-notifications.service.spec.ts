@@ -14,6 +14,7 @@ import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 describe('InvoiceNotificationsService.notifyFilingReminder', () => {
   let client: PGlite;
   let service: InvoiceNotificationsService;
+  let db: DrizzleDB;
   const sendInvoiceFilingReminder =
     vi.fn<MailsService['sendInvoiceFilingReminder']>();
   const now = new Date('2026-12-31T16:00:00Z');
@@ -25,12 +26,13 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
 
   beforeAll(async () => {
     client = createPGlite();
-    const db = drizzle(client, { schema });
-    await migrate(db, { migrationsFolder: './drizzle' });
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
     service = new InvoiceNotificationsService(
-      db as unknown as DrizzleDB,
+      db,
       { sendInvoiceFilingReminder } as unknown as MailsService,
-      new InvoicePeriodReportService(db as unknown as DrizzleDB),
+      new InvoicePeriodReportService(db),
     );
 
     await client.exec(
@@ -183,6 +185,29 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
       .mockImplementation(() => undefined);
 
     expect(await service.notifyFilingReminder(now)).toBe(7);
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+  });
+
+  it('某門市的報表查詢失敗時記錄錯誤、略過該門市，繼續寄其他門市', async () => {
+    const reports = new InvoicePeriodReportService(db);
+    const failing = new InvoiceNotificationsService(
+      db,
+      { sendInvoiceFilingReminder } as unknown as MailsService,
+      {
+        getInvoicePeriodReport: (organizationId: string, period: string) =>
+          organizationId === 'org'
+            ? Promise.reject(new Error('query failed'))
+            : reports.getInvoicePeriodReport(organizationId, period),
+      } as unknown as InvoicePeriodReportService,
+    );
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    expect(await failing.notifyFilingReminder(now)).toBe(6);
+    expect(sentTo('owner@example.com')).toBeUndefined();
+    expect(sentTo('missingOwner@example.com')).toBeDefined();
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
   });
