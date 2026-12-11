@@ -356,7 +356,7 @@
     "addOnSelf": "An add-on can't be the item itself",
     "addOnTargetAttached": "This item or category is already an add-on of the item",
     "addOnTargetRequired": "An add-on needs exactly one item or one category",
-    "eligibleQuantityExceedsDailyLimit": "A purchase limit can only be set on an item with a daily limit, and can't exceed the daily limit",
+    "eligibleQuantityExceedsDailyLimit": "A purchase limit can only be set on an item or option with a daily limit, and can't exceed the daily limit",
     "fixedSweetnessLevelRequired": "Please choose a fixed sweetness level when sweetness is fixed",
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted",
     "kitchenStationWithPrinter": "Specify either an order ticket printer or a kitchen station, not both",
