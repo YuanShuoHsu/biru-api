@@ -92,9 +92,9 @@ describe('AttendanceLeavesService.exportAnnualLeaveNotices', () => {
     const { data } = await service.annualLeaveNotices(actor, query, false);
 
     expect(rows.map(({ periodStart }) => periodStart)).toEqual(
-      [...rows.map(({ periodStart }) => periodStart)].sort(
-        (first, second) => first.getTime() - second.getTime(),
-      ),
+      rows
+        .map(({ periodStart }) => periodStart)
+        .sort((first, second) => first.getTime() - second.getTime()),
     );
     expect(rows.every(({ employeeId }) => employeeId === 'emp-ben')).toBe(true);
     expect(data).toEqual(rows);
