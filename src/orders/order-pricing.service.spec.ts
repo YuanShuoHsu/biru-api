@@ -1,4 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 
 import { catalogModifierRule } from '../db/schema/catalog.js';
@@ -157,6 +159,27 @@ describe('OrderPricingService.resolveOrderItems', () => {
         'counter',
       ),
     ).rejects.toThrow('common.orders.menuItemOptionsInvalid:拿鐵');
+  });
+
+  it('選項 id 不綁進查詢，送上大量 id 只會被擋成選項無效', async () => {
+    const service = createService([latte]);
+    const modifierIds = Array.from({ length: 70_000 }, (_, i) => `m${i}`);
+
+    await expect(
+      service.resolveOrderItems(
+        'org',
+        [cartItemOf({ modifiers: { milk: modifierIds } })],
+        'counter',
+      ),
+    ).rejects.toThrow('common.orders.menuItemOptionsInvalid:拿鐵');
+
+    const { db } = service as unknown as {
+      db: { query: { modifier: { findMany: ReturnType<typeof vi.fn> } } };
+    };
+    const [[{ where }]] = db.query.modifier.findMany.mock.calls as [
+      [{ where: SQL }],
+    ];
+    expect(new PgDialect().sqlToQuery(where).params.length).toBeLessThan(10);
   });
 
   it('品項的分類清單包含所有上層分類，讓最上層分類的優惠券也套得到', async () => {

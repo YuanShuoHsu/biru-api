@@ -312,14 +312,17 @@ export class OrderPricingService {
       ]),
     ];
 
-    const allModifierIds = [
-      ...new Set([
-        ...items.flatMap((i) => Object.values(i.modifiers).flat()),
-        ...items.flatMap((i) =>
-          i.addOns.flatMap((a) => Object.values(a.modifiers).flat()),
-        ),
-      ]),
-    ];
+    const requestedModifierIds = new Set([
+      ...items.flatMap((i) => Object.values(i.modifiers).flat()),
+      ...items.flatMap((i) =>
+        i.addOns.flatMap((a) => Object.values(a.modifiers).flat()),
+      ),
+    ]);
+
+    const itemModifierGroupIds = this.db
+      .select({ id: menuItemModifierGroup.modifierGroupId })
+      .from(menuItemModifierGroup)
+      .where(inArray(menuItemModifierGroup.menuItemId, allMenuItemIds));
 
     const itemCatalogModifierIds = this.db
       .select({ id: modifier.catalogModifierId })
@@ -355,10 +358,10 @@ export class OrderPricingService {
           },
         },
       }),
-      allModifierIds.length > 0
+      requestedModifierIds.size > 0
         ? this.db.query.modifier.findMany({
             columns: { image: false },
-            where: inArray(modifier.id, allModifierIds),
+            where: inArray(modifier.modifierGroupId, itemModifierGroupIds),
             with: {
               catalogModifier: {
                 columns: {
@@ -440,7 +443,11 @@ export class OrderPricingService {
     );
     const modifierMap = new Map<string, (typeof modifiers)[number]>();
     for (const m of modifiers) {
-      if (m.modifierGroup?.menuId === orgMenu.id) modifierMap.set(m.id, m);
+      if (
+        m.modifierGroup?.menuId === orgMenu.id &&
+        requestedModifierIds.has(m.id)
+      )
+        modifierMap.set(m.id, m);
     }
     const groupsByMenuItemId = new Map<
       string,
