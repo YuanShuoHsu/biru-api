@@ -126,6 +126,7 @@ export class StoreCatalogService {
       : [
           orderByDirection(catalogItem.ownerOrganizationId, 'asc', 'lowest'),
           orderByDirection(catalogSection.sortOrder, 'asc', 'last'),
+          asc(catalogSection.id),
           asc(catalogItem.sortOrder),
           asc(catalogItem.id),
         ];
