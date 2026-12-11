@@ -22,7 +22,6 @@ import {
   gte,
   ilike,
   inArray,
-  isNotNull,
   isNull,
   lt,
   ne,
@@ -38,7 +37,6 @@ import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import type { Language } from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
-import { orderReview } from '../db/schema/order-reviews.js';
 import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
 import { ORDER_FLOW_STATUSES, order, orderItem } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
@@ -95,7 +93,6 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
-import { earliestVoidableInvoiceDate } from '../ecpay/utils/refund-plan.js';
 import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
@@ -161,10 +158,8 @@ import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-qu
 
 import { isValidOrderAccessToken } from './order-access-token.js';
 import { OrderPricingService } from './order-pricing.service.js';
-import { isCountedOrder } from './counted-orders.js';
 import {
-  isEndedGuestOrder,
-  maskedCustomerName,
+  eraseOrderPersonalData,
   personalDataCutoff,
 } from './guest-personal-data.js';
 import { isProblemAwaitingRecheck } from './problem-recheck.js';
@@ -402,8 +397,6 @@ const ORDER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   invoiceType: 'last',
   invoiceStatus: 'last',
 };
-
-const PERSONAL_DATA_ERASE_BATCH_SIZE = 1000;
 
 @Injectable()
 export class OrdersService {
@@ -1852,129 +1845,13 @@ export class OrdersService {
       this.logger.log(`自動取消 ${cancelled.length} 筆逾時未付款訂單`);
   }
 
-  async erasePersonalData(): Promise<number> {
-    const now = new Date();
-    const isDue = and(
-      isEndedGuestOrder,
-      lt(order.updatedAt, personalDataCutoff(now)),
-      or(
-        sql`${order.customer} - 'name' <> '{}'::jsonb`,
-        sql`${order.customer}->>'name' IS DISTINCT FROM ${maskedCustomerName}`,
-        exists(
-          this.db
-            .select({ id: orderReview.id })
-            .from(orderReview)
-            .where(
-              and(
-                eq(orderReview.orderId, order.id),
-                or(
-                  isNotNull(orderReview.comment),
-                  isNotNull(orderReview.reply),
-                ),
-              ),
-            ),
-        ),
-      ),
-      notExists(
-        this.db
-          .select({ id: invoice.id })
-          .from(invoice)
-          .where(
-            and(
-              eq(invoice.orderId, order.id),
-              or(
-                eq(invoice.status, 'issuing'),
-                and(
-                  eq(invoice.status, 'pending'),
-                  isNotNull(order.paymentDate),
-                  isCountedOrder,
-                  ne(order.orderStatus, 'OrderReturned'),
-                ),
-                and(
-                  ne(invoice.status, 'voided'),
-                  gte(invoice.invoiceDate, earliestVoidableInvoiceDate(now)),
-                ),
-              ),
-            ),
-          ),
+  erasePersonalData(): Promise<number> {
+    return eraseOrderPersonalData(
+      this.db,
+      and(
+        isNull(order.userId),
+        lt(order.updatedAt, personalDataCutoff(new Date())),
       ),
     );
-
-    let total = 0;
-    for (;;) {
-      const erased = await this.db.transaction(async (tx) => {
-        const due = await tx
-          .select({ id: order.id })
-          .from(order)
-          .where(isDue)
-          .limit(PERSONAL_DATA_ERASE_BATCH_SIZE)
-          .for('update');
-        const ids = due.map(({ id }) => id);
-        if (!ids.length) return 0;
-
-        await tx
-          .update(invoice)
-          .set({
-            email: sql`(SELECT NULLIF(${order.customer}->>'email', '') FROM ${order} WHERE ${order.id} = ${invoice.orderId})`,
-          })
-          .where(
-            and(
-              inArray(invoice.orderId, ids),
-              eq(invoice.status, 'issued'),
-              isNull(invoice.email),
-            ),
-          );
-
-        const rows = await tx
-          .update(order)
-          .set({
-            customer: sql`jsonb_build_object('name', ${maskedCustomerName})`,
-            idempotencyFingerprint: null,
-          })
-          .where(inArray(order.id, ids))
-          .returning({ id: order.id });
-
-        await tx
-          .update(orderReview)
-          .set({ comment: null, reply: null })
-          .where(inArray(orderReview.orderId, ids));
-
-        await tx
-          .update(auditLog)
-          .set({
-            changes: sql`${auditLog.changes} - 'customer' - 'idempotencyFingerprint'`,
-          })
-          .where(
-            and(
-              eq(auditLog.resource, 'order'),
-              inArray(
-                auditLog.resourceId,
-                rows.map(({ id }) => id),
-              ),
-            ),
-          );
-
-        await tx
-          .update(auditLog)
-          .set({ changes: sql`${auditLog.changes} - 'reply'` })
-          .where(
-            and(
-              eq(auditLog.resource, 'orderReview'),
-              inArray(
-                auditLog.resourceId,
-                tx
-                  .select({ id: orderReview.id })
-                  .from(orderReview)
-                  .where(inArray(orderReview.orderId, ids)),
-              ),
-            ),
-          );
-
-        return rows.length;
-      });
-
-      total += erased;
-      if (erased < PERSONAL_DATA_ERASE_BATCH_SIZE) return total;
-    }
   }
 }

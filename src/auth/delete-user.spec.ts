@@ -96,4 +96,151 @@ describe('delete user', () => {
     );
     expect(rows).toEqual([{ seconds: 60 * 60 }]);
   });
+
+  it('會員刪除帳號時立即遮罩已結束訂單的聯絡資料，進行中與發票仍可作廢的訂單留給排程', async () => {
+    const signUp = async (email: string) => {
+      await request('/sign-up/email', {
+        email,
+        firstName: 'Bob',
+        name: 'Bob',
+        password: PASSWORD,
+      });
+      const {
+        rows: [{ id }],
+      } = await client.query<{ id: string }>(
+        `update "user" set email_verified = true where email = $1 returning id`,
+        [email],
+      );
+      return id;
+    };
+    const bob = await signUp('bob@example.com');
+    const carol = await signUp('carol@example.com');
+
+    const contact = {
+      name: '王小明',
+      email: 'ming@example.com',
+      telephone: '+886912345678',
+    };
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, user_id, idempotency_fingerprint) values
+         ('ended', $1, 'pickup', '1', 'OrderDelivered', 'Cash', 'org', 100, $2, 'hash'),
+         ('open', $1, 'pickup', '2', 'OrderProcessing', 'Cash', 'org', 100, $2, null),
+         ('voidable', $1, 'pickup', '3', 'OrderDelivered', 'Cash', 'org', 100, $2, null),
+         ('other', $1, 'pickup', '4', 'OrderDelivered', 'Cash', 'org', 100, $3, null)`,
+      [JSON.stringify(contact), bob, carol],
+    );
+    await client.exec(
+      `insert into invoice (id, order_id, type, status, invoice_date) values
+         ('settled', 'ended', 'personal', 'issued', now() - interval '1 year'),
+         ('voidable', 'voidable', 'personal', 'issued', now());
+       insert into order_review (id, order_id, organization_id, rating, comment, reply, replied_at) values
+         ('review-ended', 'ended', 'org', 4, '我是王小明', '謝謝王先生', now()),
+         ('review-other', 'other', 'org', 5, '好喝', '謝謝', now());
+       insert into audit_log (id, actor_name, actor_email, organization_id, resource, resource_id, action, changes, created_at) values
+         ('audit-ended', 'Owner', 'owner@example.com', 'org', 'order', 'ended', 'update', '{"customer":{"before":{"name":"王小明"},"after":{"name":"王大明"}},"orderStatus":{"before":"OrderPickupAvailable","after":"OrderDelivered"}}', now()),
+         ('audit-review', 'Owner', 'owner@example.com', 'org', 'orderReview', 'review-ended', 'update', '{"reply":{"before":null,"after":"謝謝王先生"},"repliedBy":{"before":null,"after":"amy"}}', now()),
+         ('audit-other', 'Owner', 'owner@example.com', 'org', 'order', 'other', 'update', '{"customer":{"before":{"name":"王小明"},"after":{"name":"王大明"}}}', now());`,
+    );
+
+    const cookie = (
+      await request('/sign-in/email', {
+        email: 'bob@example.com',
+        password: PASSWORD,
+      })
+    ).headers
+      .getSetCookie()
+      .map((value) => value.split(';')[0])
+      .join('; ');
+    expect((await request('/delete-user', {}, cookie)).status).toBe(200);
+    const {
+      rows: [{ token }],
+    } = await client.query<{ token: string }>(
+      `select substring(identifier from 'delete-account-(.*)') as token
+       from verification where value = $1`,
+      [bob],
+    );
+
+    expect((await request('/delete-user', { token }, cookie)).status).toBe(200);
+
+    const { rows: orders } = await client.query<{
+      id: string;
+      customer: unknown;
+      user_id: string | null;
+      idempotency_fingerprint: string | null;
+    }>(
+      'select id, customer, user_id, idempotency_fingerprint from "order" order by id',
+    );
+    expect(orders).toEqual([
+      {
+        id: 'ended',
+        customer: { name: '王**' },
+        user_id: null,
+        idempotency_fingerprint: null,
+      },
+      {
+        id: 'open',
+        customer: contact,
+        user_id: null,
+        idempotency_fingerprint: null,
+      },
+      {
+        id: 'other',
+        customer: contact,
+        user_id: carol,
+        idempotency_fingerprint: null,
+      },
+      {
+        id: 'voidable',
+        customer: contact,
+        user_id: null,
+        idempotency_fingerprint: null,
+      },
+    ]);
+    const { rows: invoices } = await client.query<{
+      id: string;
+      email: string | null;
+    }>('select id, email from invoice order by id');
+    expect(invoices).toEqual([
+      { id: 'settled', email: 'ming@example.com' },
+      { id: 'voidable', email: null },
+    ]);
+    const { rows: reviews } = await client.query<{
+      id: string;
+      comment: string | null;
+      reply: string | null;
+    }>('select id, comment, reply from order_review order by id');
+    expect(reviews).toEqual([
+      { id: 'review-ended', comment: null, reply: null },
+      { id: 'review-other', comment: '好喝', reply: '謝謝' },
+    ]);
+    const { rows: audits } = await client.query<{
+      id: string;
+      changes: unknown;
+    }>(`select id, changes from audit_log where id like 'audit-%' order by id`);
+    expect(audits).toEqual([
+      {
+        id: 'audit-ended',
+        changes: {
+          orderStatus: {
+            before: 'OrderPickupAvailable',
+            after: 'OrderDelivered',
+          },
+        },
+      },
+      {
+        id: 'audit-other',
+        changes: {
+          customer: { before: { name: '王小明' }, after: { name: '王大明' } },
+        },
+      },
+      {
+        id: 'audit-review',
+        changes: { repliedBy: { before: null, after: 'amy' } },
+      },
+    ]);
+  });
 });
