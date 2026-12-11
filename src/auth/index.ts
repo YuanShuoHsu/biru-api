@@ -291,8 +291,14 @@ export const createAuth = (
       },
       user: {
         create: {
-          before: async (user, context) => {
+          before: async (input, context) => {
             const lang = await signUpLanguage(context);
+            // https://developers.google.com/identity/openid-connect/openid-connect#an-id-tokens-payload
+            const user =
+              isAccountLinkPath(context) &&
+              !(typeof input.firstName === 'string' && input.firstName.trim())
+                ? { ...input, firstName: input.name }
+                : input;
 
             return {
               data: await withStoredImage(
