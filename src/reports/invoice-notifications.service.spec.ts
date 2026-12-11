@@ -207,7 +207,7 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
 
     expect(await failing.notifyFilingReminder(now)).toBe(6);
     expect(sentTo('owner@example.com')).toBeUndefined();
-    expect(sentTo('missingOwner@example.com')).toBeDefined();
+    expect(sentTo('quietOwner@example.com')).toBeDefined();
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
   });
