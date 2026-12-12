@@ -65,44 +65,48 @@ export class InvoiceNotificationsService {
 
     let notified = 0;
     for (const store of stores) {
-      const report = await this.invoicePeriodReport.getInvoicePeriodReport(
-        store.id,
-        period,
-      );
-      if (
-        !store.openInPeriod &&
-        !report.issued.count &&
-        !report.allowances.count &&
-        !report.anomalies.length
-      )
-        continue;
-
-      const recipients = await this.db
-        .select({ email: user.email, lang: user.lang })
-        .from(member)
-        .innerJoin(user, eq(user.id, member.userId))
-        .where(
-          and(
-            eq(member.organizationId, store.id),
-            eq(member.role, 'owner'),
-            notBanned(now),
-          ),
+      try {
+        const report = await this.invoicePeriodReport.getInvoicePeriodReport(
+          store.id,
+          period,
         );
+        if (
+          !store.openInPeriod &&
+          !report.issued.count &&
+          !report.allowances.count &&
+          !report.anomalies.length
+        )
+          continue;
 
-      for (const recipient of recipients) {
-        try {
-          await this.mails.sendInvoiceFilingReminder({
-            recipient,
-            organizationName: store.name,
-            currency: store.currency,
-            path: `${REPORTS_PAGE}?${new URLSearchParams({ organization: store.slug, tab: 'invoices', period })}`,
-            deadline,
-            report,
-          });
-          notified += 1;
-        } catch (error) {
-          this.logger.error(error);
+        const recipients = await this.db
+          .select({ email: user.email, lang: user.lang })
+          .from(member)
+          .innerJoin(user, eq(user.id, member.userId))
+          .where(
+            and(
+              eq(member.organizationId, store.id),
+              eq(member.role, 'owner'),
+              notBanned(now),
+            ),
+          );
+
+        for (const recipient of recipients) {
+          try {
+            await this.mails.sendInvoiceFilingReminder({
+              recipient,
+              organizationName: store.name,
+              currency: store.currency,
+              path: `${REPORTS_PAGE}?${new URLSearchParams({ organization: store.slug, tab: 'invoices', period })}`,
+              deadline,
+              report,
+            });
+            notified += 1;
+          } catch (error) {
+            this.logger.error(error);
+          }
         }
+      } catch (error) {
+        this.logger.error(error);
       }
     }
 
