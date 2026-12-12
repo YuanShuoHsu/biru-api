@@ -253,6 +253,7 @@ export type I18nTranslations = {
             "catalogModifierInUse": string;
             "catalogModifierNotFound": string;
             "catalogModifierRuleInvalid": string;
+            "catalogPromotionBlocked": string;
             "catalogSectionHasItems": string;
             "catalogSectionHasSubsections": string;
             "catalogSectionInUse": string;
