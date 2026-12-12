@@ -281,37 +281,47 @@ describe('經由 Better Auth 更新使用者', () => {
       await setPhone('bo@example.com', '+886922222222');
     });
 
-    it('不能改成別人的電話', async () => {
+    const phoneNumberOf = async (email: string) =>
+      (
+        await client.query<{ phone_number: string | null }>(
+          `select phone_number from "user" where email = $1`,
+          [email],
+        )
+      ).rows[0].phone_number;
+
+    it('兩位會員可以存同一支未驗證號碼', async () => {
       const response = await request('/update-user', {
         phoneNumber: '+886922222222',
       });
 
-      expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({
-        code: 'PHONE_NUMBER_ALREADY_EXISTS',
-        message: '此電話號碼已被註冊',
-      });
-    });
-
-    it('平台管理員把使用者的電話存成他原本的號碼時不算重複', async () => {
-      const response = await request('/admin/update-user', {
-        userId: await userId('bo@example.com'),
-        data: { phoneNumber: '+886922222222' },
-      });
-
       expect(response.status).toBe(200);
+      expect(await phoneNumberOf('ann@example.com')).toBe('+886922222222');
+      expect(await phoneNumberOf('bo@example.com')).toBe('+886922222222');
     });
 
-    it('平台管理員不能把使用者的電話改成別人的號碼，包含管理員自己的', async () => {
+    it('平台管理員可以把使用者的電話改成別人的未驗證號碼', async () => {
       const response = await request('/admin/update-user', {
         userId: await userId('bo@example.com'),
         data: { phoneNumber: '+886911111111' },
       });
 
-      expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({
-        code: 'PHONE_NUMBER_ALREADY_EXISTS',
-      });
+      expect(response.status).toBe(200);
+      expect(await phoneNumberOf('bo@example.com')).toBe('+886911111111');
+    });
+
+    it('同一支已驗證號碼不能出現兩次', async () => {
+      await client.query(
+        `update "user" set phone_number_verified = true where email = $1`,
+        ['ann@example.com'],
+      );
+      await setPhone('bo@example.com', '+886911111111');
+
+      await expect(
+        client.query(
+          `update "user" set phone_number_verified = true where email = $1`,
+          ['bo@example.com'],
+        ),
+      ).rejects.toThrow('user_verified_phone_number_unique');
     });
   });
 });
