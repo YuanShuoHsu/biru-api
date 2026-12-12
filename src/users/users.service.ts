@@ -18,6 +18,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
   buildDateFilterCondition,
   buildFilterCondition,
@@ -347,6 +348,7 @@ export class UsersService {
     } = query;
 
     const { session } = schema;
+    const impersonator = alias(user, 'impersonator');
 
     const fieldMap = {
       userAgent: session.userAgent,
@@ -388,8 +390,11 @@ export class UsersService {
           userAgent: session.userAgent,
           createdAt: session.createdAt,
           expiresAt: session.expiresAt,
+          impersonatorName: impersonator.name,
+          impersonatorEmail: impersonator.email,
         })
         .from(session)
+        .leftJoin(impersonator, eq(impersonator.id, session.impersonatedBy))
         .where(where)
         .orderBy(
           orderByDirection(
