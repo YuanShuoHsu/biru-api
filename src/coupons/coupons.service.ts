@@ -1102,7 +1102,7 @@ export class CouponsService {
 
   async issueBirthdayCoupons(now = new Date()): Promise<number> {
     const birthdayCoupons = await this.findAutoCoupons(
-      eq(coupon.issueTrigger, 'birthday'),
+      and(eq(coupon.issueTrigger, 'birthday'), withinCapacity()),
     );
     if (birthdayCoupons.length === 0) return 0;
 

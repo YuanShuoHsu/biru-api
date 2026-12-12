@@ -355,7 +355,7 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     ]);
   });
 
-  it('生日券的總量已用完時不發券', async () => {
+  it('生日券的總量已用完時不發券，也不再處理當月壽星', async () => {
     await db
       .update(coupon)
       .set({ totalLimit: 1, usedCount: 1 })
@@ -363,7 +363,7 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
 
     await expect(
       service.issueBirthdayCoupons(new Date('2026-05-20T04:00:00Z')),
-    ).resolves.toBe(1);
+    ).resolves.toBe(0);
 
     await expect(wallet()).resolves.toEqual([]);
   });
