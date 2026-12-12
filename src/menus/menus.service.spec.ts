@@ -28,6 +28,7 @@ import type { RecipesService } from '../inventory/recipes.service.js';
 
 import type { CreateMenuItemModifierGroupDto } from './dto/create-menu-item-modifier-group.dto.js';
 import type { CreateMenuItemDto } from './dto/create-menu-item.dto.js';
+import type { UpdateModifierDto } from './dto/update-modifier.dto.js';
 import type { UpdateOfferDto } from './dto/update-offer.dto.js';
 import type { UpdateModifierAvailabilityDto } from './dto/update-offer-availability.dto.js';
 import { MenusService } from './menus.service.js';
@@ -1178,6 +1179,60 @@ describe('MenusService localized text filters and sorting', () => {
         .update(offer)
         .set({ dailyLimit: null, eligibleQuantity: null })
         .where(eq(offer.id, 'americano-offer'));
+    });
+
+    it('選項的限購比照品項：只能設在有每日限量的選項且不能大於它，沒有 menu:update 時不能改', async () => {
+      await db
+        .update(modifier)
+        .set({ dailyLimit: null, eligibleQuantity: null })
+        .where(eq(modifier.id, 'jelly'));
+      const rejected = {
+        response: { code: 'eligibleQuantityExceedsDailyLimit' },
+      };
+      const update = (data: UpdateModifierDto) =>
+        service.updateModifier({
+          where: { id: 'jelly' },
+          organizationId: ORG,
+          data,
+        });
+      const updateAvailability = (maxValue: number, canUpdateMenu: boolean) =>
+        service.updateModifierAvailability({
+          where: { id: 'jelly' },
+          organizationId: ORG,
+          data: { availability: 'InStock', eligibleQuantity: { maxValue } },
+          canUpdateMenu,
+        });
+
+      await expect(
+        update({ eligibleQuantity: { maxValue: 2 } }),
+      ).rejects.toMatchObject(rejected);
+      await expect(
+        update({ dailyLimit: 5, eligibleQuantity: { maxValue: 6 } }),
+      ).rejects.toMatchObject(rejected);
+      await expect(
+        update({ dailyLimit: 5, eligibleQuantity: { maxValue: 2 } }),
+      ).resolves.toMatchObject({
+        dailyLimit: 5,
+        eligibleQuantity: { maxValue: 2 },
+      });
+      await expect(update({ dailyLimit: null })).rejects.toMatchObject(
+        rejected,
+      );
+
+      await expect(updateAvailability(3, false)).rejects.toMatchObject(
+        forbidden,
+      );
+      await expect(updateAvailability(2, false)).resolves.toMatchObject({
+        eligibleQuantity: { maxValue: 2 },
+      });
+      await expect(updateAvailability(6, true)).rejects.toMatchObject(rejected);
+      await expect(updateAvailability(4, true)).resolves.toMatchObject({
+        eligibleQuantity: { maxValue: 4 },
+      });
+
+      await expect(
+        update({ dailyLimit: null, eligibleQuantity: null }),
+      ).resolves.toMatchObject({ dailyLimit: null, eligibleQuantity: null });
     });
 
     it('有 menu:update 時可以下架與重新上架', async () => {

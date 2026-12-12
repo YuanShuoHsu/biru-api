@@ -356,7 +356,7 @@
     "addOnSelf": "追加購入商品に商品自身は指定できません",
     "addOnTargetAttached": "この商品またはカテゴリはすでにこの商品の追加購入に設定されています",
     "addOnTargetRequired": "追加購入には商品かカテゴリをどちらか一つだけ指定してください",
-    "eligibleQuantityExceedsDailyLimit": "購入制限は1日の限定数がある商品にのみ設定でき、1日の限定数を超えることはできません",
+    "eligibleQuantityExceedsDailyLimit": "購入制限は1日の限定数がある商品またはオプションにのみ設定でき、1日の限定数を超えることはできません",
     "fixedSweetnessLevelRequired": "甘さを固定にする場合は、固定の甘さを選択してください",
     "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります",
     "kitchenStationWithPrinter": "オーダー伝票プリンターと調理ステーションはどちらか一方のみ指定できます",

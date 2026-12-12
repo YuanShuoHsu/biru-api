@@ -73,6 +73,7 @@ import {
   type LowStockReachedEvent,
 } from '../events/low-stock-reached.event.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
+import { servingsByModifierId as modifierServings } from '../orders/eligible-quantity.js';
 
 import {
   dailyLimitCaps,
@@ -1776,7 +1777,7 @@ export class InventoryTransactionsService {
       .where(eq(orderItem.orderId, orderId));
 
     const servingsByMenuItemId = new Map<string, number>();
-    const servingsByModifierId = new Map<string, number>();
+    const servingsByModifierId = modifierServings(items);
     const packagingByKey = new Map<string, PackagingServings>();
     for (const {
       addOns,
@@ -1793,14 +1794,6 @@ export class InventoryTransactionsService {
         servingsByMenuItemId.set(
           id,
           (servingsByMenuItemId.get(id) ?? 0) + orderQuantity,
-        );
-      for (const { modifierId } of [
-        ...(modifiers ?? []),
-        ...(addOns ?? []).flatMap((addOn) => addOn.modifiers ?? []),
-      ])
-        servingsByModifierId.set(
-          modifierId,
-          (servingsByModifierId.get(modifierId) ?? 0) + orderQuantity,
         );
       for (const cup of [
         { cupSeal, menuItemId, modifiers, servingTemperatureLevel },

@@ -919,7 +919,7 @@ describe('OrderPricingService.resolveOrderItems', () => {
     it('登入會員加上今日已買的份數比對，錯誤帶出還可買的份數', async () => {
       const execute = vi
         .fn()
-        .mockResolvedValue({ rows: [{ menuItemId: latte.id, quantity: 2 }] });
+        .mockResolvedValue({ rows: [{ id: latte.id, quantity: 2 }] });
 
       await expect(
         serviceWith(4, execute).resolveOrderItems(
@@ -1012,6 +1012,103 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
     await expect(
       service.resolveEachOrderItem('org', [cartItemOf()], 'counter', null),
     ).rejects.toThrow('connection lost');
+  });
+});
+
+describe('選項限購以選了它的品項與加購份數合計，登入會員另加今日已買', () => {
+  const oat = {
+    availability: 'InStock',
+    availableModes: ['counter'],
+    catalogModifier: null,
+    displayName: { 'zh-TW': '燕麥奶' },
+    eligibleQuantity: { maxValue: 3 },
+    id: 'oat',
+    modifierGroup: { displayName: { 'zh-TW': '奶類' }, menuId: MENU_ID },
+    modifierGroupId: 'milk',
+    priceAdjustment: '10.00',
+  };
+  const cart = [
+    cartItemOf({ modifiers: { milk: [oat.id] }, quantity: 2 }),
+    cartItemOf({
+      addOns: [{ menuItemId: latte.id, modifiers: { milk: [oat.id] } }],
+      menuItemId: cookie.id,
+    }),
+  ];
+  const serviceWith = (maxValue: number, execute = vi.fn()) =>
+    createService(
+      [latte, cookie],
+      [],
+      null,
+      [
+        {
+          menuItemId: latte.id,
+          modifierGroup: {
+            id: 'milk',
+            maxSelectionCount: 1,
+            minSelectionCount: 0,
+            modifiers: [oat],
+          },
+        },
+      ],
+      [{ ...oat, eligibleQuantity: { maxValue } }],
+      [
+        {
+          addOnMenuItemId: latte.id,
+          addOnMenuSectionId: null,
+          menuItemId: cookie.id,
+        },
+      ],
+      undefined,
+      { execute },
+    );
+
+  it('品項與加購帶的份數合計超過上限就以選項名稱擋下，未登入不查已買', async () => {
+    const execute = vi.fn();
+
+    await expect(
+      serviceWith(2, execute).resolveOrderItems('org', cart, 'counter'),
+    ).rejects.toThrow('common.orders.eligibleQuantityExceeded:燕麥奶');
+    await expect(
+      serviceWith(3, execute).resolveOrderItems('org', cart, 'counter'),
+    ).resolves.toHaveLength(2);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('登入會員加上今日已買的份數比對，錯誤帶出還可買的份數', async () => {
+    const execute = vi
+      .fn()
+      .mockResolvedValue({ rows: [{ id: oat.id, quantity: 1 }] });
+
+    await expect(
+      serviceWith(3, execute).resolveOrderItems(
+        'org',
+        cart,
+        'counter',
+        null,
+        'member',
+      ),
+    ).rejects.toThrow('common.orders.memberEligibleQuantityExceeded:燕麥奶:2');
+    await expect(
+      serviceWith(4, execute).resolveOrderItems(
+        'org',
+        cart,
+        'counter',
+        null,
+        'member',
+      ),
+    ).resolves.toHaveLength(2);
+  });
+
+  it('逐列試算只比對各列自己的份數', async () => {
+    await expect(
+      serviceWith(2).resolveEachOrderItem('org', cart, 'counter', null),
+    ).resolves.toMatchObject([{ orderQuantity: 2 }, { orderQuantity: 1 }]);
+    await expect(
+      serviceWith(1).resolveEachOrderItem('org', cart, 'counter', null),
+    ).resolves.toMatchObject([
+      { response: { code: 'eligibleQuantityExceeded' } },
+      { orderQuantity: 1 },
+    ]);
   });
 });
 

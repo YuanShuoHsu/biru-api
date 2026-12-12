@@ -8,7 +8,10 @@ import {
 } from '../../db/schema/menus.js';
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 
-import { QuantitativeValueDto } from './create-offer.dto.js';
+import {
+  EligibleQuantityDto,
+  QuantitativeValueDto,
+} from './create-offer.dto.js';
 
 export class ModifierResponseDto {
   @ApiProperty()
@@ -50,6 +53,13 @@ export class ModifierResponseDto {
     type: Number,
   })
   dailyLimit: number | null;
+
+  @ApiPropertyOptional({
+    type: EligibleQuantityDto,
+    description: '限購；null 代表不限購',
+    nullable: true,
+  })
+  eligibleQuantity: EligibleQuantityDto | null;
 
   @ApiProperty({
     description: '可販售的點餐模式',

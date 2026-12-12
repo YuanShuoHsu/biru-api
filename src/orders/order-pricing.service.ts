@@ -60,8 +60,10 @@ import type {
 import type { FrequentItemDto } from './dto/frequent-items.dto.js';
 import {
   assertEligibleQuantities,
+  modifiersPurchasedToday,
   purchasedToday,
   servingsByMenuItemId,
+  servingsByModifierId,
   type EligibleQuantityLimit,
 } from './eligible-quantity.js';
 import { badRequestError, notFoundError } from './order-errors.js';
@@ -525,7 +527,7 @@ export class OrderPricingService {
     availableAt: Date | null = null,
     userId: string | null = null,
   ): Promise<ResolvedOrderItem[]> {
-    const { limits, resolveItem } = await this.itemPricer(
+    const { limits, modifierLimits, resolveItem } = await this.itemPricer(
       organizationId,
       items,
       mode,
@@ -539,6 +541,16 @@ export class OrderPricingService {
         userId
           ? await purchasedToday(this.db, organizationId, userId, [
               ...limits.keys(),
+            ])
+          : undefined,
+      );
+    if (modifierLimits.size)
+      assertEligibleQuantities(
+        modifierLimits,
+        servingsByModifierId(resolved),
+        userId
+          ? await modifiersPurchasedToday(this.db, organizationId, userId, [
+              ...modifierLimits.keys(),
             ])
           : undefined,
       );
@@ -569,6 +581,11 @@ export class OrderPricingService {
           assertEligibleQuantities(
             pricer.limits,
             servingsByMenuItemId([resolved]),
+          );
+        if (pricer.modifierLimits.size)
+          assertEligibleQuantities(
+            pricer.modifierLimits,
+            servingsByModifierId([resolved]),
           );
         return resolved;
       } catch (error) {
@@ -849,8 +866,15 @@ export class OrderPricingService {
           maxValue: eligibleQuantity.maxValue,
           name: this.localName(menuItemMap.get(menuItemId)?.name),
         });
+    const modifierLimits = new Map<string, EligibleQuantityLimit>();
+    for (const [modifierId, { displayName, eligibleQuantity }] of modifierMap)
+      if (eligibleQuantity)
+        modifierLimits.set(modifierId, {
+          maxValue: eligibleQuantity.maxValue,
+          name: this.localName(displayName),
+        });
 
-    return { limits, resolveItem };
+    return { limits, modifierLimits, resolveItem };
   }
 
   async assertMemberEligibleQuantities(
@@ -882,12 +906,38 @@ export class OrderPricingService {
           name: this.localName(name),
         });
     }
-    if (!limits.size) return;
+    if (limits.size)
+      assertEligibleQuantities(
+        limits,
+        servings,
+        await purchasedToday(tx, organizationId, userId, [...limits.keys()]),
+      );
+
+    const modifierServings = servingsByModifierId(items);
+    if (!modifierServings.size) return;
+    const modifiers = await tx
+      .select({
+        displayName: modifier.displayName,
+        eligibleQuantity: modifier.eligibleQuantity,
+        id: modifier.id,
+      })
+      .from(modifier)
+      .where(inArray(modifier.id, [...modifierServings.keys()]));
+    const modifierLimits = new Map<string, EligibleQuantityLimit>();
+    for (const { displayName, eligibleQuantity, id } of modifiers)
+      if (eligibleQuantity)
+        modifierLimits.set(id, {
+          maxValue: eligibleQuantity.maxValue,
+          name: this.localName(displayName),
+        });
+    if (!modifierLimits.size) return;
 
     assertEligibleQuantities(
-      limits,
-      servings,
-      await purchasedToday(tx, organizationId, userId, [...limits.keys()]),
+      modifierLimits,
+      modifierServings,
+      await modifiersPurchasedToday(tx, organizationId, userId, [
+        ...modifierLimits.keys(),
+      ]),
     );
   }
 

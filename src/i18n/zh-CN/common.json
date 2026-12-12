@@ -356,7 +356,7 @@
     "addOnSelf": "加购品项不能是品项本身",
     "addOnTargetAttached": "这个品项或分类已经是这个品项的加购",
     "addOnTargetRequired": "加购要指定一个品项或一个分类，只能择一",
-    "eligibleQuantityExceedsDailyLimit": "限购只能设在有每日限量的品项，且不能大于每日限量",
+    "eligibleQuantityExceedsDailyLimit": "限购只能设在有每日限量的品项或选项，且不能大于每日限量",
     "fixedSweetnessLevelRequired": "甜度设为固定时，请选择固定甜度",
     "kitchenStationNotFound": "找不到这个工作站，可能已被删除",
     "kitchenStationWithPrinter": "工作单打印机与工作站只能二选一",

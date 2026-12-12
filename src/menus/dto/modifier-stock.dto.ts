@@ -3,7 +3,10 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min, ValidateNested } from 'class-validator';
 
-import { QuantitativeValueDto } from './create-offer.dto.js';
+import {
+  EligibleQuantityDto,
+  QuantitativeValueDto,
+} from './create-offer.dto.js';
 
 export class ModifierStockDto {
   @ApiPropertyOptional({
@@ -27,4 +30,15 @@ export class ModifierStockDto {
   @Min(1)
   @Max(9999)
   dailyLimit?: number | null;
+
+  @ApiPropertyOptional({
+    type: EligibleQuantityDto,
+    description:
+      '限購；選了這個選項的品項與加購份數合計，登入會員以同門市同營業日累計，未登入以每筆訂單計。只有設了每日限量才可設，且不得大於每日限量。null 代表不限購',
+    nullable: true,
+  })
+  @IsOptional()
+  @Type(() => EligibleQuantityDto)
+  @ValidateNested()
+  eligibleQuantity?: EligibleQuantityDto | null;
 }
