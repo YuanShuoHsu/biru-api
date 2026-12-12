@@ -1608,19 +1608,20 @@ export class CouponsService {
     });
     if (claimables.length === 0) return [];
 
-    const claimed = await this.db.query.userCoupon.findMany({
-      where: and(
-        eq(userCoupon.userId, userId),
-        eq(userCoupon.source, 'claimed'),
-        inArray(
-          userCoupon.couponId,
-          claimables.map((c) => c.id),
+    const [claimed, orgs] = await Promise.all([
+      this.db.query.userCoupon.findMany({
+        where: and(
+          eq(userCoupon.userId, userId),
+          eq(userCoupon.source, 'claimed'),
+          inArray(
+            userCoupon.couponId,
+            claimables.map((c) => c.id),
+          ),
         ),
-      ),
-    });
+      }),
+      this.getApplicableOrganizations(claimables),
+    ]);
     const claimedIds = new Set(claimed.map((v) => v.couponId));
-
-    const orgs = await this.getApplicableOrganizations(claimables);
 
     return claimables
       .filter((c) => !claimedIds.has(c.id))
@@ -1683,19 +1684,14 @@ export class CouponsService {
     itemDiscounts: number[];
     userCouponId: string | null;
   }> {
-    const { found, matches } = await this.findCouponByCode(
-      organizationId,
-      code,
-    );
+    const [{ found, matches }, currency] = await Promise.all([
+      this.findCouponByCode(organizationId, code),
+      getOrganizationCurrency(this.db, organizationId),
+    ]);
     if (!found && matches.some((c) => c.isActive))
       throw badRequestError('notApplicableHere');
     if (!found || !found.isActive) throw badRequestError('notFound');
-    if (
-      !isUsableInCurrency(
-        found,
-        await getOrganizationCurrency(this.db, organizationId),
-      )
-    )
+    if (!isUsableInCurrency(found, currency))
       throw badRequestError('notApplicableHere');
 
     const now = new Date();
