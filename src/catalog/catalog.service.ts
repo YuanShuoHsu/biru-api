@@ -545,6 +545,8 @@ const replaceModifierRules = async (
     throw badRequestError('catalogModifierRuleInvalid');
 
   if (otherIds.length) {
+    // 兩個選項同時互設規則，或群組同時升級為品牌時，各自檢查都看不到對方未提交的變更
+    await lockModifierRules(tx);
     const [owner] = await tx
       .select({ ownerOrganizationId: catalogModifierGroup.ownerOrganizationId })
       .from(catalogModifier)
@@ -561,8 +563,6 @@ const replaceModifierRules = async (
     )
       throw badRequestError('catalogModifierRuleOwnerMismatch');
 
-    // 兩個選項同時互設規則時，各自檢查都看不到對方未提交的反向規則
-    await lockModifierRules(tx);
     const [reverse] = await tx
       .select({ id: catalogModifierRule.id })
       .from(catalogModifierRule)
@@ -1013,6 +1013,35 @@ export class CatalogService {
         )
         .orderBy(
           asc(catalogItemModifierGroup.sortOrder),
+          asc(catalogModifierGroup.id),
+        )
+        .for('key share', { of: catalogModifierGroup })
+        .then(promotionDependencies('catalogModifierGroup'))),
+      ...(await tx
+        .select({
+          id: catalogModifierGroup.id,
+          name: localizedTextSql(
+            catalogModifierGroup.displayName,
+            lang,
+          ).mapWith(String),
+        })
+        .from(catalogItemExcludedModifier)
+        .innerJoin(
+          catalogModifier,
+          eq(catalogModifier.id, catalogItemExcludedModifier.catalogModifierId),
+        )
+        .innerJoin(
+          catalogModifierGroup,
+          eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+        )
+        .where(
+          and(
+            eq(catalogItemExcludedModifier.catalogItemId, id),
+            isNotNull(catalogModifierGroup.ownerOrganizationId),
+          ),
+        )
+        .orderBy(
+          asc(catalogModifierGroup.sortOrder),
           asc(catalogModifierGroup.id),
         )
         .for('key share', { of: catalogModifierGroup })

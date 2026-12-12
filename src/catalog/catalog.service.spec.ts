@@ -530,7 +530,13 @@ describe('CatalogService', () => {
       afterEach(async () => {
         await db
           .delete(catalogModifierGroup)
-          .where(eq(catalogModifierGroup.id, 'foam'));
+          .where(
+            inArray(catalogModifierGroup.id, [
+              'foam',
+              'local-foam',
+              'other-foam',
+            ]),
+          );
       });
 
       const excludedRows = () =>
@@ -696,38 +702,30 @@ describe('CatalogService', () => {
           },
         ]);
 
-        try {
-          expect(
-            await errorCode(
-              service.updateItem('latte', {
-                excludedModifierIds: ['matcha', 'local-cheese'],
-              }),
-            ),
-          ).toBe('catalogItemExcludedModifierOwnerMismatch');
-          await db
-            .update(catalogItem)
-            .set({ ownerOrganizationId: ORG })
-            .where(eq(catalogItem.id, 'latte'));
-          expect(
-            await errorCode(
-              service.updateItem('latte', {
-                excludedModifierIds: ['other-cheese'],
-              }),
-            ),
-          ).toBe('catalogItemExcludedModifierOwnerMismatch');
-          expect(await excludedRows()).toEqual([]);
-          expect(
-            await service.updateItem('latte', {
-              excludedModifierIds: ['local-cheese', 'matcha'],
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              excludedModifierIds: ['matcha', 'local-cheese'],
             }),
-          ).toMatchObject({ excludedModifierIds: ['local-cheese', 'matcha'] });
-        } finally {
-          await db
-            .delete(catalogModifierGroup)
-            .where(
-              inArray(catalogModifierGroup.id, ['local-foam', 'other-foam']),
-            );
-        }
+          ),
+        ).toBe('catalogItemExcludedModifierOwnerMismatch');
+        await db
+          .update(catalogItem)
+          .set({ ownerOrganizationId: ORG })
+          .where(eq(catalogItem.id, 'latte'));
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              excludedModifierIds: ['other-cheese'],
+            }),
+          ),
+        ).toBe('catalogItemExcludedModifierOwnerMismatch');
+        expect(await excludedRows()).toEqual([]);
+        expect(
+          await service.updateItem('latte', {
+            excludedModifierIds: ['local-cheese', 'matcha'],
+          }),
+        ).toMatchObject({ excludedModifierIds: ['local-cheese', 'matcha'] });
       });
 
       it('刪除品項或選項時連帶刪除停用設定，刪除品項時回傳原本的設定', async () => {
@@ -2324,6 +2322,41 @@ describe('CatalogService', () => {
         { kind: 'catalogSection', id: 'local-snacks', name: '本店點心' },
       ]);
       expect((await service.item('local-latte')).ownerOrganizationId).toBe(ORG);
+    });
+
+    it('品項停用的選項屬於未連結的獨家群組時拒絕並列出該群組', async () => {
+      await db.insert(catalogModifier).values([
+        {
+          id: 'local-boba',
+          catalogModifierGroupId: 'local-group',
+          displayName: name('波霸'),
+        },
+        {
+          id: 'pearl',
+          catalogModifierGroupId: 'toppings',
+          displayName: name('珍珠'),
+        },
+      ]);
+      await db.insert(catalogItemExcludedModifier).values([
+        {
+          id: 'cake-boba',
+          catalogItemId: 'local-cake',
+          catalogModifierId: 'local-boba',
+        },
+        {
+          id: 'cake-pearl',
+          catalogItemId: 'local-cake',
+          catalogModifierId: 'pearl',
+        },
+      ]);
+
+      const response = await errorResponse(service.promoteItem('local-cake'));
+
+      expect(response).toMatchObject({ code: 'catalogPromotionBlocked' });
+      expect(response?.dependencies).toEqual([
+        { kind: 'catalogModifierGroup', id: 'local-group', name: '本店加料' },
+      ]);
+      expect((await service.item('local-cake')).ownerOrganizationId).toBe(ORG);
     });
 
     describe('群組內選項的規則', () => {
