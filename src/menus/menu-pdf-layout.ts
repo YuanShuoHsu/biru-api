@@ -186,6 +186,105 @@ export const INK: Cmyk = [80, 57, 50, 55];
 export const MUTED: Cmyk = [67, 60, 58, 45];
 const MILK_WHITE: Cmyk = [4, 3, 7, 0];
 
+// https://github.com/YuanShuoHsu/biru-admin/blob/develop/docs/brand/README.md#配色
+const LOGO_COLORS: Record<string, Cmyk> = {
+  '#607A87': BLUE_GREY,
+  '#FAF7F1': MILK_WHITE,
+  '#CE9C61': [17, 40, 67, 7],
+  '#B29D86': [33, 36, 47, 6],
+  '#6A645E': [58, 52, 55, 30],
+  '#504D4C': MUTED,
+  '#E2C6BA': [13, 26, 27, 0],
+  '#7F9A98': [53, 27, 36, 10],
+  '#38444A': INK,
+  '#C9A39A': [22, 38, 35, 5],
+  '#FFFFFF': [0, 0, 0, 0],
+};
+
+type LogoShape =
+  | {
+      kind: 'path';
+      d: string;
+      x: number;
+      y: number;
+      fill: string;
+      rule: PDFKit.Mixins.RuleValue;
+    }
+  | { kind: 'circle'; cx: number; cy: number; r: number; fill: string };
+
+const attributeOf = (tag: string, name: string) =>
+  new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? '';
+
+let logoMark:
+  { width: number; height: number; shapes: LogoShape[] } | undefined;
+const loadLogoMark = () => {
+  if (logoMark) return logoMark;
+
+  const svg = readFileSync(
+    join(process.cwd(), 'assets', 'brand', 'logo-mark.svg'),
+    'utf8',
+  );
+  const [, , width, height] = attributeOf(svg, 'viewBox')
+    .split(' ')
+    .map(Number);
+  const shapes = Array.from(
+    svg.matchAll(/<(path|circle)\s[^>]*>/g),
+    ([tag, kind]): LogoShape => {
+      const fill = attributeOf(tag, 'fill');
+      if (kind === 'circle')
+        return {
+          kind,
+          cx: Number(attributeOf(tag, 'cx')),
+          cy: Number(attributeOf(tag, 'cy')),
+          r: Number(attributeOf(tag, 'r')),
+          fill,
+        };
+      const [x, y] = /translate\(([^,]+),([^)]+)\)/
+        .exec(attributeOf(tag, 'transform'))
+        ?.slice(1)
+        .map(Number) ?? [0, 0];
+      return {
+        kind: 'path',
+        d: attributeOf(tag, 'd'),
+        x,
+        y,
+        fill,
+        rule:
+          attributeOf(tag, 'fill-rule') === 'evenodd' ? 'even-odd' : 'non-zero',
+      };
+    },
+  );
+  logoMark = { width, height, shapes };
+  return logoMark;
+};
+
+// https://github.com/foliojs/pdfkit/blob/v0.21.0/docs/vector.md#svg-paths
+// https://github.com/foliojs/pdfkit/blob/v0.21.0/docs/vector.md#winding-rules
+export const drawLogoMark = (
+  doc: PDFKit.PDFDocument,
+  x: number,
+  y: number,
+  width: number,
+) => {
+  const logo = loadLogoMark();
+  const scale = width / logo.width;
+  doc.save().translate(x, y).scale(scale);
+  for (const shape of logo.shapes) {
+    const color = LOGO_COLORS[shape.fill];
+    if (shape.kind === 'circle')
+      doc.circle(shape.cx, shape.cy, shape.r).fill(color);
+    else
+      doc
+        .save()
+        .translate(shape.x, shape.y)
+        .path(shape.d)
+        .fill(color, shape.rule)
+        .restore();
+  }
+  doc.restore();
+  return logo.height * scale;
+};
+
 export const mm = (value: number) => (value * 72) / 25.4;
 export const px = (value: number) => value * 0.75;
 

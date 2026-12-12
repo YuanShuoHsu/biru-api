@@ -21,6 +21,7 @@ import {
   BOLD,
   createFontText,
   createPdfDocument,
+  drawLogoMark,
   INK,
   mm,
   MUTED,
@@ -39,6 +40,8 @@ const BLOCK_GAP = mm(8);
 const ITEM_GAP = mm(3);
 const COLUMN_GAP = mm(12);
 const NOTE_GAP = mm(6);
+const LOGO_WIDTH = mm(26);
+const LOGO_GAP = mm(6);
 
 @Injectable()
 export class MenuPdfService {
@@ -120,14 +123,31 @@ export class MenuPdfService {
       y += height;
     };
 
-    style(BOLD, px(34), BLUE_GREY);
-    paragraph(storeName, MARGIN_X, { width, characterSpacing: px(34) * 0.3 });
-    y += px(6);
-    style(REGULAR, px(12), BLUE_GREY);
-    paragraph(PRODUCT_NAME.toUpperCase(), MARGIN_X, {
-      width,
-      characterSpacing: px(12) * 0.4,
-    });
+    const logoHeight = drawLogoMark(doc, MARGIN_X, MARGIN_Y, LOGO_WIDTH);
+    const titleX = MARGIN_X + LOGO_WIDTH + LOGO_GAP;
+    const titleWidth = width - LOGO_WIDTH - LOGO_GAP;
+    const title = (draw: boolean) => {
+      style(BOLD, px(34), BLUE_GREY);
+      paragraph(
+        storeName,
+        titleX,
+        { width: titleWidth, characterSpacing: px(34) * 0.3 },
+        draw,
+      );
+      y += px(6);
+      style(REGULAR, px(12), BLUE_GREY);
+      paragraph(
+        PRODUCT_NAME.toUpperCase(),
+        titleX,
+        { width: titleWidth, characterSpacing: px(12) * 0.4 },
+        draw,
+      );
+    };
+    title(false);
+    const titleHeight = y - MARGIN_Y;
+    y = MARGIN_Y + Math.max(0, (logoHeight - titleHeight) / 2);
+    title(true);
+    y = MARGIN_Y + Math.max(logoHeight, titleHeight);
 
     const columnWidth = (width - COLUMN_GAP) / 2;
     const columnTop = y + BLOCK_GAP;
