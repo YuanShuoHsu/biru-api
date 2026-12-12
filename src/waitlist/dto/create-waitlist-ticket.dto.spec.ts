@@ -1,7 +1,10 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { CreateWaitlistTicketDto } from './create-waitlist-ticket.dto.js';
+import {
+  CreateWaitlistTicketDto,
+  StaffWaitlistTicketDto,
+} from './create-waitlist-ticket.dto.js';
 
 const toDto = (phoneNumber: string) =>
   plainToInstance(CreateWaitlistTicketDto, {
@@ -32,4 +35,24 @@ describe('CreateWaitlistTicketDto', () => {
       ).toEqual(['phoneNumber']);
     },
   );
+});
+
+describe('StaffWaitlistTicketDto', () => {
+  const toStaffDto = (lang: unknown) =>
+    plainToInstance(StaffWaitlistTicketDto, {
+      lang,
+      name: '王小明',
+      partySize: 2,
+      phoneNumber: '+886912345678',
+    });
+
+  it.each([undefined, 'en', 'zh-TW'])('接受語言 %s', async (lang) => {
+    expect(await validate(toStaffDto(lang))).toEqual([]);
+  });
+
+  it.each([null, 'fr', ''])('拒絕語言 %s', async (lang) => {
+    expect(
+      (await validate(toStaffDto(lang))).map(({ property }) => property),
+    ).toEqual(['lang']);
+  });
 });
