@@ -1,0 +1,46 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+import {
+  LEADERBOARD_BOARDS,
+  LEADERBOARD_SCOPES,
+  type LeaderboardBoard,
+  type LeaderboardScope,
+} from './leaderboard-query.dto.js';
+
+export const LEADERBOARD_DISPLAYS = ['anonymous'] as const;
+export type LeaderboardDisplay = (typeof LEADERBOARD_DISPLAYS)[number];
+
+export class LeaderboardEntryDto {
+  @ApiProperty({ description: '同分同名次（1、1、3）' })
+  rank: number;
+  @ApiProperty({ description: 'spending：淨消費金額；visits：來店天數' })
+  value: number;
+  @ApiProperty({ enum: LEADERBOARD_DISPLAYS, enumName: 'LeaderboardDisplay' })
+  display: LeaderboardDisplay;
+  @ApiProperty({ nullable: true, type: String })
+  name: string | null;
+  @ApiProperty({ nullable: true, type: String })
+  imageUrl: string | null;
+  @ApiProperty({ nullable: true, type: Number })
+  serial: number | null;
+}
+
+export class LeaderboardDto {
+  @ApiProperty({ example: '2026-12' })
+  period: string;
+  @ApiProperty({ enum: LEADERBOARD_BOARDS, enumName: 'LeaderboardBoard' })
+  board: LeaderboardBoard;
+  @ApiProperty({ enum: LEADERBOARD_SCOPES, enumName: 'LeaderboardScope' })
+  scope: LeaderboardScope;
+  total: number;
+  data: LeaderboardEntryDto[];
+}
+
+export class MyLeaderboardRankDto {
+  @ApiProperty({ enum: LEADERBOARD_BOARDS, enumName: 'LeaderboardBoard' })
+  board: LeaderboardBoard;
+  @ApiProperty({ nullable: true, type: Number, description: '沒上榜為 null' })
+  rank: number | null;
+  value: number;
+  total: number;
+}

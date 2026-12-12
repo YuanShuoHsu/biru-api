@@ -83,6 +83,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | CouponsModule         | `src/coupons/`          | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule          | `src/points/`           | 會員點數交易、兌換、全品牌點數規則                                                             |
 | MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
+| LeaderboardsModule    | `src/leaderboards/`     | 會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`             |
 | BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
 | StorePhotosModule     | `src/store-photos/`     | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
 | ImagesModule          | `src/images/`           | 圖片端點、S3 相容儲存上傳與孤兒清理（見「Images」）                                            |

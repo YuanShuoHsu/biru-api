@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { and, asc, desc, eq, gte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
 import {
@@ -12,7 +12,7 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
-import { isCountedOrder } from './counted-orders.js';
+import { isEffectiveOrder } from './counted-orders.js';
 import type {
   FrequentItemDto,
   FrequentItemsQueryDto,
@@ -74,8 +74,7 @@ export class FrequentItemsService {
             new Date(Date.now() - FREQUENT_ITEMS_WINDOW_DAYS * DAY_MS),
           ),
           eq(order.sellerId, organizationId),
-          isCountedOrder,
-          ne(order.orderStatus, 'OrderReturned'),
+          isEffectiveOrder,
         ),
       )
       .groupBy(orderItem.menuItemId)
