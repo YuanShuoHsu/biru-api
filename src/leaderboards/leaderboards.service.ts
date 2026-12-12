@@ -69,6 +69,11 @@ const netAmount = sql`${order.total} - COALESCE((
   WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)}
 ), 0)`;
 
+const isNotFullyRefunded = sql`NOT EXISTS (
+  SELECT 1 FROM ${refund}
+  WHERE ${and(eq(refund.orderId, order.id), eq(refund.scope, 'full'), isConfirmedRefund)}
+)`;
+
 const VALUE_OF = {
   spending: sql`SUM(${netAmount})`,
   visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date)`,
@@ -87,6 +92,7 @@ const rankedOrders = (sellerId: string | undefined, period: string) => {
   const { from, to } = periodRange(period);
   return and(
     isEffectiveOrder,
+    isNotFullyRefunded,
     notBanned(new Date()),
     sellerId === undefined ? undefined : eq(order.sellerId, sellerId),
     from && gte(COUNTED_AT, utcTimestampParam(from)),
