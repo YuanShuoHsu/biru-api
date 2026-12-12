@@ -72,7 +72,10 @@ import {
 import { OrderQrService } from '../orders/order-qr.service.js';
 import type { PublicSpecialHoursDto } from '../organizations/dto/special-hours.dto.js';
 
-import type { CreateWaitlistTicketDto } from './dto/create-waitlist-ticket.dto.js';
+import type {
+  CreateWaitlistTicketDto,
+  StaffWaitlistTicketDto,
+} from './dto/create-waitlist-ticket.dto.js';
 import type {
   AdminWaitlistResponseDto,
   AdminWaitlistTicketDto,
@@ -702,7 +705,7 @@ export class WaitlistService {
   async updateTicket(
     organizationSlug: string,
     ticketId: string,
-    dto: CreateWaitlistTicketDto,
+    dto: StaffWaitlistTicketDto,
   ): Promise<WaitlistTicketResponseDto> {
     const ticket = await this.findTicket(organizationSlug, ticketId, 'staff');
     if (!isActive(ticket.status))
@@ -752,6 +755,7 @@ export class WaitlistService {
           name: dto.name.trim(),
           partySize: dto.partySize,
           phoneNumber: dto.phoneNumber,
+          ...(dto.lang && { locale: dto.lang }),
           // 排隊順序與 24 小時作廢都以 createdAt 計，換組要當成重新取號
           ...(regrouped && {
             calledAt: null,
@@ -842,6 +846,7 @@ export class WaitlistService {
           ),
           availableTransitions: getAvailableTransitions(ticket.status),
           email: ticket.email,
+          lang: ticket.locale,
           name: ticket.name,
           overdue: isOverdue(ticket, now),
           phoneNumber: ticket.phoneNumber,
@@ -961,6 +966,7 @@ export class WaitlistService {
         email: ticket.email,
         endedAt: ticket.endedAt,
         id: ticket.id,
+        lang: ticket.locale,
         name: ticket.name,
         partySize: ticket.partySize,
         phoneNumber: ticket.phoneNumber,

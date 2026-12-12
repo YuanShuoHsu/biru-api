@@ -46,7 +46,10 @@ import {
 } from '../orders/qr-card-pdf.decorator.js';
 import { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
 
-import { CreateWaitlistTicketDto } from './dto/create-waitlist-ticket.dto.js';
+import {
+  CreateWaitlistTicketDto,
+  StaffWaitlistTicketDto,
+} from './dto/create-waitlist-ticket.dto.js';
 import {
   AdminWaitlistResponseDto,
   WaitlistErrorResponseDto,
@@ -207,7 +210,7 @@ export class WaitlistController {
   })
   createTicketByStaff(
     @Param('organizationSlug') organizationSlug: string,
-    @Body() dto: CreateWaitlistTicketDto,
+    @Body() dto: StaffWaitlistTicketDto,
     @IdempotencyKey() idempotencyKey: string | null,
     @I18nLang() lang: string,
   ): Promise<WaitlistTicketResponseDto> {
@@ -215,7 +218,7 @@ export class WaitlistController {
       organizationSlug,
       dto,
       null,
-      toLanguage(lang),
+      dto.lang ?? toLanguage(lang),
       idempotencyKey,
       true,
     );
@@ -292,7 +295,7 @@ export class WaitlistController {
   updateTicket(
     @Param('organizationSlug') organizationSlug: string,
     @Param('ticketId') ticketId: string,
-    @Body() dto: CreateWaitlistTicketDto,
+    @Body() dto: StaffWaitlistTicketDto,
   ): Promise<WaitlistTicketResponseDto> {
     return this.waitlistService.updateTicket(organizationSlug, ticketId, dto);
   }
