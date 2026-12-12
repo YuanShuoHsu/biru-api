@@ -146,6 +146,7 @@ describe('採購單', () => {
       note: '週五前送達',
       organizationId: ORG,
       priceCurrency: 'TWD',
+      source: 'manual',
       status: 'draft',
       submittedAt: null,
       supplierId: `${ORG}-farm`,
@@ -632,9 +633,10 @@ describe('採購單', () => {
       const drafts = await draftsOf(ORG);
       expect(
         drafts
-          .map(({ supplierId, createdBy, items }) => ({
+          .map(({ supplierId, createdBy, source, items }) => ({
             supplierId,
             createdBy,
+            source,
             items: items.map(({ ingredientId, quantity, unitPrice }) => ({
               ingredientId,
               quantity,
@@ -646,6 +648,7 @@ describe('採購單', () => {
         {
           supplierId: 'mill',
           createdBy: null,
+          source: 'auto',
           items: [
             { ingredientId: 'flour', quantity: '1.000', unitPrice: '50.00' },
           ],
@@ -653,6 +656,7 @@ describe('採購單', () => {
         {
           supplierId: `${ORG}-farm`,
           createdBy: null,
+          source: 'auto',
           items: [
             { ingredientId: 'milk', quantity: '3.000', unitPrice: '200.00' },
           ],
