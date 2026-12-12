@@ -490,6 +490,11 @@ const selectModifierRuleIds = async (
       .orderBy(asc(catalogModifierRule.otherCatalogModifierId)),
   );
 
+const lockModifierRules = (tx: Transaction) =>
+  tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended('catalog_modifier_rules', 0))`,
+  );
+
 const replaceModifierRules = async (
   tx: Transaction,
   catalogModifierId: string,
@@ -524,9 +529,7 @@ const replaceModifierRules = async (
       throw notFoundError('catalogModifierNotFound');
 
     // 兩個選項同時互設規則時，各自檢查都看不到對方未提交的反向規則
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended('catalog_modifier_rules', 0))`,
-    );
+    await lockModifierRules(tx);
     const [reverse] = await tx
       .select({ id: catalogModifierRule.id })
       .from(catalogModifierRule)
@@ -1156,6 +1159,7 @@ export class CatalogService {
       if (!current) throw notFoundError('catalogModifierGroupNotFound');
       if (current.ownerOrganizationId === null) return current;
 
+      await lockModifierRules(tx);
       const lang = toLanguage(I18nContext.current()?.lang);
       assertPromotable(
         await tx
