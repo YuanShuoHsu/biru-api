@@ -7,9 +7,11 @@
 // https://better-auth.com/docs/plugins/admin
 // https://better-auth.com/docs/plugins/organization
 // https://better-auth.com/docs/plugins/2fa
+// https://better-auth.com/docs/plugins/passkey
 
 import { Logger } from '@nestjs/common';
 
+import { passkey } from '@better-auth/passkey';
 import type { GenericEndpointContext } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
@@ -30,6 +32,7 @@ import { exportUserData } from './export-user-data.js';
 import { authHookState, createAuthHooks, writeAuditEvent } from './hooks.js';
 import type { createAuthI18n } from './i18n.js';
 import { assertKeepsOwner } from './owner-guards.js';
+import { passkeyRelyingParty } from './passkey-relying-party.js';
 import { ac, admin, member, owner } from './permissions.js';
 import { signUpLanguage } from './sign-up-language.js';
 import { normalizeUserFields } from './user-fields.js';
@@ -398,6 +401,14 @@ export const createAuth = (
         },
       }),
       multiSession(),
+      passkey({
+        ...passkeyRelyingParty([
+          process.env.NEXT_URL,
+          process.env.NEXT_ADMIN_URL,
+        ]),
+        rpName: PRODUCT_NAME,
+        authenticatorSelection: { userVerification: 'required' },
+      }),
       organization({
         ac,
         allowUserToCreateOrganization: (user) => user.role === 'admin',
