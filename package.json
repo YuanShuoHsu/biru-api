@@ -43,7 +43,6 @@
     "@nestjs/throttler": "^6.7.1",
     "@nestjs/websockets": "^12.2.0",
     "@sentry/nestjs": "^11.16.0",
-    "@simplewebauthn/server": "13.3.3",
     "@thallesp/nestjs-better-auth": "^2.8.0",
     "axios": "^1.20.0",
     "better-auth": "1.7.17",
