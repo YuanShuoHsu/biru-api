@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 
 import {
   PLATFORM_TIMEZONE,
@@ -39,10 +39,20 @@ interface RankedMember {
   value: number;
 }
 
+export interface CustomerRanking {
+  userId: string;
+  name: string;
+  email: string;
+  spending: number;
+  spendingRank: number;
+  visits: number;
+  visitsRank: number;
+}
+
 const RANKING_TTL_MS = 60_000;
 const RANKING_CACHE_LIMIT = 1_000;
 
-const currentPeriod = () =>
+export const currentPeriod = () =>
   toPlatformTime(new Date()).toISOString().slice(0, 7);
 
 const periodRange = (period: string) => {
@@ -63,6 +73,29 @@ const VALUE_OF = {
   spending: sql`SUM(${netAmount})`,
   visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date)`,
 } satisfies Record<LeaderboardBoard, unknown>;
+
+const assertPastPeriod = (period: string) => {
+  if (period !== ALL_TIME_PERIOD && period > currentPeriod())
+    throw new BadRequestException({
+      error: 'Bad Request',
+      code: 'badRequest',
+      message: currentI18n()?.t('common.exceptions.badRequest') ?? 'badRequest',
+    });
+};
+
+const rankedOrders = (sellerId: string | undefined, period: string) => {
+  const { from, to } = periodRange(period);
+  return and(
+    isEffectiveOrder,
+    notBanned(new Date()),
+    sellerId === undefined ? undefined : eq(order.sellerId, sellerId),
+    from && gte(COUNTED_AT, utcTimestampParam(from)),
+    to && lt(COUNTED_AT, utcTimestampParam(to)),
+  );
+};
+
+const rankOf = (value: SQL) =>
+  sql<number>`RANK() OVER (ORDER BY ${value} DESC)`.mapWith(Number);
 
 @Injectable()
 export class LeaderboardsService {
@@ -132,13 +165,7 @@ export class LeaderboardsService {
     organizationSlug: string | undefined,
     period: string,
   ): Promise<RankedMember[]> {
-    if (period !== ALL_TIME_PERIOD && period > currentPeriod())
-      throw new BadRequestException({
-        error: 'Bad Request',
-        code: 'badRequest',
-        message:
-          currentI18n()?.t('common.exceptions.badRequest') ?? 'badRequest',
-      });
+    assertPastPeriod(period);
 
     const key = [
       board,
@@ -176,33 +203,43 @@ export class LeaderboardsService {
     organizationSlug: string | undefined,
     period: string,
   ): Promise<RankedMember[]> {
-    const sellerFilter =
+    const sellerId =
       scope === 'store'
-        ? eq(
-            order.sellerId,
-            await getOrganizationIdBySlug(this.db, organizationSlug ?? ''),
-          )
+        ? await getOrganizationIdBySlug(this.db, organizationSlug ?? '')
         : undefined;
-    const { from, to } = periodRange(period);
     const value = VALUE_OF[board];
     return this.db
       .select({
         userId: user.id,
-        rank: sql<number>`RANK() OVER (ORDER BY ${value} DESC)`.mapWith(Number),
+        rank: rankOf(value),
         value: sql<number>`${value}`.mapWith(Number),
       })
       .from(order)
       .innerJoin(user, eq(user.id, order.userId))
-      .where(
-        and(
-          isEffectiveOrder,
-          notBanned(new Date()),
-          sellerFilter,
-          from && gte(COUNTED_AT, utcTimestampParam(from)),
-          to && lt(COUNTED_AT, utcTimestampParam(to)),
-        ),
-      )
+      .where(rankedOrders(sellerId, period))
       .groupBy(user.id)
       .orderBy(desc(value), asc(user.id));
+  }
+
+  async customerRanking(
+    sellerId: string | undefined,
+    period: string,
+  ): Promise<CustomerRanking[]> {
+    assertPastPeriod(period);
+    return this.db
+      .select({
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+        spending: sql<number>`${VALUE_OF.spending}`.mapWith(Number),
+        spendingRank: rankOf(VALUE_OF.spending),
+        visits: sql<number>`${VALUE_OF.visits}`.mapWith(Number),
+        visitsRank: rankOf(VALUE_OF.visits),
+      })
+      .from(order)
+      .innerJoin(user, eq(user.id, order.userId))
+      .where(rankedOrders(sellerId, period))
+      .groupBy(user.id)
+      .orderBy(desc(VALUE_OF.spending), asc(user.id));
   }
 }

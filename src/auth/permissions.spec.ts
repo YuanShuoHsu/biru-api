@@ -92,6 +92,17 @@ describe('operating cost permissions', () => {
   });
 });
 
+describe('customer report permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', false],
+    ['member', false],
+    ['user', false],
+  ])('%s can read the customer report: %s', (role, expected) => {
+    expect(isAuthorized(role, { customerReport: ['read'] })).toBe(expected);
+  });
+});
+
 describe('order review permissions', () => {
   it.each([
     ['owner', true, true],

@@ -102,7 +102,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | AuditModule           | `src/audit/`            | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
 | DeletedRecordsModule  | `src/deleted-records/`  | `deleted_record` 的擷取、列表與還原                                                            |
 | QuantModule           | `src/quant/`            | Pionex 交易機器人、市場資料與 AI 決策                                                          |
-| ReportsModule         | `src/reports/`          | 銷售、庫存、人事成本與損益兩平報表，以及其 CSV 匯出                                            |
+| ReportsModule         | `src/reports/`          | 銷售、庫存、人事成本、損益兩平與顧客排行報表，以及其 CSV 匯出                                  |
 | PushModule            | `src/push/`             | Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由 Waitlist、Orders import）     |
 | HealthModule          | `src/health/`           | `GET /api/health`（Terminus）：用 `select 1` 檢查資料庫                                        |
 | ChecklistsModule      | `src/checklists/`       | 例行檢查表：各門市的檢查表模板與執行紀錄                                                       |
