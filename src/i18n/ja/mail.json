@@ -155,6 +155,13 @@
       "detail": "順番が来ましたら改めてメールでお知らせします。下のボタンからいつでも待ち状況をご確認いただけます。",
       "action": "待ち状況を確認"
     },
+    "asked": {
+      "subject": "{organizationName}：{ticketNumber} 番の方、まもなく順番です",
+      "title": "まもなく順番です",
+      "intro": "{organizationName} の順番待ち {ticketNumber} 番（{partySize} 名）は、まもなく順番が来ます。",
+      "detail": "このままお待ちいただけますか？下のボタンから順番を確保するか、キャンセルするかをお知らせください。",
+      "action": "順番を確保／キャンセルする"
+    },
     "called": {
       "subject": "{organizationName}：{ticketNumber} 番の方、順番が来ました",
       "title": "順番が来ました",

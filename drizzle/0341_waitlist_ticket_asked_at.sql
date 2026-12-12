@@ -1,0 +1,1 @@
+ALTER TABLE "waitlist_ticket" ADD COLUMN "asked_at" timestamp;

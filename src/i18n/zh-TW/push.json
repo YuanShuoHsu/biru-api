@@ -6,5 +6,9 @@
   "waitlist_called": {
     "title": "{organizationName}：輪到您了",
     "body": "現在叫號 {ticketNumber}，請至櫃檯報到。"
+  },
+  "waitlist_asked": {
+    "title": "{organizationName}：快輪到您了",
+    "body": "{ticketNumber} 快輪到了，要保留候位嗎？"
   }
 }

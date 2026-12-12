@@ -155,6 +155,13 @@
       "detail": "輪到您時我們會再寄信通知，也可以隨時點下方按鈕查看目前進度。",
       "action": "查看候位進度"
     },
+    "asked": {
+      "subject": "{organizationName}：{ticketNumber} 快輪到您了",
+      "title": "快輪到您了",
+      "intro": "您在 {organizationName} 的候位號碼 {ticketNumber}（{partySize} 位）快輪到了。",
+      "detail": "要保留候位嗎？請點下方按鈕保留或取消候位。",
+      "action": "保留或取消候位"
+    },
     "called": {
       "subject": "{organizationName}：輪到 {ticketNumber} 了",
       "title": "輪到您了",

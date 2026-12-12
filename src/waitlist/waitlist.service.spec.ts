@@ -302,6 +302,7 @@ describe('WaitlistService.createTicket', () => {
 
     expect(values).toHaveBeenCalledWith(
       expect.objectContaining({
+        askedAt: lockedAt,
         createdAt: lockedAt,
         number: 2,
         serviceDate: '2026-10-07',
@@ -390,7 +391,7 @@ describe('WaitlistService.cancelTicket', () => {
 });
 
 describe('WaitlistService.confirmTicket', () => {
-  it.each(['waiting', 'noShow', 'seated', 'cancelled'])(
+  it.each(['noShow', 'seated', 'cancelled', 'expired'])(
     'refuses to confirm a %s ticket',
     async (status) => {
       const { db, service } = createService({
@@ -424,6 +425,42 @@ describe('WaitlistService.confirmTicket', () => {
       ticketNumber: 'A003',
     });
     expect(db.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('WaitlistService.confirmTicket before the call', () => {
+  it('keeps a waiting ticket in line with its place ahead', async () => {
+    const ticket = {
+      calledAt: null,
+      confirmedAt: null,
+      id: 't',
+      number: 4,
+      organizationId: 'org',
+      prefix: 'A',
+      status: 'waiting',
+    };
+    const confirmedAt = new Date('2026-10-06T04:00:00Z');
+    const set = vi.fn((values: Record<string, unknown>) => ({
+      where: () => ({
+        returning: () => Promise.resolve([{ ...ticket, ...values }]),
+      }),
+    }));
+    const { db, service } = createService({ ticket });
+    db.update.mockReturnValue({ set });
+    vi.spyOn(
+      service as unknown as { countAhead: () => Promise<number> },
+      'countAhead',
+    ).mockResolvedValue(2);
+    vi.useFakeTimers({ now: confirmedAt, toFake: ['Date'] });
+
+    await expect(service.confirmTicket('slug', 't')).resolves.toMatchObject({
+      aheadCount: 2,
+      confirmedAt,
+      holdUntil: null,
+      status: 'waiting',
+    });
+    expect(set).toHaveBeenCalledWith({ confirmedAt });
+    vi.useRealTimers();
   });
 });
 
@@ -611,6 +648,16 @@ describe('WaitlistService.transitionTicket', () => {
     expect(set).toHaveBeenCalledWith(
       expect.objectContaining({ confirmedAt: null, status: 'called' }),
     );
+  });
+
+  it('keeps the confirmation a waiting ticket made before it is called', async () => {
+    const { result, set } = transition('waiting');
+
+    await expect(result).resolves.toMatchObject({
+      confirmedAt: new Date('2026-10-06T12:01:00Z'),
+      status: 'called',
+    });
+    expect(set.mock.calls[0][0]).not.toHaveProperty('confirmedAt');
   });
 
   it.each(['noShow', 'seated'])(

@@ -20,6 +20,7 @@ import {
   sql,
   type Column,
   type SQL,
+  type SQLWrapper,
 } from 'drizzle-orm';
 import {
   ADMIN_BOARD_COLUMN_LIMIT,
@@ -115,6 +116,7 @@ import {
   getHoldUntil,
   isOverdue,
   isRevert,
+  NEAR_TURN_AHEAD_COUNT,
   type StaffTransitionStatus,
   WAITLIST_CUTOFF_MINUTES,
   WAITLIST_GROUPS,
@@ -131,6 +133,22 @@ const inTodayQueue = (organizationId: string, now = new Date()) =>
       gte(waitlistTicket.serviceDate, platformDateString(now)),
       gte(waitlistTicket.endedAt, new Date(platformMidnight(now.getTime()))),
     ),
+  );
+
+export const waitingAheadOf = ({
+  createdAt,
+  organizationId,
+  prefix,
+}: {
+  createdAt: Date | SQLWrapper;
+  organizationId: string | SQLWrapper;
+  prefix: string | SQLWrapper;
+}) =>
+  and(
+    eq(waitlistTicket.organizationId, organizationId),
+    eq(waitlistTicket.prefix, prefix),
+    eq(waitlistTicket.status, 'waiting'),
+    lt(waitlistTicket.createdAt, createdAt),
   );
 
 const endedOnTodayBoard = (
@@ -262,16 +280,23 @@ export class WaitlistService {
     const [{ value }] = await this.db
       .select({ value: count() })
       .from(waitlistTicket)
-      .where(
-        and(
-          eq(waitlistTicket.organizationId, ticket.organizationId),
-          eq(waitlistTicket.prefix, ticket.prefix),
-          eq(waitlistTicket.status, 'waiting'),
-          lt(waitlistTicket.createdAt, ticket.createdAt),
-        ),
-      );
+      .where(waitingAheadOf(ticket));
 
     return value;
+  }
+
+  private async askedAtOnJoin(
+    tx: Pick<DrizzleDB, 'select'>,
+    organizationId: string,
+    prefix: string,
+    joinedAt: Date,
+  ): Promise<Date | null> {
+    const [{ value }] = await tx
+      .select({ value: count() })
+      .from(waitlistTicket)
+      .where(waitingAheadOf({ createdAt: joinedAt, organizationId, prefix }));
+
+    return value <= NEAR_TURN_AHEAD_COUNT ? joinedAt : null;
   }
 
   private toTicketResponse(
@@ -529,6 +554,7 @@ export class WaitlistService {
           idempotencyKey,
           idempotencyFingerprint,
           userId,
+          askedAt: await this.askedAtOnJoin(tx, org.id, group.prefix, now),
           createdAt: now,
         })
         .returning();
@@ -632,7 +658,11 @@ export class WaitlistService {
             : revert
               ? { calledAt: now, endedAt: null, status }
               : status === 'called'
-                ? { calledAt: now, confirmedAt: null, status }
+                ? {
+                    calledAt: now,
+                    ...(ticket.status === 'called' && { confirmedAt: null }),
+                    status,
+                  }
                 : { cancelReason, endedAt: now, status },
         )
         .where(
@@ -690,9 +720,10 @@ export class WaitlistService {
     ticketId: string,
   ): Promise<WaitlistTicketResponseDto> {
     const ticket = await this.findTicket(organizationSlug, ticketId, 'guest');
-    if (ticket.status !== 'called')
+    if (ticket.status !== 'waiting' && ticket.status !== 'called')
       throw badRequestError('waitlistTransitionInvalid', 'guest');
-    if (ticket.confirmedAt) return this.toTicketResponse(ticket, 0);
+    if (ticket.confirmedAt)
+      return this.toTicketResponse(ticket, await this.countAhead(ticket));
 
     const [updated] = await this.db
       .update(waitlistTicket)
@@ -700,7 +731,7 @@ export class WaitlistService {
       .where(
         and(
           eq(waitlistTicket.id, ticket.id),
-          eq(waitlistTicket.status, 'called'),
+          eq(waitlistTicket.status, ticket.status),
           ticket.calledAt
             ? eq(waitlistTicket.calledAt, ticket.calledAt)
             : undefined,
@@ -711,7 +742,7 @@ export class WaitlistService {
 
     this.emitUpdated(updated.organizationId, null);
 
-    return this.toTicketResponse(updated, 0);
+    return this.toTicketResponse(updated, await this.countAhead(updated));
   }
 
   async transitionTicket(
@@ -758,7 +789,8 @@ export class WaitlistService {
       });
       if (inQueue) throw conflictError('waitlistPhoneInQueue', 'staff');
 
-      const serviceDate = platformDateString(new Date());
+      const rejoinedAt = new Date();
+      const serviceDate = platformDateString(rejoinedAt);
       const [{ value: lastNumber }] = regrouped
         ? await tx
             .select({ value: max(waitlistTicket.number) })
@@ -781,9 +813,15 @@ export class WaitlistService {
           ...(dto.lang && { locale: dto.lang }),
           // 排隊順序與 24 小時作廢都以 createdAt 計，換組要當成重新取號
           ...(regrouped && {
+            askedAt: await this.askedAtOnJoin(
+              tx,
+              ticket.organizationId,
+              group.prefix,
+              rejoinedAt,
+            ),
             calledAt: null,
             confirmedAt: null,
-            createdAt: new Date(),
+            createdAt: rejoinedAt,
             number: (lastNumber || 0) + 1,
             prefix: group.prefix,
             serviceDate,
