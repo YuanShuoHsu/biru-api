@@ -58,6 +58,15 @@ export class CreateInventoryReceiptDto {
   @IsNotEmpty()
   supplierId?: string;
 
+  @ApiPropertyOptional({
+    description:
+      '對照的採購單；必須是已送出或部分到貨的採購單，供應商省略時取採購單的供應商',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  purchaseOrderId?: string;
+
   @ApiPropertyOptional({ description: '到貨時間，省略則為送出當下' })
   @IsOptional()
   @IsRFC3339()

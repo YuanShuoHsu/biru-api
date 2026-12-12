@@ -40,6 +40,12 @@ export class InventoryReceiptResponseDto {
     type: String,
   })
   supplierName?: string | null;
+  @ApiPropertyOptional({
+    description: '對照的採購單；無 purchasing 權限時不回傳',
+    nullable: true,
+    type: String,
+  })
+  purchaseOrderId?: string | null;
   @ApiProperty() receivedAt: Date;
   @ApiPropertyOptional({ nullable: true, type: String }) note: string | null;
   @ApiPropertyOptional({

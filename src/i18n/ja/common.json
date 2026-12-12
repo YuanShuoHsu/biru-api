@@ -270,6 +270,7 @@
     "purchaseOrderItemsMissing": "この発注書には品目がありません。先に発注する品目を追加してください",
     "purchaseOrderNotDraft": "編集・削除できるのは下書きのみです",
     "purchaseOrderNotFound": "この発注書が見つかりません。削除された可能性があります",
+    "purchaseOrderNotReceivable": "送信済みまたは一部入荷の発注書でのみ入荷できます。再読み込みしてからもう一度お試しください",
     "purchaseOrderPackageMissing": "この食材には包装規格が設定されていません。発注する前に包装価格、内容量、単位を設定してください",
     "purchaseOrderPdf": {
       "cancelled": "発注書（取消済み）",
@@ -295,6 +296,7 @@
     "receiptPackageMissing": "この食材には包装規格が設定されていません。数量で入力してください",
     "receiptQuantityRequired": "各品目に包装数または数量のどちらか一方を入力してください",
     "receiptSourcedIngredient": "この食材は元レシピから作るため入荷できません。仕込みとして記録してください",
+    "receiptSupplierMismatch": "仕入先が発注書の仕入先と一致しません",
     "recipeInUseAsSource": "次の自家製食材がまだこのレシピを元レシピにしています：{names}。先にこれらの食材から元レシピを外してください",
     "recipeIngredientExists": "この材料はすでに追加されています",
     "recipeIngredientNotFound": "レシピの材料が見つかりません。削除された可能性があります",
