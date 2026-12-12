@@ -13,6 +13,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 import { DEFAULT_LANGUAGE, languagesEnum } from './enums.js';
@@ -46,7 +47,7 @@ export const user = pgTable(
     // gender: gendersEnum().default(DEFAULT_GENDER).notNull(),
     lang: languagesEnum().default(DEFAULT_LANGUAGE).notNull(),
     lastName: text('last_name'),
-    phoneNumber: text('phone_number').unique(),
+    phoneNumber: text('phone_number'),
     phoneNumberVerified: boolean('phone_number_verified')
       .default(false)
       .notNull(),
@@ -58,6 +59,9 @@ export const user = pgTable(
       sql`btrim(${table.firstName}) <> '' and btrim(${table.lastName}) <> '' and btrim(${table.phoneNumber}) <> ''`,
     ),
     index('user_createdAt_idx').on(table.createdAt),
+    uniqueIndex('user_verified_phone_number_unique')
+      .on(table.phoneNumber)
+      .where(sql`${table.phoneNumberVerified}`),
   ],
 );
 

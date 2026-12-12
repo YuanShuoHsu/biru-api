@@ -62,11 +62,6 @@ const logger = new Logger('OrganizationAudit');
 const signupCouponLogger = new Logger('SignupCoupons');
 const userAuditLogger = new Logger('UserAudit');
 
-const updatedUserId = (context: GenericEndpointContext | null) =>
-  context?.path === '/admin/update-user'
-    ? (context.body as { userId?: string } | undefined)?.userId
-    : context?.context.session?.user.id;
-
 const isAccountLinkPath = (context: GenericEndpointContext | null) =>
   !!context &&
   (context.path.startsWith('/callback/') ||
@@ -334,25 +329,12 @@ export const createAuth = (
               userAuditLogger.error('Failed to write audit log', error);
             }
           },
-          before: async (input, context) => {
+          before: async (input) => {
             const user = normalizeUserFields(input, 'update');
             if (user.phoneNumber === undefined)
               return {
                 data: await withStoredImage(imageStorage, 'user', user),
               };
-
-            const phoneNumber = user.phoneNumber as string | null;
-            if (phoneNumber) {
-              const owner = await authDb().query.user.findFirst({
-                where: eq(schema.user.phoneNumber, phoneNumber),
-              });
-
-              if (owner && owner.id !== updatedUserId(context))
-                throw new APIError('BAD_REQUEST', {
-                  code: 'PHONE_NUMBER_ALREADY_EXISTS',
-                  message: 'Phone number already exists',
-                });
-            }
 
             return {
               data: await withStoredImage(imageStorage, 'user', {
