@@ -155,6 +155,13 @@
       "detail": "We'll email you again when it's your turn. You can check your place in line any time with the button below.",
       "action": "Check your place in line"
     },
+    "asked": {
+      "subject": "{organizationName}: {ticketNumber}, your turn is coming up",
+      "title": "Your turn is coming up",
+      "intro": "{ticketNumber} (party of {partySize}) at {organizationName} is almost up.",
+      "detail": "Will you still be joining us? Use the button below to keep your place or cancel it.",
+      "action": "Keep or cancel your place"
+    },
     "called": {
       "subject": "{organizationName}: {ticketNumber}, it's your turn",
       "title": "It's your turn",

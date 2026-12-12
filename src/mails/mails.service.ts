@@ -1796,7 +1796,7 @@ export class MailsService {
   }: {
     email: string;
     holdUntil: Date | null;
-    kind: 'joined' | 'called' | 'cancelled';
+    kind: 'joined' | 'asked' | 'called' | 'cancelled';
     lang: Language;
     note?: string | null;
     organizationName: string;

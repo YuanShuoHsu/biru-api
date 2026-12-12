@@ -203,3 +203,141 @@ describe('WaitlistNotificationsService.onUpdated', () => {
     expect(sendWaitlistNotification).not.toHaveBeenCalled();
   });
 });
+
+describe('WaitlistNotificationsService.askNearTurn', () => {
+  let client: PGlite;
+  let service: WaitlistNotificationsService;
+  const sendWaitlistNotification = vi.fn();
+  const notify = vi.fn<NotificationsService['notify']>(
+    async (_recipient, { email }) => email?.(),
+  );
+
+  const leave = (id: string) =>
+    client.exec(
+      `update waitlist_ticket set status = 'called', called_at = now() where id = '${id}'`,
+    );
+  const ask = () =>
+    service.askNearTurn({ organizationId: 'org', ticket: null });
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new WaitlistNotificationsService(
+      db as unknown as DrizzleDB,
+      { sendWaitlistNotification } as unknown as MailsService,
+      { notify } as unknown as NotificationsService,
+    );
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into waitlist_ticket (id, organization_id, service_date, prefix, number, party_size, locale, status, email, created_at, asked_at)
+        values ('a1', 'org', '2026-11-19', 'A', 1, 2, 'en', 'waiting', 'a1@example.com', '2026-11-19T04:01:00Z', '2026-11-19T04:01:00Z'),
+               ('a2', 'org', '2026-11-19', 'A', 2, 2, 'en', 'waiting', 'a2@example.com', '2026-11-19T04:02:00Z', '2026-11-19T04:02:00Z'),
+               ('a3', 'org', '2026-11-19', 'A', 3, 2, 'en', 'waiting', 'a3@example.com', '2026-11-19T04:03:00Z', '2026-11-19T04:03:00Z'),
+               ('a4', 'org', '2026-11-19', 'A', 4, 2, 'ja', 'waiting', 'a4@example.com', '2026-11-19T04:04:00Z', null),
+               ('a5', 'org', '2026-11-19', 'A', 5, 2, 'en', 'waiting', null, '2026-11-19T04:05:00Z', null),
+               ('a6', 'org', '2026-11-19', 'A', 6, 2, 'en', 'waiting', null, '2026-11-19T04:06:00Z', null),
+               ('b1', 'org', '2026-11-19', 'B', 1, 4, 'en', 'waiting', 'b1@example.com', '2026-11-19T04:01:00Z', '2026-11-19T04:01:00Z'),
+               ('b2', 'org', '2026-11-19', 'B', 2, 4, 'en', 'waiting', 'b2@example.com', '2026-11-19T04:02:00Z', '2026-11-19T04:02:00Z'),
+               ('b3', 'org', '2026-11-19', 'B', 3, 4, 'en', 'waiting', 'b3@example.com', '2026-11-19T04:03:00Z', '2026-11-19T04:03:00Z'),
+               ('b4', 'org', '2026-11-19', 'B', 4, 4, 'en', 'waiting', 'b4@example.com', '2026-11-19T04:04:00Z', null);
+      insert into push_subscription (id, endpoint, p256dh, auth, lang, app)
+        values ('sub', 'https://push.example.com/sub', 'key', 'auth', 'en', 'storefront'),
+               ('admin-sub', 'https://push.example.com/admin-sub', 'key', 'auth', 'en', 'admin');
+      insert into push_subscription_target (id, subscription_id, waitlist_ticket_id)
+        values ('target', 'sub', 'a5'),
+               ('admin-target', 'admin-sub', 'a6');
+    `);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(() => {
+    sendWaitlistNotification.mockReset();
+    notify.mockClear();
+  });
+
+  const askedAt = async (id: string) =>
+    (
+      await client.query<{ asked_at: Date | null }>(
+        `select asked_at from waitlist_ticket where id = '${id}'`,
+      )
+    ).rows[0].asked_at;
+
+  it('前面還有超過 2 組時不詢問', async () => {
+    await ask();
+
+    expect(notify).not.toHaveBeenCalled();
+    expect(await askedAt('a4')).toBeNull();
+  });
+
+  it('同組前面減到 2 組時詢問一次，並發的檢查也只送一次，其他組不受影響', async () => {
+    await leave('a1');
+    await Promise.all([ask(), ask()]);
+
+    expect(notify).toHaveBeenCalledExactlyOnceWith(
+      { waitlistTicketId: 'a4' },
+      {
+        push: {
+          title: 'push.waitlist_asked.title',
+          body: 'push.waitlist_asked.body',
+          args: { organizationName: 'Biru', ticketNumber: 'A004' },
+          path: '/waitlist/biru/a4',
+          tag: 'a4:asked',
+          ttlSeconds: 30 * 60,
+        },
+        email: expect.any(Function),
+      },
+    );
+    expect(sendWaitlistNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        email: 'a4@example.com',
+        kind: 'asked',
+        lang: 'ja',
+        ticketNumber: 'A004',
+      }),
+    );
+    expect(await askedAt('a4')).not.toBeNull();
+    expect(await askedAt('b4')).toBeNull();
+  });
+
+  it('已詢問過的號碼牌不再詢問', async () => {
+    await ask();
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('沒有 email 但有推播訂閱的號碼牌只推播', async () => {
+    await leave('a2');
+    await ask();
+
+    expect(notify).toHaveBeenCalledExactlyOnceWith(
+      { waitlistTicketId: 'a5' },
+      expect.objectContaining({
+        push: expect.objectContaining({ path: '/waitlist/biru/a5' }),
+        email: null,
+      }),
+    );
+  });
+
+  it('沒有前台推播訂閱也沒有 email 的號碼牌不詢問', async () => {
+    await leave('a3');
+    await ask();
+
+    expect(notify).not.toHaveBeenCalled();
+    expect(await askedAt('a6')).toBeNull();
+  });
+
+  it('已按過保留的號碼牌不再詢問', async () => {
+    await client.exec(`
+      insert into waitlist_ticket (id, organization_id, service_date, prefix, number, party_size, locale, status, email, created_at, confirmed_at)
+        values ('c1', 'org', '2026-11-19', 'C', 1, 6, 'en', 'waiting', 'c1@example.com', '2026-11-19T04:01:00Z', '2026-11-19T04:02:00Z');
+    `);
+    await ask();
+
+    expect(notify).not.toHaveBeenCalled();
+    expect(await askedAt('c1')).toBeNull();
+  });
+});

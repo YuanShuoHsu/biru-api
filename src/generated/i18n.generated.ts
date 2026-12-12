@@ -1148,6 +1148,13 @@ export type I18nTranslations = {
                 "detail": string;
                 "action": string;
             };
+            "asked": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "detail": string;
+                "action": string;
+            };
             "called": {
                 "subject": string;
                 "title": string;
@@ -1322,6 +1329,10 @@ export type I18nTranslations = {
             "body": string;
         };
         "waitlist_called": {
+            "title": string;
+            "body": string;
+        };
+        "waitlist_asked": {
             "title": string;
             "body": string;
         };
