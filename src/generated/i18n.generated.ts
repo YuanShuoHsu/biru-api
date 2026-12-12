@@ -659,6 +659,7 @@ export type I18nTranslations = {
                 "actualConsumption": string;
                 "adjusted": string;
                 "allowanceNumber": string;
+                "allowanceTotal": string;
                 "amountIncludingTax": string;
                 "attendanceFlags": string;
                 "balance": string;
@@ -700,6 +701,7 @@ export type I18nTranslations = {
                 "invoiceNumber": string;
                 "invoiceType": string;
                 "issuedAt": string;
+                "issuedTotal": string;
                 "jobTitle": string;
                 "leaveDates": string;
                 "leaveEndsAt": string;
@@ -761,6 +763,7 @@ export type I18nTranslations = {
                 "used": string;
                 "variance": string;
                 "voidedAt": string;
+                "voidedTotal": string;
                 "wasted": string;
                 "wastedCost": string;
                 "wasteReason": string;

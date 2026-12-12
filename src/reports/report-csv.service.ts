@@ -31,11 +31,15 @@ export type CsvColumn = keyof I18nTranslations['common']['reports']['csv'];
 // https://owasp.org/www-community/attacks/CSV_Injection
 const NUMERIC = /^-?\d+(\.\d+)?$/;
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const LEADING_ZERO_DIGITS = /^0\d+$/;
 
 const csvCell = (value: CsvCell): string => {
   if (value === null || value === undefined) return '';
   let text = String(value);
   if (FORMULA_PREFIX.test(text) && !NUMERIC.test(text)) text = `'${text}`;
+  // 0 開頭的代碼（統一編號、電話）會被試算表當成數字去掉開頭的 0，包成 ="…" 才保留
+  else if (typeof value === 'string' && LEADING_ZERO_DIGITS.test(text))
+    text = `="${text}"`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
@@ -165,10 +169,13 @@ export class ReportCsvService {
   }
 
   async invoices(organizationId: string, period: string): Promise<string> {
-    const rows = await this.invoicePeriodReportService.getInvoiceDetails(
-      organizationId,
-      period,
-    );
+    const [rows, report] = await Promise.all([
+      this.invoicePeriodReportService.getInvoiceDetails(organizationId, period),
+      this.invoicePeriodReportService.getInvoicePeriodReport(
+        organizationId,
+        period,
+      ),
+    ]);
     const lang = toLanguage(I18nContext.current()?.lang);
     const t = (key: CsvColumn) =>
       this.i18n.t(`common.reports.csv.${key}`, { lang });
@@ -200,6 +207,26 @@ export class ReportCsvService {
         row.status &&
           this.i18n.t(`common.invoices.status.${row.status}`, { lang }),
         platformTime(row.voidedAt),
+      ]),
+      ...(
+        [
+          ['issuedTotal', report.issued],
+          ['voidedTotal', report.voided],
+          ['allowanceTotal', report.allowances],
+          ['net', report.net],
+        ] as const
+      ).map(([label, { amount, tax }]) => [
+        t(label),
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        amount,
+        tax,
+        null,
+        null,
       ]),
     ]);
   }

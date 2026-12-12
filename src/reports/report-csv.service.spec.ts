@@ -70,6 +70,12 @@ describe('toCsv', () => {
       "\uFEFF'=SUM(A1),'+1+1,'@cmd,-1.500,-2\r\n",
     );
   });
+
+  it('keeps the leading zero of digit codes as a text formula but leaves numbers alone', () => {
+    expect(toCsv([['04595257', '0912345678', '0', '0.5', '12345678', 0]])).toBe(
+      '\uFEFF"=""04595257""","=""0912345678""",0,0.5,12345678,0\r\n',
+    );
+  });
 });
 
 describe('ReportCsvService', () => {
@@ -78,7 +84,10 @@ describe('ReportCsvService', () => {
   const personnelCostReportService = { getPersonnelCostReport: vi.fn() };
   const breakEvenReportService = { itemsOf: vi.fn() };
   const menuEngineeringReportService = { getMenuEngineeringReport: vi.fn() };
-  const invoicePeriodReportService = { getInvoiceDetails: vi.fn() };
+  const invoicePeriodReportService = {
+    getInvoiceDetails: vi.fn(),
+    getInvoicePeriodReport: vi.fn(),
+  };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
     i18n,
@@ -209,7 +218,7 @@ describe('ReportCsvService', () => {
     ).toHaveBeenCalledWith('org', range);
   });
 
-  it('writes one row per invoice and credit note in Taiwan time with labelled document, type and status', async () => {
+  it('writes one row per invoice and credit note in Taiwan time with labelled document, type and status, then the period totals', async () => {
     invoicePeriodReportService.getInvoiceDetails.mockResolvedValue([
       {
         kind: 'invoice',
@@ -230,7 +239,7 @@ describe('ReportCsvService', () => {
         invoiceNumber: 'AB00000002',
         allowanceNumber: 'A1',
         type: 'company',
-        customerIdentifier: '12345678',
+        customerIdentifier: '04595257',
         orderNumber: '3',
         amount: 300,
         tax: 14,
@@ -238,16 +247,29 @@ describe('ReportCsvService', () => {
         voidedAt: null,
       },
     ]);
+    invoicePeriodReportService.getInvoicePeriodReport.mockResolvedValue({
+      issued: { count: 2, amount: 1260, tax: 60 },
+      voided: { count: 1, amount: 210, tax: 10 },
+      allowances: { count: 1, amount: 300, tax: 14 },
+      net: { amount: 750, tax: 36 },
+    });
 
     await expect(service.invoices('org', '2026-11')).resolves.toBe(
       '\uFEFF單據,開立時間,發票號碼,折讓單號,發票類型,買方統一編號,訂單編號,含稅金額,稅額,狀態,作廢時間\r\n' +
         '發票,2026-11-10 10:00:00,AB00000001,,個人,,2,210,,已作廢,2026-11-12 10:00:00\r\n' +
-        '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,12345678,3,300,14,,\r\n',
+        '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,"=""04595257""",3,300,14,,\r\n' +
+        '開立合計,,,,,,,1260,60,,\r\n' +
+        '其中作廢合計,,,,,,,210,10,,\r\n' +
+        '折讓合計,,,,,,,300,14,,\r\n' +
+        '淨額,,,,,,,750,36,,\r\n',
     );
     expect(invoicePeriodReportService.getInvoiceDetails).toHaveBeenCalledWith(
       'org',
       '2026-11',
     );
+    expect(
+      invoicePeriodReportService.getInvoicePeriodReport,
+    ).toHaveBeenCalledWith('org', '2026-11');
   });
 
   it('writes hour rows as hh:00 like the reports page', async () => {
