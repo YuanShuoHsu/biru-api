@@ -368,6 +368,25 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     await expect(wallet()).resolves.toEqual([]);
   });
 
+  it('其中一張生日券總量用完時，其他生日券照發，只缺用完那張的壽星不再處理', async () => {
+    const may20 = new Date('2026-05-20T04:00:00Z');
+    await db.insert(coupon).values({
+      code: 'BIRTHDAY2',
+      discountType: 'fixed',
+      discountValue: '50',
+      id: 'birthday-2',
+      issueTrigger: 'birthday',
+      totalLimit: 1,
+      usedCount: 1,
+    });
+
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(1);
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(0);
+    await expect(wallet()).resolves.toEqual([
+      { couponId: 'birthday', source: 'birthday', userId: 'may' },
+    ]);
+  });
+
   it('滿額券沒有剩下名額時不補發', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
