@@ -18,7 +18,7 @@ import {
   organization,
   organizationSpecialHours,
 } from '../db/schema/organizations.js';
-import { pushSubscriptionTarget } from '../db/schema/push.js';
+import { pushSubscription, pushSubscriptionTarget } from '../db/schema/push.js';
 import { user } from '../db/schema/users.js';
 import { waitlistTicket } from '../db/schema/waitlist.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -95,14 +95,25 @@ export class WaitlistNotificationsService {
             eq(candidate.organizationId, organizationId),
             eq(candidate.status, 'waiting'),
             isNull(candidate.askedAt),
+            isNull(candidate.confirmedAt),
             or(
               isNotNull(candidate.email),
               exists(
                 this.db
                   .select({ id: pushSubscriptionTarget.id })
                   .from(pushSubscriptionTarget)
+                  .innerJoin(
+                    pushSubscription,
+                    eq(
+                      pushSubscription.id,
+                      pushSubscriptionTarget.subscriptionId,
+                    ),
+                  )
                   .where(
-                    eq(pushSubscriptionTarget.waitlistTicketId, candidate.id),
+                    and(
+                      eq(pushSubscription.app, 'storefront'),
+                      eq(pushSubscriptionTarget.waitlistTicketId, candidate.id),
+                    ),
                   ),
               ),
             ),

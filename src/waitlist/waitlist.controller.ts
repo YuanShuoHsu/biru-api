@@ -277,7 +277,9 @@ export class WaitlistController {
   }
 
   @Post('tickets/:ticketId/confirm')
-  @ApiOperation({ summary: '顧客回覆確認前往（僅限已叫號）' })
+  @ApiOperation({
+    summary: '顧客保留候位或回覆確認前往（候位中或已叫號）',
+  })
   confirmTicket(
     @Param('organizationSlug') organizationSlug: string,
     @Param('ticketId') ticketId: string,

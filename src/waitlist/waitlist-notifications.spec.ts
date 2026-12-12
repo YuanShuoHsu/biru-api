@@ -242,9 +242,11 @@ describe('WaitlistNotificationsService.askNearTurn', () => {
                ('b3', 'org', '2026-11-19', 'B', 3, 4, 'en', 'waiting', 'b3@example.com', '2026-11-19T04:03:00Z', '2026-11-19T04:03:00Z'),
                ('b4', 'org', '2026-11-19', 'B', 4, 4, 'en', 'waiting', 'b4@example.com', '2026-11-19T04:04:00Z', null);
       insert into push_subscription (id, endpoint, p256dh, auth, lang, app)
-        values ('sub', 'https://push.example.com/sub', 'key', 'auth', 'en', 'storefront');
+        values ('sub', 'https://push.example.com/sub', 'key', 'auth', 'en', 'storefront'),
+               ('admin-sub', 'https://push.example.com/admin-sub', 'key', 'auth', 'en', 'admin');
       insert into push_subscription_target (id, subscription_id, waitlist_ticket_id)
-        values ('target', 'sub', 'a5');
+        values ('target', 'sub', 'a5'),
+               ('admin-target', 'admin-sub', 'a6');
     `);
   }, 60_000);
 
@@ -320,11 +322,22 @@ describe('WaitlistNotificationsService.askNearTurn', () => {
     );
   });
 
-  it('沒有推播訂閱也沒有 email 的號碼牌不詢問', async () => {
+  it('沒有前台推播訂閱也沒有 email 的號碼牌不詢問', async () => {
     await leave('a3');
     await ask();
 
     expect(notify).not.toHaveBeenCalled();
     expect(await askedAt('a6')).toBeNull();
+  });
+
+  it('已按過保留的號碼牌不再詢問', async () => {
+    await client.exec(`
+      insert into waitlist_ticket (id, organization_id, service_date, prefix, number, party_size, locale, status, email, created_at, confirmed_at)
+        values ('c1', 'org', '2026-11-19', 'C', 1, 6, 'en', 'waiting', 'c1@example.com', '2026-11-19T04:01:00Z', '2026-11-19T04:02:00Z');
+    `);
+    await ask();
+
+    expect(notify).not.toHaveBeenCalled();
+    expect(await askedAt('c1')).toBeNull();
   });
 });

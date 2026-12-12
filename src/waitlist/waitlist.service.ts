@@ -158,6 +158,13 @@ const endedOnTodayBoard = (
   serviceDate >= platformDateString(now) ||
   (!!endedAt && endedAt.getTime() >= platformMidnight(now.getTime()));
 
+const keptBeforeCall = ({
+  calledAt,
+  confirmedAt,
+  status,
+}: Pick<WaitlistTicket, 'calledAt' | 'confirmedAt' | 'status'>) =>
+  status === 'called' && !!calledAt && !!confirmedAt && confirmedAt < calledAt;
+
 const isActive = (status: WaitlistTicketStatus) =>
   (WAITLIST_ACTIVE_STATUSES as readonly WaitlistTicketStatus[]).includes(
     status,
@@ -651,7 +658,7 @@ export class WaitlistService {
             ? {
                 calledAt: null,
                 cancelReason: null,
-                confirmedAt: null,
+                ...(!keptBeforeCall(ticket) && { confirmedAt: null }),
                 endedAt: null,
                 status,
               }

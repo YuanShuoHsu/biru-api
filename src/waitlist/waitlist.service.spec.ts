@@ -486,11 +486,12 @@ describe('WaitlistService.transitionTicket', () => {
       endedAt: new Date('2026-10-06T03:00:00Z'),
       serviceDate: '2026-10-06',
     },
+    confirmedAt = new Date('2026-10-06T12:01:00Z'),
   ) => {
     const ticket = {
       ...ended,
       calledAt: new Date('2026-10-06T12:00:00Z'),
-      confirmedAt: new Date('2026-10-06T12:01:00Z'),
+      confirmedAt,
       id: 't',
       number: 3,
       organizationId: 'org',
@@ -647,6 +648,46 @@ describe('WaitlistService.transitionTicket', () => {
     await expect(result).resolves.toMatchObject({ confirmedAt: null });
     expect(set).toHaveBeenCalledWith(
       expect.objectContaining({ confirmedAt: null, status: 'called' }),
+    );
+  });
+
+  it.each([
+    [
+      'keeps the hold the party asked for before the call',
+      '2026-10-06T11:50:00Z',
+      true,
+    ],
+    [
+      'clears the confirmation the party gave after the call',
+      '2026-10-06T12:01:00Z',
+      false,
+    ],
+  ] as const)(
+    'when a called ticket is put back to waiting, %s',
+    async (_, confirmedAt, kept) => {
+      const { result } = transition(
+        'called',
+        'waiting',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        new Date(confirmedAt),
+      );
+
+      await expect(result).resolves.toMatchObject({
+        confirmedAt: kept ? new Date(confirmedAt) : null,
+        status: 'waiting',
+      });
+    },
+  );
+
+  it('clears the confirmation when a cancelled ticket is put back to waiting', async () => {
+    const { result, set } = transition('cancelled', 'waiting');
+
+    await expect(result).resolves.toMatchObject({ confirmedAt: null });
+    expect(set).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmedAt: null, status: 'waiting' }),
     );
   });
 
