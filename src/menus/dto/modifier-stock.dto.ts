@@ -5,19 +5,20 @@ import { IsInt, IsOptional, Max, Min, ValidateNested } from 'class-validator';
 
 import {
   EligibleQuantityDto,
-  QuantitativeValueDto,
+  QuantitativeValuePatchDto,
 } from './create-offer.dto.js';
 
 export class ModifierStockDto {
   @ApiPropertyOptional({
-    type: QuantitativeValueDto,
-    description: '當日剩餘數量；null 代表不限量',
+    type: QuantitativeValuePatchDto,
+    description:
+      '當日剩餘數量；null 代表不限量。更新時只改有帶的欄位，欄位為 null 時移除',
     nullable: true,
   })
   @IsOptional()
-  @Type(() => QuantitativeValueDto)
+  @Type(() => QuantitativeValuePatchDto)
   @ValidateNested()
-  inventoryLevel?: QuantitativeValueDto | null;
+  inventoryLevel?: QuantitativeValuePatchDto | null;
 
   @ApiPropertyOptional({
     description:

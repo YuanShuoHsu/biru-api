@@ -66,7 +66,11 @@ import {
 } from '../images/image-url.js';
 import { bindRecipeByMenuItemName } from '../inventory/recipe-menu-item-binding.js';
 import { keepAutoSoldOut } from '../inventory/menu-stock.service.js';
-import { dailyLimitChanges } from '../inventory/offer-daily-limit.js';
+import {
+  dailyLimitChanges,
+  mergeInventoryLevel,
+  stockChanges,
+} from '../inventory/offer-daily-limit.js';
 import { RecipesService } from '../inventory/recipes.service.js';
 import type { OrderTicketPrinterOptionDto } from '../orders/dto/order-ticket.dto.js';
 
@@ -732,12 +736,7 @@ export class MenusService {
           id: uuidv4(),
           menuItemId: created.id,
           ...offerData,
-          ...(await dailyLimitChanges(
-            tx,
-            organizationId,
-            undefined,
-            offerData,
-          )),
+          ...(await stockChanges(tx, organizationId, undefined, offerData)),
         })
         .returning();
 
@@ -1130,7 +1129,7 @@ export class MenusService {
           .set({
             ...offerData,
             ...keepAutoSoldOut(offerData.availability, offer),
-            ...(await dailyLimitChanges(
+            ...(await stockChanges(
               tx,
               params.organizationId,
               existingOffer.id,
@@ -1148,7 +1147,7 @@ export class MenusService {
             id: uuidv4(),
             menuItemId: params.where.id,
             ...offerData,
-            ...(await dailyLimitChanges(
+            ...(await stockChanges(
               tx,
               params.organizationId,
               undefined,
@@ -1228,7 +1227,7 @@ export class MenusService {
           id: uuidv4(),
           menuItemId,
           ...data,
-          ...(await dailyLimitChanges(tx, organizationId, undefined, data)),
+          ...(await stockChanges(tx, organizationId, undefined, data)),
         })
         .returning();
       return inserted;
@@ -1268,7 +1267,7 @@ export class MenusService {
         .set({
           ...params.data,
           ...keepAutoSoldOut(params.data.availability, offer),
-          ...(await dailyLimitChanges(
+          ...(await stockChanges(
             tx,
             params.organizationId,
             params.where.id,
@@ -1331,19 +1330,12 @@ export class MenusService {
           throw accessForbiddenError();
       }
 
-      if (inventoryLevel) {
+      if (inventoryLevel)
         // 單位屬菜單定義，itemAvailability 權限改不得，因此併回既有值而非整包覆寫
-        const unitText = current.inventoryLevel?.unitText;
-        nextInventoryLevel =
-          inventoryLevel.value == null && !unitText
-            ? null
-            : {
-                ...(unitText && { unitText }),
-                ...(inventoryLevel.value != null && {
-                  value: inventoryLevel.value,
-                }),
-              };
-      }
+        nextInventoryLevel = mergeInventoryLevel(
+          current.inventoryLevel,
+          inventoryLevel,
+        );
     }
 
     return {
@@ -1994,7 +1986,7 @@ export class MenusService {
           sortOrder: 0,
           ...data,
           image,
-          ...(await dailyLimitChanges(
+          ...(await stockChanges(
             tx,
             organizationId,
             undefined,
@@ -2170,7 +2162,7 @@ export class MenusService {
           ...params.data,
           image,
           ...keepAutoSoldOut(params.data.availability, modifier),
-          ...(await dailyLimitChanges(
+          ...(await stockChanges(
             tx,
             params.organizationId,
             params.where.id,

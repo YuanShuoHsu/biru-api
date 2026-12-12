@@ -12,6 +12,7 @@ import {
   type HourlyOrders,
   loadBusinessDay,
   loadBusinessDayInfo,
+  mergeInventoryLevel,
   quietestHourStartMinutes,
   weekStartOf,
 } from './offer-daily-limit.js';
@@ -247,6 +248,34 @@ describe('24 小時營業門市的換日點', () => {
       basis: 'closingGap',
       date: '2026-09-08',
       startsAt: new Date(at('2026-09-08T02:30')),
+    });
+  });
+});
+
+describe('mergeInventoryLevel', () => {
+  const current = { unitText: '杯', value: 5 };
+
+  it('keeps fields the patch leaves out', () => {
+    expect(mergeInventoryLevel(current, { value: 3 })).toEqual({
+      unitText: '杯',
+      value: 3,
+    });
+    expect(mergeInventoryLevel(current, {})).toEqual(current);
+  });
+
+  it('removes a field set to null and clears when nothing is left', () => {
+    expect(mergeInventoryLevel(current, { value: null })).toEqual({
+      unitText: '杯',
+    });
+    expect(
+      mergeInventoryLevel(current, { unitText: null, value: null }),
+    ).toBeNull();
+    expect(mergeInventoryLevel(current, null)).toBeNull();
+  });
+
+  it('starts from nothing when there is no current value', () => {
+    expect(mergeInventoryLevel(null, { unitText: null, value: 2 })).toEqual({
+      value: 2,
     });
   });
 });

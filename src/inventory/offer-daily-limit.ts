@@ -438,10 +438,74 @@ export const resetDailyLimits = async (
   return dueOfferIds.length > 0 || dueModifierIds.length > 0;
 };
 
+export interface QuantitativeValuePatch {
+  unitText?: string | null;
+  value?: number | null;
+}
+
+// https://www.rfc-editor.org/rfc/rfc7396
+export const mergeInventoryLevel = (
+  current: QuantitativeValue | null | undefined,
+  patch: QuantitativeValuePatch | null,
+): QuantitativeValue | null => {
+  if (patch === null) return null;
+  const merged: Record<string, unknown> = { ...current };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete merged[key];
+    else if (value !== undefined) merged[key] = value;
+  }
+  return Object.keys(merged).length ? (merged as QuantitativeValue) : null;
+};
+
 const DAILY_LIMITED = {
   offer: { held: order.heldOfferStock, table: offer },
   modifier: { held: order.heldModifierStock, table: modifier },
 } as const;
+
+export const stockChanges = async (
+  tx: Tx,
+  organizationId: string,
+  id: string | undefined,
+  {
+    dailyLimit,
+    eligibleQuantity,
+    inventoryLevel: patch,
+  }: {
+    dailyLimit?: number | null;
+    eligibleQuantity?: EligibleQuantity | null;
+    inventoryLevel?: QuantitativeValuePatch | null;
+  },
+  kind: keyof typeof DAILY_LIMITED = 'offer',
+): Promise<
+  Partial<Pick<Offer, 'dailyLimit' | 'dailyLimitResetOn'>> & {
+    inventoryLevel: QuantitativeValue | null | undefined;
+  }
+> => {
+  let inventoryLevel: QuantitativeValue | null | undefined;
+  if (patch !== undefined) {
+    const { table } = DAILY_LIMITED[kind];
+    const [current] =
+      id && patch
+        ? await tx
+            .select({ inventoryLevel: table.inventoryLevel })
+            .from(table)
+            .where(eq(table.id, id))
+            .for('update')
+        : [];
+    inventoryLevel = mergeInventoryLevel(current?.inventoryLevel, patch);
+  }
+
+  return {
+    inventoryLevel,
+    ...(await dailyLimitChanges(
+      tx,
+      organizationId,
+      id,
+      { dailyLimit, eligibleQuantity, inventoryLevel },
+      kind,
+    )),
+  };
+};
 
 export const dailyLimitChanges = async (
   tx: Tx,
