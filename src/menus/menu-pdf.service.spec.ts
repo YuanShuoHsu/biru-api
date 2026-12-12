@@ -234,6 +234,26 @@ describe('MenuPdfService', () => {
     );
   });
 
+  it('centers the title on the logo mark until a wrapped title outgrows it', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '飲品', items: 1 }]),
+    );
+    const titleTop = async (name: string) => {
+      findFirst.mockResolvedValue({ name });
+      const { drawn } = recordText();
+      await service.orderMenu('org-1', 'zh-TW');
+      vi.restoreAllMocks();
+      return Math.min(
+        ...drawn.filter(({ text }) => name.includes(text)).map(({ y }) => y),
+      );
+    };
+
+    expect(await titleTop('碧露 信義店')).toBeGreaterThan(mm(16));
+    expect(await titleTop('碧露 信義店 松山文創園區 南港展覽館')).toBeCloseTo(
+      mm(16),
+    );
+  });
+
   it('marks the file as PDF/X-1a:2003 for the FOGRA39 printing condition', async () => {
     publicMenusService.findOrderMenu.mockResolvedValue(
       menuOf([{ name: '飲品', items: 2 }]),

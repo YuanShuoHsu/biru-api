@@ -258,6 +258,11 @@ const loadLogoMark = () => {
   return logoMark;
 };
 
+export const logoMarkHeight = (width: number) => {
+  const logo = loadLogoMark();
+  return (logo.height * width) / logo.width;
+};
+
 // https://github.com/foliojs/pdfkit/blob/v0.21.0/docs/vector.md#svg-paths
 // https://github.com/foliojs/pdfkit/blob/v0.21.0/docs/vector.md#winding-rules
 export const drawLogoMark = (
@@ -282,7 +287,6 @@ export const drawLogoMark = (
         .restore();
   }
   doc.restore();
-  return logo.height * scale;
 };
 
 export const mm = (value: number) => (value * 72) / 25.4;

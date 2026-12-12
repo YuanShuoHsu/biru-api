@@ -23,6 +23,7 @@ import {
   createPdfDocument,
   drawLogoMark,
   INK,
+  logoMarkHeight,
   mm,
   MUTED,
   px,
@@ -123,7 +124,7 @@ export class MenuPdfService {
       y += height;
     };
 
-    const logoHeight = drawLogoMark(doc, MARGIN_X, MARGIN_Y, LOGO_WIDTH);
+    const logoHeight = logoMarkHeight(LOGO_WIDTH);
     const titleX = MARGIN_X + LOGO_WIDTH + LOGO_GAP;
     const titleWidth = width - LOGO_WIDTH - LOGO_GAP;
     const title = (draw: boolean) => {
@@ -145,6 +146,12 @@ export class MenuPdfService {
     };
     title(false);
     const titleHeight = y - MARGIN_Y;
+    drawLogoMark(
+      doc,
+      MARGIN_X,
+      MARGIN_Y + Math.max(0, (titleHeight - logoHeight) / 2),
+      LOGO_WIDTH,
+    );
     y = MARGIN_Y + Math.max(0, (logoHeight - titleHeight) / 2);
     title(true);
     y = MARGIN_Y + Math.max(logoHeight, titleHeight);
