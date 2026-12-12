@@ -243,6 +243,7 @@ export type I18nTranslations = {
             "catalogItemAddOnSelf": string;
             "catalogItemAddOnTargetNotFound": string;
             "catalogItemAddOnTargetRequired": string;
+            "catalogItemExcludedModifierOwnerMismatch": string;
             "catalogItemListed": string;
             "catalogItemModifierGroupOwnerMismatch": string;
             "catalogItemNotFound": string;
@@ -253,6 +254,7 @@ export type I18nTranslations = {
             "catalogModifierInUse": string;
             "catalogModifierNotFound": string;
             "catalogModifierRuleInvalid": string;
+            "catalogModifierRuleOwnerMismatch": string;
             "catalogPromotionBlocked": string;
             "catalogSectionHasItems": string;
             "catalogSectionHasSubsections": string;
