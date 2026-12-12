@@ -6,5 +6,9 @@
   "waitlist_called": {
     "title": "{organizationName}: it's your turn",
     "body": "Now calling {ticketNumber}. Please check in at the counter."
+  },
+  "waitlist_asked": {
+    "title": "{organizationName}: your turn is coming up",
+    "body": "{ticketNumber} is almost up. Would you like to keep your place?"
   }
 }

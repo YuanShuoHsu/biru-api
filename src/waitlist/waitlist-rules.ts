@@ -13,6 +13,8 @@ import type {
 
 export const WAITLIST_CUTOFF_MINUTES = 60;
 export const CALLED_HOLD_MINUTES = 10;
+export const NEAR_TURN_AHEAD_COUNT = 2;
+export const NEAR_TURN_ASK_TTL_MINUTES = 30;
 const CONFIRMED_HOLD_MINUTES = 20;
 
 export const WAITLIST_GROUPS: WaitlistGroup[] = [

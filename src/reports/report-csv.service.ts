@@ -15,7 +15,9 @@ import {
   BreakEvenReportService,
   costOfGoodsSoldOf,
 } from './break-even-report.service.js';
+import { CustomerReportService } from './customer-report.service.js';
 import type { BreakEvenReportQueryDto } from './dto/break-even-report.dto.js';
+import type { CustomerReportQueryDto } from './dto/customer-report.dto.js';
 import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js';
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import type { SalesReportQueryDto } from './dto/sales-report.dto.js';
@@ -55,6 +57,7 @@ export const toCsv = (rows: CsvCell[][]): string =>
 export class ReportCsvService {
   constructor(
     private readonly breakEvenReportService: BreakEvenReportService,
+    private readonly customerReportService: CustomerReportService,
     private readonly i18n: I18nService<I18nTranslations>,
     private readonly inventoryReportService: InventoryReportService,
     private readonly invoicePeriodReportService: InvoicePeriodReportService,
@@ -356,6 +359,34 @@ export class ReportCsvService {
         row.grossProfit,
         row.grossMarginRate,
         row.unitGrossProfit,
+      ]),
+    ]);
+  }
+
+  async customers(
+    organizationId: string | undefined,
+    query: CustomerReportQueryDto,
+  ): Promise<string> {
+    const { rows } = await this.customerReportService.getCustomerReport(
+      organizationId,
+      query,
+    );
+    const lang = toLanguage(I18nContext.current()?.lang);
+    const t = (key: CsvColumn) =>
+      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const columns = [
+      'spending',
+      'spendingRank',
+      'visits',
+      'visitsRank',
+    ] as const;
+
+    return toCsv([
+      [t('customerName'), t('customerEmail'), ...columns.map(t)],
+      ...rows.map((row) => [
+        row.name,
+        row.email,
+        ...columns.map((column) => row[column]),
       ]),
     ]);
   }

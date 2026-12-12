@@ -253,6 +253,7 @@ export type I18nTranslations = {
             "catalogModifierInUse": string;
             "catalogModifierNotFound": string;
             "catalogModifierRuleInvalid": string;
+            "catalogPromotionBlocked": string;
             "catalogSectionHasItems": string;
             "catalogSectionHasSubsections": string;
             "catalogSectionInUse": string;
@@ -760,6 +761,8 @@ export type I18nTranslations = {
                 "settlement": string;
                 "shiftEndsAt": string;
                 "shiftStartsAt": string;
+                "spending": string;
+                "spendingRank": string;
                 "standardCost": string;
                 "status": string;
                 "substituteDate": string;
@@ -777,6 +780,8 @@ export type I18nTranslations = {
                 "unusedLeavePay": string;
                 "used": string;
                 "variance": string;
+                "visits": string;
+                "visitsRank": string;
                 "voidedAt": string;
                 "voidedTotal": string;
                 "wasted": string;
@@ -1143,6 +1148,13 @@ export type I18nTranslations = {
                 "detail": string;
                 "action": string;
             };
+            "asked": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "detail": string;
+                "action": string;
+            };
             "called": {
                 "subject": string;
                 "title": string;
@@ -1317,6 +1329,10 @@ export type I18nTranslations = {
             "body": string;
         };
         "waitlist_called": {
+            "title": string;
+            "body": string;
+        };
+        "waitlist_asked": {
             "title": string;
             "body": string;
         };

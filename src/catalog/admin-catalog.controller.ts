@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -104,6 +105,19 @@ export class AdminCatalogController {
     return withImageUrl(
       'catalogSection',
       await this.catalogService.updateSection(catalogSectionId, dto),
+    );
+  }
+
+  @Post('sections/:catalogSectionId/promote')
+  @HttpCode(200)
+  @Audit('catalogSection', { param: 'catalogSectionId' })
+  @ApiOperation({ summary: '把門市獨家分類升級為品牌分類' })
+  async promoteSection(
+    @Param('catalogSectionId') catalogSectionId: string,
+  ): Promise<CatalogSectionResponseDto> {
+    return withImageUrl(
+      'catalogSection',
+      await this.catalogService.promoteSection(catalogSectionId),
     );
   }
 
@@ -237,6 +251,19 @@ export class AdminCatalogController {
     );
   }
 
+  @Post('items/:catalogItemId/promote')
+  @HttpCode(200)
+  @Audit('catalogItem', { param: 'catalogItemId' })
+  @ApiOperation({ summary: '把門市獨家品項升級為品牌品項' })
+  async promoteItem(
+    @Param('catalogItemId') catalogItemId: string,
+  ): Promise<CatalogItemResponseDto> {
+    return withImageUrl(
+      'catalogItem',
+      await this.catalogService.promoteItem(catalogItemId),
+    );
+  }
+
   @Delete('items/:catalogItemId')
   @Audit('catalogItem', { param: 'catalogItemId' })
   @ApiOperation({ summary: '刪除目錄品項' })
@@ -290,6 +317,16 @@ export class AdminCatalogController {
     @Body() dto: UpdateCatalogModifierGroupDto,
   ): Promise<CatalogModifierGroupResponseDto> {
     return this.catalogService.updateModifierGroup(catalogModifierGroupId, dto);
+  }
+
+  @Post('modifier-groups/:catalogModifierGroupId/promote')
+  @HttpCode(200)
+  @Audit('catalogModifierGroup', { param: 'catalogModifierGroupId' })
+  @ApiOperation({ summary: '把門市獨家選項群組與其選項升級為品牌群組' })
+  promoteModifierGroup(
+    @Param('catalogModifierGroupId') catalogModifierGroupId: string,
+  ): Promise<CatalogModifierGroupResponseDto> {
+    return this.catalogService.promoteModifierGroup(catalogModifierGroupId);
   }
 
   @Delete('modifier-groups/:catalogModifierGroupId')

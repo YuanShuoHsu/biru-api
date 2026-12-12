@@ -1,5 +1,5 @@
 {
-  "id": "41820a1a-2099-4caf-bcb9-466054859918",
+  "id": "5af80424-0432-4fbf-90c7-e43a9153cc8d",
   "prevId": "8cf69221-9847-4e03-bec4-49cf8d4842e5",
   "version": "7",
   "dialect": "postgresql",
@@ -6928,14 +6928,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "purchase_order_source",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'manual'"
         },
         "status": {
           "name": "status",
@@ -17288,6 +17280,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "asked_at": {
+          "name": "asked_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ended_at": {
           "name": "ended_at",
           "type": "timestamp",
@@ -17796,14 +17794,6 @@
         "LightSugar",
         "MinimalSugar",
         "NoSugar"
-      ]
-    },
-    "public.purchase_order_source": {
-      "name": "purchase_order_source",
-      "schema": "public",
-      "values": [
-        "manual",
-        "auto"
       ]
     },
     "public.purchase_order_status": {

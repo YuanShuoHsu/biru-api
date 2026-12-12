@@ -9,7 +9,7 @@ import * as schema from '../db/schema/index.js';
 import { createPGlite } from '../../test/pglite.js';
 
 const backfill = readFileSync(
-  './drizzle/0341_purchase_order_source.sql',
+  './drizzle/0342_purchase_order_source.sql',
   'utf8',
 )
   .split('--> statement-breakpoint')
