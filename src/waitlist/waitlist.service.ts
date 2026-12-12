@@ -56,6 +56,7 @@ import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import type { CancelReason, Language } from '../db/schema/enums.js';
 import { organization } from '../db/schema/organizations.js';
 import { auditLog } from '../db/schema/audit.js';
+import { user } from '../db/schema/users.js';
 import {
   WAITLIST_ACTIVE_STATUSES,
   WAITLIST_ENDED_STATUSES,
@@ -290,6 +291,28 @@ export class WaitlistService {
       status: ticket.status,
       ticketNumber: formatTicketNumber(ticket.prefix, ticket.number),
     };
+  }
+
+  private async noticeLangs(
+    tickets: { email: string | null; locale: Language }[],
+  ) {
+    const emails = [
+      ...new Set(
+        tickets.flatMap(({ email }) => (email ? [email.toLowerCase()] : [])),
+      ),
+    ];
+    const members = emails.length
+      ? await this.db
+          .select({ email: user.email, lang: user.lang })
+          .from(user)
+          .where(and(inArray(user.email, emails), eq(user.emailVerified, true)))
+      : [];
+    const memberLangs = new Map(
+      members.map(({ email, lang }) => [email, lang]),
+    );
+
+    return ({ email, locale }: { email: string | null; locale: Language }) =>
+      (email && memberLangs.get(email.toLowerCase())) || locale;
   }
 
   private specialHoursAround(organizationId: string, now: Date) {
@@ -831,6 +854,8 @@ export class WaitlistService {
       },
     );
 
+    const noticeLang = await this.noticeLangs(boardTickets);
+
     return {
       ...settings,
       ...this.availabilityAt(org.openingHours, specialHours, now),
@@ -846,7 +871,7 @@ export class WaitlistService {
           ),
           availableTransitions: getAvailableTransitions(ticket.status),
           email: ticket.email,
-          lang: ticket.locale,
+          lang: noticeLang(ticket),
           name: ticket.name,
           overdue: isOverdue(ticket, now),
           phoneNumber: ticket.phoneNumber,
@@ -958,6 +983,8 @@ export class WaitlistService {
       this.db.select({ total: count() }).from(waitlistTicket).where(where),
     ]);
 
+    const noticeLang = await this.noticeLangs(tickets);
+
     return {
       data: tickets.map((ticket) => ({
         calledAt: ticket.calledAt,
@@ -966,7 +993,7 @@ export class WaitlistService {
         email: ticket.email,
         endedAt: ticket.endedAt,
         id: ticket.id,
-        lang: ticket.locale,
+        lang: noticeLang(ticket),
         name: ticket.name,
         partySize: ticket.partySize,
         phoneNumber: ticket.phoneNumber,

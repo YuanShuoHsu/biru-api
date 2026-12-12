@@ -45,6 +45,7 @@ describe('WaitlistService staff ticket language', () => {
 
   beforeEach(async () => {
     await db.delete(schema.waitlistTicket);
+    await db.delete(schema.user);
   });
 
   const dto = {
@@ -91,6 +92,48 @@ describe('WaitlistService staff ticket language', () => {
     ).toBe('ja');
     expect(
       (await service.listTickets('biru')).data.find(
+        ({ id }) => id === ticket.id,
+      )?.lang,
+    ).toBe('ja');
+  });
+
+  it('returns a verified member’s account language since their emails use it', async () => {
+    const ticket = await takeTicket();
+    await db.insert(schema.user).values({
+      id: 'member',
+      name: 'Guest',
+      email: 'guest@example.com',
+      emailVerified: true,
+      firstName: 'Guest',
+      lang: 'ko',
+      role: 'user',
+    });
+
+    expect(
+      (await service.listAdmin('biru')).tickets.find(
+        ({ id }) => id === ticket.id,
+      )?.lang,
+    ).toBe('ko');
+    expect(
+      (await service.listTickets('biru')).data.find(
+        ({ id }) => id === ticket.id,
+      )?.lang,
+    ).toBe('ko');
+  });
+
+  it('keeps the ticket language while the member has not verified the email', async () => {
+    const ticket = await takeTicket();
+    await db.insert(schema.user).values({
+      id: 'member',
+      name: 'Guest',
+      email: 'guest@example.com',
+      firstName: 'Guest',
+      lang: 'ko',
+      role: 'user',
+    });
+
+    expect(
+      (await service.listAdmin('biru')).tickets.find(
         ({ id }) => id === ticket.id,
       )?.lang,
     ).toBe('ja');
