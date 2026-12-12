@@ -21,6 +21,7 @@ export const catalogErrorCodes = [
   'catalogModifierInUse',
   'catalogModifierNotFound',
   'catalogModifierRuleInvalid',
+  'catalogPromotionBlocked',
   'catalogSectionHasItems',
   'catalogSectionHasSubsections',
   'catalogSectionInUse',

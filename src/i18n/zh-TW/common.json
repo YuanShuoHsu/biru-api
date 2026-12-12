@@ -164,6 +164,7 @@
     "catalogModifierInUse": "以下門市仍在使用此選項：{names}，暫時無法刪除",
     "catalogModifierNotFound": "找不到選項，可能已被刪除",
     "catalogModifierRuleInvalid": "選項的條件不能指向自己、同時需要又排除同一個選項，或和對方選項已設定的條件重複",
+    "catalogPromotionBlocked": "請先把以下獨家項目升級為品牌項目：{names}",
     "catalogSectionHasItems": "此分類底下還有商品，請先移動或刪除",
     "catalogSectionHasSubsections": "此分類底下還有子分類，請先移動或刪除",
     "catalogSectionInUse": "仍有門市設定了此分類，暫時無法刪除",

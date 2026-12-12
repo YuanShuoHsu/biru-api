@@ -38,6 +38,7 @@ import {
   type CatalogModifierRuleKind,
   type CatalogSection,
 } from '../db/schema/catalog.js';
+import type { Language } from '../db/schema/enums.js';
 import {
   menu,
   menuItem,
@@ -101,6 +102,22 @@ const assertNoReferences = (
     },
   );
 };
+
+const promotionDependencies =
+  (kind: 'catalogSection' | 'catalogModifierGroup' | 'catalogItem') =>
+  (rows: { id: string; name: string }[]) =>
+    rows.map((row) => ({ kind, ...row }));
+
+const lockExclusiveSections = (tx: Transaction, lang: Language, where: SQL) =>
+  tx
+    .select({
+      id: catalogSection.id,
+      name: localizedTextSql(catalogSection.name, lang).mapWith(String),
+    })
+    .from(catalogSection)
+    .where(and(where, isNotNull(catalogSection.ownerOrganizationId)))
+    .for('key share')
+    .then(promotionDependencies('catalogSection'));
 
 type ItemAddOn = {
   catalogItemId: string | null;
@@ -671,6 +688,43 @@ export class CatalogService {
     );
   }
 
+  async promoteSection(id: string): Promise<CatalogSection> {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(catalogSection)
+        .where(eq(catalogSection.id, id))
+        .for('no key update');
+      if (!current) throw notFoundError('catalogSectionNotFound');
+      if (current.ownerOrganizationId === null) return current;
+
+      const lang = toLanguage(I18nContext.current()?.lang);
+      assertNoReferences(
+        'catalogPromotionBlocked',
+        'dependencies',
+        current.parentCatalogSectionId
+          ? await lockExclusiveSections(
+              tx,
+              lang,
+              eq(catalogSection.id, current.parentCatalogSectionId),
+            )
+          : [],
+      );
+
+      await tx
+        .update(catalogSection)
+        .set({ sortOrder: sql`${catalogSection.sortOrder} + 1` })
+        .where(isNull(catalogSection.ownerOrganizationId));
+      const [promoted] = await tx
+        .update(catalogSection)
+        .set({ ownerOrganizationId: null, sortOrder: 0, updatedAt: new Date() })
+        .where(eq(catalogSection.id, id))
+        .returning();
+
+      return promoted;
+    });
+  }
+
   async deleteSection(id: string): Promise<CatalogSection> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
@@ -850,6 +904,119 @@ export class CatalogService {
     );
   }
 
+  async promoteItem(id: string): Promise<WithItemLinks<CatalogItem>> {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(catalogItem)
+        .where(eq(catalogItem.id, id))
+        .for('no key update');
+      if (!current) throw notFoundError('catalogItemNotFound');
+
+      const promoted =
+        current.ownerOrganizationId === null
+          ? current
+          : await this.promoteExclusiveItem(tx, current);
+
+      return {
+        ...promoted,
+        modifierGroupIds: await selectModifierGroupIds(tx, id),
+        excludedModifierIds: await selectExcludedModifierIds(tx, id),
+        addOns: await selectAddOns(tx, id),
+      };
+    });
+  }
+
+  private async promoteExclusiveItem(
+    tx: Transaction,
+    { id, catalogSectionId }: CatalogItem,
+  ): Promise<CatalogItem> {
+    const lang = toLanguage(I18nContext.current()?.lang);
+    assertNoReferences('catalogPromotionBlocked', 'dependencies', [
+      ...(catalogSectionId
+        ? await lockExclusiveSections(
+            tx,
+            lang,
+            eq(catalogSection.id, catalogSectionId),
+          )
+        : []),
+      ...(await tx
+        .select({
+          id: catalogModifierGroup.id,
+          name: localizedTextSql(
+            catalogModifierGroup.displayName,
+            lang,
+          ).mapWith(String),
+        })
+        .from(catalogItemModifierGroup)
+        .innerJoin(
+          catalogModifierGroup,
+          eq(
+            catalogModifierGroup.id,
+            catalogItemModifierGroup.catalogModifierGroupId,
+          ),
+        )
+        .where(
+          and(
+            eq(catalogItemModifierGroup.catalogItemId, id),
+            isNotNull(catalogModifierGroup.ownerOrganizationId),
+          ),
+        )
+        .orderBy(
+          asc(catalogItemModifierGroup.sortOrder),
+          asc(catalogModifierGroup.id),
+        )
+        .for('key share', { of: catalogModifierGroup })
+        .then(promotionDependencies('catalogModifierGroup'))),
+      ...(await tx
+        .select({
+          id: catalogItem.id,
+          name: localizedTextSql(catalogItem.name, lang).mapWith(String),
+        })
+        .from(catalogItemAddOn)
+        .innerJoin(
+          catalogItem,
+          eq(catalogItem.id, catalogItemAddOn.addOnCatalogItemId),
+        )
+        .where(
+          and(
+            eq(catalogItemAddOn.catalogItemId, id),
+            isNotNull(catalogItem.ownerOrganizationId),
+          ),
+        )
+        .orderBy(asc(catalogItemAddOn.sortOrder), asc(catalogItem.id))
+        .for('key share', { of: catalogItem })
+        .then(promotionDependencies('catalogItem'))),
+      ...(await tx
+        .select({
+          id: catalogSection.id,
+          name: localizedTextSql(catalogSection.name, lang).mapWith(String),
+        })
+        .from(catalogItemAddOn)
+        .innerJoin(
+          catalogSection,
+          eq(catalogSection.id, catalogItemAddOn.addOnCatalogSectionId),
+        )
+        .where(
+          and(
+            eq(catalogItemAddOn.catalogItemId, id),
+            isNotNull(catalogSection.ownerOrganizationId),
+          ),
+        )
+        .orderBy(asc(catalogItemAddOn.sortOrder), asc(catalogSection.id))
+        .for('key share', { of: catalogSection })
+        .then(promotionDependencies('catalogSection'))),
+    ]);
+
+    const [promoted] = await tx
+      .update(catalogItem)
+      .set({ ownerOrganizationId: null, updatedAt: new Date() })
+      .where(eq(catalogItem.id, id))
+      .returning();
+
+    return promoted;
+  }
+
   async deleteItem(id: string): Promise<WithItemLinks<CatalogItem>> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
@@ -964,6 +1131,30 @@ export class CatalogService {
       ids,
       isNull(catalogModifierGroup.ownerOrganizationId),
     );
+  }
+
+  async promoteModifierGroup(id: string): Promise<CatalogModifierGroup> {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(catalogModifierGroup)
+        .where(eq(catalogModifierGroup.id, id))
+        .for('no key update');
+      if (!current) throw notFoundError('catalogModifierGroupNotFound');
+      if (current.ownerOrganizationId === null) return current;
+
+      await tx
+        .update(catalogModifierGroup)
+        .set({ sortOrder: sql`${catalogModifierGroup.sortOrder} + 1` })
+        .where(isNull(catalogModifierGroup.ownerOrganizationId));
+      const [promoted] = await tx
+        .update(catalogModifierGroup)
+        .set({ ownerOrganizationId: null, sortOrder: 0, updatedAt: new Date() })
+        .where(eq(catalogModifierGroup.id, id))
+        .returning();
+
+      return promoted;
+    });
   }
 
   async deleteModifierGroup(id: string): Promise<CatalogModifierGroup> {
