@@ -37,6 +37,7 @@ import {
 } from '../db/schema/catalog.js';
 import type { LocalizedText } from '../db/schema/enums.js';
 import { menu, menuItem, offer, type Offer } from '../db/schema/menus.js';
+import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   withImageRefs,
@@ -44,6 +45,7 @@ import {
   type WithImageRef,
 } from '../images/image-url.js';
 
+import { notFoundError } from './catalog-errors.js';
 import {
   STORE_CATALOG_ITEM_BOOLEAN_FILTER_FIELDS,
   STORE_CATALOG_ITEM_DATE_FILTER_FIELDS,
@@ -71,9 +73,37 @@ export type StoreCatalogItem = WithImageRef<CatalogItem> & {
   } | null;
 };
 
+export type CatalogItemListing = {
+  organizationId: string;
+  organizationSlug: string;
+  organizationName: string;
+  menuId: string;
+  menuItemId: string;
+  listed: boolean;
+  offer: (Offer & { priceCurrency: string }) | null;
+};
+
 @Injectable()
 export class StoreCatalogService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+
+  private async firstOffers(
+    menuItemIds: string[],
+  ): Promise<Map<string, Offer>> {
+    const offers = menuItemIds.length
+      ? await this.db
+          .select()
+          .from(offer)
+          .where(inArray(offer.menuItemId, menuItemIds))
+          .orderBy(asc(offer.createdAt), asc(offer.id))
+      : [];
+    const offerByMenuItemId = new Map<string, Offer>();
+    for (const row of offers)
+      if (row.menuItemId && !offerByMenuItemId.has(row.menuItemId))
+        offerByMenuItemId.set(row.menuItemId, row);
+
+    return offerByMenuItemId;
+  }
 
   async items(
     organizationId: string,
@@ -217,20 +247,10 @@ export class StoreCatalogService {
     const menuItemIds = rows.flatMap(({ menuItemId }) =>
       menuItemId ? [menuItemId] : [],
     );
-    const [data, offers] = await Promise.all([
+    const [data, offerByMenuItemId] = await Promise.all([
       withImageRefs(this.db, catalogItem, rows),
-      menuItemIds.length
-        ? this.db
-            .select()
-            .from(offer)
-            .where(inArray(offer.menuItemId, menuItemIds))
-            .orderBy(asc(offer.createdAt), asc(offer.id))
-        : [],
+      this.firstOffers(menuItemIds),
     ]);
-    const offerByMenuItemId = new Map<string, Offer>();
-    for (const row of offers)
-      if (row.menuItemId && !offerByMenuItemId.has(row.menuItemId))
-        offerByMenuItemId.set(row.menuItemId, row);
 
     return {
       data: data.map(({ menuItemId, ...row }) => {
@@ -249,5 +269,42 @@ export class StoreCatalogService {
       }),
       total,
     };
+  }
+
+  async listings(catalogItemId: string): Promise<CatalogItemListing[]> {
+    const [item] = await this.db
+      .select({ id: catalogItem.id })
+      .from(catalogItem)
+      .where(eq(catalogItem.id, catalogItemId));
+    if (!item) throw notFoundError('catalogItemNotFound');
+
+    const rows = await this.db
+      .select({
+        organizationId: organization.id,
+        organizationSlug: organization.slug,
+        organizationName: organization.name,
+        currency: organization.currency,
+        menuId: menu.id,
+        menuItemId: menuItem.id,
+      })
+      .from(menuItem)
+      .innerJoin(menu, eq(menu.id, menuItem.menuId))
+      .innerJoin(organization, eq(organization.id, menu.organizationId))
+      .where(eq(menuItem.catalogItemId, catalogItemId))
+      .orderBy(asc(organization.name), asc(organization.id), asc(menuItem.id));
+
+    const offerByMenuItemId = await this.firstOffers(
+      rows.map(({ menuItemId }) => menuItemId),
+    );
+
+    return rows.map(({ currency, ...row }) => {
+      const found = offerByMenuItemId.get(row.menuItemId);
+
+      return {
+        ...row,
+        listed: found?.availability !== 'Discontinued',
+        offer: found ? { ...found, priceCurrency: currency } : null,
+      };
+    });
   }
 }

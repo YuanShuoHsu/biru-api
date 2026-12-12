@@ -39,13 +39,18 @@ import { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
 import { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
 import { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifier-group.dto.js';
 import { UpdateCatalogModifierDto } from './dto/update-catalog-modifier.dto.js';
+import { CatalogItemListingListResponseDto } from './dto/store-catalog-item-response.dto.js';
 import { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
+import { StoreCatalogService } from './store-catalog.service.js';
 
 @ApiTags('catalog')
 @UseGuards(AdminGuard)
 @Controller('catalog')
 export class AdminCatalogController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(
+    private readonly catalogService: CatalogService,
+    private readonly storeCatalogService: StoreCatalogService,
+  ) {}
 
   @Post('sections')
   @Audit('catalogSection', { response: true })
@@ -183,6 +188,17 @@ export class AdminCatalogController {
       'catalogItem',
       await this.catalogService.item(catalogItemId),
     );
+  }
+
+  @Get('items/:catalogItemId/listings')
+  @ApiOperation({ summary: '取得目錄品項在各門市的上架列' })
+  @ApiOkResponse({ type: CatalogItemListingListResponseDto })
+  async findItemListings(
+    @Param('catalogItemId') catalogItemId: string,
+  ): Promise<CatalogItemListingListResponseDto> {
+    const data = await this.storeCatalogService.listings(catalogItemId);
+
+    return { data, total: data.length };
   }
 
   @Patch('items/:catalogItemId')

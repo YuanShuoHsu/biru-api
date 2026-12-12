@@ -53,3 +53,23 @@ export class StoreCatalogItemListResponseDto {
   data: StoreCatalogItemResponseDto[];
   @ApiProperty() total: number;
 }
+
+export class CatalogItemListingResponseDto extends StoreCatalogListingResponseDto {
+  @ApiProperty()
+  organizationId: string;
+
+  @ApiProperty()
+  organizationSlug: string;
+
+  @ApiProperty()
+  organizationName: string;
+
+  @ApiProperty()
+  menuId: string;
+}
+
+export class CatalogItemListingListResponseDto {
+  @ApiProperty({ type: [CatalogItemListingResponseDto] })
+  data: CatalogItemListingResponseDto[];
+  @ApiProperty() total: number;
+}
