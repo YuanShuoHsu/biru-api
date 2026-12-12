@@ -40,8 +40,8 @@ import type { AttendanceActor } from './attendance-actor.js';
 import {
   assertPayrollUnlocked,
   auditChanges,
+  exportAuditChanges,
   lockOrganization,
-  redactAuditFields,
   type RestoredRecord,
   type Transaction,
   writeAudit,
@@ -514,22 +514,10 @@ export class AttendanceParentalService {
         actor,
         'parentalReturn.export',
         actor.organizationId,
-        Object.fromEntries(
-          Object.entries({
-            ...redactAuditFields(
-              Object.fromEntries(Object.entries(query)),
-              new Set([
-                'quickFilterValue',
-                ...(query.filterField &&
-                ATTENDANCE_PARENTAL_RETURN_STRING_FILTER_FIELDS.some(
-                  (field) => field === query.filterField,
-                )
-                  ? ['filterValue']
-                  : []),
-              ]),
-            ),
-            rowCount: rows.length,
-          }).filter(([, value]) => value !== undefined),
+        exportAuditChanges(
+          query,
+          ATTENDANCE_PARENTAL_RETURN_STRING_FILTER_FIELDS,
+          rows.length,
         ),
       ),
     );
