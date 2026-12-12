@@ -1,6 +1,7 @@
 // https://better-auth.com/docs/concepts/hooks
 
 import { Logger } from '@nestjs/common';
+import { BASE_ERROR_CODES } from 'better-auth';
 
 import {
   APIError,
@@ -404,6 +405,25 @@ const requestsManyRoles = (requested: unknown) => {
   );
 };
 
+// 新增通行金鑰（generate-register-options、verify-registration）已由 plugin 要求近期登入
+const FRESH_SESSION_PATHS = new Set(['/passkey/delete-passkey']);
+
+// https://better-auth.com/docs/concepts/session-management#session-freshness
+const assertFreshSession = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx(ctx);
+  if (!session) return;
+
+  const { freshAge } = ctx.context.sessionConfig;
+  if (
+    freshAge !== 0 &&
+    Date.now() - new Date(session.session.createdAt).getTime() >=
+      freshAge * 1000
+  )
+    throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
+};
+
 const REVOKE_SESSION_PATHS = new Set([
   '/admin/revoke-user-session',
   '/admin/revoke-user-sessions',
@@ -462,6 +482,8 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
   before: createAuthMiddleware(async (ctx) => {
     try {
       if (ctx.path === '/sign-in/social') await rememberSignInLanguage(ctx);
+
+      if (FRESH_SESSION_PATHS.has(ctx.path)) await assertFreshSession(ctx);
 
       if (
         ctx.path === '/admin/remove-user' ||
