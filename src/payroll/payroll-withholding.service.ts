@@ -321,7 +321,7 @@ export class PayrollWithholdingService {
     }));
   }
 
-  private async people(organizationId: string) {
+  private async people(organizationId: string, employeeId?: string) {
     const [employees, identities, requests] = await Promise.all([
       this.db
         .select({
@@ -331,15 +331,34 @@ export class PayrollWithholdingService {
         })
         .from(attendanceEmployee)
         .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .where(eq(attendanceEmployee.organizationId, organizationId)),
+        .where(
+          and(
+            eq(attendanceEmployee.organizationId, organizationId),
+            employeeId ? eq(attendanceEmployee.id, employeeId) : undefined,
+          ),
+        ),
       this.db
         .select()
         .from(payrollTaxIdentity)
-        .where(eq(payrollTaxIdentity.organizationId, organizationId)),
+        .where(
+          and(
+            eq(payrollTaxIdentity.organizationId, organizationId),
+            employeeId
+              ? eq(payrollTaxIdentity.employeeId, employeeId)
+              : undefined,
+          ),
+        ),
       this.db
         .select()
         .from(payrollCertificateRequest)
-        .where(eq(payrollCertificateRequest.organizationId, organizationId)),
+        .where(
+          and(
+            eq(payrollCertificateRequest.organizationId, organizationId),
+            employeeId
+              ? eq(payrollCertificateRequest.employeeId, employeeId)
+              : undefined,
+          ),
+        ),
     ]);
     const identityOf = (employeeId: string): Identity | undefined => {
       const row = identities.find((item) => item.employeeId === employeeId);
@@ -549,32 +568,36 @@ export class PayrollWithholdingService {
   }
 
   async mine(actor: AttendanceActor) {
-    const [employee] = await this.db
-      .select({
-        id: attendanceEmployee.id,
-        name: user.name,
-        legalStatus: attendanceEmployee.legalStatus,
-      })
-      .from(attendanceEmployee)
-      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-      .where(
-        and(
-          eq(attendanceEmployee.organizationId, actor.organizationId),
-          eq(attendanceEmployee.userId, actor.userId),
+    const [[employee], unit] = await Promise.all([
+      this.db
+        .select({
+          id: attendanceEmployee.id,
+          name: user.name,
+          legalStatus: attendanceEmployee.legalStatus,
+        })
+        .from(attendanceEmployee)
+        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+        .where(
+          and(
+            eq(attendanceEmployee.organizationId, actor.organizationId),
+            eq(attendanceEmployee.userId, actor.userId),
+          ),
         ),
-      );
-    const unit = await this.unitOf(actor.organizationId);
+      this.unitOf(actor.organizationId),
+    ]);
     if (!employee || !unit) return [];
-    const { identityOf, requested } = await this.people(actor.organizationId);
+    const [{ identityOf, requested }, statements] = await Promise.all([
+      this.people(actor.organizationId, employee.id),
+      this.statements(
+        actor.organizationId,
+        '',
+        platformDateString(new Date(Date.now() + DAY_MS)),
+        employee.id,
+      ),
+    ]);
     const identity = identityOf(employee.id);
     if (!identity) return [];
     const currentYear = toPlatformTime(new Date()).getUTCFullYear();
-    const statements = await this.statements(
-      actor.organizationId,
-      '',
-      platformDateString(new Date(Date.now() + DAY_MS)),
-      employee.id,
-    );
     const { businessNumber, name, address, agentName } = unit;
     const base = {
       unit: { businessNumber, name, address, agentName },
