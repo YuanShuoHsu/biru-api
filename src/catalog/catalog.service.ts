@@ -103,19 +103,42 @@ const assertNoReferences = (
   );
 };
 
+type PromotionDependency = {
+  kind: 'catalogSection' | 'catalogModifierGroup' | 'catalogItem';
+  id: string;
+  name: string;
+};
+
 const promotionDependencies =
-  (kind: 'catalogSection' | 'catalogModifierGroup' | 'catalogItem') =>
+  (kind: PromotionDependency['kind']) =>
   (rows: { id: string; name: string }[]) =>
     rows.map((row) => ({ kind, ...row }));
 
-const lockExclusiveSections = (tx: Transaction, lang: Language, where: SQL) =>
+const assertPromotable = (dependencies: PromotionDependency[]) =>
+  assertNoReferences(
+    'catalogPromotionBlocked',
+    'dependencies',
+    dependencies.filter(
+      (dependency, index) =>
+        dependencies.findIndex(
+          ({ kind, id }) => kind === dependency.kind && id === dependency.id,
+        ) === index,
+    ),
+  );
+
+const lockExclusiveSection = (tx: Transaction, lang: Language, id: string) =>
   tx
     .select({
       id: catalogSection.id,
       name: localizedTextSql(catalogSection.name, lang).mapWith(String),
     })
     .from(catalogSection)
-    .where(and(where, isNotNull(catalogSection.ownerOrganizationId)))
+    .where(
+      and(
+        eq(catalogSection.id, id),
+        isNotNull(catalogSection.ownerOrganizationId),
+      ),
+    )
     .for('key share')
     .then(promotionDependencies('catalogSection'));
 
@@ -699,15 +722,9 @@ export class CatalogService {
       if (current.ownerOrganizationId === null) return current;
 
       const lang = toLanguage(I18nContext.current()?.lang);
-      assertNoReferences(
-        'catalogPromotionBlocked',
-        'dependencies',
+      assertPromotable(
         current.parentCatalogSectionId
-          ? await lockExclusiveSections(
-              tx,
-              lang,
-              eq(catalogSection.id, current.parentCatalogSectionId),
-            )
+          ? await lockExclusiveSection(tx, lang, current.parentCatalogSectionId)
           : [],
       );
 
@@ -932,13 +949,9 @@ export class CatalogService {
     { id, catalogSectionId }: CatalogItem,
   ): Promise<CatalogItem> {
     const lang = toLanguage(I18nContext.current()?.lang);
-    assertNoReferences('catalogPromotionBlocked', 'dependencies', [
+    assertPromotable([
       ...(catalogSectionId
-        ? await lockExclusiveSections(
-            tx,
-            lang,
-            eq(catalogSection.id, catalogSectionId),
-          )
+        ? await lockExclusiveSection(tx, lang, catalogSectionId)
         : []),
       ...(await tx
         .select({
@@ -1142,6 +1155,58 @@ export class CatalogService {
         .for('no key update');
       if (!current) throw notFoundError('catalogModifierGroupNotFound');
       if (current.ownerOrganizationId === null) return current;
+
+      const lang = toLanguage(I18nContext.current()?.lang);
+      assertPromotable(
+        await tx
+          .select({
+            id: catalogModifierGroup.id,
+            name: localizedTextSql(
+              catalogModifierGroup.displayName,
+              lang,
+            ).mapWith(String),
+          })
+          .from(catalogModifierGroup)
+          .where(
+            and(
+              ne(catalogModifierGroup.id, id),
+              isNotNull(catalogModifierGroup.ownerOrganizationId),
+              inArray(
+                catalogModifierGroup.id,
+                tx
+                  .select({ id: catalogModifier.catalogModifierGroupId })
+                  .from(catalogModifier)
+                  .where(
+                    inArray(
+                      catalogModifier.id,
+                      tx
+                        .select({
+                          id: catalogModifierRule.otherCatalogModifierId,
+                        })
+                        .from(catalogModifierRule)
+                        .where(
+                          inArray(
+                            catalogModifierRule.catalogModifierId,
+                            tx
+                              .select({ id: catalogModifier.id })
+                              .from(catalogModifier)
+                              .where(
+                                eq(catalogModifier.catalogModifierGroupId, id),
+                              ),
+                          ),
+                        ),
+                    ),
+                  ),
+              ),
+            ),
+          )
+          .orderBy(
+            asc(catalogModifierGroup.sortOrder),
+            asc(catalogModifierGroup.id),
+          )
+          .for('key share')
+          .then(promotionDependencies('catalogModifierGroup')),
+      );
 
       await tx
         .update(catalogModifierGroup)

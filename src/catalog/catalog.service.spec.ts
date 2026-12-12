@@ -2208,6 +2208,135 @@ describe('CatalogService', () => {
       expect((await service.item('local-latte')).ownerOrganizationId).toBe(ORG);
     });
 
+    describe('群組內選項的規則', () => {
+      beforeEach(async () => {
+        await db.insert(catalogModifierGroup).values({
+          id: 'local-group-2',
+          ownerOrganizationId: ORG,
+          displayName: name('本店糖漿'),
+          sortOrder: 1,
+        });
+        await db.insert(catalogModifier).values([
+          {
+            id: 'local-pearl',
+            catalogModifierGroupId: 'local-group',
+            displayName: name('本店珍珠'),
+          },
+          {
+            id: 'local-jelly',
+            catalogModifierGroupId: 'local-group',
+            displayName: name('本店仙草'),
+          },
+          {
+            id: 'local-syrup',
+            catalogModifierGroupId: 'local-group-2',
+            displayName: name('本店糖漿'),
+          },
+          {
+            id: 'other-syrup',
+            catalogModifierGroupId: 'other-group',
+            displayName: name('他店糖漿'),
+          },
+          {
+            id: 'half',
+            catalogModifierGroupId: 'sugar',
+            displayName: name('半糖'),
+          },
+        ]);
+      });
+
+      it('選項的規則指向其他獨家群組的選項時拒絕並列出那些群組', async () => {
+        await db.insert(catalogModifierRule).values([
+          {
+            id: 'pearl-requires-syrup',
+            catalogModifierId: 'local-pearl',
+            otherCatalogModifierId: 'local-syrup',
+            kind: 'requires',
+          },
+          {
+            id: 'jelly-excludes-syrup',
+            catalogModifierId: 'local-jelly',
+            otherCatalogModifierId: 'local-syrup',
+            kind: 'excludes',
+          },
+          {
+            id: 'jelly-excludes-other-syrup',
+            catalogModifierId: 'local-jelly',
+            otherCatalogModifierId: 'other-syrup',
+            kind: 'excludes',
+          },
+        ]);
+
+        const response = await errorResponse(
+          service.promoteModifierGroup('local-group'),
+        );
+
+        expect(response).toMatchObject({ code: 'catalogPromotionBlocked' });
+        expect(response?.dependencies).toEqual([
+          {
+            kind: 'catalogModifierGroup',
+            id: 'other-group',
+            name: '他店加料',
+          },
+          {
+            kind: 'catalogModifierGroup',
+            id: 'local-group-2',
+            name: '本店糖漿',
+          },
+        ]);
+        expect((await rowsOf(catalogModifierGroup))['local-group']).toEqual([
+          ORG,
+          0,
+        ]);
+      });
+
+      it('規則只指向同群組或品牌群組的選項時照常升級', async () => {
+        await db.insert(catalogModifierRule).values([
+          {
+            id: 'pearl-excludes-jelly',
+            catalogModifierId: 'local-pearl',
+            otherCatalogModifierId: 'local-jelly',
+            kind: 'excludes',
+          },
+          {
+            id: 'pearl-requires-half',
+            catalogModifierId: 'local-pearl',
+            otherCatalogModifierId: 'half',
+            kind: 'requires',
+          },
+          {
+            id: 'syrup-requires-pearl',
+            catalogModifierId: 'local-syrup',
+            otherCatalogModifierId: 'local-pearl',
+            kind: 'requires',
+          },
+        ]);
+
+        expect(await service.promoteModifierGroup('local-group')).toMatchObject(
+          { id: 'local-group', ownerOrganizationId: null },
+        );
+      });
+    });
+
+    it('同一個獨家分類既是所在分類也是加購分類時只列一次', async () => {
+      await db.insert(catalogItem).values({
+        id: 'local-latte',
+        ownerOrganizationId: ORG,
+        catalogSectionId: 'local',
+        name: name('本店拿鐵'),
+      });
+      await db.insert(catalogItemAddOn).values({
+        id: 'latte-local',
+        catalogItemId: 'local-latte',
+        addOnCatalogSectionId: 'local',
+        sortOrder: 0,
+      });
+
+      expect(
+        (await errorResponse(service.promoteItem('local-latte')))?.dependencies,
+      ).toEqual([{ kind: 'catalogSection', id: 'local', name: '本店限定' }]);
+    });
+
     it('POST promote 以品項為對象寫入異動紀錄', async () => {
       await db.delete(auditLog);
       const request = {
