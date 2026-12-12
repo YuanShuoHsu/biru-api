@@ -567,9 +567,9 @@ export const resolveAuditLabels = async (
             resourceId,
             { resourceLabel: asLabel(row.code), ancestorIds: [] },
           ];
-        case 'banner':
         case 'pointTransaction':
           return [resourceId, { resourceLabel: null, ancestorIds: [] }];
+        case 'banner':
         case 'storePhoto':
           return [
             resourceId,

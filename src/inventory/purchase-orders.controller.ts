@@ -179,6 +179,25 @@ export class PurchaseOrdersController {
     );
   }
 
+  @Post(':purchaseOrderId/close')
+  @HttpCode(200)
+  @Roles({ purchasing: ['update'] }, 'organizationSlug')
+  @Audit('purchaseOrder', { param: 'purchaseOrderId' })
+  @ApiOkResponse({ type: PurchaseOrderResponseDto })
+  @ApiOperation({
+    summary: '結案部分到貨的採購單；供應商不再補送剩下的品項時使用',
+  })
+  close(
+    @OrganizationId() organizationId: string,
+    @Param('purchaseOrderId') purchaseOrderId: string,
+  ): Promise<PurchaseOrderResponseDto> {
+    return this.purchaseOrdersService.transition(
+      organizationId,
+      purchaseOrderId,
+      'close',
+    );
+  }
+
   @Delete(':purchaseOrderId')
   @HttpCode(204)
   @Roles({ purchasing: ['delete'] }, 'organizationSlug')

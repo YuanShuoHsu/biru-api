@@ -77,12 +77,13 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | OrganizationsModule   | `src/organizations/`    | 組織（tenant）、團隊、成員                                                                     |
 | UsersModule           | `src/users/`            | 管理員的使用者列表、統計、批次刪除、session（單一使用者的讀取／更新／移除：better-auth admin） |
 | MenusModule           | `src/menus/`            | 菜單、分類、品項、offer、加購、客製選項                                                        |
-| CatalogModule         | `src/catalog/`          | 品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD 與排序               |
+| CatalogModule         | `src/catalog/`          | 品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD，門市的目錄檢視      |
 | OrdersModule          | `src/orders/`           | 訂單生命週期、付款紀錄、品項銷售報表                                                           |
 | SharedCartsModule     | `src/shared-carts/`     | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule         | `src/coupons/`          | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule          | `src/points/`           | 會員點數交易、兌換、全品牌點數規則                                                             |
 | MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
+| LeaderboardsModule    | `src/leaderboards/`     | 會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`             |
 | BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
 | StorePhotosModule     | `src/store-photos/`     | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
 | ImagesModule          | `src/images/`           | 圖片端點、S3 相容儲存上傳與孤兒清理（見「Images」）                                            |
@@ -153,7 +154,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 在全新的資料庫上 `drizzle-kit migrate` 會失敗（exit 1、沒有訊息）：它把所有待執行的 migration 放在同一個 transaction 套用，而 `0098`／`0105` 用到 `0084`／`0103` 新增的 enum 值，Postgres 在它們 commit 前會拒絕。改用 `pnpm tsx scripts/migrate-fresh-db.ts` 建立空資料庫：它讓每個 migration 各自在自己的 transaction 中套用，並像 `drizzle-kit migrate` 一樣記錄到 `drizzle.__drizzle_migrations`，所以之後的 migration 仍走 `drizzle-kit migrate`。它需要環境變數中的 `DATABASE_URL`，且會拒絕已經有資料表的資料庫。
 
-接著用 `pnpm tsx scripts/seed-e2e.ts` 為端對端測試填入資料：一間門市（`e2e-store`，經營類型 `direct`，每天全天營業），含菜單、客製選項、一個加購與食材，以及五個已驗證的帳號：平台管理員、門市 `owner`、`admin`、`member`，以及不屬於任何門市的顧客。它需要環境變數中的 `DATABASE_URL`（絕不使用 `.env`）與 `E2E_{PLATFORM_ADMIN,OWNER,ADMIN,MEMBER,CUSTOMER}_{EMAIL,PASSWORD}`，且資料庫一有任何 organization 就拒絕執行，所以它永遠不會寫進共用資料庫。
+接著用 `pnpm tsx scripts/seed-e2e.ts` 為端對端測試填入資料：一間門市（`e2e-store`，經營類型 `direct`，每天全天營業，允許門市自訂售價），含菜單、客製選項、一個加購與食材，以及五個已驗證的帳號：平台管理員、門市 `owner`、`admin`、`member`，以及不屬於任何門市的顧客。它需要環境變數中的 `DATABASE_URL`（絕不使用 `.env`）與 `E2E_{PLATFORM_ADMIN,OWNER,ADMIN,MEMBER,CUSTOMER}_{EMAIL,PASSWORD}`，且資料庫一有任何 organization 就拒絕執行，所以它永遠不會寫進共用資料庫。
 
 每個業務資料表都有 `record_deleted_row` BEFORE DELETE trigger，把該列複製到 `deleted_record`（連帶刪除的子列會落在同一個 `batch_id`，也就是同一個 transaction）。這個 trigger 是在 `0190` 掛到當時已存在的資料表上，所以**新資料表需要在建立它的 migration 裡自己寫 `CREATE TRIGGER`**，除非它屬於 `UNTRACKED_TABLES`（`src/deleted-records/deleted-record-tables.ts`，與 migration 保持一致）。app 啟動時會對缺少 trigger 的資料表記錄警告。這些列 30 天後清除；根資料表在 `RESTORABLE_TABLES` 中的 batch，可由平台管理員還原，或由角色擁有該資料表 `RESTORE_PERMISSIONS` 動作的門市成員還原（還原 owner 成員或邀請需要 `owner`）。排程的保存期限清除必須在其 transaction 內執行 `set_config('app.skip_deleted_record', 'on', true)`，讓過期不被當成刪除擷取（見 `TasksService.purge`）；絕不在連線池上用 session 層級的 `SET`。
 
@@ -225,7 +226,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 有 `daily_limit` 的 `offer` 與門市 `modifier` 是每日限量的品項與客製選項：它的 `inventory_level.value` 保持為今天剩下的數量（選項以選了它的品項與加購份數合計扣，保留在 `held_modifier_stock`），並在每個營業日開始時重設為 `daily_limit`；每間門市的營業日從前一天打烊到當天開店的中點開始（`loadBusinessDay`，`src/inventory/offer-daily-limit.ts`，含特殊營業時間）；沒有打烊空檔的門市取該週開始前 90 天每個營業日平均訂單最少的整點，門市自己不足 28 天的資料時改用全品牌合計，全品牌也不足才用 04:00，結果依門市與週快取在記憶體。`daily_limit_reset_on` 是它上次重設的營業日；`MenuStockService.resetDailyLimits` 會重設所有落後的 offer 與選項，再更新售完狀態。每小時的 cron 對每間門市執行它，點餐菜單讀取、下單與付款結果也會先對自己的門市執行它，所以 cron 漏跑或停用都不影響。它們在訂單的 transaction 之前執行它，絕不在 transaction 之內：它會鎖住該門市所有到期的 offer 與選項，這會破壞訂單先鎖 offer、再鎖 modifier、各自以 id 遞增上鎖的順序。設定新的 `daily_limit` 時，今天剩下的數量設為上限減去今天訂單保留的數量（`held_offer_stock`／`held_modifier_stock`），最低為 0，且只有 `menu: ['update']` 能變更它；清除它則保留送來的剩餘數量。取消之前營業日的訂單，不會把它保留的份數還給每日限量的 offer 或選項。
 
-`offer.eligible_quantity.maxValue` 是限購，只能設在有 `daily_limit` 的 offer 上且不大於它（清除 `daily_limit` 前要先清除它），只有 `menu: ['update']` 能變更。`OrderPricingService.resolveOrderItems` 把同一品項在一筆訂單內的份數（含作為加購品的份數）合計比對；帶會員時改比對加上 `purchasedToday`（`src/orders/eligible-quantity.ts`：同門市、同營業日、不含 `OrderCancelled`、`OrderProblem` 與 `OrderReturned` 的訂單；前台從 `GET /api/users/me/purchased-today` 取得）的份數。下單時會員的檢查要在鎖住 `organization` 列之後、於訂單的 transaction 內重做（`assertMemberEligibleQuantities`），否則同一會員同時下的兩張單都會通過。共享購物車的加入只檢查單筆合計，累計算在送出的會員身上。
+`offer` 與門市 `modifier` 的 `eligible_quantity.maxValue` 是限購，只能設在有 `daily_limit` 的列上且不大於它（清除 `daily_limit` 前要先清除它），只有 `menu: ['update']` 能變更。`OrderPricingService.resolveOrderItems` 把同一品項在一筆訂單內的份數（含作為加購品的份數）、選了同一選項的品項與加購份數各自合計比對；帶會員時改比對加上 `purchasedToday`／`modifiersPurchasedToday`（`src/orders/eligible-quantity.ts`：同門市、同營業日、不含 `OrderCancelled`、`OrderProblem` 與 `OrderReturned` 的訂單；前台從 `GET /api/users/me/purchased-today` 與其 `/modifiers` 取得）的份數。下單時會員的檢查要在鎖住 `organization` 列之後、於訂單的 transaction 內重做（`assertMemberEligibleQuantities`），否則同一會員同時下的兩張單都會通過。共享購物車的加入只檢查單筆合計，累計算在送出的會員身上。
 
 `inventory_transaction.created_by` 是記錄盤點（包括與食材一起儲存的期初庫存與盤點）、批次、耗損或進貨單的使用者（`session.user.id`，從 controller 往下傳）；訂單消耗與還原則留空。新的、由員工發起並寫入異動的路徑必須傳入它：產品耗損沒有 `@Audit`，所以這個欄位是誰做的唯一紀錄。
 

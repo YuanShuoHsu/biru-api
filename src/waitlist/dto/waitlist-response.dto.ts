@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
+import { languagesEnum, type Language } from '../../db/schema/enums.js';
 import { PublicSpecialHoursDto } from '../../organizations/dto/special-hours.dto.js';
 import {
   waitlistTicketStatusEnum,
@@ -86,6 +87,14 @@ export class AdminWaitlistTicketDto extends WaitlistTicketResponseDto {
   })
   availableTransitions: StaffTransitionStatus[];
   @ApiPropertyOptional() email: string | null;
+
+  @ApiProperty({
+    description:
+      '顧客收候位通知信實際使用的語言：email 屬於已驗證會員時為其帳號語言，否則為號碼牌設定的語言',
+    enum: languagesEnum.enumValues,
+  })
+  lang: Language;
+
   @ApiProperty({ description: '已叫號且超過保留期限' }) overdue: boolean;
   @ApiPropertyOptional({
     description: '候位結束 30 天後清除個資，此時為 null',

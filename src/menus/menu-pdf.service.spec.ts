@@ -165,7 +165,7 @@ describe('MenuPdfService', () => {
       translate.mock.calls
         .filter(([key]) => key === 'common.menus.pdf.option')
         .map(([, options]) => {
-          const { name, values } = options?.args as {
+          const { name, values } = (options?.args ?? {}) as {
             name: string;
             values: string;
           };
@@ -203,6 +203,55 @@ describe('MenuPdfService', () => {
     expect(content).toContain('/DeviceCMYK cs\n0.62 0.36 0.31 0.25 scn');
     expect(content).toContain('/DeviceCMYK CS\n0.62 0.36 0.31 0.25 SCN');
     expect(content).not.toContain('DeviceRGB');
+  });
+
+  it('draws the logo mark in the brand CMYK colors left of the store name', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '飲品', items: 1 }]),
+    );
+    const { drawn } = recordText();
+
+    const content = contentOf(await service.orderMenu('org-1', 'zh-TW'));
+
+    for (const cmyk of [
+      '0.62 0.36 0.31 0.25',
+      '0.04 0.03 0.07 0',
+      '0.17 0.4 0.67 0.07',
+      '0.33 0.36 0.47 0.06',
+      '0.58 0.52 0.55 0.3',
+      '0.67 0.6 0.58 0.45',
+      '0.13 0.26 0.27 0',
+      '0.53 0.27 0.36 0.1',
+      '0.8 0.57 0.5 0.55',
+      '0.22 0.38 0.35 0.05',
+      '0 0 0 0',
+    ])
+      expect(content).toContain(`/DeviceCMYK cs\n${cmyk} scn`);
+    expect(content).toMatch(/\nf\*\n/);
+    expect(content).not.toContain('DeviceRGB');
+    expect(drawn.find(({ text }) => text.startsWith('碧'))?.x).toBeCloseTo(
+      mm(20 + 26 + 6),
+    );
+  });
+
+  it('centers the title on the logo mark until a wrapped title outgrows it', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '飲品', items: 1 }]),
+    );
+    const titleTop = async (name: string) => {
+      findFirst.mockResolvedValue({ name });
+      const { drawn } = recordText();
+      await service.orderMenu('org-1', 'zh-TW');
+      vi.restoreAllMocks();
+      return Math.min(
+        ...drawn.filter(({ text }) => name.includes(text)).map(({ y }) => y),
+      );
+    };
+
+    expect(await titleTop('碧露 信義店')).toBeGreaterThan(mm(16));
+    expect(await titleTop('碧露 信義店 松山文創園區 南港展覽館')).toBeCloseTo(
+      mm(16),
+    );
   });
 
   it('marks the file as PDF/X-1a:2003 for the FOGRA39 printing condition', async () => {
@@ -340,7 +389,8 @@ describe('MenuPdfService', () => {
       'served iced only.',
     );
     for (const { text } of description) expect(text).not.toMatch(/^ | $/);
-    for (const { column, right } of drawn)
+    const sectionTop = drawn.find(({ text }) => text === '飲品')?.y ?? 0;
+    for (const { column, right } of drawn.filter(({ y }) => y >= sectionTop))
       expect(right).toBeLessThanOrEqual(COLUMN_RIGHTS[column] + 0.01);
   });
 

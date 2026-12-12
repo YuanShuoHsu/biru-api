@@ -37,6 +37,7 @@ const item = (overrides: object = {}) => ({
   packageUnitCode: 'LTR' as const,
   quantity: '3.000',
   unitPrice: '200.00',
+  receivedQuantity: '0.000',
   ...overrides,
 });
 
@@ -64,6 +65,7 @@ const orderOf = (overrides: object = {}): PurchaseOrderResponseDto => ({
       unitPrice: '166.67',
     }),
   ],
+  unorderedItems: [],
   createdAt: new Date('2026-12-09T01:00:00Z'),
   updatedAt: new Date('2026-12-10T01:30:00Z'),
   ...overrides,

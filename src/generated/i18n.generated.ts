@@ -344,6 +344,7 @@ export type I18nTranslations = {
             "purchaseOrderItemsMissing": string;
             "purchaseOrderNotDraft": string;
             "purchaseOrderNotFound": string;
+            "purchaseOrderNotReceivable": string;
             "purchaseOrderPackageMissing": string;
             "purchaseOrderPdf": {
                 "cancelled": string;
@@ -369,6 +370,7 @@ export type I18nTranslations = {
             "receiptPackageMissing": string;
             "receiptQuantityRequired": string;
             "receiptSourcedIngredient": string;
+            "receiptSupplierMismatch": string;
             "recipeInUseAsSource": string;
             "recipeIngredientExists": string;
             "recipeIngredientNotFound": string;

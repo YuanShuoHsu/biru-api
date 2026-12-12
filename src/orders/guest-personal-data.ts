@@ -23,7 +23,7 @@ import { ORDER_ENDED_STATUSES, order } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { earliestVoidableInvoiceDate } from '../ecpay/utils/refund-plan.js';
 
-import { isCountedOrder } from './counted-orders.js';
+import { isEffectiveOrder } from './counted-orders.js';
 
 const PERSONAL_DATA_ERASE_BATCH_SIZE = 1000;
 
@@ -78,8 +78,7 @@ const isPersonalDataErasable = (database: DrizzleDB | Transaction, now: Date) =>
               and(
                 eq(invoice.status, 'pending'),
                 isNotNull(order.paymentDate),
-                isCountedOrder,
-                ne(order.orderStatus, 'OrderReturned'),
+                isEffectiveOrder,
               ),
               and(
                 ne(invoice.status, 'voided'),

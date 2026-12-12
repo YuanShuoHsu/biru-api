@@ -1,0 +1,3 @@
+ALTER TABLE "inventory_receipt" ADD COLUMN "purchase_order_id" text;--> statement-breakpoint
+ALTER TABLE "inventory_receipt" ADD CONSTRAINT "inventory_receipt_purchase_order_id_purchase_order_id_fk" FOREIGN KEY ("purchase_order_id") REFERENCES "public"."purchase_order"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "inventoryReceipt_purchaseOrderId_idx" ON "inventory_receipt" USING btree ("purchase_order_id");

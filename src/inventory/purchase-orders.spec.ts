@@ -420,6 +420,26 @@ describe('採購單', () => {
     },
   );
 
+  it('只有部分到貨的採購單可以手動結案', async () => {
+    const order = await draft();
+
+    for (const status of ['draft', 'submitted', 'received', 'cancelled']) {
+      await setStatus(order.id, status);
+      expect(
+        await failureOf(service.transition(ORG, order.id, 'close')),
+      ).toEqual({ code: 'purchaseOrderStatusConflict', status: 409 });
+    }
+
+    await setStatus(order.id, 'partiallyReceived');
+    const closed = await service.transition(ORG, order.id, 'close');
+
+    expect(closed.status).toBe('received');
+    expect(closed.unorderedItems).toEqual([]);
+    expect(
+      closed.items.map(({ receivedQuantity }) => receivedQuantity),
+    ).toEqual(['0.000', '0.000']);
+  });
+
   it('只能刪除草稿，連同明細一起刪', async () => {
     const order = await draft();
 

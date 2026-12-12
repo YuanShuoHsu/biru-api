@@ -107,7 +107,18 @@ class PurchaseOrderItemResponseDto {
     type: String,
   })
   unitPrice: string | null;
+  @ApiProperty({
+    example: '2000.000',
+    description:
+      '對照這張採購單點收的進貨合計，單位為食材的 unitCode；沒有到貨為 0.000',
+  })
+  receivedQuantity: string;
 }
+
+class PurchaseOrderUnorderedItemResponseDto extends PickType(
+  PurchaseOrderItemResponseDto,
+  ['ingredientId', 'ingredientName', 'unitCode', 'receivedQuantity'] as const,
+) {}
 
 export class PurchaseOrderResponseDto {
   @ApiProperty() id: string;
@@ -135,12 +146,18 @@ export class PurchaseOrderResponseDto {
   createdByEmail: string | null;
   @ApiProperty({ type: [PurchaseOrderItemResponseDto] })
   items: PurchaseOrderItemResponseDto[];
+  @ApiProperty({
+    type: [PurchaseOrderUnorderedItemResponseDto],
+    description: '對照這張採購單點收、但不在採購單上的食材（換品或多送）',
+  })
+  unorderedItems: PurchaseOrderUnorderedItemResponseDto[];
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
 }
 
 class PurchaseOrderSummaryDto extends OmitType(PurchaseOrderResponseDto, [
   'items',
+  'unorderedItems',
 ] as const) {
   @ApiProperty() itemCount: number;
 }
