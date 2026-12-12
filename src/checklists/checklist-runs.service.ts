@@ -70,10 +70,11 @@ export class ChecklistRunsService {
   }
 
   async today(organizationId: string): Promise<ChecklistRunDto[]> {
-    const businessDate = await this.businessDate(organizationId);
-    const templates = (
-      await this.templatesService.findAllWithDefaults(organizationId)
-    ).filter(({ enabled }) => enabled);
+    const [businessDate, allTemplates] = await Promise.all([
+      this.businessDate(organizationId),
+      this.templatesService.findAllWithDefaults(organizationId),
+    ]);
+    const templates = allTemplates.filter(({ enabled }) => enabled);
     const runs = templates.length
       ? await this.db
           .select()
