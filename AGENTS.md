@@ -117,7 +117,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 
-- `users.ts` — `user`、`session`、`account`、`verification`、`twoFactor`（由 better-auth 管理）
+- `users.ts` — `user`、`session`、`account`、`verification`、`twoFactor`、`passkey`（由 better-auth 管理）
 - `organizations.ts` — `organization`、`organizationSlugHistory`、`organizationQrSecret`、`organizationOperatingType`、`organizationSpecialHours`、`team`、`teamMember`、`member`、`invitation`
   — 不能公開的門市資料要放在以 `organization_id` 為 key 的獨立資料表，絕不放在 `organization` 上：匿名的門市列表與查詢（`GET /api/organizations`、`/api/organizations/:slug`）會回傳整列。`organizationOperatingType` 存直營／加盟分類，只有平台管理員能透過 API 讀取與設定（其變更仍會記進該門市自己的異動紀錄）；沒有這列資料的門市為 `unclassified`
 - `menus.ts` — `menu`、`menuSection`、`menuItem`、`offer`、`menuItemAddOn`、`modifierGroup`、`modifier`、`menuItemModifierGroup`
@@ -259,7 +259,7 @@ constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 
 ### 角色與權限（Roles & Auth）
 
-`better-auth` 實例在 `src/auth/index.ts` 設定（admin、twoFactor、multiSession 與 organization plugin，加上專案自己的 `exportUserData` 與 `authI18n.plugin`），掛載在 `/api/auth/*`。`twoFactor` 要放在 `multiSession` 前面：after hook 依 plugin 順序執行，所以因 2FA 暫停的登入會在 `multiSession` 看到它之前清掉新的 session；順序反過來的話，`multiSession` 會刪掉該使用者在瀏覽器中既有的 session。有**兩個獨立的授權層**，不要搞混：
+`better-auth` 實例在 `src/auth/index.ts` 設定（admin、twoFactor、multiSession、passkey 與 organization plugin，加上專案自己的 `exportUserData` 與 `authI18n.plugin`），掛載在 `/api/auth/*`。`twoFactor` 要放在 `multiSession` 前面：after hook 依 plugin 順序執行，所以因 2FA 暫停的登入會在 `multiSession` 看到它之前清掉新的 session；順序反過來的話，`multiSession` 會刪掉該使用者在瀏覽器中既有的 session。有**兩個獨立的授權層**，不要搞混：
 
 **1. 平台管理員** — `user.role`（`user` 上的一般 `text` 欄位，註冊時設為 `'user'`）。由 `AdminGuard`（`src/common/guards/admin.guard.ts`）把關，只有 `role === 'admin'` 才通過。用於跨門市的端點：`UsersController`、`AdminBannersController`、`AdminCouponsController`、`AdminPayrollRulesController`、`AdminPointSettingsController`、`AdminPointReportsController`、ECPay 發票管理。
 

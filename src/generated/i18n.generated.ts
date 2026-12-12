@@ -7,12 +7,17 @@ import type { Path } from "nestjs-i18n";
 export type I18nTranslations = {
     "auth": {
         "ACCOUNT_TEMPORARILY_LOCKED": string;
+        "AUTHENTICATION_FAILED": string;
+        "AUTH_CANCELLED": string;
         "BACKUP_CODES_NOT_ENABLED": string;
         "BANNED_USER": string;
+        "CHALLENGE_NOT_FOUND": string;
         "CREDENTIAL_ACCOUNT_NOT_FOUND": string;
         "EMAIL_ALREADY_VERIFIED": string;
         "EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION": string;
         "FAILED_TO_UNLINK_LAST_ACCOUNT": string;
+        "FAILED_TO_UPDATE_PASSKEY": string;
+        "FAILED_TO_VERIFY_REGISTRATION": string;
         "FIRST_NAME_REQUIRED": string;
         "IMPERSONATED_SESSION_CANNOT_EXPORT_USER_DATA": string;
         "INVALID_BACKUP_CODE": string;
@@ -34,14 +39,21 @@ export type I18nTranslations = {
         "ORGANIZATION_NOT_FOUND": string;
         "ORGANIZATION_REQUIRES_AN_OWNER": string;
         "ORGANIZATION_SLUG_ALREADY_TAKEN": string;
+        "ORIGIN_NOT_CONFIGURED": string;
         "OTP_HAS_EXPIRED": string;
         "OTP_NOT_CONFIGURED": string;
         "OTP_NOT_ENABLED": string;
+        "PASSKEY_NOT_FOUND": string;
         "PASSWORD_TOO_LONG": string;
         "PHONE_NUMBER_ALREADY_EXISTS": string;
         "PLATFORM_ADMIN_MEMBER_PROTECTED": string;
+        "PREVIOUSLY_REGISTERED": string;
+        "REGISTRATION_CANCELLED": string;
+        "RESOLVED_USER_INVALID": string;
+        "RESOLVE_USER_REQUIRED": string;
         "SESSION_EXPIRED": string;
         "SESSION_NOT_FRESH": string;
+        "SESSION_REQUIRED": string;
         "TEAM_NOT_FOUND": string;
         "TOKEN_EXPIRED": string;
         "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": string;
@@ -49,7 +61,9 @@ export type I18nTranslations = {
         "TOTP_NOT_CONFIGURED": string;
         "TOTP_NOT_ENABLED": string;
         "TWO_FACTOR_NOT_ENABLED": string;
+        "UNABLE_TO_CREATE_SESSION": string;
         "UNAUTHORIZED": string;
+        "UNKNOWN_ERROR": string;
         "UNSUPPORTED_CURRENCY": string;
         "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": string;
         "USER_CAN_ONLY_HAVE_ONE_ROLE": string;
@@ -62,6 +76,7 @@ export type I18nTranslations = {
         "USER_NOT_FOUND": string;
         "VALIDATION_ERROR": string;
         "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_ORGANIZATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_REGISTER_THIS_PASSKEY": string;
         "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER": string;
         "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION": string;
         "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": string;
@@ -659,6 +674,7 @@ export type I18nTranslations = {
                 "actualConsumption": string;
                 "adjusted": string;
                 "allowanceNumber": string;
+                "allowanceTotal": string;
                 "amountIncludingTax": string;
                 "attendanceFlags": string;
                 "balance": string;
@@ -700,6 +716,7 @@ export type I18nTranslations = {
                 "invoiceNumber": string;
                 "invoiceType": string;
                 "issuedAt": string;
+                "issuedTotal": string;
                 "jobTitle": string;
                 "leaveDates": string;
                 "leaveEndsAt": string;
@@ -765,6 +782,7 @@ export type I18nTranslations = {
                 "visits": string;
                 "visitsRank": string;
                 "voidedAt": string;
+                "voidedTotal": string;
                 "wasted": string;
                 "wastedCost": string;
                 "wasteReason": string;
