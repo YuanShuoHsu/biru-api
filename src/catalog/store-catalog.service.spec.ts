@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -244,5 +245,68 @@ describe('StoreCatalogService', () => {
       'local-tea',
       'mocha',
     ]);
+  });
+
+  describe('listings', () => {
+    it('lists every store’s listing of an item with its first offer and currency', async () => {
+      await client.query(
+        `update organization set currency = 'USD' where id = $1`,
+        [OTHER_ORG],
+      );
+      await db.insert(menuItem).values({
+        id: 'other-mi-latte',
+        menuId: 'other-menu',
+        catalogItemId: 'latte',
+        name: name('拿鐵'),
+      });
+
+      try {
+        expect(await service.listings('latte')).toEqual([
+          expect.objectContaining({
+            organizationId: ORG,
+            organizationSlug: 'biru',
+            organizationName: 'biru',
+            menuId: 'menu',
+            menuItemId: 'mi-latte',
+            listed: true,
+            offer: expect.objectContaining({
+              id: 'offer-latte',
+              priceCurrency: 'TWD',
+            }),
+          }),
+          {
+            organizationId: OTHER_ORG,
+            organizationSlug: 'other',
+            organizationName: 'other',
+            menuId: 'other-menu',
+            menuItemId: 'other-mi-latte',
+            listed: true,
+            offer: null,
+          },
+        ]);
+      } finally {
+        await db.delete(menuItem).where(eq(menuItem.id, 'other-mi-latte'));
+        await client.query(
+          `update organization set currency = 'TWD' where id = $1`,
+          [OTHER_ORG],
+        );
+      }
+    });
+
+    it('marks a discontinued offer as not listed', async () => {
+      expect(await service.listings('americano')).toEqual([
+        expect.objectContaining({ menuItemId: 'mi-americano', listed: false }),
+      ]);
+    });
+
+    it('returns no listings for an item no store carries', async () => {
+      expect(await service.listings('local-tea')).toEqual([]);
+    });
+
+    it('rejects an unknown item', async () => {
+      await expect(service.listings('missing')).rejects.toMatchObject({
+        response: { code: 'catalogItemNotFound' },
+      });
+    });
   });
 });
