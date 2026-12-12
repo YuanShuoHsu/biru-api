@@ -200,6 +200,49 @@ describe('LeaderboardsService', () => {
     ]);
   });
 
+  it('顧客排行一次列出姓名、email、金額、天數與兩個名次，名次與公開榜一致', async () => {
+    const row = (
+      userId: string,
+      spending: number,
+      spendingRank: number,
+      visits: number,
+      visitsRank: number,
+    ) => ({
+      userId,
+      name: userId,
+      email: `${userId}@example.com`,
+      spending,
+      spendingRank,
+      visits,
+      visitsRank,
+    });
+
+    await expect(service.customerRanking('a', '2026-12')).resolves.toEqual([
+      row('amy', 300, 1, 2, 1),
+      row('bob', 300, 1, 1, 3),
+      row('cara', 280, 3, 2, 1),
+      row('fay', 50, 4, 1, 3),
+    ]);
+    await expect(
+      service.customerRanking(undefined, '2026-12'),
+    ).resolves.toEqual([
+      row('dan', 1000, 1, 1, 3),
+      row('amy', 300, 2, 2, 1),
+      row('bob', 300, 2, 1, 3),
+      row('cara', 280, 4, 2, 1),
+      row('fay', 50, 5, 1, 3),
+    ]);
+    await expect(service.customerRanking('a', 'all')).resolves.toMatchObject([
+      { userId: 'amy', spending: 800, visits: 3 },
+      { userId: 'bob' },
+      { userId: 'cara' },
+      { userId: 'fay' },
+    ]);
+    await expect(service.customerRanking('a', '2027-01')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
   it('排名快取 60 秒', async () => {
     await list({ organizationSlug: 'b' });
     await addOrder('amy', 2000, '2026-12-10T02:00:00Z', { sellerId: 'b' });

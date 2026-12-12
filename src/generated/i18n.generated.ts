@@ -743,6 +743,8 @@ export type I18nTranslations = {
                 "settlement": string;
                 "shiftEndsAt": string;
                 "shiftStartsAt": string;
+                "spending": string;
+                "spendingRank": string;
                 "standardCost": string;
                 "status": string;
                 "substituteDate": string;
@@ -760,6 +762,8 @@ export type I18nTranslations = {
                 "unusedLeavePay": string;
                 "used": string;
                 "variance": string;
+                "visits": string;
+                "visitsRank": string;
                 "voidedAt": string;
                 "wasted": string;
                 "wastedCost": string;

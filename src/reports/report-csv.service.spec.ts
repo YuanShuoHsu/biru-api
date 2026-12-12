@@ -9,6 +9,7 @@ import { languagesEnum } from '../db/schema/enums.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import type { BreakEvenReportService } from './break-even-report.service.js';
+import type { CustomerReportService } from './customer-report.service.js';
 import { MENU_ENGINEERING_CATEGORIES } from './dto/menu-engineering-report.dto.js';
 import type { InventoryReportService } from './inventory-report.service.js';
 import type { InvoicePeriodReportService } from './invoice-period-report.service.js';
@@ -79,8 +80,10 @@ describe('ReportCsvService', () => {
   const breakEvenReportService = { itemsOf: vi.fn() };
   const menuEngineeringReportService = { getMenuEngineeringReport: vi.fn() };
   const invoicePeriodReportService = { getInvoiceDetails: vi.fn() };
+  const customerReportService = { getCustomerReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
+    customerReportService as unknown as CustomerReportService,
     i18n,
     inventoryReportService as unknown as InventoryReportService,
     invoicePeriodReportService as unknown as InvoicePeriodReportService,
@@ -370,6 +373,45 @@ describe('ReportCsvService', () => {
     await expect(service.inventory('org', range, false)).resolves.toBe(
       '\uFEFF食材,單位,期初,入庫,耗用,報廢,調整,期末,理論耗用,實際耗用,差異\r\n' +
         '牛奶,毫升,1000.000,500.000,300.000,50.000,-20.000,1130.000,280.000,320.000,40.000\r\n',
+    );
+  });
+
+  it('writes every customer with name, email, amounts and ranks for the requested period', async () => {
+    customerReportService.getCustomerReport.mockResolvedValue({
+      period: '2026-12',
+      total: 2,
+      rows: [
+        {
+          userId: 'amy',
+          name: '=Amy',
+          email: 'amy@example.com',
+          spending: 300,
+          spendingRank: 1,
+          visits: 2,
+          visitsRank: 1,
+        },
+        {
+          userId: 'bob',
+          name: 'Bob',
+          email: 'bob@example.com',
+          spending: 280.5,
+          spendingRank: 2,
+          visits: 1,
+          visitsRank: 2,
+        },
+      ],
+    });
+
+    await expect(
+      service.customers(undefined, { period: '2026-12' }),
+    ).resolves.toBe(
+      '\uFEFF顧客姓名,顧客電子信箱,淨消費金額,消費金額名次,來店天數,來店天數名次\r\n' +
+        "'=Amy,amy@example.com,300,1,2,1\r\n" +
+        'Bob,bob@example.com,280.5,2,1,2\r\n',
+    );
+    expect(customerReportService.getCustomerReport).toHaveBeenCalledWith(
+      undefined,
+      { period: '2026-12' },
     );
   });
 });
