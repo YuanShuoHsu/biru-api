@@ -1,0 +1,253 @@
+import { Inject, Injectable } from '@nestjs/common';
+
+import {
+  and,
+  asc,
+  count,
+  eq,
+  getTableColumns,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type Column,
+  type SQL,
+} from 'drizzle-orm';
+import { I18nContext } from 'nestjs-i18n';
+
+import {
+  buildFilterCondition,
+  buildLocalizedTextFilterCondition,
+  buildQuickFilterCondition,
+  escapeLike,
+  localTimeText,
+} from '../common/utils/data-grid-filters.js';
+import {
+  orderByDirection,
+  type NullsAs,
+} from '../common/utils/data-grid-sort.js';
+import { toLanguage } from '../common/utils/language.js';
+import { localizedTextSql } from '../common/utils/localized-text.js';
+import { getOrganizationCurrency } from '../common/utils/organizations.js';
+import {
+  catalogItem,
+  catalogSection,
+  type CatalogItem,
+} from '../db/schema/catalog.js';
+import type { LocalizedText } from '../db/schema/enums.js';
+import { menu, menuItem, offer, type Offer } from '../db/schema/menus.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  withImageRefs,
+  withoutImage,
+  type WithImageRef,
+} from '../images/image-url.js';
+
+import {
+  STORE_CATALOG_ITEM_BOOLEAN_FILTER_FIELDS,
+  STORE_CATALOG_ITEM_DATE_FILTER_FIELDS,
+  STORE_CATALOG_ITEM_ENUM_FILTER_FIELDS,
+  STORE_CATALOG_ITEM_LOCALIZED_FIELDS,
+  STORE_CATALOG_ITEM_NUMBER_FILTER_FIELDS,
+  type StoreCatalogItemField,
+  type StoreCatalogItemPaginationQueryDto,
+} from './dto/store-catalog-item-pagination-query.dto.js';
+
+const SORT_NULLS: Partial<Record<StoreCatalogItemField, NullsAs>> = {
+  description: 'last',
+  catalogSectionName: 'last',
+  suggestedPrice: 'last',
+  price: 'last',
+  availability: 'last',
+};
+
+export type StoreCatalogItem = WithImageRef<CatalogItem> & {
+  catalogSectionName: LocalizedText | null;
+  listing: {
+    menuItemId: string;
+    listed: boolean;
+    offer: (Offer & { priceCurrency: string }) | null;
+  } | null;
+};
+
+@Injectable()
+export class StoreCatalogService {
+  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+
+  async items(
+    organizationId: string,
+    query: StoreCatalogItemPaginationQueryDto = {},
+  ): Promise<{ data: StoreCatalogItem[]; total: number }> {
+    const {
+      limit = 10,
+      offset = 0,
+      catalogSectionId,
+      filterField,
+      filterOperator,
+      filterValue,
+      quickFilterEnums,
+      quickFilterValue,
+      sortBy,
+      sortDirection = 'asc',
+    } = query;
+
+    const offerValue = (column: SQL): SQL =>
+      sql`(select ${column} from ${offer} where ${offer.menuItemId} = ${menuItem.id} order by ${offer.createdAt} asc, ${offer.id} asc limit 1)`;
+    const availability = offerValue(sql`${offer.availability}::text`);
+
+    const localizedFields: Record<string, Column> = {
+      name: catalogItem.name,
+      description: catalogItem.description,
+      catalogSectionName: catalogSection.name,
+    };
+    const fieldMap: Record<string, Column | SQL> = {
+      suggestedPrice: catalogItem.suggestedPrice,
+      price: offerValue(sql`${offer.price}::numeric`),
+      availability,
+      exclusive: sql`(${catalogItem.ownerOrganizationId} is not null)`,
+      listed: sql`(${menuItem.id} is not null and ${availability} is distinct from 'Discontinued')`,
+      discontinued: catalogItem.discontinued,
+      createdAt: catalogItem.createdAt,
+      updatedAt: catalogItem.updatedAt,
+    };
+
+    const lang = toLanguage(I18nContext.current()?.lang);
+    const sortColumn =
+      sortBy &&
+      (localizedFields[sortBy]
+        ? localizedTextSql(localizedFields[sortBy], lang)
+        : fieldMap[sortBy]);
+    const orderBy: SQL[] = sortColumn
+      ? [
+          orderByDirection(sortColumn, sortDirection, SORT_NULLS[sortBy!]),
+          asc(catalogItem.id),
+        ]
+      : [
+          orderByDirection(catalogItem.ownerOrganizationId, 'asc', 'lowest'),
+          orderByDirection(catalogSection.sortOrder, 'asc', 'last'),
+          asc(catalogSection.id),
+          asc(catalogItem.sortOrder),
+          asc(catalogItem.id),
+        ];
+
+    const where = and(
+      or(
+        isNull(catalogItem.ownerOrganizationId),
+        eq(catalogItem.ownerOrganizationId, organizationId),
+      ),
+      catalogSectionId
+        ? eq(catalogItem.catalogSectionId, catalogSectionId)
+        : undefined,
+      filterField && filterOperator && localizedFields[filterField]
+        ? buildLocalizedTextFilterCondition(
+            localizedFields[filterField],
+            filterOperator,
+            filterValue,
+          )
+        : filterField && filterOperator
+          ? buildFilterCondition(
+              filterField,
+              filterOperator,
+              filterValue,
+              fieldMap,
+              [],
+              STORE_CATALOG_ITEM_DATE_FILTER_FIELDS,
+              STORE_CATALOG_ITEM_ENUM_FILTER_FIELDS,
+              STORE_CATALOG_ITEM_NUMBER_FILTER_FIELDS,
+              [],
+              [],
+              STORE_CATALOG_ITEM_BOOLEAN_FILTER_FIELDS,
+            )
+          : undefined,
+      buildQuickFilterCondition({
+        enumFields: STORE_CATALOG_ITEM_ENUM_FILTER_FIELDS,
+        fieldMap,
+        quickFilterEnums,
+        quickFilterValue,
+        textConditions: (value) => [
+          ...STORE_CATALOG_ITEM_LOCALIZED_FIELDS.map((field) =>
+            buildLocalizedTextFilterCondition(
+              localizedFields[field],
+              'contains',
+              value,
+            ),
+          ),
+          ilike(localTimeText(catalogItem.createdAt), `%${escapeLike(value)}%`),
+          ilike(localTimeText(catalogItem.updatedAt), `%${escapeLike(value)}%`),
+        ],
+      }),
+    );
+
+    const sectionJoin = eq(catalogSection.id, catalogItem.catalogSectionId);
+    const listingJoin = and(
+      eq(menuItem.catalogItemId, catalogItem.id),
+      inArray(
+        menuItem.menuId,
+        this.db
+          .select({ id: menu.id })
+          .from(menu)
+          .where(eq(menu.organizationId, organizationId)),
+      ),
+    );
+
+    const [rows, [{ total }], priceCurrency] = await Promise.all([
+      this.db
+        .select({
+          ...withoutImage(getTableColumns(catalogItem)),
+          catalogSectionName: catalogSection.name,
+          menuItemId: menuItem.id,
+        })
+        .from(catalogItem)
+        .leftJoin(catalogSection, sectionJoin)
+        .leftJoin(menuItem, listingJoin)
+        .where(where)
+        .orderBy(...orderBy)
+        .limit(limit)
+        .offset(offset),
+      this.db
+        .select({ total: count() })
+        .from(catalogItem)
+        .leftJoin(catalogSection, sectionJoin)
+        .leftJoin(menuItem, listingJoin)
+        .where(where),
+      getOrganizationCurrency(this.db, organizationId),
+    ]);
+
+    const menuItemIds = rows.flatMap(({ menuItemId }) =>
+      menuItemId ? [menuItemId] : [],
+    );
+    const [data, offers] = await Promise.all([
+      withImageRefs(this.db, catalogItem, rows),
+      menuItemIds.length
+        ? this.db
+            .select()
+            .from(offer)
+            .where(inArray(offer.menuItemId, menuItemIds))
+            .orderBy(asc(offer.createdAt), asc(offer.id))
+        : [],
+    ]);
+    const offerByMenuItemId = new Map<string, Offer>();
+    for (const row of offers)
+      if (row.menuItemId && !offerByMenuItemId.has(row.menuItemId))
+        offerByMenuItemId.set(row.menuItemId, row);
+
+    return {
+      data: data.map(({ menuItemId, ...row }) => {
+        const found = menuItemId ? offerByMenuItemId.get(menuItemId) : null;
+
+        return {
+          ...row,
+          listing: menuItemId
+            ? {
+                menuItemId,
+                listed: found?.availability !== 'Discontinued',
+                offer: found ? { ...found, priceCurrency } : null,
+              }
+            : null,
+        };
+      }),
+      total,
+    };
+  }
+}
