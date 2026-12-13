@@ -1,0 +1,227 @@
+# https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
+name: Backup
+
+on:
+  workflow_call:
+    inputs:
+      better_auth_url:
+        type: string
+        required: true
+    secrets:
+      BACKUP_DATABASE_URL:
+        required: true
+      AGE_PUBLIC_KEY:
+        required: true
+      AGE_PRIVATE_KEY:
+        required: true
+      FIELD_ENCRYPTION_KEYS:
+        required: false
+      BETTER_AUTH_SECRET:
+        required: true
+      S3_ENDPOINT:
+        required: false
+      S3_REGION:
+        required: false
+      S3_ACCESS_KEY_ID:
+        required: false
+      S3_SECRET_ACCESS_KEY:
+        required: false
+      S3_BUCKET:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    concurrency:
+      group: biru-backup
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: YuanShuoHsu/biru-api
+          ref: develop
+      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@24
+          cache: true
+          install: false
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - name: Prepare
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          WORK=$RUNNER_TEMP/backup DOWNLOAD=$RUNNER_TEMP/download RESTORE=$RUNNER_TEMP/restore
+          mkdir -p "$WORK/storage" "$DOWNLOAD" "$RESTORE"
+          printf '%s\n' "WORK=$WORK" "DOWNLOAD=$DOWNLOAD" "RESTORE=$RESTORE" >> "$GITHUB_ENV"
+          major=$(psql "$BACKUP_DATABASE_URL" -Atc 'SHOW server_version_num')
+          echo "PG_MAJOR=$((major / 10000))" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/counts.sql" <<'SQL'
+          SELECT table_schema || '.' || table_name,
+            (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
+          FROM information_schema.tables
+          WHERE table_schema IN ('public', 'drizzle') AND table_type = 'BASE TABLE'
+          ORDER BY 1;
+          SQL
+
+      - name: Dump the database
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          psql "$BACKUP_DATABASE_URL" -AtF $'\t' -f "$RUNNER_TEMP/counts.sql" > "$RUNNER_TEMP/counts-before.tsv"
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -e BACKUP_DATABASE_URL -v "$WORK:/work" "postgres:$PG_MAJOR" \
+            sh -c 'pg_dump "$BACKUP_DATABASE_URL" -Fc -n public -n drizzle --no-owner --no-acl -f /work/db.dump'
+          psql "$BACKUP_DATABASE_URL" -AtF $'\t' -f "$RUNNER_TEMP/counts.sql" > "$RUNNER_TEMP/counts-after.tsv"
+          echo "Dumped $(wc -l < "$RUNNER_TEMP/counts-before.tsv") tables ($(du -h "$WORK/db.dump" | cut -f1))"
+
+      - name: Copy Storage
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.S3_REGION }}
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$S3_BUCKET" ]; then
+            echo "::warning::S3_BUCKET is not set; this backup has no Storage objects"
+            exit 0
+          fi
+          # https://supabase.com/docs/guides/storage/s3/compatibility
+          aws configure set default.s3.addressing_style path
+          aws s3 sync "s3://$S3_BUCKET" "$WORK/storage" --endpoint-url "$S3_ENDPOINT" --only-show-errors
+          echo "Copied $(find "$WORK/storage" -type f | wc -l) objects ($(du -sh "$WORK/storage" | cut -f1))"
+
+      - name: Bundle and encrypt
+        env:
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+          FIELD_ENCRYPTION_KEYS: ${{ secrets.FIELD_ENCRYPTION_KEYS }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          {
+            printf 'FIELD_ENCRYPTION_KEYS=%q\n' "$FIELD_ENCRYPTION_KEYS"
+            printf 'BETTER_AUTH_SECRET=%q\n' "$BETTER_AUTH_SECRET"
+          } > "$WORK/keys.env"
+          cp "$RUNNER_TEMP/counts-after.tsv" "$WORK/counts.tsv"
+          (cd "$WORK/storage" && find . -type f -printf '%s %P\n' | sort -k2) > "$WORK/storage.manifest"
+          mkdir -p "$RUNNER_TEMP/parts"
+          # Release 的每個附件要小於 2 GiB
+          tar -C "$WORK" -cf - db.dump keys.env counts.tsv storage.manifest storage \
+            | age -r "$AGE_PUBLIC_KEY" \
+            | split -b 1900m -d -a 3 - "$RUNNER_TEMP/parts/backup.tar.age."
+          rm "$WORK/keys.env"
+          ls -l "$RUNNER_TEMP/parts"
+          rm -rf "$WORK"
+
+      - name: Upload a draft release
+        id: upload
+        run: |
+          set -euo pipefail
+          date=$(TZ=Asia/Taipei date +%F)
+          tags=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          tag=$date
+          n=1
+          while grep -qxF "$tag" <<< "$tags"; do
+            n=$((n + 1))
+            tag="$date-$n"
+          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          gh release create "$tag" "$RUNNER_TEMP"/parts/* --draft \
+            --title "$tag" --notes "Postgres $PG_MAJOR, workflow run ${{ github.run_id }}"
+          rm -rf "$RUNNER_TEMP/parts"
+
+      - name: Verify the uploaded backup
+        id: verify
+        env:
+          AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          BETTER_AUTH_URL: ${{ inputs.better_auth_url }}
+          TAG: ${{ steps.upload.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --dir "$DOWNLOAD"
+          umask 077
+          printf '%s\n' "$AGE_PRIVATE_KEY" > "$RUNNER_TEMP/age.key"
+          cat "$DOWNLOAD"/backup.tar.age.* | age -d -i "$RUNNER_TEMP/age.key" | tar -C "$RESTORE" -xf -
+          rm "$RUNNER_TEMP/age.key"
+
+          if [ -d "$RESTORE/storage" ]; then
+            (cd "$RESTORE/storage" && find . -type f -printf '%s %P\n' | sort -k2) > "$RUNNER_TEMP/storage.restored"
+            diff -q "$RESTORE/storage.manifest" "$RUNNER_TEMP/storage.restored"
+          fi
+
+          docker run -d --name restore-db -e POSTGRES_PASSWORD=restore \
+            -p 127.0.0.1:55432:5432 "postgres:$PG_MAJOR" > /dev/null
+          RESTORE_URL=postgresql://postgres:restore@127.0.0.1:55432/postgres
+          # 映像初始化時的暫時伺服器只聽 unix socket，所以等 TCP 連得上
+          timeout 120 bash -c "until psql '$RESTORE_URL' -qAtc 'SELECT 1' > /dev/null 2>&1; do sleep 1; done"
+          # dump 帶 CREATE SCHEMA public；btree_gist 在 Supabase 的 extensions schema
+          psql "$RESTORE_URL" -q -v ON_ERROR_STOP=1 \
+            -c 'DROP SCHEMA public CASCADE' \
+            -c 'CREATE SCHEMA extensions' \
+            -c 'CREATE EXTENSION btree_gist WITH SCHEMA extensions'
+          docker run --rm --network host -v "$RESTORE:/restore:ro" "postgres:$PG_MAJOR" \
+            pg_restore --no-owner --no-acl --exit-on-error -d "$RESTORE_URL" /restore/db.dump
+
+          psql "$RESTORE_URL" -AtF $'\t' -f "$RUNNER_TEMP/counts.sql" > "$RUNNER_TEMP/counts-restored.tsv"
+          diff -q <(cut -f1 "$RUNNER_TEMP/counts-before.tsv") <(cut -f1 "$RUNNER_TEMP/counts-restored.tsv")
+          # dump 是單一快照，筆數要落在 dump 前後兩次的值之間
+          paste "$RUNNER_TEMP/counts-before.tsv" "$RUNNER_TEMP/counts-after.tsv" "$RUNNER_TEMP/counts-restored.tsv" \
+            | awk -F'\t' '{
+                before = $2 + 0; after = $4 + 0; restored = $6 + 0
+                lo = before < after ? before : after; hi = before < after ? after : before
+                if ($1 != $3 || $1 != $5 || restored < lo || restored > hi) { print "::error::" $1 " restored " restored " rows, expected " lo "-" hi; bad = 1 }
+              } END { exit bad }'
+          echo "Restored $(wc -l < "$RUNNER_TEMP/counts-restored.tsv") tables"
+
+          set -a
+          . "$RESTORE/keys.env"
+          set +a
+          DATABASE_URL=$RESTORE_URL pnpm tsx scripts/reencrypt-fields.ts
+
+      - name: Publish
+        env:
+          TAG: ${{ steps.upload.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false
+
+      - name: Delete expired backups
+        run: |
+          set -euo pipefail
+          # 每週保留 12 週；每月第一份保留 5 年（勞基法 §30 出勤紀錄保存五年）
+          # https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=30
+          weekly=$(TZ=Asia/Taipei date -d '84 days ago' +%F)
+          monthly=$(TZ=Asia/Taipei date -d '5 years ago' +%F)
+          # 沒通過驗證的 draft 不發布，保留到超過每週的保留期，讓人能檢查
+          releases=$(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | "\(.tagName) \(.isDraft)"')
+          expired=$({ grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]+)? (true|false)$' <<< "$releases" || true; } \
+            | sort -V -k1,1 \
+            | awk -v weekly="$weekly" -v monthly="$monthly" '{
+                date = substr($1, 1, 10); month = substr($1, 1, 7)
+                first = $2 == "false" && !(month in seen)
+                if ($2 == "false") seen[month] = 1
+                if (date >= weekly || (first && date >= monthly)) next
+                print
+              }')
+          while read -r tag draft; do
+            [ -n "$tag" ] || continue
+            echo "Deleting $tag"
+            if [ "$draft" = true ]; then
+              gh release delete "$tag" --yes
+            else
+              gh release delete "$tag" --yes --cleanup-tag
+            fi
+          done <<< "$expired"

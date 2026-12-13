@@ -1,0 +1,29 @@
+# 範本：照抄到 biru-backups 的 .github/workflows/backup.yml，在 biru-api 不會執行
+# https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow
+name: Backup
+
+on:
+  schedule:
+    # 台灣時間週日 03:17；避開整點，GitHub 在整點負載高時可能丟掉排程
+    - cron: '17 19 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    uses: YuanShuoHsu/biru-api/.github/workflows/backup.yml@develop
+    with:
+      better_auth_url: ${{ vars.BETTER_AUTH_URL }}
+    secrets:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+      AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+      FIELD_ENCRYPTION_KEYS: ${{ secrets.FIELD_ENCRYPTION_KEYS }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+      S3_REGION: ${{ secrets.S3_REGION }}
+      S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+      S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+      S3_BUCKET: ${{ secrets.S3_BUCKET }}
