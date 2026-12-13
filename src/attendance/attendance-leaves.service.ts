@@ -52,8 +52,8 @@ import type { AttendanceActor } from './attendance-actor.js';
 import {
   assertPayrollUnlocked,
   auditChanges,
+  exportAuditChanges,
   lockOrganization,
-  redactAuditFields,
   writeAudit,
   type RestoredRecord,
   type Transaction,
@@ -237,22 +237,10 @@ export class AttendanceLeavesService {
         actor,
         'leaveCase.export',
         actor.organizationId,
-        Object.fromEntries(
-          Object.entries({
-            ...redactAuditFields(
-              Object.fromEntries(Object.entries(query)),
-              new Set([
-                'quickFilterValue',
-                ...(query.filterField &&
-                ATTENDANCE_LEAVE_CASE_STRING_FILTER_FIELDS.some(
-                  (field) => field === query.filterField,
-                )
-                  ? ['filterValue']
-                  : []),
-              ]),
-            ),
-            rowCount: rows.length,
-          }).filter(([, value]) => value !== undefined),
+        exportAuditChanges(
+          query,
+          ATTENDANCE_LEAVE_CASE_STRING_FILTER_FIELDS,
+          rows.length,
         ),
       ),
     );
@@ -1024,22 +1012,10 @@ export class AttendanceLeavesService {
         actor,
         'leaveBalance.export',
         actor.organizationId,
-        Object.fromEntries(
-          Object.entries({
-            ...redactAuditFields(
-              Object.fromEntries(Object.entries(query)),
-              new Set([
-                'quickFilterValue',
-                ...(query.filterField &&
-                ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS.some(
-                  (field) => field === query.filterField,
-                )
-                  ? ['filterValue']
-                  : []),
-              ]),
-            ),
-            rowCount: total,
-          }).filter(([, value]) => value !== undefined),
+        exportAuditChanges(
+          query,
+          ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS,
+          total,
         ),
       ),
     );
@@ -1310,22 +1286,10 @@ export class AttendanceLeavesService {
         actor,
         'annualLeaveNotice.export',
         actor.organizationId,
-        Object.fromEntries(
-          Object.entries({
-            ...redactAuditFields(
-              Object.fromEntries(Object.entries(query)),
-              new Set([
-                'quickFilterValue',
-                ...(query.filterField &&
-                ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS.some(
-                  (field) => field === query.filterField,
-                )
-                  ? ['filterValue']
-                  : []),
-              ]),
-            ),
-            rowCount: total,
-          }).filter(([, value]) => value !== undefined),
+        exportAuditChanges(
+          query,
+          ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS,
+          total,
         ),
       ),
     );
@@ -1752,22 +1716,10 @@ export class AttendanceLeavesService {
         actor,
         'holidaySubstitute.export',
         actor.organizationId,
-        Object.fromEntries(
-          Object.entries({
-            ...redactAuditFields(
-              Object.fromEntries(Object.entries(query)),
-              new Set([
-                'quickFilterValue',
-                ...(query.filterField &&
-                ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS.some(
-                  (field) => field === query.filterField,
-                )
-                  ? ['filterValue']
-                  : []),
-              ]),
-            ),
-            rowCount: total,
-          }).filter(([, value]) => value !== undefined),
+        exportAuditChanges(
+          query,
+          ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
+          total,
         ),
       ),
     );

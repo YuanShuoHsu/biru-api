@@ -181,6 +181,27 @@ export const redactAuditFields = (
     ]),
   );
 
+export const exportAuditChanges = (
+  query: { filterField?: string },
+  stringFilterFields: readonly string[],
+  rowCount: number,
+) =>
+  Object.fromEntries(
+    Object.entries({
+      ...redactAuditFields(
+        Object.fromEntries(Object.entries(query)),
+        new Set([
+          'quickFilterValue',
+          ...(query.filterField &&
+          stringFilterFields.includes(query.filterField)
+            ? ['filterValue']
+            : []),
+        ]),
+      ),
+      rowCount,
+    }).filter(([, value]) => value !== undefined),
+  );
+
 export interface RestoredRecord {
   id: string;
   createdBy: string;

@@ -61,6 +61,7 @@ import type { AttendanceActor } from './attendance-actor.js';
 import {
   assertPayrollUnlocked,
   auditChanges,
+  exportAuditChanges,
   lockOrganization,
   redactAuditFields,
   writeAudit,
@@ -379,22 +380,10 @@ export class AttendanceEmployeesService {
         actor,
         'employee.export',
         actor.organizationId,
-        Object.fromEntries(
-          Object.entries({
-            ...redactAuditFields(
-              Object.fromEntries(Object.entries(query)),
-              new Set([
-                'quickFilterValue',
-                ...(query.filterField &&
-                ATTENDANCE_EMPLOYEE_STRING_FILTER_FIELDS.some(
-                  (field) => field === query.filterField,
-                )
-                  ? ['filterValue']
-                  : []),
-              ]),
-            ),
-            rowCount: rows.length,
-          }).filter(([, value]) => value !== undefined),
+        exportAuditChanges(
+          query,
+          ATTENDANCE_EMPLOYEE_STRING_FILTER_FIELDS,
+          rows.length,
         ),
       ),
     );

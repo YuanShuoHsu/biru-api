@@ -26,8 +26,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AttendanceActor } from '../attendance/attendance-actor.js';
 import {
   assertPayrollUnlocked,
+  exportAuditChanges,
   lockOrganization,
-  redactAuditFields,
   writeAudit,
   type Transaction,
 } from '../attendance/attendance-audit.js';
@@ -608,22 +608,10 @@ export class PayrollService {
         actor,
         'payroll.statements.export',
         actor.organizationId,
-        Object.fromEntries(
-          Object.entries({
-            ...redactAuditFields(
-              Object.fromEntries(Object.entries(query)),
-              new Set([
-                'quickFilterValue',
-                ...(query.filterField &&
-                PAYROLL_STATEMENT_STRING_FILTER_FIELDS.some(
-                  (field) => field === query.filterField,
-                )
-                  ? ['filterValue']
-                  : []),
-              ]),
-            ),
-            rowCount: rows.length,
-          }).filter(([, value]) => value !== undefined),
+        exportAuditChanges(
+          query,
+          PAYROLL_STATEMENT_STRING_FILTER_FIELDS,
+          rows.length,
         ),
       ),
     );
