@@ -430,7 +430,8 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             END`,
           ),
           ilike(sql`l.user_name`, `%${escapeLike(value)}%`),
-          ilike(sql`l.deleted_by`, `%${escapeLike(value)}%`),
+          ilike(sql`l.deleter ->> 'name'`, `%${escapeLike(value)}%`),
+          ilike(sql`l.deleter ->> 'email'`, `%${escapeLike(value)}%`),
           ilike(localTimeText(sql`l.deleted_at_utc`), `%${escapeLike(value)}%`),
           ...(scope
             ? []
@@ -468,30 +469,35 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             CASE WHEN r.table_name = 'organization' THEN r.data ->> 'name' END
           ) AS organization_name,
           u.name AS user_name,
-          COALESCE(
-            (
-              SELECT a.actor_name FROM audit_log a
-              WHERE (
-                  (a.resource_id = r.record_id AND a.action = 'delete')
-                  OR a.resource_id IN (
-                    r.data ->> 'team_id',
-                    r.data ->> 'menu_item_id',
-                    r.data ->> 'recipe_id'
+          (
+            SELECT jsonb_build_object('name', name, 'email', email) FROM (
+              (
+                SELECT 0 AS source, a.actor_name AS name, a.actor_email AS email FROM audit_log a
+                WHERE (
+                    (a.resource_id = r.record_id AND a.action = 'delete')
+                    OR a.resource_id IN (
+                      r.data ->> 'team_id',
+                      r.data ->> 'menu_item_id',
+                      r.data ->> 'recipe_id'
+                    )
                   )
-                )
-                AND a.created_at BETWEEN r.deleted_at - interval '1 minute' AND r.deleted_at + interval '1 minute'
-              ORDER BY abs(extract(epoch FROM a.created_at - r.deleted_at))
-              LIMIT 1
-            ),
-            (
-              SELECT actor.name FROM attendance_audit aa
-              JOIN "user" actor ON actor.id = aa.actor_id
-              WHERE aa.resource_id = r.record_id
-                AND aa.created_at BETWEEN r.deleted_at - interval '1 minute' AND r.deleted_at + interval '1 minute'
-              ORDER BY abs(extract(epoch FROM aa.created_at - r.deleted_at))
-              LIMIT 1
-            )
-          ) AS deleted_by
+                  AND a.created_at BETWEEN r.deleted_at - interval '1 minute' AND r.deleted_at + interval '1 minute'
+                ORDER BY abs(extract(epoch FROM a.created_at - r.deleted_at))
+                LIMIT 1
+              )
+              UNION ALL
+              (
+                SELECT 1 AS source, actor.name, actor.email FROM attendance_audit aa
+                JOIN "user" actor ON actor.id = aa.actor_id
+                WHERE aa.resource_id = r.record_id
+                  AND aa.created_at BETWEEN r.deleted_at - interval '1 minute' AND r.deleted_at + interval '1 minute'
+                ORDER BY abs(extract(epoch FROM aa.created_at - r.deleted_at))
+                LIMIT 1
+              )
+            ) candidates
+            ORDER BY source
+            LIMIT 1
+          ) AS deleter
         FROM roots r
         LEFT JOIN organization o
           ON o.id = ${organizationIdOf(sql`r.table_name`, sql`r.record_id`, sql`r.data`)}
@@ -516,7 +522,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
         related_count: number;
         organization_name: string | null;
         user_name: string | null;
-        deleted_by: string | null;
+        deleter: { name: string; email: string } | null;
         tables: string[];
         restores_owner: boolean;
         restores_revoked_platform_admin: boolean;
@@ -542,7 +548,8 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                 label: getLabel(row.data) ?? row.user_name,
                 organizationName: row.organization_name,
                 relatedCount: row.related_count,
-                deletedBy: row.deleted_by,
+                deletedBy: row.deleter?.name ?? null,
+                deletedByEmail: row.deleter?.email ?? null,
                 ...restoreState(
                   row.tables,
                   row.restores_owner,

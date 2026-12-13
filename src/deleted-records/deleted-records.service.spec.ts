@@ -168,9 +168,41 @@ describe('DeletedRecordsService.list', () => {
         deletedAt: new Date('2026-09-30T02:00:00Z'),
       },
     ]);
+    await db.insert(schema.auditLog).values({
+      id: 'audit-s1',
+      actorName: '王小明',
+      actorEmail: 'ming@example.com',
+      organizationId: null,
+      resource: 'supplier',
+      resourceId: 's1',
+      action: 'delete',
+      changes: {},
+      createdAt: new Date('2026-10-01T17:00:10Z'),
+    });
     await db.execute(
       sql`insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org1', '北投門市', 'beitou', now(), 'TW', '桃園市', '大園區', '中正東路一段'), ('org2', '大安門市', 'daan', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
     );
+    await db.execute(
+      sql`insert into "user" (id, name, first_name, email, created_at, updated_at) values ('u-hua', '林小華', '小華', 'hua@example.com', now(), now())`,
+    );
+    await db.insert(schema.attendanceAudit).values({
+      id: 'attendance-audit-s1',
+      organizationId: 'org1',
+      actorId: 'u-hua',
+      action: 'employee.delete',
+      resourceId: 's1',
+      changes: {},
+      createdAt: new Date('2026-10-01T17:00:00Z'),
+    });
+    await db.insert(schema.attendanceAudit).values({
+      id: 'attendance-audit-s2',
+      organizationId: 'org2',
+      actorId: 'u-hua',
+      action: 'employee.delete',
+      resourceId: 's2',
+      changes: {},
+      createdAt: new Date('2026-10-03T02:00:05Z'),
+    });
   }, 60_000);
 
   afterAll(async () => {
@@ -207,6 +239,30 @@ describe('DeletedRecordsService.list', () => {
     const result = await service.list({ quickFilterValue: '北區' });
 
     expect(ids(result)).toEqual([2]);
+  });
+
+  it('優先由異動紀錄帶出刪除者的姓名與 email，快速搜尋可比對 email', async () => {
+    const result = await service.list({ quickFilterValue: 'ming@example' });
+
+    expect(result.data).toEqual([
+      expect.objectContaining({
+        batchId: 2,
+        deletedBy: '王小明',
+        deletedByEmail: 'ming@example.com',
+      }),
+    ]);
+  });
+
+  it('沒有異動紀錄時改由出勤異動紀錄帶出刪除者', async () => {
+    const result = await service.list({ quickFilterValue: 'hua@example' });
+
+    expect(result.data).toEqual([
+      expect.objectContaining({
+        batchId: 3,
+        deletedBy: '林小華',
+        deletedByEmail: 'hua@example.com',
+      }),
+    ]);
   });
 
   it('快速搜尋以台灣時間比對刪除時間', async () => {
