@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 
@@ -16,6 +17,7 @@ export const catalogErrorCodes = [
   'catalogItemModifierGroupOwnerMismatch',
   'catalogItemNotFound',
   'catalogItemSectionOwnerMismatch',
+  'catalogLocalItemsDisabled',
   'catalogModifierGroupInUse',
   'catalogModifierGroupLinked',
   'catalogModifierGroupNotFound',
@@ -60,3 +62,6 @@ export const conflictError = (
 
 export const notFoundError = (code: CatalogErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });
+
+export const forbiddenError = (code: CatalogErrorCode) =>
+  new ForbiddenException({ error: 'Forbidden', ...errorBody(code) });

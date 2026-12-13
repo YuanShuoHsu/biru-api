@@ -14,6 +14,7 @@ export type OrganizationParam =
   | 'addOnId'
   | 'groupId'
   | 'modifierId'
+  | 'catalogSectionId'
   | 'ingredientId'
   | 'supplierId'
   | 'recipeId';

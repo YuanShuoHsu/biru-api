@@ -17,6 +17,7 @@ import {
 } from '../../auth/permissions.js';
 import { accessForbiddenError } from '../../common/utils/access-forbidden-error.js';
 import { organizationReadOnlyError } from '../../common/utils/organization-closure.js';
+import { catalogSection } from '../../db/schema/catalog.js';
 import { ingredient, recipe, supplier } from '../../db/schema/inventory.js';
 import {
   menu,
@@ -251,6 +252,15 @@ export class RolesGuard implements CanActivate {
         });
 
         return row?.modifierGroup?.menu?.organizationId;
+      }
+
+      case 'catalogSectionId': {
+        const row = await this.db.query.catalogSection.findFirst({
+          where: eq(catalogSection.id, params.catalogSectionId),
+          columns: { ownerOrganizationId: true },
+        });
+
+        return row?.ownerOrganizationId ?? undefined;
       }
 
       case 'ingredientId': {
