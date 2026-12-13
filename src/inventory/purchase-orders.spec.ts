@@ -742,5 +742,33 @@ describe('採購單', () => {
         fresh.items.map(({ ingredientId }) => ingredientId).sort(),
       ).toEqual(['flour', 'milk']);
     });
+
+    it('補進既有草稿後，編輯時讀到的 updatedAt 過期，修改回 409', async () => {
+      const { id } = await draft();
+      await client.exec(
+        `update purchase_order set updated_at = updated_at - interval '1 second' where id = '${id}'`,
+      );
+      const opened = await service.findOne(ORG, id);
+      await lowStock('flour', 500, 1000);
+      await client.exec(
+        `update ingredient set supplier_id = '${ORG}-farm' where id = 'flour'`,
+      );
+
+      expect(await service.generateDrafts()).toBe(1);
+
+      expect(
+        await failureOf(
+          service.update(ORG, id, {
+            expectedUpdatedAt: opened.updatedAt.toISOString(),
+            items: [{ ingredientId: 'milk', quantity: '5' }],
+          }),
+        ),
+      ).toEqual({ code: 'purchaseOrderModified', status: 409 });
+      expect(
+        (await service.findOne(ORG, id)).items
+          .map(({ ingredientId }) => ingredientId)
+          .sort(),
+      ).toEqual(['cream', 'flour', 'milk']);
+    });
   });
 });
