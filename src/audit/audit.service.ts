@@ -299,9 +299,12 @@ export class AuditService {
 
     for (const log of attendanceLogs)
       log.changeLabels = Object.fromEntries(
-        Object.keys(log.changes).flatMap((field) =>
-          labels[field] ? [[field, labels[field]]] : [],
-        ),
+        Object.entries(log.changes).flatMap(([field, { before, after }]) => {
+          const ids = Object.entries(labels[field] ?? {}).filter(
+            ([id]) => id === before || id === after,
+          );
+          return ids.length ? [[field, Object.fromEntries(ids)]] : [];
+        }),
       );
 
     return { data: logs, total: totals[0]?.total ?? 0 };
