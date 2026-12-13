@@ -1,7 +1,7 @@
 import { IsString, Matches, MaxLength, ValidateBy } from 'class-validator';
 
-// https://standards.ieee.org/ieee/802.11/7028/
 export class UpdateOrganizationWifiDto {
+  // https://standards.ieee.org/ieee/802.11/7028/
   @IsString()
   @MaxLength(32)
   @ValidateBy({
@@ -14,9 +14,10 @@ export class UpdateOrganizationWifiDto {
   })
   ssid: string;
 
+  // https://android.googlesource.com/platform/prebuilts/fullsdk/sources/android-29/+/refs/heads/androidx-sqlite-release/com/android/server/wifi/WifiConfigurationUtil.java
   @IsString()
-  @MaxLength(63)
-  @Matches(/^(?:[\x20-\x7e]{8,63})?$/)
+  @MaxLength(64)
+  @Matches(/^(?:[\x20-\x7e]{1,63}|[\da-f]{64})?$/i)
   password: string;
 }
 

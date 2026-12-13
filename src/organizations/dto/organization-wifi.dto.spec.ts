@@ -13,6 +13,8 @@ describe('UpdateOrganizationWifiDto', () => {
     { ssid: '', password: '' },
     { ssid: 'Biru Coffee', password: '' },
     { ssid: 'Biru Coffee', password: '12345678' },
+    { ssid: 'Biru Coffee', password: 'abc' },
+    { ssid: 'Biru Coffee', password: '0123456789abcdefABCDEF'.padEnd(64, '0') },
     { ssid: 'a'.repeat(32), password: '~'.repeat(63) },
     { ssid: '碧露咖啡碧露咖啡碧露', password: 'pass word!' },
   ])('accepts %j', async (fields) => {
@@ -31,12 +33,14 @@ describe('UpdateOrganizationWifiDto', () => {
     );
   });
 
-  it.each(['1234567', 'a'.repeat(64), '碧露咖啡碧露咖啡', 'tab\tpassword'])(
-    'rejects password %j',
-    async (password) => {
-      expect(await errorsOf({ ssid: 'Biru Coffee', password })).toEqual([
-        'password',
-      ]);
-    },
-  );
+  it.each([
+    'g'.repeat(64),
+    'a'.repeat(65),
+    '碧露咖啡碧露咖啡',
+    'tab\tpassword',
+  ])('rejects password %j', async (password) => {
+    expect(await errorsOf({ ssid: 'Biru Coffee', password })).toEqual([
+      'password',
+    ]);
+  });
 });
