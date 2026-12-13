@@ -178,3 +178,17 @@ export class SharedCartResponseDto {
   })
   socketToken: string;
 }
+
+class SharedCartRejectedItemDto extends SharedCartItemUnavailableDto {
+  @ApiProperty({ description: '在請求 items 中的位置（從 0 起算）' })
+  index: number;
+}
+
+export class SharedCartAddItemsResponseDto extends SharedCartResponseDto {
+  @ApiProperty({
+    description:
+      '帶 carryOver 時沒有加入的品項；其餘品項照常加入（限購以這次帶入的各列合計，先到的列優先）。沒帶 carryOver 時任一品項點不了就整批拒絕，所以永遠是空陣列',
+    type: [SharedCartRejectedItemDto],
+  })
+  rejected: SharedCartRejectedItemDto[];
+}

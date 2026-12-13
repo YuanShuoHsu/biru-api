@@ -563,6 +563,7 @@ export class OrderPricingService {
     items: CreateOrderItemDto[],
     mode: OrderMode,
     availableAt: Date | null,
+    { combineLimits = false }: { combineLimits?: boolean } = {},
   ): Promise<(ResolvedOrderItem | HttpException)[]> {
     const pricer = await this.itemPricer(
       organizationId,
@@ -574,19 +575,22 @@ export class OrderPricingService {
       throw error;
     });
     if (pricer instanceof HttpException) return items.map(() => pricer);
+    const accepted: ResolvedOrderItem[] = [];
     return items.map((item) => {
       try {
         const resolved = pricer.resolveItem(item);
+        const counted = combineLimits ? [...accepted, resolved] : [resolved];
         if (pricer.limits.size)
           assertEligibleQuantities(
             pricer.limits,
-            servingsByMenuItemId([resolved]),
+            servingsByMenuItemId(counted),
           );
         if (pricer.modifierLimits.size)
           assertEligibleQuantities(
             pricer.modifierLimits,
-            servingsByModifierId([resolved]),
+            servingsByModifierId(counted),
           );
+        accepted.push(resolved);
         return resolved;
       } catch (error) {
         if (isClientError(error)) return error;
