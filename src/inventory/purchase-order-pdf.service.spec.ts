@@ -47,6 +47,7 @@ const orderOf = (overrides: object = {}): PurchaseOrderResponseDto => ({
   supplierId: 'farm',
   supplierName: '牧場',
   status: 'submitted',
+  source: 'auto',
   note: '週五前送達',
   submittedAt: new Date('2026-12-10T01:30:00Z'),
   priceCurrency: 'TWD',

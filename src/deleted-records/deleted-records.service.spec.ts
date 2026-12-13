@@ -265,6 +265,12 @@ describe('DeletedRecordsService.list', () => {
     ]);
   });
 
+  it('快速搜尋以台灣時間比對刪除時間', async () => {
+    const result = await service.list({ quickFilterValue: '2026/10/02' });
+
+    expect(ids(result)).toEqual([2]);
+  });
+
   it('平台視角的快速搜尋比對門市名稱', async () => {
     const result = await service.list({ quickFilterValue: '大安' });
 

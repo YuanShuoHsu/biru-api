@@ -21,6 +21,7 @@ import {
   type OrderItemModifierSnapshot,
   type OrderStatus,
 } from '../db/schema/orders.js';
+import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { FrequentItemsService } from './frequent-items.service.js';
@@ -260,6 +261,21 @@ describe('FrequentItemsService.findForUser', () => {
       expect(await find()).toEqual([]);
     },
   );
+
+  it('ignores an order whose full refund is confirmed but not yet settled', async () => {
+    await placeOrder(['tea']);
+    await placeOrder(['tea']);
+    await db.insert(refund).values({
+      id: 'refund-full',
+      amount: '100',
+      channel: 'manual',
+      orderId: `order-${sequence}`,
+      scope: 'full',
+      status: 'settling',
+    });
+
+    expect(await find()).toEqual([]);
+  });
 
   it("only reads the caller's own orders in this store", async () => {
     await placeOrder(['tea']);

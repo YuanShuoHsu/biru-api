@@ -62,6 +62,13 @@ export const purchaseOrderStatusEnum = pgEnum('purchase_order_status', [
 export type PurchaseOrderStatus =
   (typeof purchaseOrderStatusEnum.enumValues)[number];
 
+export const purchaseOrderSourceEnum = pgEnum('purchase_order_source', [
+  'manual',
+  'auto',
+]);
+export type PurchaseOrderSource =
+  (typeof purchaseOrderSourceEnum.enumValues)[number];
+
 // https://schema.org/Organization
 export const supplier = pgTable(
   'supplier',
@@ -221,6 +228,7 @@ export const purchaseOrder = pgTable(
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
+    source: purchaseOrderSourceEnum('source').notNull().default('manual'),
     status: purchaseOrderStatusEnum('status').notNull().default('draft'),
     submittedAt: timestamp('submitted_at'),
     supplierId: text('supplier_id').references(() => supplier.id, {

@@ -12,7 +12,7 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
-import { isEffectiveOrder } from './counted-orders.js';
+import { isEffectiveOrder, isNotFullyRefunded } from './counted-orders.js';
 import type {
   FrequentItemDto,
   FrequentItemsQueryDto,
@@ -75,6 +75,7 @@ export class FrequentItemsService {
           ),
           eq(order.sellerId, organizationId),
           isEffectiveOrder,
+          isNotFullyRefunded,
         ),
       )
       .groupBy(orderItem.menuItemId)

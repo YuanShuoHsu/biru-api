@@ -34,6 +34,7 @@ import {
   buildLocalizedTextFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
+  localTimeText,
 } from '../common/utils/data-grid-filters.js';
 import { pgErrorCode } from '../common/utils/pg-errors.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -431,6 +432,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           ilike(sql`l.user_name`, `%${escapeLike(value)}%`),
           ilike(sql`l.deleter ->> 'name'`, `%${escapeLike(value)}%`),
           ilike(sql`l.deleter ->> 'email'`, `%${escapeLike(value)}%`),
+          ilike(localTimeText(sql`l.deleted_at_utc`), `%${escapeLike(value)}%`),
           ...(scope
             ? []
             : [ilike(sql`l.organization_name`, `%${escapeLike(value)}%`)]),

@@ -27,6 +27,12 @@ export const isConfirmedRefund = inArray(refund.status, [
   'settled',
 ] satisfies RefundStatus[]);
 
+// 全額退款要到 settle 才把訂單轉成 OrderReturned，這之間仍是計入狀態
+export const isNotFullyRefunded = sql`NOT EXISTS (
+  SELECT 1 FROM ${refund}
+  WHERE ${and(eq(refund.orderId, order.id), eq(refund.scope, 'full'), isConfirmedRefund)}
+)`;
+
 // 綠界回調未帶 PaymentDate 時 payment_date 會是 null，退回下單時間
 export const COUNTED_AT = sql`COALESCE(${order.paymentDate}, ${order.orderDate})`;
 
