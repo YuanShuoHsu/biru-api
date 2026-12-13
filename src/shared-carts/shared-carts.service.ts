@@ -770,6 +770,7 @@ export class SharedCartsService {
         nickname: sharedCartParticipant.nickname,
         requestedAt: sharedCartParticipant.requestedAt,
         anonymousAvatar,
+        carriedOverAt: sharedCartParticipant.carriedOverAt,
         memberProfile: sharedCartParticipant.memberProfile,
         sessionId: session.id,
         status: sharedCartParticipant.status,
@@ -856,7 +857,11 @@ export class SharedCartsService {
             unitPrice: price.unitPrice,
           };
         }),
-        me: { ...profileOf(me), status: me.status },
+        me: {
+          ...profileOf(me),
+          carriedOverAt: me.carriedOverAt,
+          status: me.status,
+        },
         mode: cart.mode,
         outgoingRequest:
           active && pending
@@ -1232,7 +1237,7 @@ export class SharedCartsService {
 
   addItems(
     organizationSlug: string,
-    { items }: AddSharedCartItemsDto,
+    { carryOver, items }: AddSharedCartItemsDto,
     member: SharedCartUser | null,
     cookies: SharedCartCookies,
   ) {
@@ -1241,6 +1246,20 @@ export class SharedCartsService {
       member,
       cookies,
       async (tx, { participantId, sharedCartId }) => {
+        if (carryOver) {
+          const marked = await tx
+            .update(sharedCartParticipant)
+            .set({ carriedOverAt: new Date() })
+            .where(
+              and(
+                eq(sharedCartParticipant.id, participantId),
+                isNull(sharedCartParticipant.carriedOverAt),
+              ),
+            )
+            .returning({ id: sharedCartParticipant.id });
+          if (!marked.length)
+            throw conflictError('sharedCartAlreadyCarriedOver');
+        }
         const [{ held }] = await tx
           .select({ held: count() })
           .from(sharedCartItem)

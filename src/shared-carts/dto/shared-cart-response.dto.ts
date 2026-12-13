@@ -37,6 +37,14 @@ class SharedCartMeResponseDto extends SharedCartProfileResponseDto {
     enumName: 'SharedCartParticipantStatus',
   })
   status: SharedCartParticipantStatus;
+
+  @ApiProperty({
+    description:
+      '以 carryOver 帶入自己購物車的時間；在這張單還沒帶入過時為 null',
+    nullable: true,
+    type: Date,
+  })
+  carriedOverAt: Date | null;
 }
 
 class SharedCartParticipantResponseDto extends SharedCartProfileResponseDto {

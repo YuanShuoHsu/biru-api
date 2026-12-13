@@ -1,0 +1,1 @@
+ALTER TABLE "shared_cart_participant" ADD COLUMN "carried_over_at" timestamp with time zone;

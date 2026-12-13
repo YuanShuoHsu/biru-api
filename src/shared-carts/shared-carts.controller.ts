@@ -216,7 +216,7 @@ export class SharedCartsController {
   @Post('current/items')
   @ApiOperation({
     summary:
-      '加入品項到共享點餐單（已加入的參與者皆可；可一次帶入自己的購物車）',
+      '加入品項到共享點餐單（已加入的參與者皆可；可一次帶入自己的購物車，帶 carryOver 時每位參與者只會成功一次）',
   })
   async addItems(
     @Param('organizationSlug') organizationSlug: string,
