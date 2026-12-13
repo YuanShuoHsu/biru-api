@@ -138,19 +138,29 @@ describe('KitchenStationsService（PGlite）', () => {
     expect(captured.rows).toEqual([{ record_id: station.id }]);
   });
 
-  it('還有工作單印表機使用時拒絕刪除', async () => {
+  it('刪除時一併刪除指向它的舊工作單印表機，分類與品項的印表機也清成 null', async () => {
     await client.exec(`
-      insert into kitchen_station (id, organization_id, name, sort_order) values ('bar', 'org', '吧台', 0);
+      insert into kitchen_station (id, organization_id, name, sort_order) values ('bar', 'org', '吧台', 0), ('kitchen', 'org', '廚房', 1);
       insert into printer (id, organization_id, purpose, name, username, digest_ha1, is_default, kitchen_station_id) values
-        ('bar', 'org', 'orderTicket', '吧台', 'biru-bar', 'ha1', true, 'bar');
+        ('bar', 'org', 'orderTicket', '吧台', 'biru-bar', 'ha1', true, 'bar'),
+        ('kitchen', 'org', 'orderTicket', '廚房', 'biru-kitchen', 'ha1', false, 'kitchen'),
+        ('invoice', 'org', 'invoice', null, 'biru-invoice', 'ha1', false, null);
+      insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
+      insert into menu_section (id, menu_id, name, kitchen_station_id, order_ticket_printer_id) values ('drinks', 'menu', '{"zh-TW":"飲品"}', 'bar', 'bar');
     `);
 
-    await expect(service.remove('org', 'bar')).rejects.toMatchObject({
-      status: 400,
-      response: { code: 'kitchenStationHasPrinter' },
-    });
+    await service.remove('org', 'bar');
+
     await expect(names('org')).resolves.toEqual([
-      { name: '吧台', sortOrder: 0 },
+      { name: '廚房', sortOrder: 1 },
+    ]);
+    const printers = await client.query(`select id from printer order by id`);
+    expect(printers.rows).toEqual([{ id: 'invoice' }, { id: 'kitchen' }]);
+    const section = await client.query(
+      `select kitchen_station_id, order_ticket_printer_id from menu_section`,
+    );
+    expect(section.rows).toEqual([
+      { kitchen_station_id: null, order_ticket_printer_id: null },
     ]);
   });
 

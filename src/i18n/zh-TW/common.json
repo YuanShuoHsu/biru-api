@@ -343,7 +343,6 @@
     "voidWriteFailed": "發票 {invoiceNumber} 已於綠界作廢，但本機未寫入，請以查證功能確認後人工補正"
   },
   "kitchenStations": {
-    "kitchenStationHasPrinter": "還有工作單印表機使用這個工作站，請先移除那台印表機",
     "kitchenStationNameTaken": "這間店已有同名的工作站，請換一個名稱",
     "kitchenStationNotFound": "找不到這個工作站，可能已被刪除"
   },

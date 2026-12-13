@@ -9,11 +9,7 @@ import { printer } from '../db/schema/printers.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type { KitchenStationResponseDto } from './dto/kitchen-station.dto.js';
-import {
-  badRequestError,
-  conflictError,
-  notFoundError,
-} from './kitchen-station-errors.js';
+import { conflictError, notFoundError } from './kitchen-station-errors.js';
 
 const columns = {
   id: kitchenStation.id,
@@ -103,13 +99,7 @@ export class KitchenStationsService {
         .for('update');
       if (!found) throw notFoundError('kitchenStationNotFound');
 
-      const [linked] = await tx
-        .select({ id: printer.id })
-        .from(printer)
-        .where(eq(printer.kitchenStationId, id))
-        .limit(1);
-      if (linked) throw badRequestError('kitchenStationHasPrinter');
-
+      await tx.delete(printer).where(eq(printer.kitchenStationId, id));
       await tx.delete(kitchenStation).where(eq(kitchenStation.id, id));
     });
   }
