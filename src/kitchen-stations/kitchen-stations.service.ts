@@ -7,6 +7,7 @@ import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import { printer } from '../db/schema/printers.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { OrderTicketService } from '../orders/order-ticket.service.js';
 
 import type { KitchenStationResponseDto } from './dto/kitchen-station.dto.js';
 import { conflictError, notFoundError } from './kitchen-station-errors.js';
@@ -30,7 +31,10 @@ const rethrowNameTaken = (error: unknown): never => {
 
 @Injectable()
 export class KitchenStationsService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly orderTicketService: OrderTicketService,
+  ) {}
 
   findAll(organizationId: string): Promise<KitchenStationResponseDto[]> {
     return this.db
@@ -86,6 +90,23 @@ export class KitchenStationsService {
   }
 
   async remove(organizationId: string, id: string): Promise<void> {
+    const printers = await this.db
+      .select({ id: printer.id })
+      .from(printer)
+      .where(
+        and(
+          eq(printer.kitchenStationId, id),
+          eq(printer.organizationId, organizationId),
+        ),
+      );
+    if (printers.length) {
+      // 舊端點移除印表機時會連同工作站一起刪，並把它的工作單改排或交給店員確認
+      for (const linked of printers)
+        await this.orderTicketService.removePrinter(organizationId, linked.id);
+
+      return;
+    }
+
     await this.db.transaction(async (tx) => {
       const [found] = await tx
         .select({ id: kitchenStation.id })
@@ -99,7 +120,6 @@ export class KitchenStationsService {
         .for('update');
       if (!found) throw notFoundError('kitchenStationNotFound');
 
-      await tx.delete(printer).where(eq(printer.kitchenStationId, id));
       await tx.delete(kitchenStation).where(eq(kitchenStation.id, id));
     });
   }
