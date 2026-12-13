@@ -105,7 +105,7 @@ jobs:
           aws s3 sync "s3://$S3_BUCKET" "$WORK/storage" --endpoint-url "$S3_ENDPOINT" --only-show-errors
           # shellcheck disable=SC2016
           bucket=$(aws s3api list-objects-v2 --bucket "$S3_BUCKET" --endpoint-url "$S3_ENDPOINT" \
-            --query '[length(Contents || `[]`), sum(Contents[].Size || `[]`)]' --output text)
+            --query '[length(Contents || `[]`), sum(Contents[].Size || `[]`)]' --output json | jq -r '@tsv')
           copied="$(find "$WORK/storage" -type f | wc -l)	$(find "$WORK/storage" -type f -printf '%s\n' | awk '{ s += $1 } END { print s + 0 }')"
           if [ "$bucket" != "$copied" ]; then
             echo "::error::bucket has $bucket objects and bytes, copied $copied"
