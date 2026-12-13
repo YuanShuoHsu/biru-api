@@ -9,6 +9,7 @@ import {
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
 import type { Language } from '../db/schema/enums.js';
+import { menu as menuTable } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -30,7 +31,7 @@ import {
   REGULAR,
   type TextStyle,
 } from './menu-pdf-layout.js';
-import { PublicMenusService } from './menus-public.service.js';
+import { localize, PublicMenusService } from './menus-public.service.js';
 
 type Section = OrderMenuResponseDto['sections'][number];
 type PdfLabel = 'addOns' | 'allergens' | 'currency' | 'option' | 'separator';
@@ -43,6 +44,52 @@ const COLUMN_GAP = mm(12);
 const NOTE_GAP = mm(6);
 const LOGO_WIDTH = mm(26);
 const LOGO_GAP = mm(6);
+
+type FontText = ReturnType<typeof createFontText>;
+
+const drawStoreHeader = (
+  doc: PDFKit.PDFDocument,
+  { style, layout, draw: drawLines }: FontText,
+  storeName: string,
+  width: number,
+): number => {
+  let y = MARGIN_Y;
+  const logoHeight = logoMarkHeight(LOGO_WIDTH);
+  const titleX = MARGIN_X + LOGO_WIDTH + LOGO_GAP;
+  const titleWidth = width - LOGO_WIDTH - LOGO_GAP;
+  const paragraph = (text: string, textStyle: TextStyle, draw: boolean) => {
+    const { lines, height } = layout(text, textStyle);
+    if (draw) drawLines(lines, titleX, y, textStyle);
+    y += height;
+  };
+  const title = (draw: boolean) => {
+    style(BOLD, px(34), BLUE_GREY);
+    paragraph(
+      storeName,
+      { width: titleWidth, characterSpacing: px(34) * 0.3 },
+      draw,
+    );
+    y += px(6);
+    style(REGULAR, px(12), BLUE_GREY);
+    paragraph(
+      PRODUCT_NAME.toUpperCase(),
+      { width: titleWidth, characterSpacing: px(12) * 0.4 },
+      draw,
+    );
+  };
+  title(false);
+  const titleHeight = y - MARGIN_Y;
+  drawLogoMark(
+    doc,
+    MARGIN_X,
+    MARGIN_Y + Math.max(0, (titleHeight - logoHeight) / 2),
+    LOGO_WIDTH,
+  );
+  y = MARGIN_Y + Math.max(0, (logoHeight - titleHeight) / 2);
+  title(true);
+
+  return MARGIN_Y + Math.max(logoHeight, titleHeight);
+};
 
 @Injectable()
 export class MenuPdfService {
@@ -69,6 +116,90 @@ export class MenuPdfService {
     return this.render(store.name, menu, lang);
   }
 
+  async diningRules(organizationId: string, lang: Language): Promise<Buffer> {
+    const [notice, store] = await Promise.all([
+      this.db.query.menu.findFirst({
+        columns: { description: true, name: true },
+        where: eq(menuTable.organizationId, organizationId),
+      }),
+      this.db.query.organization.findFirst({
+        columns: { name: true },
+        where: eq(organization.id, organizationId),
+      }),
+    ]);
+    if (!notice || !store) throw notFoundError('menuNotFound');
+
+    const rules = localize(notice.description, lang)?.trim();
+    if (!rules) throw badRequestError('diningRulesMissing');
+
+    return this.renderDiningRules(
+      store.name,
+      localize(notice.name, lang) ?? '',
+      rules,
+      lang,
+    );
+  }
+
+  private renderDiningRules(
+    storeName: string,
+    title: string,
+    rules: string,
+    lang: Language,
+  ): Promise<Buffer> {
+    const { doc, output } = createPdfDocument('A4', storeName, lang);
+    const width = doc.page.width - MARGIN_X * 2;
+    const bottom = doc.page.height - MARGIN_Y;
+    const text = createFontText(doc, lang, (characters) =>
+      badRequestError('menuPdfUnsupportedCharacter', { text: characters }),
+    );
+    const { style, layout, draw: drawLines } = text;
+    const headerBottom = drawStoreHeader(doc, text, storeName, width);
+    const lines = rules.split(/\r?\n/).map((line) => line.trim());
+
+    const drawBody = (draw: boolean) => {
+      let y = headerBottom + BLOCK_GAP;
+      const paragraph = (value: string, textStyle: TextStyle) => {
+        const laid = layout(value, textStyle);
+        if (draw) drawLines(laid.lines, MARGIN_X, y, textStyle);
+        y += laid.height;
+      };
+
+      style(BOLD, px(26), BLUE_GREY);
+      paragraph(title, { width, characterSpacing: px(26) * 0.2 });
+      y += mm(2);
+      if (draw)
+        doc
+          .strokeColor(BLUE_GREY)
+          .lineWidth(px(1))
+          .moveTo(MARGIN_X, y)
+          .lineTo(MARGIN_X + width, y)
+          .stroke();
+      y += px(1) + NOTE_GAP;
+
+      for (const [index, line] of lines.entries()) {
+        if (!line) {
+          y += NOTE_GAP;
+          continue;
+        }
+        if (index === 0 && line.startsWith('#')) style(BOLD, px(16), BLUE_GREY);
+        else if (line.startsWith('【')) style(BOLD, px(17), BLUE_GREY);
+        else style(REGULAR, px(15), INK);
+        paragraph(line, { width });
+        y += mm(1);
+      }
+
+      return y;
+    };
+
+    if (drawBody(false) > bottom)
+      throw badRequestError('diningRulesPdfTooLong');
+    drawBody(true);
+
+    doc.end();
+
+    return output;
+  }
+
   private render(
     storeName: string,
     menu: OrderMenuResponseDto,
@@ -90,13 +221,10 @@ export class MenuPdfService {
     const { doc, output } = createPdfDocument('A4', storeName, lang);
     const { width: pageWidth, height: pageHeight } = doc.page;
     const width = pageWidth - MARGIN_X * 2;
-    const {
-      style,
-      layout,
-      draw: drawLines,
-    } = createFontText(doc, lang, (text) =>
+    const fontText = createFontText(doc, lang, (text) =>
       badRequestError('menuPdfUnsupportedCharacter', { text }),
     );
+    const { style, layout, draw: drawLines } = fontText;
 
     const currencyName =
       new Intl.DisplayNames([lang], { type: 'currency' }).of(menu.currency) ??
@@ -112,7 +240,7 @@ export class MenuPdfService {
       align: 'right',
     });
 
-    let y = MARGIN_Y;
+    let y = drawStoreHeader(doc, fontText, storeName, width);
     const paragraph = (
       text: string,
       x: number,
@@ -123,38 +251,6 @@ export class MenuPdfService {
       if (draw) drawLines(lines, x, y, textStyle);
       y += height;
     };
-
-    const logoHeight = logoMarkHeight(LOGO_WIDTH);
-    const titleX = MARGIN_X + LOGO_WIDTH + LOGO_GAP;
-    const titleWidth = width - LOGO_WIDTH - LOGO_GAP;
-    const title = (draw: boolean) => {
-      style(BOLD, px(34), BLUE_GREY);
-      paragraph(
-        storeName,
-        titleX,
-        { width: titleWidth, characterSpacing: px(34) * 0.3 },
-        draw,
-      );
-      y += px(6);
-      style(REGULAR, px(12), BLUE_GREY);
-      paragraph(
-        PRODUCT_NAME.toUpperCase(),
-        titleX,
-        { width: titleWidth, characterSpacing: px(12) * 0.4 },
-        draw,
-      );
-    };
-    title(false);
-    const titleHeight = y - MARGIN_Y;
-    drawLogoMark(
-      doc,
-      MARGIN_X,
-      MARGIN_Y + Math.max(0, (titleHeight - logoHeight) / 2),
-      LOGO_WIDTH,
-    );
-    y = MARGIN_Y + Math.max(0, (logoHeight - titleHeight) / 2);
-    title(true);
-    y = MARGIN_Y + Math.max(logoHeight, titleHeight);
 
     const columnWidth = (width - COLUMN_GAP) / 2;
     const columnTop = y + BLOCK_GAP;

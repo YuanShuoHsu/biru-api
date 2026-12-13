@@ -11,9 +11,10 @@ import { LanguageResolver } from '../common/resolvers/language.resolver.js';
 import { MenuPdfService } from './menu-pdf.service.js';
 import { MenusController } from './menus.controller.js';
 
-describe('MenusController GET organizations/:organizationId/order-menu/pdf', () => {
+describe('MenusController pdf downloads', () => {
   let app: INestApplication<App>;
   const orderMenu = vi.fn().mockResolvedValue(Buffer.from('%PDF-1.3'));
+  const diningRules = vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4'));
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -25,7 +26,9 @@ describe('MenusController GET organizations/:organizationId/order-menu/pdf', () 
         }),
       ],
       controllers: [MenusController],
-      providers: [{ provide: MenuPdfService, useValue: { orderMenu } }],
+      providers: [
+        { provide: MenuPdfService, useValue: { diningRules, orderMenu } },
+      ],
     })
       .useMocker(() => ({}))
       .compile();
@@ -47,5 +50,16 @@ describe('MenusController GET organizations/:organizationId/order-menu/pdf', () 
 
     expect(orderMenu).toHaveBeenCalledWith('org-1', 'ja');
     expect(Buffer.from(response.body as Buffer).toString()).toBe('%PDF-1.3');
+  });
+
+  it('answers the dining rules notice as an inline pdf in the requested language', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/organizations/org-1/dining-rules/pdf?lang=en')
+      .expect(200)
+      .expect('content-type', 'application/pdf')
+      .expect('content-disposition', 'inline; filename="dining-rules.pdf"');
+
+    expect(diningRules).toHaveBeenCalledWith('org-1', 'en');
+    expect(Buffer.from(response.body as Buffer).toString()).toBe('%PDF-1.4');
   });
 });

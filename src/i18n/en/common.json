@@ -360,6 +360,8 @@
     "addOnSelf": "An add-on can't be the item itself",
     "addOnTargetAttached": "This item or category is already an add-on of the item",
     "addOnTargetRequired": "An add-on needs exactly one item or one category",
+    "diningRulesMissing": "The menu description has no dining guidelines yet. Add them on the menu page first",
+    "diningRulesPdfTooLong": "The dining guidelines don't fit on one A4 page. Shorten the menu description and try again",
     "eligibleQuantityExceedsDailyLimit": "A purchase limit can only be set on an item or option with a daily limit, and can't exceed the daily limit",
     "fixedSweetnessLevelRequired": "Please choose a fixed sweetness level when sweetness is fixed",
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted",
