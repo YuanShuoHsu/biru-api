@@ -457,6 +457,8 @@ export type I18nTranslations = {
             "menuNotFound": string;
             "menuPdfTooLong": string;
             "menuPdfUnsupportedCharacter": string;
+            "diningRulesMissing": string;
+            "diningRulesPdfTooLong": string;
             "menuSectionNotFound": string;
             "modifierGroupAttached": string;
             "modifierGroupNotFound": string;

@@ -368,6 +368,8 @@
     "menuNotFound": "The menu wasn't found. It may have been deleted",
     "menuPdfTooLong": "The menu doesn't fit on one A4 page. Remove some items, descriptions or options and try again",
     "menuPdfUnsupportedCharacter": "These characters can't be printed in the menu PDF: {text}. Edit the text and try again",
+    "diningRulesMissing": "The menu description has no dining guidelines yet. Add them on the menu page first",
+    "diningRulesPdfTooLong": "The dining guidelines don't fit on one A4 page. Shorten the menu description and try again",
     "menuSectionNotFound": "The section wasn't found. It may have been deleted",
     "modifierGroupAttached": "This option group is already attached to the item",
     "modifierGroupNotFound": "The option group wasn't found. It may have been deleted",

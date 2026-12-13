@@ -368,6 +368,8 @@
     "menuNotFound": "メニューが見つかりません。削除された可能性があります",
     "menuPdfTooLong": "メニューがA4用紙1枚に収まりません。品目・説明・オプションを減らしてからもう一度お試しください",
     "menuPdfUnsupportedCharacter": "メニューPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
+    "diningRulesMissing": "メニューの説明にご利用案内がまだありません。先にメニュー画面で入力してください",
+    "diningRulesPdfTooLong": "ご利用案内がA4用紙1枚に収まりません。メニューの説明を短くしてからもう一度お試しください",
     "menuSectionNotFound": "セクションが見つかりません。削除された可能性があります",
     "modifierGroupAttached": "このオプショングループはすでにこの商品に紐付けられています",
     "modifierGroupNotFound": "オプショングループが見つかりません。削除された可能性があります",

@@ -13,6 +13,8 @@ export const menuErrorCodes = [
   'addOnSelf',
   'addOnTargetAttached',
   'addOnTargetRequired',
+  'diningRulesMissing',
+  'diningRulesPdfTooLong',
   'eligibleQuantityExceedsDailyLimit',
   'fixedSweetnessLevelRequired',
   'kitchenStationNotFound',

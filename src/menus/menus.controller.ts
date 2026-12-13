@@ -136,6 +136,32 @@ export class MenusController {
     });
   }
 
+  @Get('organizations/:organizationId/dining-rules/pdf')
+  @Roles({ menu: ['read'] }, 'organizationId')
+  @ApiOperation({ summary: '下載 A4 用餐規定告示 PDF（菜單名稱與說明）' })
+  @ApiQuery({
+    name: 'lang',
+    enum: languagesEnum.enumValues,
+    required: false,
+    description: '未帶或不支援時依 x-lang、Accept-Language',
+  })
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async diningRulesPdf(
+    @Param('organizationId') organizationId: string,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    const pdf = await this.menuPdfService.diningRules(
+      organizationId,
+      toLanguage(lang),
+    );
+
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="dining-rules.pdf"',
+    });
+  }
+
   @Get('menus/:menuId')
   @Roles({ menu: ['read'] }, 'menuId')
   @ApiOperation({ summary: '取得菜單詳情' })
