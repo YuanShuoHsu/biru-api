@@ -3,7 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 
 import { PGlite } from '@electric-sql/pglite';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { from, lastValueFrom } from 'rxjs';
@@ -530,7 +530,13 @@ describe('CatalogService', () => {
       afterEach(async () => {
         await db
           .delete(catalogModifierGroup)
-          .where(eq(catalogModifierGroup.id, 'foam'));
+          .where(
+            inArray(catalogModifierGroup.id, [
+              'foam',
+              'local-foam',
+              'other-foam',
+            ]),
+          );
       });
 
       const excludedRows = () =>
@@ -668,6 +674,58 @@ describe('CatalogService', () => {
             }),
           ),
         ).toBe('catalogModifierNotFound');
+      });
+
+      it('品牌品項只能停用品牌選項，獨家品項可再停用同門市獨家群組的選項', async () => {
+        await db.insert(catalogModifierGroup).values([
+          {
+            id: 'local-foam',
+            ownerOrganizationId: ORG,
+            displayName: name('本店奶蓋'),
+          },
+          {
+            id: 'other-foam',
+            ownerOrganizationId: OTHER_ORG,
+            displayName: name('他店奶蓋'),
+          },
+        ]);
+        await db.insert(catalogModifier).values([
+          {
+            id: 'local-cheese',
+            catalogModifierGroupId: 'local-foam',
+            displayName: name('起司'),
+          },
+          {
+            id: 'other-cheese',
+            catalogModifierGroupId: 'other-foam',
+            displayName: name('起司'),
+          },
+        ]);
+
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              excludedModifierIds: ['matcha', 'local-cheese'],
+            }),
+          ),
+        ).toBe('catalogItemExcludedModifierOwnerMismatch');
+        await db
+          .update(catalogItem)
+          .set({ ownerOrganizationId: ORG })
+          .where(eq(catalogItem.id, 'latte'));
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              excludedModifierIds: ['other-cheese'],
+            }),
+          ),
+        ).toBe('catalogItemExcludedModifierOwnerMismatch');
+        expect(await excludedRows()).toEqual([]);
+        expect(
+          await service.updateItem('latte', {
+            excludedModifierIds: ['local-cheese', 'matcha'],
+          }),
+        ).toMatchObject({ excludedModifierIds: ['local-cheese', 'matcha'] });
       });
 
       it('刪除品項或選項時連帶刪除停用設定，刪除品項時回傳原本的設定', async () => {
@@ -1863,6 +1921,64 @@ describe('CatalogService', () => {
         expect(await ruleRows()).toEqual([]);
       });
 
+      it('品牌選項只能對品牌選項設條件，獨家選項可再對同門市獨家群組的選項設條件', async () => {
+        await db.insert(catalogModifierGroup).values({
+          id: 'other-group',
+          ownerOrganizationId: OTHER_ORG,
+          displayName: name('他店加料'),
+        });
+        await db.insert(catalogModifier).values([
+          {
+            id: 'local-boba',
+            catalogModifierGroupId: 'local-group',
+            displayName: name('波霸'),
+          },
+          {
+            id: 'local-jelly',
+            catalogModifierGroupId: 'local-group',
+            displayName: name('仙草'),
+          },
+          {
+            id: 'other-boba',
+            catalogModifierGroupId: 'other-group',
+            displayName: name('波霸'),
+          },
+        ]);
+
+        expect(
+          await errorCode(
+            service.updateModifier('pearl', {
+              excludesModifierIds: ['local-boba'],
+            }),
+          ),
+        ).toBe('catalogModifierRuleOwnerMismatch');
+        expect(
+          await errorCode(
+            service.createModifier('toppings', {
+              displayName: name('奶蓋'),
+              requiresModifierIds: ['local-boba'],
+            }),
+          ),
+        ).toBe('catalogModifierRuleOwnerMismatch');
+        expect(
+          await errorCode(
+            service.updateModifier('local-boba', {
+              requiresModifierIds: ['other-boba'],
+            }),
+          ),
+        ).toBe('catalogModifierRuleOwnerMismatch');
+        expect(await ruleRows()).toEqual([]);
+        expect(
+          await service.updateModifier('local-boba', {
+            requiresModifierIds: ['half'],
+            excludesModifierIds: ['local-jelly'],
+          }),
+        ).toMatchObject({
+          requiresModifierIds: ['half'],
+          excludesModifierIds: ['local-jelly'],
+        });
+      });
+
       it('刪除任一邊的選項時連帶刪除條件，刪除時回傳原本的條件', async () => {
         await db.insert(catalogModifierRule).values([
           {
@@ -2206,6 +2322,41 @@ describe('CatalogService', () => {
         { kind: 'catalogSection', id: 'local-snacks', name: '本店點心' },
       ]);
       expect((await service.item('local-latte')).ownerOrganizationId).toBe(ORG);
+    });
+
+    it('品項停用的選項屬於未連結的獨家群組時拒絕並列出該群組', async () => {
+      await db.insert(catalogModifier).values([
+        {
+          id: 'local-boba',
+          catalogModifierGroupId: 'local-group',
+          displayName: name('波霸'),
+        },
+        {
+          id: 'pearl',
+          catalogModifierGroupId: 'toppings',
+          displayName: name('珍珠'),
+        },
+      ]);
+      await db.insert(catalogItemExcludedModifier).values([
+        {
+          id: 'cake-boba',
+          catalogItemId: 'local-cake',
+          catalogModifierId: 'local-boba',
+        },
+        {
+          id: 'cake-pearl',
+          catalogItemId: 'local-cake',
+          catalogModifierId: 'pearl',
+        },
+      ]);
+
+      const response = await errorResponse(service.promoteItem('local-cake'));
+
+      expect(response).toMatchObject({ code: 'catalogPromotionBlocked' });
+      expect(response?.dependencies).toEqual([
+        { kind: 'catalogModifierGroup', id: 'local-group', name: '本店加料' },
+      ]);
+      expect((await service.item('local-cake')).ownerOrganizationId).toBe(ORG);
     });
 
     describe('群組內選項的規則', () => {

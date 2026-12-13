@@ -393,22 +393,47 @@ const selectExcludedModifierIds = async (
       .orderBy(asc(catalogItemExcludedModifier.catalogModifierId))
   ).map(({ id }) => id);
 
+const lockModifierOwners = async (tx: Transaction, ids: string[]) => {
+  const found = await tx
+    .select({ ownerOrganizationId: catalogModifierGroup.ownerOrganizationId })
+    .from(catalogModifier)
+    .innerJoin(
+      catalogModifierGroup,
+      eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+    )
+    .where(inArray(catalogModifier.id, ids))
+    .for('key share', { of: catalogModifier });
+  if (found.length !== ids.length)
+    throw notFoundError('catalogModifierNotFound');
+
+  return found;
+};
+
+const ownedByOther = (
+  found: { ownerOrganizationId: string | null }[],
+  ownerOrganizationId: string | null,
+) =>
+  found.some(
+    (row) =>
+      row.ownerOrganizationId !== null &&
+      row.ownerOrganizationId !== ownerOrganizationId,
+  );
+
 const replaceExcludedModifiers = async (
   tx: Transaction,
-  catalogItemId: string,
+  { id: catalogItemId, ownerOrganizationId }: CatalogItem,
   catalogModifierIds: string[] | undefined,
 ) => {
   if (!catalogModifierIds) return;
 
-  if (catalogModifierIds.length) {
-    const found = await tx
-      .select({ id: catalogModifier.id })
-      .from(catalogModifier)
-      .where(inArray(catalogModifier.id, catalogModifierIds))
-      .for('key share');
-    if (found.length !== catalogModifierIds.length)
-      throw notFoundError('catalogModifierNotFound');
-  }
+  if (
+    catalogModifierIds.length &&
+    ownedByOther(
+      await lockModifierOwners(tx, catalogModifierIds),
+      ownerOrganizationId,
+    )
+  )
+    throw badRequestError('catalogItemExcludedModifierOwnerMismatch');
 
   await tx
     .delete(catalogItemExcludedModifier)
@@ -520,16 +545,24 @@ const replaceModifierRules = async (
     throw badRequestError('catalogModifierRuleInvalid');
 
   if (otherIds.length) {
-    const found = await tx
-      .select({ id: catalogModifier.id })
-      .from(catalogModifier)
-      .where(inArray(catalogModifier.id, otherIds))
-      .for('key share');
-    if (found.length !== otherIds.length)
-      throw notFoundError('catalogModifierNotFound');
-
-    // 兩個選項同時互設規則時，各自檢查都看不到對方未提交的反向規則
+    // 兩個選項同時互設規則，或群組同時升級為品牌時，各自檢查都看不到對方未提交的變更
     await lockModifierRules(tx);
+    const [owner] = await tx
+      .select({ ownerOrganizationId: catalogModifierGroup.ownerOrganizationId })
+      .from(catalogModifier)
+      .innerJoin(
+        catalogModifierGroup,
+        eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+      )
+      .where(eq(catalogModifier.id, catalogModifierId));
+    if (
+      ownedByOther(
+        await lockModifierOwners(tx, otherIds),
+        owner?.ownerOrganizationId ?? null,
+      )
+    )
+      throw badRequestError('catalogModifierRuleOwnerMismatch');
+
     const [reverse] = await tx
       .select({ id: catalogModifierRule.id })
       .from(catalogModifierRule)
@@ -819,7 +852,7 @@ export class CatalogService {
         })
         .returning();
       await replaceModifierGroups(tx, created, modifierGroupIds);
-      await replaceExcludedModifiers(tx, created.id, excludedModifierIds);
+      await replaceExcludedModifiers(tx, created, excludedModifierIds);
       await replaceAddOns(tx, created, addOns);
 
       return {
@@ -903,7 +936,7 @@ export class CatalogService {
         .returning();
       if (!updated) throw notFoundError('catalogItemNotFound');
       await replaceModifierGroups(tx, updated, modifierGroupIds);
-      await replaceExcludedModifiers(tx, id, excludedModifierIds);
+      await replaceExcludedModifiers(tx, updated, excludedModifierIds);
       await replaceAddOns(tx, updated, addOns);
 
       return {
@@ -980,6 +1013,35 @@ export class CatalogService {
         )
         .orderBy(
           asc(catalogItemModifierGroup.sortOrder),
+          asc(catalogModifierGroup.id),
+        )
+        .for('key share', { of: catalogModifierGroup })
+        .then(promotionDependencies('catalogModifierGroup'))),
+      ...(await tx
+        .select({
+          id: catalogModifierGroup.id,
+          name: localizedTextSql(
+            catalogModifierGroup.displayName,
+            lang,
+          ).mapWith(String),
+        })
+        .from(catalogItemExcludedModifier)
+        .innerJoin(
+          catalogModifier,
+          eq(catalogModifier.id, catalogItemExcludedModifier.catalogModifierId),
+        )
+        .innerJoin(
+          catalogModifierGroup,
+          eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+        )
+        .where(
+          and(
+            eq(catalogItemExcludedModifier.catalogItemId, id),
+            isNotNull(catalogModifierGroup.ownerOrganizationId),
+          ),
+        )
+        .orderBy(
+          asc(catalogModifierGroup.sortOrder),
           asc(catalogModifierGroup.id),
         )
         .for('key share', { of: catalogModifierGroup })
