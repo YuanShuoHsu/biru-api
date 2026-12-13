@@ -26,7 +26,9 @@ import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
 import {
+  purchaseOrderSourceEnum,
   purchaseOrderStatusEnum,
+  type PurchaseOrderSource,
   type PurchaseOrderStatus,
   type UnitCode,
 } from '../../db/schema/inventory.js';
@@ -130,6 +132,12 @@ export class PurchaseOrderResponseDto {
     enumName: 'PurchaseOrderStatus',
   })
   status: PurchaseOrderStatus;
+  @ApiProperty({
+    enum: purchaseOrderSourceEnum.enumValues,
+    enumName: 'PurchaseOrderSource',
+    description: 'manual：成員手動建立；auto：每日依低庫存自動產生的草稿',
+  })
+  source: PurchaseOrderSource;
   @ApiPropertyOptional({ nullable: true, type: String }) note: string | null;
   @ApiProperty({ nullable: true, type: Date }) submittedAt: Date | null;
   @ApiProperty() priceCurrency: string;

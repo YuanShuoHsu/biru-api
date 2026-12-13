@@ -89,6 +89,7 @@ const PURCHASE_ORDER_COLUMNS = {
   supplierId: purchaseOrder.supplierId,
   supplierName: supplier.name,
   status: purchaseOrder.status,
+  source: purchaseOrder.source,
   note: purchaseOrder.note,
   submittedAt: purchaseOrder.submittedAt,
   priceCurrency: organization.currency,
@@ -547,9 +548,12 @@ export class PurchaseOrdersService {
           .set({ updatedAt: new Date() })
           .where(eq(purchaseOrder.id, purchaseOrderId));
       else
-        await tx
-          .insert(purchaseOrder)
-          .values({ id: purchaseOrderId, organizationId, supplierId });
+        await tx.insert(purchaseOrder).values({
+          id: purchaseOrderId,
+          organizationId,
+          source: 'auto',
+          supplierId,
+        });
 
       await tx
         .insert(purchaseOrderItem)
