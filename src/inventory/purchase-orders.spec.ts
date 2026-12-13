@@ -308,6 +308,40 @@ describe('採購單', () => {
     ).toEqual([{ ingredientId: 'milk', quantity: '5.000' }]);
   });
 
+  it('帶 expectedUpdatedAt 時，與目前的 updatedAt 相同才修改', async () => {
+    const order = await draft();
+
+    const updated = await service.update(ORG, order.id, {
+      expectedUpdatedAt: order.updatedAt.toISOString(),
+      note: '改備註',
+    });
+
+    expect(updated.note).toBe('改備註');
+  });
+
+  it('expectedUpdatedAt 過期時回 409，明細與備註都不變', async () => {
+    const order = await draft();
+    await client.exec(
+      `update purchase_order set note = '別人改過', updated_at = updated_at + interval '1 second' where id = '${order.id}'`,
+    );
+
+    expect(
+      await failureOf(
+        service.update(ORG, order.id, {
+          expectedUpdatedAt: order.updatedAt.toISOString(),
+          items: [{ ingredientId: 'milk', quantity: '5' }],
+          note: '我的修改',
+        }),
+      ),
+    ).toEqual({ code: 'purchaseOrderModified', status: 409 });
+
+    const current = await service.findOne(ORG, order.id);
+    expect(current.note).toBe('別人改過');
+    expect(
+      current.items.map(({ ingredientId }) => ingredientId).sort(),
+    ).toEqual(['cream', 'milk']);
+  });
+
   it('送出蓋上送出時間，之後不能再修改、送出或刪除', async () => {
     const order = await draft();
 

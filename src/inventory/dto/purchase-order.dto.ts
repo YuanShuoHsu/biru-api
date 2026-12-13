@@ -13,11 +13,14 @@ import {
   ArrayUnique,
   IsArray,
   IsIn,
+  IsISO8601,
   IsNotEmpty,
   IsNumberString,
   IsOptional,
+  IsRFC3339,
   IsString,
   Matches,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -70,7 +73,17 @@ export class CreatePurchaseOrderDto {
 
 export class UpdatePurchaseOrderDto extends PartialType(
   OmitType(CreatePurchaseOrderDto, ['supplierId'] as const),
-) {}
+) {
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      '編輯時讀到的 updatedAt；採購單之後被改過（例如每日排程補進品項）就回 409 purchaseOrderModified',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsRFC3339()
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt?: string;
+}
 
 export class PurchaseOrderQueryDto extends PickType(PaginationQueryDto, [
   'limit',
