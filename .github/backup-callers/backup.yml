@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   backup:
-    uses: YuanShuoHsu/biru-api/.github/workflows/backup.yml@develop
+    uses: YuanShuoHsu/biru-api/.github/workflows/backup.yml@master
     with:
       better_auth_url: ${{ vars.BETTER_AUTH_URL }}
     secrets:

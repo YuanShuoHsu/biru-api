@@ -337,7 +337,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - `biru-backups` 必須至少有一個 commit（發布會在預設分支建立 tag）。它的 repo secrets：`BACKUP_DATABASE_URL`（Supabase「Connect → Session pooler」，port 5432：Actions 只有 IPv4）、`AGE_PUBLIC_KEY`、`AGE_PRIVATE_KEY`、`FIELD_ENCRYPTION_KEYS`、`BETTER_AUTH_SECRET`、`S3_ENDPOINT`／`S3_REGION`／`S3_ACCESS_KEY_ID`／`S3_SECRET_ACCESS_KEY`／`S3_BUCKET`（沒設 `S3_BUCKET` 時不含 Storage）；repo variable `BETTER_AUTH_URL` 為正式環境的值。本 repo 不放任何備份相關的 secret。
 - 輪替 age 金鑰、`FIELD_ENCRYPTION_KEYS` 或 `BETTER_AUTH_SECRET` 時，同時更新 `biru-backups` 的 secrets，否則之後的備份帶著舊金鑰而驗證失敗。
 - 失敗只靠 GitHub Actions 的失敗通知信，所以不要關掉它。
-- 呼叫的是本 repo `develop` 上的 workflow，merge 進 `develop` 的程式就拿得到這些 secrets，所以 `.github/workflows/` 與 `.github/backup-callers/` 的變更絕不自動 merge。
+- 呼叫的是本 repo `master` 上的 workflow，checkout 的也是 `master`（呼叫檔的 `@master` 與 workflow 的 `ref: master` 要一起改），所以只有發佈進 `master` 的程式拿得到這些 secrets，備份的變更也要發佈後才生效。`develop` 的程式遲早會發佈，所以 `.github/workflows/` 與 `.github/backup-callers/` 的變更仍絕不自動 merge。
 - 手動還原：`gh release download <tag> -R YuanShuoHsu/biru-backups`，`cat backup.tar.age.* | age -d -i <私鑰檔> | tar -xf -`；在目標資料庫先 `DROP SCHEMA public CASCADE`（dump 會重建它）、`CREATE SCHEMA extensions`、`CREATE EXTENSION btree_gist WITH SCHEMA extensions`，再以同大版本的 `pg_restore --no-owner --no-acl --exit-on-error -d <目標> db.dump`，以 `counts.tsv` 核對筆數。
 
 ## 程式碼註解（Code Comments）
