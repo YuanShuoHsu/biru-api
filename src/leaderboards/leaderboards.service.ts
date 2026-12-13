@@ -18,6 +18,7 @@ import {
   COUNTED_AT,
   isConfirmedRefund,
   isEffectiveOrder,
+  isNotFullyRefunded,
 } from '../orders/counted-orders.js';
 
 import {
@@ -87,6 +88,7 @@ const rankedOrders = (sellerId: string | undefined, period: string) => {
   const { from, to } = periodRange(period);
   return and(
     isEffectiveOrder,
+    isNotFullyRefunded,
     notBanned(new Date()),
     sellerId === undefined ? undefined : eq(order.sellerId, sellerId),
     from && gte(COUNTED_AT, utcTimestampParam(from)),

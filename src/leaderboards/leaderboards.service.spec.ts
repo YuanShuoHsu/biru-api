@@ -25,7 +25,7 @@ describe('LeaderboardsService', () => {
     {
       orderStatus = 'OrderDelivered',
       sellerId = 'a',
-      refunds = [] as { amount: number; status: string }[],
+      refunds = [] as { amount: number; status: string; scope?: string }[],
     } = {},
   ) => {
     const id = `o${nextId++}`;
@@ -34,11 +34,11 @@ describe('LeaderboardsService', () => {
        values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5::timestamptz at time zone 'UTC', $6)`,
       [id, orderStatus, sellerId, total, paymentDate, userId],
     );
-    for (const { amount, status } of refunds)
+    for (const { amount, status, scope = 'partial' } of refunds)
       await client.query(
         `insert into refund (id, order_id, amount, scope, channel, status)
-         values ($1, $2, $3, 'partial', 'manual', $4)`,
-        [`r${nextId++}`, id, amount, status],
+         values ($1, $2, $3, $4, 'manual', $5)`,
+        [`r${nextId++}`, id, amount, scope, status],
       );
   };
 
@@ -81,6 +81,9 @@ describe('LeaderboardsService', () => {
     await addOrder('amy', 120, '2026-12-05T02:00:00Z', {
       orderStatus: 'OrderReturned',
       refunds: [{ amount: 120, status: 'settled' }],
+    });
+    await addOrder('amy', 80, '2026-12-07T02:00:00Z', {
+      refunds: [{ amount: 80, status: 'settling', scope: 'full' }],
     });
     await addOrder('amy', 500, '2026-11-30T15:30:00Z');
     await addOrder('amy', 999, '2026-12-06T02:00:00Z', {
