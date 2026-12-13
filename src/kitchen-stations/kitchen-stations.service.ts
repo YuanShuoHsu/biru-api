@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -100,9 +100,14 @@ export class KitchenStationsService {
         ),
       );
     if (printers.length) {
-      // 舊端點移除印表機時會連同工作站一起刪，並把它的工作單改排或交給店員確認
       for (const linked of printers)
-        await this.orderTicketService.removePrinter(organizationId, linked.id);
+        await this.orderTicketService
+          .removePrinter(organizationId, linked.id)
+          .catch((error: unknown) => {
+            if (error instanceof NotFoundException)
+              throw notFoundError('kitchenStationNotFound');
+            throw error;
+          });
 
       return;
     }
