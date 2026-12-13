@@ -105,6 +105,40 @@ describe('AuditService.listAll', () => {
     ]);
   });
 
+  it('labels each attendance entry with only its own ids', async () => {
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          attendanceRow,
+          {
+            ...attendanceRow,
+            id: 'attendance-2',
+            changes: { employeeId: 'employee-2' },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ total: 2 }] })
+      .mockResolvedValueOnce({
+        rows: [
+          { field: 'employeeId', id: 'employee-1', label: 'Barista' },
+          { field: 'employeeId', id: 'employee-2', label: 'Cashier' },
+          { field: 'teamId', id: 'team-1', label: 'Bar' },
+        ],
+      });
+    const service = new AuditService({ execute } as unknown as DrizzleDB);
+
+    const { data } = await service.listAll();
+
+    expect(data.map(({ changeLabels }) => changeLabels)).toEqual([
+      {
+        employeeId: { 'employee-1': 'Barista' },
+        teamId: { 'team-1': 'Bar' },
+      },
+      { employeeId: { 'employee-2': 'Cashier' } },
+    ]);
+  });
+
   it('gives an attendance entry without foreign keys empty labels', async () => {
     const execute = vi
       .fn()
