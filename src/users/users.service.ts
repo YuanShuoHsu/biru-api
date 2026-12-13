@@ -57,7 +57,6 @@ import type {
   EnumFilterField,
   EnumFilterOperator,
   ListUsersQueryDto,
-  SearchOperator,
   StringFilterField,
   TextFilterOperator,
 } from './dto/list-users-query.dto.js';
@@ -139,21 +138,6 @@ const buildBooleanFilterCondition = (
   }
 };
 
-const buildSearchCondition = (
-  field: typeof user.name | typeof user.email,
-  operator: SearchOperator,
-  value: string,
-): SQL | undefined => {
-  switch (operator) {
-    case 'contains':
-      return ilike(field, `%${escapeLike(value)}%`);
-    case 'startsWith':
-      return ilike(field, `${escapeLike(value)}%`);
-    case 'endsWith':
-      return ilike(field, `%${escapeLike(value)}`);
-  }
-};
-
 // 快速搜尋的布林欄位可同時命中兩個標籤(已停權+使用中),兩者都要納入 OR
 const buildBooleanQuickFilterCondition = (
   column: typeof user.banned | typeof user.emailSubscribed,
@@ -232,9 +216,6 @@ export class UsersService {
       filterField,
       filterOperator,
       filterValue,
-      searchField,
-      searchOperator,
-      searchValue,
     } = query;
 
     const quickFilterCondition = buildQuickFilterCondition({
@@ -260,16 +241,7 @@ export class UsersService {
         ? buildColumnFilterCondition(filterField, filterOperator, filterValue)
         : undefined;
 
-    const searchCondition =
-      searchField && searchOperator && searchValue
-        ? buildSearchCondition(user[searchField], searchOperator, searchValue)
-        : undefined;
-
-    const where = and(
-      quickFilterCondition,
-      columnFilterCondition,
-      searchCondition,
-    );
+    const where = and(quickFilterCondition, columnFilterCondition);
 
     const sortColumn = sortBy === 'banned' ? isBannedNow() : user[sortBy];
     const orderBy = orderByDirection(
