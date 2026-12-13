@@ -291,3 +291,89 @@ describe('UsersService.getStats', () => {
     ).resolves.toMatchObject({ total: 3, subscribed: 1 });
   });
 });
+
+describe('UsersService.listUserSessions', () => {
+  let client: PGlite;
+  let service: UsersService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new UsersService(db as unknown as DrizzleDB);
+
+    await db.insert(schema.user).values([
+      {
+        id: 'member',
+        name: 'Member',
+        email: 'member@example.com',
+        firstName: 'M',
+      },
+      {
+        id: 'admin',
+        name: 'Admin',
+        email: 'admin@example.com',
+        firstName: 'A',
+        role: 'admin',
+      },
+    ]);
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    await db.insert(schema.session).values([
+      {
+        id: 'own',
+        token: 'own',
+        userId: 'member',
+        expiresAt,
+        createdAt: new Date('2026-12-01T00:00:00Z'),
+        updatedAt: new Date(),
+      },
+      {
+        id: 'impersonated',
+        token: 'impersonated',
+        userId: 'member',
+        impersonatedBy: 'admin',
+        expiresAt,
+        createdAt: new Date('2026-12-02T00:00:00Z'),
+        updatedAt: new Date(),
+      },
+      {
+        id: 'deleted-impersonator',
+        token: 'deleted-impersonator',
+        userId: 'member',
+        impersonatedBy: 'gone',
+        expiresAt,
+        createdAt: new Date('2026-12-03T00:00:00Z'),
+        updatedAt: new Date(),
+      },
+    ]);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('模擬登入的 session 帶回模擬者的姓名與 email', async () => {
+    const { data, total } = await service.listUserSessions('member', {});
+
+    expect(total).toBe(3);
+    expect(
+      data.map(({ id, impersonatorName, impersonatorEmail }) => ({
+        id,
+        impersonatorName,
+        impersonatorEmail,
+      })),
+    ).toEqual([
+      {
+        id: 'deleted-impersonator',
+        impersonatorName: null,
+        impersonatorEmail: null,
+      },
+      {
+        id: 'impersonated',
+        impersonatorName: 'Admin',
+        impersonatorEmail: 'admin@example.com',
+      },
+      { id: 'own', impersonatorName: null, impersonatorEmail: null },
+    ]);
+  });
+});
