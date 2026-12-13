@@ -18,6 +18,7 @@ import {
   COUNTED_AT,
   isConfirmedRefund,
   isEffectiveOrder,
+  isNotFullyRefunded,
 } from '../orders/counted-orders.js';
 
 import {
@@ -68,11 +69,6 @@ const netAmount = sql`${order.total} - COALESCE((
   SELECT SUM(${refund.amount}) FROM ${refund}
   WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)}
 ), 0)`;
-
-const isNotFullyRefunded = sql`NOT EXISTS (
-  SELECT 1 FROM ${refund}
-  WHERE ${and(eq(refund.orderId, order.id), eq(refund.scope, 'full'), isConfirmedRefund)}
-)`;
 
 const VALUE_OF = {
   spending: sql`SUM(${netAmount})`,
