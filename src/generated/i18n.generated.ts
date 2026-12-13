@@ -434,7 +434,6 @@ export type I18nTranslations = {
             "voidWriteFailed": string;
         };
         "kitchenStations": {
-            "kitchenStationHasPrinter": string;
             "kitchenStationNameTaken": string;
             "kitchenStationNotFound": string;
         };

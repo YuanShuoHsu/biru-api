@@ -345,7 +345,6 @@
     "voidWriteFailed": "Invoice {invoiceNumber} was voided at ECPay but could not be recorded locally. Verify it and fix the record manually"
   },
   "kitchenStations": {
-    "kitchenStationHasPrinter": "An order ticket printer still uses this kitchen station. Please remove that printer first",
     "kitchenStationNameTaken": "This store already has a kitchen station with this name. Please choose another name",
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted"
   },

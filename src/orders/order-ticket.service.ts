@@ -420,17 +420,24 @@ export class OrderTicketService implements PrintJobSource {
     return this.printersService.toDto(updated);
   }
 
-  /**
-   * 還沒送出的工作單改排到品項現在對應的印表機；已送出的等不到回報了，交給店員確認。
-   * 印過的紀錄要留著，否則之後補排時會把那些品項當成沒印過。
-   */
   async deletePrinter(
     organizationSlug: string,
     printerId: string,
   ): Promise<void> {
-    const organizationId =
-      await this.printersService.findOrganizationId(organizationSlug);
+    await this.removePrinter(
+      await this.printersService.findOrganizationId(organizationSlug),
+      printerId,
+    );
+  }
 
+  /**
+   * 還沒送出的工作單改排到品項現在對應的印表機；已送出的等不到回報了，交給店員確認。
+   * 印過的紀錄要留著，否則之後補排時會把那些品項當成沒印過。
+   */
+  async removePrinter(
+    organizationId: string,
+    printerId: string,
+  ): Promise<void> {
     let orderIds: string[] = [];
     for (let attempt = 0; attempt < PRINTER_REMOVAL_ATTEMPTS; attempt++) {
       const outcome = await this.db.transaction(

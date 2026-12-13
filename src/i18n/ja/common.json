@@ -345,7 +345,6 @@
     "voidWriteFailed": "インボイス {invoiceNumber} は ECPay で無効化されましたが、システムに記録できませんでした。照会機能で確認のうえ手動で修正してください"
   },
   "kitchenStations": {
-    "kitchenStationHasPrinter": "この調理ステーションを使用しているオーダー伝票プリンターがあります。先にそのプリンターを削除してください",
     "kitchenStationNameTaken": "この店舗には同じ名前の調理ステーションがすでにあります。別の名前にしてください",
     "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります"
   },

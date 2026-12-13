@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -7,13 +7,10 @@ import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import { printer } from '../db/schema/printers.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { OrderTicketService } from '../orders/order-ticket.service.js';
 
 import type { KitchenStationResponseDto } from './dto/kitchen-station.dto.js';
-import {
-  badRequestError,
-  conflictError,
-  notFoundError,
-} from './kitchen-station-errors.js';
+import { conflictError, notFoundError } from './kitchen-station-errors.js';
 
 const columns = {
   id: kitchenStation.id,
@@ -34,7 +31,10 @@ const rethrowNameTaken = (error: unknown): never => {
 
 @Injectable()
 export class KitchenStationsService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly orderTicketService: OrderTicketService,
+  ) {}
 
   findAll(organizationId: string): Promise<KitchenStationResponseDto[]> {
     return this.db
@@ -90,6 +90,28 @@ export class KitchenStationsService {
   }
 
   async remove(organizationId: string, id: string): Promise<void> {
+    const printers = await this.db
+      .select({ id: printer.id })
+      .from(printer)
+      .where(
+        and(
+          eq(printer.kitchenStationId, id),
+          eq(printer.organizationId, organizationId),
+        ),
+      );
+    if (printers.length) {
+      for (const linked of printers)
+        await this.orderTicketService
+          .removePrinter(organizationId, linked.id)
+          .catch((error: unknown) => {
+            if (error instanceof NotFoundException)
+              throw notFoundError('kitchenStationNotFound');
+            throw error;
+          });
+
+      return;
+    }
+
     await this.db.transaction(async (tx) => {
       const [found] = await tx
         .select({ id: kitchenStation.id })
@@ -102,13 +124,6 @@ export class KitchenStationsService {
         )
         .for('update');
       if (!found) throw notFoundError('kitchenStationNotFound');
-
-      const [linked] = await tx
-        .select({ id: printer.id })
-        .from(printer)
-        .where(eq(printer.kitchenStationId, id))
-        .limit(1);
-      if (linked) throw badRequestError('kitchenStationHasPrinter');
 
       await tx.delete(kitchenStation).where(eq(kitchenStation.id, id));
     });
