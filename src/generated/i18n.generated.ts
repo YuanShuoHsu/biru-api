@@ -448,6 +448,8 @@ export type I18nTranslations = {
             "addOnSelf": string;
             "addOnTargetAttached": string;
             "addOnTargetRequired": string;
+            "diningRulesMissing": string;
+            "diningRulesPdfTooLong": string;
             "eligibleQuantityExceedsDailyLimit": string;
             "fixedSweetnessLevelRequired": string;
             "kitchenStationNotFound": string;
@@ -457,8 +459,6 @@ export type I18nTranslations = {
             "menuNotFound": string;
             "menuPdfTooLong": string;
             "menuPdfUnsupportedCharacter": string;
-            "diningRulesMissing": string;
-            "diningRulesPdfTooLong": string;
             "menuSectionNotFound": string;
             "modifierGroupAttached": string;
             "modifierGroupNotFound": string;

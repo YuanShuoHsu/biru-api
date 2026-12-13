@@ -221,13 +221,10 @@ export class MenuPdfService {
     const { doc, output } = createPdfDocument('A4', storeName, lang);
     const { width: pageWidth, height: pageHeight } = doc.page;
     const width = pageWidth - MARGIN_X * 2;
-    const {
-      style,
-      layout,
-      draw: drawLines,
-    } = createFontText(doc, lang, (text) =>
+    const fontText = createFontText(doc, lang, (text) =>
       badRequestError('menuPdfUnsupportedCharacter', { text }),
     );
+    const { style, layout, draw: drawLines } = fontText;
 
     const currencyName =
       new Intl.DisplayNames([lang], { type: 'currency' }).of(menu.currency) ??
@@ -243,7 +240,7 @@ export class MenuPdfService {
       align: 'right',
     });
 
-    let y = MARGIN_Y;
+    let y = drawStoreHeader(doc, fontText, storeName, width);
     const paragraph = (
       text: string,
       x: number,
@@ -254,13 +251,6 @@ export class MenuPdfService {
       if (draw) drawLines(lines, x, y, textStyle);
       y += height;
     };
-
-    y = drawStoreHeader(
-      doc,
-      { style, layout, draw: drawLines },
-      storeName,
-      width,
-    );
 
     const columnWidth = (width - COLUMN_GAP) / 2;
     const columnTop = y + BLOCK_GAP;
