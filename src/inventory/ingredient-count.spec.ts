@@ -123,6 +123,27 @@ describe('盤點的低庫存通知', () => {
     expect(emit).toHaveBeenCalledWith(LOW_STOCK_REACHED_EVENT, lowStockEvent);
   });
 
+  it('新增食材時填的庫存記為期初庫存，之後的盤點不是', async () => {
+    const { id } = await ingredients.create(ORG, {
+      inventoryLevel: '500',
+      name: { 'zh-TW': '糖' },
+      unitCode: 'GRM',
+    });
+    await service.create(id, { inventoryLevel: '600' });
+    await ingredients.update(id, { inventoryLevel: '550' });
+
+    const { rows } = await client.query(
+      `select quantity, opening_stock from inventory_transaction where ingredient_id = $1 order by created_at`,
+      [id],
+    );
+
+    expect(rows).toEqual([
+      { quantity: '500.000', opening_stock: true },
+      { quantity: '100.000', opening_stock: false },
+      { quantity: '-50.000', opening_stock: false },
+    ]);
+  });
+
   it('編輯食材沒有改數量時不送通知', async () => {
     const emit = vi.spyOn(eventEmitter, 'emit');
 

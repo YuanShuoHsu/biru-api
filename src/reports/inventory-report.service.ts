@@ -52,7 +52,7 @@ export class InventoryReportService {
     const isWaste = sql`${inventoryTransaction.wasteReason} IS NOT NULL`;
     const isReceipt = sql`${inventoryTransaction.receiptId} IS NOT NULL`;
     const isCount = sql`NOT ${isOrder} AND NOT ${isBatch} AND NOT ${isWaste} AND NOT ${isReceipt}`;
-    const notOpening = sql`opening_count.id IS NULL`;
+    const notOpening = sql`NOT (${inventoryTransaction.openingStock} AND ${inPeriod})`;
     const quantity = inventoryTransaction.quantity;
     const unitCost = inventoryTransaction.unitCost;
 
@@ -84,23 +84,7 @@ export class InventoryReportService {
         actualConsumption: string;
         variance: string;
       }>(sql`
-      WITH opening_count AS (
-        SELECT ${inventoryTransaction.id} AS id
-        FROM ${inventoryTransaction}
-        WHERE ${and(
-          eq(inventoryTransaction.organizationId, organizationId),
-          inPeriod,
-          isCount,
-          sql`${quantity} > 0`,
-        )}
-          AND NOT EXISTS (
-            SELECT 1
-            FROM ${inventoryTransaction} AS earlier
-            WHERE earlier.ingredient_id = ${inventoryTransaction.ingredientId}
-              AND (earlier.created_at, earlier.id) < (${inventoryTransaction.createdAt}, ${inventoryTransaction.id})
-          )
-      ),
-      movement AS (
+      WITH movement AS (
         SELECT
           ${inventoryTransaction.ingredientId} AS ingredient_id,
           SUM(${quantity}) FILTER (WHERE ${notOpening}) AS since_now,
@@ -113,7 +97,6 @@ export class InventoryReportService {
           -SUM(${quantity}) FILTER (WHERE ${and(inPeriod, or(isOrder, and(isBatch, sql`${quantity} < 0`)))}) AS consumed,
           -SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isBatch, sql`${quantity} < 0`)}) AS batch_consumed
         FROM ${inventoryTransaction}
-        LEFT JOIN opening_count ON opening_count.id = ${inventoryTransaction.id}
         WHERE ${and(
           eq(inventoryTransaction.organizationId, organizationId),
           gte(inventoryTransaction.createdAt, utcTimestampParam(since)),
