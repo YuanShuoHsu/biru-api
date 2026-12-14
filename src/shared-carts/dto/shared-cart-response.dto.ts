@@ -37,6 +37,14 @@ class SharedCartMeResponseDto extends SharedCartProfileResponseDto {
     enumName: 'SharedCartParticipantStatus',
   })
   status: SharedCartParticipantStatus;
+
+  @ApiProperty({
+    description:
+      '以 carryOver 帶入自己購物車的時間；在這張單還沒帶入過時為 null',
+    nullable: true,
+    type: Date,
+  })
+  carriedOverAt: Date | null;
 }
 
 class SharedCartParticipantResponseDto extends SharedCartProfileResponseDto {
@@ -169,4 +177,18 @@ export class SharedCartResponseDto {
       '以 joinSharedCart 的 accessToken 送出，訂閱這個裝置已加入與待允許的單的 sharedCartUpdated；2 小時後失效，之後的回應會換發新的',
   })
   socketToken: string;
+}
+
+class SharedCartRejectedItemDto extends SharedCartItemUnavailableDto {
+  @ApiProperty({ description: '在請求 items 中的位置（從 0 起算）' })
+  index: number;
+}
+
+export class SharedCartAddItemsResponseDto extends SharedCartResponseDto {
+  @ApiProperty({
+    description:
+      '帶 carryOver 時沒有加入的品項；其餘品項照常加入（限購以這次帶入的各列合計，先到的列優先）。沒帶 carryOver 時任一品項點不了就整批拒絕，所以永遠是空陣列',
+    type: [SharedCartRejectedItemDto],
+  })
+  rejected: SharedCartRejectedItemDto[];
 }

@@ -33,7 +33,10 @@ import {
   JoinSharedCartDto,
   SharedCartProfileDto,
 } from './dto/shared-cart.dto.js';
-import { SharedCartResponseDto } from './dto/shared-cart-response.dto.js';
+import {
+  SharedCartAddItemsResponseDto,
+  SharedCartResponseDto,
+} from './dto/shared-cart-response.dto.js';
 import { isSharedCartNotFound } from './shared-cart-errors.js';
 import {
   clearSharedCartParticipantCookie,
@@ -59,7 +62,10 @@ const qrSessionOf = (req: Request) =>
 const cookiesOf = (req: Request) =>
   req.cookies as Record<string, unknown> | undefined;
 
-const respond = (res: Response, { cart, issued }: SharedCartResult) => {
+const respond = <T extends SharedCartResult>(
+  res: Response,
+  { cart, issued }: T,
+): T['cart'] => {
   setSharedCartParticipantCookie(res, issued);
   return cart;
 };
@@ -216,7 +222,7 @@ export class SharedCartsController {
   @Post('current/items')
   @ApiOperation({
     summary:
-      '加入品項到共享點餐單（已加入的參與者皆可；可一次帶入自己的購物車）',
+      '加入品項到共享點餐單（已加入的參與者皆可；帶 carryOver 時帶入自己的購物車，每位參與者只會成功一次，點不了的品項列在 rejected）',
   })
   async addItems(
     @Param('organizationSlug') organizationSlug: string,
@@ -224,7 +230,7 @@ export class SharedCartsController {
     @Session() session: UserSession | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<SharedCartResponseDto> {
+  ): Promise<SharedCartAddItemsResponseDto> {
     return respond(
       res,
       await this.sharedCartsService.addItems(

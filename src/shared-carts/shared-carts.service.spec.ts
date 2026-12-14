@@ -745,6 +745,7 @@ describe('SharedCartsService', () => {
         items: [],
         me: {
           avatar: 'dog',
+          carriedOverAt: null,
           id: guest.cart.me.id,
           image: null,
           nickname: '小華',
@@ -1387,6 +1388,7 @@ describe('SharedCartsService', () => {
 
       expect(cart.me).toEqual({
         ...anonymous(host.cart.me.id),
+        carriedOverAt: null,
         status: 'active',
       });
       expect(await linkOf(host.cart.me.id)).toEqual({
@@ -1419,6 +1421,7 @@ describe('SharedCartsService', () => {
 
       expect(cart.me).toEqual({
         ...anonymous(host.cart.me.id),
+        carriedOverAt: null,
         status: 'active',
       });
       expect((await linkOf(host.cart.me.id)).userId).toBeNull();
@@ -1749,6 +1752,153 @@ describe('SharedCartsService', () => {
         [true, 2],
         [true, 3],
       ]);
+    });
+
+    const carryOver = (
+      guest: SharedCartResult,
+      items: ReturnType<typeof item>[],
+    ) =>
+      service.addItems(
+        SLUG,
+        { carryOver: true, items },
+        null,
+        cookiesOf(guest.issued),
+      );
+
+    const carriedOverAtOf = async ({ cart }: SharedCartResult) =>
+      (
+        await db
+          .select({ carriedOverAt: sharedCartParticipant.carriedOverAt })
+          .from(sharedCartParticipant)
+          .where(eq(sharedCartParticipant.id, cart.me.id))
+      )[0].carriedOverAt;
+
+    it('carries a personal cart over only once per participant', async () => {
+      const host = await startPickup();
+      const guest = await joinApproved(host);
+      expect(guest.cart.me.carriedOverAt).toBeNull();
+
+      const { cart } = await carryOver(guest, [item('cake')]);
+
+      expect(cart.me.carriedOverAt).toEqual(expect.any(Date));
+      expect(cart.rejected).toEqual([]);
+      await expect(carryOver(guest, [item('cake')])).rejects.toMatchObject({
+        response: { code: 'sharedCartAlreadyCarriedOver' },
+        status: 409,
+      });
+      expect((await addItems(guest, [item()])).cart.rejected).toEqual([]);
+      expect(await db.select().from(sharedCartItem)).toHaveLength(2);
+      expect(
+        (await service.findCurrent(SLUG, null, cookiesOf(host.issued))).cart.me
+          .carriedOverAt,
+      ).toBeNull();
+    });
+
+    it('answers a repeated carry-over with 409 and adds nothing more', async () => {
+      const host = await startPickup();
+
+      const results = await Promise.allSettled([
+        carryOver(host, [item()]),
+        carryOver(host, [item()]),
+      ]);
+
+      expect(results.map(({ status }) => status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      expect(await db.select().from(sharedCartItem)).toHaveLength(1);
+    });
+
+    it('adds the items that can be ordered and reports the rest', async () => {
+      const host = await startPickup();
+      await db
+        .update(schema.offer)
+        .set({ availability: 'SoldOut' })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const { cart } = await carryOver(host, [
+          item('cake'),
+          item('latte', 2),
+          item('foreign'),
+        ]);
+
+        expect(cart.items).toMatchObject([
+          { menuItemId: 'latte', quantity: 2 },
+        ]);
+        expect(cart.rejected).toEqual([
+          {
+            code: 'menuItemUnavailable',
+            index: 0,
+            message: expect.any(String),
+          },
+          { code: 'menuChanged', index: 2, message: expect.any(String) },
+        ]);
+        expect(await carriedOverAtOf(host)).toEqual(expect.any(Date));
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availability: 'InStock' })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('marks the carry-over even when no item can be added', async () => {
+      const host = await startPickup();
+
+      const { cart } = await carryOver(host, [item('foreign'), item('gone')]);
+
+      expect(cart.items).toEqual([]);
+      expect(cart.rejected.map(({ index }) => index)).toEqual([0, 1]);
+      expect(await carriedOverAtOf(host)).toEqual(expect.any(Date));
+    });
+
+    it('applies a purchase limit to the carried-over rows combined', async () => {
+      const host = await startPickup();
+      await db
+        .update(schema.offer)
+        .set({ eligibleQuantity: { maxValue: 3 } })
+        .where(eq(schema.offer.id, 'latte-offer'));
+
+      try {
+        const { cart } = await carryOver(host, [
+          item('latte', 2),
+          item('latte', 2),
+          item('latte', 1),
+          item('cake'),
+        ]);
+
+        expect(
+          cart.items.map(({ menuItemId, quantity }) => [menuItemId, quantity]),
+        ).toEqual([
+          ['latte', 2],
+          ['latte', 1],
+          ['cake', 1],
+        ]);
+        expect(cart.rejected).toMatchObject([
+          { code: 'eligibleQuantityExceeded', index: 1 },
+        ]);
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ eligibleQuantity: null })
+          .where(eq(schema.offer.id, 'latte-offer'));
+      }
+    });
+
+    it('does not mark the carry-over when the cart cannot take the items', async () => {
+      const host = await startPickup();
+      await addItems(
+        host,
+        Array.from({ length: 50 }, () => item()),
+      );
+
+      await expect(carryOver(host, [item()])).rejects.toMatchObject({
+        response: { code: 'sharedCartItemsFull' },
+      });
+      expect(await carriedOverAtOf(host)).toBeNull();
+      await db.delete(sharedCartItem);
+      await expect(carryOver(host, [item()])).resolves.toBeDefined();
     });
 
     it('refreshes the cart activity on every change', async () => {

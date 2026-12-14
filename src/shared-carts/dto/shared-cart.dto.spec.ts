@@ -2,6 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 import {
+  AddSharedCartItemsDto,
   CreateSharedCartDto,
   JoinSharedCartDto,
   SharedCartProfileDto,
@@ -103,5 +104,23 @@ describe('JoinSharedCartDto', () => {
       (await errorsOf(JoinSharedCartDto, { code: '0123', mode: 'drone' }))
         .errors,
     ).toEqual(['mode']);
+  });
+});
+
+describe('AddSharedCartItemsDto', () => {
+  const items = [
+    { addOns: [], menuItemId: 'latte', modifiers: {}, quantity: 1 },
+  ];
+
+  it.each([
+    [undefined, []],
+    [true, []],
+    [false, []],
+    [null, ['carryOver']],
+    ['true', ['carryOver']],
+  ])('carryOver %j', async (carryOver, errors) => {
+    expect(
+      (await errorsOf(AddSharedCartItemsDto, { carryOver, items })).errors,
+    ).toEqual(errors);
   });
 });

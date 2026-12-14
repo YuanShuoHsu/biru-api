@@ -930,6 +930,7 @@ export type I18nTranslations = {
                 "penguin": string;
                 "rabbit": string;
             };
+            "sharedCartAlreadyCarriedOver": string;
             "sharedCartApplicantCheckoutLocked": string;
             "sharedCartCheckoutExpired": string;
             "sharedCartCheckoutLeaveBlocked": string;

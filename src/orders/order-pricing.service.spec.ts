@@ -998,6 +998,30 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
     ]);
   });
 
+  it('combineLimits 時限購以先前通過的列合計，超過的列回傳錯誤', async () => {
+    const service = createService([latte], [], null, [], [], [], undefined, {
+      eligibleQuantityOf: { [latte.id]: { maxValue: 3 } },
+    });
+
+    await expect(
+      service.resolveEachOrderItem(
+        'org',
+        [
+          cartItemOf({ quantity: 2 }),
+          cartItemOf({ quantity: 2 }),
+          cartItemOf({ quantity: 1 }),
+        ],
+        'counter',
+        null,
+        { combineLimits: true },
+      ),
+    ).resolves.toMatchObject([
+      { orderQuantity: 2 },
+      { response: { code: 'eligibleQuantityExceeded' } },
+      { orderQuantity: 1 },
+    ]);
+  });
+
   it('不是客人造成的錯誤照樣拋出', async () => {
     const service = createService(
       [latte],

@@ -2402,6 +2402,13 @@
       "when": 1797092892598,
       "tag": "0342_purchase_order_source",
       "breakpoints": true
+    },
+    {
+      "idx": 343,
+      "version": "7",
+      "when": 1797143482511,
+      "tag": "0343_shared_cart_participant_carried_over_at",
+      "breakpoints": true
     }
   ]
 }

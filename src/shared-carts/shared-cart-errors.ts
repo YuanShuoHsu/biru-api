@@ -8,6 +8,7 @@ import {
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const sharedCartErrorCodes = [
+  'sharedCartAlreadyCarriedOver',
   'sharedCartApplicantCheckoutLocked',
   'sharedCartCheckoutExpired',
   'sharedCartCheckoutLeaveBlocked',
