@@ -61,6 +61,7 @@ import {
 import {
   badRequestError,
   conflictError,
+  forbiddenError,
   notFoundError,
   type CatalogErrorCode,
 } from './catalog-errors.js';
@@ -668,20 +669,51 @@ export class CatalogService {
       throw badRequestError('parentCatalogSectionDescendant');
   }
 
-  async createSection(data: CreateCatalogSectionDto): Promise<CatalogSection> {
+  async assertLocalCatalogAllowed(
+    organizationId: string,
+    platformAdmin: boolean,
+  ): Promise<void> {
+    if (platformAdmin) return;
+
+    const [row] = await this.db
+      .select({ allowLocalMenuItems: organization.allowLocalMenuItems })
+      .from(organization)
+      .where(eq(organization.id, organizationId));
+    if (!row?.allowLocalMenuItems)
+      throw forbiddenError('catalogLocalItemsDisabled');
+  }
+
+  async createSection(
+    data: CreateCatalogSectionDto,
+    ownerOrganizationId: string | null = null,
+  ): Promise<CatalogSection> {
     const image = await this.imageStorage.store('catalogSection', data.image);
 
     return this.db.transaction(async (tx) => {
-      await this.validateParentSection(tx, null, data.parentCatalogSectionId);
+      await this.validateParentSection(
+        tx,
+        ownerOrganizationId,
+        data.parentCatalogSectionId,
+      );
 
       await tx
         .update(catalogSection)
         .set({ sortOrder: sql`${catalogSection.sortOrder} + 1` })
-        .where(isNull(catalogSection.ownerOrganizationId));
+        .where(
+          ownerOrganizationId === null
+            ? isNull(catalogSection.ownerOrganizationId)
+            : eq(catalogSection.ownerOrganizationId, ownerOrganizationId),
+        );
 
       const [created] = await tx
         .insert(catalogSection)
-        .values({ id: uuidv4(), sortOrder: 0, ...data, image })
+        .values({
+          id: uuidv4(),
+          ownerOrganizationId,
+          sortOrder: 0,
+          ...data,
+          image,
+        })
         .returning();
 
       return created;
@@ -711,6 +743,7 @@ export class CatalogService {
   async updateSection(
     id: string,
     data: UpdateCatalogSectionDto,
+    ownerOrganizationId?: string,
   ): Promise<CatalogSection> {
     const image = await this.imageStorage.store('catalogSection', data.image);
 
@@ -720,7 +753,12 @@ export class CatalogService {
         .from(catalogSection)
         .where(eq(catalogSection.id, id))
         .for('no key update');
-      if (!current) throw notFoundError('catalogSectionNotFound');
+      if (
+        !current ||
+        (ownerOrganizationId !== undefined &&
+          current.ownerOrganizationId !== ownerOrganizationId)
+      )
+        throw notFoundError('catalogSectionNotFound');
       await this.validateParentSection(
         tx,
         current.ownerOrganizationId,
@@ -778,14 +816,22 @@ export class CatalogService {
     });
   }
 
-  async deleteSection(id: string): Promise<CatalogSection> {
+  async deleteSection(
+    id: string,
+    ownerOrganizationId?: string,
+  ): Promise<CatalogSection> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ id: catalogSection.id })
+        .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
         .from(catalogSection)
         .where(eq(catalogSection.id, id))
         .for('update');
-      if (!current) throw notFoundError('catalogSectionNotFound');
+      if (
+        !current ||
+        (ownerOrganizationId !== undefined &&
+          current.ownerOrganizationId !== ownerOrganizationId)
+      )
+        throw notFoundError('catalogSectionNotFound');
 
       // https://orm.drizzle.team/docs/query-utils
       if (await tx.$count(catalogItem, eq(catalogItem.catalogSectionId, id)))

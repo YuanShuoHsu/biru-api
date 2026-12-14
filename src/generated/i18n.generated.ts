@@ -248,6 +248,7 @@ export type I18nTranslations = {
             "catalogItemModifierGroupOwnerMismatch": string;
             "catalogItemNotFound": string;
             "catalogItemSectionOwnerMismatch": string;
+            "catalogLocalItemsDisabled": string;
             "catalogModifierGroupInUse": string;
             "catalogModifierGroupLinked": string;
             "catalogModifierGroupNotFound": string;
