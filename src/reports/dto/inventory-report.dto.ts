@@ -133,7 +133,7 @@ class InventoryReportRowDto {
 
   @ApiProperty({
     description:
-      '差異：實際耗用減理論耗用，正數表示用得比目前配方多；登記的報廢不算進差異，盤點調增會抵銷差異',
+      '差異：實際耗用減理論耗用，正數表示用得比目前配方多；登記的報廢不算進差異，調整中的盤盈會抵銷差異',
   })
   variance: string;
 }
