@@ -25,6 +25,7 @@ export const inventoryErrorCodes = [
   'purchaseOrderEmailFailed',
   'purchaseOrderIngredientNotSupplied',
   'purchaseOrderItemsMissing',
+  'purchaseOrderModified',
   'purchaseOrderNotDraft',
   'purchaseOrderNotFound',
   'purchaseOrderNotReceivable',

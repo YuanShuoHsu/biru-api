@@ -360,6 +360,7 @@ export type I18nTranslations = {
             "purchaseOrderEmailFailed": string;
             "purchaseOrderIngredientNotSupplied": string;
             "purchaseOrderItemsMissing": string;
+            "purchaseOrderModified": string;
             "purchaseOrderNotDraft": string;
             "purchaseOrderNotFound": string;
             "purchaseOrderNotReceivable": string;

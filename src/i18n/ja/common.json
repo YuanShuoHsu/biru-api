@@ -271,6 +271,7 @@
     "purchaseOrderEmailFailed": "発注書を仕入先にメール送信できませんでした。発注書は下書きのままです。しばらくしてからもう一度お試しください",
     "purchaseOrderIngredientNotSupplied": "この食材はこの仕入先から仕入れていません。先に食材または仕入先の設定で紐付けてください",
     "purchaseOrderItemsMissing": "この発注書には品目がありません。先に発注する品目を追加してください",
+    "purchaseOrderModified": "編集中にこの発注書が更新されました（毎日の自動作成で品目が追加された場合など）。再読み込みしてから編集してください",
     "purchaseOrderNotDraft": "編集・削除できるのは下書きのみです",
     "purchaseOrderNotFound": "この発注書が見つかりません。削除された可能性があります",
     "purchaseOrderNotReceivable": "送信済みまたは一部入荷の発注書でのみ入荷できます。再読み込みしてからもう一度お試しください",

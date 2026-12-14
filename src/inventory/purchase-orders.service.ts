@@ -309,13 +309,14 @@ export class PurchaseOrdersService {
   async update(
     organizationId: string,
     id: string,
-    { items, note }: UpdatePurchaseOrderDto,
+    { expectedUpdatedAt, items, note }: UpdatePurchaseOrderDto,
   ): Promise<PurchaseOrderResponseDto> {
     await this.db.transaction(async (tx) => {
       const [existing] = await tx
         .select({
           status: purchaseOrder.status,
           supplierId: purchaseOrder.supplierId,
+          updatedAt: purchaseOrder.updatedAt,
         })
         .from(purchaseOrder)
         .where(ownOrder(organizationId, id))
@@ -323,6 +324,11 @@ export class PurchaseOrdersService {
       if (!existing) throw notFoundError('purchaseOrderNotFound');
       if (existing.status !== 'draft')
         throw conflictError('purchaseOrderNotDraft');
+      if (
+        expectedUpdatedAt !== undefined &&
+        existing.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()
+      )
+        throw conflictError('purchaseOrderModified');
 
       if (items)
         await this.replaceItems(
