@@ -79,12 +79,15 @@ class InventoryReportRowDto {
   })
   unitCode: UnitCode;
 
-  @ApiProperty({ description: '期初：since 當下的帳上數量' })
+  @ApiProperty({
+    description:
+      '期初：since 當下的帳上數量；食材的第一筆異動若是區間內數量增加的盤點（新增食材時填的期初庫存），也算期初',
+  })
   opening: string;
 
   @ApiProperty({
     description:
-      '入庫：區間內盤點調增的數量合計；異動沒有進貨或更正之分，調增一律算入庫',
+      '入庫：區間內進貨單點收與製作批次產出的數量合計；盤點調增不算入庫',
   })
   received: string;
 
@@ -106,7 +109,8 @@ class InventoryReportRowDto {
   wastedCost?: string | null;
 
   @ApiProperty({
-    description: '調整：區間內盤點調減的數量合計，為負數或 0；不含報廢',
+    description:
+      '調整：區間內盤點增減的數量合計，盤盈為正、盤虧為負，可互相抵銷；不含報廢與算進期初的期初庫存',
   })
   adjusted: string;
 
@@ -129,7 +133,7 @@ class InventoryReportRowDto {
 
   @ApiProperty({
     description:
-      '差異：實際耗用減理論耗用，正數表示用得比目前配方多；登記的報廢不算進差異，盤點調增算入庫，不會抵銷差異',
+      '差異：實際耗用減理論耗用，正數表示用得比目前配方多；登記的報廢不算進差異，盤點調增會抵銷差異',
   })
   variance: string;
 }

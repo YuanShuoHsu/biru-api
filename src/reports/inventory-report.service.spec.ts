@@ -132,6 +132,11 @@ describe('InventoryReportService', () => {
     ];
     for (const transaction of transactions)
       await addTransaction(...transaction);
+    await client.exec(
+      `insert into inventory_receipt (id, organization_id, received_at)
+         values ('milk-receipt', 'org', '2026-10-01T01:00:00Z'::timestamptz at time zone 'UTC');
+       update inventory_transaction set receipt_id = 'milk-receipt' where id = 'milk-in';`,
+    );
   });
 
   afterAll(() => client.close());
@@ -168,7 +173,7 @@ describe('InventoryReportService', () => {
     ]);
   });
 
-  it('取消回補落在區間內時，耗用與理論耗用一起減回', async () => {
+  it('取消回補落在區間內時，耗用與理論耗用一起減回；盤點調增算調整，不算入庫', async () => {
     const { rows } = await service.getInventoryReport('org', {
       since: '2026-10-04T00:00:00+08:00',
       until: '2026-10-06T00:00:00+08:00',
@@ -177,11 +182,12 @@ describe('InventoryReportService', () => {
     expect(rows).toEqual([
       row('milk', 'MLT', {
         opening: '650.000',
-        received: '100.000',
         consumed: '-200.000',
+        adjusted: '100.000',
         closing: '950.000',
         theoreticalConsumption: '-200.000',
-        actualConsumption: '-200.000',
+        actualConsumption: '-300.000',
+        variance: '-100.000',
       }),
       row('beans', 'GRM', {
         opening: '428.000',
@@ -214,12 +220,52 @@ describe('InventoryReportService', () => {
 
     expect(rows).toEqual([
       row('other-milk', 'MLT', {
-        received: '300.000',
+        opening: '300.000',
         consumed: '50.000',
         closing: '250.000',
         actualConsumption: '50.000',
         variance: '50.000',
       }),
+    ]);
+  });
+
+  it('食材第一筆異動是區間內的盤點調增時算期初；之後的盤點不論增減都算調整，進貨單才算入庫；區間後才建立的食材期初為 0', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('fresh', 'Fresh', 'fresh', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into ingredient (id, organization_id, name, unit_code, inventory_level, sort_order) values
+         ('fresh-opened', 'fresh', '{"zh-TW":"fresh-opened"}', 'GRM', 210, 0),
+         ('fresh-received', 'fresh', '{"zh-TW":"fresh-received"}', 'GRM', 80, 1),
+         ('fresh-later', 'fresh', '{"zh-TW":"fresh-later"}', 'GRM', 40, 2);
+       insert into inventory_receipt (id, organization_id, received_at) values
+         ('fresh-receipt', 'fresh', '2026-10-01T05:00:00Z'::timestamptz at time zone 'UTC');
+       insert into inventory_transaction (id, ingredient_id, organization_id, quantity, receipt_id, created_at) values
+         ('opened-opening', 'fresh-opened', 'fresh', 200, null, '2026-10-01T01:00:00Z'::timestamptz at time zone 'UTC'),
+         ('opened-gain', 'fresh-opened', 'fresh', 30, null, '2026-10-01T02:00:00Z'::timestamptz at time zone 'UTC'),
+         ('opened-loss', 'fresh-opened', 'fresh', -20, null, '2026-10-01T03:00:00Z'::timestamptz at time zone 'UTC'),
+         ('received-first', 'fresh-received', 'fresh', 100, 'fresh-receipt', '2026-10-01T05:00:00Z'::timestamptz at time zone 'UTC'),
+         ('received-loss', 'fresh-received', 'fresh', -20, null, '2026-10-01T06:00:00Z'::timestamptz at time zone 'UTC'),
+         ('later-opening', 'fresh-later', 'fresh', 40, null, '2026-10-05T01:00:00Z'::timestamptz at time zone 'UTC');`,
+    );
+
+    const { rows } = await service.getInventoryReport('fresh', range);
+
+    expect(rows).toEqual([
+      row('fresh-opened', 'GRM', {
+        opening: '200.000',
+        adjusted: '10.000',
+        closing: '210.000',
+        actualConsumption: '-10.000',
+        variance: '-10.000',
+      }),
+      row('fresh-received', 'GRM', {
+        received: '100.000',
+        adjusted: '-20.000',
+        closing: '80.000',
+        actualConsumption: '20.000',
+        variance: '20.000',
+      }),
+      row('fresh-later', 'GRM', {}),
     ]);
   });
 

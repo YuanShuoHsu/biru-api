@@ -50,7 +50,9 @@ export class InventoryReportService {
     const isOrder = sql`${inventoryTransaction.orderId} IS NOT NULL`;
     const isBatch = sql`${inventoryTransaction.productionBatchId} IS NOT NULL`;
     const isWaste = sql`${inventoryTransaction.wasteReason} IS NOT NULL`;
-    const isCount = sql`NOT ${isOrder} AND NOT ${isBatch} AND NOT ${isWaste}`;
+    const isReceipt = sql`${inventoryTransaction.receiptId} IS NOT NULL`;
+    const isCount = sql`NOT ${isOrder} AND NOT ${isBatch} AND NOT ${isWaste} AND NOT ${isReceipt}`;
+    const notOpening = sql`opening_count.id IS NULL`;
     const quantity = inventoryTransaction.quantity;
     const unitCost = inventoryTransaction.unitCost;
 
@@ -82,19 +84,36 @@ export class InventoryReportService {
         actualConsumption: string;
         variance: string;
       }>(sql`
-      WITH movement AS (
+      WITH opening_count AS (
+        SELECT ${inventoryTransaction.id} AS id
+        FROM ${inventoryTransaction}
+        WHERE ${and(
+          eq(inventoryTransaction.organizationId, organizationId),
+          inPeriod,
+          isCount,
+          sql`${quantity} > 0`,
+        )}
+          AND NOT EXISTS (
+            SELECT 1
+            FROM ${inventoryTransaction} AS earlier
+            WHERE earlier.ingredient_id = ${inventoryTransaction.ingredientId}
+              AND (earlier.created_at, earlier.id) < (${inventoryTransaction.createdAt}, ${inventoryTransaction.id})
+          )
+      ),
+      movement AS (
         SELECT
           ${inventoryTransaction.ingredientId} AS ingredient_id,
-          SUM(${quantity}) AS since_now,
+          SUM(${quantity}) FILTER (WHERE ${notOpening}) AS since_now,
           SUM(${quantity}) FILTER (WHERE ${inventoryTransaction.createdAt} >= ${utcTimestampParam(until)}) AS until_now,
-          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, sql`${quantity} > 0`, or(isCount, isBatch))}) AS received,
-          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isCount, sql`${quantity} < 0`)}) AS adjusted,
+          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, sql`${quantity} > 0`, or(isReceipt, isBatch))}) AS received,
+          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isCount, notOpening)}) AS adjusted,
           -SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isWaste)}) AS wasted,
           -SUM(${quantity} * ${unitCost}) FILTER (WHERE ${and(inPeriod, isWaste)}) AS wasted_cost,
           COUNT(*) FILTER (WHERE ${and(inPeriod, isWaste, sql`${unitCost} IS NULL`)}) AS unpriced_waste,
           -SUM(${quantity}) FILTER (WHERE ${and(inPeriod, or(isOrder, and(isBatch, sql`${quantity} < 0`)))}) AS consumed,
           -SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isBatch, sql`${quantity} < 0`)}) AS batch_consumed
         FROM ${inventoryTransaction}
+        LEFT JOIN opening_count ON opening_count.id = ${inventoryTransaction.id}
         WHERE ${and(
           eq(inventoryTransaction.organizationId, organizationId),
           gte(inventoryTransaction.createdAt, utcTimestampParam(since)),
