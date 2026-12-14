@@ -1,7 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, count, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notExists,
+} from 'drizzle-orm';
 
 import { organizationReadOnlyError } from '../common/utils/organization-closure.js';
 import {
@@ -216,13 +229,40 @@ export class ChecklistRunsService {
 
   async findRuns(
     organizationId: string,
-    { limit = 10, offset = 0, from, to, templateId }: ChecklistRunQueryDto,
+    {
+      limit = 10,
+      offset = 0,
+      from,
+      to,
+      templateId,
+      completed,
+      outOfRange,
+    }: ChecklistRunQueryDto,
   ): Promise<ChecklistRunListResponseDto> {
+    const outOfRangeItems = this.db
+      .select({ id: checklistRunItem.id })
+      .from(checklistRunItem)
+      .where(
+        and(
+          eq(checklistRunItem.runId, checklistRun.id),
+          eq(checklistRunItem.outOfRange, true),
+        ),
+      );
     const where = and(
       eq(checklistRun.organizationId, organizationId),
       from ? gte(checklistRun.businessDate, from) : undefined,
       to ? lte(checklistRun.businessDate, to) : undefined,
       templateId ? eq(checklistRun.templateId, templateId) : undefined,
+      completed === undefined
+        ? undefined
+        : completed
+          ? isNotNull(checklistRun.completedAt)
+          : isNull(checklistRun.completedAt),
+      outOfRange === undefined
+        ? undefined
+        : outOfRange
+          ? exists(outOfRangeItems)
+          : notExists(outOfRangeItems),
     );
 
     const [runs, [{ total }]] = await Promise.all([
