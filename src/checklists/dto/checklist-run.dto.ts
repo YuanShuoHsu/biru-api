@@ -80,6 +80,26 @@ export class ChecklistRunQueryDto extends PickType(PaginationQueryDto, [
   to?: string;
 
   @IsOptional() @IsUUID() templateId?: string;
+
+  @ApiPropertyOptional({
+    description: 'true 只列已完成的紀錄，false 只列未完成的',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  completed?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'true 只列有項目超出範圍的紀錄，false 只列沒有的',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  outOfRange?: boolean;
 }
 
 class ChecklistRunItemDto {

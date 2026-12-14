@@ -459,6 +459,50 @@ describe('ChecklistRunsService', () => {
     });
   });
 
+  it('歷史紀錄可依是否完成與是否有項目超出範圍篩選', async () => {
+    const snapshot = '{"name":"開店","timing":"opening","items":[]}';
+    await client.query(
+      `insert into checklist_run (id, organization_id, business_date, template_snapshot, completed_at) values
+        ('r1', 'biru', '2026-11-01', $1, '2026-11-01T02:00:00Z'),
+        ('r2', 'biru', '2026-11-02', $1, null),
+        ('r3', 'biru', '2026-11-03', $1, '2026-11-03T02:00:00Z'),
+        ('r4', 'cafe', '2026-11-03', $1, null)`,
+      [snapshot],
+    );
+    await client.exec(`
+      insert into checklist_run_item (id, run_id, item_id, item_snapshot, checked, value, out_of_range, filled_by_name) values
+        ('i1', 'r1', 'fridge', '{}', null, 9, true, 'Amy'),
+        ('i2', 'r1', 'freezer', '{}', null, -20, false, 'Amy'),
+        ('i3', 'r2', 'fridge', '{}', null, 4, false, 'Amy'),
+        ('i4', 'r4', 'fridge', '{}', null, 9, true, 'Amy');
+    `);
+    const ids = async (query: Parameters<typeof service.findRuns>[1]) => {
+      const { data, total } = await service.findRuns('biru', query);
+      return { ids: data.map(({ id }) => id), total };
+    };
+
+    await expect(ids({ completed: true })).resolves.toEqual({
+      ids: ['r3', 'r1'],
+      total: 2,
+    });
+    await expect(ids({ completed: false })).resolves.toEqual({
+      ids: ['r2'],
+      total: 1,
+    });
+    await expect(ids({ outOfRange: true })).resolves.toEqual({
+      ids: ['r1'],
+      total: 1,
+    });
+    await expect(ids({ outOfRange: false })).resolves.toEqual({
+      ids: ['r3', 'r2'],
+      total: 2,
+    });
+    await expect(ids({ completed: true, outOfRange: false })).resolves.toEqual({
+      ids: ['r3'],
+      total: 1,
+    });
+  });
+
   it('歷史紀錄的每一份只帶出自己那天填寫的項目', async () => {
     const snapshot = JSON.stringify({
       name: '開店',
