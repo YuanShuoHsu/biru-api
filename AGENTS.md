@@ -329,6 +329,17 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 
 `JWT_ACCESS_SECRET`、`JWT_REFRESH_SECRET`、`JWT_ACCESS_EXPIRES_IN`、`JWT_REFRESH_EXPIRES_IN` 與 `POSTMAN_API_KEY` 存在於 `.env`，但 `src/` 裡沒有任何地方參照它們，是 better-auth 之前留下的。
 
+### 備份（Backups）
+
+正式資料庫與 Storage 每週異地備份到私有 repo `biru-backups` 的 Release（#574）。備份跑在 `biru-backups` 的 GitHub Actions，不在本 repo：本 repo 的 `.github/workflows/backup.yml` 是 reusable workflow（`workflow_call`），`.github/backup-callers/backup.yml` 是呼叫它的範本，照抄到 `biru-backups` 的 `.github/workflows/`（不在本 repo 的 `workflows/` 底下，所以不會在這裡執行）。
+
+- 流程：以正式庫的 Postgres 大版本跑 `pg_dump -Fc -n public -n drizzle --no-owner --no-acl`，連同 Storage bucket 的物件與 `FIELD_ENCRYPTION_KEYS`／`BETTER_AUTH_SECRET`（`keys.env`）打包、以 age 公鑰加密、切成小於 2 GiB 的附件，上傳成 draft Release（tag 為台灣日期，同一天再跑加 `-2`）。接著重新下載、用私鑰解密、還原到暫時的 Postgres，比對每張表的筆數與 Storage 的檔案清單，再用備份裡的金鑰跑 `scripts/reencrypt-fields.ts`（不加 `--apply`），任何欄位解不開就失敗；全部通過才發布。沒通過的 draft 保留，與過期的備份一起清除：每週保留 84 天，每月第一份發布的保留 5 年（勞基法 §30）。
+- `biru-backups` 必須至少有一個 commit（發布會在預設分支建立 tag）。它的 repo secrets：`BACKUP_DATABASE_URL`（Supabase「Connect → Session pooler」，port 5432：Actions 只有 IPv4）、`AGE_PUBLIC_KEY`、`AGE_PRIVATE_KEY`、`FIELD_ENCRYPTION_KEYS`、`BETTER_AUTH_SECRET`、`S3_ENDPOINT`／`S3_REGION`／`S3_ACCESS_KEY_ID`／`S3_SECRET_ACCESS_KEY`／`S3_BUCKET`（沒設 `S3_BUCKET` 時不含 Storage）；repo variable `BETTER_AUTH_URL` 為正式環境的值。本 repo 不放任何備份相關的 secret。
+- 輪替 age 金鑰、`FIELD_ENCRYPTION_KEYS` 或 `BETTER_AUTH_SECRET` 時，同時更新 `biru-backups` 的 secrets，否則之後的備份帶著舊金鑰而驗證失敗。
+- 失敗只靠 GitHub Actions 的失敗通知信，所以不要關掉它。
+- 呼叫的是本 repo `master` 上的 workflow，checkout 的也是 `master`（呼叫檔的 `@master` 與 workflow 的 `ref: master` 要一起改），所以只有發佈進 `master` 的程式拿得到這些 secrets，備份的變更也要發佈後才生效。`develop` 的程式遲早會發佈，所以 `.github/workflows/` 與 `.github/backup-callers/` 的變更仍絕不自動 merge。
+- 手動還原：`gh release download <tag> -R YuanShuoHsu/biru-backups`，`cat backup.tar.age.* | age -d -i <私鑰檔> | tar -xf -`；在目標資料庫先 `DROP SCHEMA public CASCADE`（dump 會重建它）、`CREATE SCHEMA extensions`、`CREATE EXTENSION btree_gist WITH SCHEMA extensions`，再以同大版本的 `pg_restore --no-owner --no-acl --exit-on-error -d <目標> db.dump`，以 `counts.tsv` 核對筆數。
+
 ## 程式碼註解（Code Comments）
 
 **預設：不寫註解。** 不為了解釋而加註解；新程式碼除非被要求，否則零註解。只有在少了它會導致改錯時才寫，內容是程式碼本身表達不出來的後果或前提：
