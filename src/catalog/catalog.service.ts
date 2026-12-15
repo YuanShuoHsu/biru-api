@@ -427,13 +427,19 @@ const lockOwnedModifier = async (
       eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
     )
     .where(eq(catalogModifier.id, id))
-    .for('update', { of: catalogModifier });
+    .for('share', { of: catalogModifierGroup });
   if (
     !current ||
     (ownerOrganizationId !== undefined &&
       current.ownerOrganizationId !== ownerOrganizationId)
   )
     throw notFoundError('catalogModifierNotFound');
+
+  await tx
+    .select({ id: catalogModifier.id })
+    .from(catalogModifier)
+    .where(eq(catalogModifier.id, id))
+    .for('update');
 };
 
 const ownedByOther = (
@@ -1469,7 +1475,12 @@ export class CatalogService {
     }: CreateCatalogModifierDto,
     ownerOrganizationId?: string,
   ): Promise<CatalogModifier & ModifierRuleIds> {
-    await this.modifierGroup(catalogModifierGroupId);
+    const found = await this.modifierGroup(catalogModifierGroupId);
+    if (
+      ownerOrganizationId !== undefined &&
+      found.ownerOrganizationId !== ownerOrganizationId
+    )
+      throw notFoundError('catalogModifierGroupNotFound');
     const image = await this.imageStorage.store('catalogModifier', data.image);
 
     return this.db.transaction(async (tx) => {
@@ -1479,7 +1490,7 @@ export class CatalogService {
         })
         .from(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, catalogModifierGroupId))
-        .for('key share');
+        .for('share');
       if (
         !group ||
         (ownerOrganizationId !== undefined &&
