@@ -58,6 +58,7 @@ import {
 import {
   PICKUP_ADVANCE_DAYS,
   PICKUP_CUTOFF_MINUTES,
+  PICKUP_MINUTES_STEP,
   PICKUP_MIN_LEAD_MINUTES,
 } from '../common/constants/pickup.js';
 import {
@@ -216,8 +217,6 @@ const generateConfirmationNumber = (): string =>
 
 const generateMerchantTradeNo = (): string =>
   `PAY${dateStamp()}${randomBytes(4).toString('hex').toUpperCase()}`;
-
-export const PICKUP_MINUTES_STEP = 15;
 
 const PICKUP_LEAD_TOLERANCE_MS = 60 * 1000;
 
