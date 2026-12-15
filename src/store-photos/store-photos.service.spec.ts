@@ -149,6 +149,18 @@ describe('StorePhotosService.findAll alt', () => {
     });
   });
 
+  it('前台只回傳啟用的照片與公開欄位，替代文字缺該語言時退回預設語言', async () => {
+    await service.update('patio', { isActive: false });
+    try {
+      expect(await service.findAllActive('en')).toEqual([
+        { id: 'bar', imageUrl: null, alt: 'Coffee bar' },
+        { id: 'door', imageUrl: null, alt: '門口' },
+      ]);
+    } finally {
+      await service.update('patio', { isActive: true });
+    }
+  });
+
   it('排序值與建立時間相同時，依 id 排出固定順序，分頁不重複也不漏', async () => {
     const pages = [];
     for (const offset of [0, 1, 2])
