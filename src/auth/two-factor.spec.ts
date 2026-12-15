@@ -127,6 +127,41 @@ describe('two-factor plugin', () => {
     expect(rows).toEqual([{ verified: false }]);
   });
 
+  it('還沒啟用兩步驟驗證的 session 不能用 Email 驗證碼直接啟用，要走 /two-factor/enable 輸入密碼', async () => {
+    const cookie = await signUpAndIn('dee');
+    sendTwoFactorOtp.mockClear();
+
+    const sent = await request('/two-factor/send-otp', {}, cookie);
+
+    expect(sent.status).toBe(400);
+    expect(await sent.json()).toMatchObject({
+      code: 'TWO_FACTOR_NOT_ENABLED',
+    });
+    expect(sendTwoFactorOtp).not.toHaveBeenCalled();
+
+    await client.query(
+      `insert into verification (id, identifier, value, expires_at, created_at, updated_at)
+       select 'dee-otp', '2fa-otp-' || s.user_id || '!' || s.id, '123456:0',
+              now() + interval '3 minutes', now(), now()
+       from session s join "user" u on u.id = s.user_id
+       where u.email = 'dee@example.com'`,
+    );
+    const verified = await request(
+      '/two-factor/verify-otp',
+      { code: '123456' },
+      cookie,
+    );
+
+    expect(verified.status).toBe(400);
+    expect(await verified.json()).toMatchObject({
+      code: 'TWO_FACTOR_NOT_ENABLED',
+    });
+    const { rows } = await client.query(
+      `select two_factor_enabled from "user" where email = 'dee@example.com'`,
+    );
+    expect(rows).toEqual([{ two_factor_enabled: false }]);
+  });
+
   describe('Email 驗證碼', () => {
     let twoFactorCookie: string;
 
