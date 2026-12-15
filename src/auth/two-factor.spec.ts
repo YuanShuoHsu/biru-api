@@ -127,6 +127,29 @@ describe('two-factor plugin', () => {
     expect(rows).toEqual([{ verified: false }]);
   });
 
+  it('還沒啟用兩步驟驗證的 session 不能用 Email 驗證碼直接啟用，要走 /two-factor/enable 輸入密碼', async () => {
+    const cookie = await signUpAndIn('dee');
+    sendTwoFactorOtp.mockClear();
+
+    const sent = await request('/two-factor/send-otp', {}, cookie);
+    const verified = await request(
+      '/two-factor/verify-otp',
+      { code: '000000' },
+      cookie,
+    );
+
+    expect(sent.status).toBe(400);
+    expect(await sent.json()).toMatchObject({
+      code: 'TWO_FACTOR_NOT_ENABLED',
+    });
+    expect(verified.status).toBe(400);
+    expect(sendTwoFactorOtp).not.toHaveBeenCalled();
+    const { rows } = await client.query(
+      `select two_factor_enabled from "user" where email = 'dee@example.com'`,
+    );
+    expect(rows).toEqual([{ two_factor_enabled: false }]);
+  });
+
   describe('Email 驗證碼', () => {
     let twoFactorCookie: string;
 

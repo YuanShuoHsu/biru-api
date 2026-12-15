@@ -9,6 +9,7 @@ import {
   getSessionFromCtx,
   isAPIError,
 } from 'better-auth/api';
+import { TWO_FACTOR_ERROR_CODES } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { v4 as uuidv4 } from 'uuid';
@@ -424,6 +425,20 @@ const assertFreshSession = async (
     throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
 };
 
+// 帶著還沒啟用兩步驟驗證的 session 驗證 Email 驗證碼，plugin 會直接替帳號啟用，繞過 /two-factor/enable 的密碼確認
+const OTP_PATHS = new Set(['/two-factor/send-otp', '/two-factor/verify-otp']);
+
+const assertOtpNotEnabling = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx(ctx);
+  if (session && !session.user.twoFactorEnabled)
+    throw APIError.from(
+      'BAD_REQUEST',
+      TWO_FACTOR_ERROR_CODES.TWO_FACTOR_NOT_ENABLED,
+    );
+};
+
 const REVOKE_SESSION_PATHS = new Set([
   '/admin/revoke-user-session',
   '/admin/revoke-user-sessions',
@@ -484,6 +499,8 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
       if (ctx.path === '/sign-in/social') await rememberSignInLanguage(ctx);
 
       if (FRESH_SESSION_PATHS.has(ctx.path)) await assertFreshSession(ctx);
+
+      if (OTP_PATHS.has(ctx.path)) await assertOtpNotEnabling(ctx);
 
       if (
         ctx.path === '/admin/remove-user' ||
