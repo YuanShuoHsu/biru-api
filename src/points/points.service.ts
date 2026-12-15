@@ -195,6 +195,8 @@ const toPointsCoupon = (found: Coupon): PointsCouponDto => ({
 const POINT_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   orderNumber: 'last',
   expiresAt: 'last',
+  note: 'last',
+  adjustedByEmail: 'last',
 };
 
 @Injectable()
@@ -973,10 +975,13 @@ export class PointsService {
       organizationSlug,
     );
 
+    const adjuster = alias(user, 'adjuster');
     const fieldMap: Record<string, Column | SQL> = {
       userEmail: user.email,
       userName: user.name,
       orderNumber: order.orderNumber,
+      note: pointTransaction.note,
+      adjustedByEmail: adjuster.email,
       type: sql`${pointTransaction.type}::text`,
       points: pointTransaction.points,
       remainingPoints: pointTransaction.remainingPoints,
@@ -1021,6 +1026,8 @@ export class PointsService {
           ilike(user.email, `%${escapeLike(value)}%`),
           ilike(user.name, `%${escapeLike(value)}%`),
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
+          ilike(pointTransaction.note, `%${escapeLike(value)}%`),
+          ilike(adjuster.email, `%${escapeLike(value)}%`),
           ilike(
             localTimeText(pointTransaction.createdAt),
             `%${escapeLike(value)}%`,
@@ -1029,7 +1036,6 @@ export class PointsService {
       }),
     );
 
-    const adjuster = alias(user, 'adjuster');
     const [data, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -1060,6 +1066,7 @@ export class PointsService {
         .from(pointTransaction)
         .innerJoin(user, eq(pointTransaction.userId, user.id))
         .leftJoin(order, eq(pointTransaction.orderId, order.id))
+        .leftJoin(adjuster, eq(pointTransaction.adjustedBy, adjuster.id))
         .where(where),
     ]);
 
