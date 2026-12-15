@@ -258,11 +258,6 @@ const MENU_TABLES = new Set<string>([
   'menu_item_modifier_group',
 ]);
 
-const EMPLOYEE_CASCADED_TABLES = new Set<string>([
-  'attendance_availability',
-  'attendance_availability_exception',
-]);
-
 const isRestorable = (table: string): table is RestorableTable =>
   (RESTORABLE_TABLES as readonly string[]).includes(table);
 
@@ -773,8 +768,10 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             finalize: async (tx) => {
               await this.insertRows(
                 tx,
-                batch.filter(({ tableName }) =>
-                  EMPLOYEE_CASCADED_TABLES.has(tableName),
+                batch.filter(
+                  ({ tableName }) =>
+                    tableName === 'attendance_availability' ||
+                    tableName === 'attendance_availability_exception',
                 ),
               );
               await removeRetained(tx);
