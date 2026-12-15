@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 import { PGlite } from '@electric-sql/pglite';
 import { betterAuth } from 'better-auth/minimal';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -15,6 +17,26 @@ import { loginMethodOf } from './login-method.js';
 
 const BASE_URL = 'http://localhost:3001';
 const PASSWORD = 'password-1234';
+
+// https://datatracker.ietf.org/doc/html/rfc6238
+const totpOf = (base32Secret: string) => {
+  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const char of base32Secret.replace(/=+$/, ''))
+    bits += ALPHABET.indexOf(char).toString(2).padStart(5, '0');
+  const key = Buffer.from(
+    (bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)),
+  );
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const hmac = createHmac('sha1', key).update(counter).digest();
+  const offset = hmac[19] & 0xf;
+
+  return String((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0',
+  );
+};
 
 describe('session 記錄登入方式', () => {
   let client: PGlite;
@@ -168,7 +190,7 @@ describe('session 記錄登入方式', () => {
     expect(await loginMethods(email)).toEqual(['twoFactor', 'trustedDevice']);
   });
 
-  it('帶 session 驗證 Email 驗證碼啟用兩步驟驗證時，沿用原本的登入方式', async () => {
+  it('帶 session 驗證 TOTP 啟用兩步驟驗證時，沿用原本的登入方式', async () => {
     const email = await signUp('cy');
     const cookie = cookieOf(
       await request('/sign-in/email', { email, password: PASSWORD }),
@@ -178,8 +200,19 @@ describe('session 記錄登入方式', () => {
        where user_id = (select id from "user" where email = $1)`,
       [email],
     );
+    const { totpURI } = (await (
+      await request('/two-factor/enable', { password: PASSWORD }, cookie)
+    ).json()) as { totpURI: string };
 
-    expect((await verifyOtp(cookie, false)).status).toBe(200);
+    expect(
+      (
+        await request(
+          '/two-factor/verify-totp',
+          { code: totpOf(new URL(totpURI).searchParams.get('secret')!) },
+          cookie,
+        )
+      ).status,
+    ).toBe(200);
 
     expect(await loginMethods(email)).toEqual(['social']);
   });
