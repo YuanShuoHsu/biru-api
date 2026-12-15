@@ -30,20 +30,20 @@ const PLATFORM_ADMIN = sessionAs('admin');
 describe('StoreExclusiveCatalogController', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
+  let catalogService: CatalogService;
   let controller: StoreExclusiveCatalogController;
 
   beforeAll(async () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    controller = new StoreExclusiveCatalogController(
-      new CatalogService(
-        db as unknown as DrizzleDB,
-        new ImageStorageService({
-          get: () => undefined,
-        } as unknown as ConfigService),
-      ),
+    catalogService = new CatalogService(
+      db as unknown as DrizzleDB,
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
     );
+    controller = new StoreExclusiveCatalogController(catalogService);
     for (const [id, slug] of [
       [ORG, 'biru'],
       [OTHER_ORG, 'other'],
@@ -229,5 +229,198 @@ describe('StoreExclusiveCatalogController', () => {
         await errorCode(controller.deleteSection('other-local', ORG, OWNER)),
       ).toBe('catalogSectionNotFound');
     });
+  });
+
+  describe('獨家品項', () => {
+    beforeEach(async () => {
+      await db.insert(catalogItem).values([
+        { id: 'brand-latte', catalogSectionId: 'drinks', name: name('拿鐵') },
+        {
+          id: 'local-latte',
+          ownerOrganizationId: ORG,
+          catalogSectionId: 'local',
+          name: name('季節拿鐵'),
+        },
+        {
+          id: 'local-mocha',
+          ownerOrganizationId: ORG,
+          catalogSectionId: 'drinks',
+          name: name('本店摩卡'),
+        },
+        {
+          id: 'other-latte',
+          ownerOrganizationId: OTHER_ORG,
+          catalogSectionId: 'other-local',
+          name: name('他店拿鐵'),
+        },
+      ]);
+    });
+
+    it('門市未開放時拒絕門市角色新增、修改與刪除', async () => {
+      expect(
+        await errorCode(
+          controller.createItem(ORG, OWNER, {
+            catalogSectionId: 'local',
+            name: name('季節限定'),
+          }),
+        ),
+      ).toBe('catalogLocalItemsDisabled');
+      expect(
+        await errorCode(
+          controller.updateItem('local-latte', ORG, OWNER, { name: name('x') }),
+        ),
+      ).toBe('catalogLocalItemsDisabled');
+      expect(
+        await errorCode(controller.deleteItem('local-latte', ORG, OWNER)),
+      ).toBe('catalogLocalItemsDisabled');
+    });
+
+    it('門市未開放時平台管理員仍可新增本店獨家品項', async () => {
+      expect(
+        await controller.createItem(ORG, PLATFORM_ADMIN, {
+          catalogSectionId: 'local',
+          name: name('季節限定'),
+        }),
+      ).toMatchObject({ ownerOrganizationId: ORG, catalogSectionId: 'local' });
+    });
+
+    describe('門市已開放', () => {
+      beforeEach(allowLocalMenuItems);
+
+      it('獨家品項可放在品牌分類或本店獨家分類', async () => {
+        for (const catalogSectionId of ['drinks', 'local'])
+          expect(
+            await controller.createItem(ORG, OWNER, {
+              catalogSectionId,
+              name: name('季節限定'),
+            }),
+          ).toMatchObject({
+            ownerOrganizationId: ORG,
+            catalogSectionId,
+            sortOrder: 0,
+          });
+      });
+
+      it('不能放在他店的獨家分類', async () => {
+        expect(
+          await errorCode(
+            controller.createItem(ORG, OWNER, {
+              catalogSectionId: 'other-local',
+              name: name('季節限定'),
+            }),
+          ),
+        ).toBe('catalogItemSectionOwnerMismatch');
+      });
+
+      it('不能加購他店的獨家品項', async () => {
+        expect(
+          await errorCode(
+            controller.updateItem('local-latte', ORG, OWNER, {
+              addOns: [{ catalogItemId: 'other-latte' }],
+            }),
+          ),
+        ).toBe('catalogItemAddOnOwnerMismatch');
+      });
+
+      it('修改與刪除自己的獨家品項', async () => {
+        expect(
+          await controller.updateItem('local-latte', ORG, OWNER, {
+            name: name('本店新品'),
+            addOns: [{ catalogItemId: 'brand-latte' }],
+          }),
+        ).toMatchObject({
+          id: 'local-latte',
+          name: name('本店新品'),
+          addOns: [{ catalogItemId: 'brand-latte', catalogSectionId: null }],
+        });
+        expect(
+          await controller.deleteItem('local-latte', ORG, OWNER),
+        ).toMatchObject({ id: 'local-latte' });
+      });
+
+      it('品牌與他店的品項視為找不到', async () => {
+        for (const id of ['brand-latte', 'other-latte']) {
+          expect(
+            await errorCode(
+              controller.updateItem(id, ORG, OWNER, { name: name('x') }),
+            ),
+          ).toBe('catalogItemNotFound');
+          expect(await errorCode(controller.deleteItem(id, ORG, OWNER))).toBe(
+            'catalogItemNotFound',
+          );
+        }
+      });
+
+      it('守衛放行後品項才被升級為品牌品項時改不到也刪不掉', async () => {
+        await catalogService.promoteItem('local-mocha');
+
+        expect(
+          await errorCode(
+            controller.updateItem('local-mocha', ORG, OWNER, {
+              name: name('x'),
+            }),
+          ),
+        ).toBe('catalogItemNotFound');
+        expect(
+          await errorCode(controller.deleteItem('local-mocha', ORG, OWNER)),
+        ).toBe('catalogItemNotFound');
+      });
+    });
+  });
+});
+
+describe('CatalogService 門市獨家品項的擁有者比對', () => {
+  const lockedAsBrand = () => {
+    const calls: string[] = [];
+    const tx = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            for: (strength: string) => {
+              calls.push(`lock:${strength}`);
+              return Promise.resolve([{ ownerOrganizationId: null }]);
+            },
+          }),
+        }),
+      }),
+      update: () => {
+        calls.push('update');
+        throw new Error('不該更新');
+      },
+      selectDistinct: () => {
+        calls.push('delete');
+        throw new Error('不該刪除');
+      },
+    };
+    const service = new CatalogService(
+      {
+        transaction: (run: (t: typeof tx) => unknown) => run(tx),
+      } as unknown as DrizzleDB,
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
+    );
+
+    return { calls, service };
+  };
+
+  it('修改時鎖住品項後才比對擁有者', async () => {
+    const { calls, service } = lockedAsBrand();
+
+    await expect(
+      service.updateItem('latte', { name: name('x') }, ORG),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'catalogItemNotFound' }),
+    });
+    expect(calls).toEqual(['lock:update']);
+  });
+
+  it('刪除時鎖住品項後才比對擁有者', async () => {
+    const { calls, service } = lockedAsBrand();
+
+    await expect(service.deleteItem('latte', ORG)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'catalogItemNotFound' }),
+    });
+    expect(calls).toEqual(['lock:update']);
   });
 });

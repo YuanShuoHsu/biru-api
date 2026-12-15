@@ -8,7 +8,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../../test/pglite.js';
 import type { Auth } from '../../auth/index.js';
-import { catalogSection } from '../../db/schema/catalog.js';
+import { catalogItem, catalogSection } from '../../db/schema/catalog.js';
 import * as schema from '../../db/schema/index.js';
 import {
   menu,
@@ -266,6 +266,19 @@ describe('RolesGuard 由路由參數找門市', () => {
         name: { 'zh-TW': '本店限定' },
       },
     ]);
+    await pglite.insert(catalogItem).values([
+      {
+        id: 'brand-item',
+        catalogSectionId: 'brand-section',
+        name: { 'zh-TW': '拿鐵' },
+      },
+      {
+        id: 'biru-item',
+        ownerOrganizationId: 'biru',
+        catalogSectionId: 'biru-section',
+        name: { 'zh-TW': '季節拿鐵' },
+      },
+    ]);
   }, 60_000);
 
   afterAll(async () => {
@@ -288,6 +301,7 @@ describe('RolesGuard 由路由參數找門市', () => {
     ['groupId', 'sizes'],
     ['modifierId', 'large'],
     ['catalogSectionId', 'biru-section'],
+    ['catalogItemId', 'biru-item'],
   ])('%s %s 沿著菜單找到門市', async (organizationParam, value) => {
     const { context, request } = paramContext(organizationParam, value);
 
@@ -313,6 +327,22 @@ describe('RolesGuard 由路由參數找門市', () => {
 
   it('品牌分類沒有門市，連平台管理員也回 403', async () => {
     const { context } = paramContext('catalogSectionId', 'brand-section');
+
+    await expect(
+      guardAs('amy', 'admin').canActivate(context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('別家門市的成員不能動本店獨家品項', async () => {
+    const { context } = paramContext('catalogItemId', 'biru-item');
+
+    await expect(guardAs('bob').canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('品牌品項沒有門市，連平台管理員也回 403', async () => {
+    const { context } = paramContext('catalogItemId', 'brand-item');
 
     await expect(
       guardAs('amy', 'admin').canActivate(context),

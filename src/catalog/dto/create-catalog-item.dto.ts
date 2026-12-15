@@ -1,4 +1,4 @@
-import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { Transform, Type } from 'class-transformer';
 import {
@@ -113,4 +113,11 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   @ValidateNested({ each: true })
   @Type(() => CatalogItemAddOnDto)
   addOns?: CatalogItemAddOnDto[];
+}
+
+export class CreateStoreCatalogItemDto extends CreateCatalogItemDto {
+  @ApiProperty({ description: '品項的目錄分類 id：品牌分類或本店獨家分類' })
+  @IsString()
+  @IsNotEmpty()
+  catalogSectionId: string;
 }
