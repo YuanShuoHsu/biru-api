@@ -52,7 +52,7 @@ export type AuthRequest = Request & {
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-// 停業後仍須結算薪資、辦理離職與處理售後退款；復業會讓門市重新上架，不能拿來替代
+// 停業後仍須結算薪資、辦理離職、處理售後退款與登記稅籍停業或註銷；復業會讓門市重新上架，不能拿來替代
 export const CLOSED_WRITABLE_RESOURCES = new Set([
   'attendanceRequest',
   'attendanceSetting',
@@ -69,6 +69,7 @@ export const CLOSED_WRITABLE_RESOURCES = new Set([
   'refund',
   'shift',
   'shiftType',
+  'taxRegistration',
 ]);
 
 @Injectable()

@@ -19,6 +19,7 @@ import type {
   EcpayMerchantsResponseDto,
   UpdateEcpayMerchantDto,
 } from '../dto/ecpay-merchants.dto.js';
+import type { TaxRegistrationDto } from '../dto/tax-registration.dto.js';
 import { paymentResolution } from '../payment-resolution.js';
 
 const merchantStatus = (merchantId: string | null) => ({
@@ -130,5 +131,52 @@ export class EcpayMerchantsService {
         .where(eq(organizationInvoiceSetting.organizationId, organizationId));
 
     return this.merchants(organizationId);
+  }
+
+  async taxRegistration(organizationId: string): Promise<TaxRegistrationDto> {
+    const found = await this.db.query.organizationInvoiceSetting.findFirst({
+      where: eq(organizationInvoiceSetting.organizationId, organizationId),
+      columns: {
+        taxId: true,
+        taxSuspendedFrom: true,
+        taxResumedOn: true,
+        taxDeregisteredOn: true,
+      },
+    });
+
+    return (
+      found ?? {
+        taxId: null,
+        taxSuspendedFrom: null,
+        taxResumedOn: null,
+        taxDeregisteredOn: null,
+      }
+    );
+  }
+
+  async setTaxRegistration(
+    organizationId: string,
+    {
+      taxId,
+      taxSuspendedFrom,
+      taxResumedOn,
+      taxDeregisteredOn,
+    }: TaxRegistrationDto,
+  ): Promise<TaxRegistrationDto> {
+    const registration = {
+      taxId,
+      taxSuspendedFrom,
+      taxResumedOn,
+      taxDeregisteredOn,
+    };
+    await this.db
+      .insert(organizationInvoiceSetting)
+      .values({ organizationId, ...registration })
+      .onConflictDoUpdate({
+        target: organizationInvoiceSetting.organizationId,
+        set: registration,
+      });
+
+    return registration;
   }
 }

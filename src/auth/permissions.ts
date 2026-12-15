@@ -39,6 +39,7 @@ const statement = {
   shift: ['create', 'update', 'read'],
   shiftType: ['create', 'update', 'delete'],
   tablet: ['create', 'read', 'delete'],
+  taxRegistration: ['read', 'update'],
   waitlist: ['read', 'update'],
   waitlistSetting: ['read', 'update'],
 } as const;
@@ -78,6 +79,7 @@ export const owner = ac.newRole({
   shift: ['create', 'update', 'read'],
   shiftType: ['create', 'update', 'delete'],
   tablet: ['create', 'read', 'delete'],
+  taxRegistration: ['read', 'update'],
   waitlist: ['read', 'update'],
   waitlistSetting: ['read', 'update'],
 });
