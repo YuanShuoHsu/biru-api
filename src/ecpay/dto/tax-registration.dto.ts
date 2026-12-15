@@ -1,9 +1,11 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
 
+import { Transform } from 'class-transformer';
 import { IsISO8601, Matches, ValidateIf } from 'class-validator';
 
 import { IsBusinessNumber } from '../../common/decorators/is-business-number.decorator.js';
+import { trim } from '../../common/utils/trim.js';
 
 const NullableDate = () =>
   applyDecorators(
@@ -15,6 +17,7 @@ const NullableDate = () =>
 
 export class TaxRegistrationDto {
   @ApiProperty({ type: String, nullable: true })
+  @Transform(trim)
   @ValidateIf((_, value) => value !== null)
   @IsBusinessNumber()
   taxId: string | null;

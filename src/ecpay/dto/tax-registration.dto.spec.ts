@@ -28,6 +28,15 @@ describe('TaxRegistrationDto', () => {
     ).toEqual([]);
   });
 
+  it('去掉統編前後的空白', async () => {
+    const dto = plainToInstance(TaxRegistrationDto, {
+      ...valid,
+      taxId: ' 22099131 ',
+    });
+    expect(await validate(dto)).toEqual([]);
+    expect(dto.taxId).toBe('22099131');
+  });
+
   it.each([
     { taxId: '12345678' },
     { taxId: '2209913' },

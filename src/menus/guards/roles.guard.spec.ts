@@ -236,6 +236,18 @@ describe('RolesGuard', () => {
     },
   );
 
+  it('still lets the owner of a closed organization record its tax suspension or deregistration', async () => {
+    const { context } = contextFor({ taxRegistration: ['update'] }, 'PUT');
+
+    await expect(
+      guardFor({
+        userRole: 'user',
+        memberRole: 'owner',
+        closed: true,
+      }).canActivate(context),
+    ).resolves.toBe(true);
+  });
+
   it('keeps a closed organization read-only for a platform admin', async () => {
     const { context } = contextFor({ menu: ['update'] }, 'PATCH');
 
