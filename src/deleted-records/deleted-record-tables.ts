@@ -94,6 +94,8 @@ export const RESTORE_PERMISSIONS: Partial<
   Record<string, Record<string, string[]>>
 > = {
   attendance_annual_leave_deferral: { leaveBalance: ['create'] },
+  attendance_availability: { employee: ['create'] },
+  attendance_availability_exception: { employee: ['create'] },
   attendance_employee: { employee: ['create'] },
   attendance_holiday_substitute: { shift: ['update'] },
   attendance_leave_balance: { leaveBalance: ['create'] },

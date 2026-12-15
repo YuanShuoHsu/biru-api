@@ -127,7 +127,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
 - `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`）、`memberTierHistory`；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
-- `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、設定與模板
+- `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、`attendanceAvailability`、`attendanceAvailabilityException`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
 - `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`

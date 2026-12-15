@@ -2444,6 +2444,13 @@
       "when": 1797345682758,
       "tag": "0348_ecpay_merchants",
       "breakpoints": true
+    },
+    {
+      "idx": 349,
+      "version": "7",
+      "when": 1797364738308,
+      "tag": "0349_attendance_availability",
+      "breakpoints": true
     }
   ]
 }

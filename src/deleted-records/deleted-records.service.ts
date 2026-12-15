@@ -763,7 +763,20 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             ),
             terminationNoticedAt: toDay(data.terminationNoticedAt),
           },
-          restored,
+          {
+            ...restored,
+            finalize: async (tx) => {
+              await this.insertRows(
+                tx,
+                batch.filter(
+                  ({ tableName }) =>
+                    tableName === 'attendance_availability' ||
+                    tableName === 'attendance_availability_exception',
+                ),
+              );
+              await removeRetained(tx);
+            },
+          },
         );
         return;
       }

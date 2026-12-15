@@ -18,6 +18,7 @@ const READ_PERMISSIONS: Record<
   AttendanceAuditResource,
   Record<string, string[]> | null
 > = {
+  attendanceAvailability: { shift: ['read'] },
   attendanceRequest: { attendanceRequest: ['read'] },
   attendanceSetting: { attendanceSetting: ['read'] },
   earningType: { payrollTerm: ['read'] },
@@ -52,6 +53,7 @@ const EMPLOYEE_TABLES: Partial<Record<AttendanceAuditResource, string>> = {
 };
 
 const EMPLOYEE_RESOURCES: AttendanceAuditResource[] = [
+  'attendanceAvailability',
   'employee',
   'taxIdentity',
   'withholdingCertificate',

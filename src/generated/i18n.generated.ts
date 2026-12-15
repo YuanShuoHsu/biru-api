@@ -102,6 +102,7 @@ export type I18nTranslations = {
             "attendanceLeaveCaseExportTooLarge": string;
             "attendanceParentalReturnExportTooLarge": string;
             "attendanceShiftExportTooLarge": string;
+            "availabilityDateOutOfRange": string;
             "belowMinimumWorkingAge": string;
             "belowStatutoryPaidPercent": string;
             "calendarLeaveInterval": string;
@@ -177,6 +178,7 @@ export type I18nTranslations = {
             "occupationalIndustryInvalid": string;
             "outsideShiftWindow": string;
             "overlappingAttendance": string;
+            "overlappingAvailability": string;
             "overlappingLeave": string;
             "overlappingOvertimeExtensions": string;
             "overlappingShift": string;

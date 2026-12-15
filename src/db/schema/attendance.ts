@@ -700,3 +700,60 @@ export const attendanceParentalReturn = pgTable(
     ),
   ],
 );
+
+export const attendanceAvailability = pgTable(
+  'attendance_availability',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => attendanceEmployee.id, { onDelete: 'cascade' }),
+    weekday: integer('weekday').notNull(),
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('attendance_availability_employee_idx').on(t.employeeId, t.weekday),
+    index('attendance_availability_org_idx').on(t.organizationId),
+    check(
+      'attendance_availability_slot',
+      sql`${t.weekday} BETWEEN 0 AND 6 AND ${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' AND ${t.endTime} > ${t.startTime}`,
+    ),
+  ],
+);
+
+export const attendanceAvailabilityException = pgTable(
+  'attendance_availability_exception',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => attendanceEmployee.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    startTime: text('start_time'),
+    endTime: text('end_time'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('attendance_availability_exception_employee_idx').on(
+      t.employeeId,
+      t.date,
+    ),
+    index('attendance_availability_exception_org_idx').on(t.organizationId),
+    check(
+      'attendance_availability_exception_slot',
+      sql`${t.date} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND (${t.startTime} IS NULL AND ${t.endTime} IS NULL OR ${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' AND ${t.endTime} > ${t.startTime})`,
+    ),
+  ],
+);
