@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { NameModerationService } from '../users/name-moderation.service.js';
 
 import type {
   LeaderboardProfileDto,
@@ -18,7 +19,10 @@ import {
 
 @Injectable()
 export class LeaderboardProfileService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly nameModerationService: NameModerationService,
+  ) {}
 
   async get(userId: string): Promise<LeaderboardProfileDto> {
     const row = await this.find(userId);
@@ -50,6 +54,8 @@ export class LeaderboardProfileService {
       throw badRequestError('leaderboardNicknameRequired');
     if (nextDisplay !== 'anonymous' && consent !== true)
       throw badRequestError('leaderboardConsentRequired');
+    const nicknameChanged =
+      nickname !== undefined && nickname !== current.leaderboardNickname;
 
     await this.db
       .update(user)
@@ -61,13 +67,19 @@ export class LeaderboardProfileService {
         ...(memberAvatar !== undefined && {
           leaderboardNicknameMemberAvatar: memberAvatar,
         }),
-        ...(nickname !== undefined &&
-          nickname !== current.leaderboardNickname && {
-            leaderboardNickname: nickname,
-            leaderboardNicknameModerationStatus: 'pending' as const,
-          }),
+        ...(nicknameChanged && {
+          leaderboardNickname: nickname,
+          leaderboardNicknameModerationStatus: 'pending' as const,
+        }),
       })
       .where(eq(user.id, userId));
+
+    if (nicknameChanged)
+      await this.nameModerationService.moderateField(
+        userId,
+        'nickname',
+        nickname,
+      );
 
     return this.get(userId);
   }

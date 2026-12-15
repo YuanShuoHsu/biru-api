@@ -25,6 +25,7 @@ import { PointsService } from '../points/points.service.js';
 import { PushService } from '../push/push.service.js';
 import { InvoiceNotificationsService } from '../reports/invoice-notifications.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
+import { NameModerationService } from '../users/name-moderation.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
 const ECPAY_CALLBACK_LOG_RETENTION_MONTHS = 6;
@@ -54,6 +55,7 @@ export class TasksService {
     private readonly sharedCartsService: SharedCartsService,
     private readonly waitlistService: WaitlistService,
     private readonly invoiceNotificationsService: InvoiceNotificationsService,
+    private readonly nameModerationService: NameModerationService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -319,6 +321,23 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封補打下班卡提醒`);
     } catch (error) {
       this.logger.error('寄送補打下班卡提醒失敗', error);
+    }
+  }
+
+  // https://docs.nestjs.com/techniques/task-scheduling#declarative-cron-jobs
+  @Cron(CronExpression.EVERY_HOUR, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
+  async handleNameModerationCron() {
+    if (!this.nameModerationService.enabled) return;
+
+    try {
+      const moderated = await this.nameModerationService.moderatePending();
+
+      if (moderated) this.logger.log(`審核 ${moderated} 個名稱與暱稱`);
+    } catch (error) {
+      this.logger.error('審核名稱與暱稱失敗', error);
     }
   }
 
