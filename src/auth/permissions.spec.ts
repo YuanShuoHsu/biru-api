@@ -125,3 +125,15 @@ describe('order export permissions', () => {
     expect(isAuthorized(role, { order: ['export'] })).toBe(expected);
   });
 });
+
+describe('tablet permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', false],
+    ['member', false],
+    ['user', false],
+  ])('%s can pair, list and revoke tablets: %s', (role, expected) => {
+    for (const action of ['create', 'read', 'delete'])
+      expect(isAuthorized(role, { tablet: [action] }), action).toBe(expected);
+  });
+});

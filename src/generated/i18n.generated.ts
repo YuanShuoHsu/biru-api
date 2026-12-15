@@ -968,6 +968,10 @@ export type I18nTranslations = {
         "storePhotos": {
             "storePhotoNotFound": string;
         };
+        "tablets": {
+            "tabletPairingCodeInvalid": string;
+            "tabletPairingNotFound": string;
+        };
         "waitlist": {
             "guest": {
                 "waitlistClosed": string;

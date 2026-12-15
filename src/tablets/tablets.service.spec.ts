@@ -1,0 +1,277 @@
+import type { PGlite } from '@electric-sql/pglite';
+import type { ConfigService } from '@nestjs/config';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { Response } from 'express';
+
+import { createPGlite } from '../../test/pglite.js';
+import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import {
+  hashSecret,
+  PAIRING_CODE_ALPHABET,
+  pairingCode,
+  TABLET_DEVICE_COOKIE,
+} from './tablet-credentials.js';
+import { TabletPairingsController } from './tablet-pairings.controller.js';
+import { TabletsService } from './tablets.service.js';
+
+describe('pairingCode', () => {
+  it('8 碼，只用不易混淆的字元', () => {
+    for (let i = 0; i < 200; i++)
+      expect(pairingCode()).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/);
+    expect(PAIRING_CODE_ALPHABET).not.toMatch(/[01OIL]/);
+  });
+});
+
+describe('TabletsService（PGlite）', () => {
+  let client: PGlite;
+  let service: TabletsService;
+  let controller: TabletPairingsController;
+
+  const pair = (code: string, name = '櫃台平板') =>
+    service.approve('org', 'owner', { code, name, purpose: 'order' });
+
+  const pollAsTablet = async (pairingId: string, pollSecret: string) => {
+    const res = { cookie: vi.fn() };
+    const body = await controller.poll(
+      pairingId,
+      { pollSecret },
+      res as unknown as Response,
+    );
+    return { body, cookie: res.cookie };
+  };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new TabletsService(
+      db as unknown as DrizzleDB,
+      {
+        getOrThrow: () => 'http://admin.test',
+      } as unknown as ConfigService,
+    );
+    controller = new TabletPairingsController(service);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    await client.exec(`
+      truncate tablet_pairing, tablet_device, organization, "user", deleted_record cascade;
+      insert into "user" (id, name, first_name, email, lang) values ('owner', 'Owner', 'Owner', 'owner@example.com', 'zh-TW');
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+    `);
+  });
+
+  it('建立 pairing 只存代碼與輪詢密鑰的雜湊，10 分鐘到期，QR 指向後台綁定網址', async () => {
+    const before = Date.now();
+    const pairing = await service.createPairing();
+
+    expect(pairing.code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/);
+    expect(pairing.pollSecret).toMatch(/^[\w-]{43}$/);
+    expect(pairing.expiresAt.getTime() - before).toBeGreaterThanOrEqual(
+      10 * 60 * 1000,
+    );
+    expect(pairing.expiresAt.getTime() - Date.now()).toBeLessThanOrEqual(
+      10 * 60 * 1000,
+    );
+    expect(pairing.qrSvg).toMatch(/^<svg/);
+    expect(pairing.interval).toBe(5);
+    const { rows } = await client.query(
+      `select code_hash, poll_secret_hash, tablet_device_id from tablet_pairing where id = $1`,
+      [pairing.id],
+    );
+    expect(rows).toEqual([
+      {
+        code_hash: hashSecret(pairing.code),
+        poll_secret_hash: hashSecret(pairing.pollSecret),
+        tablet_device_id: null,
+      },
+    ]);
+  });
+
+  it('核准前輪詢回 pending，不設 cookie', async () => {
+    const pairing = await service.createPairing();
+
+    const { body, cookie } = await pollAsTablet(pairing.id, pairing.pollSecret);
+
+    expect(body).toEqual({ status: 'pending' });
+    expect(cookie).not.toHaveBeenCalled();
+  });
+
+  it('核准後輪詢以 cookie 發出憑證、寫入雜湊並刪掉 pairing', async () => {
+    const pairing = await service.createPairing();
+    const device = await pair(pairing.code, '點餐平板');
+
+    expect(device).toMatchObject({
+      name: '點餐平板',
+      purpose: 'order',
+      revokedAt: null,
+    });
+    expect(device).not.toHaveProperty('credentialHash');
+
+    const { body, cookie } = await pollAsTablet(pairing.id, pairing.pollSecret);
+
+    expect(body).toEqual({
+      status: 'approved',
+      organizationSlug: 'biru',
+      purpose: 'order',
+      name: '點餐平板',
+    });
+    expect(cookie).toHaveBeenCalledOnce();
+    const [name, credential, options] = cookie.mock.calls[0] as [
+      string,
+      string,
+      { httpOnly: boolean; expires: Date },
+    ];
+    expect(name).toBe(TABLET_DEVICE_COOKIE);
+    expect(credential).toMatch(/^[\w-]{43}$/);
+    expect(JSON.stringify(body)).not.toContain(credential);
+    expect(options.httpOnly).toBe(true);
+    expect(options.expires.getTime() - Date.now()).toBeGreaterThan(
+      399 * 24 * 60 * 60 * 1000,
+    );
+    const devices = await client.query(
+      `select credential_hash, created_by, last_seen_at is not null as seen from tablet_device`,
+    );
+    expect(devices.rows).toEqual([
+      {
+        credential_hash: hashSecret(credential),
+        created_by: 'owner',
+        seen: true,
+      },
+    ]);
+    const pairings = await client.query(`select id from tablet_pairing`);
+    expect(pairings.rows).toEqual([]);
+
+    await expect(
+      pollAsTablet(pairing.id, pairing.pollSecret),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'tabletPairingNotFound' },
+    });
+  });
+
+  it('代碼不分大小寫，但只能核准一次', async () => {
+    const pairing = await service.createPairing();
+
+    await pair(pairing.code.toLowerCase().replace(/^(....)/, '$1-'));
+
+    await expect(pair(pairing.code)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'tabletPairingCodeInvalid' },
+    });
+  });
+
+  it('代碼錯誤或過期時不能核准', async () => {
+    const pairing = await service.createPairing();
+    const wrong = PAIRING_CODE_ALPHABET.split('').find(
+      (character) => character !== pairing.code[0],
+    )!;
+
+    await expect(
+      pair(`${wrong}${pairing.code.slice(1)}`),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'tabletPairingCodeInvalid' },
+    });
+
+    await client.query(
+      `update tablet_pairing set expires_at = now() - interval '1 second' where id = $1`,
+      [pairing.id],
+    );
+    await expect(pair(pairing.code)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'tabletPairingCodeInvalid' },
+    });
+    const devices = await client.query(`select id from tablet_device`);
+    expect(devices.rows).toEqual([]);
+  });
+
+  it('輪詢密鑰錯誤、pairing 不存在或過期都回 404', async () => {
+    const pairing = await service.createPairing();
+    await pair(pairing.code);
+
+    for (const [id, secret] of [
+      [pairing.id, `${pairing.pollSecret}x`],
+      ['missing', pairing.pollSecret],
+    ])
+      await expect(pollAsTablet(id, secret)).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'tabletPairingNotFound' },
+      });
+
+    await client.query(
+      `update tablet_pairing set expires_at = now() - interval '1 second' where id = $1`,
+      [pairing.id],
+    );
+    await expect(
+      pollAsTablet(pairing.id, pairing.pollSecret),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'tabletPairingNotFound' },
+    });
+    const devices = await client.query(
+      `select credential_hash from tablet_device`,
+    );
+    expect(devices.rows).toEqual([{ credential_hash: null }]);
+  });
+
+  it('快到期才核准時，留至少 1 分鐘讓平板輪詢領取憑證', async () => {
+    const pairing = await service.createPairing();
+    await client.query(
+      `update tablet_pairing set expires_at = now() + interval '2 seconds' where id = $1`,
+      [pairing.id],
+    );
+
+    await pair(pairing.code);
+
+    const { rows } = await client.query<{ remaining: number }>(
+      `select extract(epoch from expires_at - now()) as remaining from tablet_pairing where id = $1`,
+      [pairing.id],
+    );
+    expect(Number(rows[0].remaining)).toBeGreaterThan(55);
+    const { body } = await pollAsTablet(pairing.id, pairing.pollSecret);
+    expect(body).toMatchObject({ status: 'approved' });
+  });
+
+  it('撤銷過的平板不能領取憑證', async () => {
+    const pairing = await service.createPairing();
+    const device = await pair(pairing.code);
+    await client.query(
+      `update tablet_device set revoked_at = now() where id = $1`,
+      [device.id],
+    );
+
+    await expect(
+      pollAsTablet(pairing.id, pairing.pollSecret),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'tabletPairingNotFound' },
+    });
+    const devices = await client.query(
+      `select credential_hash from tablet_device`,
+    );
+    expect(devices.rows).toEqual([{ credential_hash: null }]);
+  });
+
+  it('刪除平板會留存到 deleted_record，pairing 不留存', async () => {
+    const pairing = await service.createPairing();
+    const device = await pair(pairing.code);
+
+    await client.query(`delete from tablet_device where id = $1`, [device.id]);
+
+    const captured = await client.query(
+      `select table_name, record_id from deleted_record order by table_name`,
+    );
+    expect(captured.rows).toEqual([
+      { table_name: 'tablet_device', record_id: device.id },
+    ]);
+  });
+});

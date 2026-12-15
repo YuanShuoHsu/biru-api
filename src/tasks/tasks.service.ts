@@ -330,6 +330,7 @@ export class TasksService {
     const cleanupTargets = [
       { label: 'Sessions', table: schema.session },
       { label: 'Verifications', table: schema.verification },
+      { label: 'Tablet pairings', table: schema.tabletPairing },
     ];
 
     const now = new Date();

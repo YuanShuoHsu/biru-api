@@ -879,6 +879,10 @@
   "storePhotos": {
     "storePhotoNotFound": "The store photo wasn't found. It may have been deleted"
   },
+  "tablets": {
+    "tabletPairingCodeInvalid": "The pairing code is incorrect or has expired. Check the code on the tablet and try again",
+    "tabletPairingNotFound": "The pairing request wasn't found or has expired. Show a new code on the tablet"
+  },
   "waitlist": {
     "guest": {
       "waitlistClosed": "We're closed right now, so the waitlist isn't open.",
