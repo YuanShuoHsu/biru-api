@@ -103,6 +103,9 @@ describe('StaffNotificationsService', () => {
          ('m-ben', '${ORG}', 'ben', 'member', now()),
          ('m-cat', '${ORG}', 'cat', 'member', now()),
          ('m-banned', '${ORG}', 'banned', 'admin', now());
+       insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
+       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}');
+       insert into offer (id, menu_item_id, price, delivery_lead_time_minutes, created_at) values ('latte-offer', 'latte', 100, null, now()), ('cake-offer', 'cake', 80, 40, now());
        insert into attendance_employee (id, organization_id, user_id, hired_at) values
          ('amy', '${ORG}', 'amy', now() - interval '1 year'),
          ('ben', '${ORG}', 'ben', now() - interval '1 year'),
@@ -225,22 +228,66 @@ describe('StaffNotificationsService', () => {
       await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
     });
 
-    it('準備時間內取餐的自取單照推，遠期的預約單不推', async () => {
+    const pickupAfterPayment = (id: string, minutes: number) =>
+      db
+        .update(order)
+        .set({
+          pickupTime: new Date(OPEN_AT.getTime() + (minutes - 2) * MINUTE),
+        })
+        .where(eq(order.id, id));
+
+    it('門市準備時間加一個時段內取餐的自取單照推，遠期的預約單不推', async () => {
       await insertOrder('asap', 2);
       await insertOrder('scheduled', 2);
-      await db
-        .update(order)
-        .set({ pickupTime: new Date(OPEN_AT.getTime() + 25 * MINUTE) })
-        .where(eq(order.id, 'asap'));
-      await db
-        .update(order)
-        .set({ pickupTime: new Date(OPEN_AT.getTime() + 60 * MINUTE) })
-        .where(eq(order.id, 'scheduled'));
+      await pickupAfterPayment('asap', 30);
+      await pickupAfterPayment('scheduled', 31);
 
       await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
       expect(pushedTo().map(({ tag }) => tag)).toEqual([
         'order-unattended:asap',
       ]);
+    });
+
+    it('門市準備時間拉長時，選最早時段的自取單仍會推', async () => {
+      await client.query(
+        `update organization set pickup_lead_minutes = 30 where id = $1`,
+        [ORG],
+      );
+      await insertOrder('asap', 2);
+      await insertOrder('scheduled', 2);
+      await pickupAfterPayment('asap', 45);
+      await pickupAfterPayment('scheduled', 46);
+
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
+      expect(pushedTo().map(({ tag }) => tag)).toEqual([
+        'order-unattended:asap',
+      ]);
+      await client.query(
+        `update organization set pickup_lead_minutes = 15 where id = $1`,
+        [ORG],
+      );
+    });
+
+    it('品項或加購品的準備時間拉長時，選最早時段的自取單仍會推', async () => {
+      await insertOrder('item', 2);
+      await insertOrder('addOn', 2);
+      await insertOrder('scheduled', 2);
+      await client.query(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, unit_price, order_quantity, add_ons) values
+           ('item-1', 'item', 'cake', '蛋糕', 100, 1, null),
+           ('addOn-1', 'addOn', 'latte', '拿鐵', 100, 1, '[{"menuItemId":"cake","menuItemName":"蛋糕","unitPrice":"80","modifiers":[]}]'),
+           ('scheduled-1', 'scheduled', 'cake', '蛋糕', 100, 1, null)`,
+      );
+      await pickupAfterPayment('item', 55);
+      await pickupAfterPayment('addOn', 55);
+      await pickupAfterPayment('scheduled', 56);
+
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(2);
+      expect(
+        pushedTo()
+          .map(({ tag }) => tag)
+          .toSorted(),
+      ).toEqual(['order-unattended:addOn', 'order-unattended:item']);
     });
 
     it('一筆推播失敗不影響其他訂單', async () => {

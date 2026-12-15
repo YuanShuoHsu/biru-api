@@ -15,7 +15,6 @@ import {
 } from 'drizzle-orm';
 
 import { isAuthorized } from '../auth/permissions.js';
-import { PICKUP_MIN_LEAD_MINUTES } from '../common/constants/pickup.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
@@ -26,7 +25,8 @@ import {
   attendanceEvent,
   attendanceShift,
 } from '../db/schema/attendance.js';
-import { order } from '../db/schema/orders.js';
+import { offer } from '../db/schema/menus.js';
+import { order, orderItem } from '../db/schema/orders.js';
 import {
   member,
   type MemberRole,
@@ -40,6 +40,7 @@ import {
   ORDER_STATUS_UPDATED_EVENT,
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
+import { PICKUP_MINUTES_STEP } from '../orders/orders.service.js';
 import { PrintersService } from '../printers/printers.service.js';
 
 import {
@@ -49,7 +50,6 @@ import {
 
 const UNATTENDED_AFTER_MS = 60_000;
 const UNATTENDED_LOOKBACK_MS = 15 * 60_000;
-const SCHEDULED_PICKUP_BUFFER_MINUTES = 15;
 const STAFF_PUSH_TTL_SECONDS = 60 * 60;
 const ON_SHIFT_ACTIONS: AttendanceEventAction[] = ['clockIn', 'breakEnd'];
 const ON_SHIFT_GRACE_MS = 30 * 60_000;
@@ -75,6 +75,7 @@ export class StaffNotificationsService {
     const due = await this.db
       .select({ id: order.id, organizationId: order.sellerId })
       .from(order)
+      .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(
         and(
           eq(order.orderStatus, 'OrderProcessing'),
@@ -83,7 +84,7 @@ export class StaffNotificationsService {
             isNull(order.pickupTime),
             lte(
               order.pickupTime,
-              sql`${order.paymentDate} + make_interval(mins => ${PICKUP_MIN_LEAD_MINUTES + SCHEDULED_PICKUP_BUFFER_MINUTES})`,
+              sql`${order.paymentDate} + make_interval(mins => greatest(${organization.pickupLeadMinutes}, ${this.itemLeadMinutes()}) + ${PICKUP_MINUTES_STEP})`,
             ),
           ),
           gte(
@@ -272,6 +273,19 @@ export class StaffNotificationsService {
       .map(({ userId }) => userId);
 
     return onShift.length ? onShift : managers;
+  }
+
+  private itemLeadMinutes() {
+    return sql`coalesce((
+      select max(${offer.deliveryLeadTimeMinutes})
+      from ${orderItem}
+      join ${offer} on ${offer.menuItemId} = ${orderItem.menuItemId}
+        or ${offer.menuItemId} in (
+          select add_on->>'menuItemId'
+          from jsonb_array_elements(coalesce(${orderItem.addOns}, '[]'::jsonb)) as add_on
+        )
+      where ${orderItem.orderId} = ${order.id}
+    ), 0)`;
   }
 
   private async push(
