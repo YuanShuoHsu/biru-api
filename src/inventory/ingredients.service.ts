@@ -372,6 +372,7 @@ export class IngredientsService {
         { inventoryLevel, note: transactionNote },
         tx,
         createdBy,
+        { openingStock: true },
       );
 
       return { ...row, inventoryLevel, unitPrice };

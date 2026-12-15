@@ -81,7 +81,7 @@ class InventoryReportRowDto {
 
   @ApiProperty({
     description:
-      '期初：since 當下的帳上數量；食材的第一筆異動若是區間內數量增加的盤點（新增食材時填的期初庫存），也算期初',
+      '期初：since 當下的帳上數量；區間內新增食材時填的期初庫存也算期初',
   })
   opening: string;
 
@@ -110,7 +110,7 @@ class InventoryReportRowDto {
 
   @ApiProperty({
     description:
-      '調整：區間內盤點增減的數量合計，盤盈為正、盤虧為負，可互相抵銷；不含報廢與算進期初的期初庫存',
+      '調整：區間內盤點增減的數量合計，盤盈為正、盤虧為負，可互相抵銷；不含報廢與新增食材時填的期初庫存',
   })
   adjusted: string;
 

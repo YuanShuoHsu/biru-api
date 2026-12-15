@@ -461,6 +461,7 @@ export class InventoryTransactionsService {
     dto: CreateInventoryTransactionDto,
     tx: Tx,
     createdBy?: string,
+    { openingStock = false }: { openingStock?: boolean } = {},
   ): Promise<{
     created: InventoryTransactionResponseDto;
     lowStock: LowStockReachedEvent['ingredients'];
@@ -490,6 +491,7 @@ export class InventoryTransactionsService {
         createdBy,
         ingredientId,
         note: dto.note,
+        openingStock,
         organizationId: found.organizationId,
         quantity: String(quantity),
         // 進價一律由食材規格推算，不採信呼叫端傳來的值

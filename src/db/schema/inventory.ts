@@ -286,6 +286,7 @@ export const inventoryTransaction = pgTable(
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
     note: text('note'),
+    openingStock: boolean('opening_stock').notNull().default(false),
     orderId: text('order_id').references(() => order.id, {
       onDelete: 'set null',
     }),

@@ -49,6 +49,10 @@ export class InventoryTransactionResponseDto {
   @ApiPropertyOptional() orderId: string | null;
   @ApiPropertyOptional() orderNumber: string | null;
   @ApiPropertyOptional() note: string | null;
+  @ApiProperty({
+    description: '新增食材時填的期初庫存；庫存報表把它算進期初，不算調整',
+  })
+  openingStock: boolean;
   @ApiPropertyOptional({
     description: '登記這筆異動的使用者；訂單扣料與還原沒有操作者',
     nullable: true,

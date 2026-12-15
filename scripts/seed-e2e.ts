@@ -195,6 +195,7 @@ async function main() {
         ingredients.map(({ id }) => ({
           id: randomUUID(),
           ingredientId: id,
+          openingStock: true,
           organizationId,
           quantity: OPENING_STOCK,
           unitCost: null,
