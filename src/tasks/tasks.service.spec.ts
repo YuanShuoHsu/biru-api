@@ -229,7 +229,7 @@ describe('TasksService.handleNameModerationCron', () => {
     moderatePending.mockReset();
   });
 
-  it('每小時執行，只在 cron 啟用的環境', () => {
+  it('每小時執行，只在 cron 啟用的環境，上一輪未結束時略過', () => {
     expect(
       Reflect.getMetadata(
         'SCHEDULE_CRON_OPTIONS',
@@ -241,6 +241,7 @@ describe('TasksService.handleNameModerationCron', () => {
     ).toMatchObject({
       cronTime: CronExpression.EVERY_HOUR,
       disabled: !CRON_ENABLED,
+      waitForCompletion: true,
     });
   });
 

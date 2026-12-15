@@ -324,7 +324,11 @@ export class TasksService {
     }
   }
 
-  @Cron(CronExpression.EVERY_HOUR, { disabled: !CRON_ENABLED })
+  // https://docs.nestjs.com/techniques/task-scheduling#declarative-cron-jobs
+  @Cron(CronExpression.EVERY_HOUR, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
   async handleNameModerationCron() {
     if (!this.nameModerationService.enabled) return;
 
