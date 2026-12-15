@@ -50,6 +50,7 @@ describe('DeletedRecordsService.restore', () => {
     await db.insert(banner).values([
       { id: 'b-data', image: dataUrl },
       { id: 'b-url', image: 'https://images.example.com/banner/old.png' },
+      { id: 'b-invalid', image: 'data:image/png;base64,***' },
     ]);
     await db.delete(banner);
     const batchIds = (
@@ -73,8 +74,15 @@ describe('DeletedRecordsService.restore', () => {
         .orderBy(banner.id),
     ).toEqual([
       { id: 'b-data', image: stored },
+      { id: 'b-invalid', image: 'data:image/png;base64,***' },
       { id: 'b-url', image: 'https://images.example.com/banner/old.png' },
     ]);
+    const [audit] = await db
+      .select({ changes: schema.auditLog.changes })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.resourceId, 'b-data'));
+    expect(JSON.stringify(audit.changes)).toContain(stored);
+    expect(JSON.stringify(audit.changes)).not.toContain(dataUrl);
     await db.delete(banner);
     await db.delete(deletedRecord);
   });

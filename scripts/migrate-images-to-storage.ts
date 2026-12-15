@@ -2,22 +2,21 @@ import { ConfigService } from '@nestjs/config';
 
 import { and, eq, getTableName, sql } from 'drizzle-orm';
 
-import {
-  IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
-} from '../src/common/constants/image.js';
+import { IMAGE_DATA_URL_MAX_LENGTH } from '../src/common/constants/image.js';
 import { db } from '../src/db/index.js';
 import { deletedRecord, organization, user } from '../src/db/schema/index.js';
 import { SWEPT_IMAGE_COLUMNS } from '../src/images/image-orphans.service.js';
 import { ImageStorageService } from '../src/images/image-storage.service.js';
 import { IMAGE_TABLES } from '../src/images/images.service.js';
-import { parseImageDataUrl, type ImageKind } from '../src/images/image-url.js';
+import {
+  isStorableImageDataUrl,
+  parseImageDataUrl,
+  type ImageKind,
+} from '../src/images/image-url.js';
 
 const apply = process.argv.includes('--apply');
 
-const isAccountImage = (image: string) =>
-  image.length <= IMAGE_DATA_URL_MAX_LENGTH &&
-  IMAGE_DATA_URL_PATTERN.test(image);
+const REJECTED_NOTE = `not a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters, left in place`;
 
 const imageSources = [
   ...(
@@ -42,7 +41,7 @@ const imageSources = [
     table: user,
     id: user.id,
     image: user.image,
-    accepts: isAccountImage,
+    accepts: isStorableImageDataUrl,
     replace: (id: string, from: string, image: string) =>
       db
         .update(user)
@@ -55,7 +54,7 @@ const imageSources = [
     table: organization,
     id: organization.id,
     image: organization.logo,
-    accepts: isAccountImage,
+    accepts: isStorableImageDataUrl,
     replace: (id: string, from: string, logo: string) =>
       db
         .update(organization)
@@ -115,9 +114,7 @@ async function main() {
       if (updated.length > 0) moved++;
       else skipped++;
     }
-    const rejectedNote = accepts
-      ? `${rejected} not a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters, left in place`
-      : '';
+    const rejectedNote = accepts ? `${rejected} ${REJECTED_NOTE}` : '';
     if (!apply) console.log(`${kind}: ${rejectedNote}`);
     else
       console.log(
@@ -135,25 +132,34 @@ async function main() {
       sql`starts_with(${image}, 'data:')`,
     );
     const rows = await db
-      .select({ id: deletedRecord.id, image })
+      .select({
+        id: deletedRecord.id,
+        bytes: sql<number>`octet_length(${image})`.mapWith(Number),
+      })
       .from(deletedRecord)
       .where(isDataUrl);
-    const bytes = rows.reduce(
-      (sum, row) => sum + Buffer.byteLength(row.image),
-      0,
-    );
+    const bytes = rows.reduce((sum, row) => sum + row.bytes, 0);
     console.log(
       `deleted_record ${tableName}: ${rows.length} data URL images, ${bytes} bytes`,
     );
-    if (!apply) continue;
 
     let moved = 0;
     let skipped = 0;
-    for (const row of rows) {
-      if (!parseImageDataUrl(row.image)) {
+    let rejected = 0;
+    for (const { id } of rows) {
+      const [row] = await db
+        .select({ image })
+        .from(deletedRecord)
+        .where(and(eq(deletedRecord.id, id), isDataUrl));
+      if (!row?.image) {
         skipped++;
         continue;
       }
+      if (!isStorableImageDataUrl(row.image)) {
+        rejected++;
+        continue;
+      }
+      if (!apply) continue;
 
       const stored = await imageStorage.store(kind, row.image);
       if (!stored.startsWith('https://')) {
@@ -166,13 +172,13 @@ async function main() {
         .set({
           data: sql`jsonb_set(${deletedRecord.data}, ${`{${column.name}}`}, to_jsonb(${stored}::text))`,
         })
-        .where(and(eq(deletedRecord.id, row.id), eq(image, row.image)))
+        .where(and(eq(deletedRecord.id, id), eq(image, row.image)))
         .returning({ id: deletedRecord.id });
       if (updated.length > 0) moved++;
       else skipped++;
     }
     console.log(
-      `deleted_record ${tableName}: moved ${moved}, skipped ${skipped}`,
+      `deleted_record ${tableName}: ${apply ? `moved ${moved}, ` : ''}skipped ${skipped}, ${rejected} ${REJECTED_NOTE}`,
     );
   }
 

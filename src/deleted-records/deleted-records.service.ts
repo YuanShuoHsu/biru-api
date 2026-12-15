@@ -65,6 +65,7 @@ import {
 } from '../events/menu-updated.event.js';
 import { SWEPT_IMAGE_COLUMNS } from '../images/image-orphans.service.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
+import { isStorableImageDataUrl } from '../images/image-url.js';
 import { CLOSED_WRITABLE_RESOURCES } from '../menus/guards/roles.guard.js';
 import { PayrollEarningsService } from '../payroll/payroll-earnings.service.js';
 import {
@@ -586,10 +587,13 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
       await Promise.all(
         batchIds.map(async (batchId) => {
           const loaded = await this.loadBatch(batchId, scope);
+          const restored = await this.storeDataUrlImages(loaded.restored);
 
           return {
             ...loaded,
-            restored: await this.storeDataUrlImages(loaded.restored),
+            root:
+              restored.find(({ id }) => id === loaded.root.id) ?? loaded.root,
+            restored,
           };
         }),
       )
@@ -642,28 +646,30 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     );
   }
 
-  private storeDataUrlImages(rows: Row[]): Promise<Row[]> {
-    return Promise.all(
-      rows.map(async (row) => {
-        const target = SWEPT_IMAGE_COLUMNS.find(
-          ({ column }) => getTableName(column.table) === row.tableName,
-        );
-        const image = target ? row.data[target.column.name] : undefined;
-        if (!target || typeof image !== 'string' || !image.startsWith('data:'))
-          return row;
+  private async storeDataUrlImages(rows: Row[]): Promise<Row[]> {
+    const stored: Row[] = [];
+    for (const row of rows) {
+      const target = SWEPT_IMAGE_COLUMNS.find(
+        ({ column }) => getTableName(column.table) === row.tableName,
+      );
+      const image = target ? row.data[target.column.name] : undefined;
+      stored.push(
+        target && typeof image === 'string' && isStorableImageDataUrl(image)
+          ? {
+              ...row,
+              data: {
+                ...row.data,
+                [target.column.name]: await this.imageStorage.store(
+                  target.kind,
+                  image,
+                ),
+              },
+            }
+          : row,
+      );
+    }
 
-        return {
-          ...row,
-          data: {
-            ...row.data,
-            [target.column.name]: await this.imageStorage.store(
-              target.kind,
-              image,
-            ),
-          },
-        };
-      }),
-    );
+    return stored;
   }
 
   private async loadBatch(batchId: number, scope?: RestoreScope) {
