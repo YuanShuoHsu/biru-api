@@ -137,3 +137,31 @@ describe('tablet permissions', () => {
       expect(isAuthorized(role, { tablet: [action] }), action).toBe(expected);
   });
 });
+
+describe('reservation permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', true],
+    ['user', false],
+  ])('%s can read and update reservations: %s', (role, expected) => {
+    for (const action of ['read', 'update'])
+      expect(isAuthorized(role, { reservation: [action] }), action).toBe(
+        expected,
+      );
+  });
+});
+
+describe('dining table permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', false],
+    ['user', false],
+  ])('%s can manage dining tables: %s', (role, expected) => {
+    for (const action of ['create', 'read', 'update', 'delete'])
+      expect(isAuthorized(role, { diningTable: [action] }), action).toBe(
+        expected,
+      );
+  });
+});
