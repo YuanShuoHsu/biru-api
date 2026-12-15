@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { passTwoFactor } from '../../test/two-factor-session.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import * as schema from '../db/schema/index.js';
 
@@ -83,6 +84,7 @@ describe('門市地圖連結只接受 Google 地圖嵌入網址', () => {
       .getSetCookie()
       .map((value) => value.split(';')[0])
       .join('; ');
+    await passTwoFactor(client);
 
     const organization = await request('/organization/create', {
       name: 'Biru',

@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { passTwoFactor } from '../../test/two-factor-session.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { DINE_IN_MAX_TABLE_COUNT } from '../common/constants/dine-in.js';
 import * as schema from '../db/schema/index.js';
@@ -96,6 +97,7 @@ describe('門市內用桌數必須是 1 到上限的整數', () => {
       .getSetCookie()
       .map((value) => value.split(';')[0])
       .join('; ');
+    await passTwoFactor(client);
 
     const organization = await request('/organization/create', {
       name: 'Biru',

@@ -19,6 +19,7 @@ export type I18nTranslations = {
         "FAILED_TO_UPDATE_PASSKEY": string;
         "FAILED_TO_VERIFY_REGISTRATION": string;
         "FIRST_NAME_REQUIRED": string;
+        "IMPERSONATED_SESSION_CANNOT_ADD_PASSKEY": string;
         "IMPERSONATED_SESSION_CANNOT_EXPORT_USER_DATA": string;
         "INVALID_BACKUP_CODE": string;
         "INVALID_CODE": string;
@@ -62,6 +63,7 @@ export type I18nTranslations = {
         "TOTP_NOT_CONFIGURED": string;
         "TOTP_NOT_ENABLED": string;
         "TWO_FACTOR_NOT_ENABLED": string;
+        "TWO_FACTOR_REQUIRED": string;
         "UNABLE_TO_CREATE_SESSION": string;
         "UNAUTHORIZED": string;
         "UNKNOWN_ERROR": string;

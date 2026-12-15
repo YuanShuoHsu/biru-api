@@ -6,6 +6,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { readFileSync } from 'node:fs';
 
 import { createPGlite } from '../../test/pglite.js';
+import { passTwoFactor } from '../../test/two-factor-session.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { languagesEnum } from '../db/schema/enums.js';
 import * as schema from '../db/schema/index.js';
@@ -169,6 +170,7 @@ describe.each([
       .getSetCookie()
       .map((value) => value.split(';')[0])
       .join('; ');
+    await passTwoFactor(client);
 
     const organization = await request('/organization/create', {
       name: 'Biru',

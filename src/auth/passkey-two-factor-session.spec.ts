@@ -141,4 +141,19 @@ describe('新增通行金鑰', () => {
 
     expect(response.status).toBe(200);
   });
+
+  it('模擬登入的 session 不能新增', async () => {
+    const cookie = await signIn('impersonated', false, 'social');
+    await client.query(
+      `update session set impersonated_by = 'admin'
+       where user_id = (select id from "user" where email = 'impersonated@example.com')`,
+    );
+
+    const response = await registerOptions(cookie);
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      code: 'IMPERSONATED_SESSION_CANNOT_ADD_PASSKEY',
+    });
+  });
 });
