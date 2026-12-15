@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -49,7 +49,13 @@ export class EquipmentNotificationsService {
         equipment,
         eq(equipment.id, equipmentMaintenanceTask.equipmentId),
       )
-      .where(or(lt(dueAtSql(), utcTimestampParam(until)), servingsReachedSql()))
+      .innerJoin(organization, eq(organization.id, equipment.organizationId))
+      .where(
+        and(
+          isNull(organization.closedAt),
+          or(lt(dueAtSql(), utcTimestampParam(until)), servingsReachedSql()),
+        ),
+      )
       .orderBy(
         desc(servingsReachedSql()),
         sql`${dueAtSql()} asc nulls first`,

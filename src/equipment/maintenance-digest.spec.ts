@@ -258,4 +258,18 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
       dueSoon: [],
     });
   });
+
+  it('已結束營業的門市不寄：成員無法再記錄保養，逾期項目永遠清不掉', async () => {
+    await task('descale', 'espresso', 30, '2026-11-01T00:00:00Z');
+    await task('clean', 'otherMachine', 1, '2026-12-01T00:00:00Z');
+    await client.query(
+      `update organization set closed_at = '2026-12-01T00:00:00Z' where id = 'org'`,
+    );
+
+    expect(await service.notifyMaintenanceDigest(now)).toBe(1);
+    expect(sendMaintenanceDigest).toHaveBeenCalledTimes(1);
+    expect(sentTo('otherOwner@example.com')).toMatchObject({
+      overdue: [{ name: 'clean' }],
+    });
+  });
 });
