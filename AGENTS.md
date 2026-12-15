@@ -282,7 +282,7 @@ constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 
 平台管理員加入某間門市時，會得到 `owner` 並設定 `member.joined_as_platform_admin`；每間門市都必須保有一位沒有這個旗標的 owner，由 `assertKeepsOwner`（`src/auth/owner-guards.ts`）在移除成員、降級與離開時強制執行。
 
-Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs-better-auth`），個別 handler 再加 `@Roles(...)` 或 `@UseGuards(AdminGuard)`：這些 guard 獨立於 `@AllowAnonymous` 執行，所以這個組合是刻意的，不是漏洞。
+Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs-better-auth`），個別 handler 再加 `@Roles(...)` 或 `@UseGuards(AdminGuard)`：這些 guard 獨立於 `@AllowAnonymous` 執行，所以這個組合是刻意的，不是漏洞。`@Session()` 要讀 `user` 的 additionalFields（例如 `lang`）時，型別寫 `UserSession<Auth>`（`Auth` 來自 `src/auth/index.ts`），不帶泛型的 `UserSession` 沒有這些欄位。
 
 ### 全域設定（Global Setup (`src/main.ts`)）
 
