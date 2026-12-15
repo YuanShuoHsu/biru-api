@@ -13,7 +13,7 @@ import { runInAuthTransaction } from './auth-transaction.js';
 import { runWithAuthHookState } from './hooks.js';
 import { createAuthI18n } from './i18n.js';
 import { authDatabase, createAuth } from './index.js';
-import { loginMethodOf } from './login-method.js';
+import { hasTwoFactorSession, loginMethodOf } from './login-method.js';
 
 const BASE_URL = 'http://localhost:3001';
 const PASSWORD = 'password-1234';
@@ -217,6 +217,87 @@ describe('session 記錄登入方式', () => {
     expect(await loginMethods(email)).toEqual(['social']);
   });
 
+  it('模擬登入的 session 沿用平台管理員通過兩步驟驗證的登入方式，停止模擬不受影響', async () => {
+    const adminEmail = await signUp('dee');
+    await client.query(`update "user" set role = 'admin' where email = $1`, [
+      adminEmail,
+    ]);
+    await request(
+      '/two-factor/enable',
+      { password: PASSWORD, method: 'otp' },
+      cookieOf(
+        await request('/sign-in/email', {
+          email: adminEmail,
+          password: PASSWORD,
+        }),
+      ),
+    );
+    const adminCookie = cookieOf(
+      await verifyOtp(
+        cookieOf(
+          await request('/sign-in/email', {
+            email: adminEmail,
+            password: PASSWORD,
+          }),
+        ),
+        false,
+      ),
+    );
+    const memberEmail = await signUp('eve');
+    const {
+      rows: [{ id: memberId }],
+    } = await client.query<{ id: string }>(
+      `select id from "user" where email = $1`,
+      [memberEmail],
+    );
+
+    const impersonated = await request(
+      '/admin/impersonate-user',
+      { userId: memberId },
+      adminCookie,
+    );
+    expect(impersonated.status).toBe(200);
+    expect(await loginMethods(memberEmail)).toEqual(['twoFactor']);
+
+    const stopped = await request(
+      '/admin/stop-impersonating',
+      {},
+      cookieOf(impersonated),
+    );
+    expect(stopped.status).toBe(200);
+  });
+
+  it('沒通過兩步驟驗證的平台管理員不能模擬登入', async () => {
+    const adminEmail = await signUp('fay');
+    await client.query(`update "user" set role = 'admin' where email = $1`, [
+      adminEmail,
+    ]);
+    const memberEmail = await signUp('gus');
+    const {
+      rows: [{ id: memberId }],
+    } = await client.query<{ id: string }>(
+      `select id from "user" where email = $1`,
+      [memberEmail],
+    );
+
+    const response = await request(
+      '/admin/impersonate-user',
+      { userId: memberId },
+      cookieOf(
+        await request('/sign-in/email', {
+          email: adminEmail,
+          password: PASSWORD,
+        }),
+      ),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      code: 'TWO_FACTOR_REQUIRED',
+    });
+    expect(await loginMethods(memberEmail)).toEqual([]);
+  });
+
   it.each([
     ['/callback/google', 'social'],
     ['/sign-in/social', 'social'],
@@ -234,5 +315,34 @@ describe('session 記錄登入方式', () => {
     '/admin/impersonate-user',
   ])('%s 不是登入，不決定登入方式', async (path) => {
     expect(await loginMethodOf({ path }, 'unused')).toBeUndefined();
+  });
+});
+
+describe('hasTwoFactorSession', () => {
+  it.each([
+    ['twoFactor', true],
+    ['passkey', true],
+    ['password', false],
+    ['social', false],
+    [null, false],
+  ] as const)(
+    '模擬 session 以 %s 發起時不看被模擬者是否啟用：%s',
+    (loginMethod, expected) => {
+      expect(
+        hasTwoFactorSession({
+          user: { twoFactorEnabled: false },
+          session: { loginMethod, impersonatedBy: 'admin' },
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  it('一般 session 仍要求帳號啟用兩步驟驗證', () => {
+    expect(
+      hasTwoFactorSession({
+        user: { twoFactorEnabled: false },
+        session: { loginMethod: 'twoFactor', impersonatedBy: null },
+      }),
+    ).toBe(false);
   });
 });

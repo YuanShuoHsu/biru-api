@@ -243,7 +243,8 @@
     "returnUrlNotAllowed": "この戻り先 URL は使用できません",
     "smtpTestFailed": "テストメールを送信できませんでした。SMTP の設定を確認してから再度お試しください",
     "statsSinceNotMonthStart": "開始時刻はプラットフォームのタイムゾーンで月初めにしてください",
-    "tooManyRequests": "リクエストが多すぎます"
+    "tooManyRequests": "リクエストが多すぎます",
+    "twoFactorRequired": "管理画面を使うには、2段階認証を有効にし、2段階認証またはパスキーでログインしてください"
   },
   "gcis": {
     "companyNotFound": "この統一編号に該当する会社・商業登記が見つかりません。名称と住所を入力してください",

@@ -11,12 +11,14 @@ import { and, eq } from 'drizzle-orm';
 import { Request } from 'express';
 
 import type { Auth } from '../../auth/index.js';
+import { hasTwoFactorSession } from '../../auth/login-method.js';
 import {
   isAuthorized,
   type PermissionRequest,
 } from '../../auth/permissions.js';
 import { accessForbiddenError } from '../../common/utils/access-forbidden-error.js';
 import { organizationReadOnlyError } from '../../common/utils/organization-closure.js';
+import { twoFactorRequiredError } from '../../common/utils/two-factor-required-error.js';
 import {
   catalogItem,
   catalogModifier,
@@ -126,6 +128,7 @@ export class RolesGuard implements CanActivate {
             })
           )?.role;
     if (!role) throw accessForbiddenError(context);
+    if (!hasTwoFactorSession(session)) throw twoFactorRequiredError(context);
 
     request.memberRole = role;
 

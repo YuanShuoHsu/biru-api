@@ -20,6 +20,7 @@ import {
   resolveChangeLabels,
 } from '../common/utils/audit-resources.js';
 import * as schema from '../db/schema/index.js';
+import type { LoginMethod } from '../db/schema/users.js';
 import { forgetDeletedUser } from '../deleted-records/forget-user.js';
 import {
   latestDeletedRecordId,
@@ -33,6 +34,7 @@ import {
 } from './closure-guards.js';
 import { assertUserDeletable } from './deletion-guards.js';
 import type { LocalizeAuthError } from './i18n.js';
+import { hasTwoFactorSession } from './login-method.js';
 import { assertKeepsOwner, assertMayManageMember } from './owner-guards.js';
 import { removeRevokedPlatformAdminMemberships } from './platform-admin-members.js';
 import { rememberSignInLanguage } from './sign-up-language.js';
@@ -425,6 +427,75 @@ const assertFreshSession = async (
     throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
 };
 
+// 用 Google 或 Email 驗證登入的 session 新增通行金鑰後，就能以通行金鑰登入而不必通過兩步驟驗證
+const PASSKEY_REGISTER_PATHS = new Set([
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+]);
+
+const assertPasskeyRegistrable = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx<
+    { twoFactorEnabled?: boolean | null },
+    { loginMethod?: LoginMethod | null; impersonatedBy?: string | null }
+  >(ctx);
+  if (session?.session.impersonatedBy)
+    throw new APIError('FORBIDDEN', {
+      message: 'A passkey cannot be added while impersonating',
+      code: 'IMPERSONATED_SESSION_CANNOT_ADD_PASSKEY',
+    });
+  if (session?.user.twoFactorEnabled && !hasTwoFactorSession(session))
+    throw new APIError('FORBIDDEN', {
+      message: 'Sign in again with two-step verification to add a passkey',
+      code: 'PASSKEY_REQUIRES_TWO_FACTOR_SIGN_IN',
+    });
+};
+
+// https://better-auth.com/docs/plugins/admin
+// https://better-auth.com/docs/plugins/organization
+// 平台管理員與門市成員在後台用到的 plugin 端點也要先通過兩步驟驗證；只放行唯讀查詢與本人的加入、離開流程
+const TWO_FACTOR_EXEMPT_PATHS = new Set([
+  '/admin/stop-impersonating',
+  '/organization/accept-invitation',
+  '/organization/get-active-member',
+  '/organization/get-active-member-role',
+  '/organization/get-invitation',
+  '/organization/leave',
+  '/organization/list',
+  '/organization/list-user-invitations',
+  '/organization/reject-invitation',
+  '/organization/set-active',
+]);
+
+const requiresTwoFactorSession = (path: string) =>
+  (path.startsWith('/admin/') || path.startsWith('/organization/')) &&
+  !TWO_FACTOR_EXEMPT_PATHS.has(path);
+
+const assertAdminTwoFactorSession = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx<
+    { twoFactorEnabled?: boolean | null; role?: string | null },
+    { loginMethod?: LoginMethod | null; impersonatedBy?: string | null }
+  >(ctx);
+  if (!session || hasTwoFactorSession(session)) return;
+
+  const isPlatformAdmin = session.user.role === 'admin';
+  const appliesToUser = ctx.path.startsWith('/admin/')
+    ? isPlatformAdmin
+    : isPlatformAdmin ||
+      !!(await authDb().query.member.findFirst({
+        where: eq(schema.member.userId, session.user.id),
+        columns: { id: true },
+      }));
+  if (appliesToUser)
+    throw new APIError('FORBIDDEN', {
+      message: 'Two-step verification is required',
+      code: 'TWO_FACTOR_REQUIRED',
+    });
+};
+
 // 帶著還沒啟用兩步驟驗證的 session 驗證 Email 驗證碼，plugin 會直接替帳號啟用，繞過 /two-factor/enable 的密碼確認
 const OTP_PATHS = new Set(['/two-factor/send-otp', '/two-factor/verify-otp']);
 
@@ -501,6 +572,12 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
       if (FRESH_SESSION_PATHS.has(ctx.path)) await assertFreshSession(ctx);
 
       if (OTP_PATHS.has(ctx.path)) await assertOtpNotEnabling(ctx);
+
+      if (PASSKEY_REGISTER_PATHS.has(ctx.path))
+        await assertPasskeyRegistrable(ctx);
+
+      if (requiresTwoFactorSession(ctx.path))
+        await assertAdminTwoFactorSession(ctx);
 
       if (
         ctx.path === '/admin/remove-user' ||

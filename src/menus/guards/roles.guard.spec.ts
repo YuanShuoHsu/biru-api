@@ -32,16 +32,23 @@ const guardFor = ({
   userRole,
   memberRole,
   closed = false,
+  twoFactorEnabled = true,
+  loginMethod = 'twoFactor',
+  impersonatedBy = null,
 }: {
   userRole: string;
   memberRole?: 'owner' | 'admin' | 'member';
   closed?: boolean;
+  twoFactorEnabled?: boolean;
+  loginMethod?: string | null;
+  impersonatedBy?: string | null;
 }) => {
   const authService = {
     api: {
-      getSession: vi
-        .fn()
-        .mockResolvedValue({ user: { id: 'user', role: userRole } }),
+      getSession: vi.fn().mockResolvedValue({
+        user: { id: 'user', role: userRole, twoFactorEnabled },
+        session: { loginMethod, impersonatedBy },
+      }),
     },
   };
   const db = {
@@ -138,6 +145,79 @@ describe('RolesGuard', () => {
     ).rejects.toMatchObject({ response: { code: 'forbidden' } });
   });
 
+  it.each(['twoFactor', 'trustedDevice', 'passkey'])(
+    'lets a member whose session signed in with %s through',
+    async (loginMethod) => {
+      const { context } = contextFor(undefined);
+
+      await expect(
+        guardFor({
+          userRole: 'user',
+          memberRole: 'member',
+          loginMethod,
+        }).canActivate(context),
+      ).resolves.toBe(true);
+    },
+  );
+
+  it.each([
+    ['two-step verification is off', { twoFactorEnabled: false }],
+    ['the session signed in with a password', { loginMethod: 'password' }],
+    ['the session signed in with Google', { loginMethod: 'social' }],
+    ['the session has no login method', { loginMethod: null }],
+  ])(
+    'requires two-step verification from a member and a platform admin when %s',
+    async (_, session) => {
+      for (const roles of [
+        { userRole: 'user', memberRole: 'owner' as const },
+        { userRole: 'admin' },
+      ]) {
+        const { context } = contextFor(undefined);
+
+        await expect(
+          guardFor({ ...roles, ...session }).canActivate(context),
+        ).rejects.toMatchObject({
+          status: 403,
+          response: { error: 'Forbidden', code: 'twoFactorRequired' },
+        });
+      }
+    },
+  );
+
+  it.each([
+    ['twoFactor', true],
+    [null, false],
+    ['password', false],
+  ] as const)(
+    'judges an impersonated member session by the login method of the platform admin who started it (%s)',
+    async (loginMethod, allowed) => {
+      const { context } = contextFor(undefined);
+      const result = guardFor({
+        userRole: 'user',
+        memberRole: 'member',
+        twoFactorEnabled: false,
+        loginMethod,
+        impersonatedBy: 'admin',
+      }).canActivate(context);
+
+      if (allowed) await expect(result).resolves.toBe(true);
+      else
+        await expect(result).rejects.toMatchObject({
+          response: { code: 'twoFactorRequired' },
+        });
+    },
+  );
+
+  it('rejects a non-member without two-step verification as forbidden', async () => {
+    const { context } = contextFor(undefined);
+
+    await expect(
+      guardFor({ userRole: 'user', twoFactorEnabled: false }).canActivate(
+        context,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'forbidden' } });
+  });
+
   it.each<Record<string, string[]>>([
     { refund: ['create'] },
     { invoice: ['void'] },
@@ -174,7 +254,10 @@ describe('RolesGuard 由路由參數找門市', () => {
       new Reflector(),
       {
         api: {
-          getSession: vi.fn().mockResolvedValue({ user: { id: userId, role } }),
+          getSession: vi.fn().mockResolvedValue({
+            user: { id: userId, role, twoFactorEnabled: true },
+            session: { loginMethod: 'twoFactor' },
+          }),
         },
       } as unknown as AuthService<Auth>,
       db,

@@ -3,6 +3,7 @@ import { EXCEPTION_FILTERS_METADATA } from '@nestjs/common/constants';
 import type { AuthService } from '@thallesp/nestjs-better-auth';
 import type { Namespace, Socket } from 'socket.io';
 
+import type { Auth } from '../auth/index.js';
 import { AllWsExceptionsFilter } from '../common/filters/all-ws-exceptions.filter.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -38,7 +39,7 @@ describe('EventsGateway prepEstimateUpdated', () => {
     const emit = vi.fn();
     const to = vi.fn(() => ({ emit }));
     const gateway = new EventsGateway(
-      {} as AuthService,
+      {} as AuthService<Auth>,
       {} as PublicMenusService,
       {} as OrdersService,
       {
@@ -187,7 +188,7 @@ describe('EventsGateway protected rooms', () => {
       ),
     );
     const gateway = new EventsGateway(
-      {} as AuthService,
+      {} as AuthService<Auth>,
       {} as PublicMenusService,
       {} as OrdersService,
       {
@@ -401,7 +402,10 @@ describe('EventsGateway room joins', () => {
   const setup = (
     users: FakeUser[] = [{ id: 'staff', memberRole: 'member' }],
   ) => {
-    const session = deferred<{ user: { id: string } } | null>();
+    const session = deferred<{
+      user: { id: string; twoFactorEnabled?: boolean };
+      session?: { loginMethod: string | null };
+    } | null>();
     const canRead = deferred<boolean>();
     const canReadOrderById = vi.fn(
       (_orderId: string, _user: unknown, _accessToken: string | null) =>
@@ -410,7 +414,7 @@ describe('EventsGateway room joins', () => {
     const gateway = new EventsGateway(
       {
         api: { getSession: () => session.promise },
-      } as unknown as AuthService,
+      } as unknown as AuthService<Auth>,
       {
         findOrderMenu: () => Promise.resolve(null),
       } as unknown as PublicMenusService,
@@ -497,7 +501,10 @@ describe('EventsGateway room joins', () => {
   ] as const;
 
   const authorize = ({ canRead, session }: ReturnType<typeof setup>) => {
-    session.resolve({ user: { id: 'staff' } });
+    session.resolve({
+      user: { id: 'staff', twoFactorEnabled: true },
+      session: { loginMethod: 'twoFactor' },
+    });
     canRead.resolve(true);
   };
 
@@ -619,6 +626,26 @@ describe('EventsGateway room joins', () => {
       expect(context.client.data.userId).toBeUndefined();
     }
   });
+
+  it.each(storeJoins)(
+    '成員的 session 沒通過兩步驟驗證時 join%s 丟出 twoFactorRequired',
+    async (name, body, room) => {
+      const context = setup();
+      context.session.resolve({
+        user: { id: 'staff', twoFactorEnabled: true },
+        session: { loginMethod: 'social' },
+      });
+
+      await expect(context.send(`join${name}`, body)).rejects.toMatchObject({
+        status: 403,
+        response: {
+          code: 'twoFactorRequired',
+          message: 'translated:common.exceptions.twoFactorRequired',
+        },
+      });
+      expect(context.rooms.has(room)).toBe(false);
+    },
+  );
 
   it.each(storeJoins)('沒登入時 join%s 丟出 403', async (name, body, room) => {
     const context = setup();
@@ -805,7 +832,7 @@ describe('EventsGateway shared carts', () => {
     );
     const liveParticipantIdsOf = vi.fn(() => Promise.resolve(new Set(live)));
     const gateway = new EventsGateway(
-      {} as AuthService,
+      {} as AuthService<Auth>,
       {} as PublicMenusService,
       {} as OrdersService,
       {} as PrepEstimateService,
