@@ -6,6 +6,7 @@ import type { ImageOrphansService } from '../images/image-orphans.service.js';
 import type { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import type { OrderNotificationsService } from '../orders/order-notifications.service.js';
+import type { StaffNotificationsService } from '../push/staff-notifications.service.js';
 import type { NameModerationService } from '../users/name-moderation.service.js';
 import type { WaitlistService } from '../waitlist/waitlist.service.js';
 
@@ -265,6 +266,45 @@ describe('TasksService.handleNameModerationCron', () => {
       undefined,
     );
     expect(logged).toHaveBeenCalledWith('審核名稱與暱稱失敗', error);
+    logged.mockRestore();
+  });
+});
+
+describe('TasksService.handleStaffAlertsCron', () => {
+  const notifyUnattendedOrders =
+    vi.fn<StaffNotificationsService['notifyUnattendedOrders']>();
+  const notifyOfflinePrinters =
+    vi.fn<StaffNotificationsService['notifyOfflinePrinters']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(20), { notifyOfflinePrinters, notifyUnattendedOrders });
+
+  it('每分鐘執行，且寫入共用資料庫所以受 CRON_ENABLED 控制', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleStaffAlertsCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({
+      cronTime: CronExpression.EVERY_MINUTE,
+      disabled: !CRON_ENABLED,
+    });
+  });
+
+  it('沒人看單的檢查失敗時仍檢查印表機，且不拋出', async () => {
+    const error = new Error('db down');
+    notifyUnattendedOrders.mockRejectedValue(error);
+    notifyOfflinePrinters.mockResolvedValue(0);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await expect(service.handleStaffAlertsCron()).resolves.toBe(undefined);
+    expect(notifyOfflinePrinters).toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledWith('推播沒人看的新訂單失敗', error);
     logged.mockRestore();
   });
 });

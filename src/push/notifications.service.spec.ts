@@ -123,6 +123,39 @@ describe('NotificationsService.notify', () => {
     await client.close();
   });
 
+  it('pushes staff messages only to the admin subscriptions of the given users', async () => {
+    await client.exec(
+      `insert into "user" (id, name, first_name, email, lang) values ('staff', 'Staff', 'Staff', 'staff@example.com', 'zh-TW'), ('other', 'Other', 'Other', 'other@example.com', 'zh-TW') on conflict do nothing`,
+    );
+    await db.insert(pushSubscription).values(
+      [
+        { id: 'admin', app: 'admin', userId: 'staff' },
+        { id: 'storefront', app: 'storefront', userId: 'staff' },
+        { id: 'other', app: 'admin', userId: 'other' },
+      ].map(({ id, app, userId }) => ({
+        id,
+        endpoint: `https://push.example.com/${id}`,
+        p256dh: `${id}-p256dh`,
+        auth: `${id}-auth`,
+        lang: 'zh-TW' as const,
+        app: app as 'admin' | 'storefront',
+        userId,
+      })),
+    );
+
+    await expect(
+      serviceWith(VAPID).pushToAdminUsers(['staff'], CALLED),
+    ).resolves.toBe(true);
+    await expect(
+      serviceWith({}).pushToAdminUsers(['staff'], CALLED),
+    ).resolves.toBe(false);
+
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(sendNotification.mock.calls[0][0]).toMatchObject({
+      endpoint: 'https://push.example.com/admin',
+    });
+  });
+
   it('sends the actions with translated titles and localized paths', async () => {
     await subscribe('a', 'ja');
 
@@ -383,6 +416,25 @@ describe('push translations', () => {
       expect(placeholders(waitlist_called.body)).toEqual(['{ticketNumber}']);
     },
   );
+
+  it.each(
+    languagesEnum.enumValues.flatMap((language) =>
+      (
+        [
+          ['staff_order_unattended', ['{orderNumber}']],
+          ['staff_printer_offline', []],
+          ['staff_order_problem', ['{orderNumber}']],
+        ] as const
+      ).map(([key, body]) => [language, key, body] as const),
+    ),
+  )('%s %s has only the store name in its title', (language, key, body) => {
+    const messages = JSON.parse(
+      readFileSync(`src/i18n/${language}/push.json`, 'utf8'),
+    ) as Record<string, { title: string; body: string }>;
+
+    expect(placeholders(messages[key].title)).toEqual(['{organizationName}']);
+    expect(placeholders(messages[key].body) ?? []).toEqual(body);
+  });
 
   it.each(languagesEnum.enumValues)(
     '%s has the order pickup with only the order number and store name',

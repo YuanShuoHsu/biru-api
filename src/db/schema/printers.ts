@@ -56,6 +56,7 @@ export const printer = pgTable(
     digestNc: integer('digest_nc'),
     lastSeenAt: timestamp('last_seen_at'),
     pollGapsMs: integer('poll_gaps_ms').array(),
+    offlineNotifiedAt: timestamp('offline_notified_at'),
     ...timestamps,
   },
   (table) => [

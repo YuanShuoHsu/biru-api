@@ -2,7 +2,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { and, eq, getTableColumns } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { I18nService } from 'nestjs-i18n';
 import webpush, { type RequestOptions } from 'web-push';
 
@@ -99,6 +99,25 @@ export class NotificationsService {
         return;
     }
     await email?.();
+  }
+
+  async pushToAdminUsers(
+    userIds: string[],
+    message: PushMessage,
+  ): Promise<boolean> {
+    if (!this.vapidDetails || !userIds.length) return false;
+
+    const subscriptions = await this.db
+      .select()
+      .from(pushSubscription)
+      .where(
+        and(
+          eq(pushSubscription.app, 'admin'),
+          inArray(pushSubscription.userId, userIds),
+        ),
+      );
+
+    return this.pushAll(subscriptions, message, this.vapidDetails);
   }
 
   private async pushAll(
