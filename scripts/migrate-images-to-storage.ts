@@ -1,13 +1,14 @@
 import { ConfigService } from '@nestjs/config';
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, getTableName, sql } from 'drizzle-orm';
 
 import {
   IMAGE_DATA_URL_MAX_LENGTH,
   IMAGE_DATA_URL_PATTERN,
 } from '../src/common/constants/image.js';
 import { db } from '../src/db/index.js';
-import { organization, user } from '../src/db/schema/index.js';
+import { deletedRecord, organization, user } from '../src/db/schema/index.js';
+import { SWEPT_IMAGE_COLUMNS } from '../src/images/image-orphans.service.js';
 import { ImageStorageService } from '../src/images/image-storage.service.js';
 import { IMAGE_TABLES } from '../src/images/images.service.js';
 import { parseImageDataUrl, type ImageKind } from '../src/images/image-url.js';
@@ -124,6 +125,55 @@ async function main() {
           .filter(Boolean)
           .join(', '),
       );
+  }
+
+  for (const { kind, column } of SWEPT_IMAGE_COLUMNS) {
+    const tableName = getTableName(column.table);
+    const image = sql<string>`${deletedRecord.data} ->> ${column.name}`;
+    const isDataUrl = and(
+      eq(deletedRecord.tableName, tableName),
+      sql`starts_with(${image}, 'data:')`,
+    );
+    const rows = await db
+      .select({ id: deletedRecord.id, image })
+      .from(deletedRecord)
+      .where(isDataUrl);
+    const bytes = rows.reduce(
+      (sum, row) => sum + Buffer.byteLength(row.image),
+      0,
+    );
+    console.log(
+      `deleted_record ${tableName}: ${rows.length} data URL images, ${bytes} bytes`,
+    );
+    if (!apply) continue;
+
+    let moved = 0;
+    let skipped = 0;
+    for (const row of rows) {
+      if (!parseImageDataUrl(row.image)) {
+        skipped++;
+        continue;
+      }
+
+      const stored = await imageStorage.store(kind, row.image);
+      if (!stored.startsWith('https://')) {
+        throw new Error(
+          '--apply needs all S3_* variables and an https S3_PUBLIC_URL',
+        );
+      }
+      const updated = await db
+        .update(deletedRecord)
+        .set({
+          data: sql`jsonb_set(${deletedRecord.data}, ${`{${column.name}}`}, to_jsonb(${stored}::text))`,
+        })
+        .where(and(eq(deletedRecord.id, row.id), eq(image, row.image)))
+        .returning({ id: deletedRecord.id });
+      if (updated.length > 0) moved++;
+      else skipped++;
+    }
+    console.log(
+      `deleted_record ${tableName}: moved ${moved}, skipped ${skipped}`,
+    );
   }
 
   console.log(apply ? 'Done.' : 'Dry run; pass --apply to move them.');

@@ -17,6 +17,7 @@ describe('DeletedRecordsService.restore', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: DeletedRecordsService;
+  const store = vi.fn();
 
   beforeAll(async () => {
     client = createPGlite();
@@ -29,12 +30,53 @@ describe('DeletedRecordsService.restore', () => {
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
+      { store } as never,
       {} as never,
     );
   }, 60_000);
 
   afterAll(async () => {
     await client.close();
+  });
+
+  beforeEach(() => {
+    store.mockReset();
+  });
+
+  it('還原時把留存的 data URL 圖片轉存到儲存空間', async () => {
+    const dataUrl = 'data:image/png;base64,iVBORw0KGgo=';
+    const stored = 'https://images.example.com/banner/abc.png';
+    store.mockResolvedValue(stored);
+    await db.insert(banner).values([
+      { id: 'b-data', image: dataUrl },
+      { id: 'b-url', image: 'https://images.example.com/banner/old.png' },
+    ]);
+    await db.delete(banner);
+    const batchIds = (
+      await db
+        .selectDistinct({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+    ).map(({ batchId }) => batchId);
+
+    await service.restore(batchIds, {
+      id: 'admin',
+      name: 'admin',
+      email: 'admin@example.com',
+    });
+
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(store).toHaveBeenCalledWith('banner', dataUrl);
+    expect(
+      await db
+        .select({ id: banner.id, image: banner.image })
+        .from(banner)
+        .orderBy(banner.id),
+    ).toEqual([
+      { id: 'b-data', image: stored },
+      { id: 'b-url', image: 'https://images.example.com/banner/old.png' },
+    ]);
+    await db.delete(banner);
+    await db.delete(deletedRecord);
   });
 
   it('還原 commit 後才失敗的異動紀錄不會讓請求失敗', async () => {
@@ -92,6 +134,7 @@ describe('DeletedRecordsService.restore', () => {
       { createShiftType } as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
       {} as never,
+      {} as never,
     );
     await db.insert(deletedRecord).values({
       batchId: 100,
@@ -136,6 +179,7 @@ describe('DeletedRecordsService.list', () => {
       {} as never,
       {} as never,
       {} as EventEmitter2,
+      {} as never,
       {} as never,
     );
     await db.insert(deletedRecord).values([
@@ -433,6 +477,7 @@ describe('DeletedRecordsService 還原平台管理員身分加入的成員', () 
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
       {} as never,
     );
     await db.insert(schema.user).values(
@@ -810,6 +855,7 @@ describe('DeletedRecordsService 目錄資料', () => {
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
       {} as never,
     );
     await client.query(
