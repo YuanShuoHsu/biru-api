@@ -414,6 +414,28 @@ const lockModifierOwners = async (tx: Transaction, ids: string[]) => {
   return found;
 };
 
+const lockOwnedModifier = async (
+  tx: Transaction,
+  id: string,
+  ownerOrganizationId?: string,
+) => {
+  const [current] = await tx
+    .select({ ownerOrganizationId: catalogModifierGroup.ownerOrganizationId })
+    .from(catalogModifier)
+    .innerJoin(
+      catalogModifierGroup,
+      eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+    )
+    .where(eq(catalogModifier.id, id))
+    .for('update', { of: catalogModifier });
+  if (
+    !current ||
+    (ownerOrganizationId !== undefined &&
+      current.ownerOrganizationId !== ownerOrganizationId)
+  )
+    throw notFoundError('catalogModifierNotFound');
+};
+
 const ownedByOther = (
   found: { ownerOrganizationId: string | null }[],
   ownerOrganizationId: string | null,
@@ -1445,17 +1467,25 @@ export class CatalogService {
       excludesModifierIds,
       ...data
     }: CreateCatalogModifierDto,
+    ownerOrganizationId?: string,
   ): Promise<CatalogModifier & ModifierRuleIds> {
     await this.modifierGroup(catalogModifierGroupId);
     const image = await this.imageStorage.store('catalogModifier', data.image);
 
     return this.db.transaction(async (tx) => {
       const [group] = await tx
-        .select({ id: catalogModifierGroup.id })
+        .select({
+          ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
+        })
         .from(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, catalogModifierGroupId))
         .for('key share');
-      if (!group) throw notFoundError('catalogModifierGroupNotFound');
+      if (
+        !group ||
+        (ownerOrganizationId !== undefined &&
+          group.ownerOrganizationId !== ownerOrganizationId)
+      )
+        throw notFoundError('catalogModifierGroupNotFound');
 
       await tx
         .update(catalogModifier)
@@ -1518,10 +1548,14 @@ export class CatalogService {
       excludesModifierIds,
       ...data
     }: UpdateCatalogModifierDto,
+    ownerOrganizationId?: string,
   ): Promise<CatalogModifier & ModifierRuleIds> {
     const image = await this.imageStorage.store('catalogModifier', data.image);
 
     return this.db.transaction(async (tx) => {
+      if (ownerOrganizationId !== undefined)
+        await lockOwnedModifier(tx, id, ownerOrganizationId);
+
       const [updated] = await tx
         .update(catalogModifier)
         .set({ ...data, image, updatedAt: new Date() })
@@ -1549,14 +1583,12 @@ export class CatalogService {
     );
   }
 
-  async deleteModifier(id: string): Promise<CatalogModifier & ModifierRuleIds> {
+  async deleteModifier(
+    id: string,
+    ownerOrganizationId?: string,
+  ): Promise<CatalogModifier & ModifierRuleIds> {
     return this.db.transaction(async (tx) => {
-      const [current] = await tx
-        .select({ id: catalogModifier.id })
-        .from(catalogModifier)
-        .where(eq(catalogModifier.id, id))
-        .for('update');
-      if (!current) throw notFoundError('catalogModifierNotFound');
+      await lockOwnedModifier(tx, id, ownerOrganizationId);
 
       assertNoReferences(
         'catalogModifierInUse',
