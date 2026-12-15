@@ -309,6 +309,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - `DATABASE_URL` — PostgreSQL 連線字串（在 `src/db/index.ts` 直接透過 `process.env` 讀取）
 - `BETTER_AUTH_SECRET`／`BETTER_AUTH_URL` — 由 better-auth 隱含讀取
 - `GOOGLE_CLIENT_ID`／`GOOGLE_CLIENT_SECRET` — Google OAuth
+- `GOOGLE_CLOUD_API_KEY` — 選填；Cloud Natural Language `moderateText` 的 API 金鑰（`src/users/name-moderation.service.ts`）。未設定時會員名稱與排行榜暱稱一律維持待審，排行榜上不公開
 - `MAIL_HOST`／`MAIL_USER`／`MAIL_PASS` — SMTP，除非 `MAIL_PREVIEW=true`（改用 jsonTransport + 本機預覽），否則必填
 - `ECPAY_BASE_MERCHANT_ID`／`ECPAY_BASE_HASH_KEY`／`ECPAY_BASE_HASH_IV`／`ECPAY_BASE_RETURN_URL` — AIO 結帳
 - `ECPAY_INVOICE_MERCHANT_ID`／`ECPAY_INVOICE_HASH_KEY`／`ECPAY_INVOICE_HASH_IV` — 發票

@@ -1,0 +1,161 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+import { and, asc, eq, gt, ne, sql, type SQL } from 'drizzle-orm';
+
+import { user, type ModerationStatus } from '../db/schema/users.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+
+// https://cloud.google.com/natural-language/docs/reference/rest/v2/documents/moderateText
+const MODERATE_TEXT_URL =
+  'https://language.googleapis.com/v2/documents:moderateText';
+
+const REJECTED_CATEGORIES = ['Profanity', 'Insult', 'Sexual', 'Derogatory'];
+
+// https://cloud.google.com/natural-language/docs/moderating-text
+export const NAME_MODERATION_THRESHOLD = 0.5;
+
+const TIMEOUT_MS = 3000;
+
+export const NAME_MODERATION_BATCH_SIZE = 100;
+
+type ModerationCategory = { name: string; confidence: number };
+
+const isCategory = (value: unknown): value is ModerationCategory =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as ModerationCategory).name === 'string' &&
+  typeof (value as ModerationCategory).confidence === 'number';
+
+const MODERATED_FIELDS = {
+  name: {
+    value: user.name,
+    status: user.nameModerationStatus,
+    set: (nameModerationStatus: ModerationStatus) => ({
+      nameModerationStatus,
+    }),
+    filled: sql`btrim(${user.name}) <> ''`,
+  },
+  nickname: {
+    value: user.leaderboardNickname,
+    status: user.leaderboardNicknameModerationStatus,
+    set: (leaderboardNicknameModerationStatus: ModerationStatus) => ({
+      leaderboardNicknameModerationStatus,
+    }),
+    filled: ne(user.leaderboardNickname, ''),
+  },
+} as const;
+
+type ModeratedField = keyof typeof MODERATED_FIELDS;
+
+@Injectable()
+export class NameModerationService {
+  private readonly logger = new Logger(NameModerationService.name);
+  private readonly apiKey: string | undefined;
+
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    configService: ConfigService,
+  ) {
+    this.apiKey =
+      configService.get<string>('GOOGLE_CLOUD_API_KEY') || undefined;
+  }
+
+  get enabled() {
+    return this.apiKey !== undefined;
+  }
+
+  async moderate(content: string): Promise<ModerationStatus> {
+    if (!this.apiKey) return 'pending';
+
+    try {
+      const res = await fetch(MODERATE_TEXT_URL, {
+        method: 'POST',
+        // https://cloud.google.com/apis/docs/system-parameters
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': this.apiKey,
+        },
+        body: JSON.stringify({ document: { type: 'PLAIN_TEXT', content } }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        this.logger.warn(`名稱審核失敗：HTTP ${res.status}`);
+        return 'pending';
+      }
+
+      const { moderationCategories } = (await res.json()) as {
+        moderationCategories?: unknown;
+      };
+      if (
+        !Array.isArray(moderationCategories) ||
+        !moderationCategories.every(isCategory)
+      ) {
+        this.logger.warn('名稱審核失敗：回應格式不符');
+        return 'pending';
+      }
+
+      const confidences = REJECTED_CATEGORIES.map(
+        (name) =>
+          moderationCategories.find((category) => category.name === name)
+            ?.confidence,
+      );
+      if (confidences.some((confidence) => confidence === undefined)) {
+        this.logger.warn('名稱審核失敗：回應缺少審核類別');
+        return 'pending';
+      }
+
+      return confidences.some(
+        (confidence) => confidence! > NAME_MODERATION_THRESHOLD,
+      )
+        ? 'rejected'
+        : 'passed';
+    } catch (error) {
+      this.logger.warn('名稱審核失敗', error);
+      return 'pending';
+    }
+  }
+
+  async moderateField(userId: string, field: ModeratedField, value: string) {
+    const status = await this.moderate(value);
+    if (status === 'pending') return status;
+
+    const { value: column, set } = MODERATED_FIELDS[field];
+    await this.db
+      .update(user)
+      .set(set(status))
+      .where(and(eq(user.id, userId), eq(column, value)));
+    return status;
+  }
+
+  async moderatePending() {
+    let moderated = 0;
+    for (const field of Object.keys(MODERATED_FIELDS) as ModeratedField[]) {
+      const { value, status, filled } = MODERATED_FIELDS[field];
+      let after: string | undefined;
+
+      for (;;) {
+        const conditions: SQL[] = [eq(status, 'pending'), filled];
+        if (after !== undefined) conditions.push(gt(user.id, after));
+        const rows = await this.db
+          .select({ id: user.id, value })
+          .from(user)
+          .where(and(...conditions))
+          .orderBy(asc(user.id))
+          .limit(NAME_MODERATION_BATCH_SIZE);
+
+        for (const row of rows) {
+          if (
+            (await this.moderateField(row.id, field, row.value!)) === 'pending'
+          )
+            return moderated;
+          moderated++;
+        }
+
+        if (rows.length < NAME_MODERATION_BATCH_SIZE) break;
+        after = rows.at(-1)!.id;
+      }
+    }
+    return moderated;
+  }
+}

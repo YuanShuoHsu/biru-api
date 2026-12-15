@@ -64,6 +64,7 @@ export const envSchema = z
     }),
     GOOGLE_CLIENT_ID: required,
     GOOGLE_CLIENT_SECRET: required,
+    GOOGLE_CLOUD_API_KEY: z.string().optional(),
     ECPAY_OPERATION_MODE: z.enum(['Test', 'Production'], {
       error: requiredOr('must be Test or Production'),
     }),

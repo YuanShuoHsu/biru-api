@@ -13,6 +13,7 @@ import { PointsModule } from '../points/points.module.js';
 import { PushModule } from '../push/push.module.js';
 import { ReportsModule } from '../reports/reports.module.js';
 import { SharedCartsModule } from '../shared-carts/shared-carts.module.js';
+import { UsersModule } from '../users/users.module.js';
 import { WaitlistModule } from '../waitlist/waitlist.module.js';
 
 import { TasksService } from './tasks.service.js';
@@ -32,6 +33,7 @@ import { TasksService } from './tasks.service.js';
     PushModule,
     ReportsModule,
     SharedCartsModule,
+    UsersModule,
     WaitlistModule,
   ],
   providers: [TasksService],

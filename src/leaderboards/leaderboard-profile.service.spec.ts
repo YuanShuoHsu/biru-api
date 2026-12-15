@@ -1,11 +1,13 @@
 import { PGlite } from '@electric-sql/pglite';
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { NameModerationService } from '../users/name-moderation.service.js';
 
 import { LeaderboardProfileService } from './leaderboard-profile.service.js';
 
@@ -13,7 +15,16 @@ const NOW = new Date('2026-12-15T04:00:00Z');
 
 describe('LeaderboardProfileService', () => {
   let client: PGlite;
+  let db: DrizzleDB;
   let service: LeaderboardProfileService;
+
+  const serviceWith = (env: Record<string, string>) =>
+    new LeaderboardProfileService(
+      db,
+      new NameModerationService(db, {
+        get: (name: string) => env[name],
+      } as unknown as ConfigService),
+    );
 
   const rejection = (code: string) => ({
     response: expect.objectContaining({ code }) as unknown,
@@ -24,9 +35,10 @@ describe('LeaderboardProfileService', () => {
 
   beforeAll(async () => {
     client = createPGlite();
-    const db = drizzle(client, { schema });
-    await migrate(db, { migrationsFolder: './drizzle' });
-    service = new LeaderboardProfileService(db as unknown as DrizzleDB);
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
+    service = serviceWith({});
   }, 60_000);
 
   afterAll(async () => {
@@ -43,6 +55,8 @@ describe('LeaderboardProfileService', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('預設匿名、兩個審核都待審，回傳遮罩名稱供同意前預覽', async () => {
@@ -136,6 +150,89 @@ describe('LeaderboardProfileService', () => {
       nickname: '拿鐵貓',
       nicknameModerationStatus: 'pending',
       shown: { display: 'anonymous' },
+    });
+  });
+
+  describe('暱稱審核', () => {
+    const moderated = (insult: number) =>
+      new Response(
+        JSON.stringify({
+          moderationCategories: [
+            'Insult',
+            'Profanity',
+            'Derogatory',
+            'Sexual',
+          ].map((name) => ({
+            name,
+            confidence: name === 'Insult' ? insult : 0,
+          })),
+        }),
+      );
+
+    let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+    let moderatedService: LeaderboardProfileService;
+
+    beforeEach(() => {
+      fetchMock = vi.fn<typeof fetch>();
+      vi.stubGlobal('fetch', fetchMock);
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      moderatedService = serviceWith({ GOOGLE_CLOUD_API_KEY: 'key' });
+    });
+
+    it('改暱稱時立即審核，通過即公開，被拒則不公開', async () => {
+      fetchMock.mockResolvedValueOnce(moderated(0.1));
+      await expect(
+        moderatedService.update('amy', {
+          display: 'nickname',
+          nickname: '咖啡貓',
+          consent: true,
+        }),
+      ).resolves.toMatchObject({
+        nicknameModerationStatus: 'passed',
+        shown: { display: 'nickname', name: '咖啡貓' },
+      });
+
+      fetchMock.mockResolvedValueOnce(moderated(0.9));
+      await expect(
+        moderatedService.update('amy', { nickname: '壞蛋', consent: true }),
+      ).resolves.toMatchObject({
+        nicknameModerationStatus: 'rejected',
+        shown: { display: 'anonymous' },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('暱稱沒變不重新審核', async () => {
+      await setColumns(
+        `leaderboard_nickname = '咖啡貓', leaderboard_nickname_moderation_status = 'rejected'`,
+      );
+
+      await expect(
+        moderatedService.update('amy', { nickname: '咖啡貓' }),
+      ).resolves.toMatchObject({ nicknameModerationStatus: 'rejected' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('審核失敗維持待審', async () => {
+      fetchMock.mockResolvedValueOnce(new Response('{}', { status: 503 }));
+
+      await expect(
+        moderatedService.update('amy', { nickname: '咖啡貓' }),
+      ).resolves.toMatchObject({ nicknameModerationStatus: 'pending' });
+    });
+
+    it('審核期間暱稱又被改掉時，不把結果寫到新的暱稱上', async () => {
+      fetchMock.mockImplementationOnce(async () => {
+        await setColumns(`leaderboard_nickname = '拿鐵貓'`);
+        return moderated(0.1);
+      });
+
+      await expect(
+        moderatedService.update('amy', { nickname: '咖啡貓' }),
+      ).resolves.toMatchObject({
+        nickname: '拿鐵貓',
+        nicknameModerationStatus: 'pending',
+      });
     });
   });
 });

@@ -1,10 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { CronExpression } from '@nestjs/schedule';
 
+import { CRON_ENABLED } from '../common/constants/cron.js';
 import type { ImageOrphansService } from '../images/image-orphans.service.js';
 import type { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import type { OrderNotificationsService } from '../orders/order-notifications.service.js';
+import type { NameModerationService } from '../users/name-moderation.service.js';
 import type { WaitlistService } from '../waitlist/waitlist.service.js';
 
 import { TasksService } from './tasks.service.js';
@@ -211,6 +213,57 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
 
     expect(logged).toHaveBeenCalledWith('清除孤兒圖片失敗', error);
     expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(expect.any(Date), 0);
+    logged.mockRestore();
+  });
+});
+
+describe('TasksService.handleNameModerationCron', () => {
+  const moderatePending = vi.fn<NameModerationService['moderatePending']>();
+  const serviceWith = (enabled: boolean) =>
+    new (TasksService as unknown as new (...args: unknown[]) => TasksService)(
+      ...Array<undefined>(19),
+      { enabled, moderatePending },
+    );
+
+  beforeEach(() => {
+    moderatePending.mockReset();
+  });
+
+  it('每小時執行，只在 cron 啟用的環境', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleNameModerationCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({
+      cronTime: CronExpression.EVERY_HOUR,
+      disabled: !CRON_ENABLED,
+    });
+  });
+
+  it('沒有金鑰時不補審', async () => {
+    await serviceWith(false).handleNameModerationCron();
+
+    expect(moderatePending).not.toHaveBeenCalled();
+  });
+
+  it('補審待審的名稱與暱稱，失敗時記錄錯誤而不拋出', async () => {
+    moderatePending.mockResolvedValueOnce(3);
+    await serviceWith(true).handleNameModerationCron();
+    expect(moderatePending).toHaveBeenCalledTimes(1);
+
+    const error = new Error('db down');
+    moderatePending.mockRejectedValueOnce(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    await expect(serviceWith(true).handleNameModerationCron()).resolves.toBe(
+      undefined,
+    );
+    expect(logged).toHaveBeenCalledWith('審核名稱與暱稱失敗', error);
     logged.mockRestore();
   });
 });
