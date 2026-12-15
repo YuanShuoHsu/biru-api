@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { NotFoundException } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -55,6 +56,13 @@ describe('LeaderboardProfileService', () => {
       maskedName: '許*碩',
       shown: { display: 'anonymous', name: null, imageUrl: null },
     });
+  });
+
+  it('找不到會員回 404', async () => {
+    await expect(service.get('missing')).rejects.toThrow(NotFoundException);
+    await expect(
+      service.update('missing', { display: 'anonymous' }),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('改成名稱或暱稱要同意，同意後記下時間', async () => {

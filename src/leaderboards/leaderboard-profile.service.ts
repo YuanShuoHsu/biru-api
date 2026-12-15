@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 
 import { user } from '../db/schema/users.js';
@@ -80,6 +80,7 @@ export class LeaderboardProfileService {
       })
       .from(user)
       .where(eq(user.id, userId));
+    if (!row) throw new NotFoundException();
     return row;
   }
 }

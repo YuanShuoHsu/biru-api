@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 
 import { user, type User } from '../db/schema/users.js';
+import { UNPRINTABLE_CHARACTERS } from '../shared-carts/dto/shared-cart.dto.js';
 
-const RESERVED_NICKNAME_WORDS = [
+const RESERVED_NICKNAME_SUBSTRINGS = [
   '碧露',
   'biru',
   '官方',
@@ -14,20 +15,25 @@ const RESERVED_NICKNAME_WORDS = [
   '客服',
   '管理員',
   '管理员',
-  'admin',
-  'staff',
 ];
 
+const RESERVED_NICKNAME_WORDS = /(?<![a-z])(?:admin|staff)(?![a-z])/u;
+
+const SEPARATORS = /[\s\p{P}\p{S}]+/gu;
+
 export const isReservedNickname = (nickname: string) => {
-  const normalized = nickname
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\s/gu, '');
-  return RESERVED_NICKNAME_WORDS.some((word) => normalized.includes(word));
+  const normalized = nickname.normalize('NFKC').toLowerCase();
+  const compact = normalized.replace(SEPARATORS, '');
+  return (
+    RESERVED_NICKNAME_SUBSTRINGS.some((word) => compact.includes(word)) ||
+    RESERVED_NICKNAME_WORDS.test(normalized.replace(SEPARATORS, ' '))
+  );
 };
 
 export const maskName = (name: string) => {
-  const characters = Array.from(name.trim());
+  const characters = Array.from(
+    name.replace(UNPRINTABLE_CHARACTERS, '').trim(),
+  );
   return characters.length > 2
     ? `${characters[0]}*${characters.at(-1)}`
     : `${characters[0] ?? ''}*`;

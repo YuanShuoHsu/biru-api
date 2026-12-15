@@ -273,7 +273,7 @@ describe('經由 Better Auth 更新使用者', () => {
     }
   });
 
-  it('改名後名稱要重新審核', async () => {
+  it('名稱真的改變才要重新審核', async () => {
     const status = async () =>
       (
         await client.query<{ name_moderation_status: string }>(
@@ -287,6 +287,9 @@ describe('經由 Better Auth 更新使用者', () => {
     expect((await request('/update-user', { lastName: 'Lee' })).status).toBe(
       200,
     );
+    expect(await status()).toBe('passed');
+
+    expect((await request('/update-user', { name: 'Ann' })).status).toBe(200);
     expect(await status()).toBe('passed');
 
     expect((await request('/update-user', { name: 'Ann Lee' })).status).toBe(

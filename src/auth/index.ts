@@ -22,7 +22,7 @@ import {
   organization,
   twoFactor,
 } from 'better-auth/plugins';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { authDb, runInAuthSavepoint } from './auth-transaction.js';
@@ -341,10 +341,14 @@ export const createAuth = (
             }
           },
           before: async (input) => {
+            // UPDATE 的 SET 以更新前的列求值，所以比對的是資料庫裡目前的名稱；重新連結 Google 每次都會帶 name
             const user = normalizeUserFields(
               input.name === undefined
                 ? input
-                : { ...input, nameModerationStatus: 'pending' as const },
+                : {
+                    ...input,
+                    nameModerationStatus: sql`CASE WHEN ${schema.user.name} IS DISTINCT FROM ${input.name} THEN 'pending'::moderation_status ELSE ${schema.user.nameModerationStatus} END`,
+                  },
               'update',
             );
             if (user.phoneNumber === undefined)

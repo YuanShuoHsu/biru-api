@@ -13,6 +13,8 @@ describe('maskName', () => {
     ['許', '許*'],
     [' Amy Lee ', 'A*e'],
     ['😀😃😄', '😀*😄'],
+    ['\u202e許元碩\u202c', '許*碩'],
+    ['\u200b許元碩\u200b', '許*碩'],
   ])('%j 遮成 %j', (name, masked) => {
     expect(maskName(name)).toBe(masked);
   });
@@ -29,14 +31,23 @@ describe('isReservedNickname', () => {
     '店长',
     '客服',
     '管理員',
-    'SuperAdmin',
+    'B.i.r.u',
+    'b_i_r_u',
+    '★官★方★',
+    'Super Admin',
+    'super_admin',
+    'admin123',
+    'Staff',
   ])('擋下 %j', (nickname) => {
     expect(isReservedNickname(nickname)).toBe(true);
   });
 
-  it.each(['咖啡貓', 'Amy', '小碧'])('接受 %j', (nickname) => {
-    expect(isReservedNickname(nickname)).toBe(false);
-  });
+  it.each(['咖啡貓', 'Amy', '小碧', 'Badminton', 'Staffordshire'])(
+    '接受 %j',
+    (nickname) => {
+      expect(isReservedNickname(nickname)).toBe(false);
+    },
+  );
 });
 
 describe('publicIdentity', () => {

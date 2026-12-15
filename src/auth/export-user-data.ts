@@ -32,6 +32,8 @@ const USER_COLUMNS = {
   leaderboardDisplay: true,
   leaderboardNickname: true,
   leaderboardNicknameMemberAvatar: true,
+  leaderboardNicknameModerationStatus: true,
+  nameModerationStatus: true,
   phoneNumber: true,
   phoneNumberVerified: true,
   createdAt: true,
