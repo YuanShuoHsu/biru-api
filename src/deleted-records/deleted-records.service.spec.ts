@@ -118,6 +118,82 @@ describe('DeletedRecordsService.restore', () => {
       expect.anything(),
     );
   });
+
+  it('刪除員工時連帶刪除可上班時段，還原員工時一併寫回', async () => {
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('org-avail', 'Biru', 'biru-avail', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into "user" (id, name, first_name, email) values
+        ('barista', 'Barista', 'Barista', 'barista@example.com');
+      insert into attendance_employee (id, organization_id, user_id, hired_at) values
+        ('emp-avail', 'org-avail', 'barista', '2026-01-01');
+      insert into attendance_availability (id, organization_id, employee_id, weekday, start_time, end_time) values
+        ('slot-1', 'org-avail', 'emp-avail', 1, '09:00', '17:00');
+      insert into attendance_availability_exception (id, organization_id, employee_id, date) values
+        ('exception-1', 'org-avail', 'emp-avail', '2027-01-04');
+    `);
+    await db
+      .delete(schema.attendanceEmployee)
+      .where(eq(schema.attendanceEmployee.id, 'emp-avail'));
+    expect(await db.select().from(schema.attendanceAvailability)).toEqual([]);
+    const [{ batchId }] = await db
+      .select({ batchId: deletedRecord.batchId })
+      .from(deletedRecord)
+      .where(eq(deletedRecord.recordId, 'emp-avail'));
+
+    const saveEmployee = vi.fn(
+      async (
+        _actor: unknown,
+        _dto: unknown,
+        restored: {
+          id: string;
+          tx: DrizzleDB;
+          finalize: (tx: unknown) => Promise<void>;
+        },
+      ) =>
+        restored.tx.transaction(async (tx) => {
+          await tx.execute(
+            sql`insert into attendance_employee (id, organization_id, user_id, hired_at) values (${restored.id}, 'org-avail', 'barista', '2026-01-01')`,
+          );
+          await restored.finalize(tx);
+        }),
+    );
+    const serviceRestored = new DeletedRecordsService(
+      db as unknown as DrizzleDB,
+      { saveEmployee } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
+    );
+
+    await serviceRestored.restore([batchId], {
+      id: 'admin',
+      name: 'admin',
+      email: 'admin@example.com',
+    });
+
+    expect(
+      await db
+        .select({
+          id: schema.attendanceAvailability.id,
+          weekday: schema.attendanceAvailability.weekday,
+        })
+        .from(schema.attendanceAvailability),
+    ).toEqual([{ id: 'slot-1', weekday: 1 }]);
+    expect(
+      await db
+        .select({ id: schema.attendanceAvailabilityException.id })
+        .from(schema.attendanceAvailabilityException),
+    ).toEqual([{ id: 'exception-1' }]);
+    expect(
+      await db
+        .select()
+        .from(deletedRecord)
+        .where(eq(deletedRecord.batchId, batchId)),
+    ).toEqual([]);
+  });
 });
 
 describe('DeletedRecordsService.list', () => {

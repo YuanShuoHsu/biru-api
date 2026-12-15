@@ -21,9 +21,9 @@ CREATE TABLE "attendance_availability_exception" (
 );
 --> statement-breakpoint
 ALTER TABLE "attendance_availability" ADD CONSTRAINT "attendance_availability_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "attendance_availability" ADD CONSTRAINT "attendance_availability_employee_id_attendance_employee_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."attendance_employee"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "attendance_availability" ADD CONSTRAINT "attendance_availability_employee_id_attendance_employee_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."attendance_employee"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "attendance_availability_exception" ADD CONSTRAINT "attendance_availability_exception_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "attendance_availability_exception" ADD CONSTRAINT "attendance_availability_exception_employee_id_attendance_employee_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."attendance_employee"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "attendance_availability_exception" ADD CONSTRAINT "attendance_availability_exception_employee_id_attendance_employee_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."attendance_employee"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "attendance_availability_employee_idx" ON "attendance_availability" USING btree ("employee_id","weekday");--> statement-breakpoint
 CREATE INDEX "attendance_availability_org_idx" ON "attendance_availability" USING btree ("organization_id");--> statement-breakpoint
 CREATE INDEX "attendance_availability_exception_employee_idx" ON "attendance_availability_exception" USING btree ("employee_id","date");--> statement-breakpoint

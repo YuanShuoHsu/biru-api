@@ -710,7 +710,7 @@ export const attendanceAvailability = pgTable(
       .references(() => organization.id, { onDelete: 'restrict' }),
     employeeId: text('employee_id')
       .notNull()
-      .references(() => attendanceEmployee.id),
+      .references(() => attendanceEmployee.id, { onDelete: 'cascade' }),
     weekday: integer('weekday').notNull(),
     startTime: text('start_time').notNull(),
     endTime: text('end_time').notNull(),
@@ -737,7 +737,7 @@ export const attendanceAvailabilityException = pgTable(
       .references(() => organization.id, { onDelete: 'restrict' }),
     employeeId: text('employee_id')
       .notNull()
-      .references(() => attendanceEmployee.id),
+      .references(() => attendanceEmployee.id, { onDelete: 'cascade' }),
     date: text('date').notNull(),
     startTime: text('start_time'),
     endTime: text('end_time'),
