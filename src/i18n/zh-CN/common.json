@@ -211,6 +211,7 @@
     "notYetValid": "优惠码尚未生效",
     "organizationClosed": "所选店家已停业，无法设为适用店家",
     "perUserLimitReached": "您已使用过此优惠码",
+    "fixedValueNotInteger": "固定金额折扣必须是整数",
     "percentageTooHigh": "百分比折扣不能超过 100",
     "pointsOnly": "此优惠码需以猫罐头兑换后才能使用",
     "requiredSectionMissing": "此优惠码需同时点购指定分类的品项",

@@ -303,6 +303,7 @@ export type I18nTranslations = {
             "notYetValid": string;
             "organizationClosed": string;
             "perUserLimitReached": string;
+            "fixedValueNotInteger": string;
             "percentageTooHigh": string;
             "pointsOnly": string;
             "requiredSectionMissing": string;

@@ -211,6 +211,7 @@
     "notYetValid": "このクーポンコードはまだ有効ではありません",
     "organizationClosed": "選択した店舗は営業終了しているため、適用店舗に設定できません",
     "perUserLimitReached": "このクーポンコードは既にご利用済みです",
+    "fixedValueNotInteger": "定額割引は整数で入力してください",
     "percentageTooHigh": "パーセント割引は100を超えられません",
     "pointsOnly": "このクーポンコードはねこ缶と交換してからご利用いただけます",
     "requiredSectionMissing": "このクーポンコードは、指定カテゴリーの商品も一緒にご注文の場合にご利用いただけます",

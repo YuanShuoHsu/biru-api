@@ -106,6 +106,46 @@ describe('CouponsService.update', () => {
     );
   });
 
+  const fixedValueNotInteger = {
+    status: 400,
+    response: { code: 'fixedValueNotInteger' },
+  };
+
+  it('固定金額折扣不是整數就拒絕，百分比照收小數', async () => {
+    await expect(
+      service.create({
+        code: 'HALF',
+        discountType: 'fixed',
+        discountValue: 10.5,
+      }),
+    ).rejects.toMatchObject(fixedValueNotInteger);
+    await expect(
+      service.create({
+        code: 'PERCENT',
+        discountType: 'percentage',
+        discountValue: 12.5,
+      }),
+    ).resolves.toMatchObject({ discountValue: '12.50' });
+  });
+
+  it('更新時改成固定金額或改折扣值，都以更新後的值檢查整數', async () => {
+    const { id } = await service.create({
+      code: 'SWITCH',
+      discountType: 'percentage',
+      discountValue: 12.5,
+    });
+
+    await expect(
+      service.update(id, { discountType: 'fixed' }),
+    ).rejects.toMatchObject(fixedValueNotInteger);
+    await expect(
+      service.update(id, { discountType: 'fixed', discountValue: 12 }),
+    ).resolves.toMatchObject({ discountType: 'fixed', discountValue: '12.00' });
+    await expect(
+      service.update(id, { discountValue: 0.4 }),
+    ).rejects.toMatchObject(fixedValueNotInteger);
+  });
+
   const scheduleInvalid = {
     status: 400,
     response: { code: 'scheduleInvalid' },
