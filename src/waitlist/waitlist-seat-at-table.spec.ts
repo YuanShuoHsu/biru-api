@@ -167,6 +167,15 @@ describe('WaitlistService.seatAtTable', () => {
     expect(await statusOf('stranger')).toBe('called');
   });
 
+  it('seats nothing for a guest who holds no tickets', async () => {
+    await seedTicket('stranger', 'called');
+
+    await expect(
+      service.seatAtTable('biru', tableSession(), [], null),
+    ).resolves.toEqual({ tickets: [] });
+    expect(await statusOf('stranger')).toBe('called');
+  });
+
   it('seats nothing without a table qr session of this store', async () => {
     await seedTicket('called', 'called');
 
