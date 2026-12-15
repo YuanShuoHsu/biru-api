@@ -57,7 +57,11 @@ export class TabletsController {
   @Delete(':tabletId')
   @HttpCode(204)
   @Roles({ tablet: ['delete'] }, 'organizationSlug')
-  @Audit('tablet', { param: 'tabletId' })
+  @Audit({
+    resource: 'tablet',
+    idSource: { param: 'tabletId' },
+    action: 'update',
+  })
   @ApiNoContentResponse()
   @ApiOperation({ summary: '撤銷平板：裝置憑證立即失效，保留紀錄' })
   revoke(

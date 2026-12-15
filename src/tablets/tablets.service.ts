@@ -231,6 +231,11 @@ export class TabletsService {
 
   revoke(organizationId: string, tabletId: string): Promise<void> {
     return this.db.transaction(async (tx) => {
+      await tx
+        .select({ id: tabletPairing.id })
+        .from(tabletPairing)
+        .where(eq(tabletPairing.tabletDeviceId, tabletId))
+        .for('update');
       const [device] = await tx
         .update(tabletDevice)
         .set({ revokedAt: new Date(), credentialHash: null })
