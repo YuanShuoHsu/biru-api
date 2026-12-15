@@ -7,7 +7,12 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
-import { catalogItem, catalogSection } from '../db/schema/catalog.js';
+import {
+  catalogItem,
+  catalogItemModifierGroup,
+  catalogModifierGroup,
+  catalogSection,
+} from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -367,9 +372,164 @@ describe('StoreExclusiveCatalogController', () => {
       });
     });
   });
+
+  describe('獨家選項群組', () => {
+    beforeEach(async () => {
+      await db.delete(catalogModifierGroup);
+      await db.insert(catalogModifierGroup).values([
+        { id: 'sweetness', displayName: name('甜度'), sortOrder: 0 },
+        {
+          id: 'local-toppings',
+          ownerOrganizationId: ORG,
+          displayName: name('本店配料'),
+          sortOrder: 0,
+        },
+        {
+          id: 'other-toppings',
+          ownerOrganizationId: OTHER_ORG,
+          displayName: name('他店配料'),
+          sortOrder: 0,
+        },
+      ]);
+    });
+
+    const groupSortOrders = async () =>
+      Object.fromEntries(
+        (
+          await db
+            .select({
+              id: catalogModifierGroup.id,
+              sortOrder: catalogModifierGroup.sortOrder,
+            })
+            .from(catalogModifierGroup)
+            .orderBy(asc(catalogModifierGroup.id))
+        ).map((row) => [row.id, row.sortOrder]),
+      );
+
+    it('門市未開放時拒絕門市角色新增、修改與刪除', async () => {
+      expect(
+        await errorCode(
+          controller.createModifierGroup(ORG, OWNER, {
+            displayName: name('季節配料'),
+          }),
+        ),
+      ).toBe('catalogLocalItemsDisabled');
+      expect(
+        await errorCode(
+          controller.updateModifierGroup('local-toppings', ORG, OWNER, {
+            displayName: name('x'),
+          }),
+        ),
+      ).toBe('catalogLocalItemsDisabled');
+      expect(
+        await errorCode(
+          controller.deleteModifierGroup('local-toppings', ORG, OWNER),
+        ),
+      ).toBe('catalogLocalItemsDisabled');
+      expect(await groupSortOrders()).toHaveProperty('local-toppings');
+    });
+
+    it('門市未開放時平台管理員仍可新增本店獨家選項群組', async () => {
+      expect(
+        await controller.createModifierGroup(ORG, PLATFORM_ADMIN, {
+          displayName: name('季節配料'),
+        }),
+      ).toMatchObject({ ownerOrganizationId: ORG, sortOrder: 0 });
+    });
+
+    describe('門市已開放', () => {
+      beforeEach(allowLocalMenuItems);
+
+      it('新增的獨家群組排在本店獨家群組最前面，不動品牌與他店的順序', async () => {
+        const created = await controller.createModifierGroup(ORG, OWNER, {
+          displayName: name('季節配料'),
+          maxSelectionCount: 2,
+        });
+
+        expect(created).toMatchObject({
+          ownerOrganizationId: ORG,
+          maxSelectionCount: 2,
+        });
+        expect(await groupSortOrders()).toEqual({
+          [created.id]: 0,
+          'local-toppings': 1,
+          'other-toppings': 0,
+          sweetness: 0,
+        });
+      });
+
+      it('修改與刪除自己的獨家群組', async () => {
+        expect(
+          await controller.updateModifierGroup('local-toppings', ORG, OWNER, {
+            displayName: name('本店新配料'),
+          }),
+        ).toMatchObject({
+          id: 'local-toppings',
+          displayName: name('本店新配料'),
+          ownerOrganizationId: ORG,
+        });
+        expect(
+          await controller.deleteModifierGroup('local-toppings', ORG, OWNER),
+        ).toMatchObject({ id: 'local-toppings' });
+        expect(await groupSortOrders()).not.toHaveProperty('local-toppings');
+      });
+
+      it('還有品項使用的獨家群組不能刪除', async () => {
+        await db.insert(catalogItem).values({
+          id: 'seasonal-latte',
+          ownerOrganizationId: ORG,
+          catalogSectionId: 'local',
+          name: name('季節拿鐵'),
+        });
+        await db.insert(catalogItemModifierGroup).values({
+          id: 'seasonal-latte-toppings',
+          catalogItemId: 'seasonal-latte',
+          catalogModifierGroupId: 'local-toppings',
+        });
+
+        expect(
+          await errorCode(
+            controller.deleteModifierGroup('local-toppings', ORG, OWNER),
+          ),
+        ).toBe('catalogModifierGroupLinked');
+      });
+
+      it('品牌與他店的群組視為找不到', async () => {
+        for (const id of ['sweetness', 'other-toppings']) {
+          expect(
+            await errorCode(
+              controller.updateModifierGroup(id, ORG, OWNER, {
+                displayName: name('x'),
+              }),
+            ),
+          ).toBe('catalogModifierGroupNotFound');
+          expect(
+            await errorCode(controller.deleteModifierGroup(id, ORG, OWNER)),
+          ).toBe('catalogModifierGroupNotFound');
+        }
+      });
+
+      it('守衛放行後群組才被升級為品牌群組時改不到也刪不掉', async () => {
+        await catalogService.promoteModifierGroup('local-toppings');
+
+        expect(
+          await errorCode(
+            controller.updateModifierGroup('local-toppings', ORG, OWNER, {
+              displayName: name('x'),
+            }),
+          ),
+        ).toBe('catalogModifierGroupNotFound');
+        expect(
+          await errorCode(
+            controller.deleteModifierGroup('local-toppings', ORG, OWNER),
+          ),
+        ).toBe('catalogModifierGroupNotFound');
+      });
+    });
+  });
 });
 
-describe('CatalogService 門市獨家品項的擁有者比對', () => {
+describe('CatalogService 門市獨家品項與選項群組的擁有者比對', () => {
   const lockedAsBrand = () => {
     const calls: string[] = [];
     const tx = {
@@ -420,6 +580,32 @@ describe('CatalogService 門市獨家品項的擁有者比對', () => {
 
     await expect(service.deleteItem('latte', ORG)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'catalogItemNotFound' }),
+    });
+    expect(calls).toEqual(['lock:update']);
+  });
+
+  it('修改選項群組時鎖住群組後才比對擁有者', async () => {
+    const { calls, service } = lockedAsBrand();
+
+    await expect(
+      service.updateModifierGroup('sweetness', { displayName: name('x') }, ORG),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'catalogModifierGroupNotFound',
+      }),
+    });
+    expect(calls).toEqual(['lock:update']);
+  });
+
+  it('刪除選項群組時鎖住群組後才比對擁有者', async () => {
+    const { calls, service } = lockedAsBrand();
+
+    await expect(
+      service.deleteModifierGroup('sweetness', ORG),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'catalogModifierGroupNotFound',
+      }),
     });
     expect(calls).toEqual(['lock:update']);
   });

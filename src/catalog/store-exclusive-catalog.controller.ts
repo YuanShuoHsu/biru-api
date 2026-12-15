@@ -18,10 +18,13 @@ import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interce
 
 import { CatalogService } from './catalog.service.js';
 import { CatalogItemResponseDto } from './dto/catalog-item-response.dto.js';
+import { CatalogModifierGroupResponseDto } from './dto/catalog-modifier-group-response.dto.js';
 import { CatalogSectionResponseDto } from './dto/catalog-section-response.dto.js';
 import { CreateStoreCatalogItemDto } from './dto/create-catalog-item.dto.js';
+import { CreateCatalogModifierGroupDto } from './dto/create-catalog-modifier-group.dto.js';
 import { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
 import { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
+import { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifier-group.dto.js';
 import { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
 
 @ApiTags('catalog')
@@ -205,6 +208,66 @@ export class StoreExclusiveCatalogController {
     return withImageUrl(
       'catalogItem',
       await this.catalogService.deleteItem(catalogItemId, organizationId),
+    );
+  }
+
+  @Post('organizations/:organizationSlug/catalog/modifier-groups')
+  @Roles({ menu: ['create'] }, 'organizationSlug')
+  @Audit('catalogModifierGroup', { response: true })
+  @ApiParam({ name: 'organizationSlug', type: String })
+  @ApiOperation({ summary: '建立本店獨家目錄選項群組' })
+  async createModifierGroup(
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Body() dto: CreateCatalogModifierGroupDto,
+  ): Promise<CatalogModifierGroupResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return this.catalogService.createModifierGroup(dto, organizationId);
+  }
+
+  @Patch('catalog-modifier-groups/:catalogModifierGroupId')
+  @Roles({ menu: ['update'] }, 'catalogModifierGroupId')
+  @Audit('catalogModifierGroup', { param: 'catalogModifierGroupId' })
+  @ApiOperation({ summary: '更新本店獨家目錄選項群組' })
+  async updateModifierGroup(
+    @Param('catalogModifierGroupId') catalogModifierGroupId: string,
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Body() dto: UpdateCatalogModifierGroupDto,
+  ): Promise<CatalogModifierGroupResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return this.catalogService.updateModifierGroup(
+      catalogModifierGroupId,
+      dto,
+      organizationId,
+    );
+  }
+
+  @Delete('catalog-modifier-groups/:catalogModifierGroupId')
+  @Roles({ menu: ['delete'] }, 'catalogModifierGroupId')
+  @Audit('catalogModifierGroup', { param: 'catalogModifierGroupId' })
+  @ApiOperation({ summary: '刪除本店獨家目錄選項群組與其選項' })
+  async deleteModifierGroup(
+    @Param('catalogModifierGroupId') catalogModifierGroupId: string,
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+  ): Promise<CatalogModifierGroupResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return this.catalogService.deleteModifierGroup(
+      catalogModifierGroupId,
+      organizationId,
     );
   }
 }
