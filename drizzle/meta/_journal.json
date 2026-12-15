@@ -2416,6 +2416,13 @@
       "when": 1797217666857,
       "tag": "0344_inventory_transaction_opening_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 345,
+      "version": "7",
+      "when": 1797299777045,
+      "tag": "0345_session_login_method",
+      "breakpoints": true
     }
   ]
 }

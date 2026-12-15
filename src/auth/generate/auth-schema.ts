@@ -56,6 +56,16 @@ export const session = pgTable(
     impersonatedBy: text('impersonated_by'),
     activeOrganizationId: text('active_organization_id'),
     activeTeamId: text('active_team_id'),
+    loginMethod: text('login_method', {
+      enum: [
+        'password',
+        'trustedDevice',
+        'twoFactor',
+        'passkey',
+        'social',
+        'emailVerification',
+      ],
+    }),
   },
   (table) => [index('session_userId_idx').on(table.userId)],
 );

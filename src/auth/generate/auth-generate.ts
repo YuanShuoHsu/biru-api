@@ -57,6 +57,15 @@ export const auth = betterAuth({
   rateLimit: {
     enabled: true,
   },
+  session: {
+    additionalFields: {
+      loginMethod: {
+        type: [...schema.loginMethods],
+        required: false,
+        input: false,
+      },
+    },
+  },
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID!,
