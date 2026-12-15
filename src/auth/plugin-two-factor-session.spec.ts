@@ -140,7 +140,7 @@ describe('後台用到的 admin／organization plugin 端點', () => {
     ).not.toBe('TWO_FACTOR_REQUIRED');
   });
 
-  it('門市成員的 session 沒通過兩步驟驗證時擋下寫入，放行唯讀與本人流程', async () => {
+  it('門市成員的 session 沒通過兩步驟驗證時擋下寫入與含成員資料的查詢，放行本人的門市清單', async () => {
     const update = await request('/organization/update', {
       body: { organizationId: 'biru', data: { name: 'Biru 2' } },
       cookie: cookies.owner,
@@ -152,13 +152,13 @@ describe('後台用到的 admin／organization plugin 端點', () => {
       (await request('/organization/list', { cookie: cookies.owner })).status,
     ).toBe(200);
     expect(
-      (
+      await codeOf(
         await request(
           '/organization/get-full-organization?organizationSlug=biru',
           { cookie: cookies.owner },
-        )
-      ).status,
-    ).toBe(200);
+        ),
+      ),
+    ).toBe('TWO_FACTOR_REQUIRED');
   });
 
   it('不是平台管理員或成員的使用者照 plugin 原本的錯誤回應', async () => {

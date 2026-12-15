@@ -29,18 +29,20 @@ const guardFor = ({
   closed = false,
   twoFactorEnabled = true,
   loginMethod = 'twoFactor',
+  impersonatedBy = null,
 }: {
   userRole: string;
   memberRole?: 'owner' | 'admin' | 'member';
   closed?: boolean;
   twoFactorEnabled?: boolean;
   loginMethod?: string | null;
+  impersonatedBy?: string | null;
 }) => {
   const authService = {
     api: {
       getSession: vi.fn().mockResolvedValue({
         user: { id: 'user', role: userRole, twoFactorEnabled },
-        session: { loginMethod },
+        session: { loginMethod, impersonatedBy },
       }),
     },
   };
@@ -174,6 +176,30 @@ describe('RolesGuard', () => {
           response: { error: 'Forbidden', code: 'twoFactorRequired' },
         });
       }
+    },
+  );
+
+  it.each([
+    ['twoFactor', true],
+    [null, false],
+    ['password', false],
+  ] as const)(
+    'judges an impersonated member session by the login method of the platform admin who started it (%s)',
+    async (loginMethod, allowed) => {
+      const { context } = contextFor(undefined);
+      const result = guardFor({
+        userRole: 'user',
+        memberRole: 'member',
+        twoFactorEnabled: false,
+        loginMethod,
+        impersonatedBy: 'admin',
+      }).canActivate(context);
+
+      if (allowed) await expect(result).resolves.toBe(true);
+      else
+        await expect(result).rejects.toMatchObject({
+          response: { code: 'twoFactorRequired' },
+        });
     },
   );
 

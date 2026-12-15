@@ -460,7 +460,6 @@ const TWO_FACTOR_EXEMPT_PATHS = new Set([
   '/organization/accept-invitation',
   '/organization/get-active-member',
   '/organization/get-active-member-role',
-  '/organization/get-full-organization',
   '/organization/get-invitation',
   '/organization/leave',
   '/organization/list',
@@ -478,7 +477,7 @@ const assertAdminTwoFactorSession = async (
 ) => {
   const session = await getSessionFromCtx<
     { twoFactorEnabled?: boolean | null; role?: string | null },
-    { loginMethod?: LoginMethod | null }
+    { loginMethod?: LoginMethod | null; impersonatedBy?: string | null }
   >(ctx);
   if (!session || hasTwoFactorSession(session)) return;
 

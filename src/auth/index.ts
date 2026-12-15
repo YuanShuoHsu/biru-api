@@ -31,7 +31,7 @@ import { cancelExpiredInvitations } from './expired-invitations.js';
 import { exportUserData } from './export-user-data.js';
 import { authHookState, createAuthHooks, writeAuditEvent } from './hooks.js';
 import type { createAuthI18n } from './i18n.js';
-import { loginMethodOf } from './login-method.js';
+import { impersonatorLoginMethod, loginMethodOf } from './login-method.js';
 import { assertKeepsOwner } from './owner-guards.js';
 import { passkeyRelyingParty } from './passkey-relying-party.js';
 import { ac, admin, member, owner } from './permissions.js';
@@ -283,7 +283,9 @@ export const createAuth = (
             const loginMethod =
               'loginMethod' in session
                 ? session.loginMethod
-                : await loginMethodOf(context, session.userId);
+                : session.impersonatedBy
+                  ? impersonatorLoginMethod(context)
+                  : await loginMethodOf(context, session.userId);
 
             return {
               data: {
