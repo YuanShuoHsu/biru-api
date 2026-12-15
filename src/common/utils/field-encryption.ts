@@ -13,6 +13,7 @@ const LEGACY_VERSION = 'legacy';
 
 // 各用途各自推導金鑰；purpose 改了舊密文就解不開
 const FIELD_ENCRYPTION_PURPOSES = {
+  ecpayMerchant: 'biru-ecpay-merchant-v1',
   payroll: 'biru-payroll-pii-v1',
   quantAiKey: 'biru-quant-ai-key-v1',
   quantCredential: 'biru-quant-credential-v1',

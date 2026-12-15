@@ -2437,6 +2437,13 @@
       "when": 1797334080255,
       "tag": "0347_tablet_pairing",
       "breakpoints": true
+    },
+    {
+      "idx": 348,
+      "version": "7",
+      "when": 1797344965113,
+      "tag": "0348_ecpay_merchants",
+      "breakpoints": true
     }
   ]
 }

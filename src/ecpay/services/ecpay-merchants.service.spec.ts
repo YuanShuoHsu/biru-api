@@ -1,0 +1,212 @@
+import type { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../../test/pglite.js';
+import { diffAuditRows } from '../../common/utils/audit-diff.js';
+import { AUDIT_IGNORED_COLUMNS } from '../../common/utils/audit-resources.js';
+import { decryptField } from '../../common/utils/field-encryption.js';
+import * as schema from '../../db/schema/index.js';
+import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
+
+import { EcpayMerchantsService } from './ecpay-merchants.service.js';
+
+const credentials = {
+  merchantId: '3002607',
+  hashKey: 'pwFHCqoQZGmho4w6',
+  hashIv: 'EkRm7iFT261dpevs',
+};
+
+describe('EcpayMerchantsService（PGlite）', () => {
+  let client: PGlite;
+  let db: DrizzleDB;
+  let service: EcpayMerchantsService;
+
+  const invoiceRow = async () =>
+    db.query.organizationInvoiceSetting.findFirst({
+      where: eq(schema.organizationInvoiceSetting.organizationId, 'org'),
+    });
+
+  const paymentRow = async () =>
+    db.query.organizationPaymentMerchant.findFirst({
+      where: eq(schema.organizationPaymentMerchant.organizationId, 'org'),
+    });
+
+  beforeAll(async () => {
+    vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
+    vi.stubEnv('FIELD_ENCRYPTION_KEYS', '');
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
+    service = new EcpayMerchantsService(db);
+  }, 60_000);
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    await client.exec(`
+      truncate organization, deleted_record cascade;
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+    `);
+  });
+
+  it('只回是否已設定與特店編號，不回金鑰或密文', async () => {
+    await client.exec(
+      `insert into organization_operating_type (organization_id, operating_type) values ('org', 'direct')`,
+    );
+    await service.setMerchant('org', 'payment', credentials);
+    await service.setMerchant('org', 'invoice', credentials);
+
+    const merchants = await service.merchants('org');
+
+    expect(merchants).toEqual({
+      payment: { configured: true, merchantId: '3002607' },
+      invoice: { configured: true, merchantId: '3002607' },
+      paymentResolution: { source: 'store' },
+    });
+    const serialized = JSON.stringify(merchants);
+    expect(serialized).not.toContain(credentials.hashKey);
+    expect(serialized).not.toContain(credentials.hashIv);
+    expect(serialized).not.toContain((await paymentRow())!.encryptedHashKey);
+  });
+
+  it.each([
+    ['direct', { source: 'brand' }],
+    ['franchise', { source: null, reason: 'franchiseMissingCredentials' }],
+  ] as const)(
+    '%s 門市沒有自己的金流特店時的付款來源',
+    async (operatingType, expected) => {
+      await client.exec(
+        `insert into organization_operating_type (organization_id, operating_type) values ('org', '${operatingType}')`,
+      );
+
+      await expect(service.merchants('org')).resolves.toEqual({
+        payment: { configured: false, merchantId: null },
+        invoice: { configured: false, merchantId: null },
+        paymentResolution: expected,
+      });
+    },
+  );
+
+  it('沒有經營型態的門市視為未分類，即使有自己的金流特店也不能線上付款', async () => {
+    await service.setMerchant('org', 'payment', credentials);
+
+    await expect(service.merchants('org')).resolves.toMatchObject({
+      paymentResolution: { source: null, reason: 'unclassified' },
+    });
+  });
+
+  it('金鑰加密存放，可以解回原值；再設定一次會覆寫', async () => {
+    await service.setMerchant('org', 'payment', {
+      merchantId: '2000132',
+      hashKey: '5294y06JbISpM5x9',
+      hashIv: 'v77hoKGq4kWxNNIS',
+    });
+    await service.setMerchant('org', 'payment', credentials);
+
+    const row = (await paymentRow())!;
+    expect(row.merchantId).toBe('3002607');
+    expect(row.encryptedHashKey).not.toBe(credentials.hashKey);
+    expect(decryptField(row.encryptedHashKey, 'ecpayMerchant')).toBe(
+      credentials.hashKey,
+    );
+    expect(decryptField(row.encryptedHashIv, 'ecpayMerchant')).toBe(
+      credentials.hashIv,
+    );
+  });
+
+  it('發票特店只更新特店欄位，保留先填的統編與稅籍日期', async () => {
+    await client.exec(`
+      insert into organization_invoice_setting (organization_id, tax_id, tax_suspended_from)
+      values ('org', '12345678', '2026-07-01')
+    `);
+
+    await service.setMerchant('org', 'invoice', credentials);
+    const configured = (await invoiceRow())!;
+    expect(configured).toMatchObject({
+      taxId: '12345678',
+      taxSuspendedFrom: '2026-07-01',
+      merchantId: '3002607',
+    });
+    expect(decryptField(configured.encryptedHashKey!, 'ecpayMerchant')).toBe(
+      credentials.hashKey,
+    );
+
+    await expect(service.removeMerchant('org', 'invoice')).resolves.toEqual(
+      expect.objectContaining({
+        invoice: { configured: false, merchantId: null },
+      }),
+    );
+    expect(await invoiceRow()).toMatchObject({
+      taxId: '12345678',
+      taxSuspendedFrom: '2026-07-01',
+      merchantId: null,
+      encryptedHashKey: null,
+      encryptedHashIv: null,
+    });
+  });
+
+  it('移除金流特店會刪掉那一列', async () => {
+    await service.setMerchant('org', 'payment', credentials);
+
+    await service.removeMerchant('org', 'payment');
+
+    expect(await paymentRow()).toBeUndefined();
+    const [{ count }] = (
+      await client.query<{ count: number }>(
+        `select count(*)::int as count from deleted_record where table_name = 'organization_payment_merchant'`,
+      )
+    ).rows;
+    expect(count).toBe(1);
+  });
+
+  it('資料庫拒絕只有部分發票特店欄位的列', async () => {
+    await expect(
+      client.exec(
+        `insert into organization_invoice_setting (organization_id, merchant_id) values ('org', '3002607')`,
+      ),
+    ).rejects.toThrow(/organization_invoice_setting_merchant_complete/);
+  });
+
+  it('異動紀錄只記特店編號，不記金鑰', async () => {
+    await service.setMerchant('org', 'payment', credentials);
+    const before = await paymentRow();
+    await service.setMerchant('org', 'payment', {
+      merchantId: '2000132',
+      hashKey: '5294y06JbISpM5x9',
+      hashIv: 'v77hoKGq4kWxNNIS',
+    });
+    const after = await paymentRow();
+
+    expect(
+      diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS.paymentMerchant),
+    ).toEqual({ merchantId: { before: '3002607', after: '2000132' } });
+
+    await service.setMerchant('org', 'invoice', credentials);
+    expect(
+      diffAuditRows(
+        undefined,
+        await invoiceRow(),
+        AUDIT_IGNORED_COLUMNS.invoiceSetting,
+      ),
+    ).toEqual({ merchantId: { before: null, after: '3002607' } });
+  });
+
+  it('門市不存在時回 404', async () => {
+    const notFound = { response: { code: 'organizationNotFound' } };
+
+    await expect(service.merchants('missing')).rejects.toMatchObject(notFound);
+    await expect(
+      service.setMerchant('missing', 'payment', credentials),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      service.removeMerchant('missing', 'invoice'),
+    ).rejects.toMatchObject(notFound);
+  });
+});
