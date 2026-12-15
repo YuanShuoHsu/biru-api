@@ -58,7 +58,7 @@ export const assignTables = ({
 
       return {
         maxPartySize: members.reduce((sum, t) => sum + t.maxPartySize, 0),
-        minPartySize: members.reduce((sum, t) => sum + t.minPartySize, 0),
+        minPartySize: Math.max(...members.map((t) => t.minPartySize)),
         tableNumbers: [...tableNumbers].sort((a, b) => a - b),
       };
     })

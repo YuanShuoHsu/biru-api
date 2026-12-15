@@ -40,6 +40,19 @@ export const occupancyEnd = (
     ? new Date(startAt.getTime() + GROUP_DINING_MINUTES * MINUTE_MS)
     : closesAt;
 
+const mergeOpenings = (openings: OpeningInterval[]): OpeningInterval[] =>
+  [...openings]
+    .sort((a, b) => a.opensAt.getTime() - b.opensAt.getTime())
+    .reduce<OpeningInterval[]>((merged, opening) => {
+      const last = merged.at(-1);
+
+      if (last && opening.opensAt <= last.closesAt) {
+        if (opening.closesAt > last.closesAt) last.closesAt = opening.closesAt;
+      } else merged.push({ ...opening });
+
+      return merged;
+    }, []);
+
 export const reservationSlots = ({
   now,
   openings,
@@ -57,7 +70,7 @@ export const reservationSlots = ({
   const earliest = now.getTime() + BOOKING_LEAD_MINUTES * MINUTE_MS;
   const slots: ReservationSlot[] = [];
 
-  for (const { closesAt, opensAt } of openings)
+  for (const { closesAt, opensAt } of mergeOpenings(openings))
     for (
       let start = Math.ceil(opensAt.getTime() / intervalMs) * intervalMs;
       start < closesAt.getTime();
@@ -70,7 +83,7 @@ export const reservationSlots = ({
         slots.push({ endAt, startAt });
     }
 
-  return slots.sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+  return slots;
 };
 
 export interface HeldReservation {

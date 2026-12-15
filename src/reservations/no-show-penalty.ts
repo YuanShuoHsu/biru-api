@@ -12,12 +12,15 @@ export const FIRST_SUSPENSION_SCORE = 2;
 export const FIRST_SUSPENSION_MONTHS = 1;
 export const REPEAT_SUSPENSION_SCORE = 3;
 export const REPEAT_SUSPENSION_MONTHS = 3;
+export const NO_SHOW_HISTORY_MONTHS =
+  NO_SHOW_WINDOW_MONTHS +
+  Math.max(FIRST_SUSPENSION_MONTHS, REPEAT_SUSPENSION_MONTHS);
 
 export type ReservationStatus = 'booked' | 'seated' | 'noShow' | 'cancelled';
 export type ReservationCancelReason = 'customer' | 'staff' | 'storeClosed';
 
 export interface NoShowIncident {
-  at: Date;
+  recordedAt: Date;
   points: number;
 }
 
@@ -70,7 +73,10 @@ export const noShowScore = (incidents: NoShowIncident[], at: Date): number => {
   const windowStart = platformMonthsAfter(at, -NO_SHOW_WINDOW_MONTHS);
 
   return incidents
-    .filter((incident) => windowStart < incident.at && incident.at <= at)
+    .filter(
+      (incident) =>
+        windowStart < incident.recordedAt && incident.recordedAt <= at,
+    )
     .reduce((sum, { points }) => sum + points, 0);
 };
 
@@ -78,7 +84,7 @@ export const noShowPenalty = (
   history: NoShowIncident[],
   incident: NoShowIncident,
 ): NoShowPenalty => {
-  const before = noShowScore(history, incident.at);
+  const before = noShowScore(history, incident.recordedAt);
   const score = before + incident.points;
   const reached = Math.floor(score);
   const crossed = reached > before ? reached : 0;
@@ -100,7 +106,9 @@ export const noShowSuspendedUntil = (
   incidents: NoShowIncident[],
   now: Date,
 ): Date | null => {
-  const sorted = [...incidents].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const sorted = [...incidents].sort(
+    (a, b) => a.recordedAt.getTime() - b.recordedAt.getTime(),
+  );
   let until: Date | null = null;
 
   for (const [index, incident] of sorted.entries()) {
@@ -110,7 +118,7 @@ export const noShowSuspendedUntil = (
     );
     if (!suspensionMonths) continue;
 
-    const end = platformMonthsAfter(incident.at, suspensionMonths);
+    const end = platformMonthsAfter(incident.recordedAt, suspensionMonths);
     if (!until || end > until) until = end;
   }
 

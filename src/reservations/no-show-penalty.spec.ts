@@ -1,4 +1,5 @@
 import {
+  NO_SHOW_HISTORY_MONTHS,
   noShowPenalty,
   noShowPoints,
   noShowScore,
@@ -7,7 +8,7 @@ import {
 
 const at = (time: string) => new Date(`${time}+08:00`);
 const incidents = (...entries: [string, number][]) =>
-  entries.map(([time, points]) => ({ at: at(time), points }));
+  entries.map(([time, points]) => ({ points, recordedAt: at(time) }));
 
 describe('no-show points', () => {
   const startAt = at('2026-12-20T18:00:00');
@@ -71,10 +72,10 @@ describe('no-show penalty', () => {
   const penaltyAfter = (scores: number[], points: number) =>
     noShowPenalty(
       scores.map((score, index) => ({
-        at: at(`2026-0${index + 1}-01T12:00:00`),
         points: score,
+        recordedAt: at(`2026-0${index + 1}-01T12:00:00`),
       })),
-      { at: at('2026-11-01T12:00:00'), points },
+      { points, recordedAt: at('2026-11-01T12:00:00') },
     );
 
   it('sends a reminder once the score reaches 1, including two late cancellations', () => {
@@ -121,14 +122,18 @@ describe('no-show penalty', () => {
   it('ignores incidents older than 12 months', () => {
     expect(
       noShowPenalty(incidents(['2025-10-31T12:00:00', 1]), {
-        at: at('2026-11-01T12:00:00'),
         points: 1,
+        recordedAt: at('2026-11-01T12:00:00'),
       }),
     ).toEqual({ reminder: true, score: 1, suspensionMonths: 0 });
   });
 });
 
 describe('no-show suspension', () => {
+  it('needs 15 months of history: the 12-month window plus the longest suspension', () => {
+    expect(NO_SHOW_HISTORY_MONTHS).toBe(15);
+  });
+
   it('suspends for 1 month from the incident that reached 2', () => {
     const history = incidents(
       ['2026-01-10T19:00:00', 1],

@@ -67,6 +67,22 @@ describe('table assignment', () => {
     });
   });
 
+  it('seats a party below the summed minimums at combined tables', () => {
+    expect(
+      assignTables({
+        combinations: [[1, 2]],
+        occupiedTableNumbers: [],
+        partySize: 3,
+        reservedSeats: 0,
+        tables: [
+          { maxPartySize: 2, minPartySize: 2, tableNumber: 1 },
+          { maxPartySize: 2, minPartySize: 2, tableNumber: 2 },
+          { maxPartySize: 6, minPartySize: 5, tableNumber: 3 },
+        ],
+      }),
+    ).toEqual({ tableNumbers: [1, 2] });
+  });
+
   it('keeps half of all seats for walk-ins', () => {
     expect(assign(2, { reservedSeats: totalSeats / 2 - 2 })).toEqual({
       tableNumbers: [5],

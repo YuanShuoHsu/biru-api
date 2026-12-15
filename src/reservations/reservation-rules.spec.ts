@@ -102,12 +102,12 @@ describe('reservation slots', () => {
   });
 
   it('offers dates from today through 30 days ahead in Taiwan time', () => {
-    const now = at('2026-12-15T23:30:00');
+    const now = at('2026-12-16T00:30:00');
 
-    expect(isBookableDate('2026-12-14', now)).toBe(false);
-    expect(isBookableDate('2026-12-15', now)).toBe(true);
-    expect(isBookableDate('2027-01-14', now)).toBe(true);
-    expect(isBookableDate('2027-01-15', now)).toBe(false);
+    expect(isBookableDate('2026-12-15', now)).toBe(false);
+    expect(isBookableDate('2026-12-16', now)).toBe(true);
+    expect(isBookableDate('2027-01-15', now)).toBe(true);
+    expect(isBookableDate('2027-01-16', now)).toBe(false);
     expect(
       reservationSlots({
         now,
@@ -118,9 +118,70 @@ describe('reservation slots', () => {
           },
         ],
         partySize: 2,
-        serviceDate: '2027-01-15',
+        serviceDate: '2027-01-16',
       }),
     ).toEqual([]);
+  });
+
+  it('keeps group slots that span adjoining opening intervals', () => {
+    const slots = reservationSlots({
+      now: earlyMorning,
+      openings: [
+        {
+          closesAt: at('2026-12-20T21:00:00'),
+          opensAt: at('2026-12-20T14:00:00'),
+        },
+        {
+          closesAt: at('2026-12-20T14:00:00'),
+          opensAt: at('2026-12-20T11:00:00'),
+        },
+      ],
+      partySize: 2,
+      serviceDate: '2026-12-20',
+    });
+
+    expect(times(slots)).toContain('13:00');
+    expect(slots).toHaveLength(17);
+  });
+
+  it('does not repeat slots of overlapping opening intervals', () => {
+    const slots = reservationSlots({
+      now: earlyMorning,
+      openings: [
+        {
+          closesAt: at('2026-12-20T15:00:00'),
+          opensAt: at('2026-12-20T11:00:00'),
+        },
+        {
+          closesAt: at('2026-12-20T16:00:00'),
+          opensAt: at('2026-12-20T13:00:00'),
+        },
+      ],
+      partySize: 1,
+      serviceDate: '2026-12-20',
+    });
+
+    expect(new Set(times(slots)).size).toBe(slots.length);
+    expect(times(slots).at(-1)).toBe('15:30');
+    expect(slots.at(-1)!.endAt).toEqual(at('2026-12-20T16:00:00'));
+  });
+
+  it('offers slots past midnight for an overnight opening', () => {
+    const slots = reservationSlots({
+      now: earlyMorning,
+      openings: [
+        {
+          closesAt: at('2026-12-21T02:00:00'),
+          opensAt: at('2026-12-20T18:00:00'),
+        },
+      ],
+      partySize: 2,
+      serviceDate: '2026-12-20',
+    });
+
+    expect(times(slots).at(0)).toBe('18:00');
+    expect(times(slots).at(-1)).toBe('00:00');
+    expect(slots.at(-1)!.endAt).toEqual(at('2026-12-21T02:00:00'));
   });
 });
 
