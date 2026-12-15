@@ -18,6 +18,8 @@ import {
 } from '../src/common/utils/field-encryption.js';
 import { db } from '../src/db/index.js';
 import {
+  organizationInvoiceSetting,
+  organizationPaymentMerchant,
   payrollTaxIdentity,
   quantAiKey,
   quantCredential,
@@ -45,6 +47,15 @@ const encryptedFields = (environment: string): EncryptedField[] => [
     column,
     purpose: 'payroll' as const,
   })),
+  ...[organizationPaymentMerchant, organizationInvoiceSetting].flatMap(
+    (table) =>
+      [table.encryptedHashKey, table.encryptedHashIv].map((column) => ({
+        table,
+        id: table.organizationId,
+        column,
+        purpose: 'ecpayMerchant' as const,
+      })),
+  ),
   ...[quantCredential.encryptedApiKey, quantCredential.encryptedApiSecret].map(
     (column) => ({
       table: quantCredential,

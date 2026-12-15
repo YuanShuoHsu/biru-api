@@ -25,6 +25,10 @@ import {
 } from '../../db/schema/checklists.js';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
 import {
+  organizationInvoiceSetting,
+  organizationPaymentMerchant,
+} from '../../db/schema/ecpay-merchants.js';
+import {
   equipment,
   equipmentMaintenanceLog,
   equipmentMaintenanceTask,
@@ -139,11 +143,13 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   cashDeviceEvent,
   checklistTemplateItem,
   equipmentMaintenanceTaskMenuItem,
+  invoiceSetting: organizationInvoiceSetting,
   offer,
   operatingType: organizationOperatingType,
   orderItem,
   orderQrSecret: organizationQrSecret,
   organizationWifi,
+  paymentMerchant: organizationPaymentMerchant,
   printer,
   purchaseOrderItem,
   recipeIngredient,
@@ -154,9 +160,11 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
 };
 
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
+  invoiceSetting: 'organizationId',
   operatingType: 'organizationId',
   orderQrSecret: 'organizationId',
   organizationWifi: 'organizationId',
+  paymentMerchant: 'organizationId',
   storeLayout: 'organizationId',
   waitlistSetting: 'organizationId',
 };
@@ -168,11 +176,13 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     equipmentMaintenanceLog: ['performedBy', 'taskId'],
     equipmentMaintenanceTask: ['equipmentId'],
     equipmentMaintenanceTaskMenuItem: ['taskId'],
+    invoiceSetting: ['encryptedHashIv', 'encryptedHashKey'],
     modifier: ['dailyLimitResetOn'],
     offer: ['dailyLimitResetOn'],
     order: ['heldModifierStock', 'heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
     orderReview: ['replyNotifiedAt'],
+    paymentMerchant: ['encryptedHashIv', 'encryptedHashKey'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
       'ecpayRtnCode',
