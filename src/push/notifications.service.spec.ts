@@ -123,6 +123,39 @@ describe('NotificationsService.notify', () => {
     await client.close();
   });
 
+  it('sends the actions with translated titles and localized paths', async () => {
+    await subscribe('a', 'ja');
+
+    await serviceWith(VAPID).notify(
+      { waitlistTicketId: 't1' },
+      {
+        push: {
+          ...CALLED,
+          actions: [
+            {
+              action: 'confirm',
+              title: 'push.waitlist_actions.confirm',
+              path: '/waitlist/biru/t1?action=confirm',
+            },
+          ],
+        },
+        email,
+      },
+    );
+
+    expect(
+      JSON.parse(sendNotification.mock.calls[0][1] as string),
+    ).toMatchObject({
+      actions: [
+        {
+          action: 'confirm',
+          title: 'ja|push.waitlist_actions.confirm|undefined',
+          path: '/ja/waitlist/biru/t1?action=confirm',
+        },
+      ],
+    });
+  });
+
   it('pushes to every subscription of the ticket in its language and sends no email', async () => {
     await subscribe('a', 'ja');
     await subscribe('b', 'en');

@@ -154,6 +154,18 @@ describe('WaitlistNotificationsService.onUpdated', () => {
           path: '/waitlist/biru/called',
           tag: 'called:2026-11-19T04:00:00.000Z',
           ttlSeconds: 10 * 60,
+          actions: [
+            {
+              action: 'confirm',
+              title: 'push.waitlist_actions.confirm',
+              path: '/waitlist/biru/called?action=confirm',
+            },
+            {
+              action: 'cancel',
+              title: 'push.waitlist_actions.cancel',
+              path: '/waitlist/biru/called?action=cancel',
+            },
+          ],
         },
         email: expect.any(Function),
       },
@@ -287,6 +299,18 @@ describe('WaitlistNotificationsService.askNearTurn', () => {
           path: '/waitlist/biru/a4',
           tag: 'a4:asked',
           ttlSeconds: 30 * 60,
+          actions: [
+            {
+              action: 'confirm',
+              title: 'push.waitlist_actions.confirm',
+              path: '/waitlist/biru/a4?action=confirm',
+            },
+            {
+              action: 'cancel',
+              title: 'push.waitlist_actions.cancel',
+              path: '/waitlist/biru/a4?action=cancel',
+            },
+          ],
         },
         email: expect.any(Function),
       },

@@ -10,5 +10,9 @@
   "waitlist_asked": {
     "title": "{organizationName}：まもなく順番です",
     "body": "{ticketNumber} 番の順番がまもなく来ます。順番を確保しますか？"
+  },
+  "waitlist_actions": {
+    "confirm": "順番を確保する",
+    "cancel": "順番待ちをキャンセル"
   }
 }

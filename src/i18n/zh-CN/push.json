@@ -10,5 +10,9 @@
   "waitlist_asked": {
     "title": "{organizationName}：快轮到您了",
     "body": "{ticketNumber} 快轮到了，要保留排队吗？"
+  },
+  "waitlist_actions": {
+    "confirm": "保留排队",
+    "cancel": "取消排队"
   }
 }

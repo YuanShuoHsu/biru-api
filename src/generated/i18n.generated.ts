@@ -1343,6 +1343,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "waitlist_actions": {
+            "confirm": string;
+            "cancel": string;
+        };
     };
     "validation": {
         "businessNumber": string;

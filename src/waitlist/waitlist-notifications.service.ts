@@ -27,7 +27,10 @@ import {
   type WaitlistUpdatedEvent,
 } from '../events/waitlist-updated.event.js';
 import { MailsService } from '../mails/mails.service.js';
-import { NotificationsService } from '../push/notifications.service.js';
+import {
+  NotificationsService,
+  type PushAction,
+} from '../push/notifications.service.js';
 
 import {
   CALLED_HOLD_MINUTES,
@@ -37,6 +40,13 @@ import {
   NEAR_TURN_ASK_TTL_MINUTES,
 } from './waitlist-rules.js';
 import { waitingAheadOf } from './waitlist.service.js';
+
+const ticketActions = (ticketPath: string): PushAction[] =>
+  (['confirm', 'cancel'] as const).map((action) => ({
+    action,
+    title: `push.waitlist_actions.${action}`,
+    path: `${ticketPath}?${new URLSearchParams({ action })}`,
+  }));
 
 @Injectable()
 export class WaitlistNotificationsService {
@@ -155,6 +165,7 @@ export class WaitlistNotificationsService {
               path,
               tag: `${found.id}:asked`,
               ttlSeconds: NEAR_TURN_ASK_TTL_MINUTES * 60,
+              actions: ticketActions(path),
             },
             email: email
               ? () =>
@@ -256,6 +267,7 @@ export class WaitlistNotificationsService {
                   path,
                   tag: `${found.id}:${found.calledAt?.toISOString()}`,
                   ttlSeconds: CALLED_HOLD_MINUTES * 60,
+                  actions: ticketActions(path),
                 }
               : null,
           email: sendMail,
