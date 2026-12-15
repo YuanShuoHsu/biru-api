@@ -156,6 +156,7 @@ describe('StorePhotosService.findAll alt', () => {
         { id: 'bar', imageUrl: null, alt: 'Coffee bar' },
         { id: 'door', imageUrl: null, alt: '門口' },
       ]);
+      expect((await service.findAllActive('ja'))[0].alt).toBe('吧台');
     } finally {
       await service.update('patio', { isActive: true });
     }

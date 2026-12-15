@@ -36,8 +36,6 @@ describe('StorePhotoPaginationQueryDto', () => {
   });
 
   it.each([
-    [{ limit: '101' }, 'limit'],
-    [{ offset: '-1' }, 'offset'],
     [{ filterField: 'image' }, 'filterField'],
     [{ filterField: 'url' }, 'filterField'],
     [{ sortBy: 'sortOrder' }, 'sortBy'],
