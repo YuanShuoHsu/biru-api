@@ -278,10 +278,12 @@ export const createAuth = (
         create: {
           before: async (session, context) => {
             const organization = await getInitialOrganization(session.userId);
-            // twoFactor 啟用、停用時以舊 session 為底建新的 session，要沿用它的登入方式
+            // twoFactor 啟用、停用（含帶 session 的 verify-otp／verify-totp）以舊 session 為底換發，
+            // 要沿用它的登入方式，否則 Google 登入的 session 不用密碼就會被記成 twoFactor
             const loginMethod =
-              (await loginMethodOf(context, session.userId)) ??
-              session.loginMethod;
+              'loginMethod' in session
+                ? session.loginMethod
+                : await loginMethodOf(context, session.userId);
 
             return {
               data: {

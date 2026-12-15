@@ -3,10 +3,10 @@
 
 import { eq } from 'drizzle-orm';
 
-import { authDb } from './auth-transaction.js';
-
 import * as schema from '../db/schema/index.js';
 import type { LoginMethod } from '../db/schema/users.js';
+
+import { authDb } from './auth-transaction.js';
 
 type EndpointContext = { path?: string } | null;
 

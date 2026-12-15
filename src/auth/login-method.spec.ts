@@ -168,6 +168,22 @@ describe('session 記錄登入方式', () => {
     expect(await loginMethods(email)).toEqual(['twoFactor', 'trustedDevice']);
   });
 
+  it('帶 session 驗證 Email 驗證碼啟用兩步驟驗證時，沿用原本的登入方式', async () => {
+    const email = await signUp('cy');
+    const cookie = cookieOf(
+      await request('/sign-in/email', { email, password: PASSWORD }),
+    );
+    await client.query(
+      `update session set login_method = 'social'
+       where user_id = (select id from "user" where email = $1)`,
+      [email],
+    );
+
+    expect((await verifyOtp(cookie, false)).status).toBe(200);
+
+    expect(await loginMethods(email)).toEqual(['social']);
+  });
+
   it.each([
     ['/callback/google', 'social'],
     ['/sign-in/social', 'social'],
