@@ -257,6 +257,7 @@ export type I18nTranslations = {
             "catalogModifierGroupNotFound": string;
             "catalogModifierInUse": string;
             "catalogModifierNotFound": string;
+            "catalogModifierReferencedByRules": string;
             "catalogModifierRuleInvalid": string;
             "catalogModifierRuleOwnerMismatch": string;
             "catalogPromotionBlocked": string;

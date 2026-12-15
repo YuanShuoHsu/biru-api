@@ -23,6 +23,7 @@ export const catalogErrorCodes = [
   'catalogModifierGroupNotFound',
   'catalogModifierInUse',
   'catalogModifierNotFound',
+  'catalogModifierReferencedByRules',
   'catalogModifierRuleInvalid',
   'catalogModifierRuleOwnerMismatch',
   'catalogPromotionBlocked',

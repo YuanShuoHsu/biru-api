@@ -165,6 +165,7 @@
     "catalogModifierGroupNotFound": "옵션 그룹을 찾을 수 없습니다. 삭제되었을 수 있습니다",
     "catalogModifierInUse": "다음 매장에서 아직 이 옵션을 사용하고 있습니다: {names}. 지금은 삭제할 수 없습니다",
     "catalogModifierNotFound": "옵션을 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "catalogModifierReferencedByRules": "다음 옵션의 조건이 삭제할 옵션을 가리키고 있습니다: {names}. 먼저 해당 조건을 삭제해 주세요",
     "catalogModifierRuleInvalid": "옵션 조건은 자기 자신을 가리키거나, 같은 옵션을 필수와 제외에 동시에 지정하거나, 상대 옵션에 이미 설정된 조건과 겹칠 수 없습니다",
     "catalogModifierRuleOwnerMismatch": "브랜드 옵션은 브랜드 옵션에만 조건을 설정할 수 있고, 매장 전용 옵션은 같은 매장의 전용 그룹의 옵션에도 조건을 설정할 수 있습니다",
     "catalogPromotionBlocked": "먼저 다음 매장 전용 항목을 브랜드 항목으로 전환해 주세요: {names}",

@@ -165,6 +165,7 @@
     "catalogModifierGroupNotFound": "The option group wasn't found. It may have been deleted",
     "catalogModifierInUse": "These stores still use this option: {names}. It can't be deleted yet",
     "catalogModifierNotFound": "The option wasn't found. It may have been deleted",
+    "catalogModifierReferencedByRules": "These options still have conditions on the option being deleted: {names}. Remove those conditions first",
     "catalogModifierRuleInvalid": "An option's conditions can't point to itself, both require and exclude the same option, or repeat a condition already set on the other option",
     "catalogModifierRuleOwnerMismatch": "Brand options can only set conditions on brand options; store-exclusive options can also set conditions on options in the same store's exclusive groups",
     "catalogPromotionBlocked": "Promote these store-exclusive entries to the brand first: {names}",
