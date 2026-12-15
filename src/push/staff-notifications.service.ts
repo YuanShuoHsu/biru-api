@@ -1,9 +1,21 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import { and, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import { isAuthorized } from '../auth/permissions.js';
+import { PICKUP_MIN_LEAD_MINUTES } from '../common/constants/pickup.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
@@ -37,6 +49,7 @@ import {
 
 const UNATTENDED_AFTER_MS = 60_000;
 const UNATTENDED_LOOKBACK_MS = 15 * 60_000;
+const SCHEDULED_PICKUP_BUFFER_MINUTES = 15;
 const STAFF_PUSH_TTL_SECONDS = 60 * 60;
 const ON_SHIFT_ACTIONS: AttendanceEventAction[] = ['clockIn', 'breakEnd'];
 const ON_SHIFT_GRACE_MS = 30 * 60_000;
@@ -66,7 +79,13 @@ export class StaffNotificationsService {
         and(
           eq(order.orderStatus, 'OrderProcessing'),
           isNull(order.unattendedNotifiedAt),
-          isNull(order.pickupTime),
+          or(
+            isNull(order.pickupTime),
+            lte(
+              order.pickupTime,
+              sql`${order.paymentDate} + make_interval(mins => ${PICKUP_MIN_LEAD_MINUTES + SCHEDULED_PICKUP_BUFFER_MINUTES})`,
+            ),
+          ),
           gte(
             order.paymentDate,
             new Date(now.getTime() - UNATTENDED_LOOKBACK_MS),

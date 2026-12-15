@@ -225,14 +225,22 @@ describe('StaffNotificationsService', () => {
       await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
     });
 
-    it('預約訂單不推', async () => {
-      await insertOrder('o1', 2);
+    it('準備時間內取餐的自取單照推，遠期的預約單不推', async () => {
+      await insertOrder('asap', 2);
+      await insertOrder('scheduled', 2);
+      await db
+        .update(order)
+        .set({ pickupTime: new Date(OPEN_AT.getTime() + 25 * MINUTE) })
+        .where(eq(order.id, 'asap'));
       await db
         .update(order)
         .set({ pickupTime: new Date(OPEN_AT.getTime() + 60 * MINUTE) })
-        .where(eq(order.id, 'o1'));
+        .where(eq(order.id, 'scheduled'));
 
-      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(0);
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
+      expect(pushedTo().map(({ tag }) => tag)).toEqual([
+        'order-unattended:asap',
+      ]);
     });
 
     it('一筆推播失敗不影響其他訂單', async () => {
