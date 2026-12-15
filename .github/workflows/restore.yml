@@ -1,0 +1,183 @@
+# https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
+name: Restore
+
+on:
+  workflow_call:
+    inputs:
+      backup:
+        type: string
+        required: true
+      target:
+        type: string
+        required: true
+      confirm:
+        type: string
+        required: true
+      restore_storage:
+        type: boolean
+        default: false
+      write_render_keys:
+        type: boolean
+        default: false
+    secrets:
+      AGE_PRIVATE_KEY:
+        required: true
+      RESTORE_DB_URL:
+        required: true
+      RESTORE_S3_ENDPOINT:
+        required: false
+      RESTORE_S3_REGION:
+        required: false
+      RESTORE_S3_ACCESS_KEY_ID:
+        required: false
+      RESTORE_S3_SECRET_ACCESS_KEY:
+        required: false
+      RESTORE_S3_BUCKET:
+        required: false
+      RENDER_API_KEY:
+        required: false
+      RENDER_SERVICE_ID:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    concurrency:
+      group: biru-restore
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+      BACKUP: ${{ inputs.backup }}
+      TARGET: ${{ inputs.target }}
+    steps:
+      - name: Check the inputs
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
+          RESTORE_STORAGE: ${{ inputs.restore_storage }}
+          RESTORE_S3_BUCKET: ${{ secrets.RESTORE_S3_BUCKET }}
+          WRITE_RENDER_KEYS: ${{ inputs.write_render_keys }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "$TARGET" ]; then
+            echo "::error::confirm must be the same as target"
+            exit 1
+          fi
+          if [ -z "$RESTORE_DB_URL" ]; then
+            echo "::error::the database secret of target $TARGET is not set"
+            exit 1
+          fi
+          if [ "$RESTORE_STORAGE" = true ] && [ -z "$RESTORE_S3_BUCKET" ]; then
+            echo "::error::the Storage secrets of target $TARGET are not set"
+            exit 1
+          fi
+          if [ "$WRITE_RENDER_KEYS" = true ] && { [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_SERVICE_ID" ]; }; then
+            echo "::error::RENDER_API_KEY or the Render service of target $TARGET is not set"
+            exit 1
+          fi
+
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - name: Download and decrypt
+        env:
+          AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          DOWNLOAD=$RUNNER_TEMP/download RESTORE=$RUNNER_TEMP/restore
+          mkdir -p "$DOWNLOAD" "$RESTORE"
+          echo "RESTORE=$RESTORE" >> "$GITHUB_ENV"
+          gh release download "$BACKUP" --dir "$DOWNLOAD"
+          umask 077
+          printf '%s\n' "$AGE_PRIVATE_KEY" > "$RUNNER_TEMP/age.key"
+          cat "$DOWNLOAD"/backup.tar.age.* | age -d -i "$RUNNER_TEMP/age.key" | tar -C "$RESTORE" -xf -
+          rm -rf "$RUNNER_TEMP/age.key" "$DOWNLOAD"
+          (cd "$RESTORE/storage" && find . -type f -printf '%s %P\n' | sort -k2) > "$RUNNER_TEMP/storage.restored"
+          diff -q "$RESTORE/storage.manifest" "$RUNNER_TEMP/storage.restored"
+
+      - name: Restore the database
+        env:
+          RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
+        run: |
+          set -euo pipefail
+          major=$(psql "$RESTORE_DB_URL" -Atc 'SHOW server_version_num')
+          PG_MAJOR=$((major / 10000))
+          # dump 帶 CREATE SCHEMA public 與 drizzle；btree_gist 在 Supabase 的 extensions schema
+          psql "$RESTORE_DB_URL" -q -v ON_ERROR_STOP=1 \
+            -c 'SET client_min_messages = warning' \
+            -c 'DROP SCHEMA IF EXISTS public CASCADE' \
+            -c 'DROP SCHEMA IF EXISTS drizzle CASCADE' \
+            -c 'CREATE SCHEMA IF NOT EXISTS extensions' \
+            -c 'CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions'
+          docker run --rm --network host -e RESTORE_DB_URL -v "$RESTORE:/restore:ro" "postgres:$PG_MAJOR" \
+            sh -c 'pg_restore --no-owner --no-acl --exit-on-error -d "$RESTORE_DB_URL" /restore/db.dump'
+
+          cat > "$RUNNER_TEMP/counts.sql" <<'SQL'
+          SELECT table_schema || '.' || table_name,
+            (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
+          FROM information_schema.tables
+          WHERE table_schema IN ('public', 'drizzle') AND table_type = 'BASE TABLE'
+          ORDER BY 1;
+          SQL
+          psql "$RESTORE_DB_URL" -AtF $'\t' -f "$RUNNER_TEMP/counts.sql" > "$RUNNER_TEMP/counts-restored.tsv"
+          diff -q <(cut -f1 "$RESTORE/counts.tsv") <(cut -f1 "$RUNNER_TEMP/counts-restored.tsv")
+          # counts.tsv 是 dump 結束後才查的，dump 期間有寫入時會差幾筆，所以只警告
+          paste "$RESTORE/counts.tsv" "$RUNNER_TEMP/counts-restored.tsv" \
+            | awk -F'\t' '$2 != $4 { print "::warning::" $1 " restored " $4 " rows, counts.tsv has " $2 }'
+          echo "Restored $(wc -l < "$RUNNER_TEMP/counts-restored.tsv") tables with Postgres $PG_MAJOR client"
+
+      - name: Restore Storage
+        if: inputs.restore_storage
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.RESTORE_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RESTORE_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.RESTORE_S3_REGION }}
+          S3_ENDPOINT: ${{ secrets.RESTORE_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.RESTORE_S3_BUCKET }}
+        run: |
+          set -euo pipefail
+          # https://supabase.com/docs/guides/storage/s3/compatibility
+          aws configure set default.s3.addressing_style path
+          aws s3 sync "$RESTORE/storage" "s3://$S3_BUCKET" --endpoint-url "$S3_ENDPOINT" --only-show-errors
+          aws s3api list-objects-v2 --bucket "$S3_BUCKET" --endpoint-url "$S3_ENDPOINT" --output json \
+            | jq -r '.Contents[]? | "\(.Size) \(.Key)"' | LC_ALL=C sort > "$RUNNER_TEMP/bucket.list"
+          missing=$(LC_ALL=C sort "$RESTORE/storage.manifest" | LC_ALL=C comm -23 - "$RUNNER_TEMP/bucket.list" | wc -l)
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::$missing objects of the backup are missing from the bucket"
+            exit 1
+          fi
+          echo "Restored $(wc -l < "$RESTORE/storage.manifest") objects"
+
+      - name: Write the keys to Render
+        if: inputs.write_render_keys
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+          # keys.env 的值不是 secret，GitHub 不會自動遮蔽
+          set -a
+          . "$RESTORE/keys.env"
+          set +a
+          for name in FIELD_ENCRYPTION_KEYS BETTER_AUTH_SECRET; do
+            value=${!name}
+            if [ -z "$value" ]; then
+              echo "::warning::the backup has no $name; skipped"
+              continue
+            fi
+            echo "::add-mask::$value"
+            # https://api-docs.render.com/reference/update-env-var
+            jq -n --arg value "$value" '{ value: $value }' \
+              | curl -fsS -o /dev/null -X PUT \
+                -H "Authorization: Bearer $RENDER_API_KEY" -H 'Content-Type: application/json' \
+                --data @- "https://api.render.com/v1/services/$RENDER_SERVICE_ID/env-vars/$name"
+            echo "Wrote $name"
+          done
+          echo "::notice::deploy the Render service for the keys to take effect"

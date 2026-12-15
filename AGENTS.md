@@ -338,7 +338,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - 輪替 age 金鑰、`FIELD_ENCRYPTION_KEYS` 或 `BETTER_AUTH_SECRET` 時，同時更新 `biru-backups` 的 secrets，否則之後的備份帶著舊金鑰而驗證失敗。
 - 失敗只靠 GitHub Actions 的失敗通知信，所以不要關掉它。
 - 呼叫的是本 repo `master` 上的 workflow，checkout 的也是 `master`（呼叫檔的 `@master` 與 workflow 的 `ref: master` 要一起改），所以只有發佈進 `master` 的程式拿得到這些 secrets，備份的變更也要發佈後才生效。`develop` 的程式遲早會發佈，所以 `.github/workflows/` 與 `.github/backup-callers/` 的變更仍絕不自動 merge。
-- 手動還原：`gh release download <tag> -R YuanShuoHsu/biru-backups`，`cat backup.tar.age.* | age -d -i <私鑰檔> | tar -xf -`；在目標資料庫先 `DROP SCHEMA public CASCADE`（dump 會重建它）、`CREATE SCHEMA extensions`、`CREATE EXTENSION btree_gist WITH SCHEMA extensions`，再以同大版本的 `pg_restore --no-owner --no-acl --exit-on-error -d <目標> db.dump`，以 `counts.tsv` 核對筆數。
+- 還原：`.github/workflows/restore.yml` 與範本 `.github/backup-callers/restore.yml`（同樣照抄、呼叫 `@master`），只能在 `biru-backups` 手動觸發。輸入 `backup`（tag）、`target`（範本的選單，`DRILL`／`PRODUCTION`）與 `confirm`（再打一次 `target`，不同就失敗）；它下載並解密該備份，在目標資料庫刪掉 `public` 與 `drizzle` schema、建立 `extensions` schema 與 `btree_gist` 後，以目標的 Postgres 大版本跑 `pg_restore --no-owner --no-acl --exit-on-error`，再以 `counts.tsv` 核對（表不同就失敗，筆數不同只警告：它是 dump 結束後才查的）。目標連線放 `RESTORE_DB_URL_<TARGET>`，不接受直接輸入。選用、預設關閉：`restore_storage` 把物件寫回 `RESTORE_S3_{ENDPOINT,REGION,ACCESS_KEY_ID,SECRET_ACCESS_KEY,BUCKET}_<TARGET>` 的 bucket（不刪 bucket 裡多的物件；資料庫裡的圖片 URL 仍指向備份時的 `S3_PUBLIC_URL`）；`write_render_keys` 以 `RENDER_API_KEY` 把備份裡的兩把金鑰寫進 `RENDER_SERVICE_ID_<TARGET>` 的服務（部署後生效）。新增目標要同時改範本的選單與這些 secrets。手動還原照 workflow 的步驟做。
 
 ## 程式碼註解（Code Comments）
 
