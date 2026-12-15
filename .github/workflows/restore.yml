@@ -109,6 +109,7 @@ jobs:
           set -euo pipefail
           major=$(psql "$RESTORE_DB_URL" -Atc 'SHOW server_version_num')
           PG_MAJOR=$((major / 10000))
+          docker run --rm -v "$RESTORE:/restore:ro" "postgres:$PG_MAJOR" pg_restore -l /restore/db.dump > /dev/null
           # dump 帶 CREATE SCHEMA public 與 drizzle；btree_gist 在 Supabase 的 extensions schema
           psql "$RESTORE_DB_URL" -q -v ON_ERROR_STOP=1 \
             -c 'SET client_min_messages = warning' \
