@@ -444,6 +444,11 @@ export type I18nTranslations = {
             "kitchenStationNameTaken": string;
             "kitchenStationNotFound": string;
         };
+        "leaderboards": {
+            "leaderboardConsentRequired": string;
+            "leaderboardNicknameRequired": string;
+            "leaderboardNicknameReserved": string;
+        };
         "memberTiers": {
             "bronze": string;
             "gold": string;

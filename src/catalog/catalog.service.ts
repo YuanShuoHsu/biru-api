@@ -1199,6 +1199,7 @@ export class CatalogService {
 
   async createModifierGroup(
     data: CreateCatalogModifierGroupDto,
+    ownerOrganizationId: string | null = null,
   ): Promise<CatalogModifierGroup> {
     validateSelectionCounts(
       data.minSelectionCount ?? 0,
@@ -1209,11 +1210,15 @@ export class CatalogService {
       await tx
         .update(catalogModifierGroup)
         .set({ sortOrder: sql`${catalogModifierGroup.sortOrder} + 1` })
-        .where(isNull(catalogModifierGroup.ownerOrganizationId));
+        .where(
+          ownerOrganizationId === null
+            ? isNull(catalogModifierGroup.ownerOrganizationId)
+            : eq(catalogModifierGroup.ownerOrganizationId, ownerOrganizationId),
+        );
 
       const [created] = await tx
         .insert(catalogModifierGroup)
-        .values({ id: uuidv4(), sortOrder: 0, ...data })
+        .values({ id: uuidv4(), ownerOrganizationId, sortOrder: 0, ...data })
         .returning();
 
       return created;
@@ -1246,17 +1251,24 @@ export class CatalogService {
   async updateModifierGroup(
     id: string,
     data: UpdateCatalogModifierGroupDto,
+    ownerOrganizationId?: string,
   ): Promise<CatalogModifierGroup> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
         .select({
+          ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
           minSelectionCount: catalogModifierGroup.minSelectionCount,
           maxSelectionCount: catalogModifierGroup.maxSelectionCount,
         })
         .from(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, id))
         .for('update');
-      if (!current) throw notFoundError('catalogModifierGroupNotFound');
+      if (
+        !current ||
+        (ownerOrganizationId !== undefined &&
+          current.ownerOrganizationId !== ownerOrganizationId)
+      )
+        throw notFoundError('catalogModifierGroupNotFound');
       validateSelectionCounts(
         data.minSelectionCount ?? current.minSelectionCount,
         data.maxSelectionCount === undefined
@@ -1360,14 +1372,24 @@ export class CatalogService {
     });
   }
 
-  async deleteModifierGroup(id: string): Promise<CatalogModifierGroup> {
+  async deleteModifierGroup(
+    id: string,
+    ownerOrganizationId?: string,
+  ): Promise<CatalogModifierGroup> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ id: catalogModifierGroup.id })
+        .select({
+          ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
+        })
         .from(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, id))
         .for('update');
-      if (!current) throw notFoundError('catalogModifierGroupNotFound');
+      if (
+        !current ||
+        (ownerOrganizationId !== undefined &&
+          current.ownerOrganizationId !== ownerOrganizationId)
+      )
+        throw notFoundError('catalogModifierGroupNotFound');
       await tx
         .select({ id: catalogModifier.id })
         .from(catalogModifier)

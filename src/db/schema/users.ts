@@ -11,6 +11,7 @@ import {
   check,
   index,
   integer,
+  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -32,6 +33,21 @@ export const loginMethods = [
   'emailVerification',
 ] as const;
 export type LoginMethod = (typeof loginMethods)[number];
+
+export const leaderboardDisplayEnum = pgEnum('leaderboard_display', [
+  'anonymous',
+  'name',
+  'nickname',
+]);
+export type LeaderboardDisplay =
+  (typeof leaderboardDisplayEnum.enumValues)[number];
+
+export const moderationStatusEnum = pgEnum('moderation_status', [
+  'pending',
+  'passed',
+  'rejected',
+]);
+export type ModerationStatus = (typeof moderationStatusEnum.enumValues)[number];
 
 export const user = pgTable(
   'user',
@@ -58,6 +74,24 @@ export const user = pgTable(
     // gender: gendersEnum().default(DEFAULT_GENDER).notNull(),
     lang: languagesEnum().default(DEFAULT_LANGUAGE).notNull(),
     lastName: text('last_name'),
+    leaderboardConsentAt: timestamp('leaderboard_consent_at'),
+    leaderboardDisplay: leaderboardDisplayEnum('leaderboard_display')
+      .default('anonymous')
+      .notNull(),
+    leaderboardNickname: text('leaderboard_nickname'),
+    leaderboardNicknameMemberAvatar: boolean(
+      'leaderboard_nickname_member_avatar',
+    )
+      .default(false)
+      .notNull(),
+    leaderboardNicknameModerationStatus: moderationStatusEnum(
+      'leaderboard_nickname_moderation_status',
+    )
+      .default('pending')
+      .notNull(),
+    nameModerationStatus: moderationStatusEnum('name_moderation_status')
+      .default('pending')
+      .notNull(),
     phoneNumber: text('phone_number'),
     phoneNumberVerified: boolean('phone_number_verified')
       .default(false)

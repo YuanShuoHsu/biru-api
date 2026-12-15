@@ -352,6 +352,11 @@
     "kitchenStationNameTaken": "This store already has a kitchen station with this name. Please choose another name",
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted"
   },
+  "leaderboards": {
+    "leaderboardConsentRequired": "Please review and agree to what will be shown before showing your name or nickname",
+    "leaderboardNicknameRequired": "Please set a nickname before choosing to show it",
+    "leaderboardNicknameReserved": "Nicknames can't contain words related to the store or staff. Please choose another nickname"
+  },
   "memberTiers": {
     "bronze": "Young Cat",
     "gold": "Cat Alien",

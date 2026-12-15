@@ -1,5 +1,15 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lt,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 
 import {
   PLATFORM_TIMEZONE,
@@ -33,6 +43,11 @@ import type {
   LeaderboardDto,
   MyLeaderboardRankDto,
 } from './dto/leaderboard.dto.js';
+import {
+  ANONYMOUS_IDENTITY,
+  leaderboardIdentityColumns,
+  publicIdentity,
+} from './leaderboard-identity.js';
 
 interface RankedMember {
   userId: string;
@@ -117,21 +132,32 @@ export class LeaderboardsService {
     offset = 0,
   }: LeaderboardQueryDto): Promise<LeaderboardDto> {
     const members = await this.ranking(board, scope, organizationSlug, period);
+    const page = members.slice(offset, offset + limit);
+    const identities = await this.identities(page.map(({ userId }) => userId));
 
     return {
       period,
       board,
       scope,
       total: members.length,
-      data: members.slice(offset, offset + limit).map(({ rank, value }) => ({
-        rank,
-        value,
-        display: 'anonymous',
-        name: null,
-        imageUrl: null,
-        serial: null,
-      })),
+      data: page.map(({ userId, rank, value }) => {
+        const identity = identities.get(userId);
+        return {
+          rank,
+          value,
+          ...(identity ? publicIdentity(identity) : ANONYMOUS_IDENTITY),
+          serial: null,
+        };
+      }),
     };
+  }
+
+  private async identities(userIds: string[]) {
+    const rows = await this.db
+      .select({ id: user.id, ...leaderboardIdentityColumns })
+      .from(user)
+      .where(inArray(user.id, userIds));
+    return new Map(rows.map(({ id, ...row }) => [id, row]));
   }
 
   listMine(
