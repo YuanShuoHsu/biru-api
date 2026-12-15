@@ -82,6 +82,7 @@ describe('TabletsService（PGlite）', () => {
       10 * 60 * 1000,
     );
     expect(pairing.qrSvg).toMatch(/^<svg/);
+    expect(pairing.interval).toBe(5);
     const { rows } = await client.query(
       `select code_hash, poll_secret_hash, tablet_device_id from tablet_pairing where id = $1`,
       [pairing.id],
@@ -220,6 +221,24 @@ describe('TabletsService（PGlite）', () => {
       `select credential_hash from tablet_device`,
     );
     expect(devices.rows).toEqual([{ credential_hash: null }]);
+  });
+
+  it('快到期才核准時，留至少 1 分鐘讓平板輪詢領取憑證', async () => {
+    const pairing = await service.createPairing();
+    await client.query(
+      `update tablet_pairing set expires_at = now() + interval '2 seconds' where id = $1`,
+      [pairing.id],
+    );
+
+    await pair(pairing.code);
+
+    const { rows } = await client.query<{ remaining: number }>(
+      `select extract(epoch from expires_at - now()) as remaining from tablet_pairing where id = $1`,
+      [pairing.id],
+    );
+    expect(Number(rows[0].remaining)).toBeGreaterThan(55);
+    const { body } = await pollAsTablet(pairing.id, pairing.pollSecret);
+    expect(body).toMatchObject({ status: 'approved' });
   });
 
   it('撤銷過的平板不能領取憑證', async () => {

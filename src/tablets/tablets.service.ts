@@ -19,6 +19,8 @@ import type { CreateTabletDto, TabletResponseDto } from './dto/tablet.dto.js';
 import {
   hashSecret,
   normalizePairingCode,
+  APPROVED_PAIRING_MIN_TTL_MS,
+  PAIRING_POLL_INTERVAL_SECONDS,
   PAIRING_TTL_MS,
   pairingCode,
   randomSecret,
@@ -85,6 +87,7 @@ export class TabletsService {
         code,
         pollSecret,
         expiresAt,
+        interval: PAIRING_POLL_INTERVAL_SECONDS,
         qrSvg: await QRCode.toString(url.href, { type: 'svg' }),
       };
     }
@@ -97,7 +100,7 @@ export class TabletsService {
   ): Promise<TabletResponseDto> {
     return this.db.transaction(async (tx) => {
       const [pairing] = await tx
-        .select({ id: tabletPairing.id })
+        .select({ id: tabletPairing.id, expiresAt: tabletPairing.expiresAt })
         .from(tabletPairing)
         .where(
           and(
@@ -121,7 +124,15 @@ export class TabletsService {
         .returning(columns);
       await tx
         .update(tabletPairing)
-        .set({ tabletDeviceId: device.id })
+        .set({
+          tabletDeviceId: device.id,
+          expiresAt: new Date(
+            Math.max(
+              pairing.expiresAt.getTime(),
+              Date.now() + APPROVED_PAIRING_MIN_TTL_MS,
+            ),
+          ),
+        })
         .where(eq(tabletPairing.id, pairing.id));
 
       return device;

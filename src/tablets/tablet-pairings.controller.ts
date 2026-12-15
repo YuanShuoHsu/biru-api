@@ -40,12 +40,9 @@ export class TabletPairingsController {
     return this.tabletsService.createPairing();
   }
 
+  // 帶著 256-bit 的 pollSecret 才查得到，沒有可猜的空間；掛防猜測的限流會讓同店多台平板輪詢到一半被擋
   @Post(':pairingId/poll')
   @HttpCode(200)
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
   @ApiOkResponse({ type: TabletPairingPollResponseDto })
   @ApiOperation({
     summary: '平板輪詢綁定結果：門市擁有者核准後以 cookie 發出裝置憑證',

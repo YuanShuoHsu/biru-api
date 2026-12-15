@@ -14,6 +14,8 @@ export class TabletPairingResponseDto {
   @ApiProperty({ description: '只交給這台平板，輪詢時帶上' })
   pollSecret: string;
   @ApiProperty() expiresAt: Date;
+  @ApiProperty({ description: '輪詢間隔秒數' })
+  interval: number;
   @ApiProperty({ description: '後台綁定網址的 QR code（SVG）' })
   qrSvg: string;
 }

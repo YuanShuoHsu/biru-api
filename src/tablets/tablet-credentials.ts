@@ -8,6 +8,9 @@ import { setSiteCookie, siteCookieName } from '../common/utils/cookies.js';
 export const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const PAIRING_CODE_LENGTH = 8;
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
+// https://www.rfc-editor.org/rfc/rfc8628#section-3.2
+export const PAIRING_POLL_INTERVAL_SECONDS = 5;
+export const APPROVED_PAIRING_MIN_TTL_MS = 60 * 1000;
 
 // https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/
 // 瀏覽器把 cookie 的有效期截短在 400 天
