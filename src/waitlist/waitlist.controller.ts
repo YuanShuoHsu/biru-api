@@ -44,12 +44,17 @@ import {
   ApiQrCardPdf,
   qrCardPdfFile,
 } from '../orders/qr-card-pdf.decorator.js';
+import { ORDER_QR_SESSION_COOKIE } from '../orders/order-qr-token.js';
 import { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
 
 import {
   CreateWaitlistTicketDto,
   StaffWaitlistTicketDto,
 } from './dto/create-waitlist-ticket.dto.js';
+import {
+  SeatWaitlistTicketsDto,
+  SeatWaitlistTicketsResponseDto,
+} from './dto/seat-waitlist-tickets.dto.js';
 import {
   AdminWaitlistResponseDto,
   WaitlistErrorResponseDto,
@@ -285,6 +290,30 @@ export class WaitlistController {
     @Param('ticketId') ticketId: string,
   ): Promise<WaitlistTicketResponseDto> {
     return this.waitlistService.confirmTicket(organizationSlug, ticketId);
+  }
+
+  @Post('tickets/seat')
+  @Throttle({
+    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
+    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
+  })
+  @ApiOperation({
+    summary: '顧客掃內用桌號 QR code 後入座',
+    description:
+      '須持有該門市的內用桌號點餐 QR session；只把已叫號的號碼牌標成入座',
+  })
+  seatAtTable(
+    @Param('organizationSlug') organizationSlug: string,
+    @Body() dto: SeatWaitlistTicketsDto,
+    @Session() session: UserSession | null,
+    @Req() req: Request,
+  ): Promise<SeatWaitlistTicketsResponseDto> {
+    return this.waitlistService.seatAtTable(
+      organizationSlug,
+      req.cookies?.[ORDER_QR_SESSION_COOKIE] as string | undefined,
+      dto.ticketIds,
+      session?.user.id || null,
+    );
   }
 
   @Patch('tickets/:ticketId')

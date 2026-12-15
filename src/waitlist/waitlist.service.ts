@@ -86,6 +86,7 @@ import type {
   WaitlistTicketListItemDto,
   WaitlistTicketResponseDto,
 } from './dto/waitlist-response.dto.js';
+import type { SeatWaitlistTicketsResponseDto } from './dto/seat-waitlist-tickets.dto.js';
 import {
   WAITLIST_TICKET_DATE_FILTER_FIELDS,
   WAITLIST_TICKET_ENUM_FILTER_FIELDS,
@@ -750,6 +751,45 @@ export class WaitlistService {
     this.emitUpdated(updated.organizationId, null);
 
     return this.toTicketResponse(updated, await this.countAhead(updated));
+  }
+
+  async seatAtTable(
+    organizationSlug: string,
+    orderQrSessionValue: string | undefined,
+    ticketIds: string[],
+    userId: string | null,
+  ): Promise<SeatWaitlistTicketsResponseDto> {
+    const session = await this.orderQrService.findSession(
+      organizationSlug,
+      orderQrSessionValue,
+    );
+    if (session.mode !== 'dineIn' || (!ticketIds.length && !userId))
+      return { tickets: [] };
+
+    const org = await this.getOrgBySlug(organizationSlug);
+    const seated = await this.db
+      .update(waitlistTicket)
+      .set({ endedAt: new Date(), status: 'seated' })
+      .where(
+        and(
+          eq(waitlistTicket.organizationId, org.id),
+          eq(waitlistTicket.status, 'called'),
+          or(
+            ticketIds.length
+              ? inArray(waitlistTicket.id, ticketIds)
+              : undefined,
+            userId ? eq(waitlistTicket.userId, userId) : undefined,
+          ),
+        ),
+      )
+      .returning();
+
+    for (const ticket of seated)
+      this.emitUpdated(org.id, { id: ticket.id, status: ticket.status });
+
+    return {
+      tickets: seated.map((ticket) => this.toTicketResponse(ticket, 0)),
+    };
   }
 
   async transitionTicket(
