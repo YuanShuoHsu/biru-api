@@ -419,27 +419,26 @@ const lockOwnedModifier = async (
   id: string,
   ownerOrganizationId?: string,
 ) => {
-  const [current] = await tx
-    .select({ ownerOrganizationId: catalogModifierGroup.ownerOrganizationId })
-    .from(catalogModifier)
-    .innerJoin(
-      catalogModifierGroup,
-      eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
-    )
-    .where(eq(catalogModifier.id, id))
-    .for('share', { of: catalogModifierGroup });
-  if (
-    !current ||
-    (ownerOrganizationId !== undefined &&
-      current.ownerOrganizationId !== ownerOrganizationId)
-  )
-    throw notFoundError('catalogModifierNotFound');
+  if (ownerOrganizationId !== undefined) {
+    const [current] = await tx
+      .select({ ownerOrganizationId: catalogModifierGroup.ownerOrganizationId })
+      .from(catalogModifier)
+      .innerJoin(
+        catalogModifierGroup,
+        eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+      )
+      .where(eq(catalogModifier.id, id))
+      .for('share', { of: catalogModifierGroup });
+    if (current?.ownerOrganizationId !== ownerOrganizationId)
+      throw notFoundError('catalogModifierNotFound');
+  }
 
-  await tx
+  const [locked] = await tx
     .select({ id: catalogModifier.id })
     .from(catalogModifier)
     .where(eq(catalogModifier.id, id))
     .for('update');
+  if (!locked) throw notFoundError('catalogModifierNotFound');
 };
 
 const ownedByOther = (
@@ -1490,7 +1489,7 @@ export class CatalogService {
         })
         .from(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, catalogModifierGroupId))
-        .for('share');
+        .for(ownerOrganizationId === undefined ? 'key share' : 'share');
       if (
         !group ||
         (ownerOrganizationId !== undefined &&
