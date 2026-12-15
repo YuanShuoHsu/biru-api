@@ -43,6 +43,22 @@ export class TabletResponseDto {
   lastSeenAt: Date | null;
   @ApiProperty({ nullable: true, type: Date })
   revokedAt: Date | null;
+  @ApiProperty({ description: '平板是否已領取裝置憑證' })
+  claimed: boolean;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
+}
+
+export class CurrentTabletResponseDto {
+  @ApiProperty() id: string;
+  @ApiProperty() name: string;
+  @ApiProperty({
+    enum: tabletPurposeEnum.enumValues,
+    enumName: 'TabletPurpose',
+  })
+  purpose: TabletPurpose;
+  @ApiProperty() organizationSlug: string;
+  @ApiProperty() organizationName: string;
+  @ApiProperty({ nullable: true, type: Number })
+  dineInTableCount: number | null;
 }

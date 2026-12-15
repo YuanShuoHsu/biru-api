@@ -885,7 +885,10 @@
   },
   "tablets": {
     "tabletPairingCodeInvalid": "配对代码不正确或已过期，请确认平板上的代码后再试一次",
-    "tabletPairingNotFound": "找不到配对请求或已过期，请在平板上重新产生代码"
+    "tabletPairingNotFound": "找不到配对请求或已过期，请在平板上重新产生代码",
+    "tabletNotFound": "找不到平板或已解除绑定",
+    "tabletNotPaired": "这台平板尚未绑定，请重新绑定",
+    "tabletPurposeNotAllowed": "这台平板不能用于这项操作"
   },
   "waitlist": {
     "guest": {

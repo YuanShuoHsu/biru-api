@@ -885,7 +885,10 @@
   },
   "tablets": {
     "tabletPairingCodeInvalid": "ペアリングコードが正しくないか、有効期限が切れています。タブレットのコードを確認してもう一度お試しください",
-    "tabletPairingNotFound": "ペアリングのリクエストが見つからないか、有効期限が切れています。タブレットで新しいコードを表示してください"
+    "tabletPairingNotFound": "ペアリングのリクエストが見つからないか、有効期限が切れています。タブレットで新しいコードを表示してください",
+    "tabletNotFound": "タブレットが見つからないか、すでに解除されています",
+    "tabletNotPaired": "このタブレットはペアリングされていません。もう一度ペアリングしてください",
+    "tabletPurposeNotAllowed": "このタブレットはこの用途に使えません"
   },
   "waitlist": {
     "guest": {
