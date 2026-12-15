@@ -5,6 +5,7 @@ import { EcpayAttentionController } from './ecpay-attention.controller.js';
 import { EcpayMerchantsController } from './ecpay-merchants.controller.js';
 import { EcpayController } from './ecpay.controller.js';
 import { InvoicePrinterController } from './invoice-printer.controller.js';
+import { TaxRegistrationController } from './tax-registration.controller.js';
 
 import { EcpayAddInvoiceWordSettingService } from './services/ecpay-add-invoice-word-setting.service.js';
 import { EcpayAllowanceInvoiceService } from './services/ecpay-allowance-invoice.service.js';
@@ -58,6 +59,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayOrderPaymentNotificationController,
     EcpayOrderRefundController,
     InvoicePrinterController,
+    TaxRegistrationController,
   ],
   providers: [
     EcpayAllowanceInvoiceService,

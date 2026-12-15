@@ -165,3 +165,17 @@ describe('dining table permissions', () => {
       );
   });
 });
+
+describe('tax registration permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', false],
+    ['member', false],
+    ['user', false],
+  ])('%s can read and update the tax registration: %s', (role, expected) => {
+    for (const action of ['read', 'update'])
+      expect(isAuthorized(role, { taxRegistration: [action] }), action).toBe(
+        expected,
+      );
+  });
+});

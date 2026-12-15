@@ -244,4 +244,58 @@ describe('EcpayMerchantsService（PGlite）', () => {
       service.removeMerchant('missing', 'invoice'),
     ).rejects.toMatchObject(notFound);
   });
+
+  it('沒有設定時統編與稅籍日期都是 null', async () => {
+    expect(await service.taxRegistration('org')).toEqual({
+      taxId: null,
+      taxSuspendedFrom: null,
+      taxResumedOn: null,
+      taxDeregisteredOn: null,
+    });
+  });
+
+  it('統編與稅籍日期可在發票特店之前或之後設定，不動到特店與金鑰', async () => {
+    const registration = {
+      taxId: '22099131',
+      taxSuspendedFrom: '2027-03-01',
+      taxResumedOn: null,
+      taxDeregisteredOn: null,
+    };
+    expect(await service.setTaxRegistration('org', registration)).toEqual(
+      registration,
+    );
+    expect(await service.taxRegistration('org')).toEqual(registration);
+    expect((await invoiceRow())!.invoiceMerchantId).toBeNull();
+
+    await service.setMerchant('org', 'invoice', credentials);
+    const before = (await invoiceRow())!;
+    const resumed = { ...registration, taxResumedOn: '2027-06-01' };
+    await service.setTaxRegistration('org', resumed);
+    const after = (await invoiceRow())!;
+
+    expect(await service.taxRegistration('org')).toEqual(resumed);
+    expect(after).toMatchObject({
+      invoiceMerchantId: before.invoiceMerchantId,
+      encryptedHashKey: before.encryptedHashKey,
+      encryptedHashIv: before.encryptedHashIv,
+      invoiceCredentialsUpdatedAt: before.invoiceCredentialsUpdatedAt,
+    });
+    expect(
+      diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS.invoiceSetting),
+    ).toEqual({ taxResumedOn: { before: null, after: '2027-06-01' } });
+  });
+
+  it('移除發票特店後保留統編與稅籍日期', async () => {
+    const registration = {
+      taxId: '22099131',
+      taxSuspendedFrom: null,
+      taxResumedOn: null,
+      taxDeregisteredOn: '2027-12-31',
+    };
+    await service.setMerchant('org', 'invoice', credentials);
+    await service.setTaxRegistration('org', registration);
+    await service.removeMerchant('org', 'invoice');
+
+    expect(await service.taxRegistration('org')).toEqual(registration);
+  });
 });
