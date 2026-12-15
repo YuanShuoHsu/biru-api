@@ -10,5 +10,9 @@
   "waitlist_asked": {
     "title": "{organizationName}: 곧 차례입니다",
     "body": "{ticketNumber}번 차례가 곧 다가옵니다. 대기를 유지하시겠어요?"
+  },
+  "waitlist_actions": {
+    "confirm": "대기 유지",
+    "cancel": "대기 취소"
   }
 }

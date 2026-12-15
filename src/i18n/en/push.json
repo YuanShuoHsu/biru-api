@@ -10,5 +10,9 @@
   "waitlist_asked": {
     "title": "{organizationName}: your turn is coming up",
     "body": "{ticketNumber} is almost up. Would you like to keep your place?"
+  },
+  "waitlist_actions": {
+    "confirm": "Keep my place",
+    "cancel": "Leave the waitlist"
   }
 }
