@@ -243,7 +243,8 @@
     "returnUrlNotAllowed": "이 리디렉션 URL은 사용할 수 없습니다",
     "smtpTestFailed": "테스트 이메일을 보내지 못했습니다. SMTP 설정을 확인한 후 다시 시도해 주세요",
     "statsSinceNotMonthStart": "시작 시간은 플랫폼 시간대 기준 매월 1일이어야 합니다",
-    "tooManyRequests": "요청이 너무 많습니다"
+    "tooManyRequests": "요청이 너무 많습니다",
+    "twoFactorRequired": "관리자 화면을 사용하려면 2단계 인증을 활성화하고 2단계 인증 또는 패스키로 로그인하세요"
   },
   "gcis": {
     "companyNotFound": "이 사업자 등록번호에 해당하는 회사 또는 상업 등록 정보를 찾을 수 없습니다. 상호와 주소를 직접 입력해 주세요",

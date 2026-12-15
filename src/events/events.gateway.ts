@@ -32,8 +32,11 @@ import type { WaitlistUpdatedEvent } from './waitlist-updated.event.js';
 import { WAITLIST_UPDATED_EVENT } from './waitlist-updated.event.js';
 
 import { Namespace, Socket } from 'socket.io';
+import type { Auth } from '../auth/index.js';
+import { hasTwoFactorSession } from '../auth/login-method.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { AllWsExceptionsFilter } from '../common/filters/all-ws-exceptions.filter.js';
+import { twoFactorRequiredError } from '../common/utils/two-factor-required-error.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
@@ -142,7 +145,7 @@ export class EventsGateway implements OnGatewayConnection {
   private readonly prepEstimateRuns = new Map<string, number>();
 
   constructor(
-    private readonly authService: AuthService,
+    private readonly authService: AuthService<Auth>,
     private readonly publicMenusService: PublicMenusService,
     private readonly ordersService: OrdersService,
     private readonly prepEstimateService: PrepEstimateService,
@@ -216,7 +219,10 @@ export class EventsGateway implements OnGatewayConnection {
         });
         return this.ordersService.canReadOrderById(
           orderId,
-          session?.user ?? null,
+          session && {
+            id: session.user.id,
+            role: session.user.role ?? undefined,
+          },
           accessToken ?? null,
         );
       },
@@ -584,7 +590,13 @@ export class EventsGateway implements OnGatewayConnection {
       const role = (
         await findOrganizationRoles(this.db, organizationId, [userId])
       ).get(userId);
-      if (!role || !isAuthorized(role, action)) return false;
+      if (!role) return false;
+      if (!hasTwoFactorSession(session))
+        throw twoFactorRequiredError(
+          undefined,
+          i18n.t('common.exceptions.twoFactorRequired'),
+        );
+      if (!isAuthorized(role, action)) return false;
 
       (client.data as GatewaySocketData).userId = userId;
       return true;

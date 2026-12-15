@@ -20,6 +20,7 @@ import {
   resolveChangeLabels,
 } from '../common/utils/audit-resources.js';
 import * as schema from '../db/schema/index.js';
+import type { LoginMethod } from '../db/schema/users.js';
 import { forgetDeletedUser } from '../deleted-records/forget-user.js';
 import {
   latestDeletedRecordId,
@@ -33,6 +34,7 @@ import {
 } from './closure-guards.js';
 import { assertUserDeletable } from './deletion-guards.js';
 import type { LocalizeAuthError } from './i18n.js';
+import { hasTwoFactorSession } from './login-method.js';
 import { assertKeepsOwner, assertMayManageMember } from './owner-guards.js';
 import { removeRevokedPlatformAdminMemberships } from './platform-admin-members.js';
 import { rememberSignInLanguage } from './sign-up-language.js';
@@ -425,6 +427,26 @@ const assertFreshSession = async (
     throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
 };
 
+// 用 Google 或 Email 驗證登入的 session 新增通行金鑰後，就能以通行金鑰登入而不必通過兩步驟驗證
+const PASSKEY_REGISTER_PATHS = new Set([
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+]);
+
+const assertTwoFactorSession = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx<
+    { twoFactorEnabled?: boolean | null },
+    { loginMethod?: LoginMethod | null }
+  >(ctx);
+  if (session?.user.twoFactorEnabled && !hasTwoFactorSession(session))
+    throw new APIError('FORBIDDEN', {
+      message: 'Sign in again with two-step verification to add a passkey',
+      code: 'PASSKEY_REQUIRES_TWO_FACTOR_SIGN_IN',
+    });
+};
+
 // 帶著還沒啟用兩步驟驗證的 session 驗證 Email 驗證碼，plugin 會直接替帳號啟用，繞過 /two-factor/enable 的密碼確認
 const OTP_PATHS = new Set(['/two-factor/send-otp', '/two-factor/verify-otp']);
 
@@ -501,6 +523,9 @@ export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
       if (FRESH_SESSION_PATHS.has(ctx.path)) await assertFreshSession(ctx);
 
       if (OTP_PATHS.has(ctx.path)) await assertOtpNotEnabling(ctx);
+
+      if (PASSKEY_REGISTER_PATHS.has(ctx.path))
+        await assertTwoFactorSession(ctx);
 
       if (
         ctx.path === '/admin/remove-user' ||

@@ -43,3 +43,20 @@ export const loginMethodOf = async (
 
   return method;
 };
+
+const TWO_FACTOR_LOGIN_METHODS = new Set<LoginMethod>([
+  'twoFactor',
+  'trustedDevice',
+  'passkey',
+]);
+
+export const hasTwoFactorSession = ({
+  user,
+  session,
+}: {
+  user: { twoFactorEnabled?: boolean | null };
+  session: { loginMethod?: LoginMethod | null };
+}) =>
+  !!user.twoFactorEnabled &&
+  !!session.loginMethod &&
+  TWO_FACTOR_LOGIN_METHODS.has(session.loginMethod);

@@ -44,6 +44,7 @@ export type I18nTranslations = {
         "OTP_NOT_CONFIGURED": string;
         "OTP_NOT_ENABLED": string;
         "PASSKEY_NOT_FOUND": string;
+        "PASSKEY_REQUIRES_TWO_FACTOR_SIGN_IN": string;
         "PASSWORD_TOO_LONG": string;
         "PHONE_NUMBER_ALREADY_EXISTS": string;
         "PLATFORM_ADMIN_MEMBER_PROTECTED": string;
@@ -333,6 +334,7 @@ export type I18nTranslations = {
             "smtpTestFailed": string;
             "statsSinceNotMonthStart": string;
             "tooManyRequests": string;
+            "twoFactorRequired": string;
         };
         "gcis": {
             "companyNotFound": string;

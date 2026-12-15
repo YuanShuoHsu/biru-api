@@ -243,7 +243,8 @@
     "returnUrlNotAllowed": "不允許使用此返回網址",
     "smtpTestFailed": "測試郵件寄送失敗，請檢查 SMTP 設定後再試一次",
     "statsSinceNotMonthStart": "開始時間必須是平台時區的月初",
-    "tooManyRequests": "請求過多"
+    "tooManyRequests": "請求過多",
+    "twoFactorRequired": "請先啟用兩步驟驗證，並以兩步驟驗證或通行金鑰登入後再使用後台"
   },
   "gcis": {
     "companyNotFound": "找不到這個統一編號的公司或商業登記資料，請手動填寫名稱與地址",
