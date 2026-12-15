@@ -1,5 +1,5 @@
 {
-  "id": "454d47d3-607d-41d0-9b1d-12c02df4e9fb",
+  "id": "5d7c79dc-47d9-4f60-94a0-4e2a0202b6ef",
   "prevId": "d70d761a-266c-4b8c-84dc-14211ef7c2fe",
   "version": "7",
   "dialect": "postgresql",
@@ -11266,6 +11266,22 @@
           ],
           "isUnique": false,
           "where": "\"order\".\"order_status\" = 'OrderPaymentDue'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "order_unattended_paymentDate_idx": {
+          "name": "order_unattended_paymentDate_idx",
+          "columns": [
+            {
+              "expression": "payment_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"order\".\"order_status\" = 'OrderProcessing' and \"order\".\"unattended_notified_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

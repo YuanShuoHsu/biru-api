@@ -12,6 +12,7 @@ import {
   type AttendanceEventAction,
   attendanceEmployee,
   attendanceEvent,
+  attendanceShift,
 } from '../db/schema/attendance.js';
 import { order } from '../db/schema/orders.js';
 import {
@@ -38,6 +39,7 @@ const UNATTENDED_AFTER_MS = 60_000;
 const UNATTENDED_LOOKBACK_MS = 15 * 60_000;
 const STAFF_PUSH_TTL_SECONDS = 60 * 60;
 const ON_SHIFT_ACTIONS: AttendanceEventAction[] = ['clockIn', 'breakEnd'];
+const ON_SHIFT_GRACE_MS = 30 * 60_000;
 const MANAGER_ROLES: MemberRole[] = ['owner', 'admin'];
 
 type Audience = 'onShift' | 'managers';
@@ -64,6 +66,7 @@ export class StaffNotificationsService {
         and(
           eq(order.orderStatus, 'OrderProcessing'),
           isNull(order.unattendedNotifiedAt),
+          isNull(order.pickupTime),
           gte(
             order.paymentDate,
             new Date(now.getTime() - UNATTENDED_LOOKBACK_MS),
@@ -108,7 +111,7 @@ export class StaffNotificationsService {
         path: `/orders/board?${organizationQuery(slug)}`,
         tag: `order-unattended:${id}`,
         ttlSeconds: STAFF_PUSH_TTL_SECONDS,
-      });
+      }).catch((error: unknown) => this.logger.error(error));
     }
 
     return claimed.length;
@@ -117,7 +120,7 @@ export class StaffNotificationsService {
   async notifyOfflinePrinters(now = new Date()): Promise<number> {
     await this.db
       .update(printer)
-      .set({ offlineNotifiedAt: null })
+      .set({ offlineNotifiedAt: null, updatedAt: sql`${printer.updatedAt}` })
       .where(gt(printer.lastSeenAt, printer.offlineNotifiedAt));
 
     const offline = (await this.printersService.listOffline('invoice')).filter(
@@ -136,7 +139,7 @@ export class StaffNotificationsService {
 
     const claimed = await this.db
       .update(printer)
-      .set({ offlineNotifiedAt: now })
+      .set({ offlineNotifiedAt: now, updatedAt: sql`${printer.updatedAt}` })
       .where(
         and(
           inArray(
@@ -154,10 +157,10 @@ export class StaffNotificationsService {
         title: 'push.staff_printer_offline.title',
         body: 'push.staff_printer_offline.body',
         args: { organizationName: name },
-        path: `/organizations/${encodeURIComponent(slug)}/in-store`,
+        path: `/orders/board?${organizationQuery(slug)}`,
         tag: `printer-offline:${id}`,
         ttlSeconds: STAFF_PUSH_TTL_SECONDS,
-      });
+      }).catch((error: unknown) => this.logger.error(error));
     }
 
     return claimed.length;
@@ -215,15 +218,22 @@ export class StaffNotificationsService {
       .map(({ userId }) => userId);
     if (audience === 'managers' || !readers.length) return managers;
 
-    const lastActions = await this.db
+    const lastPunches = await this.db
       .selectDistinctOn([attendanceEmployee.userId], {
         userId: attendanceEmployee.userId,
         action: attendanceEvent.action,
+        startsAt: attendanceShift.startsAt,
+        endsAt: attendanceShift.endsAt,
+        status: attendanceShift.status,
       })
       .from(attendanceEvent)
       .innerJoin(
         attendanceEmployee,
         eq(attendanceEmployee.id, attendanceEvent.employeeId),
+      )
+      .innerJoin(
+        attendanceShift,
+        eq(attendanceShift.id, attendanceEvent.shiftId),
       )
       .where(
         and(
@@ -232,8 +242,14 @@ export class StaffNotificationsService {
         ),
       )
       .orderBy(attendanceEmployee.userId, desc(attendanceEvent.occurredAt));
-    const onShift = lastActions
-      .filter(({ action }) => ON_SHIFT_ACTIONS.includes(action))
+    const onShift = lastPunches
+      .filter(
+        ({ action, startsAt, endsAt, status }) =>
+          ON_SHIFT_ACTIONS.includes(action) &&
+          status !== 'cancelled' &&
+          startsAt.getTime() - ON_SHIFT_GRACE_MS <= now.getTime() &&
+          now.getTime() <= endsAt.getTime() + ON_SHIFT_GRACE_MS,
+      )
       .map(({ userId }) => userId);
 
     return onShift.length ? onShift : managers;

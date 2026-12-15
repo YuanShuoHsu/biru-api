@@ -17,7 +17,7 @@
   },
   "staff_order_unattended": {
     "title": "{organizationName}：新訂單沒人看",
-    "body": "{orderNumber} 號訂單已等候超過 1 分鐘，但沒有開著訂單看板，請查看。"
+    "body": "{orderNumber} 號訂單已等候超過 1 分鐘，但沒有開著訂單頁面，請查看。"
   },
   "staff_printer_offline": {
     "title": "{organizationName}：發票機離線",

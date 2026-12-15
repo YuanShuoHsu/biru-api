@@ -17,7 +17,7 @@
   },
   "staff_order_unattended": {
     "title": "{organizationName}: new order not seen",
-    "body": "Order {orderNumber} has been waiting over a minute and no order board is open. Please check it."
+    "body": "Order {orderNumber} has been waiting over a minute and no orders page is open. Please check it."
   },
   "staff_printer_offline": {
     "title": "{organizationName}: invoice printer offline",

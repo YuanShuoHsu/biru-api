@@ -185,6 +185,11 @@ export const order = pgTable(
     index('order_paymentDue_createdAt_idx')
       .on(table.createdAt)
       .where(sql`${table.orderStatus} = 'OrderPaymentDue'`),
+    index('order_unattended_paymentDate_idx')
+      .on(table.paymentDate)
+      .where(
+        sql`${table.orderStatus} = 'OrderProcessing' and ${table.unattendedNotifiedAt} is null`,
+      ),
     index('order_problem_createdAt_idx')
       .on(table.createdAt)
       .where(

@@ -17,7 +17,7 @@
   },
   "staff_order_unattended": {
     "title": "{organizationName}: 확인되지 않은 새 주문",
-    "body": "{orderNumber}번 주문이 1분 넘게 대기 중인데 주문 보드가 열려 있지 않습니다. 확인해 주세요."
+    "body": "{orderNumber}번 주문이 1분 넘게 대기 중인데 주문 화면이 열려 있지 않습니다. 확인해 주세요."
   },
   "staff_printer_offline": {
     "title": "{organizationName}: 영수증 프린터 오프라인",

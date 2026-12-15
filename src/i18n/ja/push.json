@@ -17,7 +17,7 @@
   },
   "staff_order_unattended": {
     "title": "{organizationName}：未確認の新規注文",
-    "body": "{orderNumber} 番の注文が 1 分以上待っていますが、注文ボードが開かれていません。確認してください。"
+    "body": "{orderNumber} 番の注文が 1 分以上待っていますが、注文画面が開かれていません。確認してください。"
   },
   "staff_printer_offline": {
     "title": "{organizationName}：レシートプリンターがオフラインです",

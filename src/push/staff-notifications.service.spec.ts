@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 
 import type { PGlite } from '@electric-sql/pglite';
@@ -44,11 +45,16 @@ describe('StaffNotificationsService', () => {
       userIds: userIds.toSorted(),
     }));
 
-  const punch = async (employeeId: string, actions: string[]) => {
+  const punch = async (
+    employeeId: string,
+    actions: string[],
+    shift: { endedMinutesAgo?: number; status?: string } = {},
+  ) => {
+    const endedMinutesAgo = shift.endedMinutesAgo ?? -240;
     await client.query(
-      `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at)
-       values ($1, $2, $1, now() - interval '4 hours', now() + interval '4 hours')`,
-      [employeeId, ORG],
+      `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, status)
+       values ($1, $2, $1, now() - make_interval(mins => $3 + 480), now() - make_interval(mins => $3), $4)`,
+      [employeeId, ORG, endedMinutesAgo, shift.status ?? 'scheduled'],
     );
     for (const [index, action] of actions.entries())
       await client.query(
@@ -172,6 +178,19 @@ describe('StaffNotificationsService', () => {
         { tag: 'order-unattended:o1', userIds: ['admin', 'owner'] },
       ]);
     });
+
+    it('班表結束超過寬限或已取消時，即使沒打下班卡也不算在班', async () => {
+      await punch('amy', ['clockIn'], { endedMinutesAgo: 31 });
+      await punch('ben', ['clockIn'], { status: 'cancelled' });
+      await punch('cat', ['clockIn'], { endedMinutesAgo: 29 });
+      await insertOrder('o1', 2);
+
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-unattended:o1', userIds: ['cat'] },
+      ]);
+    });
   });
 
   describe('notifyUnattendedOrders', () => {
@@ -204,6 +223,30 @@ describe('StaffNotificationsService', () => {
 
       isOrdersBoardWatched.mockReturnValue(false);
       await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
+    });
+
+    it('預約訂單不推', async () => {
+      await insertOrder('o1', 2);
+      await db
+        .update(order)
+        .set({ pickupTime: new Date(OPEN_AT.getTime() + 60 * MINUTE) })
+        .where(eq(order.id, 'o1'));
+
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(0);
+    });
+
+    it('一筆推播失敗不影響其他訂單', async () => {
+      pushToAdminUsers.mockRejectedValueOnce(new Error('push down'));
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      await insertOrder('o1', 3);
+      await insertOrder('o2', 2);
+
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(2);
+      expect(pushToAdminUsers).toHaveBeenCalledTimes(2);
+      expect(logged).toHaveBeenCalledTimes(1);
+      logged.mockRestore();
     });
 
     it('不在製作中的訂單不推', async () => {
@@ -248,7 +291,7 @@ describe('StaffNotificationsService', () => {
         { tag: 'printer-offline:p1', userIds: ['admin', 'owner'] },
       ]);
       expect(pushToAdminUsers.mock.calls[0][1].path).toBe(
-        '/organizations/biru/in-store',
+        '/orders/board?organization=biru',
       );
 
       await db
