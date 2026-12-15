@@ -17,7 +17,11 @@ import {
 } from '../../auth/permissions.js';
 import { accessForbiddenError } from '../../common/utils/access-forbidden-error.js';
 import { organizationReadOnlyError } from '../../common/utils/organization-closure.js';
-import { catalogItem, catalogSection } from '../../db/schema/catalog.js';
+import {
+  catalogItem,
+  catalogModifierGroup,
+  catalogSection,
+} from '../../db/schema/catalog.js';
 import { ingredient, recipe, supplier } from '../../db/schema/inventory.js';
 import {
   menu,
@@ -266,6 +270,15 @@ export class RolesGuard implements CanActivate {
       case 'catalogItemId': {
         const row = await this.db.query.catalogItem.findFirst({
           where: eq(catalogItem.id, params.catalogItemId),
+          columns: { ownerOrganizationId: true },
+        });
+
+        return row?.ownerOrganizationId ?? undefined;
+      }
+
+      case 'catalogModifierGroupId': {
+        const row = await this.db.query.catalogModifierGroup.findFirst({
+          where: eq(catalogModifierGroup.id, params.catalogModifierGroupId),
           columns: { ownerOrganizationId: true },
         });
 
