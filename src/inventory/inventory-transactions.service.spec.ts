@@ -21,6 +21,7 @@ import { modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MENU_UPDATED_EVENT } from '../events/menu-updated.event.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import {
   InsufficientStockError,
   InventoryTransactionsService,
@@ -44,7 +45,11 @@ describe('庫存扣除、還原與自動售完', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new InventoryTransactionsService(db, new EventEmitter2());
+    service = new InventoryTransactionsService(
+      db,
+      new EventEmitter2(),
+      new IngredientPriceHistoryService(db),
+    );
     eventEmitter = new EventEmitter2();
     menuStock = new MenuStockService(db, eventEmitter);
   }, 60_000);
@@ -407,11 +412,11 @@ describe('庫存扣除、還原與自動售完', () => {
       ]);
 
       await logged.transaction((tx) =>
-        new InventoryTransactionsService(logged, new EventEmitter2()).consume(
-          'o1',
-          tx,
-          { enforceStock: true },
-        ),
+        new InventoryTransactionsService(
+          logged,
+          new EventEmitter2(),
+          new IngredientPriceHistoryService(logged),
+        ).consume('o1', tx, { enforceStock: true }),
       );
 
       const locks = queries.filter((query) => query.endsWith('for update'));

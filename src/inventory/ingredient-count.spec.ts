@@ -31,7 +31,11 @@ describe('盤點的低庫存通知', () => {
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
     eventEmitter = new EventEmitter2();
-    service = new InventoryTransactionsService(db, eventEmitter);
+    service = new InventoryTransactionsService(
+      db,
+      eventEmitter,
+      new IngredientPriceHistoryService(db),
+    );
     ingredients = new IngredientsService(
       db,
       service,

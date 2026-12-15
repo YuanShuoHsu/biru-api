@@ -12,6 +12,7 @@ import { ingredient, inventoryTransaction } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import {
   INVENTORY_TRANSACTION_EXPORT_MAX_ROWS,
   InventoryTransactionsService,
@@ -44,7 +45,11 @@ describe('登記食材報廢', () => {
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
     eventEmitter = new EventEmitter2();
-    service = new InventoryTransactionsService(db, eventEmitter);
+    service = new InventoryTransactionsService(
+      db,
+      eventEmitter,
+      new IngredientPriceHistoryService(db),
+    );
   }, 60_000);
 
   afterAll(async () => {

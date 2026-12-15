@@ -54,7 +54,11 @@ describe('來源食譜', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    transactions = new InventoryTransactionsService(db, new EventEmitter2());
+    transactions = new InventoryTransactionsService(
+      db,
+      new EventEmitter2(),
+      new IngredientPriceHistoryService(db),
+    );
     ingredients = new IngredientsService(
       db,
       transactions,

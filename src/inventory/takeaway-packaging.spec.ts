@@ -17,6 +17,7 @@ import type {
 } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import {
   InsufficientStockError,
   InventoryTransactionsService,
@@ -34,7 +35,11 @@ describe('外帶杯材依冷熱、容量與下單時存下的封口扣庫存', (
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new InventoryTransactionsService(db, new EventEmitter2());
+    service = new InventoryTransactionsService(
+      db,
+      new EventEmitter2(),
+      new IngredientPriceHistoryService(db),
+    );
   }, 60_000);
 
   afterAll(async () => {

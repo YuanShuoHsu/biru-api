@@ -17,6 +17,7 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 
 const ORG = 'org';
@@ -47,7 +48,11 @@ describe('製作一批半成品', () => {
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
     eventEmitter = new EventEmitter2();
-    service = new InventoryTransactionsService(db, eventEmitter);
+    service = new InventoryTransactionsService(
+      db,
+      eventEmitter,
+      new IngredientPriceHistoryService(db),
+    );
   }, 60_000);
 
   afterAll(async () => {
