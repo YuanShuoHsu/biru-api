@@ -34,8 +34,8 @@ export class EcpayMerchantsService {
     const [found] = await this.db
       .select({
         operatingType: organizationOperatingType.operatingType,
-        paymentMerchantId: organizationPaymentMerchant.merchantId,
-        invoiceMerchantId: organizationInvoiceSetting.merchantId,
+        paymentMerchantId: organizationPaymentMerchant.paymentMerchantId,
+        invoiceMerchantId: organizationInvoiceSetting.invoiceMerchantId,
       })
       .from(organization)
       .leftJoin(
@@ -74,19 +74,38 @@ export class EcpayMerchantsService {
     });
     if (!found) throw organizationNotFoundError();
 
-    const merchant = {
-      merchantId,
+    const credentials = {
       encryptedHashKey: encryptField(hashKey, 'ecpayMerchant'),
       encryptedHashIv: encryptField(hashIv, 'ecpayMerchant'),
     };
-    const table =
-      kind === 'payment'
-        ? organizationPaymentMerchant
-        : organizationInvoiceSetting;
-    await this.db
-      .insert(table)
-      .values({ organizationId, ...merchant })
-      .onConflictDoUpdate({ target: table.organizationId, set: merchant });
+    const updatedAt = new Date();
+    if (kind === 'payment') {
+      const merchant = {
+        paymentMerchantId: merchantId,
+        ...credentials,
+        paymentCredentialsUpdatedAt: updatedAt,
+      };
+      await this.db
+        .insert(organizationPaymentMerchant)
+        .values({ organizationId, ...merchant })
+        .onConflictDoUpdate({
+          target: organizationPaymentMerchant.organizationId,
+          set: merchant,
+        });
+    } else {
+      const merchant = {
+        invoiceMerchantId: merchantId,
+        ...credentials,
+        invoiceCredentialsUpdatedAt: updatedAt,
+      };
+      await this.db
+        .insert(organizationInvoiceSetting)
+        .values({ organizationId, ...merchant })
+        .onConflictDoUpdate({
+          target: organizationInvoiceSetting.organizationId,
+          set: merchant,
+        });
+    }
 
     return this.merchants(organizationId);
   }
@@ -103,9 +122,10 @@ export class EcpayMerchantsService {
       await this.db
         .update(organizationInvoiceSetting)
         .set({
-          merchantId: null,
+          invoiceMerchantId: null,
           encryptedHashKey: null,
           encryptedHashIv: null,
+          invoiceCredentialsUpdatedAt: null,
         })
         .where(eq(organizationInvoiceSetting.organizationId, organizationId));
 

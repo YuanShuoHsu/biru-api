@@ -111,7 +111,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
     await service.setMerchant('org', 'payment', credentials);
 
     const row = (await paymentRow())!;
-    expect(row.merchantId).toBe('3002607');
+    expect(row.paymentMerchantId).toBe('3002607');
     expect(row.encryptedHashKey).not.toBe(credentials.hashKey);
     expect(decryptField(row.encryptedHashKey, 'ecpayMerchant')).toBe(
       credentials.hashKey,
@@ -132,7 +132,8 @@ describe('EcpayMerchantsService（PGlite）', () => {
     expect(configured).toMatchObject({
       taxId: '12345678',
       taxSuspendedFrom: '2026-07-01',
-      merchantId: '3002607',
+      invoiceMerchantId: '3002607',
+      invoiceCredentialsUpdatedAt: expect.any(Date),
     });
     expect(decryptField(configured.encryptedHashKey!, 'ecpayMerchant')).toBe(
       credentials.hashKey,
@@ -146,9 +147,10 @@ describe('EcpayMerchantsService（PGlite）', () => {
     expect(await invoiceRow()).toMatchObject({
       taxId: '12345678',
       taxSuspendedFrom: '2026-07-01',
-      merchantId: null,
+      invoiceMerchantId: null,
       encryptedHashKey: null,
       encryptedHashIv: null,
+      invoiceCredentialsUpdatedAt: null,
     });
   });
 
@@ -169,34 +171,67 @@ describe('EcpayMerchantsService（PGlite）', () => {
   it('資料庫拒絕只有部分發票特店欄位的列', async () => {
     await expect(
       client.exec(
-        `insert into organization_invoice_setting (organization_id, merchant_id) values ('org', '3002607')`,
+        `insert into organization_invoice_setting (organization_id, invoice_merchant_id, encrypted_hash_key, encrypted_hash_iv) values ('org', '3002607', 'k', 'iv')`,
       ),
     ).rejects.toThrow(/organization_invoice_setting_merchant_complete/);
   });
 
-  it('異動紀錄只記特店編號，不記金鑰', async () => {
+  it('異動紀錄記特店編號與金鑰更新時間，不記金鑰', async () => {
     await service.setMerchant('org', 'payment', credentials);
-    const before = await paymentRow();
+    const before = (await paymentRow())!;
     await service.setMerchant('org', 'payment', {
       merchantId: '2000132',
       hashKey: '5294y06JbISpM5x9',
       hashIv: 'v77hoKGq4kWxNNIS',
     });
-    const after = await paymentRow();
+    const after = (await paymentRow())!;
 
     expect(
       diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS.paymentMerchant),
-    ).toEqual({ merchantId: { before: '3002607', after: '2000132' } });
+    ).toEqual({
+      paymentMerchantId: { before: '3002607', after: '2000132' },
+      paymentCredentialsUpdatedAt: {
+        before: before.paymentCredentialsUpdatedAt,
+        after: after.paymentCredentialsUpdatedAt,
+      },
+    });
 
     await service.setMerchant('org', 'invoice', credentials);
+    const invoice = (await invoiceRow())!;
     expect(
-      diffAuditRows(
-        undefined,
-        await invoiceRow(),
-        AUDIT_IGNORED_COLUMNS.invoiceSetting,
-      ),
-    ).toEqual({ merchantId: { before: null, after: '3002607' } });
+      diffAuditRows(undefined, invoice, AUDIT_IGNORED_COLUMNS.invoiceSetting),
+    ).toEqual({
+      invoiceMerchantId: { before: null, after: '3002607' },
+      invoiceCredentialsUpdatedAt: {
+        before: null,
+        after: invoice.invoiceCredentialsUpdatedAt,
+      },
+    });
   });
+
+  it.each([
+    ['payment', paymentRow, 'paymentMerchant'],
+    ['invoice', invoiceRow, 'invoiceSetting'],
+  ] as const)(
+    '%s 特店編號不變、只換金鑰也會留下異動紀錄',
+    async (kind, rowOf, scope) => {
+      await service.setMerchant('org', kind, credentials);
+      const before = await rowOf();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await service.setMerchant('org', kind, {
+        ...credentials,
+        hashKey: '5294y06JbISpM5x9',
+      });
+      const after = await rowOf();
+
+      const changes = diffAuditRows(
+        before,
+        after,
+        AUDIT_IGNORED_COLUMNS[scope],
+      );
+      expect(Object.keys(changes)).toEqual([`${kind}CredentialsUpdatedAt`]);
+    },
+  );
 
   it('門市不存在時回 404', async () => {
     const notFound = { response: { code: 'organizationNotFound' } };

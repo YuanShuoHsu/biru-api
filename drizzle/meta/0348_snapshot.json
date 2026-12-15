@@ -1,5 +1,5 @@
 {
-  "id": "f82cf9b6-46c0-4a4a-b0f2-661773d2bce8",
+  "id": "9f2a5cf4-595f-4a56-8dba-406fcbf293cf",
   "prevId": "b82e358e-557a-4a00-a1fc-3faa1d8d9f3f",
   "version": "7",
   "dialect": "postgresql",
@@ -5197,8 +5197,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "merchant_id": {
-          "name": "merchant_id",
+        "invoice_merchant_id": {
+          "name": "invoice_merchant_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -5212,6 +5212,12 @@
         "encrypted_hash_iv": {
           "name": "encrypted_hash_iv",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invoice_credentials_updated_at": {
+          "name": "invoice_credentials_updated_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         },
@@ -5256,7 +5262,7 @@
         },
         "organization_invoice_setting_merchant_complete": {
           "name": "organization_invoice_setting_merchant_complete",
-          "value": "(\"organization_invoice_setting\".\"merchant_id\" is null) = (\"organization_invoice_setting\".\"encrypted_hash_key\" is null) and (\"organization_invoice_setting\".\"merchant_id\" is null) = (\"organization_invoice_setting\".\"encrypted_hash_iv\" is null)"
+          "value": "(\"organization_invoice_setting\".\"invoice_merchant_id\" is null) = (\"organization_invoice_setting\".\"encrypted_hash_key\" is null) and (\"organization_invoice_setting\".\"invoice_merchant_id\" is null) = (\"organization_invoice_setting\".\"encrypted_hash_iv\" is null) and (\"organization_invoice_setting\".\"invoice_merchant_id\" is null) = (\"organization_invoice_setting\".\"invoice_credentials_updated_at\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -5271,8 +5277,8 @@
           "primaryKey": true,
           "notNull": true
         },
-        "merchant_id": {
-          "name": "merchant_id",
+        "payment_merchant_id": {
+          "name": "payment_merchant_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -5286,6 +5292,12 @@
         "encrypted_hash_iv": {
           "name": "encrypted_hash_iv",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_credentials_updated_at": {
+          "name": "payment_credentials_updated_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": true
         },
