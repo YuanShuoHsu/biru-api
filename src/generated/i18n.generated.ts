@@ -1363,6 +1363,18 @@ export type I18nTranslations = {
             "confirm": string;
             "cancel": string;
         };
+        "staff_order_unattended": {
+            "title": string;
+            "body": string;
+        };
+        "staff_printer_offline": {
+            "title": string;
+            "body": string;
+        };
+        "staff_order_problem": {
+            "title": string;
+            "body": string;
+        };
     };
     "validation": {
         "businessNumber": string;

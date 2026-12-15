@@ -14,5 +14,17 @@
   "waitlist_actions": {
     "confirm": "保留排队",
     "cancel": "取消排队"
+  },
+  "staff_order_unattended": {
+    "title": "{organizationName}：新订单没人看",
+    "body": "{orderNumber} 号订单已等候超过 1 分钟，但没有开着订单看板，请查看。"
+  },
+  "staff_printer_offline": {
+    "title": "{organizationName}：发票机离线",
+    "body": "发票机没有响应，请检查电源与网络。"
+  },
+  "staff_order_problem": {
+    "title": "{organizationName}：付款异常",
+    "body": "{orderNumber} 号订单付款异常，请查看。"
   }
 }

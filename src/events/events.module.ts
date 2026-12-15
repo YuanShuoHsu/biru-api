@@ -11,5 +11,6 @@ import { WaitlistModule } from '../waitlist/waitlist.module.js';
 @Module({
   imports: [MenusModule, OrdersModule, SharedCartsModule, WaitlistModule],
   providers: [EventsGateway, EventsService],
+  exports: [EventsGateway],
 })
 export class EventsModule {}

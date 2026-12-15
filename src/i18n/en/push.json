@@ -14,5 +14,17 @@
   "waitlist_actions": {
     "confirm": "Keep my place",
     "cancel": "Leave the waitlist"
+  },
+  "staff_order_unattended": {
+    "title": "{organizationName}: new order not seen",
+    "body": "Order {orderNumber} has been waiting over a minute and no order board is open. Please check it."
+  },
+  "staff_printer_offline": {
+    "title": "{organizationName}: invoice printer offline",
+    "body": "The invoice printer isn't responding. Check its power and network."
+  },
+  "staff_order_problem": {
+    "title": "{organizationName}: payment problem",
+    "body": "Order {orderNumber} has a payment problem. Please check it."
   }
 }

@@ -1,0 +1,326 @@
+import type { ConfigService } from '@nestjs/config';
+
+import type { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../test/pglite.js';
+import * as permissions from '../auth/permissions.js';
+import * as schema from '../db/schema/index.js';
+import { order } from '../db/schema/orders.js';
+import { printer } from '../db/schema/printers.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { EventsGateway } from '../events/events.gateway.js';
+import { PrintersService } from '../printers/printers.service.js';
+
+import type { NotificationsService } from './notifications.service.js';
+import { StaffNotificationsService } from './staff-notifications.service.js';
+
+vi.mock('../auth/permissions.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof permissions>();
+  return { ...actual, isAuthorized: vi.fn(actual.isAuthorized) };
+});
+
+const { isAuthorized: actualIsAuthorized } = await vi.importActual<
+  typeof permissions
+>('../auth/permissions.js');
+
+const ORG = 'org';
+const OPEN_AT = new Date('2026-12-16T04:00:00Z');
+const CLOSED_AT = new Date('2026-12-16T19:00:00Z');
+const MINUTE = 60_000;
+
+describe('StaffNotificationsService', () => {
+  let client: PGlite;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
+  let service: StaffNotificationsService;
+  const isOrdersBoardWatched = vi.fn<EventsGateway['isOrdersBoardWatched']>();
+  const pushToAdminUsers = vi.fn<NotificationsService['pushToAdminUsers']>();
+
+  const pushedTo = () =>
+    pushToAdminUsers.mock.calls.map(([userIds, { tag }]) => ({
+      tag,
+      userIds: userIds.toSorted(),
+    }));
+
+  const punch = async (employeeId: string, actions: string[]) => {
+    await client.query(
+      `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at)
+       values ($1, $2, $1, now() - interval '4 hours', now() + interval '4 hours')`,
+      [employeeId, ORG],
+    );
+    for (const [index, action] of actions.entries())
+      await client.query(
+        `insert into attendance_event (id, organization_id, employee_id, shift_id, action, occurred_at, latitude, longitude, accuracy, source_ip, idempotency_key)
+         values ($1, $2, $3, $3, $4, now() - make_interval(mins => $5), 0, 0, 0, '203.0.113.1', $1)`,
+        [
+          `${employeeId}-${index}`,
+          ORG,
+          employeeId,
+          action,
+          (actions.length - index) * 10,
+        ],
+      );
+  };
+
+  const insertOrder = (id: string, paidMinutesAgo: number, at = OPEN_AT) =>
+    db.insert(order).values({
+      customer: { name: '客人' },
+      id,
+      mode: 'counter',
+      orderNumber: id,
+      orderStatus: 'OrderProcessing',
+      paymentDate: new Date(at.getTime() - paidMinutesAgo * MINUTE),
+      paymentMethod: 'Cash',
+      sellerId: ORG,
+      subtotal: '100',
+    });
+
+  beforeAll(async () => {
+    client = createPGlite();
+    db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ('${ORG}', '碧露', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', 'Mo-Su 07:00-22:00');
+       insert into "user" (id, name, first_name, email, lang, banned) values
+         ('owner', 'Owner', 'Owner', 'owner@example.com', 'zh-TW', false),
+         ('admin', 'Admin', 'Admin', 'admin@example.com', 'zh-TW', false),
+         ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW', false),
+         ('ben', 'Ben', 'Ben', 'ben@example.com', 'zh-TW', false),
+         ('cat', 'Cat', 'Cat', 'cat@example.com', 'zh-TW', false),
+         ('banned', 'Banned', 'Banned', 'banned@example.com', 'zh-TW', true);
+       insert into member (id, organization_id, user_id, role, created_at) values
+         ('m-owner', '${ORG}', 'owner', 'owner', now()),
+         ('m-admin', '${ORG}', 'admin', 'admin', now()),
+         ('m-amy', '${ORG}', 'amy', 'member', now()),
+         ('m-ben', '${ORG}', 'ben', 'member', now()),
+         ('m-cat', '${ORG}', 'cat', 'member', now()),
+         ('m-banned', '${ORG}', 'banned', 'admin', now());
+       insert into attendance_employee (id, organization_id, user_id, hired_at) values
+         ('amy', '${ORG}', 'amy', now() - interval '1 year'),
+         ('ben', '${ORG}', 'ben', now() - interval '1 year'),
+         ('cat', '${ORG}', 'cat', now() - interval '1 year');`,
+    );
+
+    service = new StaffNotificationsService(
+      db as unknown as DrizzleDB,
+      { isOrdersBoardWatched } as unknown as EventsGateway,
+      { pushToAdminUsers } as unknown as NotificationsService,
+      new PrintersService(
+        db as unknown as DrizzleDB,
+        {
+          getOrThrow: () => 'https://api.example.com',
+        } as unknown as ConfigService,
+      ),
+    );
+  }, 120_000);
+
+  beforeEach(() => {
+    isOrdersBoardWatched.mockReturnValue(false);
+    pushToAdminUsers.mockResolvedValue(true);
+  });
+
+  afterEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(permissions.isAuthorized).mockImplementation(actualIsAuthorized);
+    await client.exec(
+      `delete from attendance_event; delete from attendance_shift; delete from "order"; delete from printer;`,
+    );
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  describe('收件人', () => {
+    it('只推給最後一筆打卡是上班或休息結束的員工', async () => {
+      await punch('amy', ['clockIn']);
+      await punch('ben', ['clockIn', 'breakStart', 'breakEnd']);
+      await punch('cat', ['clockIn', 'breakStart']);
+      await insertOrder('o1', 2);
+
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-unattended:o1', userIds: ['amy', 'ben'] },
+      ]);
+    });
+
+    it('已下班的員工不算在班，沒人在班時改推給未被停權的 owner、admin', async () => {
+      await punch('amy', ['clockIn', 'clockOut']);
+      await punch('cat', ['clockIn', 'breakStart']);
+      await insertOrder('o1', 2);
+
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-unattended:o1', userIds: ['admin', 'owner'] },
+      ]);
+    });
+
+    it('沒有 order:read 的角色即使在班也不推', async () => {
+      vi.mocked(permissions.isAuthorized).mockImplementation(
+        (role) => role !== 'member',
+      );
+      await punch('amy', ['clockIn']);
+      await insertOrder('o1', 2);
+
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-unattended:o1', userIds: ['admin', 'owner'] },
+      ]);
+    });
+  });
+
+  describe('notifyUnattendedOrders', () => {
+    it('付款超過 60 秒、15 分鐘內且仍在製作中的訂單只推一次', async () => {
+      await insertOrder('fresh', 0.5);
+      await insertOrder('due', 2);
+      await insertOrder('stale', 20);
+
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
+      await expect(
+        service.notifyUnattendedOrders(new Date(OPEN_AT.getTime() + MINUTE)),
+      ).resolves.toBe(1);
+      await expect(
+        service.notifyUnattendedOrders(new Date(OPEN_AT.getTime() + MINUTE)),
+      ).resolves.toBe(0);
+
+      expect(pushedTo().map(({ tag }) => tag)).toEqual([
+        'order-unattended:due',
+        'order-unattended:fresh',
+      ]);
+    });
+
+    it('有人開著訂單看板時不推，也不記為已通知', async () => {
+      isOrdersBoardWatched.mockReturnValue(true);
+      await insertOrder('o1', 2);
+
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(0);
+      expect(isOrdersBoardWatched).toHaveBeenCalledWith(ORG);
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+
+      isOrdersBoardWatched.mockReturnValue(false);
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
+    });
+
+    it('不在製作中的訂單不推', async () => {
+      await insertOrder('o1', 2);
+      await db
+        .update(order)
+        .set({ orderStatus: 'OrderPickupAvailable' })
+        .where(eq(order.id, 'o1'));
+
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(0);
+    });
+
+    it('推播的連結指向該門市的訂單看板', async () => {
+      await insertOrder('o1', 2);
+
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushToAdminUsers.mock.calls[0][1]).toMatchObject({
+        args: { orderNumber: 'o1', organizationName: '碧露' },
+        path: '/orders/board?organization=biru',
+      });
+    });
+  });
+
+  describe('notifyOfflinePrinters', () => {
+    const insertPrinter = (lastSeenAt: Date | null) =>
+      db.insert(printer).values({
+        digestHa1: 'ha1',
+        id: 'p1',
+        lastSeenAt,
+        organizationId: ORG,
+        purpose: 'invoice',
+        username: 'biru-p1',
+      });
+
+    it('營業時間內離線的發票機只推一次，恢復上線後重置', async () => {
+      await insertPrinter(null);
+
+      await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(1);
+      await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(0);
+      expect(pushedTo()).toEqual([
+        { tag: 'printer-offline:p1', userIds: ['admin', 'owner'] },
+      ]);
+      expect(pushToAdminUsers.mock.calls[0][1].path).toBe(
+        '/organizations/biru/in-store',
+      );
+
+      await db
+        .update(printer)
+        .set({
+          lastSeenAt: new Date(),
+          offlineNotifiedAt: new Date(Date.now() - 5 * MINUTE),
+        })
+        .where(eq(printer.id, 'p1'));
+      await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(0);
+      const [{ offlineNotifiedAt }] = await db.select().from(printer);
+      expect(offlineNotifiedAt).toBeNull();
+
+      await db
+        .update(printer)
+        .set({ lastSeenAt: new Date(Date.now() - 10 * MINUTE) })
+        .where(eq(printer.id, 'p1'));
+      await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(1);
+    });
+
+    it('營業時間外不推，也不記為已通知', async () => {
+      await insertPrinter(null);
+
+      await expect(service.notifyOfflinePrinters(CLOSED_AT)).resolves.toBe(0);
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+      const [{ offlineNotifiedAt }] = await db.select().from(printer);
+      expect(offlineNotifiedAt).toBeNull();
+    });
+
+    it('推給在班員工', async () => {
+      await punch('amy', ['clockIn']);
+      await insertPrinter(null);
+
+      await service.notifyOfflinePrinters(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'printer-offline:p1', userIds: ['amy'] },
+      ]);
+    });
+  });
+
+  describe('onStatusUpdated', () => {
+    it('訂單轉為付款異常時推給 owner、admin，不看出勤', async () => {
+      await punch('amy', ['clockIn']);
+      await insertOrder('o1', 2);
+
+      await service.onStatusUpdated({
+        orderId: 'o1',
+        orderStatus: 'OrderProblem',
+        organizationId: ORG,
+        direction: 'cancel',
+      });
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-problem:o1', userIds: ['admin', 'owner'] },
+      ]);
+      expect(pushToAdminUsers.mock.calls[0][1].path).toBe(
+        '/orders/list?organization=biru&quickFilterValue=o1',
+      );
+    });
+
+    it('其他狀態不推', async () => {
+      await insertOrder('o1', 2);
+
+      await service.onStatusUpdated({
+        orderId: 'o1',
+        orderStatus: 'OrderPickupAvailable',
+        organizationId: ORG,
+        direction: 'advance',
+      });
+
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+    });
+  });
+});

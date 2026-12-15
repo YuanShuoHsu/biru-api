@@ -2451,6 +2451,13 @@
       "when": 1797364738308,
       "tag": "0349_attendance_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 350,
+      "version": "7",
+      "when": 1797370168011,
+      "tag": "0350_staff_push_events",
+      "breakpoints": true
     }
   ]
 }
