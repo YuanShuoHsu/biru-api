@@ -61,6 +61,7 @@ import { ReportsModule } from './reports/reports.module.js';
 import { SharedCartsModule } from './shared-carts/shared-carts.module.js';
 import { StoreLayoutModule } from './store-layout/store-layout.module.js';
 import { StorePhotosModule } from './store-photos/store-photos.module.js';
+import { TabletsModule } from './tablets/tablets.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WaitlistModule } from './waitlist/waitlist.module.js';
@@ -151,6 +152,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     SharedCartsModule,
     StoreLayoutModule,
     StorePhotosModule,
+    TabletsModule,
     TasksModule,
     ThrottlerModule.forRootAsync({
       inject: [AuthService],

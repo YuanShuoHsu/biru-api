@@ -36,6 +36,7 @@ const statement = {
   review: ['read', 'reply'],
   shift: ['create', 'update', 'read'],
   shiftType: ['create', 'update', 'delete'],
+  tablet: ['create', 'read', 'delete'],
   waitlist: ['read', 'update'],
   waitlistSetting: ['read', 'update'],
 } as const;
@@ -72,6 +73,7 @@ export const owner = ac.newRole({
   review: ['read', 'reply'],
   shift: ['create', 'update', 'read'],
   shiftType: ['create', 'update', 'delete'],
+  tablet: ['create', 'read', 'delete'],
   waitlist: ['read', 'update'],
   waitlistSetting: ['read', 'update'],
 });

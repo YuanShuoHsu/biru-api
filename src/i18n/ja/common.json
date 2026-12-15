@@ -879,6 +879,10 @@
   "storePhotos": {
     "storePhotoNotFound": "店舗写真が見つかりません。削除された可能性があります"
   },
+  "tablets": {
+    "tabletPairingCodeInvalid": "ペアリングコードが正しくないか、有効期限が切れています。タブレットのコードを確認してもう一度お試しください",
+    "tabletPairingNotFound": "ペアリングのリクエストが見つからないか、有効期限が切れています。タブレットで新しいコードを表示してください"
+  },
   "waitlist": {
     "guest": {
       "waitlistClosed": "営業時間外のため、受付を停止しています。",

@@ -74,6 +74,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Partial<
   Record<AuditResource, PermissionRequest>
 > = {
   operatingCost: { operatingCost: ['read'] },
+  tablet: { tablet: ['read'] },
 };
 
 const unreadableAuditResources = (role: string) =>

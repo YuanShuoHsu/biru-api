@@ -28,5 +28,6 @@ export * from './refunds.js';
 export * from './shared-carts.js';
 export * from './store-layout.js';
 export * from './store-photos.js';
+export * from './tablets.js';
 export * from './users.js';
 export * from './waitlist.js';
