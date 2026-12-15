@@ -1,4 +1,12 @@
-import { Body, Controller, HttpCode, Param, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Param,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   ApiCreatedResponse,
   ApiOkResponse,
@@ -8,7 +16,7 @@ import {
 import { hours, minutes, Throttle } from '@nestjs/throttler';
 
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 
 import {
   ANONYMOUS_THROTTLER,
@@ -20,7 +28,10 @@ import {
   TabletPairingPollResponseDto,
   TabletPairingResponseDto,
 } from './dto/tablet-pairing.dto.js';
-import { setTabletDeviceCookie } from './tablet-credentials.js';
+import {
+  setTabletDeviceCookie,
+  TABLET_DEVICE_COOKIE,
+} from './tablet-credentials.js';
 import { TabletsService } from './tablets.service.js';
 
 @AllowAnonymous()
@@ -50,11 +61,14 @@ export class TabletPairingsController {
   async poll(
     @Param('pairingId') pairingId: string,
     @Body() { pollSecret }: PollTabletPairingDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<TabletPairingPollResponseDto> {
+    const previousCredential: unknown = req.cookies?.[TABLET_DEVICE_COOKIE];
     const { credential, response } = await this.tabletsService.poll(
       pairingId,
       pollSecret,
+      typeof previousCredential === 'string' ? previousCredential : undefined,
     );
     if (credential) setTabletDeviceCookie(res, credential);
 

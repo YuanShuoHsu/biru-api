@@ -883,7 +883,10 @@
   },
   "tablets": {
     "tabletPairingCodeInvalid": "配對代碼不正確或已過期，請確認平板上的代碼後再試一次",
-    "tabletPairingNotFound": "找不到配對請求或已過期，請在平板上重新產生代碼"
+    "tabletPairingNotFound": "找不到配對請求或已過期，請在平板上重新產生代碼",
+    "tabletNotFound": "找不到平板或已解除綁定",
+    "tabletNotPaired": "這台平板尚未綁定，請重新綁定",
+    "tabletPurposeNotAllowed": "這台平板不能用於這項操作"
   },
   "waitlist": {
     "guest": {

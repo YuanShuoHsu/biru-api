@@ -976,6 +976,9 @@ export type I18nTranslations = {
         "tablets": {
             "tabletPairingCodeInvalid": string;
             "tabletPairingNotFound": string;
+            "tabletNotFound": string;
+            "tabletNotPaired": string;
+            "tabletPurposeNotAllowed": string;
         };
         "waitlist": {
             "guest": {
