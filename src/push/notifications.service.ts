@@ -27,6 +27,12 @@ const PUSH_TIMEOUT_MS = 10_000;
 
 type PushRecipient = { waitlistTicketId: string } | { orderId: string };
 
+export type PushAction = {
+  action: string;
+  title: I18nPath;
+  path: string;
+};
+
 export type PushMessage = {
   title: I18nPath;
   body: I18nPath;
@@ -34,6 +40,7 @@ export type PushMessage = {
   path: string;
   tag: string;
   ttlSeconds: number;
+  actions?: PushAction[];
 };
 
 type VapidDetails = NonNullable<RequestOptions['vapidDetails']>;
@@ -109,7 +116,7 @@ export class NotificationsService {
 
   private async pushTo(
     { id, endpoint, p256dh, auth, lang }: PushSubscription,
-    { title, body, args, path, tag, ttlSeconds }: PushMessage,
+    { title, body, args, path, tag, ttlSeconds, actions }: PushMessage,
     vapidDetails: VapidDetails,
   ): Promise<boolean> {
     const { hostname, protocol } = new URL(endpoint);
@@ -132,6 +139,13 @@ export class NotificationsService {
           body: this.i18n.t(body, { lang, args }),
           path: `/${lang}${path}`,
           tag,
+          ...(actions && {
+            actions: actions.map((pushAction) => ({
+              action: pushAction.action,
+              title: this.i18n.t(pushAction.title, { lang }),
+              path: `/${lang}${pushAction.path}`,
+            })),
+          }),
         }),
         {
           agent,
