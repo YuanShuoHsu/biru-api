@@ -4,7 +4,6 @@ import type { Response } from 'express';
 
 import { setSiteCookie, siteCookieName } from '../common/utils/cookies.js';
 
-// https://www.rfc-editor.org/rfc/rfc8628#section-6.1
 export const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const PAIRING_CODE_LENGTH = 8;
 export const PAIRING_TTL_MS = 10 * 60 * 1000;

@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 
 import { IsIn, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
@@ -39,9 +39,9 @@ export class TabletResponseDto {
     enumName: 'TabletPurpose',
   })
   purpose: TabletPurpose;
-  @ApiPropertyOptional({ nullable: true, type: Date })
+  @ApiProperty({ nullable: true, type: Date })
   lastSeenAt: Date | null;
-  @ApiPropertyOptional({ nullable: true, type: Date })
+  @ApiProperty({ nullable: true, type: Date })
   revokedAt: Date | null;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
