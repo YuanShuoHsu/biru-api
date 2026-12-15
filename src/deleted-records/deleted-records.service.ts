@@ -7,7 +7,17 @@ import {
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { and, asc, eq, ilike, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableName,
+  ilike,
+  inArray,
+  lt,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
 import type { AttendanceActor } from '../attendance/attendance-actor.js';
@@ -53,6 +63,9 @@ import {
   MENU_UPDATED_EVENT,
   type MenuUpdatedEvent,
 } from '../events/menu-updated.event.js';
+import { SWEPT_IMAGE_COLUMNS } from '../images/image-orphans.service.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
+import { isStorableImageDataUrl } from '../images/image-url.js';
 import { CLOSED_WRITABLE_RESOURCES } from '../menus/guards/roles.guard.js';
 import { PayrollEarningsService } from '../payroll/payroll-earnings.service.js';
 import {
@@ -319,6 +332,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     private readonly attendanceParental: AttendanceParentalService,
     private readonly attendanceShiftTypes: AttendanceShiftTypesService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly imageStorage: ImageStorageService,
     private readonly payrollEarnings: PayrollEarningsService,
   ) {}
 
@@ -571,7 +585,17 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
   ): Promise<void> {
     const batches = (
       await Promise.all(
-        batchIds.map((batchId) => this.loadBatch(batchId, scope)),
+        batchIds.map(async (batchId) => {
+          const loaded = await this.loadBatch(batchId, scope);
+          const restored = await this.storeDataUrlImages(loaded.restored);
+
+          return {
+            ...loaded,
+            root:
+              restored.find(({ id }) => id === loaded.root.id) ?? loaded.root,
+            restored,
+          };
+        }),
       )
     ).toSorted((a, b) => b.root.id - a.root.id);
 
@@ -620,6 +644,32 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
         }),
     );
+  }
+
+  private async storeDataUrlImages(rows: Row[]): Promise<Row[]> {
+    const stored: Row[] = [];
+    for (const row of rows) {
+      const target = SWEPT_IMAGE_COLUMNS.find(
+        ({ column }) => getTableName(column.table) === row.tableName,
+      );
+      const image = target ? row.data[target.column.name] : undefined;
+      stored.push(
+        target && typeof image === 'string' && isStorableImageDataUrl(image)
+          ? {
+              ...row,
+              data: {
+                ...row.data,
+                [target.column.name]: await this.imageStorage.store(
+                  target.kind,
+                  image,
+                ),
+              },
+            }
+          : row,
+      );
+    }
+
+    return stored;
   }
 
   private async loadBatch(batchId: number, scope?: RestoreScope) {
