@@ -17,8 +17,11 @@ import { Roles } from '../menus/decorators/roles.decorator.js';
 import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interceptor.js';
 
 import { CatalogService } from './catalog.service.js';
+import { CatalogItemResponseDto } from './dto/catalog-item-response.dto.js';
 import { CatalogSectionResponseDto } from './dto/catalog-section-response.dto.js';
+import { CreateStoreCatalogItemDto } from './dto/create-catalog-item.dto.js';
 import { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
+import { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
 import { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
 
 @ApiTags('catalog')
@@ -90,6 +93,118 @@ export class StoreExclusiveCatalogController {
     return withImageUrl(
       'catalogSection',
       await this.catalogService.deleteSection(catalogSectionId, organizationId),
+    );
+  }
+
+  @Post('organizations/:organizationSlug/catalog/items')
+  @Roles({ menu: ['create'] }, 'organizationSlug')
+  @Audit(
+    { resource: 'catalogItem', idSource: { response: true } },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', response: true },
+      via: {
+        table: 'catalogItemModifierGroup',
+        ownerColumn: 'catalogItemId',
+      },
+    },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', response: true },
+      via: {
+        table: 'catalogItemExcludedModifier',
+        ownerColumn: 'catalogItemId',
+      },
+    },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', response: true },
+      via: { table: 'catalogItemAddOn', ownerColumn: 'catalogItemId' },
+    },
+  )
+  @ApiParam({ name: 'organizationSlug', type: String })
+  @ApiOperation({ summary: '建立本店獨家目錄品項' })
+  async createItem(
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Body() { catalogSectionId, ...dto }: CreateStoreCatalogItemDto,
+  ): Promise<CatalogItemResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return withImageUrl(
+      'catalogItem',
+      await this.catalogService.createItem(
+        catalogSectionId,
+        dto,
+        organizationId,
+      ),
+    );
+  }
+
+  @Patch('catalog-items/:catalogItemId')
+  @Roles({ menu: ['update'] }, 'catalogItemId')
+  @Audit(
+    { resource: 'catalogItem', idSource: { param: 'catalogItemId' } },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
+      via: {
+        table: 'catalogItemModifierGroup',
+        ownerColumn: 'catalogItemId',
+      },
+    },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
+      via: {
+        table: 'catalogItemExcludedModifier',
+        ownerColumn: 'catalogItemId',
+      },
+    },
+    {
+      resource: 'catalogItem',
+      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
+      via: { table: 'catalogItemAddOn', ownerColumn: 'catalogItemId' },
+    },
+  )
+  @ApiOperation({ summary: '更新本店獨家目錄品項' })
+  async updateItem(
+    @Param('catalogItemId') catalogItemId: string,
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Body() dto: UpdateCatalogItemDto,
+  ): Promise<CatalogItemResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return withImageUrl(
+      'catalogItem',
+      await this.catalogService.updateItem(catalogItemId, dto, organizationId),
+    );
+  }
+
+  @Delete('catalog-items/:catalogItemId')
+  @Roles({ menu: ['delete'] }, 'catalogItemId')
+  @Audit('catalogItem', { param: 'catalogItemId' })
+  @ApiOperation({ summary: '刪除本店獨家目錄品項' })
+  async deleteItem(
+    @Param('catalogItemId') catalogItemId: string,
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+  ): Promise<CatalogItemResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return withImageUrl(
+      'catalogItem',
+      await this.catalogService.deleteItem(catalogItemId, organizationId),
     );
   }
 }

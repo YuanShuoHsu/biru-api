@@ -77,11 +77,15 @@ import type { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifie
 import type { UpdateCatalogModifierDto } from './dto/update-catalog-modifier.dto.js';
 import type { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
 
-const assertBrandSection = (
+const assertItemSection = (
   section: Pick<CatalogSection, 'ownerOrganizationId'> | undefined,
+  ownerOrganizationId: string | null,
 ) => {
   if (!section) throw notFoundError('catalogSectionNotFound');
-  if (section.ownerOrganizationId !== null)
+  if (
+    section.ownerOrganizationId !== null &&
+    section.ownerOrganizationId !== ownerOrganizationId
+  )
     throw badRequestError('catalogItemSectionOwnerMismatch');
 };
 
@@ -863,13 +867,15 @@ export class CatalogService {
       addOns,
       ...data
     }: CreateCatalogItemDto,
+    ownerOrganizationId: string | null = null,
   ): Promise<WithItemLinks<CatalogItem>> {
     assertPromoDateRange(data.priceSpecification);
-    assertBrandSection(
+    assertItemSection(
       await this.db.query.catalogSection.findFirst({
         where: eq(catalogSection.id, catalogSectionId),
         columns: { ownerOrganizationId: true },
       }),
+      ownerOrganizationId,
     );
     const image = await this.imageStorage.store('catalogItem', data.image);
 
@@ -879,7 +885,7 @@ export class CatalogService {
         .from(catalogSection)
         .where(eq(catalogSection.id, catalogSectionId))
         .for('key share');
-      assertBrandSection(section);
+      assertItemSection(section, ownerOrganizationId);
 
       await tx
         .update(catalogItem)
@@ -890,6 +896,7 @@ export class CatalogService {
         .insert(catalogItem)
         .values({
           id: uuidv4(),
+          ownerOrganizationId,
           catalogSectionId,
           sortOrder: 0,
           ...data,
@@ -947,6 +954,7 @@ export class CatalogService {
       addOns,
       ...data
     }: UpdateCatalogItemDto,
+    ownerOrganizationId?: string,
   ): Promise<WithItemLinks<CatalogItem>> {
     assertPromoDateRange(data.priceSpecification);
     const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
@@ -955,27 +963,37 @@ export class CatalogService {
     const image = await this.imageStorage.store('catalogItem', data.image);
 
     return this.db.transaction(async (tx) => {
-      const [current] = touchesDrinkOptions
-        ? await tx
-            .select({
-              servingTemperatures: catalogItem.servingTemperatures,
-              recommendedServingTemperatureLevel:
-                catalogItem.recommendedServingTemperatureLevel,
-              sweetness: catalogItem.sweetness,
-              fixedSweetnessLevel: catalogItem.fixedSweetnessLevel,
-              recommendedSweetnessLevel: catalogItem.recommendedSweetnessLevel,
-            })
-            .from(catalogItem)
-            .where(eq(catalogItem.id, id))
-            .for('update')
-        : [];
+      const [current] =
+        touchesDrinkOptions || ownerOrganizationId !== undefined
+          ? await tx
+              .select({
+                ownerOrganizationId: catalogItem.ownerOrganizationId,
+                servingTemperatures: catalogItem.servingTemperatures,
+                recommendedServingTemperatureLevel:
+                  catalogItem.recommendedServingTemperatureLevel,
+                sweetness: catalogItem.sweetness,
+                fixedSweetnessLevel: catalogItem.fixedSweetnessLevel,
+                recommendedSweetnessLevel:
+                  catalogItem.recommendedSweetnessLevel,
+              })
+              .from(catalogItem)
+              .where(eq(catalogItem.id, id))
+              .for('update')
+          : [];
+      if (
+        ownerOrganizationId !== undefined &&
+        current?.ownerOrganizationId !== ownerOrganizationId
+      )
+        throw notFoundError('catalogItemNotFound');
 
       const [updated] = await tx
         .update(catalogItem)
         .set({
           ...data,
           image,
-          ...(current && resolveDrinkOptions(current, data)),
+          ...(touchesDrinkOptions &&
+            current &&
+            resolveDrinkOptions(current, data)),
           updatedAt: new Date(),
         })
         .where(eq(catalogItem.id, id))
@@ -1141,14 +1159,22 @@ export class CatalogService {
     return promoted;
   }
 
-  async deleteItem(id: string): Promise<WithItemLinks<CatalogItem>> {
+  async deleteItem(
+    id: string,
+    ownerOrganizationId?: string,
+  ): Promise<WithItemLinks<CatalogItem>> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ id: catalogItem.id })
+        .select({ ownerOrganizationId: catalogItem.ownerOrganizationId })
         .from(catalogItem)
         .where(eq(catalogItem.id, id))
         .for('update');
-      if (!current) throw notFoundError('catalogItemNotFound');
+      if (
+        !current ||
+        (ownerOrganizationId !== undefined &&
+          current.ownerOrganizationId !== ownerOrganizationId)
+      )
+        throw notFoundError('catalogItemNotFound');
 
       const organizations = await tx
         .selectDistinct({ id: organization.id, name: organization.name })
