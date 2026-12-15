@@ -8,6 +8,8 @@ export const POINT_TRANSACTION_STRING_FILTER_FIELDS = [
   'userEmail',
   'userName',
   'orderNumber',
+  'note',
+  'adjustedByEmail',
 ] as const;
 export const POINT_TRANSACTION_ENUM_FILTER_FIELDS = ['type'] as const;
 export const POINT_TRANSACTION_NUMBER_FILTER_FIELDS = [

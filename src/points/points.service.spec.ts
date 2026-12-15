@@ -1170,6 +1170,72 @@ describe('PointsService.findAllForOrganization', () => {
     ]);
   });
 
+  it('可依調整原因與調整人 email 篩選、排序與快速搜尋', async () => {
+    await db.insert(pointTransaction).values([
+      {
+        id: 'a1',
+        adjustedBy: 'bob',
+        note: '補登漏掉的訂單',
+        organizationId: ORG,
+        points: 5,
+        type: 'adjust',
+        userId: 'amy',
+      },
+      {
+        id: 'a2',
+        adjustedBy: 'amy',
+        note: '客訴補償',
+        organizationId: ORG,
+        points: 3,
+        type: 'adjust',
+        userId: 'bob',
+      },
+      {
+        id: 'a3',
+        organizationId: ORG,
+        points: 1,
+        type: 'adjust',
+        userId: 'bob',
+      },
+    ]);
+
+    const ids = async (
+      query: Parameters<typeof service.findAllForOrganization>[1],
+    ) => {
+      const { data, total } = await service.findAllForOrganization(
+        'biru',
+        query,
+      );
+      return { ids: data.map(({ id }) => id), total };
+    };
+
+    expect(
+      await ids({
+        filterField: 'adjustedByEmail',
+        filterOperator: 'equals',
+        filterValue: 'bob@example.com',
+      }),
+    ).toEqual({ ids: ['a1'], total: 1 });
+    expect(
+      await ids({
+        filterField: 'note',
+        filterOperator: 'contains',
+        filterValue: '客訴',
+      }),
+    ).toEqual({ ids: ['a2'], total: 1 });
+    expect(await ids({ quickFilterValue: 'bob@' })).toEqual({
+      ids: ['a3', 'a2', 'a1'],
+      total: 3,
+    });
+    expect(await ids({ quickFilterValue: '漏掉' })).toEqual({
+      ids: ['a1'],
+      total: 1,
+    });
+    expect(
+      await ids({ sortBy: 'adjustedByEmail', sortDirection: 'asc' }),
+    ).toEqual({ ids: ['a2', 'a1', 'a3'], total: 3 });
+  });
+
   it('收回本店已取消訂單的點數，且不列出他店與品牌層的明細', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', OTHER_ORG, 'amy');
