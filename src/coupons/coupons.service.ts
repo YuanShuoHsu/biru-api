@@ -934,7 +934,11 @@ export class CouponsService {
       (dto.pointsCost === undefined ? found.pointsCost : dto.pointsCost) !=
       null;
 
-    if (dto.discountType !== undefined || dto.discountValue !== undefined)
+    if (
+      (dto.discountType ?? found.discountType) !== found.discountType ||
+      (dto.discountValue ?? Number(found.discountValue)) !==
+        Number(found.discountValue)
+    )
       this.assertDiscountValue(
         dto.discountType ?? found.discountType,
         dto.discountValue ?? Number(found.discountValue),

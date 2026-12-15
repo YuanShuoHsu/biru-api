@@ -146,6 +146,26 @@ describe('CouponsService.update', () => {
     ).rejects.toMatchObject(fixedValueNotInteger);
   });
 
+  it('既有的小數固定金額券，帶原值更新其他欄位仍可儲存', async () => {
+    const { id } = await service.create({
+      code: 'LEGACY',
+      discountType: 'fixed',
+      discountValue: 10,
+    });
+    await client.query(
+      `update coupon set discount_value = '10.50' where id = $1`,
+      [id],
+    );
+
+    await expect(
+      service.update(id, {
+        discountType: 'fixed',
+        discountValue: 10.5,
+        isActive: false,
+      }),
+    ).resolves.toMatchObject({ discountValue: '10.50', isActive: false });
+  });
+
   const scheduleInvalid = {
     status: 400,
     response: { code: 'scheduleInvalid' },
