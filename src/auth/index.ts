@@ -341,7 +341,12 @@ export const createAuth = (
             }
           },
           before: async (input) => {
-            const user = normalizeUserFields(input, 'update');
+            const user = normalizeUserFields(
+              input.name === undefined
+                ? input
+                : { ...input, nameModerationStatus: 'pending' as const },
+              'update',
+            );
             if (user.phoneNumber === undefined)
               return {
                 data: await withStoredImage(imageStorage, 'user', user),
@@ -726,6 +731,40 @@ export const createAuth = (
         lastName: {
           type: 'string',
           required: false,
+        },
+        leaderboardConsentAt: {
+          type: 'date',
+          required: false,
+          input: false,
+        },
+        leaderboardDisplay: {
+          type: schema.leaderboardDisplayEnum.enumValues,
+          required: true,
+          defaultValue: 'anonymous',
+          input: false,
+        },
+        leaderboardNickname: {
+          type: 'string',
+          required: false,
+          input: false,
+        },
+        leaderboardNicknameMemberAvatar: {
+          type: 'boolean',
+          required: true,
+          defaultValue: false,
+          input: false,
+        },
+        leaderboardNicknameModerationStatus: {
+          type: schema.moderationStatusEnum.enumValues,
+          required: true,
+          defaultValue: 'pending',
+          input: false,
+        },
+        nameModerationStatus: {
+          type: schema.moderationStatusEnum.enumValues,
+          required: true,
+          defaultValue: 'pending',
+          input: false,
         },
         // 未來物流需要 https://better-auth.com/docs/plugins/phone-number
         phoneNumber: {

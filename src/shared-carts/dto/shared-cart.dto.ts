@@ -27,7 +27,7 @@ import { CreateOrderItemDto } from '../../orders/dto/create-order.dto.js';
 export const SHARED_CART_NICKNAME_MAX_LENGTH = 20;
 export const SHARED_CART_MAX_ITEMS = 50;
 
-const UNPRINTABLE =
+export const UNPRINTABLE =
   '\\p{Cc}\\p{Co}\\p{Cn}\\p{Cs}\\u200B\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069';
 
 export const UNPRINTABLE_CHARACTERS = new RegExp(`[${UNPRINTABLE}]`, 'gu');

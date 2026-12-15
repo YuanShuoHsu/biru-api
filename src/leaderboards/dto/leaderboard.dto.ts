@@ -1,14 +1,18 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 import {
+  leaderboardDisplayEnum,
+  type LeaderboardDisplay,
+} from '../../db/schema/users.js';
+
+import {
   LEADERBOARD_BOARDS,
   LEADERBOARD_SCOPES,
   type LeaderboardBoard,
   type LeaderboardScope,
 } from './leaderboard-query.dto.js';
 
-export const LEADERBOARD_DISPLAYS = ['anonymous'] as const;
-export type LeaderboardDisplay = (typeof LEADERBOARD_DISPLAYS)[number];
+export const LEADERBOARD_DISPLAYS = leaderboardDisplayEnum.enumValues;
 
 export class LeaderboardEntryDto {
   @ApiProperty({ description: '同分同名次（1、1、3）' })
