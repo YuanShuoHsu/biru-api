@@ -19,12 +19,15 @@ import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interce
 import { CatalogService } from './catalog.service.js';
 import { CatalogItemResponseDto } from './dto/catalog-item-response.dto.js';
 import { CatalogModifierGroupResponseDto } from './dto/catalog-modifier-group-response.dto.js';
+import { CatalogModifierResponseDto } from './dto/catalog-modifier-response.dto.js';
 import { CatalogSectionResponseDto } from './dto/catalog-section-response.dto.js';
 import { CreateStoreCatalogItemDto } from './dto/create-catalog-item.dto.js';
 import { CreateCatalogModifierGroupDto } from './dto/create-catalog-modifier-group.dto.js';
+import { CreateCatalogModifierDto } from './dto/create-catalog-modifier.dto.js';
 import { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
 import { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
 import { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifier-group.dto.js';
+import { UpdateCatalogModifierDto } from './dto/update-catalog-modifier.dto.js';
 import { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
 
 @ApiTags('catalog')
@@ -268,6 +271,93 @@ export class StoreExclusiveCatalogController {
     return this.catalogService.deleteModifierGroup(
       catalogModifierGroupId,
       organizationId,
+    );
+  }
+
+  @Post('catalog-modifier-groups/:catalogModifierGroupId/modifiers')
+  @Roles({ menu: ['create'] }, 'catalogModifierGroupId')
+  @Audit(
+    { resource: 'catalogModifier', idSource: { response: true } },
+    {
+      resource: 'catalogModifier',
+      idSource: { column: 'catalogModifierId', response: true },
+      via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
+    },
+  )
+  @ApiOperation({ summary: '在本店獨家目錄選項群組建立選項' })
+  async createModifier(
+    @Param('catalogModifierGroupId') catalogModifierGroupId: string,
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Body() dto: CreateCatalogModifierDto,
+  ): Promise<CatalogModifierResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return withImageUrl(
+      'catalogModifier',
+      await this.catalogService.createModifier(
+        catalogModifierGroupId,
+        dto,
+        organizationId,
+      ),
+    );
+  }
+
+  @Patch('catalog-modifiers/:catalogModifierId')
+  @Roles({ menu: ['update'] }, 'catalogModifierId')
+  @Audit(
+    { resource: 'catalogModifier', idSource: { param: 'catalogModifierId' } },
+    {
+      resource: 'catalogModifier',
+      idSource: { column: 'catalogModifierId', param: 'catalogModifierId' },
+      via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
+    },
+  )
+  @ApiOperation({ summary: '更新本店獨家目錄選項' })
+  async updateModifier(
+    @Param('catalogModifierId') catalogModifierId: string,
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Body() dto: UpdateCatalogModifierDto,
+  ): Promise<CatalogModifierResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return withImageUrl(
+      'catalogModifier',
+      await this.catalogService.updateModifier(
+        catalogModifierId,
+        dto,
+        organizationId,
+      ),
+    );
+  }
+
+  @Delete('catalog-modifiers/:catalogModifierId')
+  @Roles({ menu: ['delete'] }, 'catalogModifierId')
+  @Audit('catalogModifier', { param: 'catalogModifierId' })
+  @ApiOperation({ summary: '刪除本店獨家目錄選項' })
+  async deleteModifier(
+    @Param('catalogModifierId') catalogModifierId: string,
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+  ): Promise<CatalogModifierResponseDto> {
+    await this.catalogService.assertLocalCatalogAllowed(
+      organizationId,
+      session.user.role === 'admin',
+    );
+
+    return withImageUrl(
+      'catalogModifier',
+      await this.catalogService.deleteModifier(
+        catalogModifierId,
+        organizationId,
+      ),
     );
   }
 }

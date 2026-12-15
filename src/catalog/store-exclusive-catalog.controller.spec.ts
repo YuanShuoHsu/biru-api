@@ -10,7 +10,9 @@ import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItem,
   catalogItemModifierGroup,
+  catalogModifier,
   catalogModifierGroup,
+  catalogModifierRule,
   catalogSection,
 } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
@@ -524,6 +526,182 @@ describe('StoreExclusiveCatalogController', () => {
             controller.deleteModifierGroup('local-toppings', ORG, OWNER),
           ),
         ).toBe('catalogModifierGroupNotFound');
+      });
+    });
+  });
+
+  describe('獨家選項', () => {
+    beforeEach(async () => {
+      await db.delete(catalogModifierGroup);
+      await db.insert(catalogModifierGroup).values([
+        { id: 'sweetness', displayName: name('甜度') },
+        {
+          id: 'local-toppings',
+          ownerOrganizationId: ORG,
+          displayName: name('本店配料'),
+        },
+        {
+          id: 'other-toppings',
+          ownerOrganizationId: OTHER_ORG,
+          displayName: name('他店配料'),
+        },
+      ]);
+      await db.insert(catalogModifier).values([
+        {
+          id: 'half-sugar',
+          catalogModifierGroupId: 'sweetness',
+          displayName: name('半糖'),
+        },
+        {
+          id: 'osmanthus-jelly',
+          catalogModifierGroupId: 'local-toppings',
+          displayName: name('桂花凍'),
+          sortOrder: 0,
+        },
+        {
+          id: 'other-jelly',
+          catalogModifierGroupId: 'other-toppings',
+          displayName: name('他店凍'),
+        },
+      ]);
+    });
+
+    const modifierIds = async () =>
+      (
+        await db
+          .select({ id: catalogModifier.id })
+          .from(catalogModifier)
+          .orderBy(asc(catalogModifier.id))
+      ).map((row) => row.id);
+
+    it('門市未開放時拒絕門市角色新增、修改與刪除', async () => {
+      expect(
+        await errorCode(
+          controller.createModifier('local-toppings', ORG, OWNER, {
+            displayName: name('芋圓'),
+          }),
+        ),
+      ).toBe('catalogLocalItemsDisabled');
+      expect(
+        await errorCode(
+          controller.updateModifier('osmanthus-jelly', ORG, OWNER, {
+            displayName: name('x'),
+          }),
+        ),
+      ).toBe('catalogLocalItemsDisabled');
+      expect(
+        await errorCode(
+          controller.deleteModifier('osmanthus-jelly', ORG, OWNER),
+        ),
+      ).toBe('catalogLocalItemsDisabled');
+      expect(await modifierIds()).toContain('osmanthus-jelly');
+    });
+
+    describe('門市已開放', () => {
+      beforeEach(allowLocalMenuItems);
+
+      it('在自己的獨家群組新增選項，排在群組最前面並可引用品牌選項', async () => {
+        const created = await controller.createModifier(
+          'local-toppings',
+          ORG,
+          OWNER,
+          { displayName: name('芋圓'), excludesModifierIds: ['half-sugar'] },
+        );
+
+        expect(created).toMatchObject({
+          catalogModifierGroupId: 'local-toppings',
+          sortOrder: 0,
+          excludesModifierIds: ['half-sugar'],
+        });
+        const [shifted] = await db
+          .select({ sortOrder: catalogModifier.sortOrder })
+          .from(catalogModifier)
+          .where(eq(catalogModifier.id, 'osmanthus-jelly'));
+        expect(shifted.sortOrder).toBe(1);
+      });
+
+      it('不能引用他店的獨家選項', async () => {
+        expect(
+          await errorCode(
+            controller.createModifier('local-toppings', ORG, OWNER, {
+              displayName: name('芋圓'),
+              requiresModifierIds: ['other-jelly'],
+            }),
+          ),
+        ).toBe('catalogModifierRuleOwnerMismatch');
+        expect(await modifierIds()).toEqual([
+          'half-sugar',
+          'osmanthus-jelly',
+          'other-jelly',
+        ]);
+      });
+
+      it('修改與刪除自己的獨家選項', async () => {
+        expect(
+          await controller.updateModifier('osmanthus-jelly', ORG, OWNER, {
+            displayName: name('桂花晶凍'),
+          }),
+        ).toMatchObject({
+          id: 'osmanthus-jelly',
+          displayName: name('桂花晶凍'),
+        });
+        expect(
+          await controller.deleteModifier('osmanthus-jelly', ORG, OWNER),
+        ).toMatchObject({ id: 'osmanthus-jelly' });
+        expect(await modifierIds()).not.toContain('osmanthus-jelly');
+      });
+
+      it('品牌與他店的群組與選項視為找不到', async () => {
+        for (const groupId of ['sweetness', 'other-toppings'])
+          expect(
+            await errorCode(
+              controller.createModifier(groupId, ORG, OWNER, {
+                displayName: name('x'),
+              }),
+            ),
+          ).toBe('catalogModifierGroupNotFound');
+        for (const id of ['half-sugar', 'other-jelly']) {
+          expect(
+            await errorCode(
+              controller.updateModifier(id, ORG, OWNER, {
+                displayName: name('x'),
+              }),
+            ),
+          ).toBe('catalogModifierNotFound');
+          expect(
+            await errorCode(controller.deleteModifier(id, ORG, OWNER)),
+          ).toBe('catalogModifierNotFound');
+        }
+        expect(await modifierIds()).toEqual([
+          'half-sugar',
+          'osmanthus-jelly',
+          'other-jelly',
+        ]);
+        expect(await db.select().from(catalogModifierRule)).toEqual([]);
+      });
+
+      it('守衛放行後群組才被升級為品牌群組時建立、修改與刪除都做不到', async () => {
+        await catalogService.promoteModifierGroup('local-toppings');
+
+        expect(
+          await errorCode(
+            controller.createModifier('local-toppings', ORG, OWNER, {
+              displayName: name('芋圓'),
+            }),
+          ),
+        ).toBe('catalogModifierGroupNotFound');
+        expect(
+          await errorCode(
+            controller.updateModifier('osmanthus-jelly', ORG, OWNER, {
+              displayName: name('x'),
+            }),
+          ),
+        ).toBe('catalogModifierNotFound');
+        expect(
+          await errorCode(
+            controller.deleteModifier('osmanthus-jelly', ORG, OWNER),
+          ),
+        ).toBe('catalogModifierNotFound');
       });
     });
   });

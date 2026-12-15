@@ -19,6 +19,7 @@ import { accessForbiddenError } from '../../common/utils/access-forbidden-error.
 import { organizationReadOnlyError } from '../../common/utils/organization-closure.js';
 import {
   catalogItem,
+  catalogModifier,
   catalogModifierGroup,
   catalogSection,
 } from '../../db/schema/catalog.js';
@@ -283,6 +284,18 @@ export class RolesGuard implements CanActivate {
         });
 
         return row?.ownerOrganizationId ?? undefined;
+      }
+
+      case 'catalogModifierId': {
+        const row = await this.db.query.catalogModifier.findFirst({
+          columns: {},
+          where: eq(catalogModifier.id, params.catalogModifierId),
+          with: {
+            catalogModifierGroup: { columns: { ownerOrganizationId: true } },
+          },
+        });
+
+        return row?.catalogModifierGroup?.ownerOrganizationId ?? undefined;
       }
 
       case 'ingredientId': {
