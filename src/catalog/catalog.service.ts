@@ -639,6 +639,35 @@ const replaceModifierRules = async (
       .onConflictDoNothing();
 };
 
+const modifiersWithRulesOn = (
+  tx: Transaction,
+  condition: SQL,
+  ...conditions: SQL[]
+) =>
+  tx
+    .select({
+      id: catalogModifier.id,
+      name: localizedTextSql(
+        catalogModifier.displayName,
+        toLanguage(I18nContext.current()?.lang),
+      ).mapWith(String),
+    })
+    .from(catalogModifier)
+    .where(
+      inArray(
+        catalogModifier.id,
+        tx
+          .select({ id: catalogModifierRule.catalogModifierId })
+          .from(catalogModifierRule)
+          .where(and(condition, ...conditions)),
+      ),
+    )
+    .orderBy(
+      asc(catalogModifier.catalogModifierGroupId),
+      asc(catalogModifier.sortOrder),
+      asc(catalogModifier.id),
+    );
+
 const organizationsOverriding = (tx: Transaction, where: SQL) =>
   tx
     .selectDistinct({ id: organization.id, name: organization.name })
@@ -1455,6 +1484,19 @@ export class CatalogService {
           ),
         ),
       );
+      const groupModifierIds = tx
+        .select({ id: catalogModifier.id })
+        .from(catalogModifier)
+        .where(eq(catalogModifier.catalogModifierGroupId, id));
+      assertNoReferences(
+        'catalogModifierReferencedByRules',
+        'catalogModifiers',
+        await modifiersWithRulesOn(
+          tx,
+          inArray(catalogModifierRule.otherCatalogModifierId, groupModifierIds),
+          notInArray(catalogModifierRule.catalogModifierId, groupModifierIds),
+        ),
+      );
 
       const [deleted] = await tx
         .delete(catalogModifierGroup)
@@ -1604,6 +1646,14 @@ export class CatalogService {
         'catalogModifierInUse',
         'organizations',
         await organizationsOverriding(tx, eq(modifier.catalogModifierId, id)),
+      );
+      assertNoReferences(
+        'catalogModifierReferencedByRules',
+        'catalogModifiers',
+        await modifiersWithRulesOn(
+          tx,
+          eq(catalogModifierRule.otherCatalogModifierId, id),
+        ),
       );
       const ruleIds = await selectModifierRuleIds(tx, id);
 

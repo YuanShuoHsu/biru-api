@@ -1625,6 +1625,45 @@ describe('CatalogService', () => {
         expect(await modifierSortOrders('sugar')).toHaveLength(2);
       });
 
+      it('群組外的選項還有條件指向群組內的選項時拒絕並列出', async () => {
+        await db.insert(catalogModifierRule).values({
+          id: 'pearl-requires-half',
+          catalogModifierId: 'pearl',
+          otherCatalogModifierId: 'half',
+          kind: 'requires',
+        });
+
+        expect(
+          await errorResponse(service.deleteModifierGroup('sugar')),
+        ).toMatchObject({
+          code: 'catalogModifierReferencedByRules',
+          catalogModifiers: [{ id: 'pearl', name: '珍珠' }],
+        });
+        expect(await modifierSortOrders('sugar')).toHaveLength(2);
+      });
+
+      it('群組內選項之間與指向群組外的條件不擋刪除', async () => {
+        await db.insert(catalogModifierRule).values([
+          {
+            id: 'none-excludes-half',
+            catalogModifierId: 'none',
+            otherCatalogModifierId: 'half',
+            kind: 'excludes',
+          },
+          {
+            id: 'half-requires-pearl',
+            catalogModifierId: 'half',
+            otherCatalogModifierId: 'pearl',
+            kind: 'requires',
+          },
+        ]);
+
+        expect(await service.deleteModifierGroup('sugar')).toMatchObject({
+          id: 'sugar',
+        });
+        expect(await db.select().from(catalogModifierRule)).toEqual([]);
+      });
+
       it('覆寫列掛在別的群組的選項上時不擋這個群組的刪除', async () => {
         await overrideModifier('pearl', 'menu');
 
@@ -1979,21 +2018,13 @@ describe('CatalogService', () => {
         });
       });
 
-      it('刪除任一邊的選項時連帶刪除條件，刪除時回傳原本的條件', async () => {
-        await db.insert(catalogModifierRule).values([
-          {
-            id: 'pearl-half',
-            catalogModifierId: 'pearl',
-            otherCatalogModifierId: 'half',
-            kind: 'requires',
-          },
-          {
-            id: 'none-pearl',
-            catalogModifierId: 'none',
-            otherCatalogModifierId: 'pearl',
-            kind: 'excludes',
-          },
-        ]);
+      it('刪除選項時連帶刪除它自己的條件，並回傳原本的條件', async () => {
+        await db.insert(catalogModifierRule).values({
+          id: 'pearl-half',
+          catalogModifierId: 'pearl',
+          otherCatalogModifierId: 'half',
+          kind: 'requires',
+        });
 
         expect(await service.deleteModifier('pearl')).toMatchObject({
           requiresModifierIds: ['half'],
@@ -2058,6 +2089,34 @@ describe('CatalogService', () => {
         ).toMatchObject({
           code: 'catalogModifierInUse',
           organizations: [{ id: ORG, name: 'biru' }],
+        });
+        expect(await service.modifier('half')).toMatchObject({ id: 'half' });
+      });
+
+      it('其他選項還有條件指向它時拒絕並列出', async () => {
+        await db.insert(catalogModifierRule).values([
+          {
+            id: 'pearl-requires-half',
+            catalogModifierId: 'pearl',
+            otherCatalogModifierId: 'half',
+            kind: 'requires',
+          },
+          {
+            id: 'none-excludes-half',
+            catalogModifierId: 'none',
+            otherCatalogModifierId: 'half',
+            kind: 'excludes',
+          },
+        ]);
+
+        expect(
+          await errorResponse(service.deleteModifier('half')),
+        ).toMatchObject({
+          code: 'catalogModifierReferencedByRules',
+          catalogModifiers: [
+            { id: 'none', name: '無糖' },
+            { id: 'pearl', name: '珍珠' },
+          ],
         });
         expect(await service.modifier('half')).toMatchObject({ id: 'half' });
       });
