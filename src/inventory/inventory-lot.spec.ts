@@ -31,7 +31,11 @@ describe('食材庫存批次與先到期先出', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new InventoryTransactionsService(db, new EventEmitter2());
+    service = new InventoryTransactionsService(
+      db,
+      new EventEmitter2(),
+      new IngredientPriceHistoryService(db),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -797,7 +801,11 @@ describe('食材庫存批次與先到期先出', () => {
       const events = new EventEmitter2();
       const emitted = vi.fn();
       events.on('inventory.lowStockReached', emitted);
-      const notifying = new InventoryTransactionsService(db, events);
+      const notifying = new InventoryTransactionsService(
+        db,
+        events,
+        new IngredientPriceHistoryService(db),
+      );
       await client.exec(
         `update ingredient set low_stock_threshold = 100 where id = 'milk'`,
       );

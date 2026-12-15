@@ -37,6 +37,7 @@ export const inventoryErrorCodes = [
   'purchaseOrderUnlimitedStock',
   'receiptNotFound',
   'receiptPackageMissing',
+  'receiptPriceSupplierMismatch',
   'receiptQuantityRequired',
   'receiptSourcedIngredient',
   'receiptSupplierMismatch',

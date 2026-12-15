@@ -9,6 +9,7 @@ import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 
 const ORG = 'org';
@@ -38,6 +39,7 @@ describe('進貨單列表、明細與預帶建議', () => {
     service = new InventoryTransactionsService(
       pglite as unknown as DrizzleDB,
       new EventEmitter2(),
+      new IngredientPriceHistoryService(pglite as unknown as DrizzleDB),
     );
   }, 60_000);
 

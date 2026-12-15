@@ -167,6 +167,7 @@ export class OrganizationInventoryController {
     @IdempotencyKey() idempotencyKey: string | null,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @HasPermission({ purchasing: ['update'] }) canUpdatePurchasing: boolean,
+    @HasPermission({ inventory: ['update'] }) canUpdateInventory: boolean,
     @Session() session: UserSession,
   ): Promise<InventoryReceiptResponseDto> {
     return this.inventoryTransactionsService.receive(
@@ -176,6 +177,7 @@ export class OrganizationInventoryController {
       canReadPurchasing,
       session.user.id,
       canUpdatePurchasing,
+      canUpdateInventory,
     );
   }
 

@@ -41,6 +41,16 @@ class CreateInventoryReceiptItemDto {
   quantity?: string;
 
   @ApiPropertyOptional({
+    example: '950.00',
+    description:
+      '到貨的包裝價錢與食材報價不同時填寫：同時把它存成食材報價，這次進貨的成本也依它計算；需要 inventory 的 update 權限；食材須有包裝規格，且食材的供應商須與進貨單的供應商相同',
+  })
+  @IsOptional()
+  @Matches(/^\d{1,8}(\.\d{1,2})?$/)
+  @IsNumberString()
+  price?: string;
+
+  @ApiPropertyOptional({
     example: '2026-12-31',
     description:
       '這批的到期日（YYYY-MM-DD，台灣日期），依包裝標示填寫；省略時由食材的 shelfLifeDays 從收貨日推算，兩者皆無則不記到期日',

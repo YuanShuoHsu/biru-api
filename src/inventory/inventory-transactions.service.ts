@@ -115,6 +115,10 @@ import {
   type InventoryTransactionReason,
 } from './dto/inventory-transaction-response.dto.js';
 import {
+  IngredientPriceHistoryService,
+  unitPriceOfQuote,
+} from './ingredient-price-history.service.js';
+import {
   badRequestError,
   conflictError,
   notFoundError,
@@ -257,6 +261,7 @@ export class InventoryTransactionsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly eventEmitter: EventEmitter2,
+    private readonly ingredientPriceHistoryService: IngredientPriceHistoryService,
   ) {}
 
   async findAll(
@@ -1129,6 +1134,7 @@ export class InventoryTransactionsService {
     canReadPurchasing = true,
     createdBy?: string,
     canUpdatePurchasing = true,
+    canUpdateInventory = true,
   ): Promise<InventoryReceiptResponseDto> {
     const idempotencyFingerprint = idempotencyKey
       ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
@@ -1167,6 +1173,8 @@ export class InventoryTransactionsService {
     )
       throw badRequestError('receiptQuantityRequired');
     if (purchaseOrderId && !canUpdatePurchasing) throw accessForbiddenError();
+    if (items.some(({ price }) => price != null) && !canUpdateInventory)
+      throw accessForbiddenError();
 
     const receiptId = await this.db.transaction(async (tx) => {
       let supplierId = dto.supplierId;
@@ -1214,6 +1222,7 @@ export class InventoryTransactionsService {
           eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
           recipeId: ingredient.recipeId,
           shelfLifeDays: ingredient.shelfLifeDays,
+          supplierId: ingredient.supplierId,
           unitPrice: unitPriceSql,
         })
         .from(ingredient)
@@ -1231,7 +1240,7 @@ export class InventoryTransactionsService {
 
       const receivedAtDate = receivedAt ? new Date(receivedAt) : new Date();
       const entries = items.map(
-        ({ expiresOn, ingredientId, packages, quantity }) => {
+        ({ expiresOn, ingredientId, packages, price, quantity }) => {
           const spec = specs.find(({ id }) => id === ingredientId);
           if (!spec) throw notFoundError('ingredientNotFound');
           if (spec.recipeId) throw badRequestError('receiptSourcedIngredient');
@@ -1239,6 +1248,14 @@ export class InventoryTransactionsService {
           const packageBaseQuantity = baseQuantityOf(spec);
           if (packages != null && !packageBaseQuantity)
             throw badRequestError('receiptPackageMissing');
+          if (price != null && !packageBaseQuantity)
+            throw badRequestError('packageRequired');
+          if (price != null && spec.supplierId !== (supplierId ?? null))
+            throw badRequestError('receiptPriceSupplierMismatch');
+          const unitPrice =
+            price != null
+              ? unitPriceOfQuote({ ...spec, price })
+              : spec.unitPrice;
 
           return {
             expiresOn:
@@ -1250,7 +1267,7 @@ export class InventoryTransactionsService {
                 : Number(quantity)
               ).toFixed(3),
             ),
-            unitCost: spec.unitPrice?.toString() ?? null,
+            unitCost: unitPrice?.toString() ?? null,
           };
         },
       );
@@ -1276,6 +1293,16 @@ export class InventoryTransactionsService {
         })
         .returning({ id: inventoryReceipt.id });
       if (!receipt) return null;
+
+      for (const { ingredientId, price } of items) {
+        if (price == null) continue;
+        const [row] = await tx
+          .update(ingredient)
+          .set({ price })
+          .where(eq(ingredient.id, ingredientId))
+          .returning();
+        await this.ingredientPriceHistoryService.record(tx, row, createdBy);
+      }
 
       await this.record(
         entries,

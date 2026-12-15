@@ -19,6 +19,7 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { MailsService } from '../mails/mails.service.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 import { OrganizationInventoryController } from './organization-inventory.controller.js';
 import type { PurchaseOrderPdfService } from './purchase-order-pdf.service.js';
@@ -54,7 +55,11 @@ describe('進貨點收', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new InventoryTransactionsService(db, new EventEmitter2());
+    service = new InventoryTransactionsService(
+      db,
+      new EventEmitter2(),
+      new IngredientPriceHistoryService(db),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -359,6 +364,103 @@ describe('進貨點收', () => {
 
     expect(a.id).toBe(b.id);
     expect(await levels()).toEqual({ ice: 0, milk: 2100 });
+  });
+
+  const quotes = async () =>
+    (
+      await client.query<{
+        created_by: string | null;
+        ingredient_id: string;
+        price: string;
+      }>(
+        'select ingredient_id, price, created_by from ingredient_price_history order by ingredient_id',
+      )
+    ).rows.map(({ created_by, ingredient_id, price }) => ({
+      createdBy: created_by,
+      ingredientId: ingredient_id,
+      price: Number(price),
+    }));
+
+  it('帶到貨價錢時一併更新食材報價與價格歷史，這次進貨的成本依新報價計算', async () => {
+    await client.exec(
+      `update ingredient set supplier_id = '${ORG}-farm' where id = 'milk'`,
+    );
+    const receipt = await service.receive(
+      ORG,
+      {
+        supplierId: `${ORG}-farm`,
+        items: [
+          { ingredientId: 'milk', packages: '1', price: '300' },
+          { ingredientId: 'ice', quantity: '5000' },
+        ],
+      },
+      null,
+      true,
+      'staff',
+    );
+
+    expect(
+      Object.fromEntries(
+        receipt.inventoryTransactions.map(({ ingredientId, unitCost }) => [
+          ingredientId,
+          unitCost && Number(unitCost),
+        ]),
+      ),
+    ).toEqual({ ice: null, milk: 0.15 });
+    const [{ price }] = (
+      await client.query<{ price: string }>(
+        `select price from ingredient where id = 'milk'`,
+      )
+    ).rows;
+    expect(Number(price)).toBe(300);
+    expect(await quotes()).toEqual([
+      { createdBy: 'staff', ingredientId: 'milk', price: 300 },
+    ]);
+  });
+
+  it('沒有修改食材的權限、食材沒有包裝規格，或食材的供應商與進貨單不同時不能帶價錢，整張都不寫入', async () => {
+    expect(
+      await failureOf(
+        service.receive(
+          ORG,
+          { items: [{ ingredientId: 'milk', packages: '1', price: '300' }] },
+          null,
+          true,
+          'staff',
+          true,
+          false,
+        ),
+      ),
+    ).toEqual({ code: 'forbidden', status: 403 });
+    expect(
+      await codeOf(
+        service.receive(
+          ORG,
+          {
+            items: [
+              { ingredientId: 'milk', packages: '1' },
+              { ingredientId: 'ice', quantity: '5000', price: '300' },
+            ],
+          },
+          null,
+        ),
+      ),
+    ).toBe('packageRequired');
+    expect(
+      await codeOf(
+        service.receive(
+          ORG,
+          {
+            supplierId: `${ORG}-farm`,
+            items: [{ ingredientId: 'milk', packages: '1', price: '300' }],
+          },
+          null,
+        ),
+      ),
+    ).toBe('receiptPriceSupplierMismatch');
+    expect(await levels()).toEqual({ ice: 0, milk: 100 });
+    expect(await receiptCount()).toBe(0);
+    expect(await quotes()).toEqual([]);
   });
 
   describe('對照採購單點收', () => {
