@@ -293,6 +293,15 @@ describe('AttendanceAvailabilityService', () => {
     expect(await db.select().from(schema.attendanceAudit)).toHaveLength(2);
   });
 
+  it('GET 的回應原樣送回時視為沒有變更', async () => {
+    await service.saveMyAvailability(amy, { weekly, exceptions });
+
+    expect(
+      await service.saveMyAvailability(amy, await service.myAvailability(amy)),
+    ).toEqual({ weekly, exceptions });
+    expect(await db.select().from(schema.attendanceAudit)).toHaveLength(1);
+  });
+
   it('刪掉的時段會留存到 deleted_record', async () => {
     await service.saveMyAvailability(amy, { weekly, exceptions: [] });
     await service.saveMyAvailability(amy, { weekly: [], exceptions: [] });

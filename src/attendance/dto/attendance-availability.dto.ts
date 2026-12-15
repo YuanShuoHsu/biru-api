@@ -41,22 +41,24 @@ export class AttendanceAvailabilityExceptionDto {
   @IsISO8601({ strict: true })
   date: string;
   @ApiPropertyOptional({
-    description: '與 endTime 同時省略表示整天不可上班',
+    type: String,
+    nullable: true,
+    description: '與 endTime 同時省略或為 null 表示整天不可上班',
     example: '09:00',
   })
   @ValidateIf(
     (dto: AttendanceAvailabilityExceptionDto) =>
-      (dto.startTime ?? dto.endTime) !== undefined,
+      (dto.startTime ?? dto.endTime ?? null) !== null,
   )
   @Matches(START_TIME)
-  startTime?: string;
-  @ApiPropertyOptional({ example: '17:00' })
+  startTime?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, example: '17:00' })
   @ValidateIf(
     (dto: AttendanceAvailabilityExceptionDto) =>
-      (dto.startTime ?? dto.endTime) !== undefined,
+      (dto.startTime ?? dto.endTime ?? null) !== null,
   )
   @Matches(END_TIME)
-  endTime?: string;
+  endTime?: string | null;
 }
 
 export class SaveAttendanceAvailabilityDto {

@@ -1,7 +1,10 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { SaveAttendanceAvailabilityDto } from './attendance-availability.dto.js';
+import {
+  type AttendanceAvailabilityResponseDto,
+  SaveAttendanceAvailabilityDto,
+} from './attendance-availability.dto.js';
 
 const errorsOf = async (fields: Record<string, unknown>) =>
   (
@@ -27,6 +30,31 @@ describe('SaveAttendanceAvailabilityDto', () => {
     ).toEqual([]);
   });
 
+  it('整天不可上班的例外，開始與結束都是 null 也接受', async () => {
+    expect(
+      await errorsOf({
+        exceptions: [{ date: '2026-12-24', startTime: null, endTime: null }],
+      }),
+    ).toEqual([]);
+  });
+
+  it('GET 回應原樣送回時通過驗證', async () => {
+    const response: AttendanceAvailabilityResponseDto = {
+      weekly: [{ weekday: 1, startTime: '09:00', endTime: '24:00' }],
+      exceptions: [
+        { date: '2026-12-24', startTime: null, endTime: null },
+        { date: '2026-12-31', startTime: '09:00', endTime: '12:00' },
+      ],
+    };
+
+    expect(
+      await errorsOf({
+        weekly: response.weekly,
+        exceptions: response.exceptions,
+      }),
+    ).toEqual([]);
+  });
+
   it.each([
     { weekday: 7, startTime: '09:00', endTime: '12:00' },
     { weekday: 1, startTime: '24:00', endTime: '24:00' },
@@ -42,6 +70,7 @@ describe('SaveAttendanceAvailabilityDto', () => {
     { date: '2026-12-24', startTime: '09:00' },
     { date: '2026-12-24', endTime: '12:00' },
     { date: '2026-12-24', startTime: null, endTime: '12:00' },
+    { date: '2026-12-24', startTime: '09:00', endTime: null },
   ])('拒絕不正確的例外 %o', async (exception) => {
     expect(await errorsOf({ exceptions: [exception] })).toEqual(['exceptions']);
   });
