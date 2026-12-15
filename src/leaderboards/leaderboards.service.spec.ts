@@ -182,6 +182,46 @@ describe('LeaderboardsService', () => {
     expect(JSON.stringify(result)).not.toMatch(/amy|bob|cara|fay|example/);
   });
 
+  it('審核通過才公開名稱或暱稱，改回匿名不等排名快取就生效', async () => {
+    await client.exec(
+      `update "user" set leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://example.com/amy.png' where id = 'amy';
+       update "user" set leaderboard_display = 'nickname', leaderboard_nickname = '咖啡貓', leaderboard_nickname_moderation_status = 'passed', image = 'https://example.com/bob.png' where id = 'bob';
+       update "user" set leaderboard_display = 'name', image = 'https://example.com/cara.png' where id = 'cara';
+       update "user" set leaderboard_display = 'nickname', leaderboard_nickname = '拿鐵貓', leaderboard_nickname_member_avatar = true, leaderboard_nickname_moderation_status = 'passed', image = 'data:image/png;base64,AAAA' where id = 'fay';`,
+    );
+    try {
+      const identities = async () =>
+        (await list({ organizationSlug: 'a' })).data.map(
+          ({ display, name, imageUrl }) => ({ display, name, imageUrl }),
+        );
+
+      await expect(identities()).resolves.toEqual([
+        {
+          display: 'name',
+          name: 'a*y',
+          imageUrl: 'https://example.com/amy.png',
+        },
+        { display: 'nickname', name: '咖啡貓', imageUrl: null },
+        { display: 'anonymous', name: null, imageUrl: null },
+        { display: 'nickname', name: '拿鐵貓', imageUrl: null },
+      ]);
+
+      await client.query(
+        `update "user" set leaderboard_display = 'anonymous' where id = 'amy'`,
+      );
+      await expect(identities()).resolves.toMatchObject([
+        { display: 'anonymous', name: null, imageUrl: null },
+        { display: 'nickname' },
+        { display: 'anonymous' },
+        { display: 'nickname' },
+      ]);
+    } finally {
+      await client.exec(
+        `update "user" set leaderboard_display = 'anonymous', leaderboard_nickname = null, leaderboard_nickname_member_avatar = false, leaderboard_nickname_moderation_status = 'pending', name_moderation_status = 'pending', image = null;`,
+      );
+    }
+  });
+
   it('找不到門市回 404', async () => {
     await expect(list({ organizationSlug: 'missing' })).rejects.toThrow(
       NotFoundException,
@@ -272,7 +312,9 @@ describe('LeaderboardsService', () => {
       list({ scope: 'brand' }),
     ]);
     expect(second).toEqual(first);
-    expect(select).toHaveBeenCalledTimes(1);
+    expect(
+      select.mock.calls.filter(([fields]) => fields && 'rank' in fields),
+    ).toHaveLength(1);
 
     select.mockImplementationOnce(() => {
       throw new Error('boom');

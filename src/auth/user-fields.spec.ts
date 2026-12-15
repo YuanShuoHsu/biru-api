@@ -262,6 +262,42 @@ describe('經由 Better Auth 更新使用者', () => {
     expect(await columns()).toMatchObject({ first_name: 'Ann' });
   });
 
+  it('排行榜的身分與審核欄位不能經由 update-user 寫入', async () => {
+    for (const body of [
+      { leaderboardDisplay: 'name' },
+      { leaderboardNickname: 'Ann' },
+      { nameModerationStatus: 'passed' },
+    ]) {
+      const response = await request('/update-user', body);
+      expect(response.status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('名稱真的改變才要重新審核', async () => {
+    const status = async () =>
+      (
+        await client.query<{ name_moderation_status: string }>(
+          `select name_moderation_status from "user" where email = 'ann@example.com'`,
+        )
+      ).rows[0].name_moderation_status;
+    await client.query(
+      `update "user" set name_moderation_status = 'passed' where email = 'ann@example.com'`,
+    );
+
+    expect((await request('/update-user', { lastName: 'Lee' })).status).toBe(
+      200,
+    );
+    expect(await status()).toBe('passed');
+
+    expect((await request('/update-user', { name: 'Ann' })).status).toBe(200);
+    expect(await status()).toBe('passed');
+
+    expect((await request('/update-user', { name: 'Ann Lee' })).status).toBe(
+      200,
+    );
+    expect(await status()).toBe('pending');
+  });
+
   describe('電話重複', () => {
     const setPhone = (email: string, phoneNumber: string | null) =>
       client.query(`update "user" set phone_number = $2 where email = $1`, [

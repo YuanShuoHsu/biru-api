@@ -22,7 +22,7 @@ import {
   organization,
   twoFactor,
 } from 'better-auth/plugins';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { authDb, runInAuthSavepoint } from './auth-transaction.js';
@@ -341,7 +341,16 @@ export const createAuth = (
             }
           },
           before: async (input) => {
-            const user = normalizeUserFields(input, 'update');
+            // UPDATE 的 SET 以更新前的列求值，所以比對的是資料庫裡目前的名稱；重新連結 Google 每次都會帶 name
+            const user = normalizeUserFields(
+              input.name === undefined
+                ? input
+                : {
+                    ...input,
+                    nameModerationStatus: sql`CASE WHEN ${schema.user.name} IS DISTINCT FROM ${input.name} THEN 'pending'::moderation_status ELSE ${schema.user.nameModerationStatus} END`,
+                  },
+              'update',
+            );
             if (user.phoneNumber === undefined)
               return {
                 data: await withStoredImage(imageStorage, 'user', user),
@@ -726,6 +735,40 @@ export const createAuth = (
         lastName: {
           type: 'string',
           required: false,
+        },
+        leaderboardConsentAt: {
+          type: 'date',
+          required: false,
+          input: false,
+        },
+        leaderboardDisplay: {
+          type: schema.leaderboardDisplayEnum.enumValues,
+          required: true,
+          defaultValue: 'anonymous',
+          input: false,
+        },
+        leaderboardNickname: {
+          type: 'string',
+          required: false,
+          input: false,
+        },
+        leaderboardNicknameMemberAvatar: {
+          type: 'boolean',
+          required: true,
+          defaultValue: false,
+          input: false,
+        },
+        leaderboardNicknameModerationStatus: {
+          type: schema.moderationStatusEnum.enumValues,
+          required: true,
+          defaultValue: 'pending',
+          input: false,
+        },
+        nameModerationStatus: {
+          type: schema.moderationStatusEnum.enumValues,
+          required: true,
+          defaultValue: 'pending',
+          input: false,
         },
         // 未來物流需要 https://better-auth.com/docs/plugins/phone-number
         phoneNumber: {
