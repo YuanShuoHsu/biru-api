@@ -299,7 +299,7 @@
     "purchaseOrderUnlimitedStock": "在庫無制限の食材は在庫が減らないため、発注は不要です",
     "receiptNotFound": "入荷伝票が見つかりません",
     "receiptPackageMissing": "この食材には包装規格が設定されていません。数量で入力してください",
-    "receiptPriceSupplierMismatch": "この食材はこの入荷の仕入先から仕入れていないため、入荷価格で見積を更新できません。先に食材または仕入先の設定で紐付けてください",
+    "receiptPriceSupplierMismatch": "この食材の見積の仕入先が入荷の仕入先と異なるため、入荷価格で見積を更新できません。入荷にこの食材の仕入先を選ぶか、先に食材または仕入先の設定で紐付けてください",
     "receiptQuantityRequired": "各品目に包装数または数量のどちらか一方を入力してください",
     "receiptSourcedIngredient": "この食材は元レシピから作るため入荷できません。仕込みとして記録してください",
     "receiptSupplierMismatch": "仕入先が発注書の仕入先と一致しません",

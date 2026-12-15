@@ -299,7 +299,7 @@
     "purchaseOrderUnlimitedStock": "不限量的食材不扣庫存，不需要叫貨",
     "receiptNotFound": "找不到這張進貨單",
     "receiptPackageMissing": "這項食材沒有設定包裝規格，請直接填寫數量",
-    "receiptPriceSupplierMismatch": "這項食材不是由這張進貨單的供應商供應，不能用到貨價錢更新報價；請先在食材或供應商設定綁定",
+    "receiptPriceSupplierMismatch": "這項食材的報價供應商與進貨單的供應商不同，不能用到貨價錢更新報價；請替進貨單選擇該食材的供應商，或先在食材或供應商設定綁定",
     "receiptQuantityRequired": "每一項請填寫包裝數或數量其中之一",
     "receiptSourcedIngredient": "這項食材由來源食譜製成，請用製作批次入庫，不能點收進貨",
     "receiptSupplierMismatch": "供應商與採購單的供應商不一致",

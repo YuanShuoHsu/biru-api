@@ -299,7 +299,7 @@
     "purchaseOrderUnlimitedStock": "무제한 재고 식재료는 재고가 차감되지 않으므로 발주할 필요가 없습니다",
     "receiptNotFound": "입고 전표를 찾을 수 없습니다",
     "receiptPackageMissing": "이 재료에는 포장 규격이 설정되어 있지 않습니다. 수량으로 입력하세요",
-    "receiptPriceSupplierMismatch": "이 식재료는 이 입고의 공급업체에서 공급하지 않아 입고 가격으로 견적을 업데이트할 수 없습니다. 먼저 식재료 또는 공급업체 설정에서 연결해 주세요",
+    "receiptPriceSupplierMismatch": "이 식재료의 견적 공급업체가 입고 공급업체와 달라 입고 가격으로 견적을 업데이트할 수 없습니다. 입고에 이 식재료의 공급업체를 선택하거나, 먼저 식재료 또는 공급업체 설정에서 연결해 주세요",
     "receiptQuantityRequired": "각 품목에 포장 수 또는 수량 중 하나만 입력하세요",
     "receiptSourcedIngredient": "이 재료는 원본 레시피로 만드는 재료라 입고할 수 없습니다. 배치 생산으로 기록하세요",
     "receiptSupplierMismatch": "공급업체가 발주서의 공급업체와 일치하지 않습니다",

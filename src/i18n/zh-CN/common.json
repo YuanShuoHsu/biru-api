@@ -299,7 +299,7 @@
     "purchaseOrderUnlimitedStock": "不限量的食材不扣库存，无需订货",
     "receiptNotFound": "找不到这张进货单",
     "receiptPackageMissing": "这项食材没有设置包装规格，请直接填写数量",
-    "receiptPriceSupplierMismatch": "这项食材不是由这张进货单的供应商供应，不能用到货价钱更新报价；请先在食材或供应商设置中绑定",
+    "receiptPriceSupplierMismatch": "这项食材的报价供应商与进货单的供应商不同，不能用到货价钱更新报价；请为进货单选择该食材的供应商，或先在食材或供应商设置中绑定",
     "receiptQuantityRequired": "每一项请填写包装数或数量其中之一",
     "receiptSourcedIngredient": "这项食材由来源食谱制成，请用制作批次入库，不能点收进货",
     "receiptSupplierMismatch": "供应商与采购单的供应商不一致",
