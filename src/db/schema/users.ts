@@ -23,6 +23,16 @@ import { invitation, member, teamMember } from './organizations.js';
 export const userRoles = ['admin', 'user'] as const;
 export type UserRole = (typeof userRoles)[number];
 
+export const loginMethods = [
+  'password',
+  'trustedDevice',
+  'twoFactor',
+  'passkey',
+  'social',
+  'emailVerification',
+] as const;
+export type LoginMethod = (typeof loginMethods)[number];
+
 export const user = pgTable(
   'user',
   {
@@ -86,6 +96,7 @@ export const session = pgTable(
     impersonatedBy: text('impersonated_by'),
     activeOrganizationId: text('active_organization_id'),
     activeTeamId: text('active_team_id'),
+    loginMethod: text('login_method', { enum: loginMethods }),
   },
   (table) => [index('session_userId_idx').on(table.userId)],
 );

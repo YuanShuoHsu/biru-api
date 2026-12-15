@@ -31,6 +31,7 @@ import { cancelExpiredInvitations } from './expired-invitations.js';
 import { exportUserData } from './export-user-data.js';
 import { authHookState, createAuthHooks, writeAuditEvent } from './hooks.js';
 import type { createAuthI18n } from './i18n.js';
+import { loginMethodOf } from './login-method.js';
 import { assertKeepsOwner } from './owner-guards.js';
 import { passkeyRelyingParty } from './passkey-relying-party.js';
 import { ac, admin, member, owner } from './permissions.js';
@@ -275,13 +276,20 @@ export const createAuth = (
       },
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, context) => {
             const organization = await getInitialOrganization(session.userId);
+            // twoFactor 啟用、停用（含帶 session 的 verify-otp／verify-totp）以舊 session 為底換發，
+            // 要沿用它的登入方式，否則 Google 登入的 session 不用密碼就會被記成 twoFactor
+            const loginMethod =
+              'loginMethod' in session
+                ? session.loginMethod
+                : await loginMethodOf(context, session.userId);
 
             return {
               data: {
                 ...session,
                 activeOrganizationId: organization?.id,
+                loginMethod,
               },
             };
           },
@@ -661,6 +669,15 @@ export const createAuth = (
         '/two-factor/send-otp': { window: 60, max: 3 },
         '/**': (_request, rule) =>
           rateLimitEnabled() || rule.max < AUTH_RATE_LIMIT.max ? rule : false,
+      },
+    },
+    session: {
+      additionalFields: {
+        loginMethod: {
+          type: [...schema.loginMethods],
+          required: false,
+          input: false,
+        },
       },
     },
     socialProviders: {
