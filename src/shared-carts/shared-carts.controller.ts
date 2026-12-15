@@ -19,6 +19,7 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
+import type { Auth } from '../auth/index.js';
 
 import {
   ANONYMOUS_THROTTLER,
@@ -47,11 +48,12 @@ import {
   type SharedCartResult,
 } from './shared-carts.service.js';
 
-const memberOf = (session: UserSession | null) =>
+const memberOf = (session: UserSession<Auth> | null) =>
   session
     ? {
         id: session.user.id,
         name: session.user.name,
+        nameModerationStatus: session.user.nameModerationStatus,
         sessionId: session.session.id,
       }
     : null;
@@ -87,7 +89,7 @@ export class SharedCartsController {
   async create(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: CreateSharedCartDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -115,7 +117,7 @@ export class SharedCartsController {
   async join(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: JoinSharedCartDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -135,7 +137,7 @@ export class SharedCartsController {
   @ApiOperation({ summary: '目前瀏覽器所在的共享點餐單' })
   async findCurrent(
     @Param('organizationSlug') organizationSlug: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -161,7 +163,7 @@ export class SharedCartsController {
   async updateMe(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: SharedCartProfileDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -184,7 +186,7 @@ export class SharedCartsController {
   async approveRequest(
     @Param('organizationSlug') organizationSlug: string,
     @Param('participantId') participantId: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -204,7 +206,7 @@ export class SharedCartsController {
   async rejectRequest(
     @Param('organizationSlug') organizationSlug: string,
     @Param('participantId') participantId: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -227,7 +229,7 @@ export class SharedCartsController {
   async addItems(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: AddSharedCartItemsDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartAddItemsResponseDto> {
@@ -250,7 +252,7 @@ export class SharedCartsController {
     @Param('organizationSlug') organizationSlug: string,
     @Param('itemId') itemId: string,
     @Body() dto: CreateOrderItemDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -271,7 +273,7 @@ export class SharedCartsController {
   async removeItem(
     @Param('organizationSlug') organizationSlug: string,
     @Param('itemId') itemId: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -294,7 +296,7 @@ export class SharedCartsController {
   async removeParticipant(
     @Param('organizationSlug') organizationSlug: string,
     @Param('participantId') participantId: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -317,7 +319,7 @@ export class SharedCartsController {
   })
   async acquireCheckout(
     @Param('organizationSlug') organizationSlug: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {
@@ -335,7 +337,7 @@ export class SharedCartsController {
   @ApiOperation({ summary: '結束自己的結帳鎖定' })
   async releaseCheckout(
     @Param('organizationSlug') organizationSlug: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SharedCartResponseDto> {

@@ -47,7 +47,12 @@ vi.mock('node:crypto', async (importOriginal) => {
 
 const ORG = 'org';
 const SLUG = 'biru';
-const AMY = { id: 'amy', name: 'Amy', sessionId: 'amy-session' };
+const AMY = {
+  id: 'amy',
+  name: 'Amy',
+  nameModerationStatus: 'passed' as const,
+  sessionId: 'amy-session',
+};
 
 const cookiesOf = ({ name, value }: IssuedSharedCartParticipant) => ({
   [name]: value,
@@ -244,6 +249,22 @@ describe('SharedCartsService', () => {
 
       expect(cart.participants[0].nickname).toBe(`${'😀'.repeat(19)}🍵`);
     });
+
+    it.each(['pending', 'rejected'] as const)(
+      'keeps a %s member name out of the default nickname',
+      async (nameModerationStatus) => {
+        const { cart } = await service.create(
+          SLUG,
+          { mode: 'pickup' },
+          { ...AMY, nameModerationStatus },
+          undefined,
+          undefined,
+        );
+
+        expect(cart.participants[0]).toMatchObject({ avatar: 'member' });
+        expect(cart.participants[0].nickname).not.toBe('Amy');
+      },
+    );
 
     it('refuses the member avatar to a guest', async () => {
       await expect(
@@ -1402,7 +1423,12 @@ describe('SharedCartsService', () => {
       ['signed out on this device', null],
       [
         'signed in as someone else',
-        { id: 'ben', name: 'Ben', sessionId: 'ben-session' },
+        {
+          id: 'ben',
+          name: 'Ben',
+          nameModerationStatus: 'passed' as const,
+          sessionId: 'ben-session',
+        },
       ],
     ])('drops the member profile at once when %s', async (_, member) => {
       const host = await service.create(

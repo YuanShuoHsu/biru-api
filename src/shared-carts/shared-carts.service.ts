@@ -39,7 +39,7 @@ import {
   type SharedCartAvatar,
   type SharedCartParticipantStatus,
 } from '../db/schema/shared-carts.js';
-import { session, user } from '../db/schema/users.js';
+import { session, user, type ModerationStatus } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import {
@@ -100,7 +100,12 @@ export const SHARED_CART_CHECKOUT_MAX_MS = 10 * 60 * 1000;
 export const SHARED_CART_CHECKOUT_COOLDOWN_MS = 2 * 60 * 1000;
 const CODE_ATTEMPTS = 10;
 
-type SharedCartUser = { id: string; name: string; sessionId: string };
+type SharedCartUser = {
+  id: string;
+  name: string;
+  nameModerationStatus: ModerationStatus;
+  sessionId: string;
+};
 
 type Org = {
   closedAt: Date | null;
@@ -517,7 +522,9 @@ export class SharedCartsService {
 
     const chosen = avatar ?? (member ? 'member' : randomAnimal());
     const memberName = Array.from(
-      member?.name.replace(UNPRINTABLE_CHARACTERS, '').trim() ?? '',
+      member?.nameModerationStatus === 'passed'
+        ? member.name.replace(UNPRINTABLE_CHARACTERS, '').trim()
+        : '',
     )
       .slice(0, SHARED_CART_NICKNAME_MAX_LENGTH)
       .join('');

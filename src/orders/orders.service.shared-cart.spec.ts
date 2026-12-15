@@ -28,7 +28,12 @@ import { OrdersService } from './orders.service.js';
 
 const ORG = 'org';
 const SLUG = 'biru';
-const AMY = { id: 'amy', name: 'Amy', sessionId: 'amy-session' };
+const AMY = {
+  id: 'amy',
+  name: 'Amy',
+  nameModerationStatus: 'passed' as const,
+  sessionId: 'amy-session',
+};
 
 const cookiesOf = ({ name, value }: IssuedSharedCartParticipant) => ({
   [name]: value,
