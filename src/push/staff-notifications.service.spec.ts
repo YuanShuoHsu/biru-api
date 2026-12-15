@@ -376,6 +376,20 @@ describe('StaffNotificationsService', () => {
       expect(offlineNotifiedAt).toBeNull();
     });
 
+    it('開店 15 分鐘內不推，也不記為已通知，之後才推', async () => {
+      await insertPrinter(null);
+
+      await expect(
+        service.notifyOfflinePrinters(new Date('2026-12-15T23:14:00Z')),
+      ).resolves.toBe(0);
+      const [{ offlineNotifiedAt }] = await db.select().from(printer);
+      expect(offlineNotifiedAt).toBeNull();
+
+      await expect(
+        service.notifyOfflinePrinters(new Date('2026-12-15T23:15:00Z')),
+      ).resolves.toBe(1);
+    });
+
     it('推給在班員工', async () => {
       await punch('amy', ['clockIn']);
       await insertPrinter(null);

@@ -53,6 +53,7 @@ const UNATTENDED_LOOKBACK_MS = 15 * 60_000;
 const STAFF_PUSH_TTL_SECONDS = 60 * 60;
 const ON_SHIFT_ACTIONS: AttendanceEventAction[] = ['clockIn', 'breakEnd'];
 const ON_SHIFT_GRACE_MS = 30 * 60_000;
+const PRINTER_OPENING_GRACE_MS = 15 * 60_000;
 const MANAGER_ROLES: MemberRole[] = ['owner', 'admin'];
 
 type Audience = 'onShift' | 'managers';
@@ -338,11 +339,19 @@ export class StaffNotificationsService {
 
     return new Map(
       rows
-        .filter(({ id, openingHours }) =>
-          openingCalendar(openingHours, specialHours.get(id) ?? []).isOpenAt(
-            now,
-          ),
-        )
+        .filter(({ id, openingHours }) => {
+          const calendar = openingCalendar(
+            openingHours,
+            specialHours.get(id) ?? [],
+          );
+
+          return (
+            calendar.isOpenAt(now) &&
+            calendar.isOpenAt(
+              new Date(now.getTime() - PRINTER_OPENING_GRACE_MS),
+            )
+          );
+        })
         .map(({ id, name, slug }) => [id, { name, slug }]),
     );
   }
