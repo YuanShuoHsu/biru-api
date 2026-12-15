@@ -299,6 +299,7 @@
     "purchaseOrderUnlimitedStock": "Unlimited-stock ingredients are never deducted, so they do not need to be ordered",
     "receiptNotFound": "The delivery receipt wasn't found",
     "receiptPackageMissing": "This ingredient has no package size set. Enter the quantity instead",
+    "receiptPriceSupplierMismatch": "This ingredient is not supplied by this receipt's supplier, so its quote can't be updated from the delivered price. Assign it to the supplier first",
     "receiptQuantityRequired": "Enter either the number of packages or the quantity for each item",
     "receiptSourcedIngredient": "This ingredient is made from a source recipe. Record it as a batch instead of receiving it",
     "receiptSupplierMismatch": "The supplier doesn't match the purchase order's supplier",

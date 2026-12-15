@@ -1222,6 +1222,7 @@ export class InventoryTransactionsService {
           eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
           recipeId: ingredient.recipeId,
           shelfLifeDays: ingredient.shelfLifeDays,
+          supplierId: ingredient.supplierId,
           unitPrice: unitPriceSql,
         })
         .from(ingredient)
@@ -1249,6 +1250,8 @@ export class InventoryTransactionsService {
             throw badRequestError('receiptPackageMissing');
           if (price != null && !packageBaseQuantity)
             throw badRequestError('packageRequired');
+          if (price != null && spec.supplierId !== (supplierId ?? null))
+            throw badRequestError('receiptPriceSupplierMismatch');
           const unitPrice =
             price != null
               ? unitPriceOfQuote({ ...spec, price })

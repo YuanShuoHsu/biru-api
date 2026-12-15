@@ -43,7 +43,7 @@ class CreateInventoryReceiptItemDto {
   @ApiPropertyOptional({
     example: '950.00',
     description:
-      '到貨的包裝價錢與食材報價不同時填寫：同時把它存成食材報價，這次進貨的成本也依它計算；需要 inventory 的 update 權限，沒有包裝規格的食材不能填',
+      '到貨的包裝價錢與食材報價不同時填寫：同時把它存成食材報價，這次進貨的成本也依它計算；需要 inventory 的 update 權限；食材須有包裝規格，且食材的供應商須與進貨單的供應商相同',
   })
   @IsOptional()
   @Matches(/^\d{1,8}(\.\d{1,2})?$/)

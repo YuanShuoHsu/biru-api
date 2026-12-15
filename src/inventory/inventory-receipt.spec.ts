@@ -382,9 +382,13 @@ describe('進貨點收', () => {
     }));
 
   it('帶到貨價錢時一併更新食材報價與價格歷史，這次進貨的成本依新報價計算', async () => {
+    await client.exec(
+      `update ingredient set supplier_id = '${ORG}-farm' where id = 'milk'`,
+    );
     const receipt = await service.receive(
       ORG,
       {
+        supplierId: `${ORG}-farm`,
         items: [
           { ingredientId: 'milk', packages: '1', price: '300' },
           { ingredientId: 'ice', quantity: '5000' },
@@ -414,7 +418,7 @@ describe('進貨點收', () => {
     ]);
   });
 
-  it('沒有修改食材的權限或食材沒有包裝規格時不能帶價錢，整張都不寫入', async () => {
+  it('沒有修改食材的權限、食材沒有包裝規格，或食材的供應商與進貨單不同時不能帶價錢，整張都不寫入', async () => {
     expect(
       await failureOf(
         service.receive(
@@ -442,6 +446,18 @@ describe('進貨點收', () => {
         ),
       ),
     ).toBe('packageRequired');
+    expect(
+      await codeOf(
+        service.receive(
+          ORG,
+          {
+            supplierId: `${ORG}-farm`,
+            items: [{ ingredientId: 'milk', packages: '1', price: '300' }],
+          },
+          null,
+        ),
+      ),
+    ).toBe('receiptPriceSupplierMismatch');
     expect(await levels()).toEqual({ ice: 0, milk: 100 });
     expect(await receiptCount()).toBe(0);
     expect(await quotes()).toEqual([]);

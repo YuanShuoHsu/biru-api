@@ -388,6 +388,7 @@ export type I18nTranslations = {
             "purchaseOrderUnlimitedStock": string;
             "receiptNotFound": string;
             "receiptPackageMissing": string;
+            "receiptPriceSupplierMismatch": string;
             "receiptQuantityRequired": string;
             "receiptSourcedIngredient": string;
             "receiptSupplierMismatch": string;
