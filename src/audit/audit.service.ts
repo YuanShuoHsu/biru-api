@@ -70,11 +70,50 @@ const isAuditResource = (
 ): resource is (typeof auditResourceEnum.enumValues)[number] =>
   auditResourceEnum.enumValues.some((value) => value === resource);
 
-const AUDIT_LOG_READ_PERMISSIONS: Partial<
-  Record<AuditResource, PermissionRequest>
+const AUDIT_LOG_READ_PERMISSIONS: Record<
+  AuditResource,
+  PermissionRequest | null
 > = {
+  banner: null,
+  cashDevice: null,
+  catalogItem: null,
+  catalogItemAddOn: null,
+  catalogItemModifierGroup: null,
+  catalogModifier: null,
+  catalogModifierGroup: null,
+  catalogSection: null,
+  checklistTemplate: null,
+  coupon: null,
+  equipment: null,
+  equipmentMaintenanceLog: null,
+  equipmentMaintenanceTask: null,
+  ingredient: null,
+  invitation: null,
+  invoice: null,
+  kitchenStation: null,
+  member: null,
+  menu: null,
+  menuItem: null,
+  menuItemAddOn: null,
+  menuItemModifierGroup: null,
+  menuSection: null,
+  modifier: null,
+  modifierGroup: null,
   operatingCost: { operatingCost: ['read'] },
+  order: null,
+  orderReview: null,
+  organization: null,
+  pointSetting: null,
+  pointTransaction: null,
+  purchaseOrder: null,
+  recipe: null,
+  storePhoto: null,
+  supplier: null,
   tablet: { tablet: ['read'] },
+  team: null,
+  user: null,
+  userCoupon: null,
+  waitlistTicket: null,
 };
 
 const unreadableAuditResources = (role: string) =>
