@@ -1666,7 +1666,7 @@ export class OrdersService {
     merchantTradeNo: string,
     viewer: OrderViewer | null,
     accessToken: string | null,
-  ): Promise<void> {
+  ): Promise<Date | null> {
     const [found] = await this.db
       .select({
         createdAt: order.createdAt,
@@ -1695,13 +1695,33 @@ export class OrdersService {
     )
       throw badRequestError('notAwaitingPayment');
 
-    await this.db
+    const [stamped] = await this.db
       .update(ecpayPaymentAttempt)
       .set({ paymentRequestedAt: new Date(), updatedAt: new Date() })
       .where(
         and(
           eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
           isNull(ecpayPaymentAttempt.paymentRequestedAt),
+        ),
+      )
+      .returning({
+        paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
+      });
+
+    return stamped?.paymentRequestedAt ?? null;
+  }
+
+  async releaseEmbeddedPaymentRequest(
+    merchantTradeNo: string,
+    requestedAt: Date,
+  ): Promise<void> {
+    await this.db
+      .update(ecpayPaymentAttempt)
+      .set({ paymentRequestedAt: null, updatedAt: new Date() })
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          eq(ecpayPaymentAttempt.paymentRequestedAt, requestedAt),
         ),
       );
   }

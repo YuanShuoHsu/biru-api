@@ -129,6 +129,59 @@ describe('EcpayUnpaidOrderReconcileService', () => {
     expect(cancelled(0)).toEqual(['a']);
   });
 
+  it('站內付送出交易未滿 40 分鐘時查到未付款不取消，即使已過付款期限', async () => {
+    const { cancelled, ordersService, queryTrade, service } = setup([]);
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      {
+        ...candidateOf('a', 0),
+        attempts: [
+          {
+            integration: 'embedded',
+            merchantTradeNo: 'a-0',
+            paymentRequestedAt: new Date(Date.now() - 10 * 60_000),
+          },
+        ],
+      },
+      {
+        ...candidateOf('b', 0),
+        attempts: [
+          {
+            integration: 'embedded',
+            merchantTradeNo: 'b-0',
+            paymentRequestedAt: new Date(Date.now() - 41 * 60_000),
+          },
+        ],
+      },
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(queryTrade).toHaveBeenCalledTimes(2);
+    expect(cancelled(0)).toEqual(['b']);
+  });
+
+  it('連續查證失敗的錯誤紀錄註明用的是哪個查詢 API', async () => {
+    const { queryTrade, queryTradeInfo, service } = setup([
+      candidateOf('a', 1, LONG_AGO, 'embedded'),
+      candidateOf('b', 1),
+    ]);
+    queryTrade.mockRejectedValue(new Error('down'));
+    queryTradeInfo.mockRejectedValue(new Error('down'));
+    const error = vi
+      .spyOn(service['logger'], 'error')
+      .mockImplementation(() => undefined);
+    vi.spyOn(service['logger'], 'warn').mockImplementation(() => undefined);
+
+    for (let i = 0; i < 3; i++) await service.reconcileExpiredUnpaidOrders();
+
+    expect(error.mock.calls.map(([message]) => message)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/c-a .*站內付查詢訂單/),
+        expect.stringMatching(/c-b .*全方位金流 QueryTradeInfo/),
+      ]),
+    );
+  });
+
   it('站內付查詢失敗時不取消也不結案，下一輪再查', async () => {
     const { cancelled, ordersService, queryTrade, service } = setup([
       candidateOf('a', 1, LONG_AGO, 'embedded'),

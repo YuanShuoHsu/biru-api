@@ -127,6 +127,7 @@ export class EcpayController {
   private async requestEmbedded<T>(
     merchantTradeNo: string,
     request: () => Promise<T>,
+    onRejected?: () => Promise<void>,
   ): Promise<T> {
     try {
       return await request();
@@ -136,6 +137,8 @@ export class EcpayController {
       this.logger.warn(
         `綠界站內付拒絕請求：${merchantTradeNo}（${error.message}）`,
       );
+
+      await onRejected?.();
 
       throw badRequestError('paymentRejected');
     }
@@ -328,7 +331,7 @@ export class EcpayController {
     { accessToken, merchantTradeNo, payToken }: CreateEmbeddedPaymentEcpayDto,
     @Session() session: UserSession | null,
   ): Promise<CreateEmbeddedPaymentEcpayResponseDto> {
-    await this.ordersService.startEmbeddedPayment(
+    const requestedAt = await this.ordersService.startEmbeddedPayment(
       merchantTradeNo,
       session?.user ?? null,
       accessToken ?? null,
@@ -337,6 +340,14 @@ export class EcpayController {
     const { ThreeDInfo, TWQRlInfo, UnionPayInfo } = await this.requestEmbedded(
       merchantTradeNo,
       () => this.ecpayEmbeddedService.createPayment(payToken, merchantTradeNo),
+      // 綠界明確拒絕代表沒有扣款；之前就送出過的嘗試可能已付款，不能清
+      requestedAt
+        ? () =>
+            this.ordersService.releaseEmbeddedPaymentRequest(
+              merchantTradeNo,
+              requestedAt,
+            )
+        : undefined,
     );
 
     return {

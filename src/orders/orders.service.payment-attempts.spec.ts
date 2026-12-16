@@ -1,4 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -157,11 +158,15 @@ describe('OrdersService.createPaymentAttempt', () => {
 
       const requestedAt = async () =>
         (
-          await client.query<{ payment_requested_at: Date | null }>(
-            'select payment_requested_at from ecpay_payment_attempt where merchant_trade_no = $1',
-            [merchantTradeNo],
-          )
-        ).rows[0].payment_requested_at;
+          await db
+            .select({
+              paymentRequestedAt: schema.ecpayPaymentAttempt.paymentRequestedAt,
+            })
+            .from(schema.ecpayPaymentAttempt)
+            .where(
+              eq(schema.ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+            )
+        )[0].paymentRequestedAt;
 
       expect(await requestedAt()).toBeNull();
       await expect(
@@ -169,14 +174,35 @@ describe('OrdersService.createPaymentAttempt', () => {
       ).rejects.toMatchObject({ status: 404 });
       expect(await requestedAt()).toBeNull();
 
-      await expect(
-        service.startEmbeddedPayment(merchantTradeNo, admin, null),
-      ).resolves.toBeUndefined();
+      const stamped = await service.startEmbeddedPayment(
+        merchantTradeNo,
+        admin,
+        null,
+      );
       const first = await requestedAt();
       expect(first).toBeInstanceOf(Date);
+      expect(stamped).toEqual(first);
 
-      await service.startEmbeddedPayment(merchantTradeNo, admin, null);
+      await expect(
+        service.startEmbeddedPayment(merchantTradeNo, admin, null),
+      ).resolves.toBeNull();
       expect(await requestedAt()).toEqual(first);
+
+      await service.releaseEmbeddedPaymentRequest(
+        merchantTradeNo,
+        new Date(first!.getTime() - 1000),
+      );
+      expect(await requestedAt()).toEqual(first);
+
+      await service.releaseEmbeddedPaymentRequest(merchantTradeNo, first!);
+      expect(await requestedAt()).toBeNull();
+
+      const restamped = await service.startEmbeddedPayment(
+        merchantTradeNo,
+        admin,
+        null,
+      );
+      expect(restamped).toEqual(await requestedAt());
       await expect(
         service.startEmbeddedPayment(merchantTradeNo, null, null),
       ).rejects.toMatchObject({

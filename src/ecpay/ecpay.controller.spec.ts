@@ -28,6 +28,7 @@ const callbackLog = {
   record: vi.fn(),
 };
 const ordersService = {
+  releaseEmbeddedPaymentRequest: vi.fn(),
   startEmbeddedPayment: vi.fn(),
   canReadOrderById: vi.fn(),
   createPaymentAttempt: vi.fn(),
@@ -244,7 +245,9 @@ describe('EcpayController 站內付建立交易', () => {
     );
   });
 
-  it('綠界拒絕時回已翻譯的錯誤', async () => {
+  it('綠界拒絕時回已翻譯的錯誤，並清掉這次寫入的送出時間', async () => {
+    const requestedAt = new Date('2025-01-01T04:00:00Z');
+    ordersService.startEmbeddedPayment.mockResolvedValue(requestedAt);
     vi.spyOn(embeddedService, 'createPayment').mockRejectedValue(
       new EcpayRejectedError('拒絕交易'),
     );
@@ -255,6 +258,34 @@ describe('EcpayController 站內付建立交易', () => {
       status: 400,
       response: { code: 'paymentRejected' },
     });
+    expect(ordersService.releaseEmbeddedPaymentRequest).toHaveBeenCalledWith(
+      MERCHANT_TRADE_NO,
+      requestedAt,
+    );
+  });
+
+  it('之前已送出過的嘗試被拒絕時不清送出時間', async () => {
+    ordersService.startEmbeddedPayment.mockResolvedValue(null);
+    vi.spyOn(embeddedService, 'createPayment').mockRejectedValue(
+      new EcpayRejectedError('拒絕交易'),
+    );
+
+    await expect(
+      controller.createEmbeddedPayment(dto, null),
+    ).rejects.toMatchObject({ response: { code: 'paymentRejected' } });
+    expect(ordersService.releaseEmbeddedPaymentRequest).not.toHaveBeenCalled();
+  });
+
+  it('逾時等不是綠界明確拒絕的錯誤不清送出時間', async () => {
+    ordersService.startEmbeddedPayment.mockResolvedValue(new Date());
+    vi.spyOn(embeddedService, 'createPayment').mockRejectedValue(
+      new Error('timeout of 30000ms exceeded'),
+    );
+
+    await expect(controller.createEmbeddedPayment(dto, null)).rejects.toThrow(
+      'timeout of 30000ms exceeded',
+    );
+    expect(ordersService.releaseEmbeddedPaymentRequest).not.toHaveBeenCalled();
   });
 });
 
