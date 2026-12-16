@@ -269,7 +269,8 @@ describe('AuditService.listForOrganization search', () => {
          ('menu-latte', 'owner', 'Owner', 'owner@example.com', 'org', 'menuItem', 'item-1', '{"zh-TW": "拿鐵", "ja": "ラテ", "en": "Caffe Latte"}', 'update', '{}', '2026-10-28 08:00:00'),
          ('member-wang', 'owner', 'Owner', 'owner@example.com', 'org', 'member', 'member-1', '"Wang Xiaoming"', 'create', '{}', '2026-10-28 08:00:00'),
          ('order-label', 'manager', 'Manager', 'manager@example.com', 'org', 'order', 'order-1', '"A001"', 'update', '{}', '2026-10-28 08:00:00'),
-         ('cost-rent', 'owner', 'Owner', 'owner@example.com', 'org', 'operatingCost', 'cost-1', '"rent"', 'update', '{"amount": {"before": 50000, "after": 60000}}', '2026-10-28 08:00:00');
+         ('cost-rent', 'owner', 'Owner', 'owner@example.com', 'org', 'operatingCost', 'cost-1', '"rent"', 'update', '{"amount": {"before": 50000, "after": 60000}}', '2026-10-28 08:00:00'),
+         ('tablet-counter', 'owner', 'Owner', 'owner@example.com', 'org', 'tablet', 'tablet-1', '"Counter"', 'create', '{}', '2026-10-28 08:00:00');
        insert into attendance_audit (id, organization_id, actor_id, action, resource_id, changes, created_at) values
          ('att-employee', 'org', 'owner', 'employee.update', 'employee-wang', '{}', '2026-10-28 08:00:00+00'),
          ('att-shift', 'org', 'manager', 'shift.create', 'shift-1', '{"employeeId": "employee-wang"}', '2026-10-28 08:00:00+00'),
@@ -326,14 +327,31 @@ describe('AuditService.listForOrganization search', () => {
     ]);
   });
 
-  it('keeps operating cost entries from members who cannot read operating costs', async () => {
-    expect(await ids('owner', { resource: 'operatingCost' })).toEqual([
-      'cost-rent',
-    ]);
-    expect(await ids('admin', { resource: 'operatingCost' })).toEqual([]);
+  it.each([
+    ['operatingCost', 'cost-rent'],
+    ['tablet', 'tablet-counter'],
+  ] as const)(
+    'keeps %s entries from members who cannot read them',
+    async (resource, id) => {
+      expect(await ids('owner', { resource })).toEqual([id]);
+      expect(await ids('admin', { resource })).toEqual([]);
+      const adminIds = await ids('admin', {});
+      expect(adminIds).toContain('order-label');
+      expect(adminIds).not.toContain(id);
+    },
+  );
+
+  it('keeps attendance entries from an admin who cannot read their payroll data', async () => {
     const adminIds = await ids('admin', {});
-    expect(adminIds).toContain('order-label');
-    expect(adminIds).not.toContain('cost-rent');
+    expect(adminIds).toEqual(
+      expect.arrayContaining([
+        'att-employee',
+        'att-leave-type',
+        'att-leave-type-rename',
+        'att-shift',
+      ]),
+    );
+    expect(adminIds).not.toContain('att-earning-type-delete');
   });
 
   it('filters by actor across both sources', async () => {
@@ -351,7 +369,7 @@ describe('AuditService.listForOrganization search', () => {
   it('still labels attendance entries with the target employee name', async () => {
     const { data, total } = await service.listForOrganization('org', 'owner');
 
-    expect(total).toBe(9);
+    expect(total).toBe(10);
     expect(
       Object.fromEntries(
         data.map(({ id, resourceLabel }) => [id, resourceLabel]),
@@ -360,6 +378,7 @@ describe('AuditService.listForOrganization search', () => {
       'menu-latte': { 'zh-TW': '拿鐵', ja: 'ラテ', en: 'Caffe Latte' },
       'order-label': 'A001',
       'cost-rent': 'rent',
+      'tablet-counter': 'Counter',
       'member-wang': 'Wang Xiaoming',
       'att-employee': 'Wang Xiaoming',
       'att-shift': 'Wang Xiaoming',
