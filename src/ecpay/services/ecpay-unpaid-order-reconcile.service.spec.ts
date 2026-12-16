@@ -22,6 +22,7 @@ const candidateOf = (
   attempts: Array.from({ length: attempts }, (_, i) => ({
     integration,
     merchantTradeNo: `${id}-${i}`,
+    paymentRequestedAt: integration === 'embedded' ? LONG_AGO : null,
   })),
   confirmationNumber: `c-${id}`,
   id,
@@ -146,14 +147,82 @@ describe('EcpayUnpaidOrderReconcileService', () => {
     expect(cancelled(1)).toEqual(['b', 'a']);
   });
 
+  it('沒送出建立交易的站內付嘗試不查詢，視為未付款，過了付款期限的寬限才取消', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const unrequested = (id: string, paymentDeadline: Date) => ({
+      ...candidateOf(id, 0, paymentDeadline),
+      attempts: [
+        {
+          integration: 'embedded' as const,
+          merchantTradeNo: `${id}-0`,
+          paymentRequestedAt: null,
+        },
+      ],
+    });
+    const { cancelled, queryTrade, queryTradeInfo, service, ordersService } =
+      setup([]);
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      unrequested('a', LONG_AGO),
+      unrequested('b', new Date()),
+      {
+        ...unrequested('c', LONG_AGO),
+        orderStatus: 'OrderProblem',
+      },
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+    vi.useRealTimers();
+
+    expect(queryTrade).not.toHaveBeenCalled();
+    expect(queryTradeInfo).not.toHaveBeenCalled();
+    expect(cancelled(0)).toEqual(['a']);
+    expect(ordersService.markReconciled.mock.calls[0][0]).toEqual(['c']);
+  });
+
+  it('同一張訂單有沒送出的站內付嘗試時，只查其他嘗試，全部未付款才取消', async () => {
+    const { cancelled, queryTrade, queryTradeInfo, service, ordersService } =
+      setup([]);
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      {
+        ...candidateOf('a', 0),
+        attempts: [
+          {
+            integration: 'embedded',
+            merchantTradeNo: 'a-0',
+            paymentRequestedAt: null,
+          },
+          {
+            integration: 'aio',
+            merchantTradeNo: 'a-1',
+            paymentRequestedAt: null,
+          },
+        ],
+      },
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(queryTrade).not.toHaveBeenCalled();
+    expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual(['a-1']);
+    expect(cancelled(0)).toEqual(['a']);
+  });
+
   it('同一張訂單的兩種付款嘗試各用自己的查詢 API', async () => {
     const { queryTrade, queryTradeInfo, service, ordersService } = setup([]);
     ordersService.findOrdersToReconcile.mockResolvedValue([
       {
         ...candidateOf('a', 0),
         attempts: [
-          { integration: 'embedded', merchantTradeNo: 'a-0' },
-          { integration: 'aio', merchantTradeNo: 'a-1' },
+          {
+            integration: 'embedded',
+            merchantTradeNo: 'a-0',
+            paymentRequestedAt: LONG_AGO,
+          },
+          {
+            integration: 'aio',
+            merchantTradeNo: 'a-1',
+            paymentRequestedAt: null,
+          },
         ],
       },
     ]);

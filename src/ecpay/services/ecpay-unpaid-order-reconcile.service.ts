@@ -1,9 +1,11 @@
-import type { EcpayIntegration } from '../../db/schema/ecpay-payment-attempts.js';
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import { QUERY_INTERVAL_MS, sleep } from '../utils/ecpay.js';
 
-import { OrdersService } from '../../orders/orders.service.js';
+import {
+  OrdersService,
+  type ReconcilableAttempt,
+} from '../../orders/orders.service.js';
 
 import { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
 import { EcpayEmbeddedService } from './ecpay-embedded.service.js';
@@ -77,11 +79,12 @@ export class EcpayUnpaidOrderReconcileService {
     const orderIdsToCancel: string[] = [];
     const orderIdsReconciled: string[] = [];
     const pendingQuery: {
-      attempts: { integration: EcpayIntegration; merchantTradeNo: string }[];
+      attempts: ReconcilableAttempt[];
       cancellable: boolean;
       confirmationNumber: string;
       id: string;
       paymentDeadline: Date;
+      unqueriedStatuses: string[];
     }[] = [];
 
     for (const {
@@ -101,12 +104,28 @@ export class EcpayUnpaidOrderReconcileService {
         continue;
       }
 
+      // 沒送出建立交易的站內付嘗試，綠界不會扣款
+      const queryable = attempts.filter(
+        ({ integration, paymentRequestedAt }) =>
+          integration === 'aio' || paymentRequestedAt,
+      );
+      const unqueriedStatuses =
+        queryable.length < attempts.length ? [ECPAY_TRADE_STATUS.Unpaid] : [];
+
+      if (!queryable.length) {
+        if (this.shouldCancel(ECPAY_TRADE_STATUS.Unpaid, paymentDeadline))
+          (cancellable ? orderIdsToCancel : orderIdsReconciled).push(id);
+
+        continue;
+      }
+
       pendingQuery.push({
-        attempts,
+        attempts: queryable,
         cancellable,
         confirmationNumber,
         id,
         paymentDeadline,
+        unqueriedStatuses,
       });
     }
 
@@ -126,6 +145,7 @@ export class EcpayUnpaidOrderReconcileService {
       confirmationNumber,
       id,
       paymentDeadline,
+      unqueriedStatuses,
     } of pendingQuery) {
       const budget = QUERY_LIMIT_PER_RUN - queried;
       if (budget <= 0) break;
@@ -184,9 +204,10 @@ export class EcpayUnpaidOrderReconcileService {
 
         this.checkedAttempts.delete(id);
         const logIds = [...checked.values()].map(({ logId }) => logId);
-        const tradeStatuses = [...checked.values()].map(
-          ({ tradeStatus }) => tradeStatus,
-        );
+        const tradeStatuses = [
+          ...[...checked.values()].map(({ tradeStatus }) => tradeStatus),
+          ...unqueriedStatuses,
+        ];
 
         if (
           tradeStatuses.every((tradeStatus) =>

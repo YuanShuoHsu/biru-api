@@ -155,30 +155,49 @@ describe('OrdersService.createPaymentAttempt', () => {
       const { merchantTradeNo: aioTradeNo } =
         await service.createPaymentAttempt('e1', 'aio', null);
 
+      const requestedAt = async () =>
+        (
+          await client.query<{ payment_requested_at: Date | null }>(
+            'select payment_requested_at from ecpay_payment_attempt where merchant_trade_no = $1',
+            [merchantTradeNo],
+          )
+        ).rows[0].payment_requested_at;
+
+      expect(await requestedAt()).toBeNull();
       await expect(
-        service.assertEmbeddedPaymentPayable(merchantTradeNo, admin, null),
+        service.startEmbeddedPayment(merchantTradeNo, null, null),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(await requestedAt()).toBeNull();
+
+      await expect(
+        service.startEmbeddedPayment(merchantTradeNo, admin, null),
       ).resolves.toBeUndefined();
+      const first = await requestedAt();
+      expect(first).toBeInstanceOf(Date);
+
+      await service.startEmbeddedPayment(merchantTradeNo, admin, null);
+      expect(await requestedAt()).toEqual(first);
       await expect(
-        service.assertEmbeddedPaymentPayable(merchantTradeNo, null, null),
+        service.startEmbeddedPayment(merchantTradeNo, null, null),
       ).rejects.toMatchObject({
         status: 404,
         response: { code: 'orderNotFound' },
       });
       await expect(
-        service.assertEmbeddedPaymentPayable(aioTradeNo, admin, null),
+        service.startEmbeddedPayment(aioTradeNo, admin, null),
       ).rejects.toMatchObject({
         status: 404,
         response: { code: 'orderNotFound' },
       });
       await expect(
-        service.assertEmbeddedPaymentPayable('PAYUNKNOWN', admin, null),
+        service.startEmbeddedPayment('PAYUNKNOWN', admin, null),
       ).rejects.toMatchObject({ status: 404 });
 
       await client.query(
         `update "order" set order_status = 'OrderProcessing' where id = 'e1'`,
       );
       await expect(
-        service.assertEmbeddedPaymentPayable(merchantTradeNo, admin, null),
+        service.startEmbeddedPayment(merchantTradeNo, admin, null),
       ).rejects.toMatchObject({
         status: 400,
         response: { code: 'notAwaitingPayment' },
@@ -198,8 +217,16 @@ describe('OrdersService.createPaymentAttempt', () => {
     const candidates = await service.findOrdersToReconcile(100);
 
     expect(candidates.find(({ id }) => id === 'r1')?.attempts).toEqual([
-      { integration: 'embedded', merchantTradeNo: 'r1-embedded' },
-      { integration: 'aio', merchantTradeNo: 'r1-aio' },
+      {
+        integration: 'embedded',
+        merchantTradeNo: 'r1-embedded',
+        paymentRequestedAt: null,
+      },
+      {
+        integration: 'aio',
+        merchantTradeNo: 'r1-aio',
+        paymentRequestedAt: null,
+      },
     ]);
   });
 

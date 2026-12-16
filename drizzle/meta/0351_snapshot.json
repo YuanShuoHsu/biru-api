@@ -1,5 +1,5 @@
 {
-  "id": "5b043d79-7f4e-4be3-b977-a2c7fd297a67",
+  "id": "a7a1f7ab-30dc-499f-9ee1-db72dd87a4ce",
   "prevId": "5d7c79dc-47d9-4f60-94a0-4e2a0202b6ef",
   "version": "7",
   "dialect": "postgresql",
@@ -5620,6 +5620,12 @@
         "charge_fee": {
           "name": "charge_fee",
           "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_requested_at": {
+          "name": "payment_requested_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         },

@@ -261,6 +261,12 @@ export const paymentDeadlineOf = (
 
 type PaymentResultOutcome = 'handled' | 'ignored' | 'unmatched';
 
+export interface ReconcilableAttempt {
+  integration: EcpayIntegration;
+  merchantTradeNo: string;
+  paymentRequestedAt: Date | null;
+}
+
 export type OrderViewer = Pick<UserSession['user'], 'id' | 'role'>;
 
 const toPaymentDate = (value?: string): Date | undefined => {
@@ -1656,7 +1662,7 @@ export class OrdersService {
     return { ...found, confirmationNumber, merchantTradeNo };
   }
 
-  async assertEmbeddedPaymentPayable(
+  async startEmbeddedPayment(
     merchantTradeNo: string,
     viewer: OrderViewer | null,
     accessToken: string | null,
@@ -1688,6 +1694,16 @@ export class OrdersService {
         paymentDeadlineOf(found.createdAt, found.pickupTime).getTime()
     )
       throw badRequestError('notAwaitingPayment');
+
+    await this.db
+      .update(ecpayPaymentAttempt)
+      .set({ paymentRequestedAt: new Date(), updatedAt: new Date() })
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          isNull(ecpayPaymentAttempt.paymentRequestedAt),
+        ),
+      );
   }
 
   async isEmbeddedPaymentAttempt(merchantTradeNo: string): Promise<boolean> {
@@ -1875,7 +1891,7 @@ export class OrdersService {
 
   async findOrdersToReconcile(limit: number): Promise<
     {
-      attempts: { integration: EcpayIntegration; merchantTradeNo: string }[];
+      attempts: ReconcilableAttempt[];
       confirmationNumber: string | null;
       id: string;
       orderStatus: OrderStatus;
@@ -1912,6 +1928,7 @@ export class OrdersService {
             integration: ecpayPaymentAttempt.integration,
             merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
             orderId: ecpayPaymentAttempt.orderId,
+            paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
           })
           .from(ecpayPaymentAttempt)
           .where(
@@ -1927,9 +1944,10 @@ export class OrdersService {
       ...candidate,
       attempts: attempts
         .filter(({ orderId }) => orderId === candidate.id)
-        .map(({ integration, merchantTradeNo }) => ({
+        .map(({ integration, merchantTradeNo, paymentRequestedAt }) => ({
           integration,
           merchantTradeNo,
+          paymentRequestedAt,
         })),
     }));
   }

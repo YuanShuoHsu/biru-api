@@ -328,7 +328,7 @@ export class EcpayController {
     { accessToken, merchantTradeNo, payToken }: CreateEmbeddedPaymentEcpayDto,
     @Session() session: UserSession | null,
   ): Promise<CreateEmbeddedPaymentEcpayResponseDto> {
-    await this.ordersService.assertEmbeddedPaymentPayable(
+    await this.ordersService.startEmbeddedPayment(
       merchantTradeNo,
       session?.user ?? null,
       accessToken ?? null,

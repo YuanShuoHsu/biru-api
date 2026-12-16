@@ -28,7 +28,7 @@ const callbackLog = {
   record: vi.fn(),
 };
 const ordersService = {
-  assertEmbeddedPaymentPayable: vi.fn(),
+  startEmbeddedPayment: vi.fn(),
   canReadOrderById: vi.fn(),
   createPaymentAttempt: vi.fn(),
   findPaymentReturnUrl: vi.fn(),
@@ -185,7 +185,7 @@ describe('EcpayController 站內付建立交易', () => {
   const dto = { merchantTradeNo: MERCHANT_TRADE_NO, payToken: 'pay' };
 
   it('付款嘗試不可付款時不送出交易', async () => {
-    ordersService.assertEmbeddedPaymentPayable.mockRejectedValue(
+    ordersService.startEmbeddedPayment.mockRejectedValue(
       new Error('notAwaitingPayment'),
     );
     const createPayment = vi.spyOn(embeddedService, 'createPayment');
@@ -228,7 +228,7 @@ describe('EcpayController 站內付建立交易', () => {
     await expect(
       controller.createEmbeddedPayment({ ...dto, accessToken: 'access' }, null),
     ).resolves.toEqual(expected);
-    expect(ordersService.assertEmbeddedPaymentPayable).toHaveBeenCalledWith(
+    expect(ordersService.startEmbeddedPayment).toHaveBeenCalledWith(
       MERCHANT_TRADE_NO,
       null,
       'access',
@@ -236,6 +236,11 @@ describe('EcpayController 站內付建立交易', () => {
     expect(embeddedService.createPayment).toHaveBeenCalledWith(
       'pay',
       MERCHANT_TRADE_NO,
+    );
+    expect(
+      ordersService.startEmbeddedPayment.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked(embeddedService.createPayment).mock.invocationCallOrder[0],
     );
   });
 
