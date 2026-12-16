@@ -82,6 +82,7 @@ const isSameEvent = (row: CashDeviceEvent, input: CashDeviceEventInput) =>
   row.amount === input.amount &&
   row.reportedAmount === input.reportedAmount &&
   row.depositedAmount === input.depositedAmount &&
+  (row.note || null) === (input.note || null) &&
   JSON.stringify(sortedDenominations(row.denominations)) ===
     JSON.stringify(input.denominations);
 

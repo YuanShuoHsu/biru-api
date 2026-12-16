@@ -379,6 +379,33 @@ describe('CashDevicesService', () => {
       }
     });
 
+    it('同一把 key 重送時備註不同回 409，沒填備註的寫法不同仍視為同一筆', async () => {
+      const device = await service.create('biru', { name: '櫃台' });
+      const denominations = { '10': 20 };
+      const recorded = await service.refill('biru', device.id, 'staff', {
+        idempotencyKey: KEY,
+        denominations,
+        note: '',
+      });
+
+      await expect(
+        service.refill('biru', device.id, 'staff', {
+          idempotencyKey: KEY,
+          denominations,
+          note: null,
+        }),
+      ).resolves.toEqual(recorded);
+      const { error, response } = await codeOf(
+        service.refill('biru', device.id, 'staff', {
+          idempotencyKey: KEY,
+          denominations,
+          note: '少一包十元',
+        }),
+      );
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(response).toMatchObject({ code: 'idempotencyConflict' });
+    });
+
     it('停用的機台不能補幣或收鈔，但停用前已記下的紀錄重送仍回傳原紀錄', async () => {
       const device = await service.create('biru', { name: '櫃台' });
       const recorded = await refill(device.id);
