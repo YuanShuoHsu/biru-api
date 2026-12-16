@@ -160,7 +160,10 @@ describe('OrdersService.createPaymentAttempt', () => {
       ).resolves.toBeUndefined();
       await expect(
         service.assertEmbeddedPaymentPayable(merchantTradeNo, null, null),
-      ).rejects.toMatchObject({ status: 403 });
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'orderNotFound' },
+      });
       await expect(
         service.assertEmbeddedPaymentPayable(aioTradeNo, admin, null),
       ).rejects.toMatchObject({
@@ -181,6 +184,35 @@ describe('OrdersService.createPaymentAttempt', () => {
         response: { code: 'notAwaitingPayment' },
       });
     });
+  });
+
+  it('對帳候選只帶全方位金流的交易編號，並標出有站內付付款嘗試的訂單', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
+         ('r1', '{"name":"客人"}', 'counter', '21', 'OrderPaymentDue', 'Credit', 'c21', 'org', 100, now() - interval '2 hours'),
+         ('r2', '{"name":"客人"}', 'counter', '22', 'OrderPaymentDue', 'Credit', 'c22', 'org', 100, now() - interval '2 hours');
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration) values
+         ('r1-aio', 'r1', 'aio'),
+         ('r1-embedded', 'r1', 'embedded'),
+         ('r2-aio', 'r2', 'aio');`,
+    );
+
+    const candidates = await service.findOrdersToReconcile(100);
+
+    expect(candidates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          hasEmbeddedAttempt: true,
+          id: 'r1',
+          merchantTradeNos: ['r1-aio'],
+        }),
+        expect.objectContaining({
+          hasEmbeddedAttempt: false,
+          id: 'r2',
+          merchantTradeNos: ['r2-aio'],
+        }),
+      ]),
+    );
   });
 
   it('自取訂單在取餐前 15 分鐘過了付款期限才列入對帳', async () => {

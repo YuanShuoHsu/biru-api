@@ -16,8 +16,10 @@ const candidateOf = (
   id: string,
   attempts: number,
   paymentDeadline = LONG_AGO,
+  hasEmbeddedAttempt = false,
 ) => ({
   confirmationNumber: `c-${id}`,
+  hasEmbeddedAttempt,
   id,
   merchantTradeNos: Array.from({ length: attempts }, (_, i) => `${id}-${i}`),
   orderStatus: 'OrderPaymentDue' as const,
@@ -67,6 +69,55 @@ const setup = (
 };
 
 describe('EcpayUnpaidOrderReconcileService', () => {
+  it('有站內付付款嘗試的訂單查無付款時不取消，改記錯誤交人工且只記一次', async () => {
+    const { cancelled, ordersService, queryTradeInfo, service } = setup([
+      candidateOf('a', 0, LONG_AGO, true),
+      candidateOf('b', 2, LONG_AGO, true),
+      candidateOf('c', 1),
+    ]);
+    const error = vi
+      .spyOn(service['logger'], 'error')
+      .mockImplementation(() => undefined);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(cancelled(0)).toEqual(['c']);
+    expect(ordersService.markReconciled.mock.calls[0][0]).toEqual([]);
+    expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual([
+      'b-0',
+      'b-1',
+      'c-0',
+    ]);
+    expect(error).toHaveBeenCalledTimes(2);
+
+    queryTradeInfo.mockClear();
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      candidateOf('a', 0, LONG_AGO, true),
+      candidateOf('b', 2, LONG_AGO, true),
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(cancelled(1)).toEqual([]);
+    expect(queryTradeInfo).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(2);
+  });
+
+  it('有站內付付款嘗試的訂單，全方位金流那筆已付款仍照常認列', async () => {
+    const { cancelled, ordersService, service } = setup(
+      [candidateOf('a', 2, LONG_AGO, true)],
+      ['a-1'],
+    );
+    ordersService.recordPaymentResult.mockResolvedValue('handled');
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(ordersService.recordPaymentResult).toHaveBeenCalledWith(
+      expect.objectContaining({ MerchantTradeNo: 'a-1' }),
+    );
+    expect(cancelled(0)).toEqual([]);
+  });
+
   it('每輪查詢綠界的次數有上限，不論每張訂單有幾次付款嘗試', async () => {
     const { cancelled, queryTradeInfo, service } = setup([
       candidateOf('a', 10),

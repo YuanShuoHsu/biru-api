@@ -1676,10 +1676,11 @@ export class OrdersService {
           eq(ecpayPaymentAttempt.integration, 'embedded'),
         ),
       );
-    if (!found) throw notFoundError('orderNotFound');
-
-    if (!(await this.canReadOrderById(found.orderId, viewer, accessToken)))
-      throw accessForbiddenError();
+    if (
+      !found ||
+      !(await this.canReadOrderById(found.orderId, viewer, accessToken))
+    )
+      throw notFoundError('orderNotFound');
 
     if (
       found.orderStatus !== 'OrderPaymentDue' ||
@@ -1687,6 +1688,15 @@ export class OrdersService {
         paymentDeadlineOf(found.createdAt, found.pickupTime).getTime()
     )
       throw badRequestError('notAwaitingPayment');
+  }
+
+  async isEmbeddedPaymentAttempt(merchantTradeNo: string): Promise<boolean> {
+    const [found] = await this.db
+      .select({ integration: ecpayPaymentAttempt.integration })
+      .from(ecpayPaymentAttempt)
+      .where(eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo));
+
+    return found?.integration === 'embedded';
   }
 
   async findPaymentReturnUrl(merchantTradeNo: string): Promise<string | null> {
@@ -1866,6 +1876,7 @@ export class OrdersService {
   async findOrdersToReconcile(limit: number): Promise<
     {
       confirmationNumber: string | null;
+      hasEmbeddedAttempt: boolean;
       id: string;
       merchantTradeNos: string[];
       orderStatus: OrderStatus;
@@ -1899,6 +1910,7 @@ export class OrdersService {
     const attempts = candidates.length
       ? await this.db
           .select({
+            integration: ecpayPaymentAttempt.integration,
             merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
             orderId: ecpayPaymentAttempt.orderId,
           })
@@ -1912,12 +1924,19 @@ export class OrdersService {
           .orderBy(desc(ecpayPaymentAttempt.createdAt))
       : [];
 
-    return candidates.map((candidate) => ({
-      ...candidate,
-      merchantTradeNos: attempts
-        .filter(({ orderId }) => orderId === candidate.id)
-        .map(({ merchantTradeNo }) => merchantTradeNo),
-    }));
+    return candidates.map((candidate) => {
+      const own = attempts.filter(({ orderId }) => orderId === candidate.id);
+
+      return {
+        ...candidate,
+        hasEmbeddedAttempt: own.some(
+          ({ integration }) => integration === 'embedded',
+        ),
+        merchantTradeNos: own
+          .filter(({ integration }) => integration === 'aio')
+          .map(({ merchantTradeNo }) => merchantTradeNo),
+      };
+    });
   }
 
   async markReconciled(orderIds: string[]): Promise<void> {

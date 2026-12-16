@@ -36,6 +36,7 @@ export class EcpayUnpaidOrderReconcileService {
     string,
     Map<string, { logId: string; tradeStatus: string }>
   >();
+  private readonly heldForManualCheck = new Set<string>();
 
   constructor(
     private readonly ordersService: OrdersService,
@@ -68,6 +69,8 @@ export class EcpayUnpaidOrderReconcileService {
       if (!candidateIds.has(id)) this.lastQueriedAt.delete(id);
     for (const id of this.checkedAttempts.keys())
       if (!candidateIds.has(id)) this.checkedAttempts.delete(id);
+    for (const id of this.heldForManualCheck)
+      if (!candidateIds.has(id)) this.heldForManualCheck.delete(id);
 
     if (!candidates.length) return;
 
@@ -76,6 +79,7 @@ export class EcpayUnpaidOrderReconcileService {
     const pendingQuery: {
       cancellable: boolean;
       confirmationNumber: string;
+      hasEmbeddedAttempt: boolean;
       id: string;
       merchantTradeNos: string[];
       paymentDeadline: Date;
@@ -83,6 +87,7 @@ export class EcpayUnpaidOrderReconcileService {
 
     for (const {
       confirmationNumber,
+      hasEmbeddedAttempt,
       id,
       merchantTradeNos,
       orderStatus,
@@ -90,6 +95,16 @@ export class EcpayUnpaidOrderReconcileService {
       paymentMethod,
     } of candidates) {
       const cancellable = orderStatus === 'OrderPaymentDue';
+
+      if (
+        confirmationNumber &&
+        hasEmbeddedAttempt &&
+        !merchantTradeNos.length
+      ) {
+        this.holdForManualCheck(id, confirmationNumber);
+
+        continue;
+      }
 
       // 從沒送出過付款的訂單，綠界那邊不會有交易
       if (
@@ -105,6 +120,7 @@ export class EcpayUnpaidOrderReconcileService {
       pendingQuery.push({
         cancellable,
         confirmationNumber,
+        hasEmbeddedAttempt,
         id,
         merchantTradeNos,
         paymentDeadline,
@@ -124,6 +140,7 @@ export class EcpayUnpaidOrderReconcileService {
     for (const {
       cancellable,
       confirmationNumber,
+      hasEmbeddedAttempt,
       id,
       merchantTradeNos,
       paymentDeadline,
@@ -179,17 +196,23 @@ export class EcpayUnpaidOrderReconcileService {
 
         if (recovered || checked.size < merchantTradeNos.length) continue;
 
-        this.checkedAttempts.delete(id);
         const logIds = [...checked.values()].map(({ logId }) => logId);
         const tradeStatuses = [...checked.values()].map(
           ({ tradeStatus }) => tradeStatus,
         );
+        const noneCompleted = tradeStatuses.every((tradeStatus) =>
+          this.shouldCancel(tradeStatus, paymentDeadline),
+        );
 
-        if (
-          tradeStatuses.every((tradeStatus) =>
-            this.shouldCancel(tradeStatus, paymentDeadline),
-          )
-        ) {
+        if (noneCompleted && hasEmbeddedAttempt) {
+          this.holdForManualCheck(id, confirmationNumber);
+
+          continue;
+        }
+
+        this.checkedAttempts.delete(id);
+
+        if (noneCompleted) {
           if (cancellable) orderIdsToCancel.push(id);
           else orderIdsReconciled.push(id);
 
@@ -228,6 +251,16 @@ export class EcpayUnpaidOrderReconcileService {
 
     await this.ordersService.cancelOrders(orderIdsToCancel);
     await this.ordersService.markReconciled(orderIdsReconciled);
+  }
+
+  // 站內付的交易用全方位金流的 QueryTradeInfo 查不到，查無不代表沒付款
+  private holdForManualCheck(id: string, confirmationNumber: string): void {
+    if (this.heldForManualCheck.has(id)) return;
+    this.heldForManualCheck.add(id);
+
+    this.logger.error(
+      `訂單 ${confirmationNumber} 有站內付付款嘗試，無法自動查證付款結果，不自動取消，需人工到綠界後台確認`,
+    );
   }
 
   private shouldCancel(tradeStatus: string, paymentDeadline: Date): boolean {

@@ -32,6 +32,7 @@ const ordersService = {
   canReadOrderById: vi.fn(),
   createPaymentAttempt: vi.fn(),
   findPaymentReturnUrl: vi.fn(),
+  isEmbeddedPaymentAttempt: vi.fn(),
   recordPaymentResult: vi.fn(),
 };
 
@@ -78,6 +79,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.restoreAllMocks();
   callbackLog.record.mockResolvedValue('log');
+  ordersService.isEmbeddedPaymentAttempt.mockResolvedValue(true);
 });
 
 describe('EcpayController 站內付取得 Token', () => {
@@ -105,6 +107,23 @@ describe('EcpayController 站內付取得 Token', () => {
       response: { code: 'returnUrlNotAllowed' },
     });
     expect(ordersService.createPaymentAttempt).not.toHaveBeenCalled();
+  });
+
+  it('綠界拒絕發 Token 時回已翻譯的錯誤', async () => {
+    ordersService.canReadOrderById.mockResolvedValue(true);
+    ordersService.createPaymentAttempt.mockResolvedValue({
+      merchantTradeNo: MERCHANT_TRADE_NO,
+    });
+    vi.spyOn(embeddedService, 'getTokenbyTrade').mockRejectedValue(
+      new EcpayRejectedError('特店未開通'),
+    );
+
+    await expect(
+      controller.createEmbeddedToken(dto, null),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'paymentRejected' },
+    });
   });
 
   it('付款嘗試建立失敗時不向綠界取 Token', async () => {
@@ -275,18 +294,48 @@ describe('EcpayController 站內付付款結果', () => {
   });
 
   it.each([
-    ['特店編號不符', notification(notice, { MerchantID: '2000132' })],
-    ['解密失敗', notification(notice, { Data: 'not-encrypted' })],
-  ])('%s時記為驗證失敗、不處理訂單', async (_, body) => {
-    await expect(controller.embeddedReturn(body)).resolves.toBe('0|FAIL');
+    [
+      '特店編號不符',
+      notification(notice, { MerchantID: '2000132' }),
+      '2000132',
+    ],
+    ['解密失敗', notification(notice, { Data: 'not-encrypted' }), '3002607'],
+  ])(
+    '%s時記為驗證失敗、只存外層欄位、不處理訂單',
+    async (_, body, merchantId) => {
+      await expect(controller.embeddedReturn(body)).resolves.toBe('0|FAIL');
 
+      expect(ordersService.recordPaymentResult).not.toHaveBeenCalled();
+      expect(callbackLog.record).toHaveBeenCalledWith({
+        endpoint: 'return',
+        macValid: false,
+        merchantTradeNo: undefined,
+        rawBody: {
+          MerchantID: merchantId,
+          RpHeader: '{"Timestamp":1735704000}',
+          TransCode: '1',
+          TransMsg: 'Success',
+        },
+      });
+    },
+  );
+
+  it('交易編號不是站內付付款嘗試時視為驗證失敗', async () => {
+    ordersService.isEmbeddedPaymentAttempt.mockResolvedValue(false);
+
+    await expect(controller.embeddedReturn(notification())).resolves.toBe(
+      '0|FAIL',
+    );
+    expect(ordersService.isEmbeddedPaymentAttempt).toHaveBeenCalledWith(
+      MERCHANT_TRADE_NO,
+    );
     expect(ordersService.recordPaymentResult).not.toHaveBeenCalled();
-    expect(callbackLog.record).toHaveBeenCalledWith({
-      endpoint: 'return',
-      macValid: false,
-      merchantTradeNo: undefined,
-      rawBody: {},
-    });
+    expect(callbackLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        macValid: false,
+        merchantTradeNo: MERCHANT_TRADE_NO,
+      }),
+    );
   });
 
   it('OrderResultURL 解析 ResultData 後處理，並導回付款前的頁面', async () => {

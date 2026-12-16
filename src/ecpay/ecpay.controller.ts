@@ -119,6 +119,57 @@ export class EcpayController {
       });
   }
 
+  private async requestEmbedded<T>(
+    merchantTradeNo: string,
+    request: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await request();
+    } catch (error) {
+      if (!(error instanceof EcpayRejectedError)) throw error;
+
+      this.logger.warn(
+        `綠界站內付拒絕請求：${merchantTradeNo}（${error.message}）`,
+      );
+
+      throw badRequestError('paymentRejected');
+    }
+  }
+
+  private async toEmbeddedCallback(
+    notification: unknown,
+  ): Promise<{ body: Record<string, string>; macValid: boolean }> {
+    const result = this.ecpayEmbeddedService.toPaymentResult(notification);
+
+    if (
+      result &&
+      (await this.ordersService.isEmbeddedPaymentAttempt(
+        result.MerchantTradeNo,
+      ))
+    )
+      return { body: result, macValid: true };
+
+    const { MerchantID, RpHeader, TransCode, TransMsg } = (
+      typeof notification === 'object' && notification ? notification : {}
+    ) as Record<string, unknown>;
+
+    return {
+      body: Object.fromEntries(
+        Object.entries({
+          MerchantID,
+          MerchantTradeNo: result?.MerchantTradeNo,
+          RpHeader:
+            RpHeader === undefined ? undefined : JSON.stringify(RpHeader),
+          TransCode,
+          TransMsg,
+        })
+          .filter(([, value]) => value !== undefined && value !== null)
+          .map(([key, value]) => [key, String(value)]),
+      ),
+      macValid: false,
+    };
+  }
+
   private async handleCallback(
     endpoint: 'return' | 'result',
     body: Record<string, string>,
@@ -243,8 +294,10 @@ export class EcpayController {
       returnUrl ?? null,
     );
 
-    const { Token, TokenExpireDate } =
-      await this.ecpayEmbeddedService.getTokenbyTrade(order, TradeDesc);
+    const { Token, TokenExpireDate } = await this.requestEmbedded(
+      order.merchantTradeNo,
+      () => this.ecpayEmbeddedService.getTokenbyTrade(order, TradeDesc),
+    );
 
     return {
       expiresAt: fromEcpayDateTime(TokenExpireDate),
@@ -271,29 +324,18 @@ export class EcpayController {
       accessToken ?? null,
     );
 
-    try {
-      const { ThreeDInfo, TWQRlInfo, UnionPayInfo } =
-        await this.ecpayEmbeddedService.createPayment(
-          payToken,
-          merchantTradeNo,
-        );
+    const { ThreeDInfo, TWQRlInfo, UnionPayInfo } = await this.requestEmbedded(
+      merchantTradeNo,
+      () => this.ecpayEmbeddedService.createPayment(payToken, merchantTradeNo),
+    );
 
-      return {
-        threeDUrl: ThreeDInfo?.ThreeDURL || null,
-        twqr: TWQRlInfo?.QRcode
-          ? { qrCode: TWQRlInfo.QRcode, redirectUrl: TWQRlInfo.RedirectURL }
-          : null,
-        unionPayUrl: UnionPayInfo?.UnionPayURL || null,
-      };
-    } catch (error) {
-      if (!(error instanceof EcpayRejectedError)) throw error;
-
-      this.logger.warn(
-        `綠界站內付建立交易被拒：${merchantTradeNo}（${error.message}）`,
-      );
-
-      throw badRequestError('paymentRejected');
-    }
+    return {
+      threeDUrl: ThreeDInfo?.ThreeDURL || null,
+      twqr: TWQRlInfo?.QRcode
+        ? { qrCode: TWQRlInfo.QRcode, redirectUrl: TWQRlInfo.RedirectURL }
+        : null,
+      unionPayUrl: UnionPayInfo?.UnionPayURL || null,
+    };
   }
 
   @Post('check-barcode')
@@ -347,10 +389,10 @@ export class EcpayController {
   @SkipThrottle()
   @ApiBody({ type: EmbeddedNotificationEcpayDto })
   async embeddedReturn(@Body() body: Record<string, unknown>) {
-    const result = this.ecpayEmbeddedService.toPaymentResult(body);
-    const handled = await this.handleCallback('return', result ?? {}, !!result);
+    const { body: result, macValid } = await this.toEmbeddedCallback(body);
+    const handled = await this.handleCallback('return', result, macValid);
 
-    return result && handled ? '1|OK' : '0|FAIL';
+    return macValid && handled ? '1|OK' : '0|FAIL';
   }
 
   // https://developers.ecpay.com.tw/15076/
@@ -360,15 +402,17 @@ export class EcpayController {
   @ApiBody({ type: EmbeddedResultEcpayDto })
   @Redirect()
   async embeddedResult(@Body() body: Record<string, string>) {
-    const result = this.ecpayEmbeddedService.toPaymentResult(
+    const { body: result, macValid } = await this.toEmbeddedCallback(
       parseJson(body.ResultData),
     );
 
-    await this.handleCallback('result', result ?? {}, !!result);
+    await this.handleCallback('result', result, macValid);
 
     return {
       statusCode: 303,
-      url: await this.getReturnUrl(result?.MerchantTradeNo),
+      url: await this.getReturnUrl(
+        macValid ? result.MerchantTradeNo : undefined,
+      ),
     };
   }
 
