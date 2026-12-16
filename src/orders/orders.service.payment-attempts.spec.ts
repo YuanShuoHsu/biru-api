@@ -56,10 +56,10 @@ describe('OrdersService.createPaymentAttempt', () => {
 
   it('同一張訂單的付款嘗試到上限後拒絕再建立', async () => {
     for (let i = 0; i < MAX_PAYMENT_ATTEMPTS_PER_ORDER; i++)
-      await service.createPaymentAttempt('o1', null);
+      await service.createPaymentAttempt('o1', 'aio', null);
 
     await expect(
-      service.createPaymentAttempt('o1', null),
+      service.createPaymentAttempt('o1', 'aio', null),
     ).rejects.toMatchObject({
       status: 409,
       response: { code: 'paymentAttemptsExhausted' },
@@ -67,7 +67,7 @@ describe('OrdersService.createPaymentAttempt', () => {
     expect(await attemptCount('o1')).toBe(MAX_PAYMENT_ATTEMPTS_PER_ORDER);
 
     await expect(
-      service.createPaymentAttempt('o2', null),
+      service.createPaymentAttempt('o2', 'aio', null),
     ).resolves.toMatchObject({ confirmationNumber: 'c2' });
     expect(await attemptCount('o2')).toBe(1);
   });
@@ -87,13 +87,100 @@ describe('OrdersService.createPaymentAttempt', () => {
       }) as unknown as typeof findFirst);
 
     await expect(
-      service.createPaymentAttempt('o3', null),
+      service.createPaymentAttempt('o3', 'aio', null),
     ).rejects.toMatchObject({
       status: 400,
       response: { code: 'notAwaitingPayment' },
     });
     expect(await attemptCount('o3')).toBe(0);
     spy.mockRestore();
+  });
+
+  describe('站內付', () => {
+    const admin = { id: 'admin', role: 'admin' };
+
+    beforeAll(async () => {
+      await client.exec(
+        `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
+           ('e1', '{"name":"客人","email":"amy@example.com"}', 'counter', '11', 'OrderPaymentDue', 'Credit', 'c11', 'org', 100, now()),
+           ('e2', '{"name":"客人","email":"amy@example.com"}', 'counter', '12', 'OrderPaymentDue', 'Jkopay', 'c12', 'org', 100, now()),
+           ('e3', '{"name":"客人","telephone":"+886223456789"}', 'counter', '13', 'OrderPaymentDue', 'TWQR', 'c13', 'org', 100, now());`,
+      );
+    });
+
+    it('記下串接類型', async () => {
+      const { merchantTradeNo } = await service.createPaymentAttempt(
+        'e1',
+        'embedded',
+        'https://example.com/back',
+      );
+      const { merchantTradeNo: aioTradeNo } =
+        await service.createPaymentAttempt('e2', 'aio', null);
+
+      expect(
+        (
+          await client.query<{
+            merchant_trade_no: string;
+            integration: string;
+          }>(
+            `select merchant_trade_no, integration from ecpay_payment_attempt where order_id in ('e1', 'e2')`,
+          )
+        ).rows,
+      ).toEqual(
+        expect.arrayContaining([
+          { merchant_trade_no: merchantTradeNo, integration: 'embedded' },
+          { merchant_trade_no: aioTradeNo, integration: 'aio' },
+        ]),
+      );
+    });
+
+    it.each([
+      ['付款方式不走站內付', 'e2', 'embeddedPaymentUnavailable'],
+      ['顧客沒有合格的信箱或手機', 'e3', 'paymentContactRequired'],
+    ])('%s時不建立付款嘗試', async (_, orderId, code) => {
+      const before = await attemptCount(orderId);
+
+      await expect(
+        service.createPaymentAttempt(orderId, 'embedded', null),
+      ).rejects.toMatchObject({ status: 400, response: { code } });
+      expect(await attemptCount(orderId)).toBe(before);
+    });
+
+    it('建立交易前確認是可讀、仍待付款的站內付付款嘗試', async () => {
+      const { merchantTradeNo } = await service.createPaymentAttempt(
+        'e1',
+        'embedded',
+        null,
+      );
+      const { merchantTradeNo: aioTradeNo } =
+        await service.createPaymentAttempt('e1', 'aio', null);
+
+      await expect(
+        service.assertEmbeddedPaymentPayable(merchantTradeNo, admin, null),
+      ).resolves.toBeUndefined();
+      await expect(
+        service.assertEmbeddedPaymentPayable(merchantTradeNo, null, null),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        service.assertEmbeddedPaymentPayable(aioTradeNo, admin, null),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'orderNotFound' },
+      });
+      await expect(
+        service.assertEmbeddedPaymentPayable('PAYUNKNOWN', admin, null),
+      ).rejects.toMatchObject({ status: 404 });
+
+      await client.query(
+        `update "order" set order_status = 'OrderProcessing' where id = 'e1'`,
+      );
+      await expect(
+        service.assertEmbeddedPaymentPayable(merchantTradeNo, admin, null),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'notAwaitingPayment' },
+      });
+    });
   });
 
   it('自取訂單在取餐前 15 分鐘過了付款期限才列入對帳', async () => {

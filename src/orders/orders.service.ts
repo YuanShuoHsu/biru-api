@@ -34,6 +34,7 @@ import {
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 import { auditLog } from '../db/schema/audit.js';
+import type { EcpayIntegration } from '../db/schema/ecpay-payment-attempts.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import type { Language } from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
@@ -95,6 +96,8 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
+import { isEmbeddedPaymentMethod } from '../ecpay/ecpay-payment-routes.js';
+import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
@@ -1600,6 +1603,7 @@ export class OrdersService {
 
   async createPaymentAttempt(
     orderId: string,
+    integration: EcpayIntegration,
     returnUrl: string | null,
   ): Promise<
     OrderResponseDto & { confirmationNumber: string; merchantTradeNo: string }
@@ -1613,6 +1617,13 @@ export class OrdersService {
     const { confirmationNumber } = found;
     if (found.paymentMethod === 'Cash' || !confirmationNumber)
       throw badRequestError('onlinePaymentNotRequired');
+
+    if (integration === 'embedded') {
+      if (!isEmbeddedPaymentMethod(found.paymentMethod))
+        throw badRequestError('embeddedPaymentUnavailable');
+      if (!hasConsumerContact(found.customer))
+        throw badRequestError('paymentContactRequired');
+    }
 
     const deadline = paymentDeadlineOf(found.createdAt, found.pickupTime);
 
@@ -1639,10 +1650,43 @@ export class OrdersService {
 
       await tx
         .insert(ecpayPaymentAttempt)
-        .values({ merchantTradeNo, orderId, returnUrl });
+        .values({ merchantTradeNo, orderId, integration, returnUrl });
     });
 
     return { ...found, confirmationNumber, merchantTradeNo };
+  }
+
+  async assertEmbeddedPaymentPayable(
+    merchantTradeNo: string,
+    viewer: OrderViewer | null,
+    accessToken: string | null,
+  ): Promise<void> {
+    const [found] = await this.db
+      .select({
+        createdAt: order.createdAt,
+        orderId: order.id,
+        orderStatus: order.orderStatus,
+        pickupTime: order.pickupTime,
+      })
+      .from(ecpayPaymentAttempt)
+      .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          eq(ecpayPaymentAttempt.integration, 'embedded'),
+        ),
+      );
+    if (!found) throw notFoundError('orderNotFound');
+
+    if (!(await this.canReadOrderById(found.orderId, viewer, accessToken)))
+      throw accessForbiddenError();
+
+    if (
+      found.orderStatus !== 'OrderPaymentDue' ||
+      Date.now() >
+        paymentDeadlineOf(found.createdAt, found.pickupTime).getTime()
+    )
+      throw badRequestError('notAwaitingPayment');
   }
 
   async findPaymentReturnUrl(merchantTradeNo: string): Promise<string | null> {

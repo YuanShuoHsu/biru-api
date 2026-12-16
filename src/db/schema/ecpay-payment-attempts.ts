@@ -1,7 +1,13 @@
-import { index, numeric, pgTable, text } from 'drizzle-orm/pg-core';
+import { index, numeric, pgEnum, pgTable, text } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
 import { order } from './orders.js';
+
+export const ecpayIntegrationEnum = pgEnum('ecpay_integration', [
+  'aio',
+  'embedded',
+]);
+export type EcpayIntegration = (typeof ecpayIntegrationEnum.enumValues)[number];
 
 export const ecpayPaymentAttempt = pgTable(
   'ecpay_payment_attempt',
@@ -10,6 +16,7 @@ export const ecpayPaymentAttempt = pgTable(
     orderId: text('order_id')
       .notNull()
       .references(() => order.id, { onDelete: 'cascade' }),
+    integration: ecpayIntegrationEnum('integration').notNull(),
     returnUrl: text('return_url'),
     chargeFee: numeric('charge_fee', { precision: 10, scale: 2 }),
     ...timestamps,

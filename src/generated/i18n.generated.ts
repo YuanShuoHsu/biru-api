@@ -545,6 +545,7 @@ export type I18nTranslations = {
             "cashUnavailableForMode": string;
             "cupAlreadyReceived": string;
             "eligibleQuantityExceeded": string;
+            "embeddedPaymentUnavailable": string;
             "idempotencyConflict": string;
             "inStoreQrCodeRequired": string;
             "invalidTable": string;
@@ -573,6 +574,8 @@ export type I18nTranslations = {
             "orderReviewReplyExpired": string;
             "orderTotalTooLarge": string;
             "paymentAttemptsExhausted": string;
+            "paymentContactRequired": string;
+            "paymentRejected": string;
             "pickupOutsideOpeningHours": string;
             "pickupTimeInvalid": string;
             "pickupTimeUnavailableForMode": string;

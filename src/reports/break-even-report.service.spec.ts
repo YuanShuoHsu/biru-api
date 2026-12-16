@@ -87,10 +87,10 @@ describe('BreakEvenReportService', () => {
          ('o2', '{"name":"客人"}', 'counter', '2', 'OrderDelivered', 'Cash', 'org', 105, '2026-09-30T02:00:00Z'::timestamptz at time zone 'UTC', null),
          ('o3', '{"name":"客人"}', 'pickup', '3', 'OrderDelivered', 'Credit', 'org', 105, '2026-10-06T02:00:00Z'::timestamptz at time zone 'UTC', 'm3'),
          ('o4', '{"name":"客人"}', 'pickup', '4', 'OrderDelivered', 'Credit', 'org', 105, '2026-10-07T02:00:00Z'::timestamptz at time zone 'UTC', 'm4');
-       insert into ecpay_payment_attempt (merchant_trade_no, order_id, charge_fee) values
-         ('m3-failed', 'o3', null),
-         ('m3', 'o3', 3.15),
-         ('m4', 'o4', null);
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, charge_fee) values
+         ('m3-failed', 'o3', 'aio', null),
+         ('m3', 'o3', 'aio', 3.15),
+         ('m4', 'o4', 'aio', null);
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers) values
          ('o1-latte', 'o1', 'latte', '拿鐵', 2, 105, '[{"modifierGroupId":"milk","modifierGroupName":"奶類","modifierId":"oat","modifierName":"燕麥奶","priceAdjustment":null},{"modifierGroupId":"milk","modifierGroupName":"奶類","modifierId":"less-ice","modifierName":"少冰","priceAdjustment":null}]'),
          ('o1-cake', 'o1', 'cake', '蛋糕', 1, 105, null),
@@ -141,7 +141,7 @@ describe('BreakEvenReportService', () => {
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, merchant_trade_no) values
          ('o5', '{"name":"客人"}', 'counter', '5', 'OrderDelivered', 'Cash', 'tax', 210, '2026-10-08T02:00:00Z'::timestamptz at time zone 'UTC', null),
          ('o6', '{"name":"客人"}', 'pickup', '6', 'OrderDelivered', 'Credit', 'tax', 105, '2026-10-08T03:00:00Z'::timestamptz at time zone 'UTC', 'm6');
-       insert into ecpay_payment_attempt (merchant_trade_no, order_id, charge_fee) values ('m6', 'o6', 10.5);
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, charge_fee) values ('m6', 'o6', 'aio', 10.5);
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers) values
          ('o5-latte', 'o5', 'tax-latte', '拿鐵', 2, 105, null),
          ('o6-latte', 'o6', 'tax-latte', '拿鐵', 1, 105, null);`,

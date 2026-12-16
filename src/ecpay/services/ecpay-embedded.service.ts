@@ -67,6 +67,14 @@ const toConsumerInfo = ({
   };
 };
 
+export const hasConsumerContact = (
+  customer: OrderResponseDto['customer'],
+): boolean => {
+  const { Email, Phone } = toConsumerInfo(customer);
+
+  return !!(Email || Phone);
+};
+
 interface EmbeddedEncryptedResponse {
   TransCode: number;
   TransMsg: string;
@@ -88,6 +96,22 @@ export interface EmbeddedPaymentResult extends EmbeddedResult {
   ThreeDInfo?: { ThreeDURL: string };
   TWQRlInfo?: { QRcode: string; RedirectURL: string };
   UnionPayInfo?: { UnionPayURL: string };
+}
+
+interface EmbeddedPaymentNotice extends EmbeddedResult {
+  MerchantID?: string;
+  SimulatePaid?: number;
+  OrderInfo?: {
+    MerchantTradeNo?: string;
+    TradeNo?: string;
+    TradeAmt?: number;
+    TradeDate?: string;
+    PaymentType?: string;
+    PaymentDate?: string;
+    ChargeFee?: number;
+  };
+  CardInfo?: { Gwsr?: number; Card4No?: string };
+  CustomField?: string;
 }
 
 @Injectable()
@@ -172,8 +196,7 @@ export class EcpayEmbeddedService {
     const { choosePaymentList } = ECPAY_PAYMENT_ROUTES[paymentMethod];
     const resultUrl = { OrderResultURL: this.orderResultUrl };
 
-    const consumerInfo = toConsumerInfo(order.customer);
-    if (!consumerInfo.Email && !consumerInfo.Phone)
+    if (!hasConsumerContact(order.customer))
       throw new Error('embedded checkout needs a customer email or phone');
 
     return this.post<EmbeddedTokenResult>('GetTokenbyTrade', {
@@ -188,9 +211,62 @@ export class EcpayEmbeddedService {
       },
       ...(paymentMethod === 'Credit' && { CardInfo: resultUrl }),
       ...(paymentMethod === 'TWQR' && { EPaymentInfo: resultUrl }),
-      ConsumerInfo: consumerInfo,
+      ConsumerInfo: toConsumerInfo(order.customer),
       CustomField: order.confirmationNumber,
     });
+  }
+
+  // https://developers.ecpay.com.tw/9058/
+  // https://developers.ecpay.com.tw/15076/
+  toPaymentResult(notification: unknown): Record<string, string> | null {
+    if (typeof notification !== 'object' || notification === null) return null;
+
+    const { Data, MerchantID, TransCode } = notification as Record<
+      string,
+      unknown
+    >;
+    if (
+      MerchantID !== this.merchantId ||
+      Number(TransCode) !== 1 ||
+      typeof Data !== 'string'
+    )
+      return null;
+
+    let notice: EmbeddedPaymentNotice;
+    try {
+      notice = JSON.parse(
+        decodeUrlEncoded(decryptData(Data, this.hashKey, this.hashIV)),
+      ) as EmbeddedPaymentNotice;
+    } catch {
+      return null;
+    }
+
+    const { CardInfo, OrderInfo } = notice;
+    if (notice.MerchantID !== this.merchantId || !OrderInfo?.MerchantTradeNo)
+      return null;
+
+    const fields = {
+      CustomField: notice.CustomField,
+      MerchantTradeNo: OrderInfo.MerchantTradeNo,
+      PaymentDate: OrderInfo.PaymentDate,
+      PaymentType: OrderInfo.PaymentType,
+      // 2025/04/01 起 ChargeFee 已是交易手續費＋交易處理費的總額，再加 ProcessFee 會重複計算
+      PaymentTypeChargeFee: OrderInfo.ChargeFee,
+      RtnCode: notice.RtnCode,
+      RtnMsg: notice.RtnMsg,
+      SimulatePaid: notice.SimulatePaid,
+      TradeAmt: OrderInfo.TradeAmt,
+      TradeDate: OrderInfo.TradeDate,
+      TradeNo: OrderInfo.TradeNo,
+      card4no: CardInfo?.Card4No,
+      gwsr: CardInfo?.Gwsr,
+    };
+
+    return Object.fromEntries(
+      Object.entries(fields)
+        .filter(([, value]) => value !== undefined && value !== null)
+        .map(([key, value]) => [key, String(value)]),
+    );
   }
 
   createPayment(

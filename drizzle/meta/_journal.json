@@ -2458,6 +2458,13 @@
       "when": 1797370936370,
       "tag": "0350_staff_push_events",
       "breakpoints": true
+    },
+    {
+      "idx": 351,
+      "version": "7",
+      "when": 1797385975174,
+      "tag": "0351_ecpay_payment_attempt_integration",
+      "breakpoints": true
     }
   ]
 }
