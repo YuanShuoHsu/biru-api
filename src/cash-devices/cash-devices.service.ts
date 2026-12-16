@@ -111,7 +111,6 @@ const CASH_DEVICE_EVENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   reportedAmount: 'last',
   depositedAmount: 'last',
   difference: 'last',
-  createdByName: 'last',
   createdByEmail: 'last',
 };
 
@@ -269,7 +268,6 @@ export class CashDevicesService {
       reportedAmount: cashDeviceEvent.reportedAmount,
       depositedAmount: cashDeviceEvent.depositedAmount,
       difference: sql`${cashDeviceEvent.depositedAmount} - ${cashDeviceEvent.reportedAmount}`,
-      createdByName: user.name,
       createdByEmail: user.email,
       occurredAt: cashDeviceEvent.occurredAt,
     };

@@ -500,7 +500,7 @@ describe('CashDevicesService', () => {
       });
     });
 
-    it('紀錄列表可依金額、差額與操作人篩選、排序，沒有該值的排在最後', async () => {
+    it('紀錄列表可依金額、差額與操作人 email 篩選、排序，沒有該值的排在最後', async () => {
       const device = await service.create('biru', { name: '櫃台' });
       await client.query(
         `insert into "user" (id, name, first_name, email, lang) values ('manager', 'Manager', 'Manager', 'manager@example.com', 'zh-TW');`,
@@ -526,7 +526,7 @@ describe('CashDevicesService', () => {
       ).resolves.toMatchObject({ data: [{ id: short.id }], total: 1 });
       await expect(
         service.findEvents('biru', device.id, {
-          filterField: 'createdByName',
+          filterField: 'createdByEmail',
           filterOperator: 'contains',
           filterValue: 'manag',
         }),
@@ -543,6 +543,12 @@ describe('CashDevicesService', () => {
           filterField: 'amount',
           filterOperator: '>=',
           filterValue: '500',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: refilled.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'depositedAmount',
+          filterOperator: 'isEmpty',
         }),
       ).resolves.toMatchObject({ data: [{ id: refilled.id }], total: 1 });
       await expect(
