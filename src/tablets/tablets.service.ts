@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 
 import { and, asc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
@@ -9,6 +10,10 @@ import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { organization } from '../db/schema/organizations.js';
 import { tabletDevice, tabletPairing } from '../db/schema/tablets.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  TABLET_REVOKED_EVENT,
+  type TabletRevokedEvent,
+} from '../events/tablet-revoked.event.js';
 import { isSameToken } from '../orders/order-qr-token.js';
 
 import type {
@@ -44,9 +49,9 @@ const columns = {
   updatedAt: tabletDevice.updatedAt,
 };
 
-export type PairedTablet = {
-  [K in keyof CurrentTabletResponseDto]: CurrentTabletResponseDto[K];
-} & { organizationId: string };
+export type PairedTablet = Omit<CurrentTabletResponseDto, 'socketToken'> & {
+  organizationId: string;
+};
 
 export type TabletPairingPoll = {
   credential: string | null;
@@ -60,6 +65,7 @@ export class TabletsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     configService: ConfigService,
+    private readonly eventEmitter: EventEmitter2,
   ) {
     this.adminUrl = configService.getOrThrow<string>('NEXT_ADMIN_URL');
   }
@@ -148,12 +154,13 @@ export class TabletsService {
     });
   }
 
-  poll(
+  async poll(
     pairingId: string,
     pollSecret: string,
     previousCredential?: string,
   ): Promise<TabletPairingPoll> {
-    return this.db.transaction(async (tx) => {
+    const replacedTabletIds: string[] = [];
+    const result = await this.db.transaction<TabletPairingPoll>(async (tx) => {
       const [pairing] = await tx
         .select({
           pollSecretHash: tabletPairing.pollSecretHash,
@@ -197,11 +204,14 @@ export class TabletsService {
       const credential = randomSecret();
       await tx
         .update(tabletDevice)
-        .set({ credentialHash: hashSecret(credential), lastSeenAt: new Date() })
+        .set({
+          credentialHash: hashSecret(credential),
+          lastSeenAt: new Date(),
+        })
         .where(eq(tabletDevice.id, pairing.tabletDeviceId));
       await tx.delete(tabletPairing).where(eq(tabletPairing.id, pairingId));
-      if (previousCredential)
-        await tx
+      if (previousCredential) {
+        const replaced = await tx
           .update(tabletDevice)
           .set({ revokedAt: new Date(), credentialHash: null })
           .where(
@@ -210,10 +220,16 @@ export class TabletsService {
               ne(tabletDevice.id, pairing.tabletDeviceId),
               isNull(tabletDevice.revokedAt),
             ),
-          );
+          )
+          .returning({ id: tabletDevice.id });
+        replacedTabletIds.push(...replaced.map(({ id }) => id));
+      }
 
       return { credential, response: { status: 'approved', ...device } };
     });
+
+    replacedTabletIds.forEach((tabletId) => this.emitRevoked(tabletId));
+    return result;
   }
 
   findAll(organizationId: string): Promise<TabletResponseDto[]> {
@@ -229,8 +245,8 @@ export class TabletsService {
       .orderBy(asc(tabletDevice.createdAt), asc(tabletDevice.id));
   }
 
-  revoke(organizationId: string, tabletId: string): Promise<void> {
-    return this.db.transaction(async (tx) => {
+  async revoke(organizationId: string, tabletId: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
       await tx
         .select({ id: tabletPairing.id })
         .from(tabletPairing)
@@ -253,6 +269,25 @@ export class TabletsService {
         .delete(tabletPairing)
         .where(eq(tabletPairing.tabletDeviceId, tabletId));
     });
+
+    this.emitRevoked(tabletId);
+  }
+
+  async isActive(tabletId: string): Promise<boolean> {
+    const [device] = await this.db
+      .select({ id: tabletDevice.id })
+      .from(tabletDevice)
+      .where(
+        and(eq(tabletDevice.id, tabletId), isNull(tabletDevice.revokedAt)),
+      );
+
+    return !!device;
+  }
+
+  private emitRevoked(tabletId: string) {
+    this.eventEmitter.emit(TABLET_REVOKED_EVENT, {
+      tabletId,
+    } satisfies TabletRevokedEvent);
   }
 
   async findByCredential(credential: string): Promise<PairedTablet | null> {

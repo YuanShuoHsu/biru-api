@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { Response } from 'express';
 
 import { setSiteCookie, siteCookieName } from '../common/utils/cookies.js';
+import { isSameToken, sign } from '../orders/order-qr-token.js';
 
 export const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const PAIRING_CODE_LENGTH = 8;
@@ -16,6 +17,8 @@ export const APPROVED_PAIRING_MIN_TTL_MS = 60 * 1000;
 const CREDENTIAL_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 
 export const TABLET_DEVICE_COOKIE = siteCookieName('tablet_device');
+
+const SOCKET_TOKEN_PURPOSE = 'biru-tablet-socket-v1';
 
 export const pairingCode = () =>
   Array.from(
@@ -38,3 +41,9 @@ export const setTabletDeviceCookie = (res: Response, credential: string) =>
     credential,
     new Date(Date.now() + CREDENTIAL_TTL_MS),
   );
+
+export const tabletSocketToken = (tabletId: string) =>
+  sign(SOCKET_TOKEN_PURPOSE, null, tabletId);
+
+export const isValidTabletSocketToken = (tabletId: string, token: string) =>
+  isSameToken(tabletSocketToken(tabletId), token);

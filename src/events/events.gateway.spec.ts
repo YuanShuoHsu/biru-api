@@ -11,6 +11,8 @@ import type { PublicMenusService } from '../menus/menus-public.service.js';
 import type { OrdersService } from '../orders/orders.service.js';
 import type { PrepEstimateService } from '../orders/prep-estimate.service.js';
 import type { SharedCartsService } from '../shared-carts/shared-carts.service.js';
+import { tabletSocketToken } from '../tablets/tablet-credentials.js';
+import type { TabletsService } from '../tablets/tablets.service.js';
 import type { WaitlistService } from '../waitlist/waitlist.service.js';
 
 import { EventsGateway } from './events.gateway.js';
@@ -48,6 +50,7 @@ describe('EventsGateway prepEstimateUpdated', () => {
       } as unknown as PrepEstimateService,
       {} as WaitlistService,
       {} as SharedCartsService,
+      {} as TabletsService,
       {} as DrizzleDB,
     );
     gateway.server = {
@@ -196,6 +199,7 @@ describe('EventsGateway protected rooms', () => {
       } as unknown as PrepEstimateService,
       {} as WaitlistService,
       {} as SharedCartsService,
+      {} as TabletsService,
       { query: { user: { findMany } } } as unknown as DrizzleDB,
     );
     gateway.server = {
@@ -411,6 +415,7 @@ describe('EventsGateway room joins', () => {
       (_orderId: string, _user: unknown, _accessToken: string | null) =>
         canRead.promise,
     );
+    const isActive = vi.fn((_tabletId: string) => canRead.promise);
     const gateway = new EventsGateway(
       {
         api: { getSession: () => session.promise },
@@ -427,6 +432,7 @@ describe('EventsGateway room joins', () => {
         getPublicStatusByOrganizationId: () => Promise.resolve(null),
       } as unknown as WaitlistService,
       {} as SharedCartsService,
+      { isActive } as unknown as TabletsService,
       {
         query: {
           user: {
@@ -486,18 +492,24 @@ describe('EventsGateway room joins', () => {
       canRead,
       canReadOrderById,
       client,
+      gateway,
       handle,
+      isActive,
       rooms,
       send,
       session,
     };
   };
 
+  vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
+  const tabletJoin = { tabletId: 't1', accessToken: tabletSocketToken('t1') };
+
   const joins = [
     ['Order', { orderId: 'o1' }, 'order:o1'],
     ['OrdersBoard', { organizationId: 'org' }, 'orders-board:org'],
     ['Waitlist', { organizationId: 'org' }, 'waitlist:org'],
     ['Inventory', { organizationId: 'org' }, 'inventory:org'],
+    ['Tablet', tabletJoin, 'tablet:t1'],
   ] as const;
 
   const authorize = ({ canRead, session }: ReturnType<typeof setup>) => {
@@ -588,7 +600,7 @@ describe('EventsGateway room joins', () => {
     expect(context.rooms.has('public-orders-board:org')).toBe(false);
   });
 
-  const storeJoins = joins.slice(1);
+  const storeJoins = joins.slice(1, -1);
 
   const forbidden = {
     status: 403,
@@ -677,6 +689,53 @@ describe('EventsGateway room joins', () => {
       context.send('joinOrder', { orderId: 'o1' }),
     ).rejects.toMatchObject(forbidden);
     expect(context.rooms.has('order:o1')).toBe(false);
+  });
+
+  it('joinTablet 只接受該平板的 socketToken，且平板未撤銷', async () => {
+    const context = setup();
+    context.canRead.resolve(true);
+
+    await expect(
+      context.send('joinTablet', {
+        tabletId: 't2',
+        accessToken: tabletJoin.accessToken,
+      }),
+    ).rejects.toMatchObject(forbidden);
+    await expect(
+      context.send('joinTablet', { tabletId: 't1' }),
+    ).rejects.toMatchObject(forbidden);
+    expect(context.isActive).not.toHaveBeenCalled();
+    expect(context.rooms.has('tablet:t2')).toBe(false);
+
+    await expect(context.send('joinTablet', tabletJoin)).resolves.toBe(true);
+    expect(context.isActive).toHaveBeenCalledExactlyOnceWith('t1');
+    expect(context.rooms.has('tablet:t1')).toBe(true);
+  });
+
+  it('已撤銷的平板丟出 403 且不加入 room', async () => {
+    const context = setup();
+    context.canRead.resolve(false);
+
+    await expect(context.send('joinTablet', tabletJoin)).rejects.toMatchObject(
+      forbidden,
+    );
+    expect(context.rooms.has('tablet:t1')).toBe(false);
+  });
+
+  it('平板撤銷時推 tabletRevoked 並移出 room', () => {
+    const context = setup();
+    const emit = vi.fn();
+    const socketsLeave = vi.fn();
+    const to = vi.fn(() => ({ emit }));
+    const inRoom = vi.fn(() => ({ socketsLeave }));
+    context.gateway.server = { to, in: inRoom } as unknown as Namespace;
+
+    context.gateway.handleTabletRevoked({ tabletId: 't1' });
+
+    expect(to).toHaveBeenCalledWith('tablet:t1');
+    expect(emit).toHaveBeenCalledWith('tabletRevoked');
+    expect(inRoom).toHaveBeenCalledWith('tablet:t1');
+    expect(socketsLeave).toHaveBeenCalledWith('tablet:t1');
   });
 
   it('離開後再加入時以最後的 join 為準', async () => {
@@ -807,7 +866,7 @@ describe('EventsGateway room joins', () => {
     expect(context.rooms.has('order:o1')).toBe(false);
   });
 
-  it.each(joins)(
+  it.each(joins.slice(0, -1))(
     'join%s 驗證拋出時先清掉意圖再拋出原錯誤',
     async (name, body, room) => {
       const context = setup();
@@ -841,6 +900,7 @@ describe('EventsGateway shared carts', () => {
         liveParticipantIdsOf,
         socketCartsOf,
       } as unknown as SharedCartsService,
+      {} as TabletsService,
       {} as DrizzleDB,
     );
 

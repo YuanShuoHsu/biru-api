@@ -18,6 +18,7 @@ import { FindOrderMenuDto } from './dto/find-order-menu.dto.js';
 import { JoinOrderDto } from './dto/join-order.dto.js';
 import { JoinOrdersBoardDto } from './dto/join-orders-board.dto.js';
 import { JoinSharedCartDto } from './dto/join-shared-cart.dto.js';
+import { JoinTabletDto } from './dto/join-tablet.dto.js';
 import type { LowStockReachedEvent } from './low-stock-reached.event.js';
 import { LOW_STOCK_REACHED_EVENT } from './low-stock-reached.event.js';
 import type { MenuUpdatedEvent } from './menu-updated.event.js';
@@ -28,6 +29,8 @@ import type { OrderUpdatedEvent } from './order-updated.event.js';
 import { ORDER_UPDATED_EVENT } from './order-updated.event.js';
 import type { SharedCartUpdatedEvent } from './shared-cart-updated.event.js';
 import { SHARED_CART_UPDATED_EVENT } from './shared-cart-updated.event.js';
+import type { TabletRevokedEvent } from './tablet-revoked.event.js';
+import { TABLET_REVOKED_EVENT } from './tablet-revoked.event.js';
 import type { WaitlistUpdatedEvent } from './waitlist-updated.event.js';
 import { WAITLIST_UPDATED_EVENT } from './waitlist-updated.event.js';
 
@@ -47,6 +50,8 @@ import type { PrepEstimateResponseDto } from '../orders/dto/prep-estimate-respon
 import { OrdersService } from '../orders/orders.service.js';
 import { PrepEstimateService } from '../orders/prep-estimate.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
+import { isValidTabletSocketToken } from '../tablets/tablet-credentials.js';
+import { TabletsService } from '../tablets/tablets.service.js';
 import type { WaitlistStatusResponseDto } from '../waitlist/dto/waitlist-response.dto.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
@@ -77,6 +82,8 @@ const sharedCartRoom = (sharedCartId: string) => `shared-cart:${sharedCartId}`;
 const sharedCartsRequest = (organizationId: string) =>
   `shared-carts:${organizationId}`;
 
+const tabletRoom = (tabletId: string) => `tablet:${tabletId}`;
+
 const PUBLIC_BOARD_REFRESH_MS = 60 * 1000;
 
 const MAX_REQUESTED_ROOMS = 100;
@@ -101,19 +108,21 @@ const byOrganization =
       ? { room: toRoom(organizationId), accessToken: '' }
       : undefined;
 
+const byAccessToken =
+  (key: string, toRoom: (id: string) => string) =>
+  (body: Record<string, unknown>): RoomRequest | undefined => {
+    const id = body[key];
+    const token = body.accessToken ?? '';
+    return isRoomRequestField(id) && isRoomRequestField(token)
+      ? { room: toRoom(id), accessToken: token }
+      : undefined;
+  };
+
 const ROOM_REQUESTS = new Map<
   string,
   (body: Record<string, unknown>) => RoomRequest | undefined
 >([
-  [
-    'Order',
-    ({ orderId, accessToken }) => {
-      const token = accessToken ?? '';
-      return isRoomRequestField(orderId) && isRoomRequestField(token)
-        ? { room: orderRoom(orderId), accessToken: token }
-        : undefined;
-    },
-  ],
+  ['Order', byAccessToken('orderId', orderRoom)],
   ['OrderMenu', byOrganization(organizationRoom)],
   ['OrdersBoard', byOrganization(ordersBoardRoom)],
   ['PublicOrdersBoard', byOrganization(publicOrdersBoardRoom)],
@@ -121,6 +130,7 @@ const ROOM_REQUESTS = new Map<
   ['PublicWaitlist', byOrganization(publicWaitlistRoom)],
   ['Inventory', byOrganization(inventoryRoom)],
   ['SharedCart', byOrganization(sharedCartsRequest)],
+  ['Tablet', byAccessToken('tabletId', tabletRoom)],
 ]);
 
 const requestedRooms = (client: Socket) =>
@@ -151,6 +161,7 @@ export class EventsGateway implements OnGatewayConnection {
     private readonly prepEstimateService: PrepEstimateService,
     private readonly waitlistService: WaitlistService,
     private readonly sharedCartsService: SharedCartsService,
+    private readonly tabletsService: TabletsService,
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
   ) {}
 
@@ -568,6 +579,38 @@ export class EventsGateway implements OnGatewayConnection {
     } catch (error) {
       this.logger.error(`推播失敗：${room} sharedCartUpdated`, error);
     }
+  }
+
+  @SubscribeMessage('joinTablet')
+  joinTablet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { accessToken = '', tabletId }: JoinTabletDto,
+    @I18n() i18n: I18nContext<I18nTranslations>,
+  ) {
+    return this.settleJoin(
+      client,
+      tabletRoom(tabletId),
+      i18n,
+      async () =>
+        isValidTabletSocketToken(tabletId, accessToken) &&
+        this.tabletsService.isActive(tabletId),
+      accessToken,
+    );
+  }
+
+  @SubscribeMessage('leaveTablet')
+  async leaveTablet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { tabletId }: JoinTabletDto,
+  ) {
+    await this.leaveUnlessRequestedAgain(client, tabletRoom(tabletId));
+  }
+
+  @OnEvent(TABLET_REVOKED_EVENT)
+  handleTabletRevoked({ tabletId }: TabletRevokedEvent) {
+    const room = tabletRoom(tabletId);
+    this.server.to(room).emit('tabletRevoked');
+    this.server.in(room).socketsLeave(room);
   }
 
   private async leaveSharedCarts(client: Socket, organizationId: string) {
