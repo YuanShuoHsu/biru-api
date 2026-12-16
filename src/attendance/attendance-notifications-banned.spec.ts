@@ -158,6 +158,20 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
     expect(sendAttendanceNotification).not.toHaveBeenCalled();
   });
 
+  it('審核結果推播不到員工時改寄信', async () => {
+    await service.onReviewed({
+      ...subject('emp-amy'),
+      reviewerUserId: 'owner',
+      status: 'approved',
+      reason: '',
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledWith(['amy'], expect.anything());
+    expect(recipientsOf(sendAttendanceNotification)).toEqual([
+      'amy@example.com',
+    ]);
+  });
+
   it('特休通知是法定告知，停權中的員工照樣寄', async () => {
     await client.query('update attendance_employee set hired_at = $1', [
       new Date(now.getTime() - 200 * DAY),

@@ -51,7 +51,7 @@ const ENTITLEMENT_NOTICE_DAYS = 30;
 
 const MISSING_CLOCK_OUT_LOOKBACK_MS = 7 * DAY_MS;
 
-const REQUEST_PUSH_TTL_SECONDS = 24 * 60 * 60;
+const REQUEST_PUSH_TTL_SECONDS = 28 * 24 * 60 * 60;
 
 const formatPeriod = (lang: Language, startsAt: Date, endsAt: Date) =>
   new Intl.DateTimeFormat(lang, {
