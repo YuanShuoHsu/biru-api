@@ -295,10 +295,21 @@ describe('CouponsService.getAvailable 每人限用次數', () => {
       ).resolves.toMatchObject({ discount: 50, userCouponId: 'future-bday' });
     });
 
-    it('自動發放但公開的券，照常可以輸入代碼使用', async () => {
+    it('可領取且未公開的券，沒領取時不能只輸入代碼使用', async () => {
       await db
         .update(coupon)
-        .set({ issueTrigger: 'signup', isPublic: true })
+        .set({ isClaimable: true })
+        .where(eq(coupon.id, 'bday'));
+
+      await expect(
+        service.getApplicableCoupon('org', 'BDAY', items, 'a'),
+      ).rejects.toMatchObject({ response: { code: 'walletOnly' } });
+    });
+
+    it('自動發放或可領取但公開的券，照常可以輸入代碼使用', async () => {
+      await db
+        .update(coupon)
+        .set({ isClaimable: true, issueTrigger: 'signup', isPublic: true })
         .where(eq(coupon.id, 'bday'));
 
       await expect(

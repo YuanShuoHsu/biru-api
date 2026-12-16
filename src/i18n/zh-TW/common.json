@@ -216,7 +216,7 @@
     "requiredSectionMissing": "此優惠碼需同時點購指定分類的品項",
     "scheduleInvalid": "開始時間必須早於結束時間",
     "usedUp": "此優惠碼已達使用上限",
-    "walletOnly": "此優惠券僅限已獲得的會員從「我的優惠券」使用"
+    "walletOnly": "此優惠券只能從「我的優惠券」使用"
   },
   "deletedRecords": {
     "restoreConflict": "無法還原：系統中已有相同的資料（例如店家代稱、優惠碼、電子郵件重複，或該成員已在店內）。",

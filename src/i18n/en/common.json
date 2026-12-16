@@ -216,7 +216,7 @@
     "requiredSectionMissing": "This promo code also requires an item from a specific category in the same order",
     "scheduleInvalid": "The start time must be earlier than the end time",
     "usedUp": "This promo code has reached its usage limit",
-    "walletOnly": "This coupon can only be used from My coupons by members who received it"
+    "walletOnly": "This coupon can only be used from My coupons"
   },
   "deletedRecords": {
     "restoreConflict": "Can't restore: matching data already exists (for example, a duplicate store slug, coupon code, or email, or the member is already in the store).",
