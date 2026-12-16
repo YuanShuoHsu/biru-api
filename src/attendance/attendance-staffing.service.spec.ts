@@ -107,6 +107,41 @@ describe('AttendanceStaffingService', () => {
           ],
         );
     }
+
+    const TUESDAY_NINE = MONDAY_NINE + DAY_MS - 7 * DAY_MS;
+    const THURSDAY_NINE = MONDAY_NINE + 3 * DAY_MS - 14 * DAY_MS;
+    const samples = [
+      ...[20, 20, 20, 20, 10, 10, 10, 10].map((orders, week) => ({
+        start: TUESDAY_NINE - week * 7 * DAY_MS,
+        orders,
+      })),
+      ...[20, 20, 20, 10, 10, 10, 10, 20].map((orders, week) => ({
+        start: THURSDAY_NINE - week * 7 * DAY_MS,
+        orders,
+      })),
+    ];
+    for (const [sample, { start, orders }] of samples.entries()) {
+      for (const employee of ['amy', 'ben'])
+        await client.query(
+          `insert into attendance_shift (id, organization_id, employee_id, team_id, starts_at, ends_at)
+           values ($1, 'org', $2, 'bar', $3, $4)`,
+          [
+            `sample-shift-${employee}-${sample}`,
+            `emp-${employee}`,
+            new Date(start).toISOString(),
+            new Date(start + 60 * MINUTE_MS).toISOString(),
+          ],
+        );
+      for (let index = 0; index < orders; index++)
+        await client.query(
+          `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at)
+           values ($1, '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 100, $2)`,
+          [
+            `sample-order-${sample}-${index}`,
+            new Date(start + index * MINUTE_MS).toISOString(),
+          ],
+        );
+    }
   }, 60_000);
 
   beforeEach(() => {
@@ -174,11 +209,28 @@ describe('AttendanceStaffingService', () => {
       requiredStaff: 3,
       teams: [],
     });
-    expect(days[1].hours[0]).toMatchObject({
+    expect(days[4].hours[0]).toMatchObject({
       forecastOrders: null,
       forecastSource: 'default',
       capacitySource: 'default',
       requiredStaff: 0,
+    });
+  });
+
+  it('預測未來的週時，跨過跳週切點的小時也取到最近一週與最舊一週的樣本', async () => {
+    const { days } = await service.forecast(actorOf('org'), {
+      week: '2026-12-21',
+    });
+
+    expect(days[1].hours[0]).toMatchObject({
+      startsAt: new Date(MONDAY_NINE + DAY_MS),
+      forecastOrders: 15,
+      forecastSource: 'store',
+    });
+    expect(days[3].hours[0]).toMatchObject({
+      startsAt: new Date(MONDAY_NINE + 3 * DAY_MS),
+      forecastOrders: 15,
+      forecastSource: 'store',
     });
   });
 });

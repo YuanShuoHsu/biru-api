@@ -23,15 +23,21 @@ export const loadHourlyOrders = (
   organizationId: string | null,
   fromDay: number,
   throughDay: number,
-  { at = order.createdAt, where }: { at?: PgColumn; where?: SQL } = {},
-): Promise<(HourlyOrders & { stores: number })[]> => {
+  {
+    at = order.createdAt,
+    where,
+    countStores,
+  }: { at?: PgColumn; where?: SQL; countStores?: boolean } = {},
+): Promise<(HourlyOrders & { stores?: number })[]> => {
   const hour = sql<number>`floor((extract(epoch from ${at}) + ${sql.raw(String(PLATFORM_UTC_OFFSET_MS / 1000))}) / ${sql.raw(String(HOUR_MS / 1000))})::int`;
 
   return db
     .select({
       hour,
       orders: sql<number>`count(*)::int`,
-      stores: sql<number>`count(distinct ${order.sellerId})::int`,
+      ...(countStores
+        ? { stores: sql<number>`count(distinct ${order.sellerId})::int` }
+        : {}),
     })
     .from(order)
     .where(

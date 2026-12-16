@@ -145,8 +145,11 @@ export class AttendanceStaffingService {
       { length: 9 * 24 },
       (_, index) => (firstDay - 1) * 24 + index,
     );
-    const fromHour = sameWeekdayHours(candidates[0], nowHour).at(-1)!;
-    const toHour = sameWeekdayHours(candidates.at(-1)!, nowHour)[0] + 1;
+    const sampleHours = candidates.flatMap((hour) =>
+      sameWeekdayHours(hour, nowHour),
+    );
+    const fromHour = Math.min(...sampleHours);
+    const toHour = Math.max(...sampleHours) + 1;
     const [fromDay, toDay] = [
       Math.floor(fromHour / 24),
       Math.ceil(toHour / 24),
@@ -179,6 +182,7 @@ export class AttendanceStaffingService {
       ? await loadHourlyOrders(this.db, null, fromDay, toDay, {
           at: order.readyAt,
           where: and(isCountedOrder, inArray(order.sellerId, staffedStores)),
+          countStores: true,
         })
       : [];
     const storeOrders = new Map(storeRows.map((row) => [row.hour, row]));
@@ -205,7 +209,7 @@ export class AttendanceStaffingService {
               .map((sample) => storeOrders.get(sample)?.orders ?? 0),
             brandOrdersPerStore: samples.flatMap((sample) => {
               const row = brandOrders.get(sample);
-              return row ? [row.orders / row.stores] : [];
+              return row ? [row.orders / row.stores!] : [];
             }),
             storeOrdersPerStaff: perStaff(
               samples,
