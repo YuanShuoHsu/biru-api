@@ -154,6 +154,7 @@ export class AuditService {
       offset = 0,
       actorId,
       ancestorId,
+      includeDescendants,
       resource,
       resourceId,
       filterField,
@@ -177,9 +178,23 @@ export class AuditService {
       createdAt: entry('created_at'),
     };
 
-    const where = and(
+    const descendantOf =
+      includeDescendants && resourceId ? resourceId : undefined;
+    const ownEntries = and(
       resource ? sql`${fieldMap.resource} = ${resource}` : undefined,
       resourceId ? sql`${fieldMap.resourceId} = ${resourceId}` : undefined,
+    );
+
+    const where = and(
+      descendantOf
+        ? or(
+            ownEntries,
+            arrayContains(
+              entry('"ancestorIds"'),
+              sql`ARRAY[${descendantOf}]::text[]`,
+            ),
+          )
+        : ownEntries,
       actorId ? sql`${entry('"actorId"')} = ${actorId}` : undefined,
       ancestorId
         ? arrayContains(
@@ -230,7 +245,7 @@ export class AuditService {
       ? sql`${orderByDirection(sortMap[sortBy], sortDirection, AUDIT_SORT_NULLS[sortBy])}, ${newestFirst}`
       : newestFirst;
 
-    const filtered = sql`FROM (${this.entries(scope, resource)}) entry ${where ? sql`WHERE ${where}` : sql``}`;
+    const filtered = sql`FROM (${this.entries(scope, resource, descendantOf)}) entry ${where ? sql`WHERE ${where}` : sql``}`;
 
     const [{ rows }, { rows: totals }] = await Promise.all([
       this.db.execute<AuditLogRow>(sql`
@@ -314,6 +329,7 @@ export class AuditService {
   private entries(
     scope?: { organizationId: string; role: string },
     resource?: string,
+    descendantOf?: string,
   ): SQL {
     const unreadable = scope ? unreadableAuditResources(scope.role) : [];
     const auditLogConditions = and(
@@ -325,9 +341,14 @@ export class AuditService {
           )})`
         : undefined,
       resource
-        ? isAuditResource(resource)
-          ? sql`a.resource = ${resource}`
-          : sql`false`
+        ? or(
+            isAuditResource(resource)
+              ? sql`a.resource = ${resource}`
+              : sql`false`,
+            descendantOf
+              ? sql`a.ancestor_ids @> ARRAY[${descendantOf}]::text[]`
+              : undefined,
+          )
         : undefined,
     );
     const auditLogs = sql`
