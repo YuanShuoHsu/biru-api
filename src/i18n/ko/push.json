@@ -26,5 +26,13 @@
   "staff_order_problem": {
     "title": "{organizationName}: 결제 문제",
     "body": "{orderNumber}번 주문의 결제에 문제가 있습니다. 확인해 주세요."
+  },
+  "attendance_submitted": {
+    "title": "{organizationName}: {requestName} 신청 검토 대기",
+    "body": "{employeeName} 님이 {requestName} 신청을 제출했습니다. 기간: {period}."
+  },
+  "attendance_reviewed": {
+    "title": "{organizationName}: {requestName} 신청 결과 - {result}",
+    "body": "{reviewerName} 님이 {requestName} 신청({period})을 검토했습니다."
   }
 }

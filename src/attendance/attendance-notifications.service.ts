@@ -2,9 +2,10 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
 import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { I18nService } from 'nestjs-i18n';
 import { randomUUID } from 'node:crypto';
 
-import { DAY_MS } from '../common/constants/timezone.js';
+import { DAY_MS, PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { notBanned } from '../common/utils/users.js';
 import {
   attendanceAnnualLeaveNotice,
@@ -13,10 +14,13 @@ import {
   attendanceRequest,
   attendanceShift,
 } from '../db/schema/attendance.js';
+import type { Language } from '../db/schema/enums.js';
 import { organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { MailsService } from '../mails/mails.service.js';
+import { NotificationsService } from '../push/notifications.service.js';
 
 import {
   ATTENDANCE_REQUEST_REVIEWED_EVENT,
@@ -47,6 +51,16 @@ const ENTITLEMENT_NOTICE_DAYS = 30;
 
 const MISSING_CLOCK_OUT_LOOKBACK_MS = 7 * DAY_MS;
 
+const REQUEST_PUSH_TTL_SECONDS = 24 * 60 * 60;
+
+const formatPeriod = (lang: Language, startsAt: Date, endsAt: Date) =>
+  new Intl.DateTimeFormat(lang, {
+    dateStyle: 'medium',
+    hourCycle: 'h23',
+    timeStyle: 'short',
+    timeZone: PLATFORM_TIMEZONE,
+  }).formatRange(startsAt, endsAt);
+
 @Injectable()
 export class AttendanceNotificationsService {
   private readonly logger = new Logger(AttendanceNotificationsService.name);
@@ -55,7 +69,25 @@ export class AttendanceNotificationsService {
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly mails: MailsService,
     private readonly shiftsService: AttendanceShiftsService,
+    private readonly notifications: NotificationsService,
+    private readonly i18n: I18nService<I18nTranslations>,
   ) {}
+
+  private requestArgs(
+    lang: Language,
+    {
+      kind,
+      startsAt,
+      endsAt,
+    }: AttendanceRequestSubmittedEvent | AttendanceRequestReviewedEvent,
+  ) {
+    return {
+      period: formatPeriod(lang, startsAt, endsAt),
+      requestName: this.i18n.t(`mail.attendance_notification.kinds.${kind}`, {
+        lang,
+      }),
+    };
+  }
 
   private async context(organizationId: string, employeeId: string) {
     const [[store], [employee]] = await Promise.all([
@@ -102,26 +134,48 @@ export class AttendanceNotificationsService {
       ).filter((userId) => userId !== context.employee.userId);
       if (!userIds.length) return;
       const reviewers = await this.db
-        .select({ email: user.email, lang: user.lang, name: user.name })
+        .select({
+          id: user.id,
+          email: user.email,
+          lang: user.lang,
+          name: user.name,
+        })
         .from(user)
         .where(and(inArray(user.id, userIds), notBanned(new Date())));
+      const path = `${
+        event.kind === 'parentalReturn'
+          ? REVIEW_PAGES.parentalReturn
+          : REVIEW_PAGES.default
+      }?organization=${context.store.slug}`;
       await Promise.all(
-        reviewers.map((reviewer) =>
-          this.mails.sendAttendanceNotification({
+        reviewers.map(async (reviewer) => {
+          const pushed = await this.notifications.pushToAdminUsers(
+            [reviewer.id],
+            {
+              title: 'push.attendance_submitted.title',
+              body: 'push.attendance_submitted.body',
+              args: {
+                employeeName: context.employee.name,
+                organizationName: context.store.name,
+              },
+              localizedArgs: (lang) => this.requestArgs(lang, event),
+              path,
+              tag: `attendance-request-submitted:${event.employeeId}:${event.kind}:${event.startsAt.toISOString()}`,
+              ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+            },
+          );
+          if (pushed) return;
+          await this.mails.sendAttendanceNotification({
             recipient: reviewer,
             direction: 'submitted',
             kind: event.kind,
             employeeName: context.employee.name,
             organizationName: context.store.name,
-            path: `${
-              event.kind === 'parentalReturn'
-                ? REVIEW_PAGES.parentalReturn
-                : REVIEW_PAGES.default
-            }?organization=${context.store.slug}`,
+            path,
             startsAt: event.startsAt,
             endsAt: event.endsAt,
-          }),
-        ),
+          });
+        }),
       );
     } catch (error) {
       this.logger.error(error);
@@ -330,15 +384,36 @@ export class AttendanceNotificationsService {
         .select({ name: user.name })
         .from(user)
         .where(eq(user.id, event.reviewerUserId));
+      const reviewerName = reviewer?.name ?? '';
+      const path = `${MY_REQUESTS_PAGE}?organization=${context.store.slug}`;
+      const pushed = await this.notifications.pushToAdminUsers(
+        [context.employee.userId],
+        {
+          title: 'push.attendance_reviewed.title',
+          body: 'push.attendance_reviewed.body',
+          args: { organizationName: context.store.name, reviewerName },
+          localizedArgs: (lang) => ({
+            ...this.requestArgs(lang, event),
+            result: this.i18n.t(
+              `mail.attendance_notification.results.${event.status}`,
+              { lang },
+            ),
+          }),
+          path,
+          tag: `attendance-request-reviewed:${event.employeeId}:${event.kind}:${event.startsAt.toISOString()}`,
+          ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+        },
+      );
+      if (pushed) return;
       await this.mails.sendAttendanceNotification({
         recipient: context.employee,
         direction: 'reviewed',
         kind: event.kind,
         employeeName: context.employee.name,
         organizationName: context.store.name,
-        path: `${MY_REQUESTS_PAGE}?organization=${context.store.slug}`,
+        path,
         reason: event.reason,
-        reviewerName: reviewer?.name ?? '',
+        reviewerName,
         startsAt: event.startsAt,
         endsAt: event.endsAt,
         status: event.status,

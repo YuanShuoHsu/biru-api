@@ -189,6 +189,33 @@ describe('NotificationsService.notify', () => {
     });
   });
 
+  it('translates each subscription with the arguments localized for its language', async () => {
+    await subscribe('a', 'ja');
+    await subscribe('b', 'en');
+
+    await serviceWith(VAPID).notify(
+      { waitlistTicketId: 't1' },
+      {
+        push: {
+          ...CALLED,
+          localizedArgs: (lang) => ({ period: `${lang}-period` }),
+        },
+        email,
+      },
+    );
+
+    const titles = sendNotification.mock.calls
+      .map(
+        ([, payload]) =>
+          (JSON.parse(payload as string) as { title: string }).title,
+      )
+      .sort();
+    expect(titles).toEqual([
+      `en|${CALLED.title}|${JSON.stringify({ ...CALLED.args, period: 'en-period' })}`,
+      `ja|${CALLED.title}|${JSON.stringify({ ...CALLED.args, period: 'ja-period' })}`,
+    ]);
+  });
+
   it('pushes to every subscription of the ticket in its language and sends no email', async () => {
     await subscribe('a', 'ja');
     await subscribe('b', 'en');
@@ -435,6 +462,37 @@ describe('push translations', () => {
     expect(placeholders(messages[key].title)).toEqual(['{organizationName}']);
     expect(placeholders(messages[key].body) ?? []).toEqual(body);
   });
+
+  it.each(
+    languagesEnum.enumValues.flatMap((language) =>
+      (
+        [
+          [
+            'attendance_submitted',
+            ['{employeeName}', '{period}', '{requestName}'],
+          ],
+          [
+            'attendance_reviewed',
+            ['{period}', '{requestName}', '{reviewerName}'],
+          ],
+        ] as const
+      ).map(([key, body]) => [language, key, body] as const),
+    ),
+  )(
+    '%s %s has the arguments the attendance notifications pass',
+    (language, key, body) => {
+      const messages = JSON.parse(
+        readFileSync(`src/i18n/${language}/push.json`, 'utf8'),
+      ) as Record<string, { title: string; body: string }>;
+
+      expect(placeholders(messages[key].title)).toEqual(
+        key === 'attendance_submitted'
+          ? ['{organizationName}', '{requestName}']
+          : ['{organizationName}', '{requestName}', '{result}'],
+      );
+      expect(placeholders(messages[key].body)).toEqual(body);
+    },
+  );
 
   it.each(languagesEnum.enumValues)(
     '%s has the order pickup with only the order number and store name',
