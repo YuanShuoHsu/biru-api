@@ -335,23 +335,19 @@ describe('AuditService.listForOrganization search', () => {
     async (resource, id) => {
       expect(await ids('owner', { resource })).toEqual([id]);
       expect(await ids('admin', { resource })).toEqual([]);
-      const adminIds = await ids('admin', {});
-      expect(adminIds).toContain('order-label');
-      expect(adminIds).not.toContain(id);
     },
   );
 
-  it('keeps attendance entries from an admin who cannot read their payroll data', async () => {
-    const adminIds = await ids('admin', {});
-    expect(adminIds).toEqual(
-      expect.arrayContaining([
-        'att-employee',
-        'att-leave-type',
-        'att-leave-type-rename',
-        'att-shift',
-      ]),
-    );
-    expect(adminIds).not.toContain('att-earning-type-delete');
+  it('shows an admin only the entries their role can read', async () => {
+    expect(await ids('admin', {})).toEqual([
+      'att-employee',
+      'att-leave-type',
+      'att-leave-type-rename',
+      'att-shift',
+      'member-wang',
+      'menu-latte',
+      'order-label',
+    ]);
   });
 
   it('filters by actor across both sources', async () => {
