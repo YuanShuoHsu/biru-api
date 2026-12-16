@@ -8,6 +8,7 @@ import {
   count,
   desc,
   eq,
+  exists,
   gte,
   ilike,
   inArray,
@@ -667,14 +668,22 @@ export class CouponsService {
         : [],
       couponIds.length
         ? this.db
-            .selectDistinct({ couponId: order.couponId })
-            .from(order)
-            .where(inArray(order.couponId, couponIds))
+            .select({ id: coupon.id })
+            .from(coupon)
+            .where(
+              and(
+                inArray(coupon.id, couponIds),
+                exists(
+                  this.db
+                    .select({ id: order.id })
+                    .from(order)
+                    .where(eq(order.couponId, coupon.id)),
+                ),
+              ),
+            )
         : [],
     ]);
-    const usedByOrderIds = new Set(
-      usedByOrders.map(({ couponId }) => couponId),
-    );
+    const usedByOrderIds = new Set(usedByOrders.map(({ id }) => id));
     const reservedById = new Map(
       claims.map(({ couponId, reserved }) => [couponId, reserved]),
     );
