@@ -545,6 +545,7 @@ export type I18nTranslations = {
             "cashUnavailableForMode": string;
             "cupAlreadyReceived": string;
             "eligibleQuantityExceeded": string;
+            "embeddedPaymentAlreadyRequested": string;
             "embeddedPaymentUnavailable": string;
             "idempotencyConflict": string;
             "inStoreQrCodeRequired": string;

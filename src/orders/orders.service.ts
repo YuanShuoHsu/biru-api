@@ -1666,7 +1666,7 @@ export class OrdersService {
     merchantTradeNo: string,
     viewer: OrderViewer | null,
     accessToken: string | null,
-  ): Promise<Date | null> {
+  ): Promise<Date> {
     const [found] = await this.db
       .select({
         createdAt: order.createdAt,
@@ -1708,7 +1708,10 @@ export class OrdersService {
         paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
       });
 
-    return stamped?.paymentRequestedAt ?? null;
+    if (!stamped?.paymentRequestedAt)
+      throw conflictError('embeddedPaymentAlreadyRequested');
+
+    return stamped.paymentRequestedAt;
   }
 
   async releaseEmbeddedPaymentRequest(

@@ -3,6 +3,7 @@ import { EcpayEmbeddedService } from './services/ecpay-embedded.service.js';
 import { EcpayRejectedError, encryptData } from './utils/ecpay.js';
 
 import type { HttpService } from '@nestjs/axios';
+import { ConflictException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 
 const config: Record<string, string> = {
@@ -264,16 +265,53 @@ describe('EcpayController 站內付建立交易', () => {
     );
   });
 
-  it('之前已送出過的嘗試被拒絕時不清送出時間', async () => {
-    ordersService.startEmbeddedPayment.mockResolvedValue(null);
-    vi.spyOn(embeddedService, 'createPayment').mockRejectedValue(
-      new EcpayRejectedError('拒絕交易'),
+  it('已送出過的付款嘗試再送一次時被拒，不呼叫綠界也不清送出時間', async () => {
+    ordersService.startEmbeddedPayment.mockRejectedValue(
+      new ConflictException({ code: 'embeddedPaymentAlreadyRequested' }),
     );
+    const createPayment = vi.spyOn(embeddedService, 'createPayment');
+
+    await expect(
+      controller.createEmbeddedPayment(dto, null),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'embeddedPaymentAlreadyRequested' },
+    });
+    expect(createPayment).not.toHaveBeenCalled();
+    expect(ordersService.releaseEmbeddedPaymentRequest).not.toHaveBeenCalled();
+  });
+
+  it('被綠界拒絕清回後，可以用新的 PayToken 重新送出', async () => {
+    const first = new Date('2025-01-01T04:00:00Z');
+    const second = new Date('2025-01-01T04:01:00Z');
+    ordersService.startEmbeddedPayment
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const createPayment = vi
+      .spyOn(embeddedService, 'createPayment')
+      .mockRejectedValueOnce(new EcpayRejectedError('拒絕交易'))
+      .mockResolvedValueOnce({
+        RtnCode: 1,
+        RtnMsg: '成功',
+        OrderInfo: { MerchantTradeNo: MERCHANT_TRADE_NO },
+        ThreeDInfo: { ThreeDURL: 'https://3d.example.com' },
+      });
 
     await expect(
       controller.createEmbeddedPayment(dto, null),
     ).rejects.toMatchObject({ response: { code: 'paymentRejected' } });
-    expect(ordersService.releaseEmbeddedPaymentRequest).not.toHaveBeenCalled();
+    await expect(
+      controller.createEmbeddedPayment({ ...dto, payToken: 'pay-2' }, null),
+    ).resolves.toMatchObject({ threeDUrl: 'https://3d.example.com' });
+
+    expect(ordersService.releaseEmbeddedPaymentRequest).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(ordersService.releaseEmbeddedPaymentRequest).toHaveBeenCalledWith(
+      MERCHANT_TRADE_NO,
+      first,
+    );
+    expect(createPayment).toHaveBeenLastCalledWith('pay-2', MERCHANT_TRADE_NO);
   });
 
   it('逾時等不是綠界明確拒絕的錯誤不清送出時間', async () => {

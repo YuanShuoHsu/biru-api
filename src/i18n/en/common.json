@@ -453,6 +453,7 @@
     "cashUnavailableForMode": "Cash payment isn't available for this ordering method.",
     "cupAlreadyReceived": "The cup for this item has already been received",
     "eligibleQuantityExceeded": "\"{name}\" is limited to {maxValue} per order",
+    "embeddedPaymentAlreadyRequested": "This payment has already been submitted. Refresh the page to see the result, or start the payment again.",
     "embeddedPaymentUnavailable": "This payment method can't be paid on this page. Please choose another payment method.",
     "idempotencyConflict": "Your order details have changed. Please submit again.",
     "inStoreQrCodeRequired": "Please order by scanning the QR code in store.",

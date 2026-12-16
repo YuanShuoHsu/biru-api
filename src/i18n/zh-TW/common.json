@@ -453,6 +453,7 @@
     "cashUnavailableForMode": "此點餐方式無法使用現金付款",
     "cupAlreadyReceived": "這杯已經收過杯了",
     "eligibleQuantityExceeded": "「{name}」每筆訂單限購 {maxValue} 份",
+    "embeddedPaymentAlreadyRequested": "這筆付款已送出，請重新整理頁面查看結果，或重新開始付款",
     "embeddedPaymentUnavailable": "此付款方式無法在本頁付款，請選擇其他付款方式",
     "idempotencyConflict": "訂單內容已變更，請再送出一次。",
     "inStoreQrCodeRequired": "請掃描店內的 QR code 點餐",

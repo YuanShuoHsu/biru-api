@@ -185,7 +185,10 @@ describe('OrdersService.createPaymentAttempt', () => {
 
       await expect(
         service.startEmbeddedPayment(merchantTradeNo, admin, null),
-      ).resolves.toBeNull();
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'embeddedPaymentAlreadyRequested' },
+      });
       expect(await requestedAt()).toEqual(first);
 
       await service.releaseEmbeddedPaymentRequest(
@@ -203,6 +206,9 @@ describe('OrdersService.createPaymentAttempt', () => {
         null,
       );
       expect(restamped).toEqual(await requestedAt());
+      await expect(
+        service.startEmbeddedPayment(merchantTradeNo, admin, null),
+      ).rejects.toMatchObject({ status: 409 });
       await expect(
         service.startEmbeddedPayment(merchantTradeNo, null, null),
       ).rejects.toMatchObject({

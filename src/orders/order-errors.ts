@@ -10,6 +10,7 @@ export const orderErrorCodes = [
   'cashUnavailableForMode',
   'cupAlreadyReceived',
   'eligibleQuantityExceeded',
+  'embeddedPaymentAlreadyRequested',
   'embeddedPaymentUnavailable',
   'idempotencyConflict',
   'inStoreQrCodeRequired',

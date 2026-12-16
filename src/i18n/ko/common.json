@@ -453,6 +453,7 @@
     "cashUnavailableForMode": "이 주문 방식에서는 현금 결제를 사용할 수 없습니다",
     "cupAlreadyReceived": "이 품목의 컵은 이미 받았습니다",
     "eligibleQuantityExceeded": "'{name}'은(는) 주문당 {maxValue}개까지 구매할 수 있습니다",
+    "embeddedPaymentAlreadyRequested": "이 결제는 이미 전송되었습니다. 페이지를 새로고침하여 결과를 확인하거나 결제를 처음부터 다시 진행해 주세요",
     "embeddedPaymentUnavailable": "이 결제 수단은 이 페이지에서 결제할 수 없습니다. 다른 결제 수단을 선택해 주세요",
     "idempotencyConflict": "주문 내용이 변경되었습니다. 다시 제출해 주세요.",
     "inStoreQrCodeRequired": "매장 내 QR 코드를 스캔하여 주문하세요",

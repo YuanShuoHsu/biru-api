@@ -340,14 +340,11 @@ export class EcpayController {
     const { ThreeDInfo, TWQRlInfo, UnionPayInfo } = await this.requestEmbedded(
       merchantTradeNo,
       () => this.ecpayEmbeddedService.createPayment(payToken, merchantTradeNo),
-      // 綠界明確拒絕代表沒有扣款；之前就送出過的嘗試可能已付款，不能清
-      requestedAt
-        ? () =>
-            this.ordersService.releaseEmbeddedPaymentRequest(
-              merchantTradeNo,
-              requestedAt,
-            )
-        : undefined,
+      () =>
+        this.ordersService.releaseEmbeddedPaymentRequest(
+          merchantTradeNo,
+          requestedAt,
+        ),
     );
 
     return {
