@@ -200,11 +200,11 @@ export class AttendanceStaffingService {
       this.teams(organizationId, hourStart(firstDay * 24), weekTo),
     ]);
     const shiftsByStore = new Map<string, typeof shifts>();
-    for (const shift of shifts)
-      shiftsByStore.set(shift.organizationId, [
-        ...(shiftsByStore.get(shift.organizationId) ?? []),
-        shift,
-      ]);
+    for (const shift of shifts) {
+      const storeShifts = shiftsByStore.get(shift.organizationId);
+      if (storeShifts) storeShifts.push(shift);
+      else shiftsByStore.set(shift.organizationId, [shift]);
+    }
     const staffedStores = [...shiftsByStore.keys()];
     const brandRows = staffedStores.length
       ? await loadHourlyOrders(this.db, null, fromDay, toDay, {
@@ -228,11 +228,11 @@ export class AttendanceStaffingService {
         capacityFrom,
         now,
       ))
-        if (readyAt)
-          readyByStore.set(sellerId, [
-            ...(readyByStore.get(sellerId) ?? []),
-            { readyAt, startedAt },
-          ]);
+        if (readyAt) {
+          const storeReady = readyByStore.get(sellerId);
+          if (storeReady) storeReady.push({ readyAt, startedAt });
+          else readyByStore.set(sellerId, [{ readyAt, startedAt }]);
+        }
       return stores.flatMap((store) => {
         const onShift =
           store === organizationId
