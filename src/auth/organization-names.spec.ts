@@ -58,6 +58,7 @@ describe('門市與團隊名稱不能只有空白', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

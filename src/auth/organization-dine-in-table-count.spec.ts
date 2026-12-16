@@ -71,6 +71,7 @@ describe('門市內用桌數必須是 1 到上限的整數', () => {
         t: (_key: string, { lang }: { lang: string }) => authTranslations(lang),
       } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

@@ -63,6 +63,7 @@ import { StoreLayoutModule } from './store-layout/store-layout.module.js';
 import { StorePhotosModule } from './store-photos/store-photos.module.js';
 import { TabletsModule } from './tablets/tablets.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { NameModerationService } from './users/name-moderation.service.js';
 import { UsersModule } from './users/users.module.js';
 import { WaitlistModule } from './waitlist/waitlist.module.js';
 
@@ -73,19 +74,27 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     AuthModule,
     BannersModule,
     BetterAuthModule.forRootAsync({
-      imports: [CouponsModule, ImagesModule, MailsModule],
-      inject: [MailsService, CouponsService, I18nService, ImageStorageService],
+      imports: [CouponsModule, ImagesModule, MailsModule, UsersModule],
+      inject: [
+        MailsService,
+        CouponsService,
+        I18nService,
+        ImageStorageService,
+        NameModerationService,
+      ],
       useFactory: (
         mailsService: MailsService,
         couponsService: CouponsService,
         i18nService: I18nService<I18nTranslations>,
         imageStorage: ImageStorageService,
+        nameModeration: NameModerationService,
       ) => ({
         auth: createAuth(
           mailsService,
           couponsService,
           createAuthI18n(i18nService),
           imageStorage,
+          nameModeration,
         ),
         bodyParser: { json: { limit: '2mb' } },
         middleware: (req, _res, next) => {

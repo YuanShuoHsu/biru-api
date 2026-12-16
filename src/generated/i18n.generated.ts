@@ -33,6 +33,7 @@ export type I18nTranslations = {
         "INVALID_USER": string;
         "INVITATION_NOT_FOUND": string;
         "MEMBER_NOT_FOUND": string;
+        "NAME_REJECTED": string;
         "NO_ACTIVE_ORGANIZATION": string;
         "ORGANIZATION_ALREADY_EXISTS": string;
         "ORGANIZATION_CLOSED": string;

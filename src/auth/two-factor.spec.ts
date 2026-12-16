@@ -84,6 +84,7 @@ describe('two-factor plugin', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     const testOptions = {
       ...options,

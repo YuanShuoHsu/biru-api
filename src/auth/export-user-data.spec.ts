@@ -98,6 +98,7 @@ describe('POST /export-user-data', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => zhTW } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     const testOptions = {
       ...options,
