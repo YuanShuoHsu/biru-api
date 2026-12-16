@@ -25,25 +25,35 @@ export interface ObservedPace {
   intervals: number;
 }
 
-export const observedPace = (ready: ReadyOrder[]): ObservedPace | null => {
+export const observedPace = (
+  ready: ReadyOrder[],
+  staffAt: (readyAt: Date) => number = () => 1,
+): ObservedPace | null => {
   if (ready.length < MIN_OBSERVED_ORDERS) return null;
 
   const sorted = [...ready].sort(
     (a, b) => a.readyAt.getTime() - b.readyAt.getTime(),
   );
   let busyMs = 0;
-  for (let i = 1; i < sorted.length; i++)
-    busyMs += Math.max(
-      0,
-      sorted[i].readyAt.getTime() -
-        Math.max(
-          sorted[i - 1].readyAt.getTime(),
-          sorted[i].startedAt.getTime(),
-        ),
-    );
+  let intervals = 0;
+  for (let i = 1; i < sorted.length; i++) {
+    const staff = staffAt(sorted[i].readyAt);
+    if (staff <= 0) continue;
+    busyMs +=
+      staff *
+      Math.max(
+        0,
+        sorted[i].readyAt.getTime() -
+          Math.max(
+            sorted[i - 1].readyAt.getTime(),
+            sorted[i].startedAt.getTime(),
+          ),
+      );
+    intervals++;
+  }
   if (busyMs < MINUTE_MS) return null;
 
-  return { busyMs, intervals: sorted.length - 1 };
+  return { busyMs, intervals };
 };
 
 export const observedItemPrepMinutes = (orders: ReadyOrderItems[]) => {

@@ -147,6 +147,14 @@ describe('prep estimate', () => {
     });
   });
 
+  it('依出餐當下的在班人數加權忙碌時間，沒有人在班的出餐不計', () => {
+    expect(
+      observedPace(readyEvery([-20, -16, -12, -8, -4]), (readyAt) =>
+        readyAt.getTime() < inMinutes(-10).getTime() ? 2 : 0,
+      ),
+    ).toEqual({ busyMs: 2 * 8 * 60 * 1000, intervals: 2 });
+  });
+
   it('出餐少於 5 張時改用備餐時間估算', () => {
     expect(observedPace(readyEvery([-20, -15, -10, -5]))).toBeNull();
   });

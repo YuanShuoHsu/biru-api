@@ -98,8 +98,8 @@ describe('AttendanceStaffingService', () => {
         );
       for (let index = 0; index <= 18; index++)
         await client.query(
-          `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at)
-           values ($1, '{"name":"客人"}', 'counter', '1', $2, 'Cash', 'org', 100, $3)`,
+          `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at, order_date)
+           values ($1, '{"name":"客人"}', 'counter', '1', $2, 'Cash', 'org', 100, $3, $3::timestamp - interval '5 minutes')`,
           [
             `order-${week}-${index}`,
             index === 18 ? 'OrderCancelled' : 'OrderDelivered',
@@ -134,8 +134,8 @@ describe('AttendanceStaffingService', () => {
         );
       for (let index = 0; index < orders; index++)
         await client.query(
-          `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at)
-           values ($1, '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 100, $2)`,
+          `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at, order_date)
+           values ($1, '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 100, $2, $2::timestamp - interval '5 minutes')`,
           [
             `sample-order-${sample}-${index}`,
             new Date(start + index * MINUTE_MS).toISOString(),
@@ -157,7 +157,7 @@ describe('AttendanceStaffingService', () => {
     await client.close();
   });
 
-  it('依近 8 週同時段的出餐單量與在班人數，列出每天每個營業小時的人數', async () => {
+  it('依近 8 週同時段的出餐單量，與近 8 週忙碌時每人每小時的出餐量，列出每天每個營業小時的人數', async () => {
     const { days } = await service.forecast(actorOf('org'), {
       week: '2026-12-21',
     });
@@ -177,11 +177,11 @@ describe('AttendanceStaffingService', () => {
       startsAt: new Date(MONDAY_NINE),
       forecastOrders: 18,
       forecastSource: 'store',
-      ordersPerStaff: 6,
+      ordersPerStaff: 11.8,
       capacitySource: 'store',
-      requiredStaff: 3,
+      requiredStaff: 2,
       teams: [
-        { teamId: 'bar', teamName: 'Bar', staff: 2 },
+        { teamId: 'bar', teamName: 'Bar', staff: 1 },
         { teamId: 'empty', teamName: 'Empty', staff: 0 },
         { teamId: 'kitchen', teamName: 'Kitchen', staff: 1 },
       ],
@@ -190,12 +190,12 @@ describe('AttendanceStaffingService', () => {
       startsAt: new Date(MONDAY_NINE + 60 * MINUTE_MS),
       forecastOrders: 0,
       forecastSource: 'store',
-      capacitySource: 'default',
+      capacitySource: 'store',
       requiredStaff: 2,
     });
   });
 
-  it('新店沒有資料時改用全品牌，全品牌也沒有時只排最低人數', async () => {
+  it('新店沒有資料時改用全品牌的單量與產能，全品牌也沒有單量時只排最低人數', async () => {
     const { days } = await service.forecast(actorOf('fresh'), {
       week: '2026-12-21',
     });
@@ -204,15 +204,15 @@ describe('AttendanceStaffingService', () => {
       startsAt: new Date(MONDAY_NINE),
       forecastOrders: 18,
       forecastSource: 'brand',
-      ordersPerStaff: 6,
+      ordersPerStaff: 11.8,
       capacitySource: 'brand',
-      requiredStaff: 3,
+      requiredStaff: 2,
       teams: [],
     });
     expect(days[4].hours[0]).toMatchObject({
       forecastOrders: null,
       forecastSource: 'default',
-      capacitySource: 'default',
+      capacitySource: 'brand',
       requiredStaff: 0,
     });
   });
