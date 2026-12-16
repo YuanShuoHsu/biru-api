@@ -51,7 +51,7 @@ export const observedPace = (
       );
     intervals++;
   }
-  if (busyMs < MINUTE_MS) return null;
+  if (intervals < MIN_OBSERVED_ORDERS - 1 || busyMs < MINUTE_MS) return null;
 
   return { busyMs, intervals };
 };

@@ -142,6 +142,31 @@ describe('AttendanceStaffingService', () => {
           ],
         );
     }
+
+    const BEFORE_WINDOW = new Date('2026-10-19T09:00:00+08:00').getTime();
+    for (const employee of ['amy', 'ben', 'dan'])
+      await client.query(
+        `insert into attendance_shift (id, organization_id, employee_id, team_id, starts_at, ends_at)
+         values ($1, 'org', $2, 'bar', $3, $4)`,
+        [
+          `old-shift-${employee}`,
+          `emp-${employee}`,
+          new Date(BEFORE_WINDOW).toISOString(),
+          new Date(BEFORE_WINDOW + 60 * MINUTE_MS).toISOString(),
+        ],
+      );
+    for (const [id, readyAt] of [
+      ...Array.from({ length: 50 }, (_, index) => [
+        `old-order-${index}`,
+        BEFORE_WINDOW + index * 1000,
+      ]),
+      ['unstaffed-order', new Date('2026-12-16T08:00:00+08:00').getTime()],
+    ] as const)
+      await client.query(
+        `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at, order_date)
+         values ($1, '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 100, $2, $2::timestamp - interval '5 minutes')`,
+        [id, new Date(readyAt).toISOString()],
+      );
   }, 60_000);
 
   beforeEach(() => {
@@ -157,7 +182,7 @@ describe('AttendanceStaffingService', () => {
     await client.close();
   });
 
-  it('依近 8 週同時段的出餐單量，與近 8 週忙碌時每人每小時的出餐量，列出每天每個營業小時的人數', async () => {
+  it('依近 8 週同時段的出餐單量，與近 8 週忙碌時每人每小時的出餐量（不含 8 週前與沒人在班的出餐），列出每天每個營業小時的人數', async () => {
     const { days } = await service.forecast(actorOf('org'), {
       week: '2026-12-21',
     });

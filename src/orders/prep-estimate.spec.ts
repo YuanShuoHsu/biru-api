@@ -149,10 +149,18 @@ describe('prep estimate', () => {
 
   it('依出餐當下的在班人數加權忙碌時間，沒有人在班的出餐不計', () => {
     expect(
-      observedPace(readyEvery([-20, -16, -12, -8, -4]), (readyAt) =>
-        readyAt.getTime() < inMinutes(-10).getTime() ? 2 : 0,
+      observedPace(readyEvery([-30, -26, -22, -18, -14, -10, -6]), (readyAt) =>
+        readyAt.getTime() < inMinutes(-12).getTime() ? 2 : 0,
       ),
-    ).toEqual({ busyMs: 2 * 8 * 60 * 1000, intervals: 2 });
+    ).toEqual({ busyMs: 2 * 16 * 60 * 1000, intervals: 4 });
+  });
+
+  it('扣掉沒有人在班的出餐後不到 4 段時不算實測', () => {
+    expect(
+      observedPace(readyEvery([-30, -26, -22, -18, -14, -10, -6]), (readyAt) =>
+        readyAt.getTime() < inMinutes(-20).getTime() ? 1 : 0,
+      ),
+    ).toBeNull();
   });
 
   it('出餐少於 5 張時改用備餐時間估算', () => {

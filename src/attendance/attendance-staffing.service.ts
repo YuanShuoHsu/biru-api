@@ -199,43 +199,62 @@ export class AttendanceStaffingService {
       ),
       this.teams(organizationId, hourStart(firstDay * 24), weekTo),
     ]);
-    const staffedStores = [
-      ...new Set(shifts.map((shift) => shift.organizationId)),
-    ];
-    const [brandRows, readyOrders] = staffedStores.length
-      ? await Promise.all([
-          loadHourlyOrders(this.db, null, fromDay, toDay, {
-            at: order.readyAt,
-            where: and(isCountedOrder, inArray(order.sellerId, staffedStores)),
-            countStores: true,
-          }),
-          this.readyOrders(staffedStores, capacityFrom, now),
-        ])
-      : [[], []];
+    const shiftsByStore = new Map<string, typeof shifts>();
+    for (const shift of shifts)
+      shiftsByStore.set(shift.organizationId, [
+        ...(shiftsByStore.get(shift.organizationId) ?? []),
+        shift,
+      ]);
+    const staffedStores = [...shiftsByStore.keys()];
+    const brandRows = staffedStores.length
+      ? await loadHourlyOrders(this.db, null, fromDay, toDay, {
+          at: order.readyAt,
+          where: and(isCountedOrder, inArray(order.sellerId, staffedStores)),
+          countStores: true,
+        })
+      : [];
     const storeOrders = new Map(storeRows.map((row) => [row.hour, row]));
     const brandOrders = new Map(brandRows.map((row) => [row.hour, row]));
-    const storeStaff = staffHours(
-      shifts.filter((shift) => shift.organizationId === organizationId),
-    );
-    const paces = new Map(
-      staffedStores.map((store) => {
-        const onShift = staffHours(
-          shifts.filter((shift) => shift.organizationId === store),
-        ).total;
-        return [
-          store,
-          observedPace(
-            readyOrders.flatMap(({ sellerId, readyAt, startedAt }) =>
-              sellerId === store && readyAt ? [{ readyAt, startedAt }] : [],
-            ),
-            (readyAt) => onShift.get(platformHourOf(readyAt.getTime())) ?? 0,
-          ),
-        ];
-      }),
-    );
+    const storeStaff = staffHours(shiftsByStore.get(organizationId) ?? []);
+
+    const pacesOf = async (stores: string[]) => {
+      if (!stores.length) return [];
+      const readyByStore = new Map<
+        string,
+        { readyAt: Date; startedAt: Date }[]
+      >();
+      for (const { sellerId, readyAt, startedAt } of await this.readyOrders(
+        stores,
+        capacityFrom,
+        now,
+      ))
+        if (readyAt)
+          readyByStore.set(sellerId, [
+            ...(readyByStore.get(sellerId) ?? []),
+            { readyAt, startedAt },
+          ]);
+      return stores.flatMap((store) => {
+        const onShift =
+          store === organizationId
+            ? storeStaff.total
+            : staffHours(shiftsByStore.get(store) ?? []).total;
+        const pace = observedPace(
+          readyByStore.get(store) ?? [],
+          (readyAt) => onShift.get(platformHourOf(readyAt.getTime())) ?? 0,
+        );
+        return pace ? [pace] : [];
+      });
+    };
+    const [storePace = null] = shiftsByStore.has(organizationId)
+      ? await pacesOf([organizationId])
+      : [];
     const capacity = staffCapacity(
-      paces.get(organizationId) ?? null,
-      [...paces.values()].filter((pace) => pace !== null),
+      storePace,
+      storePace
+        ? []
+        : await pacesOf(
+            staffedStores.filter((store) => store !== organizationId),
+          ),
     );
     const firstOrderDay = Math.min(
       ...storeRows.map(({ hour }) => Math.floor(hour / 24)),
