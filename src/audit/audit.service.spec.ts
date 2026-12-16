@@ -555,6 +555,20 @@ describe('AuditService.listForOrganization descendants', () => {
     ).toEqual(['invoice']);
   });
 
+  it('lists the entries under a resource across organizations for platform admins', async () => {
+    const { data } = await service.listAll({
+      resource: 'order',
+      resourceId: 'order-1',
+      includeDescendants: true,
+    });
+
+    expect(data.map(({ id }) => id).sort()).toEqual([
+      'invoice',
+      'order',
+      'review',
+    ]);
+  });
+
   it('lists only the resource itself without includeDescendants', async () => {
     expect(await ids({ resource: 'order', resourceId: 'order-1' })).toEqual([
       'order',

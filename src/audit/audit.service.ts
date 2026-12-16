@@ -343,7 +343,12 @@ export class AuditService {
       resource
         ? or(
             isAuditResource(resource)
-              ? sql`a.resource = ${resource}`
+              ? and(
+                  sql`a.resource = ${resource}`,
+                  descendantOf
+                    ? sql`a.resource_id = ${descendantOf}`
+                    : undefined,
+                )
               : sql`false`,
             descendantOf
               ? sql`a.ancestor_ids @> ARRAY[${descendantOf}]::text[]`
