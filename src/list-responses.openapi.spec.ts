@@ -30,7 +30,7 @@ const LIST_ENDPOINTS: [string, string, string][] = [
   [
     '/organizations/{organizationSlug}/cash-devices',
     'CashDeviceListResponseDto',
-    'CashDeviceResponseDto',
+    'CashDeviceListItemDto',
   ],
   [
     '/organizations/{organizationSlug}/equipment',
