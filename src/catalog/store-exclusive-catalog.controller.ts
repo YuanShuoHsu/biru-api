@@ -16,6 +16,12 @@ import { OrganizationId } from '../menus/decorators/organization-id.decorator.js
 import { Roles } from '../menus/decorators/roles.decorator.js';
 import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interceptor.js';
 
+import {
+  CATALOG_ITEM_AUDIT,
+  CATALOG_MODIFIER_AUDIT,
+  CREATED_CATALOG_ITEM_AUDIT,
+  CREATED_CATALOG_MODIFIER_AUDIT,
+} from './catalog-audit.js';
 import { CatalogService } from './catalog.service.js';
 import { CatalogItemResponseDto } from './dto/catalog-item-response.dto.js';
 import { CatalogModifierGroupResponseDto } from './dto/catalog-modifier-group-response.dto.js';
@@ -104,30 +110,7 @@ export class StoreExclusiveCatalogController {
 
   @Post('organizations/:organizationSlug/catalog/items')
   @Roles({ menu: ['create'] }, 'organizationSlug')
-  @Audit(
-    { resource: 'catalogItem', idSource: { response: true } },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', response: true },
-      via: {
-        table: 'catalogItemModifierGroup',
-        ownerColumn: 'catalogItemId',
-      },
-    },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', response: true },
-      via: {
-        table: 'catalogItemExcludedModifier',
-        ownerColumn: 'catalogItemId',
-      },
-    },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', response: true },
-      via: { table: 'catalogItemAddOn', ownerColumn: 'catalogItemId' },
-    },
-  )
+  @Audit(...CREATED_CATALOG_ITEM_AUDIT)
   @ApiParam({ name: 'organizationSlug', type: String })
   @ApiOperation({ summary: '建立本店獨家目錄品項' })
   async createItem(
@@ -152,30 +135,7 @@ export class StoreExclusiveCatalogController {
 
   @Patch('catalog-items/:catalogItemId')
   @Roles({ menu: ['update'] }, 'catalogItemId')
-  @Audit(
-    { resource: 'catalogItem', idSource: { param: 'catalogItemId' } },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
-      via: {
-        table: 'catalogItemModifierGroup',
-        ownerColumn: 'catalogItemId',
-      },
-    },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
-      via: {
-        table: 'catalogItemExcludedModifier',
-        ownerColumn: 'catalogItemId',
-      },
-    },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
-      via: { table: 'catalogItemAddOn', ownerColumn: 'catalogItemId' },
-    },
-  )
+  @Audit(...CATALOG_ITEM_AUDIT)
   @ApiOperation({ summary: '更新本店獨家目錄品項' })
   async updateItem(
     @Param('catalogItemId') catalogItemId: string,
@@ -276,14 +236,7 @@ export class StoreExclusiveCatalogController {
 
   @Post('catalog-modifier-groups/:catalogModifierGroupId/modifiers')
   @Roles({ menu: ['create'] }, 'catalogModifierGroupId')
-  @Audit(
-    { resource: 'catalogModifier', idSource: { response: true } },
-    {
-      resource: 'catalogModifier',
-      idSource: { column: 'catalogModifierId', response: true },
-      via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
-    },
-  )
+  @Audit(...CREATED_CATALOG_MODIFIER_AUDIT)
   @ApiOperation({ summary: '在本店獨家目錄選項群組建立選項' })
   async createModifier(
     @Param('catalogModifierGroupId') catalogModifierGroupId: string,
@@ -308,14 +261,7 @@ export class StoreExclusiveCatalogController {
 
   @Patch('catalog-modifiers/:catalogModifierId')
   @Roles({ menu: ['update'] }, 'catalogModifierId')
-  @Audit(
-    { resource: 'catalogModifier', idSource: { param: 'catalogModifierId' } },
-    {
-      resource: 'catalogModifier',
-      idSource: { column: 'catalogModifierId', param: 'catalogModifierId' },
-      via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
-    },
-  )
+  @Audit(...CATALOG_MODIFIER_AUDIT)
   @ApiOperation({ summary: '更新本店獨家目錄選項' })
   async updateModifier(
     @Param('catalogModifierId') catalogModifierId: string,
