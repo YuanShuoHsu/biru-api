@@ -43,6 +43,8 @@ const baseCoupon: Partial<Coupon> = {
   discountValue: '50',
   id: 'coupon',
   isActive: true,
+  isPublic: false,
+  issueTrigger: null,
   maxDiscountedQuantity: null,
   menuItemIds: null,
   menuSectionIds: null,

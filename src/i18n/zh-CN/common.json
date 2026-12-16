@@ -215,7 +215,8 @@
     "pointsOnly": "此优惠码需以猫罐头兑换后才能使用",
     "requiredSectionMissing": "此优惠码需同时点购指定分类的品项",
     "scheduleInvalid": "开始时间必须早于结束时间",
-    "usedUp": "此优惠码已达使用上限"
+    "usedUp": "此优惠码已达使用上限",
+    "walletOnly": "此优惠券仅限已获得的会员从“我的优惠券”使用"
   },
   "deletedRecords": {
     "restoreConflict": "无法还原：系统中已有相同的数据（例如店家代称、优惠码、电子邮件重复，或该成员已在店内）。",

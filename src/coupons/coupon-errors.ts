@@ -35,6 +35,7 @@ export const couponErrorCodes = [
   'requiredSectionMissing',
   'scheduleInvalid',
   'usedUp',
+  'walletOnly',
 ] as const;
 
 type CouponErrorCode = (typeof couponErrorCodes)[number];
