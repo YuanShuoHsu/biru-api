@@ -242,6 +242,37 @@ describe('註冊與修改個人資料時審核名稱', () => {
     });
   });
 
+  it('未登入的修改個人資料請求不送審', async () => {
+    moderate.mockResolvedValue('rejected');
+
+    const response = await request('/update-user', { body: { name: 'Bad' } });
+
+    expect(response.status).toBe(401);
+    expect(moderate).not.toHaveBeenCalled();
+  });
+
+  it('名稱沒變時不送審，已被判 rejected 的會員仍可儲存其他欄位', async () => {
+    const cookie = await signIn('unchanged@example.com', 'Ann');
+    await client.query(
+      `update "user" set name_moderation_status = 'rejected' where email = $1`,
+      ['unchanged@example.com'],
+    );
+    moderate.mockReset();
+    moderate.mockResolvedValue('rejected');
+
+    const response = await request('/update-user', {
+      body: { name: 'Ann', lastName: 'Lee' },
+      cookie,
+    });
+
+    expect(response.status).toBe(200);
+    expect(moderate).not.toHaveBeenCalled();
+    expect(await userOf('unchanged@example.com')).toEqual({
+      name: 'Ann',
+      name_moderation_status: 'rejected',
+    });
+  });
+
   it('沒有帶名稱或名稱只有空白時不送審', async () => {
     const cookie = await signIn('blank@example.com', 'Ann');
     moderate.mockReset();

@@ -571,8 +571,6 @@ export const passedNameStatus = (name: unknown) =>
     ? ('passed' as const)
     : undefined;
 
-const MODERATED_NAME_PATHS = new Set(['/sign-up/email', '/update-user']);
-
 const moderateName = async (
   nameModeration: Pick<NameModerationService, 'moderate'>,
   name: unknown,
@@ -594,8 +592,16 @@ export const createAuthHooks = (
 ) => ({
   before: createAuthMiddleware(async (ctx) => {
     try {
-      if (MODERATED_NAME_PATHS.has(ctx.path))
+      if (ctx.path === '/sign-up/email')
         await moderateName(nameModeration, asRow(ctx.body)?.name);
+
+      if (ctx.path === '/update-user') {
+        const name = asRow(ctx.body)?.name;
+        const session =
+          name === undefined ? null : await getSessionFromCtx(ctx);
+        if (session && name !== session.user.name)
+          await moderateName(nameModeration, name);
+      }
 
       if (ctx.path === '/sign-in/social') await rememberSignInLanguage(ctx);
 
