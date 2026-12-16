@@ -29,8 +29,8 @@ import {
   type AuditChangeLabels,
   type AuditResource,
 } from '../db/schema/audit.js';
+import type { organizationInvoiceSetting } from '../db/schema/ecpay-merchants.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import type { TaxRegistrationDto } from '../ecpay/dto/tax-registration.dto.js';
 
 import {
   attendanceChangeName,
@@ -78,26 +78,24 @@ const AUDIT_LOG_READ_PERMISSIONS: Partial<
   tablet: { tablet: ['read'] },
 };
 
-const AUDIT_LOG_FIELD_READ_PERMISSIONS: {
-  resource: AuditResource;
-  fields: string[];
-  permission: PermissionRequest;
-}[] = [
-  {
-    resource: 'organization',
+const AUDIT_LOG_FIELD_READ_PERMISSIONS: Partial<
+  Record<AuditResource, { fields: string[]; permission: PermissionRequest }>
+> = {
+  organization: {
     fields: [
       'taxId',
       'taxSuspendedFrom',
       'taxResumedOn',
       'taxDeregisteredOn',
-    ] satisfies (keyof TaxRegistrationDto)[],
+    ] satisfies (keyof typeof organizationInvoiceSetting.$inferSelect)[],
     permission: { taxRegistration: ['read'] },
   },
-];
+};
 
 const unreadableAuditFields = (role: string) =>
-  AUDIT_LOG_FIELD_READ_PERMISSIONS.filter(
-    ({ permission }) => !isAuthorized(role, permission),
+  Object.entries(AUDIT_LOG_FIELD_READ_PERMISSIONS).flatMap(
+    ([resource, { fields, permission }]) =>
+      isAuthorized(role, permission) ? [] : [{ resource, fields }],
   );
 
 const unreadableAuditResources = (role: string) =>
