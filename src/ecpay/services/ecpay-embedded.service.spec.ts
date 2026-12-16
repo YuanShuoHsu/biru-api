@@ -383,3 +383,74 @@ describe('EcpayEmbeddedService.toPaymentResult', () => {
     expect(service.toPaymentResult(body)).toBeNull();
   });
 });
+
+describe('EcpayEmbeddedService.queryTrade', () => {
+  it('向站內付查詢訂單 API 查詢，轉成對帳用的欄位，手續費只取 ChargeFee', async () => {
+    respond({
+      RtnCode: 1,
+      RtnMsg: '成功',
+      MerchantID: '3002607',
+      OrderInfo: {
+        MerchantTradeNo: 'PAY20250101ABCD1234',
+        TradeNo: '2501011200001234',
+        TradeAmt: 110,
+        TradeDate: '2025/01/01 12:00:00',
+        PaymentType: 'Credit',
+        PaymentDate: '2025/01/01 12:01:02',
+        ChargeFee: 3.3,
+        ProcessFee: 1,
+        TradeStatus: '1',
+      },
+      CardInfo: { Gwsr: 12345, Card4No: '2222' },
+    });
+
+    await expect(service.queryTrade('PAY20250101ABCD1234')).resolves.toEqual({
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+      PaymentDate: '2025/01/01 12:01:02',
+      PaymentType: 'Credit',
+      PaymentTypeChargeFee: '3.3',
+      TradeAmt: '110',
+      TradeDate: '2025/01/01 12:00:00',
+      TradeNo: '2501011200001234',
+      TradeStatus: '1',
+      card4no: '2222',
+      gwsr: '12345',
+    });
+
+    const { url, data } = sentRequest();
+    expect(url).toBe(
+      'https://ecpayment-stage.ecpay.com.tw/1.0.0/Cashier/QueryTrade',
+    );
+    expect(data).toEqual({
+      MerchantID: '3002607',
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+    });
+  });
+
+  it('未付款時其餘欄位留空', async () => {
+    respond({
+      RtnCode: 1,
+      RtnMsg: '成功',
+      MerchantID: '3002607',
+      OrderInfo: { MerchantTradeNo: 'PAY20250101ABCD1234', TradeStatus: '0' },
+    });
+
+    await expect(service.queryTrade('PAY20250101ABCD1234')).resolves.toEqual({
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+      PaymentDate: '',
+      PaymentTypeChargeFee: '',
+      TradeAmt: '',
+      TradeNo: '',
+      TradeStatus: '0',
+    });
+  });
+
+  it.each([
+    ['查詢失敗', { RtnCode: 5100058, RtnMsg: '找不到對應的Token資料' }],
+    ['沒有交易狀態', { RtnCode: 1, RtnMsg: '成功', OrderInfo: {} }],
+  ])('%s時丟出錯誤，不當成未付款', async (_, data) => {
+    respond(data);
+
+    await expect(service.queryTrade('PAY20250101ABCD1234')).rejects.toThrow();
+  });
+});

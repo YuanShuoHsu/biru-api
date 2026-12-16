@@ -2,6 +2,7 @@ import type { OrdersService } from '../../orders/orders.service.js';
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import type { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
+import type { EcpayEmbeddedService } from './ecpay-embedded.service.js';
 import type { EcpayQueryTradeInfoService } from './ecpay-query-trade-info.service.js';
 import { EcpayUnpaidOrderReconcileService } from './ecpay-unpaid-order-reconcile.service.js';
 
@@ -16,12 +17,14 @@ const candidateOf = (
   id: string,
   attempts: number,
   paymentDeadline = LONG_AGO,
-  hasEmbeddedAttempt = false,
+  integration: 'aio' | 'embedded' = 'aio',
 ) => ({
+  attempts: Array.from({ length: attempts }, (_, i) => ({
+    integration,
+    merchantTradeNo: `${id}-${i}`,
+  })),
   confirmationNumber: `c-${id}`,
-  hasEmbeddedAttempt,
   id,
-  merchantTradeNos: Array.from({ length: attempts }, (_, i) => `${id}-${i}`),
   orderStatus: 'OrderPaymentDue' as const,
   paymentDeadline,
   paymentMethod: 'Credit' as const,
@@ -51,9 +54,25 @@ const setup = (
     }),
   );
 
+  const queryTrade = vi.fn((merchantTradeNo: string) =>
+    Promise.resolve({
+      MerchantTradeNo: merchantTradeNo,
+      PaymentDate: paidTradeNos.includes(merchantTradeNo)
+        ? '2026/01/01 12:00:00'
+        : '',
+      PaymentTypeChargeFee: paidTradeNos.includes(merchantTradeNo) ? '3.3' : '',
+      TradeAmt: '100',
+      TradeNo: 'e',
+      TradeStatus: paidTradeNos.includes(merchantTradeNo)
+        ? ECPAY_TRADE_STATUS.Paid
+        : ECPAY_TRADE_STATUS.Unpaid,
+    }),
+  );
+
   const service = new EcpayUnpaidOrderReconcileService(
     ordersService as unknown as OrdersService,
     { queryTradeInfo } as unknown as EcpayQueryTradeInfoService,
+    { queryTrade } as unknown as EcpayEmbeddedService,
     {
       markHandled: vi.fn(),
       record: vi.fn().mockResolvedValue('log'),
@@ -65,57 +84,84 @@ const setup = (
   const cancelled = (call: number) =>
     ordersService.cancelOrders.mock.calls[call][0] as string[];
 
-  return { cancelled, ordersService, queriedOrders, queryTradeInfo, service };
+  return {
+    cancelled,
+    ordersService,
+    queriedOrders,
+    queryTrade,
+    queryTradeInfo,
+    service,
+  };
 };
 
 describe('EcpayUnpaidOrderReconcileService', () => {
-  it('有站內付付款嘗試的訂單查無付款時不取消，改記錯誤交人工且只記一次', async () => {
-    const { cancelled, ordersService, queryTradeInfo, service } = setup([
-      candidateOf('a', 0, LONG_AGO, true),
-      candidateOf('b', 2, LONG_AGO, true),
-      candidateOf('c', 1),
-    ]);
-    const error = vi
-      .spyOn(service['logger'], 'error')
-      .mockImplementation(() => undefined);
-
-    await service.reconcileExpiredUnpaidOrders();
-
-    expect(cancelled(0)).toEqual(['c']);
-    expect(ordersService.markReconciled.mock.calls[0][0]).toEqual([]);
-    expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual([
-      'b-0',
-      'b-1',
-      'c-0',
-    ]);
-    expect(error).toHaveBeenCalledTimes(2);
-
-    queryTradeInfo.mockClear();
-    ordersService.findOrdersToReconcile.mockResolvedValue([
-      candidateOf('a', 0, LONG_AGO, true),
-      candidateOf('b', 2, LONG_AGO, true),
-    ]);
-
-    await service.reconcileExpiredUnpaidOrders();
-
-    expect(cancelled(1)).toEqual([]);
-    expect(queryTradeInfo).not.toHaveBeenCalled();
-    expect(error).toHaveBeenCalledTimes(2);
-  });
-
-  it('有站內付付款嘗試的訂單，全方位金流那筆已付款仍照常認列', async () => {
-    const { cancelled, ordersService, service } = setup(
-      [candidateOf('a', 2, LONG_AGO, true)],
-      ['a-1'],
-    );
+  it('站內付的付款嘗試改用站內付查詢，已付款就以查到的手續費認列', async () => {
+    const { cancelled, ordersService, queryTrade, queryTradeInfo, service } =
+      setup([candidateOf('a', 2, LONG_AGO, 'embedded')], ['a-1']);
     ordersService.recordPaymentResult.mockResolvedValue('handled');
 
     await service.reconcileExpiredUnpaidOrders();
 
-    expect(ordersService.recordPaymentResult).toHaveBeenCalledWith(
-      expect.objectContaining({ MerchantTradeNo: 'a-1' }),
-    );
+    expect(queryTradeInfo).not.toHaveBeenCalled();
+    expect(queryTrade.mock.calls.map(([no]) => no)).toEqual(['a-0', 'a-1']);
+    expect(ordersService.recordPaymentResult).toHaveBeenCalledWith({
+      MerchantTradeNo: 'a-1',
+      PaymentDate: '2026/01/01 12:00:00',
+      PaymentTypeChargeFee: '3.3',
+      RtnCode: '1',
+      TradeAmt: '100',
+      TradeNo: 'e',
+    });
     expect(cancelled(0)).toEqual([]);
+  });
+
+  it('站內付查到未付款且過了付款期限的寬限才取消', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { cancelled, service } = setup([
+      candidateOf('a', 1, LONG_AGO, 'embedded'),
+      candidateOf('b', 1, new Date(), 'embedded'),
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+    vi.useRealTimers();
+
+    expect(cancelled(0)).toEqual(['a']);
+  });
+
+  it('站內付查詢失敗時不取消也不結案，下一輪再查', async () => {
+    const { cancelled, ordersService, queryTrade, service } = setup([
+      candidateOf('a', 1, LONG_AGO, 'embedded'),
+      candidateOf('b', 1),
+    ]);
+    queryTrade.mockRejectedValueOnce(new Error('找不到對應的訂單'));
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(cancelled(0)).toEqual(['b']);
+    expect(ordersService.markReconciled.mock.calls[0][0]).toEqual([]);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(queryTrade).toHaveBeenCalledTimes(2);
+    expect(cancelled(1)).toEqual(['b', 'a']);
+  });
+
+  it('同一張訂單的兩種付款嘗試各用自己的查詢 API', async () => {
+    const { queryTrade, queryTradeInfo, service, ordersService } = setup([]);
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      {
+        ...candidateOf('a', 0),
+        attempts: [
+          { integration: 'embedded', merchantTradeNo: 'a-0' },
+          { integration: 'aio', merchantTradeNo: 'a-1' },
+        ],
+      },
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(queryTrade.mock.calls.map(([no]) => no)).toEqual(['a-0']);
+    expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual(['a-1']);
   });
 
   it('每輪查詢綠界的次數有上限，不論每張訂單有幾次付款嘗試', async () => {

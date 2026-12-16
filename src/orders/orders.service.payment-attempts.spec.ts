@@ -186,33 +186,21 @@ describe('OrdersService.createPaymentAttempt', () => {
     });
   });
 
-  it('對帳候選只帶全方位金流的交易編號，並標出有站內付付款嘗試的訂單', async () => {
+  it('對帳候選帶出每筆付款嘗試的串接類型，新到舊排列', async () => {
     await client.exec(
       `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
-         ('r1', '{"name":"客人"}', 'counter', '21', 'OrderPaymentDue', 'Credit', 'c21', 'org', 100, now() - interval '2 hours'),
-         ('r2', '{"name":"客人"}', 'counter', '22', 'OrderPaymentDue', 'Credit', 'c22', 'org', 100, now() - interval '2 hours');
-       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration) values
-         ('r1-aio', 'r1', 'aio'),
-         ('r1-embedded', 'r1', 'embedded'),
-         ('r2-aio', 'r2', 'aio');`,
+         ('r1', '{"name":"客人"}', 'counter', '21', 'OrderPaymentDue', 'Credit', 'c21', 'org', 100, now() - interval '2 hours');
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, created_at) values
+         ('r1-aio', 'r1', 'aio', now() - interval '110 minutes'),
+         ('r1-embedded', 'r1', 'embedded', now() - interval '100 minutes');`,
     );
 
     const candidates = await service.findOrdersToReconcile(100);
 
-    expect(candidates).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          hasEmbeddedAttempt: true,
-          id: 'r1',
-          merchantTradeNos: ['r1-aio'],
-        }),
-        expect.objectContaining({
-          hasEmbeddedAttempt: false,
-          id: 'r2',
-          merchantTradeNos: ['r2-aio'],
-        }),
-      ]),
-    );
+    expect(candidates.find(({ id }) => id === 'r1')?.attempts).toEqual([
+      { integration: 'embedded', merchantTradeNo: 'r1-embedded' },
+      { integration: 'aio', merchantTradeNo: 'r1-aio' },
+    ]);
   });
 
   it('自取訂單在取餐前 15 分鐘過了付款期限才列入對帳', async () => {

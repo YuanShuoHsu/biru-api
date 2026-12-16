@@ -33,6 +33,11 @@ const getEcpayEmbeddedApiUrl = (mode: EcpayMode): string =>
     ? 'https://ecpg-stage.ecpay.com.tw/Merchant/'
     : 'https://ecpg.ecpay.com.tw/Merchant/';
 
+const getEcpayEmbeddedCashierUrl = (mode: EcpayMode): string =>
+  mode === 'Test'
+    ? 'https://ecpayment-stage.ecpay.com.tw/1.0.0/Cashier/'
+    : 'https://ecpayment.ecpay.com.tw/1.0.0/Cashier/';
+
 const CONSUMER_EMAIL_PATTERN =
   /^[a-zA-Z\d._%+-]+@[a-zA-Z\d.-]+\.[a-zA-Z]{2,6}$/;
 const CONSUMER_EMAIL_MAX_LENGTH = 100;
@@ -109,10 +114,44 @@ interface EmbeddedPaymentNotice extends EmbeddedResult {
     PaymentType?: string;
     PaymentDate?: string;
     ChargeFee?: number;
+    TradeStatus?: string;
   };
   CardInfo?: { Gwsr?: number; Card4No?: string };
   CustomField?: string;
 }
+
+export interface EmbeddedTradeQueryResult {
+  MerchantTradeNo: string;
+  PaymentDate: string;
+  PaymentTypeChargeFee: string;
+  TradeAmt: string;
+  TradeNo: string;
+  TradeStatus: string;
+  [key: string]: string;
+}
+
+const toStringFields = (
+  fields: Record<string, unknown>,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([key, value]) => [key, String(value)]),
+  );
+
+const toTradeFields = ({ CardInfo, OrderInfo }: EmbeddedPaymentNotice) =>
+  toStringFields({
+    MerchantTradeNo: OrderInfo?.MerchantTradeNo,
+    PaymentDate: OrderInfo?.PaymentDate,
+    PaymentType: OrderInfo?.PaymentType,
+    // 2025/04/01 起 ChargeFee 已是交易手續費＋交易處理費的總額，再加 ProcessFee 會重複計算
+    PaymentTypeChargeFee: OrderInfo?.ChargeFee,
+    TradeAmt: OrderInfo?.TradeAmt,
+    TradeDate: OrderInfo?.TradeDate,
+    TradeNo: OrderInfo?.TradeNo,
+    card4no: CardInfo?.Card4No,
+    gwsr: CardInfo?.Gwsr,
+  });
 
 @Injectable()
 export class EcpayEmbeddedService {
@@ -120,6 +159,7 @@ export class EcpayEmbeddedService {
   private readonly hashKey: string;
   private readonly hashIV: string;
   private readonly apiUrl: string;
+  private readonly cashierUrl: string;
   private readonly returnUrl: string;
   private readonly orderResultUrl: string;
 
@@ -132,6 +172,7 @@ export class EcpayEmbeddedService {
     this.hashIV = configService.getOrThrow('ECPAY_BASE_HASH_IV');
 
     this.apiUrl = getEcpayEmbeddedApiUrl(getEcpayMode(configService));
+    this.cashierUrl = getEcpayEmbeddedCashierUrl(getEcpayMode(configService));
 
     const baseReturnUrl = configService.getOrThrow<string>(
       'ECPAY_BASE_RETURN_URL',
@@ -146,12 +187,13 @@ export class EcpayEmbeddedService {
   private async post<T extends EmbeddedResult>(
     path: string,
     data: Record<string, unknown>,
+    baseUrl = this.apiUrl,
   ): Promise<T> {
     const {
       data: { Data, TransCode, TransMsg },
     } = await firstValueFrom(
       this.httpService.post<EmbeddedEncryptedResponse>(
-        new URL(path, this.apiUrl).toString(),
+        new URL(path, baseUrl).toString(),
         {
           MerchantID: this.merchantId,
           RqHeader: { Timestamp: Math.floor(Date.now() / 1000) },
@@ -241,32 +283,46 @@ export class EcpayEmbeddedService {
       return null;
     }
 
-    const { CardInfo, OrderInfo } = notice;
-    if (notice.MerchantID !== this.merchantId || !OrderInfo?.MerchantTradeNo)
+    if (
+      notice.MerchantID !== this.merchantId ||
+      !notice.OrderInfo?.MerchantTradeNo
+    )
       return null;
 
-    const fields = {
-      CustomField: notice.CustomField,
-      MerchantTradeNo: OrderInfo.MerchantTradeNo,
-      PaymentDate: OrderInfo.PaymentDate,
-      PaymentType: OrderInfo.PaymentType,
-      // 2025/04/01 起 ChargeFee 已是交易手續費＋交易處理費的總額，再加 ProcessFee 會重複計算
-      PaymentTypeChargeFee: OrderInfo.ChargeFee,
-      RtnCode: notice.RtnCode,
-      RtnMsg: notice.RtnMsg,
-      SimulatePaid: notice.SimulatePaid,
-      TradeAmt: OrderInfo.TradeAmt,
-      TradeDate: OrderInfo.TradeDate,
-      TradeNo: OrderInfo.TradeNo,
-      card4no: CardInfo?.Card4No,
-      gwsr: CardInfo?.Gwsr,
+    return {
+      ...toTradeFields(notice),
+      ...toStringFields({
+        CustomField: notice.CustomField,
+        RtnCode: notice.RtnCode,
+        RtnMsg: notice.RtnMsg,
+        SimulatePaid: notice.SimulatePaid,
+      }),
     };
+  }
 
-    return Object.fromEntries(
-      Object.entries(fields)
-        .filter(([, value]) => value !== undefined && value !== null)
-        .map(([key, value]) => [key, String(value)]),
+  // https://developers.ecpay.com.tw/9083/
+  async queryTrade(merchantTradeNo: string): Promise<EmbeddedTradeQueryResult> {
+    const result = await this.post<EmbeddedPaymentNotice>(
+      'QueryTrade',
+      { MerchantTradeNo: merchantTradeNo },
+      this.cashierUrl,
     );
+
+    const tradeStatus = result.OrderInfo?.TradeStatus;
+    if (tradeStatus === undefined)
+      throw new Error(
+        `Unexpected embedded query trade response for ${merchantTradeNo}`,
+      );
+
+    return {
+      PaymentDate: '',
+      PaymentTypeChargeFee: '',
+      TradeAmt: '',
+      TradeNo: '',
+      ...toTradeFields(result),
+      MerchantTradeNo: merchantTradeNo,
+      TradeStatus: String(tradeStatus),
+    };
   }
 
   createPayment(

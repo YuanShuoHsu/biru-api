@@ -56,6 +56,11 @@ import { accessForbiddenError } from '../common/utils/access-forbidden-error.js'
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import { EcpayRejectedError, fromEcpayDateTime } from './utils/ecpay.js';
 
+interface VerifiedCallback {
+  body: Record<string, string>;
+  macValid: boolean;
+}
+
 const parseJson = (value: unknown): unknown => {
   if (typeof value !== 'string') return undefined;
 
@@ -138,7 +143,7 @@ export class EcpayController {
 
   private async toEmbeddedCallback(
     notification: unknown,
-  ): Promise<{ body: Record<string, string>; macValid: boolean }> {
+  ): Promise<VerifiedCallback> {
     const result = this.ecpayEmbeddedService.toPaymentResult(notification);
 
     if (
@@ -172,12 +177,17 @@ export class EcpayController {
 
   private async handleCallback(
     endpoint: 'return' | 'result',
-    body: Record<string, string>,
-    macValid: boolean,
-  ): Promise<boolean> {
+    verify: () => Promise<VerifiedCallback>,
+  ): Promise<VerifiedCallback & { handled: boolean }> {
+    let body: Record<string, string> = {};
+    let macValid = false;
     let logId: string | undefined;
 
+    const outcomeOf = (handled: boolean) => ({ body, handled, macValid });
+
     try {
+      ({ body, macValid } = await verify());
+
       logId = await this.ecpayCallbackLogService.record({
         endpoint,
         macValid,
@@ -190,7 +200,7 @@ export class EcpayController {
           `綠界 ${endpoint} 通知驗簽失敗：${body.MerchantTradeNo ?? '(無交易編號)'}`,
         );
 
-        return true;
+        return outcomeOf(true);
       }
 
       const outcome = await this.ordersService.recordPaymentResult(body);
@@ -201,13 +211,13 @@ export class EcpayController {
           '通知未對應到可認列的訂單',
         );
 
-        return false;
+        return outcomeOf(false);
       }
 
       if (outcome === 'handled')
         await this.ecpayCallbackLogService.markHandled(logId);
 
-      return true;
+      return outcomeOf(true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
 
@@ -228,7 +238,7 @@ export class EcpayController {
             })
       ).catch(() => undefined);
 
-      return false;
+      return outcomeOf(false);
     }
   }
 
@@ -361,9 +371,12 @@ export class EcpayController {
   async return(@Body() body: Record<string, string>) {
     const result = this.ecpayBaseService.isCheckMacValueValid(body);
 
-    return (await this.handleCallback('return', body, result === '1|OK'))
-      ? result
-      : '0|FAIL';
+    const { handled } = await this.handleCallback('return', async () => ({
+      body,
+      macValid: result === '1|OK',
+    }));
+
+    return handled ? result : '0|FAIL';
   }
 
   @Post('result')
@@ -374,7 +387,10 @@ export class EcpayController {
   async result(@Body() body: Record<string, string>) {
     const result = this.ecpayBaseService.isCheckMacValueValid(body);
 
-    await this.handleCallback('result', body, result === '1|OK');
+    await this.handleCallback('result', async () => ({
+      body,
+      macValid: result === '1|OK',
+    }));
 
     return {
       statusCode: 303,
@@ -389,8 +405,9 @@ export class EcpayController {
   @SkipThrottle()
   @ApiBody({ type: EmbeddedNotificationEcpayDto })
   async embeddedReturn(@Body() body: Record<string, unknown>) {
-    const { body: result, macValid } = await this.toEmbeddedCallback(body);
-    const handled = await this.handleCallback('return', result, macValid);
+    const { handled, macValid } = await this.handleCallback('return', () =>
+      this.toEmbeddedCallback(body),
+    );
 
     return macValid && handled ? '1|OK' : '0|FAIL';
   }
@@ -402,11 +419,9 @@ export class EcpayController {
   @ApiBody({ type: EmbeddedResultEcpayDto })
   @Redirect()
   async embeddedResult(@Body() body: Record<string, string>) {
-    const { body: result, macValid } = await this.toEmbeddedCallback(
-      parseJson(body.ResultData),
+    const { body: result, macValid } = await this.handleCallback('result', () =>
+      this.toEmbeddedCallback(parseJson(body.ResultData)),
     );
-
-    await this.handleCallback('result', result, macValid);
 
     return {
       statusCode: 303,

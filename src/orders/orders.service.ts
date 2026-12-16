@@ -1875,10 +1875,9 @@ export class OrdersService {
 
   async findOrdersToReconcile(limit: number): Promise<
     {
+      attempts: { integration: EcpayIntegration; merchantTradeNo: string }[];
       confirmationNumber: string | null;
-      hasEmbeddedAttempt: boolean;
       id: string;
-      merchantTradeNos: string[];
       orderStatus: OrderStatus;
       paymentDeadline: Date;
       paymentMethod: PaymentMethod;
@@ -1924,19 +1923,15 @@ export class OrdersService {
           .orderBy(desc(ecpayPaymentAttempt.createdAt))
       : [];
 
-    return candidates.map((candidate) => {
-      const own = attempts.filter(({ orderId }) => orderId === candidate.id);
-
-      return {
-        ...candidate,
-        hasEmbeddedAttempt: own.some(
-          ({ integration }) => integration === 'embedded',
-        ),
-        merchantTradeNos: own
-          .filter(({ integration }) => integration === 'aio')
-          .map(({ merchantTradeNo }) => merchantTradeNo),
-      };
-    });
+    return candidates.map((candidate) => ({
+      ...candidate,
+      attempts: attempts
+        .filter(({ orderId }) => orderId === candidate.id)
+        .map(({ integration, merchantTradeNo }) => ({
+          integration,
+          merchantTradeNo,
+        })),
+    }));
   }
 
   async markReconciled(orderIds: string[]): Promise<void> {

@@ -320,6 +320,27 @@ describe('EcpayController 站內付付款結果', () => {
     },
   );
 
+  it('查付款嘗試出錯時記下錯誤，回 0|FAIL、result 導回前台首頁', async () => {
+    ordersService.isEmbeddedPaymentAttempt.mockRejectedValue(
+      new Error('connection lost'),
+    );
+
+    await expect(controller.embeddedReturn(notification())).resolves.toBe(
+      '0|FAIL',
+    );
+    await expect(
+      controller.embeddedResult({ ResultData: JSON.stringify(notification()) }),
+    ).resolves.toEqual({ statusCode: 303, url: 'https://shop.example.com' });
+
+    expect(ordersService.recordPaymentResult).not.toHaveBeenCalled();
+    expect(callbackLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: 'return', error: 'connection lost' }),
+    );
+    expect(callbackLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: 'result', error: 'connection lost' }),
+    );
+  });
+
   it('交易編號不是站內付付款嘗試時視為驗證失敗', async () => {
     ordersService.isEmbeddedPaymentAttempt.mockResolvedValue(false);
 

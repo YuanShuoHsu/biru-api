@@ -1,3 +1,4 @@
+import type { EcpayIntegration } from '../../db/schema/ecpay-payment-attempts.js';
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import { QUERY_INTERVAL_MS, sleep } from '../utils/ecpay.js';
@@ -5,6 +6,7 @@ import { QUERY_INTERVAL_MS, sleep } from '../utils/ecpay.js';
 import { OrdersService } from '../../orders/orders.service.js';
 
 import { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
+import { EcpayEmbeddedService } from './ecpay-embedded.service.js';
 import {
   EcpayQueryTradeInfoService,
   EcpayRateLimitedError,
@@ -36,11 +38,11 @@ export class EcpayUnpaidOrderReconcileService {
     string,
     Map<string, { logId: string; tradeStatus: string }>
   >();
-  private readonly heldForManualCheck = new Set<string>();
 
   constructor(
     private readonly ordersService: OrdersService,
     private readonly ecpayQueryTradeInfoService: EcpayQueryTradeInfoService,
+    private readonly ecpayEmbeddedService: EcpayEmbeddedService,
     private readonly ecpayCallbackLogService: EcpayCallbackLogService,
   ) {}
 
@@ -69,60 +71,41 @@ export class EcpayUnpaidOrderReconcileService {
       if (!candidateIds.has(id)) this.lastQueriedAt.delete(id);
     for (const id of this.checkedAttempts.keys())
       if (!candidateIds.has(id)) this.checkedAttempts.delete(id);
-    for (const id of this.heldForManualCheck)
-      if (!candidateIds.has(id)) this.heldForManualCheck.delete(id);
 
     if (!candidates.length) return;
 
     const orderIdsToCancel: string[] = [];
     const orderIdsReconciled: string[] = [];
     const pendingQuery: {
+      attempts: { integration: EcpayIntegration; merchantTradeNo: string }[];
       cancellable: boolean;
       confirmationNumber: string;
-      hasEmbeddedAttempt: boolean;
       id: string;
-      merchantTradeNos: string[];
       paymentDeadline: Date;
     }[] = [];
 
     for (const {
+      attempts,
       confirmationNumber,
-      hasEmbeddedAttempt,
       id,
-      merchantTradeNos,
       orderStatus,
       paymentDeadline,
       paymentMethod,
     } of candidates) {
       const cancellable = orderStatus === 'OrderPaymentDue';
 
-      if (
-        confirmationNumber &&
-        hasEmbeddedAttempt &&
-        !merchantTradeNos.length
-      ) {
-        this.holdForManualCheck(id, confirmationNumber);
-
-        continue;
-      }
-
       // 從沒送出過付款的訂單，綠界那邊不會有交易
-      if (
-        paymentMethod === 'Cash' ||
-        !confirmationNumber ||
-        !merchantTradeNos.length
-      ) {
+      if (paymentMethod === 'Cash' || !confirmationNumber || !attempts.length) {
         if (cancellable) orderIdsToCancel.push(id);
 
         continue;
       }
 
       pendingQuery.push({
+        attempts,
         cancellable,
         confirmationNumber,
-        hasEmbeddedAttempt,
         id,
-        merchantTradeNos,
         paymentDeadline,
       });
     }
@@ -138,20 +121,21 @@ export class EcpayUnpaidOrderReconcileService {
     let queried = 0;
 
     for (const {
+      attempts,
       cancellable,
       confirmationNumber,
-      hasEmbeddedAttempt,
       id,
-      merchantTradeNos,
       paymentDeadline,
     } of pendingQuery) {
       const budget = QUERY_LIMIT_PER_RUN - queried;
       if (budget <= 0) break;
       const checked = this.checkedAttempts.get(id) ?? new Map();
-      const unchecked = merchantTradeNos.filter((no) => !checked.has(no));
+      const unchecked = attempts.filter(
+        ({ merchantTradeNo }) => !checked.has(merchantTradeNo),
+      );
       if (queried > 0 && unchecked.length > budget) continue;
 
-      const tradeNosToQuery = unchecked.slice(0, budget);
+      const attemptsToQuery = unchecked.slice(0, budget);
       this.checkedAttempts.set(id, checked);
       this.lastQueriedAt.set(id, Date.now());
 
@@ -159,14 +143,16 @@ export class EcpayUnpaidOrderReconcileService {
         let recovered = false;
 
         // 新到舊逐筆查，任一次嘗試付了款就以那筆認列
-        for (const merchantTradeNo of tradeNosToQuery) {
+        for (const { integration, merchantTradeNo } of attemptsToQuery) {
           if (queried > 0) await sleep(QUERY_INTERVAL_MS);
           queried += 1;
 
           const result =
-            await this.ecpayQueryTradeInfoService.queryTradeInfo(
-              merchantTradeNo,
-            );
+            integration === 'embedded'
+              ? await this.ecpayEmbeddedService.queryTrade(merchantTradeNo)
+              : await this.ecpayQueryTradeInfoService.queryTradeInfo(
+                  merchantTradeNo,
+                );
 
           const logId = await this.ecpayCallbackLogService.record({
             endpoint: 'query',
@@ -194,25 +180,19 @@ export class EcpayUnpaidOrderReconcileService {
 
         this.failureCounts.delete(id);
 
-        if (recovered || checked.size < merchantTradeNos.length) continue;
+        if (recovered || checked.size < attempts.length) continue;
 
+        this.checkedAttempts.delete(id);
         const logIds = [...checked.values()].map(({ logId }) => logId);
         const tradeStatuses = [...checked.values()].map(
           ({ tradeStatus }) => tradeStatus,
         );
-        const noneCompleted = tradeStatuses.every((tradeStatus) =>
-          this.shouldCancel(tradeStatus, paymentDeadline),
-        );
 
-        if (noneCompleted && hasEmbeddedAttempt) {
-          this.holdForManualCheck(id, confirmationNumber);
-
-          continue;
-        }
-
-        this.checkedAttempts.delete(id);
-
-        if (noneCompleted) {
+        if (
+          tradeStatuses.every((tradeStatus) =>
+            this.shouldCancel(tradeStatus, paymentDeadline),
+          )
+        ) {
           if (cancellable) orderIdsToCancel.push(id);
           else orderIdsReconciled.push(id);
 
@@ -251,16 +231,6 @@ export class EcpayUnpaidOrderReconcileService {
 
     await this.ordersService.cancelOrders(orderIdsToCancel);
     await this.ordersService.markReconciled(orderIdsReconciled);
-  }
-
-  // 站內付的交易用全方位金流的 QueryTradeInfo 查不到，查無不代表沒付款
-  private holdForManualCheck(id: string, confirmationNumber: string): void {
-    if (this.heldForManualCheck.has(id)) return;
-    this.heldForManualCheck.add(id);
-
-    this.logger.error(
-      `訂單 ${confirmationNumber} 有站內付付款嘗試，無法自動查證付款結果，不自動取消，需人工到綠界後台確認`,
-    );
   }
 
   private shouldCancel(tradeStatus: string, paymentDeadline: Date): boolean {
