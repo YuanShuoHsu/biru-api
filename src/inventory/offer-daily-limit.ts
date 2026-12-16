@@ -40,6 +40,11 @@ import {
 import { order } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { badRequestError } from '../menus/menu-errors.js';
+import {
+  HOUR_MS,
+  type HourlyOrders,
+  loadHourlyOrders,
+} from '../orders/hourly-orders.js';
 
 type Tx = Pick<DrizzleDB, 'select' | 'update'>;
 
@@ -69,7 +74,6 @@ export const businessDayOf = (calendar: OpeningCalendar): BusinessDay => {
 
 const QUIET_HOUR_WINDOW_DAYS = 90;
 const QUIET_HOUR_MIN_DAYS = 28;
-const HOUR_MS = 60 * 60 * 1000;
 const HOURS_FROM_DEFAULT = Array.from(
   { length: 24 },
   (_, offset) => (DEFAULT_BUSINESS_DAY_START_MINUTES / 60 + offset) % 24,
@@ -80,11 +84,6 @@ export const weekStartOf = (dayNumber: number): number =>
 
 const dayStart = (dayNumber: number) =>
   dayNumber * DAY_MS - PLATFORM_UTC_OFFSET_MS;
-
-export interface HourlyOrders {
-  hour: number;
-  orders: number;
-}
 
 export const quietestHourStartMinutes = (
   hourlyOrders: HourlyOrders[],
@@ -127,29 +126,6 @@ export const quietestHourStartMinutes = (
   }
 
   return quietest && quietest.hour * 60;
-};
-
-const loadHourlyOrders = (
-  db: Pick<DrizzleDB, 'select'>,
-  organizationId: string | null,
-  fromDay: number,
-  throughDay: number,
-): Promise<HourlyOrders[]> => {
-  const hour = sql<number>`floor((extract(epoch from ${order.createdAt}) + ${sql.raw(String(PLATFORM_UTC_OFFSET_MS / 1000))}) / ${sql.raw(String(HOUR_MS / 1000))})::int`;
-
-  return db
-    .select({ hour, orders: sql<number>`count(*)::int` })
-    .from(order)
-    .where(
-      and(
-        organizationId === null
-          ? undefined
-          : eq(order.sellerId, organizationId),
-        gte(order.createdAt, new Date(dayStart(fromDay))),
-        lt(order.createdAt, new Date(dayStart(throughDay))),
-      ),
-    )
-    .groupBy(hour);
 };
 
 export const BUSINESS_DAY_BASES = [

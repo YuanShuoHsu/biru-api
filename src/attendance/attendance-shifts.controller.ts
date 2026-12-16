@@ -29,6 +29,7 @@ import type { AuthRequest } from '../menus/guards/roles.guard.js';
 import { actor } from './attendance-actor.js';
 import { AttendanceShiftCsvService } from './attendance-shift-csv.service.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import { AttendanceStaffingService } from './attendance-staffing.service.js';
 import { AttendanceHolidaySubstituteCandidatesQueryDto } from './dto/attendance-holiday-substitute.dto.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
 import {
@@ -45,6 +46,10 @@ import {
   AttendanceShiftsResponseDto,
   AttendanceTeamResponseDto,
 } from './dto/attendance-shift-response.dto.js';
+import {
+  AttendanceStaffingForecastQueryDto,
+  AttendanceStaffingForecastResponseDto,
+} from './dto/attendance-staffing-forecast.dto.js';
 import {
   AttendanceCopyWeekResponseDto,
   CopyAttendanceWeekDto,
@@ -63,6 +68,7 @@ export class AttendanceShiftsController {
   constructor(
     private readonly attendanceShiftCsvService: AttendanceShiftCsvService,
     private readonly attendanceShiftsService: AttendanceShiftsService,
+    private readonly attendanceStaffingService: AttendanceStaffingService,
   ) {}
 
   @Get('me/shifts')
@@ -186,6 +192,21 @@ export class AttendanceShiftsController {
     @Session() session: UserSession,
   ): Promise<AttendanceTeamResponseDto[]> {
     return this.attendanceShiftsService.teams(actor(req, session));
+  }
+
+  @Get('staffing-forecast')
+  @Roles({ shift: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '指定週每個營業小時的預測單量與所需人數',
+    description:
+      '依近 8 週同星期、同小時的出餐單量與在班人數推估；資料不足時依序改用全品牌資料與預設值',
+  })
+  staffingForecast(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceStaffingForecastQueryDto,
+  ): Promise<AttendanceStaffingForecastResponseDto> {
+    return this.attendanceStaffingService.forecast(actor(req, session), query);
   }
 
   @Post('shifts')
