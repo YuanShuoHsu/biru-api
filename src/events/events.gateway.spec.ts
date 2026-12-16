@@ -600,7 +600,9 @@ describe('EventsGateway room joins', () => {
     expect(context.rooms.has('public-orders-board:org')).toBe(false);
   });
 
-  const storeJoins = joins.slice(1, -1);
+  const storeJoins = joins.filter(
+    ([name]) => name !== 'Order' && name !== 'Tablet',
+  );
 
   const forbidden = {
     status: 403,
@@ -733,7 +735,7 @@ describe('EventsGateway room joins', () => {
     context.gateway.handleTabletRevoked({ tabletId: 't1' });
 
     expect(to).toHaveBeenCalledWith('tablet:t1');
-    expect(emit).toHaveBeenCalledWith('tabletRevoked');
+    expect(emit).toHaveBeenCalledWith('tabletRevoked', { tabletId: 't1' });
     expect(inRoom).toHaveBeenCalledWith('tablet:t1');
     expect(socketsLeave).toHaveBeenCalledWith('tablet:t1');
   });
@@ -866,7 +868,7 @@ describe('EventsGateway room joins', () => {
     expect(context.rooms.has('order:o1')).toBe(false);
   });
 
-  it.each(joins.slice(0, -1))(
+  it.each(joins.filter(([name]) => name !== 'Tablet'))(
     'join%s 驗證拋出時先清掉意圖再拋出原錯誤',
     async (name, body, room) => {
       const context = setup();

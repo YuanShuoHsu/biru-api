@@ -609,7 +609,7 @@ export class EventsGateway implements OnGatewayConnection {
   @OnEvent(TABLET_REVOKED_EVENT)
   handleTabletRevoked({ tabletId }: TabletRevokedEvent) {
     const room = tabletRoom(tabletId);
-    this.server.to(room).emit('tabletRevoked');
+    this.server.to(room).emit('tabletRevoked', { tabletId });
     this.server.in(room).socketsLeave(room);
   }
 
