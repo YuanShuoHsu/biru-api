@@ -72,10 +72,22 @@ export class CreateCashDeviceCollectionDto extends CashDeviceEventInputDto {
   depositedAmount: number;
 }
 
+export const CASH_DEVICE_EVENT_STRING_FILTER_FIELDS = [
+  'createdByName',
+  'createdByEmail',
+] as const;
 export const CASH_DEVICE_EVENT_ENUM_FILTER_FIELDS = ['type'] as const;
+export const CASH_DEVICE_EVENT_NUMBER_FILTER_FIELDS = [
+  'amount',
+  'reportedAmount',
+  'depositedAmount',
+  'difference',
+] as const;
 export const CASH_DEVICE_EVENT_DATE_FILTER_FIELDS = ['occurredAt'] as const;
 const CASH_DEVICE_EVENT_FILTER_FIELDS = [
   ...CASH_DEVICE_EVENT_ENUM_FILTER_FIELDS,
+  ...CASH_DEVICE_EVENT_NUMBER_FILTER_FIELDS,
+  ...CASH_DEVICE_EVENT_STRING_FILTER_FIELDS,
   ...CASH_DEVICE_EVENT_DATE_FILTER_FIELDS,
 ] as const;
 
