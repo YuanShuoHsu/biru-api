@@ -81,6 +81,7 @@ describe('平台管理員不能改自己的平台角色', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => zhTW } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

@@ -68,7 +68,15 @@ export class CashDeviceResponseDto {
   @ApiProperty() updatedAt: Date;
 }
 
+export class CashDeviceListItemDto extends CashDeviceResponseDto {
+  @ApiProperty({ description: '沒有任何紀錄才能刪除' }) deletable: boolean;
+  @ApiPropertyOptional({ nullable: true, type: Date })
+  lastRefilledAt: Date | null;
+  @ApiPropertyOptional({ nullable: true, type: Date })
+  lastCollectedAt: Date | null;
+}
+
 export class CashDeviceListResponseDto {
-  @ApiProperty({ type: [CashDeviceResponseDto] }) data: CashDeviceResponseDto[];
+  @ApiProperty({ type: [CashDeviceListItemDto] }) data: CashDeviceListItemDto[];
   @ApiProperty() total: number;
 }

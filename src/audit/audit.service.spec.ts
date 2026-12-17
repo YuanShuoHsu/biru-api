@@ -269,7 +269,8 @@ describe('AuditService.listForOrganization search', () => {
          ('menu-latte', 'owner', 'Owner', 'owner@example.com', 'org', 'menuItem', 'item-1', '{"zh-TW": "拿鐵", "ja": "ラテ", "en": "Caffe Latte"}', 'update', '{}', '2026-10-28 08:00:00'),
          ('member-wang', 'owner', 'Owner', 'owner@example.com', 'org', 'member', 'member-1', '"Wang Xiaoming"', 'create', '{}', '2026-10-28 08:00:00'),
          ('order-label', 'manager', 'Manager', 'manager@example.com', 'org', 'order', 'order-1', '"A001"', 'update', '{}', '2026-10-28 08:00:00'),
-         ('cost-rent', 'owner', 'Owner', 'owner@example.com', 'org', 'operatingCost', 'cost-1', '"rent"', 'update', '{"amount": {"before": 50000, "after": 60000}}', '2026-10-28 08:00:00');
+         ('cost-rent', 'owner', 'Owner', 'owner@example.com', 'org', 'operatingCost', 'cost-1', '"rent"', 'update', '{"amount": {"before": 50000, "after": 60000}}', '2026-10-28 08:00:00'),
+         ('tablet-counter', 'owner', 'Owner', 'owner@example.com', 'org', 'tablet', 'tablet-1', '"Counter"', 'create', '{}', '2026-10-28 08:00:00');
        insert into attendance_audit (id, organization_id, actor_id, action, resource_id, changes, created_at) values
          ('att-employee', 'org', 'owner', 'employee.update', 'employee-wang', '{}', '2026-10-28 08:00:00+00'),
          ('att-shift', 'org', 'manager', 'shift.create', 'shift-1', '{"employeeId": "employee-wang"}', '2026-10-28 08:00:00+00'),
@@ -326,14 +327,27 @@ describe('AuditService.listForOrganization search', () => {
     ]);
   });
 
-  it('keeps operating cost entries from members who cannot read operating costs', async () => {
-    expect(await ids('owner', { resource: 'operatingCost' })).toEqual([
-      'cost-rent',
+  it.each([
+    ['operatingCost', 'cost-rent'],
+    ['tablet', 'tablet-counter'],
+  ] as const)(
+    'keeps %s entries from members who cannot read them',
+    async (resource, id) => {
+      expect(await ids('owner', { resource })).toEqual([id]);
+      expect(await ids('admin', { resource })).toEqual([]);
+    },
+  );
+
+  it('shows an admin only the entries their role can read', async () => {
+    expect(await ids('admin', {})).toEqual([
+      'att-employee',
+      'att-leave-type',
+      'att-leave-type-rename',
+      'att-shift',
+      'member-wang',
+      'menu-latte',
+      'order-label',
     ]);
-    expect(await ids('admin', { resource: 'operatingCost' })).toEqual([]);
-    const adminIds = await ids('admin', {});
-    expect(adminIds).toContain('order-label');
-    expect(adminIds).not.toContain('cost-rent');
   });
 
   it('filters by actor across both sources', async () => {
@@ -351,7 +365,7 @@ describe('AuditService.listForOrganization search', () => {
   it('still labels attendance entries with the target employee name', async () => {
     const { data, total } = await service.listForOrganization('org', 'owner');
 
-    expect(total).toBe(9);
+    expect(total).toBe(10);
     expect(
       Object.fromEntries(
         data.map(({ id, resourceLabel }) => [id, resourceLabel]),
@@ -360,6 +374,7 @@ describe('AuditService.listForOrganization search', () => {
       'menu-latte': { 'zh-TW': '拿鐵', ja: 'ラテ', en: 'Caffe Latte' },
       'order-label': 'A001',
       'cost-rent': 'rent',
+      'tablet-counter': 'Counter',
       'member-wang': 'Wang Xiaoming',
       'att-employee': 'Wang Xiaoming',
       'att-shift': 'Wang Xiaoming',
@@ -493,6 +508,89 @@ describe('AuditService.listAll organization and resource filters', () => {
   });
 });
 
+describe('AuditService.listForOrganization descendants', () => {
+  let client: PGlite;
+  let service: AuditService;
+
+  const ids = async (
+    query: Parameters<AuditService['listForOrganization']>[2],
+  ) => {
+    const { data, total } = await service.listForOrganization(
+      'org',
+      'owner',
+      query,
+    );
+    expect(total).toBe(data.length);
+    return data.map(({ id }) => id).sort();
+  };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new AuditService(db as unknown as DrizzleDB);
+
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', '碧露', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into audit_log (id, actor_id, actor_name, actor_email, organization_id, resource, resource_id, ancestor_ids, action, changes, created_at) values
+         ('order', null, 'Owner', 'owner@example.com', 'org', 'order', 'order-1', null, 'update', '{}', '2026-10-28 08:00:00'),
+         ('invoice', null, 'Owner', 'owner@example.com', 'org', 'invoice', 'invoice-1', '{order-1}', 'update', '{}', '2026-10-28 08:01:00'),
+         ('review', null, 'Owner', 'owner@example.com', 'org', 'orderReview', 'review-1', '{order-1}', 'create', '{}', '2026-10-28 08:02:00'),
+         ('other-order', null, 'Owner', 'owner@example.com', 'org', 'order', 'order-2', null, 'update', '{}', '2026-10-28 08:03:00'),
+         ('other-invoice', null, 'Owner', 'owner@example.com', 'org', 'invoice', 'invoice-2', '{order-2}', 'update', '{}', '2026-10-28 08:04:00');
+       insert into attendance_audit (id, organization_id, actor_id, action, resource_id, changes, created_at) values
+         ('att-leave-type', 'org', null, 'leaveType.update', 'order-1', '{}', '2026-10-28 08:05:00+00');`,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('lists a resource with the entries under it', async () => {
+    expect(
+      await ids({
+        resource: 'order',
+        resourceId: 'order-1',
+        includeDescendants: true,
+      }),
+    ).toEqual(['invoice', 'order', 'review']);
+  });
+
+  it('keeps the resource filter of the grid on top of the descendants', async () => {
+    expect(
+      await ids({
+        resource: 'order',
+        resourceId: 'order-1',
+        includeDescendants: true,
+        filterField: 'resource',
+        filterOperator: 'is',
+        filterValue: 'invoice',
+      }),
+    ).toEqual(['invoice']);
+  });
+
+  it('lists the entries under a resource across organizations for platform admins', async () => {
+    const { data } = await service.listAll({
+      resource: 'order',
+      resourceId: 'order-1',
+      includeDescendants: true,
+    });
+
+    expect(data.map(({ id }) => id).sort()).toEqual([
+      'invoice',
+      'order',
+      'review',
+    ]);
+  });
+
+  it('lists only the resource itself without includeDescendants', async () => {
+    expect(await ids({ resource: 'order', resourceId: 'order-1' })).toEqual([
+      'order',
+    ]);
+  });
+});
+
 describe('AuditService.listForOrganization ancestor filter', () => {
   let client: PGlite;
   let service: AuditService;
@@ -546,5 +644,48 @@ describe('AuditService.listForOrganization ancestor filter', () => {
       'null-element',
       'other-org',
     ]);
+  });
+});
+
+describe('AuditService.listForOrganization tax registration', () => {
+  let client: PGlite;
+  let service: AuditService;
+
+  const ids = async (role: string) => {
+    const { data, total } = await service.listForOrganization('org', role, {
+      resource: 'organization',
+    });
+    expect(total).toBe(data.length);
+    return data.map(({ id }) => id).sort();
+  };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new AuditService(db as unknown as DrizzleDB);
+
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', '碧露', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into audit_log (id, actor_id, actor_name, actor_email, organization_id, resource, resource_id, action, changes, created_at) values
+         ('tax-id', null, 'Owner', 'owner@example.com', 'org', 'organization', 'org', 'update', '{"taxId": {"before": null, "after": "12345675"}}', '2026-10-28 08:00:00'),
+         ('tax-suspended', null, 'Owner', 'owner@example.com', 'org', 'organization', 'org', 'update', '{"taxSuspendedFrom": {"before": null, "after": "2026-11-01"}}', '2026-10-28 08:00:00'),
+         ('invoice-merchant', null, 'Admin', 'admin@example.com', 'org', 'organization', 'org', 'update', '{"invoiceMerchantId": {"before": null, "after": "2000132"}}', '2026-10-28 08:00:00'),
+         ('opening-hours', null, 'Owner', 'owner@example.com', 'org', 'organization', 'org', 'update', '{"openingHours": {"before": [], "after": []}}', '2026-10-28 08:00:00');`,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('shows tax registration changes only to members who can read them', async () => {
+    expect(await ids('owner')).toEqual([
+      'invoice-merchant',
+      'opening-hours',
+      'tax-id',
+      'tax-suspended',
+    ]);
+    expect(await ids('admin')).toEqual(['invoice-merchant', 'opening-hours']);
   });
 });

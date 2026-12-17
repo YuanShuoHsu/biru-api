@@ -22,6 +22,22 @@ import { CashDevicesService } from './cash-devices.service.js';
 
 const KEY = '0b9a3c4e-6f1d-4c2a-9e8b-7d5f3a1c2b4e';
 const OTHER_KEY = '5e2f8a1b-3c4d-4e6f-8a9b-0c1d2e3f4a5b';
+const THIRD_KEY = '9c8b7a6f-5e4d-4c3b-8a2f-1e0d9c8b7a6f';
+
+const listItem = <T extends object>(
+  device: T,
+  summary: {
+    deletable?: boolean;
+    lastRefilledAt?: Date | null;
+    lastCollectedAt?: Date | null;
+  } = {},
+) => ({
+  ...device,
+  deletable: true,
+  lastRefilledAt: null,
+  lastCollectedAt: null,
+  ...summary,
+});
 
 describe('CashDevicesService', () => {
   const queries: string[] = [];
@@ -86,12 +102,12 @@ describe('CashDevicesService', () => {
     });
     expect(entrance).toMatchObject({ vendor: null, model: null });
     await expect(service.findAll('biru')).resolves.toEqual({
-      data: [entrance, counter],
+      data: [listItem(entrance), listItem(counter)],
       total: 2,
     });
     await expect(
       service.findAll('biru', { quickFilterValue: '廠商' }),
-    ).resolves.toEqual({ data: [counter], total: 1 });
+    ).resolves.toEqual({ data: [listItem(counter)], total: 1 });
     await expect(service.findOne('biru', counter.id)).resolves.toEqual(counter);
   });
 
@@ -119,7 +135,7 @@ describe('CashDevicesService', () => {
         filterOperator: 'is',
         filterValue: 'inactive',
       }),
-    ).resolves.toEqual({ data: [updated], total: 1 });
+    ).resolves.toEqual({ data: [listItem(updated)], total: 1 });
     await expect(
       service.findAll('biru', {
         filterField: 'status',
@@ -156,6 +172,52 @@ describe('CashDevicesService', () => {
       data: [],
       total: 0,
     });
+  });
+
+  it('列表帶出能否刪除與最後一次補幣、收鈔的時間，並可依它們排序與篩選', async () => {
+    const counter = await service.create('biru', { name: '櫃台' });
+    const entrance = await service.create('biru', { name: '入口' });
+    const idle = await service.create('biru', { name: '倉庫' });
+    const insert = (
+      id: string,
+      deviceId: string,
+      type: string,
+      occurredAt: string,
+    ) =>
+      client.query(
+        `insert into cash_device_event (id, organization_id, device_id, type, idempotency_key, occurred_at)
+         values ($1, 'biru', $2, $3, $1, $4)`,
+        [id, deviceId, type, occurredAt],
+      );
+    await insert('e1', counter.id, 'refill', '2026-01-01T01:00:00');
+    await insert('e2', counter.id, 'refill', '2026-01-03T01:00:00');
+    await insert('e3', counter.id, 'collection', '2026-01-02T01:00:00');
+    await insert('e4', entrance.id, 'error', '2026-01-04T01:00:00');
+
+    const { data } = await service.findAll('biru', {
+      sortBy: 'lastRefilledAt',
+      sortDirection: 'desc',
+    });
+
+    expect(data[0]).toEqual(
+      listItem(counter, {
+        deletable: false,
+        lastRefilledAt: new Date('2026-01-03T01:00:00Z'),
+        lastCollectedAt: new Date('2026-01-02T01:00:00Z'),
+      }),
+    );
+    expect(data.slice(1)).toEqual(
+      expect.arrayContaining([
+        listItem(idle),
+        listItem(entrance, { deletable: false }),
+      ]),
+    );
+    await expect(
+      service.findAll('biru', {
+        filterField: 'lastCollectedAt',
+        filterOperator: 'isNotEmpty',
+      }),
+    ).resolves.toMatchObject({ data: [{ id: counter.id }], total: 1 });
   });
 
   it('已有交易紀錄的機台刪除時回 409 cashDeviceInUse 並保留機台', async () => {
@@ -379,6 +441,33 @@ describe('CashDevicesService', () => {
       }
     });
 
+    it('同一把 key 重送時備註不同回 409，沒填備註的寫法不同仍視為同一筆', async () => {
+      const device = await service.create('biru', { name: '櫃台' });
+      const denominations = { '10': 20 };
+      const recorded = await service.refill('biru', device.id, 'staff', {
+        idempotencyKey: KEY,
+        denominations,
+        note: '',
+      });
+
+      await expect(
+        service.refill('biru', device.id, 'staff', {
+          idempotencyKey: KEY,
+          denominations,
+          note: null,
+        }),
+      ).resolves.toEqual(recorded);
+      const { error, response } = await codeOf(
+        service.refill('biru', device.id, 'staff', {
+          idempotencyKey: KEY,
+          denominations,
+          note: '少一包十元',
+        }),
+      );
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(response).toMatchObject({ code: 'idempotencyConflict' });
+    });
+
     it('停用的機台不能補幣或收鈔，但停用前已記下的紀錄重送仍回傳原紀錄', async () => {
       const device = await service.create('biru', { name: '櫃台' });
       const recorded = await refill(device.id);
@@ -496,6 +585,75 @@ describe('CashDevicesService', () => {
         }),
       ).resolves.toMatchObject({
         data: [{ id: refilled.id }, { id: collected.id }],
+      });
+    });
+
+    it('紀錄列表可依金額、差額與操作人 email 篩選、排序，沒有該值的排在最後', async () => {
+      const device = await service.create('biru', { name: '櫃台' });
+      await client.query(
+        `insert into "user" (id, name, first_name, email, lang) values ('manager', 'Manager', 'Manager', 'manager@example.com', 'zh-TW');`,
+      );
+      const refilled = await refill(device.id, { '100': 5 });
+      const short = await service.collect('biru', device.id, 'manager', {
+        idempotencyKey: OTHER_KEY,
+        reportedAmount: 1000,
+        depositedAmount: 900,
+      });
+      const balanced = await service.collect('biru', device.id, 'staff', {
+        idempotencyKey: THIRD_KEY,
+        reportedAmount: 300,
+        depositedAmount: 300,
+      });
+
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'difference',
+          filterOperator: '!=',
+          filterValue: '0',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: short.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'createdByEmail',
+          filterOperator: 'contains',
+          filterValue: 'manag',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: short.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'createdByEmail',
+          filterOperator: 'equals',
+          filterValue: 'staff@example.com',
+        }),
+      ).resolves.toMatchObject({ total: 2 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'amount',
+          filterOperator: '>=',
+          filterValue: '500',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: refilled.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'depositedAmount',
+          filterOperator: 'isEmpty',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: refilled.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          sortBy: 'depositedAmount',
+          sortDirection: 'desc',
+        }),
+      ).resolves.toMatchObject({
+        data: [{ id: short.id }, { id: balanced.id }, { id: refilled.id }],
+      });
+      await expect(
+        service.findEvents('biru', device.id, {
+          sortBy: 'difference',
+          sortDirection: 'asc',
+        }),
+      ).resolves.toMatchObject({
+        data: [{ id: short.id }, { id: balanced.id }, { id: refilled.id }],
       });
     });
 

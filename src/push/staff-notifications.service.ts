@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm';
 
 import { isAuthorized } from '../auth/permissions.js';
+import { PICKUP_MINUTES_STEP } from '../common/constants/pickup.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
@@ -40,7 +41,6 @@ import {
   ORDER_STATUS_UPDATED_EVENT,
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
-import { PICKUP_MINUTES_STEP } from '../orders/orders.service.js';
 import { PrintersService } from '../printers/printers.service.js';
 
 import {

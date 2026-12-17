@@ -33,6 +33,7 @@ export type I18nTranslations = {
         "INVALID_USER": string;
         "INVITATION_NOT_FOUND": string;
         "MEMBER_NOT_FOUND": string;
+        "NAME_REJECTED": string;
         "NO_ACTIVE_ORGANIZATION": string;
         "ORGANIZATION_ALREADY_EXISTS": string;
         "ORGANIZATION_CLOSED": string;
@@ -287,6 +288,7 @@ export type I18nTranslations = {
             "couponNotFound": string;
             "currencyMixed": string;
             "expired": string;
+            "fixedValueNotInteger": string;
             "grantExpired": string;
             "grantInactive": string;
             "inUse": string;
@@ -308,6 +310,7 @@ export type I18nTranslations = {
             "requiredSectionMissing": string;
             "scheduleInvalid": string;
             "usedUp": string;
+            "walletOnly": string;
         };
         "deletedRecords": {
             "restoreConflict": string;
@@ -545,6 +548,8 @@ export type I18nTranslations = {
             "cashUnavailableForMode": string;
             "cupAlreadyReceived": string;
             "eligibleQuantityExceeded": string;
+            "embeddedPaymentAlreadyRequested": string;
+            "embeddedPaymentUnavailable": string;
             "idempotencyConflict": string;
             "inStoreQrCodeRequired": string;
             "invalidTable": string;
@@ -573,6 +578,8 @@ export type I18nTranslations = {
             "orderReviewReplyExpired": string;
             "orderTotalTooLarge": string;
             "paymentAttemptsExhausted": string;
+            "paymentContactRequired": string;
+            "paymentRejected": string;
             "pickupOutsideOpeningHours": string;
             "pickupTimeInvalid": string;
             "pickupTimeUnavailableForMode": string;
@@ -1375,6 +1382,14 @@ export type I18nTranslations = {
             "body": string;
         };
         "staff_order_problem": {
+            "title": string;
+            "body": string;
+        };
+        "attendance_submitted": {
+            "title": string;
+            "body": string;
+        };
+        "attendance_reviewed": {
             "title": string;
             "body": string;
         };

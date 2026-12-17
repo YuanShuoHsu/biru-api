@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { MailsModule } from '../mails/mails.module.js';
+import { NotificationsModule } from '../push/notifications.module.js';
 
 import { AttendanceAnnualLeaveNoticeCsvService } from './attendance-annual-leave-notice-csv.service.js';
 import { AttendanceAvailabilityController } from './attendance-availability.controller.js';
@@ -25,9 +26,10 @@ import { AttendanceShiftTypesService } from './attendance-shift-types.service.js
 import { AttendanceShiftsController } from './attendance-shifts.controller.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
 import { AttendanceStaffingService } from './attendance-staffing.service.js';
+import { StaffBenefitsService } from './staff-benefits.service.js';
 
 @Module({
-  imports: [MailsModule],
+  imports: [MailsModule, NotificationsModule],
   controllers: [
     AttendanceEmployeesController,
     AttendanceShiftTypesController,
@@ -54,6 +56,7 @@ import { AttendanceStaffingService } from './attendance-staffing.service.js';
     AttendanceNotificationsService,
     AttendanceParentalService,
     AttendanceParentalReturnCsvService,
+    StaffBenefitsService,
   ],
   exports: [
     AttendanceEmployeesService,

@@ -34,6 +34,7 @@ import {
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 import { auditLog } from '../db/schema/audit.js';
+import type { EcpayIntegration } from '../db/schema/ecpay-payment-attempts.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import type { Language } from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
@@ -58,6 +59,7 @@ import {
 import {
   PICKUP_ADVANCE_DAYS,
   PICKUP_CUTOFF_MINUTES,
+  PICKUP_MINUTES_STEP,
   PICKUP_MIN_LEAD_MINUTES,
 } from '../common/constants/pickup.js';
 import {
@@ -95,6 +97,8 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
+import { isEmbeddedPaymentMethod } from '../ecpay/ecpay-payment-routes.js';
+import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
@@ -217,8 +221,6 @@ const generateConfirmationNumber = (): string =>
 const generateMerchantTradeNo = (): string =>
   `PAY${dateStamp()}${randomBytes(4).toString('hex').toUpperCase()}`;
 
-export const PICKUP_MINUTES_STEP = 15;
-
 const PICKUP_LEAD_TOLERANCE_MS = 60 * 1000;
 
 const PAYMENT_WINDOW_MS = 60 * 60 * 1000;
@@ -257,6 +259,12 @@ export const paymentDeadlineOf = (
 };
 
 type PaymentResultOutcome = 'handled' | 'ignored' | 'unmatched';
+
+export interface ReconcilableAttempt {
+  integration: EcpayIntegration;
+  merchantTradeNo: string;
+  paymentRequestedAt: Date | null;
+}
 
 export type OrderViewer = Pick<UserSession['user'], 'id' | 'role'>;
 
@@ -1600,6 +1608,7 @@ export class OrdersService {
 
   async createPaymentAttempt(
     orderId: string,
+    integration: EcpayIntegration,
     returnUrl: string | null,
   ): Promise<
     OrderResponseDto & { confirmationNumber: string; merchantTradeNo: string }
@@ -1613,6 +1622,13 @@ export class OrdersService {
     const { confirmationNumber } = found;
     if (found.paymentMethod === 'Cash' || !confirmationNumber)
       throw badRequestError('onlinePaymentNotRequired');
+
+    if (integration === 'embedded') {
+      if (!isEmbeddedPaymentMethod(found.paymentMethod))
+        throw badRequestError('embeddedPaymentUnavailable');
+      if (!hasConsumerContact(found.customer))
+        throw badRequestError('paymentContactRequired');
+    }
 
     const deadline = paymentDeadlineOf(found.createdAt, found.pickupTime);
 
@@ -1639,10 +1655,86 @@ export class OrdersService {
 
       await tx
         .insert(ecpayPaymentAttempt)
-        .values({ merchantTradeNo, orderId, returnUrl });
+        .values({ merchantTradeNo, orderId, integration, returnUrl });
     });
 
     return { ...found, confirmationNumber, merchantTradeNo };
+  }
+
+  async startEmbeddedPayment(
+    merchantTradeNo: string,
+    viewer: OrderViewer | null,
+    accessToken: string | null,
+  ): Promise<Date> {
+    const [found] = await this.db
+      .select({
+        createdAt: order.createdAt,
+        orderId: order.id,
+        orderStatus: order.orderStatus,
+        pickupTime: order.pickupTime,
+      })
+      .from(ecpayPaymentAttempt)
+      .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          eq(ecpayPaymentAttempt.integration, 'embedded'),
+        ),
+      );
+    if (
+      !found ||
+      !(await this.canReadOrderById(found.orderId, viewer, accessToken))
+    )
+      throw notFoundError('orderNotFound');
+
+    if (
+      found.orderStatus !== 'OrderPaymentDue' ||
+      Date.now() >
+        paymentDeadlineOf(found.createdAt, found.pickupTime).getTime()
+    )
+      throw badRequestError('notAwaitingPayment');
+
+    const [stamped] = await this.db
+      .update(ecpayPaymentAttempt)
+      .set({ paymentRequestedAt: new Date(), updatedAt: new Date() })
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          isNull(ecpayPaymentAttempt.paymentRequestedAt),
+        ),
+      )
+      .returning({
+        paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
+      });
+
+    if (!stamped?.paymentRequestedAt)
+      throw conflictError('embeddedPaymentAlreadyRequested');
+
+    return stamped.paymentRequestedAt;
+  }
+
+  async releaseEmbeddedPaymentRequest(
+    merchantTradeNo: string,
+    requestedAt: Date,
+  ): Promise<void> {
+    await this.db
+      .update(ecpayPaymentAttempt)
+      .set({ paymentRequestedAt: null, updatedAt: new Date() })
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          eq(ecpayPaymentAttempt.paymentRequestedAt, requestedAt),
+        ),
+      );
+  }
+
+  async isEmbeddedPaymentAttempt(merchantTradeNo: string): Promise<boolean> {
+    const [found] = await this.db
+      .select({ integration: ecpayPaymentAttempt.integration })
+      .from(ecpayPaymentAttempt)
+      .where(eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo));
+
+    return found?.integration === 'embedded';
   }
 
   async findPaymentReturnUrl(merchantTradeNo: string): Promise<string | null> {
@@ -1821,9 +1913,9 @@ export class OrdersService {
 
   async findOrdersToReconcile(limit: number): Promise<
     {
+      attempts: ReconcilableAttempt[];
       confirmationNumber: string | null;
       id: string;
-      merchantTradeNos: string[];
       orderStatus: OrderStatus;
       paymentDeadline: Date;
       paymentMethod: PaymentMethod;
@@ -1855,8 +1947,10 @@ export class OrdersService {
     const attempts = candidates.length
       ? await this.db
           .select({
+            integration: ecpayPaymentAttempt.integration,
             merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
             orderId: ecpayPaymentAttempt.orderId,
+            paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
           })
           .from(ecpayPaymentAttempt)
           .where(
@@ -1870,9 +1964,13 @@ export class OrdersService {
 
     return candidates.map((candidate) => ({
       ...candidate,
-      merchantTradeNos: attempts
+      attempts: attempts
         .filter(({ orderId }) => orderId === candidate.id)
-        .map(({ merchantTradeNo }) => merchantTradeNo),
+        .map(({ integration, merchantTradeNo, paymentRequestedAt }) => ({
+          integration,
+          merchantTradeNo,
+          paymentRequestedAt,
+        })),
     }));
   }
 

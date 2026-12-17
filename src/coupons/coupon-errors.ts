@@ -14,6 +14,7 @@ export const couponErrorCodes = [
   'couponNotFound',
   'currencyMixed',
   'expired',
+  'fixedValueNotInteger',
   'grantExpired',
   'grantInactive',
   'inUse',
@@ -35,6 +36,7 @@ export const couponErrorCodes = [
   'requiredSectionMissing',
   'scheduleInvalid',
   'usedUp',
+  'walletOnly',
 ] as const;
 
 type CouponErrorCode = (typeof couponErrorCodes)[number];

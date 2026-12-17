@@ -26,5 +26,13 @@
   "staff_order_problem": {
     "title": "{organizationName}：付款异常",
     "body": "{orderNumber} 号订单付款异常，请查看。"
+  },
+  "attendance_submitted": {
+    "title": "{organizationName}：{requestName}申请待审核",
+    "body": "{employeeName} 提交了{requestName}申请，期间 {period}。"
+  },
+  "attendance_reviewed": {
+    "title": "{organizationName}：您的{requestName}申请{result}",
+    "body": "{reviewerName} 已审核您的{requestName}申请（{period}）。"
   }
 }

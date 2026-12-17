@@ -62,6 +62,7 @@ describe('後台用到的 admin／organization plugin 端點', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

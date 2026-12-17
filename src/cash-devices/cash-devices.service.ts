@@ -29,6 +29,7 @@ import {
   cashDeviceEvent,
   type CashDenominations,
   type CashDeviceEvent,
+  type CashDeviceEventType,
 } from '../db/schema/cash-devices.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -47,6 +48,8 @@ import {
 import {
   CASH_DEVICE_EVENT_DATE_FILTER_FIELDS,
   CASH_DEVICE_EVENT_ENUM_FILTER_FIELDS,
+  CASH_DEVICE_EVENT_NUMBER_FILTER_FIELDS,
+  CASH_DEVICE_EVENT_STRING_FILTER_FIELDS,
   type CashDeviceEventListResponseDto,
   type CashDeviceEventQueryDto,
   type CashDeviceEventResponseDto,
@@ -82,6 +85,7 @@ const isSameEvent = (row: CashDeviceEvent, input: CashDeviceEventInput) =>
   row.amount === input.amount &&
   row.reportedAmount === input.reportedAmount &&
   row.depositedAmount === input.depositedAmount &&
+  (row.note || null) === (input.note || null) &&
   JSON.stringify(sortedDenominations(row.denominations)) ===
     JSON.stringify(input.denominations);
 
@@ -98,10 +102,27 @@ const toEventResponse = (
       : toAmount(Number(row.depositedAmount) - Number(row.reportedAmount)),
 });
 
+const lastEventAtSql = (type: CashDeviceEventType) =>
+  sql<Date | null>`(select max(${cashDeviceEvent.occurredAt}) from ${cashDeviceEvent} where ${and(eq(cashDeviceEvent.deviceId, cashDevice.id), eq(cashDeviceEvent.type, type))})`.mapWith(
+    cashDeviceEvent.occurredAt,
+  );
+
+const deletableSql = sql<boolean>`not exists (select 1 from ${cashDeviceEvent} where ${eq(cashDeviceEvent.deviceId, cashDevice.id)})`;
+
 const CASH_DEVICE_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   vendor: 'last',
   model: 'last',
   lastSeenAt: 'last',
+  lastRefilledAt: 'last',
+  lastCollectedAt: 'last',
+};
+
+const CASH_DEVICE_EVENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  amount: 'last',
+  reportedAmount: 'last',
+  depositedAmount: 'last',
+  difference: 'last',
+  createdByEmail: 'last',
 };
 
 @Injectable()
@@ -130,6 +151,8 @@ export class CashDevicesService {
       model: cashDevice.model,
       status: cashDevice.status,
       lastSeenAt: cashDevice.lastSeenAt,
+      lastRefilledAt: lastEventAtSql('refill'),
+      lastCollectedAt: lastEventAtSql('collection'),
       createdAt: cashDevice.createdAt,
       updatedAt: cashDevice.updatedAt,
     };
@@ -168,6 +191,14 @@ export class CashDevicesService {
           ilike(cashDevice.vendor, `%${escapeLike(value)}%`),
           ilike(cashDevice.model, `%${escapeLike(value)}%`),
           ilike(localTimeText(cashDevice.lastSeenAt), `%${escapeLike(value)}%`),
+          ilike(
+            localTimeText(fieldMap.lastRefilledAt),
+            `%${escapeLike(value)}%`,
+          ),
+          ilike(
+            localTimeText(fieldMap.lastCollectedAt),
+            `%${escapeLike(value)}%`,
+          ),
           ilike(localTimeText(cashDevice.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(cashDevice.updatedAt), `%${escapeLike(value)}%`),
         ],
@@ -175,7 +206,18 @@ export class CashDevicesService {
     );
 
     const [data, [{ total }]] = await Promise.all([
-      this.db.query.cashDevice.findMany({ where, orderBy, limit, offset }),
+      this.db
+        .select({
+          ...getTableColumns(cashDevice),
+          deletable: deletableSql,
+          lastRefilledAt: lastEventAtSql('refill'),
+          lastCollectedAt: lastEventAtSql('collection'),
+        })
+        .from(cashDevice)
+        .where(where)
+        .orderBy(...orderBy)
+        .limit(limit)
+        .offset(offset),
       this.db.select({ total: count() }).from(cashDevice).where(where),
     ]);
 
@@ -254,6 +296,11 @@ export class CashDevicesService {
 
     const fieldMap: Record<string, Column | SQL> = {
       type: sql`${cashDeviceEvent.type}::text`,
+      amount: cashDeviceEvent.amount,
+      reportedAmount: cashDeviceEvent.reportedAmount,
+      depositedAmount: cashDeviceEvent.depositedAmount,
+      difference: sql`${cashDeviceEvent.depositedAmount} - ${cashDeviceEvent.reportedAmount}`,
+      createdByEmail: user.email,
       occurredAt: cashDeviceEvent.occurredAt,
     };
 
@@ -262,7 +309,14 @@ export class CashDevicesService {
       orderByDirection(cashDeviceEvent.id, sortDirection),
     ];
     const orderBy = sortBy
-      ? [orderByDirection(fieldMap[sortBy], sortDirection), ...tiebreakers]
+      ? [
+          orderByDirection(
+            fieldMap[sortBy],
+            sortDirection,
+            CASH_DEVICE_EVENT_SORT_NULLS[sortBy],
+          ),
+          ...tiebreakers,
+        ]
       : tiebreakers;
 
     const where = and(
@@ -273,9 +327,10 @@ export class CashDevicesService {
             filterOperator,
             filterValue,
             fieldMap,
-            [],
+            CASH_DEVICE_EVENT_STRING_FILTER_FIELDS,
             CASH_DEVICE_EVENT_DATE_FILTER_FIELDS,
             CASH_DEVICE_EVENT_ENUM_FILTER_FIELDS,
+            CASH_DEVICE_EVENT_NUMBER_FILTER_FIELDS,
           )
         : undefined,
     );
@@ -286,7 +341,11 @@ export class CashDevicesService {
         .orderBy(...orderBy)
         .limit(limit)
         .offset(offset),
-      this.db.select({ total: count() }).from(cashDeviceEvent).where(where),
+      this.db
+        .select({ total: count() })
+        .from(cashDeviceEvent)
+        .leftJoin(user, eq(user.id, cashDeviceEvent.createdBy))
+        .where(where),
     ]);
 
     return { data: rows.map(toEventResponse), total };

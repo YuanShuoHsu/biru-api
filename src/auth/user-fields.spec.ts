@@ -139,6 +139,7 @@ describe('經由 Better Auth 更新使用者', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => zhTW } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

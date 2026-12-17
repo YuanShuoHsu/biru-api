@@ -33,6 +33,7 @@ describe('連結 Google 換掉頭像時寫下異動紀錄', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
       { store: (_kind: string, image: string) => image } as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

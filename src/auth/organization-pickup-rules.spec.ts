@@ -70,6 +70,7 @@ describe('門市送出的自取規則欄位一律忽略', () => {
         t: (_key: string, { lang }: { lang: string }) => authTranslations(lang),
       } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

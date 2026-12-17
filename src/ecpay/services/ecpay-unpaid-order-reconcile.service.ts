@@ -1,10 +1,15 @@
+import type { EcpayIntegration } from '../../db/schema/ecpay-payment-attempts.js';
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import { QUERY_INTERVAL_MS, sleep } from '../utils/ecpay.js';
 
-import { OrdersService } from '../../orders/orders.service.js';
+import {
+  OrdersService,
+  type ReconcilableAttempt,
+} from '../../orders/orders.service.js';
 
 import { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
+import { EcpayEmbeddedService } from './ecpay-embedded.service.js';
 import {
   EcpayQueryTradeInfoService,
   EcpayRateLimitedError,
@@ -22,6 +27,19 @@ const RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000;
 
 const UNPAID_GRACE_MS = 15 * 60 * 1000;
 
+// https://developers.ecpay.com.tw/9083/
+const EMBEDDED_BANK_PENDING_MS = 40 * 60 * 1000;
+
+const QUERY_API_LABELS: Record<EcpayIntegration, string> = {
+  aio: '全方位金流 QueryTradeInfo',
+  embedded: '站內付查詢訂單',
+};
+
+interface TradeCheck {
+  tradeStatus: string;
+  unpaidSettlesAt: number;
+}
+
 const ESCALATE_AFTER_FAILURES = 3;
 
 @Injectable()
@@ -34,12 +52,13 @@ export class EcpayUnpaidOrderReconcileService {
   private readonly lastQueriedAt = new Map<string, number>();
   private readonly checkedAttempts = new Map<
     string,
-    Map<string, { logId: string; tradeStatus: string }>
+    Map<string, TradeCheck & { logId: string }>
   >();
 
   constructor(
     private readonly ordersService: OrdersService,
     private readonly ecpayQueryTradeInfoService: EcpayQueryTradeInfoService,
+    private readonly ecpayEmbeddedService: EcpayEmbeddedService,
     private readonly ecpayCallbackLogService: EcpayCallbackLogService,
   ) {}
 
@@ -74,17 +93,18 @@ export class EcpayUnpaidOrderReconcileService {
     const orderIdsToCancel: string[] = [];
     const orderIdsReconciled: string[] = [];
     const pendingQuery: {
+      attempts: ReconcilableAttempt[];
       cancellable: boolean;
       confirmationNumber: string;
       id: string;
-      merchantTradeNos: string[];
       paymentDeadline: Date;
+      unqueriedChecks: TradeCheck[];
     }[] = [];
 
     for (const {
+      attempts,
       confirmationNumber,
       id,
-      merchantTradeNos,
       orderStatus,
       paymentDeadline,
       paymentMethod,
@@ -92,22 +112,38 @@ export class EcpayUnpaidOrderReconcileService {
       const cancellable = orderStatus === 'OrderPaymentDue';
 
       // 從沒送出過付款的訂單，綠界那邊不會有交易
-      if (
-        paymentMethod === 'Cash' ||
-        !confirmationNumber ||
-        !merchantTradeNos.length
-      ) {
+      if (paymentMethod === 'Cash' || !confirmationNumber || !attempts.length) {
         if (cancellable) orderIdsToCancel.push(id);
 
         continue;
       }
 
+      // 沒送出建立交易的站內付嘗試，綠界不會扣款
+      const queryable = attempts.filter(
+        ({ integration, paymentRequestedAt }) =>
+          integration === 'aio' || paymentRequestedAt,
+      );
+      const unqueriedCheck: TradeCheck = {
+        tradeStatus: ECPAY_TRADE_STATUS.Unpaid,
+        unpaidSettlesAt: 0,
+      };
+      const unqueriedChecks =
+        queryable.length < attempts.length ? [unqueriedCheck] : [];
+
+      if (!queryable.length) {
+        if (this.shouldCancel(unqueriedCheck, paymentDeadline))
+          (cancellable ? orderIdsToCancel : orderIdsReconciled).push(id);
+
+        continue;
+      }
+
       pendingQuery.push({
+        attempts: queryable,
         cancellable,
         confirmationNumber,
         id,
-        merchantTradeNos,
         paymentDeadline,
+        unqueriedChecks,
       });
     }
 
@@ -122,34 +158,46 @@ export class EcpayUnpaidOrderReconcileService {
     let queried = 0;
 
     for (const {
+      attempts,
       cancellable,
       confirmationNumber,
       id,
-      merchantTradeNos,
       paymentDeadline,
+      unqueriedChecks,
     } of pendingQuery) {
       const budget = QUERY_LIMIT_PER_RUN - queried;
       if (budget <= 0) break;
       const checked = this.checkedAttempts.get(id) ?? new Map();
-      const unchecked = merchantTradeNos.filter((no) => !checked.has(no));
+      const unchecked = attempts.filter(
+        ({ merchantTradeNo }) => !checked.has(merchantTradeNo),
+      );
       if (queried > 0 && unchecked.length > budget) continue;
 
-      const tradeNosToQuery = unchecked.slice(0, budget);
+      const attemptsToQuery = unchecked.slice(0, budget);
       this.checkedAttempts.set(id, checked);
       this.lastQueriedAt.set(id, Date.now());
+
+      let querying: EcpayIntegration | undefined;
 
       try {
         let recovered = false;
 
         // 新到舊逐筆查，任一次嘗試付了款就以那筆認列
-        for (const merchantTradeNo of tradeNosToQuery) {
+        for (const {
+          integration,
+          merchantTradeNo,
+          paymentRequestedAt,
+        } of attemptsToQuery) {
+          querying = integration;
           if (queried > 0) await sleep(QUERY_INTERVAL_MS);
           queried += 1;
 
           const result =
-            await this.ecpayQueryTradeInfoService.queryTradeInfo(
-              merchantTradeNo,
-            );
+            integration === 'embedded'
+              ? await this.ecpayEmbeddedService.queryTrade(merchantTradeNo)
+              : await this.ecpayQueryTradeInfoService.queryTradeInfo(
+                  merchantTradeNo,
+                );
 
           const logId = await this.ecpayCallbackLogService.record({
             endpoint: 'query',
@@ -172,23 +220,24 @@ export class EcpayUnpaidOrderReconcileService {
           checked.set(merchantTradeNo, {
             logId,
             tradeStatus: result.TradeStatus,
+            unpaidSettlesAt:
+              integration === 'embedded' && paymentRequestedAt
+                ? paymentRequestedAt.getTime() + EMBEDDED_BANK_PENDING_MS
+                : 0,
           });
         }
 
         this.failureCounts.delete(id);
 
-        if (recovered || checked.size < merchantTradeNos.length) continue;
+        if (recovered || checked.size < attempts.length) continue;
 
         this.checkedAttempts.delete(id);
         const logIds = [...checked.values()].map(({ logId }) => logId);
-        const tradeStatuses = [...checked.values()].map(
-          ({ tradeStatus }) => tradeStatus,
-        );
+        const checks = [...checked.values(), ...unqueriedChecks];
+        const tradeStatuses = checks.map(({ tradeStatus }) => tradeStatus);
 
         if (
-          tradeStatuses.every((tradeStatus) =>
-            this.shouldCancel(tradeStatus, paymentDeadline),
-          )
+          checks.every((check) => this.shouldCancel(check, paymentDeadline))
         ) {
           if (cancellable) orderIdsToCancel.push(id);
           else orderIdsReconciled.push(id);
@@ -214,15 +263,18 @@ export class EcpayUnpaidOrderReconcileService {
 
         const message = error instanceof Error ? error.message : String(error);
 
+        const queryApi = querying ? QUERY_API_LABELS[querying] : '綠界';
         const failures = (this.failureCounts.get(id) ?? 0) + 1;
         this.failureCounts.set(id, failures);
 
         if (failures >= ESCALATE_AFTER_FAILURES)
           this.logger.error(
-            `訂單 ${confirmationNumber} 已連續 ${failures} 次查證失敗，這筆錢收了沒仍無從得知：${message}`,
+            `訂單 ${confirmationNumber} 已連續 ${failures} 次以${queryApi}查證失敗，這筆錢收了沒仍無從得知：${message}`,
           );
         else
-          this.logger.warn(`查證訂單 ${confirmationNumber} 失敗：${message}`);
+          this.logger.warn(
+            `以${queryApi}查證訂單 ${confirmationNumber} 失敗：${message}`,
+          );
       }
     }
 
@@ -230,7 +282,10 @@ export class EcpayUnpaidOrderReconcileService {
     await this.ordersService.markReconciled(orderIdsReconciled);
   }
 
-  private shouldCancel(tradeStatus: string, paymentDeadline: Date): boolean {
+  private shouldCancel(
+    { tradeStatus, unpaidSettlesAt }: TradeCheck,
+    paymentDeadline: Date,
+  ): boolean {
     if (
       tradeStatus === ECPAY_TRADE_STATUS.NotFound ||
       tradeStatus === ECPAY_TRADE_STATUS.Failed
@@ -239,7 +294,10 @@ export class EcpayUnpaidOrderReconcileService {
 
     if (tradeStatus !== ECPAY_TRADE_STATUS.Unpaid) return false;
 
-    return paymentDeadline.getTime() < Date.now() - UNPAID_GRACE_MS;
+    return (
+      paymentDeadline.getTime() < Date.now() - UNPAID_GRACE_MS &&
+      unpaidSettlesAt < Date.now()
+    );
   }
 
   private async recoverPaidOrder(result: {

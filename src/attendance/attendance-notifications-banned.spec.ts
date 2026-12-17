@@ -1,11 +1,14 @@
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { I18nService } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { MailsService } from '../mails/mails.service.js';
+import type { NotificationsService } from '../push/notifications.service.js';
 
 import { AttendanceNotificationsService } from './attendance-notifications.service.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
@@ -18,6 +21,7 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
   let service: AttendanceNotificationsService;
   const sendAttendanceNotification = vi.fn();
   const sendAnnualLeaveEntitlement = vi.fn();
+  const pushToAdminUsers = vi.fn<NotificationsService['pushToAdminUsers']>();
   const now = new Date();
 
   beforeAll(async () => {
@@ -31,6 +35,8 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
         sendAnnualLeaveEntitlement,
       } as unknown as MailsService,
       new AttendanceShiftsService(db as unknown as DrizzleDB),
+      { pushToAdminUsers } as unknown as NotificationsService,
+      { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
     );
   }, 60_000);
 
@@ -41,6 +47,7 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
   beforeEach(async () => {
     sendAttendanceNotification.mockReset();
     sendAnnualLeaveEntitlement.mockReset();
+    pushToAdminUsers.mockReset().mockResolvedValue(false);
     await client.exec(
       'truncate attendance_annual_leave_notice, attendance_employee, member, organization, "user" cascade',
     );
@@ -103,6 +110,63 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
       reason: '',
     });
 
+    expect(recipientsOf(sendAttendanceNotification)).toEqual([
+      'amy@example.com',
+    ]);
+  });
+
+  it('送審通知推播到的審核者不再寄信，沒推播到的照常寄', async () => {
+    pushToAdminUsers.mockImplementation(([userId]) =>
+      Promise.resolve(userId === 'owner'),
+    );
+
+    await service.onSubmitted(subject('emp-amy'));
+
+    expect(recipientsOf(sendAttendanceNotification)).toEqual([
+      'lapsed@example.com',
+    ]);
+    expect(pushToAdminUsers).toHaveBeenCalledTimes(2);
+    expect(pushToAdminUsers).toHaveBeenCalledWith(['owner'], expect.anything());
+    expect(pushToAdminUsers).toHaveBeenCalledWith(
+      ['lapsed'],
+      expect.anything(),
+    );
+  });
+
+  it('審核結果推播到員工就不寄信', async () => {
+    pushToAdminUsers.mockResolvedValue(true);
+
+    await service.onReviewed({
+      ...subject('emp-amy'),
+      reviewerUserId: 'owner',
+      status: 'rejected',
+      reason: '',
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledWith(
+      ['amy'],
+      expect.objectContaining({
+        title: 'push.attendance_reviewed.title',
+        args: { organizationName: '碧露', reviewerName: 'Owner' },
+      }),
+    );
+    const [[, message]] = pushToAdminUsers.mock.calls;
+    expect(message.localizedArgs?.('en')).toMatchObject({
+      requestName: 'mail.attendance_notification.kinds.leave',
+      result: 'mail.attendance_notification.results.rejected',
+    });
+    expect(sendAttendanceNotification).not.toHaveBeenCalled();
+  });
+
+  it('審核結果推播不到員工時改寄信', async () => {
+    await service.onReviewed({
+      ...subject('emp-amy'),
+      reviewerUserId: 'owner',
+      status: 'approved',
+      reason: '',
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledWith(['amy'], expect.anything());
     expect(recipientsOf(sendAttendanceNotification)).toEqual([
       'amy@example.com',
     ]);

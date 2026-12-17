@@ -278,6 +278,45 @@ describe('CouponsService.getAvailable 每人限用次數', () => {
       ).resolves.toMatchObject({ discount: 50, userCouponId: 'future-bday' });
     });
 
+    it('自動發放且未公開的券，沒有錢包券時不能只輸入代碼使用', async () => {
+      await db
+        .update(coupon)
+        .set({ issueTrigger: 'birthday' })
+        .where(eq(coupon.id, 'bday'));
+
+      for (const userId of ['a', null])
+        await expect(
+          service.getApplicableCoupon('org', 'BDAY', items, userId),
+        ).rejects.toMatchObject({ response: { code: 'walletOnly' } });
+
+      await addVoucher('future-bday', 'bday', future);
+      await expect(
+        service.getApplicableCoupon('org', 'BDAY', items, 'a'),
+      ).resolves.toMatchObject({ discount: 50, userCouponId: 'future-bday' });
+    });
+
+    it('可領取且未公開的券，沒領取時不能只輸入代碼使用', async () => {
+      await db
+        .update(coupon)
+        .set({ isClaimable: true })
+        .where(eq(coupon.id, 'bday'));
+
+      await expect(
+        service.getApplicableCoupon('org', 'BDAY', items, 'a'),
+      ).rejects.toMatchObject({ response: { code: 'walletOnly' } });
+    });
+
+    it('自動發放或可領取但公開的券，照常可以輸入代碼使用', async () => {
+      await db
+        .update(coupon)
+        .set({ isClaimable: true, issueTrigger: 'signup', isPublic: true })
+        .where(eq(coupon.id, 'bday'));
+
+      await expect(
+        service.getApplicableCoupon('org', 'BDAY', items, null),
+      ).resolves.toMatchObject({ discount: 50, userCouponId: null });
+    });
+
     it('核銷時錢包券已過期就拒絕', async () => {
       await addVoucher('expired-bday', 'bday', past);
       const [found] = await db

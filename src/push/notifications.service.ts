@@ -10,6 +10,7 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
+import type { Language } from '../db/schema/enums.js';
 import {
   pushSubscription,
   pushSubscriptionTarget,
@@ -37,6 +38,7 @@ export type PushMessage = {
   title: I18nPath;
   body: I18nPath;
   args: Record<string, string>;
+  localizedArgs?: (lang: Language) => Record<string, string>;
   path: string;
   tag: string;
   ttlSeconds: number;
@@ -135,9 +137,19 @@ export class NotificationsService {
 
   private async pushTo(
     { id, endpoint, p256dh, auth, lang }: PushSubscription,
-    { title, body, args, path, tag, ttlSeconds, actions }: PushMessage,
+    {
+      title,
+      body,
+      args: sharedArgs,
+      localizedArgs,
+      path,
+      tag,
+      ttlSeconds,
+      actions,
+    }: PushMessage,
     vapidDetails: VapidDetails,
   ): Promise<boolean> {
+    const args = { ...sharedArgs, ...localizedArgs?.(lang) };
     const { hostname, protocol } = new URL(endpoint);
     const addresses =
       protocol === 'https:'

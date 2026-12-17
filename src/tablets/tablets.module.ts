@@ -12,5 +12,6 @@ import { TabletsService } from './tablets.service.js';
     TabletsController,
   ],
   providers: [TabletsService],
+  exports: [TabletsService],
 })
 export class TabletsModule {}

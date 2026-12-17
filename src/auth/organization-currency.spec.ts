@@ -69,6 +69,7 @@ describe('門市幣別只接受金流支援的幣別', () => {
         t: (_key: string, { lang }: { lang: string }) => authTranslations(lang),
       } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

@@ -1,7 +1,8 @@
 // https://docs.nestjs.com/exception-filters
+// https://docs.sentry.io/platforms/javascript/guides/nestjs/#using-a-custom-global-filter
 
 import {
-  ArgumentsHost,
+  type ArgumentsHost,
   BadRequestException,
   Catch,
   ExceptionFilter,
@@ -10,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
 
-import { captureException } from '@sentry/nestjs';
+import { captureException, SentryExceptionCaptured } from '@sentry/nestjs';
 
 import { I18nContext, I18nValidationException } from 'nestjs-i18n';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
@@ -25,6 +26,7 @@ export class AllExceptionsFilter
     super(adapterHost.httpAdapter);
   }
 
+  @SentryExceptionCaptured()
   catch(caught: unknown, host: ArgumentsHost): void {
     const i18n = I18nContext.current<I18nTranslations>(host);
 
@@ -48,10 +50,12 @@ export class AllExceptionsFilter
 
     const ctx = host.switchToHttp();
 
-    if (httpStatus >= Number(HttpStatus.INTERNAL_SERVER_ERROR)) {
-      const { user } = ctx.getRequest<{ user?: { id: string } | null }>();
-      captureException(exception, user ? { user: { id: user.id } } : undefined);
-    }
+    // https://docs.sentry.io/platforms/javascript/guides/nestjs/#using-error-filters-for-specific-exception-types
+    if (
+      exception instanceof HttpException &&
+      httpStatus >= Number(HttpStatus.INTERNAL_SERVER_ERROR)
+    )
+      captureException(exception);
 
     const isProduction = process.env.NODE_ENV === 'production';
 

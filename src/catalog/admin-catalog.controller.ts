@@ -16,6 +16,12 @@ import { AdminGuard } from '../common/guards/admin.guard.js';
 import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
+import {
+  CATALOG_ITEM_AUDIT,
+  CATALOG_MODIFIER_AUDIT,
+  CREATED_CATALOG_ITEM_AUDIT,
+  CREATED_CATALOG_MODIFIER_AUDIT,
+} from './catalog-audit.js';
 import { CatalogService } from './catalog.service.js';
 import {
   CatalogItemListResponseDto,
@@ -134,30 +140,7 @@ export class AdminCatalogController {
   }
 
   @Post('sections/:catalogSectionId/items')
-  @Audit(
-    { resource: 'catalogItem', idSource: { response: true } },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', response: true },
-      via: {
-        table: 'catalogItemModifierGroup',
-        ownerColumn: 'catalogItemId',
-      },
-    },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', response: true },
-      via: {
-        table: 'catalogItemExcludedModifier',
-        ownerColumn: 'catalogItemId',
-      },
-    },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', response: true },
-      via: { table: 'catalogItemAddOn', ownerColumn: 'catalogItemId' },
-    },
-  )
+  @Audit(...CREATED_CATALOG_ITEM_AUDIT)
   @ApiOperation({ summary: '在品牌目錄分類建立品項' })
   async createItem(
     @Param('catalogSectionId') catalogSectionId: string,
@@ -216,30 +199,7 @@ export class AdminCatalogController {
   }
 
   @Patch('items/:catalogItemId')
-  @Audit(
-    { resource: 'catalogItem', idSource: { param: 'catalogItemId' } },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
-      via: {
-        table: 'catalogItemModifierGroup',
-        ownerColumn: 'catalogItemId',
-      },
-    },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
-      via: {
-        table: 'catalogItemExcludedModifier',
-        ownerColumn: 'catalogItemId',
-      },
-    },
-    {
-      resource: 'catalogItem',
-      idSource: { column: 'catalogItemId', param: 'catalogItemId' },
-      via: { table: 'catalogItemAddOn', ownerColumn: 'catalogItemId' },
-    },
-  )
+  @Audit(...CATALOG_ITEM_AUDIT)
   @ApiOperation({ summary: '更新目錄品項' })
   async updateItem(
     @Param('catalogItemId') catalogItemId: string,
@@ -339,14 +299,7 @@ export class AdminCatalogController {
   }
 
   @Post('modifier-groups/:catalogModifierGroupId/modifiers')
-  @Audit(
-    { resource: 'catalogModifier', idSource: { response: true } },
-    {
-      resource: 'catalogModifier',
-      idSource: { column: 'catalogModifierId', response: true },
-      via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
-    },
-  )
+  @Audit(...CREATED_CATALOG_MODIFIER_AUDIT)
   @ApiOperation({ summary: '在目錄選項群組建立選項' })
   async createModifier(
     @Param('catalogModifierGroupId') catalogModifierGroupId: string,
@@ -394,14 +347,7 @@ export class AdminCatalogController {
   }
 
   @Patch('modifiers/:catalogModifierId')
-  @Audit(
-    { resource: 'catalogModifier', idSource: { param: 'catalogModifierId' } },
-    {
-      resource: 'catalogModifier',
-      idSource: { column: 'catalogModifierId', param: 'catalogModifierId' },
-      via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
-    },
-  )
+  @Audit(...CATALOG_MODIFIER_AUDIT)
   @ApiOperation({ summary: '更新目錄選項' })
   async updateModifier(
     @Param('catalogModifierId') catalogModifierId: string,

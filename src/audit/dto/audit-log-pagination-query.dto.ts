@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 
@@ -63,6 +64,16 @@ export class AuditLogPaginationQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   ancestorId?: string;
+
+  @ApiPropertyOptional({
+    description: '連同祖先含 resourceId 的紀錄一起列出，例如訂單的發票',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  includeDescendants?: boolean;
 
   @ApiPropertyOptional({
     enum: AUDIT_LOG_ALL_FILTER_FIELDS,

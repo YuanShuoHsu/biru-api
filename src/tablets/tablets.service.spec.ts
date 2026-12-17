@@ -1,5 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite';
 import type { ConfigService } from '@nestjs/config';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { Request, Response } from 'express';
@@ -7,6 +8,7 @@ import type { Request, Response } from 'express';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { TABLET_REVOKED_EVENT } from '../events/tablet-revoked.event.js';
 
 import {
   hashSecret,
@@ -29,6 +31,7 @@ describe('TabletsService（PGlite）', () => {
   let client: PGlite;
   let service: TabletsService;
   let controller: TabletPairingsController;
+  const emit = vi.fn();
 
   const pair = (code: string, name = '櫃台平板') =>
     service.approve('org', 'owner', { code, name, purpose: 'order' });
@@ -74,6 +77,7 @@ describe('TabletsService（PGlite）', () => {
       {
         getOrThrow: () => 'http://admin.test',
       } as unknown as ConfigService,
+      { emit } as unknown as EventEmitter2,
     );
     controller = new TabletPairingsController(service);
   }, 60_000);
@@ -83,6 +87,7 @@ describe('TabletsService（PGlite）', () => {
   });
 
   beforeEach(async () => {
+    emit.mockClear();
     await client.exec(`
       truncate tablet_pairing, tablet_device, organization, "user", deleted_record cascade;
       insert into "user" (id, name, first_name, email, lang) values ('owner', 'Owner', 'Owner', 'owner@example.com', 'zh-TW');
@@ -339,6 +344,11 @@ describe('TabletsService（PGlite）', () => {
       { id: device.id, credential_hash: null, revoked: true },
       { id: unclaimed.id, credential_hash: null, revoked: true },
     ]);
+    expect(emit.mock.calls).toEqual([
+      [TABLET_REVOKED_EVENT, { tabletId: device.id }],
+      [TABLET_REVOKED_EVENT, { tabletId: unclaimed.id }],
+    ]);
+    expect(await service.isActive(device.id)).toBe(false);
     const captured = await client.query(`select id from deleted_record`);
     expect(captured.rows).toEqual([]);
   });
@@ -346,6 +356,7 @@ describe('TabletsService（PGlite）', () => {
   it('撤銷不存在、已撤銷或別店的平板回 404', async () => {
     const { device } = await pairTablet();
     await service.revoke('org', device.id);
+    emit.mockClear();
 
     for (const [organizationId, id] of [
       ['org', device.id],
@@ -360,12 +371,19 @@ describe('TabletsService（PGlite）', () => {
     await expect(
       service.revoke('other', other.device.id),
     ).rejects.toMatchObject({ status: 404 });
+    expect(emit).not.toHaveBeenCalled();
+    expect(await service.isActive(other.device.id)).toBe(true);
   });
 
   it('帶舊憑證重新綁定時撤銷舊平板', async () => {
     const first = await pairTablet('第一次');
+    expect(emit).not.toHaveBeenCalled();
 
     const second = await pairTablet('第二次', first.credential);
+
+    expect(emit).toHaveBeenCalledExactlyOnceWith(TABLET_REVOKED_EVENT, {
+      tabletId: first.device.id,
+    });
 
     expect(await service.findByCredential(first.credential)).toBeNull();
     expect(await service.findByCredential(second.credential)).toMatchObject({
