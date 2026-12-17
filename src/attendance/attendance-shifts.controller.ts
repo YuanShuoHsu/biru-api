@@ -55,6 +55,8 @@ import {
   CreateAttendanceShiftsDto,
   UpdateAttendanceShiftDto,
 } from './dto/create-attendance-shifts.dto.js';
+import { StaffBenefitsResponseDto } from './dto/staff-benefits-response.dto.js';
+import { StaffBenefitsService } from './staff-benefits.service.js';
 
 @ApiTags('attendance')
 @ApiParam({ name: 'organizationSlug', type: String })
@@ -63,6 +65,7 @@ export class AttendanceShiftsController {
   constructor(
     private readonly attendanceShiftCsvService: AttendanceShiftCsvService,
     private readonly attendanceShiftsService: AttendanceShiftsService,
+    private readonly staffBenefitsService: StaffBenefitsService,
   ) {}
 
   @Get('me/shifts')
@@ -88,6 +91,16 @@ export class AttendanceShiftsController {
     @Session() session: UserSession,
   ): Promise<AttendanceShiftResponseDto[]> {
     return this.attendanceShiftsService.punchableShifts(actor(req, session));
+  }
+
+  @Get('me/staff-benefits')
+  @OrganizationMember('organizationSlug')
+  @ApiOperation({ summary: '我今天的員工餐、飲料與折扣' })
+  myStaffBenefits(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+  ): Promise<StaffBenefitsResponseDto> {
+    return this.staffBenefitsService.today(actor(req, session));
   }
 
   @Get('shifts')
