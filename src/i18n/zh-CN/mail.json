@@ -303,6 +303,14 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "name_rejected": {
+    "subject": "请更新您的会员名称",
+    "title": "您的会员名称需要修改",
+    "intro": "您的会员名称未通过审核，因此不会公开显示。请到个人资料设置改用其他名称。",
+    "action": "修改我的名称",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}：{period} 发票申报提醒，请于 {deadline} 前完成申报",
     "title": "发票申报提醒",

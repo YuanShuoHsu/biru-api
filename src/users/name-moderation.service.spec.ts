@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { MailsService } from '../mails/mails.service.js';
 
 import {
   NAME_MODERATION_BATCH_SIZE,
@@ -31,6 +32,7 @@ describe('NameModerationService', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+  const sendNameRejected = vi.fn<MailsService['sendNameRejected']>();
 
   const serviceWith = (env: Record<string, string> = {}) =>
     new NameModerationService(
@@ -38,6 +40,7 @@ describe('NameModerationService', () => {
       {
         get: (name: string) => env[name],
       } as unknown as ConfigService,
+      { sendNameRejected } as unknown as MailsService,
     );
 
   const withKey = () => serviceWith({ GOOGLE_CLOUD_API_KEY: 'key' });
@@ -71,6 +74,7 @@ describe('NameModerationService', () => {
 
   beforeEach(async () => {
     await client.query(`delete from "user"`);
+    sendNameRejected.mockReset();
     fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -201,6 +205,67 @@ describe('NameModerationService', () => {
       expect(await statuses()).toMatchObject([
         { leaderboard_nickname_moderation_status: 'passed' },
       ]);
+    });
+  });
+
+  describe('名稱被拒的通知信', () => {
+    const rejectAll = () =>
+      fetchMock.mockImplementation(() =>
+        Promise.resolve(respond(categories({ Insult: 0.9 }))),
+      );
+
+    it('名稱從待審變成被拒時寄一次信，重審不再寄', async () => {
+      await insertUser('amy', '壞蛋', null);
+      rejectAll();
+
+      await withKey().moderateField('amy', 'name', '壞蛋');
+      await withKey().moderateField('amy', 'name', '壞蛋');
+
+      expect(sendNameRejected).toHaveBeenCalledTimes(1);
+      expect(sendNameRejected).toHaveBeenCalledWith('amy');
+    });
+
+    it('名稱通過時不寄', async () => {
+      await insertUser('amy', '許元碩', null);
+      fetchMock.mockResolvedValue(respond(categories()));
+
+      await expect(
+        withKey().moderateField('amy', 'name', '許元碩'),
+      ).resolves.toBe('passed');
+      expect(sendNameRejected).not.toHaveBeenCalled();
+    });
+
+    it('暱稱被拒時不寄', async () => {
+      await insertUser('amy', '許元碩', '壞蛋');
+      rejectAll();
+
+      await expect(
+        withKey().moderateField('amy', 'nickname', '壞蛋'),
+      ).resolves.toBe('rejected');
+      expect(sendNameRejected).not.toHaveBeenCalled();
+    });
+
+    it('名稱已改掉、沒有寫入時不寄', async () => {
+      await insertUser('amy', '許元碩', null);
+      rejectAll();
+
+      await expect(
+        withKey().moderateField('amy', 'name', '壞蛋'),
+      ).resolves.toBe('rejected');
+      expect(sendNameRejected).not.toHaveBeenCalled();
+    });
+
+    it('補審時被拒的名稱寄信', async () => {
+      await insertUser('amy', '壞蛋', null);
+      await insertUser('bob', '許元碩', null);
+      await client.query(
+        `update "user" set name_moderation_status = 'rejected' where id = 'bob'`,
+      );
+      rejectAll();
+
+      await withKey().moderatePending();
+      expect(sendNameRejected).toHaveBeenCalledTimes(1);
+      expect(sendNameRejected).toHaveBeenCalledWith('amy');
     });
   });
 

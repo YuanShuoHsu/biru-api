@@ -5,6 +5,7 @@ import { and, asc, eq, gt, ne, sql, type SQL } from 'drizzle-orm';
 
 import { user, type ModerationStatus } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { MailsService } from '../mails/mails.service.js';
 
 // https://cloud.google.com/natural-language/docs/reference/rest/v2/documents/moderateText
 const MODERATE_TEXT_URL =
@@ -56,6 +57,7 @@ export class NameModerationService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     configService: ConfigService,
+    private readonly mailsService: MailsService,
   ) {
     this.apiKey =
       configService.get<string>('GOOGLE_CLOUD_API_KEY') || undefined;
@@ -120,11 +122,20 @@ export class NameModerationService {
     const status = await this.moderate(value);
     if (status === 'pending') return status;
 
-    const { value: column, set } = MODERATED_FIELDS[field];
-    await this.db
+    const {
+      value: column,
+      status: statusColumn,
+      set,
+    } = MODERATED_FIELDS[field];
+    const updated = await this.db
       .update(user)
       .set(set(status))
-      .where(and(eq(user.id, userId), eq(column, value)));
+      .where(
+        and(eq(user.id, userId), eq(column, value), ne(statusColumn, status)),
+      )
+      .returning({ id: user.id });
+    if (field === 'name' && status === 'rejected' && updated.length > 0)
+      await this.mailsService.sendNameRejected(userId);
     return status;
   }
 

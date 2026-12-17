@@ -303,6 +303,14 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "name_rejected": {
+    "subject": "회원 이름을 변경해 주세요",
+    "title": "회원 이름 변경이 필요합니다",
+    "intro": "회원 이름이 심사를 통과하지 못해 공개되지 않습니다. 프로필 설정에서 다른 이름으로 변경해 주세요.",
+    "action": "이름 변경하기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}: {period} 세금계산서 신고 알림, {deadline}까지 신고해 주세요",
     "title": "세금계산서 신고 알림",

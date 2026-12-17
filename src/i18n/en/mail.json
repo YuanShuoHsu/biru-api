@@ -303,6 +303,14 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "name_rejected": {
+    "subject": "Please update your member name",
+    "title": "Your member name needs to be changed",
+    "intro": "Your member name didn't pass our review, so it won't be shown publicly. Please change it to a different name in your profile settings.",
+    "action": "Update my name",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}: invoice filing reminder for {period}, file by {deadline}",
     "title": "Invoice filing reminder",

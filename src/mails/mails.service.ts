@@ -326,6 +326,39 @@ export class MailsService {
     return true;
   }
 
+  public async sendNameRejected(userId: string): Promise<void> {
+    const member = await this.db.query.user.findFirst({
+      columns: { email: true, lang: true },
+      where: and(eq(user.id, userId), notBanned(new Date())),
+    });
+    if (!member) return;
+
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(member.lang);
+    const baseUrl = this.configService.get<string>('NEXT_URL');
+    const options = { lang };
+
+    await this.send({
+      to: member.email,
+      subject: this.i18n.t('mail.name_rejected.subject', options),
+      template: 'name-rejected',
+      context: {
+        action: this.i18n.t('mail.name_rejected.action', options),
+        home_url: `${baseUrl}/${lang}`,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.name_rejected.intro', options),
+        productName,
+        salutation: this.i18n.t('mail.name_rejected.salutation', {
+          args: { productName },
+          lang,
+        }),
+        title: this.i18n.t('mail.name_rejected.title', options),
+        trouble_hint: this.i18n.t('mail.name_rejected.trouble_hint', options),
+        url: `${baseUrl}/${lang}/auth/settings`,
+      },
+    });
+  }
+
   public async afterEmailVerification(
     { user }: { user: AccountMailRecipient },
     request?: Request,
