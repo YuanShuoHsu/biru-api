@@ -198,7 +198,7 @@
     "fixedValueNotInteger": "정액 할인은 정수로 입력해야 합니다",
     "grantExpired": "이 쿠폰은 만료되어 발급할 수 없습니다",
     "grantInactive": "이 쿠폰은 비활성화되어 발급할 수 없습니다",
-    "inUse": "이미 고객이 받은 쿠폰이라 삭제할 수 없습니다. 대신 비활성화하세요.",
+    "inUse": "이미 고객이 받았거나 사용한 쿠폰이라 삭제할 수 없습니다. 대신 비활성화하세요.",
     "issueMinSpendRequired": "금액 달성 보상에는 달성 금액을 설정해야 합니다",
     "itemScopeSingleOrganization": "상품 지정 쿠폰은 한 매장에만 적용할 수 있습니다",
     "itemScopeTargetsRequired": "상품 지정 쿠폰은 적용 상품 또는 적용 카테고리를 선택해야 합니다",

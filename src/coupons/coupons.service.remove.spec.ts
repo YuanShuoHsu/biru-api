@@ -84,6 +84,25 @@ describe('CouponsService 刪除與領券、發券同時發生', () => {
     await expect(db.query.coupon.findFirst()).resolves.toBeDefined();
   });
 
+  it('已被訂單使用就不刪除，列表也標為不可刪除', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+         values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')
+         on conflict do nothing;
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, coupon_id, discount_code)
+         values ('order', '{"name":"客人"}', 'pickup', '1', 'OrderDelivered', 'Cash', 'org', 100, 'summer', 'SUMMER');`,
+    );
+
+    await expect(service.findAll()).resolves.toMatchObject({
+      data: [{ claimed: true, id: 'summer' }],
+    });
+    await expect(service.remove('summer')).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'inUse' },
+    });
+    await expect(db.query.coupon.findFirst()).resolves.toBeDefined();
+  });
+
   it('不存在的優惠券回 couponNotFound', async () => {
     await expect(service.remove('missing')).rejects.toMatchObject({
       status: 404,

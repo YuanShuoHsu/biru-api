@@ -8,6 +8,7 @@ import {
   count,
   desc,
   eq,
+  exists,
   gte,
   ilike,
   inArray,
@@ -642,7 +643,7 @@ export class CouponsService {
     ];
     const itemIds = [...new Set(rows.flatMap((r) => r.menuItemIds || []))];
     const couponIds = rows.map(({ id }) => id);
-    const [sections, items, claims] = await Promise.all([
+    const [sections, items, claims, usedByOrders] = await Promise.all([
       sectionIds.length
         ? this.db
             .select({ id: menuSection.id, name: menuSection.name })
@@ -667,7 +668,24 @@ export class CouponsService {
             .where(inArray(userCoupon.couponId, couponIds))
             .groupBy(userCoupon.couponId)
         : [],
+      couponIds.length
+        ? this.db
+            .select({ id: coupon.id })
+            .from(coupon)
+            .where(
+              and(
+                inArray(coupon.id, couponIds),
+                exists(
+                  this.db
+                    .select({ id: order.id })
+                    .from(order)
+                    .where(eq(order.couponId, coupon.id)),
+                ),
+              ),
+            )
+        : [],
     ]);
+    const usedByOrderIds = new Set(usedByOrders.map(({ id }) => id));
     const reservedById = new Map(
       claims.map(({ couponId, reserved }) => [couponId, reserved]),
     );
@@ -680,7 +698,7 @@ export class CouponsService {
 
     const data = rows.map((row) => ({
       ...row,
-      claimed: reservedById.has(row.id),
+      claimed: reservedById.has(row.id) || usedByOrderIds.has(row.id),
       grantable:
         !grantRefusal(row, organizationId) &&
         !isUsedUp(row, reservedById.get(row.id) ?? 0),
@@ -1072,6 +1090,13 @@ export class CouponsService {
           .where(eq(userCoupon.couponId, id))
           .limit(1);
         if (claimed) throw conflictError('inUse');
+
+        const [usedByOrder] = await tx
+          .select({ id: order.id })
+          .from(order)
+          .where(eq(order.couponId, id))
+          .limit(1);
+        if (usedByOrder) throw conflictError('inUse');
 
         await tx.delete(coupon).where(eq(coupon.id, id));
       }
