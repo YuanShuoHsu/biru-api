@@ -25,6 +25,7 @@ import { AttendanceShiftTypesController } from './attendance-shift-types.control
 import { AttendanceShiftTypesService } from './attendance-shift-types.service.js';
 import { AttendanceShiftsController } from './attendance-shifts.controller.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import { AttendanceStaffingService } from './attendance-staffing.service.js';
 import { StaffBenefitsService } from './staff-benefits.service.js';
 
 @Module({
@@ -44,6 +45,7 @@ import { StaffBenefitsService } from './staff-benefits.service.js';
     AttendanceShiftTypesService,
     AttendanceShiftsService,
     AttendanceShiftCsvService,
+    AttendanceStaffingService,
     AttendanceAvailabilityService,
     AttendanceRequestsService,
     AttendanceLeavesService,

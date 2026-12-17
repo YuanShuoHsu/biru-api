@@ -6,10 +6,10 @@ import { createPGlite } from '../../test/pglite.js';
 import { platformDayNumber } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
+import type { HourlyOrders } from '../orders/hourly-orders.js';
 
 import {
   businessDayOf,
-  type HourlyOrders,
   loadBusinessDay,
   loadBusinessDayInfo,
   mergeInventoryLevel,
