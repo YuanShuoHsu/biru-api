@@ -395,10 +395,10 @@ describe('OrdersService.applyTransitions', () => {
 
     await service.applyTransitions('slug', ['o1'], 'OrderPickupAvailable');
 
-    expect(sets[0]).toEqual({
-      orderStatus: 'OrderPickupAvailable',
-      readyAt: expect.any(Date),
-    });
+    expect(sets).toEqual([
+      { firedAt: expect.any(Date) },
+      { orderStatus: 'OrderPickupAvailable', readyAt: expect.any(Date) },
+    ]);
   });
 
   it('線上付款的待付款訂單不能手動推進', async () => {
