@@ -33,7 +33,7 @@ export class StaffBenefitsService {
     const dayStart = new Date(platformMidnight(now.getTime()));
     const dayEnd = new Date(dayStart.getTime() + DAY_MS);
 
-    const [hours, shifts, overtime] = await Promise.all([
+    const [hours, shifts] = await Promise.all([
       loadOneEmployeeHours(this.db, employee),
       this.db
         .select({
@@ -53,22 +53,24 @@ export class StaffBenefitsService {
             lt(attendanceShift.startsAt, dayEnd),
           ),
         ),
-      this.db
-        .select({
-          startsAt: attendanceRequest.startsAt,
-          endsAt: attendanceRequest.endsAt,
-        })
-        .from(attendanceRequest)
-        .where(
-          and(
-            eq(attendanceRequest.employeeId, employee.id),
-            eq(attendanceRequest.kind, 'overtime'),
-            inArray(attendanceRequest.status, countedRequestStatuses),
-            gte(attendanceRequest.startsAt, dayStart),
-            lt(attendanceRequest.startsAt, dayEnd),
-          ),
-        ),
     ]);
+    const shiftIds = shifts.map((shift) => shift.id);
+
+    const overtime = shiftIds.length
+      ? await this.db
+          .select({
+            startsAt: attendanceRequest.startsAt,
+            endsAt: attendanceRequest.endsAt,
+          })
+          .from(attendanceRequest)
+          .where(
+            and(
+              inArray(attendanceRequest.shiftId, shiftIds),
+              eq(attendanceRequest.kind, 'overtime'),
+              inArray(attendanceRequest.status, countedRequestStatuses),
+            ),
+          )
+      : [];
 
     const [clockIn] = shifts.length
       ? await this.db
@@ -76,10 +78,7 @@ export class StaffBenefitsService {
           .from(attendanceEvent)
           .where(
             and(
-              inArray(
-                attendanceEvent.shiftId,
-                shifts.map((shift) => shift.id),
-              ),
+              inArray(attendanceEvent.shiftId, shiftIds),
               eq(attendanceEvent.action, 'clockIn'),
             ),
           )

@@ -88,4 +88,10 @@ describe('staffBenefits', () => {
       }).meals,
     ).toEqual({ count: 0, available: 0 });
   });
+
+  it('gives no overtime meal without a workday shift today', () => {
+    expect(
+      benefits({ overtimeSeconds: 3 * HOUR, overtimeStarted: true }).meals,
+    ).toEqual({ count: 0, available: 0 });
+  });
 });

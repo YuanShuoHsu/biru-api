@@ -29,7 +29,7 @@ export function staffBenefits({
       : 2;
   const shiftMeals = fullTime && scheduled ? 1 : 0;
   const overtimeMeals =
-    fullTime && overtimeSeconds >= OVERTIME_MEAL_MIN_SECONDS ? 1 : 0;
+    shiftMeals && overtimeSeconds >= OVERTIME_MEAL_MIN_SECONDS ? 1 : 0;
 
   return {
     employmentType,
