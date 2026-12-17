@@ -260,6 +260,16 @@
     "imageUrlNotAllowed": "The image URL is invalid. Please upload the image again.",
     "imageStorageUnavailable": "The image storage is temporarily unavailable. Please try again later."
   },
+  "imports": {
+    "importColumnCountMismatch": "This row has a different number of columns from the header row.",
+    "importFileInvalid": "Please upload a CSV file of up to 1 MB.",
+    "importFileMalformed": "The CSV is malformed. Make sure the header row has no blank or duplicate column names and every quote is closed.",
+    "importFileNotUtf8": "The file is not UTF-8 encoded. Save it as \"CSV UTF-8\" in your spreadsheet app and upload it again.",
+    "importNameAmbiguous": "Several existing records have this name, so it is unclear which one to update. Rename them in the admin first.",
+    "importNameDuplicated": "Another row in the file has the same name.",
+    "importRowsInvalid": "Some rows have errors, so nothing in the file was saved. Fix them and import again.",
+    "importValueInvalid": "The value in the \"{column}\" column is invalid."
+  },
   "inventory": {
     "idempotencyConflict": "This delivery was already submitted with different details. Close the form and try again",
     "ingredientInUse": "This ingredient is still used in a recipe. Remove it from the recipe first",

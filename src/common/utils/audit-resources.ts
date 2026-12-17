@@ -330,7 +330,7 @@ const compact = (...values: (string | null)[]): string[] =>
   values.filter((value): value is string => !!value);
 
 const selectByIds = async (
-  db: DrizzleDB,
+  db: Pick<DrizzleDB, 'select'>,
   table: AuditableTable,
   ids: (string | null)[],
 ): Promise<Map<string, Row>> => {
@@ -368,7 +368,7 @@ const selectLabelsByIds = async (
 // 連結表與 userCoupon 自己沒有名稱，標籤在一跳之外；巢狀路由還要品項所屬的分類。
 // 一個 resource 最多兩次批次查詢，不會隨列數增加
 const resolveLinked = async (
-  db: DrizzleDB,
+  db: Pick<DrizzleDB, 'select'>,
   resource: 'menuItemAddOn' | 'menuItemModifierGroup' | 'userCoupon',
   rows: Map<string, Row>,
 ): Promise<Map<string, AuditLabel>> => {
@@ -443,7 +443,7 @@ const resolveLinked = async (
 };
 
 export const resolveAuditLabels = async (
-  db: DrizzleDB,
+  db: Pick<DrizzleDB, 'select'>,
   resource: AuditResource,
   rows: Map<string, Row | undefined>,
 ): Promise<Map<string, AuditLabel>> => {
