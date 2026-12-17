@@ -1,5 +1,7 @@
 export const PICKUP_MIN_LEAD_MINUTES = 15;
 
+export const PICKUP_MINUTES_STEP = 15;
+
 export const PICKUP_ADVANCE_DAYS = 7;
 
 export const PICKUP_CUTOFF_MINUTES = 15;
