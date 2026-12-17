@@ -287,6 +287,7 @@ export type I18nTranslations = {
             "couponNotFound": string;
             "currencyMixed": string;
             "expired": string;
+            "fixedValueNotInteger": string;
             "grantExpired": string;
             "grantInactive": string;
             "inUse": string;

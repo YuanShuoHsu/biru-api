@@ -379,6 +379,8 @@ export class CouponsService {
   ): void {
     if (discountType === 'percentage' && discountValue > 100)
       throw badRequestError('percentageTooHigh');
+    if (discountType === 'fixed' && !Number.isInteger(discountValue))
+      throw badRequestError('fixedValueNotInteger');
   }
 
   private assertIssueTrigger(
@@ -932,10 +934,15 @@ export class CouponsService {
       (dto.pointsCost === undefined ? found.pointsCost : dto.pointsCost) !=
       null;
 
-    this.assertDiscountValue(
-      dto.discountType ?? found.discountType,
-      dto.discountValue ?? Number(found.discountValue),
-    );
+    if (
+      (dto.discountType ?? found.discountType) !== found.discountType ||
+      (dto.discountValue ?? Number(found.discountValue)) !==
+        Number(found.discountValue)
+    )
+      this.assertDiscountValue(
+        dto.discountType ?? found.discountType,
+        dto.discountValue ?? Number(found.discountValue),
+      );
     const issueTrigger = pointsRedeem
       ? null
       : dto.issueTrigger === undefined

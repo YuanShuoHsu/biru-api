@@ -195,6 +195,7 @@
     "couponNotFound": "The coupon wasn't found. It may have been deleted",
     "currencyMixed": "The selected stores use different currencies, so they cannot share one coupon. Create a separate coupon for each currency.",
     "expired": "This promo code has expired",
+    "fixedValueNotInteger": "A fixed discount must be a whole number",
     "grantExpired": "This coupon has expired and can't be granted",
     "grantInactive": "This coupon has been deactivated and can't be granted",
     "inUse": "Customers have already claimed this coupon, so it can't be deleted. Deactivate it instead.",

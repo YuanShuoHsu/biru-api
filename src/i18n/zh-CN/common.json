@@ -195,6 +195,7 @@
     "couponNotFound": "找不到这张优惠券，可能已被删除",
     "currencyMixed": "所选门店的币种不同，不能共用一张优惠券，请按币种分别建立。",
     "expired": "优惠码已过期",
+    "fixedValueNotInteger": "固定金额折扣必须是整数",
     "grantExpired": "此优惠券已过期，无法发放",
     "grantInactive": "此优惠券已停用，无法发放",
     "inUse": "已有顾客领取此优惠券，无法删除，请改为停用。",
