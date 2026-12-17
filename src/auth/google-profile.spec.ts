@@ -31,6 +31,7 @@ describe('Google 個人資料沒有 given_name', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

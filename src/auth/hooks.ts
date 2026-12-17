@@ -44,6 +44,7 @@ import type {
   AuditChanges,
   AuditResource,
 } from '../db/schema/audit.js';
+import type { NameModerationService } from '../users/name-moderation.service.js';
 
 const logger = new Logger('AuthAudit');
 
@@ -547,6 +548,7 @@ type AuthHookState = {
   linkedUser?: AuditRow;
   selfDeletedUserId?: string;
   deletion?: { parent: DeletionParent; sinceId: string };
+  passedName?: string;
 };
 
 const hookStates = new AsyncLocalStorage<{ state: AuthHookState }>();
@@ -564,9 +566,43 @@ export const authHookState = () => {
   return store.state;
 };
 
-export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
+export const passedNameStatus = (name: unknown) =>
+  typeof name === 'string' && hookStates.getStore()?.state.passedName === name
+    ? ('passed' as const)
+    : undefined;
+
+const moderateName = async (
+  nameModeration: Pick<NameModerationService, 'moderate'>,
+  name: unknown,
+) => {
+  if (typeof name !== 'string' || !name.trim()) return;
+
+  const status = await nameModeration.moderate(name);
+  if (status === 'rejected')
+    throw new APIError('BAD_REQUEST', {
+      code: 'NAME_REJECTED',
+      message: 'This name is not allowed. Please choose another.',
+    });
+  if (status === 'passed') authHookState().passedName = name;
+};
+
+export const createAuthHooks = (
+  localizeError: LocalizeAuthError,
+  nameModeration: Pick<NameModerationService, 'moderate'>,
+) => ({
   before: createAuthMiddleware(async (ctx) => {
     try {
+      if (ctx.path === '/sign-up/email')
+        await moderateName(nameModeration, asRow(ctx.body)?.name);
+
+      if (ctx.path === '/update-user') {
+        const name = asRow(ctx.body)?.name;
+        const session =
+          name === undefined ? null : await getSessionFromCtx(ctx);
+        if (session && name !== session.user.name)
+          await moderateName(nameModeration, name);
+      }
+
       if (ctx.path === '/sign-in/social') await rememberSignInLanguage(ctx);
 
       if (FRESH_SESSION_PATHS.has(ctx.path)) await assertFreshSession(ctx);

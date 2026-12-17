@@ -63,6 +63,7 @@ describe('照 better-auth 實際讀的欄位與轉法判斷操作對象', () => 
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => zhTW } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,

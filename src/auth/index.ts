@@ -29,7 +29,12 @@ import { authDb, runInAuthSavepoint } from './auth-transaction.js';
 import { assertOrganizationDeletable } from './deletion-guards.js';
 import { cancelExpiredInvitations } from './expired-invitations.js';
 import { exportUserData } from './export-user-data.js';
-import { authHookState, createAuthHooks, writeAuditEvent } from './hooks.js';
+import {
+  authHookState,
+  createAuthHooks,
+  passedNameStatus,
+  writeAuditEvent,
+} from './hooks.js';
 import type { createAuthI18n } from './i18n.js';
 import { impersonatorLoginMethod, loginMethodOf } from './login-method.js';
 import { assertKeepsOwner } from './owner-guards.js';
@@ -61,6 +66,7 @@ import { eraseOrderPersonalData } from '../orders/guest-personal-data.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { MailsService } from '../mails/mails.service.js';
+import type { NameModerationService } from '../users/name-moderation.service.js';
 
 const logger = new Logger('OrganizationAudit');
 const signupCouponLogger = new Logger('SignupCoupons');
@@ -228,6 +234,7 @@ export const createAuth = (
   couponsService: CouponsService,
   authI18n: ReturnType<typeof createAuthI18n>,
   imageStorage: ImageStorageService,
+  nameModeration: Pick<NameModerationService, 'moderate'>,
 ) =>
   betterAuth({
     account: {
@@ -302,11 +309,15 @@ export const createAuth = (
           before: async (input, context) => {
             const lang = await signUpLanguage(context);
             // https://developers.google.com/identity/openid-connect/openid-connect#an-id-tokens-payload
+            const nameModerationStatus = passedNameStatus(input.name);
+            const named = nameModerationStatus
+              ? { ...input, nameModerationStatus }
+              : input;
             const user =
               isAccountLinkPath(context) &&
               !(typeof input.firstName === 'string' && input.firstName.trim())
-                ? { ...input, firstName: input.name }
-                : input;
+                ? { ...named, firstName: input.name }
+                : named;
 
             return {
               data: await withStoredImage(
@@ -349,7 +360,9 @@ export const createAuth = (
                 ? input
                 : {
                     ...input,
-                    nameModerationStatus: sql`CASE WHEN ${schema.user.name} IS DISTINCT FROM ${input.name} THEN 'pending'::moderation_status ELSE ${schema.user.nameModerationStatus} END`,
+                    nameModerationStatus:
+                      passedNameStatus(input.name) ??
+                      sql`CASE WHEN ${schema.user.name} IS DISTINCT FROM ${input.name} THEN 'pending'::moderation_status ELSE ${schema.user.nameModerationStatus} END`,
                   },
               'update',
             );
@@ -408,7 +421,7 @@ export const createAuth = (
         await mailsService.sendVerificationEmail({ user, url, token }, request);
       },
     },
-    hooks: createAuthHooks(authI18n.localizeError),
+    hooks: createAuthHooks(authI18n.localizeError, nameModeration),
     plugins: [
       adminPlugin(),
       twoFactor({

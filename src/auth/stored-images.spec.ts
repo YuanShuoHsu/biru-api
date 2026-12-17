@@ -138,6 +138,7 @@ describe.each([
           lang === 'zh-TW' ? zhTW : {},
       } as never),
       new ImageStorageService({ get: (key: string) => env[key] } as never),
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,
