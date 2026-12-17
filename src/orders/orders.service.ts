@@ -1466,6 +1466,8 @@ export class OrdersService {
                   inArray(order.id, orderIds),
                   eq(order.orderStatus, rule.fromStatus),
                   isNull(order.firedAt),
+                  rule.where?.(),
+                  extra.where,
                 ),
               )
               .returning({ id: order.id })

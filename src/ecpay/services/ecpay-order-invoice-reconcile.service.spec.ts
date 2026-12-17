@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
@@ -7,10 +8,13 @@ import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import { invoice } from '../../db/schema/invoices.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
+import { PrintersService } from '../../printers/printers.service.js';
 
 import { EcpayRejectedError } from '../utils/ecpay.js';
 
+import type { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
+import { InvoicePrinterService } from './invoice-printer.service.js';
 
 vi.mock('../utils/ecpay.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/ecpay.js')>()),
@@ -166,5 +170,54 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
     ).toEqual([
       { status: 'issued', invoice_number: 'AB12345678', random_number: '1234' },
     ]);
+  });
+
+  it('補開還沒開火的預約單發票時不排列印，開火後才排入', async () => {
+    getIssue.mockResolvedValue({
+      IIS_Create_Date: '2026-10-29 10:00:00',
+      IIS_Number: 'AB12345678',
+      IIS_Random_Number: '1234',
+    });
+    const invoicePrinter = new InvoicePrinterService(
+      db as unknown as DrizzleDB,
+      { getIssue } as unknown as EcpayGetIssueInvoiceService,
+      new EventEmitter2(),
+      new PrintersService(
+        db as unknown as DrizzleDB,
+        {
+          getOrThrow: () => 'http://api.test',
+        } as unknown as ConfigService,
+      ),
+    );
+    await invoicePrinter.registerPrinter('biru');
+    await addIssuing('scheduled', 30);
+    await client.query(
+      `update "order" set order_status = 'OrderProcessing', fire_at = now() + interval '1 hour', fired_at = null where id = 'scheduled'`,
+    );
+    const printJobs = async () =>
+      (await client.query('select copy, status from invoice_print_job')).rows;
+
+    await new EcpayOrderInvoiceService(
+      db as unknown as DrizzleDB,
+      {} as never,
+      {} as never,
+      { getIssue } as never,
+      {} as never,
+      invoicePrinter,
+      new EventEmitter2(),
+    ).retryPendingInvoices();
+
+    expect(await statuses()).toEqual([{ id: 'scheduled', status: 'issued' }]);
+    expect(await printJobs()).toEqual([]);
+
+    await client.query(
+      `update "order" set fired_at = now() where id = 'scheduled'`,
+    );
+    await invoicePrinter.handleOrderFired({
+      orderId: 'scheduled',
+      organizationId: ORG,
+    });
+
+    expect(await printJobs()).toEqual([{ copy: 'original', status: 'queued' }]);
   });
 });

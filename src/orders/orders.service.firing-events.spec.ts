@@ -31,13 +31,19 @@ describe('OrdersService 轉換時的開火事件', () => {
       db as unknown as DrizzleDB,
       {} as never,
       {
+        consume: vi
+          .fn()
+          .mockResolvedValue({ lowStock: [], offerStockChanged: false }),
         lockHeldStock: vi.fn(),
         restoreAll: vi.fn().mockResolvedValue(false),
       } as never,
       {} as never,
       {} as never,
       eventEmitter,
-      { refresh: vi.fn() } as never,
+      {
+        refresh: vi.fn(),
+        resetDailyLimits: vi.fn().mockResolvedValue(undefined),
+      } as never,
       {} as never,
       new PointsService(
         db as unknown as DrizzleDB,
@@ -144,5 +150,43 @@ describe('OrdersService 轉換時的開火事件', () => {
 
     expect(await firedAtOf('o1')).toEqual(firedAt);
     expect(firedEvents()).toEqual([]);
+  });
+
+  const payByEcpay = async (id: string) => {
+    await client.query(
+      `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration)
+       values ($1, $1, 'aio') on conflict do nothing`,
+      [id],
+    );
+
+    return service.recordPaymentResult({
+      MerchantTradeNo: id,
+      PaymentDate: '2026/12/17 12:00:00',
+      RtnCode: '1',
+      RtnMsg: 'paid',
+      TradeAmt: '100',
+      TradeNo: `tn-${id}`,
+    });
+  };
+
+  it('綠界付款成功、付款時就開火的訂單送出開火事件', async () => {
+    await addOrder('o1', 'OrderPaymentDue');
+
+    await expect(payByEcpay('o1')).resolves.toBe('handled');
+
+    expect(firedEvents()).toEqual([
+      [ORDER_FIRED_EVENT, { orderId: 'o1', organizationId: 'org' }],
+    ]);
+  });
+
+  it('異常訂單補付款轉製作中時也送出開火事件', async () => {
+    await addOrder('o1', 'OrderProblem');
+
+    await expect(payByEcpay('o1')).resolves.toBe('handled');
+
+    expect(await firedAtOf('o1')).not.toBeNull();
+    expect(firedEvents()).toEqual([
+      [ORDER_FIRED_EVENT, { orderId: 'o1', organizationId: 'org' }],
+    ]);
   });
 });
