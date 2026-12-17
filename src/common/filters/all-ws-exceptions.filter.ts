@@ -1,7 +1,8 @@
 // https://docs.nestjs.com/websockets/exception-filters
+// https://docs.sentry.io/platforms/javascript/guides/nestjs/#using-a-custom-global-filter
 
 import {
-  ArgumentsHost,
+  type ArgumentsHost,
   BadRequestException,
   Catch,
   HttpException,
@@ -10,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { BaseWsExceptionFilter, WsException } from '@nestjs/websockets';
 
-import { captureException } from '@sentry/nestjs';
+import { captureException, SentryExceptionCaptured } from '@sentry/nestjs';
 
 import { I18nContext, I18nService, I18nValidationException } from 'nestjs-i18n';
 import type { Socket } from 'socket.io';
@@ -38,6 +39,7 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
     });
   }
 
+  @SentryExceptionCaptured()
   catch(caught: unknown, host: ArgumentsHost): void {
     const ws = host.switchToWs();
     const pattern = ws.getPattern();
@@ -74,9 +76,10 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
           ? undefined
           : HttpStatus.INTERNAL_SERVER_ERROR;
 
+    // https://docs.sentry.io/platforms/javascript/guides/nestjs/#using-error-filters-for-specific-exception-types
     if (
-      statusCode !== undefined &&
-      statusCode >= Number(HttpStatus.INTERNAL_SERVER_ERROR)
+      exception instanceof HttpException &&
+      exception.getStatus() >= Number(HttpStatus.INTERNAL_SERVER_ERROR)
     )
       captureException(exception);
 
