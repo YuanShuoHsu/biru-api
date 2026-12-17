@@ -22,6 +22,7 @@ import { CashDevicesService } from './cash-devices.service.js';
 
 const KEY = '0b9a3c4e-6f1d-4c2a-9e8b-7d5f3a1c2b4e';
 const OTHER_KEY = '5e2f8a1b-3c4d-4e6f-8a9b-0c1d2e3f4a5b';
+const THIRD_KEY = '9c8b7a6f-5e4d-4c3b-8a2f-1e0d9c8b7a6f';
 
 const listItem = <T extends object>(
   device: T,
@@ -584,6 +585,75 @@ describe('CashDevicesService', () => {
         }),
       ).resolves.toMatchObject({
         data: [{ id: refilled.id }, { id: collected.id }],
+      });
+    });
+
+    it('紀錄列表可依金額、差額與操作人 email 篩選、排序，沒有該值的排在最後', async () => {
+      const device = await service.create('biru', { name: '櫃台' });
+      await client.query(
+        `insert into "user" (id, name, first_name, email, lang) values ('manager', 'Manager', 'Manager', 'manager@example.com', 'zh-TW');`,
+      );
+      const refilled = await refill(device.id, { '100': 5 });
+      const short = await service.collect('biru', device.id, 'manager', {
+        idempotencyKey: OTHER_KEY,
+        reportedAmount: 1000,
+        depositedAmount: 900,
+      });
+      const balanced = await service.collect('biru', device.id, 'staff', {
+        idempotencyKey: THIRD_KEY,
+        reportedAmount: 300,
+        depositedAmount: 300,
+      });
+
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'difference',
+          filterOperator: '!=',
+          filterValue: '0',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: short.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'createdByEmail',
+          filterOperator: 'contains',
+          filterValue: 'manag',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: short.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'createdByEmail',
+          filterOperator: 'equals',
+          filterValue: 'staff@example.com',
+        }),
+      ).resolves.toMatchObject({ total: 2 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'amount',
+          filterOperator: '>=',
+          filterValue: '500',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: refilled.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          filterField: 'depositedAmount',
+          filterOperator: 'isEmpty',
+        }),
+      ).resolves.toMatchObject({ data: [{ id: refilled.id }], total: 1 });
+      await expect(
+        service.findEvents('biru', device.id, {
+          sortBy: 'depositedAmount',
+          sortDirection: 'desc',
+        }),
+      ).resolves.toMatchObject({
+        data: [{ id: short.id }, { id: balanced.id }, { id: refilled.id }],
+      });
+      await expect(
+        service.findEvents('biru', device.id, {
+          sortBy: 'difference',
+          sortDirection: 'asc',
+        }),
+      ).resolves.toMatchObject({
+        data: [{ id: short.id }, { id: balanced.id }, { id: refilled.id }],
       });
     });
 

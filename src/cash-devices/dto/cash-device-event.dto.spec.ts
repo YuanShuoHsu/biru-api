@@ -103,8 +103,24 @@ describe('CashDeviceEventQueryDto', () => {
   });
 
   it.each([
+    'amount',
+    'reportedAmount',
+    'depositedAmount',
+    'difference',
+    'createdByEmail',
+  ])('accepts filtering and sorting by %s', async (field) => {
+    expect(
+      await errorsOf(CashDeviceEventQueryDto, {
+        filterField: field,
+        sortBy: field,
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
     [{ filterField: 'note' }, 'filterField'],
-    [{ sortBy: 'amount' }, 'sortBy'],
+    [{ filterField: 'createdByName' }, 'filterField'],
+    [{ sortBy: 'denominations' }, 'sortBy'],
     [{ quickFilterValue: '補幣' }, 'quickFilterValue'],
     [{ quickFilterEnums: ['type:refill'] }, 'quickFilterEnums'],
   ])('rejects %j', async (fields, path) => {

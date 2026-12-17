@@ -48,6 +48,8 @@ import {
 import {
   CASH_DEVICE_EVENT_DATE_FILTER_FIELDS,
   CASH_DEVICE_EVENT_ENUM_FILTER_FIELDS,
+  CASH_DEVICE_EVENT_NUMBER_FILTER_FIELDS,
+  CASH_DEVICE_EVENT_STRING_FILTER_FIELDS,
   type CashDeviceEventListResponseDto,
   type CashDeviceEventQueryDto,
   type CashDeviceEventResponseDto,
@@ -113,6 +115,14 @@ const CASH_DEVICE_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   lastSeenAt: 'last',
   lastRefilledAt: 'last',
   lastCollectedAt: 'last',
+};
+
+const CASH_DEVICE_EVENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  amount: 'last',
+  reportedAmount: 'last',
+  depositedAmount: 'last',
+  difference: 'last',
+  createdByEmail: 'last',
 };
 
 @Injectable()
@@ -286,6 +296,11 @@ export class CashDevicesService {
 
     const fieldMap: Record<string, Column | SQL> = {
       type: sql`${cashDeviceEvent.type}::text`,
+      amount: cashDeviceEvent.amount,
+      reportedAmount: cashDeviceEvent.reportedAmount,
+      depositedAmount: cashDeviceEvent.depositedAmount,
+      difference: sql`${cashDeviceEvent.depositedAmount} - ${cashDeviceEvent.reportedAmount}`,
+      createdByEmail: user.email,
       occurredAt: cashDeviceEvent.occurredAt,
     };
 
@@ -294,7 +309,14 @@ export class CashDevicesService {
       orderByDirection(cashDeviceEvent.id, sortDirection),
     ];
     const orderBy = sortBy
-      ? [orderByDirection(fieldMap[sortBy], sortDirection), ...tiebreakers]
+      ? [
+          orderByDirection(
+            fieldMap[sortBy],
+            sortDirection,
+            CASH_DEVICE_EVENT_SORT_NULLS[sortBy],
+          ),
+          ...tiebreakers,
+        ]
       : tiebreakers;
 
     const where = and(
@@ -305,9 +327,10 @@ export class CashDevicesService {
             filterOperator,
             filterValue,
             fieldMap,
-            [],
+            CASH_DEVICE_EVENT_STRING_FILTER_FIELDS,
             CASH_DEVICE_EVENT_DATE_FILTER_FIELDS,
             CASH_DEVICE_EVENT_ENUM_FILTER_FIELDS,
+            CASH_DEVICE_EVENT_NUMBER_FILTER_FIELDS,
           )
         : undefined,
     );
@@ -318,7 +341,11 @@ export class CashDevicesService {
         .orderBy(...orderBy)
         .limit(limit)
         .offset(offset),
-      this.db.select({ total: count() }).from(cashDeviceEvent).where(where),
+      this.db
+        .select({ total: count() })
+        .from(cashDeviceEvent)
+        .leftJoin(user, eq(user.id, cashDeviceEvent.createdBy))
+        .where(where),
     ]);
 
     return { data: rows.map(toEventResponse), total };
