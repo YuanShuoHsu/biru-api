@@ -484,7 +484,7 @@ describe('庫存扣除、還原與自動售完', () => {
       expect(await levelOf('noThreshold')).toBeCloseTo(4.667, 3);
     });
 
-    it('多個品項共用的食材合計不夠時建單會被擋下，食材不變', async () => {
+    it('多個品項共用的食材合計不夠時照樣建單，扣成負數並標記超賣', async () => {
       await addItem('latte');
       await addItem('cappuccino');
       await addIngredient('milk', '300');
@@ -495,13 +495,15 @@ describe('庫存扣除、還原與自動售完', () => {
         { menuItemId: 'cappuccino', quantity: 1 },
       ]);
 
-      await expect(consume('o1', true)).rejects.toBeInstanceOf(
-        InsufficientStockError,
-      );
-      expect(await levelOf('milk')).toBe(300);
+      const { lowStock } = await consume('o1', true);
+
+      expect(await levelOf('milk')).toBe(-50);
+      expect(lowStock).toEqual([
+        { id: 'milk', name: { 'zh-TW': 'milk' }, oversold: true },
+      ]);
     });
 
-    it('已付款訂單不檢查庫存，超賣時扣成負數並標記提醒', async () => {
+    it('已付款訂單補扣時食材不夠也扣成負數並標記提醒', async () => {
       await addItem('latte');
       await addIngredient('milk', '100');
       await addRecipe('latte', { milk: '300' });
@@ -590,7 +592,7 @@ describe('庫存扣除、還原與自動售完', () => {
       expect(await levelOf('noodle')).toBe(900);
     });
 
-    it('選項的食材不夠時建單會被擋下並指出是哪個選項', async () => {
+    it('選項的食材不夠時照樣建單並扣成負數', async () => {
       await addItem('pasta');
       await addModifier('cheese');
       await addIngredient('parmesan', '15');
@@ -599,34 +601,9 @@ describe('庫存扣除、還原與自動售完', () => {
         { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
       ]);
 
-      await expect(consume('o1', true)).rejects.toEqual(
-        new InsufficientStockError({ modifierId: 'cheese' }),
-      );
-      expect(await levelOf('parmesan')).toBe(15);
-    });
+      await consume('o1', true);
 
-    it('品項與選項共用的食材不夠時指出品項', async () => {
-      await addItem('pasta');
-      await addModifier('cheese');
-      await addIngredient('parmesan', '15');
-      await addModifierRecipe('cheese', { parmesan: '10' });
-      await addRecipe('pasta', { parmesan: '10' });
-      await addOrder('o1', [
-        { menuItemId: 'pasta', quantity: 1, modifiers: ['cheese'] },
-      ]);
-
-      await expect(consume('o1', true)).rejects.toEqual(
-        new InsufficientStockError({ menuItemId: 'pasta' }),
-      );
-    });
-
-    it('用量四捨五入到小數第三位的最後一份仍然賣得出去', async () => {
-      await addItem('latte');
-      await addIngredient('beans', '0.333');
-      await addRecipe('latte', { beans: '1' }, 3);
-      await addOrder('o1', [{ menuItemId: 'latte', quantity: 1 }]);
-
-      await expect(consume('o1', true)).resolves.toBeDefined();
+      expect(await levelOf('parmesan')).toBe(-5);
     });
   });
 
@@ -660,7 +637,7 @@ describe('庫存扣除、還原與自動售完', () => {
       });
     });
 
-    it('食材不夠一份或剩餘數量為 0 時自動售完', async () => {
+    it('剩餘數量為 0 時自動售完，食材不夠一份不會售完', async () => {
       await addItem('latte');
       await addItem('cake', { remaining: 0 });
       await addItem('tea');
@@ -670,8 +647,8 @@ describe('庫存扣除、還原與自動售完', () => {
       await expect(menuStock.sync(ORG)).resolves.toBe(true);
 
       expect(await availabilityOf('latte')).toEqual({
-        auto_sold_out: true,
-        availability: 'SoldOut',
+        auto_sold_out: false,
+        availability: 'InStock',
       });
       expect(await availabilityOf('cake')).toEqual({
         auto_sold_out: true,
@@ -683,40 +660,10 @@ describe('庫存扣除、還原與自動售完', () => {
       });
     });
 
-    it('不限量的食材庫存為 0 也不會讓品項售完', async () => {
-      await addItem('tea');
-      await addIngredient('water', '0');
-      await setUnlimited('water');
-      await addRecipe('tea', { water: '300' });
-
-      await menuStock.sync(ORG);
-
-      expect(await availabilityOf('tea')).toEqual({
-        auto_sold_out: false,
-        availability: 'InStock',
-      });
-    });
-
-    it('食材改回追蹤庫存後，不夠一份的品項會自動售完', async () => {
-      await addItem('tea');
-      await addIngredient('water', '0');
-      await setUnlimited('water');
-      await addRecipe('tea', { water: '300' });
-      await menuStock.sync(ORG);
-
-      await setUnlimited('water', false);
-      await menuStock.sync(ORG);
-
-      expect(await availabilityOf('tea')).toEqual({
-        auto_sold_out: true,
-        availability: 'SoldOut',
-      });
-    });
-
-    it('補貨後只恢復系統自動售完的，店員手動售完的不動', async () => {
+    it('之前因缺料自動售完的恢復供應，店員手動售完的不動', async () => {
       await addItem('latte', { autoSoldOut: true, availability: 'SoldOut' });
       await addItem('mocha', { availability: 'SoldOut' });
-      await addIngredient('milk', '1000');
+      await addIngredient('milk', '0');
       await addRecipe('latte', { milk: '200' });
       await addRecipe('mocha', { milk: '200' });
 
@@ -788,9 +735,8 @@ describe('庫存扣除、還原與自動售完', () => {
   });
 
   describe('MenuStockService.sync 選項', () => {
-    it('選項食譜的食材不夠一份時自動售完並通知前台，沒有食譜的選項不動', async () => {
+    it('選項食譜的食材不夠一份時不會售完，也不通知前台', async () => {
       await addModifier('cheese');
-      await addModifier('large');
       await addIngredient('cheddar', '10');
       await addModifierRecipe('cheese', { cheddar: '20' });
       const emit = vi.spyOn(eventEmitter, 'emit');
@@ -798,26 +744,20 @@ describe('庫存扣除、還原與自動售完', () => {
       await menuStock.refresh(ORG);
 
       expect(await modifierAvailabilityOf('cheese')).toEqual({
-        auto_sold_out: true,
-        availability: 'SoldOut',
-      });
-      expect(await modifierAvailabilityOf('large')).toEqual({
         auto_sold_out: false,
         availability: 'InStock',
       });
-      expect(emit).toHaveBeenCalledWith(MENU_UPDATED_EVENT, {
-        organizationId: ORG,
-      });
+      expect(emit).not.toHaveBeenCalled();
       emit.mockRestore();
     });
 
-    it('補貨後只恢復系統自動售完的選項，店員手動售完的不動', async () => {
+    it('之前因缺料自動售完的選項恢復供應，店員手動售完的不動', async () => {
       await addModifier('cheese', {
         autoSoldOut: true,
         availability: 'SoldOut',
       });
       await addModifier('bacon', { availability: 'SoldOut' });
-      await addIngredient('cheddar', '100');
+      await addIngredient('cheddar', '0');
       await addModifierRecipe('cheese', { cheddar: '20' });
       await addModifierRecipe('bacon', { cheddar: '20' });
 

@@ -142,8 +142,6 @@ type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
 export type StockSource = { menuItemId: string } | { modifierId: string };
 
-type PackagingServings = { servings: number; source: StockSource };
-
 type LotSource = Pick<
   InventoryTransaction,
   'id' | 'ingredientId' | 'organizationId' | 'quantity'
@@ -1848,7 +1846,7 @@ export class InventoryTransactionsService {
 
     const servingsByMenuItemId = new Map<string, number>();
     const servingsByModifierId = modifierServings(items);
-    const packagingByKey = new Map<string, PackagingServings>();
+    const servingsByPackagingKey = new Map<string, number>();
     for (const {
       addOns,
       cupSeal,
@@ -1875,11 +1873,10 @@ export class InventoryTransactionsService {
           cup.cupSeal,
         );
         if (!key) continue;
-        const packaging = packagingByKey.get(key);
-        packagingByKey.set(key, {
-          servings: (packaging?.servings ?? 0) + orderQuantity,
-          source: packaging?.source ?? { menuItemId: cup.menuItemId },
-        });
+        servingsByPackagingKey.set(
+          key,
+          (servingsByPackagingKey.get(key) ?? 0) + orderQuantity,
+        );
       }
     }
     if (!servingsByMenuItemId.size)
@@ -1905,8 +1902,8 @@ export class InventoryTransactionsService {
         'modifier',
       )) || offersHeld;
 
-    const packagingByRecipeId = new Map<string, PackagingServings>();
-    if (packagingByKey.size)
+    const servingsByPackagingRecipeId = new Map<string, number>();
+    if (servingsByPackagingKey.size)
       for (const row of await tx
         .select({
           cupSeal: takeawayPackaging.cupSeal,
@@ -1916,22 +1913,21 @@ export class InventoryTransactionsService {
         })
         .from(takeawayPackaging)
         .where(eq(takeawayPackaging.organizationId, placed.sellerId))) {
-        const packaging = packagingByKey.get(
+        const servings = servingsByPackagingKey.get(
           packagingKey(row.servingTemperature, row.cupSize, row.cupSeal),
         );
-        if (!packaging) continue;
-        const sameRecipe = packagingByRecipeId.get(row.recipeId);
-        packagingByRecipeId.set(row.recipeId, {
-          servings: (sameRecipe?.servings ?? 0) + packaging.servings,
-          source: sameRecipe?.source ?? packaging.source,
-        });
+        if (!servings) continue;
+        servingsByPackagingRecipeId.set(
+          row.recipeId,
+          (servingsByPackagingRecipeId.get(row.recipeId) ?? 0) + servings,
+        );
       }
 
-    const { quantities, sourceByIngredientId } = await this.ingredientUsage(
+    const { quantities } = await this.ingredientUsage(
       servingsByMenuItemId,
       servingsByModifierId,
       tx,
-      packagingByRecipeId,
+      servingsByPackagingRecipeId,
     );
 
     const { lowStock } = await this.record(
@@ -1940,7 +1936,6 @@ export class InventoryTransactionsService {
         quantity: -used,
       })),
       {
-        ...(enforceStock && { sourceByIngredientId }),
         orderId,
         organizationId: placed.sellerId,
       },
@@ -1954,13 +1949,9 @@ export class InventoryTransactionsService {
     servingsByMenuItemId: Map<string, number>,
     servingsByModifierId: Map<string, number>,
     tx: Tx,
-    packagingByRecipeId = new Map<string, PackagingServings>(),
-  ): Promise<{
-    quantities: Map<string, number>;
-    sourceByIngredientId: Map<string, StockSource>;
-  }> {
+    servingsByPackagingRecipeId = new Map<string, number>(),
+  ): Promise<{ quantities: Map<string, number> }> {
     const quantities = new Map<string, number>();
-    const sourceByIngredientId = new Map<string, StockSource>();
 
     const recipes = await tx
       .select({
@@ -1974,11 +1965,11 @@ export class InventoryTransactionsService {
         or(
           inArray(recipe.menuItemId, [...servingsByMenuItemId.keys()]),
           inArray(recipe.modifierId, [...servingsByModifierId.keys()]),
-          inArray(recipe.id, [...packagingByRecipeId.keys()]),
+          inArray(recipe.id, [...servingsByPackagingRecipeId.keys()]),
         ),
       )
       .orderBy(asc(recipe.menuItemId), asc(recipe.modifierId));
-    if (!recipes.length) return { quantities, sourceByIngredientId };
+    if (!recipes.length) return { quantities };
 
     const materials = await tx
       .select({
@@ -1999,17 +1990,11 @@ export class InventoryTransactionsService {
       );
 
     for (const { id, menuItemId, modifierId, recipeYield } of recipes) {
-      const packaging = packagingByRecipeId.get(id);
-      const source = menuItemId
-        ? { menuItemId }
-        : modifierId
-          ? { modifierId }
-          : (packaging?.source ?? null);
       const servings =
         ((menuItemId
           ? servingsByMenuItemId.get(menuItemId)
           : modifierId && servingsByModifierId.get(modifierId)) || 0) +
-        (packaging?.servings ?? 0);
+        (servingsByPackagingRecipeId.get(id) ?? 0);
 
       for (const material of materials.filter(
         ({ recipeId }) => recipeId === id,
@@ -2020,12 +2005,10 @@ export class InventoryTransactionsService {
           material.ingredientId,
           (quantities.get(material.ingredientId) ?? 0) + used,
         );
-        if (source && !sourceByIngredientId.has(material.ingredientId))
-          sourceByIngredientId.set(material.ingredientId, source);
       }
     }
 
-    return { quantities, sourceByIngredientId };
+    return { quantities };
   }
 
   async restoreAll(orderId: string, tx: Tx): Promise<boolean> {
@@ -2285,7 +2268,6 @@ export class InventoryTransactionsService {
     {
       createdBy,
       productionBatchId,
-      sourceByIngredientId,
       note,
       orderId,
       organizationId,
@@ -2298,7 +2280,6 @@ export class InventoryTransactionsService {
     }: {
       createdBy?: string;
       productionBatchId?: string;
-      sourceByIngredientId?: Map<string, StockSource>;
       note?: string | null;
       orderId?: string;
       organizationId: string;
@@ -2332,18 +2313,6 @@ export class InventoryTransactionsService {
       )
       .orderBy(asc(ingredient.id))
       .for('update');
-
-    if (sourceByIngredientId)
-      for (const { ingredientId, quantity } of entries) {
-        const before = locked.find(({ id }) => id === ingredientId);
-        const source = sourceByIngredientId.get(ingredientId);
-        if (
-          before &&
-          source &&
-          Number(before.inventoryLevel) + quantity < -QUANTITY_TOLERANCE
-        )
-          throw new InsufficientStockError(source);
-      }
 
     const values = entries.map(({ ingredientId, quantity, unitCost }) => ({
       id: randomUUID(),
