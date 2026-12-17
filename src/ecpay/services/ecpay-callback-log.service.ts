@@ -17,7 +17,15 @@ import type { OrderPaymentNotificationDto } from '../dto/order-payment-notificat
 
 const MASKED_FIELDS = ['card4no', 'card6no', 'auth_code'];
 
-const UNTRUSTED_FIELDS = ['MerchantTradeNo', 'RtnCode', 'TradeNo'];
+const UNTRUSTED_FIELDS = [
+  'MerchantID',
+  'MerchantTradeNo',
+  'RpHeader',
+  'RtnCode',
+  'TradeNo',
+  'TransCode',
+  'TransMsg',
+];
 const UNTRUSTED_VALUE_MAX_LENGTH = 64;
 
 export interface CallbackLogEntry {
