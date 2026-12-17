@@ -217,6 +217,7 @@ describe('DeletedRecordsService.restore', () => {
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
       {} as never,
+      {} as never,
     );
 
     await serviceRestored.restore([batchId], {
