@@ -65,7 +65,7 @@ const issuedPayloadOf = async (data: Partial<Invoice>) => {
     {} as never,
     {} as never,
     {
-      hasPrinter: vi.fn().mockResolvedValue(false),
+      enqueueIssued: vi.fn().mockResolvedValue(undefined),
     } as unknown as InvoicePrinterService,
     new EventEmitter2(),
   ).issueForOrder('biru', 'order');

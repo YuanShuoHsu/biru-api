@@ -36,7 +36,7 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
       {} as never,
       { getIssue } as never,
       {} as never,
-      { hasPrinter: () => Promise.resolve(false) } as never,
+      { enqueueIssued: () => Promise.resolve() } as never,
       new EventEmitter2(),
     );
   }, 60_000);
