@@ -204,7 +204,7 @@ export class OrdersController {
   @Get('kitchen')
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOperation({
-    summary: '查詢廚房顯示的製作中訂單（依預約取餐或付款時間排序）',
+    summary: '查詢廚房顯示的已開始製作訂單（依開始製作時間排序）',
   })
   @ApiOkResponse({ type: [KitchenOrderResponseDto] })
   findKitchenOrders(

@@ -12,6 +12,7 @@ import type { MailsService } from '../mails/mails.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { PointsService } from '../points/points.service.js';
 
+import { OrderFiringService } from './order-firing.service.js';
 import { OrdersService } from './orders.service.js';
 
 describe('OrdersService 轉換時的點數', () => {
@@ -42,6 +43,11 @@ describe('OrdersService 轉換時的點數', () => {
       { refresh: vi.fn() } as never,
       {} as never,
       points,
+      new OrderFiringService(
+        db as unknown as DrizzleDB,
+        new EventEmitter2(),
+        {} as never,
+      ),
     );
 
     await client.exec(

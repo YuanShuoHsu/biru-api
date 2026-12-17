@@ -22,6 +22,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -192,6 +193,8 @@ import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
 import { pickupHoursError } from './pickup-hours.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import { orderPrepMinutes } from './prep-estimate.js';
+import { OrderFiringService } from './order-firing.service.js';
+import { fireAtOf, firingSet } from './order-firing.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 import {
   badRequestError,
@@ -422,6 +425,7 @@ export class OrdersService {
     private readonly menuStockService: MenuStockService,
     private readonly prepEstimateService: PrepEstimateService,
     private readonly pointsService: PointsService,
+    private readonly orderFiringService: OrderFiringService,
   ) {}
 
   private async insufficientStockError(
@@ -636,8 +640,9 @@ export class OrdersService {
       userId,
     );
 
+    let prepMinutes = 0;
     if (pickupTime) {
-      const prepMinutes = await this.prepEstimateService.prepMinutesWith(
+      prepMinutes = await this.prepEstimateService.prepMinutesWith(
         org.id,
         orderPrepMinutes(orderItemsData.map((i) => i.leadTimeMinutes)),
       );
@@ -709,6 +714,7 @@ export class OrdersService {
             ),
           );
 
+        const now = new Date();
         const [created] = await tx
           .insert(order)
           .values({
@@ -737,9 +743,10 @@ export class OrdersService {
             }),
             ...(total <= 0 && {
               orderStatus: 'OrderProcessing' as const,
-              paymentDate: new Date(),
+              paymentDate: now,
               pointsSettledAt: new Date(),
               ...POINTS_SNAPSHOT_SET,
+              ...firingSet(fireAtOf(pickupTime, prepMinutes, now), now),
             }),
           })
           .returning();
@@ -1168,10 +1175,13 @@ export class OrdersService {
       kitchenStationId &&
       (await this.kitchenStationItemFilter(org.id, kitchenStationId));
 
+    await this.orderFiringService.fireDue(org.id);
+
     const found = await this.db.query.order.findMany({
       where: and(
         eq(order.sellerId, org.id),
         eq(order.orderStatus, 'OrderProcessing'),
+        isNotNull(order.firedAt),
         gte(
           BOARD_AT,
           utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
@@ -1207,11 +1217,7 @@ export class OrdersService {
           ),
         ),
       ),
-      orderBy: [
-        asc(sql`COALESCE(${order.pickupTime}, ${order.paymentDate})`),
-        asc(order.createdAt),
-        asc(order.id),
-      ],
+      orderBy: [asc(order.firedAt), asc(order.createdAt), asc(order.id)],
       limit: ADMIN_BOARD_COLUMN_LIMIT,
       with: ADMIN_ORDER_RELATIONS,
     });
@@ -1433,7 +1439,7 @@ export class OrdersService {
     orderIds: string[],
     extra: { set?: PgUpdateSetSource<typeof order>; where?: SQL } = {},
   ) {
-    const updated = await tx
+    const transitioned = await tx
       .update(order)
       .set({ orderStatus: rule.toStatus, ...rule.extraSet?.(), ...extra.set })
       .where(
@@ -1445,6 +1451,9 @@ export class OrdersService {
         ),
       )
       .returning();
+    const updated = rule.recordsPayment
+      ? await this.orderFiringService.schedule(tx, transitioned)
+      : transitioned;
 
     const lowStock: LowStockReachedEvent[] = [];
     const offerStockChanged = new Set<string>();

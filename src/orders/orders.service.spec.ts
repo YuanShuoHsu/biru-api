@@ -195,6 +195,7 @@ const createService = ({
           Promise.resolve(queuedPrepMinutes + ownPrepMinutes),
       } as unknown as PrepEstimateService,
       pointsService as unknown as PointsService,
+      {} as never,
     ),
     consume,
     menuStock,

@@ -146,6 +146,8 @@ export const order = pgTable(
     partySize: integer('party_size'),
     pickupTime: timestamp('pickup_time'),
     readyAt: timestamp('ready_at'),
+    fireAt: timestamp('fire_at'),
+    firedAt: timestamp('fired_at'),
     tableNumber: integer('table_number'),
     merchantTradeNo: text('merchant_trade_no'),
     tradeNo: text('trade_no'),
@@ -189,6 +191,11 @@ export const order = pgTable(
       .on(table.paymentDate)
       .where(
         sql`${table.orderStatus} = 'OrderProcessing' and ${table.unattendedNotifiedAt} is null`,
+      ),
+    index('order_unfired_fireAt_idx')
+      .on(table.fireAt)
+      .where(
+        sql`${table.orderStatus} = 'OrderProcessing' and ${table.firedAt} is null`,
       ),
     index('order_problem_createdAt_idx')
       .on(table.createdAt)

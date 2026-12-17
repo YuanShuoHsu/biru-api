@@ -152,6 +152,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
       } as never,
       {} as never,
       { expectedPoints: () => Promise.resolve(new Map()) } as never,
+      {} as never,
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');

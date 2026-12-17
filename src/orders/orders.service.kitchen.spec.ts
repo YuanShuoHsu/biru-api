@@ -1,4 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -6,12 +7,16 @@ import { createPGlite } from '../../test/pglite.js';
 import { ADMIN_BOARD_COLUMN_LIMIT } from '../common/constants/board.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ORDER_UPDATED_EVENT } from '../events/order-updated.event.js';
 
+import { OrderFiringService } from './order-firing.service.js';
 import { OrdersService } from './orders.service.js';
 
 describe('OrdersService kitchen lists', () => {
   let client: PGlite;
   let service: OrdersService;
+  const eventEmitter = new EventEmitter2();
+  const emit = vi.spyOn(eventEmitter, 'emit');
 
   const addOrder = (
     id: string,
@@ -19,11 +24,15 @@ describe('OrdersService kitchen lists', () => {
       createdAt = '2026-11-12 01:00:00',
       orderStatus = 'OrderProcessing',
       paymentDate = '2026-11-12 01:00:00',
+      fireAt = paymentDate,
+      firedAt = fireAt,
       pickupTime = null,
       readyAt = null,
       sellerId = 'org',
     }: {
       createdAt?: string;
+      fireAt?: string | null;
+      firedAt?: string | null;
       orderStatus?: string;
       paymentDate?: string | null;
       pickupTime?: string | null;
@@ -32,9 +41,19 @@ describe('OrdersService kitchen lists', () => {
     } = {},
   ) =>
     client.query(
-      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, payment_date, pickup_time, ready_at, seller_id, subtotal, created_at)
-       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5, $6, 100, $7)`,
-      [id, orderStatus, paymentDate, pickupTime, readyAt, sellerId, createdAt],
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, payment_date, pickup_time, ready_at, seller_id, subtotal, created_at, fire_at, fired_at)
+       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5, $6, 100, $7, $8, $9)`,
+      [
+        id,
+        orderStatus,
+        paymentDate,
+        pickupTime,
+        readyAt,
+        sellerId,
+        createdAt,
+        fireAt,
+        firedAt,
+      ],
     );
 
   const idsOf = async (slug: string, printerId?: string) =>
@@ -54,6 +73,11 @@ describe('OrdersService kitchen lists', () => {
       {} as never,
       {} as never,
       {} as never,
+      new OrderFiringService(
+        db as unknown as DrizzleDB,
+        eventEmitter,
+        {} as never,
+      ),
     );
 
     await client.exec(
@@ -94,6 +118,25 @@ describe('OrdersService kitchen lists', () => {
     await addOrder('scheduled', {
       paymentDate: '2026-11-12 00:30:00',
       pickupTime: '2026-11-12 02:30:00',
+      fireAt: '2026-11-12 02:15:00',
+    });
+    await addOrder('scheduled-later', {
+      paymentDate: '2026-11-12 00:30:00',
+      pickupTime: '2026-11-12 06:00:00',
+      fireAt: '2026-11-12 05:45:00',
+      firedAt: null,
+    });
+    await addOrder('scheduled-due', {
+      paymentDate: '2026-11-12 00:30:00',
+      pickupTime: '2026-11-12 05:15:00',
+      fireAt: '2026-11-12 04:59:00',
+      firedAt: null,
+    });
+    await addOrder('scheduled-cancelling', {
+      paymentDate: '2026-11-12 00:30:00',
+      pickupTime: '2026-11-12 05:15:00',
+      fireAt: '2026-11-12 04:59:00',
+      firedAt: null,
     });
     await addOrder('tie-b', { paymentDate: '2026-11-12 04:00:00' });
     await addOrder('tie-a', { paymentDate: '2026-11-12 04:00:00' });
@@ -182,12 +225,13 @@ describe('OrdersService kitchen lists', () => {
          ('ready-old-kitchen', 'ready-old', 'kitchen', 'org', 'order', '{old-tea}', 'original', 'printed');
        insert into refund (id, order_id, amount, scope, channel, items, status) values
          ('cake-refund', 'paid-early', 100, 'partial', 'manual', '[{"orderItemId":"cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
-         ('ready-cake-refund', 'ready-new', 100, 'partial', 'manual', '[{"orderItemId":"ready-cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded');`,
+         ('ready-cake-refund', 'ready-new', 100, 'partial', 'manual', '[{"orderItemId":"ready-cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
+         ('cancelling-refund', 'scheduled-cancelling', 100, 'full', 'ecpay', null, 'pending');`,
     );
 
     await client.query(
-      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, payment_date, seller_id, subtotal, created_at)
-       select 'busy-' || n, '{"name":"客人"}', 'pickup', '1', 'OrderProcessing', 'Cash', '2026-11-12 01:00:00'::timestamp + n * interval '1 second', 'busy', 100, now()
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, payment_date, fired_at, seller_id, subtotal, created_at)
+       select 'busy-' || n, '{"name":"客人"}', 'pickup', '1', 'OrderProcessing', 'Cash', '2026-11-12 01:00:00'::timestamp + n * interval '1 second', '2026-11-12 01:00:00'::timestamp + n * interval '1 second', 'busy', 100, now()
        from generate_series(0, $1) n`,
       [ADMIN_BOARD_COLUMN_LIMIT],
     );
@@ -208,7 +252,7 @@ describe('OrdersService kitchen lists', () => {
     await client.close();
   });
 
-  it('只列本店看板時間範圍內製作中的訂單，依預約取餐或付款時間排序，同時間依 id', async () => {
+  it('只列本店看板時間範圍內已開火的製作中訂單，依開火時間排序，同時間依 id', async () => {
     await expect(idsOf('biru')).resolves.toEqual([
       'paid-early',
       'scheduled',
@@ -216,7 +260,24 @@ describe('OrdersService kitchen lists', () => {
       'tie-a',
       'tie-b',
       'window-edge',
+      'scheduled-due',
     ]);
+  });
+
+  it('讀取時先開火本店到時間的預約單，還沒到或退款中的不開火', async () => {
+    emit.mockClear();
+    await client.query(
+      `update "order" set fired_at = null where id = 'scheduled-due'`,
+    );
+
+    await expect(idsOf('biru')).resolves.toContain('scheduled-due');
+    await expect(idsOf('biru')).resolves.not.toContain('scheduled-later');
+    await expect(idsOf('biru')).resolves.not.toContain('scheduled-cancelling');
+    expect(emit).toHaveBeenCalledOnce();
+    expect(emit).toHaveBeenCalledWith(ORDER_UPDATED_EVENT, {
+      orderId: 'scheduled-due',
+      organizationId: 'org',
+    });
   });
 
   it('帶出品項的已退款數量與工作單印表機', async () => {

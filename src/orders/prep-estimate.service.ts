@@ -15,7 +15,7 @@ import {
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
 import { menu, menuItem, offer } from '../db/schema/menus.js';
-import { order } from '../db/schema/orders.js';
+import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -77,6 +77,33 @@ export class PrepEstimateService {
     ]);
 
     return estimatePrepMinutes(queue, ownPrepMinutes, now, pace).minutes;
+  }
+
+  async orderPrepMinutesWith(
+    organizationId: string,
+    orderId: string,
+  ): Promise<number> {
+    const items = await this.db.query.orderItem.findMany({
+      columns: { addOns: true, menuItemId: true },
+      where: eq(orderItem.orderId, orderId),
+    });
+    const leadTimeOf = await this.leadTimesOf([
+      ...new Set(
+        items.flatMap((item) => [
+          item.menuItemId,
+          ...(item.addOns ?? []).map((addOn) => addOn.menuItemId),
+        ]),
+      ),
+    ]);
+
+    return this.prepMinutesWith(
+      organizationId,
+      orderPrepMinutes(
+        items.map((item) =>
+          itemLeadTimeMinutes(leadTimeOf, item.menuItemId, item.addOns ?? []),
+        ),
+      ),
+    );
   }
 
   async findPrepTimesBySlug(slug: string): Promise<PrepTimeResponseDto[]> {
