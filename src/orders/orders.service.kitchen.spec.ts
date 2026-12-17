@@ -7,6 +7,7 @@ import { createPGlite } from '../../test/pglite.js';
 import { ADMIN_BOARD_COLUMN_LIMIT } from '../common/constants/board.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ORDER_FIRED_EVENT } from '../events/order-fired.event.js';
 import { ORDER_UPDATED_EVENT } from '../events/order-updated.event.js';
 
 import { OrderFiringService } from './order-firing.service.js';
@@ -273,11 +274,13 @@ describe('OrdersService kitchen lists', () => {
     await expect(idsOf('biru')).resolves.toContain('scheduled-due');
     await expect(idsOf('biru')).resolves.not.toContain('scheduled-later');
     await expect(idsOf('biru')).resolves.not.toContain('scheduled-cancelling');
-    expect(emit).toHaveBeenCalledOnce();
-    expect(emit).toHaveBeenCalledWith(ORDER_UPDATED_EVENT, {
-      orderId: 'scheduled-due',
-      organizationId: 'org',
-    });
+    expect(emit.mock.calls).toEqual([
+      [
+        ORDER_UPDATED_EVENT,
+        { orderId: 'scheduled-due', organizationId: 'org' },
+      ],
+      [ORDER_FIRED_EVENT, { orderId: 'scheduled-due', organizationId: 'org' }],
+    ]);
   });
 
   it('帶出品項的已退款數量與工作單印表機', async () => {

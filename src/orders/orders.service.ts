@@ -104,6 +104,10 @@ import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
 } from '../events/low-stock-reached.event.js';
+import {
+  ORDER_FIRED_EVENT,
+  type OrderFiredEvent,
+} from '../events/order-fired.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
 import {
@@ -1405,17 +1409,20 @@ export class OrdersService {
     });
 
     const changedOfferStock = new Set<string>();
+    const firedOrders = new Set<string>();
     const updated = await this.db.transaction(async (tx) => {
       const results: AdminOrderResponseDto[] = [];
 
       for (const { current, rule } of planned) {
         const {
+          fired,
           offerStockChanged,
           updated: [updated],
         } = await this.runTransition(tx, rule, [current.id]);
         if (!updated) throw badRequestError('statusChanged');
 
         if (offerStockChanged.size) changedOfferStock.add(current.id);
+        for (const id of fired) firedOrders.add(id);
         results.push(
           toAdminOrder({
             ...current,
@@ -1433,6 +1440,7 @@ export class OrdersService {
         [{ id: current.id, sellerId: org.id }],
         [],
         changedOfferStock.has(current.id) ? new Set([org.id]) : undefined,
+        firedOrders,
       );
 
     return updated;
@@ -1447,6 +1455,25 @@ export class OrdersService {
     orderIds: string[],
     extra: { set?: PgUpdateSetSource<typeof order>; where?: SQL } = {},
   ) {
+    const firedBeforeTransition = new Set(
+      rule.firesOrder
+        ? (
+            await tx
+              .update(order)
+              .set({ firedAt: new Date() })
+              .where(
+                and(
+                  inArray(order.id, orderIds),
+                  eq(order.orderStatus, rule.fromStatus),
+                  isNull(order.firedAt),
+                  rule.where?.(),
+                  extra.where,
+                ),
+              )
+              .returning({ id: order.id })
+          ).map(({ id }) => id)
+        : [],
+    );
     const transitioned = await tx
       .update(order)
       .set({ orderStatus: rule.toStatus, ...rule.extraSet?.(), ...extra.set })
@@ -1507,7 +1534,16 @@ export class OrdersService {
       }
     }
 
-    return { lowStock, offerStockChanged, updated };
+    const fired = new Set(
+      updated
+        .filter(
+          ({ firedAt, id }) =>
+            firedBeforeTransition.has(id) || (rule.recordsPayment && firedAt),
+        )
+        .map(({ id }) => id),
+    );
+
+    return { fired, lowStock, offerStockChanged, updated };
   }
 
   private emitTransitioned(
@@ -1515,6 +1551,7 @@ export class OrdersService {
     orders: { id: string; sellerId: string }[],
     lowStock: LowStockReachedEvent[] = [],
     offerStockChanged = new Set<string>(),
+    fired = new Set<string>(),
   ): void {
     for (const { id, sellerId } of orders) {
       this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {
@@ -1526,6 +1563,12 @@ export class OrdersService {
 
       if (rule.recordsPayment)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: id });
+
+      if (fired.has(id))
+        this.eventEmitter.emit(ORDER_FIRED_EVENT, {
+          orderId: id,
+          organizationId: sellerId,
+        } satisfies OrderFiredEvent);
     }
 
     for (const event of lowStock)
@@ -1821,6 +1864,7 @@ export class OrdersService {
       if (!rule) return undefined;
 
       const {
+        fired,
         lowStock,
         offerStockChanged,
         updated: [updated],
@@ -1839,7 +1883,7 @@ export class OrdersService {
           : undefined,
       });
 
-      return updated && { lowStock, offerStockChanged, rule, updated };
+      return updated && { fired, lowStock, offerStockChanged, rule, updated };
     });
 
     if (!transitioned) return this.classifyUnmatchedPayment(body, succeeded);
@@ -1849,6 +1893,7 @@ export class OrdersService {
       [transitioned.updated],
       transitioned.lowStock,
       transitioned.offerStockChanged,
+      transitioned.fired,
     );
 
     return 'handled';

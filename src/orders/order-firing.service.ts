@@ -11,11 +11,15 @@ import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import {
+  ORDER_FIRED_EVENT,
+  type OrderFiredEvent,
+} from '../events/order-fired.event.js';
+import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
 } from '../events/order-updated.event.js';
 
-import { fireAtOf, firingSet } from './order-firing.js';
+import { awaitingFire, fireAtOf, firingSet } from './order-firing.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 
 const FIRE_DUE_MS = 30_000;
@@ -72,8 +76,7 @@ export class OrderFiringService {
         .from(order)
         .where(
           and(
-            eq(order.orderStatus, 'OrderProcessing'),
-            isNull(order.firedAt),
+            awaitingFire(),
             or(isNull(order.fireAt), lte(order.fireAt, now)),
             organizationId ? eq(order.sellerId, organizationId) : undefined,
             notExists(
@@ -107,10 +110,15 @@ export class OrderFiringService {
         .returning({ orderId: order.id, organizationId: order.sellerId });
     });
 
-    for (const event of fired)
+    for (const event of fired) {
       this.eventEmitter.emit(
         ORDER_UPDATED_EVENT,
         event satisfies OrderUpdatedEvent,
       );
+      this.eventEmitter.emit(
+        ORDER_FIRED_EVENT,
+        event satisfies OrderFiredEvent,
+      );
+    }
   }
 }

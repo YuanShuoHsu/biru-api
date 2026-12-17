@@ -25,6 +25,7 @@ export interface OrderTransitionRule {
   consumesInventory?: boolean;
   direction: OrderTransitionDirection;
   extraSet?: () => PgUpdateSetSource<typeof order>;
+  firesOrder?: boolean;
   fromStatus: OrderStatus;
   recordsPayment?: boolean;
   restoresCoupon?: boolean;
@@ -68,6 +69,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   {
     direction: 'advance',
     extraSet: () => ({ readyAt: new Date() }),
+    firesOrder: true,
     fromStatus: 'OrderProcessing',
     toStatus: 'OrderPickupAvailable',
     triggers: ['admin'],

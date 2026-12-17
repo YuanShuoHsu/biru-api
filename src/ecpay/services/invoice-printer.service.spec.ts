@@ -706,4 +706,108 @@ describe('InvoicePrinterService（PGlite）', () => {
       expect.objectContaining({ status: 'sent' }),
     ]);
   });
+
+  describe('預約單的正本到開火時才排入', () => {
+    const awaitFire = (id: string) =>
+      client.query(
+        `update "order" set order_status = 'OrderProcessing', fire_at = now() + interval '1 hour', fired_at = null where id = $1`,
+        [`order-${id}`],
+      );
+
+    const fire = async (service: InvoicePrinterService, id: string) => {
+      await client.query(`update "order" set fired_at = now() where id = $1`, [
+        `order-${id}`,
+      ]);
+      await service.handleOrderFired({
+        orderId: `order-${id}`,
+        organizationId: ORG,
+      });
+    };
+
+    it('開立時還沒開火就不排，開火時排入一次；重複開火或開立都不再排', async () => {
+      const { emit, service } = createService();
+      await register(service);
+      await addInvoice('1');
+      await awaitFire('1');
+
+      await service.enqueueIssued('1');
+      expect(await jobsOf('1')).toEqual([]);
+
+      emit.mockClear();
+      await fire(service, '1');
+      expect(await jobsOf('1')).toEqual([
+        expect.objectContaining({ copy: 'original', status: 'queued' }),
+      ]);
+      expect(emit).toHaveBeenCalledWith(ORDER_UPDATED_EVENT, {
+        orderId: 'order-1',
+        organizationId: ORG,
+      });
+
+      await fire(service, '1');
+      await service.enqueueIssued('1');
+      expect(await jobsOf('1')).toHaveLength(1);
+    });
+
+    it('先開火後開立（一般訂單或補開）時開立就排入，之後的開火通知不再排', async () => {
+      const { service } = createService();
+      await register(service);
+      await addInvoice('1');
+
+      await service.enqueueIssued('1');
+      await service.handleOrderFired({
+        orderId: 'order-1',
+        organizationId: ORG,
+      });
+
+      expect(await jobsOf('1')).toEqual([
+        expect.objectContaining({ copy: 'original', status: 'queued' }),
+      ]);
+    });
+
+    it('店員取消過的正本，開火時不會再自動排回', async () => {
+      const { service } = createService();
+      await register(service);
+      await addInvoice('1');
+      await service.enqueueIssued('1');
+      const [queued] = await jobsOf('1');
+      await service.cancelQueued(queued.id, '1');
+
+      await service.handleOrderFired({
+        orderId: 'order-1',
+        organizationId: ORG,
+      });
+
+      expect(await jobsOf('1')).toEqual([
+        expect.objectContaining({ status: 'cancelled' }),
+      ]);
+    });
+
+    it('沒有印表機時開立與開火都不排', async () => {
+      const { service } = createService();
+      await addInvoice('1');
+      await awaitFire('1');
+
+      await service.enqueueIssued('1');
+      await fire(service, '1');
+
+      expect(await jobsOf('1')).toEqual([]);
+    });
+
+    it('設定印表機時不補排還沒開火的預約單，開火後才排入', async () => {
+      const { service } = createService();
+      await addInvoice('1');
+      await addInvoice('2');
+      await awaitFire('2');
+
+      const { credentials } = await register(service);
+
+      expect(credentials.queuedCount).toBe(1);
+      expect(await jobsOf('2')).toEqual([]);
+
+      await fire(service, '2');
+      expect(await jobsOf('2')).toEqual([
+        expect.objectContaining({ copy: 'original', status: 'queued' }),
+      ]);
+    });
+  });
 });

@@ -235,8 +235,7 @@ export class EcpayOrderInvoiceService {
 
         this.emitOrderUpdated(organizationId, orderId);
 
-        if (isPrintable(updated))
-          await this.enqueueOriginalQuietly(id, organizationId);
+        if (isPrintable(updated)) await this.enqueueOriginalQuietly(id);
 
         this.logger.warn(
           `發票 ${id} 在綠界已開立但本機未記錄，已補上 ${result.IIS_Number}`,
@@ -346,20 +345,14 @@ export class EcpayOrderInvoiceService {
 
     this.emitOrderUpdated(found.sellerId, orderId);
 
-    if (isPrintable(updated))
-      await this.enqueueOriginalQuietly(updated.id, found.sellerId);
+    if (isPrintable(updated)) await this.enqueueOriginalQuietly(updated.id);
 
     return updated;
   }
 
-  private async enqueueOriginalQuietly(invoiceId: string, sellerId: string) {
+  private async enqueueOriginalQuietly(invoiceId: string) {
     try {
-      if (await this.invoicePrinterService.hasPrinter(sellerId))
-        await this.invoicePrinterService.enqueue(
-          invoiceId,
-          sellerId,
-          'original',
-        );
+      await this.invoicePrinterService.enqueueIssued(invoiceId);
     } catch (error) {
       this.logger.error(
         `發票 ${invoiceId} 已開立但排入列印佇列失敗，需由後台手動列印`,

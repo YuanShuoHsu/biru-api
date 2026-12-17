@@ -1,4 +1,17 @@
-import { and, asc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  not,
+  notExists,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import { isPrintable } from '../../common/utils/invoices.js';
 import { order } from '../../db/schema/orders.js';
@@ -18,7 +31,7 @@ import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.j
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 
 import type { InvoicePrintJob } from '../../db/schema/invoices.js';
@@ -30,9 +43,14 @@ import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 
 import {
+  ORDER_FIRED_EVENT,
+  type OrderFiredEvent,
+} from '../../events/order-fired.event.js';
+import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
 } from '../../events/order-updated.event.js';
+import { awaitingFire } from '../../orders/order-firing.js';
 import type {
   PrinterCredentialsDto,
   PrinterDto,
@@ -180,7 +198,10 @@ export class InvoicePrinterService implements PrintJobSource {
     const { password, printer, queued } = await this.db.transaction(
       async (tx) => ({
         ...(await this.printersService.register(tx, organizationId, 'invoice')),
-        queued: await this.enqueueUnprinted(tx, organizationId),
+        queued: await this.enqueueOriginals(
+          tx,
+          eq(order.sellerId, organizationId),
+        ),
       }),
     );
 
@@ -197,15 +218,18 @@ export class InvoicePrinterService implements PrintJobSource {
   }
 
   // insert … select 的欄位要照資料表定義的順序，否則 Drizzle 拒絕執行
-  private enqueueUnprinted(tx: Tx, organizationId: string) {
-    return tx
+  private enqueueOriginals(
+    db: Pick<DrizzleDB, 'insert' | 'select'>,
+    scope: SQL,
+  ) {
+    return db
       .insert(invoicePrintJob)
       .select(
-        tx
+        db
           .select({
             id: sql<string>`replace(gen_random_uuid()::text, '-', '')`.as('id'),
             invoiceId: invoice.id,
-            organizationId: sql<string>`${organizationId}`.as(
+            organizationId: sql<string>`${order.sellerId}`.as(
               'organization_id',
             ),
             copy: sql<PrintCopy>`'original'::print_copy`.as('copy'),
@@ -220,7 +244,8 @@ export class InvoicePrinterService implements PrintJobSource {
           .innerJoin(order, eq(order.id, invoice.orderId))
           .where(
             and(
-              eq(order.sellerId, organizationId),
+              scope,
+              not(awaitingFire()),
               eq(invoice.status, 'issued'),
               isNull(invoice.printedAt),
               isNull(invoice.carrierType),
@@ -231,7 +256,60 @@ export class InvoicePrinterService implements PrintJobSource {
           ),
       )
       .onConflictDoNothing()
-      .returning({ invoiceId: invoicePrintJob.invoiceId });
+      .returning({
+        invoiceId: invoicePrintJob.invoiceId,
+        organizationId: invoicePrintJob.organizationId,
+      });
+  }
+
+  private async enqueueFirstOriginals(scope: SQL): Promise<void> {
+    const queued = await this.enqueueOriginals(
+      this.db,
+      and(
+        scope,
+        exists(
+          this.db
+            .select({ id: printerTable.id })
+            .from(printerTable)
+            .where(
+              and(
+                eq(printerTable.organizationId, order.sellerId),
+                eq(printerTable.purpose, 'invoice'),
+              ),
+            ),
+        ),
+        notExists(
+          this.db
+            .select({ id: invoicePrintJob.id })
+            .from(invoicePrintJob)
+            .where(
+              and(
+                eq(invoicePrintJob.invoiceId, invoice.id),
+                eq(invoicePrintJob.copy, 'original'),
+              ),
+            ),
+        ),
+      )!,
+    );
+
+    for (const { invoiceId, organizationId } of queued)
+      await this.emitOrdersUpdated(organizationId, [invoiceId]);
+  }
+
+  enqueueIssued(invoiceId: string): Promise<void> {
+    return this.enqueueFirstOriginals(eq(invoice.id, invoiceId));
+  }
+
+  @OnEvent(ORDER_FIRED_EVENT, { async: true })
+  async handleOrderFired({ orderId }: OrderFiredEvent): Promise<void> {
+    try {
+      await this.enqueueFirstOriginals(eq(invoice.orderId, orderId));
+    } catch (error) {
+      this.logger.error(
+        `訂單 ${orderId} 已開火但發票排入列印佇列失敗，需由後台手動列印`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 
   async deletePrinter(organizationSlug: string): Promise<void> {

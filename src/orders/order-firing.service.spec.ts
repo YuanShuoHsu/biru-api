@@ -10,6 +10,7 @@ import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { order } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ORDER_FIRED_EVENT } from '../events/order-fired.event.js';
 import { ORDER_UPDATED_EVENT } from '../events/order-updated.event.js';
 
 import { fireAtOf, firingSet } from './order-firing.js';
@@ -175,9 +176,15 @@ describe('OrderFiringService', () => {
           ORDER_UPDATED_EVENT,
           { orderId: 'unscheduled', organizationId: 'org' },
         ],
+        [ORDER_FIRED_EVENT, { orderId: 'due', organizationId: 'org' }],
+        [
+          ORDER_FIRED_EVENT,
+          { orderId: 'refund-settled', organizationId: 'org' },
+        ],
+        [ORDER_FIRED_EVENT, { orderId: 'unscheduled', organizationId: 'org' }],
       ]),
     );
-    expect(emit).toHaveBeenCalledTimes(3);
+    expect(emit).toHaveBeenCalledTimes(6);
   });
 
   it('不指定門市時開火每家店到時間的訂單', async () => {

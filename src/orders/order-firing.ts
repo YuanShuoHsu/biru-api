@@ -1,4 +1,7 @@
+import { and, eq, isNull } from 'drizzle-orm';
+
 import { PICKUP_MIN_LEAD_MINUTES } from '../common/constants/pickup.js';
+import { order } from '../db/schema/orders.js';
 
 const MINUTE_MS = 60 * 1000;
 
@@ -21,3 +24,6 @@ export const firingSet = (fireAt: Date, now: Date) => ({
   fireAt,
   firedAt: fireAt.getTime() <= now.getTime() ? now : null,
 });
+
+export const awaitingFire = () =>
+  and(eq(order.orderStatus, 'OrderProcessing'), isNull(order.firedAt))!;
