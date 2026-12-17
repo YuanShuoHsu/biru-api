@@ -352,14 +352,22 @@ export class TasksService {
     waitForCompletion: true,
   })
   async handleNameModerationCron() {
-    if (!this.nameModerationService.enabled) return;
+    if (this.nameModerationService.enabled) {
+      try {
+        const moderated = await this.nameModerationService.moderatePending();
+
+        if (moderated) this.logger.log(`審核 ${moderated} 個名稱與暱稱`);
+      } catch (error) {
+        this.logger.error('審核名稱與暱稱失敗', error);
+      }
+    }
 
     try {
-      const moderated = await this.nameModerationService.moderatePending();
+      const notified = await this.nameModerationService.notifyRejectedNames();
 
-      if (moderated) this.logger.log(`審核 ${moderated} 個名稱與暱稱`);
+      if (notified) this.logger.log(`寄出 ${notified} 封名稱未通過審核通知`);
     } catch (error) {
-      this.logger.error('審核名稱與暱稱失敗', error);
+      this.logger.error('寄送名稱未通過審核通知失敗', error);
     }
   }
 

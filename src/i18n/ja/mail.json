@@ -303,6 +303,14 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "name_rejected": {
+    "subject": "会員名の変更をお願いします",
+    "title": "会員名の変更が必要です",
+    "intro": "会員名が審査を通過しなかったため、公開されません。プロフィール設定で別の名前に変更してください。",
+    "action": "会員名を変更する",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}：{period} のインボイス申告のお知らせ（{deadline} までに申告してください）",
     "title": "インボイス申告のお知らせ",

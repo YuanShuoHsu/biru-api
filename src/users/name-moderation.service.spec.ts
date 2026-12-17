@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { MailsService } from '../mails/mails.service.js';
 
 import {
   NAME_MODERATION_BATCH_SIZE,
@@ -31,6 +32,7 @@ describe('NameModerationService', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+  const sendNameRejected = vi.fn<MailsService['sendNameRejected']>();
 
   const serviceWith = (env: Record<string, string> = {}) =>
     new NameModerationService(
@@ -38,6 +40,7 @@ describe('NameModerationService', () => {
       {
         get: (name: string) => env[name],
       } as unknown as ConfigService,
+      { sendNameRejected } as unknown as MailsService,
     );
 
   const withKey = () => serviceWith({ GOOGLE_CLOUD_API_KEY: 'key' });
@@ -71,6 +74,7 @@ describe('NameModerationService', () => {
 
   beforeEach(async () => {
     await client.query(`delete from "user"`);
+    sendNameRejected.mockReset();
     fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -201,6 +205,81 @@ describe('NameModerationService', () => {
       expect(await statuses()).toMatchObject([
         { leaderboard_nickname_moderation_status: 'passed' },
       ]);
+    });
+  });
+
+  describe('notifyRejectedNames', () => {
+    const insertRejected = async (id: string, columns = '') => {
+      await insertUser(id, id, null);
+      await client.query(
+        `update "user" set name_moderation_status = 'rejected', email_verified = true${columns} where id = $1`,
+        [id],
+      );
+    };
+
+    const notifiedAt = async (id: string) =>
+      (
+        await client.query<{ name_rejection_notified_at: Date | null }>(
+          `select name_rejection_notified_at from "user" where id = $1`,
+          [id],
+        )
+      ).rows[0].name_rejection_notified_at;
+
+    it('名稱被拒且未通知的會員寄一次信並標記，之後不再寄', async () => {
+      await insertRejected('amy');
+      const service = serviceWith();
+
+      await expect(service.notifyRejectedNames()).resolves.toBe(1);
+      expect(sendNameRejected).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'amy@example.com', lang: 'zh-TW' }),
+      );
+      expect(await notifiedAt('amy')).toBeInstanceOf(Date);
+
+      await expect(service.notifyRejectedNames()).resolves.toBe(0);
+      expect(sendNameRejected).toHaveBeenCalledTimes(1);
+    });
+
+    it('略過未被拒、已通知、email 未驗證與停權中的會員', async () => {
+      await insertUser('pending', 'pending', null);
+      await insertRejected('notified', ', name_rejection_notified_at = now()');
+      await insertRejected('unverified');
+      await client.query(
+        `update "user" set email_verified = false where id = 'unverified'`,
+      );
+      await insertRejected(
+        'banned',
+        `, banned = true, ban_expires = now() + interval '1 day'`,
+      );
+
+      await expect(serviceWith().notifyRejectedNames()).resolves.toBe(0);
+      expect(sendNameRejected).not.toHaveBeenCalled();
+    });
+
+    it('寄送失敗不標記，下次重試', async () => {
+      await insertRejected('amy');
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      sendNameRejected.mockRejectedValueOnce(new Error('smtp down'));
+      const service = serviceWith();
+
+      await expect(service.notifyRejectedNames()).resolves.toBe(0);
+      expect(await notifiedAt('amy')).toBeNull();
+
+      await expect(service.notifyRejectedNames()).resolves.toBe(1);
+      expect(await notifiedAt('amy')).toBeInstanceOf(Date);
+    });
+
+    it('改名後再次被拒會重新通知', async () => {
+      await insertRejected('amy', ', name_rejection_notified_at = now()');
+      await client.query(
+        `update "user" set name = '壞蛋', name_moderation_status = 'pending' where id = 'amy'`,
+      );
+      fetchMock.mockResolvedValue(respond(categories({ Insult: 0.9 })));
+
+      await expect(
+        withKey().moderateField('amy', 'name', '壞蛋'),
+      ).resolves.toBe('rejected');
+      expect(await notifiedAt('amy')).toBeNull();
+      await expect(serviceWith().notifyRejectedNames()).resolves.toBe(1);
     });
   });
 

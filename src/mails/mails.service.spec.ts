@@ -495,6 +495,33 @@ describe('MailsService 語系', () => {
     });
   });
 
+  describe('sendNameRejected', () => {
+    it('用會員的 lang，附個人資料設定連結', async () => {
+      await service.sendNameRejected({
+        email: 'invitee@example.com',
+        lang: 'ja',
+      });
+
+      expect(sendMail).toHaveBeenLastCalledWith(
+        expect.objectContaining({ to: 'invitee@example.com' }),
+      );
+      expect(sent[0].subject).toBe('会員名の変更をお願いします');
+      expect(sent[0].html).toContain(
+        'href="http://localhost:3000/ja/auth/settings"',
+      );
+    });
+
+    it('寄送失敗時往外丟遮罩後的錯誤', async () => {
+      vi.mocked(sendMail).mockRejectedValueOnce(smtpError());
+
+      await expect(
+        service.sendNameRejected({ email: 'invitee@example.com', lang: 'ja' }),
+      ).rejects.toThrow(
+        "Failed to send name-rejected email to i***@example.com: Can't send mail - all recipients were rejected: 550 <a***@example.com>",
+      );
+    });
+  });
+
   it('出勤通知寄送失敗時往外丟遮罩後的錯誤', async () => {
     vi.mocked(sendMail).mockRejectedValueOnce(smtpError());
 

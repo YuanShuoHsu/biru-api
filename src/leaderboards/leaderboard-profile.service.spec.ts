@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { MailsService } from '../mails/mails.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
 
 import { LeaderboardProfileService } from './leaderboard-profile.service.js';
@@ -21,9 +22,13 @@ describe('LeaderboardProfileService', () => {
   const serviceWith = (env: Record<string, string>) =>
     new LeaderboardProfileService(
       db,
-      new NameModerationService(db, {
-        get: (name: string) => env[name],
-      } as unknown as ConfigService),
+      new NameModerationService(
+        db,
+        {
+          get: (name: string) => env[name],
+        } as unknown as ConfigService,
+        {} as MailsService,
+      ),
     );
 
   const rejection = (code: string) => ({

@@ -92,6 +92,7 @@ export const user = pgTable(
     nameModerationStatus: moderationStatusEnum('name_moderation_status')
       .default('pending')
       .notNull(),
+    nameRejectionNotifiedAt: timestamp('name_rejection_notified_at'),
     phoneNumber: text('phone_number'),
     phoneNumberVerified: boolean('phone_number_verified')
       .default(false)

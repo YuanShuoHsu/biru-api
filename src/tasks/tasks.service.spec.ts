@@ -220,14 +220,17 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
 
 describe('TasksService.handleNameModerationCron', () => {
   const moderatePending = vi.fn<NameModerationService['moderatePending']>();
+  const notifyRejectedNames =
+    vi.fn<NameModerationService['notifyRejectedNames']>();
   const serviceWith = (enabled: boolean) =>
     new (TasksService as unknown as new (...args: unknown[]) => TasksService)(
       ...Array<undefined>(19),
-      { enabled, moderatePending },
+      { enabled, moderatePending, notifyRejectedNames },
     );
 
   beforeEach(() => {
     moderatePending.mockReset();
+    notifyRejectedNames.mockReset();
   });
 
   it('每小時執行，只在 cron 啟用的環境，上一輪未結束時略過', () => {
@@ -246,10 +249,11 @@ describe('TasksService.handleNameModerationCron', () => {
     });
   });
 
-  it('沒有金鑰時不補審', async () => {
+  it('沒有金鑰時不補審，仍寄出被拒名稱的通知', async () => {
     await serviceWith(false).handleNameModerationCron();
 
     expect(moderatePending).not.toHaveBeenCalled();
+    expect(notifyRejectedNames).toHaveBeenCalledTimes(1);
   });
 
   it('補審待審的名稱與暱稱，失敗時記錄錯誤而不拋出', async () => {
@@ -266,6 +270,21 @@ describe('TasksService.handleNameModerationCron', () => {
       undefined,
     );
     expect(logged).toHaveBeenCalledWith('審核名稱與暱稱失敗', error);
+    expect(notifyRejectedNames).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
+  });
+
+  it('寄送通知失敗時記錄錯誤而不拋出', async () => {
+    const error = new Error('db down');
+    notifyRejectedNames.mockRejectedValueOnce(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await expect(serviceWith(true).handleNameModerationCron()).resolves.toBe(
+      undefined,
+    );
+    expect(logged).toHaveBeenCalledWith('寄送名稱未通過審核通知失敗', error);
     logged.mockRestore();
   });
 });

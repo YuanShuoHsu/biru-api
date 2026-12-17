@@ -1329,6 +1329,14 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "name_rejected": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "invoice_filing_reminder": {
             "subject": string;
             "title": string;
