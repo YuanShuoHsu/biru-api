@@ -39,6 +39,7 @@ describe('OrderReviewsService', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
     service = new OrderReviewsService(db, ordersService, {} as never);
 

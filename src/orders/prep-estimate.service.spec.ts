@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 
 import type { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -12,6 +13,7 @@ import { PrepEstimateService } from './prep-estimate.service.js';
 
 describe('PrepEstimateService', () => {
   let client: PGlite;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: PrepEstimateService;
 
   const addOrder = async (
@@ -50,7 +52,7 @@ describe('PrepEstimateService', () => {
 
   beforeAll(async () => {
     client = createPGlite();
-    const db = drizzle(client, { schema });
+    db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new PrepEstimateService(db as unknown as DrizzleDB);
 
@@ -130,6 +132,31 @@ describe('PrepEstimateService', () => {
 
   it('下單驗證以本單製作時間加上佇列', async () => {
     await expect(service.prepMinutesWith('org', 30)).resolves.toBe(65);
+  });
+
+  it('付款交易內估算本單時，以本單品項的備餐時間加上佇列，不把已轉製作中的本單算進佇列', async () => {
+    const expected = await service.prepMinutesWith('org', 20);
+
+    await expect(
+      db.transaction(async (tx) => {
+        await tx
+          .update(schema.order)
+          .set({ orderStatus: 'OrderProcessing' })
+          .where(eq(schema.order.id, 'unpaid'));
+        try {
+          return await service.orderPrepMinutesWith(
+            tx as unknown as DrizzleDB,
+            'org',
+            'unpaid',
+          );
+        } finally {
+          await tx
+            .update(schema.order)
+            .set({ orderStatus: 'OrderPaymentDue' })
+            .where(eq(schema.order.id, 'unpaid'));
+        }
+      }),
+    ).resolves.toBe(expected);
   });
 
   it('近 30 分鐘出餐達 5 張時，排隊訂單以實際出餐速率估算', async () => {

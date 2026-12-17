@@ -18,6 +18,7 @@ import {
   isRefundable,
   ORDER_TRANSITIONS,
 } from './order-transitions.js';
+import type { OrderFiringService } from './order-firing.service.js';
 import type { OrderPricingService } from './order-pricing.service.js';
 import type { OrderQrService } from './order-qr.service.js';
 import { OrdersService } from './orders.service.js';
@@ -115,11 +116,13 @@ describe('訂單狀態轉換規則表', () => {
     expect(rule?.where).toBeDefined();
   });
 
-  it('現金退回待付款會清掉付款時間與點數快照', () => {
+  it('現金退回待付款會清掉付款時間、開火時間與點數快照', () => {
     const rule = findTransition('admin', 'OrderProcessing', 'OrderPaymentDue');
 
     expect(rule?.extraSet?.()).toEqual({
       amountPerPoint: null,
+      fireAt: null,
+      firedAt: null,
       paymentDate: null,
     });
     expect(rule?.withdrawsPoints).toBe(true);
@@ -261,11 +264,15 @@ const createService = ({
   };
   const eventEmitter = new EventEmitter2();
   const emit = vi.spyOn(eventEmitter, 'emit');
+  const firing = {
+    schedule: vi.fn((_tx: unknown, rows: OrderRow[]) => Promise.resolve(rows)),
+  };
 
   return {
     couponsService,
     db,
     emit,
+    firing,
     inventory,
     menuStock,
     points,
@@ -279,6 +286,7 @@ const createService = ({
       menuStock as unknown as MenuStockService,
       {} as PrepEstimateService,
       points as unknown as PointsService,
+      firing as unknown as OrderFiringService,
     ),
     sets,
   };
@@ -333,8 +341,8 @@ describe('OrdersService.applyTransitions', () => {
     });
   });
 
-  it('現金收款會送出已付款事件並在同一交易入點', async () => {
-    const { emit, points, sets, service } = createService({
+  it('現金收款會送出已付款事件、在同一交易入點並排定開火', async () => {
+    const { emit, firing, points, sets, service } = createService({
       current: unpaid,
       updated: [{ ...unpaid, orderStatus: 'OrderProcessing' }],
     });
@@ -348,6 +356,9 @@ describe('OrdersService.applyTransitions', () => {
       ORDER_PAID_EVENT,
     ]);
     expect(points.earnForOrder).toHaveBeenCalledWith(expect.anything(), 'o1');
+    expect(firing.schedule).toHaveBeenCalledWith(expect.anything(), [
+      expect.objectContaining({ id: 'o1' }),
+    ]);
   });
 
   it('退回待付款會撤下還沒用到的點數', async () => {
@@ -356,13 +367,14 @@ describe('OrdersService.applyTransitions', () => {
       items: [{ id: 'i1' }],
       orderStatus: 'OrderProcessing',
     };
-    const { points, service } = createService({
+    const { firing, points, service } = createService({
       current: processing,
       updated: [{ ...processing, orderStatus: 'OrderPaymentDue' }],
     });
 
     await service.applyTransitions('slug', ['o1'], 'OrderPaymentDue');
 
+    expect(firing.schedule).not.toHaveBeenCalled();
     expect(points.withdrawUnusedEarn).toHaveBeenCalledWith(
       expect.anything(),
       'o1',
@@ -449,8 +461,8 @@ describe('OrdersService.recordPaymentResult', () => {
     expect(sets).toEqual([]);
   });
 
-  it('付款成功轉製作中、送出已付款事件並在同一交易入點', async () => {
-    const { emit, points, service, sets } = createService({
+  it('付款成功轉製作中、送出已付款事件、在同一交易入點並排定開火', async () => {
+    const { emit, firing, points, service, sets } = createService({
       current: pending,
       updated: [{ ...pending, orderStatus: 'OrderProcessing' }],
     });
@@ -465,6 +477,7 @@ describe('OrdersService.recordPaymentResult', () => {
     });
     expect(emittedEvents(emit)).toContain(ORDER_PAID_EVENT);
     expect(points.earnForOrder).toHaveBeenCalledWith(expect.anything(), 'o1');
+    expect(firing.schedule).toHaveBeenCalledOnce();
   });
 
   it('付款成功時把綠界回報的交易服務金額記在這次付款嘗試上', async () => {

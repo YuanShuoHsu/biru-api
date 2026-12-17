@@ -83,6 +83,8 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     direction: 'revert',
     extraSet: () => ({
       amountPerPoint: null,
+      fireAt: null,
+      firedAt: null,
       paymentDate: null,
     }),
     fromStatus: 'OrderProcessing',
