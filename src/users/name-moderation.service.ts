@@ -1,8 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { and, asc, eq, gt, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, ne, sql, type SQL } from 'drizzle-orm';
 
+import { notBanned } from '../common/utils/users.js';
 import { user, type ModerationStatus } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MailsService } from '../mails/mails.service.js';
@@ -34,6 +35,7 @@ const MODERATED_FIELDS = {
     status: user.nameModerationStatus,
     set: (nameModerationStatus: ModerationStatus) => ({
       nameModerationStatus,
+      nameRejectionNotifiedAt: null,
     }),
     filled: sql`btrim(${user.name}) <> ''`,
   },
@@ -127,15 +129,12 @@ export class NameModerationService {
       status: statusColumn,
       set,
     } = MODERATED_FIELDS[field];
-    const updated = await this.db
+    await this.db
       .update(user)
       .set(set(status))
       .where(
         and(eq(user.id, userId), eq(column, value), ne(statusColumn, status)),
-      )
-      .returning({ id: user.id });
-    if (field === 'name' && status === 'rejected' && updated.length > 0)
-      await this.mailsService.sendNameRejected(userId);
+      );
     return status;
   }
 
@@ -168,5 +167,52 @@ export class NameModerationService {
       }
     }
     return moderated;
+  }
+
+  async notifyRejectedNames() {
+    let notified = 0;
+    let after: string | undefined;
+
+    for (;;) {
+      const conditions: SQL[] = [
+        eq(user.nameModerationStatus, 'rejected'),
+        isNull(user.nameRejectionNotifiedAt),
+        eq(user.emailVerified, true),
+        notBanned(new Date())!,
+      ];
+      if (after !== undefined) conditions.push(gt(user.id, after));
+      const rows = await this.db
+        .select({ id: user.id, email: user.email, lang: user.lang })
+        .from(user)
+        .where(and(...conditions))
+        .orderBy(asc(user.id))
+        .limit(NAME_MODERATION_BATCH_SIZE);
+
+      for (const row of rows) {
+        try {
+          await this.db.transaction(async (tx) => {
+            const marked = await tx
+              .update(user)
+              .set({ nameRejectionNotifiedAt: new Date() })
+              .where(
+                and(
+                  eq(user.id, row.id),
+                  eq(user.nameModerationStatus, 'rejected'),
+                  isNull(user.nameRejectionNotifiedAt),
+                ),
+              )
+              .returning({ id: user.id });
+            if (!marked.length) return;
+            await this.mailsService.sendNameRejected(row);
+            notified++;
+          });
+        } catch (error) {
+          this.logger.error(error);
+        }
+      }
+
+      if (rows.length < NAME_MODERATION_BATCH_SIZE) return notified;
+      after = rows.at(-1)!.id;
+    }
   }
 }

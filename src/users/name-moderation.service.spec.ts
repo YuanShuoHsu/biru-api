@@ -208,64 +208,78 @@ describe('NameModerationService', () => {
     });
   });
 
-  describe('名稱被拒的通知信', () => {
-    const rejectAll = () =>
-      fetchMock.mockImplementation(() =>
-        Promise.resolve(respond(categories({ Insult: 0.9 }))),
+  describe('notifyRejectedNames', () => {
+    const insertRejected = async (id: string, columns = '') => {
+      await insertUser(id, id, null);
+      await client.query(
+        `update "user" set name_moderation_status = 'rejected', email_verified = true${columns} where id = $1`,
+        [id],
+      );
+    };
+
+    const notifiedAt = async (id: string) =>
+      (
+        await client.query<{ name_rejection_notified_at: Date | null }>(
+          `select name_rejection_notified_at from "user" where id = $1`,
+          [id],
+        )
+      ).rows[0].name_rejection_notified_at;
+
+    it('名稱被拒且未通知的會員寄一次信並標記，之後不再寄', async () => {
+      await insertRejected('amy');
+      const service = serviceWith();
+
+      await expect(service.notifyRejectedNames()).resolves.toBe(1);
+      expect(sendNameRejected).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'amy@example.com', lang: 'zh-TW' }),
+      );
+      expect(await notifiedAt('amy')).toBeInstanceOf(Date);
+
+      await expect(service.notifyRejectedNames()).resolves.toBe(0);
+      expect(sendNameRejected).toHaveBeenCalledTimes(1);
+    });
+
+    it('略過未被拒、已通知、email 未驗證與停權中的會員', async () => {
+      await insertUser('pending', 'pending', null);
+      await insertRejected('notified', ', name_rejection_notified_at = now()');
+      await insertRejected('unverified');
+      await client.query(
+        `update "user" set email_verified = false where id = 'unverified'`,
+      );
+      await insertRejected(
+        'banned',
+        `, banned = true, ban_expires = now() + interval '1 day'`,
       );
 
-    it('名稱從待審變成被拒時寄一次信，重審不再寄', async () => {
-      await insertUser('amy', '壞蛋', null);
-      rejectAll();
-
-      await withKey().moderateField('amy', 'name', '壞蛋');
-      await withKey().moderateField('amy', 'name', '壞蛋');
-
-      expect(sendNameRejected).toHaveBeenCalledTimes(1);
-      expect(sendNameRejected).toHaveBeenCalledWith('amy');
-    });
-
-    it('名稱通過時不寄', async () => {
-      await insertUser('amy', '許元碩', null);
-      fetchMock.mockResolvedValue(respond(categories()));
-
-      await expect(
-        withKey().moderateField('amy', 'name', '許元碩'),
-      ).resolves.toBe('passed');
+      await expect(serviceWith().notifyRejectedNames()).resolves.toBe(0);
       expect(sendNameRejected).not.toHaveBeenCalled();
     });
 
-    it('暱稱被拒時不寄', async () => {
-      await insertUser('amy', '許元碩', '壞蛋');
-      rejectAll();
+    it('寄送失敗不標記，下次重試', async () => {
+      await insertRejected('amy');
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      sendNameRejected.mockRejectedValueOnce(new Error('smtp down'));
+      const service = serviceWith();
 
-      await expect(
-        withKey().moderateField('amy', 'nickname', '壞蛋'),
-      ).resolves.toBe('rejected');
-      expect(sendNameRejected).not.toHaveBeenCalled();
+      await expect(service.notifyRejectedNames()).resolves.toBe(0);
+      expect(await notifiedAt('amy')).toBeNull();
+
+      await expect(service.notifyRejectedNames()).resolves.toBe(1);
+      expect(await notifiedAt('amy')).toBeInstanceOf(Date);
     });
 
-    it('名稱已改掉、沒有寫入時不寄', async () => {
-      await insertUser('amy', '許元碩', null);
-      rejectAll();
+    it('改名後再次被拒會重新通知', async () => {
+      await insertRejected('amy', ', name_rejection_notified_at = now()');
+      await client.query(
+        `update "user" set name = '壞蛋', name_moderation_status = 'pending' where id = 'amy'`,
+      );
+      fetchMock.mockResolvedValue(respond(categories({ Insult: 0.9 })));
 
       await expect(
         withKey().moderateField('amy', 'name', '壞蛋'),
       ).resolves.toBe('rejected');
-      expect(sendNameRejected).not.toHaveBeenCalled();
-    });
-
-    it('補審時被拒的名稱寄信', async () => {
-      await insertUser('amy', '壞蛋', null);
-      await insertUser('bob', '許元碩', null);
-      await client.query(
-        `update "user" set name_moderation_status = 'rejected' where id = 'bob'`,
-      );
-      rejectAll();
-
-      await withKey().moderatePending();
-      expect(sendNameRejected).toHaveBeenCalledTimes(1);
-      expect(sendNameRejected).toHaveBeenCalledWith('amy');
+      expect(await notifiedAt('amy')).toBeNull();
+      await expect(serviceWith().notifyRejectedNames()).resolves.toBe(1);
     });
   });
 
