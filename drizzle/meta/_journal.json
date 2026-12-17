@@ -2479,6 +2479,13 @@
       "when": 1797495533547,
       "tag": "0353_order_fire_at",
       "breakpoints": true
+    },
+    {
+      "idx": 354,
+      "version": "7",
+      "when": 1797502890444,
+      "tag": "0354_restore_auto_sold_out",
+      "breakpoints": true
     }
   ]
 }
