@@ -29,6 +29,7 @@ import {
   cashDeviceEvent,
   type CashDenominations,
   type CashDeviceEvent,
+  type CashDeviceEventType,
 } from '../db/schema/cash-devices.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -99,10 +100,19 @@ const toEventResponse = (
       : toAmount(Number(row.depositedAmount) - Number(row.reportedAmount)),
 });
 
+const lastEventAtSql = (type: CashDeviceEventType) =>
+  sql<Date | null>`(select max(${cashDeviceEvent.occurredAt}) from ${cashDeviceEvent} where ${and(eq(cashDeviceEvent.deviceId, cashDevice.id), eq(cashDeviceEvent.type, type))})`.mapWith(
+    cashDeviceEvent.occurredAt,
+  );
+
+const deletableSql = sql<boolean>`not exists (select 1 from ${cashDeviceEvent} where ${eq(cashDeviceEvent.deviceId, cashDevice.id)})`;
+
 const CASH_DEVICE_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   vendor: 'last',
   model: 'last',
   lastSeenAt: 'last',
+  lastRefilledAt: 'last',
+  lastCollectedAt: 'last',
 };
 
 @Injectable()
@@ -131,6 +141,8 @@ export class CashDevicesService {
       model: cashDevice.model,
       status: cashDevice.status,
       lastSeenAt: cashDevice.lastSeenAt,
+      lastRefilledAt: lastEventAtSql('refill'),
+      lastCollectedAt: lastEventAtSql('collection'),
       createdAt: cashDevice.createdAt,
       updatedAt: cashDevice.updatedAt,
     };
@@ -169,6 +181,14 @@ export class CashDevicesService {
           ilike(cashDevice.vendor, `%${escapeLike(value)}%`),
           ilike(cashDevice.model, `%${escapeLike(value)}%`),
           ilike(localTimeText(cashDevice.lastSeenAt), `%${escapeLike(value)}%`),
+          ilike(
+            localTimeText(fieldMap.lastRefilledAt),
+            `%${escapeLike(value)}%`,
+          ),
+          ilike(
+            localTimeText(fieldMap.lastCollectedAt),
+            `%${escapeLike(value)}%`,
+          ),
           ilike(localTimeText(cashDevice.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(cashDevice.updatedAt), `%${escapeLike(value)}%`),
         ],
@@ -176,7 +196,18 @@ export class CashDevicesService {
     );
 
     const [data, [{ total }]] = await Promise.all([
-      this.db.query.cashDevice.findMany({ where, orderBy, limit, offset }),
+      this.db
+        .select({
+          ...getTableColumns(cashDevice),
+          deletable: deletableSql,
+          lastRefilledAt: lastEventAtSql('refill'),
+          lastCollectedAt: lastEventAtSql('collection'),
+        })
+        .from(cashDevice)
+        .where(where)
+        .orderBy(...orderBy)
+        .limit(limit)
+        .offset(offset),
       this.db.select({ total: count() }).from(cashDevice).where(where),
     ]);
 

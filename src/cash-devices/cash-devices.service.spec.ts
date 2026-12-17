@@ -23,6 +23,21 @@ import { CashDevicesService } from './cash-devices.service.js';
 const KEY = '0b9a3c4e-6f1d-4c2a-9e8b-7d5f3a1c2b4e';
 const OTHER_KEY = '5e2f8a1b-3c4d-4e6f-8a9b-0c1d2e3f4a5b';
 
+const listItem = <T extends object>(
+  device: T,
+  summary: {
+    deletable?: boolean;
+    lastRefilledAt?: Date | null;
+    lastCollectedAt?: Date | null;
+  } = {},
+) => ({
+  ...device,
+  deletable: true,
+  lastRefilledAt: null,
+  lastCollectedAt: null,
+  ...summary,
+});
+
 describe('CashDevicesService', () => {
   const queries: string[] = [];
 
@@ -86,12 +101,12 @@ describe('CashDevicesService', () => {
     });
     expect(entrance).toMatchObject({ vendor: null, model: null });
     await expect(service.findAll('biru')).resolves.toEqual({
-      data: [entrance, counter],
+      data: [listItem(entrance), listItem(counter)],
       total: 2,
     });
     await expect(
       service.findAll('biru', { quickFilterValue: '廠商' }),
-    ).resolves.toEqual({ data: [counter], total: 1 });
+    ).resolves.toEqual({ data: [listItem(counter)], total: 1 });
     await expect(service.findOne('biru', counter.id)).resolves.toEqual(counter);
   });
 
@@ -119,7 +134,7 @@ describe('CashDevicesService', () => {
         filterOperator: 'is',
         filterValue: 'inactive',
       }),
-    ).resolves.toEqual({ data: [updated], total: 1 });
+    ).resolves.toEqual({ data: [listItem(updated)], total: 1 });
     await expect(
       service.findAll('biru', {
         filterField: 'status',
@@ -156,6 +171,52 @@ describe('CashDevicesService', () => {
       data: [],
       total: 0,
     });
+  });
+
+  it('列表帶出能否刪除與最後一次補幣、收鈔的時間，並可依它們排序與篩選', async () => {
+    const counter = await service.create('biru', { name: '櫃台' });
+    const entrance = await service.create('biru', { name: '入口' });
+    const idle = await service.create('biru', { name: '倉庫' });
+    const insert = (
+      id: string,
+      deviceId: string,
+      type: string,
+      occurredAt: string,
+    ) =>
+      client.query(
+        `insert into cash_device_event (id, organization_id, device_id, type, idempotency_key, occurred_at)
+         values ($1, 'biru', $2, $3, $1, $4)`,
+        [id, deviceId, type, occurredAt],
+      );
+    await insert('e1', counter.id, 'refill', '2026-01-01T01:00:00');
+    await insert('e2', counter.id, 'refill', '2026-01-03T01:00:00');
+    await insert('e3', counter.id, 'collection', '2026-01-02T01:00:00');
+    await insert('e4', entrance.id, 'error', '2026-01-04T01:00:00');
+
+    const { data } = await service.findAll('biru', {
+      sortBy: 'lastRefilledAt',
+      sortDirection: 'desc',
+    });
+
+    expect(data[0]).toEqual(
+      listItem(counter, {
+        deletable: false,
+        lastRefilledAt: new Date('2026-01-03T01:00:00Z'),
+        lastCollectedAt: new Date('2026-01-02T01:00:00Z'),
+      }),
+    );
+    expect(data.slice(1)).toEqual(
+      expect.arrayContaining([
+        listItem(idle),
+        listItem(entrance, { deletable: false }),
+      ]),
+    );
+    await expect(
+      service.findAll('biru', {
+        filterField: 'lastCollectedAt',
+        filterOperator: 'isNotEmpty',
+      }),
+    ).resolves.toMatchObject({ data: [{ id: counter.id }], total: 1 });
   });
 
   it('已有交易紀錄的機台刪除時回 409 cashDeviceInUse 並保留機台', async () => {
