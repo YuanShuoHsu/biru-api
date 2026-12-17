@@ -132,7 +132,7 @@ describe('OrderFiringService', () => {
     await client.close();
   });
 
-  it('只開火本店到時間、還在製作中且沒有退款進行中的訂單，重複執行不會重複開火', async () => {
+  it('只開火本店到時間（沒有開火時間的視為到時間）、還在製作中且沒有退款進行中的訂單，重複執行不會重複開火', async () => {
     emit.mockClear();
 
     await service.fireDue('org', paidAt);
@@ -152,10 +152,10 @@ describe('OrderFiringService', () => {
     ]);
     expect(firing.due.firedAt).toEqual(paidAt);
     expect(firing['refund-settled'].firedAt).toEqual(paidAt);
+    expect(firing.unscheduled.firedAt).toEqual(paidAt);
     expect(firing.fired.firedAt).toEqual(new Date('2026-12-17T01:30:00Z'));
     for (const id of [
       'later',
-      'unscheduled',
       'ready',
       'elsewhere',
       'refund-pending',
@@ -171,9 +171,13 @@ describe('OrderFiringService', () => {
           ORDER_UPDATED_EVENT,
           { orderId: 'refund-settled', organizationId: 'org' },
         ],
+        [
+          ORDER_UPDATED_EVENT,
+          { orderId: 'unscheduled', organizationId: 'org' },
+        ],
       ]),
     );
-    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenCalledTimes(3);
   });
 
   it('不指定門市時開火每家店到時間的訂單', async () => {
@@ -218,7 +222,11 @@ describe('OrderFiringService', () => {
       }),
     ]);
     expect(orderPrepMinutesWith).toHaveBeenCalledOnce();
-    expect(orderPrepMinutesWith).toHaveBeenCalledWith('org', 'paid-scheduled');
+    expect(orderPrepMinutesWith).toHaveBeenCalledWith(
+      expect.anything(),
+      'org',
+      'paid-scheduled',
+    );
   });
 });
 
@@ -227,7 +235,7 @@ describe('order.fire_at 回填', () => {
     .split('--> statement-breakpoint')
     .find((statement) => statement.trim().startsWith('UPDATE'))!;
 
-  it('已付款且已進入製作中之後的既有訂單以付款時間視為已開火', async () => {
+  it('已付款且已進入製作中之後的既有訂單以付款時間視為已開火，還沒到開火時間的預約單照取餐時間前自取前置時間排定', async () => {
     const client = createPGlite();
     await migrate(drizzle(client, { schema }), {
       migrationsFolder: './drizzle',
@@ -236,37 +244,57 @@ describe('order.fire_at 回填', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
        values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');`,
     );
-    for (const [id, orderStatus, paymentDate] of [
-      ['processing', 'OrderProcessing', '2026-12-17 01:00:00'],
-      ['ready', 'OrderPickupAvailable', '2026-12-17 01:00:00'],
-      ['delivered', 'OrderDelivered', '2026-12-17 01:00:00'],
-      ['returned', 'OrderReturned', '2026-12-17 01:00:00'],
-      ['due', 'OrderPaymentDue', null],
-      ['cancelled', 'OrderCancelled', null],
-      ['problem', 'OrderProblem', '2026-12-17 01:00:00'],
-    ])
+    for (const [id, orderStatus, paymentAgo, pickupIn] of [
+      ['processing', 'OrderProcessing', 60, null],
+      ['ready', 'OrderPickupAvailable', 60, null],
+      ['delivered', 'OrderDelivered', 60, null],
+      ['returned', 'OrderReturned', 60, null],
+      ['due', 'OrderPaymentDue', null, null],
+      ['cancelled', 'OrderCancelled', null, null],
+      ['problem', 'OrderProblem', 60, null],
+      ['scheduled-later', 'OrderProcessing', 60, 120],
+      ['scheduled-soon', 'OrderProcessing', 60, 10],
+      ['scheduled-paid-late', 'OrderProcessing', 1, 5],
+      ['scheduled-ready', 'OrderPickupAvailable', 60, 120],
+      ['scheduled-past', 'OrderProcessing', 120, -30],
+    ] as const)
       await client.query(
-        `insert into "order" (id, customer, mode, order_number, order_status, payment_method, payment_date, seller_id, subtotal)
-         values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, 'org', 100)`,
-        [id, orderStatus, paymentDate],
+        `insert into "order" (id, customer, mode, order_number, order_status, payment_method, payment_date, pickup_time, seller_id, subtotal)
+         values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash',
+           date_trunc('second', now() at time zone 'UTC') - make_interval(mins => $3::int),
+           date_trunc('second', now() at time zone 'UTC') + make_interval(mins => $4::int),
+           'org', 100)`,
+        [id, orderStatus, paymentAgo, pickupIn],
       );
 
     await client.exec(backfill);
 
     const { rows } = await client.query<{
-      fire_at: string | null;
-      fired_at: string | null;
+      fire: string | null;
+      fired: string | null;
       id: string;
     }>(
-      `select id, fire_at::text, fired_at::text from "order" where fired_at is not null and fire_at = fired_at order by id`,
+      `select id,
+         case when fire_at = payment_date then 'payment' when fire_at = pickup_time - interval '15 minutes' then 'pickupLead' else fire_at::text end as fire,
+         case when fired_at is null then null when fired_at = fire_at then 'fireAt' else fired_at::text end as fired
+       from "order" order by id`,
     );
-    expect(rows.map(({ id }) => id)).toEqual([
-      'delivered',
-      'processing',
-      'ready',
-      'returned',
-    ]);
-    expect(rows[0].fired_at).toBe('2026-12-17 01:00:00');
+    expect(
+      Object.fromEntries(rows.map(({ id, ...rest }) => [id, rest])),
+    ).toEqual({
+      cancelled: { fire: null, fired: null },
+      delivered: { fire: 'payment', fired: 'fireAt' },
+      due: { fire: null, fired: null },
+      problem: { fire: null, fired: null },
+      processing: { fire: 'payment', fired: 'fireAt' },
+      ready: { fire: 'payment', fired: 'fireAt' },
+      returned: { fire: 'payment', fired: 'fireAt' },
+      'scheduled-later': { fire: 'pickupLead', fired: null },
+      'scheduled-paid-late': { fire: 'payment', fired: 'fireAt' },
+      'scheduled-past': { fire: 'payment', fired: 'fireAt' },
+      'scheduled-ready': { fire: 'payment', fired: 'fireAt' },
+      'scheduled-soon': { fire: 'pickupLead', fired: 'fireAt' },
+    });
     await client.close();
   }, 60_000);
 });

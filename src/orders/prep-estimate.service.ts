@@ -9,6 +9,7 @@ import {
   gte,
   inArray,
   isNull,
+  ne,
   sql,
 } from 'drizzle-orm';
 
@@ -37,6 +38,8 @@ import {
   orderPrepMinutes,
 } from './prep-estimate.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
+
+export type PrepEstimateReader = Pick<DrizzleDB, 'query' | 'select'>;
 
 const OBSERVED_WINDOW_MS = 30 * 60 * 1000;
 
@@ -72,22 +75,23 @@ export class PrepEstimateService {
   ): Promise<number> {
     const now = new Date();
     const [queue, pace] = await Promise.all([
-      this.queueOf(organizationId, now),
-      this.paceOf(organizationId, now),
+      this.queueOf(this.db, organizationId, now),
+      this.paceOf(this.db, organizationId, now),
     ]);
 
     return estimatePrepMinutes(queue, ownPrepMinutes, now, pace).minutes;
   }
 
   async orderPrepMinutesWith(
+    tx: PrepEstimateReader,
     organizationId: string,
     orderId: string,
   ): Promise<number> {
-    const items = await this.db.query.orderItem.findMany({
+    const items = await tx.query.orderItem.findMany({
       columns: { addOns: true, menuItemId: true },
       where: eq(orderItem.orderId, orderId),
     });
-    const leadTimeOf = await this.leadTimesOf([
+    const leadTimeOf = await this.leadTimesOf(tx, [
       ...new Set(
         items.flatMap((item) => [
           item.menuItemId,
@@ -96,14 +100,20 @@ export class PrepEstimateService {
       ),
     ]);
 
-    return this.prepMinutesWith(
-      organizationId,
+    const now = new Date();
+    const queue = await this.queueOf(tx, organizationId, now, orderId);
+    const pace = await this.paceOf(tx, organizationId, now);
+
+    return estimatePrepMinutes(
+      queue,
       orderPrepMinutes(
         items.map((item) =>
           itemLeadTimeMinutes(leadTimeOf, item.menuItemId, item.addOns ?? []),
         ),
       ),
-    );
+      now,
+      pace,
+    ).minutes;
   }
 
   async findPrepTimesBySlug(slug: string): Promise<PrepTimeResponseDto[]> {
@@ -134,6 +144,7 @@ export class PrepEstimateService {
       }),
     ]);
     const leadTimeOf = await this.leadTimesOf(
+      this.db,
       items.map(({ menuItemId }) => menuItemId),
     );
     const observedOf = observedItemPrepMinutes(
@@ -178,8 +189,8 @@ export class PrepEstimateService {
 
     const now = new Date();
     const [queue, pace] = await Promise.all([
-      this.queueOf(org.id, now),
-      this.paceOf(org.id, now),
+      this.queueOf(this.db, org.id, now),
+      this.paceOf(this.db, org.id, now),
     ]);
     const { minutes, queuedOrders } = estimatePrepMinutes(
       queue,
@@ -196,10 +207,11 @@ export class PrepEstimateService {
   }
 
   private async paceOf(
+    db: PrepEstimateReader,
     organizationId: string,
     now: Date,
   ): Promise<ObservedPace | null> {
-    const ready = await this.db
+    const ready = await db
       .select({
         readyAt: order.readyAt,
         startedAt:
@@ -226,13 +238,16 @@ export class PrepEstimateService {
   }
 
   private async queueOf(
+    db: PrepEstimateReader,
     organizationId: string,
     now: Date,
+    excludeOrderId?: string,
   ): Promise<QueuedOrder[]> {
-    const processing = await this.db.query.order.findMany({
+    const processing = await db.query.order.findMany({
       columns: { pickupTime: true },
       where: and(
         eq(order.sellerId, organizationId),
+        excludeOrderId ? ne(order.id, excludeOrderId) : undefined,
         eq(order.orderStatus, 'OrderProcessing'),
         gte(
           BOARD_AT,
@@ -265,7 +280,7 @@ export class PrepEstimateService {
         ),
       ),
     ];
-    const leadTimeOf = await this.leadTimesOf(menuItemIds);
+    const leadTimeOf = await this.leadTimesOf(db, menuItemIds);
 
     return making.map(({ items, pickupTime }) => ({
       pickupTime,
@@ -278,10 +293,11 @@ export class PrepEstimateService {
   }
 
   private async leadTimesOf(
+    db: PrepEstimateReader,
     menuItemIds: string[],
   ): Promise<(menuItemId: string) => number> {
     const offers = menuItemIds.length
-      ? await this.db.query.offer.findMany({
+      ? await db.query.offer.findMany({
           columns: { deliveryLeadTimeMinutes: true, menuItemId: true },
           orderBy: [asc(offer.createdAt), asc(offer.id)],
           where: inArray(offer.menuItemId, menuItemIds),

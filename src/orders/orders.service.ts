@@ -1217,7 +1217,12 @@ export class OrdersService {
           ),
         ),
       ),
-      orderBy: [asc(order.firedAt), asc(order.createdAt), asc(order.id)],
+      orderBy: [
+        asc(sql`COALESCE(${order.fireAt}, ${order.firedAt})`),
+        asc(order.firedAt),
+        asc(order.createdAt),
+        asc(order.id),
+      ],
       limit: ADMIN_BOARD_COLUMN_LIMIT,
       with: ADMIN_ORDER_RELATIONS,
     });
@@ -1434,7 +1439,10 @@ export class OrdersService {
   }
 
   private async runTransition(
-    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
+    tx: Pick<
+      DrizzleDB,
+      'delete' | 'execute' | 'insert' | 'query' | 'select' | 'update'
+    >,
     rule: OrderTransitionRule,
     orderIds: string[],
     extra: { set?: PgUpdateSetSource<typeof order>; where?: SQL } = {},

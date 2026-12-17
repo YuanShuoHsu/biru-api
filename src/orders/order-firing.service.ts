@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 
-import { and, eq, inArray, isNull, lte, notExists } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, notExists, or } from 'drizzle-orm';
 
 import type { Order } from '../db/schema/orders.js';
 import { order } from '../db/schema/orders.js';
@@ -35,7 +35,7 @@ export class OrderFiringService {
   ) {}
 
   async schedule<T extends Pick<Order, 'id' | 'pickupTime' | 'sellerId'>>(
-    tx: Pick<DrizzleDB, 'update'>,
+    tx: Pick<DrizzleDB, 'query' | 'select' | 'update'>,
     paid: T[],
     now = new Date(),
   ): Promise<T[]> {
@@ -43,6 +43,7 @@ export class OrderFiringService {
     for (const found of paid) {
       const prepMinutes = found.pickupTime
         ? await this.prepEstimateService.orderPrepMinutesWith(
+            tx,
             found.sellerId,
             found.id,
           )
@@ -73,7 +74,7 @@ export class OrderFiringService {
           and(
             eq(order.orderStatus, 'OrderProcessing'),
             isNull(order.firedAt),
-            lte(order.fireAt, now),
+            or(isNull(order.fireAt), lte(order.fireAt, now)),
             organizationId ? eq(order.sellerId, organizationId) : undefined,
             notExists(
               tx
