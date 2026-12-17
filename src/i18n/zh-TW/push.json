@@ -26,5 +26,13 @@
   "staff_order_problem": {
     "title": "{organizationName}：付款異常",
     "body": "{orderNumber} 號訂單付款異常，請查看。"
+  },
+  "attendance_submitted": {
+    "title": "{organizationName}：{requestName}申請待審核",
+    "body": "{employeeName} 送出了{requestName}申請，期間 {period}。"
+  },
+  "attendance_reviewed": {
+    "title": "{organizationName}：您的{requestName}申請{result}",
+    "body": "{reviewerName} 已審核您的{requestName}申請（{period}）。"
   }
 }
