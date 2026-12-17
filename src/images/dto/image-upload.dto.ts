@@ -2,12 +2,16 @@ import { ApiProperty } from '@nestjs/swagger';
 
 import { IsIn, IsString } from 'class-validator';
 
-export const ADMIN_UPLOAD_IMAGE_KINDS = [
-  'banner',
-  'storePhoto',
+export const CATALOG_UPLOAD_IMAGE_KINDS = [
   'catalogSection',
   'catalogItem',
   'catalogModifier',
+] as const;
+
+export const ADMIN_UPLOAD_IMAGE_KINDS = [
+  'banner',
+  'storePhoto',
+  ...CATALOG_UPLOAD_IMAGE_KINDS,
   'organization',
 ] as const;
 
@@ -41,6 +45,16 @@ export class MenuImageUploadParamsDto {
   @ApiProperty({ enum: MENU_UPLOAD_IMAGE_KINDS })
   @IsIn(MENU_UPLOAD_IMAGE_KINDS)
   kind: (typeof MENU_UPLOAD_IMAGE_KINDS)[number];
+}
+
+export class CatalogImageUploadParamsDto {
+  @ApiProperty()
+  @IsString()
+  organizationSlug: string;
+
+  @ApiProperty({ enum: CATALOG_UPLOAD_IMAGE_KINDS })
+  @IsIn(CATALOG_UPLOAD_IMAGE_KINDS)
+  kind: (typeof CATALOG_UPLOAD_IMAGE_KINDS)[number];
 }
 
 export class ImageUploadResponseDto {

@@ -1,6 +1,16 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+} from '@nestjs/common';
 import {
   ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
@@ -32,5 +42,32 @@ export class TabletsController {
     @Body() dto: CreateTabletDto,
   ): Promise<TabletResponseDto> {
     return this.tabletsService.approve(organizationId, session.user.id, dto);
+  }
+
+  @Get()
+  @Roles({ tablet: ['read'] }, 'organizationSlug')
+  @ApiOkResponse({ type: TabletResponseDto, isArray: true })
+  @ApiOperation({ summary: '列出門市已核准、未撤銷的平板' })
+  findAll(
+    @OrganizationId() organizationId: string,
+  ): Promise<TabletResponseDto[]> {
+    return this.tabletsService.findAll(organizationId);
+  }
+
+  @Delete(':tabletId')
+  @HttpCode(204)
+  @Roles({ tablet: ['delete'] }, 'organizationSlug')
+  @Audit({
+    resource: 'tablet',
+    idSource: { param: 'tabletId' },
+    action: 'update',
+  })
+  @ApiNoContentResponse()
+  @ApiOperation({ summary: '撤銷平板：裝置憑證立即失效，保留紀錄' })
+  revoke(
+    @OrganizationId() organizationId: string,
+    @Param('tabletId') tabletId: string,
+  ): Promise<void> {
+    return this.tabletsService.revoke(organizationId, tabletId);
   }
 }

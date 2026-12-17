@@ -17,7 +17,10 @@ import { IMAGE_TABLES } from './images.service.js';
 
 const GRACE_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
 
-const SWEPT_IMAGE_COLUMNS: { kind: SweptImageKind; column: AnyPgColumn }[] = [
+export const SWEPT_IMAGE_COLUMNS: {
+  kind: SweptImageKind;
+  column: AnyPgColumn;
+}[] = [
   ...IMAGE_KINDS.map((kind) => ({ kind, column: IMAGE_TABLES[kind].image })),
   { kind: 'user', column: user.image },
   { kind: 'organization', column: organization.logo },

@@ -217,7 +217,7 @@ const generateConfirmationNumber = (): string =>
 const generateMerchantTradeNo = (): string =>
   `PAY${dateStamp()}${randomBytes(4).toString('hex').toUpperCase()}`;
 
-const PICKUP_MINUTES_STEP = 15;
+export const PICKUP_MINUTES_STEP = 15;
 
 const PICKUP_LEAD_TOLERANCE_MS = 60 * 1000;
 

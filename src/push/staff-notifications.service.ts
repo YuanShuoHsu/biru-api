@@ -1,0 +1,358 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
+
+import { isAuthorized } from '../auth/permissions.js';
+import { DAY_MS } from '../common/constants/timezone.js';
+import { openingCalendar } from '../common/utils/opening-hours.js';
+import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
+import { notBanned } from '../common/utils/users.js';
+import {
+  type AttendanceEventAction,
+  attendanceEmployee,
+  attendanceEvent,
+  attendanceShift,
+} from '../db/schema/attendance.js';
+import { offer } from '../db/schema/menus.js';
+import { order, orderItem } from '../db/schema/orders.js';
+import {
+  member,
+  type MemberRole,
+  organization,
+} from '../db/schema/organizations.js';
+import { printer } from '../db/schema/printers.js';
+import { user } from '../db/schema/users.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { EventsGateway } from '../events/events.gateway.js';
+import {
+  ORDER_STATUS_UPDATED_EVENT,
+  type OrderStatusUpdatedEvent,
+} from '../events/order-status-updated.event.js';
+import { PICKUP_MINUTES_STEP } from '../orders/orders.service.js';
+import { PrintersService } from '../printers/printers.service.js';
+
+import {
+  NotificationsService,
+  type PushMessage,
+} from './notifications.service.js';
+
+const UNATTENDED_AFTER_MS = 60_000;
+const UNATTENDED_LOOKBACK_MS = 15 * 60_000;
+const STAFF_PUSH_TTL_SECONDS = 60 * 60;
+const ON_SHIFT_ACTIONS: AttendanceEventAction[] = ['clockIn', 'breakEnd'];
+const ON_SHIFT_GRACE_MS = 30 * 60_000;
+const PRINTER_OPENING_GRACE_MS = 15 * 60_000;
+const MANAGER_ROLES: MemberRole[] = ['owner', 'admin'];
+
+type Audience = 'onShift' | 'managers';
+
+const organizationQuery = (slug: string, extra: Record<string, string> = {}) =>
+  new URLSearchParams({ organization: slug, ...extra }).toString();
+
+@Injectable()
+export class StaffNotificationsService {
+  private readonly logger = new Logger(StaffNotificationsService.name);
+
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly eventsGateway: EventsGateway,
+    private readonly notifications: NotificationsService,
+    private readonly printersService: PrintersService,
+  ) {}
+
+  async notifyUnattendedOrders(now = new Date()): Promise<number> {
+    const due = await this.db
+      .select({ id: order.id, organizationId: order.sellerId })
+      .from(order)
+      .innerJoin(organization, eq(organization.id, order.sellerId))
+      .where(
+        and(
+          eq(order.orderStatus, 'OrderProcessing'),
+          isNull(order.unattendedNotifiedAt),
+          or(
+            isNull(order.pickupTime),
+            lte(
+              order.pickupTime,
+              sql`${order.paymentDate} + make_interval(mins => greatest(${organization.pickupLeadMinutes}, ${this.itemLeadMinutes()}) + ${PICKUP_MINUTES_STEP})`,
+            ),
+          ),
+          gte(
+            order.paymentDate,
+            new Date(now.getTime() - UNATTENDED_LOOKBACK_MS),
+          ),
+          lte(order.paymentDate, new Date(now.getTime() - UNATTENDED_AFTER_MS)),
+        ),
+      );
+    const unwatched = due.filter(
+      ({ organizationId }) =>
+        !this.eventsGateway.isOrdersBoardWatched(organizationId),
+    );
+    if (!unwatched.length) return 0;
+
+    const claimed = await this.db
+      .update(order)
+      .set({ unattendedNotifiedAt: now, updatedAt: sql`${order.updatedAt}` })
+      .where(
+        and(
+          inArray(
+            order.id,
+            unwatched.map(({ id }) => id),
+          ),
+          eq(order.orderStatus, 'OrderProcessing'),
+          isNull(order.unattendedNotifiedAt),
+        ),
+      )
+      .returning({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        organizationId: order.sellerId,
+      });
+
+    const organizations = await this.organizationsById(
+      claimed.map(({ organizationId }) => organizationId),
+    );
+    for (const { id, orderNumber, organizationId } of claimed) {
+      const { name, slug } = organizations.get(organizationId)!;
+      await this.push(organizationId, 'onShift', {
+        title: 'push.staff_order_unattended.title',
+        body: 'push.staff_order_unattended.body',
+        args: { orderNumber, organizationName: name },
+        path: `/orders/board?${organizationQuery(slug)}`,
+        tag: `order-unattended:${id}`,
+        ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+      }).catch((error: unknown) => this.logger.error(error));
+    }
+
+    return claimed.length;
+  }
+
+  async notifyOfflinePrinters(now = new Date()): Promise<number> {
+    await this.db
+      .update(printer)
+      .set({ offlineNotifiedAt: null, updatedAt: sql`${printer.updatedAt}` })
+      .where(gt(printer.lastSeenAt, printer.offlineNotifiedAt));
+
+    const offline = (await this.printersService.listOffline('invoice')).filter(
+      ({ offlineNotifiedAt }) => !offlineNotifiedAt,
+    );
+    if (!offline.length) return 0;
+
+    const open = await this.openOrganizations(
+      offline.map(({ organizationId }) => organizationId),
+      now,
+    );
+    const due = offline.filter(({ organizationId }) =>
+      open.has(organizationId),
+    );
+    if (!due.length) return 0;
+
+    const claimed = await this.db
+      .update(printer)
+      .set({ offlineNotifiedAt: now, updatedAt: sql`${printer.updatedAt}` })
+      .where(
+        and(
+          inArray(
+            printer.id,
+            due.map(({ id }) => id),
+          ),
+          isNull(printer.offlineNotifiedAt),
+        ),
+      )
+      .returning({ id: printer.id, organizationId: printer.organizationId });
+
+    for (const { id, organizationId } of claimed) {
+      const { name, slug } = open.get(organizationId)!;
+      await this.push(organizationId, 'onShift', {
+        title: 'push.staff_printer_offline.title',
+        body: 'push.staff_printer_offline.body',
+        args: { organizationName: name },
+        path: `/orders/board?${organizationQuery(slug)}`,
+        tag: `printer-offline:${id}`,
+        ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+      }).catch((error: unknown) => this.logger.error(error));
+    }
+
+    return claimed.length;
+  }
+
+  @OnEvent(ORDER_STATUS_UPDATED_EVENT, { async: true })
+  async onStatusUpdated({
+    orderId,
+    orderStatus,
+    organizationId,
+  }: OrderStatusUpdatedEvent) {
+    if (orderStatus !== 'OrderProblem') return;
+
+    try {
+      const [found] = await this.db
+        .select({ orderNumber: order.orderNumber })
+        .from(order)
+        .where(eq(order.id, orderId));
+      const seller = (await this.organizationsById([organizationId])).get(
+        organizationId,
+      );
+      if (!found || !seller) return;
+
+      await this.push(organizationId, 'managers', {
+        title: 'push.staff_order_problem.title',
+        body: 'push.staff_order_problem.body',
+        args: {
+          orderNumber: found.orderNumber,
+          organizationName: seller.name,
+        },
+        path: `/orders/list?${organizationQuery(seller.slug, { quickFilterValue: found.orderNumber })}`,
+        tag: `order-problem:${orderId}`,
+        ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+      });
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  private async recipients(
+    organizationId: string,
+    audience: Audience,
+    now = new Date(),
+  ): Promise<string[]> {
+    const members = await this.db
+      .select({ userId: member.userId, role: member.role })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .where(and(eq(member.organizationId, organizationId), notBanned(now)));
+    const managers = members
+      .filter(({ role }) => MANAGER_ROLES.includes(role))
+      .map(({ userId }) => userId);
+    const readers = members
+      .filter(({ role }) => isAuthorized(role, { order: ['read'] }))
+      .map(({ userId }) => userId);
+    if (audience === 'managers' || !readers.length) return managers;
+
+    const lastPunches = await this.db
+      .selectDistinctOn([attendanceEmployee.userId], {
+        userId: attendanceEmployee.userId,
+        action: attendanceEvent.action,
+        startsAt: attendanceShift.startsAt,
+        endsAt: attendanceShift.endsAt,
+        status: attendanceShift.status,
+      })
+      .from(attendanceEvent)
+      .innerJoin(
+        attendanceEmployee,
+        eq(attendanceEmployee.id, attendanceEvent.employeeId),
+      )
+      .innerJoin(
+        attendanceShift,
+        eq(attendanceShift.id, attendanceEvent.shiftId),
+      )
+      .where(
+        and(
+          eq(attendanceEvent.organizationId, organizationId),
+          inArray(attendanceEmployee.userId, readers),
+        ),
+      )
+      .orderBy(attendanceEmployee.userId, desc(attendanceEvent.occurredAt));
+    const onShift = lastPunches
+      .filter(
+        ({ action, startsAt, endsAt, status }) =>
+          ON_SHIFT_ACTIONS.includes(action) &&
+          status !== 'cancelled' &&
+          startsAt.getTime() - ON_SHIFT_GRACE_MS <= now.getTime() &&
+          now.getTime() <= endsAt.getTime() + ON_SHIFT_GRACE_MS,
+      )
+      .map(({ userId }) => userId);
+
+    return onShift.length ? onShift : managers;
+  }
+
+  private itemLeadMinutes() {
+    return sql`coalesce((
+      select max(${offer.deliveryLeadTimeMinutes})
+      from ${orderItem}
+      join ${offer} on ${offer.menuItemId} = ${orderItem.menuItemId}
+        or ${offer.menuItemId} in (
+          select add_on->>'menuItemId'
+          from jsonb_array_elements(coalesce(${orderItem.addOns}, '[]'::jsonb)) as add_on
+        )
+      where ${orderItem.orderId} = ${order.id}
+    ), 0)`;
+  }
+
+  private async push(
+    organizationId: string,
+    audience: Audience,
+    message: PushMessage,
+  ): Promise<void> {
+    await this.notifications.pushToAdminUsers(
+      await this.recipients(organizationId, audience),
+      message,
+    );
+  }
+
+  private async organizationsById(ids: string[]) {
+    if (!ids.length) return new Map<string, { name: string; slug: string }>();
+
+    const rows = await this.db
+      .select({
+        id: organization.id,
+        name: organization.name,
+        slug: organization.slug,
+      })
+      .from(organization)
+      .where(inArray(organization.id, [...new Set(ids)]));
+
+    return new Map(rows.map(({ id, ...rest }) => [id, rest]));
+  }
+
+  private async openOrganizations(ids: string[], now: Date) {
+    const unique = [...new Set(ids)];
+    const [rows, specialHours] = await Promise.all([
+      this.db
+        .select({
+          id: organization.id,
+          name: organization.name,
+          openingHours: organization.openingHours,
+          slug: organization.slug,
+        })
+        .from(organization)
+        .where(
+          and(inArray(organization.id, unique), isNull(organization.closedAt)),
+        ),
+      findSpecialHoursByOrganization(
+        this.db,
+        unique,
+        new Date(now.getTime() - DAY_MS),
+        new Date(now.getTime() + DAY_MS),
+      ),
+    ]);
+
+    return new Map(
+      rows
+        .filter(({ id, openingHours }) => {
+          const calendar = openingCalendar(
+            openingHours,
+            specialHours.get(id) ?? [],
+          );
+
+          return (
+            calendar.isOpenAt(now) &&
+            calendar.isOpenAt(
+              new Date(now.getTime() - PRINTER_OPENING_GRACE_MS),
+            )
+          );
+        })
+        .map(({ id, name, slug }) => [id, { name, slug }]),
+    );
+  }
+}

@@ -14,5 +14,17 @@
   "waitlist_actions": {
     "confirm": "保留候位",
     "cancel": "取消候位"
+  },
+  "staff_order_unattended": {
+    "title": "{organizationName}：新訂單沒人看",
+    "body": "{orderNumber} 號訂單已等候超過 1 分鐘，但沒有開著訂單頁面，請查看。"
+  },
+  "staff_printer_offline": {
+    "title": "{organizationName}：發票機離線",
+    "body": "發票機沒有回應，請檢查電源與網路。"
+  },
+  "staff_order_problem": {
+    "title": "{organizationName}：付款異常",
+    "body": "{orderNumber} 號訂單付款異常，請查看。"
   }
 }

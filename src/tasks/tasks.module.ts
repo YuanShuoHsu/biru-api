@@ -11,6 +11,7 @@ import { OrdersModule } from '../orders/orders.module.js';
 import { PayrollModule } from '../payroll/payroll.module.js';
 import { PointsModule } from '../points/points.module.js';
 import { PushModule } from '../push/push.module.js';
+import { StaffNotificationsModule } from '../push/staff-notifications.module.js';
 import { ReportsModule } from '../reports/reports.module.js';
 import { SharedCartsModule } from '../shared-carts/shared-carts.module.js';
 import { UsersModule } from '../users/users.module.js';
@@ -31,6 +32,7 @@ import { TasksService } from './tasks.service.js';
     PayrollModule,
     PointsModule,
     PushModule,
+    StaffNotificationsModule,
     ReportsModule,
     SharedCartsModule,
     UsersModule,

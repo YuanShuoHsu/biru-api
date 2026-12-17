@@ -1,17 +1,41 @@
-import { NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const tabletErrorCodes = [
   'tabletPairingCodeInvalid',
   'tabletPairingNotFound',
+  'tabletNotFound',
+  'tabletNotPaired',
+  'tabletPurposeNotAllowed',
 ] as const;
 
 type TabletErrorCode = (typeof tabletErrorCodes)[number];
 
-export const notFoundError = (code: TabletErrorCode) =>
-  new NotFoundException({
-    error: 'Not Found',
-    code,
-    message: currentI18n()?.t(`common.tablets.${code}`) ?? code,
+const errorBody = (code: TabletErrorCode) => ({
+  code,
+  message: currentI18n()?.t(`common.tablets.${code}`) ?? code,
+});
+
+export const notFoundError = (
+  code: Extract<
+    TabletErrorCode,
+    'tabletPairingCodeInvalid' | 'tabletPairingNotFound' | 'tabletNotFound'
+  >,
+) => new NotFoundException({ error: 'Not Found', ...errorBody(code) });
+
+export const tabletNotPairedError = () =>
+  new UnauthorizedException({
+    error: 'Unauthorized',
+    ...errorBody('tabletNotPaired'),
+  });
+
+export const tabletPurposeNotAllowedError = () =>
+  new ForbiddenException({
+    error: 'Forbidden',
+    ...errorBody('tabletPurposeNotAllowed'),
   });

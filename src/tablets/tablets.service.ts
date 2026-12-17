@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import QRCode from 'qrcode';
 
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
@@ -15,7 +15,11 @@ import type {
   TabletPairingPollResponseDto,
   TabletPairingResponseDto,
 } from './dto/tablet-pairing.dto.js';
-import type { CreateTabletDto, TabletResponseDto } from './dto/tablet.dto.js';
+import type {
+  CreateTabletDto,
+  CurrentTabletResponseDto,
+  TabletResponseDto,
+} from './dto/tablet.dto.js';
 import {
   hashSecret,
   normalizePairingCode,
@@ -35,9 +39,14 @@ const columns = {
   purpose: tabletDevice.purpose,
   lastSeenAt: tabletDevice.lastSeenAt,
   revokedAt: tabletDevice.revokedAt,
+  claimed: sql<boolean>`${tabletDevice.credentialHash} is not null`,
   createdAt: tabletDevice.createdAt,
   updatedAt: tabletDevice.updatedAt,
 };
+
+export type PairedTablet = {
+  [K in keyof CurrentTabletResponseDto]: CurrentTabletResponseDto[K];
+} & { organizationId: string };
 
 export type TabletPairingPoll = {
   credential: string | null;
@@ -139,7 +148,11 @@ export class TabletsService {
     });
   }
 
-  poll(pairingId: string, pollSecret: string): Promise<TabletPairingPoll> {
+  poll(
+    pairingId: string,
+    pollSecret: string,
+    previousCredential?: string,
+  ): Promise<TabletPairingPoll> {
     return this.db.transaction(async (tx) => {
       const [pairing] = await tx
         .select({
@@ -187,8 +200,88 @@ export class TabletsService {
         .set({ credentialHash: hashSecret(credential), lastSeenAt: new Date() })
         .where(eq(tabletDevice.id, pairing.tabletDeviceId));
       await tx.delete(tabletPairing).where(eq(tabletPairing.id, pairingId));
+      if (previousCredential)
+        await tx
+          .update(tabletDevice)
+          .set({ revokedAt: new Date(), credentialHash: null })
+          .where(
+            and(
+              eq(tabletDevice.credentialHash, hashSecret(previousCredential)),
+              ne(tabletDevice.id, pairing.tabletDeviceId),
+              isNull(tabletDevice.revokedAt),
+            ),
+          );
 
       return { credential, response: { status: 'approved', ...device } };
     });
+  }
+
+  findAll(organizationId: string): Promise<TabletResponseDto[]> {
+    return this.db
+      .select(columns)
+      .from(tabletDevice)
+      .where(
+        and(
+          eq(tabletDevice.organizationId, organizationId),
+          isNull(tabletDevice.revokedAt),
+        ),
+      )
+      .orderBy(asc(tabletDevice.createdAt), asc(tabletDevice.id));
+  }
+
+  revoke(organizationId: string, tabletId: string): Promise<void> {
+    return this.db.transaction(async (tx) => {
+      await tx
+        .select({ id: tabletPairing.id })
+        .from(tabletPairing)
+        .where(eq(tabletPairing.tabletDeviceId, tabletId))
+        .for('update');
+      const [device] = await tx
+        .update(tabletDevice)
+        .set({ revokedAt: new Date(), credentialHash: null })
+        .where(
+          and(
+            eq(tabletDevice.id, tabletId),
+            eq(tabletDevice.organizationId, organizationId),
+            isNull(tabletDevice.revokedAt),
+          ),
+        )
+        .returning({ id: tabletDevice.id });
+      if (!device) throw notFoundError('tabletNotFound');
+
+      await tx
+        .delete(tabletPairing)
+        .where(eq(tabletPairing.tabletDeviceId, tabletId));
+    });
+  }
+
+  async findByCredential(credential: string): Promise<PairedTablet | null> {
+    const [device] = await this.db
+      .select({
+        id: tabletDevice.id,
+        name: tabletDevice.name,
+        purpose: tabletDevice.purpose,
+        organizationId: tabletDevice.organizationId,
+        organizationSlug: organization.slug,
+        organizationName: organization.name,
+        dineInTableCount: organization.dineInTableCount,
+      })
+      .from(tabletDevice)
+      .innerJoin(organization, eq(organization.id, tabletDevice.organizationId))
+      .where(
+        and(
+          eq(tabletDevice.credentialHash, hashSecret(credential)),
+          isNull(tabletDevice.revokedAt),
+        ),
+      );
+
+    return device ?? null;
+  }
+
+  async touch(tabletId: string): Promise<void> {
+    await this.db
+      .update(tabletDevice)
+      .set({ lastSeenAt: new Date() })
+      .where(eq(tabletDevice.id, tabletId));
   }
 }

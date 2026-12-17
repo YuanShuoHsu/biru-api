@@ -123,7 +123,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
   — 不能公開的門市資料要放在以 `organization_id` 為 key 的獨立資料表，絕不放在 `organization` 上：匿名的門市列表與查詢（`GET /api/organizations`、`/api/organizations/:slug`）會回傳整列。`organizationOperatingType` 存直營／加盟分類，只有平台管理員能透過 API 讀取與設定（其變更仍會記進該門市自己的異動紀錄）；沒有這列資料的門市為 `unclassified`
 - `menus.ts` — `menu`、`menuSection`、`menuItem`、`offer`、`menuItemAddOn`、`modifierGroup`、`modifier`、`menuItemModifierGroup`
 - `catalog.ts` — `catalogSection`、`catalogItem`、`catalogItemAddOn`、`catalogModifierGroup`、`catalogModifier`、`catalogItemModifierGroup`、`catalogItemExcludedModifier`、`catalogModifierRule`（品牌目錄，`docs/menu-catalog.md`）
-- `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`）、`orderItem`
+- `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`；`unattended_notified_at`：沒人看單已推播）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
 - `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`）、`memberTierHistory`；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
@@ -136,7 +136,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見「Ingredient Stock」）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
 - `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
-- `printers.ts` — `printer`、`orderTicketJob`
+- `printers.ts` — `printer`（`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）、`orderTicketJob`
 - `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：由 `KitchenStationsModule` 獨立新增、改名與刪除（刪除時，指向它的工作單印表機比照舊端點移除：`OrderTicketService.removePrinter` 連同工作站一起刪除），分類與品項可直接寫入 `kitchenStationId`（同時寫入該工作站的印表機，沒有則為 null）；舊的工作單印表機端點仍會隨印表機建立、改名與刪除同 id 的工作站（`OrderTicketService`），寫入 `orderTicketPrinterId` 時也一併寫入該印表機的工作站，所以兩個欄位維持一致；訂單不再排工作單，重印仍以 `order_ticket_printer_id` 為準（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
@@ -145,6 +145,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `checklists.ts` — `checklistTemplate`、`checklistTemplateItem`、`checklistRun`、`checklistRunItem`、`checklistSetting`
 - `store-layout.ts` — `storeLayout`
 - `tablets.ts` — `tabletDevice`（`credential_hash`：裝置憑證的 SHA-256，撤銷後為 null）、`tabletPairing`（綁定代碼與輪詢密鑰的 SHA-256，10 分鐘到期，不留存到 `deleted_record`）
+  — 自己發出的高熵隨機憑證只存 SHA-256，以雜湊直接查 unique 欄位（同 better-auth `one-time-token` 的 `storeToken: "hashed"`）；`isSameToken`（`src/orders/order-qr-token.ts`）只用於 HMAC 簽章與已取出那一列的密鑰。低熵代碼（綁定代碼、OTP）另需到期與限流
 - `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`
   — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
 - `quant.ts` — `quantBot` 與其他 `quant*` 資料表
@@ -207,9 +208,9 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 圖片（Images）
 
-菜單、分類、品項、客製選項、目錄的分類、品項與客製選項、banner、門市照片與食材的圖片，存成 base64 data URL，除非設定了 S3 相容儲存（見「Environment Variables」）：此時 `ImageStorageService`（`src/images/image-storage.service.ts`）會在寫入前上傳每張新圖片，key 為 `<kind>/<imageVersion>.<ext>`，欄位存它的公開 `https://` URL，下面每個 helper 都把它原封不動當作 `imageUrl` 回傳。若是 data URL，它們的端點會回傳 `withImageUrl`（`src/images/image-url.ts`）產生的 `imageUrl`，也就是 `/api/images/:kind/:id/:version.:ext`（`imageVersion`：data URL 的 SHA-256 前 16 個 hex 字元；只需要 URL 的查詢改 select `imageRefSql` 而不是圖片本身（`imageRefQuery`），再交給 `withImageRefUrl`，點餐菜單以及菜單、banner、門市照片列表都這樣做，讓圖片永遠不離開 Postgres；分頁列表先以 `withoutImage` select 該頁，之後再加上 `withImageRefs`，因為在分頁查詢裡 Postgres 會對每個符合的列做雜湊，而不只是該頁）。`ImagesController` 提供這個端點，不限流，目前版本給一年的 `immutable` 快取（`audit_log.changes` 仍保留 data URL）。編輯對話框只在上傳的圖片與 `imageUrl` 不同時才送出 `image`，絕不送出 URL 本身。上傳端點（`ImageUploadsController`：平台管理員的 `images/:kind`、門市菜單的 `organizations/:organizationSlug/images/:kind`、食材的 `organizations/:organizationSlug/images/ingredient`、`organizations/:organizationSlug/logo`、`users/me/image`）把 multipart 檔案以同樣的 key 存進儲存空間並回傳網址（沒設定儲存空間時回傳 data URL）；寫入 `image` 的 DTO 也接受 https 網址，但 `ImageStorageService.store` 只接受該 kind 前綴底下、由它產生的 key（#225）。只有新圖片會改變 URL：重新排序、切換開關或編輯其他欄位都會保留它，讓瀏覽器與圖片最佳化器保留它們的副本；過時的版本或副檔名仍會回傳目前的圖片（若該列已移到儲存空間，就從其儲存 URL 抓一次），並以 `no-cache` 取代 `immutable`，因為前台對 banner 與門市照片列表的快取（`"use cache"`）比一次編輯的時間還長，而且 local 與 stage 共用一個資料庫，沒有任何快取能在每次編輯時失效。不要用 redirect 回應它：Next 的圖片最佳化器會拒絕本地圖片的非 2xx 回應。不論 `no-cache` 怎麼說，最佳化器仍會把從過時 URL 抓到的內容保留 `images.minimumCacheTTL`（預設 4 小時）。只有找不到該列或圖片時才回 404。這個端點是匿名的，不檢查該列是否已發布：URL 只會由已經授權呼叫者的端點發出，而 Next 的圖片最佳化器抓取來源時不帶訪客的 cookie。版本不是存取檢查：曾經拿到 URL 的人，在該列或其圖片被刪除前，都會一直看到該列目前的圖片。
+菜單、分類、品項、客製選項、目錄的分類、品項與客製選項、banner、門市照片與食材的圖片，存成 base64 data URL，除非設定了 S3 相容儲存（見「Environment Variables」）：此時 `ImageStorageService`（`src/images/image-storage.service.ts`）會在寫入前上傳每張新圖片，key 為 `<kind>/<imageVersion>.<ext>`，欄位存它的公開 `https://` URL，下面每個 helper 都把它原封不動當作 `imageUrl` 回傳。若是 data URL，它們的端點會回傳 `withImageUrl`（`src/images/image-url.ts`）產生的 `imageUrl`，也就是 `/api/images/:kind/:id/:version.:ext`（`imageVersion`：data URL 的 SHA-256 前 16 個 hex 字元；只需要 URL 的查詢改 select `imageRefSql` 而不是圖片本身（`imageRefQuery`），再交給 `withImageRefUrl`，點餐菜單以及菜單、banner、門市照片列表都這樣做，讓圖片永遠不離開 Postgres；分頁列表先以 `withoutImage` select 該頁，之後再加上 `withImageRefs`，因為在分頁查詢裡 Postgres 會對每個符合的列做雜湊，而不只是該頁）。`ImagesController` 提供這個端點，不限流，目前版本給一年的 `immutable` 快取（`audit_log.changes` 仍保留 data URL）。編輯對話框只在上傳的圖片與 `imageUrl` 不同時才送出 `image`，絕不送出 URL 本身。上傳端點（`ImageUploadsController`：平台管理員的 `images/:kind`、門市菜單的 `organizations/:organizationSlug/images/:kind`、食材的 `organizations/:organizationSlug/images/ingredient`、`organizations/:organizationSlug/logo`、`users/me/image`；以及 `StoreCatalogImagesController` 的門市獨家目錄 `organizations/:organizationSlug/catalog/images/:kind`，和其他門市獨家目錄端點一樣依 `allow_local_menu_items` 把關）把 multipart 檔案以同樣的 key 存進儲存空間並回傳網址（沒設定儲存空間時回傳 data URL）；寫入 `image` 的 DTO 也接受 https 網址，但 `ImageStorageService.store` 只接受該 kind 前綴底下、由它產生的 key（#225）。只有新圖片會改變 URL：重新排序、切換開關或編輯其他欄位都會保留它，讓瀏覽器與圖片最佳化器保留它們的副本；過時的版本或副檔名仍會回傳目前的圖片（若該列已移到儲存空間，就從其儲存 URL 抓一次），並以 `no-cache` 取代 `immutable`，因為前台對 banner 與門市照片列表的快取（`"use cache"`）比一次編輯的時間還長，而且 local 與 stage 共用一個資料庫，沒有任何快取能在每次編輯時失效。不要用 redirect 回應它：Next 的圖片最佳化器會拒絕本地圖片的非 2xx 回應。不論 `no-cache` 怎麼說，最佳化器仍會把從過時 URL 抓到的內容保留 `images.minimumCacheTTL`（預設 4 小時）。只有找不到該列或圖片時才回 404。這個端點是匿名的，不檢查該列是否已發布：URL 只會由已經授權呼叫者的端點發出，而 Next 的圖片最佳化器抓取來源時不帶訪客的 cookie。版本不是存取檢查：曾經拿到 URL 的人，在該列或其圖片被刪除前，都會一直看到該列目前的圖片。
 
-`pnpm tsx scripts/migrate-images-to-storage.ts` 會計算這些資料表、`user.image` 與 `organization.logo`（後兩者只計算下方 hook 會接受的）中剩下的 data URL；加 `--apply` 會把它們搬到儲存空間。要先在讀取該資料庫的每個前端部署設定與本 API 相同的 `S3_PUBLIC_URL`，否則 next/image 會拒絕搬移後的 URL。
+`pnpm tsx scripts/migrate-images-to-storage.ts` 會計算這些資料表、`user.image` 與 `organization.logo`（後兩者只計算下方 hook 會接受的）中剩下的 data URL，以及 `deleted_record` 留存的這些欄位中的 data URL；加 `--apply` 會把它們搬到儲存空間。還原 `deleted_record` 時，留存的 data URL 圖片也會先轉存到儲存空間再寫回。要先在讀取該資料庫的每個前端部署設定與本 API 相同的 `S3_PUBLIC_URL`，否則 next/image 會拒絕搬移後的 URL。
 
 會員頭像（`user.image`）與門市 logo（`organization.logo`）的 data URL 也以同樣方式上傳，由 `src/auth/index.ts` 的 better-auth hook 負責，key 為 `user/` 與 `organization/`。hook 只接受空字串、任何標準形式（`URL.href`）的 https URL（例如 Google 的頭像），或符合 `IMAGE_DATA_URL_PATTERN`（`src/common/constants/image.ts`）的 data URL，且長度不超過 `IMAGE_DATA_URL_MAX_LENGTH`；其他字串一律以 `INVALID_IMAGE` 拒絕。它們不是 `IMAGE_KINDS`，所以 `/api/images/:kind` 不提供它們；孤兒清理也會列出它們的前綴。
 
@@ -281,7 +282,7 @@ constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 
 平台管理員加入某間門市時，會得到 `owner` 並設定 `member.joined_as_platform_admin`；每間門市都必須保有一位沒有這個旗標的 owner，由 `assertKeepsOwner`（`src/auth/owner-guards.ts`）在移除成員、降級與離開時強制執行。
 
-Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs-better-auth`），個別 handler 再加 `@Roles(...)` 或 `@UseGuards(AdminGuard)`：這些 guard 獨立於 `@AllowAnonymous` 執行，所以這個組合是刻意的，不是漏洞。
+Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs-better-auth`），個別 handler 再加 `@Roles(...)` 或 `@UseGuards(AdminGuard)`：這些 guard 獨立於 `@AllowAnonymous` 執行，所以這個組合是刻意的，不是漏洞。`@Session()` 要讀 `user` 的 additionalFields（例如 `lang`）時，型別寫 `UserSession<Auth>`（`Auth` 來自 `src/auth/index.ts`），不帶泛型的 `UserSession` 沒有這些欄位。
 
 ### 全域設定（Global Setup (`src/main.ts`)）
 
@@ -328,7 +329,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - `S3_PUBLIC_URL` — 該 bucket 的公開 URL 前綴（`https://<project_ref>.supabase.co/storage/v1/object/public/<bucket>`）；上傳後的圖片 URL 是它加上 key
 - `SENTRY_DSN` — Sentry 專案 DSN，由 `src/instrument.ts` 在 Nest 開機前直接讀取；未設定代表 Sentry 關閉。只送出 5xx 與非 `HttpException` 的錯誤（來自 `AllExceptionsFilter`／`AllWsExceptionsFilter`），絕不送 4xx，不含 cookie、body、IP、URL query string 或 SQL 參數，只含 user id
 - `SENTRY_ENVIRONMENT` — 事件的 Sentry `environment`（例如 `production`、`stage`）
-- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`／`VAPID_PRIVATE_KEY` — Web Push 的 VAPID 金鑰（`npx web-push generate-vapid-keys`；公鑰就是前端同名的變數）；兩個要全設或全不設，設定時 `MAIL_USER` 必須是 email，它會以 `mailto:` 作為送給推播服務的聯絡方式。全不設會關閉推播，所以 `NotificationsService`（`src/push/`）會把每個有 email 的通知改用 email 寄送，其他的（訂單可取餐）就完全不送。設定時，它會推播到收件者的訂閱，只有在沒有訂閱或每個推播都失敗時才寄信，並刪除推播服務回 404／410 的訂閱。它只連線到每個 DNS 位址都是公開位址的推播 host，固定連那些位址，不跟隨 redirect，socket timeout 10 秒
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`／`VAPID_PRIVATE_KEY` — Web Push 的 VAPID 金鑰（`npx web-push generate-vapid-keys`；公鑰就是前端同名的變數）；兩個要全設或全不設，設定時 `MAIL_USER` 必須是 email，它會以 `mailto:` 作為送給推播服務的聯絡方式。全不設會關閉推播，所以 `NotificationsService`（`src/push/`）會把每個有 email 的通知改用 email 寄送，其他的（訂單可取餐、員工事件）就完全不送。設定時，它會推播到收件者的訂閱，只有在沒有訂閱或每個推播都失敗時才寄信，並刪除推播服務回 404／410 的訂閱。它只連線到每個 DNS 位址都是公開位址的推播 host，固定連那些位址，不跟隨 redirect，socket timeout 10 秒
 - `PORT` — HTTP port（預設 3001）
 
 `JWT_ACCESS_SECRET`、`JWT_REFRESH_SECRET`、`JWT_ACCESS_EXPIRES_IN`、`JWT_REFRESH_EXPIRES_IN` 與 `POSTMAN_API_KEY` 存在於 `.env`，但 `src/` 裡沒有任何地方參照它們，是 better-auth 之前留下的。

@@ -23,6 +23,7 @@ import { OrdersService } from '../orders/orders.service.js';
 import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
 import { PointsService } from '../points/points.service.js';
 import { PushService } from '../push/push.service.js';
+import { StaffNotificationsService } from '../push/staff-notifications.service.js';
 import { InvoiceNotificationsService } from '../reports/invoice-notifications.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
@@ -56,6 +57,7 @@ export class TasksService {
     private readonly waitlistService: WaitlistService,
     private readonly invoiceNotificationsService: InvoiceNotificationsService,
     private readonly nameModerationService: NameModerationService,
+    private readonly staffNotificationsService: StaffNotificationsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -69,6 +71,26 @@ export class TasksService {
       this.lastOverdueCheck = checkedAt;
     } catch (error) {
       this.logger.error('處理逾時候位號碼牌失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  async handleStaffAlertsCron() {
+    try {
+      const notified =
+        await this.staffNotificationsService.notifyUnattendedOrders();
+
+      if (notified) this.logger.log(`推播 ${notified} 張沒人看的新訂單`);
+    } catch (error) {
+      this.logger.error('推播沒人看的新訂單失敗', error);
+    }
+    try {
+      const notified =
+        await this.staffNotificationsService.notifyOfflinePrinters();
+
+      if (notified) this.logger.log(`推播 ${notified} 台離線的發票機`);
+    } catch (error) {
+      this.logger.error('推播離線的發票機失敗', error);
     }
   }
 

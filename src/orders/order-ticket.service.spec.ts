@@ -266,6 +266,7 @@ describe('OrderTicketService 出單機（PGlite）', () => {
         {} as never,
         new EventEmitter2(),
         {} as never,
+        {} as never,
       ).restore([batchId], {
         email: 'admin@example.com',
         id: 'admin',

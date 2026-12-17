@@ -277,6 +277,12 @@ export class EventsGateway implements OnGatewayConnection {
     if (prepEstimateChanged) this.refreshSubscribedPrepEstimate(organizationId);
   }
 
+  // in-memory adapter 只看得到本機的連線，API 水平擴充後要改用 fetchSockets() 或共用 adapter
+  // https://socket.io/docs/v4/server-api/#serverfetchsockets
+  isOrdersBoardWatched(organizationId: string): boolean {
+    return this.server.adapter.rooms.has(ordersBoardRoom(organizationId));
+  }
+
   private refreshSubscribedPrepEstimate(organizationId: string) {
     if (
       PREP_ESTIMATE_ROOM_PREFIXES.some((prefix) =>

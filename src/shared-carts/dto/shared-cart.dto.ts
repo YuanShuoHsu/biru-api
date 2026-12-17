@@ -44,7 +44,8 @@ export class SharedCartProfileDto {
   avatar?: SharedCartAvatar;
 
   @ApiPropertyOptional({
-    description: '未帶時：登入會員為會員名字，其他人為「匿名＋動物」',
+    description:
+      '未帶時：登入且名稱審核通過（nameModerationStatus 為 passed）的會員為會員名字，其他人為「匿名＋動物」',
     maxLength: SHARED_CART_NICKNAME_MAX_LENGTH,
   })
   @ValidateIf((_, value) => value !== undefined)

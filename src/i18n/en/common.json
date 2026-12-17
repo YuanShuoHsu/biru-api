@@ -886,7 +886,10 @@
   },
   "tablets": {
     "tabletPairingCodeInvalid": "The pairing code is incorrect or has expired. Check the code on the tablet and try again",
-    "tabletPairingNotFound": "The pairing request wasn't found or has expired. Show a new code on the tablet"
+    "tabletPairingNotFound": "The pairing request wasn't found or has expired. Show a new code on the tablet",
+    "tabletNotFound": "The tablet wasn't found or has already been removed",
+    "tabletNotPaired": "This tablet isn't paired. Pair it again",
+    "tabletPurposeNotAllowed": "This tablet can't be used for this"
   },
   "waitlist": {
     "guest": {

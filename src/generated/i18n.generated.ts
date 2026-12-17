@@ -979,6 +979,9 @@ export type I18nTranslations = {
         "tablets": {
             "tabletPairingCodeInvalid": string;
             "tabletPairingNotFound": string;
+            "tabletNotFound": string;
+            "tabletNotPaired": string;
+            "tabletPurposeNotAllowed": string;
         };
         "waitlist": {
             "guest": {
@@ -1363,6 +1366,18 @@ export type I18nTranslations = {
         "waitlist_actions": {
             "confirm": string;
             "cancel": string;
+        };
+        "staff_order_unattended": {
+            "title": string;
+            "body": string;
+        };
+        "staff_printer_offline": {
+            "title": string;
+            "body": string;
+        };
+        "staff_order_problem": {
+            "title": string;
+            "body": string;
         };
     };
     "validation": {
