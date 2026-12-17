@@ -150,7 +150,7 @@ export class CreateIngredientDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      '不限量的食材不扣庫存、不判斷售完、不發低庫存警示；成本照算。庫存與 lowStockThreshold 會保留，改回追蹤後沿用',
+      '不限量的食材不扣庫存、不發低庫存警示；成本照算。庫存與 lowStockThreshold 會保留，改回追蹤後沿用',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
