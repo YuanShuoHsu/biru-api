@@ -5,7 +5,10 @@ import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import type { Response } from 'express';
 
 import { CurrentTabletResponseDto } from './dto/tablet.dto.js';
-import { setTabletDeviceCookie } from './tablet-credentials.js';
+import {
+  setTabletDeviceCookie,
+  tabletSocketToken,
+} from './tablet-credentials.js';
 import {
   type AuthenticatedTablet,
   CurrentTablet,
@@ -39,6 +42,7 @@ export class CurrentTabletController {
       organizationSlug: tablet.organizationSlug,
       organizationName: tablet.organizationName,
       dineInTableCount: tablet.dineInTableCount,
+      socketToken: tabletSocketToken(tablet.id),
     };
   }
 }

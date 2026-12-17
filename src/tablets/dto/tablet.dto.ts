@@ -61,4 +61,8 @@ export class CurrentTabletResponseDto {
   @ApiProperty() organizationName: string;
   @ApiProperty({ nullable: true, type: Number })
   dineInTableCount: number | null;
+  @ApiProperty({
+    description: '以 joinTablet 加入平板 socket room 時帶的 accessToken',
+  })
+  socketToken: string;
 }

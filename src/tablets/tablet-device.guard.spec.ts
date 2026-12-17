@@ -5,7 +5,10 @@ import type { Request, Response } from 'express';
 import type { TabletPurpose } from '../db/schema/tablets.js';
 
 import { CurrentTabletController } from './current-tablet.controller.js';
-import { TABLET_DEVICE_COOKIE } from './tablet-credentials.js';
+import {
+  isValidTabletSocketToken,
+  TABLET_DEVICE_COOKIE,
+} from './tablet-credentials.js';
 import {
   type AuthenticatedTablet,
   RequireTablet,
@@ -104,7 +107,8 @@ describe('TabletDeviceGuard', () => {
 });
 
 describe('CurrentTabletController', () => {
-  it('回傳平板與門市、更新最後上線並延長憑證 cookie，不回傳憑證與門市 id', async () => {
+  it('回傳平板與門市、socket token，更新最後上線並延長憑證 cookie，不回傳憑證與門市 id', async () => {
+    vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
     const touch = vi.fn();
     const controller = new CurrentTabletController({
       touch,
@@ -123,7 +127,10 @@ describe('CurrentTabletController', () => {
       organizationSlug: 'biru',
       organizationName: 'Biru',
       dineInTableCount: 8,
+      socketToken: expect.any(String),
     });
+    expect(isValidTabletSocketToken('tablet', body.socketToken)).toBe(true);
+    expect(isValidTabletSocketToken('other', body.socketToken)).toBe(false);
     expect(touch).toHaveBeenCalledWith('tablet');
     expect(res.cookie).toHaveBeenCalledWith(
       TABLET_DEVICE_COOKIE,
