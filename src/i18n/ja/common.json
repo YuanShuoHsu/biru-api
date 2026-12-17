@@ -260,6 +260,16 @@
     "imageUrlNotAllowed": "画像の URL が無効です。画像をもう一度アップロードしてください",
     "imageStorageUnavailable": "画像の保存先に一時的に接続できません。しばらくしてからもう一度お試しください"
   },
+  "imports": {
+    "importColumnCountMismatch": "この行の列数が見出し行と異なります",
+    "importFileInvalid": "1 MB 以下の CSV ファイルをアップロードしてください",
+    "importFileMalformed": "CSV の形式が正しくありません。見出し行に空欄や重複した列名がないこと、引用符が閉じていることを確認してください",
+    "importFileNotUtf8": "ファイルが UTF-8 ではありません。表計算ソフトで「CSV UTF-8」として保存してからアップロードしてください",
+    "importNameAmbiguous": "同じ名前のデータが複数あるため、どれを更新するか判断できません。先に管理画面で名前を変更してください",
+    "importNameDuplicated": "ファイル内に同じ名前の行がほかにもあります",
+    "importRowsInvalid": "一部の行にエラーがあるため、ファイル全体を保存しませんでした。修正してからもう一度インポートしてください",
+    "importValueInvalid": "「{column}」列の値が無効です"
+  },
   "inventory": {
     "idempotencyConflict": "この入荷は別の内容ですでに送信されています。フォームを閉じてもう一度操作してください",
     "ingredientInUse": "この食材はまだレシピで使われています。先にレシピから外してください",

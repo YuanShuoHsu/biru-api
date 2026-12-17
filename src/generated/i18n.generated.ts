@@ -353,6 +353,16 @@ export type I18nTranslations = {
             "imageUrlNotAllowed": string;
             "imageStorageUnavailable": string;
         };
+        "imports": {
+            "importColumnCountMismatch": string;
+            "importFileInvalid": string;
+            "importFileMalformed": string;
+            "importFileNotUtf8": string;
+            "importNameAmbiguous": string;
+            "importNameDuplicated": string;
+            "importRowsInvalid": string;
+            "importValueInvalid": string;
+        };
         "inventory": {
             "idempotencyConflict": string;
             "ingredientInUse": string;
