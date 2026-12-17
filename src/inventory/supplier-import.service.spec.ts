@@ -141,7 +141,7 @@ describe('SupplierImportService', () => {
     ]);
   });
 
-  it('同名的供應商就更新、清空留白的欄位並記錄異動，沒有就新增', async () => {
+  it('同名的供應商就更新並記錄異動、留白的欄位不改，沒有就新增', async () => {
     const { rows } = await run(
       csv(
         'name,telephone,note,leadDays',
@@ -164,7 +164,7 @@ describe('SupplierImportService', () => {
         id: 'uji',
         name: '宇治',
         telephone: '02-2222-2222',
-        note: null,
+        note: '舊備註',
         leadDays: 5,
       },
     ]);
@@ -192,7 +192,6 @@ describe('SupplierImportService', () => {
         actorEmail: ACTOR.email,
         changes: {
           telephone: { before: '02-1111-1111', after: '02-2222-2222' },
-          note: { before: '舊備註', after: null },
           leadDays: { before: null, after: 5 },
         },
       },

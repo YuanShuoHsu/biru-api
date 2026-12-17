@@ -39,7 +39,7 @@ const decodeUtf8 = (buffer: Buffer) => {
   }
 };
 
-// 選項比照全域的 I18nValidationPipe（src/main.ts），驗證規則才會與逐筆新增相同
+// 選項要與全域 ValidationPipe 相同，匯入的驗證規則才會與逐筆新增一致
 export const validateCsvRows = async <T extends object>(
   buffer: Buffer,
   dto: ClassConstructor<T>,

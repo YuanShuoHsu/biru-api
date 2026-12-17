@@ -9,6 +9,7 @@ import type {
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { diffAuditRows } from '../common/utils/audit-diff.js';
 import {
+  AUDIT_IGNORED_COLUMNS,
   resolveAuditLabels,
   resolveChangeLabels,
 } from '../common/utils/audit-resources.js';
@@ -24,6 +25,7 @@ import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { toCsv } from '../reports/report-csv.service.js';
 
 import { CreateSupplierDto } from './dto/create-supplier.dto.js';
+import { notFoundError } from './inventory-errors.js';
 
 export const SUPPLIER_IMPORT_COLUMNS = [
   'name',
@@ -143,19 +145,29 @@ export class SupplierImportService {
         const [after] = existing
           ? await tx
               .update(supplier)
-              .set({ ...values, updatedAt: new Date() })
+              .set({
+                ...Object.fromEntries(
+                  Object.entries(values).filter(([, value]) => value !== null),
+                ),
+                updatedAt: new Date(),
+              })
               .where(eq(supplier.id, existing.id))
               .returning()
           : await tx
               .insert(supplier)
               .values({ ...values, id: randomUUID(), organizationId })
               .returning();
+        if (!after) throw notFoundError('supplierNotFound');
 
-        const changes = diffAuditRows(existing, after);
+        const changes = diffAuditRows(
+          existing,
+          after,
+          AUDIT_IGNORED_COLUMNS.supplier,
+        );
         if (!Object.keys(changes).length) continue;
 
         const [labels, [changeLabels]] = await Promise.all([
-          resolveAuditLabels(this.db, 'supplier', new Map([[after.id, after]])),
+          resolveAuditLabels(tx, 'supplier', new Map([[after.id, after]])),
           resolveChangeLabels(tx, [{ scope: 'supplier', changes }]),
         ]);
 
