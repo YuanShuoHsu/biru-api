@@ -29,6 +29,7 @@ import {
   type AuditChangeLabels,
   type AuditResource,
 } from '../db/schema/audit.js';
+import type { organizationInvoiceSetting } from '../db/schema/ecpay-merchants.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import {
@@ -115,6 +116,26 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   userCoupon: null,
   waitlistTicket: null,
 };
+
+const AUDIT_LOG_FIELD_READ_PERMISSIONS: Partial<
+  Record<AuditResource, { fields: string[]; permission: PermissionRequest }>
+> = {
+  organization: {
+    fields: [
+      'taxId',
+      'taxSuspendedFrom',
+      'taxResumedOn',
+      'taxDeregisteredOn',
+    ] satisfies (keyof typeof organizationInvoiceSetting.$inferSelect)[],
+    permission: { taxRegistration: ['read'] },
+  },
+};
+
+const unreadableAuditFields = (role: string) =>
+  Object.entries(AUDIT_LOG_FIELD_READ_PERMISSIONS).flatMap(
+    ([resource, { fields, permission }]) =>
+      isAuthorized(role, permission) ? [] : [{ resource, fields }],
+  );
 
 const unreadableAuditResources = (role: string) =>
   Object.entries(AUDIT_LOG_READ_PERMISSIONS).flatMap(
@@ -355,6 +376,7 @@ export class AuditService {
     resource?: string,
   ): SQL {
     const unreadable = scope ? unreadableAuditResources(scope.role) : [];
+    const unreadableFields = scope ? unreadableAuditFields(scope.role) : [];
     const auditLogConditions = and(
       scope ? sql`a.organization_id = ${scope.organizationId}` : undefined,
       unreadable.length
@@ -363,6 +385,13 @@ export class AuditService {
             sql`, `,
           )})`
         : undefined,
+      ...unreadableFields.map(
+        ({ resource, fields }) =>
+          sql`NOT (a.resource = ${resource} AND a.changes ?| ARRAY[${sql.join(
+            fields.map((field) => sql`${field}`),
+            sql`, `,
+          )}]::text[])`,
+      ),
       resource
         ? isAuditResource(resource)
           ? sql`a.resource = ${resource}`

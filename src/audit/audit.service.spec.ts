@@ -563,3 +563,46 @@ describe('AuditService.listForOrganization ancestor filter', () => {
     ]);
   });
 });
+
+describe('AuditService.listForOrganization tax registration', () => {
+  let client: PGlite;
+  let service: AuditService;
+
+  const ids = async (role: string) => {
+    const { data, total } = await service.listForOrganization('org', role, {
+      resource: 'organization',
+    });
+    expect(total).toBe(data.length);
+    return data.map(({ id }) => id).sort();
+  };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new AuditService(db as unknown as DrizzleDB);
+
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', '碧露', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into audit_log (id, actor_id, actor_name, actor_email, organization_id, resource, resource_id, action, changes, created_at) values
+         ('tax-id', null, 'Owner', 'owner@example.com', 'org', 'organization', 'org', 'update', '{"taxId": {"before": null, "after": "12345675"}}', '2026-10-28 08:00:00'),
+         ('tax-suspended', null, 'Owner', 'owner@example.com', 'org', 'organization', 'org', 'update', '{"taxSuspendedFrom": {"before": null, "after": "2026-11-01"}}', '2026-10-28 08:00:00'),
+         ('invoice-merchant', null, 'Admin', 'admin@example.com', 'org', 'organization', 'org', 'update', '{"invoiceMerchantId": {"before": null, "after": "2000132"}}', '2026-10-28 08:00:00'),
+         ('opening-hours', null, 'Owner', 'owner@example.com', 'org', 'organization', 'org', 'update', '{"openingHours": {"before": [], "after": []}}', '2026-10-28 08:00:00');`,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('shows tax registration changes only to members who can read them', async () => {
+    expect(await ids('owner')).toEqual([
+      'invoice-merchant',
+      'opening-hours',
+      'tax-id',
+      'tax-suspended',
+    ]);
+    expect(await ids('admin')).toEqual(['invoice-merchant', 'opening-hours']);
+  });
+});
