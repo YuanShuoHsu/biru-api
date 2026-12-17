@@ -313,7 +313,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - `GOOGLE_CLIENT_ID`／`GOOGLE_CLIENT_SECRET` — Google OAuth
 - `GOOGLE_CLOUD_API_KEY` — 選填；Cloud Natural Language `moderateText` 的 API 金鑰（`src/users/name-moderation.service.ts`）。未設定時會員名稱與排行榜暱稱一律維持待審，排行榜上不公開
 - `MAIL_HOST`／`MAIL_USER`／`MAIL_PASS` — SMTP，除非 `MAIL_PREVIEW=true`（改用 jsonTransport + 本機預覽），否則必填
-- `ECPAY_BASE_MERCHANT_ID`／`ECPAY_BASE_HASH_KEY`／`ECPAY_BASE_HASH_IV`／`ECPAY_BASE_RETURN_URL` — AIO 結帳
+- `ECPAY_BASE_MERCHANT_ID`／`ECPAY_BASE_HASH_KEY`／`ECPAY_BASE_HASH_IV`／`ECPAY_BASE_RETURN_URL` — AIO 結帳；`ECPAY_BASE_RETURN_URL` 是付款結果通知端點 `/api/ecpay/return` 的完整網址，`OrderResultURL`、`ClientBackURL`（與站內付的對應網址）都以相對路徑從它推導（`src/ecpay/services/`）
 - `ECPAY_INVOICE_MERCHANT_ID`／`ECPAY_INVOICE_HASH_KEY`／`ECPAY_INVOICE_HASH_IV` — 發票
 - `ECPAY_OPERATION_MODE` — 選擇 ECPay 測試或正式端點。也控制寫入共用資料庫或外部服務的 `@Cron`：local 與 stage 共用一個資料庫，所以它們只在它為 `Production` 時執行（必須傳 `disabled: !CRON_ENABLED`），除非設定了 `CRON_ENABLED`。只更新本行程記憶體的 `@Cron`（例如捐贈碼清單）與已經依環境區分的 `@Interval` 不受控制
 - `CRON_ENABLED` — `true`／`false`；覆寫上面 `ECPAY_OPERATION_MODE` 的規則。不要在 local 與 stage 同時設成 `true`，否則 cron 會在共用的資料庫上跑兩次（#573）

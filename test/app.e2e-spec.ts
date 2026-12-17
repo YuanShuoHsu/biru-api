@@ -24,7 +24,7 @@ vi.hoisted(() => {
     ECPAY_BASE_HASH_IV: 'e2e',
     ECPAY_BASE_HASH_KEY: 'e2e',
     ECPAY_BASE_MERCHANT_ID: 'e2e',
-    ECPAY_BASE_RETURN_URL: 'http://localhost:3001',
+    ECPAY_BASE_RETURN_URL: 'http://localhost:3001/api/ecpay/return',
     ECPAY_INVOICE_HASH_IV: 'e2e',
     ECPAY_INVOICE_HASH_KEY: 'e2e',
     ECPAY_INVOICE_MERCHANT_ID: 'e2e',
