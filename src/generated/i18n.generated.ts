@@ -309,6 +309,7 @@ export type I18nTranslations = {
             "requiredSectionMissing": string;
             "scheduleInvalid": string;
             "usedUp": string;
+            "walletOnly": string;
         };
         "deletedRecords": {
             "restoreConflict": string;

@@ -1724,6 +1724,12 @@ export class CouponsService {
 
     if (!voucher && found.pointsCost !== null)
       throw badRequestError('pointsOnly');
+    if (
+      !voucher &&
+      (found.issueTrigger !== null || found.isClaimable) &&
+      !found.isPublic
+    )
+      throw badRequestError('walletOnly');
 
     if (!voucher) await assertNotUsedUp(this.db, found.id, found);
 
