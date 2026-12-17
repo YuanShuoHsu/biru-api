@@ -508,6 +508,89 @@ describe('AuditService.listAll organization and resource filters', () => {
   });
 });
 
+describe('AuditService.listForOrganization descendants', () => {
+  let client: PGlite;
+  let service: AuditService;
+
+  const ids = async (
+    query: Parameters<AuditService['listForOrganization']>[2],
+  ) => {
+    const { data, total } = await service.listForOrganization(
+      'org',
+      'owner',
+      query,
+    );
+    expect(total).toBe(data.length);
+    return data.map(({ id }) => id).sort();
+  };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new AuditService(db as unknown as DrizzleDB);
+
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', '碧露', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into audit_log (id, actor_id, actor_name, actor_email, organization_id, resource, resource_id, ancestor_ids, action, changes, created_at) values
+         ('order', null, 'Owner', 'owner@example.com', 'org', 'order', 'order-1', null, 'update', '{}', '2026-10-28 08:00:00'),
+         ('invoice', null, 'Owner', 'owner@example.com', 'org', 'invoice', 'invoice-1', '{order-1}', 'update', '{}', '2026-10-28 08:01:00'),
+         ('review', null, 'Owner', 'owner@example.com', 'org', 'orderReview', 'review-1', '{order-1}', 'create', '{}', '2026-10-28 08:02:00'),
+         ('other-order', null, 'Owner', 'owner@example.com', 'org', 'order', 'order-2', null, 'update', '{}', '2026-10-28 08:03:00'),
+         ('other-invoice', null, 'Owner', 'owner@example.com', 'org', 'invoice', 'invoice-2', '{order-2}', 'update', '{}', '2026-10-28 08:04:00');
+       insert into attendance_audit (id, organization_id, actor_id, action, resource_id, changes, created_at) values
+         ('att-leave-type', 'org', null, 'leaveType.update', 'order-1', '{}', '2026-10-28 08:05:00+00');`,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('lists a resource with the entries under it', async () => {
+    expect(
+      await ids({
+        resource: 'order',
+        resourceId: 'order-1',
+        includeDescendants: true,
+      }),
+    ).toEqual(['invoice', 'order', 'review']);
+  });
+
+  it('keeps the resource filter of the grid on top of the descendants', async () => {
+    expect(
+      await ids({
+        resource: 'order',
+        resourceId: 'order-1',
+        includeDescendants: true,
+        filterField: 'resource',
+        filterOperator: 'is',
+        filterValue: 'invoice',
+      }),
+    ).toEqual(['invoice']);
+  });
+
+  it('lists the entries under a resource across organizations for platform admins', async () => {
+    const { data } = await service.listAll({
+      resource: 'order',
+      resourceId: 'order-1',
+      includeDescendants: true,
+    });
+
+    expect(data.map(({ id }) => id).sort()).toEqual([
+      'invoice',
+      'order',
+      'review',
+    ]);
+  });
+
+  it('lists only the resource itself without includeDescendants', async () => {
+    expect(await ids({ resource: 'order', resourceId: 'order-1' })).toEqual([
+      'order',
+    ]);
+  });
+});
+
 describe('AuditService.listForOrganization ancestor filter', () => {
   let client: PGlite;
   let service: AuditService;
