@@ -24,6 +24,12 @@ import {
 } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { withImageUrl } from '../images/image-url.js';
+import {
+  ingredient,
+  recipe,
+  recipeIngredient,
+} from '../db/schema/inventory.js';
+import { UNDERIVABLE_LABELS } from '../inventory/recipe-labels.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import type { MenuItemSalesService } from '../orders/menu-item-sales.service.js';
 
@@ -217,6 +223,83 @@ describe('PublicMenusService.findOrderMenu', () => {
       sections.get('tea')?.menuItems[0].addOns[0].menuItems[0].modifierGroups[0]
         .modifiers[0].imageUrl,
     ).toBe(boba.imageUrl);
+  });
+
+  it('品項、加購品項與選項回傳由各自食譜推算的標示，沒有食譜的為無法推算', async () => {
+    const db = drizzle(client, { schema });
+    await db.insert(ingredient).values([
+      {
+        id: 'milk',
+        organizationId: ORG,
+        name: { 'zh-TW': '鮮奶' },
+        unitCode: 'MLT',
+        containsMilk: true,
+        allergens: ['Milk'],
+      },
+      {
+        id: 'tapioca',
+        organizationId: ORG,
+        name: { 'zh-TW': '粉圓' },
+        unitCode: 'GRM',
+      },
+    ]);
+    await db.insert(recipe).values([
+      {
+        id: 'latte-recipe',
+        organizationId: ORG,
+        menuItemId: 'latte',
+        name: { 'zh-TW': '拿鐵' },
+      },
+      {
+        id: 'boba-recipe',
+        organizationId: ORG,
+        modifierId: 'boba',
+        name: { 'zh-TW': '珍珠' },
+      },
+    ]);
+    await db.insert(recipeIngredient).values([
+      {
+        id: 'latte-milk',
+        recipeId: 'latte-recipe',
+        ingredientId: 'milk',
+        requiredQuantity: '200',
+      },
+      {
+        id: 'boba-tapioca',
+        recipeId: 'boba-recipe',
+        ingredientId: 'tapioca',
+        requiredQuantity: '50',
+      },
+    ]);
+    try {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+      const latte = sections.get('drinks')?.menuItems[0];
+      const oolong = sections.get('tea')?.menuItems[0];
+      const [boba, jelly] = latte?.modifierGroups[0].modifiers ?? [];
+      const latteLabels = {
+        animalOrigins: {},
+        geneticallyModified: false,
+        allergens: ['Milk'],
+        vegetarianCategory: 'Lacto',
+        derivable: true,
+      };
+
+      expect(latte?.labels).toEqual(latteLabels);
+      expect(oolong?.labels).toEqual(UNDERIVABLE_LABELS);
+      expect(oolong?.addOns[0].menuItems[0].labels).toEqual(latteLabels);
+      expect(boba.labels).toMatchObject({
+        vegetarianCategory: 'Vegan',
+        derivable: true,
+      });
+      expect(jelly.labels).toEqual(UNDERIVABLE_LABELS);
+      expect(
+        oolong?.addOns[0].menuItems[0].modifierGroups[0].modifiers[0].labels,
+      ).toEqual(boba.labels);
+    } finally {
+      await db.delete(recipe);
+      await db.delete(ingredient);
+    }
   });
 
   it('選項回傳品牌目錄設定的可選溫度，沒設定或沒接上目錄的為 null，加購品項底下也是', async () => {

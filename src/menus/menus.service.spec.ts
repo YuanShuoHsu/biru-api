@@ -9,7 +9,11 @@ import { I18nContext } from 'nestjs-i18n';
 import { createPGlite } from '../../test/pglite.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
-import { recipe } from '../db/schema/inventory.js';
+import {
+  ingredient,
+  recipe,
+  recipeIngredient,
+} from '../db/schema/inventory.js';
 import {
   menu,
   menuItem,
@@ -24,6 +28,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
 import { businessDayOf } from '../inventory/offer-daily-limit.js';
+import { UNDERIVABLE_LABELS } from '../inventory/recipe-labels.js';
 import type { RecipesService } from '../inventory/recipes.service.js';
 
 import type { CreateMenuItemModifierGroupDto } from './dto/create-menu-item-modifier-group.dto.js';
@@ -367,6 +372,42 @@ describe('MenusService localized text filters and sorting', () => {
         ).toEqual(['mocha', 'latte', 'americano']);
       } finally {
         await client.exec(`delete from offer`);
+      }
+    });
+
+    it('品項帶由食譜推算的標示，食譜沒有原料或沒有食譜時為無法推算', async () => {
+      await db.insert(ingredient).values({
+        id: 'beef',
+        organizationId: ORG,
+        name: { 'zh-TW': '牛肉' },
+        unitCode: 'GRM',
+        containsMeat: true,
+        animalOrigins: { beef: ['US', 'AU', 'US'] },
+      });
+      await db.insert(recipeIngredient).values({
+        id: 'latte-beef',
+        recipeId: 'house-latte',
+        ingredientId: 'beef',
+        requiredQuantity: '10',
+      });
+      try {
+        const { data } = await service.menuSectionItems('drinks', ORG, {});
+        const labelsOf = (id: string) =>
+          data.find((item) => item.id === id)?.labels;
+
+        expect(labelsOf('latte')).toEqual({
+          animalOrigins: { beef: ['AU', 'US'] },
+          geneticallyModified: false,
+          allergens: [],
+          vegetarianCategory: null,
+          derivable: true,
+        });
+        expect(labelsOf('americano')).toEqual(UNDERIVABLE_LABELS);
+        expect(labelsOf('mocha')).toEqual(UNDERIVABLE_LABELS);
+      } finally {
+        await client.exec(
+          `delete from recipe_ingredient; delete from ingredient`,
+        );
       }
     });
   });
