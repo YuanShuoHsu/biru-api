@@ -392,6 +392,7 @@
     "kitchenStationWithPrinter": "工作单打印机与工作站只能二选一",
     "menuItemModifierGroupNotFound": "这个选项群组没有挂载到这个品项，可能已被移除",
     "menuItemNotFound": "找不到这个品项，可能已被删除",
+    "menuMovedToCatalog": "菜单内容已改在品牌目录编辑，请重新整理页面后到品牌目录修改",
     "menuNotFound": "找不到这个菜单，可能已被删除",
     "menuPdfTooLong": "菜单内容超过一页 A4，请减少品项、描述或选项后重试",
     "menuPdfUnsupportedCharacter": "菜单 PDF 无法印出这些字符：{text}，请修改后重试",

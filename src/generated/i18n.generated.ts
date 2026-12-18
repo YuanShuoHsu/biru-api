@@ -485,6 +485,7 @@ export type I18nTranslations = {
             "kitchenStationWithPrinter": string;
             "menuItemModifierGroupNotFound": string;
             "menuItemNotFound": string;
+            "menuMovedToCatalog": string;
             "menuNotFound": string;
             "menuPdfTooLong": string;
             "menuPdfUnsupportedCharacter": string;
