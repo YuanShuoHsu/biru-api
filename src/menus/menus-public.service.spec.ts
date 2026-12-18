@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { eq } from 'drizzle-orm';
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItem,
@@ -143,6 +144,11 @@ describe('PublicMenusService.findOrderMenu', () => {
         sortOrder: 1,
       },
     ]);
+    // 測試資料照舊菜單表寫，再用正式的搬移步驟複製到品牌目錄
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
   });
 
   afterAll(async () => {
@@ -181,11 +187,11 @@ describe('PublicMenusService.findOrderMenu', () => {
       withImageUrl('menu', { id: 'menu', image: MENU_IMAGE }).imageUrl,
     );
     expect(sections.get('drinks')?.imageUrl).toBe(
-      withImageUrl('menuSection', { id: 'drinks', image: SECTION_IMAGE })
+      withImageUrl('catalogSection', { id: 'drinks', image: SECTION_IMAGE })
         .imageUrl,
     );
     expect(latte?.imageUrl).toBe(
-      withImageUrl('menuItem', { id: 'latte', image: LATTE_IMAGE }).imageUrl,
+      withImageUrl('catalogItem', { id: 'latte', image: LATTE_IMAGE }).imageUrl,
     );
     expect(oolong?.imageUrl).toBeNull();
     expect(sections.get('tea')?.imageUrl).toBeNull();
@@ -198,13 +204,15 @@ describe('PublicMenusService.findOrderMenu', () => {
     expect(latte).not.toHaveProperty('imageRef');
   });
 
-  it('never selects the image of a section offered as an add-on', async () => {
+  it('只在資料庫算圖片版本，不把圖片本身讀出來', async () => {
     queries.length = 0;
     await service.findOrderMenu(ORG, 'zh-TW');
 
     const sql = queries.join('\n');
-    expect(sql).toMatch(/_addOnMenuSection"\./);
-    expect(sql).not.toMatch(/_addOnMenuSection"\."image"/);
+    expect(sql).toMatch(/starts_with\("[a-zA-Z_]*"\."image"/);
+    expect(sql.replace(/CASE WHEN starts_with\(.*? END/g, '')).not.toMatch(
+      /"image"/,
+    );
   });
 
   it('returns modifier image urls instead of the image, also under add-on items', async () => {
@@ -214,7 +222,8 @@ describe('PublicMenusService.findOrderMenu', () => {
       sections.get('drinks')?.menuItems[0].modifierGroups[0].modifiers ?? [];
 
     expect(boba.imageUrl).toBe(
-      withImageUrl('modifier', { id: 'boba', image: BOBA_IMAGE }).imageUrl,
+      withImageUrl('catalogModifier', { id: 'boba', image: BOBA_IMAGE })
+        .imageUrl,
     );
     expect(jelly.imageUrl).toBeNull();
     expect(boba).not.toHaveProperty('image');
@@ -302,29 +311,12 @@ describe('PublicMenusService.findOrderMenu', () => {
     }
   });
 
-  it('選項回傳品牌目錄設定的可選溫度，沒設定或沒接上目錄的為 null，加購品項底下也是', async () => {
+  it('選項回傳品牌目錄設定的可選溫度，沒設定的為 null，加購品項底下也是', async () => {
     const db = drizzle(client, { schema });
-    await db.insert(catalogModifierGroup).values({
-      id: 'catalog-extras',
-      displayName: { 'zh-TW': '加料' },
-    });
-    await db.insert(catalogModifier).values([
-      {
-        id: 'catalog-boba',
-        catalogModifierGroupId: 'catalog-extras',
-        displayName: { 'zh-TW': '珍珠' },
-        servingTemperatures: ['Iced'],
-      },
-      {
-        id: 'catalog-jelly',
-        catalogModifierGroupId: 'catalog-extras',
-        displayName: { 'zh-TW': '仙草' },
-      },
-    ]);
     await db
-      .update(modifier)
-      .set({ catalogModifierId: 'catalog-boba' })
-      .where(eq(modifier.id, 'boba'));
+      .update(catalogModifier)
+      .set({ servingTemperatures: ['Iced'] })
+      .where(eq(catalogModifier.id, 'boba'));
 
     try {
       const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
@@ -354,55 +346,19 @@ describe('PublicMenusService.findOrderMenu', () => {
       ]);
     } finally {
       await db
-        .update(modifier)
-        .set({ catalogModifierId: null })
-        .where(eq(modifier.id, 'boba'));
-      await db
-        .delete(catalogModifierGroup)
-        .where(eq(catalogModifierGroup.id, 'catalog-extras'));
+        .update(catalogModifier)
+        .set({ servingTemperatures: null })
+        .where(eq(catalogModifier.id, 'boba'));
     }
   });
 
-  it('品項與加購品項回傳在這個品項停用的門市選項 id，沒有停用的為空陣列', async () => {
+  it('品項與加購品項回傳在這個品項停用的選項 id，沒有停用的為空陣列', async () => {
     const db = drizzle(client, { schema });
-    await db.insert(catalogItem).values([
-      { id: 'catalog-latte', name: { 'zh-TW': '拿鐵' } },
-      { id: 'catalog-oolong', name: { 'zh-TW': '烏龍茶' } },
-    ]);
-    await db.insert(catalogModifierGroup).values({
-      id: 'catalog-extras',
-      displayName: { 'zh-TW': '加料' },
-    });
-    await db.insert(catalogModifier).values([
-      {
-        id: 'catalog-boba',
-        catalogModifierGroupId: 'catalog-extras',
-        displayName: { 'zh-TW': '珍珠' },
-      },
-      {
-        id: 'catalog-jelly',
-        catalogModifierGroupId: 'catalog-extras',
-        displayName: { 'zh-TW': '仙草' },
-      },
-    ]);
     await db.insert(catalogItemExcludedModifier).values({
       id: 'latte-no-boba',
-      catalogItemId: 'catalog-latte',
-      catalogModifierId: 'catalog-boba',
+      catalogItemId: 'latte',
+      catalogModifierId: 'boba',
     });
-    for (const [id, catalogItemId] of [
-      ['latte', 'catalog-latte'],
-      ['oolong', 'catalog-oolong'],
-    ])
-      await db
-        .update(menuItem)
-        .set({ catalogItemId })
-        .where(eq(menuItem.id, id));
-    for (const id of ['boba', 'jelly'])
-      await db
-        .update(modifier)
-        .set({ catalogModifierId: `catalog-${id}` })
-        .where(eq(modifier.id, id));
 
     try {
       const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
@@ -417,71 +373,61 @@ describe('PublicMenusService.findOrderMenu', () => {
       ]);
       expect(latte?.addOns[0].menuItems[0].excludedModifierIds).toEqual([]);
     } finally {
-      await db.update(menuItem).set({ catalogItemId: null });
-      await db.update(modifier).set({ catalogModifierId: null });
-      await db
-        .delete(catalogModifierGroup)
-        .where(eq(catalogModifierGroup.id, 'catalog-extras'));
-      await db.delete(catalogItem);
+      await db.delete(catalogItemExcludedModifier);
     }
   });
 
-  it('選項回傳這個品項上需要與排除的門市選項 id，排除含反向條件；需要的選項都不在品項上或被品項停用時標記，不在菜單上的選項的規則不影響，加購品項底下也是', async () => {
+  it('選項回傳這個品項上需要與排除的選項 id，排除含反向條件；需要的選項都不在品項上或被品項停用時標記，不在菜單上的選項的規則不影響，加購品項底下也是', async () => {
     const db = drizzle(client, { schema });
     await db.insert(catalogModifierGroup).values({
-      id: 'catalog-extras',
-      displayName: { 'zh-TW': '加料' },
+      id: 'unlisted',
+      displayName: { 'zh-TW': '其他' },
     });
-    await db.insert(catalogModifier).values(
-      ['boba', 'jelly', 'pudding', 'taro'].map((id) => ({
-        id: `catalog-${id}`,
-        catalogModifierGroupId: 'catalog-extras',
-        displayName: { 'zh-TW': id },
-      })),
-    );
+    await db.insert(catalogModifier).values([
+      {
+        id: 'pudding',
+        catalogModifierGroupId: 'extras',
+        displayName: { 'zh-TW': '布丁' },
+        sortOrder: 2,
+      },
+      {
+        id: 'taro',
+        catalogModifierGroupId: 'unlisted',
+        displayName: { 'zh-TW': '芋圓' },
+      },
+    ]);
     await db.insert(catalogModifierRule).values([
       {
         id: 'boba-pudding',
-        catalogModifierId: 'catalog-boba',
-        otherCatalogModifierId: 'catalog-pudding',
+        catalogModifierId: 'boba',
+        otherCatalogModifierId: 'pudding',
         kind: 'requires',
       },
       {
         id: 'boba-taro',
-        catalogModifierId: 'catalog-boba',
-        otherCatalogModifierId: 'catalog-taro',
+        catalogModifierId: 'boba',
+        otherCatalogModifierId: 'taro',
         kind: 'requires',
       },
       {
         id: 'pudding-taro',
-        catalogModifierId: 'catalog-pudding',
-        otherCatalogModifierId: 'catalog-taro',
+        catalogModifierId: 'pudding',
+        otherCatalogModifierId: 'taro',
         kind: 'requires',
       },
       {
         id: 'jelly-boba',
-        catalogModifierId: 'catalog-jelly',
-        otherCatalogModifierId: 'catalog-boba',
+        catalogModifierId: 'jelly',
+        otherCatalogModifierId: 'boba',
         kind: 'excludes',
       },
       {
         id: 'taro-jelly',
-        catalogModifierId: 'catalog-taro',
-        otherCatalogModifierId: 'catalog-jelly',
+        catalogModifierId: 'taro',
+        otherCatalogModifierId: 'jelly',
         kind: 'excludes',
       },
     ]);
-    await db.insert(modifier).values({
-      id: 'pudding',
-      modifierGroupId: 'extras',
-      displayName: { 'zh-TW': '布丁' },
-      sortOrder: 2,
-    });
-    for (const id of ['boba', 'jelly', 'pudding'])
-      await db
-        .update(modifier)
-        .set({ catalogModifierId: `catalog-${id}` })
-        .where(eq(modifier.id, id));
 
     try {
       const rulesOf = (
@@ -526,18 +472,11 @@ describe('PublicMenusService.findOrderMenu', () => {
 
       expect(await rulesOfLatte()).toEqual([expected, expected]);
 
-      await db
-        .insert(catalogItem)
-        .values({ id: 'catalog-latte', name: { 'zh-TW': '拿鐵' } });
       await db.insert(catalogItemExcludedModifier).values({
         id: 'latte-no-pudding',
-        catalogItemId: 'catalog-latte',
-        catalogModifierId: 'catalog-pudding',
+        catalogItemId: 'latte',
+        catalogModifierId: 'pudding',
       });
-      await db
-        .update(menuItem)
-        .set({ catalogItemId: 'catalog-latte' })
-        .where(eq(menuItem.id, 'latte'));
       const withoutPudding = [
         ['boba', [], true, ['jelly']],
         ['jelly', [], false, ['boba']],
@@ -546,13 +485,67 @@ describe('PublicMenusService.findOrderMenu', () => {
 
       expect(await rulesOfLatte()).toEqual([withoutPudding, withoutPudding]);
     } finally {
-      await db.delete(modifier).where(eq(modifier.id, 'pudding'));
-      await db.update(modifier).set({ catalogModifierId: null });
-      await db.update(menuItem).set({ catalogItemId: null });
+      await db.delete(catalogItemExcludedModifier);
+      await db.delete(catalogModifierRule);
+      await db.delete(catalogModifier).where(eq(catalogModifier.id, 'pudding'));
       await db
         .delete(catalogModifierGroup)
-        .where(eq(catalogModifierGroup.id, 'catalog-extras'));
-      await db.delete(catalogItem);
+        .where(eq(catalogModifierGroup.id, 'unlisted'));
+    }
+  });
+
+  it('門市售價沒填時帶品牌建議價與促銷，品牌停售或門市隱藏的分類不出現', async () => {
+    const db = drizzle(client, { schema });
+    const promo = {
+      price: '130.00',
+      validFrom: '2026-01-01',
+      validThrough: '2099-12-31',
+    };
+    await db
+      .update(catalogItem)
+      .set({ suggestedPrice: '150.00', priceSpecification: promo })
+      .where(eq(catalogItem.id, 'latte'));
+    await db.insert(offer).values({ id: 'latte-offer', menuItemId: 'latte' });
+
+    try {
+      const sectionsOf = async () =>
+        (await service.findOrderMenu(ORG, 'zh-TW'))?.sections.map(
+          ({ id, menuItems }) => [id, menuItems.map((item) => item.id)],
+        );
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const latte = orderMenu?.sections.find(({ id }) => id === 'drinks')
+        ?.menuItems[0];
+
+      expect(latte?.offers).toMatchObject([
+        { id: 'latte-offer', price: '150.00', priceSpecification: promo },
+      ]);
+
+      await db
+        .update(catalogItem)
+        .set({ discontinued: true })
+        .where(eq(catalogItem.id, 'oolong'));
+      expect(await sectionsOf()).toEqual([['drinks', ['latte']]]);
+
+      await db
+        .update(catalogItem)
+        .set({ discontinued: false })
+        .where(eq(catalogItem.id, 'oolong'));
+      await db
+        .update(menuSection)
+        .set({ hidden: true })
+        .where(eq(menuSection.id, 'drinks'));
+      expect(await sectionsOf()).toEqual([]);
+    } finally {
+      await db
+        .update(menuSection)
+        .set({ hidden: false })
+        .where(eq(menuSection.id, 'drinks'));
+      await db.update(catalogItem).set({
+        discontinued: false,
+        suggestedPrice: null,
+        priceSpecification: null,
+      });
+      await db.delete(offer).where(eq(offer.id, 'latte-offer'));
     }
   });
 
@@ -608,6 +601,10 @@ describe('PublicMenusService.findOrderMenu', () => {
         displayName: {},
       })),
     );
+    await migrateStore(db as unknown as DrizzleDB, 'tied-menu', 'tied', {
+      apply: true,
+      log: () => {},
+    });
 
     const orderMenu = await service.findOrderMenu('tied', 'zh-TW');
     const section = orderMenu?.sections.find(({ id }) => id === 's-a');

@@ -393,6 +393,7 @@
     "kitchenStationWithPrinter": "オーダー伝票プリンターと調理ステーションはどちらか一方のみ指定できます",
     "menuItemModifierGroupNotFound": "このオプショングループはこの商品に紐付けられていません。外された可能性があります",
     "menuItemNotFound": "品目が見つかりません。削除された可能性があります",
+    "menuMovedToCatalog": "メニューの内容はブランドカタログで編集するようになりました。ページを再読み込みしてカタログで変更してください",
     "menuNotFound": "メニューが見つかりません。削除された可能性があります",
     "menuPdfTooLong": "メニューがA4用紙1枚に収まりません。品目・説明・オプションを減らしてからもう一度お試しください",
     "menuPdfUnsupportedCharacter": "メニューPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",

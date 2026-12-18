@@ -393,6 +393,7 @@
     "kitchenStationWithPrinter": "Specify either an order ticket printer or a kitchen station, not both",
     "menuItemModifierGroupNotFound": "This option group isn't attached to the item. It may have been removed",
     "menuItemNotFound": "The item wasn't found. It may have been deleted",
+    "menuMovedToCatalog": "Menu content is now edited in the brand catalog. Refresh the page and make the change there",
     "menuNotFound": "The menu wasn't found. It may have been deleted",
     "menuPdfTooLong": "The menu doesn't fit on one A4 page. Remove some items, descriptions or options and try again",
     "menuPdfUnsupportedCharacter": "These characters can't be printed in the menu PDF: {text}. Edit the text and try again",

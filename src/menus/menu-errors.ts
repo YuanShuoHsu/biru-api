@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   NotFoundException,
 } from '@nestjs/common';
 
@@ -21,6 +22,7 @@ export const menuErrorCodes = [
   'kitchenStationWithPrinter',
   'menuItemModifierGroupNotFound',
   'menuItemNotFound',
+  'menuMovedToCatalog',
   'menuNotFound',
   'menuPdfTooLong',
   'menuPdfUnsupportedCharacter',
@@ -63,3 +65,7 @@ export const forbiddenError = (code: MenuErrorCode) =>
 
 export const notFoundError = (code: MenuErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });
+
+// 品牌目錄上線後停用的舊菜單內容端點；PR 9 移除這些端點
+export const movedToCatalogError = () =>
+  new GoneException({ error: 'Gone', ...errorBody('menuMovedToCatalog') });

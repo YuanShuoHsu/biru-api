@@ -9,6 +9,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import {
@@ -148,6 +149,14 @@ describe('SharedCartsService', () => {
        insert into modifier (id, modifier_group_id, display_name, price_adjustment) values ('extra-shot', 'extras', '{"zh-TW":"加濃縮"}', 15);
        insert into menu_item_modifier_group (id, menu_item_id, modifier_group_id) values ('latte-extras', 'latte', 'extras');`,
     );
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
+    await migrateStore(db as unknown as DrizzleDB, 'elsewhere-menu', null, {
+      apply: true,
+      log: () => {},
+    });
   }, 120_000);
 
   beforeEach(async () => {
@@ -2002,21 +2011,26 @@ describe('SharedCartsService', () => {
       await expect(addItems(host, [item('foreign')])).rejects.toMatchObject({
         response: { code: 'menuChanged' },
       });
-      await db.delete(schema.offer).where(eq(schema.offer.id, 'cake-offer'));
-      await expect(
-        service.updateItem(
-          SLUG,
-          cart.items[0].id,
-          item('cake'),
-          null,
-          cookiesOf(host.issued),
-        ),
-      ).rejects.toMatchObject({ response: { code: 'menuItemUnavailable' } });
-      await db.insert(schema.offer).values({
-        id: 'cake-offer',
-        menuItemId: 'cake',
-        price: '80',
-      });
+      // 品牌停售的品項在各店都不能點
+      const discontinue = (discontinued: boolean) =>
+        db
+          .update(schema.catalogItem)
+          .set({ discontinued })
+          .where(eq(schema.catalogItem.id, 'cake'));
+      await discontinue(true);
+      try {
+        await expect(
+          service.updateItem(
+            SLUG,
+            cart.items[0].id,
+            item('cake'),
+            null,
+            cookiesOf(host.issued),
+          ),
+        ).rejects.toMatchObject({ response: { code: 'menuItemUnavailable' } });
+      } finally {
+        await discontinue(false);
+      }
       expect(await db.select().from(sharedCartItem)).toMatchObject([
         { menuItemId: 'latte' },
       ]);

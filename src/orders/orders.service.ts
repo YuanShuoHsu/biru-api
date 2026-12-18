@@ -772,6 +772,7 @@ export class OrdersService {
               cupSeal: i.cupSeal,
               discount: (applied?.itemDiscounts[index] ?? 0).toFixed(2),
               menuItemId: i.menuItemId,
+              catalogItemId: i.catalogItemId,
               menuItemName: i.menuItemName,
               modifiers: i.modifiers,
               orderId,

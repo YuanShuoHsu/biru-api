@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import {
@@ -200,6 +201,14 @@ describe('FrequentItemsService.findForUser', () => {
         availability: 'SoldOut',
       },
     ]);
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
+    await migrateStore(db as unknown as DrizzleDB, 'otherMenu', null, {
+      apply: true,
+      log: () => {},
+    });
   });
 
   afterEach(async () => {

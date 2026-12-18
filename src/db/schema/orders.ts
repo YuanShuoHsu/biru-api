@@ -95,6 +95,8 @@ export interface OrderItemModifierSnapshot {
 
 export interface OrderItemAddOnSnapshot {
   menuItemId: string;
+  // 目錄上的品項 id；改讀目錄前的舊快照沒有此欄
+  catalogItemId?: string;
   menuItemName: string;
   unitPrice: string;
   modifiers: OrderItemModifierSnapshot[];

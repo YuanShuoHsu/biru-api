@@ -280,7 +280,7 @@ class OrderMenuAddOnItemResponseDto {
   excludedModifierIds: string[];
 }
 
-class OrderMenuAddOnResponseDto {
+export class OrderMenuAddOnResponseDto {
   @ApiProperty()
   id: string;
 
