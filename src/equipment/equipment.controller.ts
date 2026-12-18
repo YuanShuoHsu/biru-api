@@ -33,6 +33,8 @@ import {
   CreateEquipmentDto,
   CreateEquipmentMaintenanceTaskDto,
   EquipmentListResponseDto,
+  EquipmentMaintenanceDueQueryDto,
+  EquipmentMaintenanceDueResponseDto,
   EquipmentMaintenanceTaskResponseDto,
   EquipmentQueryDto,
   EquipmentResponseDto,
@@ -56,6 +58,19 @@ export class EquipmentController {
     @Query() query: EquipmentQueryDto,
   ): Promise<EquipmentListResponseDto> {
     return this.equipmentService.findAll(organizationId, query);
+  }
+
+  @Get('maintenance/due')
+  @Roles({ equipment: ['read'] }, 'organizationSlug')
+  @ApiOkResponse({ type: [EquipmentMaintenanceDueResponseDto] })
+  @ApiOperation({
+    summary: '查詢已逾期與指定天數內到期的保養項目，依到期時間排序',
+  })
+  findDue(
+    @OrganizationId() organizationId: string,
+    @Query() query: EquipmentMaintenanceDueQueryDto,
+  ): Promise<EquipmentMaintenanceDueResponseDto[]> {
+    return this.equipmentService.findDue(organizationId, query);
   }
 
   @Post()
@@ -98,7 +113,14 @@ export class EquipmentController {
 
   @Post(':equipmentId/tasks')
   @Roles({ equipment: ['update'] }, 'organizationSlug')
-  @Audit('equipmentMaintenanceTask', { response: true })
+  @Audit(
+    { resource: 'equipmentMaintenanceTask', idSource: { response: true } },
+    {
+      resource: 'equipmentMaintenanceTask',
+      idSource: { column: 'taskId', response: true },
+      via: { table: 'equipmentMaintenanceTaskMenuItem', ownerColumn: 'taskId' },
+    },
+  )
   @ApiCreatedResponse({ type: EquipmentMaintenanceTaskResponseDto })
   @ApiOperation({ summary: '新增保養項目，排在最後' })
   createTask(
@@ -111,7 +133,14 @@ export class EquipmentController {
 
   @Patch(':equipmentId/tasks/:taskId')
   @Roles({ equipment: ['update'] }, 'organizationSlug')
-  @Audit('equipmentMaintenanceTask', { param: 'taskId' })
+  @Audit(
+    { resource: 'equipmentMaintenanceTask', idSource: { param: 'taskId' } },
+    {
+      resource: 'equipmentMaintenanceTask',
+      idSource: { column: 'taskId', param: 'taskId' },
+      via: { table: 'equipmentMaintenanceTaskMenuItem', ownerColumn: 'taskId' },
+    },
+  )
   @ApiOkResponse({ type: EquipmentMaintenanceTaskResponseDto })
   @ApiOperation({ summary: '更新保養項目' })
   updateTask(

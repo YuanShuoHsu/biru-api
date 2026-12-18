@@ -3,6 +3,7 @@ import type { AuthService } from '@thallesp/nestjs-better-auth';
 
 import type { I18nService } from 'nestjs-i18n';
 
+import type { Auth } from '../../auth/index.js';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
 import { WsAdminGuard } from './ws-admin.guard.js';
 
@@ -10,7 +11,7 @@ describe('WsAdminGuard', () => {
   const setup = (session: unknown) => {
     const authService = {
       api: { getSession: vi.fn().mockResolvedValue(session) },
-    } as unknown as AuthService;
+    } as unknown as AuthService<Auth>;
     const i18n = {
       t: (key: string, { lang }: { lang?: string }) => `${lang}:${key}`,
     } as unknown as I18nService<I18nTranslations>;
@@ -27,7 +28,25 @@ describe('WsAdminGuard', () => {
   };
 
   it('平台管理員通過', async () => {
-    await expect(setup({ user: { role: 'admin' } })()).resolves.toBe(true);
+    await expect(
+      setup({
+        user: { role: 'admin', twoFactorEnabled: true },
+        session: { loginMethod: 'twoFactor' },
+      })(),
+    ).resolves.toBe(true);
+  });
+
+  it('平台管理員的 session 沒通過兩步驟驗證時回 403 twoFactorRequired', async () => {
+    const error = await setup({
+      user: { role: 'admin', twoFactorEnabled: true },
+      session: { loginMethod: 'social' },
+    })().catch((caught: unknown) => caught);
+
+    expect((error as ForbiddenException).getResponse()).toEqual({
+      error: 'Forbidden',
+      code: 'twoFactorRequired',
+      message: 'ja:common.exceptions.twoFactorRequired',
+    });
   });
 
   it.each([

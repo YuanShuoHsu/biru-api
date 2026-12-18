@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { I18nContext } from 'nestjs-i18n';
 
 import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
@@ -13,6 +13,10 @@ import { toLanguage } from '../common/utils/language.js';
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
 
 import { asc, eq, inArray } from 'drizzle-orm';
+import {
+  catalogItemExcludedModifier,
+  catalogModifierRule,
+} from '../db/schema/catalog.js';
 import {
   DEFAULT_LANGUAGE,
   type CupSeal,
@@ -44,6 +48,10 @@ import type {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { localize } from '../menus/menus-public.service.js';
+import {
+  toModifierRules,
+  type ModifierRules,
+} from '../menus/modifier-rules.js';
 
 import type {
   CreateOrderItemAddOnDto,
@@ -52,8 +60,10 @@ import type {
 import type { FrequentItemDto } from './dto/frequent-items.dto.js';
 import {
   assertEligibleQuantities,
+  modifiersPurchasedToday,
   purchasedToday,
   servingsByMenuItemId,
+  servingsByModifierId,
   type EligibleQuantityLimit,
 } from './eligible-quantity.js';
 import { badRequestError, notFoundError } from './order-errors.js';
@@ -123,6 +133,69 @@ const servesTemperature = (
   level: ServingTemperatureLevel,
 ) => item.servingTemperatures.includes(SERVING_TEMPERATURE_OF_LEVEL[level]);
 
+const allowsTemperature = (
+  mod: {
+    catalogModifier: { servingTemperatures: string[] | null } | null;
+  },
+  level: ServingTemperatureLevel | null,
+) =>
+  !level ||
+  !mod.catalogModifier?.servingTemperatures ||
+  mod.catalogModifier.servingTemperatures.includes(
+    SERVING_TEMPERATURE_OF_LEVEL[level],
+  );
+
+type ModifierContext = {
+  level: ServingTemperatureLevel | null;
+  excludedModifierIds: ReadonlySet<string> | undefined;
+  rules: ModifierRules;
+  offeredModifierIds: ReadonlySet<string>;
+  selectedModifierIds: ReadonlySet<string>;
+};
+
+const lacksRequiredModifiers = (
+  catalogModifierId: string,
+  { rules, offeredModifierIds }: ModifierContext,
+) => {
+  const requires = rules.get(catalogModifierId)?.requires;
+  return (
+    !!requires?.size && ![...requires].some((id) => offeredModifierIds.has(id))
+  );
+};
+
+const violatesRules = (
+  catalogModifierId: string,
+  { rules, selectedModifierIds }: ModifierContext,
+) => {
+  const rule = rules.get(catalogModifierId);
+  if (!rule) return false;
+  return (
+    [...rule.excludes].some((id) => selectedModifierIds.has(id)) ||
+    (rule.requires.size > 0 &&
+      ![...rule.requires].some((id) => selectedModifierIds.has(id)))
+  );
+};
+
+type RuleBoundModifier = {
+  catalogModifierId: string | null;
+  catalogModifier: { servingTemperatures: string[] | null } | null;
+};
+
+const allowsModifierOnItem = (
+  mod: RuleBoundModifier,
+  context: ModifierContext,
+) =>
+  allowsTemperature(mod, context.level) &&
+  !(
+    mod.catalogModifierId &&
+    (context.excludedModifierIds?.has(mod.catalogModifierId) ||
+      lacksRequiredModifiers(mod.catalogModifierId, context))
+  );
+
+const allowsModifier = (mod: RuleBoundModifier, context: ModifierContext) =>
+  allowsModifierOnItem(mod, context) &&
+  !(mod.catalogModifierId && violatesRules(mod.catalogModifierId, context));
+
 const isAddOnOf = (
   links: MenuItemAddOn[],
   parentId: string,
@@ -145,15 +218,21 @@ const requiredSelectionCount = (
     modifiers: {
       availability: ItemAvailability | null;
       availableModes: OrderMode[];
+      catalogModifierId: string | null;
+      catalogModifier: { servingTemperatures: string[] | null } | null;
     }[];
   },
   mode: OrderMode,
+  context: ModifierContext,
 ) => {
   const listed = modifiers.filter(
     ({ availability }) => availability !== 'Discontinued',
   );
   return listed.length === 0 ||
-    listed.some(({ availableModes }) => availableModes.includes(mode))
+    listed.some(
+      (mod) =>
+        mod.availableModes.includes(mode) && allowsModifierOnItem(mod, context),
+    )
     ? minSelectionCount
     : 0;
 };
@@ -200,6 +279,9 @@ const cupSealOf = (
 
 type Customization = Omit<CreateOrderItemDto, 'quantity'>;
 
+const isClientError = (error: unknown): error is HttpException =>
+  error instanceof HttpException && error.getStatus() < 500;
+
 export interface ResolvedOrderItem {
   id: string;
   addOns: OrderItemAddOnSnapshot[];
@@ -232,14 +314,26 @@ export class OrderPricingService {
       ]),
     ];
 
-    const allModifierIds = [
-      ...new Set([
-        ...items.flatMap((i) => Object.values(i.modifiers).flat()),
-        ...items.flatMap((i) =>
-          i.addOns.flatMap((a) => Object.values(a.modifiers).flat()),
-        ),
-      ]),
-    ];
+    const requestedModifierIds = new Set([
+      ...items.flatMap((i) => Object.values(i.modifiers).flat()),
+      ...items.flatMap((i) =>
+        i.addOns.flatMap((a) => Object.values(a.modifiers).flat()),
+      ),
+    ]);
+
+    const itemModifierGroupIds = this.db
+      .select({ id: menuItemModifierGroup.modifierGroupId })
+      .from(menuItemModifierGroup)
+      .where(inArray(menuItemModifierGroup.menuItemId, allMenuItemIds));
+
+    const itemCatalogModifierIds = this.db
+      .select({ id: modifier.catalogModifierId })
+      .from(menuItemModifierGroup)
+      .innerJoin(
+        modifier,
+        eq(modifier.modifierGroupId, menuItemModifierGroup.modifierGroupId),
+      )
+      .where(inArray(menuItemModifierGroup.menuItemId, allMenuItemIds));
 
     const [
       orgMenu,
@@ -248,6 +342,8 @@ export class OrderPricingService {
       offers,
       itemModifierGroups,
       itemAddOns,
+      excludedModifiers,
+      modifierRuleRows,
     ] = await Promise.all([
       this.db.query.menu.findFirst({
         columns: { id: true },
@@ -264,16 +360,17 @@ export class OrderPricingService {
           },
         },
       }),
-      allModifierIds.length > 0
+      requestedModifierIds.size > 0
         ? this.db.query.modifier.findMany({
             columns: { image: false },
-            where: inArray(modifier.id, allModifierIds),
+            where: inArray(modifier.modifierGroupId, itemModifierGroupIds),
             with: {
               catalogModifier: {
                 columns: {
                   cupSeal: true,
                   cupSize: true,
                   customerProvidedCup: true,
+                  servingTemperatures: true,
                 },
               },
               modifierGroup: true,
@@ -290,7 +387,14 @@ export class OrderPricingService {
           modifierGroup: {
             with: {
               modifiers: {
-                columns: { availability: true, availableModes: true },
+                columns: {
+                  availability: true,
+                  availableModes: true,
+                  catalogModifierId: true,
+                },
+                with: {
+                  catalogModifier: { columns: { servingTemperatures: true } },
+                },
               },
             },
           },
@@ -302,6 +406,30 @@ export class OrderPricingService {
           items.map((i) => i.menuItemId),
         ),
       }),
+      this.db
+        .select({
+          menuItemId: menuItem.id,
+          catalogModifierId: catalogItemExcludedModifier.catalogModifierId,
+        })
+        .from(catalogItemExcludedModifier)
+        .innerJoin(
+          menuItem,
+          eq(menuItem.catalogItemId, catalogItemExcludedModifier.catalogItemId),
+        )
+        .where(inArray(menuItem.id, allMenuItemIds)),
+      this.db
+        .select({
+          catalogModifierId: catalogModifierRule.catalogModifierId,
+          otherCatalogModifierId: catalogModifierRule.otherCatalogModifierId,
+          kind: catalogModifierRule.kind,
+        })
+        .from(catalogModifierRule)
+        .where(
+          inArray(
+            catalogModifierRule.catalogModifierId,
+            itemCatalogModifierIds,
+          ),
+        ),
     ]);
     if (!orgMenu) return null;
 
@@ -317,7 +445,11 @@ export class OrderPricingService {
     );
     const modifierMap = new Map<string, (typeof modifiers)[number]>();
     for (const m of modifiers) {
-      if (m.modifierGroup?.menuId === orgMenu.id) modifierMap.set(m.id, m);
+      if (
+        m.modifierGroup?.menuId === orgMenu.id &&
+        requestedModifierIds.has(m.id)
+      )
+        modifierMap.set(m.id, m);
     }
     const groupsByMenuItemId = new Map<
       string,
@@ -329,6 +461,49 @@ export class OrderPricingService {
         group,
       ]);
     }
+    const excludedModifierIdsOf = new Map<string, Set<string>>();
+    for (const { menuItemId, catalogModifierId } of excludedModifiers)
+      excludedModifierIdsOf.set(
+        menuItemId,
+        (excludedModifierIdsOf.get(menuItemId) ?? new Set()).add(
+          catalogModifierId,
+        ),
+      );
+    const modifierRules = toModifierRules(modifierRuleRows);
+    const catalogModifierIdsOf = (ids: Iterable<string | null | undefined>) =>
+      new Set([...ids].filter((id): id is string => !!id));
+    const modifierContext = (
+      menuItemId: string,
+      level: ServingTemperatureLevel | null,
+      selections: Record<string, string[]>,
+    ): ModifierContext => {
+      const excludedModifierIds = excludedModifierIdsOf.get(menuItemId);
+      return {
+        level,
+        excludedModifierIds,
+        rules: modifierRules,
+        offeredModifierIds: catalogModifierIdsOf(
+          (groupsByMenuItemId.get(menuItemId) ?? []).flatMap(({ modifiers }) =>
+            modifiers
+              .filter(
+                (mod) =>
+                  mod.availability !== 'Discontinued' &&
+                  allowsTemperature(mod, level) &&
+                  !(
+                    mod.catalogModifierId &&
+                    excludedModifierIds?.has(mod.catalogModifierId)
+                  ),
+              )
+              .map(({ catalogModifierId }) => catalogModifierId),
+          ),
+        ),
+        selectedModifierIds: catalogModifierIdsOf(
+          Object.values(selections)
+            .flat()
+            .map((id) => modifierMap.get(id)?.catalogModifierId),
+        ),
+      };
+    };
     const offerMap = new Map<string, (typeof offers)[number]>();
     for (const o of offers)
       if (o.menuItemId && !offerMap.has(o.menuItemId))
@@ -338,6 +513,7 @@ export class OrderPricingService {
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
+      modifierContext,
       modifierMap,
       offerMap,
       orgMenu,
@@ -351,6 +527,84 @@ export class OrderPricingService {
     availableAt: Date | null = null,
     userId: string | null = null,
   ): Promise<ResolvedOrderItem[]> {
+    const { limits, modifierLimits, resolveItem } = await this.itemPricer(
+      organizationId,
+      items,
+      mode,
+      availableAt,
+    );
+    const resolved = items.map(resolveItem);
+    if (limits.size)
+      assertEligibleQuantities(
+        limits,
+        servingsByMenuItemId(resolved),
+        userId
+          ? await purchasedToday(this.db, organizationId, userId, [
+              ...limits.keys(),
+            ])
+          : undefined,
+      );
+    if (modifierLimits.size)
+      assertEligibleQuantities(
+        modifierLimits,
+        servingsByModifierId(resolved),
+        userId
+          ? await modifiersPurchasedToday(this.db, organizationId, userId, [
+              ...modifierLimits.keys(),
+            ])
+          : undefined,
+      );
+
+    return resolved;
+  }
+
+  async resolveEachOrderItem(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+    availableAt: Date | null,
+    { combineLimits = false }: { combineLimits?: boolean } = {},
+  ): Promise<(ResolvedOrderItem | HttpException)[]> {
+    const pricer = await this.itemPricer(
+      organizationId,
+      items,
+      mode,
+      availableAt,
+    ).catch((error: unknown) => {
+      if (isClientError(error)) return error;
+      throw error;
+    });
+    if (pricer instanceof HttpException) return items.map(() => pricer);
+    const accepted: ResolvedOrderItem[] = [];
+    return items.map((item) => {
+      try {
+        const resolved = pricer.resolveItem(item);
+        const counted = combineLimits ? [...accepted, resolved] : [resolved];
+        if (pricer.limits.size)
+          assertEligibleQuantities(
+            pricer.limits,
+            servingsByMenuItemId(counted),
+          );
+        if (pricer.modifierLimits.size)
+          assertEligibleQuantities(
+            pricer.modifierLimits,
+            servingsByModifierId(counted),
+          );
+        accepted.push(resolved);
+        return resolved;
+      } catch (error) {
+        if (isClientError(error)) return error;
+        throw error;
+      }
+    });
+  }
+
+  private async itemPricer(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+    availableAt: Date | null,
+  ) {
     const [catalog, packaging] = await Promise.all([
       this.loadCatalog(organizationId, items),
       this.db.query.takeawayPackaging.findFirst({
@@ -364,6 +618,7 @@ export class OrderPricingService {
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
+      modifierContext,
       modifierMap,
       offerMap,
       orgMenu,
@@ -448,8 +703,14 @@ export class OrderPricingService {
     const resolveModifierSnapshots = (
       item: ReturnType<typeof getMenuItem>,
       modifiersInput: Record<string, string[]>,
+      servingTemperatureLevel: ServingTemperatureLevel | null,
     ): OrderItemModifierSnapshot[] => {
       const groups = groupsByMenuItemId.get(item.id) ?? [];
+      const context = modifierContext(
+        item.id,
+        servingTemperatureLevel,
+        modifiersInput,
+      );
 
       for (const [groupId, modIds] of Object.entries(modifiersInput)) {
         if (modIds.length === 0) continue;
@@ -461,7 +722,7 @@ export class OrderPricingService {
       for (const group of groups) {
         const count = modifiersInput[group.id]?.length ?? 0;
         if (
-          count < requiredSelectionCount(group, mode) ||
+          count < requiredSelectionCount(group, mode, context) ||
           (group.maxSelectionCount != null && count > group.maxSelectionCount)
         )
           throw optionsInvalid(item);
@@ -470,7 +731,11 @@ export class OrderPricingService {
       return Object.entries(modifiersInput).flatMap(([groupId, modIds]) =>
         modIds.map((modId) => {
           const mod = modifierMap.get(modId);
-          if (!mod || mod.modifierGroupId !== groupId)
+          if (
+            !mod ||
+            mod.modifierGroupId !== groupId ||
+            !allowsModifier(mod, context)
+          )
             throw optionsInvalid(item);
           if (!mod.availableModes.includes(mode))
             throw badRequestError('modifierUnavailableForMode', {
@@ -513,7 +778,11 @@ export class OrderPricingService {
       const sweetnessLevel = resolveSweetnessLevel(item, addOn.sweetnessLevel);
       const unitPrice = getOfferPrice(item);
       const modifiers = discountOwnCup(
-        resolveModifierSnapshots(item, addOn.modifiers),
+        resolveModifierSnapshots(
+          item,
+          addOn.modifiers,
+          servingTemperatureLevel,
+        ),
         Number(unitPrice),
       );
       const cupSeal = cupSealOf(
@@ -533,7 +802,7 @@ export class OrderPricingService {
       };
     };
 
-    const resolved = items.map((cartItem) => {
+    const resolveItem = (cartItem: CreateOrderItemDto): ResolvedOrderItem => {
       const item = getMenuItem(cartItem.menuItemId);
       const servingTemperatureLevel = resolveServingTemperatureLevel(
         item,
@@ -545,7 +814,11 @@ export class OrderPricingService {
       );
       const itemPrice = Number(getOfferPrice(item));
       const itemModifiers = discountOwnCup(
-        resolveModifierSnapshots(item, cartItem.modifiers),
+        resolveModifierSnapshots(
+          item,
+          cartItem.modifiers,
+          servingTemperatureLevel,
+        ),
         itemPrice,
       );
       const addOns = cartItem.addOns.map((addOn) =>
@@ -588,7 +861,7 @@ export class OrderPricingService {
         servingTemperatureLevel,
         sweetnessLevel,
       };
-    });
+    };
 
     const limits = new Map<string, EligibleQuantityLimit>();
     for (const [menuItemId, { eligibleQuantity }] of offerMap)
@@ -597,18 +870,15 @@ export class OrderPricingService {
           maxValue: eligibleQuantity.maxValue,
           name: this.localName(menuItemMap.get(menuItemId)?.name),
         });
-    if (limits.size)
-      assertEligibleQuantities(
-        limits,
-        servingsByMenuItemId(resolved),
-        userId
-          ? await purchasedToday(this.db, organizationId, userId, [
-              ...limits.keys(),
-            ])
-          : undefined,
-      );
+    const modifierLimits = new Map<string, EligibleQuantityLimit>();
+    for (const [modifierId, { displayName, eligibleQuantity }] of modifierMap)
+      if (eligibleQuantity)
+        modifierLimits.set(modifierId, {
+          maxValue: eligibleQuantity.maxValue,
+          name: this.localName(displayName),
+        });
 
-    return resolved;
+    return { limits, modifierLimits, resolveItem };
   }
 
   async assertMemberEligibleQuantities(
@@ -640,12 +910,38 @@ export class OrderPricingService {
           name: this.localName(name),
         });
     }
-    if (!limits.size) return;
+    if (limits.size)
+      assertEligibleQuantities(
+        limits,
+        servings,
+        await purchasedToday(tx, organizationId, userId, [...limits.keys()]),
+      );
+
+    const modifierServings = servingsByModifierId(items);
+    if (!modifierServings.size) return;
+    const modifiers = await tx
+      .select({
+        displayName: modifier.displayName,
+        eligibleQuantity: modifier.eligibleQuantity,
+        id: modifier.id,
+      })
+      .from(modifier)
+      .where(inArray(modifier.id, [...modifierServings.keys()]));
+    const modifierLimits = new Map<string, EligibleQuantityLimit>();
+    for (const { displayName, eligibleQuantity, id } of modifiers)
+      if (eligibleQuantity)
+        modifierLimits.set(id, {
+          maxValue: eligibleQuantity.maxValue,
+          name: this.localName(displayName),
+        });
+    if (!modifierLimits.size) return;
 
     assertEligibleQuantities(
-      limits,
-      servings,
-      await purchasedToday(tx, organizationId, userId, [...limits.keys()]),
+      modifierLimits,
+      modifierServings,
+      await modifiersPurchasedToday(tx, organizationId, userId, [
+        ...modifierLimits.keys(),
+      ]),
     );
   }
 
@@ -661,6 +957,7 @@ export class OrderPricingService {
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
+      modifierContext,
       modifierMap,
       offerMap,
     } = catalog;
@@ -685,30 +982,50 @@ export class OrderPricingService {
       const keepModifiers = (
         target: { id: string },
         selections: Record<string, string[]>,
+        level: ServingTemperatureLevel | null,
       ) => {
-        const kept: Record<string, string[]> = {};
-        for (const group of groupsByMenuItemId.get(target.id) ?? []) {
-          const ids = (selections[group.id] ?? []).filter((id) => {
-            const mod = modifierMap.get(id);
-            return (
-              mod?.modifierGroupId === group.id &&
-              mod.availableModes.includes(mode) &&
-              !isUnavailable(mod.availability)
-            );
-          });
-          if (ids.length < requiredSelectionCount(group, mode)) changed = true;
-          if (
-            ids.length > 0 &&
-            (group.maxSelectionCount == null ||
-              ids.length <= group.maxSelectionCount)
-          )
-            kept[group.id] = ids;
+        const groups = groupsByMenuItemId.get(target.id) ?? [];
+        const countOf = (ids: Record<string, string[]>) =>
+          Object.values(ids).flat().length;
+        const keepAllowed = (current: Record<string, string[]>) => {
+          const context = modifierContext(target.id, level, current);
+          return Object.fromEntries(
+            groups.map((group) => {
+              const ids = (current[group.id] ?? []).filter((id) => {
+                const mod = modifierMap.get(id);
+                return (
+                  mod?.modifierGroupId === group.id &&
+                  mod.availableModes.includes(mode) &&
+                  !isUnavailable(mod.availability) &&
+                  allowsModifier(mod, context)
+                );
+              });
+              return [
+                group.id,
+                group.maxSelectionCount != null &&
+                ids.length > group.maxSelectionCount
+                  ? []
+                  : ids,
+              ];
+            }),
+          );
+        };
+        let allowed = keepAllowed(selections);
+        let next = keepAllowed(allowed);
+        while (countOf(next) < countOf(allowed)) {
+          allowed = next;
+          next = keepAllowed(allowed);
         }
-        if (
-          Object.values(kept).flat().length !==
-          Object.values(selections).flat().length
-        )
-          changed = true;
+
+        const context = modifierContext(target.id, level, allowed);
+        const kept: Record<string, string[]> = {};
+        for (const group of groups) {
+          const ids = allowed[group.id];
+          if (ids.length < requiredSelectionCount(group, mode, context))
+            changed = true;
+          if (ids.length > 0) kept[group.id] = ids;
+        }
+        if (countOf(kept) !== countOf(selections)) changed = true;
         return kept;
       };
 
@@ -741,22 +1058,31 @@ export class OrderPricingService {
           changed = true;
           return [];
         }
+        const servingTemperatureLevel = keepTemperature(
+          addOnItem,
+          addOn.servingTemperatureLevel,
+        );
         return [
           {
             menuItemId: addOnItem.id,
-            modifiers: keepModifiers(addOnItem, addOn.modifiers),
-            servingTemperatureLevel: keepTemperature(
+            modifiers: keepModifiers(
               addOnItem,
-              addOn.servingTemperatureLevel,
+              addOn.modifiers,
+              servingTemperatureLevel,
             ),
+            servingTemperatureLevel,
             sweetnessLevel: keepSweetness(addOnItem, addOn.sweetnessLevel),
           },
         ];
       });
-      const modifiers = keepModifiers(item, input.modifiers);
       const servingTemperatureLevel = keepTemperature(
         item,
         input.servingTemperatureLevel,
+      );
+      const modifiers = keepModifiers(
+        item,
+        input.modifiers,
+        servingTemperatureLevel,
       );
       const sweetnessLevel = keepSweetness(item, input.sweetnessLevel);
 

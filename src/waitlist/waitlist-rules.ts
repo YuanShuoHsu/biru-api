@@ -11,11 +11,13 @@ import type {
   WaitlistTicketStatus,
 } from '../db/schema/waitlist.js';
 
-export const DEFAULT_CUTOFF_MINUTES = 60;
-export const DEFAULT_GRACE_MINUTES = 10;
-export const DEFAULT_HOLD_MINUTES = 10;
+export const WAITLIST_CUTOFF_MINUTES = 60;
+export const CALLED_HOLD_MINUTES = 10;
+export const NEAR_TURN_AHEAD_COUNT = 2;
+export const NEAR_TURN_ASK_TTL_MINUTES = 30;
+const CONFIRMED_HOLD_MINUTES = 20;
 
-export const DEFAULT_WAITLIST_GROUPS: WaitlistGroup[] = [
+export const WAITLIST_GROUPS: WaitlistGroup[] = [
   { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
   { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
   { maxPartySize: 10, minPartySize: 5, prefix: 'C' },
@@ -59,20 +61,6 @@ export const getAvailableTransitions = (
 ): StaffTransitionStatus[] =>
   STAFF_TRANSITION_STATUSES.filter((to) => canTransition(from, to));
 
-export const isValidGroups = (
-  groups: Omit<WaitlistGroup, 'prefix'>[],
-): boolean => {
-  if (!groups.length) return false;
-
-  const sorted = [...groups].sort((a, b) => a.minPartySize - b.minPartySize);
-
-  return sorted.every(
-    ({ maxPartySize, minPartySize }, index) =>
-      minPartySize <= maxPartySize &&
-      minPartySize === (index ? sorted[index - 1].maxPartySize + 1 : 1),
-  );
-};
-
 export const findGroup = (
   groups: WaitlistGroup[],
   partySize: number,
@@ -108,31 +96,24 @@ export const isClosedTodayBySpecialHours = (
   openingCalendar(openingHours, specialHours).isClosedForRestOfDay(now);
 
 export const isOverdue = (
-  ticket: Pick<WaitlistTicket, 'calledAt' | 'status'>,
-  holdMinutes: number,
+  ticket: Pick<WaitlistTicket, 'calledAt' | 'confirmedAt' | 'status'>,
   at: Date,
 ): boolean => {
-  const holdUntil = getHoldUntil(ticket, holdMinutes);
+  const holdUntil = getHoldUntil(ticket);
 
   return !!holdUntil && holdUntil.getTime() <= at.getTime();
 };
 
-export const getAutoNoShowAt = (
-  ticket: Pick<WaitlistTicket, 'calledAt' | 'status'>,
-  holdMinutes: number,
-  graceMinutes: number,
-): Date | null => {
-  const holdUntil = getHoldUntil(ticket, holdMinutes);
-
-  return graceMinutes > 0 && holdUntil
-    ? new Date(holdUntil.getTime() + graceMinutes * 60 * 1000)
-    : null;
-};
-
-export const getHoldUntil = (
-  { calledAt, status }: Pick<WaitlistTicket, 'calledAt' | 'status'>,
-  holdMinutes: number,
-): Date | null =>
+export const getHoldUntil = ({
+  calledAt,
+  confirmedAt,
+  status,
+}: Pick<WaitlistTicket, 'calledAt' | 'confirmedAt' | 'status'>): Date | null =>
   status === 'called' && calledAt
-    ? new Date(calledAt.getTime() + holdMinutes * 60 * 1000)
+    ? new Date(
+        calledAt.getTime() +
+          (confirmedAt ? CONFIRMED_HOLD_MINUTES : CALLED_HOLD_MINUTES) *
+            60 *
+            1000,
+      )
     : null;

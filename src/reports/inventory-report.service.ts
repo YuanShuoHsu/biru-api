@@ -50,7 +50,9 @@ export class InventoryReportService {
     const isOrder = sql`${inventoryTransaction.orderId} IS NOT NULL`;
     const isBatch = sql`${inventoryTransaction.productionBatchId} IS NOT NULL`;
     const isWaste = sql`${inventoryTransaction.wasteReason} IS NOT NULL`;
-    const isCount = sql`NOT ${isOrder} AND NOT ${isBatch} AND NOT ${isWaste}`;
+    const isReceipt = sql`${inventoryTransaction.receiptId} IS NOT NULL`;
+    const isCount = sql`NOT ${isOrder} AND NOT ${isBatch} AND NOT ${isWaste} AND NOT ${isReceipt}`;
+    const notOpening = sql`NOT (${inventoryTransaction.openingStock} AND ${inPeriod})`;
     const quantity = inventoryTransaction.quantity;
     const unitCost = inventoryTransaction.unitCost;
 
@@ -66,28 +68,29 @@ export class InventoryReportService {
       sql`COALESCE(theoretical.consumption, 0) + ${movement('batch_consumed')}`,
     );
 
-    const { rows } = await this.db.execute<{
-      ingredientId: string;
-      name: LocalizedText;
-      unitCode: UnitCode;
-      opening: string;
-      received: string;
-      consumed: string;
-      wasted: string;
-      wastedCost: string | null;
-      adjusted: string;
-      closing: string;
-      theoreticalConsumption: string;
-      actualConsumption: string;
-      variance: string;
-    }>(sql`
+    const [{ rows }, wasteByReason] = await Promise.all([
+      this.db.execute<{
+        ingredientId: string;
+        name: LocalizedText;
+        unitCode: UnitCode;
+        opening: string;
+        received: string;
+        consumed: string;
+        wasted: string;
+        wastedCost: string | null;
+        adjusted: string;
+        closing: string;
+        theoreticalConsumption: string;
+        actualConsumption: string;
+        variance: string;
+      }>(sql`
       WITH movement AS (
         SELECT
           ${inventoryTransaction.ingredientId} AS ingredient_id,
-          SUM(${quantity}) AS since_now,
+          SUM(${quantity}) FILTER (WHERE ${notOpening}) AS since_now,
           SUM(${quantity}) FILTER (WHERE ${inventoryTransaction.createdAt} >= ${utcTimestampParam(until)}) AS until_now,
-          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, sql`${quantity} > 0`, or(isCount, isBatch))}) AS received,
-          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isCount, sql`${quantity} < 0`)}) AS adjusted,
+          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, sql`${quantity} > 0`, or(isReceipt, isBatch))}) AS received,
+          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isCount, notOpening)}) AS adjusted,
           -SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isWaste)}) AS wasted,
           -SUM(${quantity} * ${unitCost}) FILTER (WHERE ${and(inPeriod, isWaste)}) AS wasted_cost,
           COUNT(*) FILTER (WHERE ${and(inPeriod, isWaste, sql`${unitCost} IS NULL`)}) AS unpriced_waste,
@@ -165,31 +168,31 @@ export class InventoryReportService {
       LEFT JOIN theoretical ON theoretical.ingredient_id = ${ingredient.id}
       WHERE ${and(eq(ingredient.organizationId, organizationId), eq(ingredient.unlimitedStock, false))}
       ORDER BY ${ingredient.sortOrder}, ${localizedTextSql(ingredient.name, lang)}, ${ingredient.id}
-    `);
-
-    const wasteByReason = await this.db
-      .select({
-        reason: sql<WasteReason>`${inventoryTransaction.wasteReason}`,
-        occurrences: sql<number>`COUNT(DISTINCT COALESCE(${inventoryTransaction.wasteBatchId}, ${inventoryTransaction.id}))::int`,
-        cost: sql<
-          string | null
-        >`CASE WHEN COUNT(*) FILTER (WHERE ${unitCost} IS NULL) = 0 THEN ROUND(-SUM(${quantity} * ${unitCost}), 2)::text END`,
-      })
-      .from(inventoryTransaction)
-      .innerJoin(
-        ingredient,
-        eq(ingredient.id, inventoryTransaction.ingredientId),
-      )
-      .where(
-        and(
-          eq(inventoryTransaction.organizationId, organizationId),
-          eq(ingredient.unlimitedStock, false),
-          inPeriod,
-          isWaste,
-        ),
-      )
-      .groupBy(inventoryTransaction.wasteReason)
-      .orderBy(inventoryTransaction.wasteReason);
+    `),
+      this.db
+        .select({
+          reason: sql<WasteReason>`${inventoryTransaction.wasteReason}`,
+          occurrences: sql<number>`COUNT(DISTINCT COALESCE(${inventoryTransaction.wasteBatchId}, ${inventoryTransaction.id}))::int`,
+          cost: sql<
+            string | null
+          >`CASE WHEN COUNT(*) FILTER (WHERE ${unitCost} IS NULL) = 0 THEN ROUND(-SUM(${quantity} * ${unitCost}), 2)::text END`,
+        })
+        .from(inventoryTransaction)
+        .innerJoin(
+          ingredient,
+          eq(ingredient.id, inventoryTransaction.ingredientId),
+        )
+        .where(
+          and(
+            eq(inventoryTransaction.organizationId, organizationId),
+            eq(ingredient.unlimitedStock, false),
+            inPeriod,
+            isWaste,
+          ),
+        )
+        .groupBy(inventoryTransaction.wasteReason)
+        .orderBy(inventoryTransaction.wasteReason),
+    ]);
 
     const numberFields = INVENTORY_REPORT_NUMBER_FILTER_FIELDS.filter(
       (field) => canReadPurchasing || field !== 'wastedCost',

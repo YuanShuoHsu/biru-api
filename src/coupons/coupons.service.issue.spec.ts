@@ -278,7 +278,84 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     ]);
   });
 
-  it('生日券的總量已用完時不發券', async () => {
+  const expiries = () =>
+    db
+      .select({ source: userCoupon.source, expiresAt: userCoupon.expiresAt })
+      .from(userCoupon)
+      .orderBy(userCoupon.source);
+
+  it('生日券在生日月份結束（台灣時間）時到期', async () => {
+    await service.issueBirthdayCoupons(new Date('2026-04-30T16:00:00Z'));
+
+    await expect(expiries()).resolves.toEqual([
+      { source: 'birthday', expiresAt: new Date('2026-05-31T16:00:00Z') },
+    ]);
+  });
+
+  it('12 月壽星的生日券在隔年 1 月 1 日（台灣時間）到期', async () => {
+    await client.query(
+      `insert into "user" (id, name, email, first_name, birth_date) values
+        ('dec', '十二月', 'dec@example.com', '十二月', '1990-12-31')`,
+    );
+
+    await service.issueBirthdayCoupons(new Date('2026-12-31T15:59:59Z'));
+
+    await expect(expiries()).resolves.toEqual([
+      { source: 'birthday', expiresAt: new Date('2026-12-31T16:00:00Z') },
+    ]);
+  });
+
+  it('註冊禮沒有個人到期日', async () => {
+    await service.issueSignupCoupons('none');
+
+    await expect(expiries()).resolves.toEqual([
+      { source: 'signup', expiresAt: null },
+    ]);
+  });
+
+  it('每日排程只處理今年還沒拿到生日券的壽星', async () => {
+    const may20 = new Date('2026-05-20T04:00:00Z');
+
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(1);
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(0);
+  });
+
+  it('去年拿過生日券的壽星今年仍會拿到', async () => {
+    await db.insert(userCoupon).values({
+      couponId: 'birthday',
+      createdAt: new Date('2025-12-31T15:59:59Z'),
+      id: 'last-year',
+      source: 'birthday',
+      userId: 'may',
+    });
+
+    await expect(
+      service.issueBirthdayCoupons(new Date('2026-05-20T04:00:00Z')),
+    ).resolves.toBe(1);
+    await expect(
+      wallet().then((rows) => rows.filter((row) => row.userId === 'may')),
+    ).resolves.toHaveLength(2);
+  });
+
+  it('新增第二張生日券時，已拿過第一張的壽星仍會補到新券', async () => {
+    const may20 = new Date('2026-05-20T04:00:00Z');
+    await service.issueBirthdayCoupons(may20);
+    await db.insert(coupon).values({
+      code: 'BIRTHDAY2',
+      discountType: 'fixed',
+      discountValue: '50',
+      id: 'birthday-2',
+      issueTrigger: 'birthday',
+    });
+
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(1);
+    await expect(wallet()).resolves.toEqual([
+      { couponId: 'birthday', source: 'birthday', userId: 'may' },
+      { couponId: 'birthday-2', source: 'birthday', userId: 'may' },
+    ]);
+  });
+
+  it('生日券的總量已用完時不發券，也不再處理當月壽星', async () => {
     await db
       .update(coupon)
       .set({ totalLimit: 1, usedCount: 1 })
@@ -286,9 +363,28 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
 
     await expect(
       service.issueBirthdayCoupons(new Date('2026-05-20T04:00:00Z')),
-    ).resolves.toBe(1);
+    ).resolves.toBe(0);
 
     await expect(wallet()).resolves.toEqual([]);
+  });
+
+  it('其中一張生日券總量用完時，其他生日券照發，只缺用完那張的壽星不再處理', async () => {
+    const may20 = new Date('2026-05-20T04:00:00Z');
+    await db.insert(coupon).values({
+      code: 'BIRTHDAY2',
+      discountType: 'fixed',
+      discountValue: '50',
+      id: 'birthday-2',
+      issueTrigger: 'birthday',
+      totalLimit: 1,
+      usedCount: 1,
+    });
+
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(1);
+    await expect(service.issueBirthdayCoupons(may20)).resolves.toBe(0);
+    await expect(wallet()).resolves.toEqual([
+      { couponId: 'birthday', source: 'birthday', userId: 'may' },
+    ]);
   });
 
   it('滿額券沒有剩下名額時不補發', async () => {
@@ -314,6 +410,28 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     await expect(
       wallet().then((rows) => rows.filter((row) => row.source === 'spend')),
     ).resolves.toEqual([]);
+  });
+
+  it('已過期未使用的生日券不再佔總量，下一位壽星仍拿得到', async () => {
+    await db
+      .update(coupon)
+      .set({ totalLimit: 1 })
+      .where(eq(coupon.id, 'birthday'));
+    await db.insert(userCoupon).values({
+      couponId: 'birthday',
+      expiresAt: new Date('2026-05-31T16:00:00Z'),
+      id: 'expired',
+      source: 'birthday',
+      userId: 'none',
+    });
+
+    await service.issueBirthdayCoupons(new Date('2026-06-01T04:00:00Z'));
+
+    await expect(
+      wallet().then((rows) => rows.filter((row) => row.userId === 'june')),
+    ).resolves.toEqual([
+      { couponId: 'birthday', source: 'birthday', userId: 'june' },
+    ]);
   });
 
   it('沒有啟用中的生日券時不發券', async () => {

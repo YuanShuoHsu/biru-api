@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { IsIn, IsOptional } from 'class-validator';
 
@@ -39,3 +39,8 @@ export class PayrollStatementPaginationQueryDto extends PaginationQueryDto {
   @IsIn(PAYROLL_STATEMENT_SORT_FIELDS)
   sortBy?: PayrollStatementSortField;
 }
+
+export class PayrollStatementExportQueryDto extends OmitType(
+  PayrollStatementPaginationQueryDto,
+  ['limit', 'offset'] as const,
+) {}

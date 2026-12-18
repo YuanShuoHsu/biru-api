@@ -18,7 +18,7 @@ export async function reorderSortOrders(
       .from(table as PgTable)
       .where(and(inArray(table.id, ids), scope))
       .orderBy(asc(table.id))
-      .for('update')) as { id: string; sortOrder: number }[];
+      .for('no key update')) as { id: string; sortOrder: number }[];
 
     const current = new Map(rows.map((row) => [row.id, row.sortOrder]));
     const values = rows.map((row) => row.sortOrder).sort((a, b) => a - b);

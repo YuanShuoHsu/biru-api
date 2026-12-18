@@ -28,6 +28,12 @@ const USER_COLUMNS = {
   firstName: true,
   lastName: true,
   lang: true,
+  leaderboardConsentAt: true,
+  leaderboardDisplay: true,
+  leaderboardNickname: true,
+  leaderboardNicknameMemberAvatar: true,
+  leaderboardNicknameModerationStatus: true,
+  nameModerationStatus: true,
   phoneNumber: true,
   phoneNumberVerified: true,
   createdAt: true,
@@ -42,6 +48,7 @@ const ORDER_COLUMNS = {
   confirmationNumber: true,
   orderStatus: true,
   customer: true,
+  locale: true,
   orderDate: true,
   paymentMethod: true,
   paymentMethodId: true,
@@ -126,6 +133,7 @@ const USER_COUPON_COLUMNS = {
   source: true,
   orderId: true,
   usedAt: true,
+  expiresAt: true,
   createdAt: true,
 } as const;
 
@@ -161,10 +169,14 @@ const PUSH_SUBSCRIPTION_COLUMNS = {
   id: true,
   app: true,
   lang: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const PUSH_SUBSCRIPTION_TARGET_COLUMNS = {
   orderId: true,
   waitlistTicketId: true,
   createdAt: true,
-  updatedAt: true,
 } as const;
 
 const SHARED_CART_PARTICIPANT_COLUMNS = {
@@ -261,6 +273,7 @@ const userData = async (userId: string) => {
     db.query.pushSubscription.findMany({
       where: eq(schema.pushSubscription.userId, userId),
       columns: PUSH_SUBSCRIPTION_COLUMNS,
+      with: { targets: { columns: PUSH_SUBSCRIPTION_TARGET_COLUMNS } },
     }),
     db.query.sharedCartParticipant.findMany({
       where: eq(schema.sharedCartParticipant.userId, userId),

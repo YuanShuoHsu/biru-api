@@ -52,7 +52,11 @@ import {
   platformDayNumber,
   platformMidnight,
 } from '../common/constants/timezone.js';
-import { withinCapacity, withinValidity } from '../common/utils/coupons.js';
+import {
+  walletCouponUnexpired,
+  withinCapacity,
+  withinValidity,
+} from '../common/utils/coupons.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
@@ -97,6 +101,8 @@ const OWNER_ONLY_ADJUSTMENT_AMOUNT = 3000;
 const EXPIRING_SOON_DAYS = 30;
 
 const EXPIRY_REMINDER_FIRST_DAY = 24;
+
+const SETTLE_BATCH_SIZE = 1000;
 
 const MAX_NON_OWNER_ADJUST_POINTS = Math.floor(
   OWNER_ONLY_ADJUSTMENT_AMOUNT / AMOUNT_PER_POINT,
@@ -189,6 +195,8 @@ const toPointsCoupon = (found: Coupon): PointsCouponDto => ({
 const POINT_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   orderNumber: 'last',
   expiresAt: 'last',
+  note: 'last',
+  adjustedByEmail: 'last',
 };
 
 @Injectable()
@@ -205,7 +213,11 @@ export class PointsService {
     tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     orderId: string,
   ): Promise<void> {
-    const [earn] = await this.unrecordedEarns(tx, { orderId });
+    const {
+      earns: [earn],
+      settledOrderIds,
+    } = await this.unrecordedEarns(tx, { orderId });
+    await this.markPointsSettled(tx, settledOrderIds);
     if (!earn) return;
 
     await tx.insert(pointTransaction).values(earn).onConflictDoNothing();
@@ -217,6 +229,11 @@ export class PointsService {
     tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
     orderId: string,
   ): Promise<void> {
+    await tx
+      .update(order)
+      .set({ pointsSettledAt: null })
+      .where(eq(order.id, orderId));
+
     const revoked = alias(pointTransaction, 'revoked');
 
     const [withdrawn] = await tx
@@ -247,10 +264,33 @@ export class PointsService {
       ]);
   }
 
+  async revokeForCancelledOrder(
+    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
+    orderId: string,
+  ): Promise<void> {
+    const [earned] = await tx
+      .select({ id: pointTransaction.id })
+      .from(pointTransaction)
+      .where(
+        and(
+          eq(pointTransaction.orderId, orderId),
+          eq(pointTransaction.type, 'earn'),
+        ),
+      )
+      .limit(1);
+    if (!earned) return;
+
+    await this.revokeForOrder(tx, {
+      kind: 'cancel',
+      orderBecomesTerminal: true,
+      orderId,
+      ratio: 1,
+    });
+  }
+
   private async unrecordedEarns(
     db: Pick<DrizzleDB, 'select'>,
-    scope:
-      { userId: string } | { organizationId: string } | { orderId: string },
+    scope: { organizationId: string } | { orderId: string },
   ) {
     const unrecorded = await db
       .select({
@@ -259,6 +299,7 @@ export class PointsService {
         orderId: order.id,
         organizationId: order.sellerId,
         paymentDate: order.paymentDate,
+        recorded: sql<boolean>`bool_or(${pointTransaction.id} IS NOT NULL)`,
         subtotal: EARN_SUBTOTAL,
         userId: order.userId,
       })
@@ -274,29 +315,24 @@ export class PointsService {
       )
       .where(
         and(
-          'userId' in scope
-            ? eq(order.userId, scope.userId)
-            : and(
-                'orderId' in scope
-                  ? eq(order.id, scope.orderId)
-                  : eq(order.sellerId, scope.organizationId),
-                isNotNull(order.userId),
-              ),
+          'orderId' in scope
+            ? eq(order.id, scope.orderId)
+            : eq(order.sellerId, scope.organizationId),
+          isNotNull(order.userId),
+          'orderId' in scope ? undefined : isNull(order.pointsSettledAt),
           isNotNull(order.paymentDate),
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
-          sql`${EARN_AMOUNT_PER_POINT} > 0`,
-          isNull(pointTransaction.id),
         ),
       )
       .groupBy(order.id, pointSetting.id);
 
-    return unrecorded.flatMap((row) => {
+    const earns = unrecorded.flatMap((row) => {
       const points = earnedPoints(
         row.subtotal,
         row.discount,
         row.amountPerPoint,
       );
-      if (points <= 0) return [];
+      if (row.recorded || points <= 0) return [];
 
       return [
         {
@@ -311,24 +347,45 @@ export class PointsService {
         },
       ];
     });
+
+    return { earns, settledOrderIds: unrecorded.map((row) => row.orderId) };
   }
 
-  // Lazy 入點：已付款且未取消的訂單補入 earn；已取消訂單的點數收回
-  private async syncEarned(
-    scope: { userId: string } | { organizationId: string },
+  private async markPointsSettled(
+    db: Pick<DrizzleDB, 'update'>,
+    orderIds: string[],
   ): Promise<void> {
-    const earns = await this.unrecordedEarns(this.db, scope);
-    if (earns.length > 0) {
-      await this.db
-        .insert(pointTransaction)
-        .values(earns)
-        .onConflictDoNothing();
-      for (const userId of new Set(earns.map((earn) => earn.userId)))
-        await this.db.transaction(async (tx) => {
-          await this.settleDebts(tx, userId);
-          await this.memberTiers.upgrade(tx, userId);
-        });
-    }
+    for (let start = 0; start < orderIds.length; start += SETTLE_BATCH_SIZE)
+      await db
+        .update(order)
+        // 補蓋章不能改到更新時間，否則舊訂單會跑到已完成看板最前面，推播訂閱也會被延後清除
+        .set({
+          pointsSettledAt: new Date(),
+          updatedAt: sql`${order.updatedAt}`,
+        })
+        .where(
+          and(
+            inArray(order.id, orderIds.slice(start, start + SETTLE_BATCH_SIZE)),
+            isNotNull(order.paymentDate),
+          ),
+        );
+  }
+
+  private async syncEarned(scope: { organizationId: string }): Promise<void> {
+    const { earns, settledOrderIds } = await this.unrecordedEarns(
+      this.db,
+      scope,
+    );
+    for (const userId of new Set(earns.map((earn) => earn.userId)))
+      await this.db.transaction(async (tx) => {
+        await tx
+          .insert(pointTransaction)
+          .values(earns.filter((earn) => earn.userId === userId))
+          .onConflictDoNothing();
+        await this.settleDebts(tx, userId);
+        await this.memberTiers.upgrade(tx, userId);
+      });
+    await this.markPointsSettled(this.db, settledOrderIds);
 
     const revoked = alias(pointTransaction, 'revoked');
 
@@ -349,9 +406,7 @@ export class PointsService {
       )
       .where(
         and(
-          'userId' in scope
-            ? eq(pointTransaction.userId, scope.userId)
-            : eq(pointTransaction.organizationId, scope.organizationId),
+          eq(pointTransaction.organizationId, scope.organizationId),
           eq(pointTransaction.type, 'earn'),
           gte(pointTransaction.remainingPoints, 0),
           isNull(revoked.id),
@@ -363,9 +418,7 @@ export class PointsService {
       );
     if (revocable.length === 0) return;
 
-    const removableIds = revocable
-      .filter((r) => r.remainingPoints === r.points)
-      .map((r) => r.id);
+    const removable = revocable.filter((r) => r.remainingPoints === r.points);
     const drainableOrderIds = revocable
       .filter(
         (r) =>
@@ -374,31 +427,33 @@ export class PointsService {
       )
       .map((r) => r.orderId);
 
-    if (removableIds.length > 0) {
-      const removed = await this.db
-        .delete(pointTransaction)
-        .where(
-          and(
-            inArray(pointTransaction.id, removableIds),
-            eq(pointTransaction.remainingPoints, pointTransaction.points),
-          ),
-        )
-        .returning({
-          expiresAt: pointTransaction.expiresAt,
-          points: pointTransaction.points,
-          userId: pointTransaction.userId,
-        });
-      for (const userId of new Set(removed.map((row) => row.userId)))
-        await this.db.transaction((tx) =>
-          this.memberTiers.reassessAfterRefund(
+    for (const userId of new Set(removable.map((r) => r.userId)))
+      await this.db.transaction(async (tx) => {
+        const removed = await tx
+          .delete(pointTransaction)
+          .where(
+            and(
+              inArray(
+                pointTransaction.id,
+                removable.filter((r) => r.userId === userId).map((r) => r.id),
+              ),
+              eq(pointTransaction.remainingPoints, pointTransaction.points),
+            ),
+          )
+          .returning({
+            expiresAt: pointTransaction.expiresAt,
+            points: pointTransaction.points,
+          });
+        if (removed.length > 0)
+          await this.memberTiers.reassessAfterRefund(
             tx,
             userId,
-            removed
-              .filter((row) => row.userId === userId)
-              .map(({ expiresAt, points }) => ({ expiresAt, points: -points })),
-          ),
-        );
-    }
+            removed.map(({ expiresAt, points }) => ({
+              expiresAt,
+              points: -points,
+            })),
+          );
+      });
     for (const orderId of drainableOrderIds)
       await this.db.transaction((tx) =>
         this.revokeForOrder(tx, {
@@ -920,12 +975,13 @@ export class PointsService {
       organizationSlug,
     );
 
-    if (offset === 0) await this.syncEarned({ organizationId });
-
+    const adjuster = alias(user, 'adjuster');
     const fieldMap: Record<string, Column | SQL> = {
       userEmail: user.email,
       userName: user.name,
       orderNumber: order.orderNumber,
+      note: pointTransaction.note,
+      adjustedByEmail: adjuster.email,
       type: sql`${pointTransaction.type}::text`,
       points: pointTransaction.points,
       remainingPoints: pointTransaction.remainingPoints,
@@ -970,6 +1026,8 @@ export class PointsService {
           ilike(user.email, `%${escapeLike(value)}%`),
           ilike(user.name, `%${escapeLike(value)}%`),
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
+          ilike(pointTransaction.note, `%${escapeLike(value)}%`),
+          ilike(adjuster.email, `%${escapeLike(value)}%`),
           ilike(
             localTimeText(pointTransaction.createdAt),
             `%${escapeLike(value)}%`,
@@ -992,10 +1050,13 @@ export class PointsService {
           type: pointTransaction.type,
           userEmail: user.email,
           userName: user.name,
+          adjustedByName: adjuster.name,
+          adjustedByEmail: adjuster.email,
         })
         .from(pointTransaction)
         .innerJoin(user, eq(pointTransaction.userId, user.id))
         .leftJoin(order, eq(pointTransaction.orderId, order.id))
+        .leftJoin(adjuster, eq(pointTransaction.adjustedBy, adjuster.id))
         .where(where)
         .orderBy(...orderBy)
         .limit(limit)
@@ -1005,6 +1066,7 @@ export class PointsService {
         .from(pointTransaction)
         .innerJoin(user, eq(pointTransaction.userId, user.id))
         .leftJoin(order, eq(pointTransaction.orderId, order.id))
+        .leftJoin(adjuster, eq(pointTransaction.adjustedBy, adjuster.id))
         .where(where),
     ]);
 
@@ -1066,15 +1128,19 @@ export class PointsService {
         maxPoints: MAX_NON_OWNER_ADJUST_POINTS,
       });
 
-    const target = await this.db.query.user.findFirst({
-      where: eq(user.email, email.trim().toLowerCase()),
-    });
+    const [target, adjuster] = await Promise.all([
+      this.db.query.user.findFirst({
+        where: eq(user.email, email.trim().toLowerCase()),
+      }),
+      this.db.query.user.findFirst({
+        columns: { email: true, name: true },
+        where: eq(user.id, adjustedBy),
+      }),
+    ]);
     if (!target) throw couponNotFoundError('memberNotFound');
     if (target.id === adjustedBy) throw badRequestError('adjustSelf');
     if (!(await this.isCustomerOf(organizationId, target.id)))
       throw couponNotFoundError('memberNotFound');
-
-    await this.syncEarned({ userId: target.id });
 
     const created = await this.db.transaction(async (tx) => {
       await tx.execute(
@@ -1186,6 +1252,8 @@ export class PointsService {
       type: created.type,
       userEmail: target.email,
       userName: target.name,
+      adjustedByName: adjuster?.name ?? null,
+      adjustedByEmail: adjuster?.email ?? null,
     };
   }
 
@@ -1195,52 +1263,54 @@ export class PointsService {
   ): Promise<MyPointsDto> {
     const { limit = 10, offset = 0 } = query;
 
-    await this.syncEarned({ userId });
-
-    const [transactions, [{ balance, transactionsTotal }], expiringLots] =
-      await Promise.all([
-        this.db
-          .select({
-            confirmationNumber: order.confirmationNumber,
-            couponCode: coupon.code,
-            orderNumber: order.orderNumber,
-            organizationName: organization.name,
-            transaction: pointTransaction,
-          })
-          .from(pointTransaction)
-          .leftJoin(
-            organization,
-            eq(pointTransaction.organizationId, organization.id),
-          )
-          .leftJoin(order, eq(pointTransaction.orderId, order.id))
-          .leftJoin(
-            userCoupon,
-            eq(pointTransaction.userCouponId, userCoupon.id),
-          )
-          .leftJoin(coupon, eq(userCoupon.couponId, coupon.id))
-          .where(eq(pointTransaction.userId, userId))
-          .orderBy(desc(pointTransaction.createdAt), desc(pointTransaction.id))
-          .limit(limit)
-          .offset(offset),
-        this.db
-          .select({
-            balance: this.balance(),
-            transactionsTotal: count(),
-          })
-          .from(pointTransaction)
-          .where(eq(pointTransaction.userId, userId)),
-        this.expiringLots([userId]),
-      ]);
-
-    const redeemables = await this.db.query.coupon.findMany({
-      where: and(
-        eq(coupon.isActive, true),
-        isNotNull(coupon.pointsCost),
-        withinCapacity(),
-        withinValidity(),
-      ),
-      orderBy: [asc(coupon.pointsCost)],
-    });
+    const [
+      transactions,
+      [{ balance, transactionsTotal }],
+      expiringLots,
+      redeemables,
+    ] = await Promise.all([
+      this.db
+        .select({
+          confirmationNumber: order.confirmationNumber,
+          couponCode: coupon.code,
+          orderNumber: order.orderNumber,
+          organizationName: organization.name,
+          transaction: pointTransaction,
+        })
+        .from(pointTransaction)
+        .leftJoin(
+          organization,
+          eq(pointTransaction.organizationId, organization.id),
+        )
+        .leftJoin(order, eq(pointTransaction.orderId, order.id))
+        .leftJoin(userCoupon, eq(pointTransaction.userCouponId, userCoupon.id))
+        .leftJoin(coupon, eq(userCoupon.couponId, coupon.id))
+        .where(eq(pointTransaction.userId, userId))
+        .orderBy(desc(pointTransaction.createdAt), desc(pointTransaction.id))
+        .limit(limit)
+        .offset(offset),
+      this.db
+        .select({
+          balance: this.balance(),
+          transactionsTotal: count(),
+        })
+        .from(pointTransaction)
+        .where(eq(pointTransaction.userId, userId)),
+      this.expiringLots([userId]),
+      this.db.query.coupon.findMany({
+        where: and(
+          eq(coupon.isActive, true),
+          isNotNull(coupon.pointsCost),
+          withinCapacity(),
+          withinValidity(),
+          or(
+            isNull(coupon.perUserLimit),
+            sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
+          ),
+        ),
+        orderBy: [asc(coupon.pointsCost)],
+      }),
+    ]);
 
     const applicableIds = [
       ...new Set(redeemables.flatMap((c) => c.applicableOrganizationIds || [])),
@@ -1384,8 +1454,6 @@ export class PointsService {
     userId: string,
     couponId: string,
   ): Promise<UserCouponResponseDto> {
-    await this.syncEarned({ userId });
-
     const found = await this.db.query.coupon.findFirst({
       where: and(
         eq(coupon.id, couponId),
@@ -1434,7 +1502,11 @@ export class PointsService {
           .select({ value: count() })
           .from(userCoupon)
           .where(
-            and(eq(userCoupon.couponId, found.id), isNull(userCoupon.usedAt)),
+            and(
+              eq(userCoupon.couponId, found.id),
+              isNull(userCoupon.usedAt),
+              walletCouponUnexpired(),
+            ),
           );
         if (locked.usedCount + reserved >= locked.totalLimit)
           throw couponBadRequestError('usedUp');
@@ -1522,6 +1594,7 @@ export class PointsService {
       },
       source: voucher.source,
       usedAt: voucher.usedAt,
+      expiresAt: voucher.expiresAt,
       createdAt: voucher.createdAt,
     };
   }

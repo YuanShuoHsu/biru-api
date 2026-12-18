@@ -1,13 +1,23 @@
 import { Module } from '@nestjs/common';
 
 import { ImagesModule } from '../images/images.module.js';
+import { InventoryModule } from '../inventory/inventory.module.js';
 
 import { AdminCatalogController } from './admin-catalog.controller.js';
 import { CatalogService } from './catalog.service.js';
+import { StoreCatalogImagesController } from './store-catalog-images.controller.js';
+import { StoreCatalogController } from './store-catalog.controller.js';
+import { StoreCatalogService } from './store-catalog.service.js';
+import { StoreExclusiveCatalogController } from './store-exclusive-catalog.controller.js';
 
 @Module({
-  imports: [ImagesModule],
-  controllers: [AdminCatalogController],
-  providers: [CatalogService],
+  imports: [ImagesModule, InventoryModule],
+  controllers: [
+    AdminCatalogController,
+    StoreCatalogController,
+    StoreExclusiveCatalogController,
+    StoreCatalogImagesController,
+  ],
+  providers: [CatalogService, StoreCatalogService],
 })
 export class CatalogModule {}

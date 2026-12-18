@@ -1,7 +1,7 @@
 import type { ErrorEvent } from '@sentry/nestjs';
 import { DrizzleQueryError } from 'drizzle-orm';
 
-import { withoutSqlParams } from './sentry-events.js';
+import { beforeSend, withoutSqlParams } from './sentry-events.js';
 
 describe('withoutSqlParams', () => {
   it('drizzle 查詢錯誤只留 SQL，拿掉綁定參數，其他例外不動', () => {
@@ -38,5 +38,30 @@ describe('withoutSqlParams', () => {
     const event = { type: undefined, message: 'hi' } as ErrorEvent;
 
     expect(withoutSqlParams(event)).toEqual(event);
+  });
+});
+
+describe('beforeSend', () => {
+  const event = { type: undefined, message: 'hi' } as ErrorEvent;
+
+  it.each(['22021', '22P05', '22009'])(
+    '資料庫拒收的使用者輸入（%s）回 400，不送 Sentry',
+    (code) => {
+      expect(
+        beforeSend(event, {
+          originalException: new DrizzleQueryError(
+            'select 1',
+            [],
+            Object.assign(new Error('rejected'), { code }),
+          ),
+        }),
+      ).toBeNull();
+    },
+  );
+
+  it('其他錯誤照常送出', () => {
+    expect(
+      beforeSend(event, { originalException: { cause: { code: '23505' } } }),
+    ).toEqual(event);
   });
 });

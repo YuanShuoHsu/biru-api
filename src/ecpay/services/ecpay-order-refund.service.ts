@@ -61,7 +61,6 @@ import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice, invoiceAllowance } from '../../db/schema/invoices.js';
 import type { OrderCustomerSnapshot } from '../../db/schema/orders.js';
 import { order } from '../../db/schema/orders.js';
-import { organization } from '../../db/schema/organizations.js';
 import type {
   Refund,
   RefundInvoiceAction,
@@ -75,7 +74,7 @@ import type { I18nTranslations } from '../../generated/i18n.generated.js';
 
 import { CRON_ENABLED } from '../../common/constants/cron.js';
 import { toActiveInvoice } from '../../common/utils/invoices.js';
-import { organizationNotFoundError } from '../../common/utils/organizations.js';
+import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { CouponsService } from '../../coupons/coupons.service.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../../events/order-status-updated.event.js';
 import {
@@ -89,10 +88,8 @@ import {
 import { InventoryTransactionsService } from '../../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../../inventory/menu-stock.service.js';
 import { notFoundError } from '../../orders/order-errors.js';
-import { OrderTicketService } from '../../orders/order-ticket.service.js';
 import {
   getRefundChannel,
-  isOrderTicketPrintable,
   isRefundable,
 } from '../../orders/order-transitions.js';
 import { PointsService } from '../../points/points.service.js';
@@ -175,7 +172,6 @@ export class EcpayOrderRefundService {
     private readonly ecpayGetIssueInvoiceService: EcpayGetIssueInvoiceService,
     private readonly couponsService: CouponsService,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
-    private readonly orderTicketService: OrderTicketService,
     private readonly pointsService: PointsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly i18n: I18nService<I18nTranslations>,
@@ -204,14 +200,13 @@ export class EcpayOrderRefundService {
   }
 
   private async findRefundableOrder(organizationSlug: string, orderId: string) {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, organizationId)),
       with: { invoices: true, items: true },
     });
     if (!found) throw notFoundError('orderNotFound');
@@ -364,7 +359,7 @@ export class EcpayOrderRefundService {
 
     let offerStockChanged = false;
     const settled = await this.db.transaction(async (tx) => {
-      const [locked] = await tx
+      await tx
         .select({ orderStatus: order.orderStatus })
         .from(order)
         .where(eq(order.id, claimed.orderId))
@@ -376,15 +371,6 @@ export class EcpayOrderRefundService {
         .where(eq(refund.id, claimed.id))
         .for('update');
       if (current?.status !== 'settling') return false;
-
-      // 餐點交出去之後才退款就不必通知吧台
-      if (locked && isOrderTicketPrintable(locked.orderStatus))
-        await this.orderTicketService.enqueueRefund(
-          tx,
-          claimed.id,
-          claimed.orderId,
-          found.sellerId,
-        );
 
       await this.pointsService.revokeForOrder(tx, {
         orderBecomesTerminal: plan.isFull,
@@ -923,16 +909,15 @@ export class EcpayOrderRefundService {
     organizationSlug: string,
     orderId: string,
   ): Promise<OrderRefundDto[]> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const found = await this.db
       .select({ id: order.id })
       .from(order)
-      .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)));
+      .where(and(eq(order.id, orderId), eq(order.sellerId, organizationId)));
     if (!found.length) throw notFoundError('orderNotFound');
 
     return this.selectRefunds(eq(refund.orderId, orderId));

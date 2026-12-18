@@ -9,14 +9,15 @@ import {
   gte,
   inArray,
   isNull,
+  ne,
   sql,
 } from 'drizzle-orm';
 
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
 import { menu, menuItem, offer } from '../db/schema/menus.js';
-import { order } from '../db/schema/orders.js';
-import { type Organization, organization } from '../db/schema/organizations.js';
+import { order, orderItem } from '../db/schema/orders.js';
+import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -38,13 +39,13 @@ import {
 } from './prep-estimate.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
 
+export type PrepEstimateReader = Pick<DrizzleDB, 'query' | 'select'>;
+
 const OBSERVED_WINDOW_MS = 30 * 60 * 1000;
 
 const OBSERVED_ORDERS_LIMIT = 20;
 
 const ITEM_OBSERVED_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
-
-type PrepEstimateOrganization = Pick<Organization, 'id' | 'pickupLeadMinutes'>;
 
 @Injectable()
 export class PrepEstimateService {
@@ -69,21 +70,55 @@ export class PrepEstimateService {
   }
 
   async prepMinutesWith(
-    org: PrepEstimateOrganization,
+    organizationId: string,
     ownPrepMinutes: number,
   ): Promise<number> {
     const now = new Date();
     const [queue, pace] = await Promise.all([
-      this.queueOf(org, now),
-      this.paceOf(org.id, now),
+      this.queueOf(this.db, organizationId, now),
+      this.paceOf(this.db, organizationId, now),
     ]);
 
     return estimatePrepMinutes(queue, ownPrepMinutes, now, pace).minutes;
   }
 
+  async orderPrepMinutesWith(
+    tx: PrepEstimateReader,
+    organizationId: string,
+    orderId: string,
+  ): Promise<number> {
+    const items = await tx.query.orderItem.findMany({
+      columns: { addOns: true, menuItemId: true },
+      where: eq(orderItem.orderId, orderId),
+    });
+    const leadTimeOf = await this.leadTimesOf(tx, [
+      ...new Set(
+        items.flatMap((item) => [
+          item.menuItemId,
+          ...(item.addOns ?? []).map((addOn) => addOn.menuItemId),
+        ]),
+      ),
+    ]);
+
+    const now = new Date();
+    const queue = await this.queueOf(tx, organizationId, now, orderId);
+    const pace = await this.paceOf(tx, organizationId, now);
+
+    return estimatePrepMinutes(
+      queue,
+      orderPrepMinutes(
+        items.map((item) =>
+          itemLeadTimeMinutes(leadTimeOf, item.menuItemId, item.addOns ?? []),
+        ),
+      ),
+      now,
+      pace,
+    ).minutes;
+  }
+
   async findPrepTimesBySlug(slug: string): Promise<PrepTimeResponseDto[]> {
     const org = await this.db.query.organization.findFirst({
-      columns: { id: true, pickupLeadMinutes: true },
+      columns: { id: true },
       where: eq(organization.slug, slug),
     });
     if (!org) throw organizationNotFoundError();
@@ -109,6 +144,7 @@ export class PrepEstimateService {
       }),
     ]);
     const leadTimeOf = await this.leadTimesOf(
+      this.db,
       items.map(({ menuItemId }) => menuItemId),
     );
     const observedOf = observedItemPrepMinutes(
@@ -125,9 +161,7 @@ export class PrepEstimateService {
     return items.map(({ menuItemId, name }) => ({
       menuItemId,
       name,
-      leadTimeMinutes: orderPrepMinutes(org.pickupLeadMinutes, [
-        leadTimeOf(menuItemId),
-      ]),
+      leadTimeMinutes: orderPrepMinutes([leadTimeOf(menuItemId)]),
       ...observedOf(menuItemId),
     }));
   }
@@ -148,19 +182,19 @@ export class PrepEstimateService {
     leadMinutes = 0,
   ): Promise<PrepEstimateResponseDto | null> {
     const org = await this.db.query.organization.findFirst({
-      columns: { id: true, pickupLeadMinutes: true },
+      columns: { id: true },
       where,
     });
     if (!org) return null;
 
     const now = new Date();
     const [queue, pace] = await Promise.all([
-      this.queueOf(org, now),
-      this.paceOf(org.id, now),
+      this.queueOf(this.db, org.id, now),
+      this.paceOf(this.db, org.id, now),
     ]);
     const { minutes, queuedOrders } = estimatePrepMinutes(
       queue,
-      orderPrepMinutes(org.pickupLeadMinutes, [leadMinutes]),
+      orderPrepMinutes([leadMinutes]),
       now,
       pace,
     );
@@ -173,10 +207,11 @@ export class PrepEstimateService {
   }
 
   private async paceOf(
+    db: PrepEstimateReader,
     organizationId: string,
     now: Date,
   ): Promise<ObservedPace | null> {
-    const ready = await this.db
+    const ready = await db
       .select({
         readyAt: order.readyAt,
         startedAt:
@@ -203,13 +238,16 @@ export class PrepEstimateService {
   }
 
   private async queueOf(
-    org: PrepEstimateOrganization,
+    db: PrepEstimateReader,
+    organizationId: string,
     now: Date,
+    excludeOrderId?: string,
   ): Promise<QueuedOrder[]> {
-    const processing = await this.db.query.order.findMany({
+    const processing = await db.query.order.findMany({
       columns: { pickupTime: true },
       where: and(
-        eq(order.sellerId, org.id),
+        eq(order.sellerId, organizationId),
+        excludeOrderId ? ne(order.id, excludeOrderId) : undefined,
         eq(order.orderStatus, 'OrderProcessing'),
         gte(
           BOARD_AT,
@@ -242,12 +280,11 @@ export class PrepEstimateService {
         ),
       ),
     ];
-    const leadTimeOf = await this.leadTimesOf(menuItemIds);
+    const leadTimeOf = await this.leadTimesOf(db, menuItemIds);
 
     return making.map(({ items, pickupTime }) => ({
       pickupTime,
       prepMinutes: orderPrepMinutes(
-        org.pickupLeadMinutes,
         items.map((item) =>
           itemLeadTimeMinutes(leadTimeOf, item.menuItemId, item.addOns ?? []),
         ),
@@ -256,10 +293,11 @@ export class PrepEstimateService {
   }
 
   private async leadTimesOf(
+    db: PrepEstimateReader,
     menuItemIds: string[],
   ): Promise<(menuItemId: string) => number> {
     const offers = menuItemIds.length
-      ? await this.db.query.offer.findMany({
+      ? await db.query.offer.findMany({
           columns: { deliveryLeadTimeMinutes: true, menuItemId: true },
           orderBy: [asc(offer.createdAt), asc(offer.id)],
           where: inArray(offer.menuItemId, menuItemIds),

@@ -66,17 +66,17 @@ export class BreakEvenReportPageQueryDto extends IntersectionType(
   sortBy?: BreakEvenItemField;
 }
 
-export const PERSONNEL_COST_SOURCES = [
+const PERSONNEL_COST_SOURCES = [
   'payroll',
   'schedule',
   'estimate',
   'none',
 ] as const;
-export type PersonnelCostSource = (typeof PERSONNEL_COST_SOURCES)[number];
+type PersonnelCostSource = (typeof PERSONNEL_COST_SOURCES)[number];
 
 export const COST_RATE_SOURCES = ['sales', 'menu'] as const;
 export type CostRateSource = (typeof COST_RATE_SOURCES)[number];
-export class BreakEvenFixedCostDto {
+class BreakEvenFixedCostDto {
   @ApiProperty({
     enum: operatingCostCategoryEnum.enumValues,
     enumName: 'OperatingCostCategory',

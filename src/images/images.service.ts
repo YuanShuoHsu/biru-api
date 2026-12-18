@@ -1,4 +1,10 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  HttpException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 import { eq } from 'drizzle-orm';
 
@@ -8,6 +14,7 @@ import {
   catalogModifier,
   catalogSection,
 } from '../db/schema/catalog.js';
+import { ingredient } from '../db/schema/inventory.js';
 import { menu, menuItem, menuSection, modifier } from '../db/schema/menus.js';
 import { storePhoto } from '../db/schema/store-photos.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -31,6 +38,7 @@ export const IMAGE_TABLES = {
   catalogSection,
   catalogItem,
   catalogModifier,
+  ingredient,
 } satisfies Record<ImageKind, unknown>;
 
 @Injectable()
@@ -45,17 +53,24 @@ export class ImagesService {
       .where(eq(table.id, id));
 
     if (row?.image?.startsWith('https://')) {
-      const res = await fetch(row.image, {
-        signal: AbortSignal.timeout(10000),
-      });
-      const mimeType = res.headers.get('content-type') ?? '';
-      if (!res.ok || !isImageMimeType(mimeType)) throw new NotFoundException();
+      try {
+        const res = await fetch(row.image, {
+          signal: AbortSignal.timeout(10000),
+        });
+        if (res.status >= 500) throw new ServiceUnavailableException();
+        const mimeType = res.headers.get('content-type') ?? '';
+        if (!res.ok || !isImageMimeType(mimeType))
+          throw new NotFoundException();
 
-      return {
-        current: false,
-        mimeType,
-        data: Buffer.from(await res.arrayBuffer()),
-      };
+        return {
+          current: false,
+          mimeType,
+          data: Buffer.from(await res.arrayBuffer()),
+        };
+      } catch (error) {
+        if (error instanceof HttpException) throw error;
+        throw new ServiceUnavailableException(undefined, { cause: error });
+      }
     }
 
     const parsed = row?.image ? parseImageDataUrl(row.image) : null;

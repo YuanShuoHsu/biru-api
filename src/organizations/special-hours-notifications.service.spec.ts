@@ -81,6 +81,7 @@ describe('SpecialHoursNotificationsService', () => {
     await vi.waitFor(() => expect(sendOrderStoreClosed).toHaveBeenCalled());
     expect(sendOrderStoreClosed).toHaveBeenCalledExactlyOnceWith({
       amount: '100.00',
+      currency: 'TWD',
       email: 'amy@example.com',
       lang: 'ja',
       note: '颱風停業',
@@ -88,6 +89,23 @@ describe('SpecialHoursNotificationsService', () => {
       organizationName: 'Biru',
       pickupTime: pickupTime(),
     });
+  });
+
+  it('訪客訂單用下單時的語系寄信', async () => {
+    await client.exec(
+      `update "order" set user_id = null, locale = 'en' where id = 'card'`,
+    );
+
+    await module.get(SpecialHoursNotificationsService).onRefundSettled({
+      orderId: 'card',
+      organizationId: 'biru',
+      reasonCode: 'storeClosed',
+      refundId: 'r',
+    });
+
+    expect(sendOrderStoreClosed).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ lang: 'en' }),
+    );
   });
 
   it('不是因公休的退款或訂單沒有 email 時不寄信', async () => {

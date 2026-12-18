@@ -12,7 +12,7 @@ import webpush from 'web-push';
 import { createPGlite } from '../../test/pglite.js';
 import { languagesEnum } from '../db/schema/enums.js';
 import * as schema from '../db/schema/index.js';
-import { pushSubscription } from '../db/schema/push.js';
+import { pushSubscription, pushSubscriptionTarget } from '../db/schema/push.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
@@ -45,6 +45,7 @@ const CALLED: PushMessage = {
   body: 'push.waitlist_called.body',
   args: { organizationName: 'Biru', ticketNumber: 'A001' },
   path: '/waitlist/biru/t1',
+  tag: 't1:2026-12-03T04:00:00.000Z',
   ttlSeconds: 600,
 };
 
@@ -71,16 +72,25 @@ describe('NotificationsService.notify', () => {
       get: (name: string) => env[name],
     } as unknown as ConfigService);
 
-  const subscribe = (id: string, lang = 'zh-TW', ticket = 't1') =>
-    db.insert(pushSubscription).values({
+  const subscribe = async (
+    id: string,
+    lang = 'zh-TW',
+    target: { waitlistTicketId: string } | { orderId: string } = {
+      waitlistTicketId: 't1',
+    },
+  ) => {
+    await db.insert(pushSubscription).values({
       id,
       endpoint: `https://push.example.com/${id}`,
       p256dh: `${id}-p256dh`,
       auth: `${id}-auth`,
       lang: lang as never,
       app: 'storefront',
-      waitlistTicketId: ticket,
     });
+    await db
+      .insert(pushSubscriptionTarget)
+      .values({ id: `${id}-target`, subscriptionId: id, ...target });
+  };
 
   const subscriptionIds = async () =>
     (await db.select({ id: pushSubscription.id }).from(pushSubscription))
@@ -113,10 +123,103 @@ describe('NotificationsService.notify', () => {
     await client.close();
   });
 
+  it('pushes staff messages only to the admin subscriptions of the given users', async () => {
+    await client.exec(
+      `insert into "user" (id, name, first_name, email, lang) values ('staff', 'Staff', 'Staff', 'staff@example.com', 'zh-TW'), ('other', 'Other', 'Other', 'other@example.com', 'zh-TW') on conflict do nothing`,
+    );
+    await db.insert(pushSubscription).values(
+      [
+        { id: 'admin', app: 'admin', userId: 'staff' },
+        { id: 'storefront', app: 'storefront', userId: 'staff' },
+        { id: 'other', app: 'admin', userId: 'other' },
+      ].map(({ id, app, userId }) => ({
+        id,
+        endpoint: `https://push.example.com/${id}`,
+        p256dh: `${id}-p256dh`,
+        auth: `${id}-auth`,
+        lang: 'zh-TW' as const,
+        app: app as 'admin' | 'storefront',
+        userId,
+      })),
+    );
+
+    await expect(
+      serviceWith(VAPID).pushToAdminUsers(['staff'], CALLED),
+    ).resolves.toBe(true);
+    await expect(
+      serviceWith({}).pushToAdminUsers(['staff'], CALLED),
+    ).resolves.toBe(false);
+
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(sendNotification.mock.calls[0][0]).toMatchObject({
+      endpoint: 'https://push.example.com/admin',
+    });
+  });
+
+  it('sends the actions with translated titles and localized paths', async () => {
+    await subscribe('a', 'ja');
+
+    await serviceWith(VAPID).notify(
+      { waitlistTicketId: 't1' },
+      {
+        push: {
+          ...CALLED,
+          actions: [
+            {
+              action: 'confirm',
+              title: 'push.waitlist_actions.confirm',
+              path: '/waitlist/biru/t1?action=confirm',
+            },
+          ],
+        },
+        email,
+      },
+    );
+
+    expect(
+      JSON.parse(sendNotification.mock.calls[0][1] as string),
+    ).toMatchObject({
+      actions: [
+        {
+          action: 'confirm',
+          title: 'ja|push.waitlist_actions.confirm|undefined',
+          path: '/ja/waitlist/biru/t1?action=confirm',
+        },
+      ],
+    });
+  });
+
+  it('translates each subscription with the arguments localized for its language', async () => {
+    await subscribe('a', 'ja');
+    await subscribe('b', 'en');
+
+    await serviceWith(VAPID).notify(
+      { waitlistTicketId: 't1' },
+      {
+        push: {
+          ...CALLED,
+          localizedArgs: (lang) => ({ period: `${lang}-period` }),
+        },
+        email,
+      },
+    );
+
+    const titles = sendNotification.mock.calls
+      .map(
+        ([, payload]) =>
+          (JSON.parse(payload as string) as { title: string }).title,
+      )
+      .sort();
+    expect(titles).toEqual([
+      `en|${CALLED.title}|${JSON.stringify({ ...CALLED.args, period: 'en-period' })}`,
+      `ja|${CALLED.title}|${JSON.stringify({ ...CALLED.args, period: 'ja-period' })}`,
+    ]);
+  });
+
   it('pushes to every subscription of the ticket in its language and sends no email', async () => {
     await subscribe('a', 'ja');
     await subscribe('b', 'en');
-    await subscribe('other', 'ko', 't2');
+    await subscribe('other', 'ko', { waitlistTicketId: 't2' });
 
     await serviceWith(VAPID).notify(
       { waitlistTicketId: 't1' },
@@ -134,6 +237,7 @@ describe('NotificationsService.notify', () => {
         title: `ja|push.waitlist_called.title|${JSON.stringify(CALLED.args)}`,
         body: `ja|push.waitlist_called.body|${JSON.stringify(CALLED.args)}`,
         path: '/ja/waitlist/biru/t1',
+        tag: 't1:2026-12-03T04:00:00.000Z',
       }),
       {
         agent: expect.any(Agent),
@@ -151,7 +255,7 @@ describe('NotificationsService.notify', () => {
   });
 
   it('emails when the ticket has no subscription', async () => {
-    await subscribe('other', 'ko', 't2');
+    await subscribe('other', 'ko', { waitlistTicketId: 't2' });
 
     await serviceWith(VAPID).notify(
       { waitlistTicketId: 't1' },
@@ -167,15 +271,7 @@ describe('NotificationsService.notify', () => {
       `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal) values ('o1', '{"name":"王小明"}', 'pickup', '1', 'Cash', 'org', 100);`,
     );
     await subscribe('ticket', 'ko');
-    await db.insert(pushSubscription).values({
-      id: 'order',
-      endpoint: 'https://push.example.com/order',
-      p256dh: 'order-p256dh',
-      auth: 'order-auth',
-      lang: 'en',
-      app: 'storefront',
-      orderId: 'o1',
-    });
+    await subscribe('order', 'en', { orderId: 'o1' });
 
     await serviceWith(VAPID).notify({ orderId: 'o1' }, { push: CALLED, email });
 
@@ -211,6 +307,7 @@ describe('NotificationsService.notify', () => {
       );
 
       expect(await subscriptionIds()).toEqual([]);
+      expect(await db.select().from(pushSubscriptionTarget)).toEqual([]);
       expect(email).toHaveBeenCalledOnce();
     },
   );
@@ -299,6 +396,27 @@ describe('NotificationsService.notify', () => {
     expect(sendNotification).not.toHaveBeenCalled();
   });
 
+  it('pushes to an endpoint bound to both a ticket and an order for either', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal) values ('o2', '{"name":"王小明"}', 'pickup', '2', 'Cash', 'org', 100);`,
+    );
+    await subscribe('both');
+    await db.insert(pushSubscriptionTarget).values({
+      id: 'both-order',
+      subscriptionId: 'both',
+      orderId: 'o2',
+    });
+
+    await serviceWith(VAPID).notify({ orderId: 'o2' }, { push: CALLED, email });
+    await serviceWith(VAPID).notify(
+      { waitlistTicketId: 't1' },
+      { push: CALLED, email },
+    );
+
+    expect(email).not.toHaveBeenCalled();
+    expect(sendNotification).toHaveBeenCalledTimes(2);
+  });
+
   it('does nothing without a subscription or an email', async () => {
     await serviceWith(VAPID).notify(
       { waitlistTicketId: 't1' },
@@ -323,6 +441,56 @@ describe('push translations', () => {
         '{organizationName}',
       ]);
       expect(placeholders(waitlist_called.body)).toEqual(['{ticketNumber}']);
+    },
+  );
+
+  it.each(
+    languagesEnum.enumValues.flatMap((language) =>
+      (
+        [
+          ['staff_order_unattended', ['{orderNumber}']],
+          ['staff_printer_offline', []],
+          ['staff_order_problem', ['{orderNumber}']],
+        ] as const
+      ).map(([key, body]) => [language, key, body] as const),
+    ),
+  )('%s %s has only the store name in its title', (language, key, body) => {
+    const messages = JSON.parse(
+      readFileSync(`src/i18n/${language}/push.json`, 'utf8'),
+    ) as Record<string, { title: string; body: string }>;
+
+    expect(placeholders(messages[key].title)).toEqual(['{organizationName}']);
+    expect(placeholders(messages[key].body) ?? []).toEqual(body);
+  });
+
+  it.each(
+    languagesEnum.enumValues.flatMap((language) =>
+      (
+        [
+          [
+            'attendance_submitted',
+            ['{employeeName}', '{period}', '{requestName}'],
+          ],
+          [
+            'attendance_reviewed',
+            ['{period}', '{requestName}', '{reviewerName}'],
+          ],
+        ] as const
+      ).map(([key, body]) => [language, key, body] as const),
+    ),
+  )(
+    '%s %s has the arguments the attendance notifications pass',
+    (language, key, body) => {
+      const messages = JSON.parse(
+        readFileSync(`src/i18n/${language}/push.json`, 'utf8'),
+      ) as Record<string, { title: string; body: string }>;
+
+      expect(placeholders(messages[key].title)).toEqual(
+        key === 'attendance_submitted'
+          ? ['{organizationName}', '{requestName}']
+          : ['{organizationName}', '{requestName}', '{result}'],
+      );
+      expect(placeholders(messages[key].body)).toEqual(body);
     },
   );
 

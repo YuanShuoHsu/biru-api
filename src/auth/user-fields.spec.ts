@@ -5,6 +5,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { readFileSync } from 'node:fs';
 
 import { createPGlite } from '../../test/pglite.js';
+import { passTwoFactor } from '../../test/two-factor-session.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import * as schema from '../db/schema/index.js';
 
@@ -68,6 +69,16 @@ describe('normalizeUserFields', () => {
       normalizeUserFields({ phoneNumber: 886912345678 }, 'update'),
     ).toThrow('phoneNumber must be a string');
   });
+
+  it('型別錯誤帶 code，讓 i18n 能翻譯', () => {
+    expect(() =>
+      normalizeUserFields({ phoneNumber: 886912345678 }, 'update'),
+    ).toThrow(
+      expect.objectContaining({
+        body: expect.objectContaining({ code: 'VALIDATION_ERROR' }),
+      }),
+    );
+  });
 });
 
 describe('user_name_phone_not_blank', () => {
@@ -128,6 +139,7 @@ describe('經由 Better Auth 更新使用者', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => zhTW } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,
@@ -164,6 +176,7 @@ describe('經由 Better Auth 更新使用者', () => {
       .getSetCookie()
       .map((value) => value.split(';')[0])
       .join('; ');
+    await passTwoFactor(client);
   }, 60_000);
 
   afterAll(async () => {
@@ -252,6 +265,42 @@ describe('經由 Better Auth 更新使用者', () => {
     expect(await columns()).toMatchObject({ first_name: 'Ann' });
   });
 
+  it('排行榜的身分與審核欄位不能經由 update-user 寫入', async () => {
+    for (const body of [
+      { leaderboardDisplay: 'name' },
+      { leaderboardNickname: 'Ann' },
+      { nameModerationStatus: 'passed' },
+    ]) {
+      const response = await request('/update-user', body);
+      expect(response.status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('名稱真的改變才要重新審核', async () => {
+    const status = async () =>
+      (
+        await client.query<{ name_moderation_status: string }>(
+          `select name_moderation_status from "user" where email = 'ann@example.com'`,
+        )
+      ).rows[0].name_moderation_status;
+    await client.query(
+      `update "user" set name_moderation_status = 'passed' where email = 'ann@example.com'`,
+    );
+
+    expect((await request('/update-user', { lastName: 'Lee' })).status).toBe(
+      200,
+    );
+    expect(await status()).toBe('passed');
+
+    expect((await request('/update-user', { name: 'Ann' })).status).toBe(200);
+    expect(await status()).toBe('passed');
+
+    expect((await request('/update-user', { name: 'Ann Lee' })).status).toBe(
+      200,
+    );
+    expect(await status()).toBe('pending');
+  });
+
   describe('電話重複', () => {
     const setPhone = (email: string, phoneNumber: string | null) =>
       client.query(`update "user" set phone_number = $2 where email = $1`, [
@@ -271,37 +320,47 @@ describe('經由 Better Auth 更新使用者', () => {
       await setPhone('bo@example.com', '+886922222222');
     });
 
-    it('不能改成別人的電話', async () => {
+    const phoneNumberOf = async (email: string) =>
+      (
+        await client.query<{ phone_number: string | null }>(
+          `select phone_number from "user" where email = $1`,
+          [email],
+        )
+      ).rows[0].phone_number;
+
+    it('兩位會員可以存同一支未驗證號碼', async () => {
       const response = await request('/update-user', {
         phoneNumber: '+886922222222',
       });
 
-      expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({
-        code: 'PHONE_NUMBER_ALREADY_EXISTS',
-        message: '此電話號碼已被註冊',
-      });
-    });
-
-    it('平台管理員把使用者的電話存成他原本的號碼時不算重複', async () => {
-      const response = await request('/admin/update-user', {
-        userId: await userId('bo@example.com'),
-        data: { phoneNumber: '+886922222222' },
-      });
-
       expect(response.status).toBe(200);
+      expect(await phoneNumberOf('ann@example.com')).toBe('+886922222222');
+      expect(await phoneNumberOf('bo@example.com')).toBe('+886922222222');
     });
 
-    it('平台管理員不能把使用者的電話改成別人的號碼，包含管理員自己的', async () => {
+    it('平台管理員可以把使用者的電話改成別人的未驗證號碼', async () => {
       const response = await request('/admin/update-user', {
         userId: await userId('bo@example.com'),
         data: { phoneNumber: '+886911111111' },
       });
 
-      expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({
-        code: 'PHONE_NUMBER_ALREADY_EXISTS',
-      });
+      expect(response.status).toBe(200);
+      expect(await phoneNumberOf('bo@example.com')).toBe('+886911111111');
+    });
+
+    it('同一支已驗證號碼不能出現兩次', async () => {
+      await client.query(
+        `update "user" set phone_number_verified = true where email = $1`,
+        ['ann@example.com'],
+      );
+      await setPhone('bo@example.com', '+886911111111');
+
+      await expect(
+        client.query(
+          `update "user" set phone_number_verified = true where email = $1`,
+          ['bo@example.com'],
+        ),
+      ).rejects.toThrow('user_verified_phone_number_unique');
     });
   });
 });

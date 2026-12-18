@@ -30,6 +30,13 @@ export class MenuSectionResponseDto {
   })
   orderTicketPrinterId: string | null;
 
+  @ApiProperty({
+    description: '工作站；null 時沿用上層分類',
+    nullable: true,
+    type: String,
+  })
+  kitchenStationId: string | null;
+
   @ApiProperty()
   createdAt: Date;
 

@@ -61,12 +61,14 @@ export const coupon = pgTable(
     isPublic: boolean('is_public').notNull().default(false),
     issueMinSpend: numeric('issue_min_spend', { precision: 10, scale: 2 }),
     issueTrigger: couponIssueTriggerEnum('issue_trigger'),
+    maxDiscountedQuantity: integer('max_discounted_quantity'),
     menuItemIds: text('menu_item_ids').array(),
     menuSectionIds: text('menu_section_ids').array(),
     minSubtotal: numeric('min_subtotal', { precision: 10, scale: 2 }),
     perUserLimit: integer('per_user_limit'),
     // 兌換所需點數；null = 不可用點數兌換
     pointsCost: integer('points_cost'),
+    requiredMenuSectionIds: text('required_menu_section_ids').array(),
     scope: couponScopeEnum('scope').notNull().default('order'),
     totalLimit: integer('total_limit'),
     usedCount: integer('used_count').notNull().default(0),
@@ -86,6 +88,7 @@ export const userCoupon = pgTable(
     couponId: text('coupon_id')
       .notNull()
       .references(() => coupon.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at'),
     grantedBy: text('granted_by'),
     orderId: text('order_id').references(() => order.id, {
       onDelete: 'set null',

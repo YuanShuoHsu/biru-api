@@ -115,9 +115,9 @@ export const sharedCartParticipant = pgTable(
     joinedAt: timestamp('joined_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    carriedOverAt: timestamp('carried_over_at', { withTimezone: true }),
   },
   (table) => [
-    index('shared_cart_participant_sharedCartId_idx').on(table.sharedCartId),
     uniqueIndex('shared_cart_participant_sharedCartId_deviceKey_unique').on(
       table.sharedCartId,
       table.deviceKey,

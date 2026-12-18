@@ -51,6 +51,8 @@ export const SALES_REPORT_NUMBER_FILTER_FIELDS = [
 export const SALES_REPORT_ITEM_NUMBER_FILTER_FIELDS = [
   'quantity',
   'refundedQuantity',
+  'likes',
+  'dislikes',
 ] as const;
 const SALES_REPORT_FIELDS = [
   ...SALES_REPORT_GROUP_FIELDS,
@@ -145,6 +147,18 @@ export class SalesReportRowDto extends SalesReportTotalsDto {
     description: '僅 menuItem／category：退款時間落在區間內的退款份數',
   })
   refundedQuantity?: number;
+
+  @ApiPropertyOptional({
+    description:
+      '僅 menuItem／category：上述訂單中該品項（不含被加購）的訂單品項收到的顧客回饋讚數',
+  })
+  likes?: number;
+
+  @ApiPropertyOptional({
+    description:
+      '僅 menuItem／category：上述訂單中該品項（不含被加購）的訂單品項收到的顧客回饋倒讚數',
+  })
+  dislikes?: number;
 }
 
 export class SalesReportResponseDto {

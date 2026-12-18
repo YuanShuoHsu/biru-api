@@ -11,15 +11,22 @@ import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { EquipmentNotificationsService } from '../equipment/equipment-notifications.service.js';
+import { ImageOrphansService } from '../images/image-orphans.service.js';
 import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
+import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
+import { PurchaseOrdersService } from '../inventory/purchase-orders.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
 import { PointsService } from '../points/points.service.js';
 import { PushService } from '../push/push.service.js';
+import { StaffNotificationsService } from '../push/staff-notifications.service.js';
+import { InvoiceNotificationsService } from '../reports/invoice-notifications.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
+import { NameModerationService } from '../users/name-moderation.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
 const ECPAY_CALLBACK_LOG_RETENTION_MONTHS = 6;
@@ -34,31 +41,56 @@ export class TasksService {
     private readonly attendanceNotificationsService: AttendanceNotificationsService,
     private readonly couponsService: CouponsService,
     private readonly deletedRecordsService: DeletedRecordsService,
+    private readonly equipmentNotificationsService: EquipmentNotificationsService,
+    private readonly imageOrphansService: ImageOrphansService,
     private readonly inventoryNotificationsService: InventoryNotificationsService,
+    private readonly inventoryTransactionsService: InventoryTransactionsService,
     private readonly memberTiersService: MemberTiersService,
     private readonly menuStockService: MenuStockService,
     private readonly orderNotificationsService: OrderNotificationsService,
     private readonly ordersService: OrdersService,
     private readonly payrollRulesService: PayrollRulesService,
     private readonly pointsService: PointsService,
+    private readonly purchaseOrdersService: PurchaseOrdersService,
     private readonly pushService: PushService,
     private readonly sharedCartsService: SharedCartsService,
     private readonly waitlistService: WaitlistService,
+    private readonly invoiceNotificationsService: InvoiceNotificationsService,
+    private readonly nameModerationService: NameModerationService,
+    private readonly staffNotificationsService: StaffNotificationsService,
   ) {}
 
   private lastOverdueCheck = new Date();
 
-  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  @Cron(CronExpression.EVERY_MINUTE)
   async handleWaitlistOverdueCron() {
-    const since = this.lastOverdueCheck;
-    this.lastOverdueCheck = new Date();
+    const checkedAt = new Date();
 
     try {
-      const skipped = await this.waitlistService.processOverdueTickets(since);
-
-      if (skipped) this.logger.log(`自動過號 ${skipped} 張逾時的候位號碼牌`);
+      await this.waitlistService.emitNewlyOverdue(this.lastOverdueCheck);
+      this.lastOverdueCheck = checkedAt;
     } catch (error) {
       this.logger.error('處理逾時候位號碼牌失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  async handleStaffAlertsCron() {
+    try {
+      const notified =
+        await this.staffNotificationsService.notifyUnattendedOrders();
+
+      if (notified) this.logger.log(`推播 ${notified} 張沒人看的新訂單`);
+    } catch (error) {
+      this.logger.error('推播沒人看的新訂單失敗', error);
+    }
+    try {
+      const notified =
+        await this.staffNotificationsService.notifyOfflinePrinters();
+
+      if (notified) this.logger.log(`推播 ${notified} 台離線的發票機`);
+    } catch (error) {
+      this.logger.error('推播離線的發票機失敗', error);
     }
   }
 
@@ -99,6 +131,24 @@ export class TasksService {
       if (failed) this.logger.error(`${failed} 位會員的到期等級評定失敗`);
     } catch (error) {
       this.logger.error('評定到期的會員等級失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleExpiredLotsCron() {
+    try {
+      const organizations =
+        await this.inventoryTransactionsService.wasteExpiredLots();
+      for (const organizationId of organizations)
+        await this.menuStockService.refresh(organizationId);
+
+      if (organizations.length)
+        this.logger.log(`${organizations.length} 間門市的到期批次已記為報廢`);
+    } catch (error) {
+      this.logger.error('到期批次記為報廢失敗', error);
     }
   }
 
@@ -159,6 +209,50 @@ export class TasksService {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
   })
+  async handlePurchaseOrderDraftsCron() {
+    try {
+      const drafted = await this.purchaseOrdersService.generateDrafts();
+
+      if (drafted) this.logger.log(`產生或補入 ${drafted} 張採購單草稿`);
+    } catch (error) {
+      this.logger.error('產生採購單草稿失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handlePriceChangeDigestCron() {
+    try {
+      const notified =
+        await this.inventoryNotificationsService.notifyPriceChangeDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封食材報價變動摘要`);
+    } catch (error) {
+      this.logger.error('寄送食材報價變動摘要失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleMaintenanceDigestCron() {
+    try {
+      const notified =
+        await this.equipmentNotificationsService.notifyMaintenanceDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封設備保養提醒`);
+    } catch (error) {
+      this.logger.error('寄送設備保養提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
   async handleDailySalesDigestCron() {
     try {
       const notified =
@@ -175,13 +269,39 @@ export class TasksService {
     timeZone: PLATFORM_TIMEZONE,
   })
   async handlePlatformDailyDigestCron() {
+    let sweptImages = 0;
+    try {
+      const { kinds } = await this.imageOrphansService.sweep(true);
+      sweptImages = kinds.reduce((sum, { count }) => sum + count, 0);
+    } catch (error) {
+      this.logger.error('清除孤兒圖片失敗', error);
+    }
+
     try {
       const notified =
-        await this.orderNotificationsService.notifyPlatformDailyDigest();
+        await this.orderNotificationsService.notifyPlatformDailyDigest(
+          new Date(),
+          sweptImages,
+        );
 
       if (notified) this.logger.log(`寄出 ${notified} 封全平台每日總覽`);
     } catch (error) {
       this.logger.error('寄送全平台每日總覽失敗', error);
+    }
+  }
+
+  @Cron('0 9 1 1,3,5,7,9,11 *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleInvoiceFilingReminderCron() {
+    try {
+      const notified =
+        await this.invoiceNotificationsService.notifyFilingReminder();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封發票申報提醒`);
+    } catch (error) {
+      this.logger.error('寄送發票申報提醒失敗', error);
     }
   }
 
@@ -226,6 +346,31 @@ export class TasksService {
     }
   }
 
+  // https://docs.nestjs.com/techniques/task-scheduling#declarative-cron-jobs
+  @Cron(CronExpression.EVERY_HOUR, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
+  async handleNameModerationCron() {
+    if (this.nameModerationService.enabled) {
+      try {
+        const moderated = await this.nameModerationService.moderatePending();
+
+        if (moderated) this.logger.log(`審核 ${moderated} 個名稱與暱稱`);
+      } catch (error) {
+        this.logger.error('審核名稱與暱稱失敗', error);
+      }
+    }
+
+    try {
+      const notified = await this.nameModerationService.notifyRejectedNames();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封名稱未通過審核通知`);
+    } catch (error) {
+      this.logger.error('寄送名稱未通過審核通知失敗', error);
+    }
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_3AM, {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
@@ -234,6 +379,7 @@ export class TasksService {
     const cleanupTargets = [
       { label: 'Sessions', table: schema.session },
       { label: 'Verifications', table: schema.verification },
+      { label: 'Tablet pairings', table: schema.tabletPairing },
     ];
 
     const now = new Date();

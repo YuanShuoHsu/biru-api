@@ -47,7 +47,12 @@ vi.mock('node:crypto', async (importOriginal) => {
 
 const ORG = 'org';
 const SLUG = 'biru';
-const AMY = { id: 'amy', name: 'Amy', sessionId: 'amy-session' };
+const AMY = {
+  id: 'amy',
+  name: 'Amy',
+  nameModerationStatus: 'passed' as const,
+  sessionId: 'amy-session',
+};
 
 const cookiesOf = ({ name, value }: IssuedSharedCartParticipant) => ({
   [name]: value,
@@ -138,7 +143,10 @@ describe('SharedCartsService', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('elsewhere', 'Elsewhere', 'elsewhere', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('elsewhere-menu', 'elsewhere', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}'), ('foreign', 'elsewhere-menu', '{"zh-TW":"別家"}');
-       insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now()), ('foreign-offer', 'foreign', 50, now());`,
+       insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now()), ('foreign-offer', 'foreign', 50, now());
+       insert into modifier_group (id, menu_id, display_name) values ('extras', 'menu', '{"zh-TW":"加料"}');
+       insert into modifier (id, modifier_group_id, display_name, price_adjustment) values ('extra-shot', 'extras', '{"zh-TW":"加濃縮"}', 15);
+       insert into menu_item_modifier_group (id, menu_item_id, modifier_group_id) values ('latte-extras', 'latte', 'extras');`,
     );
   }, 120_000);
 
@@ -241,6 +249,22 @@ describe('SharedCartsService', () => {
 
       expect(cart.participants[0].nickname).toBe(`${'😀'.repeat(19)}🍵`);
     });
+
+    it.each(['pending', 'rejected'] as const)(
+      'keeps a %s member name out of the default nickname',
+      async (nameModerationStatus) => {
+        const { cart } = await service.create(
+          SLUG,
+          { mode: 'pickup' },
+          { ...AMY, nameModerationStatus },
+          undefined,
+          undefined,
+        );
+
+        expect(cart.participants[0]).toMatchObject({ avatar: 'member' });
+        expect(cart.participants[0].nickname).not.toBe('Amy');
+      },
+    );
 
     it('refuses the member avatar to a guest', async () => {
       await expect(
@@ -742,6 +766,7 @@ describe('SharedCartsService', () => {
         items: [],
         me: {
           avatar: 'dog',
+          carriedOverAt: null,
           id: guest.cart.me.id,
           image: null,
           nickname: '小華',
@@ -750,8 +775,10 @@ describe('SharedCartsService', () => {
         mode: 'pickup',
         outgoingRequest: null,
         participants: [],
+        priceCurrency: 'TWD',
         requests: [],
         socketToken: expect.any(String),
+        subtotal: '0.00',
         tableNumber: null,
       });
       expect(
@@ -1382,6 +1409,7 @@ describe('SharedCartsService', () => {
 
       expect(cart.me).toEqual({
         ...anonymous(host.cart.me.id),
+        carriedOverAt: null,
         status: 'active',
       });
       expect(await linkOf(host.cart.me.id)).toEqual({
@@ -1395,7 +1423,12 @@ describe('SharedCartsService', () => {
       ['signed out on this device', null],
       [
         'signed in as someone else',
-        { id: 'ben', name: 'Ben', sessionId: 'ben-session' },
+        {
+          id: 'ben',
+          name: 'Ben',
+          nameModerationStatus: 'passed' as const,
+          sessionId: 'ben-session',
+        },
       ],
     ])('drops the member profile at once when %s', async (_, member) => {
       const host = await service.create(
@@ -1414,6 +1447,7 @@ describe('SharedCartsService', () => {
 
       expect(cart.me).toEqual({
         ...anonymous(host.cart.me.id),
+        carriedOverAt: null,
         status: 'active',
       });
       expect((await linkOf(host.cart.me.id)).userId).toBeNull();
@@ -1529,6 +1563,7 @@ describe('SharedCartsService', () => {
       expect(cart.items).toEqual([
         {
           addOns: [],
+          amount: null,
           id: 'item',
           menuItemId: 'latte',
           modifiers: { size: ['large'] },
@@ -1536,6 +1571,11 @@ describe('SharedCartsService', () => {
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: 'HalfSugar',
+          unavailable: {
+            code: 'menuItemOptionsInvalid',
+            message: 'menuItemOptionsInvalid',
+          },
+          unitPrice: null,
         },
       ]);
       const [row] = await db.select().from(sharedCart);
@@ -1672,6 +1712,7 @@ describe('SharedCartsService', () => {
       expect(added.cart.items).toEqual([
         {
           addOns: [],
+          amount: '200.00',
           id: expect.any(String),
           menuItemId: 'latte',
           modifiers: {},
@@ -1679,6 +1720,8 @@ describe('SharedCartsService', () => {
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: null,
+          unavailable: null,
+          unitPrice: '100.00',
         },
         expect.objectContaining({
           menuItemId: 'cake',
@@ -1735,6 +1778,153 @@ describe('SharedCartsService', () => {
         [true, 2],
         [true, 3],
       ]);
+    });
+
+    const carryOver = (
+      guest: SharedCartResult,
+      items: ReturnType<typeof item>[],
+    ) =>
+      service.addItems(
+        SLUG,
+        { carryOver: true, items },
+        null,
+        cookiesOf(guest.issued),
+      );
+
+    const carriedOverAtOf = async ({ cart }: SharedCartResult) =>
+      (
+        await db
+          .select({ carriedOverAt: sharedCartParticipant.carriedOverAt })
+          .from(sharedCartParticipant)
+          .where(eq(sharedCartParticipant.id, cart.me.id))
+      )[0].carriedOverAt;
+
+    it('carries a personal cart over only once per participant', async () => {
+      const host = await startPickup();
+      const guest = await joinApproved(host);
+      expect(guest.cart.me.carriedOverAt).toBeNull();
+
+      const { cart } = await carryOver(guest, [item('cake')]);
+
+      expect(cart.me.carriedOverAt).toEqual(expect.any(Date));
+      expect(cart.rejected).toEqual([]);
+      await expect(carryOver(guest, [item('cake')])).rejects.toMatchObject({
+        response: { code: 'sharedCartAlreadyCarriedOver' },
+        status: 409,
+      });
+      expect((await addItems(guest, [item()])).cart.rejected).toEqual([]);
+      expect(await db.select().from(sharedCartItem)).toHaveLength(2);
+      expect(
+        (await service.findCurrent(SLUG, null, cookiesOf(host.issued))).cart.me
+          .carriedOverAt,
+      ).toBeNull();
+    });
+
+    it('answers a repeated carry-over with 409 and adds nothing more', async () => {
+      const host = await startPickup();
+
+      const results = await Promise.allSettled([
+        carryOver(host, [item()]),
+        carryOver(host, [item()]),
+      ]);
+
+      expect(results.map(({ status }) => status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      expect(await db.select().from(sharedCartItem)).toHaveLength(1);
+    });
+
+    it('adds the items that can be ordered and reports the rest', async () => {
+      const host = await startPickup();
+      await db
+        .update(schema.offer)
+        .set({ availability: 'SoldOut' })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const { cart } = await carryOver(host, [
+          item('cake'),
+          item('latte', 2),
+          item('foreign'),
+        ]);
+
+        expect(cart.items).toMatchObject([
+          { menuItemId: 'latte', quantity: 2 },
+        ]);
+        expect(cart.rejected).toEqual([
+          {
+            code: 'menuItemUnavailable',
+            index: 0,
+            message: expect.any(String),
+          },
+          { code: 'menuChanged', index: 2, message: expect.any(String) },
+        ]);
+        expect(await carriedOverAtOf(host)).toEqual(expect.any(Date));
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availability: 'InStock' })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('marks the carry-over even when no item can be added', async () => {
+      const host = await startPickup();
+
+      const { cart } = await carryOver(host, [item('foreign'), item('gone')]);
+
+      expect(cart.items).toEqual([]);
+      expect(cart.rejected.map(({ index }) => index)).toEqual([0, 1]);
+      expect(await carriedOverAtOf(host)).toEqual(expect.any(Date));
+    });
+
+    it('applies a purchase limit to the carried-over rows combined', async () => {
+      const host = await startPickup();
+      await db
+        .update(schema.offer)
+        .set({ eligibleQuantity: { maxValue: 3 } })
+        .where(eq(schema.offer.id, 'latte-offer'));
+
+      try {
+        const { cart } = await carryOver(host, [
+          item('latte', 2),
+          item('latte', 2),
+          item('latte', 1),
+          item('cake'),
+        ]);
+
+        expect(
+          cart.items.map(({ menuItemId, quantity }) => [menuItemId, quantity]),
+        ).toEqual([
+          ['latte', 2],
+          ['latte', 1],
+          ['cake', 1],
+        ]);
+        expect(cart.rejected).toMatchObject([
+          { code: 'eligibleQuantityExceeded', index: 1 },
+        ]);
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ eligibleQuantity: null })
+          .where(eq(schema.offer.id, 'latte-offer'));
+      }
+    });
+
+    it('does not mark the carry-over when the cart cannot take the items', async () => {
+      const host = await startPickup();
+      await addItems(
+        host,
+        Array.from({ length: 50 }, () => item()),
+      );
+
+      await expect(carryOver(host, [item()])).rejects.toMatchObject({
+        response: { code: 'sharedCartItemsFull' },
+      });
+      expect(await carriedOverAtOf(host)).toBeNull();
+      await db.delete(sharedCartItem);
+      await expect(carryOver(host, [item()])).resolves.toBeDefined();
     });
 
     it('refreshes the cart activity on every change', async () => {
@@ -1830,6 +2020,190 @@ describe('SharedCartsService', () => {
       expect(await db.select().from(sharedCartItem)).toMatchObject([
         { menuItemId: 'latte' },
       ]);
+    });
+
+    it('prices every item and the subtotal in the store currency', async () => {
+      const host = await startPickup();
+      const guest = await joinApproved(host);
+
+      await addItems(host, [
+        { ...item('latte', 2), modifiers: { extras: ['extra-shot'] } },
+      ]);
+      const { cart } = await addItems(guest, [item('cake', 3)]);
+
+      expect(cart.items).toMatchObject([
+        { amount: '230.00', unitPrice: '115.00' },
+        { amount: '240.00', unitPrice: '80.00' },
+      ]);
+      expect(cart).toMatchObject({ priceCurrency: 'TWD', subtotal: '470.00' });
+    });
+
+    it('leaves an item that can no longer be ordered unpriced and out of the subtotal', async () => {
+      const host = await startPickup();
+      await addItems(host, [item('latte', 2), item('cake')]);
+      await db
+        .update(schema.offer)
+        .set({ availability: 'SoldOut' })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const { cart } = await service.findCurrent(
+          SLUG,
+          null,
+          cookiesOf(host.issued),
+        );
+
+        expect(cart.items).toMatchObject([
+          {
+            amount: '200.00',
+            menuItemId: 'latte',
+            unavailable: null,
+            unitPrice: '100.00',
+          },
+          {
+            amount: null,
+            menuItemId: 'cake',
+            unavailable: { code: 'menuItemUnavailable' },
+            unitPrice: null,
+          },
+        ]);
+        expect(cart.subtotal).toBe('200.00');
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availability: 'InStock' })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('leaves an item outside its available hours unpriced unless the cart is for pickup', async () => {
+      const dineIn = await service.create(
+        SLUG,
+        { mode: 'dineIn' },
+        null,
+        tableSession(3),
+        undefined,
+      );
+      await addItems(dineIn, [item('latte'), item('cake')]);
+      const pickup = await startPickup();
+      await addItems(pickup, [item('cake')]);
+      const laterHour = String(
+        (new Date().getUTCHours() + 8 + 2) % 24,
+      ).padStart(2, '0');
+      await db
+        .update(schema.offer)
+        .set({ availableHours: `Mo-Su ${laterHour}:00-${laterHour}:30` })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const { cart } = await service.findCurrent(
+          SLUG,
+          null,
+          cookiesOf(dineIn.issued),
+        );
+        expect(cart.items).toMatchObject([
+          { amount: '100.00', menuItemId: 'latte', unitPrice: '100.00' },
+          {
+            amount: null,
+            menuItemId: 'cake',
+            unavailable: { code: 'menuItemUnavailableAtTime' },
+            unitPrice: null,
+          },
+        ]);
+        expect(cart.subtotal).toBe('100.00');
+        expect(
+          (await service.findCurrent(SLUG, null, cookiesOf(pickup.issued))).cart
+            .items,
+        ).toMatchObject([{ amount: '80.00', unitPrice: '80.00' }]);
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availableHours: null })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('refuses to add or change to an item outside its available hours unless the cart is for pickup', async () => {
+      const dineIn = await service.create(
+        SLUG,
+        { mode: 'dineIn' },
+        null,
+        tableSession(3),
+        undefined,
+      );
+      const { cart } = await addItems(dineIn, [item('latte')]);
+      const pickup = await startPickup();
+      const laterHour = String(
+        (new Date().getUTCHours() + 8 + 2) % 24,
+      ).padStart(2, '0');
+      await db
+        .update(schema.offer)
+        .set({ availableHours: `Mo-Su ${laterHour}:00-${laterHour}:30` })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        await expect(addItems(dineIn, [item('cake')])).rejects.toMatchObject({
+          response: { code: 'menuItemUnavailableAtTime' },
+        });
+        await expect(
+          service.updateItem(
+            SLUG,
+            cart.items[0].id,
+            item('cake'),
+            null,
+            cookiesOf(dineIn.issued),
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'menuItemUnavailableAtTime' },
+        });
+        expect(
+          (await addItems(pickup, [item('cake')])).cart.items,
+        ).toMatchObject([{ menuItemId: 'cake', unitPrice: '80.00' }]);
+        expect(
+          (await service.findCurrent(SLUG, null, cookiesOf(dineIn.issued))).cart
+            .items,
+        ).toMatchObject([{ menuItemId: 'latte' }]);
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availableHours: null })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('prices each participant within a purchase limit the order only checks at checkout', async () => {
+      await db
+        .update(schema.offer)
+        .set({ eligibleQuantity: { maxValue: 1 } })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const host = await startPickup();
+        const guest = await joinApproved(host);
+        await addItems(host, [item('cake')]);
+        const { cart } = await addItems(guest, [item('cake')]);
+
+        expect(cart.items).toMatchObject([
+          { amount: '80.00', unitPrice: '80.00' },
+          { amount: '80.00', unitPrice: '80.00' },
+        ]);
+        expect(cart.subtotal).toBe('160.00');
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ eligibleQuantity: null })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('shows a pending requester no subtotal', async () => {
+      const host = await startPickup();
+      await addItems(host, [item('latte', 2)]);
+      const guest = await requestToJoin(host.cart.code);
+
+      expect(
+        (await service.findCurrent(SLUG, null, cookiesOf(guest.issued))).cart,
+      ).toMatchObject({ items: [], priceCurrency: 'TWD', subtotal: '0.00' });
     });
 
     it('refuses items of another cart', async () => {

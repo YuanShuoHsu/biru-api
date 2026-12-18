@@ -3,17 +3,16 @@ import {
   ConflictException,
   ForbiddenException,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import { WsException } from '@nestjs/websockets';
 
-import { captureException } from '@sentry/nestjs';
+import { getCurrentScope } from '@sentry/nestjs';
 import { I18nService, I18nValidationException } from 'nestjs-i18n';
 
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
 import { AllWsExceptionsFilter } from './all-ws-exceptions.filter.js';
-
-vi.mock('@sentry/nestjs', () => ({ captureException: vi.fn() }));
 
 describe('AllWsExceptionsFilter', () => {
   const setup = ({
@@ -51,7 +50,6 @@ describe('AllWsExceptionsFilter', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
-    vi.mocked(captureException).mockClear();
   });
 
   it('WsException 以官方結構送出，不記錄錯誤', () => {
@@ -105,8 +103,8 @@ describe('AllWsExceptionsFilter', () => {
     });
   });
 
-  it.each(['22021', '22P05'])(
-    '資料庫拒收的文字（%s，含 NUL）送出翻譯後的 badRequest',
+  it.each(['22021', '22P05', '22009'])(
+    '資料庫拒收的值（%s：含 NUL 的文字或超過西元 9999 年的時間）送出翻譯後的 badRequest',
     (code) => {
       const { emit, catch: handle } = setup();
 
@@ -225,15 +223,25 @@ describe('AllWsExceptionsFilter', () => {
     });
   });
 
-  it('WsException 與 4xx 不送 Sentry，非預期錯誤才送', () => {
+  it('WsException 與 4xx 不送 Sentry，非預期錯誤與 5xx 才送', () => {
     const { catch: handle } = setup();
+    const captureException = vi.spyOn(getCurrentScope(), 'captureException');
     const error = new Error('boom');
+    const unavailable = new ServiceUnavailableException();
 
     handle(new WsException('bad'));
     handle(new ForbiddenException());
     handle(error);
+    handle(unavailable);
 
-    expect(captureException).toHaveBeenCalledOnce();
-    expect(captureException).toHaveBeenCalledWith(error);
+    expect(captureException).toHaveBeenCalledTimes(2);
+    expect(captureException).toHaveBeenNthCalledWith(
+      1,
+      error,
+      expect.objectContaining({
+        mechanism: expect.objectContaining({ handled: false }),
+      }),
+    );
+    expect(captureException).toHaveBeenNthCalledWith(2, unavailable, undefined);
   });
 });

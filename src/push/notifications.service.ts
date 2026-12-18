@@ -2,11 +2,20 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { I18nService } from 'nestjs-i18n';
 import webpush, { type RequestOptions } from 'web-push';
 
-import { pushSubscription, type PushSubscription } from '../db/schema/push.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
+import type { Language } from '../db/schema/enums.js';
+import {
+  pushSubscription,
+  pushSubscriptionTarget,
+  type PushSubscription,
+} from '../db/schema/push.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import type {
   I18nPath,
@@ -17,14 +26,23 @@ import { pinnedAgent, resolvePublicAddresses } from './public-address.js';
 
 const PUSH_TIMEOUT_MS = 10_000;
 
-export type PushRecipient = { waitlistTicketId: string } | { orderId: string };
+type PushRecipient = { waitlistTicketId: string } | { orderId: string };
+
+export type PushAction = {
+  action: string;
+  title: I18nPath;
+  path: string;
+};
 
 export type PushMessage = {
   title: I18nPath;
   body: I18nPath;
   args: Record<string, string>;
+  localizedArgs?: (lang: Language) => Record<string, string>;
   path: string;
+  tag: string;
   ttlSeconds: number;
+  actions?: PushAction[];
 };
 
 type VapidDetails = NonNullable<RequestOptions['vapidDetails']>;
@@ -33,12 +51,14 @@ type VapidDetails = NonNullable<RequestOptions['vapidDetails']>;
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
   private readonly vapidDetails: VapidDetails | null;
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     configService: ConfigService,
   ) {
+    this.i18n = withLiteralArgs(i18n);
     const publicKey = configService.get<string>('NEXT_PUBLIC_VAPID_PUBLIC_KEY');
     const privateKey = configService.get<string>('VAPID_PRIVATE_KEY');
     const contact = configService.get<string>('MAIL_USER');
@@ -57,15 +77,19 @@ export class NotificationsService {
   ): Promise<void> {
     if (this.vapidDetails) {
       const subscriptions = await this.db
-        .select()
+        .select(getTableColumns(pushSubscription))
         .from(pushSubscription)
+        .innerJoin(
+          pushSubscriptionTarget,
+          eq(pushSubscriptionTarget.subscriptionId, pushSubscription.id),
+        )
         .where(
           and(
             eq(pushSubscription.app, 'storefront'),
             'orderId' in recipient
-              ? eq(pushSubscription.orderId, recipient.orderId)
+              ? eq(pushSubscriptionTarget.orderId, recipient.orderId)
               : eq(
-                  pushSubscription.waitlistTicketId,
+                  pushSubscriptionTarget.waitlistTicketId,
                   recipient.waitlistTicketId,
                 ),
           ),
@@ -77,6 +101,25 @@ export class NotificationsService {
         return;
     }
     await email?.();
+  }
+
+  async pushToAdminUsers(
+    userIds: string[],
+    message: PushMessage,
+  ): Promise<boolean> {
+    if (!this.vapidDetails || !userIds.length) return false;
+
+    const subscriptions = await this.db
+      .select()
+      .from(pushSubscription)
+      .where(
+        and(
+          eq(pushSubscription.app, 'admin'),
+          inArray(pushSubscription.userId, userIds),
+        ),
+      );
+
+    return this.pushAll(subscriptions, message, this.vapidDetails);
   }
 
   private async pushAll(
@@ -94,9 +137,19 @@ export class NotificationsService {
 
   private async pushTo(
     { id, endpoint, p256dh, auth, lang }: PushSubscription,
-    { title, body, args, path, ttlSeconds }: PushMessage,
+    {
+      title,
+      body,
+      args: sharedArgs,
+      localizedArgs,
+      path,
+      tag,
+      ttlSeconds,
+      actions,
+    }: PushMessage,
     vapidDetails: VapidDetails,
   ): Promise<boolean> {
+    const args = { ...sharedArgs, ...localizedArgs?.(lang) };
     const { hostname, protocol } = new URL(endpoint);
     const addresses =
       protocol === 'https:'
@@ -116,6 +169,14 @@ export class NotificationsService {
           title: this.i18n.t(title, { lang, args }),
           body: this.i18n.t(body, { lang, args }),
           path: `/${lang}${path}`,
+          tag,
+          ...(actions && {
+            actions: actions.map((pushAction) => ({
+              action: pushAction.action,
+              title: this.i18n.t(pushAction.title, { lang }),
+              path: `/${lang}${pushAction.path}`,
+            })),
+          }),
         }),
         {
           agent,

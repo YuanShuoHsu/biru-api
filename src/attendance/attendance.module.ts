@@ -1,39 +1,62 @@
 import { Module } from '@nestjs/common';
 
 import { MailsModule } from '../mails/mails.module.js';
+import { NotificationsModule } from '../push/notifications.module.js';
 
+import { AttendanceAnnualLeaveNoticeCsvService } from './attendance-annual-leave-notice-csv.service.js';
+import { AttendanceAvailabilityController } from './attendance-availability.controller.js';
+import { AttendanceAvailabilityService } from './attendance-availability.service.js';
+import { AttendanceHolidaySubstituteCsvService } from './attendance-holiday-substitute-csv.service.js';
+import { AttendanceEmployeeCsvService } from './attendance-employee-csv.service.js';
 import { AttendanceEmployeesController } from './attendance-employees.controller.js';
 import { AttendanceEmployeesService } from './attendance-employees.service.js';
 import { AttendanceLeavesController } from './attendance-leaves.controller.js';
+import { AttendanceLeaveBalanceCsvService } from './attendance-leave-balance-csv.service.js';
+import { AttendanceLeaveCaseCsvService } from './attendance-leave-case-csv.service.js';
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
 import { AttendanceNotificationsService } from './attendance-notifications.service.js';
 import { AttendanceParentalController } from './attendance-parental.controller.js';
+import { AttendanceParentalReturnCsvService } from './attendance-parental-return-csv.service.js';
 import { AttendanceParentalService } from './attendance-parental.service.js';
 import { AttendanceRequestsController } from './attendance-requests.controller.js';
 import { AttendanceRequestsService } from './attendance-requests.service.js';
+import { AttendanceShiftCsvService } from './attendance-shift-csv.service.js';
 import { AttendanceShiftTypesController } from './attendance-shift-types.controller.js';
 import { AttendanceShiftTypesService } from './attendance-shift-types.service.js';
 import { AttendanceShiftsController } from './attendance-shifts.controller.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import { AttendanceStaffingService } from './attendance-staffing.service.js';
+import { StaffBenefitsService } from './staff-benefits.service.js';
 
 @Module({
-  imports: [MailsModule],
+  imports: [MailsModule, NotificationsModule],
   controllers: [
     AttendanceEmployeesController,
     AttendanceShiftTypesController,
     AttendanceShiftsController,
+    AttendanceAvailabilityController,
     AttendanceRequestsController,
     AttendanceLeavesController,
     AttendanceParentalController,
   ],
   providers: [
     AttendanceEmployeesService,
+    AttendanceEmployeeCsvService,
     AttendanceShiftTypesService,
     AttendanceShiftsService,
+    AttendanceShiftCsvService,
+    AttendanceStaffingService,
+    AttendanceAvailabilityService,
     AttendanceRequestsService,
     AttendanceLeavesService,
+    AttendanceLeaveCaseCsvService,
+    AttendanceLeaveBalanceCsvService,
+    AttendanceAnnualLeaveNoticeCsvService,
+    AttendanceHolidaySubstituteCsvService,
     AttendanceNotificationsService,
     AttendanceParentalService,
+    AttendanceParentalReturnCsvService,
+    StaffBenefitsService,
   ],
   exports: [
     AttendanceEmployeesService,

@@ -1,6 +1,7 @@
 // https://better-auth.com/docs/concepts/hooks
 
 import { Logger } from '@nestjs/common';
+import { BASE_ERROR_CODES } from 'better-auth';
 
 import {
   APIError,
@@ -8,6 +9,7 @@ import {
   getSessionFromCtx,
   isAPIError,
 } from 'better-auth/api';
+import { TWO_FACTOR_ERROR_CODES } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { v4 as uuidv4 } from 'uuid';
@@ -18,6 +20,7 @@ import {
   resolveChangeLabels,
 } from '../common/utils/audit-resources.js';
 import * as schema from '../db/schema/index.js';
+import type { LoginMethod } from '../db/schema/users.js';
 import { forgetDeletedUser } from '../deleted-records/forget-user.js';
 import {
   latestDeletedRecordId,
@@ -31,6 +34,7 @@ import {
 } from './closure-guards.js';
 import { assertUserDeletable } from './deletion-guards.js';
 import type { LocalizeAuthError } from './i18n.js';
+import { hasTwoFactorSession } from './login-method.js';
 import { assertKeepsOwner, assertMayManageMember } from './owner-guards.js';
 import { removeRevokedPlatformAdminMemberships } from './platform-admin-members.js';
 import { rememberSignInLanguage } from './sign-up-language.js';
@@ -40,6 +44,7 @@ import type {
   AuditChanges,
   AuditResource,
 } from '../db/schema/audit.js';
+import type { NameModerationService } from '../users/name-moderation.service.js';
 
 const logger = new Logger('AuthAudit');
 
@@ -404,6 +409,108 @@ const requestsManyRoles = (requested: unknown) => {
   );
 };
 
+// 新增通行金鑰（generate-register-options、verify-registration）已由 plugin 要求近期登入
+const FRESH_SESSION_PATHS = new Set(['/passkey/delete-passkey']);
+
+// https://better-auth.com/docs/concepts/session-management#session-freshness
+const assertFreshSession = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx(ctx);
+  if (!session) return;
+
+  const { freshAge } = ctx.context.sessionConfig;
+  if (
+    freshAge !== 0 &&
+    Date.now() - new Date(session.session.createdAt).getTime() >=
+      freshAge * 1000
+  )
+    throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
+};
+
+// 用 Google 或 Email 驗證登入的 session 新增通行金鑰後，就能以通行金鑰登入而不必通過兩步驟驗證
+const PASSKEY_REGISTER_PATHS = new Set([
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+]);
+
+const assertPasskeyRegistrable = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx<
+    { twoFactorEnabled?: boolean | null },
+    { loginMethod?: LoginMethod | null; impersonatedBy?: string | null }
+  >(ctx);
+  if (session?.session.impersonatedBy)
+    throw new APIError('FORBIDDEN', {
+      message: 'A passkey cannot be added while impersonating',
+      code: 'IMPERSONATED_SESSION_CANNOT_ADD_PASSKEY',
+    });
+  if (session?.user.twoFactorEnabled && !hasTwoFactorSession(session))
+    throw new APIError('FORBIDDEN', {
+      message: 'Sign in again with two-step verification to add a passkey',
+      code: 'PASSKEY_REQUIRES_TWO_FACTOR_SIGN_IN',
+    });
+};
+
+// https://better-auth.com/docs/plugins/admin
+// https://better-auth.com/docs/plugins/organization
+// 平台管理員與門市成員在後台用到的 plugin 端點也要先通過兩步驟驗證；只放行唯讀查詢與本人的加入、離開流程
+const TWO_FACTOR_EXEMPT_PATHS = new Set([
+  '/admin/stop-impersonating',
+  '/organization/accept-invitation',
+  '/organization/get-active-member',
+  '/organization/get-active-member-role',
+  '/organization/get-invitation',
+  '/organization/leave',
+  '/organization/list',
+  '/organization/list-user-invitations',
+  '/organization/reject-invitation',
+  '/organization/set-active',
+]);
+
+const requiresTwoFactorSession = (path: string) =>
+  (path.startsWith('/admin/') || path.startsWith('/organization/')) &&
+  !TWO_FACTOR_EXEMPT_PATHS.has(path);
+
+const assertAdminTwoFactorSession = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx<
+    { twoFactorEnabled?: boolean | null; role?: string | null },
+    { loginMethod?: LoginMethod | null; impersonatedBy?: string | null }
+  >(ctx);
+  if (!session || hasTwoFactorSession(session)) return;
+
+  const isPlatformAdmin = session.user.role === 'admin';
+  const appliesToUser = ctx.path.startsWith('/admin/')
+    ? isPlatformAdmin
+    : isPlatformAdmin ||
+      !!(await authDb().query.member.findFirst({
+        where: eq(schema.member.userId, session.user.id),
+        columns: { id: true },
+      }));
+  if (appliesToUser)
+    throw new APIError('FORBIDDEN', {
+      message: 'Two-step verification is required',
+      code: 'TWO_FACTOR_REQUIRED',
+    });
+};
+
+// 帶著還沒啟用兩步驟驗證的 session 驗證 Email 驗證碼，plugin 會直接替帳號啟用，繞過 /two-factor/enable 的密碼確認
+const OTP_PATHS = new Set(['/two-factor/send-otp', '/two-factor/verify-otp']);
+
+const assertOtpNotEnabling = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx(ctx);
+  if (session && !session.user.twoFactorEnabled)
+    throw APIError.from(
+      'BAD_REQUEST',
+      TWO_FACTOR_ERROR_CODES.TWO_FACTOR_NOT_ENABLED,
+    );
+};
+
 const REVOKE_SESSION_PATHS = new Set([
   '/admin/revoke-user-session',
   '/admin/revoke-user-sessions',
@@ -441,6 +548,7 @@ type AuthHookState = {
   linkedUser?: AuditRow;
   selfDeletedUserId?: string;
   deletion?: { parent: DeletionParent; sinceId: string };
+  passedName?: string;
 };
 
 const hookStates = new AsyncLocalStorage<{ state: AuthHookState }>();
@@ -458,10 +566,54 @@ export const authHookState = () => {
   return store.state;
 };
 
-export const createAuthHooks = (localizeError: LocalizeAuthError) => ({
+export const passedNameStatus = (name: unknown) =>
+  typeof name === 'string' && hookStates.getStore()?.state.passedName === name
+    ? ('passed' as const)
+    : undefined;
+
+const moderateName = async (
+  nameModeration: Pick<NameModerationService, 'moderate'>,
+  name: unknown,
+) => {
+  if (typeof name !== 'string' || !name.trim()) return;
+
+  const status = await nameModeration.moderate(name);
+  if (status === 'rejected')
+    throw new APIError('BAD_REQUEST', {
+      code: 'NAME_REJECTED',
+      message: 'This name is not allowed. Please choose another.',
+    });
+  if (status === 'passed') authHookState().passedName = name;
+};
+
+export const createAuthHooks = (
+  localizeError: LocalizeAuthError,
+  nameModeration: Pick<NameModerationService, 'moderate'>,
+) => ({
   before: createAuthMiddleware(async (ctx) => {
     try {
+      if (ctx.path === '/sign-up/email')
+        await moderateName(nameModeration, asRow(ctx.body)?.name);
+
+      if (ctx.path === '/update-user') {
+        const name = asRow(ctx.body)?.name;
+        const session =
+          name === undefined ? null : await getSessionFromCtx(ctx);
+        if (session && name !== session.user.name)
+          await moderateName(nameModeration, name);
+      }
+
       if (ctx.path === '/sign-in/social') await rememberSignInLanguage(ctx);
+
+      if (FRESH_SESSION_PATHS.has(ctx.path)) await assertFreshSession(ctx);
+
+      if (OTP_PATHS.has(ctx.path)) await assertOtpNotEnabling(ctx);
+
+      if (PASSKEY_REGISTER_PATHS.has(ctx.path))
+        await assertPasskeyRegistrable(ctx);
+
+      if (requiresTwoFactorSession(ctx.path))
+        await assertAdminTwoFactorSession(ctx);
 
       if (
         ctx.path === '/admin/remove-user' ||

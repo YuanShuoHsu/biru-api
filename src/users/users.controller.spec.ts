@@ -35,7 +35,10 @@ describe('UsersController.findImage', () => {
   });
 
   beforeEach(() => {
-    getSession.mockResolvedValue({ user: { role: 'admin' } });
+    getSession.mockResolvedValue({
+      user: { role: 'admin', twoFactorEnabled: true },
+      session: { loginMethod: 'twoFactor' },
+    });
   });
 
   afterAll(async () => {

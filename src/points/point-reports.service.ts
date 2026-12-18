@@ -19,6 +19,7 @@ import { pointAllocation, pointTransaction } from '../db/schema/points.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
+import { roundMoney } from '../common/utils/money.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
@@ -44,7 +45,7 @@ const sumIntWhere = (value: SQLWrapper, where: SQLWrapper) =>
   );
 
 const toAmount = (points: number, valuePerPoint: string) =>
-  Math.round(points * Number(valuePerPoint) * 100) / 100;
+  roundMoney(points * Number(valuePerPoint));
 
 @Injectable()
 export class PointReportsService {
@@ -185,6 +186,7 @@ export class PointReportsService {
         eq(pointTransaction.id, pointAllocation.consumerTransactionId),
       )
       .leftJoin(userCoupon, eq(userCoupon.id, pointTransaction.userCouponId))
+      .where(sql`${pointAllocation.createdAt} < ${end}`)
       .groupBy(pointAllocation.sourceOrganizationId);
   }
 

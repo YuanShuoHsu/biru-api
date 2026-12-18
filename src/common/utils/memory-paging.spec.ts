@@ -45,6 +45,38 @@ describe('pageInMemory', () => {
   );
 });
 
+describe('pageInMemory 字串篩選', () => {
+  const people = [
+    { id: 'a', name: 'Amy' },
+    { id: 'b', name: '' },
+  ];
+  const filterName = (filterOperator: FilterOperator, filterValue: string) =>
+    pageInMemory(
+      people,
+      { filterField: 'name', filterOperator, filterValue },
+      {
+        defaultSort: (first, second) => first.id.localeCompare(second.id),
+        stringFields: ['name'],
+        dateFields: [],
+        enumFields: [],
+        numberFields: [],
+        textFields: [],
+      },
+    ).data.map(({ id }) => id);
+
+  it.each(['equals', 'isAnyOf', 'doesNotContain', 'doesNotEqual'] as const)(
+    '%s 沒有值時忽略篩選，與 SQL 篩選一致',
+    (operator) => {
+      expect(filterName(operator, '')).toEqual(['a', 'b']);
+    },
+  );
+
+  it('isEmpty 與 isNotEmpty 不需要值', () => {
+    expect(filterName('isEmpty', '')).toEqual(['b']);
+    expect(filterName('isNotEmpty', '')).toEqual(['a']);
+  });
+});
+
 describe('pageInMemory 排序', () => {
   const tied = [
     { id: 'b', name: 'Amy' },

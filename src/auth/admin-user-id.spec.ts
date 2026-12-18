@@ -5,6 +5,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { readFileSync } from 'node:fs';
 
 import { createPGlite } from '../../test/pglite.js';
+import { passTwoFactor } from '../../test/two-factor-session.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import * as schema from '../db/schema/index.js';
 
@@ -62,6 +63,7 @@ describe('照 better-auth 實際讀的欄位與轉法判斷操作對象', () => 
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => zhTW } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,
@@ -99,6 +101,7 @@ describe('照 better-auth 實際讀的欄位與轉法判斷操作對象', () => 
         .map((value) => value.split(';')[0])
         .join('; ');
     }
+    await passTwoFactor(client);
 
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)

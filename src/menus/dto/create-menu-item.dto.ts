@@ -4,6 +4,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
+  IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
@@ -14,7 +15,7 @@ import {
 } from 'class-validator';
 import {
   IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
+  IMAGE_INPUT_PATTERN,
 } from '../../common/constants/image.js';
 import {
   IsLocalizedText,
@@ -47,6 +48,20 @@ const servingTemperatureOrder = (value: ServingTemperature) => {
   return index === -1 ? Infinity : index;
 };
 
+// 去重並依 enum 順序排序，同一組溫度在 DB 只有一種寫法；非法值保留給 @IsEnum 擋
+export const normalizeServingTemperatures = ({
+  value,
+}: {
+  value: unknown;
+}): unknown =>
+  Array.isArray(value)
+    ? [...new Set(value)].sort(
+        (a, b) =>
+          servingTemperatureOrder(a as ServingTemperature) -
+          servingTemperatureOrder(b as ServingTemperature),
+      )
+    : value;
+
 export class CreateMenuItemDto {
   @ApiProperty({
     type: LocalizedTextDto,
@@ -67,7 +82,7 @@ export class CreateMenuItemDto {
   @IsOptional()
   @IsString()
   @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_DATA_URL_PATTERN)
+  @Matches(IMAGE_INPUT_PATTERN)
   image?: string | null;
 
   @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
@@ -85,16 +100,7 @@ export class CreateMenuItemDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @IsEnum(servingTemperatureEnum.enumValues, { each: true })
-  // 去重並依 enum 順序排序，同一組溫度在 DB 只有一種寫法；非法值保留給 @IsEnum 擋
-  @Transform(({ value }: { value: unknown }) =>
-    Array.isArray(value)
-      ? [...new Set(value)].sort(
-          (a, b) =>
-            servingTemperatureOrder(a as ServingTemperature) -
-            servingTemperatureOrder(b as ServingTemperature),
-        )
-      : value,
-  )
+  @Transform(normalizeServingTemperatures)
   servingTemperatures?: ServingTemperature[];
 
   @ApiPropertyOptional({
@@ -169,5 +175,17 @@ export class CreateMenuItemDto {
   })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   orderTicketPrinterId?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      '工作站；不能和不同於目前值的 orderTicketPrinterId 同時送出，null 時沿用所屬分類',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  kitchenStationId?: string | null;
 }

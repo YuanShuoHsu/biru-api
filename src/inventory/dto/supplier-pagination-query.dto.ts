@@ -7,13 +7,16 @@ import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 export const SUPPLIER_STRING_FILTER_FIELDS = [
   'name',
   'telephone',
+  'email',
   'url',
   'note',
 ] as const;
+export const SUPPLIER_NUMBER_FILTER_FIELDS = ['leadDays'] as const;
 export const SUPPLIER_BOOLEAN_FILTER_FIELDS = ['uniformInvoice'] as const;
 export const SUPPLIER_DATE_FILTER_FIELDS = ['createdAt', 'updatedAt'] as const;
 const SUPPLIER_ALL_FILTER_FIELDS = [
   ...SUPPLIER_STRING_FILTER_FIELDS,
+  ...SUPPLIER_NUMBER_FILTER_FIELDS,
   ...SUPPLIER_BOOLEAN_FILTER_FIELDS,
   ...SUPPLIER_DATE_FILTER_FIELDS,
 ] as const;

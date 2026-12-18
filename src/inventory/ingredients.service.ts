@@ -46,6 +46,8 @@ import {
 } from '../db/schema/inventory.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
+import { withImageUrl } from '../images/image-url.js';
 
 import {
   CreateIngredientDto,
@@ -60,6 +62,7 @@ import {
   IngredientPaginationQueryDto,
 } from './dto/ingredient-pagination-query.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import {
   badRequestError,
   conflictError,
@@ -101,11 +104,17 @@ const omitPurchasing = (dto: IngredientResponseDto): IngredientResponseDto =>
     url: undefined,
   });
 
+const withIngredientImageUrl = <T extends { id: string; image: string | null }>(
+  row: T,
+) => ({ ...row, imageUrl: withImageUrl('ingredient', row).imageUrl });
+
 @Injectable()
 export class IngredientsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
+    private readonly ingredientPriceHistoryService: IngredientPriceHistoryService,
+    private readonly imageStorage: ImageStorageService,
   ) {}
 
   async findAll(
@@ -242,7 +251,7 @@ export class IngredientsService {
       data: rows.map(
         ({ ingredient: row, supplierName: name, recipeName, unitPrice }) => {
           const dto = {
-            ...row,
+            ...withIngredientImageUrl(row),
             supplierName: name,
             recipeName,
             priceCurrency,
@@ -309,7 +318,7 @@ export class IngredientsService {
     ]);
 
     const dto = {
-      ...found,
+      ...withIngredientImageUrl(found),
       supplierName,
       recipeName,
       priceCurrency,
@@ -326,6 +335,10 @@ export class IngredientsService {
   ): Promise<IngredientResponseDto> {
     if (dto.recipeId && PURCHASED_FIELDS.some((field) => dto[field] != null))
       throw badRequestError('purchaseFieldsOnSourcedIngredient');
+    if (dto.recipeId && dto.shelfLifeDays != null)
+      throw badRequestError('shelfLifeDaysOnSourcedIngredient');
+    if (dto.recipeId && dto.openedShelfLifeDays != null)
+      throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
     const priceCurrency = await getOrganizationCurrency(
       this.db,
       organizationId,
@@ -335,6 +348,8 @@ export class IngredientsService {
     await this.assertSupplierInOrganization(dto.supplierId, organizationId);
     if (dto.recipeId)
       await this.assertSourceRecipe(organizationId, dto.recipeId, dto.unitCode);
+    if (dto.image)
+      dto.image = await this.imageStorage.store('ingredient', dto.image);
 
     const created = await this.db.transaction(async (tx) => {
       await tx
@@ -346,6 +361,7 @@ export class IngredientsService {
         .insert(ingredient)
         .values({ ...dto, id: randomUUID(), organizationId, sortOrder: 0 })
         .returning();
+      await this.ingredientPriceHistoryService.record(tx, row, createdBy);
       const unitPrice = await unitPriceOf(tx, row.id);
 
       if (!inventoryLevel || !Number(inventoryLevel))
@@ -356,13 +372,14 @@ export class IngredientsService {
         { inventoryLevel, note: transactionNote },
         tx,
         createdBy,
+        { openingStock: true },
       );
 
       return { ...row, inventoryLevel, unitPrice };
     });
 
     return {
-      ...created,
+      ...withIngredientImageUrl(created),
       supplierName: await this.supplierNameOf(created.supplierId),
       recipeName: await this.recipeNameOf(created.recipeId),
       priceCurrency,
@@ -396,6 +413,10 @@ export class IngredientsService {
     if (merged.recipeId) {
       if (PURCHASED_FIELDS.some((field) => dto[field] != null))
         throw badRequestError('purchaseFieldsOnSourcedIngredient');
+      if (dto.shelfLifeDays != null)
+        throw badRequestError('shelfLifeDaysOnSourcedIngredient');
+      if (dto.openedShelfLifeDays != null)
+        throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
     } else if (
       existing.recipeId &&
       (!merged.price ||
@@ -417,6 +438,8 @@ export class IngredientsService {
         dto.unitCode ?? existing.unitCode,
         ingredientId,
       );
+    if (dto.image)
+      dto.image = await this.imageStorage.store('ingredient', dto.image);
 
     const counted = await this.db.transaction(async (tx) => {
       const [row] = Object.keys(dto).length
@@ -428,7 +451,9 @@ export class IngredientsService {
                     ...dto,
                     eligibleQuantity: null,
                     eligibleQuantityUnitCode: null,
+                    openedShelfLifeDays: null,
                     price: null,
+                    shelfLifeDays: null,
                     supplierId: null,
                   }
                 : dto,
@@ -441,6 +466,8 @@ export class IngredientsService {
             .where(eq(ingredient.id, ingredientId))
             .for('update');
       if (!row) throw notFoundError('ingredientNotFound');
+      if (PURCHASED_FIELDS.some((field) => dto[field] !== undefined))
+        await this.ingredientPriceHistoryService.record(tx, row, createdBy);
       const unitPrice = await unitPriceOf(tx, row.id);
 
       // 帳上數量要拿交易內鎖定的值比，交易外讀到的可能已被出餐扣庫存蓋過
@@ -466,7 +493,7 @@ export class IngredientsService {
     );
 
     return {
-      ...updated,
+      ...withIngredientImageUrl(updated),
       supplierName: await this.supplierNameOf(updated.supplierId),
       recipeName: await this.recipeNameOf(updated.recipeId),
       priceCurrency: existing.priceCurrency,

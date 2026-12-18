@@ -11,7 +11,7 @@ import {
   forbiddenError,
 } from './attendance-errors.js';
 
-export type ReviewPermission =
+type ReviewPermission =
   | 'attendanceRequest'
   | 'leaveCase'
   | 'parentalChild'

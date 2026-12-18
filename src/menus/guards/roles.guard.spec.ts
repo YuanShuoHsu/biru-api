@@ -8,6 +8,12 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../../test/pglite.js';
 import type { Auth } from '../../auth/index.js';
+import {
+  catalogItem,
+  catalogModifier,
+  catalogModifierGroup,
+  catalogSection,
+} from '../../db/schema/catalog.js';
 import * as schema from '../../db/schema/index.js';
 import {
   menu,
@@ -26,16 +32,23 @@ const guardFor = ({
   userRole,
   memberRole,
   closed = false,
+  twoFactorEnabled = true,
+  loginMethod = 'twoFactor',
+  impersonatedBy = null,
 }: {
   userRole: string;
   memberRole?: 'owner' | 'admin' | 'member';
   closed?: boolean;
+  twoFactorEnabled?: boolean;
+  loginMethod?: string | null;
+  impersonatedBy?: string | null;
 }) => {
   const authService = {
     api: {
-      getSession: vi
-        .fn()
-        .mockResolvedValue({ user: { id: 'user', role: userRole } }),
+      getSession: vi.fn().mockResolvedValue({
+        user: { id: 'user', role: userRole, twoFactorEnabled },
+        session: { loginMethod, impersonatedBy },
+      }),
     },
   };
   const db = {
@@ -132,6 +145,79 @@ describe('RolesGuard', () => {
     ).rejects.toMatchObject({ response: { code: 'forbidden' } });
   });
 
+  it.each(['twoFactor', 'trustedDevice', 'passkey'])(
+    'lets a member whose session signed in with %s through',
+    async (loginMethod) => {
+      const { context } = contextFor(undefined);
+
+      await expect(
+        guardFor({
+          userRole: 'user',
+          memberRole: 'member',
+          loginMethod,
+        }).canActivate(context),
+      ).resolves.toBe(true);
+    },
+  );
+
+  it.each([
+    ['two-step verification is off', { twoFactorEnabled: false }],
+    ['the session signed in with a password', { loginMethod: 'password' }],
+    ['the session signed in with Google', { loginMethod: 'social' }],
+    ['the session has no login method', { loginMethod: null }],
+  ])(
+    'requires two-step verification from a member and a platform admin when %s',
+    async (_, session) => {
+      for (const roles of [
+        { userRole: 'user', memberRole: 'owner' as const },
+        { userRole: 'admin' },
+      ]) {
+        const { context } = contextFor(undefined);
+
+        await expect(
+          guardFor({ ...roles, ...session }).canActivate(context),
+        ).rejects.toMatchObject({
+          status: 403,
+          response: { error: 'Forbidden', code: 'twoFactorRequired' },
+        });
+      }
+    },
+  );
+
+  it.each([
+    ['twoFactor', true],
+    [null, false],
+    ['password', false],
+  ] as const)(
+    'judges an impersonated member session by the login method of the platform admin who started it (%s)',
+    async (loginMethod, allowed) => {
+      const { context } = contextFor(undefined);
+      const result = guardFor({
+        userRole: 'user',
+        memberRole: 'member',
+        twoFactorEnabled: false,
+        loginMethod,
+        impersonatedBy: 'admin',
+      }).canActivate(context);
+
+      if (allowed) await expect(result).resolves.toBe(true);
+      else
+        await expect(result).rejects.toMatchObject({
+          response: { code: 'twoFactorRequired' },
+        });
+    },
+  );
+
+  it('rejects a non-member without two-step verification as forbidden', async () => {
+    const { context } = contextFor(undefined);
+
+    await expect(
+      guardFor({ userRole: 'user', twoFactorEnabled: false }).canActivate(
+        context,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'forbidden' } });
+  });
+
   it.each<Record<string, string[]>>([
     { refund: ['create'] },
     { invoice: ['void'] },
@@ -149,6 +235,18 @@ describe('RolesGuard', () => {
       ).resolves.toBe(true);
     },
   );
+
+  it('still lets the owner of a closed organization record its tax suspension or deregistration', async () => {
+    const { context } = contextFor({ taxRegistration: ['update'] }, 'PUT');
+
+    await expect(
+      guardFor({
+        userRole: 'user',
+        memberRole: 'owner',
+        closed: true,
+      }).canActivate(context),
+    ).resolves.toBe(true);
+  });
 
   it('keeps a closed organization read-only for a platform admin', async () => {
     const { context } = contextFor({ menu: ['update'] }, 'PATCH');
@@ -168,7 +266,10 @@ describe('RolesGuard 由路由參數找門市', () => {
       new Reflector(),
       {
         api: {
-          getSession: vi.fn().mockResolvedValue({ user: { id: userId, role } }),
+          getSession: vi.fn().mockResolvedValue({
+            user: { id: userId, role, twoFactorEnabled: true },
+            session: { loginMethod: 'twoFactor' },
+          }),
         },
       } as unknown as AuthService<Auth>,
       db,
@@ -257,6 +358,47 @@ describe('RolesGuard 由路由參數找門市', () => {
       modifierGroupId: 'sizes',
       displayName: { 'zh-TW': '大杯' },
     });
+    await pglite.insert(catalogSection).values([
+      { id: 'brand-section', name: { 'zh-TW': '品牌分類' } },
+      {
+        id: 'biru-section',
+        ownerOrganizationId: 'biru',
+        name: { 'zh-TW': '本店限定' },
+      },
+    ]);
+    await pglite.insert(catalogItem).values([
+      {
+        id: 'brand-item',
+        catalogSectionId: 'brand-section',
+        name: { 'zh-TW': '拿鐵' },
+      },
+      {
+        id: 'biru-item',
+        ownerOrganizationId: 'biru',
+        catalogSectionId: 'biru-section',
+        name: { 'zh-TW': '季節拿鐵' },
+      },
+    ]);
+    await pglite.insert(catalogModifierGroup).values([
+      { id: 'brand-group', displayName: { 'zh-TW': '甜度' } },
+      {
+        id: 'biru-group',
+        ownerOrganizationId: 'biru',
+        displayName: { 'zh-TW': '本店配料' },
+      },
+    ]);
+    await pglite.insert(catalogModifier).values([
+      {
+        id: 'brand-modifier',
+        catalogModifierGroupId: 'brand-group',
+        displayName: { 'zh-TW': '半糖' },
+      },
+      {
+        id: 'biru-modifier',
+        catalogModifierGroupId: 'biru-group',
+        displayName: { 'zh-TW': '桂花凍' },
+      },
+    ]);
   }, 60_000);
 
   afterAll(async () => {
@@ -278,6 +420,10 @@ describe('RolesGuard 由路由參數找門市', () => {
     ['addOnId', 'latte-addon'],
     ['groupId', 'sizes'],
     ['modifierId', 'large'],
+    ['catalogSectionId', 'biru-section'],
+    ['catalogItemId', 'biru-item'],
+    ['catalogModifierGroupId', 'biru-group'],
+    ['catalogModifierId', 'biru-modifier'],
   ])('%s %s 沿著菜單找到門市', async (organizationParam, value) => {
     const { context, request } = paramContext(organizationParam, value);
 
@@ -291,5 +437,69 @@ describe('RolesGuard 由路由參數找門市', () => {
     await expect(guardAs('bob').canActivate(context)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+
+  it('別家門市的成員不能動本店獨家分類', async () => {
+    const { context } = paramContext('catalogSectionId', 'biru-section');
+
+    await expect(guardAs('bob').canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('品牌分類沒有門市，連平台管理員也回 403', async () => {
+    const { context } = paramContext('catalogSectionId', 'brand-section');
+
+    await expect(
+      guardAs('amy', 'admin').canActivate(context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('別家門市的成員不能動本店獨家品項', async () => {
+    const { context } = paramContext('catalogItemId', 'biru-item');
+
+    await expect(guardAs('bob').canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('品牌品項沒有門市，連平台管理員也回 403', async () => {
+    const { context } = paramContext('catalogItemId', 'brand-item');
+
+    await expect(
+      guardAs('amy', 'admin').canActivate(context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('別家門市的成員不能動本店獨家選項群組', async () => {
+    const { context } = paramContext('catalogModifierGroupId', 'biru-group');
+
+    await expect(guardAs('bob').canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('品牌選項群組沒有門市，連平台管理員也回 403', async () => {
+    const { context } = paramContext('catalogModifierGroupId', 'brand-group');
+
+    await expect(
+      guardAs('amy', 'admin').canActivate(context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('別家門市的成員不能動本店獨家選項', async () => {
+    const { context } = paramContext('catalogModifierId', 'biru-modifier');
+
+    await expect(guardAs('bob').canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('品牌選項沒有門市，連平台管理員也回 403', async () => {
+    const { context } = paramContext('catalogModifierId', 'brand-modifier');
+
+    await expect(
+      guardAs('amy', 'admin').canActivate(context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

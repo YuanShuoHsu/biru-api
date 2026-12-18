@@ -7,9 +7,11 @@
 // https://better-auth.com/docs/plugins/admin
 // https://better-auth.com/docs/plugins/organization
 // https://better-auth.com/docs/plugins/2fa
+// https://better-auth.com/docs/plugins/passkey
 
 import { Logger } from '@nestjs/common';
 
+import { passkey } from '@better-auth/passkey';
 import type { GenericEndpointContext } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
@@ -20,16 +22,23 @@ import {
   organization,
   twoFactor,
 } from 'better-auth/plugins';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { authDb, runInAuthSavepoint } from './auth-transaction.js';
 import { assertOrganizationDeletable } from './deletion-guards.js';
 import { cancelExpiredInvitations } from './expired-invitations.js';
 import { exportUserData } from './export-user-data.js';
-import { authHookState, createAuthHooks, writeAuditEvent } from './hooks.js';
+import {
+  authHookState,
+  createAuthHooks,
+  passedNameStatus,
+  writeAuditEvent,
+} from './hooks.js';
 import type { createAuthI18n } from './i18n.js';
+import { impersonatorLoginMethod, loginMethodOf } from './login-method.js';
 import { assertKeepsOwner } from './owner-guards.js';
+import { passkeyRelyingParty } from './passkey-relying-party.js';
 import { ac, admin, member, owner } from './permissions.js';
 import { signUpLanguage } from './sign-up-language.js';
 import { normalizeUserFields } from './user-fields.js';
@@ -42,11 +51,7 @@ import {
   IMAGE_DATA_URL_MAX_LENGTH,
   IMAGE_DATA_URL_PATTERN,
 } from '../common/constants/image.js';
-import {
-  getPickupMaxLeadMinutes,
-  PICKUP_MAX_ADVANCE_DAYS,
-  PICKUP_MAX_CUTOFF_MINUTES,
-} from '../common/constants/pickup.js';
+import { PICKUP_RULES } from '../common/constants/pickup.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import {
   AUTH_CLIENT_IP_HEADER,
@@ -57,18 +62,15 @@ import { isSupportedCurrency } from '../common/utils/currency.js';
 import { isValidOpeningHours } from '../common/utils/opening-hours.js';
 import { db } from '../db/index.js';
 import * as schema from '../db/schema/index.js';
+import { eraseOrderPersonalData } from '../orders/guest-personal-data.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { MailsService } from '../mails/mails.service.js';
+import type { NameModerationService } from '../users/name-moderation.service.js';
 
 const logger = new Logger('OrganizationAudit');
 const signupCouponLogger = new Logger('SignupCoupons');
 const userAuditLogger = new Logger('UserAudit');
-
-const updatedUserId = (context: GenericEndpointContext | null) =>
-  context?.path === '/admin/update-user'
-    ? (context.body as { userId?: string } | undefined)?.userId
-    : context?.context.session?.user.id;
 
 const isAccountLinkPath = (context: GenericEndpointContext | null) =>
   !!context &&
@@ -86,11 +88,18 @@ const getInitialOrganization = async (userId: string) => {
   return membership?.organization;
 };
 
-const PICKUP_FIELD_MAXIMUMS = {
-  pickupLeadMinutes: getPickupMaxLeadMinutes(PICKUP_MAX_ADVANCE_DAYS),
-  pickupMaxAdvanceDays: PICKUP_MAX_ADVANCE_DAYS,
-  pickupCutoffMinutes: PICKUP_MAX_CUTOFF_MINUTES,
-};
+// 只送自取欄位的更新若改成 undefined，drizzle 會因沒有欄位可 set 而 500，所以更新時沿用目前的值
+const ignorePickupRules = <T extends Record<string, unknown>>(
+  data: T,
+  current?: Partial<Record<keyof typeof PICKUP_RULES, number>>,
+): T => ({
+  ...data,
+  ...Object.fromEntries(
+    Object.keys(PICKUP_RULES)
+      .filter((key) => Object.hasOwn(data, key))
+      .map((key) => [key, current?.[key as keyof typeof PICKUP_RULES]]),
+  ),
+});
 
 const REQUIRED_TEXT_FIELDS = [
   'name',
@@ -105,13 +114,7 @@ const REQUIRED_TEXT_FIELDS = [
 const GOOGLE_MAPS_EMBED_URL =
   /^https:\/\/www\.google\.com\/maps\/embed(\/v1\/[a-z]+)?([?#][^\n]*)?$/;
 
-const assertValidOrganizationInput = (
-  data: Record<string, unknown>,
-  current?: Pick<
-    typeof schema.organization.$inferSelect,
-    'pickupLeadMinutes' | 'pickupMaxAdvanceDays'
-  >,
-) => {
+const assertValidOrganizationInput = (data: Record<string, unknown>) => {
   for (const field of REQUIRED_TEXT_FIELDS) {
     const value = data[field];
     if (
@@ -145,35 +148,6 @@ const assertValidOrganizationInput = (
     throw new APIError('BAD_REQUEST', {
       message: 'currency must be one the payment gateway accepts',
       code: 'UNSUPPORTED_CURRENCY',
-    });
-
-  for (const [field, max] of Object.entries(PICKUP_FIELD_MAXIMUMS)) {
-    const value = data[field];
-    if (value === undefined) continue;
-
-    if (
-      typeof value !== 'number' ||
-      !Number.isInteger(value) ||
-      value < 0 ||
-      value > max
-    )
-      throw new APIError('BAD_REQUEST', {
-        message: `${field} must be an integer from 0 to ${max}`,
-      });
-  }
-
-  const leadMinutes = data.pickupLeadMinutes ?? current?.pickupLeadMinutes;
-  const advanceDays =
-    data.pickupMaxAdvanceDays ?? current?.pickupMaxAdvanceDays;
-  if (
-    (data.pickupLeadMinutes !== undefined ||
-      data.pickupMaxAdvanceDays !== undefined) &&
-    typeof leadMinutes === 'number' &&
-    typeof advanceDays === 'number' &&
-    leadMinutes > getPickupMaxLeadMinutes(advanceDays)
-  )
-    throw new APIError('BAD_REQUEST', {
-      message: `pickupLeadMinutes must be shorter than ${advanceDays + 1} days`,
     });
 
   const { dineInTableCount } = data;
@@ -260,6 +234,7 @@ export const createAuth = (
   couponsService: CouponsService,
   authI18n: ReturnType<typeof createAuthI18n>,
   imageStorage: ImageStorageService,
+  nameModeration: Pick<NameModerationService, 'moderate'>,
 ) =>
   betterAuth({
     account: {
@@ -279,6 +254,12 @@ export const createAuth = (
       },
       // https://www.better-auth.com/docs/concepts/cookies
       cookiePrefix: process.env.COOKIE_PREFIX,
+      // https://www.better-auth.com/docs/reference/options#backgroundtasks
+      backgroundTasks: {
+        handler: (promise) => {
+          promise.catch(() => {});
+        },
+      },
     },
     appName: 'biru-api',
     databaseHooks: {
@@ -302,13 +283,22 @@ export const createAuth = (
       },
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, context) => {
             const organization = await getInitialOrganization(session.userId);
+            // twoFactor 啟用、停用（含帶 session 的 verify-totp）以舊 session 為底換發，
+            // 要沿用它的登入方式，否則 Google 登入的 session 不用密碼就會被記成 twoFactor
+            const loginMethod =
+              'loginMethod' in session
+                ? session.loginMethod
+                : session.impersonatedBy
+                  ? impersonatorLoginMethod(context)
+                  : await loginMethodOf(context, session.userId);
 
             return {
               data: {
                 ...session,
                 activeOrganizationId: organization?.id,
+                loginMethod,
               },
             };
           },
@@ -316,8 +306,18 @@ export const createAuth = (
       },
       user: {
         create: {
-          before: async (user, context) => {
+          before: async (input, context) => {
             const lang = await signUpLanguage(context);
+            // https://developers.google.com/identity/openid-connect/openid-connect#an-id-tokens-payload
+            const nameModerationStatus = passedNameStatus(input.name);
+            const named = nameModerationStatus
+              ? { ...input, nameModerationStatus }
+              : input;
+            const user =
+              isAccountLinkPath(context) &&
+              !(typeof input.firstName === 'string' && input.firstName.trim())
+                ? { ...named, firstName: input.name }
+                : named;
 
             return {
               data: await withStoredImage(
@@ -353,25 +353,23 @@ export const createAuth = (
               userAuditLogger.error('Failed to write audit log', error);
             }
           },
-          before: async (input, context) => {
-            const user = normalizeUserFields(input, 'update');
+          before: async (input) => {
+            // UPDATE 的 SET 以更新前的列求值，所以比對的是資料庫裡目前的名稱；重新連結 Google 每次都會帶 name
+            const user = normalizeUserFields(
+              input.name === undefined
+                ? input
+                : {
+                    ...input,
+                    nameModerationStatus:
+                      passedNameStatus(input.name) ??
+                      sql`CASE WHEN ${schema.user.name} IS DISTINCT FROM ${input.name} THEN 'pending'::moderation_status ELSE ${schema.user.nameModerationStatus} END`,
+                  },
+              'update',
+            );
             if (user.phoneNumber === undefined)
               return {
                 data: await withStoredImage(imageStorage, 'user', user),
               };
-
-            const phoneNumber = user.phoneNumber as string | null;
-            if (phoneNumber) {
-              const owner = await authDb().query.user.findFirst({
-                where: eq(schema.user.phoneNumber, phoneNumber),
-              });
-
-              if (owner && owner.id !== updatedUserId(context))
-                throw new APIError('BAD_REQUEST', {
-                  code: 'PHONE_NUMBER_ALREADY_EXISTS',
-                  message: 'Phone number already exists',
-                });
-            }
 
             return {
               data: await withStoredImage(imageStorage, 'user', {
@@ -423,7 +421,7 @@ export const createAuth = (
         await mailsService.sendVerificationEmail({ user, url, token }, request);
       },
     },
-    hooks: createAuthHooks(authI18n.localizeError),
+    hooks: createAuthHooks(authI18n.localizeError, nameModeration),
     plugins: [
       adminPlugin(),
       twoFactor({
@@ -435,6 +433,14 @@ export const createAuth = (
         },
       }),
       multiSession(),
+      passkey({
+        ...passkeyRelyingParty([
+          process.env.NEXT_URL,
+          process.env.NEXT_ADMIN_URL,
+        ]),
+        rpName: PRODUCT_NAME,
+        authenticatorSelection: { userVerification: 'required' },
+      }),
       organization({
         ac,
         allowUserToCreateOrganization: (user) => user.role === 'admin',
@@ -494,7 +500,11 @@ export const createAuth = (
             await assertSlugAvailable(data.slug);
 
             return {
-              data: await withStoredImage(imageStorage, 'organization', data),
+              data: await withStoredImage(
+                imageStorage,
+                'organization',
+                ignorePickupRules(data),
+              ),
             };
           },
           beforeUpdateOrganization: async ({ organization: data, member }) => {
@@ -502,7 +512,7 @@ export const createAuth = (
               where: eq(schema.organization.id, member.organizationId),
             });
 
-            assertValidOrganizationInput(data, current);
+            assertValidOrganizationInput(data);
 
             authHookState().snapshot = current;
 
@@ -523,7 +533,11 @@ export const createAuth = (
             }
 
             return {
-              data: await withStoredImage(imageStorage, 'organization', data),
+              data: await withStoredImage(
+                imageStorage,
+                'organization',
+                ignorePickupRules(data, current),
+              ),
             };
           },
           afterUpdateOrganization: async ({
@@ -681,6 +695,15 @@ export const createAuth = (
           rateLimitEnabled() || rule.max < AUTH_RATE_LIMIT.max ? rule : false,
       },
     },
+    session: {
+      additionalFields: {
+        loginMethod: {
+          type: [...schema.loginMethods],
+          required: false,
+          input: false,
+        },
+      },
+    },
     socialProviders: {
       google: {
         clientId: process.env.GOOGLE_CLIENT_ID!,
@@ -728,6 +751,40 @@ export const createAuth = (
           type: 'string',
           required: false,
         },
+        leaderboardConsentAt: {
+          type: 'date',
+          required: false,
+          input: false,
+        },
+        leaderboardDisplay: {
+          type: schema.leaderboardDisplayEnum.enumValues,
+          required: true,
+          defaultValue: 'anonymous',
+          input: false,
+        },
+        leaderboardNickname: {
+          type: 'string',
+          required: false,
+          input: false,
+        },
+        leaderboardNicknameMemberAvatar: {
+          type: 'boolean',
+          required: true,
+          defaultValue: false,
+          input: false,
+        },
+        leaderboardNicknameModerationStatus: {
+          type: schema.moderationStatusEnum.enumValues,
+          required: true,
+          defaultValue: 'pending',
+          input: false,
+        },
+        nameModerationStatus: {
+          type: schema.moderationStatusEnum.enumValues,
+          required: true,
+          defaultValue: 'pending',
+          input: false,
+        },
         // 未來物流需要 https://better-auth.com/docs/plugins/phone-number
         phoneNumber: {
           type: 'string',
@@ -772,6 +829,12 @@ export const createAuth = (
             { user, url, token },
             request,
           );
+        },
+        // https://www.better-auth.com/docs/concepts/users-accounts#delete-user
+        beforeDelete: async (user) => {
+          await eraseOrderPersonalData(authDb(), new Date(), [
+            eq(schema.order.userId, user.id),
+          ]);
         },
       },
     },

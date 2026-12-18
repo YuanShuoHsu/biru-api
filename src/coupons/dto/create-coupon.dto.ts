@@ -108,6 +108,17 @@ export class CreateCouponDto {
   @IsEnum(couponIssueTriggerEnum.enumValues)
   issueTrigger?: CouponIssueTrigger | null;
 
+  @ApiPropertyOptional({
+    description:
+      '品項範圍每筆訂單最多折幾份，依單價由高到低取；null = 不限。訂單範圍一律不限',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(9999)
+  maxDiscountedQuantity?: number | null;
+
   @ApiPropertyOptional({ type: [String] })
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
@@ -143,6 +154,17 @@ export class CreateCouponDto {
   @Min(1)
   @Max(100000)
   pointsCost?: number | null;
+
+  @ApiPropertyOptional({
+    description:
+      '品項範圍：訂單裡沒被這張券折到的份中，至少要有一份屬於這些分類（含子分類）才適用；null = 不限',
+    nullable: true,
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  requiredMenuSectionIds?: string[] | null;
 
   @ApiPropertyOptional({
     enum: couponScopeEnum.enumValues,

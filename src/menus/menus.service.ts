@@ -52,6 +52,7 @@ import {
   modifierGroup,
   offer,
 } from '../db/schema/menus.js';
+import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import { printer } from '../db/schema/printers.js';
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -65,7 +66,11 @@ import {
 } from '../images/image-url.js';
 import { bindRecipeByMenuItemName } from '../inventory/recipe-menu-item-binding.js';
 import { keepAutoSoldOut } from '../inventory/menu-stock.service.js';
-import { dailyLimitChanges } from '../inventory/offer-daily-limit.js';
+import {
+  dailyLimitChanges,
+  mergeInventoryLevel,
+  stockChanges,
+} from '../inventory/offer-daily-limit.js';
 import { RecipesService } from '../inventory/recipes.service.js';
 import type { OrderTicketPrinterOptionDto } from '../orders/dto/order-ticket.dto.js';
 
@@ -128,14 +133,16 @@ import {
   MODIFIER_STRING_FILTER_FIELDS,
   type ModifierPaginationQueryDto,
 } from './dto/modifier-pagination-query.dto.js';
-import type { UpdateItemAvailabilityDto } from './dto/update-item-availability.dto.js';
 import type { UpdateMenuItemAddOnDto } from './dto/update-menu-item-add-on.dto.js';
 import type { UpdateMenuItemDto } from './dto/update-menu-item.dto.js';
 import type { UpdateMenuSectionDto } from './dto/update-menu-section.dto.js';
 import type { UpdateMenuDto } from './dto/update-menu.dto.js';
 import type { UpdateModifierGroupDto } from './dto/update-modifier-group.dto.js';
 import type { UpdateModifierDto } from './dto/update-modifier.dto.js';
-import type { UpdateOfferAvailabilityDto } from './dto/update-offer-availability.dto.js';
+import type {
+  UpdateModifierAvailabilityDto,
+  UpdateOfferAvailabilityDto,
+} from './dto/update-offer-availability.dto.js';
 import type { UpdateOfferDto } from './dto/update-offer.dto.js';
 import {
   badRequestError,
@@ -335,6 +342,7 @@ export class MenusService {
       })
       .where(eq(menu.id, params.where.id))
       .returning();
+    if (!updated) throw notFoundError('menuNotFound');
 
     return updated;
   }
@@ -377,15 +385,16 @@ export class MenusService {
       throw badRequestError('parentSectionDescendant');
   }
 
-  private async validateOrderTicketPrinter(
+  private async orderTicketStation(
     tx: Pick<DrizzleDB, 'select'>,
     menuId: string,
     printerId: string | null | undefined,
-  ): Promise<void> {
-    if (!printerId) return;
+  ): Promise<Partial<Pick<MenuItem, 'kitchenStationId'>>> {
+    if (printerId === undefined) return {};
+    if (!printerId) return { kitchenStationId: null };
 
     const [found] = await tx
-      .select({ id: printer.id })
+      .select({ kitchenStationId: printer.kitchenStationId })
       .from(printer)
       .innerJoin(menu, eq(menu.organizationId, printer.organizationId))
       .where(
@@ -397,6 +406,44 @@ export class MenusService {
       )
       .for('key share', { of: printer });
     if (!found) throw notFoundError('printerNotFound');
+
+    return found;
+  }
+
+  private async kitchenStationOf(
+    tx: Pick<DrizzleDB, 'select'>,
+    menuId: string,
+    {
+      kitchenStationId,
+      orderTicketPrinterId,
+    }: Pick<CreateMenuItemDto, 'kitchenStationId' | 'orderTicketPrinterId'>,
+    currentPrinterId?: string | null,
+  ): Promise<
+    Partial<Pick<MenuItem, 'kitchenStationId' | 'orderTicketPrinterId'>>
+  > {
+    // 舊後台每次存檔都會送回 orderTicketPrinterId；沒變就不能蓋掉直接指定的工作站
+    if (orderTicketPrinterId === currentPrinterId)
+      orderTicketPrinterId = undefined;
+    if (kitchenStationId === undefined)
+      return this.orderTicketStation(tx, menuId, orderTicketPrinterId);
+    if (orderTicketPrinterId !== undefined)
+      throw badRequestError('kitchenStationWithPrinter');
+    if (!kitchenStationId)
+      return { kitchenStationId: null, orderTicketPrinterId: null };
+
+    const [found] = await tx
+      .select({
+        kitchenStationId: kitchenStation.id,
+        orderTicketPrinterId: printer.id,
+      })
+      .from(kitchenStation)
+      .innerJoin(menu, eq(menu.organizationId, kitchenStation.organizationId))
+      .leftJoin(printer, eq(printer.kitchenStationId, kitchenStation.id))
+      .where(and(eq(menu.id, menuId), eq(kitchenStation.id, kitchenStationId)))
+      .for('key share', { of: kitchenStation });
+    if (!found) throw notFoundError('kitchenStationNotFound');
+
+    return found;
   }
 
   orderTicketPrinters(menuId: string): Promise<OrderTicketPrinterOptionDto[]> {
@@ -420,11 +467,7 @@ export class MenusService {
 
     return this.db.transaction(async (tx) => {
       await this.validateParentSection(tx, menuId, data.parentSectionId);
-      await this.validateOrderTicketPrinter(
-        tx,
-        menuId,
-        data.orderTicketPrinterId,
-      );
+      const station = await this.kitchenStationOf(tx, menuId, data);
 
       await tx
         .update(menuSection)
@@ -433,7 +476,14 @@ export class MenusService {
 
       const [created] = await tx
         .insert(menuSection)
-        .values({ id: uuidv4(), menuId, sortOrder: 0, ...data, image })
+        .values({
+          id: uuidv4(),
+          menuId,
+          sortOrder: 0,
+          ...data,
+          ...station,
+          image,
+        })
         .returning();
 
       return created;
@@ -575,7 +625,10 @@ export class MenusService {
 
     return this.db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ menuId: menuSection.menuId })
+        .select({
+          menuId: menuSection.menuId,
+          orderTicketPrinterId: menuSection.orderTicketPrinterId,
+        })
         .from(menuSection)
         .where(eq(menuSection.id, params.where.id));
       if (!current) throw notFoundError('menuSectionNotFound');
@@ -585,17 +638,19 @@ export class MenusService {
         params.data.parentSectionId,
         params.where.id,
       );
-      await this.validateOrderTicketPrinter(
+      const station = await this.kitchenStationOf(
         tx,
         current.menuId,
-        params.data.orderTicketPrinterId,
+        params.data,
+        current.orderTicketPrinterId,
       );
 
       const [updated] = await tx
         .update(menuSection)
-        .set({ ...params.data, image, updatedAt: new Date() })
+        .set({ ...params.data, ...station, image, updatedAt: new Date() })
         .where(eq(menuSection.id, params.where.id))
         .returning();
+      if (!updated) throw notFoundError('menuSectionNotFound');
 
       return updated;
     });
@@ -606,6 +661,7 @@ export class MenusService {
       .delete(menuSection)
       .where(eq(menuSection.id, where.id))
       .returning();
+    if (!deleted) throw notFoundError('menuSectionNotFound');
 
     return deleted;
   }
@@ -643,11 +699,7 @@ export class MenusService {
     const image = await this.imageStorage.store('menuItem', itemData.image);
 
     const result = await this.db.transaction(async (tx) => {
-      await this.validateOrderTicketPrinter(
-        tx,
-        section.menuId,
-        itemData.orderTicketPrinterId,
-      );
+      const station = await this.kitchenStationOf(tx, section.menuId, itemData);
 
       await tx
         .update(menuItem)
@@ -662,6 +714,7 @@ export class MenusService {
           menuId: section.menuId,
           sortOrder: 0,
           ...itemData,
+          ...station,
           image,
           ...resolveDrinkOptions(NEW_MENU_ITEM_DRINK_OPTIONS, itemData),
         })
@@ -683,12 +736,7 @@ export class MenusService {
           id: uuidv4(),
           menuItemId: created.id,
           ...offerData,
-          ...(await dailyLimitChanges(
-            tx,
-            organizationId,
-            undefined,
-            offerData,
-          )),
+          ...(await stockChanges(tx, organizationId, undefined, offerData)),
         })
         .returning();
 
@@ -968,19 +1016,26 @@ export class MenusService {
     const image = await this.imageStorage.store('menuItem', itemData.image);
 
     const result = await this.db.transaction(async (tx) => {
-      if (itemData.orderTicketPrinterId) {
-        const [current] = await tx
-          .select({ menuId: menuItem.menuId })
-          .from(menuItem)
-          .where(eq(menuItem.id, params.where.id));
-        if (!current) throw notFoundError('menuItemNotFound');
+      const touchesStation =
+        itemData.orderTicketPrinterId !== undefined ||
+        itemData.kitchenStationId !== undefined;
+      const [current] = touchesStation
+        ? await tx
+            .select({
+              menuId: menuItem.menuId,
+              orderTicketPrinterId: menuItem.orderTicketPrinterId,
+            })
+            .from(menuItem)
+            .where(eq(menuItem.id, params.where.id))
+        : [];
+      if (touchesStation && !current) throw notFoundError('menuItemNotFound');
 
-        await this.validateOrderTicketPrinter(
-          tx,
-          current.menuId,
-          itemData.orderTicketPrinterId,
-        );
-      }
+      const station = await this.kitchenStationOf(
+        tx,
+        current?.menuId ?? '',
+        itemData,
+        current?.orderTicketPrinterId,
+      );
 
       const [previous] =
         itemData.name || touchesDrinkOptions
@@ -1004,6 +1059,7 @@ export class MenusService {
           .update(menuItem)
           .set({
             ...itemData,
+            ...station,
             image,
             ...(touchesDrinkOptions &&
               previous &&
@@ -1073,7 +1129,7 @@ export class MenusService {
           .set({
             ...offerData,
             ...keepAutoSoldOut(offerData.availability, offer),
-            ...(await dailyLimitChanges(
+            ...(await stockChanges(
               tx,
               params.organizationId,
               existingOffer.id,
@@ -1091,7 +1147,7 @@ export class MenusService {
             id: uuidv4(),
             menuItemId: params.where.id,
             ...offerData,
-            ...(await dailyLimitChanges(
+            ...(await stockChanges(
               tx,
               params.organizationId,
               undefined,
@@ -1124,6 +1180,7 @@ export class MenusService {
       .delete(menuItem)
       .where(eq(menuItem.id, where.id))
       .returning();
+    if (!deleted) throw notFoundError('menuItemNotFound');
 
     return { ...deleted, offer: null };
   }
@@ -1151,15 +1208,30 @@ export class MenusService {
     data: CreateOfferDto,
   ): Promise<OfferWithCurrency> {
     assertPromoDateRange(data.priceSpecification);
-    const [created] = await this.db
-      .insert(offer)
-      .values({
-        id: uuidv4(),
-        menuItemId,
-        ...data,
-        ...(await dailyLimitChanges(this.db, organizationId, undefined, data)),
-      })
-      .returning();
+    const created = await this.db.transaction(async (tx) => {
+      await tx
+        .select({ id: menuItem.id })
+        .from(menuItem)
+        .where(eq(menuItem.id, menuItemId))
+        .for('no key update');
+      const [existing] = await tx
+        .select({ id: offer.id })
+        .from(offer)
+        .where(eq(offer.menuItemId, menuItemId))
+        .limit(1);
+      if (existing) throw conflictError('offerExists');
+
+      const [inserted] = await tx
+        .insert(offer)
+        .values({
+          id: uuidv4(),
+          menuItemId,
+          ...data,
+          ...(await stockChanges(tx, organizationId, undefined, data)),
+        })
+        .returning();
+      return inserted;
+    });
 
     return {
       ...created,
@@ -1195,7 +1267,7 @@ export class MenusService {
         .set({
           ...params.data,
           ...keepAutoSoldOut(params.data.availability, offer),
-          ...(await dailyLimitChanges(
+          ...(await stockChanges(
             tx,
             params.organizationId,
             params.where.id,
@@ -1217,79 +1289,83 @@ export class MenusService {
     };
   }
 
+  private async stockAvailabilityChanges(
+    tx: Pick<DrizzleDB, 'select' | 'update'>,
+    kind: 'modifier' | 'offer',
+    params: {
+      where: { id: string };
+      organizationId: string;
+      data: UpdateOfferAvailabilityDto;
+      canUpdateMenu: boolean;
+    },
+  ) {
+    const table = kind === 'offer' ? offer : modifier;
+    const { dailyLimit, eligibleQuantity, inventoryLevel, ...availability } =
+      params.data;
+
+    let nextInventoryLevel: QuantitativeValue | null | undefined;
+    if (inventoryLevel || !params.canUpdateMenu) {
+      const [current] = await tx
+        .select({
+          availability: table.availability,
+          dailyLimit: table.dailyLimit,
+          eligibleQuantity: table.eligibleQuantity,
+          inventoryLevel: table.inventoryLevel,
+        })
+        .from(table)
+        .where(eq(table.id, params.where.id))
+        .for('update');
+      if (!current) throw notFoundError(`${kind}NotFound`);
+      if (!params.canUpdateMenu) {
+        assertKeepsListing(current.availability, availability.availability);
+        if (dailyLimit !== undefined && dailyLimit !== current.dailyLimit)
+          throw accessForbiddenError();
+        if (
+          eligibleQuantity !== undefined &&
+          (eligibleQuantity?.maxValue ?? null) !==
+            (current.eligibleQuantity?.maxValue ?? null)
+        )
+          throw accessForbiddenError();
+        if (current.availability === 'Discontinued' && inventoryLevel)
+          throw accessForbiddenError();
+      }
+
+      if (inventoryLevel)
+        // 單位屬菜單定義，itemAvailability 權限改不得，因此併回既有值而非整包覆寫
+        nextInventoryLevel = mergeInventoryLevel(
+          current.inventoryLevel,
+          inventoryLevel,
+        );
+    }
+
+    return {
+      ...availability,
+      ...keepAutoSoldOut(availability.availability, table),
+      ...(nextInventoryLevel !== undefined && {
+        inventoryLevel: nextInventoryLevel,
+      }),
+      ...(eligibleQuantity !== undefined && { eligibleQuantity }),
+      ...(await dailyLimitChanges(
+        tx,
+        params.organizationId,
+        params.where.id,
+        { dailyLimit, eligibleQuantity, inventoryLevel: nextInventoryLevel },
+        kind,
+      )),
+      updatedAt: new Date(),
+    };
+  }
+
   async updateOfferAvailability(params: {
     where: { id: string };
     organizationId: string;
     data: UpdateOfferAvailabilityDto;
     canUpdateMenu: boolean;
   }): Promise<OfferWithCurrency> {
-    const { dailyLimit, eligibleQuantity, inventoryLevel, ...availability } =
-      params.data;
-
     const updated = await this.db.transaction(async (tx) => {
-      let nextInventoryLevel: QuantitativeValue | null | undefined;
-      if (inventoryLevel || !params.canUpdateMenu) {
-        const [current] = await tx
-          .select({
-            availability: offer.availability,
-            dailyLimit: offer.dailyLimit,
-            eligibleQuantity: offer.eligibleQuantity,
-            inventoryLevel: offer.inventoryLevel,
-          })
-          .from(offer)
-          .where(eq(offer.id, params.where.id))
-          .for('update');
-        if (!current) throw notFoundError('offerNotFound');
-        if (!params.canUpdateMenu) {
-          assertKeepsListing(current.availability, availability.availability);
-          if (dailyLimit !== undefined && dailyLimit !== current.dailyLimit)
-            throw accessForbiddenError();
-          if (
-            eligibleQuantity !== undefined &&
-            (eligibleQuantity?.maxValue ?? null) !==
-              (current.eligibleQuantity?.maxValue ?? null)
-          )
-            throw accessForbiddenError();
-          if (current.availability === 'Discontinued' && inventoryLevel)
-            throw accessForbiddenError();
-        }
-
-        if (inventoryLevel) {
-          // 單位屬菜單定義，itemAvailability 權限改不得，因此併回既有值而非整包覆寫
-          const unitText = current.inventoryLevel?.unitText;
-          nextInventoryLevel =
-            inventoryLevel.value == null && !unitText
-              ? null
-              : {
-                  ...(unitText && { unitText }),
-                  ...(inventoryLevel.value != null && {
-                    value: inventoryLevel.value,
-                  }),
-                };
-        }
-      }
-
       const [row] = await tx
         .update(offer)
-        .set({
-          ...availability,
-          ...keepAutoSoldOut(availability.availability, offer),
-          ...(nextInventoryLevel !== undefined && {
-            inventoryLevel: nextInventoryLevel,
-          }),
-          ...(eligibleQuantity !== undefined && { eligibleQuantity }),
-          ...(await dailyLimitChanges(
-            tx,
-            params.organizationId,
-            params.where.id,
-            {
-              dailyLimit,
-              eligibleQuantity,
-              inventoryLevel: nextInventoryLevel,
-            },
-          )),
-          updatedAt: new Date(),
-        })
+        .set(await this.stockAvailabilityChanges(tx, 'offer', params))
         .where(eq(offer.id, params.where.id))
         .returning();
 
@@ -1843,15 +1919,14 @@ export class MenusService {
 
     if (minSelectionCount !== undefined || maxSelectionCount !== undefined) {
       const existing = await this.modifierGroup({ id: params.where.id });
+      if (!existing) throw notFoundError('modifierGroupNotFound');
 
-      if (existing) {
-        validateSelectionCounts(
-          minSelectionCount ?? existing.minSelectionCount,
-          maxSelectionCount === undefined
-            ? existing.maxSelectionCount
-            : maxSelectionCount,
-        );
-      }
+      validateSelectionCounts(
+        minSelectionCount ?? existing.minSelectionCount,
+        maxSelectionCount === undefined
+          ? existing.maxSelectionCount
+          : maxSelectionCount,
+      );
     }
 
     const [updated] = await this.db
@@ -1859,6 +1934,7 @@ export class MenusService {
       .set({ ...params.data, updatedAt: new Date() })
       .where(eq(modifierGroup.id, params.where.id))
       .returning();
+    if (!updated) throw notFoundError('modifierGroupNotFound');
 
     return updated;
   }
@@ -1868,6 +1944,7 @@ export class MenusService {
       .delete(modifierGroup)
       .where(eq(modifierGroup.id, where.id))
       .returning();
+    if (!deleted) throw notFoundError('modifierGroupNotFound');
 
     return deleted;
   }
@@ -1903,7 +1980,20 @@ export class MenusService {
 
       const [row] = await tx
         .insert(modifier)
-        .values({ id: uuidv4(), modifierGroupId, sortOrder: 0, ...data, image })
+        .values({
+          id: uuidv4(),
+          modifierGroupId,
+          sortOrder: 0,
+          ...data,
+          image,
+          ...(await stockChanges(
+            tx,
+            organizationId,
+            undefined,
+            data,
+            'modifier',
+          )),
+        })
         .returning();
 
       return row;
@@ -2065,16 +2155,25 @@ export class MenusService {
     data: UpdateModifierDto;
   }): Promise<ModifierWithCurrency> {
     const image = await this.imageStorage.store('modifier', params.data.image);
-    const [updated] = await this.db
-      .update(modifier)
-      .set({
-        ...params.data,
-        image,
-        ...keepAutoSoldOut(params.data.availability, modifier),
-        updatedAt: new Date(),
-      })
-      .where(eq(modifier.id, params.where.id))
-      .returning();
+    const [updated] = await this.db.transaction(async (tx) =>
+      tx
+        .update(modifier)
+        .set({
+          ...params.data,
+          image,
+          ...keepAutoSoldOut(params.data.availability, modifier),
+          ...(await stockChanges(
+            tx,
+            params.organizationId,
+            params.where.id,
+            params.data,
+            'modifier',
+          )),
+          updatedAt: new Date(),
+        })
+        .where(eq(modifier.id, params.where.id))
+        .returning(),
+    );
     if (!updated) throw notFoundError('modifierNotFound');
 
     return {
@@ -2089,27 +2188,13 @@ export class MenusService {
   async updateModifierAvailability(params: {
     where: { id: string };
     organizationId: string;
-    data: UpdateItemAvailabilityDto;
+    data: UpdateModifierAvailabilityDto;
     canUpdateMenu: boolean;
   }): Promise<ModifierWithCurrency> {
     const updated = await this.db.transaction(async (tx) => {
-      if (!params.canUpdateMenu) {
-        const [current] = await tx
-          .select({ availability: modifier.availability })
-          .from(modifier)
-          .where(eq(modifier.id, params.where.id))
-          .for('update');
-        if (!current) throw notFoundError('modifierNotFound');
-        assertKeepsListing(current.availability, params.data.availability);
-      }
-
       const [row] = await tx
         .update(modifier)
-        .set({
-          availability: params.data.availability,
-          ...keepAutoSoldOut(params.data.availability, modifier),
-          updatedAt: new Date(),
-        })
+        .set(await this.stockAvailabilityChanges(tx, 'modifier', params))
         .where(eq(modifier.id, params.where.id))
         .returning();
 

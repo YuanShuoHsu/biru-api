@@ -6,5 +6,33 @@
   "waitlist_called": {
     "title": "{organizationName}: it's your turn",
     "body": "Now calling {ticketNumber}. Please check in at the counter."
+  },
+  "waitlist_asked": {
+    "title": "{organizationName}: your turn is coming up",
+    "body": "{ticketNumber} is almost up. Would you like to keep your place?"
+  },
+  "waitlist_actions": {
+    "confirm": "Keep my place",
+    "cancel": "Leave the waitlist"
+  },
+  "staff_order_unattended": {
+    "title": "{organizationName}: new order not seen",
+    "body": "Order {orderNumber} has been waiting over a minute and no orders page is open. Please check it."
+  },
+  "staff_printer_offline": {
+    "title": "{organizationName}: invoice printer offline",
+    "body": "The invoice printer isn't responding. Check its power and network."
+  },
+  "staff_order_problem": {
+    "title": "{organizationName}: payment problem",
+    "body": "Order {orderNumber} has a payment problem. Please check it."
+  },
+  "attendance_submitted": {
+    "title": "{organizationName}: {requestName} request to review",
+    "body": "{employeeName} submitted a {requestName} request for {period}."
+  },
+  "attendance_reviewed": {
+    "title": "{organizationName}: your {requestName} request was {result}",
+    "body": "{reviewerName} reviewed your {requestName} request ({period})."
   }
 }

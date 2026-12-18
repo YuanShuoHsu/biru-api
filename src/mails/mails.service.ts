@@ -13,6 +13,10 @@ import type { NodemailerError } from 'nodemailer';
 import type { AttendanceNotificationKind } from '../attendance/attendance-notification.events.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
 import { isLanguage, pickLanguage } from '../common/utils/language.js';
 import { notBanned } from '../common/utils/users.js';
 import { type Language } from '../db/schema/enums.js';
@@ -24,7 +28,12 @@ import {
 } from '../db/schema/organizations.js';
 import { user, type User } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  MAINTENANCE_REMINDER_DAYS,
+  servingsReached,
+} from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
+import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
 import { UAParser } from 'ua-parser-js';
 
 import { SendTestEmailDto } from './dto/send-test-email.dto.js';
@@ -107,11 +116,62 @@ type PointAdjustmentLine = {
   reason: string | null;
 };
 
+const LOW_REVIEW_LINE_LIMIT = 10;
+const INVOICE_ANOMALY_LINE_LIMIT = 10;
+const LOW_REVIEW_COMMENT_MAX_GRAPHEMES = 100;
+
+// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter
+const graphemeSegmenter = new Intl.Segmenter(undefined, {
+  granularity: 'grapheme',
+});
+
+const truncateGraphemes = (value: string, max: number) => {
+  const graphemes = Array.from(
+    graphemeSegmenter.segment(value),
+    ({ segment }) => segment,
+  );
+  return graphemes.length > max
+    ? `${graphemes.slice(0, max).join('')}…`
+    : value;
+};
+
+type DigestItem = string | { text: string; url: string };
+
+type LowReviewLine = {
+  orderNumber: string;
+  rating: number;
+  comment: string | null;
+};
+
 type LowStockLine = {
   name: string;
   inventoryLevel: string;
   lowStockThreshold: string;
   unitCode: UnitCode;
+};
+
+type ExpiryLine = {
+  name: string;
+  quantity: number;
+  unitCode: UnitCode;
+};
+
+const EXPIRY_GROUPS = ['expiringToday', 'expired'] as const;
+
+export type PriceChangeLine = {
+  name: string;
+  price: string;
+  eligibleQuantity: string;
+  eligibleQuantityUnitCode: UnitCode;
+  changeRate: number;
+};
+
+type MaintenanceDueLine = {
+  equipmentName: string;
+  name: string;
+  dueAt: Date | null;
+  intervalServings: number | null;
+  servingsSinceLast: number | null;
 };
 
 type AccountMailRecipient = Pick<User, 'email' | 'name'> &
@@ -135,13 +195,16 @@ type AccountMailTemplate = keyof typeof ACCOUNT_MAIL_SUBJECTS;
 @Injectable()
 export class MailsService {
   private readonly logger = new Logger(MailsService.name);
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
 
   constructor(
     private readonly configService: ConfigService,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     private readonly mailerService: MailerService,
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-  ) {}
+  ) {
+    this.i18n = withLiteralArgs(i18n);
+  }
 
   private get supportUrl(): string {
     return `mailto:${this.configService.get<string>('MAIL_USER')}`;
@@ -261,6 +324,35 @@ export class MailsService {
     });
 
     return true;
+  }
+
+  public async sendNameRejected(
+    member: Pick<User, 'email' | 'lang'>,
+  ): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(member.lang);
+    const baseUrl = this.configService.get<string>('NEXT_URL');
+    const options = { lang };
+
+    await this.sendOrThrow({
+      to: member.email,
+      subject: this.i18n.t('mail.name_rejected.subject', options),
+      template: 'name-rejected',
+      context: {
+        action: this.i18n.t('mail.name_rejected.action', options),
+        home_url: `${baseUrl}/${lang}`,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.name_rejected.intro', options),
+        productName,
+        salutation: this.i18n.t('mail.name_rejected.salutation', {
+          args: { productName },
+          lang,
+        }),
+        title: this.i18n.t('mail.name_rejected.title', options),
+        trouble_hint: this.i18n.t('mail.name_rejected.trouble_hint', options),
+        url: `${baseUrl}/${lang}/auth/settings`,
+      },
+    });
   }
 
   public async afterEmailVerification(
@@ -718,6 +810,7 @@ export class MailsService {
     organizationName,
     path,
     ingredients,
+    ...expiry
   }: {
     recipient: { email: string; lang: Language };
     organizationName: string;
@@ -730,12 +823,25 @@ export class MailsService {
       supplierId: string | null;
       supplierName: string | null;
     }[];
+    expiringToday: ExpiryLine[];
+    expired: ExpiryLine[];
   }): Promise<void> {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
+    const lowStock = ingredients.length > 0;
     const translate = {
-      args: { count: ingredients.length, organizationName, productName },
+      args: {
+        count: lowStock
+          ? ingredients.length
+          : new Set(
+              EXPIRY_GROUPS.flatMap((key) =>
+                expiry[key].map(({ name }) => name),
+              ),
+            ).size,
+        organizationName,
+        productName,
+      },
       lang,
     };
     const numberFormat = new Intl.NumberFormat(lang, {
@@ -769,24 +875,426 @@ export class MailsService {
 
     await this.sendOrThrow({
       to: email,
-      subject: this.i18n.t('mail.low_stock_digest.subject', translate),
+      subject: lowStock
+        ? this.i18n.t('mail.low_stock_digest.subject', translate)
+        : this.i18n.t('mail.low_stock_digest.expiry_subject', translate),
       template: 'digest',
       context: {
-        action: this.i18n.t('mail.low_stock_digest.action', options),
-        groups: [...groups.values()].map(({ supplierName, items }) => ({
-          heading:
-            supplierName ??
-            this.i18n.t('mail.low_stock_digest.no_supplier', options),
-          items,
-        })),
+        action: lowStock
+          ? this.i18n.t('mail.low_stock_digest.action', options)
+          : this.i18n.t('mail.low_stock_digest.expiry_action', options),
+        groups: [
+          ...[...groups.values()].map(({ supplierName, items }) => ({
+            heading:
+              supplierName ??
+              this.i18n.t('mail.low_stock_digest.no_supplier', options),
+            items,
+          })),
+          ...this.expiryGroups(
+            lang,
+            numberFormat,
+            {
+              expiringToday: 'mail.low_stock_digest.expiring_today',
+              expired: 'mail.low_stock_digest.expired',
+            },
+            expiry,
+          ).map(([heading, ...items]) => ({ heading, items })),
+        ],
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.low_stock_digest.intro', translate),
+        intro: lowStock
+          ? this.i18n.t('mail.low_stock_digest.intro', translate)
+          : this.i18n.t('mail.low_stock_digest.expiry_intro', translate),
         productName,
         salutation: this.i18n.t('mail.low_stock_digest.salutation', translate),
-        title: this.i18n.t('mail.low_stock_digest.title', options),
+        title: lowStock
+          ? this.i18n.t('mail.low_stock_digest.title', options)
+          : this.i18n.t('mail.low_stock_digest.expiry_title', options),
         trouble_hint: this.i18n.t(
           'mail.low_stock_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendPriceChangeDigest({
+    recipient: { email, lang },
+    organizationName,
+    currency,
+    path,
+    threshold,
+    ingredients,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    currency: string;
+    path: string;
+    threshold: number;
+    ingredients: PriceChangeLine[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const money = new Intl.NumberFormat(lang, {
+      style: 'currency',
+      currency,
+      trailingZeroDisplay: 'stripIfInteger',
+    });
+    const quantity = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 });
+    const rate = new Intl.NumberFormat(lang, {
+      style: 'percent',
+      maximumFractionDigits: 1,
+      signDisplay: 'exceptZero',
+    });
+    const translate = {
+      args: {
+        count: ingredients.length,
+        organizationName,
+        productName,
+        threshold: new Intl.NumberFormat(lang, { style: 'percent' }).format(
+          threshold,
+        ),
+      },
+      lang,
+    };
+    const groups = (
+      [
+        [
+          'mail.price_change_digest.increased',
+          ingredients.filter(({ changeRate }) => changeRate > 0),
+        ],
+        [
+          'mail.price_change_digest.decreased',
+          ingredients.filter(({ changeRate }) => changeRate < 0),
+        ],
+      ] as const
+    ).flatMap(([heading, lines]) =>
+      lines.length
+        ? [
+            {
+              heading: this.i18n.t(heading, {
+                args: { count: lines.length },
+                lang,
+              }),
+              items: lines.map((line) =>
+                this.i18n.t('mail.price_change_digest.item', {
+                  args: {
+                    name: line.name,
+                    price: money.format(Number(line.price)),
+                    quantity: quantity.format(Number(line.eligibleQuantity)),
+                    rate: rate.format(line.changeRate),
+                    unit: this.i18n.t(
+                      `mail.low_stock_digest.units.${line.eligibleQuantityUnitCode}`,
+                      options,
+                    ),
+                  },
+                  lang,
+                }),
+              ),
+            },
+          ]
+        : [],
+    );
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.price_change_digest.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.price_change_digest.action', options),
+        groups,
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.price_change_digest.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.price_change_digest.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.price_change_digest.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.price_change_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendPurchaseOrder({
+    email,
+    filename,
+    lang,
+    note,
+    organizationName,
+    pdf,
+    supplierName,
+  }: {
+    email: string;
+    filename: string;
+    lang: Language;
+    note: string | null;
+    organizationName: string;
+    pdf: Buffer;
+    supplierName: string;
+  }): Promise<void> {
+    const options = { lang };
+    const translate = {
+      args: { note, organizationName, supplierName },
+      lang,
+    };
+
+    // https://nodemailer.com/message/attachments
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.purchase_order.subject', translate),
+      template: 'purchase-order',
+      attachments: [{ filename, content: pdf, contentType: 'application/pdf' }],
+      context: {
+        detail: note && this.i18n.t('mail.purchase_order.note', translate),
+        home_url: `${this.configService.get<string>('NEXT_URL')}/${lang}`,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.purchase_order.intro', translate),
+        productName: PRODUCT_NAME,
+        salutation: this.i18n.t('mail.purchase_order.salutation', translate),
+        title: this.i18n.t('mail.purchase_order.title', options),
+      },
+    });
+  }
+
+  public async sendMaintenanceDigest({
+    recipient: { email, lang },
+    organizationName,
+    path,
+    overdue,
+    dueToday,
+    dueSoon,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    path: string;
+    overdue: MaintenanceDueLine[];
+    dueToday: MaintenanceDueLine[];
+    dueSoon: MaintenanceDueLine[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: PLATFORM_TIMEZONE,
+    });
+    const translate = {
+      args: {
+        count: overdue.length + dueToday.length + dueSoon.length,
+        days: MAINTENANCE_REMINDER_DAYS,
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const groups = (
+      [
+        ['mail.maintenance_digest.overdue', overdue],
+        ['mail.maintenance_digest.due_today', dueToday],
+        ['mail.maintenance_digest.due_soon', dueSoon],
+      ] as const
+    ).flatMap(([heading, lines]) =>
+      lines.length
+        ? [
+            {
+              heading: this.i18n.t(heading, {
+                args: { count: lines.length, days: MAINTENANCE_REMINDER_DAYS },
+                lang,
+              }),
+              items: lines.map((line) =>
+                servingsReached(line)
+                  ? this.i18n.t('mail.maintenance_digest.item_servings', {
+                      args: {
+                        equipment: line.equipmentName,
+                        task: line.name,
+                        servings: line.servingsSinceLast,
+                        interval: line.intervalServings,
+                      },
+                      lang,
+                    })
+                  : this.i18n.t('mail.maintenance_digest.item', {
+                      args: {
+                        equipment: line.equipmentName,
+                        task: line.name,
+                        date: dateFormat.format(line.dueAt!),
+                      },
+                      lang,
+                    }),
+              ),
+            },
+          ]
+        : [],
+    );
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.maintenance_digest.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.maintenance_digest.action', options),
+        groups,
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.maintenance_digest.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.maintenance_digest.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.maintenance_digest.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.maintenance_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendInvoiceFilingReminder({
+    recipient: { email, lang },
+    organizationName,
+    currency,
+    path,
+    deadline,
+    report,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    currency: string;
+    path: string;
+    deadline: Date;
+    report: InvoicePeriodReportResponseDto;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const money = new Intl.NumberFormat(lang, {
+      style: 'currency',
+      currency,
+      trailingZeroDisplay: 'stripIfInteger',
+    });
+    const translate = {
+      args: {
+        deadline: new Intl.DateTimeFormat(lang, {
+          dateStyle: 'medium',
+          timeZone: PLATFORM_TIMEZONE,
+        }).format(deadline),
+        organizationName,
+        period: new Intl.DateTimeFormat(lang, {
+          year: 'numeric',
+          month: 'long',
+          timeZone: PLATFORM_TIMEZONE,
+        }).formatRange(report.since, new Date(report.until.getTime() - 1)),
+        productName,
+      },
+      lang,
+    };
+    const totals = (
+      key: 'issued' | 'voided' | 'allowances',
+      { count, amount }: { count: number; amount: number },
+    ) =>
+      this.i18n.t(`mail.invoice_filing_reminder.${key}`, {
+        args: { count, amount: money.format(amount) },
+        lang,
+      });
+    const { anomalies } = report;
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.invoice_filing_reminder.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.invoice_filing_reminder.action', options),
+        groups: [
+          {
+            heading: this.i18n.t(
+              'mail.invoice_filing_reminder.summary',
+              options,
+            ),
+            items: [
+              totals('issued', report.issued),
+              totals('voided', report.voided),
+              totals('allowances', report.allowances),
+              this.i18n.t('mail.invoice_filing_reminder.net', {
+                args: {
+                  amount: money.format(report.net.amount),
+                  tax: money.format(report.net.tax),
+                },
+                lang,
+              }),
+              ...(report.issued.count ||
+              report.allowances.count ||
+              anomalies.length
+                ? []
+                : [
+                    this.i18n.t(
+                      'mail.invoice_filing_reminder.no_sales',
+                      options,
+                    ),
+                  ]),
+            ],
+          },
+          ...(anomalies.length
+            ? [
+                {
+                  heading: this.i18n.t(
+                    'mail.invoice_filing_reminder.anomalies',
+                    { args: { count: anomalies.length }, lang },
+                  ),
+                  items: [
+                    ...anomalies
+                      .slice(0, INVOICE_ANOMALY_LINE_LIMIT)
+                      .map(({ orderNumber, kind }) =>
+                        this.i18n.t(
+                          'mail.invoice_filing_reminder.anomaly_item',
+                          {
+                            args: {
+                              orderNumber,
+                              kind: this.i18n.t(
+                                `mail.invoice_filing_reminder.anomaly_kinds.${kind}`,
+                                options,
+                              ),
+                            },
+                            lang,
+                          },
+                        ),
+                      ),
+                    ...(anomalies.length > INVOICE_ANOMALY_LINE_LIMIT
+                      ? [
+                          this.i18n.t('mail.invoice_filing_reminder.more', {
+                            args: {
+                              count:
+                                anomalies.length - INVOICE_ANOMALY_LINE_LIMIT,
+                            },
+                            lang,
+                          }),
+                        ]
+                      : []),
+                  ],
+                },
+              ]
+            : []),
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.invoice_filing_reminder.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.invoice_filing_reminder.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.invoice_filing_reminder.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.invoice_filing_reminder.trouble_hint',
           options,
         ),
         url,
@@ -804,6 +1312,8 @@ export class MailsService {
     previous,
     peakHour,
     pointAdjustments,
+    lowReviews,
+    reviewsPath,
     refundedOrders,
     topItems,
   }: {
@@ -816,11 +1326,14 @@ export class MailsService {
     previous: { orders: number; revenue: number };
     peakHour: { hour: number; orders: number };
     pointAdjustments: PointAdjustmentLine[];
+    lowReviews: LowReviewLine[];
+    reviewsPath: string;
     refundedOrders: number;
     topItems: { name: string; sold: number }[];
   }): Promise<void> {
     const productName = PRODUCT_NAME;
-    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const adminUrl = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}`;
+    const url = `${adminUrl}${path}`;
     const options = { lang };
     const money = new Intl.NumberFormat(lang, {
       style: 'currency',
@@ -846,7 +1359,7 @@ export class MailsService {
       revenue: money.format(current.revenue),
     };
     const translate = { args, lang };
-    const groups = [
+    const groups: { heading: string; url?: string; items: string[] }[] = [
       {
         heading: this.i18n.t('mail.daily_sales_digest.overview', options),
         items: (
@@ -894,6 +1407,15 @@ export class MailsService {
         ),
       });
     }
+    if (lowReviews.length)
+      groups.push({
+        heading: this.i18n.t('mail.daily_sales_digest.low_reviews', {
+          args: { count: lowReviews.length },
+          lang,
+        }),
+        url: `${adminUrl}${reviewsPath}`,
+        items: this.lowReviewLines(lang, lowReviews),
+      });
 
     await this.sendOrThrow({
       to: email,
@@ -924,11 +1446,13 @@ export class MailsService {
     recipient: { email, lang },
     date,
     path,
+    sweptImages,
     stores,
   }: {
     recipient: { email: string; lang: Language };
     date: Date;
     path: string;
+    sweptImages: number;
     stores: {
       organizationName: string;
       currency: string;
@@ -941,7 +1465,11 @@ export class MailsService {
         topItems: { name: string; sold: number }[];
       } | null;
       pointAdjustments: PointAdjustmentLine[];
+      lowReviews: LowReviewLine[];
+      reviewsPath: string;
       lowStock: (LowStockLine & { supplierName: string | null })[];
+      expiringToday: ExpiryLine[];
+      expired: ExpiryLine[];
     }[];
   }): Promise<void> {
     const productName = PRODUCT_NAME;
@@ -969,143 +1497,190 @@ export class MailsService {
       template: 'digest',
       context: {
         action: this.i18n.t('mail.platform_daily_digest.action', options),
-        groups: stores.map(
-          ({
-            organizationName,
-            currency,
-            path: storePath,
-            sales,
-            pointAdjustments,
-            lowStock,
-          }) => {
-            const money = new Intl.NumberFormat(lang, {
-              style: 'currency',
+        groups: stores
+          .map(
+            ({
+              organizationName,
               currency,
-              maximumFractionDigits: 0,
-            });
-            const salesArgs = sales && {
-              average: money.format(
-                sales.current.orders
-                  ? sales.current.revenue / sales.current.orders
-                  : 0,
-              ),
-              orders: sales.current.orders,
-              peakHour: hourRange(sales.peakHour.hour),
-              peakOrders: sales.peakHour.orders,
-              previousOrders: sales.previous.orders,
-              previousRevenue: money.format(sales.previous.revenue),
-              refundedOrders: sales.refundedOrders,
-              revenue: money.format(sales.current.revenue),
-              topItems: sales.topItems.length
-                ? list.format(
-                    sales.topItems.map(({ name, sold }) =>
-                      this.i18n.t('mail.platform_daily_digest.item', {
-                        args: { name, sold },
-                        lang,
-                      }),
-                    ),
-                  )
-                : null,
-            };
-            const args = {
-              adjustments: pointAdjustments.length,
-              lowStock: lowStock.length,
-              points: signed.format(
-                pointAdjustments.reduce((sum, { points }) => sum + points, 0),
-              ),
-            };
-            return {
-              heading: organizationName,
-              url: `${adminUrl}${storePath}`,
-              items: [
-                ...(salesArgs
-                  ? [
-                      this.i18n.t('mail.daily_sales_digest.revenue', {
-                        args: salesArgs,
-                        lang,
-                      }),
-                      this.i18n.t('mail.daily_sales_digest.orders', {
-                        args: salesArgs,
-                        lang,
-                      }),
-                      ...(salesArgs.orders
-                        ? [
-                            this.i18n.t('mail.daily_sales_digest.average', {
-                              args: salesArgs,
-                              lang,
-                            }),
-                            this.i18n.t('mail.daily_sales_digest.peak_hour', {
-                              args: salesArgs,
-                              lang,
-                            }),
-                          ]
-                        : []),
-                      this.i18n.t('mail.platform_daily_digest.refunds', {
-                        args: salesArgs,
-                        lang,
-                      }),
-                      ...(salesArgs.topItems
-                        ? [
-                            this.i18n.t(
-                              'mail.platform_daily_digest.top_items',
-                              { args: { items: salesArgs.topItems }, lang },
-                            ),
-                          ]
-                        : []),
-                    ]
-                  : [
-                      this.i18n.t(
-                        'mail.platform_daily_digest.sales_unavailable',
-                        options,
+              path: storePath,
+              sales,
+              pointAdjustments,
+              lowReviews,
+              reviewsPath,
+              lowStock,
+              ...expiry
+            }): { heading: string; url?: string; items: DigestItem[] } => {
+              const money = new Intl.NumberFormat(lang, {
+                style: 'currency',
+                currency,
+                maximumFractionDigits: 0,
+              });
+              const salesArgs = sales && {
+                average: money.format(
+                  sales.current.orders
+                    ? sales.current.revenue / sales.current.orders
+                    : 0,
+                ),
+                orders: sales.current.orders,
+                peakHour: hourRange(sales.peakHour.hour),
+                peakOrders: sales.peakHour.orders,
+                previousOrders: sales.previous.orders,
+                previousRevenue: money.format(sales.previous.revenue),
+                refundedOrders: sales.refundedOrders,
+                revenue: money.format(sales.current.revenue),
+                topItems: sales.topItems.length
+                  ? list.format(
+                      sales.topItems.map(({ name, sold }) =>
+                        this.i18n.t('mail.platform_daily_digest.item', {
+                          args: { name, sold },
+                          lang,
+                        }),
                       ),
-                    ]),
-                ...(pointAdjustments.length
-                  ? [
-                      this.i18n.t(
-                        'mail.platform_daily_digest.point_adjustments',
-                        { args, lang },
-                      ),
-                      ...pointAdjustments.map((adjustment) =>
-                        this.pointAdjustmentLine(lang, signed, adjustment),
-                      ),
-                    ]
-                  : []),
-                ...(lowStock.length
-                  ? [
-                      this.i18n.t('mail.platform_daily_digest.low_stock', {
-                        args,
-                        lang,
-                      }),
-                      ...lowStock.map(({ supplierName, ...ingredient }) =>
-                        this.i18n.t(
-                          'mail.platform_daily_digest.low_stock_item',
-                          {
-                            args: {
-                              item: this.lowStockLine(
+                    )
+                  : null,
+              };
+              const args = {
+                adjustments: pointAdjustments.length,
+                lowStock: lowStock.length,
+                points: signed.format(
+                  pointAdjustments.reduce((sum, { points }) => sum + points, 0),
+                ),
+              };
+              return {
+                heading: organizationName,
+                url: `${adminUrl}${storePath}`,
+                items: [
+                  ...(salesArgs
+                    ? [
+                        this.i18n.t('mail.daily_sales_digest.revenue', {
+                          args: salesArgs,
+                          lang,
+                        }),
+                        this.i18n.t('mail.daily_sales_digest.orders', {
+                          args: salesArgs,
+                          lang,
+                        }),
+                        ...(salesArgs.orders
+                          ? [
+                              this.i18n.t('mail.daily_sales_digest.average', {
+                                args: salesArgs,
                                 lang,
-                                quantity,
-                                ingredient,
+                              }),
+                              this.i18n.t('mail.daily_sales_digest.peak_hour', {
+                                args: salesArgs,
+                                lang,
+                              }),
+                            ]
+                          : []),
+                        this.i18n.t('mail.platform_daily_digest.refunds', {
+                          args: salesArgs,
+                          lang,
+                        }),
+                        ...(salesArgs.topItems
+                          ? [
+                              this.i18n.t(
+                                'mail.platform_daily_digest.top_items',
+                                { args: { items: salesArgs.topItems }, lang },
                               ),
-                              supplier:
-                                supplierName ??
-                                this.i18n.t(
-                                  'mail.low_stock_digest.no_supplier',
-                                  options,
-                                ),
-                            },
-                            lang,
-                          },
+                            ]
+                          : []),
+                      ]
+                    : [
+                        this.i18n.t(
+                          'mail.platform_daily_digest.sales_unavailable',
+                          options,
                         ),
-                      ),
-                    ]
-                  : []),
-              ],
-            };
-          },
-        ),
+                      ]),
+                  ...(pointAdjustments.length
+                    ? [
+                        this.i18n.t(
+                          'mail.platform_daily_digest.point_adjustments',
+                          { args, lang },
+                        ),
+                        ...pointAdjustments.map((adjustment) =>
+                          this.pointAdjustmentLine(lang, signed, adjustment),
+                        ),
+                      ]
+                    : []),
+                  ...(lowReviews.length
+                    ? [
+                        {
+                          text: this.i18n.t(
+                            'mail.platform_daily_digest.low_reviews',
+                            { args: { count: lowReviews.length }, lang },
+                          ),
+                          url: `${adminUrl}${reviewsPath}`,
+                        },
+                        ...this.lowReviewLines(lang, lowReviews),
+                      ]
+                    : []),
+                  ...(lowStock.length
+                    ? [
+                        this.i18n.t('mail.platform_daily_digest.low_stock', {
+                          args,
+                          lang,
+                        }),
+                        ...lowStock.map(({ supplierName, ...ingredient }) =>
+                          this.i18n.t(
+                            'mail.platform_daily_digest.low_stock_item',
+                            {
+                              args: {
+                                item: this.lowStockLine(
+                                  lang,
+                                  quantity,
+                                  ingredient,
+                                ),
+                                supplier:
+                                  supplierName ??
+                                  this.i18n.t(
+                                    'mail.low_stock_digest.no_supplier',
+                                    options,
+                                  ),
+                              },
+                              lang,
+                            },
+                          ),
+                        ),
+                      ]
+                    : []),
+                  ...this.expiryGroups(
+                    lang,
+                    quantity,
+                    {
+                      expiringToday:
+                        'mail.platform_daily_digest.expiring_today',
+                      expired: 'mail.platform_daily_digest.expired',
+                    },
+                    expiry,
+                  ).flat(),
+                ],
+              };
+            },
+          )
+          .concat(
+            sweptImages
+              ? {
+                  heading: this.i18n.t(
+                    'mail.platform_daily_digest.image_storage',
+                    options,
+                  ),
+                  items: [
+                    this.i18n.t('mail.platform_daily_digest.swept_images', {
+                      args: { count: sweptImages },
+                      lang,
+                    }),
+                  ],
+                }
+              : [],
+          ),
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.platform_daily_digest.intro', translate),
+        intro: this.i18n.t(
+          stores.length
+            ? 'mail.platform_daily_digest.intro'
+            : 'mail.platform_daily_digest.intro_no_stores',
+          translate,
+        ),
         productName,
         salutation: this.i18n.t(
           'mail.platform_daily_digest.salutation',
@@ -1143,6 +1718,84 @@ export class MailsService {
     });
   }
 
+  private expiryGroups(
+    lang: Language,
+    quantity: Intl.NumberFormat,
+    headings: Record<
+      (typeof EXPIRY_GROUPS)[number],
+      | 'mail.low_stock_digest.expiring_today'
+      | 'mail.low_stock_digest.expired'
+      | 'mail.platform_daily_digest.expiring_today'
+      | 'mail.platform_daily_digest.expired'
+    >,
+    lines: Record<(typeof EXPIRY_GROUPS)[number], ExpiryLine[]>,
+  ): string[][] {
+    return EXPIRY_GROUPS.flatMap((key) =>
+      lines[key].length
+        ? [
+            [
+              this.i18n.t(headings[key], {
+                args: { count: lines[key].length },
+                lang,
+              }),
+              ...lines[key].map(({ name, quantity: amount, unitCode }) =>
+                this.i18n.t('mail.low_stock_digest.expiry_item', {
+                  args: {
+                    name,
+                    quantity: quantity.format(amount),
+                    unit: this.i18n.t(
+                      `mail.low_stock_digest.units.${unitCode}`,
+                      { lang },
+                    ),
+                  },
+                  lang,
+                }),
+              ),
+            ],
+          ]
+        : [],
+    );
+  }
+
+  private lowReviewLines(lang: Language, reviews: LowReviewLine[]): string[] {
+    const hidden = reviews.length - LOW_REVIEW_LINE_LIMIT;
+    return [
+      ...reviews
+        .slice(0, LOW_REVIEW_LINE_LIMIT)
+        .map((review) => this.lowReviewLine(lang, review)),
+      ...(hidden > 0
+        ? [
+            this.i18n.t('mail.daily_sales_digest.low_reviews_more', {
+              args: { count: hidden },
+              lang,
+            }),
+          ]
+        : []),
+    ];
+  }
+
+  private lowReviewLine(
+    lang: Language,
+    { orderNumber, rating, comment }: LowReviewLine,
+  ): string {
+    return comment
+      ? this.i18n.t('mail.daily_sales_digest.low_review', {
+          args: {
+            orderNumber,
+            rating,
+            comment: truncateGraphemes(
+              comment,
+              LOW_REVIEW_COMMENT_MAX_GRAPHEMES,
+            ),
+          },
+          lang,
+        })
+      : this.i18n.t('mail.daily_sales_digest.low_review_no_comment', {
+          args: { orderNumber, rating },
+          lang,
+        });
+  }
+
   private pointAdjustmentLine(
     lang: Language,
     signed: Intl.NumberFormat,
@@ -1172,7 +1825,7 @@ export class MailsService {
   }: {
     email: string;
     holdUntil: Date | null;
-    kind: 'joined' | 'called' | 'cancelled';
+    kind: 'joined' | 'asked' | 'called' | 'cancelled';
     lang: Language;
     note?: string | null;
     organizationName: string;
@@ -1247,6 +1900,7 @@ export class MailsService {
 
   public async sendOrderStoreClosed({
     amount,
+    currency,
     email,
     lang: recipientLang,
     note,
@@ -1255,6 +1909,7 @@ export class MailsService {
     pickupTime,
   }: {
     amount: string;
+    currency: string;
     email: string;
     lang: Language | null;
     note: string | null;
@@ -1270,7 +1925,7 @@ export class MailsService {
     const translate = {
       args: {
         amount: new Intl.NumberFormat(lang, {
-          currency: 'TWD',
+          currency,
           maximumFractionDigits: 0,
           style: 'currency',
         }).format(Number(amount)),
@@ -1279,6 +1934,7 @@ export class MailsService {
         organizationName,
         pickupTime: new Intl.DateTimeFormat(lang, {
           dateStyle: 'medium',
+          hourCycle: 'h23',
           timeStyle: 'short',
           timeZone: PLATFORM_TIMEZONE,
         }).format(pickupTime),
@@ -1309,6 +1965,55 @@ export class MailsService {
         title: this.i18n.t('mail.order_store_closed.title', options),
         trouble_hint: this.i18n.t(
           'mail.order_store_closed.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendOrderReviewReply({
+    email,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+    reply,
+  }: {
+    email: string;
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+    reply: string;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: { orderNumber, organizationName, productName },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.order_review_reply.subject', translate),
+      template: 'order-review-reply',
+      context: {
+        action: this.i18n.t('mail.order_review_reply.action', options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.order_review_reply.intro', translate),
+        productName,
+        reply,
+        salutation: this.i18n.t(
+          'mail.order_review_reply.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.order_review_reply.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.order_review_reply.trouble_hint',
           options,
         ),
         url,

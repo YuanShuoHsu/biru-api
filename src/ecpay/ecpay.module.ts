@@ -2,8 +2,10 @@ import { EcpayOrderInvoiceController } from './ecpay-order-invoice.controller.js
 import { EcpayOrderPaymentNotificationController } from './ecpay-order-payment-notification.controller.js';
 import { EcpayOrderRefundController } from './ecpay-order-refund.controller.js';
 import { EcpayAttentionController } from './ecpay-attention.controller.js';
+import { EcpayMerchantsController } from './ecpay-merchants.controller.js';
 import { EcpayController } from './ecpay.controller.js';
 import { InvoicePrinterController } from './invoice-printer.controller.js';
+import { TaxRegistrationController } from './tax-registration.controller.js';
 
 import { EcpayAddInvoiceWordSettingService } from './services/ecpay-add-invoice-word-setting.service.js';
 import { EcpayAllowanceInvoiceService } from './services/ecpay-allowance-invoice.service.js';
@@ -13,6 +15,7 @@ import { EcpayCallbackLogService } from './services/ecpay-callback-log.service.j
 import { EcpayCheckBarcodeService } from './services/ecpay-check-barcode.service.js';
 import { EcpayDoActionService } from './services/ecpay-do-action.service.js';
 import { EcpayEmbeddedService } from './services/ecpay-embedded.service.js';
+import { EcpayMerchantsService } from './services/ecpay-merchants.service.js';
 import { EcpayGetGovInvoiceWordSettingService } from './services/ecpay-get-gov-invoice-word-setting.service.js';
 import { EcpayGetInvoiceWordSettingService } from './services/ecpay-get-invoice-word-setting.service.js';
 import { EcpayGetIssueInvoiceService } from './services/ecpay-get-issue-invoice.service.js';
@@ -51,10 +54,12 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
   controllers: [
     EcpayAttentionController,
     EcpayController,
+    EcpayMerchantsController,
     EcpayOrderInvoiceController,
     EcpayOrderPaymentNotificationController,
     EcpayOrderRefundController,
     InvoicePrinterController,
+    TaxRegistrationController,
   ],
   providers: [
     EcpayAllowanceInvoiceService,
@@ -65,6 +70,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayDoActionService,
     EcpayEmbeddedService,
     EcpayInvalidInvoiceService,
+    EcpayMerchantsService,
     EcpayOrderRefundService,
     EcpayQueryCreditDetailService,
     EcpayQueryTradeInfoService,

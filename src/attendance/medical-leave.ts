@@ -47,7 +47,7 @@ interface MedicalShift extends ScheduledShift {
   dayKind: string;
 }
 
-export interface MedicalSegment {
+interface MedicalSegment {
   requestId: string;
   kind: MedicalKind;
   start: number;

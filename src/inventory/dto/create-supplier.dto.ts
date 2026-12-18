@@ -5,10 +5,15 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsEmail,
+  IsInt,
   IsOptional,
   IsString,
   IsUrl,
   IsNotEmpty,
+  Max,
+  Min,
+  ValidateIf,
 } from 'class-validator';
 import { trim } from '../../common/utils/trim.js';
 
@@ -24,12 +29,24 @@ export class CreateSupplierDto {
   @IsString()
   telephone?: string | null;
 
+  @ApiPropertyOptional({ description: '採購單寄送的對象' })
+  @IsOptional()
+  @IsEmail()
+  email?: string | null;
+
+  @ApiPropertyOptional({ description: '叫貨到送達的天數' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  leadDays?: number | null;
+
   @ApiPropertyOptional({
     default: false,
     description:
       '這家開立統一發票給本店：進價的 5% 營業稅可扣抵，損益平衡以未稅成本計算',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   uniformInvoice?: boolean;
 

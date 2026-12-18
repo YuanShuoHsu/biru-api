@@ -11,7 +11,8 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
-import { MENU_PDF_FONT_FAMILIES, MenuPdfService } from './menu-pdf.service.js';
+import { MENU_PDF_FONT_FAMILIES } from './menu-pdf-layout.js';
+import { MenuPdfService } from './menu-pdf.service.js';
 import type { PublicMenusService } from './menus-public.service.js';
 
 const translationsOf = (lang: string) =>
@@ -53,6 +54,7 @@ const menuOf = (sections: { name: string; items: number }[]) =>
         name: `${name} ${index + 1}`,
         description: '冷萃麥茶加氣泡水，上層鋪咖啡奶蓋。',
         offers: [{ price: '140.00' }],
+        excludedModifierIds: [],
         modifierGroups: [
           {
             displayName: '辣度',
@@ -156,6 +158,22 @@ describe('MenuPdfService', () => {
     findFirst.mockResolvedValue({ name: '碧露 信義店' });
   });
 
+  const renderedOptions = async () => {
+    const translate = vi.spyOn(service['i18n'], 't');
+    await service.orderMenu('org-1', 'zh-TW');
+    return Object.fromEntries(
+      translate.mock.calls
+        .filter(([key]) => key === 'common.menus.pdf.option')
+        .map(([, options]) => {
+          const { name, values } = (options?.args ?? {}) as {
+            name: string;
+            values: string;
+          };
+          return [name, values];
+        }),
+    );
+  };
+
   afterEach(() => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
@@ -185,6 +203,55 @@ describe('MenuPdfService', () => {
     expect(content).toContain('/DeviceCMYK cs\n0.62 0.36 0.31 0.25 scn');
     expect(content).toContain('/DeviceCMYK CS\n0.62 0.36 0.31 0.25 SCN');
     expect(content).not.toContain('DeviceRGB');
+  });
+
+  it('draws the logo mark in the brand CMYK colors left of the store name', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '飲品', items: 1 }]),
+    );
+    const { drawn } = recordText();
+
+    const content = contentOf(await service.orderMenu('org-1', 'zh-TW'));
+
+    for (const cmyk of [
+      '0.62 0.36 0.31 0.25',
+      '0.04 0.03 0.07 0',
+      '0.17 0.4 0.67 0.07',
+      '0.33 0.36 0.47 0.06',
+      '0.58 0.52 0.55 0.3',
+      '0.67 0.6 0.58 0.45',
+      '0.13 0.26 0.27 0',
+      '0.53 0.27 0.36 0.1',
+      '0.8 0.57 0.5 0.55',
+      '0.22 0.38 0.35 0.05',
+      '0 0 0 0',
+    ])
+      expect(content).toContain(`/DeviceCMYK cs\n${cmyk} scn`);
+    expect(content).toMatch(/\nf\*\n/);
+    expect(content).not.toContain('DeviceRGB');
+    expect(drawn.find(({ text }) => text.startsWith('碧'))?.x).toBeCloseTo(
+      mm(20 + 26 + 6),
+    );
+  });
+
+  it('centers the title on the logo mark until a wrapped title outgrows it', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '飲品', items: 1 }]),
+    );
+    const titleTop = async (name: string) => {
+      findFirst.mockResolvedValue({ name });
+      const { drawn } = recordText();
+      await service.orderMenu('org-1', 'zh-TW');
+      vi.restoreAllMocks();
+      return Math.min(
+        ...drawn.filter(({ text }) => name.includes(text)).map(({ y }) => y),
+      );
+    };
+
+    expect(await titleTop('碧露 信義店')).toBeGreaterThan(mm(16));
+    expect(await titleTop('碧露 信義店 松山文創園區 南港展覽館')).toBeCloseTo(
+      mm(16),
+    );
   });
 
   it('marks the file as PDF/X-1a:2003 for the FOGRA39 printing condition', async () => {
@@ -322,7 +389,8 @@ describe('MenuPdfService', () => {
       'served iced only.',
     );
     for (const { text } of description) expect(text).not.toMatch(/^ | $/);
-    for (const { column, right } of drawn)
+    const sectionTop = drawn.find(({ text }) => text === '飲品')?.y ?? 0;
+    for (const { column, right } of drawn.filter(({ y }) => y >= sectionTop))
       expect(right).toBeLessThanOrEqual(COLUMN_RIGHTS[column] + 0.01);
   });
 
@@ -469,15 +537,47 @@ describe('MenuPdfService', () => {
     } as unknown as (typeof item.addOns)[number]);
     publicMenusService.findOrderMenu.mockResolvedValue(menu);
 
-    await service.orderMenu('org-1', 'zh-TW');
-
-    const options = t.mock.calls
-      .filter(([key]) => key === 'common.menus.pdf.option')
-      .map(([, { args }]) => args as { name: string; values: string })
-      .map(({ name, values }) => [name, values]);
-    expect(Object.fromEntries(options)).toEqual({
+    expect(await renderedOptions()).toEqual({
       辣度: '不辣・大辣\u00a0+10',
       加購: '加麵\u00a0+20・加蛋\u00a0+15',
+    });
+  });
+
+  it('leaves out options the item excludes or that miss their required options', async () => {
+    const menu = menuOf([{ name: '飲品', items: 1 }]);
+    const [item] = menu.sections[0].menuItems;
+    item.modifierGroups = [
+      {
+        displayName: '冰量',
+        modifiers: [
+          { id: 'ice', displayName: '正常冰', priceAdjustment: null },
+          { id: 'no-ice', displayName: '去冰', priceAdjustment: null },
+        ],
+      },
+      {
+        displayName: '溫度',
+        modifiers: [{ id: 'hot', displayName: '熱', priceAdjustment: null }],
+      },
+      {
+        displayName: '奶蓋',
+        modifiers: [
+          { id: 'foam', displayName: '加奶蓋', priceAdjustment: '15.00' },
+          {
+            id: 'extra-foam',
+            displayName: '雙倍奶蓋',
+            priceAdjustment: '25.00',
+            requiredModifiersMissing: true,
+          },
+        ],
+      },
+    ] as unknown as typeof item.modifierGroups;
+    item.excludedModifierIds = ['no-ice', 'hot'];
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+
+    expect(await renderedOptions()).toEqual({
+      冰量: '正常冰',
+      奶蓋: '加奶蓋\u00a0+15',
+      加購: '加麵\u00a0+20',
     });
   });
 
@@ -504,4 +604,174 @@ describe('MenuPdfService', () => {
         ).toEqual([]);
     },
   );
+});
+
+const ZH_TW_DINING_RULES = [
+  '#遠距辦公 #Wi-Fi #插座 #個人不限時 #寵物友善 #親子友善',
+  '',
+  '【點餐取餐】',
+  '・內用、現場外帶與貓速通請掃描店內 QR code 點餐，沒有手機可使用櫃檯的平板',
+  '・線上自取：線上點餐，到店直接取餐',
+  '・請依取餐看板號碼取餐',
+  '',
+  '【內用規定】',
+  '・客滿時請於門市入口掃描 QR code 取號候位',
+  '・每人低消任一餐點，禁帶外食',
+  '・個人用餐不限時；2 人以上為團體，客滿時限用餐 2 小時',
+  '・用餐後請將餐具放到自助回收區',
+  '',
+  '【友善空間】',
+  '・歡迎遠距辦公，也可當作共享辦公空間',
+  '・提供 Wi-Fi，密碼印在內用點餐 QR code 旁',
+  '・每個座位都有插座',
+  '・歡迎攜帶寵物，請全程牽繩，寵物不上座椅與桌面',
+  '・寵物便溺請飼主自行清理',
+  '・提供寵物水碗，菜單也有狗狗、貓咪餐點',
+  '・店內有兩隻家貓，偶爾會出來走動，不一定在店內',
+  '・提供兒童座椅',
+  '',
+  '【店內規範】',
+  '・室內全面禁菸',
+].join('\n');
+const EN_DINING_RULES = [
+  '#RemoteWork #Wi-Fi #PowerOutlets #SoloNoTimeLimit #PetFriendly #FamilyFriendly',
+  '',
+  '【Ordering & Pickup】',
+  "・For Dine-in, In-store takeout and Meow-thru, scan the in-store QR code to order, or use the tablet at the counter if you don't have a phone",
+  '・Online pickup: order online, then pick up in store',
+  '・Collect your order when your number appears on the pickup board',
+  '',
+  '【Dining In】',
+  "・When we're full, scan the QR code at the entrance to join the waitlist",
+  '・Please order at least one item per person; no outside food',
+  "・Solo diners have no time limit; parties of 2 or more may stay up to 2 hours when we're full",
+  '・After your meal, please return your dishes to the self-service return area',
+  '',
+  '【Friendly Space】',
+  '・Remote work is welcome — use us as a coworking space',
+  '・Wi-Fi is available; the password is printed next to the dine-in ordering QR code',
+  '・Every seat has a power outlet',
+  '・Pets are welcome; please keep them on a leash at all times and off seats and tables',
+  '・Please clean up after your pet',
+  '・Water bowls are available, and our menu includes dog and cat meals',
+  '・Two house cats live here and come out now and then; they may not be around',
+  '・High chairs are available',
+  '',
+  '【House Rules】',
+  '・No smoking indoors',
+].join('\n');
+
+describe('MenuPdfService.diningRules', () => {
+  const menuFindFirst = vi.fn();
+  const organizationFindFirst = vi.fn();
+  const service = new MenuPdfService(
+    {
+      query: {
+        menu: { findFirst: menuFindFirst },
+        organization: { findFirst: organizationFindFirst },
+      },
+    } as unknown as DrizzleDB,
+    i18n,
+    { findOrderMenu: vi.fn() } as unknown as PublicMenusService,
+  );
+
+  beforeEach(() => {
+    organizationFindFirst.mockResolvedValue({ name: '碧露 大園店' });
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['zh-TW', '用餐須知', ZH_TW_DINING_RULES],
+    ['en', 'Dining Guidelines', EN_DINING_RULES],
+  ] as const)(
+    'draws the %s menu name and description on one A4 page',
+    async (lang, name, description) => {
+      menuFindFirst.mockResolvedValue({
+        name: { [lang]: name },
+        description: { [lang]: description },
+      });
+      const { drawn } = recordText();
+
+      const pdf = await service.diningRules('org-1', lang);
+      const raw = pdf.toString('latin1');
+      const text = drawn.map((run) => run.text).join('');
+
+      expect(raw).toMatch(/\/Type \/Pages\n\/Count 1\n/);
+      expect(raw).toContain('/MediaBox [0 0 595.28 841.89]');
+      expect(contentOf(pdf)).not.toContain('DeviceRGB');
+      for (const line of [name, ...description.split('\n')])
+        expect(text.replace(/\s/g, '')).toContain(
+          line.replace(/\s/g, '').slice(0, 6),
+        );
+      expect(Math.max(...drawn.map(({ bottom }) => bottom))).toBeLessThan(
+        841.89 - mm(16),
+      );
+    },
+  );
+
+  it('falls back to the default language when the requested one is missing', async () => {
+    menuFindFirst.mockResolvedValue({
+      name: { 'zh-TW': '用餐須知' },
+      description: { 'zh-TW': '・室內全面禁菸' },
+    });
+    const { drawn } = recordText();
+
+    await service.diningRules('org-1', 'ja');
+
+    expect(drawn.map(({ text }) => text).join('')).toContain('室內全面禁菸');
+  });
+
+  it('rejects a store whose menu has no description yet', async () => {
+    menuFindFirst.mockResolvedValue({
+      name: { 'zh-TW': '用餐須知' },
+      description: { 'zh-TW': '  ' },
+    });
+
+    const error = await service
+      .diningRules('org-1', 'zh-TW')
+      .catch((caught: unknown) => caught);
+
+    expect(responseOf(error)).toEqual([
+      400,
+      expect.objectContaining({ code: 'diningRulesMissing' }),
+    ]);
+  });
+
+  it('rejects a store without a menu', async () => {
+    menuFindFirst.mockResolvedValue(undefined);
+
+    const error = await service
+      .diningRules('org-1', 'zh-TW')
+      .catch((caught: unknown) => caught);
+
+    expect(responseOf(error)).toEqual([
+      404,
+      expect.objectContaining({ code: 'menuNotFound' }),
+    ]);
+  });
+
+  it('rejects rules that do not fit on one page instead of cutting them off', async () => {
+    menuFindFirst.mockResolvedValue({
+      name: { 'zh-TW': '用餐須知' },
+      description: {
+        'zh-TW': Array.from(
+          { length: 60 },
+          (_, index) => `・第 ${index + 1} 條規定`,
+        ).join('\n'),
+      },
+    });
+
+    const error = await service
+      .diningRules('org-1', 'zh-TW')
+      .catch((caught: unknown) => caught);
+
+    expect(responseOf(error)).toEqual([
+      400,
+      expect.objectContaining({ code: 'diningRulesPdfTooLong' }),
+    ]);
+  });
 });

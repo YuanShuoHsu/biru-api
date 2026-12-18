@@ -9,8 +9,11 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { I18nService } from 'nestjs-i18n';
 import { Socket } from 'socket.io';
 
+import type { Auth } from '../../auth/index.js';
+import { hasTwoFactorSession } from '../../auth/login-method.js';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
 import { LanguageResolver } from '../resolvers/language.resolver.js';
+import { twoFactorRequiredError } from '../utils/two-factor-required-error.js';
 
 const languageResolver = new LanguageResolver();
 
@@ -18,7 +21,7 @@ const languageResolver = new LanguageResolver();
 @Injectable()
 export class WsAdminGuard implements CanActivate {
   constructor(
-    private authService: AuthService,
+    private authService: AuthService<Auth>,
     private i18n: I18nService<I18nTranslations>,
   ) {}
 
@@ -28,15 +31,18 @@ export class WsAdminGuard implements CanActivate {
       headers: fromNodeHeaders(client.handshake.headers),
     });
 
-    const role = (session?.user as { role?: string } | undefined)?.role;
-    if (role !== 'admin')
+    const lang = languageResolver.resolve(context);
+    if (session?.user.role !== 'admin')
       throw new ForbiddenException({
         error: 'Forbidden',
         code: 'forbidden',
-        message: this.i18n.t('common.exceptions.forbidden', {
-          lang: languageResolver.resolve(context),
-        }),
+        message: this.i18n.t('common.exceptions.forbidden', { lang }),
       });
+    if (!hasTwoFactorSession(session))
+      throw twoFactorRequiredError(
+        undefined,
+        this.i18n.t('common.exceptions.twoFactorRequired', { lang }),
+      );
 
     return true;
   }

@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { passTwoFactor } from '../../test/two-factor-session.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import * as schema from '../db/schema/index.js';
 
@@ -57,6 +58,7 @@ describe('門市與團隊名稱不能只有空白', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     auth = betterAuth({
       ...options,
@@ -83,6 +85,7 @@ describe('門市與團隊名稱不能只有空白', () => {
       .getSetCookie()
       .map((value) => value.split(';')[0])
       .join('; ');
+    await passTwoFactor(client);
 
     const organization = await request('/organization/create', {
       name: 'Biru',

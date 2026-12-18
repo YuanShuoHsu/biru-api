@@ -217,7 +217,7 @@ describe('OrdersService.listAdminBoard', () => {
     );
   });
 
-  it('工作單只列進行中的，補印印表機排除已取消的工作單', async () => {
+  it('工作單只列進行中的，補印印表機只列正本已送出的', async () => {
     const walkIn = (await column('biru', 'OrderProcessing')).find(
       ({ id }) => id === 'walk-in',
     )!;
@@ -229,7 +229,7 @@ describe('OrdersService.listAdminBoard', () => {
         status: 'queued',
       }),
     ]);
-    expect(walkIn.orderTicketPrinterIds).toEqual(['kitchen', 'bar']);
+    expect(walkIn.orderTicketPrinterIds).toEqual(['kitchen']);
   });
 
   it('發票取未作廢的一張，列印工作只帶最新一筆進行中的', async () => {

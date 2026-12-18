@@ -99,6 +99,7 @@ describe('CreateIngredientDto', () => {
     null,
     'data:image/webp;base64,UklGRg==',
     'data:image/jpeg;base64,/9j/4AAQ',
+    'https://images.example.com/ingredient/0123456789abcdef.png',
   ])('accepts image %j', async (image) => {
     expect(await errorsOf({ image })).toEqual([]);
   });
@@ -107,7 +108,7 @@ describe('CreateIngredientDto', () => {
     'data:image/svg+xml;base64,PHN2Zz4=',
     'data:image/gif;base64,R0lGODlh',
     'data:text/html;base64,PGgxPg==',
-    'https://example.com/matcha.png',
+    'http://example.com/matcha.png',
   ])('rejects image %j', async (image) => {
     expect(await errorsOf({ image })).toEqual(['image']);
   });
@@ -151,5 +152,39 @@ describe('CreateIngredientDto recipeId', () => {
         price: '950.00',
       }),
     ).toEqual([]);
+  });
+});
+
+describe('CreateIngredientDto shelfLifeDays', () => {
+  const errorsOf = async (shelfLifeDays: unknown) =>
+    (
+      await validate(plainToInstance(UpdateIngredientDto, { shelfLifeDays }))
+    ).map(({ property }) => property);
+
+  it.each([1, 3650, null])('accepts %s', async (shelfLifeDays) => {
+    expect(await errorsOf(shelfLifeDays)).toEqual([]);
+  });
+
+  it.each([0, 3651, 1.5, '3'])('rejects %s', async (shelfLifeDays) => {
+    expect(await errorsOf(shelfLifeDays)).toEqual(['shelfLifeDays']);
+  });
+});
+
+describe('CreateIngredientDto openedShelfLifeDays', () => {
+  const errorsOf = async (openedShelfLifeDays: unknown) =>
+    (
+      await validate(
+        plainToInstance(UpdateIngredientDto, { openedShelfLifeDays }),
+      )
+    ).map(({ property }) => property);
+
+  it.each([1, 3650, null])('accepts %s', async (openedShelfLifeDays) => {
+    expect(await errorsOf(openedShelfLifeDays)).toEqual([]);
+  });
+
+  it.each([0, 3651, 1.5, '3'])('rejects %s', async (openedShelfLifeDays) => {
+    expect(await errorsOf(openedShelfLifeDays)).toEqual([
+      'openedShelfLifeDays',
+    ]);
   });
 });

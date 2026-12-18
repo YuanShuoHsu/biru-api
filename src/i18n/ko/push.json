@@ -6,5 +6,33 @@
   "waitlist_called": {
     "title": "{organizationName}: 고객님 차례입니다",
     "body": "{ticketNumber}번을 호출하고 있습니다. 카운터로 와 주세요."
+  },
+  "waitlist_asked": {
+    "title": "{organizationName}: 곧 차례입니다",
+    "body": "{ticketNumber}번 차례가 곧 다가옵니다. 대기를 유지하시겠어요?"
+  },
+  "waitlist_actions": {
+    "confirm": "대기 유지",
+    "cancel": "대기 취소"
+  },
+  "staff_order_unattended": {
+    "title": "{organizationName}: 확인되지 않은 새 주문",
+    "body": "{orderNumber}번 주문이 1분 넘게 대기 중인데 주문 화면이 열려 있지 않습니다. 확인해 주세요."
+  },
+  "staff_printer_offline": {
+    "title": "{organizationName}: 영수증 프린터 오프라인",
+    "body": "영수증 프린터가 응답하지 않습니다. 전원과 네트워크를 확인해 주세요."
+  },
+  "staff_order_problem": {
+    "title": "{organizationName}: 결제 문제",
+    "body": "{orderNumber}번 주문의 결제에 문제가 있습니다. 확인해 주세요."
+  },
+  "attendance_submitted": {
+    "title": "{organizationName}: {requestName} 신청 검토 대기",
+    "body": "{employeeName} 님이 {requestName} 신청을 제출했습니다. 기간: {period}."
+  },
+  "attendance_reviewed": {
+    "title": "{organizationName}: {requestName} 신청 결과 - {result}",
+    "body": "{reviewerName} 님이 {requestName} 신청({period})을 검토했습니다."
   }
 }

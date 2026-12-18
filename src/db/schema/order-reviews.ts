@@ -36,6 +36,8 @@ export const orderReview = pgTable(
     repliedBy: text('replied_by').references(() => user.id, {
       onDelete: 'set null',
     }),
+    replyNotifiedAt: timestamp('reply_notified_at'),
+    submittedAt: timestamp('submitted_at').defaultNow().notNull(),
     ...timestamps,
   },
   (table) => [
@@ -43,6 +45,7 @@ export const orderReview = pgTable(
       table.organizationId,
       table.createdAt,
     ),
+    index('orderReview_submittedAt_idx').on(table.submittedAt),
     index('orderReview_userId_idx').on(table.userId),
     index('orderReview_repliedBy_idx').on(table.repliedBy),
     check('order_review_rating_check', sql`${table.rating} BETWEEN 1 AND 5`),
@@ -72,8 +75,12 @@ export const orderReviewItem = pgTable(
   ],
 );
 
-export const orderReviewRelations = relations(orderReview, ({ many }) => ({
+export const orderReviewRelations = relations(orderReview, ({ many, one }) => ({
   items: many(orderReviewItem),
+  order: one(order, {
+    fields: [orderReview.orderId],
+    references: [order.id],
+  }),
 }));
 
 export const orderReviewItemRelations = relations(

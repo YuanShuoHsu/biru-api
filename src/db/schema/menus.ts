@@ -31,6 +31,7 @@ import {
   sweetnessLevelEnum,
   type LocalizedText,
 } from './enums.js';
+import { kitchenStation } from './kitchen-stations.js';
 import { orderModeEnum } from './orders.js';
 import { organization } from './organizations.js';
 import { printer } from './printers.js';
@@ -56,10 +57,7 @@ export const menu = pgTable(
     image: text('image'),
     ...timestamps,
   },
-  (table) => [
-    index('menu_organizationId_idx').on(table.organizationId),
-    unique('menu_organizationId_unique').on(table.organizationId),
-  ],
+  (table) => [unique('menu_organizationId_unique').on(table.organizationId)],
 );
 
 export type Menu = typeof menu.$inferSelect;
@@ -84,6 +82,10 @@ export const menuSection = pgTable(
       (): AnyPgColumn => printer.id,
       { onDelete: 'set null' },
     ),
+    kitchenStationId: text('kitchen_station_id').references(
+      () => kitchenStation.id,
+      { onDelete: 'set null' },
+    ),
     sortOrder: integer('sort_order').notNull().default(0),
     catalogSectionId: text('catalog_section_id').references(
       () => catalogSection.id,
@@ -92,7 +94,6 @@ export const menuSection = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('menuSection_menuId_idx').on(table.menuId),
     index('menuSection_catalogSectionId_idx').on(table.catalogSectionId),
     uniqueIndex('menuSection_menuId_catalogSectionId_uidx').on(
       table.menuId,
@@ -102,6 +103,7 @@ export const menuSection = pgTable(
     index('menuSection_orderTicketPrinterId_idx').on(
       table.orderTicketPrinterId,
     ),
+    index('menuSection_kitchenStationId_idx').on(table.kitchenStationId),
   ],
 );
 
@@ -164,12 +166,15 @@ export const menuItem = pgTable(
       (): AnyPgColumn => printer.id,
       { onDelete: 'set null' },
     ),
+    kitchenStationId: text('kitchen_station_id').references(
+      () => kitchenStation.id,
+      { onDelete: 'set null' },
+    ),
     sortOrder: integer('sort_order').notNull().default(0),
     catalogItemId: text('catalog_item_id').references(() => catalogItem.id),
     ...timestamps,
   },
   (table) => [
-    index('menuItem_menuId_idx').on(table.menuId),
     index('menuItem_catalogItemId_idx').on(table.catalogItemId),
     uniqueIndex('menuItem_menuId_catalogItemId_uidx').on(
       table.menuId,
@@ -177,6 +182,7 @@ export const menuItem = pgTable(
     ),
     index('menuItem_menuSectionId_idx').on(table.menuSectionId),
     index('menuItem_orderTicketPrinterId_idx').on(table.orderTicketPrinterId),
+    index('menuItem_kitchenStationId_idx').on(table.kitchenStationId),
     check(
       'menuItem_fixed_sweetness_level',
       sql`(${table.sweetness} = 'Fixed') = (${table.fixedSweetnessLevel} IS NOT NULL)`,
@@ -219,7 +225,7 @@ export const offer = pgTable(
     }),
     price: numeric('price', { precision: 10, scale: 2 }),
     availability: itemAvailabilityEnum('availability').default('InStock'),
-    // 系統因剩餘數量歸零或食材不足而改成售完；補貨後只會自動恢復這種，不動店員手動設的售完
+    // 系統因剩餘數量歸零而改成售完；補回數量後只會自動恢復這種，不動店員手動設的售完
     autoSoldOut: boolean('auto_sold_out').notNull().default(false),
     availableHours: text('available_hours'),
     deliveryLeadTimeMinutes: integer('delivery_lead_time_minutes'),
@@ -260,7 +266,6 @@ export const menuItemAddOn = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('menuItemAddOn_menuItemId_idx').on(table.menuItemId),
     index('menuItemAddOn_addOnMenuItemId_idx').on(table.addOnMenuItemId),
     index('menuItemAddOn_addOnMenuSectionId_idx').on(table.addOnMenuSectionId),
     uniqueIndex('menuItemAddOn_menuItemId_addOnMenuItemId_uidx').on(
@@ -312,6 +317,11 @@ export const modifier = pgTable(
       .array()
       .notNull()
       .default(orderModeEnum.enumValues),
+    inventoryLevel: jsonb('inventory_level').$type<QuantitativeValue>(),
+    dailyLimit: integer('daily_limit'),
+    dailyLimitResetOn: date('daily_limit_reset_on'),
+    // https://schema.org/eligibleQuantity
+    eligibleQuantity: jsonb('eligible_quantity').$type<EligibleQuantity>(),
     sortOrder: integer('sort_order').notNull().default(0),
     menuId: text('menu_id').references(() => menu.id, { onDelete: 'cascade' }),
     catalogModifierId: text('catalog_modifier_id').references(
@@ -346,7 +356,6 @@ export const menuItemModifierGroup = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('menuItemModifierGroup_menuItemId_idx').on(table.menuItemId),
     index('menuItemModifierGroup_modifierGroupId_idx').on(
       table.modifierGroupId,
     ),

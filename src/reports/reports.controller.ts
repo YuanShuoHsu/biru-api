@@ -12,15 +12,25 @@ import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 
 import { BreakEvenReportService } from './break-even-report.service.js';
+import { CustomerReportService } from './customer-report.service.js';
 import {
   BreakEvenReportPageQueryDto,
   BreakEvenReportQueryDto,
   BreakEvenReportResponseDto,
 } from './dto/break-even-report.dto.js';
 import {
+  CustomerReportPageQueryDto,
+  CustomerReportQueryDto,
+  CustomerReportResponseDto,
+} from './dto/customer-report.dto.js';
+import {
   InventoryReportPageQueryDto,
   InventoryReportResponseDto,
 } from './dto/inventory-report.dto.js';
+import {
+  InvoicePeriodReportQueryDto,
+  InvoicePeriodReportResponseDto,
+} from './dto/invoice-period-report.dto.js';
 import {
   MenuEngineeringReportPageQueryDto,
   MenuEngineeringReportResponseDto,
@@ -37,12 +47,13 @@ import {
   SalesReportResponseDto,
 } from './dto/sales-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
+import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { SalesReportService } from './sales-report.service.js';
 
-const csvFile = (csv: string, filename: string) =>
+export const csvFile = (csv: string, filename: string) =>
   new StreamableFile(Buffer.from(csv), {
     type: 'text/csv; charset=utf-8',
     disposition: `attachment; filename="${filename}"`,
@@ -54,7 +65,9 @@ const csvFile = (csv: string, filename: string) =>
 export class ReportsController {
   constructor(
     private readonly breakEvenReportService: BreakEvenReportService,
+    private readonly customerReportService: CustomerReportService,
     private readonly inventoryReportService: InventoryReportService,
+    private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
     private readonly reportCsvService: ReportCsvService,
@@ -174,6 +187,40 @@ export class ReportsController {
       .then((csv) => csvFile(csv, 'break-even-report.csv'));
   }
 
+  @Get('invoices')
+  @Roles({ operatingCost: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '查詢發票期別報表：雙月期的開立、作廢、折讓彙總，以及未開立與退款發票處理失敗的訂單',
+  })
+  @ApiOkResponse({ type: InvoicePeriodReportResponseDto })
+  findInvoices(
+    @OrganizationId() organizationId: string,
+    @Query() query: InvoicePeriodReportQueryDto,
+  ): Promise<InvoicePeriodReportResponseDto> {
+    return this.invoicePeriodReportService.getInvoicePeriodReport(
+      organizationId,
+      query.period,
+    );
+  }
+
+  @Get('invoices/export.csv')
+  @Roles({ operatingCost: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '匯出發票期別明細 CSV：期內開立的每張發票（含已作廢）與每張折讓；稅額只列打統一編號的單據',
+  })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  exportInvoices(
+    @OrganizationId() organizationId: string,
+    @Query() query: InvoicePeriodReportQueryDto,
+  ): Promise<StreamableFile> {
+    return this.reportCsvService
+      .invoices(organizationId, query.period)
+      .then((csv) => csvFile(csv, `invoices-${query.period}.csv`));
+  }
+
   @Get('menu-engineering')
   @Roles({ operatingCost: ['read'] }, 'organizationSlug')
   @ApiOperation({
@@ -202,5 +249,30 @@ export class ReportsController {
     return this.reportCsvService
       .menuEngineering(organizationId, query)
       .then((csv) => csvFile(csv, 'menu-engineering-report.csv'));
+  }
+
+  @Get('customers')
+  @Roles({ customerReport: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '查詢門市顧客排行：淨消費金額與來店天數的名次' })
+  @ApiOkResponse({ type: CustomerReportResponseDto })
+  findCustomers(
+    @OrganizationId() organizationId: string,
+    @Query() query: CustomerReportPageQueryDto,
+  ): Promise<CustomerReportResponseDto> {
+    return this.customerReportService.getCustomerReport(organizationId, query);
+  }
+
+  @Get('customers/export.csv')
+  @Roles({ customerReport: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出門市顧客排行 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  exportCustomers(
+    @OrganizationId() organizationId: string,
+    @Query() query: CustomerReportQueryDto,
+  ): Promise<StreamableFile> {
+    return this.reportCsvService
+      .customers(organizationId, query)
+      .then((csv) => csvFile(csv, 'customer-report.csv'));
   }
 }

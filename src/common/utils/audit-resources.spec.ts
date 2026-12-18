@@ -99,6 +99,28 @@ describe('resolveAuditLabels recipe', () => {
   });
 });
 
+describe('resolveAuditLabels banner', () => {
+  it('labels a banner by its alt text and leaves one without alt unlabeled', async () => {
+    const labels = await resolveAuditLabels(
+      {} as DrizzleDB,
+      'banner',
+      new Map([
+        ['spring', { id: 'spring', alt: { 'zh-TW': '春季新品' } }],
+        ['plain', { id: 'plain', alt: null }],
+      ]),
+    );
+
+    expect(labels.get('spring')).toEqual({
+      resourceLabel: { 'zh-TW': '春季新品' },
+      ancestorIds: [],
+    });
+    expect(labels.get('plain')).toEqual({
+      resourceLabel: null,
+      ancestorIds: [],
+    });
+  });
+});
+
 describe('AUDIT_IGNORED_COLUMNS order', () => {
   it('leaves the held offer stock reservation out of an order diff', () => {
     expect(

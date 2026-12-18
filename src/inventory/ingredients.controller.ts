@@ -25,7 +25,11 @@ import { Roles } from '../menus/decorators/roles.decorator.js';
 
 import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
 import { UpdateIngredientDto } from './dto/create-ingredient.dto.js';
+import { IngredientPriceHistoryQueryDto } from './dto/ingredient-price-history-query.dto.js';
+import { IngredientPriceHistoryListResponseDto } from './dto/ingredient-price-history-response.dto.js';
+import { IngredientPriceImpactResponseDto } from './dto/ingredient-price-impact-response.dto.js';
 import { CreateInventoryTransactionDto } from './dto/create-inventory-transaction.dto.js';
+import { IngredientLotResponseDto } from './dto/ingredient-lot-response.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import {
   InventoryTransactionExportQueryDto,
@@ -35,6 +39,8 @@ import {
   InventoryTransactionListResponseDto,
   InventoryTransactionResponseDto,
 } from './dto/inventory-transaction-response.dto.js';
+import { OpenedLotResponseDto } from './dto/opened-lot-response.dto.js';
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryTransactionCsvService } from './inventory-transaction-csv.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
@@ -45,6 +51,7 @@ import { MenuStockInterceptor } from './menu-stock.interceptor.js';
 @Controller('ingredients/:ingredientId')
 export class IngredientsController {
   constructor(
+    private readonly ingredientPriceHistoryService: IngredientPriceHistoryService,
     private readonly ingredientsService: IngredientsService,
     private readonly inventoryTransactionCsvService: InventoryTransactionCsvService,
     private readonly inventoryTransactionsService: InventoryTransactionsService,
@@ -78,6 +85,28 @@ export class IngredientsController {
   @ApiOperation({ summary: '刪除食材' })
   remove(@Param('ingredientId') ingredientId: string): Promise<void> {
     return this.ingredientsService.remove(ingredientId);
+  }
+
+  @Get('price-history')
+  @Roles({ purchasing: ['read'] }, 'ingredientId')
+  @ApiOperation({ summary: '查詢食材報價歷史' })
+  @ApiOkResponse({ type: IngredientPriceHistoryListResponseDto })
+  findPriceHistory(
+    @Param('ingredientId') ingredientId: string,
+    @Query() query: IngredientPriceHistoryQueryDto,
+  ): Promise<IngredientPriceHistoryListResponseDto> {
+    return this.ingredientPriceHistoryService.findAll(ingredientId, query);
+  }
+
+  @Get('price-history/:historyId/impact')
+  @Roles({ operatingCost: ['read'] }, 'ingredientId')
+  @ApiOperation({ summary: '試算報價變動對配方成本與成本率的影響' })
+  @ApiOkResponse({ type: IngredientPriceImpactResponseDto })
+  findPriceImpact(
+    @Param('ingredientId') ingredientId: string,
+    @Param('historyId') historyId: string,
+  ): Promise<IngredientPriceImpactResponseDto> {
+    return this.ingredientPriceHistoryService.impact(ingredientId, historyId);
   }
 
   @Get('inventory-transactions')
@@ -148,6 +177,33 @@ export class IngredientsController {
       ingredientId,
       dto,
       canReadPurchasing,
+      session.user.id,
+    );
+  }
+
+  @Get('lots')
+  @Roles({ inventory: ['read'] }, 'ingredientId')
+  @ApiOperation({ summary: '列出尚有剩餘的批次（依先到期先出的扣用順序）' })
+  @ApiOkResponse({ type: [IngredientLotResponseDto] })
+  findLots(
+    @Param('ingredientId') ingredientId: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<IngredientLotResponseDto[]> {
+    return this.inventoryTransactionsService.findLots(
+      ingredientId,
+      canReadPurchasing,
+    );
+  }
+
+  @Post('open')
+  @Roles({ inventoryTransaction: ['create'] }, 'ingredientId')
+  @ApiOperation({ summary: '開封一個包裝' })
+  openPackage(
+    @Param('ingredientId') ingredientId: string,
+    @Session() session: UserSession,
+  ): Promise<OpenedLotResponseDto> {
+    return this.inventoryTransactionsService.openPackage(
+      ingredientId,
       session.user.id,
     );
   }

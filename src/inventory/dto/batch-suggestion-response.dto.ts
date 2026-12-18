@@ -30,11 +30,23 @@ export class BatchSuggestionDto {
   })
   usedToday: number;
   @ApiProperty({
+    description:
+      '目前庫存中已過到期日、還沒報廢的批次剩餘量（基準單位），不計入可用庫存',
+  })
+  expiredQuantity: number;
+  @ApiProperty({
     description: '每批產量（基準單位）；來源食譜沒有產量時為 null',
     nullable: true,
     type: Number,
   })
   yieldQuantity: number | null;
+  @ApiProperty({
+    description:
+      '今天剩餘需求的上限（基準單位）：這個半成品只被每日限量品項的食譜用到時，為各品項今日剩餘份數 × 每份用量的合計；有任何不限量的用途時為 null',
+    nullable: true,
+    type: Number,
+  })
+  dailyLimitCap: number | null;
   @ApiProperty({ nullable: true, type: Number })
   suggestedBatches: number | null;
   @ApiProperty({

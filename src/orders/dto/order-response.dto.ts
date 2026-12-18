@@ -42,7 +42,7 @@ class OrderItemModifierSnapshotDto {
   @ApiProperty() modifierName: string;
   @ApiPropertyOptional() priceAdjustment?: string | null;
   @ApiPropertyOptional({
-    description: '客人自備杯；收杯前這杯不排工作單',
+    description: '客人自備杯',
   })
   customerProvidedCup?: boolean;
   @ApiPropertyOptional({
@@ -125,10 +125,6 @@ export class OrderItemResponseDto {
     description: '從共享點餐單送單時，點這個品項的參與者送單當下顯示的暱稱',
   })
   participantNickname?: string | null;
-  @ApiPropertyOptional({
-    description: '廚房標記這個品項做好的時間；未完成為 null',
-  })
-  preparedAt?: Date | null;
   @ApiPropertyOptional({
     description: '店員收到這杯自備杯的時間；未收或不是自備杯為 null',
   })

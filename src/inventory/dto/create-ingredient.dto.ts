@@ -3,19 +3,22 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsNumberString,
   IsOptional,
   IsString,
   IsUrl,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
 
 import {
   IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
+  IMAGE_INPUT_PATTERN,
 } from '../../common/constants/image.js';
 import {
   BASE_UNIT_CODES,
@@ -55,7 +58,7 @@ export class CreateIngredientDto {
   @IsOptional()
   @IsString()
   @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_DATA_URL_PATTERN)
+  @Matches(IMAGE_INPUT_PATTERN)
   image?: string | null;
 
   @ApiPropertyOptional({ description: '向哪一家採購' })
@@ -110,6 +113,30 @@ export class CreateIngredientDto {
   @IsIn(Object.keys(UNIT_FACTORS))
   eligibleQuantityUnitCode?: UnitCode;
 
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 3650,
+    description:
+      '進貨後的保存天數，收貨當天算第 1 天；進貨時據此推算批次到期日。帶 recipeId 時不能設定，改用來源食譜的 shelfLifeDays',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  shelfLifeDays?: number | null;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 3650,
+    description:
+      '開封後的保存天數，開封當天算第 1 天；開封時批次到期日改為開封推算日與原到期日較早者。帶 recipeId 時不能設定',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  openedShelfLifeDays?: number | null;
+
   @ApiPropertyOptional({ description: '採購連結' })
   @IsOptional()
   @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
@@ -123,7 +150,7 @@ export class CreateIngredientDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      '不限量的食材不扣庫存、不判斷售完、不發低庫存警示；成本照算。庫存與 lowStockThreshold 會保留，改回追蹤後沿用',
+      '不限量的食材不扣庫存、不發低庫存警示；成本照算。庫存與 lowStockThreshold 會保留，改回追蹤後沿用',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()

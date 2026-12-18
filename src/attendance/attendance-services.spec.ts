@@ -14,6 +14,7 @@ import { payrollStatement } from '../db/schema/payroll.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { AttendanceEmployeesService } from './attendance-employees.service.js';
+import { conflictError } from './attendance-errors.js';
 import { AttendanceLeavesService } from './attendance-leaves.service.js';
 import { AttendanceRequestsService } from './attendance-requests.service.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
@@ -392,6 +393,16 @@ describe('attendance services', () => {
     ).rejects.toMatchObject({ response: { code: 'calendarRangeTooLong' } });
     expect(select).not.toHaveBeenCalled();
   });
+  it('rejects a leave calendar range over 62 days before querying', async () => {
+    const { db, select } = database([]);
+    await expect(
+      requestsService(db).calendarLeaves(actor, {
+        from: '2000-01-01T00:00:00+08:00',
+        to: '2099-12-31T00:00:00+08:00',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'calendarRangeTooLong' } });
+    expect(select).not.toHaveBeenCalled();
+  });
   it('accepts a day kind calendar range of exactly 62 days', async () => {
     const { db, select } = database([[], []]);
     await new AttendanceShiftsService(db).calendarDayKinds(actor, {
@@ -611,5 +622,54 @@ describe('shift changes behind a published payslip', () => {
         shiftId: 'shift',
       }),
     ).rejects.toThrow('payrollLocked');
+  });
+});
+
+describe('AttendanceRequestsService.reviewExtraWorkBatch', () => {
+  it('reviews every extra work interval of a shift in one transaction', async () => {
+    const transaction = vi.fn(async <T>(fn: (tx: unknown) => Promise<T>) =>
+      fn({}),
+    );
+    const service = requestsService({ transaction } as unknown as DrizzleDB);
+    const target = service as unknown as {
+      shifts: AttendanceShiftsService;
+      reviewExtraWorkIn: (tx: unknown, ...rest: unknown[]) => Promise<unknown>;
+      notifyReviewed: () => void;
+    };
+    vi.spyOn(target.shifts, 'shifts').mockResolvedValue({
+      data: [
+        {
+          id: 'shift',
+          unreviewedOvertime: [
+            {
+              startsAt: '2026-01-05T10:00:00.000Z',
+              endsAt: '2026-01-05T11:00:00.000Z',
+            },
+            {
+              startsAt: '2026-01-05T12:00:00.000Z',
+              endsAt: '2026-01-05T13:00:00.000Z',
+            },
+          ],
+        },
+      ],
+    } as never);
+    const reviewIn = vi
+      .spyOn(target, 'reviewExtraWorkIn')
+      .mockResolvedValueOnce({ id: 'first' })
+      .mockRejectedValueOnce(conflictError('pendingRequestExists'));
+    const notify = vi.spyOn(target, 'notifyReviewed');
+    await expect(
+      service.reviewExtraWorkBatch(actor, {
+        ids: ['shift'],
+        status: 'approved',
+      } as never),
+    ).resolves.toMatchObject({
+      succeeded: [],
+      skipped: [{ id: 'shift', reason: 'pendingRequestExists' }],
+    });
+    expect(reviewIn).toHaveBeenCalledTimes(2);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(reviewIn.mock.calls[1][0]).toBe(reviewIn.mock.calls[0][0]);
+    expect(notify).not.toHaveBeenCalled();
   });
 });

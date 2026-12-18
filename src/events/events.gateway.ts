@@ -18,6 +18,7 @@ import { FindOrderMenuDto } from './dto/find-order-menu.dto.js';
 import { JoinOrderDto } from './dto/join-order.dto.js';
 import { JoinOrdersBoardDto } from './dto/join-orders-board.dto.js';
 import { JoinSharedCartDto } from './dto/join-shared-cart.dto.js';
+import { JoinTabletDto } from './dto/join-tablet.dto.js';
 import type { LowStockReachedEvent } from './low-stock-reached.event.js';
 import { LOW_STOCK_REACHED_EVENT } from './low-stock-reached.event.js';
 import type { MenuUpdatedEvent } from './menu-updated.event.js';
@@ -28,12 +29,17 @@ import type { OrderUpdatedEvent } from './order-updated.event.js';
 import { ORDER_UPDATED_EVENT } from './order-updated.event.js';
 import type { SharedCartUpdatedEvent } from './shared-cart-updated.event.js';
 import { SHARED_CART_UPDATED_EVENT } from './shared-cart-updated.event.js';
+import type { TabletRevokedEvent } from './tablet-revoked.event.js';
+import { TABLET_REVOKED_EVENT } from './tablet-revoked.event.js';
 import type { WaitlistUpdatedEvent } from './waitlist-updated.event.js';
 import { WAITLIST_UPDATED_EVENT } from './waitlist-updated.event.js';
 
 import { Namespace, Socket } from 'socket.io';
+import type { Auth } from '../auth/index.js';
+import { hasTwoFactorSession } from '../auth/login-method.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { AllWsExceptionsFilter } from '../common/filters/all-ws-exceptions.filter.js';
+import { twoFactorRequiredError } from '../common/utils/two-factor-required-error.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
@@ -44,6 +50,8 @@ import type { PrepEstimateResponseDto } from '../orders/dto/prep-estimate-respon
 import { OrdersService } from '../orders/orders.service.js';
 import { PrepEstimateService } from '../orders/prep-estimate.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
+import { isValidTabletSocketToken } from '../tablets/tablet-credentials.js';
+import { TabletsService } from '../tablets/tablets.service.js';
 import type { WaitlistStatusResponseDto } from '../waitlist/dto/waitlist-response.dto.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
@@ -74,6 +82,8 @@ const sharedCartRoom = (sharedCartId: string) => `shared-cart:${sharedCartId}`;
 const sharedCartsRequest = (organizationId: string) =>
   `shared-carts:${organizationId}`;
 
+const tabletRoom = (tabletId: string) => `tablet:${tabletId}`;
+
 const PUBLIC_BOARD_REFRESH_MS = 60 * 1000;
 
 const MAX_REQUESTED_ROOMS = 100;
@@ -98,23 +108,29 @@ const byOrganization =
       ? { room: toRoom(organizationId), accessToken: '' }
       : undefined;
 
+const byAccessToken =
+  (key: string, toRoom: (id: string) => string) =>
+  (body: Record<string, unknown>): RoomRequest | undefined => {
+    const id = body[key];
+    const token = body.accessToken ?? '';
+    return isRoomRequestField(id) && isRoomRequestField(token)
+      ? { room: toRoom(id), accessToken: token }
+      : undefined;
+  };
+
 const ROOM_REQUESTS = new Map<
   string,
   (body: Record<string, unknown>) => RoomRequest | undefined
 >([
-  [
-    'Order',
-    ({ orderId, accessToken }) => {
-      const token = accessToken ?? '';
-      return isRoomRequestField(orderId) && isRoomRequestField(token)
-        ? { room: orderRoom(orderId), accessToken: token }
-        : undefined;
-    },
-  ],
+  ['Order', byAccessToken('orderId', orderRoom)],
+  ['OrderMenu', byOrganization(organizationRoom)],
   ['OrdersBoard', byOrganization(ordersBoardRoom)],
+  ['PublicOrdersBoard', byOrganization(publicOrdersBoardRoom)],
   ['Waitlist', byOrganization(waitlistRoom)],
+  ['PublicWaitlist', byOrganization(publicWaitlistRoom)],
   ['Inventory', byOrganization(inventoryRoom)],
   ['SharedCart', byOrganization(sharedCartsRequest)],
+  ['Tablet', byAccessToken('tabletId', tabletRoom)],
 ]);
 
 const requestedRooms = (client: Socket) =>
@@ -139,12 +155,13 @@ export class EventsGateway implements OnGatewayConnection {
   private readonly prepEstimateRuns = new Map<string, number>();
 
   constructor(
-    private readonly authService: AuthService,
+    private readonly authService: AuthService<Auth>,
     private readonly publicMenusService: PublicMenusService,
     private readonly ordersService: OrdersService,
     private readonly prepEstimateService: PrepEstimateService,
     private readonly waitlistService: WaitlistService,
     private readonly sharedCartsService: SharedCartsService,
+    private readonly tabletsService: TabletsService,
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
   ) {}
 
@@ -152,7 +169,10 @@ export class EventsGateway implements OnGatewayConnection {
     client.onAny((event: unknown, body: unknown) => {
       if (typeof event !== 'string' || typeof body !== 'object' || !body)
         return;
-      const [, verb, target] = /^(join|leave)(\w+)$/.exec(event) ?? [];
+      const [, verb, target] =
+        /^(join|leave)(\w+)$/.exec(
+          event === 'orderMenu' ? 'joinOrderMenu' : event,
+        ) ?? [];
       const request =
         target && ROOM_REQUESTS.get(target)?.(body as Record<string, unknown>);
       if (!request) return;
@@ -173,7 +193,7 @@ export class EventsGateway implements OnGatewayConnection {
     @MessageBody() { organizationId, lang }: FindOrderMenuDto,
     @Ack() ack?: (menu: OrderMenuResponseDto | null) => void,
   ) {
-    await client.join(organizationRoom(organizationId));
+    await this.joinIfRequested(client, organizationRoom(organizationId));
 
     ack?.(await this.publicMenusService.findOrderMenu(organizationId, lang));
   }
@@ -183,7 +203,10 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
-    await client.leave(organizationRoom(organizationId));
+    await this.leaveUnlessRequestedAgain(
+      client,
+      organizationRoom(organizationId),
+    );
   }
 
   @OnEvent(MENU_UPDATED_EVENT)
@@ -207,7 +230,10 @@ export class EventsGateway implements OnGatewayConnection {
         });
         return this.ordersService.canReadOrderById(
           orderId,
-          session?.user ?? null,
+          session && {
+            id: session.user.id,
+            role: session.user.role ?? undefined,
+          },
           accessToken ?? null,
         );
       },
@@ -262,6 +288,12 @@ export class EventsGateway implements OnGatewayConnection {
     if (prepEstimateChanged) this.refreshSubscribedPrepEstimate(organizationId);
   }
 
+  // in-memory adapter 只看得到本機的連線，API 水平擴充後要改用 fetchSockets() 或共用 adapter
+  // https://socket.io/docs/v4/server-api/#serverfetchsockets
+  isOrdersBoardWatched(organizationId: string): boolean {
+    return this.server.adapter.rooms.has(ordersBoardRoom(organizationId));
+  }
+
   private refreshSubscribedPrepEstimate(organizationId: string) {
     if (
       PREP_ESTIMATE_ROOM_PREFIXES.some((prefix) =>
@@ -276,7 +308,7 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
-    await client.join(publicOrdersBoardRoom(organizationId));
+    await this.joinIfRequested(client, publicOrdersBoardRoom(organizationId));
 
     return this.ordersService.listPublicBoardByOrganizationId(organizationId);
   }
@@ -286,7 +318,10 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
-    await client.leave(publicOrdersBoardRoom(organizationId));
+    await this.leaveUnlessRequestedAgain(
+      client,
+      publicOrdersBoardRoom(organizationId),
+    );
   }
 
   @Interval(PUBLIC_BOARD_REFRESH_MS)
@@ -403,7 +438,7 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ): Promise<WaitlistStatusResponseDto> {
-    await client.join(publicWaitlistRoom(organizationId));
+    await this.joinIfRequested(client, publicWaitlistRoom(organizationId));
 
     return this.waitlistService.getPublicStatusByOrganizationId(organizationId);
   }
@@ -413,7 +448,10 @@ export class EventsGateway implements OnGatewayConnection {
     @ConnectedSocket() client: Socket,
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
-    await client.leave(publicWaitlistRoom(organizationId));
+    await this.leaveUnlessRequestedAgain(
+      client,
+      publicWaitlistRoom(organizationId),
+    );
   }
 
   @SubscribeMessage('joinWaitlist')
@@ -543,6 +581,38 @@ export class EventsGateway implements OnGatewayConnection {
     }
   }
 
+  @SubscribeMessage('joinTablet')
+  joinTablet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { accessToken = '', tabletId }: JoinTabletDto,
+    @I18n() i18n: I18nContext<I18nTranslations>,
+  ) {
+    return this.settleJoin(
+      client,
+      tabletRoom(tabletId),
+      i18n,
+      async () =>
+        isValidTabletSocketToken(tabletId, accessToken) &&
+        this.tabletsService.isActive(tabletId),
+      accessToken,
+    );
+  }
+
+  @SubscribeMessage('leaveTablet')
+  async leaveTablet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { tabletId }: JoinTabletDto,
+  ) {
+    await this.leaveUnlessRequestedAgain(client, tabletRoom(tabletId));
+  }
+
+  @OnEvent(TABLET_REVOKED_EVENT)
+  handleTabletRevoked({ tabletId }: TabletRevokedEvent) {
+    const room = tabletRoom(tabletId);
+    this.server.to(room).emit('tabletRevoked', { tabletId });
+    this.server.in(room).socketsLeave(room);
+  }
+
   private async leaveSharedCarts(client: Socket, organizationId: string) {
     const joined = (client.data as GatewaySocketData).sharedCarts;
     for (const [sharedCartId, cart] of joined ?? [])
@@ -569,7 +639,13 @@ export class EventsGateway implements OnGatewayConnection {
       const role = (
         await findOrganizationRoles(this.db, organizationId, [userId])
       ).get(userId);
-      if (!role || !isAuthorized(role, action)) return false;
+      if (!role) return false;
+      if (!hasTwoFactorSession(session))
+        throw twoFactorRequiredError(
+          undefined,
+          i18n.t('common.exceptions.twoFactorRequired'),
+        );
+      if (!isAuthorized(role, action)) return false;
 
       (client.data as GatewaySocketData).userId = userId;
       return true;
@@ -608,6 +684,10 @@ export class EventsGateway implements OnGatewayConnection {
       });
 
     return true;
+  }
+
+  private async joinIfRequested(client: Socket, room: string) {
+    if (requestedRooms(client).has(room)) await client.join(room);
   }
 
   private async leaveUnlessRequestedAgain(

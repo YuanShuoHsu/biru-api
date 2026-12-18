@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-import { hashPassword } from 'better-auth/crypto';
+import { hashPassword, symmetricEncrypt } from 'better-auth/crypto';
 
 import { statutoryLeaveTypeSeeds } from '../src/attendance/statutory-leave-types.js';
 import * as schema from '../src/db/schema/index.js';
@@ -16,8 +16,16 @@ const ACCOUNTS = {
   { role: schema.UserRole; memberRole: schema.MemberRole | null }
 >;
 
+// biru-admin 的 e2e/auth.ts 以同樣的推導從密碼算出 TOTP，兩邊要一起改
+const totpSecret = (password: string) =>
+  createHash('sha256')
+    .update(`biru-e2e-totp:${password}`)
+    .digest('hex')
+    .slice(0, 32);
+
 const requiredEnv = [
   'DATABASE_URL',
+  'BETTER_AUTH_SECRET',
   ...Object.keys(ACCOUNTS).flatMap((key) => [
     `E2E_${key}_EMAIL`,
     `E2E_${key}_PASSWORD`,
@@ -60,6 +68,7 @@ async function main() {
         addressLocality: '中正區',
         streetAddress: '重慶南路一段 122 號',
         openingHours: 'Mo-Su 00:00-00:00',
+        allowLocalPricing: true,
       });
       await tx
         .insert(schema.organizationOperatingType)
@@ -71,6 +80,8 @@ async function main() {
       for (const [key, { role, memberRole }] of Object.entries(ACCOUNTS)) {
         const userId = randomUUID();
         const lastName = key.toLowerCase().replace('_', ' ');
+        const password = process.env[`E2E_${key}_PASSWORD`]!;
+        const twoFactorEnabled = role === 'admin' || memberRole !== null;
         await tx.insert(schema.user).values({
           id: userId,
           name: `E2E ${lastName}`,
@@ -79,14 +90,28 @@ async function main() {
           role,
           firstName: 'E2E',
           lastName,
+          twoFactorEnabled,
         });
         await tx.insert(schema.account).values({
           id: randomUUID(),
           accountId: userId,
           providerId: 'credential',
           userId,
-          password: await hashPassword(process.env[`E2E_${key}_PASSWORD`]!),
+          password: await hashPassword(password),
         });
+        if (twoFactorEnabled)
+          await tx.insert(schema.twoFactor).values({
+            id: randomUUID(),
+            userId,
+            secret: await symmetricEncrypt({
+              key: process.env.BETTER_AUTH_SECRET!,
+              data: totpSecret(password),
+            }),
+            backupCodes: await symmetricEncrypt({
+              key: process.env.BETTER_AUTH_SECRET!,
+              data: JSON.stringify([]),
+            }),
+          });
         if (memberRole)
           await tx.insert(schema.member).values({
             id: randomUUID(),
@@ -194,6 +219,7 @@ async function main() {
         ingredients.map(({ id }) => ({
           id: randomUUID(),
           ingredientId: id,
+          openingStock: true,
           organizationId,
           quantity: OPENING_STOCK,
           unitCost: null,

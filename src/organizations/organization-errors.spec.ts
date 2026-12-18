@@ -32,7 +32,10 @@ describe('conflictError', () => {
   });
 
   it('回應帶代碼、帶參數翻譯的訊息與額外欄位', () => {
-    const t = vi.fn((key: string) => `translated:${key}`);
+    const t = vi.fn(
+      (key: string, options?: { args?: object }) =>
+        `translated:${key}:${JSON.stringify(options?.args)}`,
+    );
     vi.spyOn(I18nContext, 'current').mockReturnValue({
       t,
     } as unknown as I18nContext);
@@ -45,10 +48,7 @@ describe('conflictError', () => {
       code: 'specialHoursOverlap',
       conflict,
       error: 'Conflict',
-      message: 'translated:common.organizations.specialHoursOverlap',
-    });
-    expect(t).toHaveBeenCalledWith('common.organizations.specialHoursOverlap', {
-      args: conflict,
+      message: `translated:common.organizations.specialHoursOverlap:${JSON.stringify(conflict)}`,
     });
   });
 

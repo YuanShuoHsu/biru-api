@@ -6,5 +6,33 @@
   "waitlist_called": {
     "title": "{organizationName}：順番が来ました",
     "body": "{ticketNumber} 番の方をお呼びしています。カウンターへお越しください。"
+  },
+  "waitlist_asked": {
+    "title": "{organizationName}：まもなく順番です",
+    "body": "{ticketNumber} 番の順番がまもなく来ます。順番を確保しますか？"
+  },
+  "waitlist_actions": {
+    "confirm": "順番を確保する",
+    "cancel": "順番待ちをキャンセル"
+  },
+  "staff_order_unattended": {
+    "title": "{organizationName}：未確認の新規注文",
+    "body": "{orderNumber} 番の注文が 1 分以上待っていますが、注文画面が開かれていません。確認してください。"
+  },
+  "staff_printer_offline": {
+    "title": "{organizationName}：レシートプリンターがオフラインです",
+    "body": "レシートプリンターが応答しません。電源とネットワークを確認してください。"
+  },
+  "staff_order_problem": {
+    "title": "{organizationName}：決済に問題があります",
+    "body": "{orderNumber} 番の注文の決済に問題があります。確認してください。"
+  },
+  "attendance_submitted": {
+    "title": "{organizationName}：{requestName}申請の承認待ち",
+    "body": "{employeeName} さんが{requestName}申請を送信しました（期間：{period}）。"
+  },
+  "attendance_reviewed": {
+    "title": "{organizationName}：{requestName}の申請が{result}",
+    "body": "{reviewerName} さんがあなたの{requestName}申請（{period}）を審査しました。"
   }
 }

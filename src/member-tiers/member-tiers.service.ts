@@ -3,8 +3,8 @@ import { randomUUID } from 'crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
-import { I18nContext } from 'nestjs-i18n';
 
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import {
   memberTierHistory,
   memberTierStatus,
@@ -13,7 +13,6 @@ import {
 } from '../db/schema/member-tiers.js';
 import { pointTransaction } from '../db/schema/points.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { toExpiresAt } from '../points/point-expiry.js';
 
 import type { MyMemberTierDto } from './dto/my-member-tier.dto.js';
@@ -32,8 +31,7 @@ type Tx = Pick<
 export type QualifyingPointsChange = { points: number; expiresAt: Date | null };
 
 const tierName = (tier: MemberTier) =>
-  I18nContext.current<I18nTranslations>()?.t(`common.memberTiers.${tier}`) ??
-  tier;
+  currentI18n()?.t(`common.memberTiers.${tier}`) ?? tier;
 
 @Injectable()
 export class MemberTiersService {

@@ -106,6 +106,66 @@ describe('CouponsService.update', () => {
     );
   });
 
+  const fixedValueNotInteger = {
+    status: 400,
+    response: { code: 'fixedValueNotInteger' },
+  };
+
+  it('固定金額折扣不是整數就拒絕，百分比照收小數', async () => {
+    await expect(
+      service.create({
+        code: 'HALF',
+        discountType: 'fixed',
+        discountValue: 10.5,
+      }),
+    ).rejects.toMatchObject(fixedValueNotInteger);
+    await expect(
+      service.create({
+        code: 'PERCENT',
+        discountType: 'percentage',
+        discountValue: 12.5,
+      }),
+    ).resolves.toMatchObject({ discountValue: '12.50' });
+  });
+
+  it('更新時改成固定金額或改折扣值，都以更新後的值檢查整數', async () => {
+    const { id } = await service.create({
+      code: 'SWITCH',
+      discountType: 'percentage',
+      discountValue: 12.5,
+    });
+
+    await expect(
+      service.update(id, { discountType: 'fixed' }),
+    ).rejects.toMatchObject(fixedValueNotInteger);
+    await expect(
+      service.update(id, { discountType: 'fixed', discountValue: 12 }),
+    ).resolves.toMatchObject({ discountType: 'fixed', discountValue: '12.00' });
+    await expect(
+      service.update(id, { discountValue: 0.4 }),
+    ).rejects.toMatchObject(fixedValueNotInteger);
+  });
+
+  it('既有的小數固定金額券，帶原值更新其他欄位仍可儲存', async () => {
+    const { id } = await service.create({
+      code: 'LEGACY',
+      discountType: 'fixed',
+      discountValue: 10,
+    });
+    await client.query(
+      `update coupon set discount_value = '10.50' where id = $1`,
+      [id],
+    );
+
+    await expect(
+      service.update(id, {
+        discountType: 'fixed',
+        discountValue: 10.5,
+        isActive: false,
+      }),
+    ).resolves.toMatchObject({ discountValue: '10.50', isActive: false });
+  });
+
   const scheduleInvalid = {
     status: 400,
     response: { code: 'scheduleInvalid' },
@@ -163,27 +223,52 @@ describe('CouponsService.update', () => {
     ).resolves.toMatchObject({ isActive: false });
   });
 
-  it('改回整單券時清除原本指定的品項與分類', async () => {
+  it('改回整單券時清除原本指定的品項、分類、最多折幾份與需同點的分類', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'org', 'org', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
     );
-    const { id } = await service.create({
+    const { id, requiredMenuSectionIds } = await service.create({
       applicableOrganizationIds: ['org'],
       code: 'ITEM',
       discountType: 'fixed',
       discountValue: 20,
+      maxDiscountedQuantity: 1,
       menuItemIds: ['latte'],
       menuSectionIds: ['coffee'],
+      requiredMenuSectionIds: ['dessert'],
       scope: 'item',
+    });
+    expect(requiredMenuSectionIds).toEqual(['dessert']);
+
+    await expect(
+      service.update(id, { requiredMenuSectionIds: ['drinks'] }),
+    ).resolves.toMatchObject({
+      menuItemIds: ['latte'],
+      requiredMenuSectionIds: ['drinks'],
     });
 
     const updated = await service.update(id, { scope: 'order' });
 
     expect(updated).toMatchObject({
+      maxDiscountedQuantity: null,
       menuItemIds: null,
       menuSectionIds: null,
+      requiredMenuSectionIds: null,
       scope: 'order',
     });
+  });
+
+  it('整單券不存最多折幾份與需同點的分類', async () => {
+    const created = await service.create({
+      code: 'ORDER',
+      discountType: 'fixed',
+      discountValue: 20,
+      maxDiscountedQuantity: 1,
+      requiredMenuSectionIds: ['dessert'],
+    });
+
+    expect(created.maxDiscountedQuantity).toBeNull();
+    expect(created.requiredMenuSectionIds).toBeNull();
   });
 
   it('沒送的欄位維持原值', async () => {

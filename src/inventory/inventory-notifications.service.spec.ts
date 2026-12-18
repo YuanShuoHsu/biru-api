@@ -5,7 +5,12 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
-import { ingredient, supplier } from '../db/schema/inventory.js';
+import {
+  ingredient,
+  inventoryLot,
+  inventoryTransaction,
+  supplier,
+} from '../db/schema/inventory.js';
 import { member } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { MailsService } from '../mails/mails.service.js';
@@ -234,6 +239,104 @@ describe('InventoryNotificationsService.notifyLowStockDigest', () => {
 
     expect(await service.notifyLowStockDigest()).toBe(0);
     expect(sendLowStockDigest).not.toHaveBeenCalled();
+  });
+
+  describe('今天到期與已過期的食材', () => {
+    const now = new Date('2026-12-05T00:00:00Z');
+
+    beforeEach(async () => {
+      await client.exec(`update ingredient set inventory_level = 1000`);
+      await db.insert(inventoryLot).values(
+        [
+          ['milk', '2026-12-05', '300'],
+          ['milk', '2026-12-05', '200'],
+          ['oat', '2026-12-05', '0'],
+          ['beans', '2026-12-06', '100'],
+          ['beans', '2026-12-04', '40'],
+          ['cups', '2026-12-05', '10'],
+        ].map(([ingredientId, expiresOn, remaining], index) => ({
+          id: `lot${index}`,
+          expiresOn,
+          ingredientId,
+          organizationId: 'org',
+          quantity: '500',
+          remaining,
+        })),
+      );
+      await db
+        .update(ingredient)
+        .set({ unlimitedStock: true })
+        .where(inArray(ingredient.id, ['cups']));
+    });
+
+    it('門市沒有低庫存食材時，仍把今天到期與尚未報廢的過期批次寄給該門市', async () => {
+      expect(await service.notifyLowStockDigest(now)).toBe(2);
+
+      const toOwner = sendLowStockDigest.mock.calls.find(
+        ([{ recipient }]) => recipient.email === 'owner@example.com',
+      )![0];
+      expect(toOwner.path).toBe('/inventory/ingredients?organization=biru');
+      expect(toOwner.ingredients).toEqual([]);
+      expect(toOwner.expiringToday).toEqual([
+        { name: 'milk (en)', quantity: 500, unitCode: 'MLT' },
+      ]);
+      expect(toOwner.expired).toEqual([
+        { name: 'beans (en)', quantity: 40, unitCode: 'MLT' },
+      ]);
+      expect(
+        sendLowStockDigest.mock.calls.map(([{ recipient }]) => recipient.email),
+      ).not.toContain('otherOwner@example.com');
+    });
+
+    it('已過期列出過去 24 小時自動記為到期報廢的量，人工記錄或更早的報廢不列入', async () => {
+      await db.delete(inventoryLot);
+      await db.insert(inventoryTransaction).values(
+        (
+          [
+            ['milk', '-120', null, '2026-12-04T16:00:00Z'],
+            ['milk', '-30', null, '2026-12-04T16:00:01Z'],
+            ['oat', '-50', 'owner', '2026-12-04T16:00:00Z'],
+            ['beans', '-70', null, '2026-12-03T16:00:00Z'],
+            ['cups', '-5', null, '2026-12-04T16:00:00Z'],
+          ] as const
+        ).map(([ingredientId, quantity, createdBy, createdAt], index) => ({
+          id: `waste${index}`,
+          createdAt: new Date(createdAt),
+          createdBy,
+          ingredientId,
+          organizationId: 'org',
+          quantity,
+          wasteReason: 'expired' as const,
+        })),
+      );
+
+      expect(await service.notifyLowStockDigest(now)).toBe(2);
+
+      const toOwner = sendLowStockDigest.mock.calls[0][0];
+      expect(toOwner.expiringToday).toEqual([]);
+      expect(toOwner.expired).toEqual([
+        { name: expect.any(String), quantity: 150, unitCode: 'MLT' },
+      ]);
+    });
+
+    it('同時有低庫存食材時連結維持低庫存篩選', async () => {
+      await client.exec(
+        `update ingredient set inventory_level = 100 where id = 'oat'`,
+      );
+
+      await service.notifyLowStockDigest(now);
+
+      const toOwner = sendLowStockDigest.mock.calls.find(
+        ([{ recipient }]) => recipient.email === 'owner@example.com',
+      )![0];
+      expect(toOwner.path).toBe(
+        '/inventory/ingredients?organization=biru&lowStock=true',
+      );
+      expect(toOwner.ingredients).toEqual([
+        expect.objectContaining({ name: 'oat (en)' }),
+      ]);
+      expect(toOwner.expiringToday).toHaveLength(1);
+    });
   });
 
   it('單一收件人寄送失敗時繼續寄給其他人', async () => {

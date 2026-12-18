@@ -19,6 +19,8 @@ export const UNTRACKED_TABLES = [
   'shared_cart_participant',
   'shared_cart_item',
   'push_subscription',
+  'push_subscription_target',
+  'tablet_pairing',
 ] as const;
 
 // 出勤與薪資資料不直接寫回，交給各自的建立流程重跑檢查、薪資鎖定與連動效果
@@ -59,6 +61,7 @@ export const RESTORABLE_TABLES = [
   'cash_device',
   'equipment',
   'equipment_maintenance_task',
+  'kitchen_station',
   'operating_cost',
   'store_photo',
   'supplier',
@@ -91,6 +94,8 @@ export const RESTORE_PERMISSIONS: Partial<
   Record<string, Record<string, string[]>>
 > = {
   attendance_annual_leave_deferral: { leaveBalance: ['create'] },
+  attendance_availability: { employee: ['create'] },
+  attendance_availability_exception: { employee: ['create'] },
   attendance_employee: { employee: ['create'] },
   attendance_holiday_substitute: { shift: ['update'] },
   attendance_leave_balance: { leaveBalance: ['create'] },
@@ -102,9 +107,14 @@ export const RESTORE_PERMISSIONS: Partial<
   equipment: { equipment: ['create'] },
   equipment_maintenance_log: { equipment: ['maintain'] },
   equipment_maintenance_task: { equipment: ['update'] },
+  equipment_maintenance_task_menu_item: { equipment: ['update'] },
   ingredient: { inventory: ['create'] },
+  ingredient_price_history: { inventory: ['create'] },
+  inventory_lot: { inventoryTransaction: ['create'] },
+  inventory_lot_allocation: { inventoryTransaction: ['create'] },
   inventory_transaction: { inventoryTransaction: ['create'] },
   invitation: { invitation: ['create'] },
+  kitchen_station: { organization: ['update'] },
   member: { member: ['create'] },
   menu_item: { menu: ['create'] },
   menu_item_add_on: { menu: ['create'] },
@@ -115,6 +125,7 @@ export const RESTORE_PERMISSIONS: Partial<
   offer: { menu: ['create'] },
   operating_cost: { operatingCost: ['create'] },
   payroll_earning_type: { payrollTerm: ['create'] },
+  purchase_order_item: { inventory: ['create'] },
   recipe: { inventory: ['create'] },
   recipe_ingredient: { inventory: ['create'] },
   supplier: { purchasing: ['create'] },

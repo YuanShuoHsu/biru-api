@@ -33,6 +33,7 @@ export class CouponResponseDto {
     nullable: true,
   })
   issueTrigger?: CouponIssueTrigger | null;
+  @ApiPropertyOptional() maxDiscountedQuantity?: number | null;
   @ApiPropertyOptional({ type: [String] }) menuItemIds?: string[] | null;
   @ApiPropertyOptional({
     description: '指定品項的名稱清單（依 menuItemIds 順序，管理列表顯示用）',
@@ -50,6 +51,8 @@ export class CouponResponseDto {
   @ApiPropertyOptional() minSubtotal?: string | null;
   @ApiPropertyOptional() perUserLimit?: number | null;
   @ApiPropertyOptional() pointsCost?: number | null;
+  @ApiPropertyOptional({ type: [String] })
+  requiredMenuSectionIds?: string[] | null;
   @ApiProperty({ enum: couponScopeEnum.enumValues, enumName: 'CouponScope' })
   scope: CouponScope;
   @ApiPropertyOptional() totalLimit?: number | null;
@@ -61,7 +64,9 @@ export class CouponResponseDto {
 }
 
 class CouponListItemDto extends CouponResponseDto {
-  @ApiProperty({ description: '已有顧客持有，不可刪除（只能停用）' })
+  @ApiProperty({
+    description: '已有顧客持有或已被訂單使用，不可刪除（只能停用）',
+  })
   claimed: boolean;
   @ApiProperty({
     description: '這個列表端點對應的發放端點目前會接受（啟用、未過期、未發完）',
@@ -95,6 +100,7 @@ export class CustomerCouponDto {
 
 export class AvailableCouponDto extends CustomerCouponDto {
   @ApiPropertyOptional({ nullable: true }) userCouponId: string | null;
+  @ApiProperty({ nullable: true, type: Date }) expiresAt: Date | null;
 }
 
 export class ClaimableCouponDto extends CustomerCouponDto {
@@ -110,6 +116,7 @@ export class UserCouponResponseDto {
   })
   source: UserCouponSource;
   @ApiPropertyOptional() usedAt?: Date | null;
+  @ApiProperty({ nullable: true, type: Date }) expiresAt: Date | null;
   @ApiProperty() createdAt: Date;
 }
 
@@ -145,8 +152,11 @@ export class MyClaimableCouponDto extends CustomerCouponDto {
 
 class CouponRecipientResponseDto {
   @ApiProperty() id: string;
+  @ApiPropertyOptional({ nullable: true }) grantedByName?: string | null;
   @ApiPropertyOptional({ nullable: true }) grantedByEmail?: string | null;
-  @ApiProperty({ description: '發放者帳號已刪除（email 因此為 null）' })
+  @ApiProperty({
+    description: '發放者帳號已刪除（姓名與 email 因此為 null）',
+  })
   grantedByDeleted: boolean;
   @ApiProperty({
     enum: userCouponSourceEnum.enumValues,

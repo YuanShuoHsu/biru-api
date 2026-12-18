@@ -1,7 +1,8 @@
 // https://docs.nestjs.com/websockets/exception-filters
+// https://docs.sentry.io/platforms/javascript/guides/nestjs/#using-a-custom-global-filter
 
 import {
-  ArgumentsHost,
+  type ArgumentsHost,
   BadRequestException,
   Catch,
   HttpException,
@@ -10,13 +11,13 @@ import {
 } from '@nestjs/common';
 import { BaseWsExceptionFilter, WsException } from '@nestjs/websockets';
 
-import { captureException } from '@sentry/nestjs';
+import { captureException, SentryExceptionCaptured } from '@sentry/nestjs';
 
 import { I18nContext, I18nService, I18nValidationException } from 'nestjs-i18n';
 import type { Socket } from 'socket.io';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
 import { LanguageResolver } from '../resolvers/language.resolver.js';
-import { isUnstorableText } from '../utils/pg-errors.js';
+import { isUnstorableDateTime, isUnstorableText } from '../utils/pg-errors.js';
 
 const languageResolver = new LanguageResolver();
 
@@ -38,6 +39,7 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
     });
   }
 
+  @SentryExceptionCaptured()
   catch(caught: unknown, host: ArgumentsHost): void {
     const ws = host.switchToWs();
     const pattern = ws.getPattern();
@@ -46,7 +48,9 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
       I18nContext.current(host)?.lang ?? languageResolver.resolve(host);
 
     const exception =
-      isUnstorableText(caught) || caught instanceof I18nValidationException
+      isUnstorableText(caught) ||
+      isUnstorableDateTime(caught) ||
+      caught instanceof I18nValidationException
         ? new BadRequestException({
             error: 'Bad Request',
             code: 'badRequest',
@@ -72,9 +76,10 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
           ? undefined
           : HttpStatus.INTERNAL_SERVER_ERROR;
 
+    // https://docs.sentry.io/platforms/javascript/guides/nestjs/#using-error-filters-for-specific-exception-types
     if (
-      statusCode !== undefined &&
-      statusCode >= Number(HttpStatus.INTERNAL_SERVER_ERROR)
+      exception instanceof HttpException &&
+      exception.getStatus() >= Number(HttpStatus.INTERNAL_SERVER_ERROR)
     )
       captureException(exception);
 

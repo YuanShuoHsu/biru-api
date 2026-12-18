@@ -155,6 +155,13 @@
       "detail": "We'll email you again when it's your turn. You can check your place in line any time with the button below.",
       "action": "Check your place in line"
     },
+    "asked": {
+      "subject": "{organizationName}: {ticketNumber}, your turn is coming up",
+      "title": "Your turn is coming up",
+      "intro": "{ticketNumber} (party of {partySize}) at {organizationName} is almost up.",
+      "detail": "Will you still be joining us? Use the button below to keep your place or cancel it.",
+      "action": "Keep or cancel your place"
+    },
     "called": {
       "subject": "{organizationName}: {ticketNumber}, it's your turn",
       "title": "It's your turn",
@@ -182,6 +189,14 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "order_review_reply": {
+    "subject": "{organizationName} replied to your feedback on order {orderNumber}",
+    "title": "The store replied to your feedback",
+    "intro": "{organizationName} replied to your feedback on order {orderNumber}:",
+    "action": "View reply",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "low_stock_digest": {
     "subject": "{organizationName}: {count} ingredients at or below their low-stock level",
     "title": "Low-stock reminder",
@@ -189,6 +204,13 @@
     "item": "{name}: {level} {unit} left (low-stock level {threshold} {unit}, short {shortage} {unit})",
     "no_supplier": "No supplier",
     "action": "View low-stock ingredients",
+    "expiring_today": "Expiring today: {count}, use these first",
+    "expired": "Expired: {count}, make sure they have been discarded",
+    "expiry_item": "{name}: {quantity} {unit}",
+    "expiry_subject": "{organizationName}: {count} ingredients expiring today or expired",
+    "expiry_title": "Ingredient expiry reminder",
+    "expiry_intro": "{organizationName} has {count} ingredients expiring today or already expired. Use the ones expiring today first, and make sure the expired ones have been discarded.",
+    "expiry_action": "View ingredients",
     "units": {
       "GRM": "g",
       "KGM": "kg",
@@ -196,6 +218,37 @@
       "MLT": "mL",
       "H87": "pcs"
     },
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "price_change_digest": {
+    "subject": "{organizationName}: {count} ingredient quotes changed by {threshold} or more",
+    "title": "Ingredient price change",
+    "intro": "Yesterday the unit price of {count} ingredients at {organizationName} changed by {threshold} or more from their previous quote. Check the cost and price of the items that use them.",
+    "increased": "Price up: {count}",
+    "decreased": "Price down: {count}",
+    "item": "{name}: {price} per {quantity} {unit} (unit price change {rate})",
+    "action": "View ingredients",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "purchase_order": {
+    "subject": "Purchase order from {organizationName}",
+    "title": "Purchase order",
+    "intro": "Hello {supplierName}, {organizationName} would like to place an order. The items and quantities are in the attached purchase order PDF.",
+    "note": "Note: {note}",
+    "salutation": "Best regards, {organizationName}"
+  },
+  "maintenance_digest": {
+    "subject": "{organizationName}: {count} equipment maintenance tasks overdue or due within {days} days",
+    "title": "Equipment maintenance reminder",
+    "intro": "{organizationName} has {count} equipment maintenance tasks that are overdue or due within {days} days. Please complete them and record the maintenance.",
+    "overdue": "Overdue: {count}",
+    "due_today": "Due today: {count}",
+    "due_soon": "Due within {days} days: {count}",
+    "item": "{equipment}: {task} (due {date})",
+    "item_servings": "{equipment}: {task} ({servings} of {interval} servings since last maintenance)",
+    "action": "View dashboard",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
@@ -213,6 +266,10 @@
     "item": "{name}: {sold} sold",
     "point_adjustments": "Manual Cat Treat adjustments ({count}, {total} Cat Treats in total)",
     "point_adjustment": "{adjuster} adjusted {member} by {points} Cat Treats: {reason}",
+    "low_reviews": "Low ratings ({count})",
+    "low_review": "Order {orderNumber}: {rating} stars, {comment}",
+    "low_review_no_comment": "Order {orderNumber}: {rating} stars",
+    "low_reviews_more": "{count} more on the Order Feedback page",
     "action": "Open the dashboard",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
@@ -220,14 +277,20 @@
   "platform_daily_digest": {
     "subject": "{date} platform overview",
     "title": "Yesterday across all stores",
-    "intro": "Stores with sales or Cat Treat adjustments on {date}, or with low stock right now: {count}. Select a store name to open its dashboard.",
+    "intro": "Stores with sales, Cat Treat adjustments or low ratings on {date}, or with low-stock, expiring-today or expired ingredients right now: {count}. Select a store name to open its dashboard.",
+    "intro_no_stores": "No store had sales, Cat Treat adjustments or low ratings on {date}, and none has low-stock, expiring-today or expired ingredients right now.",
     "refunds": "Refunded orders: {refundedOrders}",
     "top_items": "Best sellers: {items}",
     "item": "{name} ({sold} sold)",
     "point_adjustments": "Manual Cat Treat adjustments: {adjustments}, {points} Cat Treats in total",
+    "low_reviews": "Low ratings: {count}",
     "low_stock": "Currently low-stock ingredients: {lowStock}",
     "low_stock_item": "{item}, supplier: {supplier}",
+    "expiring_today": "Ingredients expiring today: {count}",
+    "expired": "Expired ingredients: {count}",
     "sales_unavailable": "Sales figures for this store couldn't be loaded; check its dashboard.",
+    "image_storage": "Image storage",
+    "swept_images": "Images unused by any record for over 7 days deleted: {count}",
     "action": "View all stores",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
@@ -237,6 +300,35 @@
     "title": "Your Cat Treats are expiring",
     "intro": "{points} of your Cat Treats expire on {date} and can't be used after that. Redeem them before they expire.",
     "action": "View my Cat Treats",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "name_rejected": {
+    "subject": "Please update your member name",
+    "title": "Your member name needs to be changed",
+    "intro": "Your member name didn't pass our review, so it won't be shown publicly. Please change it to a different name in your profile settings.",
+    "action": "Update my name",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}: invoice filing reminder for {period}, file by {deadline}",
+    "title": "Invoice filing reminder",
+    "intro": "The invoice period {period} at {organizationName} has ended. Check the summary below and resolve any outstanding issues, then download the media filing file from the Ministry of Finance E-Invoice Platform (or have your accountant download it) and file the business tax return by {deadline} (extended to the next working day if it falls on a holiday).",
+    "summary": "Summary",
+    "issued": "Issued: {count} invoices, {amount}",
+    "voided": "Of which voided: {count} invoices, {amount}",
+    "allowances": "Credit notes: {count}, {amount}",
+    "net": "Net: {amount} (tax {tax})",
+    "no_sales": "No invoices or credit notes were issued this period, but a zero return must still be filed.",
+    "anomalies": "Outstanding issues: {count}",
+    "anomaly_item": "Order {orderNumber}: {kind}",
+    "anomaly_kinds": {
+      "notIssued": "invoice not issued",
+      "refundInvoiceFailed": "invoice void or credit note for refund failed"
+    },
+    "more": "{count} more",
+    "action": "View invoice report",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },

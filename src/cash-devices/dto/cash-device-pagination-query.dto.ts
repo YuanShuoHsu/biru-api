@@ -12,6 +12,8 @@ export const CASH_DEVICE_STRING_FILTER_FIELDS = [
 export const CASH_DEVICE_ENUM_FILTER_FIELDS = ['status'] as const;
 export const CASH_DEVICE_DATE_FILTER_FIELDS = [
   'lastSeenAt',
+  'lastRefilledAt',
+  'lastCollectedAt',
   'createdAt',
   'updatedAt',
 ] as const;

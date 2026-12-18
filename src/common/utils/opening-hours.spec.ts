@@ -382,4 +382,29 @@ describe('business day start', () => {
       at('2026-09-01T04:00'),
     );
   });
+
+  it('asks for the start of a day without a closing gap', () => {
+    const calendar = openingCalendar(
+      'Mo-Su 07:00-22:00',
+      [
+        {
+          openingHours: 'Mo-Su 00:00-00:00',
+          validFrom: '2026-09-01',
+          validThrough: '2026-09-02',
+        },
+      ],
+      () => 3 * 60,
+    );
+    const dayNumberOf = (date: string) =>
+      Date.parse(date) / (24 * 60 * 60 * 1000);
+
+    expect(
+      new Date(calendar.businessDayStart(dayNumberOf('2026-09-01'))),
+    ).toEqual(at('2026-08-31T23:00'));
+    expect(
+      new Date(calendar.businessDayStart(dayNumberOf('2026-09-02'))),
+    ).toEqual(at('2026-09-02T03:00'));
+    expect(calendar.hasClosingGap(dayNumberOf('2026-09-02'))).toBe(false);
+    expect(calendar.hasClosingGap(dayNumberOf('2026-09-03'))).toBe(true);
+  });
 });

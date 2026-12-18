@@ -2206,6 +2206,286 @@
       "when": 1796214630227,
       "tag": "0314_equipment_maintenance",
       "breakpoints": true
+    },
+    {
+      "idx": 315,
+      "version": "7",
+      "when": 1796262105566,
+      "tag": "0315_kitchen_stations",
+      "breakpoints": true
+    },
+    {
+      "idx": 316,
+      "version": "7",
+      "when": 1796275503097,
+      "tag": "0316_push_subscription_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 317,
+      "version": "7",
+      "when": 1796282025232,
+      "tag": "0317_ingredient_price_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 318,
+      "version": "7",
+      "when": 1796306039983,
+      "tag": "0318_waitlist_drop_hold_minutes",
+      "breakpoints": true
+    },
+    {
+      "idx": 319,
+      "version": "7",
+      "when": 1796326181696,
+      "tag": "0319_purchase_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 320,
+      "version": "7",
+      "when": 1796350375592,
+      "tag": "0320_order_points_settled_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 321,
+      "version": "7",
+      "when": 1796369376888,
+      "tag": "0321_inventory_lots",
+      "breakpoints": true
+    },
+    {
+      "idx": 322,
+      "version": "7",
+      "when": 1796443467110,
+      "tag": "0322_inventory_shelf_life_days",
+      "breakpoints": true
+    },
+    {
+      "idx": 323,
+      "version": "7",
+      "when": 1796460982278,
+      "tag": "0323_inventory_lot_opening",
+      "breakpoints": true
+    },
+    {
+      "idx": 324,
+      "version": "7",
+      "when": 1796464075660,
+      "tag": "0324_catalog_modifier_serving_temperatures",
+      "breakpoints": true
+    },
+    {
+      "idx": 325,
+      "version": "7",
+      "when": 1796731118565,
+      "tag": "0325_catalog_item_excluded_modifier",
+      "breakpoints": true
+    },
+    {
+      "idx": 326,
+      "version": "7",
+      "when": 1796757723689,
+      "tag": "0326_catalog_modifier_rule",
+      "breakpoints": true
+    },
+    {
+      "idx": 327,
+      "version": "7",
+      "when": 1796790296594,
+      "tag": "0327_payroll_earning_type_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 328,
+      "version": "7",
+      "when": 1796817534138,
+      "tag": "0328_equipment_serving_interval",
+      "breakpoints": true
+    },
+    {
+      "idx": 329,
+      "version": "7",
+      "when": 1796876712480,
+      "tag": "0329_drop_order_item_prepared_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 330,
+      "version": "7",
+      "when": 1796894045415,
+      "tag": "0330_organization_google_review_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 331,
+      "version": "7",
+      "when": 1796901093783,
+      "tag": "0331_order_locale",
+      "breakpoints": true
+    },
+    {
+      "idx": 332,
+      "version": "7",
+      "when": 1796904680018,
+      "tag": "0332_order_review_reply_notified_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 333,
+      "version": "7",
+      "when": 1796909051381,
+      "tag": "0333_drop_redundant_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 334,
+      "version": "7",
+      "when": 1796912762097,
+      "tag": "0334_order_review_submitted_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 335,
+      "version": "7",
+      "when": 1796920043779,
+      "tag": "0335_coupon_expires_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 336,
+      "version": "7",
+      "when": 1796929455692,
+      "tag": "0336_kitchen_station_audit_and_deleted_record",
+      "breakpoints": true
+    },
+    {
+      "idx": 337,
+      "version": "7",
+      "when": 1796936242087,
+      "tag": "0337_modifier_daily_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 338,
+      "version": "7",
+      "when": 1797013749400,
+      "tag": "0338_receipt_purchase_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 339,
+      "version": "7",
+      "when": 1797056025275,
+      "tag": "0339_verified_phone_number_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 340,
+      "version": "7",
+      "when": 1797060398232,
+      "tag": "0340_passkey",
+      "breakpoints": true
+    },
+    {
+      "idx": 341,
+      "version": "7",
+      "when": 1797085661204,
+      "tag": "0341_waitlist_ticket_asked_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 342,
+      "version": "7",
+      "when": 1797092892598,
+      "tag": "0342_purchase_order_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 343,
+      "version": "7",
+      "when": 1797143482511,
+      "tag": "0343_shared_cart_participant_carried_over_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 344,
+      "version": "7",
+      "when": 1797217666857,
+      "tag": "0344_inventory_transaction_opening_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 345,
+      "version": "7",
+      "when": 1797299777045,
+      "tag": "0345_session_login_method",
+      "breakpoints": true
+    },
+    {
+      "idx": 346,
+      "version": "7",
+      "when": 1797319789358,
+      "tag": "0346_leaderboard_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 347,
+      "version": "7",
+      "when": 1797334080255,
+      "tag": "0347_tablet_pairing",
+      "breakpoints": true
+    },
+    {
+      "idx": 348,
+      "version": "7",
+      "when": 1797345682758,
+      "tag": "0348_ecpay_merchants",
+      "breakpoints": true
+    },
+    {
+      "idx": 349,
+      "version": "7",
+      "when": 1797364738308,
+      "tag": "0349_attendance_availability",
+      "breakpoints": true
+    },
+    {
+      "idx": 350,
+      "version": "7",
+      "when": 1797370936370,
+      "tag": "0350_staff_push_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 351,
+      "version": "7",
+      "when": 1797387758943,
+      "tag": "0351_ecpay_payment_attempt_integration",
+      "breakpoints": true
+    },
+    {
+      "idx": 352,
+      "version": "7",
+      "when": 1797492484403,
+      "tag": "0352_user_name_rejection_notified_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 353,
+      "version": "7",
+      "when": 1797495533547,
+      "tag": "0353_order_fire_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 354,
+      "version": "7",
+      "when": 1797502890444,
+      "tag": "0354_restore_auto_sold_out",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { I18nLang } from 'nestjs-i18n';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
@@ -70,8 +71,10 @@ import {
 } from './dto/modifier-response.dto.js';
 import { OfferResponseDto } from './dto/offer-response.dto.js';
 import { ReorderDto } from './dto/reorder.dto.js';
-import { UpdateItemAvailabilityDto } from './dto/update-item-availability.dto.js';
-import { UpdateOfferAvailabilityDto } from './dto/update-offer-availability.dto.js';
+import {
+  UpdateModifierAvailabilityDto,
+  UpdateOfferAvailabilityDto,
+} from './dto/update-offer-availability.dto.js';
 import { UpdateMenuItemAddOnDto } from './dto/update-menu-item-add-on.dto.js';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto.js';
 import { UpdateMenuSectionDto } from './dto/update-menu-section.dto.js';
@@ -80,6 +83,7 @@ import { UpdateModifierGroupDto } from './dto/update-modifier-group.dto.js';
 import { UpdateModifierDto } from './dto/update-modifier.dto.js';
 import { UpdateOfferDto } from './dto/update-offer.dto.js';
 import { MenuEventsInterceptor } from './interceptors/menu-events.interceptor.js';
+import { LocalPricingService } from './local-pricing.service.js';
 import { notFoundError } from './menu-errors.js';
 import { MenuPdfService } from './menu-pdf.service.js';
 import { MenusService } from './menus.service.js';
@@ -92,6 +96,7 @@ export class MenusController {
   constructor(
     private readonly menuPdfService: MenuPdfService,
     private readonly menusService: MenusService,
+    private readonly localPricingService: LocalPricingService,
   ) {}
 
   @Get('organizations/:organizationId/menus')
@@ -128,6 +133,32 @@ export class MenusController {
     return new StreamableFile(pdf, {
       type: 'application/pdf',
       disposition: 'inline; filename="menu.pdf"',
+    });
+  }
+
+  @Get('organizations/:organizationId/dining-rules/pdf')
+  @Roles({ menu: ['read'] }, 'organizationId')
+  @ApiOperation({ summary: '下載 A4 用餐規定告示 PDF（菜單名稱與說明）' })
+  @ApiQuery({
+    name: 'lang',
+    enum: languagesEnum.enumValues,
+    required: false,
+    description: '未帶或不支援時依 x-lang、Accept-Language',
+  })
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async diningRulesPdf(
+    @Param('organizationId') organizationId: string,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    const pdf = await this.menuPdfService.diningRules(
+      organizationId,
+      toLanguage(lang),
+    );
+
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="dining-rules.pdf"',
     });
   }
 
@@ -278,7 +309,14 @@ export class MenusController {
     @Body() createMenuItemDto: CreateMenuItemDto,
     @Param('sectionId') sectionId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<MenuItemResponseDto> {
+    await this.localPricingService.assertOfferPricing(
+      organizationId,
+      session.user.role === 'admin',
+      createMenuItemDto.offer,
+      null,
+    );
     const created = await this.menusService.createMenuItem(
       sectionId,
       organizationId,
@@ -356,7 +394,14 @@ export class MenusController {
     @Body() updateMenuItemDto: UpdateMenuItemDto,
     @Param('menuItemId') menuItemId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<MenuItemResponseDto> {
+    await this.localPricingService.assertOfferPricing(
+      organizationId,
+      session.user.role === 'admin',
+      updateMenuItemDto.offer,
+      { menuItemId },
+    );
     const updated = await this.menusService.updateMenuItem({
       where: { id: menuItemId },
       organizationId,
@@ -397,11 +442,19 @@ export class MenusController {
     via: { table: 'offer', ownerColumn: 'menuItemId' },
   })
   @ApiOperation({ summary: '建立品項定價' })
-  createOffer(
+  async createOffer(
     @Body() createOfferDto: CreateOfferDto,
     @Param('menuItemId') menuItemId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<OfferResponseDto> {
+    await this.localPricingService.assertOfferPricing(
+      organizationId,
+      session.user.role === 'admin',
+      createOfferDto,
+      null,
+    );
+
     return this.menusService.createOffer(
       menuItemId,
       organizationId,
@@ -427,11 +480,19 @@ export class MenusController {
     via: { table: 'offer', ownerColumn: 'menuItemId' },
   })
   @ApiOperation({ summary: '更新品項定價' })
-  updateOffer(
+  async updateOffer(
     @Body() updateOfferDto: UpdateOfferDto,
     @Param('offerId') offerId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<OfferResponseDto> {
+    await this.localPricingService.assertOfferPricing(
+      organizationId,
+      session.user.role === 'admin',
+      updateOfferDto,
+      { offerId },
+    );
+
     return this.menusService.updateOffer({
       where: { id: offerId },
       organizationId,
@@ -640,7 +701,14 @@ export class MenusController {
     @Body() createModifierDto: CreateModifierDto,
     @Param('groupId') groupId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<ModifierResponseDto> {
+    await this.localPricingService.assertModifierPricing(
+      organizationId,
+      session.user.role === 'admin',
+      createModifierDto.priceAdjustment,
+      null,
+    );
     const created = await this.menusService.createModifier(
       groupId,
       organizationId,
@@ -705,7 +773,14 @@ export class MenusController {
     @Body() updateModifierDto: UpdateModifierDto,
     @Param('modifierId') modifierId: string,
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
   ): Promise<ModifierResponseDto> {
+    await this.localPricingService.assertModifierPricing(
+      organizationId,
+      session.user.role === 'admin',
+      updateModifierDto.priceAdjustment,
+      modifierId,
+    );
     const updated = await this.menusService.updateModifier({
       where: { id: modifierId },
       organizationId,
@@ -718,9 +793,9 @@ export class MenusController {
   @Patch('modifiers/:modifierId/availability')
   @Roles({ itemAvailability: ['update'] }, 'modifierId')
   @Audit('modifier', { param: 'modifierId' })
-  @ApiOperation({ summary: '更新選項供應狀態' })
+  @ApiOperation({ summary: '更新選項供應狀態與剩餘數量' })
   async updateModifierAvailability(
-    @Body() updateItemAvailabilityDto: UpdateItemAvailabilityDto,
+    @Body() updateModifierAvailabilityDto: UpdateModifierAvailabilityDto,
     @Param('modifierId') modifierId: string,
     @OrganizationId() organizationId: string,
     @HasPermission({ menu: ['update'] }) canUpdateMenu: boolean,
@@ -728,7 +803,7 @@ export class MenusController {
     const updated = await this.menusService.updateModifierAvailability({
       where: { id: modifierId },
       organizationId,
-      data: updateItemAvailabilityDto,
+      data: updateModifierAvailabilityDto,
       canUpdateMenu,
     });
 

@@ -105,6 +105,12 @@ export class DeletedRecordBatchResponseDto {
   })
   deletedBy?: string | null;
 
+  @ApiPropertyOptional({
+    description: '刪除者的 email；查不到時為 null',
+    nullable: true,
+  })
+  deletedByEmail?: string | null;
+
   @ApiProperty({
     description: '目前操作者可否還原（店內須具備各資料的建立權限）',
   })

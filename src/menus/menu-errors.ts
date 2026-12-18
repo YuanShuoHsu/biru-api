@@ -1,12 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const menuErrorCodes = [
   'addOnMenuSectionNotFound',
@@ -14,8 +13,12 @@ export const menuErrorCodes = [
   'addOnSelf',
   'addOnTargetAttached',
   'addOnTargetRequired',
+  'diningRulesMissing',
+  'diningRulesPdfTooLong',
   'eligibleQuantityExceedsDailyLimit',
   'fixedSweetnessLevelRequired',
+  'kitchenStationNotFound',
+  'kitchenStationWithPrinter',
   'menuItemModifierGroupNotFound',
   'menuItemNotFound',
   'menuNotFound',
@@ -25,21 +28,23 @@ export const menuErrorCodes = [
   'modifierGroupAttached',
   'modifierGroupNotFound',
   'modifierNotFound',
+  'offerExists',
   'offerNotFound',
   'parentSectionDescendant',
   'parentSectionNotFound',
   'parentSectionSelf',
+  'priceSetByBrand',
   'printerNotFound',
   'promoDateRangeInvalid',
   'selectionCountInvalid',
 ] as const;
 
-export type MenuErrorCode = (typeof menuErrorCodes)[number];
+type MenuErrorCode = (typeof menuErrorCodes)[number];
 
 const errorBody = (code: MenuErrorCode, args?: Record<string, unknown>) => ({
   code,
   message:
-    I18nContext.current<I18nTranslations>()?.t(`common.menus.${code}`, {
+    currentI18n()?.t(`common.menus.${code}`, {
       args,
     }) ?? code,
 });
@@ -52,6 +57,9 @@ export const badRequestError = (
 
 export const conflictError = (code: MenuErrorCode) =>
   new ConflictException({ error: 'Conflict', ...errorBody(code) });
+
+export const forbiddenError = (code: MenuErrorCode) =>
+  new ForbiddenException({ error: 'Forbidden', ...errorBody(code) });
 
 export const notFoundError = (code: MenuErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });

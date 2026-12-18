@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -15,6 +16,12 @@ import { AdminGuard } from '../common/guards/admin.guard.js';
 import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
+import {
+  CATALOG_ITEM_AUDIT,
+  CATALOG_MODIFIER_AUDIT,
+  CREATED_CATALOG_ITEM_AUDIT,
+  CREATED_CATALOG_MODIFIER_AUDIT,
+} from './catalog-audit.js';
 import { CatalogService } from './catalog.service.js';
 import {
   CatalogItemListResponseDto,
@@ -39,13 +46,18 @@ import { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
 import { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
 import { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifier-group.dto.js';
 import { UpdateCatalogModifierDto } from './dto/update-catalog-modifier.dto.js';
+import { CatalogItemListingListResponseDto } from './dto/store-catalog-item-response.dto.js';
 import { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
+import { StoreCatalogService } from './store-catalog.service.js';
 
 @ApiTags('catalog')
 @UseGuards(AdminGuard)
 @Controller('catalog')
 export class AdminCatalogController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(
+    private readonly catalogService: CatalogService,
+    private readonly storeCatalogService: StoreCatalogService,
+  ) {}
 
   @Post('sections')
   @Audit('catalogSection', { response: true })
@@ -102,6 +114,19 @@ export class AdminCatalogController {
     );
   }
 
+  @Post('sections/:catalogSectionId/promote')
+  @HttpCode(200)
+  @Audit('catalogSection', { param: 'catalogSectionId' })
+  @ApiOperation({ summary: '把門市獨家分類升級為品牌分類' })
+  async promoteSection(
+    @Param('catalogSectionId') catalogSectionId: string,
+  ): Promise<CatalogSectionResponseDto> {
+    return withImageUrl(
+      'catalogSection',
+      await this.catalogService.promoteSection(catalogSectionId),
+    );
+  }
+
   @Delete('sections/:catalogSectionId')
   @Audit('catalogSection', { param: 'catalogSectionId' })
   @ApiOperation({ summary: '刪除目錄分類' })
@@ -115,7 +140,7 @@ export class AdminCatalogController {
   }
 
   @Post('sections/:catalogSectionId/items')
-  @Audit('catalogItem', { response: true })
+  @Audit(...CREATED_CATALOG_ITEM_AUDIT)
   @ApiOperation({ summary: '在品牌目錄分類建立品項' })
   async createItem(
     @Param('catalogSectionId') catalogSectionId: string,
@@ -162,8 +187,19 @@ export class AdminCatalogController {
     );
   }
 
+  @Get('items/:catalogItemId/listings')
+  @ApiOperation({ summary: '取得目錄品項在各門市的上架列' })
+  @ApiOkResponse({ type: CatalogItemListingListResponseDto })
+  async findItemListings(
+    @Param('catalogItemId') catalogItemId: string,
+  ): Promise<CatalogItemListingListResponseDto> {
+    const data = await this.storeCatalogService.listings(catalogItemId);
+
+    return { data, total: data.length };
+  }
+
   @Patch('items/:catalogItemId')
-  @Audit('catalogItem', { param: 'catalogItemId' })
+  @Audit(...CATALOG_ITEM_AUDIT)
   @ApiOperation({ summary: '更新目錄品項' })
   async updateItem(
     @Param('catalogItemId') catalogItemId: string,
@@ -172,6 +208,19 @@ export class AdminCatalogController {
     return withImageUrl(
       'catalogItem',
       await this.catalogService.updateItem(catalogItemId, dto),
+    );
+  }
+
+  @Post('items/:catalogItemId/promote')
+  @HttpCode(200)
+  @Audit('catalogItem', { param: 'catalogItemId' })
+  @ApiOperation({ summary: '把門市獨家品項升級為品牌品項' })
+  async promoteItem(
+    @Param('catalogItemId') catalogItemId: string,
+  ): Promise<CatalogItemResponseDto> {
+    return withImageUrl(
+      'catalogItem',
+      await this.catalogService.promoteItem(catalogItemId),
     );
   }
 
@@ -230,6 +279,16 @@ export class AdminCatalogController {
     return this.catalogService.updateModifierGroup(catalogModifierGroupId, dto);
   }
 
+  @Post('modifier-groups/:catalogModifierGroupId/promote')
+  @HttpCode(200)
+  @Audit('catalogModifierGroup', { param: 'catalogModifierGroupId' })
+  @ApiOperation({ summary: '把門市獨家選項群組與其選項升級為品牌群組' })
+  promoteModifierGroup(
+    @Param('catalogModifierGroupId') catalogModifierGroupId: string,
+  ): Promise<CatalogModifierGroupResponseDto> {
+    return this.catalogService.promoteModifierGroup(catalogModifierGroupId);
+  }
+
   @Delete('modifier-groups/:catalogModifierGroupId')
   @Audit('catalogModifierGroup', { param: 'catalogModifierGroupId' })
   @ApiOperation({ summary: '刪除目錄選項群組與其選項' })
@@ -240,7 +299,7 @@ export class AdminCatalogController {
   }
 
   @Post('modifier-groups/:catalogModifierGroupId/modifiers')
-  @Audit('catalogModifier', { response: true })
+  @Audit(...CREATED_CATALOG_MODIFIER_AUDIT)
   @ApiOperation({ summary: '在目錄選項群組建立選項' })
   async createModifier(
     @Param('catalogModifierGroupId') catalogModifierGroupId: string,
@@ -288,7 +347,7 @@ export class AdminCatalogController {
   }
 
   @Patch('modifiers/:catalogModifierId')
-  @Audit('catalogModifier', { param: 'catalogModifierId' })
+  @Audit(...CATALOG_MODIFIER_AUDIT)
   @ApiOperation({ summary: '更新目錄選項' })
   async updateModifier(
     @Param('catalogModifierId') catalogModifierId: string,

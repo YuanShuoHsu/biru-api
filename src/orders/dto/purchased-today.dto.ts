@@ -11,3 +11,9 @@ export class PurchasedTodayDto {
 
   quantity: number;
 }
+
+export class ModifierPurchasedTodayDto {
+  modifierId: string;
+
+  quantity: number;
+}

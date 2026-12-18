@@ -53,6 +53,15 @@ describe('CreateOfferDto', () => {
     },
   );
 
+  it('accepts null stock level fields so an update can remove them', async () => {
+    expect(
+      await errorsOf({
+        price: '100',
+        inventoryLevel: { unitText: null, value: null },
+      }),
+    ).toEqual([]);
+  });
+
   it('rejects a negative stock level', async () => {
     expect(
       await errorsOf({ price: '100', inventoryLevel: { value: -1 } }),

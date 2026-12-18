@@ -5,22 +5,40 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
-import { menu, menuItem, offer } from '../db/schema/menus.js';
+import {
+  menu,
+  menuItem,
+  modifier,
+  modifierGroup,
+  offer,
+} from '../db/schema/menus.js';
 import {
   order,
   orderItem,
   type OrderItemAddOnSnapshot,
+  type OrderItemModifierSnapshot,
   type OrderStatus,
 } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { businessDayOf } from '../inventory/offer-daily-limit.js';
 
-import { purchasedToday } from './eligible-quantity.js';
+import {
+  modifiersPurchasedToday,
+  purchasedToday,
+} from './eligible-quantity.js';
 import {
   OrderPricingService,
   type ResolvedOrderItem,
 } from './order-pricing.service.js';
 import { PurchasedTodayService } from './purchased-today.service.js';
+
+const modifierOf = (modifierId: string): OrderItemModifierSnapshot => ({
+  modifierGroupId: 'milk',
+  modifierGroupName: '奶類',
+  modifierId,
+  modifierName: modifierId,
+  priceAdjustment: null,
+});
 
 const latteAddOn: OrderItemAddOnSnapshot = {
   menuItemId: 'latte',
@@ -40,12 +58,14 @@ describe('限購的會員今日已買', () => {
     {
       addOns = [],
       createdAt = new Date(),
+      modifiers = [],
       orderStatus = 'OrderProcessing',
       sellerId = 'org',
       userId = 'me',
     }: {
       addOns?: OrderItemAddOnSnapshot[];
       createdAt?: Date;
+      modifiers?: OrderItemModifierSnapshot[];
       orderStatus?: OrderStatus;
       sellerId?: string;
       userId?: string;
@@ -69,6 +89,7 @@ describe('限購的會員今日已買', () => {
       addOns,
       menuItemId,
       menuItemName: menuItemId,
+      modifiers,
       orderId: id,
       orderQuantity,
       unitPrice: '100',
@@ -96,6 +117,26 @@ describe('限購的會員今日已買', () => {
     await db.insert(menuItem).values([
       { id: 'latte', menuId: 'menu', name: { 'zh-TW': '拿鐵' } },
       { id: 'cookie', menuId: 'menu', name: { 'zh-TW': '餅乾' } },
+      { id: 'tea', menuId: 'menu', name: { 'zh-TW': '紅茶' } },
+    ]);
+    await db.insert(modifierGroup).values({
+      id: 'milk',
+      menuId: 'menu',
+      displayName: { 'zh-TW': '奶類' },
+    });
+    await db.insert(modifier).values([
+      {
+        id: 'oat',
+        modifierGroupId: 'milk',
+        displayName: { 'zh-TW': '燕麥奶' },
+        dailyLimit: 10,
+        eligibleQuantity: { maxValue: 3 },
+      },
+      {
+        id: 'syrup',
+        modifierGroupId: 'milk',
+        displayName: { 'zh-TW': '糖漿' },
+      },
     ]);
     await db.insert(offer).values([
       {
@@ -116,6 +157,21 @@ describe('限購的會員今日已買', () => {
     await placeOrder('latte', 5, { orderStatus: 'OrderProblem' });
     await placeOrder('latte', 5, { userId: 'someone' });
     await placeOrder('latte', 5, { sellerId: 'other' });
+    await placeOrder('tea', 2, { modifiers: [modifierOf('oat')] });
+    await placeOrder('tea', 1, {
+      addOns: [
+        {
+          menuItemId: 'tea',
+          menuItemName: '紅茶',
+          unitPrice: '50',
+          modifiers: [modifierOf('oat'), modifierOf('syrup')],
+        },
+      ],
+    });
+    await placeOrder('tea', 5, {
+      modifiers: [modifierOf('oat')],
+      orderStatus: 'OrderCancelled',
+    });
     await placeOrder('latte', 5, {
       createdAt: new Date(
         businessDayOf(openingCalendar(null, [])).startOf(Date.now()).getTime() -
@@ -198,5 +254,68 @@ describe('限購的會員今日已買', () => {
       { menuItemId: 'latte', quantity: 4 },
     ]);
     await expect(service.findForUser('newcomer', 'org')).resolves.toEqual([]);
+  });
+
+  it('選項以選了它的品項與加購份數合計，不含取消的訂單', async () => {
+    await expect(
+      modifiersPurchasedToday(db as unknown as DrizzleDB, 'org', 'me', [
+        'oat',
+        'syrup',
+      ]),
+    ).resolves.toEqual(
+      new Map([
+        ['oat', 3],
+        ['syrup', 1],
+      ]),
+    );
+  });
+
+  it('下單交易內以今日已買重新檢查選項限購', async () => {
+    const service = new OrderPricingService(db as unknown as DrizzleDB);
+    const line = (orderQuantity: number): ResolvedOrderItem => ({
+      addOns: [],
+      cupSeal: null,
+      id: 'tea',
+      leadTimeMinutes: 0,
+      menuItemId: 'tea',
+      menuItemName: '紅茶',
+      menuSectionIds: [],
+      modifiers: [modifierOf('oat')],
+      orderQuantity,
+      priceCurrency: 'TWD',
+      servingTemperatureLevel: null,
+      sweetnessLevel: null,
+      unitPrice: '50',
+    });
+
+    await expect(
+      service.assertMemberEligibleQuantities(
+        db as unknown as DrizzleDB,
+        'org',
+        [line(1)],
+        'me',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'memberEligibleQuantityExceeded' },
+    });
+    await expect(
+      service.assertMemberEligibleQuantities(
+        db as unknown as DrizzleDB,
+        'org',
+        [line(3)],
+        'newcomer',
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('會員查詢今天在門市已買的選項份數，只列限購選項', async () => {
+    const service = new PurchasedTodayService(db as unknown as DrizzleDB);
+
+    await expect(service.findModifiersForUser('me', 'org')).resolves.toEqual([
+      { modifierId: 'oat', quantity: 3 },
+    ]);
+    await expect(
+      service.findModifiersForUser('newcomer', 'org'),
+    ).resolves.toEqual([]);
   });
 });

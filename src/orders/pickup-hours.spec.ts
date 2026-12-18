@@ -9,22 +9,25 @@ describe('pickup hours', () => {
   ]);
 
   it('accepts a time well before closing', () => {
-    expect(pickupHoursError(calendar, 30, at('2026-08-31T12:00'))).toBeNull();
+    expect(pickupHoursError(calendar, at('2026-08-31T12:00'))).toBeNull();
   });
 
   it('rejects a time outside the opening hours', () => {
-    expect(pickupHoursError(calendar, 30, at('2026-08-31T19:00'))).toBe(
+    expect(pickupHoursError(calendar, at('2026-08-31T19:00'))).toBe(
       'pickupOutsideOpeningHours',
     );
-    expect(pickupHoursError(calendar, 30, at('2026-09-01T12:00'))).toBe(
+    expect(pickupHoursError(calendar, at('2026-09-01T12:00'))).toBe(
       'pickupOutsideOpeningHours',
     );
   });
 
-  it('rejects a time inside the cutoff before closing', () => {
-    expect(pickupHoursError(calendar, 30, at('2026-08-31T17:45'))).toBe(
+  it('accepts up to 15 minutes before closing and rejects anything later', () => {
+    expect(pickupHoursError(calendar, at('2026-08-31T17:45'))).toBeNull();
+    expect(pickupHoursError(calendar, at('2026-08-31T17:46'))).toBe(
       'pickupTooCloseToClosing',
     );
-    expect(pickupHoursError(calendar, -5, at('2026-08-31T17:45'))).toBeNull();
+    expect(pickupHoursError(calendar, at('2026-08-31T17:59'))).toBe(
+      'pickupTooCloseToClosing',
+    );
   });
 });

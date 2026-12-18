@@ -3,6 +3,7 @@
 // https://www.better-auth.com/docs/concepts/database
 // https://www.better-auth.com/docs/plugins/phone-number
 // https://www.better-auth.com/docs/plugins/2fa#schema
+// https://www.better-auth.com/docs/plugins/passkey#schema
 
 import { relations, sql } from 'drizzle-orm';
 import {
@@ -10,9 +11,11 @@ import {
   check,
   index,
   integer,
+  pgEnum,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 import { DEFAULT_LANGUAGE, languagesEnum } from './enums.js';
@@ -20,6 +23,31 @@ import { invitation, member, teamMember } from './organizations.js';
 
 export const userRoles = ['admin', 'user'] as const;
 export type UserRole = (typeof userRoles)[number];
+
+export const loginMethods = [
+  'password',
+  'trustedDevice',
+  'twoFactor',
+  'passkey',
+  'social',
+  'emailVerification',
+] as const;
+export type LoginMethod = (typeof loginMethods)[number];
+
+export const leaderboardDisplayEnum = pgEnum('leaderboard_display', [
+  'anonymous',
+  'name',
+  'nickname',
+]);
+export type LeaderboardDisplay =
+  (typeof leaderboardDisplayEnum.enumValues)[number];
+
+export const moderationStatusEnum = pgEnum('moderation_status', [
+  'pending',
+  'passed',
+  'rejected',
+]);
+export type ModerationStatus = (typeof moderationStatusEnum.enumValues)[number];
 
 export const user = pgTable(
   'user',
@@ -46,7 +74,26 @@ export const user = pgTable(
     // gender: gendersEnum().default(DEFAULT_GENDER).notNull(),
     lang: languagesEnum().default(DEFAULT_LANGUAGE).notNull(),
     lastName: text('last_name'),
-    phoneNumber: text('phone_number').unique(),
+    leaderboardConsentAt: timestamp('leaderboard_consent_at'),
+    leaderboardDisplay: leaderboardDisplayEnum('leaderboard_display')
+      .default('anonymous')
+      .notNull(),
+    leaderboardNickname: text('leaderboard_nickname'),
+    leaderboardNicknameMemberAvatar: boolean(
+      'leaderboard_nickname_member_avatar',
+    )
+      .default(false)
+      .notNull(),
+    leaderboardNicknameModerationStatus: moderationStatusEnum(
+      'leaderboard_nickname_moderation_status',
+    )
+      .default('pending')
+      .notNull(),
+    nameModerationStatus: moderationStatusEnum('name_moderation_status')
+      .default('pending')
+      .notNull(),
+    nameRejectionNotifiedAt: timestamp('name_rejection_notified_at'),
+    phoneNumber: text('phone_number'),
     phoneNumberVerified: boolean('phone_number_verified')
       .default(false)
       .notNull(),
@@ -58,6 +105,9 @@ export const user = pgTable(
       sql`btrim(${table.firstName}) <> '' and btrim(${table.lastName}) <> '' and btrim(${table.phoneNumber}) <> ''`,
     ),
     index('user_createdAt_idx').on(table.createdAt),
+    uniqueIndex('user_verified_phone_number_unique')
+      .on(table.phoneNumber)
+      .where(sql`${table.phoneNumberVerified}`),
   ],
 );
 
@@ -81,6 +131,7 @@ export const session = pgTable(
     impersonatedBy: text('impersonated_by'),
     activeOrganizationId: text('active_organization_id'),
     activeTeamId: text('active_team_id'),
+    loginMethod: text('login_method', { enum: loginMethods }),
   },
   (table) => [index('session_userId_idx').on(table.userId)],
 );
@@ -144,6 +195,29 @@ export const twoFactor = pgTable(
   ],
 );
 
+export const passkey = pgTable(
+  'passkey',
+  {
+    id: text('id').primaryKey(),
+    name: text('name'),
+    publicKey: text('public_key').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    credentialID: text('credential_id').notNull(),
+    counter: integer('counter').notNull(),
+    deviceType: text('device_type').notNull(),
+    backedUp: boolean('backed_up').notNull(),
+    transports: text('transports'),
+    createdAt: timestamp('created_at'),
+    aaguid: text('aaguid'),
+  },
+  (table) => [
+    index('passkey_userId_idx').on(table.userId),
+    index('passkey_credentialID_idx').on(table.credentialID),
+  ],
+);
+
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
@@ -151,6 +225,7 @@ export const userRelations = relations(user, ({ many }) => ({
   members: many(member),
   invitations: many(invitation),
   twoFactors: many(twoFactor),
+  passkeys: many(passkey),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -170,6 +245,12 @@ export const accountRelations = relations(account, ({ one }) => ({
 export const twoFactorRelations = relations(twoFactor, ({ one }) => ({
   user: one(user, {
     fields: [twoFactor.userId],
+    references: [user.id],
+  }),
+}));
+export const passkeyRelations = relations(passkey, ({ one }) => ({
+  user: one(user, {
+    fields: [passkey.userId],
     references: [user.id],
   }),
 }));

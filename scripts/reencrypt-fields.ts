@@ -18,6 +18,8 @@ import {
 } from '../src/common/utils/field-encryption.js';
 import { db } from '../src/db/index.js';
 import {
+  organizationInvoiceSetting,
+  organizationPaymentMerchant,
   payrollTaxIdentity,
   quantAiKey,
   quantCredential,
@@ -45,6 +47,15 @@ const encryptedFields = (environment: string): EncryptedField[] => [
     column,
     purpose: 'payroll' as const,
   })),
+  ...[organizationPaymentMerchant, organizationInvoiceSetting].flatMap(
+    (table) =>
+      [table.encryptedHashKey, table.encryptedHashIv].map((column) => ({
+        table,
+        id: table.organizationId,
+        column,
+        purpose: 'ecpayMerchant' as const,
+      })),
+  ),
   ...[quantCredential.encryptedApiKey, quantCredential.encryptedApiSecret].map(
     (column) => ({
       table: quantCredential,
@@ -65,11 +76,11 @@ const encryptedFields = (environment: string): EncryptedField[] => [
 
 async function main() {
   const [current] = fieldEncryptionKeys() ?? [];
-  if (!current?.[1])
+  const currentVersion = current?.[1] ? current[0] : undefined;
+  if (apply && !currentVersion)
     throw new Error(
       'FIELD_ENCRYPTION_KEYS must start with a v<number> key to re-encrypt to',
     );
-  const [currentVersion] = current;
 
   let failed = 0;
   for (const { table, id, column, purpose, scope } of encryptedFields(
@@ -87,16 +98,16 @@ async function main() {
     let reencrypted = 0;
     let skipped = 0;
     for (const row of rows) {
-      const version = fieldEncryptionVersion(row.value);
-      if (version === currentVersion) {
-        onCurrent++;
-        continue;
-      }
       let plaintext: string;
       try {
         plaintext = decryptField(row.value, purpose);
       } catch {
         failedIds.push(row.id);
+        continue;
+      }
+      const version = fieldEncryptionVersion(row.value);
+      if (version === currentVersion) {
+        onCurrent++;
         continue;
       }
       toReencrypt.set(version, (toReencrypt.get(version) ?? 0) + 1);
@@ -112,7 +123,7 @@ async function main() {
     const pending =
       [...toReencrypt].map(([v, count]) => `${v} ${count}`).join(', ') || '0';
     console.log(
-      `${name}: ${onCurrent} on ${currentVersion}, to re-encrypt ${pending}, ${failedIds.length} failed to decrypt`,
+      `${name}: ${onCurrent} on ${currentVersion ?? 'no v<number> key'}, to re-encrypt ${pending}, ${failedIds.length} failed to decrypt`,
     );
     if (failedIds.length)
       console.log(`${name}: failed rows ${failedIds.join(', ')}`);

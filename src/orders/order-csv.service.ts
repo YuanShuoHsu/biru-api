@@ -2,16 +2,16 @@ import { Injectable } from '@nestjs/common';
 
 import { I18nContext, I18nService } from 'nestjs-i18n';
 
-import { toPlatformTime } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
-import { toCsv, type CsvColumn } from '../reports/report-csv.service.js';
+import {
+  platformTime,
+  toCsv,
+  type CsvColumn,
+} from '../reports/report-csv.service.js';
 
 import type { OrderExportQueryDto } from './dto/order-pagination-query.dto.js';
 import { OrdersService } from './orders.service.js';
-
-const platformTime = (date: Date | null) =>
-  date && toPlatformTime(date).toISOString().slice(0, 19).replace('T', ' ');
 
 @Injectable()
 export class OrderCsvService {

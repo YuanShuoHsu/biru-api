@@ -2,18 +2,27 @@ import { Injectable } from '@nestjs/common';
 
 import { I18nContext, I18nService } from 'nestjs-i18n';
 
+import { toPlatformTime } from '../common/constants/timezone.js';
 import type { OrderMode, PaymentMethod } from '../db/schema/orders.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import { toLanguage } from '../common/utils/language.js';
+import { roundMoney } from '../common/utils/money.js';
 import { localize } from '../menus/menus-public.service.js';
+import { payrollPeriod } from '../payroll/payroll-calculation.js';
 
-import { BreakEvenReportService } from './break-even-report.service.js';
+import {
+  BreakEvenReportService,
+  costOfGoodsSoldOf,
+} from './break-even-report.service.js';
+import { CustomerReportService } from './customer-report.service.js';
 import type { BreakEvenReportQueryDto } from './dto/break-even-report.dto.js';
+import type { CustomerReportQueryDto } from './dto/customer-report.dto.js';
 import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js';
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import type { SalesReportQueryDto } from './dto/sales-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
+import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { SalesReportService, isItemGroupBy } from './sales-report.service.js';
@@ -24,13 +33,22 @@ export type CsvColumn = keyof I18nTranslations['common']['reports']['csv'];
 // https://owasp.org/www-community/attacks/CSV_Injection
 const NUMERIC = /^-?\d+(\.\d+)?$/;
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const LEADING_ZERO_DIGITS = /^0\d+$/;
 
 const csvCell = (value: CsvCell): string => {
   if (value === null || value === undefined) return '';
   let text = String(value);
   if (FORMULA_PREFIX.test(text) && !NUMERIC.test(text)) text = `'${text}`;
+  // 0 開頭的代碼（統一編號、電話）會被試算表當成數字去掉開頭的 0，包成 ="…" 才保留
+  else if (typeof value === 'string' && LEADING_ZERO_DIGITS.test(text))
+    text = `="${text}"`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
+
+export const dollars = (cents: string) => Number(cents) / 100;
+
+export const platformTime = (date: Date | null) =>
+  date && toPlatformTime(date).toISOString().slice(0, 19).replace('T', ' ');
 
 export const toCsv = (rows: CsvCell[][]): string =>
   `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
@@ -39,8 +57,10 @@ export const toCsv = (rows: CsvCell[][]): string =>
 export class ReportCsvService {
   constructor(
     private readonly breakEvenReportService: BreakEvenReportService,
+    private readonly customerReportService: CustomerReportService,
     private readonly i18n: I18nService<I18nTranslations>,
     private readonly inventoryReportService: InventoryReportService,
+    private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
     private readonly salesReportService: SalesReportService,
@@ -90,7 +110,9 @@ export class ReportCsvService {
       [
         t(groupBy),
         t('orders'),
-        ...(isItem ? [t('quantity'), t('refundedQuantity')] : []),
+        ...(isItem
+          ? [t('quantity'), t('refundedQuantity'), t('likes'), t('dislikes')]
+          : []),
         t('revenue'),
         t('discount'),
         t('refunded'),
@@ -99,13 +121,15 @@ export class ReportCsvService {
       ...rows.map((row) => [
         label(row.key, row.name),
         row.orders,
-        ...(isItem ? [row.quantity, row.refundedQuantity] : []),
+        ...(isItem
+          ? [row.quantity, row.refundedQuantity, row.likes, row.dislikes]
+          : []),
         ...amounts(row),
       ]),
       [
         t('total'),
         totals.orders,
-        ...(isItem ? [null, null] : []),
+        ...(isItem ? [null, null, null, null] : []),
         ...amounts(totals),
       ],
     ]);
@@ -146,6 +170,70 @@ export class ReportCsvService {
       ]),
     ]);
   }
+
+  async invoices(organizationId: string, period: string): Promise<string> {
+    const [rows, report] = await Promise.all([
+      this.invoicePeriodReportService.getInvoiceDetails(organizationId, period),
+      this.invoicePeriodReportService.getInvoicePeriodReport(
+        organizationId,
+        period,
+      ),
+    ]);
+    const lang = toLanguage(I18nContext.current()?.lang);
+    const t = (key: CsvColumn) =>
+      this.i18n.t(`common.reports.csv.${key}`, { lang });
+
+    return toCsv([
+      [
+        t('documentType'),
+        t('issuedAt'),
+        t('invoiceNumber'),
+        t('allowanceNumber'),
+        t('invoiceType'),
+        t('buyerIdentifier'),
+        t('orderNumber'),
+        t('amountIncludingTax'),
+        t('tax'),
+        t('status'),
+        t('voidedAt'),
+      ],
+      ...rows.map((row) => [
+        this.i18n.t(`common.reports.invoiceDocuments.${row.kind}`, { lang }),
+        platformTime(row.issuedAt),
+        row.invoiceNumber,
+        row.allowanceNumber,
+        this.i18n.t(`common.reports.invoiceTypes.${row.type}`, { lang }),
+        row.customerIdentifier,
+        row.orderNumber,
+        row.amount,
+        row.tax,
+        row.status &&
+          this.i18n.t(`common.invoices.status.${row.status}`, { lang }),
+        platformTime(row.voidedAt),
+      ]),
+      ...(
+        [
+          ['issuedTotal', report.issued],
+          ['voidedTotal', report.voided],
+          ['allowanceTotal', report.allowances],
+          ['net', report.net],
+        ] as const
+      ).map(([label, { amount, tax }]) => [
+        t(label),
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        amount,
+        tax,
+        null,
+        null,
+      ]),
+    ]);
+  }
+
   async personnel(organizationId: string, month: string): Promise<string> {
     const { rows, totals } =
       await this.personnelCostReportService.getPersonnelCostReport(
@@ -155,7 +243,6 @@ export class ReportCsvService {
     const lang = toLanguage(I18nContext.current()?.lang);
     const t = (key: CsvColumn) =>
       this.i18n.t(`common.reports.csv.${key}`, { lang });
-    const dollars = (cents: string) => Number(cents) / 100;
     const amounts = (row: typeof totals) => [
       row.headcount,
       dollars(row.grossCents),
@@ -186,16 +273,18 @@ export class ReportCsvService {
     organizationId: string,
     query: BreakEvenReportQueryDto,
   ): Promise<string> {
-    const { costOfGoodsSold, rows } =
-      await this.breakEvenReportService.getBreakEvenReport(
-        organizationId,
-        query,
-      );
+    const { start, end } = payrollPeriod(query.month);
+    const items = await this.breakEvenReportService.itemsOf(
+      organizationId,
+      start,
+      end,
+    );
+    const costOfGoodsSold = costOfGoodsSoldOf(items);
     const lang = toLanguage(I18nContext.current()?.lang);
     const t = (key: CsvColumn) =>
       this.i18n.t(`common.reports.csv.${key}`, { lang });
     const sum = (values: number[]) =>
-      Math.round(values.reduce((total, value) => total + value, 0) * 100) / 100;
+      roundMoney(values.reduce((total, value) => total + value, 0));
 
     return toCsv([
       [
@@ -206,7 +295,7 @@ export class ReportCsvService {
         t('grossProfit'),
         t('grossMarginRate'),
       ],
-      ...rows.map((row) => [
+      ...items.map((row) => [
         row.name,
         row.quantity,
         row.revenue,
@@ -216,8 +305,8 @@ export class ReportCsvService {
       ]),
       [
         t('total'),
-        sum(rows.map(({ quantity }) => quantity)),
-        sum(rows.map(({ revenue }) => revenue)),
+        sum(items.map(({ quantity }) => quantity)),
+        sum(items.map(({ revenue }) => revenue)),
         costOfGoodsSold,
         null,
         null,
@@ -270,6 +359,34 @@ export class ReportCsvService {
         row.grossProfit,
         row.grossMarginRate,
         row.unitGrossProfit,
+      ]),
+    ]);
+  }
+
+  async customers(
+    organizationId: string | undefined,
+    query: CustomerReportQueryDto,
+  ): Promise<string> {
+    const { rows } = await this.customerReportService.getCustomerReport(
+      organizationId,
+      query,
+    );
+    const lang = toLanguage(I18nContext.current()?.lang);
+    const t = (key: CsvColumn) =>
+      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const columns = [
+      'spending',
+      'spendingRank',
+      'visits',
+      'visitsRank',
+    ] as const;
+
+    return toCsv([
+      [t('customerName'), t('customerEmail'), ...columns.map(t)],
+      ...rows.map((row) => [
+        row.name,
+        row.email,
+        ...columns.map((column) => row[column]),
       ]),
     ]);
   }

@@ -10,11 +10,16 @@ import { notBanned } from '../common/utils/users.js';
 import type { Language, LocalizedText } from '../db/schema/enums.js';
 import { ingredient, supplier } from '../db/schema/inventory.js';
 import { menuItem } from '../db/schema/menus.js';
+import { orderReview } from '../db/schema/order-reviews.js';
 import { order } from '../db/schema/orders.js';
 import { member, organization } from '../db/schema/organizations.js';
 import { pointTransaction } from '../db/schema/points.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  type ExpiringIngredient,
+  findExpiringIngredients,
+} from '../inventory/expiring-lots.js';
 import { MailsService } from '../mails/mails.service.js';
 import { localize } from '../menus/menus-public.service.js';
 
@@ -24,6 +29,8 @@ import { OrderStatsService } from './order-stats.service.js';
 
 const DASHBOARD_PAGE = '/dashboard';
 const ORGANIZATIONS_PAGE = '/organizations';
+const REVIEWS_PAGE = '/orders/reviews';
+const LOW_REVIEW_MAX_RATING = 2;
 const TOP_ITEM_LIMIT = 5;
 
 const yesterdayOf = (now: Date) => {
@@ -38,8 +45,32 @@ const adjustedBetween = (since: Date, until: Date) =>
     lt(pointTransaction.createdAt, utcTimestampParam(until)),
   );
 
+const lowReviewedBetween = (since: Date, until: Date) =>
+  and(
+    lte(orderReview.rating, LOW_REVIEW_MAX_RATING),
+    gte(orderReview.submittedAt, utcTimestampParam(since)),
+    lt(orderReview.submittedAt, utcTimestampParam(until)),
+  );
+
 const dashboardPath = (slug: string) =>
   `${DASHBOARD_PAGE}?${new URLSearchParams({ organization: slug, range: 'yesterday' })}`;
+
+const reviewsPath = (slug: string) =>
+  `${REVIEWS_PAGE}?${new URLSearchParams({
+    organization: slug,
+    filterField: 'rating',
+    filterOperator: '<=',
+    filterValue: String(LOW_REVIEW_MAX_RATING),
+    sortBy: 'submittedAt',
+    sortDirection: 'desc',
+  })}`;
+
+const localizeExpiring = (rows: ExpiringIngredient[], lang: Language) =>
+  rows.map(({ name, quantity, unitCode }) => ({
+    name: localize(name, lang) ?? '',
+    quantity,
+    unitCode,
+  }));
 
 const localizeTopItems = (
   items: {
@@ -76,7 +107,12 @@ export class OrderNotificationsService {
         currency: organization.currency,
       })
       .from(organization)
-      .where(this.soldOrAdjustedBetween(since, until));
+      .where(
+        or(
+          this.soldOrAdjustedBetween(since, until),
+          this.lowReviewedOrganization(since, until),
+        ),
+      );
     if (!sellers.length) return 0;
 
     const members = await this.db
@@ -99,7 +135,10 @@ export class OrderNotificationsService {
         ),
       );
 
-    const adjustments = await this.pointAdjustmentsBetween(since, until);
+    const [adjustments, lowReviews] = await Promise.all([
+      this.pointAdjustmentsBetween(since, until),
+      this.lowReviewsBetween(since, until),
+    ]);
 
     let notified = 0;
     for (const seller of sellers) {
@@ -121,6 +160,10 @@ export class OrderNotificationsService {
           ({ organizationId, ...adjustment }) =>
             organizationId === seller.id ? [adjustment] : [],
         );
+        const sellerLowReviews = lowReviews.flatMap(
+          ({ organizationId, ...review }) =>
+            organizationId === seller.id ? [review] : [],
+        );
 
         for (const recipient of recipients) {
           const pointAdjustments = recipient.role
@@ -128,7 +171,17 @@ export class OrderNotificationsService {
             .some((role) => role.trim() === 'owner')
             ? sellerAdjustments
             : [];
-          if (!buckets[0].orders && !pointAdjustments.length) continue;
+          const recipientLowReviews = isAuthorized(recipient.role, {
+            review: ['read'],
+          })
+            ? sellerLowReviews
+            : [];
+          if (
+            !buckets[0].orders &&
+            !pointAdjustments.length &&
+            !recipientLowReviews.length
+          )
+            continue;
 
           try {
             await this.mails.sendDailySalesDigest({
@@ -150,6 +203,8 @@ export class OrderNotificationsService {
                 orders: peakOrders,
               },
               pointAdjustments,
+              lowReviews: recipientLowReviews,
+              reviewsPath: reviewsPath(seller.slug),
               refundedOrders,
               topItems: localizeTopItems(topItems, recipient.lang),
             });
@@ -166,7 +221,10 @@ export class OrderNotificationsService {
     return notified;
   }
 
-  async notifyPlatformDailyDigest(now = new Date()): Promise<number> {
+  async notifyPlatformDailyDigest(
+    now = new Date(),
+    sweptImages = 0,
+  ): Promise<number> {
     const admins = await this.db
       .select({ email: user.email, lang: user.lang })
       .from(user)
@@ -174,7 +232,11 @@ export class OrderNotificationsService {
     if (!admins.length) return 0;
 
     const { since, until } = yesterdayOf(now);
-    const [stores, adjustments, lowStock] = await Promise.all([
+    const { expiringToday, expired } = await findExpiringIngredients(
+      this.db,
+      now,
+    );
+    const [stores, adjustments, lowReviews, lowStock] = await Promise.all([
       this.db
         .select({
           id: organization.id,
@@ -186,6 +248,7 @@ export class OrderNotificationsService {
         .where(
           or(
             this.soldOrAdjustedBetween(since, until),
+            this.lowReviewedOrganization(since, until),
             inArray(
               organization.id,
               this.db
@@ -201,10 +264,18 @@ export class OrderNotificationsService {
                   ),
                 ),
             ),
+            inArray(organization.id, [
+              ...new Set(
+                [...expiringToday, ...expired].map(
+                  ({ organizationId }) => organizationId,
+                ),
+              ),
+            ]),
           ),
         )
         .orderBy(asc(organization.name)),
       this.pointAdjustmentsBetween(since, until),
+      this.lowReviewsBetween(since, until),
       this.db
         .select({
           organizationId: ingredient.organizationId,
@@ -257,15 +328,23 @@ export class OrderNotificationsService {
           ({ organizationId, ...adjustment }) =>
             organizationId === id ? [adjustment] : [],
         ),
+        lowReviews: lowReviews.flatMap(({ organizationId, ...review }) =>
+          organizationId === id ? [review] : [],
+        ),
+        reviewsPath: reviewsPath(slug),
         lowStock: lowStock.flatMap(
           ({ organizationId, lowStockThreshold, ...row }) =>
             organizationId === id
               ? [{ ...row, lowStockThreshold: lowStockThreshold! }]
               : [],
         ),
+        expiringToday: expiringToday.filter(
+          ({ organizationId }) => organizationId === id,
+        ),
+        expired: expired.filter(({ organizationId }) => organizationId === id),
       });
     }
-    if (!sections.length) return 0;
+    if (!sections.length && !sweptImages) return 0;
 
     let notified = 0;
     for (const recipient of admins) {
@@ -274,6 +353,7 @@ export class OrderNotificationsService {
           recipient,
           date: since,
           path: ORGANIZATIONS_PAGE,
+          sweptImages,
           stores: sections.map((section) => ({
             ...section,
             sales: section.sales && {
@@ -287,6 +367,11 @@ export class OrderNotificationsService {
               ...row,
               name: localize(name, recipient.lang) ?? '',
             })),
+            expiringToday: localizeExpiring(
+              section.expiringToday,
+              recipient.lang,
+            ),
+            expired: localizeExpiring(section.expired, recipient.lang),
           })),
         });
         notified += 1;
@@ -313,6 +398,30 @@ export class OrderNotificationsService {
       .leftJoin(adjuster, eq(adjuster.id, pointTransaction.adjustedBy))
       .where(adjustedBetween(since, until))
       .orderBy(asc(pointTransaction.createdAt));
+  }
+
+  private lowReviewsBetween(since: Date, until: Date) {
+    return this.db
+      .select({
+        organizationId: orderReview.organizationId,
+        orderNumber: order.orderNumber,
+        rating: orderReview.rating,
+        comment: orderReview.comment,
+      })
+      .from(orderReview)
+      .innerJoin(order, eq(order.id, orderReview.orderId))
+      .where(lowReviewedBetween(since, until))
+      .orderBy(asc(orderReview.rating), asc(orderReview.submittedAt));
+  }
+
+  private lowReviewedOrganization(since: Date, until: Date) {
+    return inArray(
+      organization.id,
+      this.db
+        .select({ id: orderReview.organizationId })
+        .from(orderReview)
+        .where(lowReviewedBetween(since, until)),
+    );
   }
 
   private soldOrAdjustedBetween(since: Date, until: Date): SQL | undefined {

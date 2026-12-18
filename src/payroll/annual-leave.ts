@@ -1,6 +1,6 @@
 import { annualLeaveLedger } from '../attendance/leave-rules.js';
 
-export interface AnnualLeaveSettlement {
+interface AnnualLeaveSettlement {
   startsAt: string;
   endsAt: string;
   unusedMinutes: number;

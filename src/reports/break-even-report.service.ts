@@ -1,15 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { and, asc, desc, eq, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, lte, sql } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
-import {
-  ingredient,
-  recipe,
-  recipeIngredient,
-} from '../db/schema/inventory.js';
-import { menu, menuItem, offer } from '../db/schema/menus.js';
+import { menu, menuItem } from '../db/schema/menus.js';
 import { operatingCost } from '../db/schema/operating-costs.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
@@ -23,13 +18,14 @@ import {
   platformDayNumber,
 } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
+import { roundMoney } from '../common/utils/money.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import {
   findSpecialHours,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
-import { netUnitPriceSql, unitPriceSql } from '../inventory/pricing.js';
+import { menuItemPriceSql, recipeCostSql } from '../inventory/pricing.js';
 import { localize } from '../menus/menus-public.service.js';
 import {
   COUNTED_AT,
@@ -56,9 +52,7 @@ import {
 import { pageReportRows } from './report-paging.js';
 import { SalesReportService } from './sales-report.service.js';
 
-export const RATE_WINDOW_DAYS = 90;
-
-export const roundMoney = (amount: number) => Math.round(amount * 100) / 100;
+const RATE_WINDOW_DAYS = 90;
 
 const roundRate = (rate: number) => Math.round(rate * 10000) / 10000;
 
@@ -98,6 +92,9 @@ interface PaymentFees {
   feeRevenue: number;
   unknownFeeOrders: number;
 }
+
+export const costOfGoodsSoldOf = (items: Pick<CostedItem, 'cost'>[]) =>
+  roundMoney(items.reduce((sum, { cost }) => sum + (cost ?? 0), 0));
 
 const toItemRow = ({
   grossCost: _grossCost,
@@ -175,9 +172,7 @@ export class BreakEvenReportService {
     const outputTax = roundMoney(revenue - salesExcludingTax);
 
     const costed = monthItems.filter(({ cost }) => cost !== null);
-    const costOfGoodsSold = roundMoney(
-      costed.reduce((sum, { cost }) => sum + (cost ?? 0), 0),
-    );
+    const costOfGoodsSold = costOfGoodsSoldOf(monthItems);
     const costOfGoodsSoldInputTax = costed.reduce(
       (sum, { cost, grossCost }) => sum + (grossCost ?? 0) - (cost ?? 0),
       0,
@@ -507,37 +502,13 @@ export class BreakEvenReportService {
     return row ?? { fees: 0, feeRevenue: 0, unknownFeeOrders: 0 };
   }
 
-  private recipeCostSql(organizationId: string): SQL {
-    return sql`
-      SELECT
-        ${recipe.menuItemId} AS menu_item_id,
-        ${recipe.modifierId} AS modifier_id,
-        CASE WHEN COUNT(${recipeIngredient.id}) = COUNT(${unitPriceSql})
-          THEN COALESCE(SUM(${recipeIngredient.requiredQuantity} * ${netUnitPriceSql}), 0) / ${recipe.recipeYield}
-        END AS cost,
-        CASE WHEN COUNT(${recipeIngredient.id}) = COUNT(${unitPriceSql})
-          THEN COALESCE(SUM(${recipeIngredient.requiredQuantity} * ${unitPriceSql}), 0) / ${recipe.recipeYield}
-        END AS gross_cost
-      FROM ${recipe}
-      LEFT JOIN ${recipeIngredient} ON ${recipeIngredient.recipeId} = ${recipe.id}
-      LEFT JOIN ${ingredient} ON ${ingredient.id} = ${recipeIngredient.ingredientId}
-      WHERE ${eq(recipe.organizationId, organizationId)}
-      GROUP BY ${recipe.id}
-    `;
-  }
-
   private async menuCostRateOf(organizationId: string): Promise<number | null> {
     const { rows } = await this.db.execute<{ rate: string | null }>(sql`
-      WITH recipe_cost AS (${this.recipeCostSql(organizationId)}),
+      WITH recipe_cost AS (${recipeCostSql(organizationId)}),
       priced AS (
         SELECT
           recipe_cost.cost,
-          (
-            SELECT ${offer.price} FROM ${offer}
-            WHERE ${offer.menuItemId} = ${menuItem.id}
-            ORDER BY ${offer.createdAt} ASC, ${offer.id} ASC
-            LIMIT 1
-          ) AS price
+          ${menuItemPriceSql(menuItem.id)} AS price
         FROM ${menuItem}
         JOIN ${menu} ON ${menu.id} = ${menuItem.menuId}
         JOIN recipe_cost ON recipe_cost.menu_item_id = ${menuItem.id}
@@ -563,7 +534,7 @@ export class BreakEvenReportService {
       grossCost: string | null;
     }>(sql`
       WITH movements AS (${orderItemMovements(organizationId, start, end)}),
-      recipe_cost AS (${this.recipeCostSql(organizationId)}),
+      recipe_cost AS (${recipeCostSql(organizationId)}),
       sold AS (
         SELECT ${orderItem.menuItemId} AS menu_item_id, ${orderItem.modifiers} AS modifiers, ${orderItem.addOns} AS add_ons, movements.quantity
         FROM movements

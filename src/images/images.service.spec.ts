@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -30,6 +30,17 @@ describe('ImagesService', () => {
     await db.insert(schema.banner).values({
       id: 'banner-3',
       image: 'https://images.example.com/banner/0123456789abcdef.png',
+    });
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await db.insert(schema.ingredient).values({
+      id: 'ingredient-1',
+      image,
+      name: { 'zh-TW': '牛奶' },
+      organizationId: 'org',
+      sortOrder: 0,
+      unitCode: 'MLT',
     });
     version = imageVersion(image);
   }, 60_000);
@@ -70,6 +81,18 @@ describe('ImagesService', () => {
       expect(data).toEqual(Buffer.from('iVBORw0KGgo=', 'base64'));
     },
   );
+
+  it('回傳食材的圖片', async () => {
+    const { current, data } = await service.find({
+      kind: 'ingredient',
+      id: 'ingredient-1',
+      version,
+      extension: 'png',
+    });
+
+    expect(current).toBe(true);
+    expect(data).toEqual(Buffer.from('iVBORw0KGgo=', 'base64'));
+  });
 
   it.each(['missing', 'banner-2'])(
     '找不到資料或圖片無法辨識時回 404：%s',
@@ -131,6 +154,35 @@ describe('ImagesService', () => {
           extension: 'png',
         }),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it.each([
+      [
+        '回 503',
+        () =>
+          Promise.resolve(
+            new Response('x', {
+              status: 503,
+              headers: { 'content-type': 'text/plain' },
+            }),
+          ),
+      ],
+      ['連線失敗', () => Promise.reject(new TypeError('fetch failed'))],
+      [
+        '逾時',
+        () => Promise.reject(new DOMException('timeout', 'TimeoutError')),
+      ],
+    ])('物件儲存%s時回 503', async (_, respond) => {
+      vi.stubGlobal('fetch', vi.fn().mockImplementation(respond));
+
+      await expect(
+        service.find({
+          kind: 'banner',
+          id: 'banner-3',
+          version,
+          extension: 'png',
+        }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
 });

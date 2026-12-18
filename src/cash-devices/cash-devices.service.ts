@@ -29,6 +29,7 @@ import {
   cashDeviceEvent,
   type CashDenominations,
   type CashDeviceEvent,
+  type CashDeviceEventType,
 } from '../db/schema/cash-devices.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -47,6 +48,8 @@ import {
 import {
   CASH_DEVICE_EVENT_DATE_FILTER_FIELDS,
   CASH_DEVICE_EVENT_ENUM_FILTER_FIELDS,
+  CASH_DEVICE_EVENT_NUMBER_FILTER_FIELDS,
+  CASH_DEVICE_EVENT_STRING_FILTER_FIELDS,
   type CashDeviceEventListResponseDto,
   type CashDeviceEventQueryDto,
   type CashDeviceEventResponseDto,
@@ -82,6 +85,7 @@ const isSameEvent = (row: CashDeviceEvent, input: CashDeviceEventInput) =>
   row.amount === input.amount &&
   row.reportedAmount === input.reportedAmount &&
   row.depositedAmount === input.depositedAmount &&
+  (row.note || null) === (input.note || null) &&
   JSON.stringify(sortedDenominations(row.denominations)) ===
     JSON.stringify(input.denominations);
 
@@ -98,10 +102,27 @@ const toEventResponse = (
       : toAmount(Number(row.depositedAmount) - Number(row.reportedAmount)),
 });
 
+const lastEventAtSql = (type: CashDeviceEventType) =>
+  sql<Date | null>`(select max(${cashDeviceEvent.occurredAt}) from ${cashDeviceEvent} where ${and(eq(cashDeviceEvent.deviceId, cashDevice.id), eq(cashDeviceEvent.type, type))})`.mapWith(
+    cashDeviceEvent.occurredAt,
+  );
+
+const deletableSql = sql<boolean>`not exists (select 1 from ${cashDeviceEvent} where ${eq(cashDeviceEvent.deviceId, cashDevice.id)})`;
+
 const CASH_DEVICE_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   vendor: 'last',
   model: 'last',
   lastSeenAt: 'last',
+  lastRefilledAt: 'last',
+  lastCollectedAt: 'last',
+};
+
+const CASH_DEVICE_EVENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  amount: 'last',
+  reportedAmount: 'last',
+  depositedAmount: 'last',
+  difference: 'last',
+  createdByEmail: 'last',
 };
 
 @Injectable()
@@ -130,6 +151,8 @@ export class CashDevicesService {
       model: cashDevice.model,
       status: cashDevice.status,
       lastSeenAt: cashDevice.lastSeenAt,
+      lastRefilledAt: lastEventAtSql('refill'),
+      lastCollectedAt: lastEventAtSql('collection'),
       createdAt: cashDevice.createdAt,
       updatedAt: cashDevice.updatedAt,
     };
@@ -168,6 +191,14 @@ export class CashDevicesService {
           ilike(cashDevice.vendor, `%${escapeLike(value)}%`),
           ilike(cashDevice.model, `%${escapeLike(value)}%`),
           ilike(localTimeText(cashDevice.lastSeenAt), `%${escapeLike(value)}%`),
+          ilike(
+            localTimeText(fieldMap.lastRefilledAt),
+            `%${escapeLike(value)}%`,
+          ),
+          ilike(
+            localTimeText(fieldMap.lastCollectedAt),
+            `%${escapeLike(value)}%`,
+          ),
           ilike(localTimeText(cashDevice.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(cashDevice.updatedAt), `%${escapeLike(value)}%`),
         ],
@@ -175,7 +206,18 @@ export class CashDevicesService {
     );
 
     const [data, [{ total }]] = await Promise.all([
-      this.db.query.cashDevice.findMany({ where, orderBy, limit, offset }),
+      this.db
+        .select({
+          ...getTableColumns(cashDevice),
+          deletable: deletableSql,
+          lastRefilledAt: lastEventAtSql('refill'),
+          lastCollectedAt: lastEventAtSql('collection'),
+        })
+        .from(cashDevice)
+        .where(where)
+        .orderBy(...orderBy)
+        .limit(limit)
+        .offset(offset),
       this.db.select({ total: count() }).from(cashDevice).where(where),
     ]);
 
@@ -254,6 +296,11 @@ export class CashDevicesService {
 
     const fieldMap: Record<string, Column | SQL> = {
       type: sql`${cashDeviceEvent.type}::text`,
+      amount: cashDeviceEvent.amount,
+      reportedAmount: cashDeviceEvent.reportedAmount,
+      depositedAmount: cashDeviceEvent.depositedAmount,
+      difference: sql`${cashDeviceEvent.depositedAmount} - ${cashDeviceEvent.reportedAmount}`,
+      createdByEmail: user.email,
       occurredAt: cashDeviceEvent.occurredAt,
     };
 
@@ -262,7 +309,14 @@ export class CashDevicesService {
       orderByDirection(cashDeviceEvent.id, sortDirection),
     ];
     const orderBy = sortBy
-      ? [orderByDirection(fieldMap[sortBy], sortDirection), ...tiebreakers]
+      ? [
+          orderByDirection(
+            fieldMap[sortBy],
+            sortDirection,
+            CASH_DEVICE_EVENT_SORT_NULLS[sortBy],
+          ),
+          ...tiebreakers,
+        ]
       : tiebreakers;
 
     const where = and(
@@ -273,9 +327,10 @@ export class CashDevicesService {
             filterOperator,
             filterValue,
             fieldMap,
-            [],
+            CASH_DEVICE_EVENT_STRING_FILTER_FIELDS,
             CASH_DEVICE_EVENT_DATE_FILTER_FIELDS,
             CASH_DEVICE_EVENT_ENUM_FILTER_FIELDS,
+            CASH_DEVICE_EVENT_NUMBER_FILTER_FIELDS,
           )
         : undefined,
     );
@@ -286,7 +341,11 @@ export class CashDevicesService {
         .orderBy(...orderBy)
         .limit(limit)
         .offset(offset),
-      this.db.select({ total: count() }).from(cashDeviceEvent).where(where),
+      this.db
+        .select({ total: count() })
+        .from(cashDeviceEvent)
+        .leftJoin(user, eq(user.id, cashDeviceEvent.createdBy))
+        .where(where),
     ]);
 
     return { data: rows.map(toEventResponse), total };
@@ -341,36 +400,49 @@ export class CashDevicesService {
     });
   }
 
-  private async record(
+  private record(
     organizationId: string,
     deviceId: string,
     userId: string,
     input: CashDeviceEventInput,
   ): Promise<CashDeviceEventResponseDto> {
-    const device = await this.findOne(organizationId, deviceId);
-    const replay = await this.findReplay(deviceId, input);
-    if (replay) return replay;
-    if (device.status === 'inactive') throw conflictError('cashDeviceInactive');
+    return this.db.transaction(async (tx) => {
+      const [device] = await tx
+        .select({ status: cashDevice.status })
+        .from(cashDevice)
+        .where(this.ownDevice(organizationId, deviceId))
+        .for('share');
+      if (!device) throw notFoundError('cashDeviceNotFound');
 
-    await this.db
-      .insert(cashDeviceEvent)
-      .values({
-        ...input,
-        id: randomUUID(),
-        organizationId,
-        deviceId,
-        createdBy: userId,
-        occurredAt: new Date(),
-      })
-      .onConflictDoNothing({
-        target: [cashDeviceEvent.deviceId, cashDeviceEvent.idempotencyKey],
-      });
+      const replay = await this.findReplay(tx, deviceId, input);
+      if (replay) return replay;
+      if (device.status === 'inactive')
+        throw conflictError('cashDeviceInactive');
 
-    return (await this.findReplay(deviceId, input))!;
+      await tx
+        .insert(cashDeviceEvent)
+        .values({
+          ...input,
+          id: randomUUID(),
+          organizationId,
+          deviceId,
+          createdBy: userId,
+          occurredAt: new Date(),
+        })
+        .onConflictDoNothing({
+          target: [cashDeviceEvent.deviceId, cashDeviceEvent.idempotencyKey],
+        });
+
+      return (await this.findReplay(tx, deviceId, input))!;
+    });
   }
 
-  private async findReplay(deviceId: string, input: CashDeviceEventInput) {
-    const [row] = await this.selectEvents().where(
+  private async findReplay(
+    db: Pick<DrizzleDB, 'select'>,
+    deviceId: string,
+    input: CashDeviceEventInput,
+  ) {
+    const [row] = await this.selectEvents(db).where(
       and(
         eq(cashDeviceEvent.deviceId, deviceId),
         eq(cashDeviceEvent.idempotencyKey, input.idempotencyKey),
@@ -382,8 +454,8 @@ export class CashDevicesService {
     return toEventResponse(row);
   }
 
-  private selectEvents() {
-    return this.db
+  private selectEvents(db: Pick<DrizzleDB, 'select'> = this.db) {
+    return db
       .select({
         ...getTableColumns(cashDeviceEvent),
         createdByName: user.name,

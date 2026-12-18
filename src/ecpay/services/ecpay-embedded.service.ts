@@ -33,6 +33,11 @@ const getEcpayEmbeddedApiUrl = (mode: EcpayMode): string =>
     ? 'https://ecpg-stage.ecpay.com.tw/Merchant/'
     : 'https://ecpg.ecpay.com.tw/Merchant/';
 
+const getEcpayEmbeddedCashierUrl = (mode: EcpayMode): string =>
+  mode === 'Test'
+    ? 'https://ecpayment-stage.ecpay.com.tw/1.0.0/Cashier/'
+    : 'https://ecpayment.ecpay.com.tw/1.0.0/Cashier/';
+
 const CONSUMER_EMAIL_PATTERN =
   /^[a-zA-Z\d._%+-]+@[a-zA-Z\d.-]+\.[a-zA-Z]{2,6}$/;
 const CONSUMER_EMAIL_MAX_LENGTH = 100;
@@ -67,6 +72,14 @@ const toConsumerInfo = ({
   };
 };
 
+export const hasConsumerContact = (
+  customer: OrderResponseDto['customer'],
+): boolean => {
+  const { Email, Phone } = toConsumerInfo(customer);
+
+  return !!(Email || Phone);
+};
+
 interface EmbeddedEncryptedResponse {
   TransCode: number;
   TransMsg: string;
@@ -90,12 +103,63 @@ export interface EmbeddedPaymentResult extends EmbeddedResult {
   UnionPayInfo?: { UnionPayURL: string };
 }
 
+interface EmbeddedPaymentNotice extends EmbeddedResult {
+  MerchantID?: string;
+  SimulatePaid?: number;
+  OrderInfo?: {
+    MerchantTradeNo?: string;
+    TradeNo?: string;
+    TradeAmt?: number;
+    TradeDate?: string;
+    PaymentType?: string;
+    PaymentDate?: string;
+    ChargeFee?: number;
+    TradeStatus?: string;
+  };
+  CardInfo?: { Gwsr?: number; Card4No?: string };
+  CustomField?: string;
+}
+
+export interface EmbeddedTradeQueryResult {
+  MerchantTradeNo: string;
+  PaymentDate: string;
+  PaymentTypeChargeFee: string;
+  TradeAmt: string;
+  TradeNo: string;
+  TradeStatus: string;
+  [key: string]: string;
+}
+
+const toStringFields = (
+  fields: Record<string, unknown>,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([key, value]) => [key, String(value)]),
+  );
+
+const toTradeFields = ({ CardInfo, OrderInfo }: EmbeddedPaymentNotice) =>
+  toStringFields({
+    MerchantTradeNo: OrderInfo?.MerchantTradeNo,
+    PaymentDate: OrderInfo?.PaymentDate,
+    PaymentType: OrderInfo?.PaymentType,
+    // 2025/04/01 起 ChargeFee 已是交易手續費＋交易處理費的總額，再加 ProcessFee 會重複計算
+    PaymentTypeChargeFee: OrderInfo?.ChargeFee,
+    TradeAmt: OrderInfo?.TradeAmt,
+    TradeDate: OrderInfo?.TradeDate,
+    TradeNo: OrderInfo?.TradeNo,
+    card4no: CardInfo?.Card4No,
+    gwsr: CardInfo?.Gwsr,
+  });
+
 @Injectable()
 export class EcpayEmbeddedService {
   private readonly merchantId: string;
   private readonly hashKey: string;
   private readonly hashIV: string;
   private readonly apiUrl: string;
+  private readonly cashierUrl: string;
   private readonly returnUrl: string;
   private readonly orderResultUrl: string;
 
@@ -108,6 +172,7 @@ export class EcpayEmbeddedService {
     this.hashIV = configService.getOrThrow('ECPAY_BASE_HASH_IV');
 
     this.apiUrl = getEcpayEmbeddedApiUrl(getEcpayMode(configService));
+    this.cashierUrl = getEcpayEmbeddedCashierUrl(getEcpayMode(configService));
 
     const baseReturnUrl = configService.getOrThrow<string>(
       'ECPAY_BASE_RETURN_URL',
@@ -122,12 +187,13 @@ export class EcpayEmbeddedService {
   private async post<T extends EmbeddedResult>(
     path: string,
     data: Record<string, unknown>,
+    baseUrl = this.apiUrl,
   ): Promise<T> {
     const {
       data: { Data, TransCode, TransMsg },
     } = await firstValueFrom(
       this.httpService.post<EmbeddedEncryptedResponse>(
-        new URL(path, this.apiUrl).toString(),
+        new URL(path, baseUrl).toString(),
         {
           MerchantID: this.merchantId,
           RqHeader: { Timestamp: Math.floor(Date.now() / 1000) },
@@ -172,8 +238,7 @@ export class EcpayEmbeddedService {
     const { choosePaymentList } = ECPAY_PAYMENT_ROUTES[paymentMethod];
     const resultUrl = { OrderResultURL: this.orderResultUrl };
 
-    const consumerInfo = toConsumerInfo(order.customer);
-    if (!consumerInfo.Email && !consumerInfo.Phone)
+    if (!hasConsumerContact(order.customer))
       throw new Error('embedded checkout needs a customer email or phone');
 
     return this.post<EmbeddedTokenResult>('GetTokenbyTrade', {
@@ -188,9 +253,76 @@ export class EcpayEmbeddedService {
       },
       ...(paymentMethod === 'Credit' && { CardInfo: resultUrl }),
       ...(paymentMethod === 'TWQR' && { EPaymentInfo: resultUrl }),
-      ConsumerInfo: consumerInfo,
+      ConsumerInfo: toConsumerInfo(order.customer),
       CustomField: order.confirmationNumber,
     });
+  }
+
+  // https://developers.ecpay.com.tw/9058/
+  // https://developers.ecpay.com.tw/15076/
+  toPaymentResult(notification: unknown): Record<string, string> | null {
+    if (typeof notification !== 'object' || notification === null) return null;
+
+    const { Data, MerchantID, TransCode } = notification as Record<
+      string,
+      unknown
+    >;
+    if (
+      MerchantID !== this.merchantId ||
+      Number(TransCode) !== 1 ||
+      typeof Data !== 'string'
+    )
+      return null;
+
+    let notice: EmbeddedPaymentNotice;
+    try {
+      notice = JSON.parse(
+        decodeUrlEncoded(decryptData(Data, this.hashKey, this.hashIV)),
+      ) as EmbeddedPaymentNotice;
+    } catch {
+      return null;
+    }
+
+    if (
+      notice.MerchantID !== this.merchantId ||
+      !notice.OrderInfo?.MerchantTradeNo
+    )
+      return null;
+
+    return {
+      ...toTradeFields(notice),
+      ...toStringFields({
+        CustomField: notice.CustomField,
+        RtnCode: notice.RtnCode,
+        RtnMsg: notice.RtnMsg,
+        SimulatePaid: notice.SimulatePaid,
+      }),
+    };
+  }
+
+  // https://developers.ecpay.com.tw/9083/
+  async queryTrade(merchantTradeNo: string): Promise<EmbeddedTradeQueryResult> {
+    const result = await this.post<EmbeddedPaymentNotice>(
+      'QueryTrade',
+      { MerchantTradeNo: merchantTradeNo },
+      this.cashierUrl,
+    );
+
+    const tradeStatus = result.OrderInfo?.TradeStatus;
+    if (tradeStatus === undefined)
+      throw new Error(
+        `Unexpected embedded query trade response for ${merchantTradeNo}`,
+      );
+
+    return {
+      PaymentDate: '',
+      PaymentTypeChargeFee: '',
+      TradeAmt: '',
+      TradeNo: '',
+      ...toTradeFields(result),
+      MerchantTradeNo: merchantTradeNo,
+      TradeStatus: String(tradeStatus),
+    };
   }
 
   createPayment(

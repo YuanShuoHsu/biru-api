@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
 
+import { ImagesModule } from '../images/images.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsController } from './ingredients.controller.js';
 import { IngredientsService } from './ingredients.service.js';
+import { InventoryImportsController } from './inventory-imports.controller.js';
 import { InventoryNotificationsService } from './inventory-notifications.service.js';
 import { InventoryTransactionCsvService } from './inventory-transaction-csv.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
@@ -11,34 +14,45 @@ import { MenuStockService } from './menu-stock.service.js';
 import { MenuItemInventoryController } from './menu-item-inventory.controller.js';
 import { ModifierInventoryController } from './modifier-inventory.controller.js';
 import { OrganizationInventoryController } from './organization-inventory.controller.js';
+import { PurchaseOrderPdfService } from './purchase-order-pdf.service.js';
+import { PurchaseOrdersController } from './purchase-orders.controller.js';
+import { PurchaseOrdersService } from './purchase-orders.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
+import { SupplierImportService } from './supplier-import.service.js';
 import { SuppliersController } from './suppliers.controller.js';
 import { SuppliersService } from './suppliers.service.js';
 
 @Module({
-  imports: [MailsModule],
+  imports: [ImagesModule, MailsModule],
   controllers: [
     OrganizationInventoryController,
     IngredientsController,
+    InventoryImportsController,
     MenuItemInventoryController,
     ModifierInventoryController,
+    PurchaseOrdersController,
     RecipesController,
     SuppliersController,
   ],
   providers: [
+    IngredientPriceHistoryService,
     IngredientsService,
     InventoryNotificationsService,
     InventoryTransactionCsvService,
     InventoryTransactionsService,
     MenuStockService,
+    PurchaseOrderPdfService,
+    PurchaseOrdersService,
     RecipesService,
+    SupplierImportService,
     SuppliersService,
   ],
   exports: [
     InventoryNotificationsService,
     InventoryTransactionsService,
     MenuStockService,
+    PurchaseOrdersService,
     RecipesService,
   ],
 })

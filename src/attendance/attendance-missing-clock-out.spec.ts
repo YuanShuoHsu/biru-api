@@ -1,11 +1,14 @@
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { I18nService } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { MailsService } from '../mails/mails.service.js';
+import type { NotificationsService } from '../push/notifications.service.js';
 
 import { AttendanceNotificationsService } from './attendance-notifications.service.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
@@ -28,6 +31,8 @@ describe('AttendanceNotificationsService.notifyMissingClockOuts', () => {
       db as unknown as DrizzleDB,
       { sendMissingClockOut } as unknown as MailsService,
       shifts,
+      {} as NotificationsService,
+      {} as I18nService<I18nTranslations>,
     );
   }, 60_000);
 
@@ -195,6 +200,19 @@ describe('AttendanceNotificationsService.notifyMissingClockOuts', () => {
 
     await expect(service.notifyMissingClockOuts(now)).resolves.toBe(0);
     expect(sendMissingClockOut).not.toHaveBeenCalled();
+  });
+
+  it('完全沒打卡的班次不佔用每輪檢查的班次上限', async () => {
+    await addShift('absent', 6);
+    const { startsAt } = await addShift('forgot', 5);
+    await punch('forgot', 'clockIn', startsAt);
+    const listed = vi.spyOn(shifts, 'shifts');
+
+    await expect(service.notifyMissingClockOuts(now)).resolves.toBe(1);
+    await expect(listed.mock.results[0].value).resolves.toMatchObject({
+      total: 1,
+    });
+    listed.mockRestore();
   });
 
   it('提醒標記不出現在班次清單的回應', async () => {

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { PICKUP_MAX_ADVANCE_DAYS } from '../../common/constants/pickup.js';
+import { PICKUP_ADVANCE_DAYS } from '../../common/constants/pickup.js';
 
 import { PublicSpecialHoursDto } from './special-hours.dto.js';
 
@@ -55,13 +55,22 @@ export class OrganizationResponseDto {
   @ApiProperty({ description: '店家目錄定價幣別', example: 'TWD' })
   currency: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: '自取最短準備時間（分鐘），全品牌統一，不能由門市設定',
+    readOnly: true,
+  })
   pickupLeadMinutes: number;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: '自取最多可提前預約的天數，全品牌統一，不能由門市設定',
+    readOnly: true,
+  })
   pickupMaxAdvanceDays: number;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: '打烊前幾分鐘停止自取，全品牌統一，不能由門市設定',
+    readOnly: true,
+  })
   pickupCutoffMinutes: number;
 
   @ApiPropertyOptional({
@@ -76,12 +85,25 @@ export class OrganizationResponseDto {
     nullable: true,
   })
   closedAt: Date | null;
+
+  @ApiProperty({ description: '門市可自建獨家品項、分類與客製選項' })
+  allowLocalMenuItems: boolean;
+
+  @ApiProperty({ description: '門市可自訂售價、促銷價與客製選項加價' })
+  allowLocalPricing: boolean;
+
+  @ApiProperty({
+    description: '顧客送出訂單回饋後看到的 Google 評論連結；null 代表不顯示',
+    nullable: true,
+    type: String,
+  })
+  googleReviewUrl: string | null;
 }
 
 export class OrganizationDetailResponseDto extends OrganizationResponseDto {
   @ApiProperty({
     type: [PublicSpecialHoursDto],
-    description: `與昨天到 ${PICKUP_MAX_ADVANCE_DAYS + 1} 天後（含兩端）重疊的特殊營業日，不隨店家的自取預約天數設定變動；含昨天是因為前一天特殊營業日的跨夜時段會延到今天凌晨`,
+    description: `與昨天到 ${PICKUP_ADVANCE_DAYS + 1} 天後（含兩端）重疊的特殊營業日；含昨天是因為前一天特殊營業日的跨夜時段會延到今天凌晨`,
   })
   specialHours: PublicSpecialHoursDto[];
 }

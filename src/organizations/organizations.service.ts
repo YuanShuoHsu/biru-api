@@ -34,7 +34,10 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { getDeletableOrganizationIds } from '../auth/deletion-guards.js';
 import { isAuthorized } from '../auth/permissions.js';
 
-import { PICKUP_MAX_ADVANCE_DAYS } from '../common/constants/pickup.js';
+import {
+  PICKUP_ADVANCE_DAYS,
+  PICKUP_RULES,
+} from '../common/constants/pickup.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import type { StatsBucketQueryDto } from '../common/dto/stats-bucket-query.dto.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
@@ -54,6 +57,8 @@ import {
 import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 
 import type { OperatingTypeResponseDto } from './dto/operating-type.dto.js';
+import type { UpdateOrganizationMenuSettingsDto } from './dto/organization-menu-settings.dto.js';
+import type { UpdateOrganizationReviewSettingsDto } from './dto/organization-review-settings.dto.js';
 import type {
   OrganizationWifiResponseDto,
   UpdateOrganizationWifiDto,
@@ -73,12 +78,17 @@ import {
   notFoundError,
 } from './organization-errors.js';
 
+const withPickupRules = <T extends Organization>(row: T): T => ({
+  ...row,
+  ...PICKUP_RULES,
+});
+
 const upcomingSpecialHoursWindow = () => {
   const now = Date.now();
 
   return {
     from: new Date(now - DAY_MS),
-    through: new Date(now + (PICKUP_MAX_ADVANCE_DAYS + 1) * DAY_MS),
+    through: new Date(now + (PICKUP_ADVANCE_DAYS + 1) * DAY_MS),
   };
 };
 
@@ -104,7 +114,7 @@ export class OrganizationsService {
     );
 
     return organizations.map((org) => ({
-      ...org,
+      ...withPickupRules(org),
       specialHours: specialHours.get(org.id) ?? [],
     }));
   }
@@ -292,7 +302,7 @@ export class OrganizationsService {
         where: eq(organization.id, organizationId),
       });
       if (!current) throw organizationNotFoundError();
-      if (current.closedAt) return current;
+      if (current.closedAt) return withPickupRules(current);
 
       const [[{ orders }], [{ unreconciledOrders }], [{ tickets }]] =
         await Promise.all([
@@ -344,14 +354,49 @@ export class OrganizationsService {
         ),
       )
       .returning();
-    if (updated) return updated;
+    if (updated) return withPickupRules(updated);
 
     const current = await this.db.query.organization.findFirst({
       where: eq(organization.id, organizationId),
     });
     if (!current) throw organizationNotFoundError();
 
-    return current;
+    return withPickupRules(current);
+  }
+
+  async setMenuSettings(
+    organizationId: string,
+    settings: UpdateOrganizationMenuSettingsDto,
+  ): Promise<Organization> {
+    const [updated] = Object.values(settings).some(
+      (value) => value !== undefined,
+    )
+      ? await this.db
+          .update(organization)
+          .set(settings)
+          .where(eq(organization.id, organizationId))
+          .returning()
+      : await this.db
+          .select()
+          .from(organization)
+          .where(eq(organization.id, organizationId));
+    if (!updated) throw organizationNotFoundError();
+
+    return withPickupRules(updated);
+  }
+
+  async setReviewSettings(
+    organizationId: string,
+    { googleReviewUrl }: UpdateOrganizationReviewSettingsDto,
+  ): Promise<Organization> {
+    const [updated] = await this.db
+      .update(organization)
+      .set({ googleReviewUrl })
+      .where(eq(organization.id, organizationId))
+      .returning();
+    if (!updated) throw organizationNotFoundError();
+
+    return withPickupRules(updated);
   }
 
   async operatingType(
@@ -391,12 +436,9 @@ export class OrganizationsService {
     return { operatingType };
   }
 
-  async wifi(organizationSlug: string): Promise<OrganizationWifiResponseDto> {
-    const org = await this.organizationBySlug(organizationSlug);
-    if (!org) throw organizationNotFoundError();
-
+  async wifi(organizationId: string): Promise<OrganizationWifiResponseDto> {
     const found = await this.db.query.organizationWifi.findFirst({
-      where: eq(organizationWifi.organizationId, org.id),
+      where: eq(organizationWifi.organizationId, organizationId),
       columns: { ssid: true, password: true },
     });
 
@@ -404,15 +446,12 @@ export class OrganizationsService {
   }
 
   async setWifi(
-    organizationSlug: string,
+    organizationId: string,
     { ssid, password }: UpdateOrganizationWifiDto,
   ): Promise<OrganizationWifiResponseDto> {
-    const org = await this.organizationBySlug(organizationSlug);
-    if (!org) throw organizationNotFoundError();
-
     await this.db
       .insert(organizationWifi)
-      .values({ organizationId: org.id, ssid, password })
+      .values({ organizationId, ssid, password })
       .onConflictDoUpdate({
         target: organizationWifi.organizationId,
         set: { ssid, password },
@@ -440,7 +479,7 @@ export class OrganizationsService {
     );
 
     return rows.map(({ organization: row, role, joinedAsPlatformAdmin }) => ({
-      ...row,
+      ...withPickupRules(row),
       canUpdate: isAuthorized(role, { organization: ['update'] }),
       deletable: deletableIds.has(row.id),
       joinedAsPlatformAdmin,
@@ -451,7 +490,7 @@ export class OrganizationsService {
     const current = await this.db.query.organization.findFirst({
       where: eq(organization.slug, slug),
     });
-    if (current) return current;
+    if (current) return withPickupRules(current);
 
     const previous = await this.db.query.organizationSlugHistory.findFirst({
       where: eq(organizationSlugHistory.slug, slug),
@@ -460,11 +499,11 @@ export class OrganizationsService {
 
     if (!previous) return null;
 
-    return (
-      (await this.db.query.organization.findFirst({
-        where: eq(organization.id, previous.organizationId),
-      })) ?? null
-    );
+    const renamed = await this.db.query.organization.findFirst({
+      where: eq(organization.id, previous.organizationId),
+    });
+
+    return renamed ? withPickupRules(renamed) : null;
   }
 
   upcomingSpecialHours(organizationId: string) {

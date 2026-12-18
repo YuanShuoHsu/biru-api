@@ -3,13 +3,16 @@ import { readFileSync } from 'node:fs';
 import type { I18nService } from 'nestjs-i18n';
 
 import { unitCodeEnum } from '../db/schema/inventory.js';
+import { invoiceTypeEnum } from '../db/schema/invoices.js';
 import { paymentMethodEnum } from '../db/schema/orders.js';
 import { languagesEnum } from '../db/schema/enums.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import type { BreakEvenReportService } from './break-even-report.service.js';
+import type { CustomerReportService } from './customer-report.service.js';
 import { MENU_ENGINEERING_CATEGORIES } from './dto/menu-engineering-report.dto.js';
 import type { InventoryReportService } from './inventory-report.service.js';
+import type { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import type { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
@@ -38,9 +41,8 @@ describe('report csv labels', () => {
   it.each(languagesEnum.enumValues)(
     '%s labels every payment method, unit and menu engineering class',
     (lang) => {
-      const { menuEngineeringCategories, paymentMethods, units } = translations(
-        lang,
-      ).reports as Record<string, Record<string, string>>;
+      const { invoiceTypes, menuEngineeringCategories, paymentMethods, units } =
+        translations(lang).reports as Record<string, Record<string, string>>;
       expect(Object.keys(menuEngineeringCategories).sort()).toEqual(
         [...MENU_ENGINEERING_CATEGORIES, 'unpriced'].sort(),
       );
@@ -49,6 +51,9 @@ describe('report csv labels', () => {
       );
       expect(Object.keys(units).sort()).toEqual(
         [...unitCodeEnum.enumValues].sort(),
+      );
+      expect(Object.keys(invoiceTypes).sort()).toEqual(
+        [...invoiceTypeEnum.enumValues].sort(),
       );
     },
   );
@@ -66,18 +71,31 @@ describe('toCsv', () => {
       "\uFEFF'=SUM(A1),'+1+1,'@cmd,-1.500,-2\r\n",
     );
   });
+
+  it('keeps the leading zero of digit codes as a text formula but leaves numbers alone', () => {
+    expect(toCsv([['04595257', '0912345678', '0', '0.5', '12345678', 0]])).toBe(
+      '\uFEFF"=""04595257""","=""0912345678""",0,0.5,12345678,0\r\n',
+    );
+  });
 });
 
 describe('ReportCsvService', () => {
   const salesReportService = { getSalesReport: vi.fn() };
   const inventoryReportService = { getInventoryReport: vi.fn() };
   const personnelCostReportService = { getPersonnelCostReport: vi.fn() };
-  const breakEvenReportService = { getBreakEvenReport: vi.fn() };
+  const breakEvenReportService = { itemsOf: vi.fn() };
   const menuEngineeringReportService = { getMenuEngineeringReport: vi.fn() };
+  const invoicePeriodReportService = {
+    getInvoiceDetails: vi.fn(),
+    getInvoicePeriodReport: vi.fn(),
+  };
+  const customerReportService = { getCustomerReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
+    customerReportService as unknown as CustomerReportService,
     i18n,
     inventoryReportService as unknown as InventoryReportService,
+    invoicePeriodReportService as unknown as InvoicePeriodReportService,
     menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
     salesReportService as unknown as SalesReportService,
@@ -117,29 +135,28 @@ describe('ReportCsvService', () => {
   });
 
   it('exports every break-even item row with the cost of goods as the total cost', async () => {
-    breakEvenReportService.getBreakEvenReport.mockResolvedValue({
-      costOfGoodsSold: 80,
-      rows: [
-        {
-          menuItemId: 'latte',
-          name: '拿鐵',
-          quantity: 3,
-          revenue: 300,
-          cost: 80,
-          grossProfit: 220,
-          grossMarginRate: 0.7333,
-        },
-        {
-          menuItemId: 'cake',
-          name: '蛋糕',
-          quantity: 2,
-          revenue: 200,
-          cost: null,
-          grossProfit: null,
-          grossMarginRate: null,
-        },
-      ],
-    });
+    breakEvenReportService.itemsOf.mockResolvedValue([
+      {
+        menuItemId: 'latte',
+        name: '拿鐵',
+        quantity: 3,
+        revenue: 300,
+        cost: 80,
+        grossCost: 84,
+        grossProfit: 220,
+        grossMarginRate: 0.7333,
+      },
+      {
+        menuItemId: 'cake',
+        name: '蛋糕',
+        quantity: 2,
+        revenue: 200,
+        cost: null,
+        grossCost: null,
+        grossProfit: null,
+        grossMarginRate: null,
+      },
+    ]);
 
     await expect(service.breakEven('org', { month: '2026-10' })).resolves.toBe(
       '\uFEFF品項,份數,未稅營收,標準成本,毛利,毛利率\r\n' +
@@ -147,9 +164,10 @@ describe('ReportCsvService', () => {
         '蛋糕,2,200,,,\r\n' +
         '合計,5,500,80,,\r\n',
     );
-    expect(breakEvenReportService.getBreakEvenReport).toHaveBeenCalledWith(
+    expect(breakEvenReportService.itemsOf).toHaveBeenCalledWith(
       'org',
-      { month: '2026-10' },
+      new Date('2026-09-30T16:00:00.000Z'),
+      new Date('2026-10-31T16:00:00.000Z'),
     );
   });
 
@@ -203,6 +221,60 @@ describe('ReportCsvService', () => {
     ).toHaveBeenCalledWith('org', range);
   });
 
+  it('writes one row per invoice and credit note in Taiwan time with labelled document, type and status, then the period totals', async () => {
+    invoicePeriodReportService.getInvoiceDetails.mockResolvedValue([
+      {
+        kind: 'invoice',
+        issuedAt: new Date('2026-11-10T02:00:00Z'),
+        invoiceNumber: 'AB00000001',
+        allowanceNumber: null,
+        type: 'personal',
+        customerIdentifier: null,
+        orderNumber: '2',
+        amount: 210,
+        tax: null,
+        status: 'voided',
+        voidedAt: new Date('2026-11-12T02:00:00Z'),
+      },
+      {
+        kind: 'allowance',
+        issuedAt: new Date('2026-12-25T02:00:00Z'),
+        invoiceNumber: 'AB00000002',
+        allowanceNumber: 'A1',
+        type: 'company',
+        customerIdentifier: '04595257',
+        orderNumber: '3',
+        amount: 300,
+        tax: 14,
+        status: null,
+        voidedAt: null,
+      },
+    ]);
+    invoicePeriodReportService.getInvoicePeriodReport.mockResolvedValue({
+      issued: { count: 2, amount: 1260, tax: 60 },
+      voided: { count: 1, amount: 210, tax: 10 },
+      allowances: { count: 1, amount: 300, tax: 14 },
+      net: { amount: 750, tax: 36 },
+    });
+
+    await expect(service.invoices('org', '2026-11')).resolves.toBe(
+      '\uFEFF單據,開立時間,發票號碼,折讓單號,發票類型,買方統一編號,訂單編號,含稅金額,稅額,狀態,作廢時間\r\n' +
+        '發票,2026-11-10 10:00:00,AB00000001,,個人,,2,210,,已作廢,2026-11-12 10:00:00\r\n' +
+        '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,"=""04595257""",3,300,14,,\r\n' +
+        '開立合計,,,,,,,1260,60,,\r\n' +
+        '其中作廢合計,,,,,,,210,10,,\r\n' +
+        '折讓合計,,,,,,,300,14,,\r\n' +
+        '淨額,,,,,,,750,36,,\r\n',
+    );
+    expect(invoicePeriodReportService.getInvoiceDetails).toHaveBeenCalledWith(
+      'org',
+      '2026-11',
+    );
+    expect(
+      invoicePeriodReportService.getInvoicePeriodReport,
+    ).toHaveBeenCalledWith('org', '2026-11');
+  });
+
   it('writes hour rows as hh:00 like the reports page', async () => {
     salesReportService.getSalesReport.mockResolvedValue({
       groupBy: 'hour',
@@ -243,7 +315,7 @@ describe('ReportCsvService', () => {
     );
   });
 
-  it('names menu items, labels uncategorized rows and leaves the total quantity empty', async () => {
+  it('names menu items, labels uncategorized rows and leaves the total quantity and feedback empty', async () => {
     salesReportService.getSalesReport.mockResolvedValue({
       groupBy: 'category',
       rows: [
@@ -252,6 +324,8 @@ describe('ReportCsvService', () => {
           name: { 'zh-TW': '咖啡' },
           quantity: 4,
           refundedQuantity: 1,
+          likes: 3,
+          dislikes: 1,
           ...totals,
         },
         {
@@ -259,6 +333,8 @@ describe('ReportCsvService', () => {
           name: { 'zh-TW': '未分類' },
           quantity: 1,
           refundedQuantity: 0,
+          likes: 0,
+          dislikes: 0,
           ...totals,
         },
       ],
@@ -268,10 +344,10 @@ describe('ReportCsvService', () => {
     await expect(
       service.sales('org', { ...range, groupBy: 'category' }),
     ).resolves.toBe(
-      '\uFEFF分類,訂單數,份數,退款份數,營收,折扣,退款,淨額\r\n' +
-        '咖啡,3,4,1,300,10,50,250\r\n' +
-        '未分類,3,1,0,300,10,50,250\r\n' +
-        '合計,3,,,300,10,50,250\r\n',
+      '\uFEFF分類,訂單數,份數,退款份數,讚,倒讚,營收,折扣,退款,淨額\r\n' +
+        '咖啡,3,4,1,3,1,300,10,50,250\r\n' +
+        '未分類,3,1,0,0,0,300,10,50,250\r\n' +
+        '合計,3,,,,,300,10,50,250\r\n',
     );
   });
 
@@ -319,6 +395,45 @@ describe('ReportCsvService', () => {
     await expect(service.inventory('org', range, false)).resolves.toBe(
       '\uFEFF食材,單位,期初,入庫,耗用,報廢,調整,期末,理論耗用,實際耗用,差異\r\n' +
         '牛奶,毫升,1000.000,500.000,300.000,50.000,-20.000,1130.000,280.000,320.000,40.000\r\n',
+    );
+  });
+
+  it('writes every customer with name, email, amounts and ranks for the requested period', async () => {
+    customerReportService.getCustomerReport.mockResolvedValue({
+      period: '2026-12',
+      total: 2,
+      rows: [
+        {
+          userId: 'amy',
+          name: '=Amy',
+          email: 'amy@example.com',
+          spending: 300,
+          spendingRank: 1,
+          visits: 2,
+          visitsRank: 1,
+        },
+        {
+          userId: 'bob',
+          name: 'Bob',
+          email: 'bob@example.com',
+          spending: 280.5,
+          spendingRank: 2,
+          visits: 1,
+          visitsRank: 2,
+        },
+      ],
+    });
+
+    await expect(
+      service.customers(undefined, { period: '2026-12' }),
+    ).resolves.toBe(
+      '\uFEFF顧客姓名,顧客電子信箱,淨消費金額,消費金額名次,來店天數,來店天數名次\r\n' +
+        "'=Amy,amy@example.com,300,1,2,1\r\n" +
+        'Bob,bob@example.com,280.5,2,1,2\r\n',
+    );
+    expect(customerReportService.getCustomerReport).toHaveBeenCalledWith(
+      undefined,
+      { period: '2026-12' },
     );
   });
 });

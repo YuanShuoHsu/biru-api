@@ -17,6 +17,7 @@ describe('DeletedRecordsService.restore', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: DeletedRecordsService;
+  const store = vi.fn();
 
   beforeAll(async () => {
     client = createPGlite();
@@ -29,12 +30,61 @@ describe('DeletedRecordsService.restore', () => {
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
+      { store } as never,
       {} as never,
     );
   }, 60_000);
 
   afterAll(async () => {
     await client.close();
+  });
+
+  beforeEach(() => {
+    store.mockReset();
+  });
+
+  it('還原時把留存的 data URL 圖片轉存到儲存空間', async () => {
+    const dataUrl = 'data:image/png;base64,iVBORw0KGgo=';
+    const stored = 'https://images.example.com/banner/abc.png';
+    store.mockResolvedValue(stored);
+    await db.insert(banner).values([
+      { id: 'b-data', image: dataUrl },
+      { id: 'b-url', image: 'https://images.example.com/banner/old.png' },
+      { id: 'b-invalid', image: 'data:image/png;base64,***' },
+    ]);
+    await db.delete(banner);
+    const batchIds = (
+      await db
+        .selectDistinct({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+    ).map(({ batchId }) => batchId);
+
+    await service.restore(batchIds, {
+      id: 'admin',
+      name: 'admin',
+      email: 'admin@example.com',
+    });
+
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(store).toHaveBeenCalledWith('banner', dataUrl);
+    expect(
+      await db
+        .select({ id: banner.id, image: banner.image })
+        .from(banner)
+        .orderBy(banner.id),
+    ).toEqual([
+      { id: 'b-data', image: stored },
+      { id: 'b-invalid', image: 'data:image/png;base64,***' },
+      { id: 'b-url', image: 'https://images.example.com/banner/old.png' },
+    ]);
+    const [audit] = await db
+      .select({ changes: schema.auditLog.changes })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.resourceId, 'b-data'));
+    expect(JSON.stringify(audit.changes)).toContain(stored);
+    expect(JSON.stringify(audit.changes)).not.toContain(dataUrl);
+    await db.delete(banner);
+    await db.delete(deletedRecord);
   });
 
   it('還原 commit 後才失敗的異動紀錄不會讓請求失敗', async () => {
@@ -92,6 +142,7 @@ describe('DeletedRecordsService.restore', () => {
       { createShiftType } as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
       {} as never,
+      {} as never,
     );
     await db.insert(deletedRecord).values({
       batchId: 100,
@@ -118,6 +169,83 @@ describe('DeletedRecordsService.restore', () => {
       expect.anything(),
     );
   });
+
+  it('刪除員工時連帶刪除可上班時段，還原員工時一併寫回', async () => {
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('org-avail', 'Biru', 'biru-avail', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into "user" (id, name, first_name, email) values
+        ('barista', 'Barista', 'Barista', 'barista@example.com');
+      insert into attendance_employee (id, organization_id, user_id, hired_at) values
+        ('emp-avail', 'org-avail', 'barista', '2026-01-01');
+      insert into attendance_availability (id, organization_id, employee_id, weekday, start_time, end_time) values
+        ('slot-1', 'org-avail', 'emp-avail', 1, '09:00', '17:00');
+      insert into attendance_availability_exception (id, organization_id, employee_id, date) values
+        ('exception-1', 'org-avail', 'emp-avail', '2027-01-04');
+    `);
+    await db
+      .delete(schema.attendanceEmployee)
+      .where(eq(schema.attendanceEmployee.id, 'emp-avail'));
+    expect(await db.select().from(schema.attendanceAvailability)).toEqual([]);
+    const [{ batchId }] = await db
+      .select({ batchId: deletedRecord.batchId })
+      .from(deletedRecord)
+      .where(eq(deletedRecord.recordId, 'emp-avail'));
+
+    const saveEmployee = vi.fn(
+      async (
+        _actor: unknown,
+        _dto: unknown,
+        restored: {
+          id: string;
+          tx: DrizzleDB;
+          finalize: (tx: unknown) => Promise<void>;
+        },
+      ) =>
+        restored.tx.transaction(async (tx) => {
+          await tx.execute(
+            sql`insert into attendance_employee (id, organization_id, user_id, hired_at) values (${restored.id}, 'org-avail', 'barista', '2026-01-01')`,
+          );
+          await restored.finalize(tx);
+        }),
+    );
+    const serviceRestored = new DeletedRecordsService(
+      db as unknown as DrizzleDB,
+      { saveEmployee } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
+      {} as never,
+    );
+
+    await serviceRestored.restore([batchId], {
+      id: 'admin',
+      name: 'admin',
+      email: 'admin@example.com',
+    });
+
+    expect(
+      await db
+        .select({
+          id: schema.attendanceAvailability.id,
+          weekday: schema.attendanceAvailability.weekday,
+        })
+        .from(schema.attendanceAvailability),
+    ).toEqual([{ id: 'slot-1', weekday: 1 }]);
+    expect(
+      await db
+        .select({ id: schema.attendanceAvailabilityException.id })
+        .from(schema.attendanceAvailabilityException),
+    ).toEqual([{ id: 'exception-1' }]);
+    expect(
+      await db
+        .select()
+        .from(deletedRecord)
+        .where(eq(deletedRecord.batchId, batchId)),
+    ).toEqual([]);
+  });
 });
 
 describe('DeletedRecordsService.list', () => {
@@ -136,6 +264,7 @@ describe('DeletedRecordsService.list', () => {
       {} as never,
       {} as never,
       {} as EventEmitter2,
+      {} as never,
       {} as never,
     );
     await db.insert(deletedRecord).values([
@@ -168,9 +297,41 @@ describe('DeletedRecordsService.list', () => {
         deletedAt: new Date('2026-09-30T02:00:00Z'),
       },
     ]);
+    await db.insert(schema.auditLog).values({
+      id: 'audit-s1',
+      actorName: '王小明',
+      actorEmail: 'ming@example.com',
+      organizationId: null,
+      resource: 'supplier',
+      resourceId: 's1',
+      action: 'delete',
+      changes: {},
+      createdAt: new Date('2026-10-01T17:00:10Z'),
+    });
     await db.execute(
       sql`insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org1', '北投門市', 'beitou', now(), 'TW', '桃園市', '大園區', '中正東路一段'), ('org2', '大安門市', 'daan', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
     );
+    await db.execute(
+      sql`insert into "user" (id, name, first_name, email, created_at, updated_at) values ('u-hua', '林小華', '小華', 'hua@example.com', now(), now())`,
+    );
+    await db.insert(schema.attendanceAudit).values({
+      id: 'attendance-audit-s1',
+      organizationId: 'org1',
+      actorId: 'u-hua',
+      action: 'employee.delete',
+      resourceId: 's1',
+      changes: {},
+      createdAt: new Date('2026-10-01T17:00:00Z'),
+    });
+    await db.insert(schema.attendanceAudit).values({
+      id: 'attendance-audit-s2',
+      organizationId: 'org2',
+      actorId: 'u-hua',
+      action: 'employee.delete',
+      resourceId: 's2',
+      changes: {},
+      createdAt: new Date('2026-10-03T02:00:05Z'),
+    });
   }, 60_000);
 
   afterAll(async () => {
@@ -205,6 +366,36 @@ describe('DeletedRecordsService.list', () => {
 
   it('快速搜尋比對純文字名稱', async () => {
     const result = await service.list({ quickFilterValue: '北區' });
+
+    expect(ids(result)).toEqual([2]);
+  });
+
+  it('優先由異動紀錄帶出刪除者的姓名與 email，快速搜尋可比對 email', async () => {
+    const result = await service.list({ quickFilterValue: 'ming@example' });
+
+    expect(result.data).toEqual([
+      expect.objectContaining({
+        batchId: 2,
+        deletedBy: '王小明',
+        deletedByEmail: 'ming@example.com',
+      }),
+    ]);
+  });
+
+  it('沒有異動紀錄時改由出勤異動紀錄帶出刪除者', async () => {
+    const result = await service.list({ quickFilterValue: 'hua@example' });
+
+    expect(result.data).toEqual([
+      expect.objectContaining({
+        batchId: 3,
+        deletedBy: '林小華',
+        deletedByEmail: 'hua@example.com',
+      }),
+    ]);
+  });
+
+  it('快速搜尋以台灣時間比對刪除時間', async () => {
+    const result = await service.list({ quickFilterValue: '2026/10/02' });
 
     expect(ids(result)).toEqual([2]);
   });
@@ -371,6 +562,7 @@ describe('DeletedRecordsService 還原平台管理員身分加入的成員', () 
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
       {} as never,
     );
     await db.insert(schema.user).values(
@@ -748,6 +940,7 @@ describe('DeletedRecordsService 目錄資料', () => {
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
       {} as never,
     );
     await client.query(

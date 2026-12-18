@@ -41,17 +41,21 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'employee.update': { resource: 'employee', action: 'update' },
   'employee.restore': { resource: 'employee', action: 'restore' },
   'employee.delete': { resource: 'employee', action: 'delete' },
+  'employee.export': { resource: 'employee', action: 'export' },
   'settings.update': { resource: 'attendanceSetting', action: 'update' },
   'leaveCase.create': { resource: 'leaveCase', action: 'create' },
   'leaveCase.update': { resource: 'leaveCase', action: 'update' },
   'leaveCase.restore': { resource: 'leaveCase', action: 'restore' },
   'leaveCase.delete': { resource: 'leaveCase', action: 'delete' },
+  'leaveCase.export': { resource: 'leaveCase', action: 'export' },
   'leaveType.create': { resource: 'leaveType', action: 'create' },
   'leaveType.update': { resource: 'leaveType', action: 'update' },
   'leaveType.restore': { resource: 'leaveType', action: 'restore' },
   'leaveType.delete': { resource: 'leaveType', action: 'delete' },
   'leaveBalance.create': { resource: 'leaveBalance', action: 'create' },
   'leaveBalance.update': { resource: 'leaveBalance', action: 'update' },
+  'leaveBalance.export': { resource: 'leaveBalance', action: 'export' },
+  'annualLeaveNotice.export': { resource: 'leaveBalance', action: 'export' },
   'leave.consume': { resource: 'leaveBalance', action: 'consume' },
   'leave.restore': { resource: 'leaveBalance', action: 'refund' },
   'leaveBalance.defer': { resource: 'leaveDeferral', action: 'create' },
@@ -69,6 +73,10 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
     resource: 'holidaySubstitute',
     action: 'delete',
   },
+  'holidaySubstitute.export': {
+    resource: 'holidaySubstitute',
+    action: 'export',
+  },
   'request.create': { resource: 'attendanceRequest', action: 'create' },
   'request.review': { resource: 'attendanceRequest', action: 'review' },
   'request.reviewExtraWork': {
@@ -82,6 +90,11 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'shift.update': { resource: 'shift', action: 'update' },
   'shift.cancel': { resource: 'shift', action: 'cancel' },
   'shift.restore': { resource: 'shift', action: 'restore' },
+  'shift.export': { resource: 'shift', action: 'export' },
+  'availability.update': {
+    resource: 'attendanceAvailability',
+    action: 'update',
+  },
   'shiftType.create': { resource: 'shiftType', action: 'create' },
   'shiftType.update': { resource: 'shiftType', action: 'update' },
   'shiftType.restore': { resource: 'shiftType', action: 'restore' },
@@ -94,10 +107,12 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'parentalReturn.create': { resource: 'parentalReturn', action: 'create' },
   'parentalReturn.review': { resource: 'parentalReturn', action: 'review' },
   'parentalReturn.withdraw': { resource: 'parentalReturn', action: 'withdraw' },
+  'parentalReturn.export': { resource: 'parentalReturn', action: 'export' },
   'payroll.terms': { resource: 'payrollTerm', action: 'update' },
   'payroll.draft': { resource: 'payslip', action: 'create' },
   'payroll.reviewed': { resource: 'payslip', action: 'review' },
   'payroll.published': { resource: 'payslip', action: 'publish' },
+  'payroll.statements.export': { resource: 'payslip', action: 'export' },
   'payroll.earningType.create': { resource: 'earningType', action: 'create' },
   'payroll.earningType.rename': { resource: 'earningType', action: 'update' },
   'payroll.earningType.restore': { resource: 'earningType', action: 'restore' },
@@ -168,6 +183,27 @@ export const redactAuditFields = (
         ? REDACTED_AUDIT_VALUE
         : value,
     ]),
+  );
+
+export const exportAuditChanges = (
+  query: { filterField?: string },
+  stringFilterFields: readonly string[],
+  rowCount: number,
+) =>
+  Object.fromEntries(
+    Object.entries({
+      ...redactAuditFields(
+        Object.fromEntries(Object.entries(query)),
+        new Set([
+          'quickFilterValue',
+          ...(query.filterField &&
+          stringFilterFields.includes(query.filterField)
+            ? ['filterValue']
+            : []),
+        ]),
+      ),
+      rowCount,
+    }).filter(([, value]) => value !== undefined),
   );
 
 export interface RestoredRecord {

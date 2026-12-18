@@ -5,6 +5,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsString,
@@ -26,7 +27,7 @@ import { CreateOrderItemDto } from '../../orders/dto/create-order.dto.js';
 export const SHARED_CART_NICKNAME_MAX_LENGTH = 20;
 export const SHARED_CART_MAX_ITEMS = 50;
 
-const UNPRINTABLE =
+export const UNPRINTABLE =
   '\\p{Cc}\\p{Co}\\p{Cn}\\p{Cs}\\u200B\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069';
 
 export const UNPRINTABLE_CHARACTERS = new RegExp(`[${UNPRINTABLE}]`, 'gu');
@@ -43,7 +44,8 @@ export class SharedCartProfileDto {
   avatar?: SharedCartAvatar;
 
   @ApiPropertyOptional({
-    description: '未帶時：登入會員為會員名字，其他人為「匿名＋動物」',
+    description:
+      '未帶時：登入且名稱審核通過（nameModerationStatus 為 passed）的會員為會員名字，其他人為「匿名＋動物」',
     maxLength: SHARED_CART_NICKNAME_MAX_LENGTH,
   })
   @ValidateIf((_, value) => value !== undefined)
@@ -82,4 +84,12 @@ export class AddSharedCartItemsDto {
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemDto)
   items: CreateOrderItemDto[];
+
+  @ApiPropertyOptional({
+    description:
+      '帶入自己的購物車時為 true：每位參與者只會成功一次，已帶入過回 409 sharedCartAlreadyCarriedOver',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  carryOver?: boolean;
 }

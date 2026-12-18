@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
 import {
@@ -8,6 +8,7 @@ import {
   IsInt,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -17,37 +18,46 @@ import {
 } from './waitlist-group.dto.js';
 
 export class UpdateWaitlistSettingsDto {
-  @ApiProperty({ description: '打烊前幾分鐘停止顧客自助取號', example: 60 })
+  @ApiProperty({
+    deprecated: true,
+    description: '已停用，送出的值會被忽略',
+    example: 60,
+  })
   @IsInt()
   @Min(0)
   @Max(240)
   cutoffMinutes: number;
 
-  @ApiProperty()
+  @ApiProperty({ deprecated: true, description: '已停用，送出的值會被忽略' })
   @IsBoolean()
   enabled: boolean;
 
-  @ApiProperty({ type: [UpdateWaitlistGroupDto] })
+  @ApiProperty({
+    deprecated: true,
+    description: '已停用，送出的值會被忽略',
+    type: [UpdateWaitlistGroupDto],
+  })
   @IsArray()
   @ArrayMaxSize(26)
   @ValidateNested({ each: true })
   @Type(() => UpdateWaitlistGroupDto)
   groups: UpdateWaitlistGroupDto[];
 
-  @ApiProperty({
-    description: '保留期限過後再等幾分鐘自動過號，0 為不自動過號',
-    example: 10,
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: '已停用，送出的值會被忽略',
   })
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
-  @Min(0)
-  @Max(60)
-  graceMinutes: number;
+  graceMinutes?: number;
 
-  @ApiProperty({ description: '叫號後保留分鐘數', example: 10 })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: '已停用，送出的值會被忽略',
+  })
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
-  @Min(1)
-  @Max(60)
-  holdMinutes: number;
+  holdMinutes?: number;
 }
 
 export class WaitlistSettingsResponseDto {
@@ -55,9 +65,4 @@ export class WaitlistSettingsResponseDto {
   cutoffMinutes: number;
   @ApiProperty() enabled: boolean;
   @ApiProperty({ type: [WaitlistGroupDto] }) groups: WaitlistGroupDto[];
-  @ApiProperty({
-    description: '保留期限過後再等幾分鐘自動過號，0 為不自動過號',
-  })
-  graceMinutes: number;
-  @ApiProperty({ description: '叫號後保留分鐘數' }) holdMinutes: number;
 }

@@ -40,6 +40,7 @@ import {
   attendanceLeaveType,
   attendanceRequest,
   attendanceShift,
+  type StatutoryLeaveKind,
 } from '../db/schema/attendance.js';
 import { payrollStatement } from '../db/schema/payroll.js';
 import { user } from '../db/schema/users.js';
@@ -51,6 +52,7 @@ import type { AttendanceActor } from './attendance-actor.js';
 import {
   assertPayrollUnlocked,
   auditChanges,
+  exportAuditChanges,
   lockOrganization,
   writeAudit,
   type RestoredRecord,
@@ -65,6 +67,7 @@ import { countedRequestStatuses } from './attendance-rules.js';
 import {
   ATTENDANCE_HOLIDAY_SUBSTITUTE_DATE_FILTER_FIELDS,
   ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
+  AttendanceHolidaySubstituteExportQueryDto,
   AttendanceHolidaySubstitutePaginationQueryDto,
   CreateAttendanceHolidaySubstituteDto,
 } from './dto/attendance-holiday-substitute.dto.js';
@@ -73,6 +76,7 @@ import {
   ATTENDANCE_LEAVE_BALANCE_ENUM_FILTER_FIELDS,
   ATTENDANCE_LEAVE_BALANCE_NUMBER_FILTER_FIELDS,
   ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS,
+  AttendanceLeaveBalanceExportQueryDto,
   AttendanceLeaveBalancePaginationQueryDto,
 } from './dto/attendance-leave-balance-pagination-query.dto.js';
 import {
@@ -80,6 +84,7 @@ import {
   ATTENDANCE_LEAVE_CASE_ENUM_FILTER_FIELDS,
   ATTENDANCE_LEAVE_CASE_NUMBER_FILTER_FIELDS,
   ATTENDANCE_LEAVE_CASE_STRING_FILTER_FIELDS,
+  AttendanceLeaveCaseExportQueryDto,
   AttendanceLeaveCasePaginationQueryDto,
 } from './dto/attendance-leave-case-pagination-query.dto.js';
 import {
@@ -94,6 +99,7 @@ import {
   ATTENDANCE_ANNUAL_LEAVE_NOTICE_ENUM_FILTER_FIELDS,
   ATTENDANCE_ANNUAL_LEAVE_NOTICE_NUMBER_FILTER_FIELDS,
   ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS,
+  AttendanceAnnualLeaveNoticeExportQueryDto,
   AttendanceAnnualLeaveNoticePaginationQueryDto,
 } from './dto/attendance-annual-leave-notice-pagination-query.dto.js';
 import { CreateAttendanceAnnualLeaveDeferralDto } from './dto/create-attendance-annual-leave-deferral.dto.js';
@@ -167,6 +173,13 @@ const statutoryLeaveKindOrderSql = sql<number>`case ${attendanceLeaveType.statut
   sql` `,
 )} end`;
 
+export const ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS = 10_000;
+
+export const ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS = 10_000;
+
+export const ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS = 10_000;
+export const ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS = 10_000;
+
 @Injectable()
 export class AttendanceLeavesService {
   constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
@@ -176,9 +189,71 @@ export class AttendanceLeavesService {
     query: AttendanceLeaveCasePaginationQueryDto,
     mine: boolean,
   ) {
+    const { limit = 10, offset = 0 } = query;
+    const employeeId = mine
+      ? (await requireEmployee(actor, this.db)).id
+      : undefined;
+    const { where, orderBy } = this.leaveCaseListQuery(actor, query, [
+      employeeId ? eq(attendanceLeaveCase.employeeId, employeeId) : undefined,
+    ]);
+    const [rows, [{ total }]] = await Promise.all([
+      this.selectLeaveCases(where, orderBy).limit(limit).offset(offset),
+      this.db
+        .select({ total: count() })
+        .from(attendanceLeaveCase)
+        .innerJoin(
+          attendanceEmployee,
+          eq(attendanceEmployee.id, attendanceLeaveCase.employeeId),
+        )
+        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+        .innerJoin(
+          attendanceLeaveType,
+          eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
+        )
+        .where(where),
+    ]);
+    if (!rows.length) return { data: [], total };
+    return { data: await this.withLeaveCaseUsage(rows), total };
+  }
+
+  async exportLeaveCases(
+    actor: AttendanceActor,
+    query: AttendanceLeaveCaseExportQueryDto,
+  ) {
+    const { where, orderBy } = this.leaveCaseListQuery(actor, query);
+    const rows = await this.selectLeaveCases(where, orderBy).limit(
+      ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS + 1,
+    );
+    if (rows.length > ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceLeaveCaseExportTooLarge', {
+        max: ATTENDANCE_LEAVE_CASE_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    const data = rows.length ? await this.withLeaveCaseUsage(rows) : [];
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'leaveCase.export',
+        actor.organizationId,
+        exportAuditChanges(
+          query,
+          ATTENDANCE_LEAVE_CASE_STRING_FILTER_FIELDS,
+          rows.length,
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private leaveCaseListQuery(
+    actor: AttendanceActor,
+    query: AttendanceLeaveCaseExportQueryDto,
+    conditions: (SQL | undefined)[] = [],
+  ) {
     const {
-      limit = 10,
-      offset = 0,
       filterField,
       filterOperator,
       filterValue,
@@ -187,9 +262,6 @@ export class AttendanceLeavesService {
       sortBy,
       sortDirection = 'desc',
     } = query;
-    const employeeId = mine
-      ? (await requireEmployee(actor, this.db)).id
-      : undefined;
     const fieldMap: Record<string, Column | SQL> = {
       employeeName: user.name,
       employeeEmail: user.email,
@@ -205,7 +277,7 @@ export class AttendanceLeavesService {
     };
     const where = and(
       eq(attendanceLeaveCase.organizationId, actor.organizationId),
-      employeeId ? eq(attendanceLeaveCase.employeeId, employeeId) : undefined,
+      ...conditions,
       filterField && filterOperator
         ? buildFilterCondition(
             filterField,
@@ -240,61 +312,53 @@ export class AttendanceLeavesService {
         ],
       }),
     );
-    const [rows, [{ total }]] = await Promise.all([
-      this.db
-        .select({
-          id: attendanceLeaveCase.id,
-          employeeId: attendanceLeaveCase.employeeId,
-          employeeName: user.name,
-          employeeEmail: user.email,
-          leaveTypeId: attendanceLeaveCase.leaveTypeId,
-          leaveTypeName: attendanceLeaveType.name,
-          leaveTypeStatutoryKind: attendanceLeaveType.statutoryKind,
-          reference: attendanceLeaveCase.reference,
-          childId: attendanceLeaveCase.childId,
-          eventDate: attendanceLeaveCase.eventDate,
-          startsAt: attendanceLeaveCase.startsAt,
-          endsAt: attendanceLeaveCase.endsAt,
-          grantedMinutes: attendanceLeaveCase.grantedMinutes,
-          paidPercent: attendanceLeaveCase.paidPercent,
-          reason: attendanceLeaveCase.reason,
-        })
-        .from(attendanceLeaveCase)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, attendanceLeaveCase.employeeId),
-        )
-        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .innerJoin(
-          attendanceLeaveType,
-          eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
-        )
-        .where(where)
-        .orderBy(
-          orderByDirection(
-            sortBy ? fieldMap[sortBy] : attendanceLeaveCase.createdAt,
-            sortDirection,
-            sortBy === 'reference' ? 'last' : undefined,
-          ),
-          asc(attendanceLeaveCase.id),
-        )
-        .limit(limit)
-        .offset(offset),
-      this.db
-        .select({ total: count() })
-        .from(attendanceLeaveCase)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, attendanceLeaveCase.employeeId),
-        )
-        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .innerJoin(
-          attendanceLeaveType,
-          eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
-        )
-        .where(where),
-    ]);
-    if (!rows.length) return { data: [], total };
+    const orderBy = [
+      orderByDirection(
+        sortBy ? fieldMap[sortBy] : attendanceLeaveCase.createdAt,
+        sortDirection,
+        sortBy === 'reference' ? 'last' : undefined,
+      ),
+      asc(attendanceLeaveCase.id),
+    ];
+    return { where, orderBy };
+  }
+
+  private selectLeaveCases(where: SQL | undefined, orderBy: SQL[]) {
+    return this.db
+      .select({
+        id: attendanceLeaveCase.id,
+        employeeId: attendanceLeaveCase.employeeId,
+        employeeName: user.name,
+        employeeEmail: user.email,
+        leaveTypeId: attendanceLeaveCase.leaveTypeId,
+        leaveTypeName: attendanceLeaveType.name,
+        leaveTypeStatutoryKind: attendanceLeaveType.statutoryKind,
+        reference: attendanceLeaveCase.reference,
+        childId: attendanceLeaveCase.childId,
+        eventDate: attendanceLeaveCase.eventDate,
+        startsAt: attendanceLeaveCase.startsAt,
+        endsAt: attendanceLeaveCase.endsAt,
+        grantedMinutes: attendanceLeaveCase.grantedMinutes,
+        paidPercent: attendanceLeaveCase.paidPercent,
+        reason: attendanceLeaveCase.reason,
+      })
+      .from(attendanceLeaveCase)
+      .innerJoin(
+        attendanceEmployee,
+        eq(attendanceEmployee.id, attendanceLeaveCase.employeeId),
+      )
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .innerJoin(
+        attendanceLeaveType,
+        eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
+      )
+      .where(where)
+      .orderBy(...orderBy);
+  }
+
+  private async withLeaveCaseUsage<
+    T extends { id: string; leaveTypeStatutoryKind: StatutoryLeaveKind },
+  >(rows: T[]) {
     const usage = await this.db
       .select({
         leaveCaseId: attendanceRequest.leaveCaseId,
@@ -311,15 +375,14 @@ export class AttendanceLeavesService {
         ),
       )
       .groupBy(attendanceRequest.leaveCaseId);
-    return {
-      data: rows.map((row) => ({
-        ...row,
-        calendarLeave: isCalendarLeave(row.leaveTypeStatutoryKind),
-        usedMinutes:
-          usage.find((item) => item.leaveCaseId === row.id)?.minutes ?? 0,
-      })),
-      total,
-    };
+    const usedMinutes = new Map(
+      usage.map((item) => [item.leaveCaseId, item.minutes]),
+    );
+    return rows.map((row) => ({
+      ...row,
+      calendarLeave: isCalendarLeave(row.leaveTypeStatutoryKind),
+      usedMinutes: usedMinutes.get(row.id) ?? 0,
+    }));
   }
 
   private async resolveLeaveCase(
@@ -921,7 +984,66 @@ export class AttendanceLeavesService {
     const employeeId = mine
       ? (await requireEmployee(actor, this.db)).id
       : undefined;
-    const rows = await this.db.transaction(async (tx) => {
+    return this.pageLeaveBalances(
+      await this.loadLeaveBalances(actor, employeeId),
+      query,
+    );
+  }
+
+  async exportLeaveBalances(
+    actor: AttendanceActor,
+    query: AttendanceLeaveBalanceExportQueryDto,
+  ) {
+    const { data, total } = this.pageLeaveBalances(
+      await this.loadLeaveBalances(actor),
+      Object.assign(new AttendanceLeaveBalancePaginationQueryDto(), query, {
+        limit: ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS,
+        offset: 0,
+      }),
+    );
+    if (total > ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceLeaveBalanceExportTooLarge', {
+        max: ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'leaveBalance.export',
+        actor.organizationId,
+        exportAuditChanges(
+          query,
+          ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS,
+          total,
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private pageLeaveBalances<
+    Row extends {
+      id: string;
+      employeeName: string;
+      leaveTypeName: string;
+    },
+  >(rows: Row[], query: AttendanceLeaveBalancePaginationQueryDto) {
+    return pageInMemory(rows, query, {
+      defaultSort: (first, second) =>
+        first.employeeName.localeCompare(second.employeeName) ||
+        first.leaveTypeName.localeCompare(second.leaveTypeName),
+      stringFields: ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS,
+      dateFields: ATTENDANCE_LEAVE_BALANCE_DATE_FILTER_FIELDS,
+      enumFields: ATTENDANCE_LEAVE_BALANCE_ENUM_FILTER_FIELDS,
+      numberFields: ATTENDANCE_LEAVE_BALANCE_NUMBER_FILTER_FIELDS,
+      textFields: ['employeeName', 'employeeEmail', 'leaveTypeName'],
+    });
+  }
+
+  private loadLeaveBalances(actor: AttendanceActor, employeeId?: string) {
+    return this.db.transaction(async (tx) => {
       const balances = await tx
         .select()
         .from(attendanceLeaveBalance)
@@ -1052,16 +1174,6 @@ export class AttendanceLeavesService {
         ...statutory.map((balance) => ({ ...balance, ...named(balance) })),
       ];
     });
-    return pageInMemory(rows, query, {
-      defaultSort: (first, second) =>
-        first.employeeName.localeCompare(second.employeeName) ||
-        first.leaveTypeName.localeCompare(second.leaveTypeName),
-      stringFields: ATTENDANCE_LEAVE_BALANCE_STRING_FILTER_FIELDS,
-      dateFields: ATTENDANCE_LEAVE_BALANCE_DATE_FILTER_FIELDS,
-      enumFields: ATTENDANCE_LEAVE_BALANCE_ENUM_FILTER_FIELDS,
-      numberFields: ATTENDANCE_LEAVE_BALANCE_NUMBER_FILTER_FIELDS,
-      textFields: ['employeeName', 'employeeEmail', 'leaveTypeName'],
-    });
   }
 
   async saveLeaveBalance(
@@ -1140,6 +1252,74 @@ export class AttendanceLeavesService {
     const employeeId = mine
       ? (await requireEmployee(actor, this.db)).id
       : undefined;
+    return this.pageAnnualLeaveNotices(
+      await this.loadAnnualLeaveNotices(actor, employeeId),
+      query,
+    );
+  }
+
+  async exportAnnualLeaveNotices(
+    actor: AttendanceActor,
+    query: AttendanceAnnualLeaveNoticeExportQueryDto,
+  ) {
+    const { data, total } = this.pageAnnualLeaveNotices(
+      await this.loadAnnualLeaveNotices(actor),
+      Object.assign(
+        new AttendanceAnnualLeaveNoticePaginationQueryDto(),
+        query,
+        {
+          limit: ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS,
+          offset: 0,
+        },
+      ),
+    );
+    if (total > ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceAnnualLeaveNoticeExportTooLarge', {
+        max: ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS.toLocaleString(
+          'en',
+        ),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'annualLeaveNotice.export',
+        actor.organizationId,
+        exportAuditChanges(
+          query,
+          ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS,
+          total,
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private pageAnnualLeaveNotices<
+    Row extends {
+      id: string;
+      employeeName: string;
+      periodStart: Date;
+    },
+  >(rows: Row[], query: AttendanceAnnualLeaveNoticePaginationQueryDto) {
+    return pageInMemory(rows, query, {
+      defaultSort: (first, second) =>
+        second.periodStart.getTime() - first.periodStart.getTime() ||
+        first.employeeName.localeCompare(second.employeeName),
+      stringFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS,
+      dateFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_DATE_FILTER_FIELDS,
+      enumFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_ENUM_FILTER_FIELDS,
+      numberFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_NUMBER_FILTER_FIELDS,
+      textFields: ['employeeName', 'employeeEmail'],
+    });
+  }
+
+  private async loadAnnualLeaveNotices(
+    actor: AttendanceActor,
+    employeeId?: string,
+  ) {
     const [policy] = await this.db
       .select({ id: attendanceLeaveType.id })
       .from(attendanceLeaveType)
@@ -1149,7 +1329,7 @@ export class AttendanceLeavesService {
           eq(attendanceLeaveType.statutoryKind, 'annual'),
         ),
       );
-    if (!policy) return { data: [], total: 0 };
+    if (!policy) return [];
     const employees = await this.db
       .select({
         ...getTableColumns(attendanceEmployee),
@@ -1165,7 +1345,7 @@ export class AttendanceLeavesService {
         ),
       );
     const employeeIds = employees.map((employee) => employee.id);
-    if (!employees.length) return { data: [], total: 0 };
+    if (!employees.length) return [];
     const [requests, hoursOf, deferrals, statements, notified] =
       await Promise.all([
         this.db
@@ -1210,7 +1390,7 @@ export class AttendanceLeavesService {
           .where(inArray(attendanceAnnualLeaveNotice.employeeId, employeeIds)),
       ]);
     const now = new Date();
-    const rows = employees.flatMap((employee) => {
+    return employees.flatMap((employee) => {
       const own = requests.filter(
         (request) => request.employeeId === employee.id,
       );
@@ -1312,16 +1492,6 @@ export class AttendanceLeavesService {
           payouts,
         };
       });
-    });
-    return pageInMemory(rows, query, {
-      defaultSort: (first, second) =>
-        second.periodStart.getTime() - first.periodStart.getTime() ||
-        first.employeeName.localeCompare(second.employeeName),
-      stringFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_STRING_FILTER_FIELDS,
-      dateFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_DATE_FILTER_FIELDS,
-      enumFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_ENUM_FILTER_FIELDS,
-      numberFields: ATTENDANCE_ANNUAL_LEAVE_NOTICE_NUMBER_FILTER_FIELDS,
-      textFields: ['employeeName', 'employeeEmail'],
     });
   }
 
@@ -1514,12 +1684,80 @@ export class AttendanceLeavesService {
     actor: AttendanceActor,
     query: AttendanceHolidaySubstitutePaginationQueryDto,
   ) {
+    return this.pageHolidaySubstitutes(
+      await this.loadHolidaySubstitutes(actor, query.year),
+      query,
+    );
+  }
+
+  async exportHolidaySubstitutes(
+    actor: AttendanceActor,
+    query: AttendanceHolidaySubstituteExportQueryDto,
+  ) {
+    const { data, total } = this.pageHolidaySubstitutes(
+      await this.loadHolidaySubstitutes(actor, query.year),
+      Object.assign(
+        new AttendanceHolidaySubstitutePaginationQueryDto(),
+        query,
+        {
+          limit: ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS,
+          offset: 0,
+        },
+      ),
+    );
+    if (total > ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS)
+      throw badRequestError('attendanceHolidaySubstituteExportTooLarge', {
+        max: ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'holidaySubstitute.export',
+        actor.organizationId,
+        exportAuditChanges(
+          query,
+          ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
+          total,
+        ),
+      ),
+    );
+
+    return data;
+  }
+
+  private pageHolidaySubstitutes<
+    Row extends {
+      id: string;
+      employeeName: string;
+      holidayDate: string;
+    },
+  >(rows: Row[], query: AttendanceHolidaySubstitutePaginationQueryDto) {
+    return pageInMemory(rows, query, {
+      defaultSort: (first, second) =>
+        first.holidayDate.localeCompare(second.holidayDate) ||
+        first.employeeName.localeCompare(second.employeeName),
+      stringFields: ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
+      dateFields: ATTENDANCE_HOLIDAY_SUBSTITUTE_DATE_FILTER_FIELDS,
+      enumFields: [],
+      numberFields: [],
+      textFields: [
+        'employeeName',
+        'employeeEmail',
+        'holidayName',
+        'holidayDate',
+      ],
+    });
+  }
+
+  private async loadHolidaySubstitutes(actor: AttendanceActor, year: number) {
     const employees = await this.holidaySubstituteEmployees(actor);
     const { holidays, owed, rows } = await loadHolidaySubstitutes(
       this.db,
       employees,
-      `${query.year}-01-01`,
-      `${query.year}-12-31`,
+      `${year}-01-01`,
+      `${year}-12-31`,
     );
     const shifts = rows.length
       ? await this.db
@@ -1541,7 +1779,7 @@ export class AttendanceLeavesService {
       ),
       ...rows.map((row) => `${row.employeeId}:${row.holidayDate}`),
     ]);
-    const data = [...keys].map((key) => {
+    return [...keys].map((key) => {
       const [employeeId, holidayDate] = key.split(':');
       const substitute = rows.find(
         (row) =>
@@ -1566,21 +1804,6 @@ export class AttendanceLeavesService {
           shifts.find((shift) => shift.id === substitute?.shiftId)?.startsAt ??
           null,
       };
-    });
-    return pageInMemory(data, query, {
-      defaultSort: (first, second) =>
-        first.holidayDate.localeCompare(second.holidayDate) ||
-        first.employeeName.localeCompare(second.employeeName),
-      stringFields: ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
-      dateFields: ATTENDANCE_HOLIDAY_SUBSTITUTE_DATE_FILTER_FIELDS,
-      enumFields: [],
-      numberFields: [],
-      textFields: [
-        'employeeName',
-        'employeeEmail',
-        'holidayName',
-        'holidayDate',
-      ],
     });
   }
 

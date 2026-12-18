@@ -155,6 +155,13 @@
       "detail": "차례가 되면 다시 이메일로 알려 드립니다. 아래 버튼으로 언제든지 대기 현황을 확인할 수 있습니다.",
       "action": "대기 현황 보기"
     },
+    "asked": {
+      "subject": "{organizationName}: {ticketNumber}번 고객님, 곧 차례입니다",
+      "title": "곧 고객님 차례입니다",
+      "intro": "{organizationName}의 대기 번호 {ticketNumber}({partySize}명) 차례가 곧 다가옵니다.",
+      "detail": "계속 기다리시겠어요? 아래 버튼으로 대기를 유지할지 취소할지 알려 주세요.",
+      "action": "대기 유지 또는 취소하기"
+    },
     "called": {
       "subject": "{organizationName}: {ticketNumber}번 고객님 차례입니다",
       "title": "고객님 차례입니다",
@@ -182,6 +189,14 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "order_review_reply": {
+    "subject": "{organizationName}에서 주문 {orderNumber}에 대한 피드백에 답변했습니다",
+    "title": "매장에서 피드백에 답변했습니다",
+    "intro": "{organizationName}에서 주문 {orderNumber}에 대한 피드백에 답변했습니다:",
+    "action": "답변 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "low_stock_digest": {
     "subject": "{organizationName}: 재고 경고량 이하 식재료 {count}개",
     "title": "재고 부족 알림",
@@ -189,6 +204,13 @@
     "item": "{name}: {level} {unit} 남음 (경고량 {threshold} {unit}, 부족 {shortage} {unit})",
     "no_supplier": "공급업체 미지정",
     "action": "재고 부족 식재료 보기",
+    "expiring_today": "오늘 만료: {count}개, 먼저 사용해 주세요",
+    "expired": "만료됨: {count}개, 폐기했는지 확인해 주세요",
+    "expiry_item": "{name}: {quantity} {unit}",
+    "expiry_subject": "{organizationName}: 오늘 만료되거나 만료된 식재료 {count}개",
+    "expiry_title": "식재료 유통기한 알림",
+    "expiry_intro": "{organizationName}에 오늘 만료되거나 이미 만료된 식재료가 {count}개 있습니다. 오늘 만료되는 식재료는 먼저 사용하고, 만료된 식재료는 폐기했는지 확인해 주세요.",
+    "expiry_action": "식재료 보기",
     "units": {
       "GRM": "g",
       "KGM": "kg",
@@ -196,6 +218,37 @@
       "MLT": "mL",
       "H87": "개"
     },
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "price_change_digest": {
+    "subject": "{organizationName}: 식재료 {count}개의 견적가가 {threshold} 이상 변동",
+    "title": "식재료 가격 변동 알림",
+    "intro": "{organizationName}에서 어제 식재료 {count}개의 단가가 이전 견적보다 {threshold} 이상 변동했습니다. 이 식재료를 사용하는 상품의 원가와 판매가를 확인해 주세요.",
+    "increased": "가격 인상: {count}개",
+    "decreased": "가격 인하: {count}개",
+    "item": "{name}: {quantity} {unit}당 {price} (단가 변동 {rate})",
+    "action": "식재료 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "purchase_order": {
+    "subject": "{organizationName} 발주서",
+    "title": "발주서",
+    "intro": "{supplierName} 담당자님, 안녕하세요. {organizationName}에서 발주드립니다. 품목과 수량은 첨부된 발주서 PDF를 확인해 주세요.",
+    "note": "비고: {note}",
+    "salutation": "{organizationName} 드림"
+  },
+  "maintenance_digest": {
+    "subject": "{organizationName}: 기한이 지났거나 {days}일 이내에 기한인 설비 점검 {count}건",
+    "title": "설비 점검 알림",
+    "intro": "{organizationName}에 기한이 지났거나 {days}일 이내에 기한이 되는 설비 점검이 {count}건 있습니다. 점검을 완료한 후 기록해 주세요.",
+    "overdue": "기한 경과: {count}건",
+    "due_today": "오늘 기한: {count}건",
+    "due_soon": "{days}일 이내 기한: {count}건",
+    "item": "{equipment}: {task} (기한 {date})",
+    "item_servings": "{equipment}: {task} (지난 점검 후 {servings}잔 제공, 주기 {interval}잔)",
+    "action": "대시보드 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
@@ -213,6 +266,10 @@
     "item": "{name}: {sold}개",
     "point_adjustments": "고양이 캔 수동 조정({count}건, 합계 {total}개)",
     "point_adjustment": "{adjuster}님이 {member}님의 고양이 캔을 {points}개 조정: {reason}",
+    "low_reviews": "낮은 평점 피드백({count}건)",
+    "low_review": "주문 {orderNumber}: 별 {rating}개, {comment}",
+    "low_review_no_comment": "주문 {orderNumber}: 별 {rating}개",
+    "low_reviews_more": "그 외 {count}건은 「주문 의견」 페이지에서 확인하세요",
     "action": "대시보드 열기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
@@ -220,14 +277,20 @@
   "platform_daily_digest": {
     "subject": "{date} 전체 매장 요약",
     "title": "어제 전체 매장 요약",
-    "intro": "{date}에 매출 또는 고양이 캔 조정이 있었거나 현재 재고가 부족한 매장은 {count}곳입니다. 매장 이름을 누르면 해당 매장의 대시보드가 열립니다.",
+    "intro": "{date}에 매출, 고양이 캔 조정 또는 낮은 평점 피드백이 있었거나 현재 재고 부족·오늘 만료·만료된 식재료가 있는 매장은 {count}곳입니다. 매장 이름을 누르면 해당 매장의 대시보드가 열립니다.",
+    "intro_no_stores": "{date}에 매출, 고양이 캔 조정 또는 낮은 평점 피드백이 있었던 매장이 없고, 현재 재고 부족·오늘 만료·만료된 식재료가 있는 매장도 없습니다.",
     "refunds": "환불: {refundedOrders}건",
     "top_items": "인기 메뉴: {items}",
     "item": "{name} {sold}개",
     "point_adjustments": "고양이 캔 수동 조정: {adjustments}건, 합계 {points}개",
+    "low_reviews": "낮은 평점 피드백: {count}건",
     "low_stock": "현재 재고 부족 식재료: {lowStock}개",
     "low_stock_item": "{item}, 공급업체: {supplier}",
+    "expiring_today": "오늘 만료 식재료: {count}개",
+    "expired": "만료된 식재료: {count}개",
     "sales_unavailable": "이 매장의 매출 통계를 불러오지 못했습니다. 대시보드에서 확인해 주세요.",
+    "image_storage": "이미지 저장소",
+    "swept_images": "7일 넘게 어떤 데이터에서도 사용되지 않은 이미지를 삭제했습니다: {count}개",
     "action": "전체 매장 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
@@ -237,6 +300,35 @@
     "title": "고양이 캔 만료 예정 안내",
     "intro": "고양이 캔 {points}개가 {date}에 만료되며 이후에는 사용할 수 없습니다. 만료 전에 교환해 주세요.",
     "action": "내 고양이 캔 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "name_rejected": {
+    "subject": "회원 이름을 변경해 주세요",
+    "title": "회원 이름 변경이 필요합니다",
+    "intro": "회원 이름이 심사를 통과하지 못해 공개되지 않습니다. 프로필 설정에서 다른 이름으로 변경해 주세요.",
+    "action": "이름 변경하기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}: {period} 세금계산서 신고 알림, {deadline}까지 신고해 주세요",
+    "title": "세금계산서 신고 알림",
+    "intro": "{organizationName}의 지난 기간({period})이 끝났습니다. 아래 요약을 확인하고 처리할 이상 항목을 해결한 뒤, 재정부 전자세금계산서 통합 서비스 플랫폼에서 신고용 파일을 내려받아(회계사에게 맡길 수도 있습니다) {deadline}까지 영업세 신고를 완료해 주세요(공휴일이면 다음 영업일로 연장).",
+    "summary": "요약",
+    "issued": "발행: {count}건, {amount}",
+    "voided": "그중 취소: {count}건, {amount}",
+    "allowances": "에누리: {count}건, {amount}",
+    "net": "순액: {amount} (세액 {tax})",
+    "no_sales": "이번 기간에 발행한 세금계산서와 에누리가 없지만 무실적 신고는 해야 합니다.",
+    "anomalies": "처리할 이상: {count}건",
+    "anomaly_item": "주문 {orderNumber}: {kind}",
+    "anomaly_kinds": {
+      "notIssued": "세금계산서 미발행",
+      "refundInvoiceFailed": "환불 세금계산서 처리 실패"
+    },
+    "more": "외 {count}건",
+    "action": "세금계산서 보고서 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },

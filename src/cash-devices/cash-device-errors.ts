@@ -4,9 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const cashDeviceErrorCodes = [
   'cashDeviceCollectionEmpty',
@@ -21,9 +19,7 @@ type CashDeviceErrorCode = (typeof cashDeviceErrorCodes)[number];
 
 const errorBody = (code: CashDeviceErrorCode) => ({
   code,
-  message:
-    I18nContext.current<I18nTranslations>()?.t(`common.cashDevices.${code}`) ??
-    code,
+  message: currentI18n()?.t(`common.cashDevices.${code}`) ?? code,
 });
 
 export const badRequestError = (code: CashDeviceErrorCode) =>

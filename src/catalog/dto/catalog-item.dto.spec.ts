@@ -1,0 +1,156 @@
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+
+import { CreateCatalogItemDto } from './create-catalog-item.dto.js';
+import { UpdateCatalogItemDto } from './update-catalog-item.dto.js';
+
+const name = {
+  en: 'Malt cocoa latte',
+  ja: 'モルトココアラテ',
+  ko: '몰트 코코아 라떼',
+  'zh-CN': '麦芽可可拿铁',
+  'zh-TW': '麥芽可可拿鐵',
+};
+
+describe('catalog item excluded modifiers', () => {
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 接受選項 id 清單並去重，也接受空陣列',
+    async (cls) => {
+      const dto = plainToInstance(cls, {
+        name,
+        excludedModifierIds: ['matcha', 'hojicha', 'matcha'],
+      });
+      expect(await validate(dto)).toEqual([]);
+      expect(dto).toHaveProperty('excludedModifierIds', ['matcha', 'hojicha']);
+      expect(
+        await validate(plainToInstance(cls, { name, excludedModifierIds: [] })),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 拒絕 null、非陣列、非字串的 id 與超過 100 個',
+    async (cls) => {
+      for (const excludedModifierIds of [
+        null,
+        'matcha',
+        [1],
+        Array.from({ length: 101 }, (_, index) => `modifier-${index}`),
+      ])
+        expect(
+          (
+            await validate(plainToInstance(cls, { name, excludedModifierIds }))
+          ).map(({ property }) => property),
+        ).toEqual(['excludedModifierIds']);
+    },
+  );
+});
+
+describe('catalog item modifier groups', () => {
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 接受群組 id 清單並保留順序，也接受空陣列',
+    async (cls) => {
+      const dto = plainToInstance(cls, {
+        name,
+        modifierGroupIds: ['syrup', 'milk'],
+      });
+      expect(await validate(dto)).toEqual([]);
+      expect(dto).toHaveProperty('modifierGroupIds', ['syrup', 'milk']);
+      expect(
+        await validate(plainToInstance(cls, { name, modifierGroupIds: [] })),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 拒絕 null、非陣列、非字串的 id、重複的 id 與超過 100 個',
+    async (cls) => {
+      for (const modifierGroupIds of [
+        null,
+        'milk',
+        [1],
+        ['milk', 'syrup', 'milk'],
+        Array.from({ length: 101 }, (_, index) => `group-${index}`),
+      ])
+        expect(
+          (
+            await validate(plainToInstance(cls, { name, modifierGroupIds }))
+          ).map(({ property }) => property),
+        ).toEqual(['modifierGroupIds']);
+    },
+  );
+});
+
+describe('catalog item add-ons', () => {
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 接受加購品項與分類並保留順序，也接受空陣列',
+    async (cls) => {
+      const addOns = [{ catalogSectionId: 'cake' }, { catalogItemId: 'latte' }];
+      const dto = plainToInstance(cls, { name, addOns });
+      expect(await validate(dto)).toEqual([]);
+      expect(dto).toHaveProperty('addOns', addOns);
+      expect(
+        await validate(plainToInstance(cls, { name, addOns: [] })),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 拒絕 null、非陣列、非物件或 null 的加購、空字串或非字串的 id、重複的目標與超過 100 個',
+    async (cls) => {
+      for (const addOns of [
+        null,
+        { catalogItemId: 'latte' },
+        ['latte'],
+        [null],
+        [{ catalogItemId: '' }],
+        [{ catalogSectionId: '' }],
+        [{ catalogItemId: '', catalogSectionId: 'cake' }],
+        [{ catalogItemId: 1 }],
+        [{ catalogSectionId: ['cake'] }],
+        [
+          { catalogItemId: 'latte' },
+          { catalogSectionId: 'cake' },
+          { catalogItemId: 'latte' },
+        ],
+        [{ catalogSectionId: 'cake' }, { catalogSectionId: 'cake' }],
+        Array.from({ length: 101 }, (_, index) => ({
+          catalogItemId: `item-${index}`,
+        })),
+      ])
+        expect(
+          (await validate(plainToInstance(cls, { name, addOns }))).map(
+            ({ property }) => property,
+          ),
+        ).toEqual(['addOns']);
+    },
+  );
+
+  it.each([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%p 同一 id 分別作為品項與分類時不算重複',
+    async (cls) => {
+      expect(
+        await validate(
+          plainToInstance(cls, {
+            name,
+            addOns: [{ catalogItemId: 'cake' }, { catalogSectionId: 'cake' }],
+          }),
+        ),
+      ).toEqual([]);
+    },
+  );
+});
+
+describe('catalog item id arrays', () => {
+  it.each([
+    [CreateCatalogItemDto, 'excludedModifierIds'],
+    [CreateCatalogItemDto, 'modifierGroupIds'],
+    [UpdateCatalogItemDto, 'excludedModifierIds'],
+    [UpdateCatalogItemDto, 'modifierGroupIds'],
+  ] as const)('%o 拒絕含空字串的 %s', async (cls, field) => {
+    const errors = await validate(
+      plainToInstance(cls, { name, [field]: ['latte', ''] }),
+    );
+    expect(errors.map(({ property }) => property)).toContain(field);
+  });
+});

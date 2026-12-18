@@ -12,7 +12,7 @@ import {
 } from 'class-validator';
 import {
   IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
+  IMAGE_INPUT_PATTERN,
 } from '../../common/constants/image.js';
 import {
   IsLocalizedText,
@@ -26,7 +26,9 @@ import {
 } from '../../db/schema/menus.js';
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 
-export class UpdateModifierDto {
+import { ModifierStockDto } from './modifier-stock.dto.js';
+
+export class UpdateModifierDto extends ModifierStockDto {
   @ApiPropertyOptional({ type: LocalizedTextDto, description: '選項名稱' })
   @ValidateIf((_, value) => value !== undefined)
   @IsLocalizedText()
@@ -37,7 +39,7 @@ export class UpdateModifierDto {
   @IsOptional()
   @IsString()
   @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_DATA_URL_PATTERN)
+  @Matches(IMAGE_INPUT_PATTERN)
   image?: string | null;
 
   @ApiPropertyOptional({

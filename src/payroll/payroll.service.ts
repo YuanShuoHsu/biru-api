@@ -26,6 +26,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AttendanceActor } from '../attendance/attendance-actor.js';
 import {
   assertPayrollUnlocked,
+  exportAuditChanges,
   lockOrganization,
   writeAudit,
   type Transaction,
@@ -150,6 +151,7 @@ import {
   PAYROLL_STATEMENT_MONTH_FILTER_FIELDS,
   PAYROLL_STATEMENT_STRING_FILTER_FIELDS,
   PayrollStatementPaginationQueryDto,
+  type PayrollStatementExportQueryDto,
 } from './dto/payroll-statement-pagination-query.dto.js';
 import { PayrollTermsDto } from './dto/payroll-terms.dto.js';
 import {
@@ -322,6 +324,8 @@ const laborInsuranceMandatory = async (
   }
   return false;
 };
+
+export const PAYROLL_STATEMENT_EXPORT_MAX_ROWS = 10_000;
 
 const WEEKS_PER_MONTH = 52 / 12;
 
@@ -512,17 +516,7 @@ export class PayrollService {
     mine: boolean,
     query: PayrollStatementPaginationQueryDto,
   ) {
-    const {
-      limit = 10,
-      offset = 0,
-      filterField,
-      filterOperator,
-      filterValue,
-      quickFilterEnums,
-      quickFilterValue,
-      sortBy,
-      sortDirection = 'desc',
-    } = query;
+    const { limit = 10, offset = 0 } = query;
     const conditions = [
       eq(payrollStatement.organizationId, actor.organizationId),
     ];
@@ -542,6 +536,99 @@ export class PayrollService {
         eq(payrollStatement.status, 'published'),
       );
     }
+    const { where, orderBy } = this.listQuery(conditions, query);
+    const [rows, [{ total }]] = await Promise.all([
+      this.db
+        .select({ statement: payrollStatement, employeeEmail: user.email })
+        .from(payrollStatement)
+        .innerJoin(
+          attendanceEmployee,
+          eq(attendanceEmployee.id, payrollStatement.employeeId),
+        )
+        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+        .where(where)
+        .orderBy(...orderBy)
+        .limit(limit)
+        .offset(offset),
+      this.db
+        .select({ total: count() })
+        .from(payrollStatement)
+        .innerJoin(
+          attendanceEmployee,
+          eq(attendanceEmployee.id, payrollStatement.employeeId),
+        )
+        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+        .where(where),
+    ]);
+    return {
+      data: rows.map(({ statement, employeeEmail }) => ({
+        ...statement,
+        employeeEmail,
+      })),
+      total,
+    };
+  }
+
+  async exportStatements(
+    actor: AttendanceActor,
+    query: PayrollStatementExportQueryDto,
+  ) {
+    const { where, orderBy } = this.listQuery(
+      [eq(payrollStatement.organizationId, actor.organizationId)],
+      query,
+    );
+    const rows = await this.db
+      .select({
+        employeeName: payrollStatement.employeeName,
+        employeeEmail: user.email,
+        month: payrollStatement.month,
+        paidOn: payrollStatement.paidOn,
+        status: payrollStatement.status,
+        grossCents: sql<string>`${payrollStatement.snapshot} ->> 'grossCents'`,
+        deductionCents: sql<string>`${payrollStatement.snapshot} ->> 'deductionCents'`,
+        netCents: sql<string>`${payrollStatement.snapshot} ->> 'netCents'`,
+      })
+      .from(payrollStatement)
+      .innerJoin(
+        attendanceEmployee,
+        eq(attendanceEmployee.id, payrollStatement.employeeId),
+      )
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .where(where)
+      .orderBy(...orderBy)
+      .limit(PAYROLL_STATEMENT_EXPORT_MAX_ROWS + 1);
+    if (rows.length > PAYROLL_STATEMENT_EXPORT_MAX_ROWS)
+      throw badRequestError('payrollExportTooLarge', {
+        max: PAYROLL_STATEMENT_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    await this.db.transaction((tx) =>
+      writeAudit(
+        tx,
+        actor,
+        'payroll.statements.export',
+        actor.organizationId,
+        exportAuditChanges(
+          query,
+          PAYROLL_STATEMENT_STRING_FILTER_FIELDS,
+          rows.length,
+        ),
+      ),
+    );
+
+    return rows;
+  }
+
+  private listQuery(conditions: SQL[], query: PayrollStatementExportQueryDto) {
+    const {
+      filterField,
+      filterOperator,
+      filterValue,
+      quickFilterEnums,
+      quickFilterValue,
+      sortBy,
+      sortDirection = 'desc',
+    } = query;
     const fieldMap: Record<string, Column | SQL> = {
       employeeName: payrollStatement.employeeName,
       employeeEmail: user.email,
@@ -581,41 +668,13 @@ export class PayrollService {
         ],
       }),
     );
-    const [rows, [{ total }]] = await Promise.all([
-      this.db
-        .select({ statement: payrollStatement, employeeEmail: user.email })
-        .from(payrollStatement)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, payrollStatement.employeeId),
-        )
-        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .where(where)
-        .orderBy(
-          ...(sortBy
-            ? [orderByDirection(fieldMap[sortBy], sortDirection)]
-            : [desc(payrollStatement.month)]),
-          asc(payrollStatement.id),
-        )
-        .limit(limit)
-        .offset(offset),
-      this.db
-        .select({ total: count() })
-        .from(payrollStatement)
-        .innerJoin(
-          attendanceEmployee,
-          eq(attendanceEmployee.id, payrollStatement.employeeId),
-        )
-        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
-        .where(where),
-    ]);
-    return {
-      data: rows.map(({ statement, employeeEmail }) => ({
-        ...statement,
-        employeeEmail,
-      })),
-      total,
-    };
+    const orderBy = [
+      ...(sortBy
+        ? [orderByDirection(fieldMap[sortBy], sortDirection)]
+        : [desc(payrollStatement.month)]),
+      asc(payrollStatement.id),
+    ];
+    return { where, orderBy };
   }
 
   private async payrollEmployee(

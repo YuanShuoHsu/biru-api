@@ -16,14 +16,22 @@ export type AuditIdSource =
   | { column: string; organization: true };
 
 export type AuditSubTable =
+  | 'catalogItemAddOn'
+  | 'catalogItemExcludedModifier'
+  | 'catalogItemModifierGroup'
+  | 'catalogModifierRule'
   | 'cashDeviceEvent'
   | 'checklistTemplateItem'
+  | 'equipmentMaintenanceTaskMenuItem'
+  | 'invoiceSetting'
   | 'offer'
   | 'operatingType'
   | 'orderItem'
   | 'orderQrSecret'
   | 'organizationWifi'
+  | 'paymentMerchant'
   | 'printer'
+  | 'purchaseOrderItem'
   | 'recipeIngredient'
   | 'refund'
   | 'specialHours'

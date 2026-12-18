@@ -11,12 +11,15 @@ import {
   Redirect,
   Req,
   Res,
+  StreamableFile,
 } from '@nestjs/common';
 import {
+  ApiBody,
   ApiExtraModels,
   ApiHeader,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { hours, minutes, Throttle } from '@nestjs/throttler';
@@ -35,9 +38,23 @@ import {
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
 import { toLanguage } from '../common/utils/language.js';
+import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import {
+  ApiQrCardPdf,
+  qrCardPdfFile,
+} from '../orders/qr-card-pdf.decorator.js';
+import { ORDER_QR_SESSION_COOKIE } from '../orders/order-qr-token.js';
+import { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
 
-import { CreateWaitlistTicketDto } from './dto/create-waitlist-ticket.dto.js';
+import {
+  CreateWaitlistTicketDto,
+  StaffWaitlistTicketDto,
+} from './dto/create-waitlist-ticket.dto.js';
+import {
+  SeatWaitlistTicketsDto,
+  SeatWaitlistTicketsResponseDto,
+} from './dto/seat-waitlist-tickets.dto.js';
 import {
   AdminWaitlistResponseDto,
   WaitlistErrorResponseDto,
@@ -73,9 +90,13 @@ import { WaitlistService } from './waitlist.service.js';
 @AllowAnonymous()
 @ApiTags('waitlist')
 @ApiExtraModels(WaitlistErrorResponseDto)
+@ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/waitlist')
 export class WaitlistController {
-  constructor(private readonly waitlistService: WaitlistService) {}
+  constructor(
+    private readonly qrCardPdfService: QrCardPdfService,
+    private readonly waitlistService: WaitlistService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: '候位狀態（公開）' })
@@ -124,6 +145,20 @@ export class WaitlistController {
     @Param('organizationSlug') organizationSlug: string,
   ): Promise<WaitlistQrTokenResponseDto> {
     return this.waitlistService.getQrToken(organizationSlug);
+  }
+
+  @Get('qr-pdf')
+  @Roles({ organization: ['update'] }, 'organizationSlug')
+  @ApiOperation({ summary: '下載門市現場候位 QR 卡片 PDF（A6）' })
+  @ApiQrCardPdf()
+  async qrPdf(
+    @OrganizationId() organizationId: string,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    return qrCardPdfFile(
+      await this.qrCardPdfService.waitlist(organizationId, toLanguage(lang)),
+      'waitlist',
+    );
   }
 
   @Post('tickets')
@@ -180,7 +215,7 @@ export class WaitlistController {
   })
   createTicketByStaff(
     @Param('organizationSlug') organizationSlug: string,
-    @Body() dto: CreateWaitlistTicketDto,
+    @Body() dto: StaffWaitlistTicketDto,
     @IdempotencyKey() idempotencyKey: string | null,
     @I18nLang() lang: string,
   ): Promise<WaitlistTicketResponseDto> {
@@ -188,7 +223,7 @@ export class WaitlistController {
       organizationSlug,
       dto,
       null,
-      toLanguage(lang),
+      dto.lang ?? toLanguage(lang),
       idempotencyKey,
       true,
     );
@@ -247,12 +282,38 @@ export class WaitlistController {
   }
 
   @Post('tickets/:ticketId/confirm')
-  @ApiOperation({ summary: '顧客回覆確認前往（僅限已叫號）' })
+  @ApiOperation({
+    summary: '顧客保留候位或回覆確認前往（候位中或已叫號）',
+  })
   confirmTicket(
     @Param('organizationSlug') organizationSlug: string,
     @Param('ticketId') ticketId: string,
   ): Promise<WaitlistTicketResponseDto> {
     return this.waitlistService.confirmTicket(organizationSlug, ticketId);
+  }
+
+  @Post('tickets/seat')
+  @Throttle({
+    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
+    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
+  })
+  @ApiOperation({
+    summary: '顧客掃內用桌號 QR code 後入座',
+    description:
+      '須持有該門市的內用桌號點餐 QR session；只把已叫號的號碼牌標成入座',
+  })
+  seatAtTable(
+    @Param('organizationSlug') organizationSlug: string,
+    @Body() dto: SeatWaitlistTicketsDto,
+    @Session() session: UserSession | null,
+    @Req() req: Request,
+  ): Promise<SeatWaitlistTicketsResponseDto> {
+    return this.waitlistService.seatAtTable(
+      organizationSlug,
+      req.cookies?.[ORDER_QR_SESSION_COOKIE] as string | undefined,
+      dto.ticketIds,
+      session?.user.id || null,
+    );
   }
 
   @Patch('tickets/:ticketId')
@@ -265,7 +326,7 @@ export class WaitlistController {
   updateTicket(
     @Param('organizationSlug') organizationSlug: string,
     @Param('ticketId') ticketId: string,
-    @Body() dto: CreateWaitlistTicketDto,
+    @Body() dto: StaffWaitlistTicketDto,
   ): Promise<WaitlistTicketResponseDto> {
     return this.waitlistService.updateTicket(organizationSlug, ticketId, dto);
   }
@@ -301,16 +362,14 @@ export class WaitlistController {
 
   @Put('settings')
   @Roles({ waitlistSetting: ['update'] }, 'organizationSlug')
-  @Audit({
-    resource: 'organization',
-    idSource: { column: 'organizationId', organization: true },
-    via: { table: 'waitlistSetting', ownerColumn: 'organizationId' },
+  @ApiOperation({
+    deprecated: true,
+    summary: '已停用：候位設定改為全品牌規則，送出的值會被忽略，回傳目前的設定',
   })
-  @ApiOperation({ summary: '更新候位設定' })
+  @ApiBody({ type: UpdateWaitlistSettingsDto })
   updateSettings(
     @Param('organizationSlug') organizationSlug: string,
-    @Body() dto: UpdateWaitlistSettingsDto,
   ): Promise<WaitlistSettingsResponseDto> {
-    return this.waitlistService.updateSettings(organizationSlug, dto);
+    return this.waitlistService.getSettingsBySlug(organizationSlug);
   }
 }

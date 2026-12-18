@@ -29,8 +29,13 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
+import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import { menuItem, menuSection } from '../db/schema/menus.js';
 import type {
   Order,
@@ -82,7 +87,10 @@ import {
 const rethrowNameTaken = (error: unknown): never => {
   if (
     isUniqueViolation(error) &&
-    pgConstraint(error) === 'printer_organizationId_orderTicket_name_idx'
+    [
+      'printer_organizationId_orderTicket_name_idx',
+      'kitchenStation_organizationId_name_idx',
+    ].includes(pgConstraint(error) ?? '')
   )
     throw conflictError('printerNameTaken');
   throw error;
@@ -100,6 +108,9 @@ const LEFT_QUEUE_STATUSES = [
   'unknown',
   'printed',
 ] as const satisfies PrintJobStatus[];
+
+const isLeftQueue = (status: PrintJobStatus) =>
+  LEFT_QUEUE_STATUSES.some((left) => left === status);
 
 const MAX_JOBS_PER_POLL = 20;
 
@@ -141,7 +152,7 @@ export const toOrderTicketJobDto = (
   status: job.status,
 });
 
-/** 這張訂單有分到品項的印表機，補印只能選這些 */
+/** 這張訂單的正本已送出的印表機，補印只能選這些；正本還在排隊時補印會讓同一台多印一份 */
 export const orderTicketPrinterIdsOf = (
   jobs: Pick<OrderTicketJob, 'copy' | 'kind' | 'printerId' | 'status'>[],
 ): string[] => [
@@ -150,7 +161,7 @@ export const orderTicketPrinterIdsOf = (
       printerId &&
       kind === 'order' &&
       copy === 'original' &&
-      status !== 'cancelled'
+      isLeftQueue(status)
         ? [printerId]
         : [],
     ),
@@ -169,13 +180,15 @@ type ItemsByPrinter = Map<string, string[]>;
 @Injectable()
 export class OrderTicketService implements PrintJobSource {
   private readonly logger = new Logger(OrderTicketService.name);
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly eventEmitter: EventEmitter2,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     private readonly printersService: PrintersService,
   ) {
+    this.i18n = withLiteralArgs(i18n);
     printersService.registerSource('orderTicket', this);
   }
 
@@ -261,13 +274,27 @@ export class OrderTicketService implements PrintJobSource {
           { name },
         );
 
-        const [created] = existing.length
-          ? [registered.printer]
-          : await tx
-              .update(printerTable)
-              .set({ isDefault: true })
-              .where(eq(printerTable.id, registered.printer.id))
-              .returning();
+        const [{ sortOrder }] = await tx
+          .select({
+            sortOrder: sql<number>`coalesce(max(${kitchenStation.sortOrder}) + 1, 0)::integer`,
+          })
+          .from(kitchenStation)
+          .where(eq(kitchenStation.organizationId, organizationId));
+        const [station] = await tx
+          .insert(kitchenStation)
+          .values({
+            id: registered.printer.id,
+            name,
+            organizationId,
+            sortOrder,
+          })
+          .returning({ id: kitchenStation.id });
+
+        const [created] = await tx
+          .update(printerTable)
+          .set({ isDefault: !existing.length, kitchenStationId: station.id })
+          .where(eq(printerTable.id, registered.printer.id))
+          .returning();
 
         const processing = await tx
           .select({ id: order.id })
@@ -365,34 +392,52 @@ export class OrderTicketService implements PrintJobSource {
     const organizationId =
       await this.printersService.findOrganizationId(organizationSlug);
 
-    const [updated] = await this.db
-      .update(printerTable)
-      .set({ name })
-      .where(
-        and(
-          eq(printerTable.id, printerId),
-          eq(printerTable.organizationId, organizationId),
-          eq(printerTable.purpose, 'orderTicket'),
-        ),
-      )
-      .returning()
+    const updated = await this.db
+      .transaction(async (tx) => {
+        const [renamed] = await tx
+          .update(printerTable)
+          .set({ name })
+          .where(
+            and(
+              eq(printerTable.id, printerId),
+              eq(printerTable.organizationId, organizationId),
+              eq(printerTable.purpose, 'orderTicket'),
+            ),
+          )
+          .returning();
+        if (!renamed) throw menuNotFoundError('printerNotFound');
+
+        if (renamed.kitchenStationId)
+          await tx
+            .update(kitchenStation)
+            .set({ name, updatedAt: new Date() })
+            .where(eq(kitchenStation.id, renamed.kitchenStationId));
+
+        return renamed;
+      })
       .catch(rethrowNameTaken);
-    if (!updated) throw menuNotFoundError('printerNotFound');
 
     return this.printersService.toDto(updated);
+  }
+
+  async deletePrinter(
+    organizationSlug: string,
+    printerId: string,
+  ): Promise<void> {
+    await this.removePrinter(
+      await this.printersService.findOrganizationId(organizationSlug),
+      printerId,
+    );
   }
 
   /**
    * 還沒送出的工作單改排到品項現在對應的印表機；已送出的等不到回報了，交給店員確認。
    * 印過的紀錄要留著，否則之後補排時會把那些品項當成沒印過。
    */
-  async deletePrinter(
-    organizationSlug: string,
+  async removePrinter(
+    organizationId: string,
     printerId: string,
   ): Promise<void> {
-    const organizationId =
-      await this.printersService.findOrganizationId(organizationSlug);
-
     let orderIds: string[] = [];
     for (let attempt = 0; attempt < PRINTER_REMOVAL_ATTEMPTS; attempt++) {
       const outcome = await this.db.transaction(
@@ -415,7 +460,10 @@ export class OrderTicketService implements PrintJobSource {
             .for('update');
 
           const [deleted] = await tx
-            .select({ isDefault: printerTable.isDefault })
+            .select({
+              isDefault: printerTable.isDefault,
+              kitchenStationId: printerTable.kitchenStationId,
+            })
             .from(printerTable)
             .where(
               and(
@@ -466,6 +514,10 @@ export class OrderTicketService implements PrintJobSource {
             .returning({ orderId: orderTicketJob.orderId });
 
           await tx.delete(printerTable).where(eq(printerTable.id, printerId));
+          if (deleted.kitchenStationId)
+            await tx
+              .delete(kitchenStation)
+              .where(eq(kitchenStation.id, deleted.kitchenStationId));
 
           if (deleted.isDefault)
             await tx
@@ -833,7 +885,7 @@ export class OrderTicketService implements PrintJobSource {
           eq(orderTicketJob.orderId, orderId),
           eq(orderTicketJob.kind, 'order'),
           eq(orderTicketJob.copy, 'original'),
-          ne(orderTicketJob.status, 'cancelled'),
+          inArray(orderTicketJob.status, [...LEFT_QUEUE_STATUSES]),
         ),
       );
 

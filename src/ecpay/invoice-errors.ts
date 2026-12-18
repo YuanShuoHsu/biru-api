@@ -5,10 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import type { InvoiceStatus } from '../db/schema/invoices.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 export const invoiceErrorCodes = [
   'allowanceIssued',
@@ -33,15 +31,13 @@ export type InvoiceErrorCode = (typeof invoiceErrorCodes)[number];
 const errorBody = (code: InvoiceErrorCode, args?: Record<string, unknown>) => ({
   code,
   message:
-    I18nContext.current<I18nTranslations>()?.t(`common.invoices.${code}`, {
+    currentI18n()?.t(`common.invoices.${code}`, {
       args,
     }) ?? code,
 });
 
 export const invoiceStatusText = (status: InvoiceStatus) =>
-  I18nContext.current<I18nTranslations>()?.t(
-    `common.invoices.status.${status}`,
-  ) ?? status;
+  currentI18n()?.t(`common.invoices.status.${status}`) ?? status;
 
 export const badRequestError = (code: InvoiceErrorCode) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code) });

@@ -29,8 +29,6 @@ export const waitlistSetting = pgTable('waitlist_setting', {
     .primaryKey()
     .references(() => organization.id, { onDelete: 'cascade' }),
   enabled: boolean('enabled').notNull().default(false),
-  holdMinutes: integer('hold_minutes').notNull().default(10),
-  graceMinutes: integer('grace_minutes').notNull().default(10),
   cutoffMinutes: integer('cutoff_minutes').notNull().default(60),
   groups: jsonb('groups').$type<WaitlistGroup[]>().notNull().default([]),
   ...timestamps,
@@ -73,6 +71,7 @@ export const waitlistTicket = pgTable(
     idempotencyFingerprint: text('idempotency_fingerprint'),
     calledAt: timestamp('called_at'),
     confirmedAt: timestamp('confirmed_at'),
+    askedAt: timestamp('asked_at'),
     endedAt: timestamp('ended_at'),
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',

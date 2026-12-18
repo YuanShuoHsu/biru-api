@@ -23,6 +23,7 @@ import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import { banner } from '../db/schema/banners.js';
+import type { Language } from '../db/schema/enums.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
@@ -32,6 +33,7 @@ import {
   withImageRefUrl,
   withImageUrl,
 } from '../images/image-url.js';
+import { localize } from '../menus/menus-public.service.js';
 
 import {
   buildFilterCondition,
@@ -54,6 +56,7 @@ import {
 } from './dto/banner-pagination-query.dto.js';
 import { badRequestError, notFoundError } from './banner-errors.js';
 import type { BannerResponseDto } from './dto/banner-response.dto.js';
+import type { PublicBannerResponseDto } from './dto/public-banner-response.dto.js';
 import type {
   CreateBannerDto,
   UpdateBannerDto,
@@ -100,11 +103,12 @@ export class BannersService {
     private readonly imageStorage: ImageStorageService,
   ) {}
 
-  async findAllActive(): Promise<BannerResponseDto[]> {
+  async findAllActive(lang: Language): Promise<PublicBannerResponseDto[]> {
     const now = new Date();
 
     const rows = await this.db.query.banner.findMany({
-      ...imageRefQuery,
+      columns: { id: true, alt: true, url: true },
+      extras: imageRefQuery.extras,
       where: and(
         eq(banner.isActive, true),
         or(isNull(banner.startsAt), lte(banner.startsAt, now)),
@@ -113,7 +117,12 @@ export class BannersService {
       orderBy: [asc(banner.sortOrder), asc(banner.createdAt), asc(banner.id)],
     });
 
-    return rows.map((row) => withImageRefUrl('banner', row));
+    return rows.map(({ alt, url, ...row }) => ({
+      id: row.id,
+      imageUrl: withImageRefUrl('banner', row).imageUrl,
+      alt: localize(alt, lang) ?? '',
+      url,
+    }));
   }
 
   async findAll(

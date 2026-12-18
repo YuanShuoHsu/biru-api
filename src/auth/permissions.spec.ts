@@ -92,6 +92,17 @@ describe('operating cost permissions', () => {
   });
 });
 
+describe('customer report permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', false],
+    ['member', false],
+    ['user', false],
+  ])('%s can read the customer report: %s', (role, expected) => {
+    expect(isAuthorized(role, { customerReport: ['read'] })).toBe(expected);
+  });
+});
+
 describe('order review permissions', () => {
   it.each([
     ['owner', true, true],
@@ -112,5 +123,59 @@ describe('order export permissions', () => {
     ['user', false],
   ])('%s can export orders: %s', (role, expected) => {
     expect(isAuthorized(role, { order: ['export'] })).toBe(expected);
+  });
+});
+
+describe('tablet permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', false],
+    ['member', false],
+    ['user', false],
+  ])('%s can pair, list and revoke tablets: %s', (role, expected) => {
+    for (const action of ['create', 'read', 'delete'])
+      expect(isAuthorized(role, { tablet: [action] }), action).toBe(expected);
+  });
+});
+
+describe('reservation permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', true],
+    ['user', false],
+  ])('%s can read and update reservations: %s', (role, expected) => {
+    for (const action of ['read', 'update'])
+      expect(isAuthorized(role, { reservation: [action] }), action).toBe(
+        expected,
+      );
+  });
+});
+
+describe('dining table permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', false],
+    ['user', false],
+  ])('%s can manage dining tables: %s', (role, expected) => {
+    for (const action of ['create', 'read', 'update', 'delete'])
+      expect(isAuthorized(role, { diningTable: [action] }), action).toBe(
+        expected,
+      );
+  });
+});
+
+describe('tax registration permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', false],
+    ['member', false],
+    ['user', false],
+  ])('%s can read and update the tax registration: %s', (role, expected) => {
+    for (const action of ['read', 'update'])
+      expect(isAuthorized(role, { taxRegistration: [action] }), action).toBe(
+        expected,
+      );
   });
 });

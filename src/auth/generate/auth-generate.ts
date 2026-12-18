@@ -1,5 +1,6 @@
 // npx @better-auth/cli generate --config src/auth/generate/auth-generate.ts --output src/auth/generate/auth-schema.ts
 
+import { passkey } from '@better-auth/passkey';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { betterAuth } from 'better-auth/minimal';
 import {
@@ -51,9 +52,19 @@ export const auth = betterAuth({
       },
     }),
     twoFactor(),
+    passkey(),
   ],
   rateLimit: {
     enabled: true,
+  },
+  session: {
+    additionalFields: {
+      loginMethod: {
+        type: [...schema.loginMethods],
+        required: false,
+        input: false,
+      },
+    },
   },
   socialProviders: {
     google: {

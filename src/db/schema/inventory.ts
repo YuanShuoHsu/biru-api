@@ -8,6 +8,7 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   index,
   type AnyPgColumn,
   integer,
@@ -51,12 +52,31 @@ export const wasteReasonEnum = pgEnum('waste_reason', [
 ]);
 export type WasteReason = (typeof wasteReasonEnum.enumValues)[number];
 
+export const purchaseOrderStatusEnum = pgEnum('purchase_order_status', [
+  'draft',
+  'submitted',
+  'partiallyReceived',
+  'received',
+  'cancelled',
+]);
+export type PurchaseOrderStatus =
+  (typeof purchaseOrderStatusEnum.enumValues)[number];
+
+export const purchaseOrderSourceEnum = pgEnum('purchase_order_source', [
+  'manual',
+  'auto',
+]);
+export type PurchaseOrderSource =
+  (typeof purchaseOrderSourceEnum.enumValues)[number];
+
 // https://schema.org/Organization
 export const supplier = pgTable(
   'supplier',
   {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
+    email: text('email'),
+    leadDays: integer('lead_days'),
     note: text('note'),
     organizationId: text('organization_id')
       .notNull()
@@ -95,6 +115,7 @@ export const ingredient = pgTable(
     }),
     name: jsonb('name').notNull().$type<LocalizedText>(),
     note: text('note'),
+    openedShelfLifeDays: integer('opened_shelf_life_days'),
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
@@ -103,6 +124,7 @@ export const ingredient = pgTable(
     recipeId: text('recipe_id').references((): AnyPgColumn => recipe.id, {
       onDelete: 'no action',
     }),
+    shelfLifeDays: integer('shelf_life_days'),
     sortOrder: integer('sort_order').notNull().default(0),
     supplierId: text('supplier_id').references(() => supplier.id, {
       onDelete: 'set null',
@@ -116,10 +138,48 @@ export const ingredient = pgTable(
     index('ingredient_organizationId_idx').on(table.organizationId),
     index('ingredient_recipeId_idx').on(table.recipeId),
     index('ingredient_supplierId_idx').on(table.supplierId),
+    check('ingredient_shelfLifeDays_check', sql`${table.shelfLifeDays} > 0`),
+    check(
+      'ingredient_openedShelfLifeDays_check',
+      sql`${table.openedShelfLifeDays} > 0`,
+    ),
   ],
 );
 
 export type Ingredient = typeof ingredient.$inferSelect;
+
+export const ingredientPriceHistory = pgTable(
+  'ingredient_price_history',
+  {
+    id: text('id').primaryKey(),
+    ingredientId: text('ingredient_id')
+      .notNull()
+      .references(() => ingredient.id, { onDelete: 'cascade' }),
+    price: numeric('price', { precision: 10, scale: 2 }).notNull(),
+    eligibleQuantity: numeric('eligible_quantity', {
+      precision: 12,
+      scale: 3,
+    }).notNull(),
+    eligibleQuantityUnitCode: unitCodeEnum(
+      'eligible_quantity_unit_code',
+    ).notNull(),
+    supplierId: text('supplier_id').references(() => supplier.id, {
+      onDelete: 'set null',
+    }),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('ingredientPriceHistory_ingredientId_createdAt_idx').on(
+      table.ingredientId,
+      table.createdAt,
+    ),
+    index('ingredientPriceHistory_createdBy_idx').on(table.createdBy),
+    index('ingredientPriceHistory_supplierId_idx').on(table.supplierId),
+  ],
+);
 
 export const inventoryReceipt = pgTable(
   'inventory_receipt',
@@ -134,6 +194,10 @@ export const inventoryReceipt = pgTable(
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
+    purchaseOrderId: text('purchase_order_id').references(
+      () => purchaseOrder.id,
+      { onDelete: 'set null' },
+    ),
     receivedAt: timestamp('received_at').notNull(),
     supplierId: text('supplier_id').references(() => supplier.id, {
       onDelete: 'set null',
@@ -146,11 +210,71 @@ export const inventoryReceipt = pgTable(
       table.idempotencyKey,
     ),
     index('inventoryReceipt_createdBy_idx').on(table.createdBy),
+    index('inventoryReceipt_purchaseOrderId_idx').on(table.purchaseOrderId),
     index('inventoryReceipt_supplierId_idx').on(table.supplierId),
   ],
 );
 
 export type InventoryReceipt = typeof inventoryReceipt.$inferSelect;
+
+export const purchaseOrder = pgTable(
+  'purchase_order',
+  {
+    id: text('id').primaryKey(),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    note: text('note'),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    source: purchaseOrderSourceEnum('source').notNull().default('manual'),
+    status: purchaseOrderStatusEnum('status').notNull().default('draft'),
+    submittedAt: timestamp('submitted_at'),
+    supplierId: text('supplier_id').references(() => supplier.id, {
+      onDelete: 'set null',
+    }),
+    ...timestamps,
+  },
+  (table) => [
+    index('purchaseOrder_organizationId_createdAt_idx').on(
+      table.organizationId,
+      table.createdAt,
+    ),
+    index('purchaseOrder_createdBy_idx').on(table.createdBy),
+    index('purchaseOrder_supplierId_idx').on(table.supplierId),
+  ],
+);
+
+export const purchaseOrderItem = pgTable(
+  'purchase_order_item',
+  {
+    id: text('id').primaryKey(),
+    eligibleQuantity: numeric('eligible_quantity', {
+      precision: 12,
+      scale: 3,
+    }).notNull(),
+    eligibleQuantityUnitCode: unitCodeEnum(
+      'eligible_quantity_unit_code',
+    ).notNull(),
+    ingredientId: text('ingredient_id')
+      .notNull()
+      .references(() => ingredient.id, { onDelete: 'cascade' }),
+    purchaseOrderId: text('purchase_order_id')
+      .notNull()
+      .references(() => purchaseOrder.id, { onDelete: 'cascade' }),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    unitPrice: numeric('unit_price', { precision: 10, scale: 2 }),
+    ...timestamps,
+  },
+  (table) => [
+    index('purchaseOrderItem_ingredientId_idx').on(table.ingredientId),
+    uniqueIndex('purchaseOrderItem_purchaseOrderId_ingredientId_uidx').on(
+      table.purchaseOrderId,
+      table.ingredientId,
+    ),
+  ],
+);
 
 export const inventoryTransaction = pgTable(
   'inventory_transaction',
@@ -162,6 +286,7 @@ export const inventoryTransaction = pgTable(
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
     note: text('note'),
+    openingStock: boolean('opening_stock').notNull().default(false),
     orderId: text('order_id').references(() => order.id, {
       onDelete: 'set null',
     }),
@@ -184,7 +309,6 @@ export const inventoryTransaction = pgTable(
   },
   (table) => [
     index('inventoryTransaction_ingredientId_idx').on(table.ingredientId),
-    index('inventoryTransaction_organizationId_idx').on(table.organizationId),
     index('inventoryTransaction_organizationId_createdAt_idx').on(
       table.organizationId,
       table.createdAt,
@@ -196,6 +320,67 @@ export const inventoryTransaction = pgTable(
 );
 
 export type InventoryTransaction = typeof inventoryTransaction.$inferSelect;
+
+export const inventoryLot = pgTable(
+  'inventory_lot',
+  {
+    id: text('id').primaryKey(),
+    expiresOn: date('expires_on'),
+    ingredientId: text('ingredient_id')
+      .notNull()
+      .references(() => ingredient.id, { onDelete: 'cascade' }),
+    openedAt: timestamp('opened_at'),
+    openedBy: text('opened_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    productionBatchId: text('production_batch_id'),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    receiptId: text('receipt_id').references(() => inventoryReceipt.id),
+    remaining: numeric('remaining', { precision: 12, scale: 3 }).notNull(),
+    transactionId: text('transaction_id').references(
+      () => inventoryTransaction.id,
+      { onDelete: 'cascade' },
+    ),
+    unitCost: numeric('unit_cost', { precision: 16, scale: 6 }),
+    createdAt: timestamp('created_at')
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+    updatedAt: timestamps.updatedAt,
+  },
+  (table) => [
+    index('inventoryLot_ingredientId_expiresOn_createdAt_idx')
+      .on(table.ingredientId, table.expiresOn, table.createdAt)
+      .where(sql`"remaining" > 0`),
+    index('inventoryLot_openedBy_idx').on(table.openedBy),
+    index('inventoryLot_organizationId_idx').on(table.organizationId),
+    index('inventoryLot_receiptId_idx').on(table.receiptId),
+    index('inventoryLot_transactionId_idx').on(table.transactionId),
+    check('inventoryLot_remaining_check', sql`${table.remaining} >= 0`),
+  ],
+);
+
+export const inventoryLotAllocation = pgTable(
+  'inventory_lot_allocation',
+  {
+    id: text('id').primaryKey(),
+    lotId: text('lot_id')
+      .notNull()
+      .references(() => inventoryLot.id, { onDelete: 'cascade' }),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    transactionId: text('transaction_id')
+      .notNull()
+      .references(() => inventoryTransaction.id, { onDelete: 'cascade' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('inventoryLotAllocation_lotId_idx').on(table.lotId),
+    index('inventoryLotAllocation_transactionId_idx').on(table.transactionId),
+    check('inventoryLotAllocation_quantity_check', sql`${table.quantity} <> 0`),
+  ],
+);
 
 // https://schema.org/Recipe
 export const recipe = pgTable(
@@ -219,6 +404,7 @@ export const recipe = pgTable(
       scale: 3,
     }),
     recipeYieldUnitCode: unitCodeEnum('recipe_yield_unit_code'),
+    shelfLifeDays: integer('shelf_life_days'),
     ...timestamps,
   },
   (table) => [
@@ -229,6 +415,7 @@ export const recipe = pgTable(
       'recipe_menuItemId_modifierId_check',
       sql`${table.menuItemId} is null or ${table.modifierId} is null`,
     ),
+    check('recipe_shelfLifeDays_check', sql`${table.shelfLifeDays} > 0`),
   ],
 );
 
@@ -254,7 +441,6 @@ export const recipeIngredient = pgTable(
   },
   (table) => [
     index('recipeIngredient_ingredientId_idx').on(table.ingredientId),
-    index('recipeIngredient_recipeId_idx').on(table.recipeId),
     uniqueIndex('recipeIngredient_recipeId_ingredientId_uidx').on(
       table.recipeId,
       table.ingredientId,

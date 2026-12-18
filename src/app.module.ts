@@ -9,6 +9,7 @@ import {
   AuthService,
 } from '@thallesp/nestjs-better-auth';
 
+import { SentryModule } from '@sentry/nestjs/setup';
 import type { Request } from 'express';
 import { ClsModule } from 'nestjs-cls';
 import { I18nModule, I18nService } from 'nestjs-i18n';
@@ -26,6 +27,7 @@ import { CatalogModule } from './catalog/catalog.module.js';
 import { ChecklistsModule } from './checklists/checklists.module.js';
 import { throttleTracker, THROTTLERS } from './common/constants/throttle.js';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor.js';
+import { SentryUserInterceptor } from './common/interceptors/sentry-user.interceptor.js';
 import { LanguageResolver } from './common/resolvers/language.resolver.js';
 import { setAuthClientIpHeader } from './common/trusted-proxy.js';
 import { CouponsModule } from './coupons/coupons.module.js';
@@ -43,6 +45,8 @@ import { ImageStorageService } from './images/image-storage.service.js';
 import { ImagesModule } from './images/images.module.js';
 import type { I18nTranslations } from './generated/i18n.generated.js';
 import { InventoryModule } from './inventory/inventory.module.js';
+import { KitchenStationsModule } from './kitchen-stations/kitchen-stations.module.js';
+import { LeaderboardsModule } from './leaderboards/leaderboards.module.js';
 import { MailsModule } from './mails/mails.module.js';
 import { MemberTiersModule } from './member-tiers/member-tiers.module.js';
 import { MailsService } from './mails/mails.service.js';
@@ -59,30 +63,42 @@ import { ReportsModule } from './reports/reports.module.js';
 import { SharedCartsModule } from './shared-carts/shared-carts.module.js';
 import { StoreLayoutModule } from './store-layout/store-layout.module.js';
 import { StorePhotosModule } from './store-photos/store-photos.module.js';
+import { TabletsModule } from './tablets/tablets.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { NameModerationService } from './users/name-moderation.service.js';
 import { UsersModule } from './users/users.module.js';
 import { WaitlistModule } from './waitlist/waitlist.module.js';
 
 @Module({
   imports: [
+    // https://docs.sentry.io/platforms/javascript/guides/nestjs/#apply-instrumentation-to-your-app
+    SentryModule.forRoot(),
     AttendanceModule,
     AuditModule,
     AuthModule,
     BannersModule,
     BetterAuthModule.forRootAsync({
-      imports: [CouponsModule, ImagesModule, MailsModule],
-      inject: [MailsService, CouponsService, I18nService, ImageStorageService],
+      imports: [CouponsModule, ImagesModule, MailsModule, UsersModule],
+      inject: [
+        MailsService,
+        CouponsService,
+        I18nService,
+        ImageStorageService,
+        NameModerationService,
+      ],
       useFactory: (
         mailsService: MailsService,
         couponsService: CouponsService,
         i18nService: I18nService<I18nTranslations>,
         imageStorage: ImageStorageService,
+        nameModeration: NameModerationService,
       ) => ({
         auth: createAuth(
           mailsService,
           couponsService,
           createAuthI18n(i18nService),
           imageStorage,
+          nameModeration,
         ),
         bodyParser: { json: { limit: '2mb' } },
         middleware: (req, _res, next) => {
@@ -132,6 +148,8 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
       inject: [ConfigService],
     }),
     InventoryModule,
+    KitchenStationsModule,
+    LeaderboardsModule,
     MailsModule,
     MemberTiersModule,
     MenusModule,
@@ -147,6 +165,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     SharedCartsModule,
     StoreLayoutModule,
     StorePhotosModule,
+    TabletsModule,
     TasksModule,
     ThrottlerModule.forRootAsync({
       inject: [AuthService],
@@ -166,6 +185,10 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: SentryUserInterceptor,
     },
     {
       provide: APP_INTERCEPTOR,

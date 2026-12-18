@@ -21,11 +21,10 @@ import { ecpayCallbackLog } from '../../db/schema/ecpay-callback-logs.js';
 import { ecpayPaymentAttempt } from '../../db/schema/ecpay-payment-attempts.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { order } from '../../db/schema/orders.js';
-import { organization } from '../../db/schema/organizations.js';
 import { refund } from '../../db/schema/refunds.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
-import { organizationNotFoundError } from '../../common/utils/organizations.js';
+import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { isCountedOrder } from '../../orders/counted-orders.js';
 import { isProblemAwaitingRecheck } from '../../orders/problem-recheck.js';
 
@@ -43,11 +42,10 @@ export class EcpayAttentionService {
   async findByOrganization(
     organizationSlug: string,
   ): Promise<EcpayAttentionItemDto[]> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const now = Date.now();
     const settleStale = new Date(now - SETTLE_GRACE_MS);
@@ -66,7 +64,7 @@ export class EcpayAttentionService {
         .innerJoin(order, eq(order.id, refund.orderId))
         .where(
           and(
-            eq(order.sellerId, org.id),
+            eq(order.sellerId, organizationId),
             lt(refund.createdAt, settleStale),
             or(
               and(
@@ -92,7 +90,7 @@ export class EcpayAttentionService {
         .innerJoin(order, eq(order.id, invoice.orderId))
         .where(
           and(
-            eq(order.sellerId, org.id),
+            eq(order.sellerId, organizationId),
             isNotNull(order.paymentDate),
             lt(invoice.createdAt, issueStale),
             or(
@@ -112,7 +110,12 @@ export class EcpayAttentionService {
           orderNumber: order.orderNumber,
         })
         .from(order)
-        .where(and(eq(order.sellerId, org.id), isProblemAwaitingRecheck(now)))
+        .where(
+          and(
+            eq(order.sellerId, organizationId),
+            isProblemAwaitingRecheck(now),
+          ),
+        )
         .orderBy(desc(order.updatedAt))
         .limit(LIMIT_PER_TYPE),
 
@@ -136,7 +139,7 @@ export class EcpayAttentionService {
         .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
         .where(
           and(
-            eq(order.sellerId, org.id),
+            eq(order.sellerId, organizationId),
             gte(
               ecpayCallbackLog.createdAt,
               new Date(now - CALLBACK_LOOKBACK_MS),

@@ -20,7 +20,7 @@ import {
 
 const ATTENDANCE_BONUS_BASIS_SECONDS = 30 * 8 * 3600;
 
-export interface PayrollWorkDay {
+interface PayrollWorkDay {
   seconds: number;
   dayKind: string;
   scheduledSeconds?: number;

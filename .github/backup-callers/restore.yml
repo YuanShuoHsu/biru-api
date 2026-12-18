@@ -1,0 +1,53 @@
+# 範本：照抄到 biru-backups 的 .github/workflows/restore.yml，在 biru-api 不會執行
+# https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow
+name: Restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: Release tag of the backup, e.g. 2026-12-06
+        type: string
+        required: true
+      target:
+        description: Where to restore; it is overwritten
+        type: choice
+        options:
+          - DRILL
+          - PRODUCTION
+        required: true
+      confirm:
+        description: Type the target again
+        type: string
+        required: true
+      restore_storage:
+        description: Also copy the Storage objects into the target bucket
+        type: boolean
+        default: false
+      write_render_keys:
+        description: Also write FIELD_ENCRYPTION_KEYS and BETTER_AUTH_SECRET of the backup to the target Render service
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    uses: YuanShuoHsu/biru-api/.github/workflows/restore.yml@master
+    with:
+      backup: ${{ inputs.backup }}
+      target: ${{ inputs.target }}
+      confirm: ${{ inputs.confirm }}
+      restore_storage: ${{ inputs.restore_storage }}
+      write_render_keys: ${{ inputs.write_render_keys }}
+    secrets:
+      AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+      RESTORE_DB_URL: ${{ secrets[format('RESTORE_DB_URL_{0}', inputs.target)] }}
+      RESTORE_S3_ENDPOINT: ${{ secrets[format('RESTORE_S3_ENDPOINT_{0}', inputs.target)] }}
+      RESTORE_S3_REGION: ${{ secrets[format('RESTORE_S3_REGION_{0}', inputs.target)] }}
+      RESTORE_S3_ACCESS_KEY_ID: ${{ secrets[format('RESTORE_S3_ACCESS_KEY_ID_{0}', inputs.target)] }}
+      RESTORE_S3_SECRET_ACCESS_KEY: ${{ secrets[format('RESTORE_S3_SECRET_ACCESS_KEY_{0}', inputs.target)] }}
+      RESTORE_S3_BUCKET: ${{ secrets[format('RESTORE_S3_BUCKET_{0}', inputs.target)] }}
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_SERVICE_ID: ${{ secrets[format('RENDER_SERVICE_ID_{0}', inputs.target)] }}

@@ -11,12 +11,20 @@ import { and, eq } from 'drizzle-orm';
 import { Request } from 'express';
 
 import type { Auth } from '../../auth/index.js';
+import { hasTwoFactorSession } from '../../auth/login-method.js';
 import {
   isAuthorized,
   type PermissionRequest,
 } from '../../auth/permissions.js';
 import { accessForbiddenError } from '../../common/utils/access-forbidden-error.js';
 import { organizationReadOnlyError } from '../../common/utils/organization-closure.js';
+import { twoFactorRequiredError } from '../../common/utils/two-factor-required-error.js';
+import {
+  catalogItem,
+  catalogModifier,
+  catalogModifierGroup,
+  catalogSection,
+} from '../../db/schema/catalog.js';
 import { ingredient, recipe, supplier } from '../../db/schema/inventory.js';
 import {
   menu,
@@ -44,7 +52,7 @@ export type AuthRequest = Request & {
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-// 停業後仍須結算薪資、辦理離職與處理售後退款；復業會讓門市重新上架，不能拿來替代
+// 停業後仍須結算薪資、辦理離職、處理售後退款與登記稅籍停業或註銷；復業會讓門市重新上架，不能拿來替代
 export const CLOSED_WRITABLE_RESOURCES = new Set([
   'attendanceRequest',
   'attendanceSetting',
@@ -61,6 +69,7 @@ export const CLOSED_WRITABLE_RESOURCES = new Set([
   'refund',
   'shift',
   'shiftType',
+  'taxRegistration',
 ]);
 
 @Injectable()
@@ -120,6 +129,7 @@ export class RolesGuard implements CanActivate {
             })
           )?.role;
     if (!role) throw accessForbiddenError(context);
+    if (!hasTwoFactorSession(session)) throw twoFactorRequiredError(context);
 
     request.memberRole = role;
 
@@ -251,6 +261,45 @@ export class RolesGuard implements CanActivate {
         });
 
         return row?.modifierGroup?.menu?.organizationId;
+      }
+
+      case 'catalogSectionId': {
+        const row = await this.db.query.catalogSection.findFirst({
+          where: eq(catalogSection.id, params.catalogSectionId),
+          columns: { ownerOrganizationId: true },
+        });
+
+        return row?.ownerOrganizationId ?? undefined;
+      }
+
+      case 'catalogItemId': {
+        const row = await this.db.query.catalogItem.findFirst({
+          where: eq(catalogItem.id, params.catalogItemId),
+          columns: { ownerOrganizationId: true },
+        });
+
+        return row?.ownerOrganizationId ?? undefined;
+      }
+
+      case 'catalogModifierGroupId': {
+        const row = await this.db.query.catalogModifierGroup.findFirst({
+          where: eq(catalogModifierGroup.id, params.catalogModifierGroupId),
+          columns: { ownerOrganizationId: true },
+        });
+
+        return row?.ownerOrganizationId ?? undefined;
+      }
+
+      case 'catalogModifierId': {
+        const row = await this.db.query.catalogModifier.findFirst({
+          columns: {},
+          where: eq(catalogModifier.id, params.catalogModifierId),
+          with: {
+            catalogModifierGroup: { columns: { ownerOrganizationId: true } },
+          },
+        });
+
+        return row?.catalogModifierGroup?.ownerOrganizationId ?? undefined;
       }
 
       case 'ingredientId': {

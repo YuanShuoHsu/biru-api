@@ -6,14 +6,24 @@ import {
   CheckoutEcpayDto,
   CheckoutEcpayResponseDto,
 } from './dto/checkout-ecpay.dto.js';
+import {
+  CreateEmbeddedPaymentEcpayDto,
+  CreateEmbeddedPaymentEcpayResponseDto,
+  CreateEmbeddedTokenEcpayDto,
+  CreateEmbeddedTokenEcpayResponseDto,
+  EmbeddedNotificationEcpayDto,
+  EmbeddedResultEcpayDto,
+} from './dto/embedded-ecpay.dto.js';
 import { ReturnEcpayDto } from './dto/return-ecpay.dto.js';
 import { SyncInvoiceWordSettingResultDto } from './dto/sync-invoice-word-setting-result.dto.js';
 
+import { badRequestError } from '../orders/order-errors.js';
 import { OrdersService } from '../orders/orders.service.js';
 
 import { EcpayBaseService } from './services/ecpay-base.service.js';
 import { EcpayCallbackLogService } from './services/ecpay-callback-log.service.js';
 import { EcpayCheckBarcodeService } from './services/ecpay-check-barcode.service.js';
+import { EcpayEmbeddedService } from './services/ecpay-embedded.service.js';
 import { EcpaySyncInvoiceWordSettingsService } from './services/ecpay-sync-invoice-word-settings.service.js';
 
 import {
@@ -36,7 +46,6 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { I18nContext } from 'nestjs-i18n';
 
 import {
   ANONYMOUS_THROTTLER,
@@ -44,7 +53,23 @@ import {
 } from '../common/constants/throttle.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
+import { EcpayRejectedError, fromEcpayDateTime } from './utils/ecpay.js';
+
+interface VerifiedCallback {
+  body: Record<string, string>;
+  macValid: boolean;
+}
+
+const parseJson = (value: unknown): unknown => {
+  if (typeof value !== 'string') return undefined;
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+};
 
 @Controller('ecpay')
 export class EcpayController {
@@ -56,6 +81,7 @@ export class EcpayController {
     private readonly ecpayBaseService: EcpayBaseService,
     private readonly ecpayCallbackLogService: EcpayCallbackLogService,
     private readonly ecpayCheckBarcodeService: EcpayCheckBarcodeService,
+    private readonly ecpayEmbeddedService: EcpayEmbeddedService,
     private readonly ecpaySyncInvoiceWordSettingsService: EcpaySyncInvoiceWordSettingsService,
     private readonly ordersService: OrdersService,
     configService: ConfigService,
@@ -87,16 +113,84 @@ export class EcpayController {
       : this.fallbackUrl;
   }
 
+  private assertReturnUrlAllowed(returnUrl: string | undefined): void {
+    if (returnUrl && !this.isAllowedUrl(returnUrl))
+      throw new BadRequestException({
+        error: 'Bad Request',
+        code: 'returnUrlNotAllowed',
+        message:
+          currentI18n()?.t('common.exceptions.returnUrlNotAllowed') ??
+          'returnUrlNotAllowed',
+      });
+  }
+
+  private async requestEmbedded<T>(
+    merchantTradeNo: string,
+    request: () => Promise<T>,
+    onRejected?: () => Promise<void>,
+  ): Promise<T> {
+    try {
+      return await request();
+    } catch (error) {
+      if (!(error instanceof EcpayRejectedError)) throw error;
+
+      this.logger.warn(
+        `綠界站內付拒絕請求：${merchantTradeNo}（${error.message}）`,
+      );
+
+      await onRejected?.();
+
+      throw badRequestError('paymentRejected');
+    }
+  }
+
+  private async toEmbeddedCallback(
+    notification: unknown,
+  ): Promise<VerifiedCallback> {
+    const result = this.ecpayEmbeddedService.toPaymentResult(notification);
+
+    if (
+      result &&
+      (await this.ordersService.isEmbeddedPaymentAttempt(
+        result.MerchantTradeNo,
+      ))
+    )
+      return { body: result, macValid: true };
+
+    const { MerchantID, RpHeader, TransCode, TransMsg } = (
+      typeof notification === 'object' && notification ? notification : {}
+    ) as Record<string, unknown>;
+
+    return {
+      body: Object.fromEntries(
+        Object.entries({
+          MerchantID,
+          MerchantTradeNo: result?.MerchantTradeNo,
+          RpHeader:
+            RpHeader === undefined ? undefined : JSON.stringify(RpHeader),
+          TransCode,
+          TransMsg,
+        })
+          .filter(([, value]) => value !== undefined && value !== null)
+          .map(([key, value]) => [key, String(value)]),
+      ),
+      macValid: false,
+    };
+  }
+
   private async handleCallback(
     endpoint: 'return' | 'result',
-    body: Record<string, string>,
-    macResult: '1|OK' | '0|FAIL',
-  ): Promise<boolean> {
-    const macValid = macResult === '1|OK';
-
+    verify: () => Promise<VerifiedCallback>,
+  ): Promise<VerifiedCallback & { handled: boolean }> {
+    let body: Record<string, string> = {};
+    let macValid = false;
     let logId: string | undefined;
 
+    const outcomeOf = (handled: boolean) => ({ body, handled, macValid });
+
     try {
+      ({ body, macValid } = await verify());
+
       logId = await this.ecpayCallbackLogService.record({
         endpoint,
         macValid,
@@ -109,7 +203,7 @@ export class EcpayController {
           `綠界 ${endpoint} 通知驗簽失敗：${body.MerchantTradeNo ?? '(無交易編號)'}`,
         );
 
-        return true;
+        return outcomeOf(true);
       }
 
       const outcome = await this.ordersService.recordPaymentResult(body);
@@ -120,13 +214,13 @@ export class EcpayController {
           '通知未對應到可認列的訂單',
         );
 
-        return false;
+        return outcomeOf(false);
       }
 
       if (outcome === 'handled')
         await this.ecpayCallbackLogService.markHandled(logId);
 
-      return true;
+      return outcomeOf(true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
 
@@ -147,7 +241,7 @@ export class EcpayController {
             })
       ).catch(() => undefined);
 
-      return false;
+      return outcomeOf(false);
     }
   }
 
@@ -164,15 +258,7 @@ export class EcpayController {
   ) {
     const { accessToken, orderId, returnUrl, ...base } = dto;
 
-    if (returnUrl && !this.isAllowedUrl(returnUrl))
-      throw new BadRequestException({
-        error: 'Bad Request',
-        code: 'returnUrlNotAllowed',
-        message:
-          I18nContext.current<I18nTranslations>()?.t(
-            'common.exceptions.returnUrlNotAllowed',
-          ) ?? 'returnUrlNotAllowed',
-      });
+    this.assertReturnUrlAllowed(returnUrl);
 
     if (
       !(await this.ordersService.canReadOrderById(
@@ -185,10 +271,89 @@ export class EcpayController {
 
     const order = await this.ordersService.createPaymentAttempt(
       orderId,
+      'aio',
       returnUrl ?? null,
     );
 
     return this.ecpayBaseService.aioCheckOutAll(order, base, !!returnUrl);
+  }
+
+  @Post('embedded/token')
+  @AllowAnonymous()
+  @Throttle({
+    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
+    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
+  })
+  @ApiCreatedResponse({ type: CreateEmbeddedTokenEcpayResponseDto })
+  async createEmbeddedToken(
+    @Body()
+    { accessToken, orderId, returnUrl, TradeDesc }: CreateEmbeddedTokenEcpayDto,
+    @Session() session: UserSession | null,
+  ): Promise<CreateEmbeddedTokenEcpayResponseDto> {
+    this.assertReturnUrlAllowed(returnUrl);
+
+    if (
+      !(await this.ordersService.canReadOrderById(
+        orderId,
+        session?.user ?? null,
+        accessToken ?? null,
+      ))
+    )
+      throw accessForbiddenError();
+
+    const order = await this.ordersService.createPaymentAttempt(
+      orderId,
+      'embedded',
+      returnUrl ?? null,
+    );
+
+    const { Token, TokenExpireDate } = await this.requestEmbedded(
+      order.merchantTradeNo,
+      () => this.ecpayEmbeddedService.getTokenbyTrade(order, TradeDesc),
+    );
+
+    return {
+      expiresAt: fromEcpayDateTime(TokenExpireDate),
+      merchantTradeNo: order.merchantTradeNo,
+      token: Token,
+    };
+  }
+
+  @Post('embedded/payment')
+  @AllowAnonymous()
+  @Throttle({
+    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
+    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
+  })
+  @ApiCreatedResponse({ type: CreateEmbeddedPaymentEcpayResponseDto })
+  async createEmbeddedPayment(
+    @Body()
+    { accessToken, merchantTradeNo, payToken }: CreateEmbeddedPaymentEcpayDto,
+    @Session() session: UserSession | null,
+  ): Promise<CreateEmbeddedPaymentEcpayResponseDto> {
+    const requestedAt = await this.ordersService.startEmbeddedPayment(
+      merchantTradeNo,
+      session?.user ?? null,
+      accessToken ?? null,
+    );
+
+    const { ThreeDInfo, TWQRlInfo, UnionPayInfo } = await this.requestEmbedded(
+      merchantTradeNo,
+      () => this.ecpayEmbeddedService.createPayment(payToken, merchantTradeNo),
+      () =>
+        this.ordersService.releaseEmbeddedPaymentRequest(
+          merchantTradeNo,
+          requestedAt,
+        ),
+    );
+
+    return {
+      threeDUrl: ThreeDInfo?.ThreeDURL || null,
+      twqr: TWQRlInfo?.QRcode
+        ? { qrCode: TWQRlInfo.QRcode, redirectUrl: TWQRlInfo.RedirectURL }
+        : null,
+      unionPayUrl: UnionPayInfo?.UnionPayURL || null,
+    };
   }
 
   @Post('check-barcode')
@@ -214,9 +379,12 @@ export class EcpayController {
   async return(@Body() body: Record<string, string>) {
     const result = this.ecpayBaseService.isCheckMacValueValid(body);
 
-    return (await this.handleCallback('return', body, result))
-      ? result
-      : '0|FAIL';
+    const { handled } = await this.handleCallback('return', async () => ({
+      body,
+      macValid: result === '1|OK',
+    }));
+
+    return handled ? result : '0|FAIL';
   }
 
   @Post('result')
@@ -227,11 +395,47 @@ export class EcpayController {
   async result(@Body() body: Record<string, string>) {
     const result = this.ecpayBaseService.isCheckMacValueValid(body);
 
-    await this.handleCallback('result', body, result);
+    await this.handleCallback('result', async () => ({
+      body,
+      macValid: result === '1|OK',
+    }));
 
     return {
       statusCode: 303,
       url: await this.getReturnUrl(body.MerchantTradeNo),
+    };
+  }
+
+  // https://developers.ecpay.com.tw/9058/
+  @Post('embedded/return')
+  @AllowAnonymous()
+  @HttpCode(200)
+  @SkipThrottle()
+  @ApiBody({ type: EmbeddedNotificationEcpayDto })
+  async embeddedReturn(@Body() body: Record<string, unknown>) {
+    const { handled, macValid } = await this.handleCallback('return', () =>
+      this.toEmbeddedCallback(body),
+    );
+
+    return macValid && handled ? '1|OK' : '0|FAIL';
+  }
+
+  // https://developers.ecpay.com.tw/15076/
+  @Post('embedded/result')
+  @AllowAnonymous()
+  @SkipThrottle()
+  @ApiBody({ type: EmbeddedResultEcpayDto })
+  @Redirect()
+  async embeddedResult(@Body() body: Record<string, string>) {
+    const { body: result, macValid } = await this.handleCallback('result', () =>
+      this.toEmbeddedCallback(parseJson(body.ResultData)),
+    );
+
+    return {
+      statusCode: 303,
+      url: await this.getReturnUrl(
+        macValid ? result.MerchantTradeNo : undefined,
+      ),
     };
   }
 

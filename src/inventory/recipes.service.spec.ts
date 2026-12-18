@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -245,5 +246,67 @@ describe('RecipesService', () => {
     await expect(
       service.findAllIngredients('recipe', { sortBy: 'cost' }, false),
     ).rejects.toMatchObject({ response: { code: 'forbidden' } });
+  });
+
+  describe('原料寫入前食譜或食材被刪除', () => {
+    beforeEach(async () => {
+      await db.insert(recipe).values({
+        id: 'gone-recipe',
+        name: { 'zh-TW': '暫時' },
+        organizationId: ORG,
+      });
+      await db.insert(ingredient).values({
+        id: 'gone-ingredient',
+        name: { 'zh-TW': '暫時食材' },
+        organizationId: ORG,
+        sortOrder: 9,
+        unitCode: 'GRM',
+      });
+    });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await db.delete(recipe).where(eq(recipe.id, 'gone-recipe'));
+      await db.delete(ingredient).where(eq(ingredient.id, 'gone-ingredient'));
+    });
+
+    const deleteAfterChecks = (remove: () => Promise<unknown>) => {
+      const target = service as unknown as {
+        assertIngredientNotUsed: (...args: unknown[]) => Promise<void>;
+      };
+      const original = target.assertIngredientNotUsed.bind(service);
+      vi.spyOn(target, 'assertIngredientNotUsed').mockImplementation(
+        async (...args) => {
+          await original(...args);
+          await remove();
+        },
+      );
+    };
+
+    it('食譜被刪除時回找不到食譜', async () => {
+      deleteAfterChecks(() =>
+        db.delete(recipe).where(eq(recipe.id, 'gone-recipe')),
+      );
+
+      await expect(
+        service.createIngredient('gone-recipe', {
+          ingredientId: 'gone-ingredient',
+          requiredQuantity: '1',
+        }),
+      ).rejects.toMatchObject({ response: { code: 'recipeNotFound' } });
+    });
+
+    it('食材被刪除時回找不到食材', async () => {
+      deleteAfterChecks(() =>
+        db.delete(ingredient).where(eq(ingredient.id, 'gone-ingredient')),
+      );
+
+      await expect(
+        service.createIngredient('gone-recipe', {
+          ingredientId: 'gone-ingredient',
+          requiredQuantity: '1',
+        }),
+      ).rejects.toMatchObject({ response: { code: 'ingredientNotFound' } });
+    });
   });
 });

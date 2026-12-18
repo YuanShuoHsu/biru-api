@@ -24,6 +24,7 @@ describe('CreateBannerDto', () => {
   it.each([
     'data:image/webp;base64,UklGRg==',
     'data:image/jpeg;base64,/9j/4AAQ',
+    'https://images.example.com/banner/0123456789abcdef.png',
   ])('accepts image %j', async (image) => {
     expect(await errorsOf({ image })).toEqual([]);
   });
@@ -36,7 +37,8 @@ describe('CreateBannerDto', () => {
     'data:text/html;base64,PGgxPg==',
     'data:image/png,iVBORw0KGgo',
     'data:image/png;base64,iVBOR w0K',
-    'https://example.com/banner.png',
+    'http://images.example.com/banner/0123456789abcdef.png',
+    'https://images.example.com/banner/a b.png',
   ])('rejects image %j', async (image) => {
     expect(await errorsOf({ image })).toEqual(['image']);
   });

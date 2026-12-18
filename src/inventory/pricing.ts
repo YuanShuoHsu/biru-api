@@ -10,6 +10,7 @@ import {
   recipeIngredient,
   supplier,
 } from '../db/schema/inventory.js';
+import { offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 type Package = Pick<
@@ -67,11 +68,35 @@ const recipeUnitPriceOf = (materialPrice: SQL) => sql`(
     where ${sourceRecipe.id} = ${ingredient.recipeId}), 0)
 )`;
 
-export const unitPriceSql = sql<
-  number | null
->`(case when ${ingredient.recipeId} is null
+export interface UnitPriceOverride {
+  ingredientId: string;
+  unitPrice: number | null;
+  netUnitPrice: number | null;
+}
+
+const overridden = (
+  id: PgColumn,
+  price: SQL,
+  ingredientId: string | undefined,
+  unitPrice: number | null | undefined,
+): SQL =>
+  ingredientId === undefined
+    ? price
+    : sql`(case when ${id} = ${ingredientId} then ${unitPrice}::numeric else ${price} end)`;
+
+const unitPriceSqlOf = (override?: UnitPriceOverride) => {
+  const priceOf = (id: PgColumn, price: SQL) =>
+    overridden(id, price, override?.ingredientId, override?.unitPrice);
+
+  return sql<number | null>`${priceOf(
+    ingredient.id,
+    sql`(case when ${ingredient.recipeId} is null
   then ${packageUnitPriceSql(ingredient)}
-  else ${recipeUnitPriceOf(materialUnitPrice)} end)`.mapWith(Number);
+  else ${recipeUnitPriceOf(priceOf(material.id, materialUnitPrice))} end)`,
+  )}`.mapWith(Number);
+};
+
+export const unitPriceSql = unitPriceSqlOf();
 
 const invoiceSupplier = alias(supplier, 'invoice_supplier');
 
@@ -80,13 +105,52 @@ const inputTaxDivisorSql = (supplierId: PgColumn): SQL =>
     from ${supplier} as ${invoiceSupplier}
     where ${invoiceSupplier.id} = ${supplierId}), 1)`;
 
-export const netUnitPriceSql = sql<
-  number | null
->`(case when ${ingredient.recipeId} is null
+const netUnitPriceSqlOf = (override?: UnitPriceOverride) => {
+  const priceOf = (id: PgColumn, price: SQL) =>
+    overridden(id, price, override?.ingredientId, override?.netUnitPrice);
+
+  return sql<number | null>`${priceOf(
+    ingredient.id,
+    sql`(case when ${ingredient.recipeId} is null
   then ${packageUnitPriceSql(ingredient)} / ${inputTaxDivisorSql(ingredient.supplierId)}
-  else ${recipeUnitPriceOf(sql`(${materialUnitPrice} / ${inputTaxDivisorSql(material.supplierId)})`)} end)`.mapWith(
-  Number,
-);
+  else ${recipeUnitPriceOf(priceOf(material.id, sql`(${materialUnitPrice} / ${inputTaxDivisorSql(material.supplierId)})`))} end)`,
+  )}`.mapWith(Number);
+};
+
+export const netUnitPriceSql = netUnitPriceSqlOf();
+
+export const recipeCostSql = (
+  organizationId: string,
+  override?: UnitPriceOverride,
+): SQL => {
+  const gross = unitPriceSqlOf(override);
+  const net = netUnitPriceSqlOf(override);
+
+  return sql`
+    SELECT
+      ${recipe.id} AS recipe_id,
+      ${recipe.menuItemId} AS menu_item_id,
+      ${recipe.modifierId} AS modifier_id,
+      CASE WHEN COUNT(${recipeIngredient.id}) = COUNT(${gross})
+        THEN COALESCE(SUM(${recipeIngredient.requiredQuantity} * ${net}), 0) / ${recipe.recipeYield}
+      END AS cost,
+      CASE WHEN COUNT(${recipeIngredient.id}) = COUNT(${gross})
+        THEN COALESCE(SUM(${recipeIngredient.requiredQuantity} * ${gross}), 0) / ${recipe.recipeYield}
+      END AS gross_cost
+    FROM ${recipe}
+    LEFT JOIN ${recipeIngredient} ON ${recipeIngredient.recipeId} = ${recipe.id}
+    LEFT JOIN ${ingredient} ON ${ingredient.id} = ${recipeIngredient.ingredientId}
+    WHERE ${eq(recipe.organizationId, organizationId)}
+    GROUP BY ${recipe.id}
+  `;
+};
+
+export const menuItemPriceSql = (menuItemId: PgColumn): SQL => sql`(
+  SELECT ${offer.price} FROM ${offer}
+  WHERE ${offer.menuItemId} = ${menuItemId}
+  ORDER BY ${offer.createdAt} ASC, ${offer.id} ASC
+  LIMIT 1
+)`;
 
 export const unitPriceOf = async (
   db: Pick<DrizzleDB, 'select'>,

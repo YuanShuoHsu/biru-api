@@ -53,3 +53,82 @@ describe('catalog modifier cup fields', () => {
     },
   );
 });
+
+describe('catalog modifier serving temperatures', () => {
+  it.each([CreateCatalogModifierDto, UpdateCatalogModifierDto])(
+    '%p 接受 null 與供應溫度清單，去重並依列舉順序排序',
+    async (cls) => {
+      expect(
+        await errorsOf(cls, { displayName, servingTemperatures: null }),
+      ).toEqual([]);
+      const dto = plainToInstance(cls, {
+        displayName,
+        servingTemperatures: ['Hot', 'Iced', 'Hot'],
+      });
+      expect(await validate(dto)).toEqual([]);
+      expect(dto).toHaveProperty('servingTemperatures', ['Iced', 'Hot']);
+    },
+  );
+
+  it.each([CreateCatalogModifierDto, UpdateCatalogModifierDto])(
+    '%p 拒絕空清單與不在列舉內的溫度',
+    async (cls) => {
+      expect(
+        await errorsOf(cls, { displayName, servingTemperatures: [] }),
+      ).toEqual(['servingTemperatures']);
+      expect(
+        await errorsOf(cls, { displayName, servingTemperatures: ['Warm'] }),
+      ).toEqual(['servingTemperatures']);
+    },
+  );
+});
+
+describe('catalog modifier rules', () => {
+  it.each([CreateCatalogModifierDto, UpdateCatalogModifierDto])(
+    '%p 接受需要與排除的選項 id 清單並去重，也接受空陣列',
+    async (cls) => {
+      const dto = plainToInstance(cls, {
+        displayName,
+        requiresModifierIds: ['large', 'medium', 'large'],
+        excludesModifierIds: [],
+      });
+      expect(await validate(dto)).toEqual([]);
+      expect(dto).toMatchObject({
+        requiresModifierIds: ['large', 'medium'],
+        excludesModifierIds: [],
+      });
+    },
+  );
+
+  it.each([CreateCatalogModifierDto, UpdateCatalogModifierDto])(
+    '%p 拒絕 null、非陣列、非字串的 id 與超過 100 個',
+    async (cls) => {
+      for (const ids of [
+        null,
+        'large',
+        [1],
+        Array.from({ length: 101 }, (_, index) => `modifier-${index}`),
+      ])
+        expect(
+          await errorsOf(cls, {
+            displayName,
+            requiresModifierIds: ids,
+            excludesModifierIds: ids,
+          }),
+        ).toEqual(['requiresModifierIds', 'excludesModifierIds']);
+    },
+  );
+});
+
+describe('catalog modifier rule ids', () => {
+  it.each([
+    [CreateCatalogModifierDto, 'requiresModifierIds'],
+    [CreateCatalogModifierDto, 'excludesModifierIds'],
+    [UpdateCatalogModifierDto, 'requiresModifierIds'],
+    [UpdateCatalogModifierDto, 'excludesModifierIds'],
+  ] as const)('%o 拒絕含空字串的 %s', async (cls, field) => {
+    expect(
+      await errorsOf(cls, { displayName, [field]: ['oat-milk', ''] }),
+    ).toContain(field);
+  });
+});

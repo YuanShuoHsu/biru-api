@@ -52,7 +52,7 @@ export function annualLeavePeriod(
   };
 }
 
-export interface AnnualLeaveLedgerEntry {
+interface AnnualLeaveLedgerEntry {
   start: Date;
   end: Date;
   minutes: number;

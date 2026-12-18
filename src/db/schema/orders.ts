@@ -16,6 +16,7 @@ import { timestamps } from './columns.helpers.js';
 import { coupon } from './coupons.js';
 import {
   cupSealEnum,
+  languagesEnum,
   servingTemperatureLevelEnum,
   sweetnessLevelEnum,
   type CupSeal,
@@ -110,6 +111,7 @@ export const order = pgTable(
     id: text('id').primaryKey(),
     confirmationNumber: text('confirmation_number').unique(),
     customer: jsonb('customer').$type<OrderCustomerSnapshot>().notNull(),
+    locale: languagesEnum('locale'),
     discount: numeric('discount', { precision: 10, scale: 2 }),
     discountCode: text('discount_code'),
     couponId: text('coupon_id').references((): AnyPgColumn => coupon.id, {
@@ -138,14 +140,21 @@ export const order = pgTable(
     idempotencyKey: text('idempotency_key'),
     idempotencyFingerprint: text('idempotency_fingerprint'),
     heldOfferStock: jsonb('held_offer_stock').$type<Record<string, number>>(),
+    heldModifierStock: jsonb('held_modifier_stock').$type<
+      Record<string, number>
+    >(),
     partySize: integer('party_size'),
     pickupTime: timestamp('pickup_time'),
     readyAt: timestamp('ready_at'),
+    fireAt: timestamp('fire_at'),
+    firedAt: timestamp('fired_at'),
     tableNumber: integer('table_number'),
     merchantTradeNo: text('merchant_trade_no'),
     tradeNo: text('trade_no'),
     authorizationNo: text('authorization_no'),
     reconciledAt: timestamp('reconciled_at'),
+    pointsSettledAt: timestamp('points_settled_at'),
+    unattendedNotifiedAt: timestamp('unattended_notified_at'),
     // 不設外鍵：共享單閒置兩小時就刪除，之後仍要靠這個 id 認出同一群組的各輪訂單
     sharedCartId: text('shared_cart_id'),
     // https://schema.org/customer
@@ -155,11 +164,9 @@ export const order = pgTable(
     ...timestamps,
   },
   (table) => [
-    index('order_sellerId_idx').on(table.sellerId),
     index('order_sellerId_createdAt_idx').on(table.sellerId, table.createdAt),
     index('order_sellerId_total_idx').on(table.sellerId, table.total),
     index('order_orderNumber_idx').on(table.orderNumber),
-    index('order_confirmationNumber_idx').on(table.confirmationNumber),
     index('order_userId_createdAt_idx').on(table.userId, table.createdAt),
     index('order_couponId_userId_idx').on(table.couponId, table.userId),
     index('order_sellerId_salesAt_idx').on(
@@ -172,9 +179,24 @@ export const order = pgTable(
     ),
     index('order_sellerId_readyAt_idx').on(table.sellerId, table.readyAt),
     index('order_sharedCartId_idx').on(table.sharedCartId),
+    index('order_sellerId_pointsUnsettled_idx')
+      .on(table.sellerId)
+      .where(
+        sql`${table.pointsSettledAt} is null and ${table.paymentDate} is not null and ${table.userId} is not null`,
+      ),
     index('order_paymentDue_createdAt_idx')
       .on(table.createdAt)
       .where(sql`${table.orderStatus} = 'OrderPaymentDue'`),
+    index('order_unattended_paymentDate_idx')
+      .on(table.paymentDate)
+      .where(
+        sql`${table.orderStatus} = 'OrderProcessing' and ${table.unattendedNotifiedAt} is null`,
+      ),
+    index('order_unfired_fireAt_idx')
+      .on(table.fireAt)
+      .where(
+        sql`${table.orderStatus} = 'OrderProcessing' and ${table.firedAt} is null`,
+      ),
     index('order_problem_createdAt_idx')
       .on(table.createdAt)
       .where(
@@ -215,7 +237,6 @@ export const orderItem = pgTable(
     unitPrice: numeric('unit_price', { precision: 10, scale: 2 }).notNull(),
     participantAvatar: text('participant_avatar').$type<SharedCartAvatar>(),
     participantNickname: text('participant_nickname'),
-    preparedAt: timestamp('prepared_at'),
     cupReceivedAt: timestamp('cup_received_at'),
     ...timestamps,
   },

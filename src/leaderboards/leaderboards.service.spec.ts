@@ -1,0 +1,329 @@
+import { PGlite } from '@electric-sql/pglite';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../test/pglite.js';
+import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import type { LeaderboardQueryDto } from './dto/leaderboard-query.dto.js';
+import { LeaderboardsService } from './leaderboards.service.js';
+
+const NOW = new Date('2026-12-15T04:00:00Z');
+
+describe('LeaderboardsService', () => {
+  let client: PGlite;
+  let service: LeaderboardsService;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
+  let nextId = 0;
+
+  const addOrder = async (
+    userId: string | null,
+    total: number,
+    paymentDate: string,
+    {
+      orderStatus = 'OrderDelivered',
+      sellerId = 'a',
+      refunds = [] as { amount: number; status: string; scope?: string }[],
+    } = {},
+  ) => {
+    const id = `o${nextId++}`;
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, payment_date, user_id)
+       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5::timestamptz at time zone 'UTC', $6)`,
+      [id, orderStatus, sellerId, total, paymentDate, userId],
+    );
+    for (const { amount, status, scope = 'partial' } of refunds)
+      await client.query(
+        `insert into refund (id, order_id, amount, scope, channel, status)
+         values ($1, $2, $3, $4, 'manual', $5)`,
+        [`r${nextId++}`, id, amount, scope, status],
+      );
+  };
+
+  const list = (query: Partial<LeaderboardQueryDto>) =>
+    service.list({ board: 'spending', scope: 'store', ...query });
+
+  const ranks = async (query: Partial<LeaderboardQueryDto>) =>
+    (await list({ organizationSlug: 'a', ...query })).data.map(
+      ({ rank, value }) => [rank, value],
+    );
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('a', 'A', 'a', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('b', 'B', 'b', now(), 'TW', '桃園市', '大園區', '中正東路一段');`,
+    );
+    for (const id of ['amy', 'bob', 'cara', 'dan', 'eve', 'fay'])
+      await client.query(
+        `insert into "user" (id, name, email, first_name, banned, ban_expires) values ($1, $1, $2, $1, $3, $4)`,
+        [
+          id,
+          `${id}@example.com`,
+          id === 'eve' || id === 'fay',
+          id === 'fay' ? '2026-12-01T00:00:00Z' : null,
+        ],
+      );
+
+    await addOrder('amy', 150, '2026-12-01T02:00:00Z', {
+      refunds: [{ amount: 10, status: 'pending' }],
+    });
+    await addOrder('amy', 200, '2026-12-01T05:00:00Z', {
+      refunds: [{ amount: 50, status: 'refunded' }],
+    });
+    await addOrder('amy', 0, '2026-12-03T02:00:00Z');
+    await addOrder('amy', 120, '2026-12-05T02:00:00Z', {
+      orderStatus: 'OrderReturned',
+      refunds: [{ amount: 120, status: 'settled' }],
+    });
+    await addOrder('amy', 80, '2026-12-07T02:00:00Z', {
+      refunds: [{ amount: 80, status: 'settling', scope: 'full' }],
+    });
+    await addOrder('amy', 500, '2026-11-30T15:30:00Z');
+    await addOrder('amy', 999, '2026-12-06T02:00:00Z', {
+      orderStatus: 'OrderPaymentDue',
+    });
+    await addOrder('bob', 300, '2026-12-02T02:00:00Z');
+    await addOrder('cara', 140, '2026-12-02T02:00:00Z');
+    await addOrder('cara', 140, '2026-12-04T02:00:00Z');
+    await addOrder('dan', 1000, '2026-12-02T02:00:00Z', { sellerId: 'b' });
+    await addOrder('eve', 5000, '2026-12-02T02:00:00Z');
+    await addOrder('fay', 50, '2026-12-02T02:00:00Z');
+    await addOrder(null, 9999, '2026-12-02T02:00:00Z');
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    db = drizzle(client, { schema });
+    service = new LeaderboardsService(db as unknown as DrizzleDB);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('金額為有效消費扣掉已確認退款，同分同名次 1、1、3，停權到期的會員照列', async () => {
+    await expect(ranks({})).resolves.toEqual([
+      [1, 300],
+      [1, 300],
+      [3, 280],
+      [4, 50],
+    ]);
+  });
+
+  it('來店天數算不同的台北曆日，0 元兌換也算一天、全額退款不算', async () => {
+    const { data } = await list({ board: 'visits', organizationSlug: 'a' });
+    expect(data.map(({ rank, value }) => [rank, value])).toEqual([
+      [1, 2],
+      [1, 2],
+      [3, 1],
+      [3, 1],
+    ]);
+  });
+
+  it('品牌榜跨門市，排除停權會員與訪客訂單', async () => {
+    await expect(list({ scope: 'brand' })).resolves.toMatchObject({
+      period: '2026-12',
+      board: 'spending',
+      scope: 'brand',
+      total: 5,
+      data: [
+        { rank: 1, value: 1000 },
+        { rank: 2, value: 300 },
+        { rank: 2, value: 300 },
+        { rank: 4, value: 280 },
+        { rank: 5, value: 50 },
+      ],
+    });
+  });
+
+  it('歷來榜包含前幾個月，月榜只算該台北月份', async () => {
+    await expect(ranks({ period: 'all' })).resolves.toEqual([
+      [1, 800],
+      [2, 300],
+      [3, 280],
+      [4, 50],
+    ]);
+    await expect(ranks({ period: '2026-11' })).resolves.toEqual([[1, 500]]);
+  });
+
+  it('分頁回傳 total 與該頁，所有列都是匿名、不帶會員 id 或 email', async () => {
+    const result = await list({ organizationSlug: 'a', limit: 2, offset: 1 });
+
+    expect(result.total).toBe(4);
+    expect(result.data).toEqual([
+      {
+        rank: 1,
+        value: 300,
+        display: 'anonymous',
+        name: null,
+        imageUrl: null,
+        serial: null,
+      },
+      {
+        rank: 3,
+        value: 280,
+        display: 'anonymous',
+        name: null,
+        imageUrl: null,
+        serial: null,
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/amy|bob|cara|fay|example/);
+  });
+
+  it('審核通過才公開名稱或暱稱，改回匿名不等排名快取就生效', async () => {
+    await client.exec(
+      `update "user" set leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://example.com/amy.png' where id = 'amy';
+       update "user" set leaderboard_display = 'nickname', leaderboard_nickname = '咖啡貓', leaderboard_nickname_moderation_status = 'passed', image = 'https://example.com/bob.png' where id = 'bob';
+       update "user" set leaderboard_display = 'name', image = 'https://example.com/cara.png' where id = 'cara';
+       update "user" set leaderboard_display = 'nickname', leaderboard_nickname = '拿鐵貓', leaderboard_nickname_member_avatar = true, leaderboard_nickname_moderation_status = 'passed', image = 'data:image/png;base64,AAAA' where id = 'fay';`,
+    );
+    try {
+      const identities = async () =>
+        (await list({ organizationSlug: 'a' })).data.map(
+          ({ display, name, imageUrl }) => ({ display, name, imageUrl }),
+        );
+
+      await expect(identities()).resolves.toEqual([
+        {
+          display: 'name',
+          name: 'a*y',
+          imageUrl: 'https://example.com/amy.png',
+        },
+        { display: 'nickname', name: '咖啡貓', imageUrl: null },
+        { display: 'anonymous', name: null, imageUrl: null },
+        { display: 'nickname', name: '拿鐵貓', imageUrl: null },
+      ]);
+
+      await client.query(
+        `update "user" set leaderboard_display = 'anonymous' where id = 'amy'`,
+      );
+      await expect(identities()).resolves.toMatchObject([
+        { display: 'anonymous', name: null, imageUrl: null },
+        { display: 'nickname' },
+        { display: 'anonymous' },
+        { display: 'nickname' },
+      ]);
+    } finally {
+      await client.exec(
+        `update "user" set leaderboard_display = 'anonymous', leaderboard_nickname = null, leaderboard_nickname_member_avatar = false, leaderboard_nickname_moderation_status = 'pending', name_moderation_status = 'pending', image = null;`,
+      );
+    }
+  });
+
+  it('找不到門市回 404', async () => {
+    await expect(list({ organizationSlug: 'missing' })).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('我的名次涵蓋兩個榜，沒上榜為 null', async () => {
+    await expect(
+      service.listMine('cara', { scope: 'store', organizationSlug: 'a' }),
+    ).resolves.toEqual([
+      { board: 'spending', rank: 3, value: 280, total: 4 },
+      { board: 'visits', rank: 1, value: 2, total: 4 },
+    ]);
+    await expect(
+      service.listMine('dan', { scope: 'store', organizationSlug: 'a' }),
+    ).resolves.toEqual([
+      { board: 'spending', rank: null, value: 0, total: 4 },
+      { board: 'visits', rank: null, value: 0, total: 4 },
+    ]);
+  });
+
+  it('顧客排行一次列出姓名、email、金額、天數與兩個名次，名次與公開榜一致', async () => {
+    const row = (
+      userId: string,
+      spending: number,
+      spendingRank: number,
+      visits: number,
+      visitsRank: number,
+    ) => ({
+      userId,
+      name: userId,
+      email: `${userId}@example.com`,
+      spending,
+      spendingRank,
+      visits,
+      visitsRank,
+    });
+
+    await expect(service.customerRanking('a', '2026-12')).resolves.toEqual([
+      row('amy', 300, 1, 2, 1),
+      row('bob', 300, 1, 1, 3),
+      row('cara', 280, 3, 2, 1),
+      row('fay', 50, 4, 1, 3),
+    ]);
+    await expect(
+      service.customerRanking(undefined, '2026-12'),
+    ).resolves.toEqual([
+      row('dan', 1000, 1, 1, 3),
+      row('amy', 300, 2, 2, 1),
+      row('bob', 300, 2, 1, 3),
+      row('cara', 280, 4, 2, 1),
+      row('fay', 50, 5, 1, 3),
+    ]);
+    await expect(service.customerRanking('a', 'all')).resolves.toMatchObject([
+      { userId: 'amy', spending: 800, visits: 3 },
+      { userId: 'bob' },
+      { userId: 'cara' },
+      { userId: 'fay' },
+    ]);
+    await expect(service.customerRanking('a', '2027-01')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('排名快取 60 秒', async () => {
+    await list({ organizationSlug: 'b' });
+    await addOrder('amy', 2000, '2026-12-10T02:00:00Z', { sellerId: 'b' });
+
+    expect((await list({ organizationSlug: 'b' })).total).toBe(1);
+    vi.setSystemTime(NOW.getTime() + 60_000);
+    expect((await list({ organizationSlug: 'b' })).total).toBe(2);
+  });
+
+  it('拒絕晚於台北時間當月的月份', async () => {
+    await expect(list({ scope: 'brand', period: '2027-01' })).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(
+      service.listMine('amy', { scope: 'brand', period: '2027-01' }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('同一個 key 同時錯過快取只查一次，查詢失敗不留在快取', async () => {
+    const select = vi.spyOn(db, 'select');
+
+    const [first, second] = await Promise.all([
+      list({ scope: 'brand' }),
+      list({ scope: 'brand' }),
+    ]);
+    expect(second).toEqual(first);
+    expect(
+      select.mock.calls.filter(([fields]) => fields && 'rank' in fields),
+    ).toHaveLength(1);
+
+    select.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    await expect(list({ scope: 'brand', period: 'all' })).rejects.toThrow(
+      'boom',
+    );
+    await expect(
+      list({ scope: 'brand', period: 'all' }),
+    ).resolves.toMatchObject({ total: 5 });
+  });
+});

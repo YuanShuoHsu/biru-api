@@ -8,8 +8,15 @@ import {
   Put,
   Query,
   Req,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -34,7 +41,10 @@ import {
   PayrollBatchReviewDto,
   PayrollReviewDto,
 } from './dto/payroll-review.dto.js';
-import { PayrollStatementPaginationQueryDto } from './dto/payroll-statement-pagination-query.dto.js';
+import {
+  PayrollStatementExportQueryDto,
+  PayrollStatementPaginationQueryDto,
+} from './dto/payroll-statement-pagination-query.dto.js';
 import {
   PayrollStatementResponseDto,
   PayrollStatementsResponseDto,
@@ -42,13 +52,17 @@ import {
 } from './dto/payroll-statement-response.dto.js';
 import { PayrollTermsResponseDto } from './dto/payroll-terms-response.dto.js';
 import { PayrollTermsDto } from './dto/payroll-terms.dto.js';
+import { PayrollStatementCsvService } from './payroll-statement-csv.service.js';
 import { PayrollService } from './payroll.service.js';
 
 @ApiTags('payroll')
 @ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/payroll')
 export class PayrollController {
-  constructor(private readonly payrollService: PayrollService) {}
+  constructor(
+    private readonly payrollService: PayrollService,
+    private readonly payrollStatementCsvService: PayrollStatementCsvService,
+  ) {}
 
   @Get('terms')
   @Roles({ payrollTerm: ['read'] }, 'organizationSlug')
@@ -88,6 +102,27 @@ export class PayrollController {
         })),
         total,
       }));
+  }
+
+  @Get('statements/export.csv')
+  @Roles({ payslip: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出全店薪資單 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportStatements(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: PayrollStatementExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.payrollStatementCsvService.statements(
+      actor(req, session),
+      query,
+    );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="payroll-statements.csv"',
+    });
   }
 
   @Get('employer-health-supplement')

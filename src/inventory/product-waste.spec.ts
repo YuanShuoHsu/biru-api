@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { PGlite } from '@electric-sql/pglite';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -11,6 +12,7 @@ import { inventoryTransaction } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 
 const ORG = 'org';
@@ -46,7 +48,11 @@ describe('依食譜登記成品報廢', () => {
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
     eventEmitter = new EventEmitter2();
-    service = new InventoryTransactionsService(db, eventEmitter);
+    service = new InventoryTransactionsService(
+      db,
+      eventEmitter,
+      new IngredientPriceHistoryService(db),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -283,5 +289,30 @@ describe('依食譜登記成品報廢', () => {
     );
 
     for (const row of created) expect(row).not.toHaveProperty('unitCost');
+  });
+
+  it('展開食譜後食材被刪除時回 ingredientNotFound 且不寫入異動', async () => {
+    const target = service as unknown as {
+      ingredientUsage: (...args: unknown[]) => Promise<unknown>;
+    };
+    const original = target.ingredientUsage.bind(service);
+    vi.spyOn(target, 'ingredientUsage').mockImplementation(async (...args) => {
+      const usage = await original(...args);
+      const tx = args[2] as typeof db;
+      await tx.execute(
+        sql`delete from recipe_ingredient where ingredient_id = 'milk'`,
+      );
+      await tx.execute(sql`delete from ingredient where id = 'milk'`);
+      return usage;
+    });
+
+    await expect(
+      service.wasteProduct(ORG, {
+        menuItemId: LATTE,
+        servings: 1,
+        wasteReason: 'madeWrong',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'ingredientNotFound' } });
+    expect(await db.$count(inventoryTransaction)).toBe(0);
   });
 });

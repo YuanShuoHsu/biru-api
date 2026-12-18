@@ -4,18 +4,15 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
-import type { I18nTranslations } from '../../generated/i18n.generated.js';
+import { currentI18n } from './i18n-literal-args.js';
 
 export const organizationClosedError = () =>
   new ConflictException({
     error: 'Conflict',
     code: 'organizationClosed',
     message:
-      I18nContext.current<I18nTranslations>()?.t(
-        'common.exceptions.organizationClosed',
-      ) ?? 'This store is closed.',
+      currentI18n()?.t('common.exceptions.organizationClosed') ??
+      'This store is closed.',
   });
 
 export const organizationReadOnlyError = (host?: ArgumentsHost) =>
@@ -23,9 +20,8 @@ export const organizationReadOnlyError = (host?: ArgumentsHost) =>
     error: 'Forbidden',
     code: 'organizationReadOnly',
     message:
-      I18nContext.current<I18nTranslations>(host)?.t(
-        'common.exceptions.organizationReadOnly',
-      ) ?? 'This store is closed. Its data is read-only.',
+      currentI18n(host)?.t('common.exceptions.organizationReadOnly') ??
+      'This store is closed. Its data is read-only.',
   });
 
 export const organizationHasOpenWorkError = (
@@ -37,9 +33,8 @@ export const organizationHasOpenWorkError = (
     error: 'Conflict',
     code: 'organizationHasOpenWork',
     message:
-      I18nContext.current<I18nTranslations>()?.t(
-        'common.exceptions.organizationHasOpenWork',
-        { args: { orders, unreconciledOrders, tickets } },
-      ) ??
+      currentI18n()?.t('common.exceptions.organizationHasOpenWork', {
+        args: { orders, unreconciledOrders, tickets },
+      }) ??
       'Complete or cancel open orders and waitlist tickets, and wait for unconfirmed payments to be checked, first.',
   });

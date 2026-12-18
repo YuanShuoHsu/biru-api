@@ -28,7 +28,12 @@ import { OrdersService } from './orders.service.js';
 
 const ORG = 'org';
 const SLUG = 'biru';
-const AMY = { id: 'amy', name: 'Amy', sessionId: 'amy-session' };
+const AMY = {
+  id: 'amy',
+  name: 'Amy',
+  nameModerationStatus: 'passed' as const,
+  sessionId: 'amy-session',
+};
 
 const cookiesOf = ({ name, value }: IssuedSharedCartParticipant) => ({
   [name]: value,
@@ -71,6 +76,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
       SLUG,
       dto,
       null,
+      'zh-TW',
       idempotencyKey,
       counterSession(),
       participant ? cookiesOf(participant.issued) : undefined,
@@ -139,7 +145,6 @@ describe('OrdersService.createOrder from a shared cart', () => {
       } as never,
       orderPricing,
       orderQr,
-      {} as never,
       eventEmitter,
       {
         refresh: () => Promise.resolve(),
@@ -147,6 +152,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
       } as never,
       {} as never,
       { expectedPoints: () => Promise.resolve(new Map()) } as never,
+      {} as never,
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
@@ -292,6 +298,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
         SLUG,
         dtoOf({ mode: 'driveThru' }),
         null,
+        'zh-TW',
         null,
         issueOrderQrSession(ORG, null, 'driveThru', null).value,
         cookiesOf(host.issued),

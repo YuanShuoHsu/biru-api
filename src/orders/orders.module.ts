@@ -13,8 +13,10 @@ import { MenuItemSalesController } from './menu-item-sales.controller.js';
 import { MenuItemSalesService } from './menu-item-sales.service.js';
 import { OrderModesController } from './order-modes.controller.js';
 import { OrderCsvService } from './order-csv.service.js';
+import { OrderFiringService } from './order-firing.service.js';
 import { OrderNotificationsService } from './order-notifications.service.js';
 import { OrderPickupNotificationsService } from './order-pickup-notifications.service.js';
+import { OrderReviewNotificationsService } from './order-review-notifications.service.js';
 import { OrderPricingModule } from './order-pricing.module.js';
 import { OrderQrController } from './order-qr.controller.js';
 import { OrderQrService } from './order-qr.service.js';
@@ -29,6 +31,7 @@ import { OrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 import { PurchasedTodayService } from './purchased-today.service.js';
+import { QrCardPdfService } from './qr-card-pdf.service.js';
 import { UserFrequentItemsController } from './user-frequent-items.controller.js';
 import { UserOrdersController } from './user-orders.controller.js';
 import { UserPurchasedTodayController } from './user-purchased-today.controller.js';
@@ -61,8 +64,10 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     FrequentItemsService,
     MenuItemSalesService,
     OrderCsvService,
+    OrderFiringService,
     OrderNotificationsService,
     OrderPickupNotificationsService,
+    OrderReviewNotificationsService,
     OrderQrService,
     OrderReviewsService,
     OrderStatsService,
@@ -70,6 +75,7 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     OrdersService,
     PrepEstimateService,
     PurchasedTodayService,
+    QrCardPdfService,
   ],
   exports: [
     MenuItemSalesService,
@@ -78,6 +84,7 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     OrderTicketService,
     OrdersService,
     PrepEstimateService,
+    QrCardPdfService,
   ],
 })
 export class OrdersModule {}

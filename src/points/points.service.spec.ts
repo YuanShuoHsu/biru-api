@@ -417,11 +417,30 @@ describe('PointsService.findAllForOrganization', () => {
     );
   };
 
-  it('列表前先為本店已付款的會員訂單補入點數，不含他店與訪客訂單', async () => {
+  const settledOrderIds = async () =>
+    (
+      await db
+        .select({ id: order.id })
+        .from(order)
+        .where(isNotNull(order.pointsSettledAt))
+    )
+      .map(({ id }) => id)
+      .sort();
+
+  const syncOrganization = (organizationId = ORG) =>
+    service['syncEarned']({ organizationId });
+
+  const syncOrganizations = async () => {
+    for (const organizationId of [ORG, OTHER_ORG])
+      await syncOrganization(organizationId);
+  };
+
+  it('補漏為本店已付款的會員訂單補入點數，不含他店與訪客訂單', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', ORG, null);
     await addPaidOrder('o3', OTHER_ORG, 'bob');
 
+    await syncOrganization();
     const result = await service.findAllForOrganization('biru');
 
     expect(result.total).toBe(1);
@@ -443,6 +462,7 @@ describe('PointsService.findAllForOrganization', () => {
       paymentDate: '2025-12-01',
     });
 
+    await syncOrganization();
     const result = await service.findAllForOrganization('biru');
 
     expect(result.data).toEqual([
@@ -457,6 +477,7 @@ describe('PointsService.findAllForOrganization', () => {
     });
     await addPaidOrder('o3', ORG, 'amy', { paymentDate: '2028-02-29' });
 
+    await syncOrganization();
     const { data } = await service.findAllForOrganization('biru');
 
     expect(data).toEqual(
@@ -511,6 +532,7 @@ describe('PointsService.findAllForOrganization', () => {
       unitPrice: '7',
     });
 
+    await syncOrganization();
     const result = await service.findAllForOrganization('biru');
 
     expect(result.data).toEqual(
@@ -556,7 +578,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('1 點的訂單兩次退一半，只收回 1 點', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '10' });
-      await service.findAllForOrganization('biru');
+      await syncOrganization();
 
       await refund(0.5);
       await refund(0.5);
@@ -566,7 +588,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('5 點的訂單分 30%、30%、40% 退款，合計收回 5 點', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '50' });
-      await service.findAllForOrganization('biru');
+      await syncOrganization();
 
       await refund(0.3);
       await refund(0.3);
@@ -577,7 +599,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('部分退款後再全額退款，收回剩下全部點數', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '50' });
-      await service.findAllForOrganization('biru');
+      await syncOrganization();
 
       await refund(0.5);
       await refund(0.5, true);
@@ -601,6 +623,7 @@ describe('PointsService.findAllForOrganization', () => {
     );
     await addPaidOrder('o1', ORG, 'amy');
 
+    await syncOrganization();
     expect((await service.findAllForOrganization('biru')).total).toBe(0);
   });
 
@@ -633,7 +656,7 @@ describe('PointsService.findAllForOrganization', () => {
         paymentDate: new Date('2026-02-02T00:00:00Z'),
       })
       .where(eq(order.id, 'unpaid'));
-    await service.findAllForOrganization('biru');
+    await syncOrganization();
 
     const earned = await db.select().from(pointTransaction);
     expect(earned).toHaveLength(2);
@@ -646,13 +669,102 @@ describe('PointsService.findAllForOrganization', () => {
     );
   });
 
-  it('只有第一頁會補入點數，換頁不會重掃整店訂單', async () => {
+  it('讀取列表、會員點數、兌換與補扣點都不補入點數，只由每日補漏補入', async () => {
     await addPaidOrder('o1', ORG, 'amy');
+    await client.query(
+      `insert into coupon (id, code, discount_type, discount_value, points_cost) values ('no-sync', 'NOSYNC', 'fixed', 10, 1)
+       on conflict (id) do nothing`,
+    );
 
+    expect((await service.findAllForOrganization('biru')).total).toBe(0);
+    expect((await service.getAllMine('amy')).balance).toBe(0);
+    await expect(service.redeem('amy', 'no-sync')).rejects.toMatchObject({
+      response: { code: 'insufficient' },
+    });
+    await service.adjustForOrganization(
+      'biru',
+      { email: 'amy@example.com', note: '補償', points: 5 },
+      'bob',
+      'admin',
+    );
     expect(
-      (await service.findAllForOrganization('biru', { offset: 10 })).total,
-    ).toBe(0);
-    expect((await service.findAllForOrganization('biru')).total).toBe(1);
+      await db
+        .select()
+        .from(pointTransaction)
+        .where(eq(pointTransaction.type, 'earn')),
+    ).toEqual([]);
+    expect(await settledOrderIds()).toEqual([]);
+
+    await syncOrganization();
+
+    expect((await service.getAllMine('amy')).balance).toBe(15);
+    expect(await settledOrderIds()).toEqual(['o1']);
+  });
+
+  describe('入點判定蓋章', () => {
+    it('補入點數時，已付款且未結束的會員訂單都蓋章，不滿 1 點與啟用前付款的也算', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await addPaidOrder('small', ORG, 'amy', { unitPrice: '9' });
+      await addPaidOrder('beforeEnabled', ORG, 'amy', {
+        paymentDate: '2025-12-01',
+      });
+      await addPaidOrder('guest', ORG, null);
+      await addPaidOrder('unpaid', ORG, 'amy', {
+        orderStatus: 'OrderPaymentDue',
+        paymentDate: null,
+      });
+      await addPaidOrder('cancelled', ORG, 'amy', {
+        orderStatus: 'OrderCancelled',
+      });
+
+      await syncOrganization();
+
+      expect(await settledOrderIds()).toEqual(['beforeEnabled', 'o1', 'small']);
+    });
+
+    it('已蓋章的訂單不再掃描入點', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await client.query(
+        `update "order" set points_settled_at = now() where id = 'o1'`,
+      );
+
+      await syncOrganization();
+      expect((await service.findAllForOrganization('biru')).total).toBe(0);
+      expect((await service.getAllMine('amy')).balance).toBe(0);
+    });
+
+    it('已入點但還沒蓋章的訂單補蓋章，不重複入點', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await db.insert(pointTransaction).values({
+        id: 'earned',
+        orderId: 'o1',
+        points: 10,
+        remainingPoints: 10,
+        type: 'earn',
+        userId: 'amy',
+      });
+
+      await syncOrganizations();
+
+      expect(await settledOrderIds()).toEqual(['o1']);
+      expect(await db.select().from(pointTransaction)).toHaveLength(1);
+    });
+
+    it('補蓋章不改動訂單的 updated_at', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await client.query(
+        `update "order" set updated_at = '2026-02-01' where id = 'o1'`,
+      );
+
+      await syncOrganization();
+
+      const [found] = await db
+        .select({ updatedAt: order.updatedAt })
+        .from(order)
+        .where(eq(order.id, 'o1'));
+      expect(found.updatedAt).toEqual(new Date('2026-02-01T00:00:00Z'));
+      expect(await settledOrderIds()).toEqual(['o1']);
+    });
   });
 
   describe('earnForOrder', () => {
@@ -704,6 +816,28 @@ describe('PointsService.findAllForOrganization', () => {
         );
 
       expect(await db.select().from(pointTransaction)).toEqual([]);
+      expect(await settledOrderIds()).toEqual(['beforeEnabled', 'small']);
+    });
+
+    it('入點後蓋章，已入點的訂單再付款時也蓋章', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await addPaidOrder('earned', ORG, 'amy');
+      await db.insert(pointTransaction).values({
+        id: 'earned',
+        orderId: 'earned',
+        points: 10,
+        remainingPoints: 4,
+        type: 'earn',
+        userId: 'amy',
+      });
+
+      for (const id of ['o1', 'earned'])
+        await db.transaction((tx) =>
+          service.earnForOrder(tx as unknown as DrizzleDB, id),
+        );
+
+      expect(await settledOrderIds()).toEqual(['earned', 'o1']);
+      expect(await db.select().from(pointTransaction)).toHaveLength(2);
     });
 
     it('入點後先抵扣會員的欠點', async () => {
@@ -757,6 +891,59 @@ describe('PointsService.findAllForOrganization', () => {
         service.earnForOrder(tx as unknown as DrizzleDB, id),
       );
     };
+
+    it('補漏中途失敗時不留下沒評定等級的入點，下次補漏照樣升級', async () => {
+      for (const [id, userId] of [
+        ['o1', 'amy'],
+        ['o2', 'bob'],
+      ])
+        await addPaidOrder(id, ORG, userId, {
+          paymentDate: new Date().toISOString(),
+          unitPrice: '600',
+        });
+      vi.spyOn(MemberTiersService.prototype, 'upgrade').mockRejectedValueOnce(
+        new Error('connection lost'),
+      );
+
+      await expect(syncOrganization()).rejects.toThrow('connection lost');
+      expect(await db.select().from(pointTransaction)).toEqual([]);
+      vi.restoreAllMocks();
+      await syncOrganization();
+
+      expect(await tiers()).toEqual(
+        expect.arrayContaining([
+          { tier: 'bronze', userId: 'amy' },
+          { tier: 'bronze', userId: 'bob' },
+        ]),
+      );
+      expect(await settledOrderIds()).toEqual(['o1', 'o2']);
+    });
+
+    it('補漏收回中途失敗時不留下沒重新評定的刪除，下次補漏照樣降級', async () => {
+      await addPaidOrder('o1', ORG, 'amy', {
+        paymentDate: new Date().toISOString(),
+        unitPrice: '600',
+      });
+      await syncOrganization();
+      await client.query(
+        `update "order" set order_status = 'OrderCancelled' where id = 'o1'`,
+      );
+      vi.spyOn(
+        MemberTiersService.prototype,
+        'reassessAfterRefund',
+      ).mockRejectedValueOnce(new Error('connection lost'));
+
+      await expect(syncOrganization()).rejects.toThrow('connection lost');
+      expect(await db.select().from(pointTransaction)).toHaveLength(1);
+      vi.restoreAllMocks();
+      await syncOrganization();
+
+      expect(await db.select().from(pointTransaction)).toEqual([]);
+      expect(await reasons()).toEqual([
+        'starter>bronze:qualified',
+        'bronze>starter:refund',
+      ]);
+    });
 
     it('入點後在同一個 transaction 升級', async () => {
       await addEarnedOrder('o1');
@@ -886,6 +1073,19 @@ describe('PointsService.findAllForOrganization', () => {
           .sort(),
       ).toEqual(['revoke', 'revoked', 'used']);
     });
+
+    it('清掉入點判定的蓋章，之後再付款時重新判定', async () => {
+      await addPaidOrder('o1', ORG, 'amy');
+      await db.transaction((tx) =>
+        service.earnForOrder(tx as unknown as DrizzleDB, 'o1'),
+      );
+
+      await db.transaction((tx) =>
+        service.withdrawUnusedEarn(tx as unknown as DrizzleDB, 'o1'),
+      );
+
+      expect(await settledOrderIds()).toEqual([]);
+    });
   });
 
   it('訪客與已取消的訂單沒有預估點數，資料庫設定清空時未付款訂單仍以每 50 元 1 點預估', async () => {
@@ -964,16 +1164,83 @@ describe('PointsService.findAllForOrganization', () => {
       })
       .where(eq(order.id, 'o1'));
 
+    await syncOrganization();
     expect((await service.findAllForOrganization('biru')).data).toEqual([
       expect.objectContaining({ orderNumber: 'o1', points: 2, type: 'earn' }),
     ]);
   });
 
+  it('可依調整原因與調整人 email 篩選、排序與快速搜尋', async () => {
+    await db.insert(pointTransaction).values([
+      {
+        id: 'a1',
+        adjustedBy: 'bob',
+        note: '補登漏掉的訂單',
+        organizationId: ORG,
+        points: 5,
+        type: 'adjust',
+        userId: 'amy',
+      },
+      {
+        id: 'a2',
+        adjustedBy: 'amy',
+        note: '客訴補償',
+        organizationId: ORG,
+        points: 3,
+        type: 'adjust',
+        userId: 'bob',
+      },
+      {
+        id: 'a3',
+        organizationId: ORG,
+        points: 1,
+        type: 'adjust',
+        userId: 'bob',
+      },
+    ]);
+
+    const ids = async (
+      query: Parameters<typeof service.findAllForOrganization>[1],
+    ) => {
+      const { data, total } = await service.findAllForOrganization(
+        'biru',
+        query,
+      );
+      return { ids: data.map(({ id }) => id), total };
+    };
+
+    expect(
+      await ids({
+        filterField: 'adjustedByEmail',
+        filterOperator: 'equals',
+        filterValue: 'bob@example.com',
+      }),
+    ).toEqual({ ids: ['a1'], total: 1 });
+    expect(
+      await ids({
+        filterField: 'note',
+        filterOperator: 'contains',
+        filterValue: '客訴',
+      }),
+    ).toEqual({ ids: ['a2'], total: 1 });
+    expect(await ids({ quickFilterValue: 'bob@' })).toEqual({
+      ids: ['a3', 'a2', 'a1'],
+      total: 3,
+    });
+    expect(await ids({ quickFilterValue: '漏掉' })).toEqual({
+      ids: ['a1'],
+      total: 1,
+    });
+    expect(
+      await ids({ sortBy: 'adjustedByEmail', sortDirection: 'asc' }),
+    ).toEqual({ ids: ['a2', 'a1', 'a3'], total: 3 });
+  });
+
   it('收回本店已取消訂單的點數，且不列出他店與品牌層的明細', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', OTHER_ORG, 'amy');
-    await service.findAllForOrganization('biru');
-    await service.findAllForOrganization('other');
+    await syncOrganization();
+    await syncOrganization(OTHER_ORG);
     await client.query(
       `update "order" set order_status = 'OrderCancelled' where id in ('o1', 'o2')`,
     );
@@ -984,6 +1251,7 @@ describe('PointsService.findAllForOrganization', () => {
       userId: 'amy',
     });
 
+    await syncOrganization();
     const result = await service.findAllForOrganization('biru');
 
     expect(result.data).toEqual([]);
@@ -1000,7 +1268,7 @@ describe('PointsService.findAllForOrganization', () => {
 
   it('收回已取消訂單時，同時被兌換掉的點數也算進欠點', async () => {
     await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
-    await service.findAllForOrganization('biru');
+    await syncOrganization();
     await client.query(
       `update point_transaction set remaining_points = 30 where order_id = 'o1'`,
     );
@@ -1018,7 +1286,7 @@ describe('PointsService.findAllForOrganization', () => {
       });
     onTestFinished(() => spy.mockRestore());
 
-    await service.findAllForOrganization('biru');
+    await syncOrganization();
 
     expect(
       await db
@@ -1037,7 +1305,7 @@ describe('PointsService.findAllForOrganization', () => {
 
   it('同時收回兩次已取消訂單，部分使用的點數只扣一次', async () => {
     await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
-    await service.findAllForOrganization('biru');
+    await syncOrganization();
     await client.query(
       `update point_transaction set remaining_points = 30 where order_id = 'o1'`,
     );
@@ -1045,10 +1313,7 @@ describe('PointsService.findAllForOrganization', () => {
       `update "order" set order_status = 'OrderCancelled' where id = 'o1'`,
     );
 
-    await Promise.all([
-      service.findAllForOrganization('biru'),
-      service.findAllForOrganization('biru'),
-    ]);
+    await Promise.all([syncOrganization(), syncOrganization()]);
 
     expect(
       await db
@@ -1104,19 +1369,21 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('已取消訂單的點數全部兌換掉時也收回，成為欠點且不重複收回', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
-      await service.findAllForOrganization('biru');
+      await syncOrganization();
       await spendAll('o1');
       await client.query(
         `update "order" set order_status = 'OrderCancelled' where id = 'o1'`,
       );
 
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(-100);
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(-100);
     });
 
     it('退款造成的欠點過了收回列的到期日仍計入餘額', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
-      await service.findAllForOrganization('biru');
+      await syncOrganization();
       await spendAll('o1');
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
@@ -1129,21 +1396,22 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('欠點從之後取得的點數抵扣，那筆點數到期後餘額為 0 而不是負數', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
-      await service.findAllForOrganization('biru');
+      await syncOrganization();
       await client.query(
         `update point_transaction set remaining_points = 30 where order_id = 'o1'`,
       );
       await client.query(
         `update "order" set order_status = 'OrderCancelled' where id = 'o1'`,
       );
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(-70);
 
       await addPaidOrder('o2', ORG, 'amy', {
         paymentDate: '2026-03-01',
         unitPrice: '1000',
       });
-      await service.getAllMine('amy');
-      await service.getAllMine('amy');
+      await syncOrganizations();
+      await syncOrganizations();
 
       expect(await remainingByType('o1')).toEqual([
         { remainingPoints: 0, type: 'earn' },
@@ -1172,7 +1440,9 @@ describe('PointsService.findAllForOrganization', () => {
       });
       await addPaidOrder('o2', ORG, 'amy', { unitPrice: '1000' });
 
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(30);
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(30);
       expect(await remainingByType('o1')).toEqual([
         { remainingPoints: 0, type: 'earn' },
@@ -1214,8 +1484,8 @@ describe('PointsService.findAllForOrganization', () => {
       ]);
       await addPaidOrder('o2', ORG, 'amy', { unitPrice: '1000' });
 
-      await service.getAllMine('amy');
-      await service.getAllMine('amy');
+      await syncOrganizations();
+      await syncOrganizations();
 
       expect(await remainingByType('o1')).toEqual([
         { remainingPoints: 0, type: 'earn' },
@@ -1261,7 +1531,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('現金訂單退回未付款時不收回已用掉的點數，再付款不重複入點，取消後只收回一次', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
-      await service.getAllMine('amy');
+      await syncOrganizations();
       await client.query(
         `update point_transaction set remaining_points = 70 where order_id = 'o1'`,
       );
@@ -1269,6 +1539,7 @@ describe('PointsService.findAllForOrganization', () => {
       await client.query(
         `update "order" set order_status = 'OrderPaymentDue', payment_date = null, amount_per_point = null where id = 'o1'`,
       );
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(70);
       expect(await remainingByType('o1')).toEqual([
         { remainingPoints: 70, type: 'earn' },
@@ -1277,6 +1548,7 @@ describe('PointsService.findAllForOrganization', () => {
       await client.query(
         `update "order" set order_status = 'OrderProcessing', payment_date = '2026-02-02', amount_per_point = 10 where id = 'o1'`,
       );
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(70);
       expect(await remainingByType('o1')).toEqual([
         { remainingPoints: 70, type: 'earn' },
@@ -1285,7 +1557,9 @@ describe('PointsService.findAllForOrganization', () => {
       await client.query(
         `update "order" set order_status = 'OrderCancelled' where id = 'o1'`,
       );
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(-30);
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(-30);
       expect(await remainingByType('o1')).toEqual([
         { remainingPoints: 0, type: 'earn' },
@@ -1296,7 +1570,7 @@ describe('PointsService.findAllForOrganization', () => {
     it('退款時會員還有其他點數就立即抵扣，不留下欠點', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
       await addPaidOrder('o2', OTHER_ORG, 'amy', { unitPrice: '1000' });
-      await service.getAllMine('amy');
+      await syncOrganizations();
       await client.query(
         `update point_transaction set remaining_points = 30 where order_id = 'o1'`,
       );
@@ -1400,6 +1674,7 @@ describe('PointsService.findAllForOrganization', () => {
       await addPaidOrder('o1', ORG, 'amy');
       await addPaidOrder('o2', OTHER_ORG, 'amy', { paymentDate: '2026-03-01' });
 
+      await syncOrganizations();
       const redeemed = await redeemFor(15);
 
       const rows = await allocations();
@@ -1429,7 +1704,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('部分退款收回記在收回列，來源是該訂單的點數', async () => {
       await addPaidOrder('o1', ORG, 'amy');
-      await service.getAllMine('amy');
+      await syncOrganizations();
 
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: false,
@@ -1456,6 +1731,7 @@ describe('PointsService.findAllForOrganization', () => {
         paymentDate: '2026-03-01',
         unitPrice: '1000',
       });
+      await syncOrganizations();
       const redeemed = await redeemFor(70);
 
       await service.revokeForOrder(db as unknown as DrizzleDB, {
@@ -1500,16 +1776,18 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('取消訂單收回剩餘點數記為 cancel，欠點之後從新取得的點數抵扣', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
+      await syncOrganizations();
       await redeemFor(70);
       await client.query(
         `update "order" set order_status = 'OrderCancelled' where id = 'o1'`,
       );
-      await service.getAllMine('amy');
+      await syncOrganizations();
       await addPaidOrder('o2', OTHER_ORG, 'amy', {
         paymentDate: '2026-03-01',
         unitPrice: '1000',
       });
 
+      await syncOrganizations();
       expect((await service.getAllMine('amy')).balance).toBe(30);
 
       const revoked = await revokeOf('o1');
@@ -1539,6 +1817,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('補點抵扣欠點時來源是補點列', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
+      await syncOrganizations();
       await redeemFor(100);
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
@@ -1572,6 +1851,7 @@ describe('PointsService.findAllForOrganization', () => {
       await addPaidOrder('o1', ORG, 'amy');
       await addPaidOrder('o2', OTHER_ORG, 'amy');
 
+      await syncOrganizations();
       const created = await service.adjustForOrganization(
         'biru',
         { email: 'amy@example.com', note: '誤發', points: -4 },
@@ -1609,7 +1889,7 @@ describe('PointsService.findAllForOrganization', () => {
       });
       await addPaidOrder('o2', OTHER_ORG, 'amy', { unitPrice: '1000' });
 
-      await service.getAllMine('amy');
+      await syncOrganizations();
 
       expect(await allocations()).toEqual([
         {
@@ -1625,7 +1905,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('尚未入點的訂單結束時，刪掉的欠點已抵扣的他店點數退回原本那筆', async () => {
       await addPaidOrder('o2', OTHER_ORG, 'amy', { unitPrice: '1000' });
-      await service.getAllMine('amy');
+      await syncOrganizations();
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: false,
@@ -1652,7 +1932,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('多次部分退款從同一筆點數抵扣時，全部退回', async () => {
       await addPaidOrder('o2', OTHER_ORG, 'amy', { unitPrice: '1000' });
-      await service.getAllMine('amy');
+      await syncOrganizations();
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
       for (const ratio of [0.3, 0.3])
         await service.revokeForOrder(db as unknown as DrizzleDB, {
@@ -1703,7 +1983,7 @@ describe('PointsService.findAllForOrganization', () => {
 
     it('退回的點數先抵扣會員其他未抵完的欠點', async () => {
       await addPaidOrder('o2', OTHER_ORG, 'amy', { unitPrice: '1000' });
-      await service.getAllMine('amy');
+      await syncOrganizations();
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: false,
@@ -1748,6 +2028,7 @@ describe('PointsService.findAllForOrganization', () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', ORG, 'bob');
 
+    await syncOrganization();
     const result = await service.findAllForOrganization('biru', {
       filterField: 'userEmail',
       filterOperator: 'contains',
@@ -1762,6 +2043,7 @@ describe('PointsService.findAllForOrganization', () => {
 
   it('補點記下原因與操作者，列入本店明細與會員餘額', async () => {
     await addPaidOrder('o1', ORG, 'amy');
+    await syncOrganizations();
     const created = await service.adjustForOrganization(
       'biru',
       { email: 'AMY@example.com', note: ' 客訴補償 ', points: 30 },
@@ -1791,10 +2073,51 @@ describe('PointsService.findAllForOrganization', () => {
     expect((await service.getAllMine('amy')).balance).toBe(40);
   });
 
-  it('扣點先補入未入點的訂單，只從本店剩餘點數扣', async () => {
+  it('補扣點列出調整人的姓名與 email，其他明細為 null', async () => {
+    await addPaidOrder('o1', ORG, 'amy');
+    await syncOrganization();
+    await db
+      .update(schema.user)
+      .set({ name: 'Bob 店長' })
+      .where(eq(schema.user.id, 'bob'));
+    const created = await service.adjustForOrganization(
+      'biru',
+      { email: 'amy@example.com', note: '客訴補償', points: 30 },
+      'bob',
+      'admin',
+    );
+
+    expect(created).toEqual(
+      expect.objectContaining({
+        adjustedByEmail: 'bob@example.com',
+        adjustedByName: 'Bob 店長',
+      }),
+    );
+    const { data } = await service.findAllForOrganization('biru');
+    expect(data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          adjustedByEmail: 'bob@example.com',
+          adjustedByName: 'Bob 店長',
+          id: created.id,
+          type: 'adjust',
+          userEmail: 'amy@example.com',
+        }),
+        expect.objectContaining({
+          adjustedByEmail: null,
+          adjustedByName: null,
+          type: 'earn',
+        }),
+      ]),
+    );
+    expect(data).toHaveLength(2);
+  });
+
+  it('扣點只從本店剩餘點數扣', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', OTHER_ORG, 'amy');
 
+    await syncOrganizations();
     const created = await service.adjustForOrganization(
       'biru',
       { email: 'amy@example.com', note: '誤發', points: -4 },
@@ -1854,6 +2177,7 @@ describe('PointsService.findAllForOrganization', () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', OTHER_ORG, 'amy');
 
+    await syncOrganizations();
     await expect(
       service.adjustForOrganization(
         'biru',
@@ -2187,6 +2511,21 @@ describe('PointsService.redeem', () => {
       .from(pointTransaction)
       .where(eq(pointTransaction.id, 'earn'));
     expect(earn.remainingPoints).toBe(15);
+  });
+
+  it('點數商店不列出已達每人兌換上限的優惠券', async () => {
+    await client.exec(
+      `insert into coupon (id, code, discount_type, discount_value, points_cost) values ('c2', 'MOCHA', 'fixed', 10, 6)`,
+    );
+    const redeemableIds = async () =>
+      (await service.getAllMine(USER)).redeemableCoupons.map(({ id }) => id);
+
+    expect(await redeemableIds()).toEqual(['c1', 'c2']);
+
+    await service.redeem(USER, 'c1');
+    await service.redeem(USER, 'c2');
+
+    expect(await redeemableIds()).toEqual(['c2']);
   });
 
   it.each([

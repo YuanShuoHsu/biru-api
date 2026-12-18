@@ -155,6 +155,13 @@
       "detail": "轮到您时我们会再发邮件通知，也可以随时点击下方按钮查看当前进度。",
       "action": "查看排队进度"
     },
+    "asked": {
+      "subject": "{organizationName}：{ticketNumber} 快轮到您了",
+      "title": "快轮到您了",
+      "intro": "您在 {organizationName} 的排队号码 {ticketNumber}（{partySize} 位）快轮到了。",
+      "detail": "还要保留排队吗？请点击下方按钮保留或取消排队。",
+      "action": "保留或取消排队"
+    },
     "called": {
       "subject": "{organizationName}：轮到 {ticketNumber} 了",
       "title": "轮到您了",
@@ -182,6 +189,14 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "order_review_reply": {
+    "subject": "{organizationName} 回复了您对订单 {orderNumber} 的反馈",
+    "title": "店家已回复您的反馈",
+    "intro": "{organizationName} 回复了您对订单 {orderNumber} 的反馈：",
+    "action": "查看回复",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "low_stock_digest": {
     "subject": "{organizationName}：{count} 项食材低于警示量",
     "title": "低库存提醒",
@@ -189,6 +204,13 @@
     "item": "{name}：剩 {level} {unit}（警示量 {threshold} {unit}，缺 {shortage} {unit}）",
     "no_supplier": "未指定供应商",
     "action": "查看低库存食材",
+    "expiring_today": "今天到期：{count} 项，请优先使用",
+    "expired": "已过期：{count} 项，请确认已丢弃",
+    "expiry_item": "{name}：{quantity} {unit}",
+    "expiry_subject": "{organizationName}：{count} 项食材今天到期或已过期",
+    "expiry_title": "食材效期提醒",
+    "expiry_intro": "{organizationName} 有 {count} 项食材今天到期或已过期，今天到期的请优先使用，已过期的请确认已丢弃。",
+    "expiry_action": "查看食材",
     "units": {
       "GRM": "g",
       "KGM": "kg",
@@ -196,6 +218,37 @@
       "MLT": "mL",
       "H87": "个"
     },
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "price_change_digest": {
+    "subject": "{organizationName}：{count} 项食材报价变动 {threshold} 以上",
+    "title": "食材报价变动提醒",
+    "intro": "{organizationName} 昨天有 {count} 项食材的单位价格与前一次报价相比变动 {threshold} 以上，请检查用到它们的品项成本与售价。",
+    "increased": "涨价：{count} 项",
+    "decreased": "降价：{count} 项",
+    "item": "{name}：{price}／{quantity} {unit}（单位价格变动 {rate}）",
+    "action": "查看食材",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "purchase_order": {
+    "subject": "{organizationName} 采购单",
+    "title": "采购单",
+    "intro": "{supplierName} 您好，{organizationName} 向您下单，品项与数量请见附件中的采购单 PDF。",
+    "note": "备注：{note}",
+    "salutation": "{organizationName} 敬上"
+  },
+  "maintenance_digest": {
+    "subject": "{organizationName}：{count} 项设备保养已逾期或将在 {days} 天内到期",
+    "title": "设备保养提醒",
+    "intro": "{organizationName} 有 {count} 项设备保养已逾期或将在 {days} 天内到期，请完成保养后记录。",
+    "overdue": "已逾期：{count} 项",
+    "due_today": "今天到期：{count} 项",
+    "due_soon": "{days} 天内到期：{count} 项",
+    "item": "{equipment}：{task}（到期日 {date}）",
+    "item_servings": "{equipment}：{task}（上次保养后已出餐 {servings} 份，周期 {interval} 份）",
+    "action": "查看仪表板",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -213,6 +266,10 @@
     "item": "{name}：{sold} 份",
     "point_adjustments": "猫罐头人工调整（{count} 笔，合计 {total} 个）",
     "point_adjustment": "{adjuster} 为 {member} 调整 {points} 个猫罐头：{reason}",
+    "low_reviews": "低分反馈（{count} 条）",
+    "low_review": "订单 {orderNumber}：{rating} 星，{comment}",
+    "low_review_no_comment": "订单 {orderNumber}：{rating} 星",
+    "low_reviews_more": "另有 {count} 条，请到“订单反馈”页查看",
     "action": "查看运营仪表板",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
@@ -220,14 +277,20 @@
   "platform_daily_digest": {
     "subject": "{date} 全平台营业总览",
     "title": "昨日全平台总览",
-    "intro": "{date} 共有 {count} 家门店有营业或猫罐头调整，或目前有低库存食材，各门店概况如下；点击门店名称可打开该店的仪表板。",
+    "intro": "{date} 共有 {count} 家门店有营业、猫罐头调整或低分反馈，或目前有低库存、今天到期或已过期的食材，各门店概况如下；点击门店名称可打开该店的仪表板。",
+    "intro_no_stores": "{date} 没有门店有营业、猫罐头调整或低分反馈，目前也没有低库存、今天到期或已过期的食材。",
     "refunds": "退款：{refundedOrders} 笔",
     "top_items": "热销品项：{items}",
     "item": "{name} {sold} 份",
     "point_adjustments": "猫罐头人工调整：{adjustments} 笔，合计 {points} 个",
+    "low_reviews": "低分反馈：{count} 条",
     "low_stock": "目前低库存食材：{lowStock} 项",
     "low_stock_item": "{item}，供应商：{supplier}",
+    "expiring_today": "今天到期食材：{count} 项",
+    "expired": "已过期食材：{count} 项",
     "sales_unavailable": "这家门店的营业统计暂时无法取得，请到仪表板查看。",
+    "image_storage": "图片存储空间",
+    "swept_images": "已删除超过 7 天没有任何数据使用的图片：{count} 张",
     "action": "查看所有门店",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
@@ -237,6 +300,35 @@
     "title": "猫罐头即将到期",
     "intro": "您有 {points} 个猫罐头将于 {date} 到期，到期后将无法使用，请在到期前兑换。",
     "action": "查看我的猫罐头",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "name_rejected": {
+    "subject": "请更新您的会员名称",
+    "title": "您的会员名称需要修改",
+    "intro": "您的会员名称未通过审核，因此不会公开显示。请到个人资料设置改用其他名称。",
+    "action": "修改我的名称",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "invoice_filing_reminder": {
+    "subject": "{organizationName}：{period} 发票申报提醒，请于 {deadline} 前完成申报",
+    "title": "发票申报提醒",
+    "intro": "{organizationName} 上一期（{period}）已结束，请核对下方摘要并处理待处理的异常，再到财政部电子发票整合服务平台下载媒体申报文件（也可交由会计师下载），最迟于 {deadline} 前完成营业税申报（遇假日顺延）。",
+    "summary": "摘要",
+    "issued": "开立：{count} 张，{amount}",
+    "voided": "其中作废：{count} 张，{amount}",
+    "allowances": "折让：{count} 张，{amount}",
+    "net": "净额：{amount}（税额 {tax}）",
+    "no_sales": "本期没有开立发票或折让，仍须办理零申报。",
+    "anomalies": "待处理异常：{count} 笔",
+    "anomaly_item": "订单 {orderNumber}：{kind}",
+    "anomaly_kinds": {
+      "notIssued": "未开立发票",
+      "refundInvoiceFailed": "退款发票处理失败"
+    },
+    "more": "另有 {count} 笔",
+    "action": "查看发票报表",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },

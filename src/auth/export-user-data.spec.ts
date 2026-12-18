@@ -98,6 +98,7 @@ describe('POST /export-user-data', () => {
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => zhTW } as never),
       {} as never,
+      { moderate: async () => 'pending' },
     );
     const testOptions = {
       ...options,
@@ -125,9 +126,9 @@ describe('POST /export-user-data', () => {
        values ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
     );
     await client.query(
-      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, user_id, idempotency_key) values
-         ('ann-order', '{}', 'pickup', 'A001', 'Cash', 'biru', 100, $1, 'ann-key'),
-         ('bo-order', '{}', 'pickup', 'B001', 'Cash', 'biru', 200, $2, null)`,
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, user_id, idempotency_key, locale) values
+         ('ann-order', '{}', 'pickup', 'A001', 'Cash', 'biru', 100, $1, 'ann-key', 'ja'),
+         ('bo-order', '{}', 'pickup', 'B001', 'Cash', 'biru', 200, $2, null, null)`,
       [ann, bo],
     );
     await client.query(
@@ -184,6 +185,9 @@ describe('POST /export-user-data', () => {
          ('ann-push', 'https://push.example.com/ann-endpoint', 'ann-p256dh', 'ann-push-auth', 'zh-TW', 'storefront', $1),
          ('bo-push', 'https://push.example.com/bo-endpoint', 'bo-p256dh', 'bo-push-auth', 'zh-TW', 'storefront', $2)`,
       [ann, bo],
+    );
+    await client.query(
+      `insert into push_subscription_target (id, subscription_id, order_id) values ('ann-push-target', 'ann-push', 'ann-order')`,
     );
     await client.query(
       `insert into shared_cart (id, organization_id, code, mode) values ('cart', 'biru', 'CART', 'dineIn')`,
@@ -330,7 +334,9 @@ describe('POST /export-user-data', () => {
       ],
       coupons: [],
       waitlistTickets: [],
-      pushSubscriptions: [{ id: 'ann-push' }],
+      pushSubscriptions: [
+        { id: 'ann-push', targets: [{ orderId: 'ann-order' }] },
+      ],
       sharedCarts: [{ id: 'ann-participant', nickname: 'Ann' }],
       employment: {
         employees: [{ id: 'ann-employee' }],
@@ -363,6 +369,7 @@ describe('POST /export-user-data', () => {
     expect(data.orders).toEqual([
       expect.not.objectContaining({ idempotencyKey: expect.anything() }),
     ]);
+    expect(data.orders).toEqual([expect.objectContaining({ locale: 'ja' })]);
     expect(data.sessions).toEqual([
       expect.not.objectContaining({ token: expect.anything() }),
     ]);

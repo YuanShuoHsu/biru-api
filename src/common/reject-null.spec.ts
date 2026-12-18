@@ -2,6 +2,8 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 import { CancelAttendanceShiftDto } from '../attendance/dto/create-attendance-shifts.dto.js';
+import { CreateCatalogItemDto } from '../catalog/dto/create-catalog-item.dto.js';
+import { UpdateCatalogItemDto } from '../catalog/dto/update-catalog-item.dto.js';
 import {
   CreateCouponDto,
   UpdateCouponDto,
@@ -13,7 +15,10 @@ import {
   UpdateRecipeDto,
   UpdateRecipeIngredientDto,
 } from '../inventory/dto/create-recipe.dto.js';
-import { UpdateSupplierDto } from '../inventory/dto/create-supplier.dto.js';
+import {
+  CreateSupplierDto,
+  UpdateSupplierDto,
+} from '../inventory/dto/create-supplier.dto.js';
 import { CreateModifierGroupDto } from '../menus/dto/create-modifier-group.dto.js';
 import { CreateModifierDto } from '../menus/dto/create-modifier.dto.js';
 import { CreateOfferDto } from '../menus/dto/create-offer.dto.js';
@@ -67,6 +72,10 @@ const notNullable: [Dto, string][] = [
   [UpdateIngredientDto, 'eligibleQuantity'],
   [UpdateIngredientDto, 'eligibleQuantityUnitCode'],
   [UpdateSupplierDto, 'name'],
+  [CreateSupplierDto, 'uniformInvoice'],
+  [UpdateSupplierDto, 'uniformInvoice'],
+  [CreateCatalogItemDto, 'discontinued'],
+  [UpdateCatalogItemDto, 'discontinued'],
   [UpdateRecipeDto, 'name'],
   [CreateRecipeDto, 'recipeYield'],
   [UpdateRecipeDto, 'recipeYield'],

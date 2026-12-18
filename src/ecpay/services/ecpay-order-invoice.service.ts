@@ -70,7 +70,6 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { order } from '../../db/schema/orders.js';
-import { organization } from '../../db/schema/organizations.js';
 import { user } from '../../db/schema/users.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
@@ -85,7 +84,7 @@ import {
   COUNTED_ORDER_STATUSES,
   isCountedOrder,
 } from '../../orders/counted-orders.js';
-import { organizationNotFoundError } from '../../common/utils/organizations.js';
+import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { notFoundError } from '../../orders/order-errors.js';
 import type { PrintJobDto } from '../../printers/dto/printer.dto.js';
 
@@ -236,8 +235,7 @@ export class EcpayOrderInvoiceService {
 
         this.emitOrderUpdated(organizationId, orderId);
 
-        if (isPrintable(updated))
-          await this.enqueueOriginalQuietly(id, organizationId);
+        if (isPrintable(updated)) await this.enqueueOriginalQuietly(id);
 
         this.logger.warn(
           `發票 ${id} 在綠界已開立但本機未記錄，已補上 ${result.IIS_Number}`,
@@ -260,13 +258,12 @@ export class EcpayOrderInvoiceService {
     organizationSlug: string,
     orderId: string,
   ): Promise<Invoice> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
-    return this.issue(orderId, org.id);
+    return this.issue(orderId, organizationId);
   }
 
   private async issueQuietly(orderId: string): Promise<Invoice | undefined> {
@@ -348,20 +345,14 @@ export class EcpayOrderInvoiceService {
 
     this.emitOrderUpdated(found.sellerId, orderId);
 
-    if (isPrintable(updated))
-      await this.enqueueOriginalQuietly(updated.id, found.sellerId);
+    if (isPrintable(updated)) await this.enqueueOriginalQuietly(updated.id);
 
     return updated;
   }
 
-  private async enqueueOriginalQuietly(invoiceId: string, sellerId: string) {
+  private async enqueueOriginalQuietly(invoiceId: string) {
     try {
-      if (await this.invoicePrinterService.hasPrinter(sellerId))
-        await this.invoicePrinterService.enqueue(
-          invoiceId,
-          sellerId,
-          'original',
-        );
+      await this.invoicePrinterService.enqueueIssued(invoiceId);
     } catch (error) {
       this.logger.error(
         `發票 ${invoiceId} 已開立但排入列印佇列失敗，需由後台手動列印`,
@@ -535,14 +526,13 @@ export class EcpayOrderInvoiceService {
     { customerIdentifier, customerName, reason }: VoidInvoiceDto,
     operatorId?: string,
   ): Promise<Invoice> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, organizationId)),
       with: { invoices: { with: { allowances: true } } },
     });
 
@@ -607,7 +597,7 @@ export class EcpayOrderInvoiceService {
       });
     }
 
-    this.emitOrderUpdated(org.id, orderId);
+    this.emitOrderUpdated(organizationId, orderId);
 
     return (await this.issueQuietly(orderId)) ?? reissued;
   }
@@ -616,14 +606,13 @@ export class EcpayOrderInvoiceService {
     organizationSlug: string,
     orderId: string,
   ): Promise<OrderInvoiceVerificationDto> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, organizationId)),
       with: {
         invoices: {
           orderBy: (invoices, { desc }) => desc(invoices.createdAt),
@@ -657,14 +646,13 @@ export class EcpayOrderInvoiceService {
     organizationSlug: string,
     orderId: string,
   ): Promise<VoidedInvoiceDto[]> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, organizationId)),
       columns: { id: true },
     });
     if (!found) throw notFoundError('orderNotFound');
@@ -693,14 +681,13 @@ export class EcpayOrderInvoiceService {
     organizationSlug: string,
     orderId: string,
   ): Promise<{ data: PrintableInvoice; organizationId: string }> {
-    const org = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, organizationSlug),
-      columns: { id: true },
-    });
-    if (!org) throw organizationNotFoundError();
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
 
     const found = await this.db.query.order.findFirst({
-      where: and(eq(order.id, orderId), eq(order.sellerId, org.id)),
+      where: and(eq(order.id, orderId), eq(order.sellerId, organizationId)),
       with: { invoices: true },
     });
 
@@ -708,7 +695,7 @@ export class EcpayOrderInvoiceService {
     if (!data) throw invoiceNotFoundError('invoiceNotFound');
     if (!isPrintable(data)) throw conflictError('notPrintable');
 
-    return { data, organizationId: org.id };
+    return { data, organizationId };
   }
 
   private async getPrint(

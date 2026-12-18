@@ -41,14 +41,7 @@ describe('WaitlistService.createTicket number after midnight', () => {
       addressRegion: '臺北市',
       postalCode: '100',
       streetAddress: '忠孝西路一段 1 號',
-    });
-    await db.insert(schema.waitlistSetting).values({
-      organizationId: 'store',
-      enabled: true,
-      groups: [
-        { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
-        { maxPartySize: 4, minPartySize: 3, prefix: 'B' },
-      ],
+      dineInTableCount: 4,
     });
   }, 60_000);
 
@@ -132,5 +125,33 @@ describe('WaitlistService.createTicket number after midnight', () => {
     });
 
     expect(moved.ticketNumber).toBe('B006');
+  });
+
+  it('marks a ticket that joins within 2 parties of its turn as already asked, in the group it joins', async () => {
+    const tickets = [];
+    for (const phoneNumber of [
+      '+886912345601',
+      '+886912345602',
+      '+886912345603',
+      '+886912345604',
+    ])
+      tickets.push(await takeTicket(phoneNumber));
+    const askedAt = async (id: string) =>
+      (
+        await db.query.waitlistTicket.findFirst({
+          where: (row, { eq }) => eq(row.id, id),
+        })
+      )?.askedAt;
+
+    expect(await askedAt(tickets[2].id)).toBeInstanceOf(Date);
+    expect(await askedAt(tickets[3].id)).toBeNull();
+
+    await service.updateTicket('biru', tickets[3].id, {
+      name: '王小明',
+      partySize: 3,
+      phoneNumber: '+886912345604',
+    });
+
+    expect(await askedAt(tickets[3].id)).toBeInstanceOf(Date);
   });
 });

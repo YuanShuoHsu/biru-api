@@ -1,13 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { and, asc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { union } from 'drizzle-orm/pg-core';
 
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
-import {
-  ingredient,
-  recipe,
-  recipeIngredient,
-} from '../db/schema/inventory.js';
 import {
   menu,
   menuItem,
@@ -39,15 +35,19 @@ export const keepAutoSoldOut = (
         autoSoldOut: sql<boolean>`${table.autoSoldOut} and ${table.availability} is not distinct from ${availability}::item_availability`,
       };
 
-const soldOutChanges = <
-  T extends {
+const isShort = ({
+  inventoryLevel,
+}: {
+  inventoryLevel: { value?: number } | null;
+}) => typeof inventoryLevel?.value === 'number' && inventoryLevel.value < 1;
+
+const soldOutChanges = (
+  rows: {
     autoSoldOut: boolean;
     availability: ItemAvailability | null;
     id: string;
-  },
->(
-  rows: T[],
-  isShort: (row: T) => boolean,
+    inventoryLevel: { value?: number } | null;
+  }[],
 ) => ({
   toInStock: rows
     .filter(
@@ -89,13 +89,23 @@ export class MenuStockService {
     if (organizationId)
       return (await this.resetOrganizationDailyLimits(organizationId)) ? 1 : 0;
 
-    const organizations = await this.db
-      .selectDistinct({ id: menu.organizationId })
-      .from(offer)
-      .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
-      .innerJoin(menu, eq(menu.id, menuItem.menuId))
-      .where(isNotNull(offer.dailyLimit))
-      .orderBy(asc(menu.organizationId));
+    const organizations = await union(
+      this.db
+        .selectDistinct({ id: menu.organizationId })
+        .from(offer)
+        .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+        .innerJoin(menu, eq(menu.id, menuItem.menuId))
+        .where(isNotNull(offer.dailyLimit)),
+      this.db
+        .selectDistinct({ id: menu.organizationId })
+        .from(modifier)
+        .innerJoin(
+          modifierGroup,
+          eq(modifierGroup.id, modifier.modifierGroupId),
+        )
+        .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+        .where(isNotNull(modifier.dailyLimit)),
+    ).orderBy(asc(menu.organizationId));
 
     let reset = 0;
     for (const { id } of organizations)
@@ -141,7 +151,6 @@ export class MenuStockService {
           availability: offer.availability,
           id: offer.id,
           inventoryLevel: offer.inventoryLevel,
-          menuItemId: offer.menuItemId,
         })
         .from(offer)
         .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
@@ -154,6 +163,7 @@ export class MenuStockService {
           autoSoldOut: modifier.autoSoldOut,
           availability: modifier.availability,
           id: modifier.id,
+          inventoryLevel: modifier.inventoryLevel,
         })
         .from(modifier)
         .innerJoin(
@@ -166,13 +176,7 @@ export class MenuStockService {
             eq(menu.organizationId, organizationId),
             or(
               eq(modifier.autoSoldOut, true),
-              inArray(
-                modifier.id,
-                tx
-                  .select({ id: recipe.modifierId })
-                  .from(recipe)
-                  .where(eq(recipe.organizationId, organizationId)),
-              ),
+              isNotNull(modifier.inventoryLevel),
             ),
           ),
         )
@@ -180,48 +184,8 @@ export class MenuStockService {
         .for('update', { of: modifier });
       if (!offers.length && !modifiers.length) return false;
 
-      const materials = await tx
-        .select({
-          inventoryLevel: ingredient.inventoryLevel,
-          menuItemId: recipe.menuItemId,
-          modifierId: recipe.modifierId,
-          recipeYield: recipe.recipeYield,
-          requiredQuantity: recipeIngredient.requiredQuantity,
-        })
-        .from(recipe)
-        .innerJoin(recipeIngredient, eq(recipeIngredient.recipeId, recipe.id))
-        .innerJoin(ingredient, eq(ingredient.id, recipeIngredient.ingredientId))
-        .where(
-          and(
-            eq(recipe.organizationId, organizationId),
-            or(isNotNull(recipe.menuItemId), isNotNull(recipe.modifierId)),
-            gt(recipeIngredient.requiredQuantity, '0'),
-            eq(ingredient.unlimitedStock, false),
-          ),
-        );
-
-      const shortRecipes = materials.filter(
-        ({ inventoryLevel, recipeYield, requiredQuantity }) =>
-          Number(inventoryLevel) <
-          Number(requiredQuantity) / recipeYield - QUANTITY_TOLERANCE,
-      );
-      const shortMenuItems = new Set(
-        shortRecipes.map(({ menuItemId }) => menuItemId),
-      );
-      const shortModifiers = new Set(
-        shortRecipes.map(({ modifierId }) => modifierId),
-      );
-
-      const offerChanges = soldOutChanges(
-        offers,
-        ({ inventoryLevel, menuItemId }) =>
-          (typeof inventoryLevel?.value === 'number' &&
-            inventoryLevel.value < 1) ||
-          shortMenuItems.has(menuItemId),
-      );
-      const modifierChanges = soldOutChanges(modifiers, ({ id }) =>
-        shortModifiers.has(id),
-      );
+      const offerChanges = soldOutChanges(offers);
+      const modifierChanges = soldOutChanges(modifiers);
 
       const updatedAt = new Date();
       for (const [table, { toInStock, toSoldOut }] of [

@@ -15,7 +15,7 @@ import {
   or,
 } from 'drizzle-orm';
 
-import { PICKUP_MAX_ADVANCE_DAYS } from '../common/constants/pickup.js';
+import { PICKUP_ADVANCE_DAYS } from '../common/constants/pickup.js';
 import {
   DAY_MS,
   platformDateString,
@@ -28,7 +28,6 @@ import {
 } from '../common/utils/opening-hours.js';
 import {
   findSpecialHours,
-  getOrganizationIdBySlug,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { pgErrorCode } from '../common/utils/pg-errors.js';
@@ -76,7 +75,6 @@ import {
 type AffectingOrganization = {
   id: string;
   openingHours: string | null;
-  pickupCutoffMinutes: number;
 };
 
 const codeOf = (error: unknown): string | undefined => {
@@ -100,7 +98,7 @@ const closedPickup = (
   return (pickupTime: Date) =>
     [pickupTime, new Date(pickupTime.getTime() - DAY_MS)].some(
       (date) => specialHoursOn(specialHours, platformDateString(date)).length,
-    ) && !!pickupHoursError(calendar, org.pickupCutoffMinutes, pickupTime);
+    ) && !!pickupHoursError(calendar, pickupTime);
 };
 
 @Injectable()
@@ -114,12 +112,7 @@ export class SpecialHoursService {
     private readonly waitlistService: WaitlistService,
   ) {}
 
-  async findUpcoming(organizationSlug: string): Promise<SpecialHoursDto[]> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
-
+  async findUpcoming(organizationId: string): Promise<SpecialHoursDto[]> {
     return this.db.query.organizationSpecialHours.findMany({
       where: and(
         eq(organizationSpecialHours.organizationId, organizationId),
@@ -334,7 +327,7 @@ export class SpecialHoursService {
   private async findAffecting(organizationSlug: string) {
     const org = await this.db.query.organization.findFirst({
       where: eq(organization.slug, organizationSlug),
-      columns: { id: true, openingHours: true, pickupCutoffMinutes: true },
+      columns: { id: true, openingHours: true },
     });
     if (!org) throw organizationNotFoundError();
 
@@ -343,7 +336,7 @@ export class SpecialHoursService {
       this.db,
       org.id,
       new Date(now.getTime() - DAY_MS),
-      new Date(now.getTime() + (PICKUP_MAX_ADVANCE_DAYS + 2) * DAY_MS),
+      new Date(now.getTime() + (PICKUP_ADVANCE_DAYS + 2) * DAY_MS),
     );
 
     return { org, specialHours };
@@ -457,13 +450,9 @@ export class SpecialHoursService {
   }
 
   async create(
-    organizationSlug: string,
+    organizationId: string,
     dto: CreateSpecialHoursDto,
   ): Promise<SpecialHoursDto> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
     this.assertUpcomingRange(dto);
 
     const [created] = await this.rejectOverlap(
@@ -478,14 +467,10 @@ export class SpecialHoursService {
   }
 
   async update(
-    organizationSlug: string,
+    organizationId: string,
     id: string,
     dto: UpdateSpecialHoursDto,
   ): Promise<SpecialHoursDto> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
     const where = and(
       eq(organizationSpecialHours.organizationId, organizationId),
       eq(organizationSpecialHours.id, id),
@@ -511,12 +496,7 @@ export class SpecialHoursService {
     return updated;
   }
 
-  async remove(organizationSlug: string, id: string): Promise<void> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
-
+  async remove(organizationId: string, id: string): Promise<void> {
     const deleted = await this.db
       .delete(organizationSpecialHours)
       .where(

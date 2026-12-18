@@ -72,9 +72,6 @@ export type BooleanFilterField = (typeof BOOLEAN_FILTER_FIELDS)[number];
 export type DateFilterField = (typeof DATE_FILTER_FIELDS)[number];
 type FilterField = (typeof ALL_FILTER_FIELDS)[number];
 
-export const SEARCH_OPERATORS = ['contains', 'startsWith', 'endsWith'] as const;
-export type SearchOperator = (typeof SEARCH_OPERATORS)[number];
-
 const SORT_FIELDS = [
   'name',
   'email',
@@ -144,29 +141,6 @@ export class ListUsersQueryDto {
   )
   @IsString({ each: true })
   quickFilterEnums?: string[];
-
-  @ApiPropertyOptional({
-    description: 'Search 欄位',
-    enum: STRING_FILTER_FIELDS,
-    enumName: 'UserSearchField',
-  })
-  @IsOptional()
-  @IsIn(STRING_FILTER_FIELDS)
-  searchField?: StringFilterField;
-
-  @ApiPropertyOptional({
-    description: 'Search 運算子',
-    enum: SEARCH_OPERATORS,
-    enumName: 'UserSearchOperator',
-  })
-  @IsOptional()
-  @IsIn(SEARCH_OPERATORS)
-  searchOperator?: SearchOperator;
-
-  @ApiPropertyOptional({ description: 'Search 值' })
-  @IsOptional()
-  @IsString()
-  searchValue?: string;
 
   @ApiPropertyOptional({
     description: '排序欄位',

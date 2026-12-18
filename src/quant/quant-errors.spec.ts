@@ -38,7 +38,10 @@ describe('badRequestError', () => {
   });
 
   it('回應帶代碼與帶參數翻譯的訊息', () => {
-    const t = vi.fn((key: string) => `translated:${key}`);
+    const t = vi.fn(
+      (key: string, options?: { args?: object }) =>
+        `translated:${key}:${JSON.stringify(options?.args)}`,
+    );
     vi.spyOn(I18nContext, 'current').mockReturnValue({
       t,
     } as unknown as I18nContext);
@@ -50,9 +53,8 @@ describe('badRequestError', () => {
     expect(error.getResponse()).toEqual({
       code: 'exchangeRejected',
       error: 'Bad Request',
-      message: 'translated:common.quant.exchangeRejected',
+      message: `translated:common.quant.exchangeRejected:${JSON.stringify(args)}`,
     });
-    expect(t).toHaveBeenCalledWith('common.quant.exchangeRejected', { args });
   });
 
   it('沒有請求語系時以代碼當訊息', () => {

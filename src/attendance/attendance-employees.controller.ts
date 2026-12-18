@@ -7,11 +7,14 @@ import {
   Put,
   Query,
   Req,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiExtraModels,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -26,8 +29,12 @@ import type { AuthRequest } from '../menus/guards/roles.guard.js';
 import { OccupationalIndustryRateResponseDto } from '../payroll/dto/payroll-rule-set-response.dto.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceEmployeeCsvService } from './attendance-employee-csv.service.js';
 import { AttendanceEmployeesService } from './attendance-employees.service.js';
-import { AttendanceEmployeePaginationQueryDto } from './dto/attendance-employee-pagination-query.dto.js';
+import {
+  AttendanceEmployeeExportQueryDto,
+  AttendanceEmployeePaginationQueryDto,
+} from './dto/attendance-employee-pagination-query.dto.js';
 import {
   AttendanceContextResponseDto,
   AttendanceEmployeeResponseDto,
@@ -47,6 +54,7 @@ import { SaveAttendanceSettingsDto } from './dto/save-attendance-settings.dto.js
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceEmployeesController {
   constructor(
+    private readonly attendanceEmployeeCsvService: AttendanceEmployeeCsvService,
     private readonly attendanceEmployeesService: AttendanceEmployeesService,
   ) {}
 
@@ -69,6 +77,27 @@ export class AttendanceEmployeesController {
     @Query() query: AttendanceEmployeePaginationQueryDto,
   ): Promise<AttendanceMembersResponseDto> {
     return this.attendanceEmployeesService.members(actor(req, session), query);
+  }
+
+  @Get('members/export.csv')
+  @Roles({ employee: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出組織成員與其出勤設定 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportMembers(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceEmployeeExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.attendanceEmployeeCsvService.members(
+      actor(req, session),
+      query,
+    );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="attendance-members.csv"',
+    });
   }
 
   @Get('legal-status-obligations')

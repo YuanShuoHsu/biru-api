@@ -1,10 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import {
-  getPickupMaxLeadMinutes,
-  PICKUP_MAX_ADVANCE_DAYS,
-} from '../../common/constants/pickup.js';
+import { PICKUP_MAX_LEAD_MINUTES } from '../../common/constants/pickup.js';
 
 import { PrepEstimateQueryDto } from './prep-estimate-query.dto.js';
 
@@ -24,13 +21,10 @@ describe('PrepEstimateQueryDto', () => {
     expect(dto.leadMinutes).toBe(25);
   });
 
-  it.each([
-    '-1',
-    '2.5',
-    'abc',
-    '1e308',
-    String(getPickupMaxLeadMinutes(PICKUP_MAX_ADVANCE_DAYS) + 1),
-  ])('rejects %s', async (leadMinutes) => {
-    expect((await parse({ leadMinutes })).errors).toHaveLength(1);
-  });
+  it.each(['-1', '2.5', 'abc', '1e308', String(PICKUP_MAX_LEAD_MINUTES + 1)])(
+    'rejects %s',
+    async (leadMinutes) => {
+      expect((await parse({ leadMinutes })).errors).toHaveLength(1);
+    },
+  );
 });

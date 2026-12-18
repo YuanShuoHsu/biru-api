@@ -59,7 +59,7 @@ const REDUCED_PAY_EXCLUDED_KINDS: readonly StatutoryLeaveKind[] = [
   'miscarriage5',
 ];
 
-export function seniority(hiredAt: Date, terminatedAt: Date) {
+function seniority(hiredAt: Date, terminatedAt: Date) {
   let months = 0;
   while (anniversary(hiredAt, months + 1) <= terminatedAt) months++;
   const days = Math.round(
@@ -72,12 +72,12 @@ export function seniority(hiredAt: Date, terminatedAt: Date) {
 
 type Seniority = ReturnType<typeof seniority>;
 
-export function noticeDays({ years, months }: Seniority) {
+function noticeDays({ years, months }: Seniority) {
   const total = years * 12 + months;
   return total < 3 ? 0 : total < 12 ? 10 : total < 36 ? 20 : 30;
 }
 
-export function severanceMonths(
+function severanceMonths(
   { years, months, days }: Seniority,
   pensionScheme: boolean,
 ) {
@@ -94,7 +94,7 @@ export function severanceMonths(
   };
 }
 
-export function retirementIncome(
+function retirementIncome(
   table: WithholdingTable,
   amountCents: bigint,
   { years, months, days }: Seniority,
@@ -112,7 +112,7 @@ export function retirementIncome(
       : (halfTaxable - exempt) / 2n + (amountCents - halfTaxable);
 }
 
-export function retirementWithholding(
+function retirementWithholding(
   table: WithholdingTable,
   amountCents: bigint,
   seniority: Seniority,

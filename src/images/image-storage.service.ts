@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type {} from 'multer';
 
 import {
   DeleteObjectsCommand,
@@ -10,6 +11,10 @@ import {
   type _Object,
 } from '@aws-sdk/client-s3';
 
+import {
+  badRequestError,
+  imageStorageUnavailableError,
+} from './image-errors.js';
 import {
   imageVersion,
   parseImageDataUrl,
@@ -61,20 +66,52 @@ export class ImageStorageService {
     image: T,
   ): Promise<T | string> {
     const parsed = image ? parseImageDataUrl(image) : null;
+    if (
+      image?.startsWith('https://') &&
+      kind !== 'user' &&
+      kind !== 'organization' &&
+      !this.isStoredUrl(kind, image)
+    )
+      throw badRequestError('imageUrlNotAllowed');
     if (!this.storage || !image || !parsed) return image;
 
     const key = `${kind}/${imageVersion(image)}.${parsed.extension}`;
-    await this.storage.client.send(
-      new PutObjectCommand({
-        Bucket: this.storage.bucket,
-        Key: key,
-        Body: Buffer.from(parsed.base64, 'base64'),
-        ContentType: parsed.mimeType,
-        CacheControl: 'public, max-age=31536000, immutable',
-      }),
-    );
+    try {
+      await this.storage.client.send(
+        new PutObjectCommand({
+          Bucket: this.storage.bucket,
+          Key: key,
+          Body: Buffer.from(parsed.base64, 'base64'),
+          ContentType: parsed.mimeType,
+          CacheControl: 'public, max-age=31536000, immutable',
+        }),
+      );
+    } catch (error) {
+      throw imageStorageUnavailableError(error);
+    }
 
     return `${this.storage.publicUrl}/${key}`;
+  }
+
+  upload(
+    kind: ImageKind | 'user' | 'organization',
+    { buffer, mimetype }: Express.Multer.File,
+  ): Promise<string> {
+    return this.store(
+      kind,
+      `data:${mimetype};base64,${buffer.toString('base64')}`,
+    );
+  }
+
+  private isStoredUrl(kind: ImageKind, url: string) {
+    if (!this.storage) return false;
+
+    const key = url.slice(this.storage.publicUrl.length);
+
+    return (
+      url.startsWith(this.storage.publicUrl) &&
+      new RegExp(`^/${kind}/[0-9a-f]{16}\\.(?:png|jpg|webp)$`).test(key)
+    );
   }
 
   async list(prefix: string): Promise<_Object[] | null> {
@@ -102,18 +139,19 @@ export class ImageStorageService {
 
     const errors: _Error[] = [];
     for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
-      const { Errors = [] } = await this.storage.client.send(
-        new DeleteObjectsCommand({
-          Bucket: this.storage.bucket,
-          Delete: {
-            Objects: keys
-              .slice(i, i + DELETE_BATCH_SIZE)
-              .map((Key) => ({ Key })),
-            Quiet: true,
-          },
-        }),
-      );
-      errors.push(...Errors);
+      const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
+      try {
+        const { Errors = [] } = await this.storage.client.send(
+          new DeleteObjectsCommand({
+            Bucket: this.storage.bucket,
+            Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+          }),
+        );
+        errors.push(...Errors);
+      } catch (error) {
+        const Code = error instanceof Error ? error.name : 'UnknownError';
+        errors.push(...batch.map((Key) => ({ Key, Code })));
+      }
     }
 
     return errors;

@@ -1,10 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import {
   IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
+  IMAGE_INPUT_PATTERN,
 } from '../../common/constants/image.js';
 import {
   IsLocalizedText,
@@ -18,6 +24,7 @@ export class CreateMenuSectionDto {
   @ApiPropertyOptional({ description: 'Parent section ID for nested sections' })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   parentSectionId?: string;
 
   @ApiProperty({
@@ -39,7 +46,7 @@ export class CreateMenuSectionDto {
   @IsOptional()
   @IsString()
   @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_DATA_URL_PATTERN)
+  @Matches(IMAGE_INPUT_PATTERN)
   image?: string | null;
 
   @ApiPropertyOptional({
@@ -50,5 +57,17 @@ export class CreateMenuSectionDto {
   })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   orderTicketPrinterId?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      '工作站；不能和不同於目前值的 orderTicketPrinterId 同時送出，null 時沿用上層分類',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  kitchenStationId?: string | null;
 }

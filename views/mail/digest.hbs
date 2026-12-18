@@ -1,4 +1,4 @@
-<html xmlns='http://www.w3.org/1999/xhtml'>
+<html lang='{{i18nLang}}' xmlns='http://www.w3.org/1999/xhtml'>
 
   <head>
     <meta name='viewport' content='width=device-width, initial-scale=1.0' />
@@ -70,7 +70,13 @@
                           </h2>
                           <ul>
                             {{#each items}}
-                              <li>{{this}}</li>
+                              <li>
+                                {{#if url}}
+                                  <a href='{{url}}' target='_blank'>{{text}}</a>
+                                {{else}}
+                                  {{this}}
+                                {{/if}}
+                              </li>
                             {{/each}}
                           </ul>
                         {{/each}}

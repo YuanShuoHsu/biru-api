@@ -1,15 +1,15 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { Inject, Injectable } from '@nestjs/common';
 
 import { eq } from 'drizzle-orm';
-import { create as createFont, type Font } from 'fontkit';
 import { I18nService } from 'nestjs-i18n';
-import PDFDocument from 'pdfkit';
 
 import { PRODUCT_NAME } from '../common/constants/product.js';
+import {
+  type LiteralArgsI18n,
+  withLiteralArgs,
+} from '../common/utils/i18n-literal-args.js';
 import type { Language } from '../db/schema/enums.js';
+import { menu as menuTable } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -17,37 +17,24 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
 import { badRequestError, notFoundError } from './menu-errors.js';
-import { createTextLayout, type TextStyle } from './menu-pdf-layout.js';
-import { PublicMenusService } from './menus-public.service.js';
+import {
+  BLUE_GREY,
+  BOLD,
+  createFontText,
+  createPdfDocument,
+  drawLogoMark,
+  INK,
+  logoMarkHeight,
+  mm,
+  MUTED,
+  px,
+  REGULAR,
+  type TextStyle,
+} from './menu-pdf-layout.js';
+import { localize, PublicMenusService } from './menus-public.service.js';
 
-type Cmyk = [number, number, number, number];
 type Section = OrderMenuResponseDto['sections'][number];
 type PdfLabel = 'addOns' | 'allergens' | 'currency' | 'option' | 'separator';
-
-const FONT_DIR = join(process.cwd(), 'assets', 'fonts');
-const REGULAR = 'Regular';
-const BOLD = 'Bold';
-export const MENU_PDF_FONT_FAMILIES: Record<Language, string> = {
-  en: 'NotoSansTC',
-  ja: 'NotoSansJP',
-  ko: 'NotoSansKR',
-  'zh-CN': 'NotoSansSC',
-  'zh-TW': 'NotoSansTC',
-};
-const FALLBACK_FONT_FAMILIES = [
-  'NotoSansTC',
-  'NotoSansSC',
-  'NotoSansJP',
-  'NotoSansKR',
-];
-
-const BLUE_GREY: Cmyk = [62, 36, 31, 25];
-const INK: Cmyk = [80, 57, 50, 55];
-const MUTED: Cmyk = [67, 60, 58, 45];
-const MILK_WHITE: Cmyk = [4, 3, 7, 0];
-
-const mm = (value: number) => (value * 72) / 25.4;
-const px = (value: number) => value * 0.75;
 
 const MARGIN_X = mm(20);
 const MARGIN_Y = mm(16);
@@ -55,35 +42,66 @@ const BLOCK_GAP = mm(8);
 const ITEM_GAP = mm(3);
 const COLUMN_GAP = mm(12);
 const NOTE_GAP = mm(6);
+const LOGO_WIDTH = mm(26);
+const LOGO_GAP = mm(6);
 
-// https://printtechnologies.org/standards/files/pdf-x-application-notes_v4-sep06.pdf
-// https://printtechnologies.org/standards/files/technote5413.pdf
-// https://registry.color.org/cmyk-registry/fogra39
-const FOGRA39_OUTPUT_INTENT = {
-  Type: 'OutputIntent',
-  S: 'GTS_PDFX',
-  OutputConditionIdentifier: new String('FOGRA39'),
-  RegistryName: new String('http://www.color.org'),
-  OutputCondition: new String(
-    'Offset commercial and specialty printing according to ISO 12647-2, paper type 1 or 2 (gloss or matte coated offset, 115 g/m2), screen frequency 60/cm',
-  ),
-  Info: new String('ISO 12647-2:2004 / Amd 1'),
-};
-// PDFKit 會把字串型的 Info 值寫成 PDF 字串，PDF/X 的 Trapped 必須是名稱 /False
-const TRAPPED_FALSE = {
-  [Symbol.toStringTag]: 'PDFName',
-  toString: () => '/False',
+type FontText = ReturnType<typeof createFontText>;
+
+const drawStoreHeader = (
+  doc: PDFKit.PDFDocument,
+  { style, layout, draw: drawLines }: FontText,
+  storeName: string,
+  width: number,
+): number => {
+  let y = MARGIN_Y;
+  const logoHeight = logoMarkHeight(LOGO_WIDTH);
+  const titleX = MARGIN_X + LOGO_WIDTH + LOGO_GAP;
+  const titleWidth = width - LOGO_WIDTH - LOGO_GAP;
+  const paragraph = (text: string, textStyle: TextStyle, draw: boolean) => {
+    const { lines, height } = layout(text, textStyle);
+    if (draw) drawLines(lines, titleX, y, textStyle);
+    y += height;
+  };
+  const title = (draw: boolean) => {
+    style(BOLD, px(34), BLUE_GREY);
+    paragraph(
+      storeName,
+      { width: titleWidth, characterSpacing: px(34) * 0.3 },
+      draw,
+    );
+    y += px(6);
+    style(REGULAR, px(12), BLUE_GREY);
+    paragraph(
+      PRODUCT_NAME.toUpperCase(),
+      { width: titleWidth, characterSpacing: px(12) * 0.4 },
+      draw,
+    );
+  };
+  title(false);
+  const titleHeight = y - MARGIN_Y;
+  drawLogoMark(
+    doc,
+    MARGIN_X,
+    MARGIN_Y + Math.max(0, (titleHeight - logoHeight) / 2),
+    LOGO_WIDTH,
+  );
+  y = MARGIN_Y + Math.max(0, (logoHeight - titleHeight) / 2);
+  title(true);
+
+  return MARGIN_Y + Math.max(logoHeight, titleHeight);
 };
 
 @Injectable()
 export class MenuPdfService {
-  private readonly fonts = new Map<string, { file: Buffer; glyphs: Font }>();
+  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly i18n: I18nService<I18nTranslations>,
+    i18n: I18nService<I18nTranslations>,
     private readonly publicMenusService: PublicMenusService,
-  ) {}
+  ) {
+    this.i18n = withLiteralArgs(i18n);
+  }
 
   async orderMenu(organizationId: string, lang: Language): Promise<Buffer> {
     const [menu, store] = await Promise.all([
@@ -98,14 +116,88 @@ export class MenuPdfService {
     return this.render(store.name, menu, lang);
   }
 
-  private font(name: string) {
-    const cached = this.fonts.get(name);
-    if (cached) return cached;
+  async diningRules(organizationId: string, lang: Language): Promise<Buffer> {
+    const [notice, store] = await Promise.all([
+      this.db.query.menu.findFirst({
+        columns: { description: true, name: true },
+        where: eq(menuTable.organizationId, organizationId),
+      }),
+      this.db.query.organization.findFirst({
+        columns: { name: true },
+        where: eq(organization.id, organizationId),
+      }),
+    ]);
+    if (!notice || !store) throw notFoundError('menuNotFound');
 
-    const file = readFileSync(join(FONT_DIR, `${name}.ttf`));
-    const font = { file, glyphs: createFont(file) as Font };
-    this.fonts.set(name, font);
-    return font;
+    const rules = localize(notice.description, lang)?.trim();
+    if (!rules) throw badRequestError('diningRulesMissing');
+
+    return this.renderDiningRules(
+      store.name,
+      localize(notice.name, lang) ?? '',
+      rules,
+      lang,
+    );
+  }
+
+  private renderDiningRules(
+    storeName: string,
+    title: string,
+    rules: string,
+    lang: Language,
+  ): Promise<Buffer> {
+    const { doc, output } = createPdfDocument('A4', storeName, lang);
+    const width = doc.page.width - MARGIN_X * 2;
+    const bottom = doc.page.height - MARGIN_Y;
+    const text = createFontText(doc, lang, (characters) =>
+      badRequestError('menuPdfUnsupportedCharacter', { text: characters }),
+    );
+    const { style, layout, draw: drawLines } = text;
+    const headerBottom = drawStoreHeader(doc, text, storeName, width);
+    const lines = rules.split(/\r?\n/).map((line) => line.trim());
+
+    const drawBody = (draw: boolean) => {
+      let y = headerBottom + BLOCK_GAP;
+      const paragraph = (value: string, textStyle: TextStyle) => {
+        const laid = layout(value, textStyle);
+        if (draw) drawLines(laid.lines, MARGIN_X, y, textStyle);
+        y += laid.height;
+      };
+
+      style(BOLD, px(26), BLUE_GREY);
+      paragraph(title, { width, characterSpacing: px(26) * 0.2 });
+      y += mm(2);
+      if (draw)
+        doc
+          .strokeColor(BLUE_GREY)
+          .lineWidth(px(1))
+          .moveTo(MARGIN_X, y)
+          .lineTo(MARGIN_X + width, y)
+          .stroke();
+      y += px(1) + NOTE_GAP;
+
+      for (const [index, line] of lines.entries()) {
+        if (!line) {
+          y += NOTE_GAP;
+          continue;
+        }
+        if (index === 0 && line.startsWith('#')) style(BOLD, px(16), BLUE_GREY);
+        else if (line.startsWith('【')) style(BOLD, px(17), BLUE_GREY);
+        else style(REGULAR, px(15), INK);
+        paragraph(line, { width });
+        y += mm(1);
+      }
+
+      return y;
+    };
+
+    if (drawBody(false) > bottom)
+      throw badRequestError('diningRulesPdfTooLong');
+    drawBody(true);
+
+    doc.end();
+
+    return output;
   }
 
   private render(
@@ -126,80 +218,13 @@ export class MenuPdfService {
     const option = (name: string, values: string[]) =>
       t('option', { name, values: values.join(t('separator')) });
 
-    const createdAt = new Date();
-    const doc = new PDFDocument({
-      size: 'A4',
-      margin: 0,
-      lang,
-      pdfVersion: '1.4',
-      info: {
-        Title: storeName,
-        CreationDate: createdAt,
-        ModDate: createdAt,
-        GTS_PDFXVersion: 'PDF/X-1a:2003',
-        Trapped: TRAPPED_FALSE,
-      } as PDFKit.DocumentInfo,
-    });
-    (
-      doc as unknown as { _root: { data: Record<string, unknown> } }
-    )._root.data.OutputIntents = [FOGRA39_OUTPUT_INTENT];
-
-    const chunks: Buffer[] = [];
-    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-    const output = new Promise<Buffer>((resolve) =>
-      doc.on('end', () => resolve(Buffer.concat(chunks))),
-    );
-
+    const { doc, output } = createPdfDocument('A4', storeName, lang);
     const { width: pageWidth, height: pageHeight } = doc.page;
-    const pageDictionary = doc.page.dictionary.data as Record<string, unknown>;
-    pageDictionary.TrimBox = [0, 0, pageWidth, pageHeight];
-    delete pageDictionary.UserUnit;
     const width = pageWidth - MARGIN_X * 2;
-    // https://github.com/foliojs/pdfkit/blob/v0.21.0/docs/vector.md#color
-    let weight = REGULAR;
-    const style = (fontWeight: string, size: number, color: Cmyk) => {
-      weight = fontWeight;
-      doc.fontSize(size).fillColor(color);
-    };
-    const families = [
-      ...new Set([MENU_PDF_FONT_FAMILIES[lang], ...FALLBACK_FONT_FAMILIES]),
-    ];
-    const registered = new Set<string>();
-    const fontOf = (char: string) => {
-      const codePoint = char.codePointAt(0) ?? 0;
-      return families
-        .map((family) => `${family}-${weight}`)
-        .find((name) => this.font(name).glyphs.hasGlyphForCodePoint(codePoint));
-    };
-    const register = (font: string) => {
-      if (!registered.has(font)) {
-        doc.registerFont(font, this.font(font).file);
-        registered.add(font);
-      }
-      return font;
-    };
-    const { layout, draw: drawLines } = createTextLayout(
-      doc,
-      (text) => {
-        const pieces = Array.from(text, (char) => ({
-          char,
-          font: fontOf(char),
-        }));
-        const unsupported = pieces.filter(({ font }) => !font);
-        if (unsupported.length > 0)
-          throw badRequestError('menuPdfUnsupportedCharacter', {
-            text: [...new Set(unsupported.map(({ char }) => char))].join(' '),
-          });
-
-        return pieces.map(({ char, font = '' }) => ({
-          char,
-          font: register(font),
-        }));
-      },
-      () => register(`${MENU_PDF_FONT_FAMILIES[lang]}-${weight}`),
+    const fontText = createFontText(doc, lang, (text) =>
+      badRequestError('menuPdfUnsupportedCharacter', { text }),
     );
-
-    doc.fillColor(MILK_WHITE).rect(0, 0, pageWidth, pageHeight).fill();
+    const { style, layout, draw: drawLines } = fontText;
 
     const currencyName =
       new Intl.DisplayNames([lang], { type: 'currency' }).of(menu.currency) ??
@@ -215,7 +240,7 @@ export class MenuPdfService {
       align: 'right',
     });
 
-    let y = MARGIN_Y;
+    let y = drawStoreHeader(doc, fontText, storeName, width);
     const paragraph = (
       text: string,
       x: number,
@@ -226,15 +251,6 @@ export class MenuPdfService {
       if (draw) drawLines(lines, x, y, textStyle);
       y += height;
     };
-
-    style(BOLD, px(34), BLUE_GREY);
-    paragraph(storeName, MARGIN_X, { width, characterSpacing: px(34) * 0.3 });
-    y += px(6);
-    style(REGULAR, px(12), BLUE_GREY);
-    paragraph(PRODUCT_NAME.toUpperCase(), MARGIN_X, {
-      width,
-      characterSpacing: px(12) * 0.4,
-    });
 
     const columnWidth = (width - COLUMN_GAP) / 2;
     const columnTop = y + BLOCK_GAP;
@@ -250,6 +266,14 @@ export class MenuPdfService {
       ];
       return [
         ...item.modifierGroups
+          .map(({ displayName, modifiers }) => ({
+            displayName,
+            modifiers: modifiers.filter(
+              (modifier) =>
+                !modifier.requiredModifiersMissing &&
+                !item.excludedModifierIds.includes(modifier.id),
+            ),
+          }))
           .filter(({ modifiers }) => modifiers.length > 0)
           .map(({ displayName, modifiers }) =>
             option(

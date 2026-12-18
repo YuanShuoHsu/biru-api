@@ -1,9 +1,15 @@
 import { Module } from '@nestjs/common';
 
+import { LeaderboardsModule } from '../leaderboards/leaderboards.module.js';
+import { MailsModule } from '../mails/mails.module.js';
 import { PayrollModule } from '../payroll/payroll.module.js';
 
+import { AdminCustomerReportsController } from './admin-customer-reports.controller.js';
 import { BreakEvenReportService } from './break-even-report.service.js';
+import { CustomerReportService } from './customer-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
+import { InvoiceNotificationsService } from './invoice-notifications.service.js';
+import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
@@ -11,15 +17,19 @@ import { ReportsController } from './reports.controller.js';
 import { SalesReportService } from './sales-report.service.js';
 
 @Module({
-  imports: [PayrollModule],
-  controllers: [ReportsController],
+  imports: [LeaderboardsModule, MailsModule, PayrollModule],
+  controllers: [AdminCustomerReportsController, ReportsController],
   providers: [
     BreakEvenReportService,
+    CustomerReportService,
     InventoryReportService,
+    InvoiceNotificationsService,
+    InvoicePeriodReportService,
     MenuEngineeringReportService,
     PersonnelCostReportService,
     ReportCsvService,
     SalesReportService,
   ],
+  exports: [InvoiceNotificationsService],
 })
 export class ReportsModule {}

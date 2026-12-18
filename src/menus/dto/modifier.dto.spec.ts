@@ -29,20 +29,24 @@ const imageErrorsOf = async (
   );
 
 describe.each([CreateModifierDto, UpdateModifierDto])('%o', (dto) => {
-  it.each(['data:image/png;base64,iVBORw0KGgo=', null])(
-    'accepts image %s',
-    async (image) => {
-      expect(await imageErrorsOf(dto, image)).toEqual([]);
-    },
-  );
+  it.each([
+    'data:image/png;base64,iVBORw0KGgo=',
+    'https://images.example.com/modifier/0123456789abcdef.png',
+    null,
+  ])('accepts image %s', async (image) => {
+    expect(await imageErrorsOf(dto, image)).toEqual([]);
+  });
 
   it.each([
     'data:image/svg+xml;base64,PHN2Zz4=',
-    'https://example.com/boba.png',
+    'http://example.com/boba.png',
     'boba',
-  ])('rejects image %s, which is not an image data URL', async (image) => {
-    expect(await imageErrorsOf(dto, image)).toEqual(['image']);
-  });
+  ])(
+    'rejects image %s, which is neither an image data URL nor an https URL',
+    async (image) => {
+      expect(await imageErrorsOf(dto, image)).toEqual(['image']);
+    },
+  );
 
   it.each(['0', '10', '10.5', '10.00', '99999999.99', null])(
     'accepts priceAdjustment %s',

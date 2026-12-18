@@ -28,12 +28,14 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
 
+import { I18nLang } from 'nestjs-i18n';
 import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
+import { toLanguage } from '../common/utils/language.js';
 import { orderStatusEnum, type OrderStatus } from '../db/schema/orders.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 
@@ -71,7 +73,6 @@ import {
   OrderReceiptResponseDto,
   OrderResponseDto,
 } from './dto/order-response.dto.js';
-import { SetOrderItemPreparedDto } from './dto/set-order-item-prepared.dto.js';
 import { orderAccessToken } from './order-access-token.js';
 import { OrderCsvService } from './order-csv.service.js';
 import {
@@ -108,6 +109,7 @@ export class OrdersController {
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: CreateOrderDto,
     @IdempotencyKey() idempotencyKey: string | null,
+    @I18nLang() lang: string,
     @Session() session: UserSession | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -119,6 +121,7 @@ export class OrdersController {
       organizationSlug,
       dto,
       session?.user.id || null,
+      toLanguage(lang),
       idempotencyKey,
       qrSessionValue,
       req.cookies as Record<string, unknown> | undefined,
@@ -201,7 +204,7 @@ export class OrdersController {
   @Get('kitchen')
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOperation({
-    summary: '查詢廚房顯示的製作中訂單（依預約取餐或付款時間排序）',
+    summary: '查詢廚房顯示的已開始製作訂單（依開始製作時間排序）',
   })
   @ApiOkResponse({ type: [KitchenOrderResponseDto] })
   findKitchenOrders(
@@ -262,35 +265,6 @@ export class OrdersController {
     );
   }
 
-  @Patch(':orderId/items/:orderItemId/prepared')
-  @Roles({ order: ['update'] }, 'organizationSlug')
-  @Audit(
-    {
-      resource: 'order',
-      idSource: { param: 'orderItemId' },
-      via: { table: 'orderItem', ownerColumn: 'orderId' },
-    },
-    { resource: 'order', idSource: { param: 'orderId' } },
-  )
-  @ApiOperation({
-    summary:
-      '標記品項做好或取消標記（訂單製作中才可；最後一項做好時訂單自動轉為可取餐，可取餐時取消做好的品項會退回製作中）',
-  })
-  @ApiOkResponse({ type: OrderItemResponseDto })
-  setItemPrepared(
-    @Param('organizationSlug') organizationSlug: string,
-    @Param('orderId') orderId: string,
-    @Param('orderItemId') orderItemId: string,
-    @Body() { prepared }: SetOrderItemPreparedDto,
-  ): Promise<OrderItemResponseDto> {
-    return this.ordersService.setOrderItemPrepared(
-      organizationSlug,
-      orderId,
-      orderItemId,
-      prepared,
-    );
-  }
-
   @Post(':orderId/items/:orderItemId/cup-received')
   @Roles({ order: ['update'] }, 'organizationSlug')
   @Audit({
@@ -299,7 +273,7 @@ export class OrdersController {
     via: { table: 'orderItem', ownerColumn: 'orderId' },
   })
   @ApiOperation({
-    summary: '收到客人的自備杯，把這杯排進工作單（訂單製作中才可）',
+    summary: '收到客人的自備杯（訂單製作中才可）',
   })
   @ApiCreatedResponse({ type: OrderItemResponseDto })
   receiveItemCup(

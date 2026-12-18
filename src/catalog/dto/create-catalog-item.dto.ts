@@ -1,16 +1,40 @@
-import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
+  IsNotEmpty,
   IsNumberString,
   IsOptional,
+  IsString,
   Matches,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { CreateMenuItemDto } from '../../menus/dto/create-menu-item.dto.js';
+
+export class CatalogItemAddOnDto {
+  @ApiPropertyOptional({
+    description: '加購的目錄品項 id；與 catalogSectionId 擇一',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  catalogItemId?: string;
+
+  @ApiPropertyOptional({
+    description: '加購的目錄分類 id；與 catalogItemId 擇一',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  catalogSectionId?: string;
+}
 
 export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   'name',
@@ -46,7 +70,54 @@ export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
   priceSpecification?: PriceSpecificationDto | null;
 
   @ApiPropertyOptional({ description: '停止供應，所有門市一起下架' })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   discontinued?: boolean;
+
+  @ApiPropertyOptional({
+    description: '在這個品項停用的目錄客製選項 id；整組取代',
+    type: [String],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? [...new Set(value)] : value,
+  )
+  excludedModifierIds?: string[];
+
+  @ApiPropertyOptional({
+    description: '這個品項連結的目錄選項群組 id，依陣列順序排列；整組取代',
+    type: [String],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  modifierGroupIds?: string[];
+
+  @ApiPropertyOptional({
+    description: '這個品項的加購目標，依陣列順序排列；整組取代',
+    type: [CatalogItemAddOnDto],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique(({ catalogItemId, catalogSectionId }: CatalogItemAddOnDto) =>
+    JSON.stringify([catalogItemId, catalogSectionId]),
+  )
+  @ValidateNested({ each: true })
+  @Type(() => CatalogItemAddOnDto)
+  addOns?: CatalogItemAddOnDto[];
+}
+
+export class CreateStoreCatalogItemDto extends CreateCatalogItemDto {
+  @ApiProperty({ description: '品項的目錄分類 id：品牌分類或本店獨家分類' })
+  @IsString()
+  @IsNotEmpty()
+  catalogSectionId: string;
 }

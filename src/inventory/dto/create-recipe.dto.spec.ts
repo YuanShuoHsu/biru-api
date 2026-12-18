@@ -110,3 +110,18 @@ describe('CreateRecipeDto integer columns', () => {
     expect(await errorsOf(ingredientOf(10000))).toEqual(['sortOrder']);
   });
 });
+
+describe('CreateRecipeDto shelfLifeDays', () => {
+  const errorsOf = async (shelfLifeDays: unknown) =>
+    (await validate(plainToInstance(UpdateRecipeDto, { shelfLifeDays }))).map(
+      ({ property }) => property,
+    );
+
+  it.each([1, 3650, null])('accepts %s', async (shelfLifeDays) => {
+    expect(await errorsOf(shelfLifeDays)).toEqual([]);
+  });
+
+  it.each([0, 3651, 1.5, '3'])('rejects %s', async (shelfLifeDays) => {
+    expect(await errorsOf(shelfLifeDays)).toEqual(['shelfLifeDays']);
+  });
+});

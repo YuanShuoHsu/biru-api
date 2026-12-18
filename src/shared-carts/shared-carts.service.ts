@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
@@ -8,6 +8,7 @@ import {
   asc,
   count,
   eq,
+  exists,
   gt,
   inArray,
   isNull,
@@ -20,6 +21,7 @@ import {
 } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
+import { sumOrderItems } from '../common/utils/order-items.js';
 import { organizationClosedError } from '../common/utils/organization-closure.js';
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import {
@@ -37,7 +39,7 @@ import {
   type SharedCartAvatar,
   type SharedCartParticipantStatus,
 } from '../db/schema/shared-carts.js';
-import { session, user } from '../db/schema/users.js';
+import { session, user, type ModerationStatus } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import {
@@ -47,7 +49,10 @@ import {
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { badRequestError as orderBadRequestError } from '../orders/order-errors.js';
-import { OrderPricingService } from '../orders/order-pricing.service.js';
+import {
+  OrderPricingService,
+  type ResolvedOrderItem,
+} from '../orders/order-pricing.service.js';
 import {
   isOpenDineInTable,
   verifyOrderQrSession,
@@ -63,7 +68,11 @@ import {
   type JoinSharedCartDto,
   type SharedCartProfileDto,
 } from './dto/shared-cart.dto.js';
-import type { SharedCartResponseDto } from './dto/shared-cart-response.dto.js';
+import type {
+  SharedCartAddItemsResponseDto,
+  SharedCartItemUnavailableCode,
+  SharedCartResponseDto,
+} from './dto/shared-cart-response.dto.js';
 import {
   badRequestError,
   conflictError,
@@ -91,10 +100,16 @@ export const SHARED_CART_CHECKOUT_MAX_MS = 10 * 60 * 1000;
 export const SHARED_CART_CHECKOUT_COOLDOWN_MS = 2 * 60 * 1000;
 const CODE_ATTEMPTS = 10;
 
-type SharedCartUser = { id: string; name: string; sessionId: string };
+type SharedCartUser = {
+  id: string;
+  name: string;
+  nameModerationStatus: ModerationStatus;
+  sessionId: string;
+};
 
 type Org = {
   closedAt: Date | null;
+  currency: string;
   dineInTableCount: number | null;
   id: string;
   qrSecret: string | null;
@@ -116,8 +131,26 @@ export type SharedCartResult = {
   issued: IssuedSharedCartParticipant;
 };
 
+type SharedCartRejectedItem = SharedCartAddItemsResponseDto['rejected'][number];
+
+export type SharedCartAddItemsResult = {
+  cart: SharedCartAddItemsResponseDto;
+  issued: IssuedSharedCartParticipant;
+};
+
 export const sharedCartCode = () =>
   randomInt(0, 10_000).toString().padStart(4, '0');
+
+const availableAtFor = (mode: OrderMode) =>
+  mode === 'pickup' ? null : new Date();
+
+const unavailableReasonOf = (error: HttpException) => {
+  const { code, message } = error.getResponse() as {
+    code: SharedCartItemUnavailableCode;
+    message: string;
+  };
+  return { code, message };
+};
 
 const randomAnimal = () =>
   SHARED_CART_ANIMAL_AVATARS[randomInt(SHARED_CART_ANIMAL_AVATARS.length)];
@@ -250,12 +283,16 @@ const dropStaleRows = (tx: Tx, deviceKey: string, now: number) =>
           eq(sharedCartParticipant.status, 'pending'),
           lte(sharedCartParticipant.requestedAt, requestedSince(now)),
         ),
-        inArray(
-          sharedCartParticipant.sharedCartId,
+        exists(
           tx
             .select({ id: sharedCart.id })
             .from(sharedCart)
-            .where(lte(sharedCart.lastActivityAt, activeSince(now))),
+            .where(
+              and(
+                eq(sharedCart.id, sharedCartParticipant.sharedCartId),
+                lte(sharedCart.lastActivityAt, activeSince(now)),
+              ),
+            ),
         ),
       ),
     ),
@@ -440,7 +477,12 @@ export class SharedCartsService {
   private async getOrg(slug: string): Promise<Org> {
     const org = await this.db.query.organization.findFirst({
       where: eq(organization.slug, slug),
-      columns: { closedAt: true, dineInTableCount: true, id: true },
+      columns: {
+        closedAt: true,
+        currency: true,
+        dineInTableCount: true,
+        id: true,
+      },
     });
     if (!org) throw organizationNotFoundError();
     return { ...org, qrSecret: await this.orderQrService.secretOf(org.id) };
@@ -480,7 +522,9 @@ export class SharedCartsService {
 
     const chosen = avatar ?? (member ? 'member' : randomAnimal());
     const memberName = Array.from(
-      member?.name.replace(UNPRINTABLE_CHARACTERS, '').trim() ?? '',
+      member?.nameModerationStatus === 'passed'
+        ? member.name.replace(UNPRINTABLE_CHARACTERS, '').trim()
+        : '',
     )
       .slice(0, SHARED_CART_NICKNAME_MAX_LENGTH)
       .join('');
@@ -705,6 +749,20 @@ export class SharedCartsService {
     );
   }
 
+  private async priceItems(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+  ): Promise<(ResolvedOrderItem | HttpException)[]> {
+    if (!items.length) return [];
+    return this.orderPricingService.resolveEachOrderItem(
+      organizationId,
+      items,
+      mode,
+      availableAtFor(mode),
+    );
+  }
+
   private async view(
     org: Org,
     deviceKey: string,
@@ -727,6 +785,7 @@ export class SharedCartsService {
         nickname: sharedCartParticipant.nickname,
         requestedAt: sharedCartParticipant.requestedAt,
         anonymousAvatar,
+        carriedOverAt: sharedCartParticipant.carriedOverAt,
         memberProfile: sharedCartParticipant.memberProfile,
         sessionId: session.id,
         status: sharedCartParticipant.status,
@@ -778,6 +837,7 @@ export class SharedCartsService {
           .where(eq(sharedCartItem.sharedCartId, cart.id))
           .orderBy(asc(sharedCartItem.createdAt), asc(sharedCartItem.id))
       : [];
+    const prices = await this.priceItems(org.id, items, cart.mode);
 
     const profileOf = (person: (typeof people)[number]) => {
       const shown = shownProfile(person);
@@ -796,8 +856,27 @@ export class SharedCartsService {
         expiresAt: isActive
           ? new Date(cart.lastActivityAt.getTime() + SHARED_CART_TTL_MS)
           : new Date(me.requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS),
-        items,
-        me: { ...profileOf(me), status: me.status },
+        items: items.map((item, index) => {
+          const price = prices[index];
+          if (price instanceof HttpException)
+            return {
+              ...item,
+              amount: null,
+              unavailable: unavailableReasonOf(price),
+              unitPrice: null,
+            };
+          return {
+            ...item,
+            amount: sumOrderItems([price]).toFixed(2),
+            unavailable: null,
+            unitPrice: price.unitPrice,
+          };
+        }),
+        me: {
+          ...profileOf(me),
+          carriedOverAt: me.carriedOverAt,
+          status: me.status,
+        },
         mode: cart.mode,
         outgoingRequest:
           active && pending
@@ -814,12 +893,21 @@ export class SharedCartsService {
             ...profileOf(person),
             isMe: person.id === participantId,
           })),
+        priceCurrency: org.currency,
         requests: visible
           .filter(({ status }) => status === 'pending')
           .map((person) => ({
             ...profileOf(person),
             requestedAt: person.requestedAt,
           })),
+        subtotal: Math.round(
+          sumOrderItems(
+            prices.filter(
+              (price): price is ResolvedOrderItem =>
+                !(price instanceof HttpException),
+            ),
+          ),
+        ).toFixed(2),
         socketToken: issueSharedCartSocketToken(
           org.id,
           org.qrSecret,
@@ -1131,22 +1219,22 @@ export class SharedCartsService {
     return this.decide(organizationSlug, requestId, member, cookies, false);
   }
 
-  private async changeCart(
+  private async changeCart<T = undefined>(
     organizationSlug: string,
     member: SharedCartUser | null,
     cookies: SharedCartCookies,
-    change: (tx: Tx, active: DeviceRow, org: Org) => Promise<boolean | void>,
-    items?: CreateOrderItemDto[],
+    change: (
+      tx: Tx,
+      active: DeviceRow,
+      org: Org,
+      prepared: T,
+    ) => Promise<boolean | void>,
+    prepare?: (org: Org, active: DeviceRow) => Promise<T>,
   ) {
     const org = await this.getOrg(organizationSlug);
     if (org.closedAt) throw organizationClosedError();
     const { active, deviceKey } = await this.requireActive(org, cookies);
-    if (items)
-      await this.orderPricingService.resolveOrderItems(
-        org.id,
-        items,
-        active.mode,
-      );
+    const prepared = (await prepare?.(org, active)) as T;
 
     const changed = await this.db.transaction(async (tx) => {
       const locked = await this.lockCarts(tx, [active.sharedCartId]);
@@ -1154,35 +1242,87 @@ export class SharedCartsService {
       const holder = liveCheckout(locked[0])?.participantId;
       if (holder && holder !== active.participantId)
         throw conflictError('sharedCartCheckoutLocked');
-      return change(tx, active, org);
+      return change(tx, active, org, prepared);
     });
     if (changed !== false) this.emitUpdated(active.sharedCartId);
 
     return this.view(org, deviceKey, member);
   }
 
-  addItems(
+  private async validItems(
+    org: Org,
+    { mode }: DeviceRow,
+    items: CreateOrderItemDto[],
+  ) {
+    await this.orderPricingService.resolveOrderItems(
+      org.id,
+      items,
+      mode,
+      availableAtFor(mode),
+    );
+    return items;
+  }
+
+  private async carriedOverItems(
+    org: Org,
+    { mode }: DeviceRow,
+    items: CreateOrderItemDto[],
+  ) {
+    const prices = await this.orderPricingService.resolveEachOrderItem(
+      org.id,
+      items,
+      mode,
+      availableAtFor(mode),
+      { combineLimits: true },
+    );
+    const accepted: CreateOrderItemDto[] = [];
+    const rejected: SharedCartRejectedItem[] = [];
+    prices.forEach((price, index) => {
+      if (price instanceof HttpException)
+        rejected.push({ index, ...unavailableReasonOf(price) });
+      else accepted.push(items[index]);
+    });
+    return { accepted, rejected };
+  }
+
+  async addItems(
     organizationSlug: string,
-    { items }: AddSharedCartItemsDto,
+    { carryOver, items }: AddSharedCartItemsDto,
     member: SharedCartUser | null,
     cookies: SharedCartCookies,
-  ) {
-    return this.changeCart(
+  ): Promise<SharedCartAddItemsResult> {
+    let rejected: SharedCartRejectedItem[] = [];
+    const { cart, issued } = await this.changeCart<CreateOrderItemDto[]>(
       organizationSlug,
       member,
       cookies,
-      async (tx, { participantId, sharedCartId }) => {
+      async (tx, { participantId, sharedCartId }, _org, accepted) => {
+        if (carryOver) {
+          const marked = await tx
+            .update(sharedCartParticipant)
+            .set({ carriedOverAt: new Date() })
+            .where(
+              and(
+                eq(sharedCartParticipant.id, participantId),
+                isNull(sharedCartParticipant.carriedOverAt),
+              ),
+            )
+            .returning({ id: sharedCartParticipant.id });
+          if (!marked.length)
+            throw conflictError('sharedCartAlreadyCarriedOver');
+        }
+        if (!accepted.length) return;
         const [{ held }] = await tx
           .select({ held: count() })
           .from(sharedCartItem)
           .where(eq(sharedCartItem.sharedCartId, sharedCartId));
-        if (held + items.length > SHARED_CART_MAX_ITEMS)
+        if (held + accepted.length > SHARED_CART_MAX_ITEMS)
           throw conflictError('sharedCartItemsFull', {
             max: SHARED_CART_MAX_ITEMS,
           });
         const addedAt = Date.now();
         await tx.insert(sharedCartItem).values(
-          items.map((item, index) => ({
+          accepted.map((item, index) => ({
             ...itemValues(item),
             createdAt: new Date(addedAt + index),
             id: randomUUID(),
@@ -1191,8 +1331,14 @@ export class SharedCartsService {
           })),
         );
       },
-      items,
+      async (org, active) => {
+        if (!carryOver) return this.validItems(org, active, items);
+        const carried = await this.carriedOverItems(org, active, items);
+        rejected = carried.rejected;
+        return carried.accepted;
+      },
     );
+    return { cart: Object.assign(cart, { rejected }), issued };
   }
 
   updateItem(
@@ -1219,7 +1365,7 @@ export class SharedCartsService {
           .returning({ id: sharedCartItem.id });
         if (!updated.length) throw notFoundError('sharedCartItemNotFound');
       },
-      [item],
+      (org, active) => this.validItems(org, active, [item]),
     );
   }
 

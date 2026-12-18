@@ -1,4 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -57,10 +58,10 @@ describe('OrdersService.createPaymentAttempt', () => {
 
   it('同一張訂單的付款嘗試到上限後拒絕再建立', async () => {
     for (let i = 0; i < MAX_PAYMENT_ATTEMPTS_PER_ORDER; i++)
-      await service.createPaymentAttempt('o1', null);
+      await service.createPaymentAttempt('o1', 'aio', null);
 
     await expect(
-      service.createPaymentAttempt('o1', null),
+      service.createPaymentAttempt('o1', 'aio', null),
     ).rejects.toMatchObject({
       status: 409,
       response: { code: 'paymentAttemptsExhausted' },
@@ -68,7 +69,7 @@ describe('OrdersService.createPaymentAttempt', () => {
     expect(await attemptCount('o1')).toBe(MAX_PAYMENT_ATTEMPTS_PER_ORDER);
 
     await expect(
-      service.createPaymentAttempt('o2', null),
+      service.createPaymentAttempt('o2', 'aio', null),
     ).resolves.toMatchObject({ confirmationNumber: 'c2' });
     expect(await attemptCount('o2')).toBe(1);
   });
@@ -88,12 +89,190 @@ describe('OrdersService.createPaymentAttempt', () => {
       }) as unknown as typeof findFirst);
 
     await expect(
-      service.createPaymentAttempt('o3', null),
+      service.createPaymentAttempt('o3', 'aio', null),
     ).rejects.toMatchObject({
       status: 400,
       response: { code: 'notAwaitingPayment' },
     });
     expect(await attemptCount('o3')).toBe(0);
     spy.mockRestore();
+  });
+
+  describe('站內付', () => {
+    const admin = { id: 'admin', role: 'admin' };
+
+    beforeAll(async () => {
+      await client.exec(
+        `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
+           ('e1', '{"name":"客人","email":"amy@example.com"}', 'counter', '11', 'OrderPaymentDue', 'Credit', 'c11', 'org', 100, now()),
+           ('e2', '{"name":"客人","email":"amy@example.com"}', 'counter', '12', 'OrderPaymentDue', 'Jkopay', 'c12', 'org', 100, now()),
+           ('e3', '{"name":"客人","telephone":"+886223456789"}', 'counter', '13', 'OrderPaymentDue', 'TWQR', 'c13', 'org', 100, now());`,
+      );
+    });
+
+    it('記下串接類型', async () => {
+      const { merchantTradeNo } = await service.createPaymentAttempt(
+        'e1',
+        'embedded',
+        'https://example.com/back',
+      );
+      const { merchantTradeNo: aioTradeNo } =
+        await service.createPaymentAttempt('e2', 'aio', null);
+
+      expect(
+        (
+          await client.query<{
+            merchant_trade_no: string;
+            integration: string;
+          }>(
+            `select merchant_trade_no, integration from ecpay_payment_attempt where order_id in ('e1', 'e2')`,
+          )
+        ).rows,
+      ).toEqual(
+        expect.arrayContaining([
+          { merchant_trade_no: merchantTradeNo, integration: 'embedded' },
+          { merchant_trade_no: aioTradeNo, integration: 'aio' },
+        ]),
+      );
+    });
+
+    it.each([
+      ['付款方式不走站內付', 'e2', 'embeddedPaymentUnavailable'],
+      ['顧客沒有合格的信箱或手機', 'e3', 'paymentContactRequired'],
+    ])('%s時不建立付款嘗試', async (_, orderId, code) => {
+      const before = await attemptCount(orderId);
+
+      await expect(
+        service.createPaymentAttempt(orderId, 'embedded', null),
+      ).rejects.toMatchObject({ status: 400, response: { code } });
+      expect(await attemptCount(orderId)).toBe(before);
+    });
+
+    it('建立交易前確認是可讀、仍待付款的站內付付款嘗試', async () => {
+      const { merchantTradeNo } = await service.createPaymentAttempt(
+        'e1',
+        'embedded',
+        null,
+      );
+      const { merchantTradeNo: aioTradeNo } =
+        await service.createPaymentAttempt('e1', 'aio', null);
+
+      const requestedAt = async () =>
+        (
+          await db
+            .select({
+              paymentRequestedAt: schema.ecpayPaymentAttempt.paymentRequestedAt,
+            })
+            .from(schema.ecpayPaymentAttempt)
+            .where(
+              eq(schema.ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+            )
+        )[0].paymentRequestedAt;
+
+      expect(await requestedAt()).toBeNull();
+      await expect(
+        service.startEmbeddedPayment(merchantTradeNo, null, null),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(await requestedAt()).toBeNull();
+
+      const stamped = await service.startEmbeddedPayment(
+        merchantTradeNo,
+        admin,
+        null,
+      );
+      const first = await requestedAt();
+      expect(first).toBeInstanceOf(Date);
+      expect(stamped).toEqual(first);
+
+      await expect(
+        service.startEmbeddedPayment(merchantTradeNo, admin, null),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'embeddedPaymentAlreadyRequested' },
+      });
+      expect(await requestedAt()).toEqual(first);
+
+      await service.releaseEmbeddedPaymentRequest(
+        merchantTradeNo,
+        new Date(first!.getTime() - 1000),
+      );
+      expect(await requestedAt()).toEqual(first);
+
+      await service.releaseEmbeddedPaymentRequest(merchantTradeNo, first!);
+      expect(await requestedAt()).toBeNull();
+
+      const restamped = await service.startEmbeddedPayment(
+        merchantTradeNo,
+        admin,
+        null,
+      );
+      expect(restamped).toEqual(await requestedAt());
+      await expect(
+        service.startEmbeddedPayment(merchantTradeNo, admin, null),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        service.startEmbeddedPayment(merchantTradeNo, null, null),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'orderNotFound' },
+      });
+      await expect(
+        service.startEmbeddedPayment(aioTradeNo, admin, null),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'orderNotFound' },
+      });
+      await expect(
+        service.startEmbeddedPayment('PAYUNKNOWN', admin, null),
+      ).rejects.toMatchObject({ status: 404 });
+
+      await client.query(
+        `update "order" set order_status = 'OrderProcessing' where id = 'e1'`,
+      );
+      await expect(
+        service.startEmbeddedPayment(merchantTradeNo, admin, null),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'notAwaitingPayment' },
+      });
+    });
+  });
+
+  it('對帳候選帶出每筆付款嘗試的串接類型，新到舊排列', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
+         ('r1', '{"name":"客人"}', 'counter', '21', 'OrderPaymentDue', 'Credit', 'c21', 'org', 100, now() - interval '2 hours');
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, created_at) values
+         ('r1-aio', 'r1', 'aio', now() - interval '110 minutes'),
+         ('r1-embedded', 'r1', 'embedded', now() - interval '100 minutes');`,
+    );
+
+    const candidates = await service.findOrdersToReconcile(100);
+
+    expect(candidates.find(({ id }) => id === 'r1')?.attempts).toEqual([
+      {
+        integration: 'embedded',
+        merchantTradeNo: 'r1-embedded',
+        paymentRequestedAt: null,
+      },
+      {
+        integration: 'aio',
+        merchantTradeNo: 'r1-aio',
+        paymentRequestedAt: null,
+      },
+    ]);
+  });
+
+  it('自取訂單在取餐前 15 分鐘過了付款期限才列入對帳', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at, pickup_time) values
+         ('due', '{"name":"客人"}', 'pickup', '4', 'OrderPaymentDue', 'Credit', 'c4', 'org', 100, now() - interval '20 minutes', now() + interval '10 minutes'),
+         ('not-due', '{"name":"客人"}', 'pickup', '5', 'OrderPaymentDue', 'Credit', 'c5', 'org', 100, now() - interval '20 minutes', now() + interval '20 minutes');`,
+    );
+
+    const ids = (await service.findOrdersToReconcile(100)).map(({ id }) => id);
+
+    expect(ids).toContain('due');
+    expect(ids).not.toContain('not-due');
   });
 });

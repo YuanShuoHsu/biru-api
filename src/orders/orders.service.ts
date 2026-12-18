@@ -28,29 +28,28 @@ import {
   ne,
   not,
   notExists,
+  notInArray,
   or,
   sql,
 } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 import { auditLog } from '../db/schema/audit.js';
+import type { EcpayIntegration } from '../db/schema/ecpay-payment-attempts.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
+import type { Language } from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
-import { orderReview } from '../db/schema/order-reviews.js';
-import type {
-  OrderItem,
-  OrderStatus,
-  PaymentMethod,
-} from '../db/schema/orders.js';
+import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
 import { ORDER_FLOW_STATUSES, order, orderItem } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
 import type { OrderTicketJob, Printer } from '../db/schema/printers.js';
-import { orderTicketJob } from '../db/schema/printers.js';
+import { orderTicketJob, printer } from '../db/schema/printers.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
-import { menuItem, modifier } from '../db/schema/menus.js';
+import { kitchenStation } from '../db/schema/kitchen-stations.js';
+import { menu, menuItem, menuSection, modifier } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -58,6 +57,12 @@ import {
   ADMIN_BOARD_COLUMN_LIMIT,
   ADMIN_BOARD_DONE_COLUMN_LIMIT,
 } from '../common/constants/board.js';
+import {
+  PICKUP_ADVANCE_DAYS,
+  PICKUP_CUTOFF_MINUTES,
+  PICKUP_MINUTES_STEP,
+  PICKUP_MIN_LEAD_MINUTES,
+} from '../common/constants/pickup.js';
 import {
   STORE_UTC_OFFSET,
   STORE_UTC_OFFSET_MS,
@@ -93,11 +98,16 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
-import { earliestVoidableInvoiceDate } from '../ecpay/utils/refund-plan.js';
+import { isEmbeddedPaymentMethod } from '../ecpay/ecpay-payment-routes.js';
+import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
 } from '../events/low-stock-reached.event.js';
+import {
+  ORDER_FIRED_EVENT,
+  type OrderFiredEvent,
+} from '../events/order-fired.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
 import {
@@ -159,17 +169,14 @@ import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-qu
 
 import { isValidOrderAccessToken } from './order-access-token.js';
 import { OrderPricingService } from './order-pricing.service.js';
-import { isCountedOrder } from './counted-orders.js';
 import {
-  isEndedGuestOrder,
-  maskedCustomerName,
+  eraseOrderPersonalData,
   personalDataCutoff,
 } from './guest-personal-data.js';
 import { isProblemAwaitingRecheck } from './problem-recheck.js';
 import {
   IN_FLIGHT_ORDER_TICKET_STATUSES,
   orderTicketPrinterIdsOf,
-  OrderTicketService,
   toOrderTicketJobDto,
 } from './order-ticket.service.js';
 import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
@@ -190,6 +197,8 @@ import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
 import { pickupHoursError } from './pickup-hours.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import { orderPrepMinutes } from './prep-estimate.js';
+import { OrderFiringService } from './order-firing.service.js';
+import { fireAtOf, firingSet } from './order-firing.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 import {
   badRequestError,
@@ -219,8 +228,6 @@ const generateConfirmationNumber = (): string =>
 const generateMerchantTradeNo = (): string =>
   `PAY${dateStamp()}${randomBytes(4).toString('hex').toUpperCase()}`;
 
-const PICKUP_MINUTES_STEP = 15;
-
 const PICKUP_LEAD_TOLERANCE_MS = 60 * 1000;
 
 const PAYMENT_WINDOW_MS = 60 * 60 * 1000;
@@ -236,14 +243,13 @@ const PAYMENT_DEADLINE = sql`GREATEST(
   ${order.createdAt} + make_interval(secs => ${MIN_PAYMENT_WINDOW_MS / 1000}),
   LEAST(
     ${order.createdAt} + make_interval(secs => ${PAYMENT_WINDOW_MS / 1000}),
-    ${order.pickupTime} - make_interval(mins => ${organization.pickupLeadMinutes})
+    ${order.pickupTime} - make_interval(mins => ${PICKUP_MIN_LEAD_MINUTES})
   )
 )`.mapWith(order.createdAt);
 
-const paymentDeadlineOf = (
+export const paymentDeadlineOf = (
   createdAt: Date,
   pickupTime: Date | null,
-  leadMinutes: number,
 ): Date => {
   const latest = createdAt.getTime() + PAYMENT_WINDOW_MS;
   if (!pickupTime) return new Date(latest);
@@ -251,12 +257,21 @@ const paymentDeadlineOf = (
   return new Date(
     Math.max(
       createdAt.getTime() + MIN_PAYMENT_WINDOW_MS,
-      Math.min(latest, pickupTime.getTime() - leadMinutes * 60 * 1000),
+      Math.min(
+        latest,
+        pickupTime.getTime() - PICKUP_MIN_LEAD_MINUTES * 60 * 1000,
+      ),
     ),
   );
 };
 
 type PaymentResultOutcome = 'handled' | 'ignored' | 'unmatched';
+
+export interface ReconcilableAttempt {
+  integration: EcpayIntegration;
+  merchantTradeNo: string;
+  paymentRequestedAt: Date | null;
+}
 
 export type OrderViewer = Pick<UserSession['user'], 'id' | 'role'>;
 
@@ -391,7 +406,6 @@ const CUSTOMER_FILTER_FIELDS = new Set<string>([
 ]);
 
 const ORDER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
-  confirmationNumber: 'last',
   customerTelephone: 'last',
   customerEmail: 'last',
   paymentDate: 'last',
@@ -400,8 +414,6 @@ const ORDER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   invoiceType: 'last',
   invoiceStatus: 'last',
 };
-
-const PERSONAL_DATA_ERASE_BATCH_SIZE = 1000;
 
 @Injectable()
 export class OrdersService {
@@ -413,11 +425,11 @@ export class OrdersService {
     private readonly inventoryTransactionsService: InventoryTransactionsService,
     private readonly orderPricingService: OrderPricingService,
     private readonly orderQrService: OrderQrService,
-    private readonly orderTicketService: OrderTicketService,
     private readonly eventEmitter: EventEmitter2,
     private readonly menuStockService: MenuStockService,
     private readonly prepEstimateService: PrepEstimateService,
     private readonly pointsService: PointsService,
+    private readonly orderFiringService: OrderFiringService,
   ) {}
 
   private async insufficientStockError(
@@ -535,8 +547,8 @@ export class OrdersService {
     if (pickupTime.getTime() % (PICKUP_MINUTES_STEP * 60 * 1000) !== 0)
       throw badRequestError('pickupTimeInvalid');
 
-    const advanceDays = Math.max(org.pickupMaxAdvanceDays, 0);
-    const advanceLimit = startOfDay().getTime() + (advanceDays + 1) * DAY_MS;
+    const advanceLimit =
+      startOfDay().getTime() + (PICKUP_ADVANCE_DAYS + 1) * DAY_MS;
     if (pickupTime.getTime() >= advanceLimit)
       throw badRequestError('pickupTooFarAhead');
 
@@ -544,16 +556,11 @@ export class OrdersService {
       this.db,
       org.id,
       new Date(pickupTime.getTime() - DAY_MS),
-      new Date(
-        pickupTime.getTime() +
-          Math.max(org.pickupCutoffMinutes, 0) * 60_000 +
-          DAY_MS,
-      ),
+      new Date(pickupTime.getTime() + PICKUP_CUTOFF_MINUTES * 60_000 + DAY_MS),
     );
 
     const hoursError = pickupHoursError(
       openingCalendar(org.openingHours, specialHours),
-      org.pickupCutoffMinutes,
       pickupTime,
     );
     if (hoursError) throw badRequestError(hoursError);
@@ -565,6 +572,7 @@ export class OrdersService {
     organizationSlug: string,
     dto: CreateOrderDto,
     userId: string | null,
+    locale: Language,
     idempotencyKey: string | null,
     qrSessionValue?: string,
     sharedCartCookies?: SharedCartCookies,
@@ -636,13 +644,11 @@ export class OrdersService {
       userId,
     );
 
+    let prepMinutes = 0;
     if (pickupTime) {
-      const prepMinutes = await this.prepEstimateService.prepMinutesWith(
-        org,
-        orderPrepMinutes(
-          org.pickupLeadMinutes,
-          orderItemsData.map((i) => i.leadTimeMinutes),
-        ),
+      prepMinutes = await this.prepEstimateService.prepMinutesWith(
+        org.id,
+        orderPrepMinutes(orderItemsData.map((i) => i.leadTimeMinutes)),
       );
       if (
         pickupTime.getTime() <
@@ -712,6 +718,7 @@ export class OrdersService {
             ),
           );
 
+        const now = new Date();
         const [created] = await tx
           .insert(order)
           .values({
@@ -722,6 +729,7 @@ export class OrdersService {
             mode: dto.mode,
             orderNumber: String(pickupDayCount + 1),
             customer: dto.customer,
+            locale,
             paymentMethod: dto.payment,
             orderStatus: 'OrderPaymentDue',
             confirmationNumber,
@@ -739,8 +747,10 @@ export class OrdersService {
             }),
             ...(total <= 0 && {
               orderStatus: 'OrderProcessing' as const,
-              paymentDate: new Date(),
+              paymentDate: now,
+              pointsSettledAt: new Date(),
               ...POINTS_SNAPSHOT_SET,
+              ...firingSet(fireAtOf(pickupTime, prepMinutes, now), now),
             }),
           })
           .returning();
@@ -779,9 +789,6 @@ export class OrdersService {
           await this.inventoryTransactionsService.consume(orderId, tx, {
             enforceStock: true,
           }));
-
-        if (created.orderStatus === 'OrderProcessing')
-          await this.orderTicketService.enqueueOrder(tx, orderId, org.id);
 
         const [createdInvoice] =
           total > 0
@@ -957,6 +964,7 @@ export class OrdersService {
             orderByDirection(sql`length(${order.orderNumber})`, sortDirection),
             orderByDirection(order.orderNumber, sortDirection),
             desc(order.createdAt),
+            desc(order.id),
           ]
         : sortBy
           ? [
@@ -966,8 +974,9 @@ export class OrdersService {
                 ORDER_SORT_NULLS[sortBy],
               ),
               desc(order.createdAt),
+              desc(order.id),
             ]
-          : [desc(order.createdAt)];
+          : [desc(order.createdAt), desc(order.id)];
 
     const where = and(
       eq(order.sellerId, organizationId),
@@ -1017,7 +1026,7 @@ export class OrdersService {
     const [data, [{ total }]] = await Promise.all([
       this.db.query.order.findMany({
         where,
-        orderBy: [desc(order.createdAt)],
+        orderBy: [desc(order.createdAt), desc(order.id)],
         limit,
         offset,
         columns: ORDER_RECEIPT_COLUMNS,
@@ -1144,30 +1153,53 @@ export class OrdersService {
 
   async listKitchenOrders(
     organizationSlug: string,
-    { printerId }: KitchenOrdersQueryDto,
+    { printerId, stationId }: KitchenOrdersQueryDto,
   ): Promise<KitchenOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
+
+    const [{ id: kitchenStationId } = { id: null }] =
+      printerId || stationId
+        ? await this.db
+            .select({ id: kitchenStation.id })
+            .from(kitchenStation)
+            .leftJoin(printer, eq(printer.kitchenStationId, kitchenStation.id))
+            .where(
+              and(
+                eq(kitchenStation.organizationId, org.id),
+                printerId ? eq(printer.id, printerId) : undefined,
+                stationId ? eq(kitchenStation.id, stationId) : undefined,
+              ),
+            )
+            .limit(1)
+        : [];
+
+    if ((printerId || stationId) && !kitchenStationId) return [];
+
+    const stationItem =
+      kitchenStationId &&
+      (await this.kitchenStationItemFilter(org.id, kitchenStationId));
+
+    await this.orderFiringService.fireDue(org.id);
 
     const found = await this.db.query.order.findMany({
       where: and(
         eq(order.sellerId, org.id),
         eq(order.orderStatus, 'OrderProcessing'),
+        isNotNull(order.firedAt),
         gte(
           BOARD_AT,
           utcTimestampParam(new Date(Date.now() - BOARD_WINDOW_MS)),
         ),
-        printerId
+        stationItem
           ? exists(
               this.db
-                .select({ id: orderTicketJob.id })
-                .from(orderTicketJob)
+                .select({ id: orderItem.id })
+                .from(orderItem)
                 .where(
                   and(
-                    eq(orderTicketJob.orderId, order.id),
-                    eq(orderTicketJob.printerId, printerId),
-                    eq(orderTicketJob.kind, 'order'),
-                    eq(orderTicketJob.copy, 'original'),
-                    ne(orderTicketJob.status, 'cancelled'),
+                    eq(orderItem.orderId, order.id),
+                    stationItem,
+                    not(awaitsCustomerCupSql),
                   ),
                 ),
             )
@@ -1190,7 +1222,8 @@ export class OrdersService {
         ),
       ),
       orderBy: [
-        asc(sql`COALESCE(${order.pickupTime}, ${order.paymentDate})`),
+        asc(sql`COALESCE(${order.fireAt}, ${order.firedAt})`),
+        asc(order.firedAt),
         asc(order.createdAt),
         asc(order.id),
       ],
@@ -1212,22 +1245,31 @@ export class OrdersService {
         : [],
     );
 
+    const stationItems =
+      stationItem && found.length
+        ? new Set(
+            (
+              await this.db
+                .select({ id: orderItem.id })
+                .from(orderItem)
+                .where(
+                  and(
+                    inArray(
+                      orderItem.orderId,
+                      found.map(({ id }) => id),
+                    ),
+                    stationItem,
+                  ),
+                )
+            ).map(({ id }) => id),
+          )
+        : undefined;
+
     return found.flatMap((current) => {
-      const stationItemIds =
-        printerId &&
-        new Set(
-          current.orderTicketJobs.flatMap((job) =>
-            job.printerId === printerId &&
-            job.kind === 'order' &&
-            job.copy === 'original'
-              ? job.orderItemIds
-              : [],
-          ),
-        );
       const items = current.items
         .filter(
           (item) =>
-            (!stationItemIds || stationItemIds.has(item.id)) &&
+            (!stationItems || stationItems.has(item.id)) &&
             !awaitsCustomerCup(item),
         )
         .map((item) => ({
@@ -1235,10 +1277,71 @@ export class OrdersService {
           refundedQuantity: refundedQuantities.get(item.id) ?? 0,
         }));
 
-      return stationItemIds && !items.length
+      return stationItems && !items.length
         ? []
         : [Object.assign(toAdminOrderWithInvoice(current), { items })];
     });
+  }
+
+  private async kitchenStationItemFilter(
+    organizationId: string,
+    kitchenStationId: string,
+  ): Promise<SQL> {
+    const [items, sections] = await Promise.all([
+      this.db
+        .select({
+          id: menuItem.id,
+          kitchenStationId: menuItem.kitchenStationId,
+          menuSectionId: menuItem.menuSectionId,
+        })
+        .from(menuItem)
+        .innerJoin(menu, eq(menu.id, menuItem.menuId))
+        .where(eq(menu.organizationId, organizationId)),
+      this.db
+        .select({
+          id: menuSection.id,
+          kitchenStationId: menuSection.kitchenStationId,
+          parentSectionId: menuSection.parentSectionId,
+        })
+        .from(menuSection)
+        .innerJoin(menu, eq(menu.id, menuSection.menuId))
+        .where(eq(menu.organizationId, organizationId)),
+    ]);
+
+    const sectionsById = new Map(sections.map((found) => [found.id, found]));
+    const stationOf = (item: (typeof items)[number]) => {
+      if (item.kitchenStationId) return item.kitchenStationId;
+
+      const visited = new Set<string>();
+      for (
+        let sectionId = item.menuSectionId;
+        sectionId && !visited.has(sectionId);
+        sectionId = sectionsById.get(sectionId)?.parentSectionId ?? null
+      ) {
+        visited.add(sectionId);
+        const station = sectionsById.get(sectionId)?.kitchenStationId;
+        if (station) return station;
+      }
+    };
+
+    // 對不到工作站（或品項已刪除）的品項每個工作站都列，否則會從分站畫面消失
+    const routed = items.flatMap((item) => {
+      const station = stationOf(item);
+      return station ? [{ id: item.id, station }] : [];
+    });
+
+    return or(
+      inArray(
+        orderItem.menuItemId,
+        routed
+          .filter(({ station }) => station === kitchenStationId)
+          .map(({ id }) => id),
+      ),
+      notInArray(
+        orderItem.menuItemId,
+        routed.map(({ id }) => id),
+      ),
+    )!;
   }
 
   async listPublicBoard(
@@ -1306,27 +1409,24 @@ export class OrdersService {
     });
 
     const changedOfferStock = new Set<string>();
+    const firedOrders = new Set<string>();
     const updated = await this.db.transaction(async (tx) => {
       const results: AdminOrderResponseDto[] = [];
 
       for (const { current, rule } of planned) {
         const {
+          fired,
           offerStockChanged,
           updated: [updated],
         } = await this.runTransition(tx, rule, [current.id]);
         if (!updated) throw badRequestError('statusChanged');
 
         if (offerStockChanged.size) changedOfferStock.add(current.id);
+        for (const id of fired) firedOrders.add(id);
         results.push(
           toAdminOrder({
             ...current,
             ...updated,
-            ...(rule.clearsPreparedItems && {
-              items: current.items.map((item) => ({
-                ...item,
-                preparedAt: null,
-              })),
-            }),
           }),
         );
       }
@@ -1340,18 +1440,41 @@ export class OrdersService {
         [{ id: current.id, sellerId: org.id }],
         [],
         changedOfferStock.has(current.id) ? new Set([org.id]) : undefined,
+        firedOrders,
       );
 
     return updated;
   }
 
   private async runTransition(
-    tx: Pick<DrizzleDB, 'delete' | 'execute' | 'insert' | 'select' | 'update'>,
+    tx: Pick<
+      DrizzleDB,
+      'delete' | 'execute' | 'insert' | 'query' | 'select' | 'update'
+    >,
     rule: OrderTransitionRule,
     orderIds: string[],
     extra: { set?: PgUpdateSetSource<typeof order>; where?: SQL } = {},
   ) {
-    const updated = await tx
+    const firedBeforeTransition = new Set(
+      rule.firesOrder
+        ? (
+            await tx
+              .update(order)
+              .set({ firedAt: new Date() })
+              .where(
+                and(
+                  inArray(order.id, orderIds),
+                  eq(order.orderStatus, rule.fromStatus),
+                  isNull(order.firedAt),
+                  rule.where?.(),
+                  extra.where,
+                ),
+              )
+              .returning({ id: order.id })
+          ).map(({ id }) => id)
+        : [],
+    );
+    const transitioned = await tx
       .update(order)
       .set({ orderStatus: rule.toStatus, ...rule.extraSet?.(), ...extra.set })
       .where(
@@ -1363,37 +1486,26 @@ export class OrdersService {
         ),
       )
       .returning();
-
-    if (rule.clearsPreparedItems && updated.length)
-      await tx
-        .update(orderItem)
-        .set({ preparedAt: null })
-        .where(
-          inArray(
-            orderItem.orderId,
-            updated.map(({ id }) => id),
-          ),
-        );
+    const updated = rule.recordsPayment
+      ? await this.orderFiringService.schedule(tx, transitioned)
+      : transitioned;
 
     const lowStock: LowStockReachedEvent[] = [];
     const offerStockChanged = new Set<string>();
     if (rule.restoresInventory && updated.length > 1)
-      await this.inventoryTransactionsService.lockHeldOfferStock(
+      await this.inventoryTransactionsService.lockHeldStock(
         updated.map(({ id }) => id),
         tx,
       );
 
     for (const { discountCode, id, sellerId } of updated) {
-      if (rule.printsOrderTicket)
-        await this.orderTicketService.enqueueOrder(tx, id, sellerId);
-
-      if (rule.withdrawsOrderTicket)
-        await this.orderTicketService.withdrawOrder(tx, id);
-
       if (rule.recordsPayment) await this.pointsService.earnForOrder(tx, id);
 
       if (rule.withdrawsPoints)
         await this.pointsService.withdrawUnusedEarn(tx, id);
+
+      if (rule.revokesPoints)
+        await this.pointsService.revokeForCancelledOrder(tx, id);
 
       if (rule.restoresCoupon && discountCode)
         await this.couponsService.restore(tx, {
@@ -1422,7 +1534,16 @@ export class OrdersService {
       }
     }
 
-    return { lowStock, offerStockChanged, updated };
+    const fired = new Set(
+      updated
+        .filter(
+          ({ firedAt, id }) =>
+            firedBeforeTransition.has(id) || (rule.recordsPayment && firedAt),
+        )
+        .map(({ id }) => id),
+    );
+
+    return { fired, lowStock, offerStockChanged, updated };
   }
 
   private emitTransitioned(
@@ -1430,6 +1551,7 @@ export class OrdersService {
     orders: { id: string; sellerId: string }[],
     lowStock: LowStockReachedEvent[] = [],
     offerStockChanged = new Set<string>(),
+    fired = new Set<string>(),
   ): void {
     for (const { id, sellerId } of orders) {
       this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {
@@ -1441,6 +1563,12 @@ export class OrdersService {
 
       if (rule.recordsPayment)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: id });
+
+      if (fired.has(id))
+        this.eventEmitter.emit(ORDER_FIRED_EVENT, {
+          orderId: id,
+          organizationId: sellerId,
+        } satisfies OrderFiredEvent);
     }
 
     for (const event of lowStock)
@@ -1479,102 +1607,6 @@ export class OrdersService {
     } satisfies OrderUpdatedEvent);
 
     return { ...found, ...updated };
-  }
-
-  async setOrderItemPrepared(
-    organizationSlug: string,
-    orderId: string,
-    orderItemId: string,
-    prepared: boolean,
-  ): Promise<OrderItemResponseDto> {
-    const org = await this.getOrgBySlug(organizationSlug);
-
-    const { item: updated, transition } = await this.db.transaction(
-      async (tx) => {
-        const [found] = await tx
-          .select({ orderStatus: order.orderStatus })
-          .from(order)
-          .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
-          .for('update');
-        if (!found) throw notFoundError('orderNotFound');
-        if (
-          found.orderStatus !== 'OrderProcessing' &&
-          (prepared || found.orderStatus !== 'OrderPickupAvailable')
-        )
-          throw badRequestError('statusChanged');
-
-        const [previous] = await tx
-          .select({ preparedAt: orderItem.preparedAt })
-          .from(orderItem)
-          .where(
-            and(eq(orderItem.id, orderItemId), eq(orderItem.orderId, orderId)),
-          );
-        if (!previous) throw notFoundError('orderItemNotFound');
-
-        const [item] = await tx
-          .update(orderItem)
-          .set({
-            preparedAt: prepared
-              ? sql`coalesce(${orderItem.preparedAt}, now())`
-              : null,
-          })
-          .where(eq(orderItem.id, orderItemId))
-          .returning();
-
-        const refundedQuantities = refundedQuantitiesOf(
-          await tx
-            .select({ items: refund.items })
-            .from(refund)
-            .where(eq(refund.orderId, orderId)),
-        );
-        const isFullyRefunded = ({
-          id,
-          orderQuantity,
-        }: Pick<OrderItem, 'id' | 'orderQuantity'>) =>
-          (refundedQuantities.get(id) ?? 0) >= orderQuantity;
-
-        if (prepared && isFullyRefunded(item))
-          throw badRequestError('orderItemRefunded');
-
-        const transition = prepared
-          ? (
-              await tx
-                .select({
-                  id: orderItem.id,
-                  orderQuantity: orderItem.orderQuantity,
-                  preparedAt: orderItem.preparedAt,
-                })
-                .from(orderItem)
-                .where(eq(orderItem.orderId, orderId))
-            ).every(
-              (other) => other.preparedAt !== null || isFullyRefunded(other),
-            )
-            ? findTransition('admin', 'OrderProcessing', 'OrderPickupAvailable')
-            : undefined
-          : found.orderStatus === 'OrderPickupAvailable' &&
-              previous.preparedAt &&
-              !isFullyRefunded(item)
-            ? findTransition('admin', 'OrderPickupAvailable', 'OrderProcessing')
-            : undefined;
-        if (
-          transition &&
-          !(await this.runTransition(tx, transition, [orderId])).updated.length
-        )
-          throw badRequestError('statusChanged');
-
-        return { item, transition };
-      },
-    );
-
-    if (transition)
-      this.emitTransitioned(transition, [{ id: orderId, sellerId: org.id }]);
-
-    this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
-      orderId,
-      organizationId: org.id,
-    } satisfies OrderUpdatedEvent);
-
-    return updated;
   }
 
   async receiveOrderItemCup(
@@ -1622,10 +1654,6 @@ export class OrdersService {
         .returning();
       if (!updated) throw conflictError('cupAlreadyReceived');
 
-      await this.orderTicketService.enqueueOrder(tx, orderId, org.id, [
-        orderItemId,
-      ]);
-
       return updated;
     });
 
@@ -1640,13 +1668,14 @@ export class OrdersService {
 
   async createPaymentAttempt(
     orderId: string,
+    integration: EcpayIntegration,
     returnUrl: string | null,
   ): Promise<
     OrderResponseDto & { confirmationNumber: string; merchantTradeNo: string }
   > {
     const found = await this.db.query.order.findFirst({
       where: eq(order.id, orderId),
-      with: { items: true, seller: true },
+      with: { items: true },
     });
     if (!found) throw notFoundError('orderNotFound');
 
@@ -1654,11 +1683,14 @@ export class OrdersService {
     if (found.paymentMethod === 'Cash' || !confirmationNumber)
       throw badRequestError('onlinePaymentNotRequired');
 
-    const deadline = paymentDeadlineOf(
-      found.createdAt,
-      found.pickupTime,
-      found.seller.pickupLeadMinutes,
-    );
+    if (integration === 'embedded') {
+      if (!isEmbeddedPaymentMethod(found.paymentMethod))
+        throw badRequestError('embeddedPaymentUnavailable');
+      if (!hasConsumerContact(found.customer))
+        throw badRequestError('paymentContactRequired');
+    }
+
+    const deadline = paymentDeadlineOf(found.createdAt, found.pickupTime);
 
     const merchantTradeNo = generateMerchantTradeNo();
 
@@ -1683,10 +1715,86 @@ export class OrdersService {
 
       await tx
         .insert(ecpayPaymentAttempt)
-        .values({ merchantTradeNo, orderId, returnUrl });
+        .values({ merchantTradeNo, orderId, integration, returnUrl });
     });
 
     return { ...found, confirmationNumber, merchantTradeNo };
+  }
+
+  async startEmbeddedPayment(
+    merchantTradeNo: string,
+    viewer: OrderViewer | null,
+    accessToken: string | null,
+  ): Promise<Date> {
+    const [found] = await this.db
+      .select({
+        createdAt: order.createdAt,
+        orderId: order.id,
+        orderStatus: order.orderStatus,
+        pickupTime: order.pickupTime,
+      })
+      .from(ecpayPaymentAttempt)
+      .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          eq(ecpayPaymentAttempt.integration, 'embedded'),
+        ),
+      );
+    if (
+      !found ||
+      !(await this.canReadOrderById(found.orderId, viewer, accessToken))
+    )
+      throw notFoundError('orderNotFound');
+
+    if (
+      found.orderStatus !== 'OrderPaymentDue' ||
+      Date.now() >
+        paymentDeadlineOf(found.createdAt, found.pickupTime).getTime()
+    )
+      throw badRequestError('notAwaitingPayment');
+
+    const [stamped] = await this.db
+      .update(ecpayPaymentAttempt)
+      .set({ paymentRequestedAt: new Date(), updatedAt: new Date() })
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          isNull(ecpayPaymentAttempt.paymentRequestedAt),
+        ),
+      )
+      .returning({
+        paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
+      });
+
+    if (!stamped?.paymentRequestedAt)
+      throw conflictError('embeddedPaymentAlreadyRequested');
+
+    return stamped.paymentRequestedAt;
+  }
+
+  async releaseEmbeddedPaymentRequest(
+    merchantTradeNo: string,
+    requestedAt: Date,
+  ): Promise<void> {
+    await this.db
+      .update(ecpayPaymentAttempt)
+      .set({ paymentRequestedAt: null, updatedAt: new Date() })
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          eq(ecpayPaymentAttempt.paymentRequestedAt, requestedAt),
+        ),
+      );
+  }
+
+  async isEmbeddedPaymentAttempt(merchantTradeNo: string): Promise<boolean> {
+    const [found] = await this.db
+      .select({ integration: ecpayPaymentAttempt.integration })
+      .from(ecpayPaymentAttempt)
+      .where(eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo));
+
+    return found?.integration === 'embedded';
   }
 
   async findPaymentReturnUrl(merchantTradeNo: string): Promise<string | null> {
@@ -1756,6 +1864,7 @@ export class OrdersService {
       if (!rule) return undefined;
 
       const {
+        fired,
         lowStock,
         offerStockChanged,
         updated: [updated],
@@ -1774,7 +1883,7 @@ export class OrdersService {
           : undefined,
       });
 
-      return updated && { lowStock, offerStockChanged, rule, updated };
+      return updated && { fired, lowStock, offerStockChanged, rule, updated };
     });
 
     if (!transitioned) return this.classifyUnmatchedPayment(body, succeeded);
@@ -1784,6 +1893,7 @@ export class OrdersService {
       [transitioned.updated],
       transitioned.lowStock,
       transitioned.offerStockChanged,
+      transitioned.fired,
     );
 
     return 'handled';
@@ -1865,9 +1975,9 @@ export class OrdersService {
 
   async findOrdersToReconcile(limit: number): Promise<
     {
+      attempts: ReconcilableAttempt[];
       confirmationNumber: string | null;
       id: string;
-      merchantTradeNos: string[];
       orderStatus: OrderStatus;
       paymentDeadline: Date;
       paymentMethod: PaymentMethod;
@@ -1884,7 +1994,6 @@ export class OrdersService {
         paymentMethod: order.paymentMethod,
       })
       .from(order)
-      .innerJoin(organization, eq(order.sellerId, organization.id))
       .where(
         or(
           and(
@@ -1900,8 +2009,10 @@ export class OrdersService {
     const attempts = candidates.length
       ? await this.db
           .select({
+            integration: ecpayPaymentAttempt.integration,
             merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
             orderId: ecpayPaymentAttempt.orderId,
+            paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
           })
           .from(ecpayPaymentAttempt)
           .where(
@@ -1915,9 +2026,13 @@ export class OrdersService {
 
     return candidates.map((candidate) => ({
       ...candidate,
-      merchantTradeNos: attempts
+      attempts: attempts
         .filter(({ orderId }) => orderId === candidate.id)
-        .map(({ merchantTradeNo }) => merchantTradeNo),
+        .map(({ integration, merchantTradeNo, paymentRequestedAt }) => ({
+          integration,
+          merchantTradeNo,
+          paymentRequestedAt,
+        })),
     }));
   }
 
@@ -1966,129 +2081,11 @@ export class OrdersService {
       this.logger.log(`自動取消 ${cancelled.length} 筆逾時未付款訂單`);
   }
 
-  async erasePersonalData(): Promise<number> {
+  erasePersonalData(): Promise<number> {
     const now = new Date();
-    const isDue = and(
-      isEndedGuestOrder,
+    return eraseOrderPersonalData(this.db, now, [
+      isNull(order.userId),
       lt(order.updatedAt, personalDataCutoff(now)),
-      or(
-        sql`${order.customer} - 'name' <> '{}'::jsonb`,
-        sql`${order.customer}->>'name' IS DISTINCT FROM ${maskedCustomerName}`,
-        exists(
-          this.db
-            .select({ id: orderReview.id })
-            .from(orderReview)
-            .where(
-              and(
-                eq(orderReview.orderId, order.id),
-                or(
-                  isNotNull(orderReview.comment),
-                  isNotNull(orderReview.reply),
-                ),
-              ),
-            ),
-        ),
-      ),
-      notExists(
-        this.db
-          .select({ id: invoice.id })
-          .from(invoice)
-          .where(
-            and(
-              eq(invoice.orderId, order.id),
-              or(
-                eq(invoice.status, 'issuing'),
-                and(
-                  eq(invoice.status, 'pending'),
-                  isNotNull(order.paymentDate),
-                  isCountedOrder,
-                  ne(order.orderStatus, 'OrderReturned'),
-                ),
-                and(
-                  ne(invoice.status, 'voided'),
-                  gte(invoice.invoiceDate, earliestVoidableInvoiceDate(now)),
-                ),
-              ),
-            ),
-          ),
-      ),
-    );
-
-    let total = 0;
-    for (;;) {
-      const erased = await this.db.transaction(async (tx) => {
-        const due = await tx
-          .select({ id: order.id })
-          .from(order)
-          .where(isDue)
-          .limit(PERSONAL_DATA_ERASE_BATCH_SIZE)
-          .for('update');
-        const ids = due.map(({ id }) => id);
-        if (!ids.length) return 0;
-
-        await tx
-          .update(invoice)
-          .set({
-            email: sql`(SELECT NULLIF(${order.customer}->>'email', '') FROM ${order} WHERE ${order.id} = ${invoice.orderId})`,
-          })
-          .where(
-            and(
-              inArray(invoice.orderId, ids),
-              eq(invoice.status, 'issued'),
-              isNull(invoice.email),
-            ),
-          );
-
-        const rows = await tx
-          .update(order)
-          .set({
-            customer: sql`jsonb_build_object('name', ${maskedCustomerName})`,
-            idempotencyFingerprint: null,
-          })
-          .where(inArray(order.id, ids))
-          .returning({ id: order.id });
-
-        await tx
-          .update(orderReview)
-          .set({ comment: null, reply: null })
-          .where(inArray(orderReview.orderId, ids));
-
-        await tx
-          .update(auditLog)
-          .set({
-            changes: sql`${auditLog.changes} - 'customer' - 'idempotencyFingerprint'`,
-          })
-          .where(
-            and(
-              eq(auditLog.resource, 'order'),
-              inArray(
-                auditLog.resourceId,
-                rows.map(({ id }) => id),
-              ),
-            ),
-          );
-
-        await tx
-          .update(auditLog)
-          .set({ changes: sql`${auditLog.changes} - 'reply'` })
-          .where(
-            and(
-              eq(auditLog.resource, 'orderReview'),
-              inArray(
-                auditLog.resourceId,
-                tx
-                  .select({ id: orderReview.id })
-                  .from(orderReview)
-                  .where(inArray(orderReview.orderId, ids)),
-              ),
-            ),
-          );
-
-        return rows.length;
-      });
-
-      total += erased;
-      if (erased < PERSONAL_DATA_ERASE_BATCH_SIZE) return total;
-    }
+    ]);
   }
 }

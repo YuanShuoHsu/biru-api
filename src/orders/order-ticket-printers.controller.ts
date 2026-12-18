@@ -44,7 +44,7 @@ export class OrderTicketPrintersController {
   @Get('order-ticket-printers')
   @Roles({ organization: ['update'] }, 'organizationSlug')
   @ApiOkResponse({ isArray: true, type: PrinterDto })
-  @ApiOperation({ summary: '查看工作單印表機設定' })
+  @ApiOperation({ deprecated: true, summary: '查看工作單印表機設定' })
   findAll(
     @Param('organizationSlug') organizationSlug: string,
   ): Promise<PrinterDto[]> {
@@ -54,7 +54,10 @@ export class OrderTicketPrintersController {
   @Get('order-ticket-printers/status')
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOkResponse({ isArray: true, type: OrderTicketPrinterStatusDto })
-  @ApiOperation({ summary: '工作單印表機是否在線（訂單頁顯示離線提示用）' })
+  @ApiOperation({
+    deprecated: true,
+    summary: '工作單印表機是否在線（訂單頁顯示離線提示用）',
+  })
   status(
     @Param('organizationSlug') organizationSlug: string,
   ): Promise<OrderTicketPrinterStatusDto[]> {
@@ -66,7 +69,9 @@ export class OrderTicketPrintersController {
   @Audit(PRINTER_AUDIT)
   @ApiCreatedResponse({ type: PrinterCredentialsDto })
   @ApiOperation({
-    summary: '新增工作單印表機，並把目前製作中的訂單排進它的佇列',
+    deprecated: true,
+    summary:
+      '已停用：新增工作單印表機；只把目前製作中的訂單排進它的佇列，新訂單不再排工作單',
   })
   create(
     @Param('organizationSlug') organizationSlug: string,
@@ -79,7 +84,7 @@ export class OrderTicketPrintersController {
   @Roles({ organization: ['update'] }, 'organizationSlug')
   @Audit(PRINTER_AUDIT)
   @ApiOkResponse({ type: PrinterDto })
-  @ApiOperation({ summary: '重新命名工作單印表機' })
+  @ApiOperation({ deprecated: true, summary: '重新命名工作單印表機' })
   rename(
     @Param('organizationSlug') organizationSlug: string,
     @Param('printerId') printerId: string,
@@ -96,7 +101,10 @@ export class OrderTicketPrintersController {
   @Roles({ organization: ['update'] }, 'organizationSlug')
   @Audit(PRINTER_AUDIT)
   @ApiOkResponse({ type: PrinterCredentialsDto })
-  @ApiOperation({ summary: '重設工作單印表機帳密（舊帳密立即失效）' })
+  @ApiOperation({
+    deprecated: true,
+    summary: '重設工作單印表機帳密（舊帳密立即失效）',
+  })
   reset(
     @Param('organizationSlug') organizationSlug: string,
     @Param('printerId') printerId: string,
@@ -109,6 +117,7 @@ export class OrderTicketPrintersController {
   @Audit(PRINTER_AUDIT)
   @ApiOkResponse({ type: PrinterDto })
   @ApiOperation({
+    deprecated: true,
     summary: '設為預設工作單印表機：沒指定工作單印表機的品項改印到這台',
   })
   setDefault(
@@ -127,6 +136,7 @@ export class OrderTicketPrintersController {
   @Audit(PRINTER_AUDIT)
   @ApiNoContentResponse()
   @ApiOperation({
+    deprecated: true,
     summary:
       '移除工作單印表機：還沒送出的工作單改排到品項現在對應的印表機，已送出的交給店員確認',
   })
@@ -141,6 +151,7 @@ export class OrderTicketPrintersController {
   @Roles({ order: ['update'] }, 'organizationSlug')
   @ApiCreatedResponse({ isArray: true, type: OrderTicketJobDto })
   @ApiOperation({
+    deprecated: true,
     summary: '重印工作單：在指定的工作單印表機各補印一張它負責的品項',
   })
   reprint(
@@ -159,6 +170,7 @@ export class OrderTicketPrintersController {
   @Roles({ order: ['update'] }, 'organizationSlug')
   @ApiCreatedResponse({ type: OrderTicketJobDto })
   @ApiOperation({
+    deprecated: true,
     summary: '確認列印結果不明的工作單：有印出就結案，沒印出就重新排入佇列',
   })
   resolve(

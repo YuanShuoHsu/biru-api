@@ -1,0 +1,2 @@
+ALTER TABLE "user" DROP CONSTRAINT "user_phone_number_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "user_verified_phone_number_unique" ON "user" USING btree ("phone_number") WHERE "user"."phone_number_verified";

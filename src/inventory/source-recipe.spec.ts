@@ -1,4 +1,5 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { I18nContext } from 'nestjs-i18n';
 
@@ -16,7 +17,9 @@ import {
   recipeIngredient,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 import {
@@ -51,8 +54,19 @@ describe('來源食譜', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    transactions = new InventoryTransactionsService(db, new EventEmitter2());
-    ingredients = new IngredientsService(db, transactions);
+    transactions = new InventoryTransactionsService(
+      db,
+      new EventEmitter2(),
+      new IngredientPriceHistoryService(db),
+    );
+    ingredients = new IngredientsService(
+      db,
+      transactions,
+      new IngredientPriceHistoryService(db),
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
+    );
     recipes = new RecipesService(db);
   }, 60_000);
 
@@ -476,6 +490,69 @@ describe('來源食譜', () => {
       expect(linked.unitPrice).toBeCloseTo(0.1);
     });
 
+    it('有來源食譜的食材新增或更新時帶保存天數回 400', async () => {
+      const sauce = await createSauce();
+
+      await expect(
+        ingredients.update(sauce.id, { shelfLifeDays: 3 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(
+        await codeOf(ingredients.update(sauce.id, { shelfLifeDays: 3 })),
+      ).toBe('shelfLifeDaysOnSourcedIngredient');
+      expect(
+        await codeOf(
+          ingredients.create(ORG, {
+            name: { 'zh-TW': '自製番茄醬' },
+            recipeId: 'sauceRecipe',
+            unitCode: 'GRM',
+            shelfLifeDays: 3,
+          }),
+        ),
+      ).toBe('shelfLifeDaysOnSourcedIngredient');
+      expect(
+        await ingredients.update(sauce.id, { shelfLifeDays: null }),
+      ).toMatchObject({ shelfLifeDays: null });
+    });
+
+    it('有來源食譜的食材新增或更新時帶開封後保存天數回 400', async () => {
+      const sauce = await createSauce();
+
+      expect(
+        await codeOf(ingredients.update(sauce.id, { openedShelfLifeDays: 3 })),
+      ).toBe('openedShelfLifeDaysOnSourcedIngredient');
+      expect(
+        await codeOf(
+          ingredients.create(ORG, {
+            name: { 'zh-TW': '自製番茄醬' },
+            recipeId: 'sauceRecipe',
+            unitCode: 'GRM',
+            openedShelfLifeDays: 3,
+          }),
+        ),
+      ).toBe('openedShelfLifeDaysOnSourcedIngredient');
+    });
+
+    it('指定來源食譜時清掉保存天數', async () => {
+      await db.insert(ingredient).values({
+        id: 'paste',
+        eligibleQuantity: '500',
+        eligibleQuantityUnitCode: 'GRM',
+        name: { 'zh-TW': '番茄糊' },
+        organizationId: ORG,
+        openedShelfLifeDays: 7,
+        price: '80',
+        shelfLifeDays: 30,
+        unitCode: 'GRM',
+      });
+
+      const linked = await ingredients.update('paste', {
+        recipeId: 'sauceRecipe',
+      });
+
+      expect(linked.shelfLifeDays).toBeNull();
+      expect(linked.openedShelfLifeDays).toBeNull();
+    });
+
     it('取消來源食譜時包裝與價錢必填', async () => {
       const sauce = await createSauce();
 
@@ -711,16 +788,19 @@ describe('來源食譜', () => {
         recipeId: 'sauceRecipe',
         unitCode: 'GRM',
       });
-      const t = vi.fn((key: string) => key);
       vi.spyOn(I18nContext, 'current').mockReturnValue({
         lang: 'en',
-        t,
+        t: (key: string, options?: { args?: object }) =>
+          `${key}:${JSON.stringify(options?.args)}`,
       } as unknown as I18nContext);
 
-      await recipes.remove('sauceRecipe').catch(() => undefined);
+      const error = await recipes
+        .remove('sauceRecipe')
+        .catch((caught: ConflictException) => caught);
 
-      expect(t).toHaveBeenCalledWith('common.inventory.recipeInUseAsSource', {
-        args: { names: 'Pizza sauce and 自製番茄醬' },
+      expect((error as ConflictException).getResponse()).toMatchObject({
+        message:
+          'common.inventory.recipeInUseAsSource:{"names":"Pizza sauce and 自製番茄醬"}',
       });
       vi.restoreAllMocks();
     });

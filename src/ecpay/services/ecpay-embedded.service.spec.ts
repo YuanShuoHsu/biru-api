@@ -288,3 +288,169 @@ describe('EcpayEmbeddedService.createPayment', () => {
     ).rejects.toMatchObject({ message: 'Token 已過期' });
   });
 });
+
+describe('EcpayEmbeddedService.toPaymentResult', () => {
+  const notice = {
+    RtnCode: 1,
+    RtnMsg: '交易成功',
+    MerchantID: '3002607',
+    OrderInfo: {
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+      TradeNo: '2501011200001234',
+      TradeAmt: 110,
+      TradeDate: '2025/01/01 12:00:00',
+      PaymentType: 'Credit',
+      PaymentDate: '2025/01/01 12:01:02',
+      ChargeFee: 3.3,
+      ProcessFee: 1,
+      TradeStatus: '1',
+    },
+    CardInfo: { Gwsr: 12345, AuthCode: '777777', Card4No: '2222' },
+    CustomField: 'ORD20250101ABCD1234',
+  };
+
+  const notification = (data: unknown, overrides = {}) => ({
+    MerchantID: '3002607',
+    RpHeader: { Timestamp: 1735704000 },
+    TransCode: 1,
+    TransMsg: 'Success',
+    Data: encrypt(data),
+    ...overrides,
+  });
+
+  it('解密後轉成全方位金流付款通知的欄位，手續費只取 ChargeFee', () => {
+    expect(service.toPaymentResult(notification(notice))).toEqual({
+      CustomField: 'ORD20250101ABCD1234',
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+      PaymentDate: '2025/01/01 12:01:02',
+      PaymentType: 'Credit',
+      PaymentTypeChargeFee: '3.3',
+      RtnCode: '1',
+      RtnMsg: '交易成功',
+      TradeAmt: '110',
+      TradeDate: '2025/01/01 12:00:00',
+      TradeNo: '2501011200001234',
+      card4no: '2222',
+      gwsr: '12345',
+    });
+  });
+
+  it('付款失敗、模擬付款與沒有卡片資訊的通知照樣轉出', () => {
+    expect(
+      service.toPaymentResult(
+        notification({
+          RtnCode: 10100248,
+          RtnMsg: '拒絕交易',
+          MerchantID: '3002607',
+          SimulatePaid: 1,
+          OrderInfo: {
+            MerchantTradeNo: 'PAY20250101ABCD1234',
+            TradeAmt: 110,
+          },
+        }),
+      ),
+    ).toEqual({
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+      RtnCode: '10100248',
+      RtnMsg: '拒絕交易',
+      SimulatePaid: '1',
+      TradeAmt: '110',
+    });
+  });
+
+  it.each([
+    ['外層特店編號不符', notification(notice, { MerchantID: '2000132' })],
+    [
+      '解密後的特店編號不符',
+      notification({ ...notice, MerchantID: '2000132' }),
+    ],
+    ['TransCode 不是 1', notification(notice, { TransCode: 0 })],
+    [
+      '以其他金鑰加密',
+      notification(notice, {
+        Data: encryptData(
+          encodeURIComponent(JSON.stringify(notice)),
+          'aaaaaaaaaaaaaaaa',
+          'bbbbbbbbbbbbbbbb',
+        ),
+      }),
+    ],
+    ['Data 不是密文', notification(notice, { Data: 'not-encrypted' })],
+    ['沒有 Data', notification(notice, { Data: undefined })],
+    ['沒有特店交易編號', notification({ ...notice, OrderInfo: {} })],
+    ['不是物件', undefined],
+  ])('%s時視為驗證失敗', (_, body) => {
+    expect(service.toPaymentResult(body)).toBeNull();
+  });
+});
+
+describe('EcpayEmbeddedService.queryTrade', () => {
+  it('向站內付查詢訂單 API 查詢，轉成對帳用的欄位，手續費只取 ChargeFee', async () => {
+    respond({
+      RtnCode: 1,
+      RtnMsg: '成功',
+      MerchantID: '3002607',
+      OrderInfo: {
+        MerchantTradeNo: 'PAY20250101ABCD1234',
+        TradeNo: '2501011200001234',
+        TradeAmt: 110,
+        TradeDate: '2025/01/01 12:00:00',
+        PaymentType: 'Credit',
+        PaymentDate: '2025/01/01 12:01:02',
+        ChargeFee: 3.3,
+        ProcessFee: 1,
+        TradeStatus: '1',
+      },
+      CardInfo: { Gwsr: 12345, Card4No: '2222' },
+    });
+
+    await expect(service.queryTrade('PAY20250101ABCD1234')).resolves.toEqual({
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+      PaymentDate: '2025/01/01 12:01:02',
+      PaymentType: 'Credit',
+      PaymentTypeChargeFee: '3.3',
+      TradeAmt: '110',
+      TradeDate: '2025/01/01 12:00:00',
+      TradeNo: '2501011200001234',
+      TradeStatus: '1',
+      card4no: '2222',
+      gwsr: '12345',
+    });
+
+    const { url, data } = sentRequest();
+    expect(url).toBe(
+      'https://ecpayment-stage.ecpay.com.tw/1.0.0/Cashier/QueryTrade',
+    );
+    expect(data).toEqual({
+      MerchantID: '3002607',
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+    });
+  });
+
+  it('未付款時其餘欄位留空', async () => {
+    respond({
+      RtnCode: 1,
+      RtnMsg: '成功',
+      MerchantID: '3002607',
+      OrderInfo: { MerchantTradeNo: 'PAY20250101ABCD1234', TradeStatus: '0' },
+    });
+
+    await expect(service.queryTrade('PAY20250101ABCD1234')).resolves.toEqual({
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+      PaymentDate: '',
+      PaymentTypeChargeFee: '',
+      TradeAmt: '',
+      TradeNo: '',
+      TradeStatus: '0',
+    });
+  });
+
+  it.each([
+    ['查詢失敗', { RtnCode: 5100058, RtnMsg: '找不到對應的Token資料' }],
+    ['沒有交易狀態', { RtnCode: 1, RtnMsg: '成功', OrderInfo: {} }],
+  ])('%s時丟出錯誤，不當成未付款', async (_, data) => {
+    respond(data);
+
+    await expect(service.queryTrade('PAY20250101ABCD1234')).rejects.toThrow();
+  });
+});

@@ -7,7 +7,17 @@ import {
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { and, asc, eq, ilike, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableName,
+  ilike,
+  inArray,
+  lt,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
 import type { AttendanceActor } from '../attendance/attendance-actor.js';
@@ -34,6 +44,7 @@ import {
   buildLocalizedTextFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
+  localTimeText,
 } from '../common/utils/data-grid-filters.js';
 import { pgErrorCode } from '../common/utils/pg-errors.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -52,6 +63,9 @@ import {
   MENU_UPDATED_EVENT,
   type MenuUpdatedEvent,
 } from '../events/menu-updated.event.js';
+import { SWEPT_IMAGE_COLUMNS } from '../images/image-orphans.service.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
+import { isStorableImageDataUrl } from '../images/image-url.js';
 import { CLOSED_WRITABLE_RESOURCES } from '../menus/guards/roles.guard.js';
 import { PayrollEarningsService } from '../payroll/payroll-earnings.service.js';
 import {
@@ -97,7 +111,7 @@ type Row = typeof deletedRecord.$inferSelect;
 
 type Actor = { id: string; name: string; email: string };
 
-export type RestoreScope = {
+type RestoreScope = {
   organizationId: string;
   role: string;
   closed: boolean;
@@ -209,6 +223,7 @@ const AUDIT_TARGETS: Partial<
   cash_device: { resource: 'cashDevice' },
   equipment: { resource: 'equipment' },
   equipment_maintenance_task: { resource: 'equipmentMaintenanceTask' },
+  kitchen_station: { resource: 'kitchenStation' },
   operating_cost: { resource: 'operatingCost' },
   catalog_item: { resource: 'catalogItem' },
   catalog_item_add_on: { resource: 'catalogItemAddOn' },
@@ -317,6 +332,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     private readonly attendanceParental: AttendanceParentalService,
     private readonly attendanceShiftTypes: AttendanceShiftTypesService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly imageStorage: ImageStorageService,
     private readonly payrollEarnings: PayrollEarningsService,
   ) {}
 
@@ -428,7 +444,9 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             END`,
           ),
           ilike(sql`l.user_name`, `%${escapeLike(value)}%`),
-          ilike(sql`l.deleted_by`, `%${escapeLike(value)}%`),
+          ilike(sql`l.deleter ->> 'name'`, `%${escapeLike(value)}%`),
+          ilike(sql`l.deleter ->> 'email'`, `%${escapeLike(value)}%`),
+          ilike(localTimeText(sql`l.deleted_at_utc`), `%${escapeLike(value)}%`),
           ...(scope
             ? []
             : [ilike(sql`l.organization_name`, `%${escapeLike(value)}%`)]),
@@ -465,30 +483,35 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             CASE WHEN r.table_name = 'organization' THEN r.data ->> 'name' END
           ) AS organization_name,
           u.name AS user_name,
-          COALESCE(
-            (
-              SELECT a.actor_name FROM audit_log a
-              WHERE (
-                  (a.resource_id = r.record_id AND a.action = 'delete')
-                  OR a.resource_id IN (
-                    r.data ->> 'team_id',
-                    r.data ->> 'menu_item_id',
-                    r.data ->> 'recipe_id'
+          (
+            SELECT jsonb_build_object('name', name, 'email', email) FROM (
+              (
+                SELECT 0 AS source, a.actor_name AS name, a.actor_email AS email FROM audit_log a
+                WHERE (
+                    (a.resource_id = r.record_id AND a.action = 'delete')
+                    OR a.resource_id IN (
+                      r.data ->> 'team_id',
+                      r.data ->> 'menu_item_id',
+                      r.data ->> 'recipe_id'
+                    )
                   )
-                )
-                AND a.created_at BETWEEN r.deleted_at - interval '1 minute' AND r.deleted_at + interval '1 minute'
-              ORDER BY abs(extract(epoch FROM a.created_at - r.deleted_at))
-              LIMIT 1
-            ),
-            (
-              SELECT actor.name FROM attendance_audit aa
-              JOIN "user" actor ON actor.id = aa.actor_id
-              WHERE aa.resource_id = r.record_id
-                AND aa.created_at BETWEEN r.deleted_at - interval '1 minute' AND r.deleted_at + interval '1 minute'
-              ORDER BY abs(extract(epoch FROM aa.created_at - r.deleted_at))
-              LIMIT 1
-            )
-          ) AS deleted_by
+                  AND a.created_at BETWEEN r.deleted_at - interval '1 minute' AND r.deleted_at + interval '1 minute'
+                ORDER BY abs(extract(epoch FROM a.created_at - r.deleted_at))
+                LIMIT 1
+              )
+              UNION ALL
+              (
+                SELECT 1 AS source, actor.name, actor.email FROM attendance_audit aa
+                JOIN "user" actor ON actor.id = aa.actor_id
+                WHERE aa.resource_id = r.record_id
+                  AND aa.created_at BETWEEN r.deleted_at - interval '1 minute' AND r.deleted_at + interval '1 minute'
+                ORDER BY abs(extract(epoch FROM aa.created_at - r.deleted_at))
+                LIMIT 1
+              )
+            ) candidates
+            ORDER BY source
+            LIMIT 1
+          ) AS deleter
         FROM roots r
         LEFT JOIN organization o
           ON o.id = ${organizationIdOf(sql`r.table_name`, sql`r.record_id`, sql`r.data`)}
@@ -513,7 +536,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
         related_count: number;
         organization_name: string | null;
         user_name: string | null;
-        deleted_by: string | null;
+        deleter: { name: string; email: string } | null;
         tables: string[];
         restores_owner: boolean;
         restores_revoked_platform_admin: boolean;
@@ -539,7 +562,8 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                 label: getLabel(row.data) ?? row.user_name,
                 organizationName: row.organization_name,
                 relatedCount: row.related_count,
-                deletedBy: row.deleted_by,
+                deletedBy: row.deleter?.name ?? null,
+                deletedByEmail: row.deleter?.email ?? null,
                 ...restoreState(
                   row.tables,
                   row.restores_owner,
@@ -561,7 +585,17 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
   ): Promise<void> {
     const batches = (
       await Promise.all(
-        batchIds.map((batchId) => this.loadBatch(batchId, scope)),
+        batchIds.map(async (batchId) => {
+          const loaded = await this.loadBatch(batchId, scope);
+          const restored = await this.storeDataUrlImages(loaded.restored);
+
+          return {
+            ...loaded,
+            root:
+              restored.find(({ id }) => id === loaded.root.id) ?? loaded.root,
+            restored,
+          };
+        }),
       )
     ).toSorted((a, b) => b.root.id - a.root.id);
 
@@ -610,6 +644,32 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
         }),
     );
+  }
+
+  private async storeDataUrlImages(rows: Row[]): Promise<Row[]> {
+    const stored: Row[] = [];
+    for (const row of rows) {
+      const target = SWEPT_IMAGE_COLUMNS.find(
+        ({ column }) => getTableName(column.table) === row.tableName,
+      );
+      const image = target ? row.data[target.column.name] : undefined;
+      stored.push(
+        target && typeof image === 'string' && isStorableImageDataUrl(image)
+          ? {
+              ...row,
+              data: {
+                ...row.data,
+                [target.column.name]: await this.imageStorage.store(
+                  target.kind,
+                  image,
+                ),
+              },
+            }
+          : row,
+      );
+    }
+
+    return stored;
   }
 
   private async loadBatch(batchId: number, scope?: RestoreScope) {
@@ -753,7 +813,20 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             ),
             terminationNoticedAt: toDay(data.terminationNoticedAt),
           },
-          restored,
+          {
+            ...restored,
+            finalize: async (tx) => {
+              await this.insertRows(
+                tx,
+                batch.filter(
+                  ({ tableName }) =>
+                    tableName === 'attendance_availability' ||
+                    tableName === 'attendance_availability_exception',
+                ),
+              );
+              await removeRetained(tx);
+            },
+          },
         );
         return;
       }

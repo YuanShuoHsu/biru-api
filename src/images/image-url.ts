@@ -3,6 +3,10 @@ import { createHash } from 'crypto';
 import { inArray, sql, type AnyColumn } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 
+import {
+  IMAGE_DATA_URL_MAX_LENGTH,
+  IMAGE_DATA_URL_PATTERN,
+} from '../common/constants/image.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 export const IMAGE_KINDS = [
@@ -15,6 +19,7 @@ export const IMAGE_KINDS = [
   'catalogSection',
   'catalogItem',
   'catalogModifier',
+  'ingredient',
 ] as const;
 
 export type ImageKind = (typeof IMAGE_KINDS)[number];
@@ -57,6 +62,10 @@ export const parseImageDataUrl = (dataUrl: string) => {
     base64: dataUrl.slice(match[0].length),
   };
 };
+
+export const isStorableImageDataUrl = (image: string) =>
+  image.length <= IMAGE_DATA_URL_MAX_LENGTH &&
+  IMAGE_DATA_URL_PATTERN.test(image);
 
 export const imageVersion = (image: string) =>
   createHash('sha256').update(image).digest('hex').slice(0, 16);
@@ -108,7 +117,7 @@ export const imageRefQuery = {
 
 // https://orm.drizzle.team/docs/select#partial-select
 export const withoutImage = <TColumns extends { image: AnyColumn }>({
-  image,
+  image: _image,
   ...columns
 }: TColumns) => columns;
 

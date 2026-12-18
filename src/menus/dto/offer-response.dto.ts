@@ -35,7 +35,7 @@ export class OfferResponseDto {
 
   @ApiProperty({
     description:
-      'true 代表系統因剩餘數量歸零或食材不足而自動售完，補貨後會自動恢復供應',
+      'true 代表系統因剩餘數量歸零而自動售完，補回數量後會自動恢復供應',
   })
   autoSoldOut: boolean;
 

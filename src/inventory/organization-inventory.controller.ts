@@ -24,10 +24,14 @@ import { IdsDto } from '../common/dto/ids.dto.js';
 
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
-import { Roles } from '../menus/decorators/roles.decorator.js';
+import {
+  OrganizationMember,
+  Roles,
+} from '../menus/decorators/roles.decorator.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
 import { BatchSuggestionDto } from './dto/batch-suggestion-response.dto.js';
+import { BusinessDayResponseDto } from './dto/business-day-response.dto.js';
 import { CreateIngredientBatchDto } from './dto/create-ingredient-batch.dto.js';
 import { CreateIngredientDto } from './dto/create-ingredient.dto.js';
 import { CreateInventoryReceiptDto } from './dto/create-inventory-receipt.dto.js';
@@ -144,7 +148,13 @@ export class OrganizationInventoryController {
 
   @Post('inventory/receipts')
   @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
-  @Audit('ingredient', { body: 'items', key: 'ingredientId' })
+  @Audit(
+    {
+      resource: 'ingredient',
+      idSource: { body: 'items', key: 'ingredientId' },
+    },
+    { resource: 'purchaseOrder', idSource: { body: 'purchaseOrderId' } },
+  )
   @ApiHeader({
     description: '同一張進貨單重試請帶同一把鍵，重送會回傳既有進貨單',
     name: 'Idempotency-Key',
@@ -156,6 +166,8 @@ export class OrganizationInventoryController {
     @Body() dto: CreateInventoryReceiptDto,
     @IdempotencyKey() idempotencyKey: string | null,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+    @HasPermission({ purchasing: ['update'] }) canUpdatePurchasing: boolean,
+    @HasPermission({ inventory: ['update'] }) canUpdateInventory: boolean,
     @Session() session: UserSession,
   ): Promise<InventoryReceiptResponseDto> {
     return this.inventoryTransactionsService.receive(
@@ -164,6 +176,8 @@ export class OrganizationInventoryController {
       idempotencyKey,
       canReadPurchasing,
       session.user.id,
+      canUpdatePurchasing,
+      canUpdateInventory,
     );
   }
 
@@ -214,6 +228,16 @@ export class OrganizationInventoryController {
     return this.inventoryTransactionsService.findBatchSuggestions(
       organizationId,
     );
+  }
+
+  @Get('business-day')
+  @OrganizationMember('organizationSlug')
+  @ApiOperation({ summary: '查詢門市目前的營業日與換日點的依據' })
+  @ApiOkResponse({ type: BusinessDayResponseDto })
+  findBusinessDay(
+    @OrganizationId() organizationId: string,
+  ): Promise<BusinessDayResponseDto> {
+    return this.inventoryTransactionsService.findBusinessDay(organizationId);
   }
 
   @Get('inventory/receipts/:receiptId')
@@ -292,8 +316,9 @@ export class OrganizationInventoryController {
   createSupplier(
     @OrganizationId() organizationId: string,
     @Body() dto: CreateSupplierDto,
+    @Session() session: UserSession,
   ): Promise<SupplierResponseDto> {
-    return this.suppliersService.create(organizationId, dto);
+    return this.suppliersService.create(organizationId, dto, session.user.id);
   }
 
   @Get('recipes')

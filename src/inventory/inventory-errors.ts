@@ -1,12 +1,11 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const inventoryErrorCodes = [
   'idempotencyConflict',
@@ -15,13 +14,33 @@ export const inventoryErrorCodes = [
   'insufficientStock',
   'inventoryTransactionExportTooLarge',
   'modifierRecipeYieldNotOne',
+  'noUnopenedLot',
+  'openPackageMissing',
+  'openedShelfLifeDaysMissing',
+  'openedShelfLifeDaysOnSourcedIngredient',
   'packageRequired',
   'packageUnitIncompatible',
+  'priceHistoryNotFound',
   'purchaseFieldsOnSourcedIngredient',
+  'purchaseOrderEmailFailed',
+  'purchaseOrderIngredientNotSupplied',
+  'purchaseOrderItemsMissing',
+  'purchaseOrderModified',
+  'purchaseOrderNotDraft',
+  'purchaseOrderNotFound',
+  'purchaseOrderNotReceivable',
+  'purchaseOrderPackageMissing',
+  'purchaseOrderPdfUnsupportedCharacter',
+  'purchaseOrderSourcedIngredient',
+  'purchaseOrderStatusConflict',
+  'purchaseOrderSupplierMissing',
+  'purchaseOrderUnlimitedStock',
   'receiptNotFound',
   'receiptPackageMissing',
+  'receiptPriceSupplierMismatch',
   'receiptQuantityRequired',
   'receiptSourcedIngredient',
+  'receiptSupplierMismatch',
   'recipeInUseAsSource',
   'recipeIngredientExists',
   'recipeIngredientNotFound',
@@ -30,6 +49,7 @@ export const inventoryErrorCodes = [
   'recipeModifierTaken',
   'recipeNotFound',
   'recipeYieldUnpaired',
+  'shelfLifeDaysOnSourcedIngredient',
   'sourceRecipeHasMenuItem',
   'sourceRecipeHasModifier',
   'sourceRecipeNested',
@@ -37,6 +57,7 @@ export const inventoryErrorCodes = [
   'sourceRecipeUnitIncompatible',
   'sourceRecipeYieldMissing',
   'supplierNotFound',
+  'unlimitedStockOpen',
   'unlimitedStockWaste',
   'wasteExceedsStock',
   'wasteRecipeMissing',
@@ -50,7 +71,7 @@ const errorBody = (
 ) => ({
   code,
   message:
-    I18nContext.current<I18nTranslations>()?.t(`common.inventory.${code}`, {
+    currentI18n()?.t(`common.inventory.${code}`, {
       args,
     }) ?? code,
 });
@@ -76,6 +97,9 @@ export const conflictError = (
     ...details,
     ...errorBody(code, args),
   });
+
+export const badGatewayError = (code: InventoryErrorCode) =>
+  new BadGatewayException({ error: 'Bad Gateway', ...errorBody(code) });
 
 export const notFoundError = (code: InventoryErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });

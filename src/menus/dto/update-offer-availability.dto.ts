@@ -59,3 +59,5 @@ export class UpdateOfferAvailabilityDto extends UpdateItemAvailabilityDto {
   @ValidateNested()
   eligibleQuantity?: EligibleQuantityDto | null;
 }
+
+export class UpdateModifierAvailabilityDto extends UpdateOfferAvailabilityDto {}

@@ -23,10 +23,13 @@ import {
   type NullsAs,
   orderByDirection,
 } from '../common/utils/data-grid-sort.js';
+import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
 import {
   auditResourceEnum,
   type AuditChangeLabels,
+  type AuditResource,
 } from '../db/schema/audit.js';
+import type { organizationInvoiceSetting } from '../db/schema/ecpay-merchants.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import {
@@ -67,6 +70,78 @@ const isAuditResource = (
   resource: string,
 ): resource is (typeof auditResourceEnum.enumValues)[number] =>
   auditResourceEnum.enumValues.some((value) => value === resource);
+
+const AUDIT_LOG_READ_PERMISSIONS: Record<
+  AuditResource,
+  PermissionRequest | null
+> = {
+  banner: null,
+  cashDevice: null,
+  catalogItem: null,
+  catalogItemAddOn: null,
+  catalogItemModifierGroup: null,
+  catalogModifier: null,
+  catalogModifierGroup: null,
+  catalogSection: null,
+  checklistTemplate: null,
+  coupon: null,
+  equipment: null,
+  equipmentMaintenanceLog: null,
+  equipmentMaintenanceTask: null,
+  ingredient: null,
+  invitation: null,
+  invoice: null,
+  kitchenStation: null,
+  member: null,
+  menu: null,
+  menuItem: null,
+  menuItemAddOn: null,
+  menuItemModifierGroup: null,
+  menuSection: null,
+  modifier: null,
+  modifierGroup: null,
+  operatingCost: { operatingCost: ['read'] },
+  order: null,
+  orderReview: null,
+  organization: null,
+  pointSetting: null,
+  pointTransaction: null,
+  purchaseOrder: null,
+  recipe: null,
+  storePhoto: null,
+  supplier: null,
+  tablet: { tablet: ['read'] },
+  team: null,
+  user: null,
+  userCoupon: null,
+  waitlistTicket: null,
+};
+
+const AUDIT_LOG_FIELD_READ_PERMISSIONS: Partial<
+  Record<AuditResource, { fields: string[]; permission: PermissionRequest }>
+> = {
+  organization: {
+    fields: [
+      'taxId',
+      'taxSuspendedFrom',
+      'taxResumedOn',
+      'taxDeregisteredOn',
+    ] satisfies (keyof typeof organizationInvoiceSetting.$inferSelect)[],
+    permission: { taxRegistration: ['read'] },
+  },
+};
+
+const unreadableAuditFields = (role: string) =>
+  Object.entries(AUDIT_LOG_FIELD_READ_PERMISSIONS).flatMap(
+    ([resource, { fields, permission }]) =>
+      isAuthorized(role, permission) ? [] : [{ resource, fields }],
+  );
+
+const unreadableAuditResources = (role: string) =>
+  Object.entries(AUDIT_LOG_READ_PERMISSIONS).flatMap(
+    ([resource, permission]) =>
+      permission && !isAuthorized(role, permission) ? [resource] : [],
+  );
 
 const organizationCondition = (
   operator: string,
@@ -139,6 +214,7 @@ export class AuditService {
       offset = 0,
       actorId,
       ancestorId,
+      includeDescendants,
       resource,
       resourceId,
       filterField,
@@ -162,9 +238,23 @@ export class AuditService {
       createdAt: entry('created_at'),
     };
 
-    const where = and(
+    const descendantOf =
+      includeDescendants && resourceId ? resourceId : undefined;
+    const ownEntries = and(
       resource ? sql`${fieldMap.resource} = ${resource}` : undefined,
       resourceId ? sql`${fieldMap.resourceId} = ${resourceId}` : undefined,
+    );
+
+    const where = and(
+      descendantOf
+        ? or(
+            ownEntries,
+            arrayContains(
+              entry('"ancestorIds"'),
+              sql`ARRAY[${descendantOf}]::text[]`,
+            ),
+          )
+        : ownEntries,
       actorId ? sql`${entry('"actorId"')} = ${actorId}` : undefined,
       ancestorId
         ? arrayContains(
@@ -215,7 +305,7 @@ export class AuditService {
       ? sql`${orderByDirection(sortMap[sortBy], sortDirection, AUDIT_SORT_NULLS[sortBy])}, ${newestFirst}`
       : newestFirst;
 
-    const filtered = sql`FROM (${this.entries(scope, resource)}) entry ${where ? sql`WHERE ${where}` : sql``}`;
+    const filtered = sql`FROM (${this.entries(scope, resource, descendantOf)}) entry ${where ? sql`WHERE ${where}` : sql``}`;
 
     const [{ rows }, { rows: totals }] = await Promise.all([
       this.db.execute<AuditLogRow>(sql`
@@ -285,9 +375,12 @@ export class AuditService {
 
     for (const log of attendanceLogs)
       log.changeLabels = Object.fromEntries(
-        Object.keys(log.changes).flatMap((field) =>
-          labels[field] ? [[field, labels[field]]] : [],
-        ),
+        Object.entries(log.changes).flatMap(([field, { before, after }]) => {
+          const ids = Object.entries(labels[field] ?? {}).filter(
+            ([id]) => id === before || id === after,
+          );
+          return ids.length ? [[field, Object.fromEntries(ids)]] : [];
+        }),
       );
 
     return { data: logs, total: totals[0]?.total ?? 0 };
@@ -296,13 +389,39 @@ export class AuditService {
   private entries(
     scope?: { organizationId: string; role: string },
     resource?: string,
+    descendantOf?: string,
   ): SQL {
+    const unreadable = scope ? unreadableAuditResources(scope.role) : [];
+    const unreadableFields = scope ? unreadableAuditFields(scope.role) : [];
     const auditLogConditions = and(
       scope ? sql`a.organization_id = ${scope.organizationId}` : undefined,
+      unreadable.length
+        ? sql`a.resource::text NOT IN (${sql.join(
+            unreadable.map((value) => sql`${value}`),
+            sql`, `,
+          )})`
+        : undefined,
+      ...unreadableFields.map(
+        ({ resource, fields }) =>
+          sql`NOT (a.resource = ${resource} AND a.changes ?| ARRAY[${sql.join(
+            fields.map((field) => sql`${field}`),
+            sql`, `,
+          )}]::text[])`,
+      ),
       resource
-        ? isAuditResource(resource)
-          ? sql`a.resource = ${resource}`
-          : sql`false`
+        ? or(
+            isAuditResource(resource)
+              ? and(
+                  sql`a.resource = ${resource}`,
+                  descendantOf
+                    ? sql`a.resource_id = ${descendantOf}`
+                    : undefined,
+                )
+              : sql`false`,
+            descendantOf
+              ? sql`a.ancestor_ids @> ARRAY[${descendantOf}]::text[]`
+              : undefined,
+          )
         : undefined,
     );
     const auditLogs = sql`

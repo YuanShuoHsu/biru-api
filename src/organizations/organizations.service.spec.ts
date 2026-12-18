@@ -10,7 +10,10 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
-import { PICKUP_MAX_ADVANCE_DAYS } from '../common/constants/pickup.js';
+import {
+  PICKUP_ADVANCE_DAYS,
+  PICKUP_RULES,
+} from '../common/constants/pickup.js';
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import { resolveAuditLabels } from '../common/utils/audit-resources.js';
 import * as schema from '../db/schema/index.js';
@@ -163,6 +166,28 @@ describe('OrganizationsService 團隊介紹', () => {
     } finally {
       await client.exec(
         "delete from organization_slug_history where id in ('h1', 'h2')",
+      );
+    }
+  });
+
+  it('回應的自取規則一律是全品牌常數，不讀門市欄位', async () => {
+    await client.exec(
+      `update organization set pickup_lead_minutes = 60, pickup_max_advance_days = 30, pickup_cutoff_minutes = 90 where id = 'biru'`,
+    );
+
+    try {
+      expect(await service.organizationBySlug('biru')).toMatchObject(
+        PICKUP_RULES,
+      );
+      expect(
+        (await service.organizations()).find(({ id }) => id === 'biru'),
+      ).toMatchObject(PICKUP_RULES);
+      expect(await service.setMenuSettings('biru', {})).toMatchObject(
+        PICKUP_RULES,
+      );
+    } finally {
+      await client.exec(
+        `update organization set pickup_lead_minutes = 15, pickup_max_advance_days = 7, pickup_cutoff_minutes = 15 where id = 'biru'`,
       );
     }
   });
@@ -598,13 +623,13 @@ describe('OrganizationsService.upcomingSpecialHours', () => {
       insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours, note) values
         ('ended', 'biru', '${day(-4)}', '${day(-2)}', null, null),
         ('ongoing', 'biru', '${day(-1)}', '${day(0)}', null, '颱風停業'),
-        ('last', 'biru', '${day(PICKUP_MAX_ADVANCE_DAYS)}', '${day(PICKUP_MAX_ADVANCE_DAYS + 2)}', 'Mo-Su 10:00-15:00', null),
-        ('beyond', 'biru', '${day(PICKUP_MAX_ADVANCE_DAYS + 3)}', '${day(PICKUP_MAX_ADVANCE_DAYS + 3)}', null, null),
+        ('last', 'biru', '${day(PICKUP_ADVANCE_DAYS)}', '${day(PICKUP_ADVANCE_DAYS + 2)}', 'Mo-Su 10:00-15:00', null),
+        ('beyond', 'biru', '${day(PICKUP_ADVANCE_DAYS + 3)}', '${day(PICKUP_ADVANCE_DAYS + 3)}', null, null),
         ('other-ended', 'other', '${day(-3)}', '${day(-2)}', null, null),
         ('other-yesterday', 'other', '${day(-1)}', '${day(-1)}', null, null),
         ('other', 'other', '${day(1)}', '${day(1)}', null, null),
-        ('other-day-after-last', 'other', '${day(PICKUP_MAX_ADVANCE_DAYS + 1)}', '${day(PICKUP_MAX_ADVANCE_DAYS + 1)}', null, null),
-        ('other-beyond', 'other', '${day(PICKUP_MAX_ADVANCE_DAYS + 2)}', '${day(PICKUP_MAX_ADVANCE_DAYS + 2)}', null, null);
+        ('other-day-after-last', 'other', '${day(PICKUP_ADVANCE_DAYS + 1)}', '${day(PICKUP_ADVANCE_DAYS + 1)}', null, null),
+        ('other-beyond', 'other', '${day(PICKUP_ADVANCE_DAYS + 2)}', '${day(PICKUP_ADVANCE_DAYS + 2)}', null, null);
     `);
   }, 60_000);
 
@@ -625,8 +650,8 @@ describe('OrganizationsService.upcomingSpecialHours', () => {
         id: 'last',
         note: null,
         openingHours: 'Mo-Su 10:00-15:00',
-        validFrom: day(PICKUP_MAX_ADVANCE_DAYS),
-        validThrough: day(PICKUP_MAX_ADVANCE_DAYS + 2),
+        validFrom: day(PICKUP_ADVANCE_DAYS),
+        validThrough: day(PICKUP_ADVANCE_DAYS + 2),
       },
     ]);
   });
@@ -850,16 +875,113 @@ describe('OrganizationsService Wi-Fi', () => {
     expect(found).not.toHaveProperty('ssid');
     expect(found).not.toHaveProperty('password');
   });
+});
 
-  it('找不到門市時回 404', async () => {
+describe('OrganizationsService 目錄開關', () => {
+  let client: PGlite;
+  let service: OrganizationsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+        ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+    `);
+    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('新門市兩個開關都關閉', async () => {
+    await expect(service.setMenuSettings('biru', {})).resolves.toMatchObject({
+      allowLocalMenuItems: false,
+      allowLocalPricing: false,
+    });
+  });
+
+  it('只改送出的開關，也只改到指定門市', async () => {
+    await service.setMenuSettings('biru', { allowLocalMenuItems: true });
+
+    await expect(
+      service.setMenuSettings('biru', { allowLocalPricing: true }),
+    ).resolves.toMatchObject({
+      allowLocalMenuItems: true,
+      allowLocalPricing: true,
+    });
+    await expect(service.setMenuSettings('other', {})).resolves.toMatchObject({
+      allowLocalMenuItems: false,
+      allowLocalPricing: false,
+    });
+
+    await expect(
+      service.setMenuSettings('biru', { allowLocalMenuItems: false }),
+    ).resolves.toMatchObject({
+      allowLocalMenuItems: false,
+      allowLocalPricing: true,
+    });
+  });
+
+  it('門市不存在時回 404', async () => {
     const notFound = {
       response: { code: 'organizationNotFound' },
       status: 404,
     };
 
-    await expect(service.wifi('missing')).rejects.toMatchObject(notFound);
     await expect(
-      service.setWifi('missing', { ssid: 'x', password: 'y' }),
+      service.setMenuSettings('missing', { allowLocalPricing: true }),
     ).rejects.toMatchObject(notFound);
+    await expect(service.setMenuSettings('missing', {})).rejects.toMatchObject(
+      notFound,
+    );
+  });
+});
+
+describe('OrganizationsService Google 評論連結', () => {
+  let client: PGlite;
+  let service: OrganizationsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+        ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+    `);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('設定後出現在公開的門市資料，清除後為 null，且只改到指定門市', async () => {
+    const googleReviewUrl = 'https://g.page/r/CbiruCoffee/review';
+
+    await expect(
+      service.setReviewSettings('biru', { googleReviewUrl }),
+    ).resolves.toMatchObject({ id: 'biru', googleReviewUrl });
+    await expect(service.organizationBySlug('biru')).resolves.toMatchObject({
+      googleReviewUrl,
+    });
+    await expect(service.organizationBySlug('other')).resolves.toMatchObject({
+      googleReviewUrl: null,
+    });
+
+    await expect(
+      service.setReviewSettings('biru', { googleReviewUrl: null }),
+    ).resolves.toMatchObject({ googleReviewUrl: null });
+  });
+
+  it('找不到門市時回 404', async () => {
+    await expect(
+      service.setReviewSettings('missing', { googleReviewUrl: null }),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });

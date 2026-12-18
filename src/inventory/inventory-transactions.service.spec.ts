@@ -12,13 +12,16 @@ import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
 import {
   ingredient,
+  inventoryLot,
   inventoryTransaction,
   recipe,
+  recipeIngredient,
 } from '../db/schema/inventory.js';
 import { modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MENU_UPDATED_EVENT } from '../events/menu-updated.event.js';
 
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import {
   InsufficientStockError,
   InventoryTransactionsService,
@@ -42,7 +45,11 @@ describe('庫存扣除、還原與自動售完', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new InventoryTransactionsService(db, new EventEmitter2());
+    service = new InventoryTransactionsService(
+      db,
+      new EventEmitter2(),
+      new IngredientPriceHistoryService(db),
+    );
     eventEmitter = new EventEmitter2();
     menuStock = new MenuStockService(db, eventEmitter);
   }, 60_000);
@@ -141,7 +148,12 @@ describe('庫存扣除、還原與自動售完', () => {
     {
       autoSoldOut = false,
       availability = 'InStock',
-    }: { autoSoldOut?: boolean; availability?: 'InStock' | 'SoldOut' } = {},
+      remaining,
+    }: {
+      autoSoldOut?: boolean;
+      availability?: 'InStock' | 'SoldOut';
+      remaining?: number;
+    } = {},
   ) => {
     await client.query(
       `insert into modifier_group (id, menu_id, display_name) values ($1, 'menu', '{"zh-TW":"群組"}')
@@ -149,9 +161,25 @@ describe('庫存扣除、還原與自動售完', () => {
       ['group'],
     );
     await client.query(
-      `insert into modifier (id, modifier_group_id, display_name, availability, auto_sold_out) values ($1, 'group', $2, $3, $4)`,
-      [id, JSON.stringify({ 'zh-TW': id }), availability, autoSoldOut],
+      `insert into modifier (id, modifier_group_id, display_name, availability, auto_sold_out, inventory_level) values ($1, 'group', $2, $3, $4, $5)`,
+      [
+        id,
+        JSON.stringify({ 'zh-TW': id }),
+        availability,
+        autoSoldOut,
+        remaining === undefined ? null : JSON.stringify({ value: remaining }),
+      ],
     );
+  };
+
+  const modifierRemainingOf = async (modifierId: string) => {
+    const {
+      rows: [row],
+    } = await client.query<{ inventory_level: { value?: number } | null }>(
+      `select inventory_level from modifier where id = $1`,
+      [modifierId],
+    );
+    return row.inventory_level?.value;
   };
 
   const addModifierRecipe = async (
@@ -326,6 +354,80 @@ describe('庫存扣除、還原與自動售完', () => {
       expect(await remainingOf('cake')).toBe(1);
     });
 
+    it('選項依選了它的品項與加購份數合計扣，取消後照扣掉的份數還回去', async () => {
+      await addItem('pasta');
+      await addItem('meatball');
+      await addModifier('cheese', { remaining: 10 });
+      await addOrder('o1', [
+        {
+          menuItemId: 'pasta',
+          quantity: 2,
+          modifiers: ['cheese'],
+          addOns: ['meatball'],
+          addOnModifiers: ['cheese'],
+        },
+        { menuItemId: 'pasta', quantity: 3, modifiers: ['cheese'] },
+      ]);
+
+      const { offerStockChanged } = await consume('o1', true);
+
+      expect(offerStockChanged).toBe(true);
+      expect(await modifierRemainingOf('cheese')).toBe(3);
+      const {
+        rows: [held],
+      } = await client.query<{ held_modifier_stock: unknown }>(
+        `select held_modifier_stock from "order" where id = 'o1'`,
+      );
+      expect(held.held_modifier_stock).toEqual({ cheese: 7 });
+
+      await expect(restore('o1')).resolves.toBe(true);
+      expect(await modifierRemainingOf('cheese')).toBe(10);
+    });
+
+    it('選項剩餘數量不夠時建單會被擋下並指出選項，品項與選項的數量都不變', async () => {
+      await addItem('pasta', { remaining: 5 });
+      await addModifier('cheese', { remaining: 1 });
+      await addOrder('o1', [
+        { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
+      ]);
+
+      await expect(consume('o1', true)).rejects.toEqual(
+        new InsufficientStockError({ modifierId: 'cheese' }),
+      );
+      expect(await remainingOf('pasta')).toBe(5);
+      expect(await modifierRemainingOf('cheese')).toBe(1);
+    });
+
+    it('先依 id 遞增鎖定價，再依 id 遞增鎖選項', async () => {
+      const queries: string[] = [];
+      const logged = drizzle(client, {
+        schema,
+        logger: { logQuery: (query) => queries.push(query) },
+      }) as unknown as DrizzleDB;
+      await addItem('pasta', { remaining: 5 });
+      await addModifier('cheese', { remaining: 5 });
+      await addModifier('basil', { remaining: 5 });
+      await addOrder('o1', [
+        { menuItemId: 'pasta', quantity: 1, modifiers: ['cheese', 'basil'] },
+      ]);
+
+      await logged.transaction((tx) =>
+        new InventoryTransactionsService(
+          logged,
+          new EventEmitter2(),
+          new IngredientPriceHistoryService(logged),
+        ).consume('o1', tx, { enforceStock: true }),
+      );
+
+      const locks = queries.filter((query) => query.endsWith('for update'));
+      expect(locks).toEqual([
+        expect.stringMatching(/from "offer" .*order by "offer"\."id" asc/),
+        expect.stringMatching(
+          /from "modifier" .*order by "modifier"\."id" asc/,
+        ),
+      ]);
+    });
+
     it('不限量的品項不扣也不記', async () => {
       await addItem('latte', { remaining: null });
       await addOrder('o1', [{ menuItemId: 'latte', quantity: 2 }]);
@@ -382,7 +484,7 @@ describe('庫存扣除、還原與自動售完', () => {
       expect(await levelOf('noThreshold')).toBeCloseTo(4.667, 3);
     });
 
-    it('多個品項共用的食材合計不夠時建單會被擋下，食材不變', async () => {
+    it('多個品項共用的食材合計不夠時照樣建單，扣成負數並標記超賣', async () => {
       await addItem('latte');
       await addItem('cappuccino');
       await addIngredient('milk', '300');
@@ -393,13 +495,15 @@ describe('庫存扣除、還原與自動售完', () => {
         { menuItemId: 'cappuccino', quantity: 1 },
       ]);
 
-      await expect(consume('o1', true)).rejects.toBeInstanceOf(
-        InsufficientStockError,
-      );
-      expect(await levelOf('milk')).toBe(300);
+      const { lowStock } = await consume('o1', true);
+
+      expect(await levelOf('milk')).toBe(-50);
+      expect(lowStock).toEqual([
+        { id: 'milk', name: { 'zh-TW': 'milk' }, oversold: true },
+      ]);
     });
 
-    it('已付款訂單不檢查庫存，超賣時扣成負數並標記提醒', async () => {
+    it('已付款訂單補扣時食材不夠也扣成負數並標記提醒', async () => {
       await addItem('latte');
       await addIngredient('milk', '100');
       await addRecipe('latte', { milk: '300' });
@@ -488,7 +592,7 @@ describe('庫存扣除、還原與自動售完', () => {
       expect(await levelOf('noodle')).toBe(900);
     });
 
-    it('選項的食材不夠時建單會被擋下並指出是哪個選項', async () => {
+    it('選項的食材不夠時照樣建單並扣成負數', async () => {
       await addItem('pasta');
       await addModifier('cheese');
       await addIngredient('parmesan', '15');
@@ -497,39 +601,43 @@ describe('庫存扣除、還原與自動售完', () => {
         { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
       ]);
 
-      await expect(consume('o1', true)).rejects.toEqual(
-        new InsufficientStockError({ modifierId: 'cheese' }),
-      );
-      expect(await levelOf('parmesan')).toBe(15);
-    });
+      await consume('o1', true);
 
-    it('品項與選項共用的食材不夠時指出品項', async () => {
-      await addItem('pasta');
-      await addModifier('cheese');
-      await addIngredient('parmesan', '15');
-      await addModifierRecipe('cheese', { parmesan: '10' });
-      await addRecipe('pasta', { parmesan: '10' });
-      await addOrder('o1', [
-        { menuItemId: 'pasta', quantity: 1, modifiers: ['cheese'] },
-      ]);
-
-      await expect(consume('o1', true)).rejects.toEqual(
-        new InsufficientStockError({ menuItemId: 'pasta' }),
-      );
-    });
-
-    it('用量四捨五入到小數第三位的最後一份仍然賣得出去', async () => {
-      await addItem('latte');
-      await addIngredient('beans', '0.333');
-      await addRecipe('latte', { beans: '1' }, 3);
-      await addOrder('o1', [{ menuItemId: 'latte', quantity: 1 }]);
-
-      await expect(consume('o1', true)).resolves.toBeDefined();
+      expect(await levelOf('parmesan')).toBe(-5);
     });
   });
 
   describe('MenuStockService.sync', () => {
-    it('食材不夠一份或剩餘數量為 0 時自動售完', async () => {
+    it('選項剩餘數量為 0 時自動售完，補回後自動恢復，店員手動售完的不動', async () => {
+      await addModifier('cheese', { remaining: 0 });
+      await addModifier('basil', { availability: 'SoldOut', remaining: 3 });
+      await addModifier('ham', { remaining: 2 });
+
+      await expect(menuStock.sync(ORG)).resolves.toBe(true);
+      expect(await modifierAvailabilityOf('cheese')).toEqual({
+        auto_sold_out: true,
+        availability: 'SoldOut',
+      });
+      expect(await modifierAvailabilityOf('basil')).toEqual({
+        auto_sold_out: false,
+        availability: 'SoldOut',
+      });
+      expect(await modifierAvailabilityOf('ham')).toEqual({
+        auto_sold_out: false,
+        availability: 'InStock',
+      });
+
+      await client.query(
+        `update modifier set inventory_level = '{"value":4}' where id = 'cheese'`,
+      );
+      await expect(menuStock.sync(ORG)).resolves.toBe(true);
+      expect(await modifierAvailabilityOf('cheese')).toEqual({
+        auto_sold_out: false,
+        availability: 'InStock',
+      });
+    });
+
+    it('剩餘數量為 0 時自動售完，食材不夠一份不會售完', async () => {
       await addItem('latte');
       await addItem('cake', { remaining: 0 });
       await addItem('tea');
@@ -539,8 +647,8 @@ describe('庫存扣除、還原與自動售完', () => {
       await expect(menuStock.sync(ORG)).resolves.toBe(true);
 
       expect(await availabilityOf('latte')).toEqual({
-        auto_sold_out: true,
-        availability: 'SoldOut',
+        auto_sold_out: false,
+        availability: 'InStock',
       });
       expect(await availabilityOf('cake')).toEqual({
         auto_sold_out: true,
@@ -552,40 +660,10 @@ describe('庫存扣除、還原與自動售完', () => {
       });
     });
 
-    it('不限量的食材庫存為 0 也不會讓品項售完', async () => {
-      await addItem('tea');
-      await addIngredient('water', '0');
-      await setUnlimited('water');
-      await addRecipe('tea', { water: '300' });
-
-      await menuStock.sync(ORG);
-
-      expect(await availabilityOf('tea')).toEqual({
-        auto_sold_out: false,
-        availability: 'InStock',
-      });
-    });
-
-    it('食材改回追蹤庫存後，不夠一份的品項會自動售完', async () => {
-      await addItem('tea');
-      await addIngredient('water', '0');
-      await setUnlimited('water');
-      await addRecipe('tea', { water: '300' });
-      await menuStock.sync(ORG);
-
-      await setUnlimited('water', false);
-      await menuStock.sync(ORG);
-
-      expect(await availabilityOf('tea')).toEqual({
-        auto_sold_out: true,
-        availability: 'SoldOut',
-      });
-    });
-
-    it('補貨後只恢復系統自動售完的，店員手動售完的不動', async () => {
+    it('之前因缺料自動售完的恢復供應，店員手動售完的不動', async () => {
       await addItem('latte', { autoSoldOut: true, availability: 'SoldOut' });
       await addItem('mocha', { availability: 'SoldOut' });
-      await addIngredient('milk', '1000');
+      await addIngredient('milk', '0');
       await addRecipe('latte', { milk: '200' });
       await addRecipe('mocha', { milk: '200' });
 
@@ -657,9 +735,8 @@ describe('庫存扣除、還原與自動售完', () => {
   });
 
   describe('MenuStockService.sync 選項', () => {
-    it('選項食譜的食材不夠一份時自動售完並通知前台，沒有食譜的選項不動', async () => {
+    it('選項食譜的食材不夠一份時不會售完，也不通知前台', async () => {
       await addModifier('cheese');
-      await addModifier('large');
       await addIngredient('cheddar', '10');
       await addModifierRecipe('cheese', { cheddar: '20' });
       const emit = vi.spyOn(eventEmitter, 'emit');
@@ -667,26 +744,20 @@ describe('庫存扣除、還原與自動售完', () => {
       await menuStock.refresh(ORG);
 
       expect(await modifierAvailabilityOf('cheese')).toEqual({
-        auto_sold_out: true,
-        availability: 'SoldOut',
-      });
-      expect(await modifierAvailabilityOf('large')).toEqual({
         auto_sold_out: false,
         availability: 'InStock',
       });
-      expect(emit).toHaveBeenCalledWith(MENU_UPDATED_EVENT, {
-        organizationId: ORG,
-      });
+      expect(emit).not.toHaveBeenCalled();
       emit.mockRestore();
     });
 
-    it('補貨後只恢復系統自動售完的選項，店員手動售完的不動', async () => {
+    it('之前因缺料自動售完的選項恢復供應，店員手動售完的不動', async () => {
       await addModifier('cheese', {
         autoSoldOut: true,
         availability: 'SoldOut',
       });
       await addModifier('bacon', { availability: 'SoldOut' });
-      await addIngredient('cheddar', '100');
+      await addIngredient('cheddar', '0');
       await addModifierRecipe('cheese', { cheddar: '20' });
       await addModifierRecipe('bacon', { cheddar: '20' });
 
@@ -976,7 +1047,7 @@ describe('庫存扣除、還原與自動售完', () => {
 
       await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(0);
 
-      expect(select).toHaveBeenCalledTimes(1);
+      expect(select).toHaveBeenCalledTimes(2);
       select.mockRestore();
     });
 
@@ -1064,6 +1135,75 @@ describe('庫存扣除、還原與自動售完', () => {
       ).resolves.toEqual({ dailyLimit: null, dailyLimitResetOn: null });
     });
 
+    it('選項的每日限量：每日恢復並讓自動售完的恢復供應', async () => {
+      await addModifier('cheese', {
+        autoSoldOut: true,
+        availability: 'SoldOut',
+        remaining: 0,
+      });
+      await client.query(
+        `update modifier set daily_limit = 6, daily_limit_reset_on = $1 where id = 'cheese'`,
+        [yesterday],
+      );
+
+      await expect(menuStock.resetDailyLimits(ORG)).resolves.toBe(1);
+      await expect(menuStock.resetDailyLimits()).resolves.toBe(0);
+
+      expect(await modifierRemainingOf('cheese')).toBe(6);
+      expect(await modifierAvailabilityOf('cheese')).toEqual({
+        auto_sold_out: false,
+        availability: 'InStock',
+      });
+    });
+
+    it('選項的每日限量：前一個營業日的訂單取消時不加回，同一營業日的加回', async () => {
+      await addItem('pasta');
+      await addModifier('cheese', { remaining: 6 });
+      await client.query(
+        `update modifier set daily_limit = 6, daily_limit_reset_on = $1 where id = 'cheese'`,
+        [today],
+      );
+      await addOrder('o1', [
+        { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
+      ]);
+      await addOrder('o2', [
+        { menuItemId: 'pasta', quantity: 1, modifiers: ['cheese'] },
+      ]);
+      await consume('o1', true);
+      await consume('o2', true);
+      await moveOrderToYesterday('o1');
+
+      await restore('o1');
+      expect(await modifierRemainingOf('cheese')).toBe(3);
+      await restore('o2');
+      expect(await modifierRemainingOf('cheese')).toBe(4);
+    });
+
+    it('選項設定每日限量時扣掉今日營業日已保留的份數', async () => {
+      await addItem('pasta');
+      await addModifier('cheese', { remaining: 20 });
+      await addOrder('o1', [
+        { menuItemId: 'pasta', quantity: 3, modifiers: ['cheese'] },
+      ]);
+      await consume('o1', true);
+
+      await expect(
+        db.transaction((tx) =>
+          dailyLimitChanges(
+            tx,
+            ORG,
+            'cheese',
+            { dailyLimit: 10, inventoryLevel: undefined },
+            'modifier',
+          ),
+        ),
+      ).resolves.toEqual({
+        dailyLimit: 10,
+        dailyLimitResetOn: today,
+        inventoryLevel: { value: 7 },
+      });
+    });
+
     it('新建的定價設定每日限量時剩餘就是限量', async () => {
       await expect(
         dailyLimitChanges(db, ORG, undefined, {
@@ -1087,13 +1227,34 @@ describe('庫存扣除、還原與自動售完', () => {
     await consume('o2', true);
 
     await db.transaction(async (tx) => {
-      await service.lockHeldOfferStock(['o1', 'o2'], tx);
+      await service.lockHeldStock(['o1', 'o2'], tx);
       await service.restoreAll('o1', tx);
       await service.restoreAll('o2', tx);
     });
 
     expect(await remainingOf('cake')).toBe(5);
     expect(await remainingOf('cream')).toBe(5);
+  });
+
+  it('批次還原前也鎖住所有訂單扣過的選項', async () => {
+    await addItem('pasta');
+    await addModifier('cheese', { remaining: 5 });
+    await addOrder('o1', [
+      { menuItemId: 'pasta', quantity: 1, modifiers: ['cheese'] },
+    ]);
+    await addOrder('o2', [
+      { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
+    ]);
+    await consume('o1', true);
+    await consume('o2', true);
+
+    await db.transaction(async (tx) => {
+      await service.lockHeldStock(['o1', 'o2'], tx);
+      await service.restoreAll('o1', tx);
+      await service.restoreAll('o2', tx);
+    });
+
+    expect(await modifierRemainingOf('cheese')).toBe(5);
   });
 
   it('沒有採購權限時依單位成本排序異動回 403 forbidden', async () => {
@@ -1201,7 +1362,9 @@ describe('庫存扣除、還原與自動售完', () => {
         typicalUsage: 300,
         sampleDays: 4,
         usedToday: 100,
+        expiredQuantity: 0,
         yieldQuantity: 100,
+        dailyLimitCap: null,
         suggestedBatches: 2,
         reason: null,
       });
@@ -1221,6 +1384,107 @@ describe('庫存扣除、還原與自動售完', () => {
           ({ ingredientId }) => ingredientId === 'base',
         ),
       ).toMatchObject({ typicalUsage: 40, usedToday: 15, suggestedBatches: 1 });
+    });
+
+    it('已過到期日還沒報廢的批次不計入可用庫存，今天到期的仍可用', async () => {
+      for (const day of SAMPLE_DAYS)
+        await addTransaction('syrup', '-150', at(`${day}T10:00:00`), {
+          orderId: 'o1',
+        });
+      await db.insert(inventoryLot).values(
+        [
+          { id: 'expired', expiresOn: '2026-12-01', remaining: '10' },
+          { id: 'used-up', expiresOn: '2026-11-30', remaining: '0' },
+          { id: 'today', expiresOn: '2026-12-02', remaining: '20' },
+          { id: 'no-expiry', expiresOn: null, remaining: '20' },
+        ].map((lot) => ({
+          ...lot,
+          ingredientId: 'syrup',
+          organizationId: ORG,
+          quantity: lot.remaining,
+        })),
+      );
+
+      expect(
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'syrup',
+        ),
+      ).toMatchObject({
+        inventoryLevel: '50.000',
+        expiredQuantity: 10,
+        suggestedBatches: 2,
+      });
+    });
+
+    describe('每日限量品項的上限', () => {
+      const syrupOf = async () =>
+        (await suggestions()).find(
+          ({ ingredientId }) => ingredientId === 'syrup',
+        );
+
+      beforeEach(async () => {
+        for (const day of SAMPLE_DAYS)
+          await addTransaction('syrup', '-300', at(`${day}T10:00:00`), {
+            orderId: 'o1',
+          });
+        await addItem('pudding', { remaining: 4 });
+        await addRecipe('pudding', { syrup: '60' }, 2);
+        await client.query(
+          `update offer set daily_limit = 10, daily_limit_reset_on = '2026-12-02' where menu_item_id = 'pudding'`,
+        );
+      });
+
+      it('只被每日限量品項用到時，剩餘需求以今日剩餘份數 × 每份用量為上限', async () => {
+        expect(await syrupOf()).toMatchObject({
+          typicalUsage: 300,
+          dailyLimitCap: 120,
+          suggestedBatches: 1,
+        });
+      });
+
+      it('今天還沒恢復限量時以每日限量計算', async () => {
+        await client.query(
+          `update offer set daily_limit_reset_on = '2026-12-01' where menu_item_id = 'pudding'`,
+        );
+
+        expect(await syrupOf()).toMatchObject({
+          dailyLimitCap: 300,
+          suggestedBatches: 3,
+        });
+      });
+
+      it('也被客製選項的食譜用到時沒有上限', async () => {
+        await addModifier('extra');
+        await addModifierRecipe('extra', { syrup: '10' });
+
+        expect(await syrupOf()).toMatchObject({
+          dailyLimitCap: null,
+          suggestedBatches: 3,
+        });
+      });
+
+      it('也被其他半成品的食譜用到時沒有上限', async () => {
+        await db.insert(recipe).values({
+          id: 'creamRecipe',
+          name: { 'zh-TW': '奶霜' },
+          organizationId: ORG,
+        });
+        await db.insert(recipeIngredient).values({
+          id: 'cream-syrup',
+          recipeId: 'creamRecipe',
+          ingredientId: 'syrup',
+          requiredQuantity: '5',
+        });
+        await db.insert(ingredient).values({
+          id: 'cream',
+          name: { 'zh-TW': 'cream' },
+          organizationId: ORG,
+          unitCode: 'MLT',
+          recipeId: 'creamRecipe',
+        });
+
+        expect(await syrupOf()).toMatchObject({ dailyLimitCap: null });
+      });
     });
 
     it('沒有任何異動時用量為 0', async () => {

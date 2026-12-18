@@ -6,5 +6,33 @@
   "waitlist_called": {
     "title": "{organizationName}：輪到您了",
     "body": "現在叫號 {ticketNumber}，請至櫃檯報到。"
+  },
+  "waitlist_asked": {
+    "title": "{organizationName}：快輪到您了",
+    "body": "{ticketNumber} 快輪到了，要保留候位嗎？"
+  },
+  "waitlist_actions": {
+    "confirm": "保留候位",
+    "cancel": "取消候位"
+  },
+  "staff_order_unattended": {
+    "title": "{organizationName}：新訂單沒人看",
+    "body": "{orderNumber} 號訂單已等候超過 1 分鐘，但沒有開著訂單頁面，請查看。"
+  },
+  "staff_printer_offline": {
+    "title": "{organizationName}：發票機離線",
+    "body": "發票機沒有回應，請檢查電源與網路。"
+  },
+  "staff_order_problem": {
+    "title": "{organizationName}：付款異常",
+    "body": "{orderNumber} 號訂單付款異常，請查看。"
+  },
+  "attendance_submitted": {
+    "title": "{organizationName}：{requestName}申請待審核",
+    "body": "{employeeName} 送出了{requestName}申請，期間 {period}。"
+  },
+  "attendance_reviewed": {
+    "title": "{organizationName}：您的{requestName}申請{result}",
+    "body": "{reviewerName} 已審核您的{requestName}申請（{period}）。"
   }
 }

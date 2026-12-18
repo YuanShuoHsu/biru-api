@@ -17,10 +17,8 @@ import type {
 } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
-import {
-  InsufficientStockError,
-  InventoryTransactionsService,
-} from './inventory-transactions.service.js';
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
+import { InventoryTransactionsService } from './inventory-transactions.service.js';
 
 const ORG = 'org';
 
@@ -34,7 +32,11 @@ describe('外帶杯材依冷熱、容量與下單時存下的封口扣庫存', (
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new InventoryTransactionsService(db, new EventEmitter2());
+    service = new InventoryTransactionsService(
+      db,
+      new EventEmitter2(),
+      new IngredientPriceHistoryService(db),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -389,7 +391,7 @@ describe('外帶杯材依冷熱、容量與下單時存下的封口扣庫存', (
     expect(Object.values(await levels())).toEqual([100, 100, 100, 100, 100]);
   });
 
-  it('杯材不夠時建單會被擋下並指出用到它的品項，已付款補扣則超賣', async () => {
+  it('杯材不夠時照樣建單，扣成負數並標記超賣', async () => {
     await client.exec(
       `update ingredient set inventory_level = 1 where id = 'hot-lid'`,
     );
@@ -403,12 +405,7 @@ describe('外帶杯材依冷熱、容量與下單時存下的封口扣庫存', (
       },
     ]);
 
-    await expect(consume('o1')).rejects.toEqual(
-      new InsufficientStockError({ menuItemId: 'tea' }),
-    );
-    expect((await levels())['hot-lid']).toBe(1);
-
-    const { lowStock } = await consume('o1', false);
+    const { lowStock } = await consume('o1');
 
     expect((await levels())['hot-lid']).toBe(-1);
     expect(lowStock).toEqual([expect.objectContaining({ oversold: true })]);

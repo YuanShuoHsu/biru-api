@@ -1,0 +1,32 @@
+import { BadRequestException } from '@nestjs/common';
+
+import { currentI18n } from './i18n-literal-args.js';
+
+export const importErrorCodes = [
+  'importColumnCountMismatch',
+  'importFileInvalid',
+  'importFileMalformed',
+  'importFileNotUtf8',
+  'importNameAmbiguous',
+  'importNameDuplicated',
+  'importRowsInvalid',
+  'importValueInvalid',
+] as const;
+
+export type ImportErrorCode = (typeof importErrorCodes)[number];
+
+export const importMessage = (
+  code: ImportErrorCode,
+  args?: Record<string, unknown>,
+) => currentI18n()?.t(`common.imports.${code}`, { args }) ?? code;
+
+export const importBadRequestError = (
+  code: ImportErrorCode,
+  details?: Record<string, unknown>,
+) =>
+  new BadRequestException({
+    error: 'Bad Request',
+    ...details,
+    code,
+    message: importMessage(code),
+  });

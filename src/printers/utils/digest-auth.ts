@@ -69,7 +69,7 @@ export const parseDigestAuthorization = (
   return params;
 };
 
-export type DigestVerification = 'valid' | 'stale' | 'invalid';
+type DigestVerification = 'valid' | 'stale' | 'invalid';
 
 export const verifyDigest = (
   params: Record<string, string>,

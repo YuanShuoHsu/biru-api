@@ -21,7 +21,7 @@ export class SpecialHoursAffectedOrderDto extends PickType(OrderResponseDto, [
   'total',
 ] as const) {}
 
-export class SpecialHoursAffectedTicketDto extends PickType(
+class SpecialHoursAffectedTicketDto extends PickType(
   WaitlistTicketListItemDto,
   [
     'calledAt',

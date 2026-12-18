@@ -6,14 +6,20 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { I18nContext } from 'nestjs-i18n';
-
-import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const attendanceErrorCodes = [
   'activeShiftExists',
   'annualLeaveDeferralInUse',
   'annualLeaveDeferralInvalid',
+  'attendanceAnnualLeaveNoticeExportTooLarge',
+  'attendanceEmployeeExportTooLarge',
+  'attendanceHolidaySubstituteExportTooLarge',
+  'attendanceLeaveBalanceExportTooLarge',
+  'attendanceLeaveCaseExportTooLarge',
+  'attendanceParentalReturnExportTooLarge',
+  'attendanceShiftExportTooLarge',
+  'availabilityDateOutOfRange',
   'belowMinimumWorkingAge',
   'belowStatutoryPaidPercent',
   'calendarLeaveInterval',
@@ -89,6 +95,7 @@ export const attendanceErrorCodes = [
   'outsideShiftWindow',
   'occupationalIndustryInvalid',
   'overlappingAttendance',
+  'overlappingAvailability',
   'overlappingLeave',
   'overlappingOvertimeExtensions',
   'overlappingShift',
@@ -107,6 +114,7 @@ export const attendanceErrorCodes = [
   'parentalTotalLimit',
   'partTimeLadderRequiresPartTime',
   'payrollBlocked',
+  'payrollExportTooLarge',
   'payrollLocked',
   'payrollRuleSetMissing',
   'payrollSourceChanged',
@@ -143,17 +151,24 @@ export const attendanceErrorCodes = [
 
 export type AttendanceErrorCode = (typeof attendanceErrorCodes)[number];
 
-const translate = (code: AttendanceErrorCode) =>
-  I18nContext.current<I18nTranslations>()?.t(`common.attendance.${code}`) ??
-  code;
+const translate = (code: AttendanceErrorCode, args?: Record<string, unknown>) =>
+  currentI18n()?.t(`common.attendance.${code}`, {
+    args,
+  }) ?? code;
 
-const errorBody = (code: AttendanceErrorCode) => ({
+const errorBody = (
+  code: AttendanceErrorCode,
+  args?: Record<string, unknown>,
+) => ({
   code,
-  message: translate(code),
+  message: translate(code, args),
 });
 
-export const badRequestError = (code: AttendanceErrorCode) =>
-  new BadRequestException({ error: 'Bad Request', ...errorBody(code) });
+export const badRequestError = (
+  code: AttendanceErrorCode,
+  args?: Record<string, unknown>,
+) =>
+  new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
 export const conflictError = (code: AttendanceErrorCode) =>
   new ConflictException({ error: 'Conflict', ...errorBody(code) });

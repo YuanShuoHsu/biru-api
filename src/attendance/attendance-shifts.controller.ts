@@ -7,8 +7,15 @@ import {
   Post,
   Query,
   Req,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -20,18 +27,29 @@ import {
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceShiftCsvService } from './attendance-shift-csv.service.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import { AttendanceStaffingService } from './attendance-staffing.service.js';
+import { AttendanceHolidaySubstituteCandidatesQueryDto } from './dto/attendance-holiday-substitute.dto.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
-import { AttendanceShiftPaginationQueryDto } from './dto/attendance-shift-pagination-query.dto.js';
+import {
+  AttendanceShiftExportQueryDto,
+  AttendanceShiftPaginationQueryDto,
+} from './dto/attendance-shift-pagination-query.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import {
   AttendanceCalendarDayKindsResponseDto,
+  AttendanceHolidaySubstituteCandidatesResponseDto,
   AttendancePunchResponseDto,
   AttendanceShiftRecordResponseDto,
   AttendanceShiftResponseDto,
   AttendanceShiftsResponseDto,
   AttendanceTeamResponseDto,
 } from './dto/attendance-shift-response.dto.js';
+import {
+  AttendanceStaffingForecastQueryDto,
+  AttendanceStaffingForecastResponseDto,
+} from './dto/attendance-staffing-forecast.dto.js';
 import {
   AttendanceCopyWeekResponseDto,
   CopyAttendanceWeekDto,
@@ -42,13 +60,18 @@ import {
   CreateAttendanceShiftsDto,
   UpdateAttendanceShiftDto,
 } from './dto/create-attendance-shifts.dto.js';
+import { StaffBenefitsResponseDto } from './dto/staff-benefits-response.dto.js';
+import { StaffBenefitsService } from './staff-benefits.service.js';
 
 @ApiTags('attendance')
 @ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/attendance')
 export class AttendanceShiftsController {
   constructor(
+    private readonly attendanceShiftCsvService: AttendanceShiftCsvService,
     private readonly attendanceShiftsService: AttendanceShiftsService,
+    private readonly attendanceStaffingService: AttendanceStaffingService,
+    private readonly staffBenefitsService: StaffBenefitsService,
   ) {}
 
   @Get('me/shifts')
@@ -76,6 +99,16 @@ export class AttendanceShiftsController {
     return this.attendanceShiftsService.punchableShifts(actor(req, session));
   }
 
+  @Get('me/staff-benefits')
+  @OrganizationMember('organizationSlug')
+  @ApiOperation({ summary: '我今天的員工餐、飲料與折扣' })
+  myStaffBenefits(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+  ): Promise<StaffBenefitsResponseDto> {
+    return this.staffBenefitsService.today(actor(req, session));
+  }
+
   @Get('shifts')
   @Roles({ shift: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '全店班表' })
@@ -101,6 +134,27 @@ export class AttendanceShiftsController {
     );
   }
 
+  @Get('shifts/export.csv')
+  @Roles({ shift: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出全店班表 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportShifts(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceShiftExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.attendanceShiftCsvService.shifts(
+      actor(req, session),
+      query,
+    );
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="attendance-shifts.csv"',
+    });
+  }
+
   @Get('shifts/calendar')
   @Roles({ shift: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '指定期間的全店班表' })
@@ -110,6 +164,20 @@ export class AttendanceShiftsController {
     @Query() query: AttendanceShiftRangeQueryDto,
   ): Promise<AttendanceShiftResponseDto[]> {
     return this.attendanceShiftsService.calendarShifts(
+      actor(req, session),
+      query,
+    );
+  }
+
+  @Get('holiday-substitutes/candidate-shifts')
+  @Roles({ shift: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '可指定為補假日的工作日班次' })
+  holidaySubstituteCandidates(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceHolidaySubstituteCandidatesQueryDto,
+  ): Promise<AttendanceHolidaySubstituteCandidatesResponseDto> {
+    return this.attendanceShiftsService.holidaySubstituteCandidates(
       actor(req, session),
       query,
     );
@@ -137,6 +205,21 @@ export class AttendanceShiftsController {
     @Session() session: UserSession,
   ): Promise<AttendanceTeamResponseDto[]> {
     return this.attendanceShiftsService.teams(actor(req, session));
+  }
+
+  @Get('staffing-forecast')
+  @Roles({ shift: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '指定週每個營業小時的預測單量與所需人數',
+    description:
+      '依近 8 週同星期、同小時的出餐單量與在班人數推估；資料不足時依序改用全品牌資料與預設值',
+  })
+  staffingForecast(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceStaffingForecastQueryDto,
+  ): Promise<AttendanceStaffingForecastResponseDto> {
+    return this.attendanceStaffingService.forecast(actor(req, session), query);
   }
 
   @Post('shifts')
