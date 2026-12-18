@@ -7,6 +7,11 @@ import { LegacyPublicMenusService } from '../../test/legacy-order-menu.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import {
+  ingredient,
+  recipe,
+  recipeIngredient,
+} from '../db/schema/inventory.js';
+import {
   menu,
   menuItem,
   menuItemAddOn,
@@ -319,6 +324,52 @@ describe('點餐菜單改讀品牌目錄後與舊實作一致', () => {
       },
     ]);
 
+    // 食譜綁在門市的上架列與覆寫列上，用來比對兩邊推算的標示
+    await db.insert(ingredient).values([
+      {
+        id: 'milk',
+        organizationId: ORG,
+        name: { 'zh-TW': '鮮奶' },
+        unitCode: 'MLT',
+        containsMilk: true,
+        allergens: ['Milk'],
+      },
+      {
+        id: 'tapioca',
+        organizationId: ORG,
+        name: { 'zh-TW': '粉圓' },
+        unitCode: 'GRM',
+      },
+    ]);
+    await db.insert(recipe).values([
+      {
+        id: 'latte-recipe',
+        organizationId: ORG,
+        menuItemId: 'latte',
+        name: { 'zh-TW': '拿鐵' },
+      },
+      {
+        id: 'boba-recipe',
+        organizationId: ORG,
+        modifierId: 'boba',
+        name: { 'zh-TW': '珍珠' },
+      },
+    ]);
+    await db.insert(recipeIngredient).values([
+      {
+        id: 'latte-milk',
+        recipeId: 'latte-recipe',
+        ingredientId: 'milk',
+        requiredQuantity: '200',
+      },
+      {
+        id: 'boba-tapioca',
+        recipeId: 'boba-recipe',
+        ingredientId: 'tapioca',
+        requiredQuantity: '50',
+      },
+    ]);
+
     await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
       apply: true,
       log: () => {},
@@ -342,5 +393,6 @@ describe('點餐菜單改讀品牌目錄後與舊實作一致', () => {
       [],
     );
     expect(normalizePrices(catalogMenu)).toEqual(normalizePrices(comparable));
+    expect(JSON.stringify(catalogMenu)).toContain('"derivable":true');
   });
 });

@@ -443,6 +443,94 @@ describe('IngredientsService unlimitedStock', () => {
   });
 });
 
+describe('IngredientsService labels', () => {
+  let client: PGlite;
+  let service: IngredientsService;
+
+  const dto = {
+    eligibleQuantity: '1',
+    eligibleQuantityUnitCode: 'KGM' as const,
+    name: { 'zh-TW': '冷藏切片培根' },
+    price: '320',
+    unitCode: 'GRM' as const,
+  };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+       values ('${ORG}', 'biru', 'biru', now(), 'TW', '大園區', '桃園市', '中正東路一段')`,
+    );
+    service = new IngredientsService(
+      db as unknown as DrizzleDB,
+      { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('沒帶標示時為預設值', async () => {
+    const created = await service.create(ORG, dto);
+
+    expect(created).toMatchObject({
+      allergens: [],
+      animalOrigins: null,
+      containsEgg: false,
+      containsFivePungent: false,
+      containsMeat: false,
+      containsMilk: false,
+      geneticallyModified: false,
+    });
+  });
+
+  it('新增、查詢與列表都帶標示', async () => {
+    const labels = {
+      allergens: ['Milk', 'Soybean'] as const,
+      animalOrigins: { pork: ['US', 'CA'] },
+      containsMeat: true,
+      geneticallyModified: true,
+    };
+    const { id } = await service.create(ORG, {
+      ...dto,
+      ...labels,
+      allergens: [...labels.allergens],
+    });
+
+    const expected = { ...labels, allergens: [...labels.allergens] };
+    expect(await service.findOne(id, false)).toMatchObject(expected);
+    const { data } = await service.findAll(ORG);
+    expect(data.find((row) => row.id === id)).toMatchObject(expected);
+  });
+
+  it('更新只改有帶的標示，產地清空時存成 null', async () => {
+    const { id } = await service.create(ORG, {
+      ...dto,
+      animalOrigins: { pork: ['US'] },
+      containsMeat: true,
+    });
+
+    const updated = await service.update(id, {
+      animalOrigins: { pork: ['US'], beef: ['AU'] },
+    });
+    expect(updated).toMatchObject({
+      animalOrigins: { pork: ['US'], beef: ['AU'] },
+      containsMeat: true,
+    });
+
+    expect(await service.update(id, { animalOrigins: {} })).toMatchObject({
+      animalOrigins: null,
+    });
+  });
+});
+
 describe('IngredientsService image', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;

@@ -2507,6 +2507,13 @@
       "when": 1797584826122,
       "tag": "0357_pin_record_deleted_row_search_path",
       "breakpoints": true
+    },
+    {
+      "idx": 358,
+      "version": "7",
+      "when": 1797585527607,
+      "tag": "0358_ingredient_labels",
+      "breakpoints": true
     }
   ]
 }

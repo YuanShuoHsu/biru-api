@@ -35,6 +35,7 @@ export type StoreModifierOverride = Pick<
   | 'catalogModifierId'
   | 'dailyLimit'
   | 'eligibleQuantity'
+  | 'id'
   | 'inventoryLevel'
   | 'priceAdjustment'
   | 'updatedAt'
@@ -99,6 +100,7 @@ export const loadModifierOverrides = async (
       catalogModifierId: modifier.catalogModifierId,
       dailyLimit: modifier.dailyLimit,
       eligibleQuantity: modifier.eligibleQuantity,
+      id: modifier.id,
       inventoryLevel: modifier.inventoryLevel,
       priceAdjustment: modifier.priceAdjustment,
       updatedAt: modifier.updatedAt,

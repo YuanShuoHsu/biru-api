@@ -38,9 +38,11 @@ import { reorderSortOrders } from '../common/utils/sort-order.js';
 import type { LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
+  LABELED_ANIMALS,
   recipe,
   recipeIngredient,
   supplier,
+  type AnimalOrigins,
   type Ingredient,
   type UnitCode,
 } from '../db/schema/inventory.js';
@@ -50,6 +52,7 @@ import { ImageStorageService } from '../images/image-storage.service.js';
 import { withImageUrl } from '../images/image-url.js';
 
 import {
+  AnimalOriginsDto,
   CreateIngredientDto,
   PURCHASED_FIELDS,
   UpdateIngredientDto,
@@ -107,6 +110,41 @@ const omitPurchasing = (dto: IngredientResponseDto): IngredientResponseDto =>
 const withIngredientImageUrl = <T extends { id: string; image: string | null }>(
   row: T,
 ) => ({ ...row, imageUrl: withImageUrl('ingredient', row).imageUrl });
+
+// 自製半成品的標示由來源食譜推算，所以只存預設值
+const UNLABELED = {
+  allergens: [],
+  animalOrigins: null,
+  containsEgg: false,
+  containsFivePungent: false,
+  containsMeat: false,
+  containsMilk: false,
+  geneticallyModified: false,
+} satisfies Partial<Ingredient>;
+
+const animalOriginsOf = (
+  origins: AnimalOriginsDto | null | undefined,
+): AnimalOrigins | null | undefined => {
+  if (origins === undefined) return undefined;
+  const entries = LABELED_ANIMALS.flatMap((animal) => {
+    const countries = origins?.[animal];
+
+    return countries ? [[animal, countries] as const] : [];
+  });
+
+  return entries.length ? Object.fromEntries(entries) : null;
+};
+
+const setsLabels = (dto: UpdateIngredientDto) =>
+  dto.animalOrigins != null ||
+  Boolean(dto.allergens?.length) ||
+  Boolean(
+    dto.containsEgg ||
+    dto.containsFivePungent ||
+    dto.containsMeat ||
+    dto.containsMilk ||
+    dto.geneticallyModified,
+  );
 
 @Injectable()
 export class IngredientsService {
@@ -330,15 +368,23 @@ export class IngredientsService {
 
   async create(
     organizationId: string,
-    { inventoryLevel, transactionNote, ...dto }: CreateIngredientDto,
+    {
+      animalOrigins,
+      inventoryLevel,
+      transactionNote,
+      ...rest
+    }: CreateIngredientDto,
     createdBy?: string,
   ): Promise<IngredientResponseDto> {
+    const dto = { ...rest, animalOrigins: animalOriginsOf(animalOrigins) };
     if (dto.recipeId && PURCHASED_FIELDS.some((field) => dto[field] != null))
       throw badRequestError('purchaseFieldsOnSourcedIngredient');
     if (dto.recipeId && dto.shelfLifeDays != null)
       throw badRequestError('shelfLifeDaysOnSourcedIngredient');
     if (dto.recipeId && dto.openedShelfLifeDays != null)
       throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
+    if (dto.recipeId && setsLabels(dto))
+      throw badRequestError('labelsOnSourcedIngredient');
     const priceCurrency = await getOrganizationCurrency(
       this.db,
       organizationId,
@@ -389,9 +435,16 @@ export class IngredientsService {
 
   async update(
     ingredientId: string,
-    { inventoryLevel, transactionNote, ...dto }: UpdateIngredientDto,
+    {
+      animalOrigins,
+      inventoryLevel,
+      transactionNote,
+      ...rest
+    }: UpdateIngredientDto,
     createdBy?: string,
   ): Promise<IngredientResponseDto> {
+    const dto = { ...rest, animalOrigins: animalOriginsOf(animalOrigins) };
+    if (dto.animalOrigins === undefined) delete dto.animalOrigins;
     const [existing] = await this.db
       .select({
         eligibleQuantity: ingredient.eligibleQuantity,
@@ -417,6 +470,7 @@ export class IngredientsService {
         throw badRequestError('shelfLifeDaysOnSourcedIngredient');
       if (dto.openedShelfLifeDays != null)
         throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
+      if (setsLabels(dto)) throw badRequestError('labelsOnSourcedIngredient');
     } else if (
       existing.recipeId &&
       (!merged.price ||
@@ -449,6 +503,7 @@ export class IngredientsService {
               linking
                 ? {
                     ...dto,
+                    ...UNLABELED,
                     eligibleQuantity: null,
                     eligibleQuantityUnitCode: null,
                     openedShelfLifeDays: null,
