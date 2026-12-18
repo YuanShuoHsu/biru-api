@@ -13,6 +13,11 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { imageRefQuery, withImageRefUrl } from '../images/image-url.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import {
+  UNDERIVABLE_LABELS,
+  recipeLabelsOf,
+  type RecipeLabels,
+} from '../inventory/recipe-labels.js';
+import {
   MenuItemSalesService,
   SALES_WINDOW_DAYS,
   getSalesWindowStart,
@@ -60,6 +65,7 @@ const mapModifierGroups = (
   overrides: Map<string, StoreModifierOverride>,
   modifierRules: ModifierRules,
   excludedModifierIds: string[],
+  modifierLabels: Map<string, RecipeLabels>,
 ) => {
   const groups = modifierGroups.map(
     ({ sortOrder, catalogModifierGroup: group }) => ({
@@ -117,6 +123,7 @@ const mapModifierGroups = (
           availableModes: mod.availableModes,
           servingTemperatures: mod.servingTemperatures,
           ...ruleIdsOf(mod.id),
+          labels: modifierLabels.get(mod.id) ?? UNDERIVABLE_LABELS,
           sortOrder: mod.sortOrder,
           createdAt: mod.createdAt,
           updatedAt: mod.updatedAt,
@@ -157,7 +164,7 @@ export class PublicMenusService {
     ]);
     if (!orderMenu) return null;
 
-    const [listings, sectionRows, sectionSettings, overrides] =
+    const [listings, sectionRows, sectionSettings, overrides, labels] =
       await Promise.all([
         loadListings(this.db, orderMenu.id),
         this.db.query.catalogSection.findMany({
@@ -177,6 +184,7 @@ export class PublicMenusService {
           .from(menuSection)
           .where(eq(menuSection.menuId, orderMenu.id)),
         loadModifierOverrides(this.db, orderMenu.id),
+        recipeLabelsOf(this.db, organizationId),
       ]);
 
     const catalogItemIds = listings.flatMap(({ catalogItemId }) =>
@@ -251,6 +259,15 @@ export class PublicMenusService {
         ...(groupsOf.get(row.catalogItemId) ?? []),
         row,
       ]);
+    // 食譜綁在門市的覆寫列上，改用目錄選項 id 查
+    const modifierLabels = new Map(
+      [...overrides].flatMap(([catalogModifierId, { id }]) => {
+        const found = labels.modifiers.get(id);
+        return found ? [[catalogModifierId, found] as const] : [];
+      }),
+    );
+    const labelsOf = (entry: (typeof listedItems)[number]) =>
+      labels.menuItems.get(entry.listing.id) ?? UNDERIVABLE_LABELS;
     const modifierGroupsOf = (catalogItemId: string) =>
       mapModifierGroups(
         groupsOf.get(catalogItemId) ?? [],
@@ -259,6 +276,7 @@ export class PublicMenusService {
         overrides,
         modifierRules,
         excludedModifierIdsOf.get(catalogItemId) ?? [],
+        modifierLabels,
       );
     const offersOf = ({ item, listing }: (typeof listedItems)[number]) =>
       listing.offers.map((row) => ({
@@ -311,6 +329,7 @@ export class PublicMenusService {
                   recommendedSweetnessLevel:
                     entry.item.recommendedSweetnessLevel,
                   offers: offersOf(entry),
+                  labels: labelsOf(entry),
                   modifierGroups: modifierGroupsOf(entry.item.id),
                   excludedModifierIds:
                     excludedModifierIdsOf.get(entry.item.id) ?? [],
@@ -354,6 +373,7 @@ export class PublicMenusService {
             addOns: addOnsOf(entry),
             modifierGroups: modifierGroupsOf(entry.item.id),
             excludedModifierIds: excludedModifierIdsOf.get(entry.item.id) ?? [],
+            labels: labelsOf(entry),
             createdAt: entry.listing.createdAt,
             updatedAt: later(entry.listing.updatedAt, entry.item.updatedAt),
           })),

@@ -188,3 +188,46 @@ describe('CreateIngredientDto openedShelfLifeDays', () => {
     ]);
   });
 });
+
+describe('CreateIngredientDto labels', () => {
+  const errorsOf = async (fields: object) =>
+    (await validate(plainToInstance(UpdateIngredientDto, fields))).map(
+      ({ property }) => property,
+    );
+
+  it.each([
+    { animalOrigins: { pork: ['US'] } },
+    { animalOrigins: { pork: ['US', 'CA'], beef: ['AU'] } },
+    { animalOrigins: null },
+    { allergens: ['Milk', 'Gluten'] },
+    { allergens: [] },
+    { geneticallyModified: true, containsMeat: true, containsEgg: false },
+  ])('accepts %j', async (fields) => {
+    expect(await errorsOf(fields)).toEqual([]);
+  });
+
+  it.each([
+    ['小寫的國家代碼', { pork: ['us'] }],
+    ['不是國家的代碼', { pork: ['ZZ'] }],
+    ['歐盟不是國家', { beef: ['EU'] }],
+    ['重複的國家', { pork: ['US', 'US'] }],
+    ['空的產地清單', { beef: [] }],
+    ['產地不是陣列', { pork: 'US' }],
+  ])('rejects %s', async (_, animalOrigins) => {
+    expect(await errorsOf({ animalOrigins })).toEqual(['animalOrigins']);
+  });
+
+  it.each([[['Pork']], [['Milk', 'Milk']], [null], ['Milk']])(
+    'rejects allergens %j',
+    async (allergens) => {
+      expect(await errorsOf({ allergens })).toEqual(['allergens']);
+    },
+  );
+
+  it.each(['geneticallyModified', 'containsFivePungent'])(
+    'rejects null %s',
+    async (field) => {
+      expect(await errorsOf({ [field]: null })).toEqual([field]);
+    },
+  );
+});

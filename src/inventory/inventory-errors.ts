@@ -13,6 +13,7 @@ export const inventoryErrorCodes = [
   'ingredientNotFound',
   'insufficientStock',
   'inventoryTransactionExportTooLarge',
+  'labelsOnSourcedIngredient',
   'modifierRecipeYieldNotOne',
   'noUnopenedLot',
   'openPackageMissing',

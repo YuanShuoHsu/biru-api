@@ -276,6 +276,7 @@
     "ingredientNotFound": "找不到这项食材，可能已被删除",
     "insufficientStock": "部分原料库存不足，无法制作这一批。请先进货或盘点",
     "inventoryTransactionExportTooLarge": "符合条件的库存异动超过 {max} 笔，请缩小筛选范围（例如时间）后再导出",
+    "labelsOnSourcedIngredient": "由来源食谱制成的食材不能自行设置产地、转基因、过敏原或素食标示，会由食谱推算",
     "modifierRecipeYieldNotOne": "绑定选项的食谱份量必须为 1",
     "noUnopenedLot": "目前没有未开封的库存可以开封",
     "openPackageMissing": "请先设置这项食材的包装规格",

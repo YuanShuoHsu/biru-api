@@ -16,6 +16,7 @@ import {
 } from '../../db/schema/enums.js';
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 
+import { MenuLabelsDto } from './menu-labels.dto.js';
 import { MenuItemRecipeResponseDto } from './menu-item-recipe-response.dto.js';
 import { NutritionInformationDto } from './nutrition-information.dto.js';
 import { OfferResponseDto } from './offer-response.dto.js';
@@ -111,6 +112,12 @@ export class MenuItemResponseDto {
 
   @ApiPropertyOptional({ type: MenuItemRecipeResponseDto })
   recipe?: MenuItemRecipeResponseDto | null;
+
+  @ApiPropertyOptional({
+    type: MenuLabelsDto,
+    description: '由品項的食譜推算；只有分類的品項列表回傳',
+  })
+  labels?: MenuLabelsDto;
 
   @ApiProperty()
   createdAt: Date;

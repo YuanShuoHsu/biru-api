@@ -36,6 +36,11 @@ import {
 } from '../src/images/image-url.js';
 import { MenuStockService } from '../src/inventory/menu-stock.service.js';
 import {
+  UNDERIVABLE_LABELS,
+  recipeLabelsOf,
+  type RecipeLabels,
+} from '../src/inventory/recipe-labels.js';
+import {
   MenuItemSalesService,
   SALES_WINDOW_DAYS,
   getSalesWindowStart,
@@ -109,6 +114,7 @@ const mapModifierGroups = (
   servingTemperaturesOf: Map<string, ServingTemperature[]>,
   modifierRules: ModifierRules,
   excludedModifierIds: string[],
+  modifierLabels: Map<string, RecipeLabels>,
 ) => {
   const listedModifiers = modifierGroups.flatMap(({ modifierGroup }) =>
     modifierGroup.modifiers.filter(
@@ -151,6 +157,7 @@ const mapModifierGroups = (
           displayName: localize(mod.displayName, lang) || '',
           servingTemperatures: servingTemperaturesOf.get(mod.id) ?? null,
           ...ruleIdsOf(mod.catalogModifierId),
+          labels: modifierLabels.get(mod.id) ?? UNDERIVABLE_LABELS,
         })),
       createdAt: group.createdAt,
       updatedAt: group.updatedAt,
@@ -275,63 +282,65 @@ export class LegacyPublicMenusService {
     // 先接住，否則下面的 Promise.all 先失敗時它會變成 unhandled rejection
     pendingModifierRules.catch(() => undefined);
 
-    const [addOnModifierGroupRows, modifierTemperatures, excludedModifiers] =
-      await Promise.all([
-        addOnItemIds.length > 0
-          ? this.db.query.menuItemModifierGroup.findMany({
-              where: inArray(menuItemModifierGroup.menuItemId, addOnItemIds),
-              ...modifierGroupsQuery,
-            })
-          : Promise.resolve([]),
-        this.db
-          .select({
-            id: modifier.id,
-            servingTemperatures: catalogModifier.servingTemperatures,
+    const [
+      addOnModifierGroupRows,
+      modifierTemperatures,
+      excludedModifiers,
+      labels,
+    ] = await Promise.all([
+      addOnItemIds.length > 0
+        ? this.db.query.menuItemModifierGroup.findMany({
+            where: inArray(menuItemModifierGroup.menuItemId, addOnItemIds),
+            ...modifierGroupsQuery,
           })
-          .from(modifier)
-          .innerJoin(
-            modifierGroup,
-            eq(modifierGroup.id, modifier.modifierGroupId),
-          )
-          .innerJoin(
-            catalogModifier,
-            eq(catalogModifier.id, modifier.catalogModifierId),
-          )
-          .where(
-            and(
-              eq(modifierGroup.menuId, orderMenu.id),
-              isNotNull(catalogModifier.servingTemperatures),
-            ),
+        : Promise.resolve([]),
+      this.db
+        .select({
+          id: modifier.id,
+          servingTemperatures: catalogModifier.servingTemperatures,
+        })
+        .from(modifier)
+        .innerJoin(
+          modifierGroup,
+          eq(modifierGroup.id, modifier.modifierGroupId),
+        )
+        .innerJoin(
+          catalogModifier,
+          eq(catalogModifier.id, modifier.catalogModifierId),
+        )
+        .where(
+          and(
+            eq(modifierGroup.menuId, orderMenu.id),
+            isNotNull(catalogModifier.servingTemperatures),
           ),
-        this.db
-          .select({ menuItemId: menuItem.id, modifierId: modifier.id })
-          .from(catalogItemExcludedModifier)
-          .innerJoin(
-            menuItem,
-            eq(
-              menuItem.catalogItemId,
-              catalogItemExcludedModifier.catalogItemId,
-            ),
-          )
-          .innerJoin(
-            modifier,
-            eq(
-              modifier.catalogModifierId,
-              catalogItemExcludedModifier.catalogModifierId,
-            ),
-          )
-          .innerJoin(
-            modifierGroup,
-            eq(modifierGroup.id, modifier.modifierGroupId),
-          )
-          .where(
-            and(
-              inArray(menuItem.id, menuItemIds),
-              eq(modifierGroup.menuId, orderMenu.id),
-            ),
-          )
-          .orderBy(asc(modifier.id)),
-      ]);
+        ),
+      this.db
+        .select({ menuItemId: menuItem.id, modifierId: modifier.id })
+        .from(catalogItemExcludedModifier)
+        .innerJoin(
+          menuItem,
+          eq(menuItem.catalogItemId, catalogItemExcludedModifier.catalogItemId),
+        )
+        .innerJoin(
+          modifier,
+          eq(
+            modifier.catalogModifierId,
+            catalogItemExcludedModifier.catalogModifierId,
+          ),
+        )
+        .innerJoin(
+          modifierGroup,
+          eq(modifierGroup.id, modifier.modifierGroupId),
+        )
+        .where(
+          and(
+            inArray(menuItem.id, menuItemIds),
+            eq(modifierGroup.menuId, orderMenu.id),
+          ),
+        )
+        .orderBy(asc(modifier.id)),
+      recipeLabelsOf(this.db, organizationId),
+    ]);
     const servingTemperaturesOf = new Map(
       modifierTemperatures.flatMap(({ id, servingTemperatures }) =>
         servingTemperatures ? [[id, servingTemperatures] as const] : [],
@@ -366,6 +375,7 @@ export class LegacyPublicMenusService {
           servingTemperaturesOf,
           modifierRules,
           excludedModifierIdsOf.get(itemId) ?? [],
+          labels.modifiers,
         ),
       ]),
     );
@@ -414,6 +424,7 @@ export class LegacyPublicMenusService {
                     fixedSweetnessLevel,
                     recommendedSweetnessLevel,
                     offers: offers.map((row) => ({ ...row, priceCurrency })),
+                    labels: labels.menuItems.get(id) ?? UNDERIVABLE_LABELS,
                     modifierGroups: addOnModifierGroupsByItemId.get(id) || [],
                     excludedModifierIds: excludedModifierIdsOf.get(id) ?? [],
                   }),
@@ -427,8 +438,10 @@ export class LegacyPublicMenusService {
               servingTemperaturesOf,
               modifierRules,
               excludedModifierIdsOf.get(item.id) ?? [],
+              labels.modifiers,
             ),
             excludedModifierIds: excludedModifierIdsOf.get(item.id) ?? [],
+            labels: labels.menuItems.get(item.id) ?? UNDERIVABLE_LABELS,
           })),
       }))
       .filter(({ menuItems }) => menuItems.length > 0);

@@ -71,6 +71,11 @@ import {
   mergeInventoryLevel,
   stockChanges,
 } from '../inventory/offer-daily-limit.js';
+import {
+  UNDERIVABLE_LABELS,
+  recipeLabelsOf,
+  type RecipeLabels,
+} from '../inventory/recipe-labels.js';
 import { RecipesService } from '../inventory/recipes.service.js';
 import type { OrderTicketPrinterOptionDto } from '../orders/dto/order-ticket.dto.js';
 
@@ -222,6 +227,7 @@ type ModifierWithCurrency = Modifier & { priceCurrency: string };
 type MenuItemWithRecipe = MenuItem & {
   offer: OfferWithCurrency | null;
   recipe: (RecipeSummary & { cost?: number | null }) | null;
+  labels?: RecipeLabels;
 };
 
 type DrinkOptions = Pick<
@@ -931,7 +937,7 @@ export class MenusService {
     ]);
 
     const itemIds = rows.map((item) => item.id);
-    const [data, [offers, recipes]] = await Promise.all([
+    const [data, [offers, recipes], labels] = await Promise.all([
       withImageRefs(this.db, menuItem, rows),
       itemIds.length > 0
         ? Promise.all([
@@ -951,6 +957,7 @@ export class MenusService {
               .where(inArray(recipe.menuItemId, itemIds)),
           ])
         : [[], []],
+      recipeLabelsOf(this.db, organizationId, itemIds),
     ]);
 
     const offerByItemId = new Map<string, Offer>();
@@ -987,6 +994,7 @@ export class MenusService {
         ...item,
         offer: withCurrency(offerByItemId.get(item.id), priceCurrency),
         recipe: recipeByItemId.get(item.id) ?? null,
+        labels: labels.menuItems.get(item.id) ?? UNDERIVABLE_LABELS,
       })),
       total,
     };
