@@ -12,10 +12,12 @@ import { platformDateString } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
 
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
-  catalogItemExcludedModifier,
-  catalogModifierRule,
+  catalogItem,
+  catalogModifier,
+  type CatalogModifier,
+  type CatalogModifierGroup,
 } from '../db/schema/catalog.js';
 import {
   DEFAULT_LANGUAGE,
@@ -26,20 +28,11 @@ import {
 } from '../db/schema/enums.js';
 import type {
   ItemAvailability,
-  MenuItemAddOn,
   ModifierGroup,
   PriceSpecification,
 } from '../db/schema/menus.js';
 import { takeawayPackaging } from '../db/schema/inventory.js';
-import {
-  menu,
-  menuItem,
-  menuItemAddOn,
-  menuItemModifierGroup,
-  menuSection,
-  modifier,
-  offer,
-} from '../db/schema/menus.js';
+import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import type {
   OrderItemAddOnSnapshot,
   OrderItemModifierSnapshot,
@@ -47,11 +40,21 @@ import type {
 } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
+import type { WithImageRef } from '../images/image-url.js';
 import { localize } from '../menus/menus-public.service.js';
+import type { ModifierRules } from '../menus/modifier-rules.js';
 import {
-  toModifierRules,
-  type ModifierRules,
-} from '../menus/modifier-rules.js';
+  isSectionHidden,
+  loadAddOns,
+  loadExcludedModifierIds,
+  loadHiddenSectionIds,
+  loadItemModifierGroups,
+  loadModifierOverrides,
+  loadModifierRules,
+  loadSectionParents,
+  storeModifier,
+  type StoreModifierOverride,
+} from '../menus/store-catalog-reads.js';
 
 import type {
   CreateOrderItemAddOnDto,
@@ -117,13 +120,23 @@ const activePromoPrice = (
   return price || null;
 };
 
-const offerPrice = (
-  offerRow:
-    | { price: string | null; priceSpecification: PriceSpecification | null }
-    | undefined,
+type PricedRow = {
+  price?: string | null;
+  suggestedPrice?: string | null;
+  priceSpecification: PriceSpecification | null;
+};
+
+// 門市價格沒填時退回品牌建議價；促銷價各自優先於同一層的原價
+const storePrice = (
+  offerRow: PricedRow | undefined,
+  catalogRow: PricedRow | undefined,
   at: Date,
 ): string | null =>
-  activePromoPrice(offerRow?.priceSpecification, at) ?? offerRow?.price ?? null;
+  activePromoPrice(offerRow?.priceSpecification, at) ??
+  offerRow?.price ??
+  activePromoPrice(catalogRow?.priceSpecification, at) ??
+  catalogRow?.suggestedPrice ??
+  null;
 
 const isUnavailable = (availability: ItemAvailability | null | undefined) =>
   availability === 'SoldOut' || availability === 'Discontinued';
@@ -196,18 +209,24 @@ const allowsModifier = (mod: RuleBoundModifier, context: ModifierContext) =>
   allowsModifierOnItem(mod, context) &&
   !(mod.catalogModifierId && violatesRules(mod.catalogModifierId, context));
 
+type StoreAddOn = {
+  catalogItemId: string;
+  addOnCatalogItemId: string | null;
+  addOnCatalogSectionId: string | null;
+};
+
 const isAddOnOf = (
-  links: MenuItemAddOn[],
-  parentId: string,
-  item: { id: string; menuSectionId: string | null },
+  links: StoreAddOn[],
+  parent: { id: string; catalogItemId: string },
+  item: { id: string; catalogItemId: string; menuSectionId: string | null },
 ) =>
-  item.id !== parentId &&
+  item.id !== parent.id &&
   links.some(
     (link) =>
-      link.menuItemId === parentId &&
-      (link.addOnMenuItemId === item.id ||
+      link.catalogItemId === parent.catalogItemId &&
+      (link.addOnCatalogItemId === item.catalogItemId ||
         (!!item.menuSectionId &&
-          link.addOnMenuSectionId === item.menuSectionId)),
+          link.addOnCatalogSectionId === item.menuSectionId)),
   );
 
 const requiredSelectionCount = (
@@ -279,12 +298,28 @@ const cupSealOf = (
 
 type Customization = Omit<CreateOrderItemDto, 'quantity'>;
 
+const storeModifierEntry = (
+  { imageRef: _imageRef, ...catalogRow }: WithImageRef<CatalogModifier>,
+  override: StoreModifierOverride | undefined,
+  modifierGroup: CatalogModifierGroup,
+) => ({
+  ...storeModifier(catalogRow, override),
+  catalogModifier: catalogRow,
+  modifierGroup,
+});
+
+type StoreModifierEntry = ReturnType<typeof storeModifierEntry>;
+type StoreModifierGroup = CatalogModifierGroup & {
+  modifiers: StoreModifierEntry[];
+};
+
 const isClientError = (error: unknown): error is HttpException =>
   error instanceof HttpException && error.getStatus() < 500;
 
 export interface ResolvedOrderItem {
   id: string;
   addOns: OrderItemAddOnSnapshot[];
+  catalogItemId: string;
   cupSeal: CupSeal | null;
   leadTimeMinutes: number;
   menuItemId: string;
@@ -321,155 +356,115 @@ export class OrderPricingService {
       ),
     ]);
 
-    const itemModifierGroupIds = this.db
-      .select({ id: menuItemModifierGroup.modifierGroupId })
-      .from(menuItemModifierGroup)
-      .where(inArray(menuItemModifierGroup.menuItemId, allMenuItemIds));
-
-    const itemCatalogModifierIds = this.db
-      .select({ id: modifier.catalogModifierId })
-      .from(menuItemModifierGroup)
-      .innerJoin(
-        modifier,
-        eq(modifier.modifierGroupId, menuItemModifierGroup.modifierGroupId),
-      )
-      .where(inArray(menuItemModifierGroup.menuItemId, allMenuItemIds));
-
-    const [
-      orgMenu,
-      menuItems,
-      modifiers,
-      offers,
-      itemModifierGroups,
-      itemAddOns,
-      excludedModifiers,
-      modifierRuleRows,
-    ] = await Promise.all([
-      this.db.query.menu.findFirst({
-        columns: { id: true },
-        where: eq(menu.organizationId, organizationId),
-        with: { organization: { columns: { currency: true } } },
-      }),
-      this.db.query.menuItem.findMany({
-        columns: { image: false },
-        where: inArray(menuItem.id, allMenuItemIds),
-        with: {
-          menuSection: {
-            columns: { menuId: true },
-            with: { parentSection: { columns: { menuId: true } } },
-          },
-        },
-      }),
-      requestedModifierIds.size > 0
-        ? this.db.query.modifier.findMany({
-            columns: { image: false },
-            where: inArray(modifier.modifierGroupId, itemModifierGroupIds),
-            with: {
-              catalogModifier: {
-                columns: {
-                  cupSeal: true,
-                  cupSize: true,
-                  customerProvidedCup: true,
-                  servingTemperatures: true,
-                },
-              },
-              modifierGroup: true,
-            },
-          })
-        : Promise.resolve([]),
-      this.db.query.offer.findMany({
-        where: inArray(offer.menuItemId, allMenuItemIds),
-        orderBy: [asc(offer.createdAt), asc(offer.id)],
-      }),
-      this.db.query.menuItemModifierGroup.findMany({
-        where: inArray(menuItemModifierGroup.menuItemId, allMenuItemIds),
-        with: {
-          modifierGroup: {
-            with: {
-              modifiers: {
-                columns: {
-                  availability: true,
-                  availableModes: true,
-                  catalogModifierId: true,
-                },
-                with: {
-                  catalogModifier: { columns: { servingTemperatures: true } },
-                },
-              },
-            },
-          },
-        },
-      }),
-      this.db.query.menuItemAddOn.findMany({
-        where: inArray(
-          menuItemAddOn.menuItemId,
-          items.map((i) => i.menuItemId),
-        ),
-      }),
-      this.db
-        .select({
-          menuItemId: menuItem.id,
-          catalogModifierId: catalogItemExcludedModifier.catalogModifierId,
-        })
-        .from(catalogItemExcludedModifier)
-        .innerJoin(
-          menuItem,
-          eq(menuItem.catalogItemId, catalogItemExcludedModifier.catalogItemId),
-        )
-        .where(inArray(menuItem.id, allMenuItemIds)),
-      this.db
-        .select({
-          catalogModifierId: catalogModifierRule.catalogModifierId,
-          otherCatalogModifierId: catalogModifierRule.otherCatalogModifierId,
-          kind: catalogModifierRule.kind,
-        })
-        .from(catalogModifierRule)
-        .where(
-          inArray(
-            catalogModifierRule.catalogModifierId,
-            itemCatalogModifierIds,
-          ),
-        ),
-    ]);
+    const orgMenu = await this.db.query.menu.findFirst({
+      columns: { id: true },
+      where: eq(menu.organizationId, organizationId),
+      with: { organization: { columns: { currency: true } } },
+    });
     if (!orgMenu) return null;
 
+    const [listings, offers, overrides, hiddenSectionIds, parentSectionIdOf] =
+      await Promise.all([
+        this.db.query.menuItem.findMany({
+          columns: { id: true, catalogItemId: true, availableModes: true },
+          where: and(
+            inArray(menuItem.id, allMenuItemIds),
+            eq(menuItem.menuId, orgMenu.id),
+            isNotNull(menuItem.catalogItemId),
+          ),
+        }),
+        this.db.query.offer.findMany({
+          where: inArray(offer.menuItemId, allMenuItemIds),
+          orderBy: [asc(offer.createdAt), asc(offer.id)],
+        }),
+        loadModifierOverrides(this.db, orgMenu.id),
+        loadHiddenSectionIds(this.db, orgMenu.id),
+        loadSectionParents(this.db, organizationId),
+      ]);
+    const catalogItemIds = [
+      ...new Set(
+        listings.flatMap(({ catalogItemId }) =>
+          catalogItemId ? [catalogItemId] : [],
+        ),
+      ),
+    ];
+    const [catalogItems, itemModifierGroups, itemAddOns, excludedModifiers] =
+      await Promise.all([
+        catalogItemIds.length > 0
+          ? this.db.query.catalogItem.findMany({
+              columns: { image: false },
+              where: inArray(catalogItem.id, catalogItemIds),
+            })
+          : Promise.resolve([]),
+        loadItemModifierGroups(this.db, catalogItemIds),
+        loadAddOns(this.db, catalogItemIds),
+        loadExcludedModifierIds(this.db, catalogItemIds),
+      ]);
+    const modifierRules = await loadModifierRules(this.db, [
+      ...new Set(
+        itemModifierGroups.flatMap(({ catalogModifierGroup }) =>
+          catalogModifierGroup.modifiers.map(({ id }) => id),
+        ),
+      ),
+    ]);
+
+    const catalogItemOf = new Map(catalogItems.map((row) => [row.id, row]));
     const menuItemMap = new Map(
-      menuItems
-        .filter(
-          (m) =>
-            m.menuId === orgMenu.id ||
-            m.menuSection?.menuId === orgMenu.id ||
-            m.menuSection?.parentSection?.menuId === orgMenu.id,
-        )
-        .map((m) => [m.id, m]),
+      listings.flatMap((listing) => {
+        const content = listing.catalogItemId
+          ? catalogItemOf.get(listing.catalogItemId)
+          : undefined;
+        if (!content) return [];
+        return [
+          [
+            listing.id,
+            {
+              ...content,
+              id: listing.id,
+              catalogItemId: content.id,
+              menuSectionId: content.catalogSectionId,
+              availableModes: listing.availableModes,
+              withdrawn:
+                content.discontinued ||
+                isSectionHidden(
+                  parentSectionIdOf,
+                  hiddenSectionIds,
+                  content.catalogSectionId,
+                ),
+            },
+          ] as const,
+        ];
+      }),
     );
-    const modifierMap = new Map<string, (typeof modifiers)[number]>();
-    for (const m of modifiers) {
-      if (
-        m.modifierGroup?.menuId === orgMenu.id &&
-        requestedModifierIds.has(m.id)
-      )
-        modifierMap.set(m.id, m);
-    }
-    const groupsByMenuItemId = new Map<
-      string,
-      (typeof itemModifierGroups)[number]['modifierGroup'][]
-    >();
-    for (const { menuItemId, modifierGroup: group } of itemModifierGroups) {
-      groupsByMenuItemId.set(menuItemId, [
-        ...(groupsByMenuItemId.get(menuItemId) ?? []),
-        group,
+
+    const groupsByCatalogItemId = new Map<string, StoreModifierGroup[]>();
+    const modifierMap = new Map<string, StoreModifierEntry>();
+    for (const {
+      catalogItemId,
+      catalogModifierGroup: group,
+    } of itemModifierGroups) {
+      const modifiers = group.modifiers.map((mod) => {
+        const entry = storeModifierEntry(mod, overrides.get(mod.id), group);
+        if (requestedModifierIds.has(mod.id)) modifierMap.set(mod.id, entry);
+        return entry;
+      });
+      groupsByCatalogItemId.set(catalogItemId, [
+        ...(groupsByCatalogItemId.get(catalogItemId) ?? []),
+        { ...group, modifiers },
       ]);
     }
-    const excludedModifierIdsOf = new Map<string, Set<string>>();
-    for (const { menuItemId, catalogModifierId } of excludedModifiers)
-      excludedModifierIdsOf.set(
-        menuItemId,
-        (excludedModifierIdsOf.get(menuItemId) ?? new Set()).add(
-          catalogModifierId,
-        ),
-      );
-    const modifierRules = toModifierRules(modifierRuleRows);
+    const groupsByMenuItemId = new Map(
+      [...menuItemMap].map(([id, item]) => [
+        id,
+        groupsByCatalogItemId.get(item.catalogItemId) ?? [],
+      ]),
+    );
+    const excludedModifierIdsOf = new Map(
+      [...menuItemMap].map(([id, item]) => [
+        id,
+        new Set(excludedModifiers.get(item.catalogItemId) ?? []),
+      ]),
+    );
     const catalogModifierIdsOf = (ids: Iterable<string | null | undefined>) =>
       new Set([...ids].filter((id): id is string => !!id));
     const modifierContext = (
@@ -489,10 +484,7 @@ export class OrderPricingService {
                 (mod) =>
                   mod.availability !== 'Discontinued' &&
                   allowsTemperature(mod, level) &&
-                  !(
-                    mod.catalogModifierId &&
-                    excludedModifierIds?.has(mod.catalogModifierId)
-                  ),
+                  !excludedModifierIds?.has(mod.catalogModifierId),
               )
               .map(({ catalogModifierId }) => catalogModifierId),
           ),
@@ -509,7 +501,22 @@ export class OrderPricingService {
       if (o.menuItemId && !offerMap.has(o.menuItemId))
         offerMap.set(o.menuItemId, o);
 
+    const availabilityOf = (
+      menuItemId: string,
+    ): ItemAvailability | null | undefined =>
+      menuItemMap.get(menuItemId)?.withdrawn
+        ? 'Discontinued'
+        : offerMap.get(menuItemId)?.availability;
+    const priceOf = (menuItemId: string, at: Date): string | null => {
+      return storePrice(
+        offerMap.get(menuItemId),
+        menuItemMap.get(menuItemId),
+        at,
+      );
+    };
+
     return {
+      availabilityOf,
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
@@ -517,6 +524,8 @@ export class OrderPricingService {
       modifierMap,
       offerMap,
       orgMenu,
+      parentSectionIdOf,
+      priceOf,
     };
   }
 
@@ -615,6 +624,7 @@ export class OrderPricingService {
     if (!catalog) throw notFoundError('menuChanged');
     const hasTakeawayPackaging = !!packaging;
     const {
+      availabilityOf,
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
@@ -622,15 +632,9 @@ export class OrderPricingService {
       modifierMap,
       offerMap,
       orgMenu,
+      parentSectionIdOf,
+      priceOf,
     } = catalog;
-
-    const sections = await this.db.query.menuSection.findMany({
-      columns: { id: true, parentSectionId: true },
-      where: eq(menuSection.menuId, orgMenu.id),
-    });
-    const parentSectionIdOf = new Map(
-      sections.map(({ id, parentSectionId }) => [id, parentSectionId]),
-    );
 
     const priceCurrency = orgMenu.organization.currency;
 
@@ -651,7 +655,7 @@ export class OrderPricingService {
         throw badRequestError('menuItemUnavailableAtTime', {
           name: this.localName(item.name),
         });
-      if (isUnavailable(offerMap.get(menuItemId)?.availability))
+      if (isUnavailable(availabilityOf(menuItemId)))
         throw badRequestError('menuItemUnavailable', {
           name: this.localName(item.name),
         });
@@ -669,7 +673,7 @@ export class OrderPricingService {
       });
 
     const getOfferPrice = (item: ReturnType<typeof getMenuItem>): string => {
-      const price = offerPrice(offerMap.get(item.id), orderedAt);
+      const price = priceOf(item.id, orderedAt);
       if (!price)
         throw badRequestError('menuItemUnavailable', {
           name: this.localName(item.name),
@@ -770,7 +774,7 @@ export class OrderPricingService {
       addOn: CreateOrderItemAddOnDto,
     ): OrderItemAddOnSnapshot => {
       const item = getMenuItem(addOn.menuItemId);
-      if (!isAddOnOf(itemAddOns, parent.id, item)) throw optionsInvalid(parent);
+      if (!isAddOnOf(itemAddOns, parent, item)) throw optionsInvalid(parent);
       const servingTemperatureLevel = resolveServingTemperatureLevel(
         item,
         addOn.servingTemperatureLevel,
@@ -793,6 +797,7 @@ export class OrderPricingService {
       );
       return {
         menuItemId: item.id,
+        catalogItemId: item.catalogItemId,
         menuItemName: getName(item.name),
         unitPrice,
         modifiers,
@@ -844,6 +849,7 @@ export class OrderPricingService {
           cartItem.addOns,
         ),
         menuItemId: item.id,
+        catalogItemId: item.catalogItemId,
         menuItemName: getName(item.name),
         menuSectionIds: sectionAncestry(parentSectionIdOf, item.menuSectionId),
         unitPrice: Math.max(0, unitPrice).toFixed(2),
@@ -892,10 +898,11 @@ export class OrderPricingService {
       .select({
         eligibleQuantity: offer.eligibleQuantity,
         menuItemId: offer.menuItemId,
-        name: menuItem.name,
+        name: catalogItem.name,
       })
       .from(offer)
       .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+      .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
       .where(inArray(offer.menuItemId, [...servings.keys()]))
       .orderBy(asc(offer.createdAt), asc(offer.id));
 
@@ -919,14 +926,25 @@ export class OrderPricingService {
 
     const modifierServings = servingsByModifierId(items);
     if (!modifierServings.size) return;
+    // 快照的選項 id 是目錄 id，限購數量在本店的覆寫列上
     const modifiers = await tx
       .select({
-        displayName: modifier.displayName,
+        displayName: catalogModifier.displayName,
         eligibleQuantity: modifier.eligibleQuantity,
-        id: modifier.id,
+        id: catalogModifier.id,
       })
       .from(modifier)
-      .where(inArray(modifier.id, [...modifierServings.keys()]));
+      .innerJoin(menu, eq(menu.id, modifier.menuId))
+      .innerJoin(
+        catalogModifier,
+        eq(catalogModifier.id, modifier.catalogModifierId),
+      )
+      .where(
+        and(
+          eq(menu.organizationId, organizationId),
+          inArray(catalogModifier.id, [...modifierServings.keys()]),
+        ),
+      );
     const modifierLimits = new Map<string, EligibleQuantityLimit>();
     for (const { displayName, eligibleQuantity, id } of modifiers)
       if (eligibleQuantity)
@@ -954,21 +972,19 @@ export class OrderPricingService {
       items.length > 0 ? await this.loadCatalog(organizationId, items) : null;
     if (!catalog) return [];
     const {
+      availabilityOf,
       groupsByMenuItemId,
       itemAddOns,
       menuItemMap,
       modifierContext,
       modifierMap,
-      offerMap,
+      priceOf,
     } = catalog;
 
     const now = new Date();
-    const availabilityOf = (menuItemId: string) =>
-      offerMap.get(menuItemId)?.availability;
     const listedItem = (menuItemId: string) => {
       const item = menuItemMap.get(menuItemId);
-      return item?.availableModes.includes(mode) &&
-        offerPrice(offerMap.get(menuItemId), now)
+      return item?.availableModes.includes(mode) && priceOf(menuItemId, now)
         ? item
         : undefined;
     };
@@ -1053,7 +1069,7 @@ export class OrderPricingService {
         if (
           !addOnItem ||
           isUnavailable(availabilityOf(addOnItem.id)) ||
-          !isAddOnOf(itemAddOns, item.id, addOnItem)
+          !isAddOnOf(itemAddOns, item, addOnItem)
         ) {
           changed = true;
           return [];

@@ -1,37 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
-import {
-  catalogItemExcludedModifier,
-  catalogModifier,
-  catalogModifierRule,
-} from '../db/schema/catalog.js';
+import { asc, eq, inArray } from 'drizzle-orm';
+import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import {
   DEFAULT_LANGUAGE,
   type Language,
   type LocalizedText,
-  type ServingTemperature,
 } from '../db/schema/enums.js';
-import {
-  menu,
-  menuItem,
-  menuItemAddOn,
-  menuItemModifierGroup,
-  menuSection,
-  modifier,
-  modifierGroup,
-  offer,
-  type Modifier,
-  type ModifierGroup,
-  type Offer,
-} from '../db/schema/menus.js';
+import { menu, menuSection } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import {
-  imageRefQuery,
-  withImageRefUrl,
-  type WithImageRef,
-} from '../images/image-url.js';
+import { imageRefQuery, withImageRefUrl } from '../images/image-url.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import {
   MenuItemSalesService,
@@ -39,8 +18,26 @@ import {
   getSalesWindowStart,
 } from '../orders/menu-item-sales.service.js';
 
-import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
-import { toModifierRules, type ModifierRules } from './modifier-rules.js';
+import type {
+  OrderMenuAddOnResponseDto,
+  OrderMenuResponseDto,
+} from './dto/order-menu-response.dto.js';
+import type { ModifierRules } from './modifier-rules.js';
+import {
+  isSectionHidden,
+  later,
+  listedOffer,
+  loadAddOns,
+  loadExcludedModifierIds,
+  loadItemModifierGroups,
+  loadListings,
+  loadModifierOverrides,
+  loadModifierRules,
+  ownedByStore,
+  storeModifier,
+  type ItemModifierGroupRow,
+  type StoreModifierOverride,
+} from './store-catalog-reads.js';
 
 export const localize = (
   text: LocalizedText | null | undefined,
@@ -56,72 +53,38 @@ export const localize = (
   );
 };
 
-const isDiscontinued = ({
-  offers,
-}: {
-  offers: Pick<Offer, 'availability'>[];
-}): boolean => offers[0]?.availability === 'Discontinued';
-
-const getActiveAddOnMenuItems = <
-  Item extends { id: string; offers: Pick<Offer, 'availability'>[] },
->({
-  addOnMenuItem,
-  addOnMenuSection,
-  menuItemId,
-}: {
-  addOnMenuItem: Item | null;
-  addOnMenuSection: { menuItems: Item[] } | null;
-  menuItemId: string;
-}): Item[] =>
-  (addOnMenuItem ? [addOnMenuItem] : addOnMenuSection?.menuItems || []).filter(
-    (entry) => entry.id !== menuItemId && !isDiscontinued(entry),
-  );
-
-const modifierGroupsQuery = {
-  orderBy: [
-    asc(menuItemModifierGroup.sortOrder),
-    asc(menuItemModifierGroup.id),
-  ],
-  with: {
-    modifierGroup: {
-      with: {
-        modifiers: {
-          ...imageRefQuery,
-          orderBy: [asc(modifier.sortOrder), asc(modifier.id)],
-        },
-      },
-    },
-  },
-};
-
 const mapModifierGroups = (
-  modifierGroups: {
-    sortOrder: number;
-    modifierGroup: ModifierGroup & { modifiers: WithImageRef<Modifier>[] };
-  }[],
+  modifierGroups: ItemModifierGroupRow[],
   lang: Language,
   priceCurrency: string,
-  servingTemperaturesOf: Map<string, ServingTemperature[]>,
+  overrides: Map<string, StoreModifierOverride>,
   modifierRules: ModifierRules,
   excludedModifierIds: string[],
 ) => {
-  const listedModifiers = modifierGroups.flatMap(({ modifierGroup }) =>
-    modifierGroup.modifiers.filter(
-      ({ availability, id }) =>
-        availability !== 'Discontinued' && !excludedModifierIds.includes(id),
+  const groups = modifierGroups.map(
+    ({ sortOrder, catalogModifierGroup: group }) => ({
+      group,
+      sortOrder,
+      modifiers: group.modifiers.map((mod) =>
+        storeModifier(mod, overrides.get(mod.id)),
+      ),
+    }),
+  );
+  const listedModifierIds = new Set(
+    groups.flatMap(({ modifiers }) =>
+      modifiers
+        .filter(
+          ({ availability, id }) =>
+            availability !== 'Discontinued' &&
+            !excludedModifierIds.includes(id),
+        )
+        .map(({ id }) => id),
     ),
   );
   const listedIdsAmong = (catalogModifierIds: Set<string> | undefined) =>
-    listedModifiers
-      .filter(
-        ({ catalogModifierId }) =>
-          catalogModifierId && catalogModifierIds?.has(catalogModifierId),
-      )
-      .map(({ id }) => id);
-  const ruleIdsOf = (catalogModifierId: string | null) => {
-    const rules = catalogModifierId
-      ? modifierRules.get(catalogModifierId)
-      : undefined;
+    [...listedModifierIds].filter((id) => catalogModifierIds?.has(id));
+  const ruleIdsOf = (catalogModifierId: string) => {
+    const rules = modifierRules.get(catalogModifierId);
     const requiresModifierIds = listedIdsAmong(rules?.requires);
     return {
       requiresModifierIds,
@@ -131,21 +94,32 @@ const mapModifierGroups = (
     };
   };
 
-  return modifierGroups
-    .map(({ sortOrder, modifierGroup: group }) => ({
+  return groups
+    .map(({ group, modifiers, sortOrder }) => ({
       id: group.id,
       displayName: localize(group.displayName, lang) || '',
       minSelectionCount: group.minSelectionCount,
       maxSelectionCount: group.maxSelectionCount,
       sortOrder,
-      modifiers: group.modifiers
+      modifiers: modifiers
         .filter((mod) => mod.availability !== 'Discontinued')
         .map((mod) => ({
-          ...withImageRefUrl('modifier', mod),
-          priceCurrency,
+          id: mod.id,
+          modifierGroupId: mod.modifierGroupId,
           displayName: localize(mod.displayName, lang) || '',
-          servingTemperatures: servingTemperaturesOf.get(mod.id) ?? null,
-          ...ruleIdsOf(mod.catalogModifierId),
+          imageUrl: withImageRefUrl('catalogModifier', mod).imageUrl,
+          priceAdjustment: mod.priceAdjustment,
+          priceCurrency,
+          availability: mod.availability,
+          inventoryLevel: mod.inventoryLevel,
+          dailyLimit: mod.dailyLimit,
+          eligibleQuantity: mod.eligibleQuantity,
+          availableModes: mod.availableModes,
+          servingTemperatures: mod.servingTemperatures,
+          ...ruleIdsOf(mod.id),
+          sortOrder: mod.sortOrder,
+          createdAt: mod.createdAt,
+          updatedAt: mod.updatedAt,
         })),
       createdAt: group.createdAt,
       updatedAt: group.updatedAt,
@@ -174,56 +148,7 @@ export class PublicMenusService {
       this.db.query.menu.findFirst({
         ...imageRefQuery,
         where: eq(menu.organizationId, organizationId),
-        with: {
-          organization: { columns: { currency: true } },
-          menuSections: {
-            ...imageRefQuery,
-            orderBy: [asc(menuSection.sortOrder), asc(menuSection.id)],
-            with: {
-              menuItems: {
-                ...imageRefQuery,
-                orderBy: [asc(menuItem.sortOrder), asc(menuItem.id)],
-                with: {
-                  offers: { orderBy: [asc(offer.createdAt), asc(offer.id)] },
-                  addOns: {
-                    orderBy: [
-                      asc(menuItemAddOn.sortOrder),
-                      asc(menuItemAddOn.id),
-                    ],
-                    with: {
-                      addOnMenuItem: {
-                        ...imageRefQuery,
-                        with: {
-                          offers: {
-                            orderBy: [asc(offer.createdAt), asc(offer.id)],
-                          },
-                        },
-                      },
-                      addOnMenuSection: {
-                        columns: { id: true },
-                        with: {
-                          menuItems: {
-                            ...imageRefQuery,
-                            orderBy: [
-                              asc(menuItem.sortOrder),
-                              asc(menuItem.id),
-                            ],
-                            with: {
-                              offers: {
-                                orderBy: [asc(offer.createdAt), asc(offer.id)],
-                              },
-                            },
-                          },
-                        },
-                      },
-                    },
-                  },
-                  modifierGroups: modifierGroupsQuery,
-                },
-              },
-            },
-          },
-        },
+        with: { organization: { columns: { currency: true } } },
       }),
       this.menuItemSalesService.getSalesByMenuItemId(
         organizationId,
@@ -232,201 +157,233 @@ export class PublicMenusService {
     ]);
     if (!orderMenu) return null;
 
-    const addOnItemIds = [
-      ...new Set(
-        orderMenu.menuSections.flatMap(({ menuItems }) =>
-          menuItems.flatMap(({ addOns }) =>
-            addOns.flatMap((addOn) =>
-              getActiveAddOnMenuItems(addOn).map(({ id }) => id),
-            ),
-          ),
-        ),
-      ),
-    ];
-
-    const menuItemIds = [
-      ...orderMenu.menuSections.flatMap(({ menuItems }) =>
-        menuItems.map(({ id }) => id),
-      ),
-      ...addOnItemIds,
-    ];
-
-    const menuCatalogModifierIds = this.db
-      .select({ id: modifier.catalogModifierId })
-      .from(modifier)
-      .innerJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
-      .where(eq(modifierGroup.menuId, orderMenu.id));
-    const pendingModifierRules = this.db
-      .select({
-        catalogModifierId: catalogModifierRule.catalogModifierId,
-        otherCatalogModifierId: catalogModifierRule.otherCatalogModifierId,
-        kind: catalogModifierRule.kind,
-      })
-      .from(catalogModifierRule)
-      .where(
-        inArray(catalogModifierRule.catalogModifierId, menuCatalogModifierIds),
-      )
-      .execute();
-    // 先接住，否則下面的 Promise.all 先失敗時它會變成 unhandled rejection
-    pendingModifierRules.catch(() => undefined);
-
-    const [addOnModifierGroupRows, modifierTemperatures, excludedModifiers] =
+    const [listings, sectionRows, sectionSettings, overrides] =
       await Promise.all([
-        addOnItemIds.length > 0
-          ? this.db.query.menuItemModifierGroup.findMany({
-              where: inArray(menuItemModifierGroup.menuItemId, addOnItemIds),
-              ...modifierGroupsQuery,
-            })
-          : Promise.resolve([]),
+        loadListings(this.db, orderMenu.id),
+        this.db.query.catalogSection.findMany({
+          ...imageRefQuery,
+          where: ownedByStore(
+            catalogSection.ownerOrganizationId,
+            organizationId,
+          ),
+          orderBy: [asc(catalogSection.sortOrder), asc(catalogSection.id)],
+        }),
         this.db
           .select({
-            id: modifier.id,
-            servingTemperatures: catalogModifier.servingTemperatures,
+            catalogSectionId: menuSection.catalogSectionId,
+            hidden: menuSection.hidden,
+            updatedAt: menuSection.updatedAt,
           })
-          .from(modifier)
-          .innerJoin(
-            modifierGroup,
-            eq(modifierGroup.id, modifier.modifierGroupId),
-          )
-          .innerJoin(
-            catalogModifier,
-            eq(catalogModifier.id, modifier.catalogModifierId),
-          )
-          .where(
-            and(
-              eq(modifierGroup.menuId, orderMenu.id),
-              isNotNull(catalogModifier.servingTemperatures),
-            ),
-          ),
-        this.db
-          .select({ menuItemId: menuItem.id, modifierId: modifier.id })
-          .from(catalogItemExcludedModifier)
-          .innerJoin(
-            menuItem,
-            eq(
-              menuItem.catalogItemId,
-              catalogItemExcludedModifier.catalogItemId,
-            ),
-          )
-          .innerJoin(
-            modifier,
-            eq(
-              modifier.catalogModifierId,
-              catalogItemExcludedModifier.catalogModifierId,
-            ),
-          )
-          .innerJoin(
-            modifierGroup,
-            eq(modifierGroup.id, modifier.modifierGroupId),
-          )
-          .where(
-            and(
-              inArray(menuItem.id, menuItemIds),
-              eq(modifierGroup.menuId, orderMenu.id),
-            ),
-          )
-          .orderBy(asc(modifier.id)),
+          .from(menuSection)
+          .where(eq(menuSection.menuId, orderMenu.id)),
+        loadModifierOverrides(this.db, orderMenu.id),
       ]);
-    const servingTemperaturesOf = new Map(
-      modifierTemperatures.flatMap(({ id, servingTemperatures }) =>
-        servingTemperatures ? [[id, servingTemperatures] as const] : [],
+
+    const catalogItemIds = listings.flatMap(({ catalogItemId }) =>
+      catalogItemId ? [catalogItemId] : [],
+    );
+    const [catalogItems, itemModifierGroups, addOnRows, excludedModifierIdsOf] =
+      await Promise.all([
+        catalogItemIds.length > 0
+          ? this.db.query.catalogItem.findMany({
+              ...imageRefQuery,
+              where: inArray(catalogItem.id, catalogItemIds),
+              orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
+            })
+          : Promise.resolve([]),
+        loadItemModifierGroups(this.db, catalogItemIds),
+        loadAddOns(this.db, catalogItemIds),
+        loadExcludedModifierIds(this.db, catalogItemIds),
+      ]);
+    const modifierRules = await loadModifierRules(this.db, [
+      ...new Set(
+        itemModifierGroups.flatMap(({ catalogModifierGroup }) =>
+          catalogModifierGroup.modifiers.map(({ id }) => id),
+        ),
+      ),
+    ]);
+
+    const priceCurrency = orderMenu.organization.currency;
+    const parentSectionIdOf = new Map(
+      sectionRows.map(({ id, parentCatalogSectionId }) => [
+        id,
+        parentCatalogSectionId,
+      ]),
+    );
+    const hiddenSectionIds = new Set(
+      sectionSettings.flatMap(({ catalogSectionId, hidden }) =>
+        hidden && catalogSectionId ? [catalogSectionId] : [],
+      ),
+    );
+    const settingsUpdatedAtOf = new Map(
+      sectionSettings.flatMap(({ catalogSectionId, updatedAt }) =>
+        catalogSectionId ? [[catalogSectionId, updatedAt] as const] : [],
       ),
     );
 
-    const excludedModifierIdsOf = new Map<string, string[]>();
-    for (const { menuItemId, modifierId } of excludedModifiers)
-      excludedModifierIdsOf.set(menuItemId, [
-        ...(excludedModifierIdsOf.get(menuItemId) ?? []),
-        modifierId,
-      ]);
-
-    const modifierRules = toModifierRules(await pendingModifierRules);
-
-    const addOnRowsByItemId = new Map<string, typeof addOnModifierGroupRows>();
-    for (const row of addOnModifierGroupRows) {
-      const rows = addOnRowsByItemId.get(row.menuItemId) || [];
-      rows.push(row);
-      addOnRowsByItemId.set(row.menuItemId, rows);
-    }
-
-    const priceCurrency = orderMenu.organization.currency;
-
-    const addOnModifierGroupsByItemId = new Map(
-      [...addOnRowsByItemId].map(([itemId, rows]) => [
-        itemId,
-        mapModifierGroups(
-          rows,
-          lang,
-          priceCurrency,
-          servingTemperaturesOf,
-          modifierRules,
-          excludedModifierIdsOf.get(itemId) ?? [],
-        ),
-      ]),
+    const listingOf = new Map(
+      listings.flatMap((listing) =>
+        listing.catalogItemId
+          ? [[listing.catalogItemId, listing] as const]
+          : [],
+      ),
     );
+    const listedItems = catalogItems.flatMap((item) => {
+      const listing = listingOf.get(item.id);
+      return listing ? [{ item, listing }] : [];
+    });
+    const isVisible = ({
+      item,
+      listing,
+    }: (typeof listedItems)[number]): boolean =>
+      !item.discontinued &&
+      listing.offers[0]?.availability !== 'Discontinued' &&
+      !isSectionHidden(
+        parentSectionIdOf,
+        hiddenSectionIds,
+        item.catalogSectionId,
+      );
+    const visibleItems = listedItems.filter(isVisible);
 
-    const sections = orderMenu.menuSections
+    const groupsOf = new Map<string, ItemModifierGroupRow[]>();
+    for (const row of itemModifierGroups)
+      groupsOf.set(row.catalogItemId, [
+        ...(groupsOf.get(row.catalogItemId) ?? []),
+        row,
+      ]);
+    const modifierGroupsOf = (catalogItemId: string) =>
+      mapModifierGroups(
+        groupsOf.get(catalogItemId) ?? [],
+        lang,
+        priceCurrency,
+        overrides,
+        modifierRules,
+        excludedModifierIdsOf.get(catalogItemId) ?? [],
+      );
+    const offersOf = ({ item, listing }: (typeof listedItems)[number]) =>
+      listing.offers.map((row) => ({
+        ...listedOffer(row, item),
+        priceCurrency,
+      }));
+
+    const addOnsOf = (
+      parent: (typeof listedItems)[number],
+    ): OrderMenuAddOnResponseDto[] =>
+      addOnRows
+        .filter(({ catalogItemId }) => catalogItemId === parent.item.id)
+        .flatMap((addOn) => {
+          const target = addOn.addOnCatalogItemId
+            ? listedItems.find(
+                ({ item }) => item.id === addOn.addOnCatalogItemId,
+              )
+            : undefined;
+          if (addOn.addOnCatalogItemId && !target) return [];
+          const candidates = target
+            ? [target]
+            : visibleItems.filter(
+                ({ item }) =>
+                  item.catalogSectionId === addOn.addOnCatalogSectionId,
+              );
+          return [
+            {
+              id: addOn.id,
+              menuItemId: parent.listing.id,
+              addOnMenuItemId: target?.listing.id ?? null,
+              addOnMenuSectionId: addOn.addOnCatalogSectionId,
+              sortOrder: addOn.sortOrder,
+              createdAt: addOn.createdAt,
+              updatedAt: addOn.updatedAt,
+              menuItems: candidates
+                .filter(
+                  (entry) =>
+                    entry.item.id !== parent.item.id && isVisible(entry),
+                )
+                .map((entry) => ({
+                  id: entry.listing.id,
+                  name: localize(entry.item.name, lang) || '',
+                  imageUrl: withImageRefUrl('catalogItem', entry.item).imageUrl,
+                  availableModes: entry.listing.availableModes,
+                  servingTemperatures: entry.item.servingTemperatures,
+                  recommendedServingTemperatureLevel:
+                    entry.item.recommendedServingTemperatureLevel,
+                  sweetness: entry.item.sweetness,
+                  fixedSweetnessLevel: entry.item.fixedSweetnessLevel,
+                  recommendedSweetnessLevel:
+                    entry.item.recommendedSweetnessLevel,
+                  offers: offersOf(entry),
+                  modifierGroups: modifierGroupsOf(entry.item.id),
+                  excludedModifierIds:
+                    excludedModifierIdsOf.get(entry.item.id) ?? [],
+                })),
+            },
+          ];
+        });
+
+    const sections = sectionRows
       .map((section) => ({
-        ...withImageRefUrl('menuSection', section),
+        ...withImageRefUrl('catalogSection', section),
+        menuId: orderMenu.id,
+        parentSectionId: section.parentCatalogSectionId,
         name: localize(section.name, lang) || '',
         description: localize(section.description, lang),
-        menuItems: section.menuItems
-          .filter((entry) => !isDiscontinued(entry))
-          .map(({ addOns, modifierGroups, offers, ...item }) => ({
-            ...withImageRefUrl('menuItem', item),
-            offers: offers.map((row) => ({ ...row, priceCurrency })),
-            name: localize(item.name, lang) || '',
-            description: localize(item.description, lang),
-            sold: salesByMenuItemId.get(item.id) || 0,
-            addOns: addOns.map(
-              ({ addOnMenuItem, addOnMenuSection, ...addOn }) => ({
-                ...addOn,
-                menuItems: getActiveAddOnMenuItems({
-                  addOnMenuItem,
-                  addOnMenuSection,
-                  menuItemId: item.id,
-                }).map(
-                  ({
-                    availableModes,
-                    fixedSweetnessLevel,
-                    id,
-                    imageRef,
-                    name,
-                    offers,
-                    recommendedServingTemperatureLevel,
-                    recommendedSweetnessLevel,
-                    servingTemperatures,
-                    sweetness,
-                  }) => ({
-                    id,
-                    name: localize(name, lang) || '',
-                    imageUrl: withImageRefUrl('menuItem', { id, imageRef })
-                      .imageUrl,
-                    availableModes,
-                    servingTemperatures,
-                    recommendedServingTemperatureLevel,
-                    sweetness,
-                    fixedSweetnessLevel,
-                    recommendedSweetnessLevel,
-                    offers: offers.map((row) => ({ ...row, priceCurrency })),
-                    modifierGroups: addOnModifierGroupsByItemId.get(id) || [],
-                    excludedModifierIds: excludedModifierIdsOf.get(id) ?? [],
-                  }),
-                ),
-              }),
-            ),
-            modifierGroups: mapModifierGroups(
-              modifierGroups,
-              lang,
-              priceCurrency,
-              servingTemperaturesOf,
-              modifierRules,
-              excludedModifierIdsOf.get(item.id) ?? [],
-            ),
-            excludedModifierIds: excludedModifierIdsOf.get(item.id) ?? [],
+        updatedAt: later(
+          section.updatedAt,
+          settingsUpdatedAtOf.get(section.id) ?? section.updatedAt,
+        ),
+        menuItems: visibleItems
+          .filter(({ item }) => item.catalogSectionId === section.id)
+          .map((entry) => ({
+            id: entry.listing.id,
+            menuId: entry.listing.menuId,
+            menuSectionId: entry.item.catalogSectionId,
+            name: localize(entry.item.name, lang) || '',
+            description: localize(entry.item.description, lang),
+            imageUrl: withImageRefUrl('catalogItem', entry.item).imageUrl,
+            suitableForDiet: entry.item.suitableForDiet,
+            servingTemperatures: entry.item.servingTemperatures,
+            recommendedServingTemperatureLevel:
+              entry.item.recommendedServingTemperatureLevel,
+            sweetness: entry.item.sweetness,
+            fixedSweetnessLevel: entry.item.fixedSweetnessLevel,
+            recommendedSweetnessLevel: entry.item.recommendedSweetnessLevel,
+            availableModes: entry.listing.availableModes,
+            nutrition: entry.item.nutrition,
+            sortOrder: entry.item.sortOrder,
+            sold: salesByMenuItemId.get(entry.listing.id) || 0,
+            offers: offersOf(entry),
+            addOns: addOnsOf(entry),
+            modifierGroups: modifierGroupsOf(entry.item.id),
+            excludedModifierIds: excludedModifierIdsOf.get(entry.item.id) ?? [],
+            createdAt: entry.listing.createdAt,
+            updatedAt: later(entry.listing.updatedAt, entry.item.updatedAt),
           })),
       }))
-      .filter(({ menuItems }) => menuItems.length > 0);
+      .filter(({ menuItems }) => menuItems.length > 0)
+      .map(
+        ({
+          id,
+          menuId,
+          parentSectionId,
+          name,
+          description,
+          imageUrl,
+          sortOrder,
+          menuItems,
+          createdAt,
+          updatedAt,
+        }) => ({
+          id,
+          menuId,
+          parentSectionId,
+          name,
+          description,
+          imageUrl,
+          sortOrder,
+          menuItems,
+          createdAt,
+          updatedAt,
+        }),
+      );
 
     return {
       id: orderMenu.id,

@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
@@ -148,6 +149,10 @@ describe('限購的會員今日已買', () => {
       },
       { id: 'offer-cookie', menuItemId: 'cookie', price: '30' },
     ]);
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
 
     await placeOrder('latte', 1);
     await placeOrder('cookie', 2, { addOns: [latteAddOn] });
@@ -205,6 +210,7 @@ describe('限購的會員今日已買', () => {
       orderQuantity = 1,
     ): ResolvedOrderItem => ({
       addOns: [],
+      catalogItemId: menuItemId,
       cupSeal: null,
       id: menuItemId,
       leadTimeMinutes: 0,
@@ -274,6 +280,7 @@ describe('限購的會員今日已買', () => {
     const service = new OrderPricingService(db as unknown as DrizzleDB);
     const line = (orderQuantity: number): ResolvedOrderItem => ({
       addOns: [],
+      catalogItemId: 'tea',
       cupSeal: null,
       id: 'tea',
       leadTimeMinutes: 0,
