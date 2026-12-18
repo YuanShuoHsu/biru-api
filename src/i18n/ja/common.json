@@ -276,6 +276,7 @@
     "ingredientNotFound": "食材が見つかりません。削除された可能性があります",
     "insufficientStock": "このバッチに必要な食材の在庫が足りません。先に仕入れるか棚卸ししてください",
     "inventoryTransactionExportTooLarge": "条件に一致する在庫の入出庫が {max} 件を超えています。絞り込み（日時など）を狭めてから再度エクスポートしてください",
+    "labelsOnSourcedIngredient": "元レシピから作る食材には原産地・遺伝子組換え・アレルゲン・ベジタリアンの表示を設定できません。レシピから算出されます",
     "modifierRecipeYieldNotOne": "オプションに紐づけるレシピの出来高は 1 にしてください",
     "noUnopenedLot": "開封できる未開封の在庫がありません",
     "openPackageMissing": "先にこの食材の包装規格を設定してください",

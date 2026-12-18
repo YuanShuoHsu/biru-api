@@ -2,8 +2,14 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { UNIT_FACTORS } from '../../common/constants/units.js';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
+import {
+  allergenEnum,
+  type Allergen,
+  type LocalizedText,
+} from '../../db/schema/enums.js';
 import type { UnitCode } from '../../db/schema/inventory.js';
+
+import { AnimalOriginsDto } from './create-ingredient.dto.js';
 
 export class IngredientResponseDto {
   @ApiProperty() id: string;
@@ -48,6 +54,23 @@ export class IngredientResponseDto {
   recipeId: string | null;
   @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
   recipeName: LocalizedText | null;
+  @ApiPropertyOptional({
+    type: AnimalOriginsDto,
+    nullable: true,
+    description: '豬肉、牛肉原料的原產地；自製半成品恆為 null',
+  })
+  animalOrigins: AnimalOriginsDto | null;
+  @ApiProperty() geneticallyModified: boolean;
+  @ApiProperty({
+    enum: allergenEnum.enumValues,
+    enumName: 'Allergen',
+    isArray: true,
+  })
+  allergens: Allergen[];
+  @ApiProperty() containsMeat: boolean;
+  @ApiProperty() containsEgg: boolean;
+  @ApiProperty() containsMilk: boolean;
+  @ApiProperty() containsFivePungent: boolean;
   @ApiPropertyOptional({ description: '每基準單位價格' })
   unitPrice?: number | null;
   @ApiPropertyOptional({ description: '包裝量，與 eligibleQuantity 相同' })

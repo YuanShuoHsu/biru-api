@@ -532,6 +532,63 @@ describe('來源食譜', () => {
       ).toBe('openedShelfLifeDaysOnSourcedIngredient');
     });
 
+    it('有來源食譜的食材新增或更新時帶標示回 400，帶預設值照常', async () => {
+      const sauce = await createSauce();
+
+      for (const labels of [
+        { animalOrigins: { pork: ['US'] } },
+        { allergens: ['Egg' as const] },
+        { geneticallyModified: true },
+        { containsFivePungent: true },
+      ]) {
+        expect(await codeOf(ingredients.update(sauce.id, labels))).toBe(
+          'labelsOnSourcedIngredient',
+        );
+        expect(
+          await codeOf(
+            ingredients.create(ORG, {
+              name: { 'zh-TW': '自製番茄醬' },
+              recipeId: 'sauceRecipe',
+              unitCode: 'GRM',
+              ...labels,
+            }),
+          ),
+        ).toBe('labelsOnSourcedIngredient');
+      }
+      expect(
+        await ingredients.update(sauce.id, {
+          allergens: [],
+          animalOrigins: null,
+          containsMeat: false,
+        }),
+      ).toMatchObject({ allergens: [], animalOrigins: null });
+    });
+
+    it('指定來源食譜時清掉標示', async () => {
+      await db.insert(ingredient).values({
+        id: 'bacon',
+        allergens: ['Soybean'],
+        animalOrigins: { pork: ['US'] },
+        containsMeat: true,
+        eligibleQuantity: '1',
+        eligibleQuantityUnitCode: 'KGM',
+        geneticallyModified: true,
+        name: { 'zh-TW': '培根' },
+        organizationId: ORG,
+        price: '320',
+        unitCode: 'GRM',
+      });
+
+      expect(
+        await ingredients.update('bacon', { recipeId: 'sauceRecipe' }),
+      ).toMatchObject({
+        allergens: [],
+        animalOrigins: null,
+        containsMeat: false,
+        geneticallyModified: false,
+      });
+    });
+
     it('指定來源食譜時清掉保存天數', async () => {
       await db.insert(ingredient).values({
         id: 'paste',

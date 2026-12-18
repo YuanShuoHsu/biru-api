@@ -23,6 +23,7 @@ import {
 
 import { timestamps } from './columns.helpers.js';
 import {
+  allergenEnum,
   cupSealEnum,
   cupSizeEnum,
   servingTemperatureEnum,
@@ -42,6 +43,11 @@ export const unitCodeEnum = pgEnum('unit_code', [
   'H87',
 ]);
 export type UnitCode = (typeof unitCodeEnum.enumValues)[number];
+
+export const LABELED_ANIMALS = ['pork', 'beef'] as const;
+export type LabeledAnimal = (typeof LABELED_ANIMALS)[number];
+// ISO 3166-1 alpha-2，以屠宰地（國）為準
+export type AnimalOrigins = Partial<Record<LabeledAnimal, string[]>>;
 
 export const wasteReasonEnum = pgEnum('waste_reason', [
   'expired',
@@ -96,13 +102,24 @@ export const ingredient = pgTable(
   'ingredient',
   {
     id: text('id').primaryKey(),
+    allergens: allergenEnum('allergens').array().notNull().default([]),
+    animalOrigins: jsonb('animal_origins').$type<AnimalOrigins>(),
     brand: text('brand'),
+    containsEgg: boolean('contains_egg').notNull().default(false),
+    containsFivePungent: boolean('contains_five_pungent')
+      .notNull()
+      .default(false),
+    containsMeat: boolean('contains_meat').notNull().default(false),
+    containsMilk: boolean('contains_milk').notNull().default(false),
     // https://schema.org/Offer 的採購規格；一個食材一組包裝與報價
     eligibleQuantity: numeric('eligible_quantity', {
       precision: 12,
       scale: 3,
     }),
     eligibleQuantityUnitCode: unitCodeEnum('eligible_quantity_unit_code'),
+    geneticallyModified: boolean('genetically_modified')
+      .notNull()
+      .default(false),
     image: text('image'),
     // https://schema.org/SomeProducts inventoryLevel
     inventoryLevel: numeric('inventory_level', { precision: 12, scale: 3 })
