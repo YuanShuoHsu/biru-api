@@ -23,6 +23,7 @@ import {
   PriceSpecificationDto,
   QuantitativeValueDto,
 } from './create-offer.dto.js';
+import { MenuLabelsDto } from './menu-labels.dto.js';
 import { NutritionInformationDto } from './nutrition-information.dto.js';
 
 class OrderMenuOfferResponseDto {
@@ -160,6 +161,12 @@ class OrderMenuModifierResponseDto {
   })
   excludesModifierIds: string[];
 
+  @ApiProperty({
+    type: MenuLabelsDto,
+    description: '由這個選項的食譜推算；選了它時與品項的標示合併',
+  })
+  labels: MenuLabelsDto;
+
   @ApiProperty()
   sortOrder: number;
 
@@ -255,6 +262,9 @@ class OrderMenuAddOnItemResponseDto {
     nullable: true,
   })
   recommendedSweetnessLevel: SweetnessLevel | null;
+
+  @ApiProperty({ type: MenuLabelsDto, description: '由品項的食譜推算' })
+  labels: MenuLabelsDto;
 
   @ApiProperty({ type: [OrderMenuOfferResponseDto] })
   offers: OrderMenuOfferResponseDto[];
@@ -379,6 +389,9 @@ class OrderMenuItemResponseDto {
       '近期售出數量（含被加購的次數）減去同期退款份數；退款多於售出時為負數',
   })
   sold: number;
+
+  @ApiProperty({ type: MenuLabelsDto, description: '由品項的食譜推算' })
+  labels: MenuLabelsDto;
 
   @ApiProperty({ type: [OrderMenuOfferResponseDto] })
   offers: OrderMenuOfferResponseDto[];
