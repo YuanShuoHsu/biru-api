@@ -80,7 +80,7 @@ export const printer = pgTable(
       sql`${table.kitchenStationId} is null or ${table.purpose} = 'orderTicket'`,
     ),
   ],
-);
+).enableRLS();
 
 export type Printer = typeof printer.$inferSelect;
 
@@ -133,7 +133,7 @@ export const orderTicketJob = pgTable(
       sql`(${table.kind} = 'refund') = (${table.refundId} is not null)`,
     ),
   ],
-);
+).enableRLS();
 
 export type OrderTicketJob = typeof orderTicketJob.$inferSelect;
 

@@ -58,7 +58,7 @@ export const menu = pgTable(
     ...timestamps,
   },
   (table) => [unique('menu_organizationId_unique').on(table.organizationId)],
-);
+).enableRLS();
 
 export type Menu = typeof menu.$inferSelect;
 
@@ -105,7 +105,7 @@ export const menuSection = pgTable(
     ),
     index('menuSection_kitchenStationId_idx').on(table.kitchenStationId),
   ],
-);
+).enableRLS();
 
 export type MenuSection = typeof menuSection.$inferSelect;
 
@@ -192,7 +192,7 @@ export const menuItem = pgTable(
       sql`${table.recommendedSweetnessLevel} IS NULL OR ${table.sweetness} = 'Adjustable'`,
     ),
   ],
-);
+).enableRLS();
 
 export type MenuItem = typeof menuItem.$inferSelect;
 
@@ -243,7 +243,7 @@ export const offer = pgTable(
     index('offer_menuItemId_idx').on(table.menuItemId),
     index('offer_menuSectionId_idx').on(table.menuSectionId),
   ],
-);
+).enableRLS();
 
 export type Offer = typeof offer.$inferSelect;
 
@@ -277,7 +277,7 @@ export const menuItemAddOn = pgTable(
       table.addOnMenuSectionId,
     ),
   ],
-);
+).enableRLS();
 
 export type MenuItemAddOn = typeof menuItemAddOn.$inferSelect;
 
@@ -296,7 +296,7 @@ export const modifierGroup = pgTable(
     ...timestamps,
   },
   (table) => [index('modifierGroup_menuId_idx').on(table.menuId)],
-);
+).enableRLS();
 
 export type ModifierGroup = typeof modifierGroup.$inferSelect;
 
@@ -337,7 +337,7 @@ export const modifier = pgTable(
       table.catalogModifierId,
     ),
   ],
-);
+).enableRLS();
 
 export type Modifier = typeof modifier.$inferSelect;
 
@@ -364,7 +364,7 @@ export const menuItemModifierGroup = pgTable(
       table.modifierGroupId,
     ),
   ],
-);
+).enableRLS();
 
 export type MenuItemModifierGroup = typeof menuItemModifierGroup.$inferSelect;
 

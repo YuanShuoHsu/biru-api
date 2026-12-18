@@ -217,7 +217,7 @@ export const attendanceEmployee = pgTable(
       sql`(${t.terminationReason} IS NULL OR ${t.terminatedAt} IS NOT NULL) AND (${t.terminationNoticedAt} IS NULL OR ${t.terminatedAt} IS NOT NULL AND ${t.terminationNoticedAt} <= ${t.terminatedAt})`,
     ),
   ],
-);
+).enableRLS();
 
 export const statutoryHoliday = pgTable('statutory_holiday', {
   date: text('date').primaryKey(),
@@ -225,7 +225,7 @@ export const statutoryHoliday = pgTable('statutory_holiday', {
   fetchedAt: timestamp('fetched_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}).enableRLS();
 
 export const attendanceSettings = pgTable(
   'attendance_settings',
@@ -262,7 +262,7 @@ export const attendanceSettings = pgTable(
       sql`${t.payday} IS NULL OR ${t.payday} BETWEEN 1 AND 31`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceShiftType = pgTable(
   'attendance_shift_type',
@@ -285,7 +285,7 @@ export const attendanceShiftType = pgTable(
       sql`${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.startTime} <> ${t.endTime}`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceShift = pgTable(
   'attendance_shift',
@@ -323,7 +323,7 @@ export const attendanceShift = pgTable(
     index('attendance_shift_ends_at_idx').on(t.endsAt),
     check('attendance_shift_interval', sql`${t.endsAt} > ${t.startsAt}`),
   ],
-);
+).enableRLS();
 
 export const attendanceEvent = pgTable(
   'attendance_event',
@@ -359,7 +359,7 @@ export const attendanceEvent = pgTable(
     index('attendance_event_shift_idx').on(t.shiftId, t.occurredAt),
     index('attendance_event_employee_idx').on(t.employeeId, t.occurredAt),
   ],
-);
+).enableRLS();
 
 export interface CorrectedEvent {
   action: AttendanceEventAction;
@@ -411,7 +411,7 @@ export const attendanceRequest = pgTable(
     index('attendance_request_leave_case_idx').on(t.leaveCaseId),
     check('attendance_request_interval', sql`${t.endsAt} > ${t.startsAt}`),
   ],
-);
+).enableRLS();
 
 export const attendanceAudit = pgTable(
   'attendance_audit',
@@ -439,7 +439,7 @@ export const attendanceAudit = pgTable(
     index('attendance_audit_created_idx').on(t.createdAt),
     index('attendance_audit_actor_idx').on(t.actorId),
   ],
-);
+).enableRLS();
 
 export const attendanceLeaveType = pgTable(
   'attendance_leave_type',
@@ -469,7 +469,7 @@ export const attendanceLeaveType = pgTable(
       sql`(${t.statutoryKind} = 'custom') = (${t.paidPercent} IS NOT NULL AND ${t.requiresBalance} IS NOT NULL)`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceLeaveBalance = pgTable(
   'attendance_leave_balance',
@@ -499,7 +499,7 @@ export const attendanceLeaveBalance = pgTable(
       sql`${t.usedMinutes} >= 0 AND ${t.grantedMinutes} >= ${t.usedMinutes}`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceAnnualLeaveDeferral = pgTable(
   'attendance_annual_leave_deferral',
@@ -524,7 +524,7 @@ export const attendanceAnnualLeaveDeferral = pgTable(
       t.periodStart,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceAnnualLeaveNotice = pgTable(
   'attendance_annual_leave_notice',
@@ -549,7 +549,7 @@ export const attendanceAnnualLeaveNotice = pgTable(
       t.periodStart,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceHolidaySubstitute = pgTable(
   'attendance_holiday_substitute',
@@ -577,7 +577,7 @@ export const attendanceHolidaySubstitute = pgTable(
       t.holidayDate,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceLeaveCase = pgTable(
   'attendance_leave_case',
@@ -622,7 +622,7 @@ export const attendanceLeaveCase = pgTable(
       sql`${t.grantedMinutes} > 0 AND ${t.paidPercent} BETWEEN 0 AND 100`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceParentalChild = pgTable(
   'attendance_parental_child',
@@ -648,7 +648,7 @@ export const attendanceParentalChild = pgTable(
       t.reference,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceParentalReturn = pgTable(
   'attendance_parental_return',
@@ -699,7 +699,7 @@ export const attendanceParentalReturn = pgTable(
       sql`${t.status} IN ('pending', 'approved', 'rejected', 'withdrawn')`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceAvailability = pgTable(
   'attendance_availability',
@@ -726,7 +726,7 @@ export const attendanceAvailability = pgTable(
       sql`${t.weekday} BETWEEN 0 AND 6 AND ${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' AND ${t.endTime} > ${t.startTime}`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceAvailabilityException = pgTable(
   'attendance_availability_exception',
@@ -756,4 +756,4 @@ export const attendanceAvailabilityException = pgTable(
       sql`${t.date} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND (${t.startTime} IS NULL AND ${t.endTime} IS NULL OR ${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' AND ${t.endTime} > ${t.startTime})`,
     ),
   ],
-);
+).enableRLS();

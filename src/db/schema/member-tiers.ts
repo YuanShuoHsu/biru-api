@@ -31,7 +31,7 @@ export const memberTierStatus = pgTable(
     ...timestamps,
   },
   (table) => [index('memberTierStatus_expiresAt_idx').on(table.expiresAt)],
-);
+).enableRLS();
 
 export type MemberTierStatus = typeof memberTierStatus.$inferSelect;
 
@@ -53,4 +53,4 @@ export const memberTierHistory = pgTable(
       table.createdAt,
     ),
   ],
-);
+).enableRLS();

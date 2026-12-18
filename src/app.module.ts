@@ -35,6 +35,7 @@ import { CouponsService } from './coupons/coupons.service.js';
 import { DonateCodesModule } from './donate-codes/donate-codes.module.js';
 import { DeletedRecordsModule } from './deleted-records/deleted-records.module.js';
 import { DrizzleModule } from './drizzle/drizzle.module.js';
+import { RowLevelSecurityCheckService } from './drizzle/row-level-security-check.service.js';
 import { EcpayModule } from './ecpay/ecpay.module.js';
 import { envSchema } from './env.validation.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
@@ -178,6 +179,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     WaitlistModule,
   ],
   providers: [
+    RowLevelSecurityCheckService,
     {
       provide: APP_GUARD,
       useClass: RolesGuard,

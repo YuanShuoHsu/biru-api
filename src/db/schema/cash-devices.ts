@@ -34,7 +34,7 @@ export const cashDevice = pgTable(
     ...timestamps,
   },
   (table) => [index('cashDevice_organizationId_idx').on(table.organizationId)],
-);
+).enableRLS();
 
 export type CashDevice = typeof cashDevice.$inferSelect;
 
@@ -93,6 +93,6 @@ export const cashDeviceEvent = pgTable(
     ),
     index('cashDeviceEvent_createdBy_idx').on(table.createdBy),
   ],
-);
+).enableRLS();
 
 export type CashDeviceEvent = typeof cashDeviceEvent.$inferSelect;

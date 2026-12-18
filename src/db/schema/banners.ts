@@ -20,6 +20,6 @@ export const banner = pgTable('banner', {
   endsAt: timestamp('ends_at'),
   sortOrder: integer('sort_order').notNull().default(0),
   ...timestamps,
-});
+}).enableRLS();
 
 export type Banner = typeof banner.$inferSelect;

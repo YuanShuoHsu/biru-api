@@ -30,6 +30,6 @@ export const ecpayPaymentAttempt = pgTable(
     ...timestamps,
   },
   (table) => [index('ecpayPaymentAttempt_orderId_idx').on(table.orderId)],
-);
+).enableRLS();
 
 export type EcpayPaymentAttempt = typeof ecpayPaymentAttempt.$inferSelect;
