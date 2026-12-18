@@ -43,7 +43,7 @@ export const pushSubscription = pgTable(
     uniqueIndex('push_subscription_endpoint_unique').on(table.endpoint),
     index('push_subscription_userId_idx').on(table.userId),
   ],
-);
+).enableRLS();
 
 export type PushSubscription = typeof pushSubscription.$inferSelect;
 
@@ -82,7 +82,7 @@ export const pushSubscriptionTarget = pgTable(
       table.waitlistTicketId,
     ),
   ],
-);
+).enableRLS();
 
 export const pushSubscriptionRelations = relations(
   pushSubscription,

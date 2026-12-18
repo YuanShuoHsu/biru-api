@@ -87,7 +87,7 @@ export const sharedCart = pgTable(
       foreignColumns: [sharedCartParticipant.id],
     }).onDelete('set null'),
   ],
-);
+).enableRLS();
 
 export type SharedCart = typeof sharedCart.$inferSelect;
 
@@ -132,7 +132,7 @@ export const sharedCartParticipant = pgTable(
       .on(table.deviceKey)
       .where(sql`${table.status} = 'pending'`),
   ],
-);
+).enableRLS();
 
 export type SharedCartParticipant = typeof sharedCartParticipant.$inferSelect;
 
@@ -174,6 +174,6 @@ export const sharedCartItem = pgTable(
     index('shared_cart_item_sharedCartId_idx').on(table.sharedCartId),
     index('shared_cart_item_participantId_idx').on(table.participantId),
   ],
-);
+).enableRLS();
 
 export type SharedCartItem = typeof sharedCartItem.$inferSelect;

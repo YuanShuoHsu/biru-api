@@ -93,7 +93,7 @@ export const refund = pgTable(
       .on(table.updatedAt)
       .where(sql`${table.status} in ('refunded', 'settling')`),
   ],
-);
+).enableRLS();
 
 export type Refund = typeof refund.$inferSelect;
 

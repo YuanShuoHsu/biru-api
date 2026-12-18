@@ -54,7 +54,7 @@ export const catalogSection = pgTable(
       table.parentCatalogSectionId,
     ),
   ],
-);
+).enableRLS();
 
 export type CatalogSection = typeof catalogSection.$inferSelect;
 
@@ -112,7 +112,7 @@ export const catalogItem = pgTable(
       sql`${table.recommendedSweetnessLevel} IS NULL OR ${table.sweetness} = 'Adjustable'`,
     ),
   ],
-);
+).enableRLS();
 
 export type CatalogItem = typeof catalogItem.$inferSelect;
 
@@ -151,7 +151,7 @@ export const catalogItemAddOn = pgTable(
       table.addOnCatalogSectionId,
     ),
   ],
-);
+).enableRLS();
 
 export type CatalogItemAddOn = typeof catalogItemAddOn.$inferSelect;
 
@@ -175,7 +175,7 @@ export const catalogModifierGroup = pgTable(
       table.ownerOrganizationId,
     ),
   ],
-);
+).enableRLS();
 
 export type CatalogModifierGroup = typeof catalogModifierGroup.$inferSelect;
 
@@ -204,7 +204,7 @@ export const catalogModifier = pgTable(
       table.catalogModifierGroupId,
     ),
   ],
-);
+).enableRLS();
 
 export type CatalogModifier = typeof catalogModifier.$inferSelect;
 
@@ -230,7 +230,7 @@ export const catalogItemModifierGroup = pgTable(
       'catalogItemModifierGroup_catalogItemId_catalogModifierGroupId_uidx',
     ).on(table.catalogItemId, table.catalogModifierGroupId),
   ],
-);
+).enableRLS();
 
 export type CatalogItemModifierGroup =
   typeof catalogItemModifierGroup.$inferSelect;
@@ -255,7 +255,7 @@ export const catalogItemExcludedModifier = pgTable(
       'catalogItemExcludedModifier_catalogItemId_catalogModifierId_uidx',
     ).on(table.catalogItemId, table.catalogModifierId),
   ],
-);
+).enableRLS();
 
 export type CatalogItemExcludedModifier =
   typeof catalogItemExcludedModifier.$inferSelect;
@@ -294,7 +294,7 @@ export const catalogModifierRule = pgTable(
       sql`${table.catalogModifierId} <> ${table.otherCatalogModifierId}`,
     ),
   ],
-);
+).enableRLS();
 
 export type CatalogModifierRule = typeof catalogModifierRule.$inferSelect;
 

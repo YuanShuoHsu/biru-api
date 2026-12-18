@@ -207,7 +207,7 @@ export const order = pgTable(
       table.idempotencyKey,
     ),
   ],
-);
+).enableRLS();
 
 export type Order = typeof order.$inferSelect;
 
@@ -241,7 +241,7 @@ export const orderItem = pgTable(
     ...timestamps,
   },
   (table) => [index('orderItem_orderId_idx').on(table.orderId)],
-);
+).enableRLS();
 
 export type OrderItem = typeof orderItem.$inferSelect;
 

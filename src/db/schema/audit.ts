@@ -109,7 +109,7 @@ export const auditLog = pgTable(
     index('auditLog_createdAt_idx').on(table.createdAt),
     index('auditLog_ancestorIds_idx').using('gin', table.ancestorIds),
   ],
-);
+).enableRLS();
 
 export type AuditLog = typeof auditLog.$inferSelect;
 

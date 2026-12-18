@@ -68,7 +68,7 @@ export const pointTransaction = pgTable(
       .on(table.expiresAt)
       .where(sql`"remaining_points" > 0`),
   ],
-);
+).enableRLS();
 
 export type PointTransaction = typeof pointTransaction.$inferSelect;
 
@@ -118,7 +118,7 @@ export const pointAllocation = pgTable(
     index('pointAllocation_userId_idx').on(table.userId),
     check('point_allocation_points_positive', sql`${table.points} > 0`),
   ],
-);
+).enableRLS();
 
 export const POINT_SETTING_ID = 'brand';
 
@@ -135,7 +135,7 @@ export const pointSetting = pgTable(
     ...timestamps,
   },
   (table) => [check('point_setting_single_row', sql`${table.id} = 'brand'`)],
-);
+).enableRLS();
 
 export type PointSetting = typeof pointSetting.$inferSelect;
 

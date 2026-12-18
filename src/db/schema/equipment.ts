@@ -30,7 +30,7 @@ export const equipment = pgTable(
     ...timestamps,
   },
   (table) => [index('equipment_organizationId_idx').on(table.organizationId)],
-);
+).enableRLS();
 
 export type Equipment = typeof equipment.$inferSelect;
 
@@ -54,7 +54,7 @@ export const equipmentMaintenanceTask = pgTable(
       sql`${table.intervalDays} is not null or ${table.intervalServings} is not null`,
     ),
   ],
-);
+).enableRLS();
 
 export type EquipmentMaintenanceTask =
   typeof equipmentMaintenanceTask.$inferSelect;
@@ -80,7 +80,7 @@ export const equipmentMaintenanceTaskMenuItem = pgTable(
       table.menuItemId,
     ),
   ],
-);
+).enableRLS();
 
 export const equipmentMaintenanceLog = pgTable(
   'equipment_maintenance_log',
@@ -103,7 +103,7 @@ export const equipmentMaintenanceLog = pgTable(
     ),
     index('equipmentMaintenanceLog_performedBy_idx').on(table.performedBy),
   ],
-);
+).enableRLS();
 
 export type EquipmentMaintenanceLog =
   typeof equipmentMaintenanceLog.$inferSelect;

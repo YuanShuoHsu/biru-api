@@ -77,7 +77,7 @@ export const coupon = pgTable(
     ...timestamps,
   },
   (table) => [uniqueIndex('coupon_code_unique').on(sql`lower(${table.code})`)],
-);
+).enableRLS();
 
 export type Coupon = typeof coupon.$inferSelect;
 
@@ -115,7 +115,7 @@ export const userCoupon = pgTable(
       .on(table.couponId, table.userId, table.source)
       .where(sql`"source" IN ('claimed', 'signup')`),
   ],
-);
+).enableRLS();
 
 export type UserCoupon = typeof userCoupon.$inferSelect;
 

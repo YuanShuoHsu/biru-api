@@ -10,6 +10,6 @@ export const storePhoto = pgTable('store_photo', {
   isActive: boolean('is_active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   ...timestamps,
-});
+}).enableRLS();
 
 export type StorePhoto = typeof storePhoto.$inferSelect;

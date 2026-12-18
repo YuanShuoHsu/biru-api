@@ -304,7 +304,7 @@ export const payrollRuleSet = pgTable(
       t.effectiveFrom,
     ),
   ],
-);
+).enableRLS();
 
 export const payrollTerms = pgTable(
   'payroll_terms',
@@ -332,7 +332,7 @@ export const payrollTerms = pgTable(
       t.version,
     ),
   ],
-);
+).enableRLS();
 
 export const payrollStatement = pgTable(
   'payroll_statement',
@@ -374,7 +374,7 @@ export const payrollStatement = pgTable(
     ),
     uniqueIndex('payroll_statement_month_uidx').on(t.employeeId, t.month),
   ],
-);
+).enableRLS();
 
 export const payrollEarningType = pgTable(
   'payroll_earning_type',
@@ -392,7 +392,7 @@ export const payrollEarningType = pgTable(
   (t) => [
     uniqueIndex('payroll_earning_type_name_uidx').on(t.organizationId, t.name),
   ],
-);
+).enableRLS();
 
 export const payrollEarning = pgTable(
   'payroll_earning',
@@ -417,7 +417,7 @@ export const payrollEarning = pgTable(
     index('payroll_earning_employee_month_idx').on(t.employeeId, t.month),
     index('payroll_earning_earning_type_idx').on(t.earningTypeId),
   ],
-);
+).enableRLS();
 
 export const payrollWithholdingUnit = pgTable('payroll_withholding_unit', {
   organizationId: text('organization_id')
@@ -436,7 +436,7 @@ export const payrollWithholdingUnit = pgTable('payroll_withholding_unit', {
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}).enableRLS();
 
 export const payrollTaxIdentity = pgTable('payroll_tax_identity', {
   employeeId: text('employee_id')
@@ -452,7 +452,7 @@ export const payrollTaxIdentity = pgTable('payroll_tax_identity', {
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}).enableRLS();
 
 export const payrollCertificateRequest = pgTable(
   'payroll_certificate_request',
@@ -469,4 +469,4 @@ export const payrollCertificateRequest = pgTable(
       .defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.employeeId, t.year] })],
-);
+).enableRLS();

@@ -27,6 +27,6 @@ export const kitchenStation = pgTable(
       table.name,
     ),
   ],
-);
+).enableRLS();
 
 export type KitchenStation = typeof kitchenStation.$inferSelect;

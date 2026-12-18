@@ -87,7 +87,7 @@ export const supplier = pgTable(
     ...timestamps,
   },
   (table) => [index('supplier_organizationId_idx').on(table.organizationId)],
-);
+).enableRLS();
 
 export type Supplier = typeof supplier.$inferSelect;
 
@@ -144,7 +144,7 @@ export const ingredient = pgTable(
       sql`${table.openedShelfLifeDays} > 0`,
     ),
   ],
-);
+).enableRLS();
 
 export type Ingredient = typeof ingredient.$inferSelect;
 
@@ -179,7 +179,7 @@ export const ingredientPriceHistory = pgTable(
     index('ingredientPriceHistory_createdBy_idx').on(table.createdBy),
     index('ingredientPriceHistory_supplierId_idx').on(table.supplierId),
   ],
-);
+).enableRLS();
 
 export const inventoryReceipt = pgTable(
   'inventory_receipt',
@@ -213,7 +213,7 @@ export const inventoryReceipt = pgTable(
     index('inventoryReceipt_purchaseOrderId_idx').on(table.purchaseOrderId),
     index('inventoryReceipt_supplierId_idx').on(table.supplierId),
   ],
-);
+).enableRLS();
 
 export type InventoryReceipt = typeof inventoryReceipt.$inferSelect;
 
@@ -244,7 +244,7 @@ export const purchaseOrder = pgTable(
     index('purchaseOrder_createdBy_idx').on(table.createdBy),
     index('purchaseOrder_supplierId_idx').on(table.supplierId),
   ],
-);
+).enableRLS();
 
 export const purchaseOrderItem = pgTable(
   'purchase_order_item',
@@ -274,7 +274,7 @@ export const purchaseOrderItem = pgTable(
       table.ingredientId,
     ),
   ],
-);
+).enableRLS();
 
 export const inventoryTransaction = pgTable(
   'inventory_transaction',
@@ -317,7 +317,7 @@ export const inventoryTransaction = pgTable(
     index('inventoryTransaction_receiptId_idx').on(table.receiptId),
     index('inventoryTransaction_wasteMenuItemId_idx').on(table.wasteMenuItemId),
   ],
-);
+).enableRLS();
 
 export type InventoryTransaction = typeof inventoryTransaction.$inferSelect;
 
@@ -360,7 +360,7 @@ export const inventoryLot = pgTable(
     index('inventoryLot_transactionId_idx').on(table.transactionId),
     check('inventoryLot_remaining_check', sql`${table.remaining} >= 0`),
   ],
-);
+).enableRLS();
 
 export const inventoryLotAllocation = pgTable(
   'inventory_lot_allocation',
@@ -380,7 +380,7 @@ export const inventoryLotAllocation = pgTable(
     index('inventoryLotAllocation_transactionId_idx').on(table.transactionId),
     check('inventoryLotAllocation_quantity_check', sql`${table.quantity} <> 0`),
   ],
-);
+).enableRLS();
 
 // https://schema.org/Recipe
 export const recipe = pgTable(
@@ -417,7 +417,7 @@ export const recipe = pgTable(
     ),
     check('recipe_shelfLifeDays_check', sql`${table.shelfLifeDays} > 0`),
   ],
-);
+).enableRLS();
 
 export type Recipe = typeof recipe.$inferSelect;
 
@@ -446,7 +446,7 @@ export const recipeIngredient = pgTable(
       table.ingredientId,
     ),
   ],
-);
+).enableRLS();
 
 export type RecipeIngredient = typeof recipeIngredient.$inferSelect;
 
@@ -476,7 +476,7 @@ export const takeawayPackaging = pgTable(
     ),
     index('takeawayPackaging_recipeId_idx').on(table.recipeId),
   ],
-);
+).enableRLS();
 
 export type TakeawayPackaging = typeof takeawayPackaging.$inferSelect;
 

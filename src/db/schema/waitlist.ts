@@ -32,7 +32,7 @@ export const waitlistSetting = pgTable('waitlist_setting', {
   cutoffMinutes: integer('cutoff_minutes').notNull().default(60),
   groups: jsonb('groups').$type<WaitlistGroup[]>().notNull().default([]),
   ...timestamps,
-});
+}).enableRLS();
 
 export type WaitlistSetting = typeof waitlistSetting.$inferSelect;
 
@@ -108,6 +108,6 @@ export const waitlistTicket = pgTable(
       ),
     check('waitlist_ticket_party_size_positive', sql`${table.partySize} > 0`),
   ],
-);
+).enableRLS();
 
 export type WaitlistTicket = typeof waitlistTicket.$inferSelect;

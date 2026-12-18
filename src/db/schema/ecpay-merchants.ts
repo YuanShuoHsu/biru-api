@@ -30,7 +30,7 @@ export const organizationInvoiceSetting = pgTable(
       sql`(${table.invoiceMerchantId} is null) = (${table.encryptedHashKey} is null) and (${table.invoiceMerchantId} is null) = (${table.encryptedHashIv} is null) and (${table.invoiceMerchantId} is null) = (${table.invoiceCredentialsUpdatedAt} is null)`,
     ),
   ],
-);
+).enableRLS();
 
 export const organizationPaymentMerchant = pgTable(
   'organization_payment_merchant',
@@ -46,4 +46,4 @@ export const organizationPaymentMerchant = pgTable(
     ).notNull(),
     ...timestamps,
   },
-);
+).enableRLS();

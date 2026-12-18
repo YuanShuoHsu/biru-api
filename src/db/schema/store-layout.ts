@@ -50,6 +50,6 @@ export const storeLayout = pgTable('store_layout', {
   schemaVersion: integer('schema_version').notNull().default(1),
   data: jsonb('data').$type<StoreLayoutData>().notNull(),
   ...timestamps,
-});
+}).enableRLS();
 
 export type StoreLayout = typeof storeLayout.$inferSelect;

@@ -89,7 +89,7 @@ export const invoice = pgTable(
       .on(table.orderId)
       .where(sql`${table.status} <> 'voided'`),
   ],
-);
+).enableRLS();
 
 export type Invoice = typeof invoice.$inferSelect;
 
@@ -116,7 +116,7 @@ export const invoiceAllowance = pgTable(
     index('invoiceAllowance_invoiceId_idx').on(table.invoiceId),
     uniqueIndex('invoiceAllowance_refundId_unique').on(table.refundId),
   ],
-);
+).enableRLS();
 
 export type InvoiceAllowance = typeof invoiceAllowance.$inferSelect;
 
@@ -150,7 +150,7 @@ export const invoicePrintJob = pgTable(
         sql`${table.copy} = 'original' and ${table.status} in ('queued', 'sent', 'unknown')`,
       ),
   ],
-);
+).enableRLS();
 
 export type InvoicePrintJob = typeof invoicePrintJob.$inferSelect;
 
