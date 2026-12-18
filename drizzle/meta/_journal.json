@@ -2500,6 +2500,13 @@
       "when": 1797582796591,
       "tag": "0356_revoke_api_role_privileges",
       "breakpoints": true
+    },
+    {
+      "idx": 357,
+      "version": "7",
+      "when": 1797584826122,
+      "tag": "0357_pin_record_deleted_row_search_path",
+      "breakpoints": true
     }
   ]
 }

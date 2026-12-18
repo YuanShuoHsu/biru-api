@@ -162,7 +162,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 每個業務資料表都有 `record_deleted_row` BEFORE DELETE trigger，把該列複製到 `deleted_record`（連帶刪除的子列會落在同一個 `batch_id`，也就是同一個 transaction）。這個 trigger 是在 `0190` 掛到當時已存在的資料表上，所以**新資料表需要在建立它的 migration 裡自己寫 `CREATE TRIGGER`**，除非它屬於 `UNTRACKED_TABLES`（`src/deleted-records/deleted-record-tables.ts`，與 migration 保持一致）。app 啟動時會對缺少 trigger 的資料表記錄警告。這些列 30 天後清除；根資料表在 `RESTORABLE_TABLES` 中的 batch，可由平台管理員還原，或由角色擁有該資料表 `RESTORE_PERMISSIONS` 動作的門市成員還原（還原 owner 成員或邀請需要 `owner`）。排程的保存期限清除必須在其 transaction 內執行 `set_config('app.skip_deleted_record', 'on', true)`，讓過期不被當成刪除擷取（見 `TasksService.purge`）；絕不在連線池上用 session 層級的 `SET`。
 
-每張資料表都以 `pgTable(...).enableRLS()` 定義且不加 policy（#996）：後端以資料表擁有者直連，不受 RLS 限制；Supabase 的 `anon`、`authenticated`、`service_role` 在 `0356` 收回 `public` 的權限，之後建立的物件預設也不給。新資料表一律加 `.enableRLS()`，app 啟動時會對 `public` 中沒開 RLS 的資料表記錄警告（`RowLevelSecurityCheckService`）。不要用 `FORCE ROW LEVEL SECURITY`，也不要再 grant 給這三個角色。
+每張資料表都以 `pgTable(...).enableRLS()` 定義且不加 policy（#996）：後端以資料表擁有者直連，不受 RLS 限制；Supabase 的 `anon`、`authenticated`、`service_role` 在 `0356` 收回 `public` 的權限，之後建立的物件預設也不給。新資料表一律加 `.enableRLS()`，app 啟動時會對 `public` 中沒開 RLS 的資料表記錄警告（`RowLevelSecurityCheckService`）。不要用 `FORCE ROW LEVEL SECURITY`，也不要再 grant 給這三個角色。`public` 的函式要 `SET search_path = ''`，函式內的物件寫完整的 schema 名稱（`0357`）。
 
 ### 薪資規則集（Payroll Rule Sets）
 
