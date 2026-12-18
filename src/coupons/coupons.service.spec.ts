@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import { auditLog } from '../db/schema/audit.js';
 import type { Coupon } from '../db/schema/coupons.js';
@@ -442,6 +443,10 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
         name: { en: 'Cake' },
       },
     ]);
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
   }, 60_000);
 
   afterAll(async () => {
@@ -467,7 +472,8 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
   };
 
   const audit = (
-    resource: 'coupon' | 'menuItem' | 'menuSection',
+    resource:
+      'catalogItem' | 'catalogSection' | 'coupon' | 'menuItem' | 'menuSection',
     resourceId: string,
     createdAt: Date,
     changes: Record<string, unknown>,
@@ -648,6 +654,24 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
     await audit('menuSection', 'coffee', daysAgo(5), { parentSectionId: {} });
+
+    await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
+  });
+
+  it('目錄品項在下單後換過分類就不推算', async () => {
+    await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
+    await auditMenuTree();
+    await audit('catalogItem', 'latte', daysAgo(5), { catalogSectionId: {} });
+
+    await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
+  });
+
+  it('目錄分類在下單後換過上層就不推算', async () => {
+    await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
+    await auditMenuTree();
+    await audit('catalogSection', 'coffee', daysAgo(5), {
+      parentCatalogSectionId: {},
+    });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
   });

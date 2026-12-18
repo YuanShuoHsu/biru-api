@@ -28,6 +28,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { anniversary } from '../attendance/leave-rules.js';
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import { AUDIT_LOG_RETENTION_MONTHS, auditLog } from '../db/schema/audit.js';
+import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import {
   coupon,
   couponIssueTriggerEnum,
@@ -37,7 +38,7 @@ import {
   type UserCoupon,
 } from '../db/schema/coupons.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
-import { menu, menuItem, menuSection } from '../db/schema/menus.js';
+import { menuItem } from '../db/schema/menus.js';
 import {
   ORDER_TERMINAL_STATUSES,
   order,
@@ -82,6 +83,7 @@ import {
 } from '../common/utils/organizations.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { localize } from '../menus/menus-public.service.js';
+import { loadSectionParents } from '../menus/store-catalog-reads.js';
 
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 import {
@@ -646,14 +648,15 @@ export class CouponsService {
     const [sections, items, claims, usedByOrders] = await Promise.all([
       sectionIds.length
         ? this.db
-            .select({ id: menuSection.id, name: menuSection.name })
-            .from(menuSection)
-            .where(inArray(menuSection.id, sectionIds))
+            .select({ id: catalogSection.id, name: catalogSection.name })
+            .from(catalogSection)
+            .where(inArray(catalogSection.id, sectionIds))
         : [],
       itemIds.length
         ? this.db
-            .select({ id: menuItem.id, name: menuItem.name })
+            .select({ id: menuItem.id, name: catalogItem.name })
             .from(menuItem)
+            .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
             .where(inArray(menuItem.id, itemIds))
         : [],
       couponIds.length
@@ -1820,29 +1823,28 @@ export class CouponsService {
       (!!found.menuSectionIds?.length ||
         !!found.requiredMenuSectionIds?.length);
     const sectionsOf = new Map<string, string[]>();
+    const catalogItemIds: string[] = [];
     if (usesSections) {
-      const [menuItems, sections] = await Promise.all([
-        this.db.query.menuItem.findMany({
-          columns: { id: true, menuSectionId: true },
-          where: inArray(menuItem.id, menuItemIds),
-        }),
+      // 分類祖先與計價一樣讀目錄；搬移過的分類 id 與舊表相同
+      const [menuItems, parentSectionIdOf] = await Promise.all([
         this.db
           .select({
-            id: menuSection.id,
-            parentSectionId: menuSection.parentSectionId,
+            catalogItemId: catalogItem.id,
+            id: menuItem.id,
+            sectionId: catalogItem.catalogSectionId,
           })
-          .from(menuSection)
-          .innerJoin(menu, eq(menu.id, menuSection.menuId))
-          .where(eq(menu.organizationId, placed.sellerId)),
+          .from(menuItem)
+          .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
+          .where(inArray(menuItem.id, menuItemIds)),
+        loadSectionParents(this.db, placed.sellerId),
       ]);
-      const parentSectionIdOf = new Map(
-        sections.map(({ id, parentSectionId }) => [id, parentSectionId]),
-      );
-      for (const item of menuItems)
+      for (const item of menuItems) {
         sectionsOf.set(
           item.id,
-          sectionAncestry(parentSectionIdOf, item.menuSectionId),
+          sectionAncestry(parentSectionIdOf, item.sectionId),
         );
+        catalogItemIds.push(item.catalogItemId);
+      }
       if (menuItemIds.some((id) => !sectionsOf.has(id))) return null;
     }
 
@@ -1899,6 +1901,25 @@ export class CouponsService {
                     ]),
                     changedSince,
                     sql`${auditLog.changes} ? ${'parentSectionId'}`,
+                  ),
+                ),
+                // 分類樹改讀目錄後，在目錄搬動品項或分類也算異動
+                auditRow(
+                  and(
+                    eq(auditLog.resource, 'catalogItem'),
+                    inArray(auditLog.resourceId, catalogItemIds),
+                    changedSince,
+                    sql`${auditLog.changes} ? ${'catalogSectionId'}`,
+                  ),
+                ),
+                auditRow(
+                  and(
+                    eq(auditLog.resource, 'catalogSection'),
+                    inArray(auditLog.resourceId, [
+                      ...new Set([...sectionsOf.values()].flat()),
+                    ]),
+                    changedSince,
+                    sql`${auditLog.changes} ? ${'parentCatalogSectionId'}`,
                   ),
                 ),
               ]
