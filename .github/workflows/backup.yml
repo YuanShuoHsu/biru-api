@@ -55,7 +55,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Install age
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+        # https://github.com/FiloSottile/age/releases/tag/v1.4.0
+        # age-keygen 1.4 起預設產生後量子金鑰（age1pq1…），Ubuntu apt 的 age 不支援，所以從官方 release 安裝固定版本並驗證 sha256
+        env:
+          AGE_VERSION: v1.4.0
+          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/age.tar.gz" \
+            "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+          echo "$AGE_SHA256  $RUNNER_TEMP/age.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/age.tar.gz" -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP"/age/age* /usr/local/bin/
+          age --version
 
       - name: Prepare
         env:
