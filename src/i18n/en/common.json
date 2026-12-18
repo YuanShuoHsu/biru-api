@@ -276,6 +276,7 @@
     "ingredientNotFound": "The ingredient wasn't found. It may have been deleted",
     "insufficientStock": "Not enough stock of some ingredients for this batch. Restock or recount them first",
     "inventoryTransactionExportTooLarge": "More than {max} stock movements match. Narrow the filters (for example, by time) and export again.",
+    "labelsOnSourcedIngredient": "An ingredient made from a source recipe can't have its own origin, GMO, allergen or vegetarian labels; they come from the recipe",
     "modifierRecipeYieldNotOne": "A recipe linked to an option must have a yield of 1",
     "noUnopenedLot": "There's no unopened stock to open right now",
     "openPackageMissing": "Set this ingredient's package size first",
