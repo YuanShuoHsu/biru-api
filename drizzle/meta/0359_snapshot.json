@@ -1,5 +1,5 @@
 {
-  "id": "b2a6e7ae-b61f-4263-9865-f5dd5cd8232e",
+  "id": "50495d31-b15e-4199-8473-ed168ec05845",
   "prevId": "0ed4f6fd-135f-488e-baf1-7367c46fef5c",
   "version": "7",
   "dialect": "postgresql",
@@ -3307,20 +3307,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "recommended_spice_level": {
-          "name": "recommended_spice_level",
-          "type": "spice_level",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fixed_spice_level": {
-          "name": "fixed_spice_level",
-          "type": "spice_level",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
         "nutrition": {
           "name": "nutrition",
           "type": "jsonb",
@@ -3439,10 +3425,6 @@
         "catalogItem_recommended_sweetness_level": {
           "name": "catalogItem_recommended_sweetness_level",
           "value": "\"catalog_item\".\"recommended_sweetness_level\" IS NULL OR \"catalog_item\".\"sweetness\" = 'Adjustable'"
-        },
-        "catalogItem_spice_level": {
-          "name": "catalogItem_spice_level",
-          "value": "\"catalog_item\".\"recommended_spice_level\" IS NULL OR \"catalog_item\".\"fixed_spice_level\" IS NULL"
         }
       },
       "isRLSEnabled": true
@@ -3905,13 +3887,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "spice_level": {
-          "name": "spice_level",
-          "type": "spice_level",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
         "sort_order": {
           "name": "sort_order",
           "type": "integer",
@@ -3946,27 +3921,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "catalogModifier_catalogModifierGroupId_spiceLevel_uidx": {
-          "name": "catalogModifier_catalogModifierGroupId_spiceLevel_uidx",
-          "columns": [
-            {
-              "expression": "catalog_modifier_group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "spice_level",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5350,6 +5304,37 @@
           "with": {}
         }
       },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.donate_code": {
+      "name": "donate_code",
+      "schema": "",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "short_name": {
+          "name": "short_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -18715,17 +18700,6 @@
         "NoIce",
         "Warm",
         "Hot"
-      ]
-    },
-    "public.spice_level": {
-      "name": "spice_level",
-      "schema": "public",
-      "values": [
-        "NotSpicy",
-        "MildSpicy",
-        "LittleSpicy",
-        "MediumSpicy",
-        "ExtraSpicy"
       ]
     },
     "public.sweetness": {
