@@ -9,6 +9,7 @@ import PDFDocument from 'pdfkit';
 import { languagesEnum } from '../db/schema/enums.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { UNDERIVABLE_LABELS } from '../inventory/recipe-labels.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
 import { MENU_PDF_FONT_FAMILIES } from './menu-pdf-layout.js';
@@ -55,12 +56,23 @@ const menuOf = (sections: { name: string; items: number }[]) =>
         description: '冷萃麥茶加氣泡水，上層鋪咖啡奶蓋。',
         offers: [{ price: '140.00' }],
         excludedModifierIds: [],
+        labels: UNDERIVABLE_LABELS,
         modifierGroups: [
           {
             displayName: '辣度',
             modifiers: [
-              { displayName: '不辣', priceAdjustment: null },
-              { displayName: '大辣', priceAdjustment: '10.00' },
+              {
+                id: 'not-spicy',
+                displayName: '不辣',
+                priceAdjustment: null,
+                labels: UNDERIVABLE_LABELS,
+              },
+              {
+                id: 'extra-spicy',
+                displayName: '大辣',
+                priceAdjustment: '10.00',
+                labels: UNDERIVABLE_LABELS,
+              },
             ],
           },
         ],
@@ -550,23 +562,46 @@ describe('MenuPdfService', () => {
       {
         displayName: '冰量',
         modifiers: [
-          { id: 'ice', displayName: '正常冰', priceAdjustment: null },
-          { id: 'no-ice', displayName: '去冰', priceAdjustment: null },
+          {
+            id: 'ice',
+            displayName: '正常冰',
+            priceAdjustment: null,
+            labels: UNDERIVABLE_LABELS,
+          },
+          {
+            id: 'no-ice',
+            displayName: '去冰',
+            priceAdjustment: null,
+            labels: UNDERIVABLE_LABELS,
+          },
         ],
       },
       {
         displayName: '溫度',
-        modifiers: [{ id: 'hot', displayName: '熱', priceAdjustment: null }],
+        modifiers: [
+          {
+            id: 'hot',
+            displayName: '熱',
+            priceAdjustment: null,
+            labels: UNDERIVABLE_LABELS,
+          },
+        ],
       },
       {
         displayName: '奶蓋',
         modifiers: [
-          { id: 'foam', displayName: '加奶蓋', priceAdjustment: '15.00' },
+          {
+            id: 'foam',
+            displayName: '加奶蓋',
+            priceAdjustment: '15.00',
+            labels: UNDERIVABLE_LABELS,
+          },
           {
             id: 'extra-foam',
             displayName: '雙倍奶蓋',
             priceAdjustment: '25.00',
             requiredModifiersMissing: true,
+            labels: UNDERIVABLE_LABELS,
           },
         ],
       },
@@ -581,11 +616,128 @@ describe('MenuPdfService', () => {
     });
   });
 
+  const labeledMenu = (bacon: string) => {
+    const menu = menuOf([{ name: '義大利麵', items: 1 }]);
+    const [pasta] = menu.sections[0].menuItems;
+    pasta.addOns = [];
+    pasta.labels = {
+      animalOrigins: { pork: ['US'] },
+      geneticallyModified: false,
+      allergens: ['Egg'],
+      vegetarianCategory: null,
+      derivable: true,
+    };
+    pasta.modifierGroups = [
+      {
+        displayName: '配料',
+        modifiers: [
+          {
+            id: 'bacon',
+            displayName: bacon,
+            priceAdjustment: '30.00',
+            labels: {
+              animalOrigins: { pork: ['CA', 'US'] },
+              geneticallyModified: true,
+              allergens: ['Soybean'],
+              vegetarianCategory: null,
+              derivable: true,
+            },
+          },
+          {
+            id: 'cheese',
+            displayName: '加起司',
+            priceAdjustment: '20.00',
+            labels: UNDERIVABLE_LABELS,
+          },
+        ],
+      },
+    ] as unknown as typeof pasta.modifierGroups;
+    return menu;
+  };
+
+  const recordSizes = () => {
+    const original = PDFDocument.prototype.text;
+    const drawn: { text: string; size: number }[] = [];
+    vi.spyOn(PDFDocument.prototype, 'text').mockImplementation(function (
+      this: PDFKit.PDFDocument & { _fontSize: number },
+      text: string,
+      x: number,
+      y: number,
+      options?: PDFKit.Mixins.TextOptions,
+    ) {
+      drawn.push({ text, size: this._fontSize });
+      return original.call(this, text, x, y, options);
+    } as never);
+    return drawn;
+  };
+
+  it('prints pork origins and GMO at legal size, marking what only an option adds, after allergens', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(labeledMenu('加培根'));
+    const drawn = recordSizes();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    const texts = drawn.map(({ text }) => text);
+    const allergens = texts.indexOf('過敏原：蛋；大豆（加培根）');
+    expect(allergens).toBeGreaterThan(
+      texts.indexOf('配料：加培根\u00a0+30・加起司\u00a0+20'),
+    );
+    expect(drawn.slice(allergens + 1, allergens + 3)).toEqual([
+      { text: '豬肉產地：美國；加拿大（加培根）', size: mm(4) },
+      { text: '含基因改造（加培根）', size: mm(4) },
+    ]);
+  });
+
+  it('adds the Chinese original of legal labels to other languages, with Chinese option names', async () => {
+    publicMenusService.findOrderMenu.mockImplementation((_id, lang: string) =>
+      Promise.resolve(labeledMenu(lang === 'zh-TW' ? '加培根' : 'Bacon')),
+    );
+    const { lines } = recordText();
+
+    await service.orderMenu('org-1', 'en');
+
+    const texts = lines(0).map(({ text }) => text);
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        'Allergens: Eggs; Soybeans (Bacon)',
+        'Pork origin: United States; Canada (Bacon)',
+        'Contains GMO (Bacon)',
+        '豬肉產地：美國；加拿大（加培根）',
+        '含基因改造（加培根）',
+      ]),
+    );
+    expect(publicMenusService.findOrderMenu).toHaveBeenCalledWith(
+      'org-1',
+      'zh-TW',
+    );
+  });
+
+  it('prints no labels for items and options without a recipe', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '甜點', items: 1 }]),
+    );
+    const translate = vi.spyOn(service['i18n'], 't');
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    expect(
+      translate.mock.calls
+        .map(([key]) => key)
+        .filter((key) =>
+          /Origin|allergenList|geneticallyModified|vegetarian/.test(key),
+        ),
+    ).toEqual([]);
+  });
+
   it.each(languagesEnum.enumValues)(
     'has glyphs in both weights of its font for every %s label',
     (lang) => {
-      const labels = Object.values(
-        (translationsOf(lang).menus as { pdf: Record<string, string> }).pdf,
+      const valuesOf = (node: unknown): string[] =>
+        typeof node === 'string'
+          ? [node]
+          : Object.values(node as Record<string, unknown>).flatMap(valuesOf);
+      const labels = valuesOf(
+        (translationsOf(lang).menus as { pdf: unknown }).pdf,
       );
       const text = [
         ...labels,
