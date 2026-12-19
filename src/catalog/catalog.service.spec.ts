@@ -22,6 +22,7 @@ import {
   catalogSection,
 } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
+import { recipe } from '../db/schema/inventory.js';
 import {
   menu,
   menuItem,
@@ -75,6 +76,7 @@ describe('CatalogService', () => {
   });
 
   beforeEach(async () => {
+    await db.delete(recipe);
     await db.delete(menuSection);
     await db.delete(menuItem);
     await db.delete(catalogItem);
@@ -1358,7 +1360,7 @@ describe('CatalogService', () => {
     });
 
     describe('deleteItem', () => {
-      it('還有門市上架列時拒絕並列出門市，已下架的上架列也算', async () => {
+      it('還有門市上架中時拒絕並列出門市，已下架的門市不算', async () => {
         await db.insert(menuItem).values([
           {
             id: 'biru-latte',
@@ -1388,12 +1390,73 @@ describe('CatalogService', () => {
 
         expect(error).toMatchObject({
           code: 'catalogItemListed',
-          organizations: [
-            { id: ORG, name: 'biru' },
-            { id: OTHER_ORG, name: 'other' },
-          ],
+          organizations: [{ id: ORG, name: 'biru' }],
         });
         expect(await service.item('latte')).toMatchObject({ id: 'latte' });
+        expect(
+          await db.select({ id: menuItem.id }).from(menuItem),
+        ).toHaveLength(2);
+      });
+
+      it('第一筆 offer 決定上架狀態，後面的 offer 下架不算', async () => {
+        await db.insert(menuItem).values({
+          id: 'biru-latte',
+          menuId: 'menu',
+          catalogItemId: 'latte',
+          name: name('拿鐵'),
+        });
+        await db.insert(offer).values([
+          {
+            id: 'biru-latte-offer',
+            menuItemId: 'biru-latte',
+            price: '120.00',
+            availability: 'InStock',
+            createdAt: new Date('2026-01-01'),
+          },
+          {
+            id: 'biru-latte-later',
+            menuItemId: 'biru-latte',
+            price: '130.00',
+            availability: 'Discontinued',
+            createdAt: new Date('2026-02-01'),
+          },
+        ]);
+
+        expect(await errorCode(service.deleteItem('latte'))).toBe(
+          'catalogItemListed',
+        );
+      });
+
+      it('只剩已下架的上架列時一起刪除，食譜留下但失去綁定', async () => {
+        await db.insert(menuItem).values({
+          id: 'other-latte',
+          menuId: 'other-menu',
+          catalogItemId: 'latte',
+          name: name('拿鐵'),
+        });
+        await db.insert(offer).values({
+          id: 'other-latte-offer',
+          menuItemId: 'other-latte',
+          price: '120.00',
+          availability: 'Discontinued',
+        });
+        await db.insert(recipe).values({
+          id: 'other-latte-recipe',
+          menuItemId: 'other-latte',
+          organizationId: OTHER_ORG,
+          name: name('拿鐵'),
+        });
+
+        expect(await service.deleteItem('latte')).toMatchObject({
+          id: 'latte',
+        });
+        expect(await db.select({ id: menuItem.id }).from(menuItem)).toEqual([]);
+        expect(await db.select({ id: offer.id }).from(offer)).toEqual([]);
+        expect(
+          await db
+            .select({ id: recipe.id, menuItemId: recipe.menuItemId })
+            .from(recipe),
+        ).toEqual([{ id: 'other-latte-recipe', menuItemId: null }]);
       });
 
       it('沒有上架列時刪除，連同以它為加購目標的加購', async () => {
@@ -1609,9 +1672,24 @@ describe('CatalogService', () => {
         });
       });
 
-      it('底下選項還有門市覆寫列時拒絕並列出門市', async () => {
+      it('底下選項的門市覆寫列掛著食譜時拒絕並列出門市', async () => {
         await overrideModifier('half', 'menu');
         await overrideModifier('none', 'other-menu');
+        await overrideModifier('half', 'other-menu');
+        await db.insert(recipe).values([
+          {
+            id: 'half-recipe',
+            modifierId: 'menu-half',
+            organizationId: ORG,
+            name: name('半糖'),
+          },
+          {
+            id: 'none-recipe',
+            modifierId: 'other-menu-none',
+            organizationId: OTHER_ORG,
+            name: name('無糖'),
+          },
+        ]);
 
         expect(
           await errorResponse(service.deleteModifierGroup('sugar')),
@@ -1623,6 +1701,19 @@ describe('CatalogService', () => {
           ],
         });
         expect(await modifierSortOrders('sugar')).toHaveLength(2);
+        expect(
+          await db.select({ id: modifier.id }).from(modifier),
+        ).toHaveLength(3);
+      });
+
+      it('底下選項的覆寫列都沒有食譜時連同覆寫列一起刪除', async () => {
+        await overrideModifier('half', 'menu');
+        await overrideModifier('none', 'other-menu');
+
+        expect(await service.deleteModifierGroup('sugar')).toMatchObject({
+          id: 'sugar',
+        });
+        expect(await db.select({ id: modifier.id }).from(modifier)).toEqual([]);
       });
 
       it('群組外的選項還有條件指向群組內的選項時拒絕並列出', async () => {
@@ -2081,8 +2172,15 @@ describe('CatalogService', () => {
     });
 
     describe('deleteModifier', () => {
-      it('還有門市覆寫列時拒絕並列出門市', async () => {
+      it('門市覆寫列掛著食譜時拒絕並列出門市', async () => {
         await overrideModifier('half', 'menu');
+        await overrideModifier('half', 'other-menu');
+        await db.insert(recipe).values({
+          id: 'half-recipe',
+          modifierId: 'menu-half',
+          organizationId: ORG,
+          name: name('半糖'),
+        });
 
         expect(
           await errorResponse(service.deleteModifier('half')),
@@ -2091,6 +2189,21 @@ describe('CatalogService', () => {
           organizations: [{ id: ORG, name: 'biru' }],
         });
         expect(await service.modifier('half')).toMatchObject({ id: 'half' });
+        expect(
+          await db.select({ id: modifier.id }).from(modifier),
+        ).toHaveLength(2);
+      });
+
+      it('覆寫列沒有食譜時連同覆寫列一起刪除，其他選項的覆寫列留著', async () => {
+        await overrideModifier('half', 'menu');
+        await overrideModifier('none', 'menu');
+
+        expect(await service.deleteModifier('half')).toMatchObject({
+          id: 'half',
+        });
+        expect(await db.select({ id: modifier.id }).from(modifier)).toEqual([
+          { id: 'menu-none' },
+        ]);
       });
 
       it('其他選項還有條件指向它時拒絕並列出', async () => {

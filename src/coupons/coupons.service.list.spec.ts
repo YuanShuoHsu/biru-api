@@ -512,3 +512,60 @@ describe('CouponsService 門市範圍的券列表', () => {
     expect(data.map(({ id }) => id)).toEqual(['exclusive', 'shared']);
   });
 });
+
+describe('CouponsService 券列表的品項與分類名稱', () => {
+  let client: PGlite;
+  let service: CouponsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new CouponsService(
+      db as unknown as DrizzleDB,
+      {} as OrderPricingService,
+    );
+
+    await db.insert(schema.catalogSection).values({
+      id: 'coffee',
+      name: { 'zh-TW': '咖啡' },
+    });
+    await db.insert(schema.catalogItem).values({
+      catalogSectionId: 'coffee',
+      id: 'catalog-latte',
+      name: { 'zh-TW': '拿鐵' },
+    });
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');`,
+    );
+    // 舊表的名稱已過時，名稱要從目錄讀
+    await db.insert(schema.menuItem).values({
+      catalogItemId: 'catalog-latte',
+      id: 'latte',
+      menuId: 'menu',
+      name: { 'zh-TW': '舊名稱' },
+    });
+    await db.insert(coupon).values({
+      code: 'LATTE',
+      discountType: 'fixed',
+      discountValue: '10',
+      id: 'latte-coupon',
+      menuItemIds: ['latte', 'gone'],
+      menuSectionIds: ['coffee'],
+      scope: 'item',
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('品項名稱讀上架列對到的目錄品項，分類名稱讀目錄分類；找不到時顯示 id', async () => {
+    const { data } = await service.findAll({ lang: 'zh-TW' });
+
+    expect(data).toMatchObject([
+      { menuItemNames: ['拿鐵', 'gone'], menuSectionNames: ['咖啡'] },
+    ]);
+  });
+});

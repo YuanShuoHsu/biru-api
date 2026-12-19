@@ -39,12 +39,14 @@ import {
   type CatalogSection,
 } from '../db/schema/catalog.js';
 import type { Language } from '../db/schema/enums.js';
+import { recipe } from '../db/schema/inventory.js';
 import {
   menu,
   menuItem,
   menuSection,
   modifier,
   modifierGroup,
+  offer,
 } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -668,10 +670,12 @@ const modifiersWithRulesOn = (
       asc(catalogModifier.id),
     );
 
-const organizationsOverriding = (tx: Transaction, where: SQL) =>
+// 覆寫列掛著食譜的門市：這些門市的食譜綁在覆寫列上，刪了覆寫列食譜就會失去綁定，所以擋下
+const organizationsWithModifierRecipes = (tx: Transaction, where: SQL) =>
   tx
     .selectDistinct({ id: organization.id, name: organization.name })
     .from(modifier)
+    .innerJoin(recipe, eq(recipe.modifierId, modifier.id))
     .leftJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
     .innerJoin(
       menu,
@@ -680,6 +684,14 @@ const organizationsOverriding = (tx: Transaction, where: SQL) =>
     .innerJoin(organization, eq(organization.id, menu.organizationId))
     .where(where)
     .orderBy(asc(organization.name), asc(organization.id));
+
+// 門市上架列第一筆 offer 的供應狀態；沒有 offer 或狀態是空值都算上架中，跟點餐菜單的讀法一致
+const listingStillSold = sql`(
+  select ${offer.availability} from ${offer}
+  where ${offer.menuItemId} = ${menuItem.id}
+  order by ${offer.createdAt} asc, ${offer.id} asc
+  limit 1
+) is distinct from 'Discontinued'`;
 
 @Injectable()
 export class CatalogService {
@@ -1232,18 +1244,28 @@ export class CatalogService {
       )
         throw notFoundError('catalogItemNotFound');
 
+      // 鎖住上架列與它們的 offer，避免判斷完到刪除之間有門市重新上架
+      await tx
+        .select({ id: offer.id })
+        .from(offer)
+        .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+        .where(eq(menuItem.catalogItemId, id))
+        .orderBy(asc(offer.id))
+        .for('update');
       const organizations = await tx
         .selectDistinct({ id: organization.id, name: organization.name })
         .from(menuItem)
         .innerJoin(menu, eq(menu.id, menuItem.menuId))
         .innerJoin(organization, eq(organization.id, menu.organizationId))
-        .where(eq(menuItem.catalogItemId, id))
+        .where(and(eq(menuItem.catalogItemId, id), listingStillSold))
         .orderBy(asc(organization.name), asc(organization.id));
       assertNoReferences('catalogItemListed', 'organizations', organizations);
       const modifierGroupIds = await selectModifierGroupIds(tx, id);
       const excludedModifierIds = await selectExcludedModifierIds(tx, id);
       const addOns = await selectAddOns(tx, id);
 
+      // 剩下的都是已下架的上架列：連同 offer 一起刪（cascade），它們的食譜失去綁定（set null）
+      await tx.delete(menuItem).where(eq(menuItem.catalogItemId, id));
       const [deleted] = await tx
         .delete(catalogItem)
         .where(eq(catalogItem.id, id))
@@ -1470,19 +1492,24 @@ export class CatalogService {
           .where(eq(catalogItemModifierGroup.catalogModifierGroupId, id))
           .orderBy(asc(catalogItem.sortOrder), asc(catalogItem.id)),
       );
+      const overridesOfGroup = inArray(
+        modifier.catalogModifierId,
+        tx
+          .select({ id: catalogModifier.id })
+          .from(catalogModifier)
+          .where(eq(catalogModifier.catalogModifierGroupId, id)),
+      );
+      // 鎖住門市覆寫列，避免判斷完到刪除之間有門市替它建食譜
+      await tx
+        .select({ id: modifier.id })
+        .from(modifier)
+        .where(overridesOfGroup)
+        .orderBy(asc(modifier.id))
+        .for('update');
       assertNoReferences(
         'catalogModifierGroupInUse',
         'organizations',
-        await organizationsOverriding(
-          tx,
-          inArray(
-            modifier.catalogModifierId,
-            tx
-              .select({ id: catalogModifier.id })
-              .from(catalogModifier)
-              .where(eq(catalogModifier.catalogModifierGroupId, id)),
-          ),
-        ),
+        await organizationsWithModifierRecipes(tx, overridesOfGroup),
       );
       const groupModifierIds = tx
         .select({ id: catalogModifier.id })
@@ -1498,6 +1525,7 @@ export class CatalogService {
         ),
       );
 
+      await tx.delete(modifier).where(overridesOfGroup);
       const [deleted] = await tx
         .delete(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, id))
@@ -1641,11 +1669,21 @@ export class CatalogService {
   ): Promise<CatalogModifier & ModifierRuleIds> {
     return this.db.transaction(async (tx) => {
       await lockOwnedModifier(tx, id, ownerOrganizationId);
+      // 鎖住門市覆寫列，避免判斷完到刪除之間有門市替它建食譜
+      await tx
+        .select({ id: modifier.id })
+        .from(modifier)
+        .where(eq(modifier.catalogModifierId, id))
+        .orderBy(asc(modifier.id))
+        .for('update');
 
       assertNoReferences(
         'catalogModifierInUse',
         'organizations',
-        await organizationsOverriding(tx, eq(modifier.catalogModifierId, id)),
+        await organizationsWithModifierRecipes(
+          tx,
+          eq(modifier.catalogModifierId, id),
+        ),
       );
       assertNoReferences(
         'catalogModifierReferencedByRules',
@@ -1657,6 +1695,8 @@ export class CatalogService {
       );
       const ruleIds = await selectModifierRuleIds(tx, id);
 
+      // 沒有食譜的覆寫列只是門市的價格與供應狀態，隨目錄選項一起刪
+      await tx.delete(modifier).where(eq(modifier.catalogModifierId, id));
       const [deleted] = await tx
         .delete(catalogModifier)
         .where(eq(catalogModifier.id, id))
