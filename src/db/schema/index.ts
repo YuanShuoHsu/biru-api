@@ -6,6 +6,7 @@ export * from './catalog.js';
 export * from './checklists.js';
 export * from './coupons.js';
 export * from './deleted-records.js';
+export * from './donate-codes.js';
 export * from './ecpay-callback-logs.js';
 export * from './ecpay-merchants.js';
 export * from './ecpay-payment-attempts.js';

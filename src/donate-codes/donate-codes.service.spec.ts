@@ -1,18 +1,32 @@
+import { PGlite } from '@electric-sql/pglite';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { ScheduleModule, SchedulerRegistry } from '@nestjs/schedule';
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { createPGlite } from '../../test/pglite.js';
+import * as schema from '../db/schema/index.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DonateCodesService } from './donate-codes.service.js';
 
 describe('DonateCodesService', () => {
+  let client: PGlite;
+  let db: DrizzleDB;
   let service: DonateCodesService;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [DonateCodesService],
-    }).compile();
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
+  }, 120_000);
 
-    service = module.get<DonateCodesService>(DonateCodesService);
+  afterAll(() => client.close());
+
+  beforeEach(async () => {
+    await client.query('delete from donate_code');
+    service = new DonateCodesService(db);
   });
 
   afterEach(() => {
@@ -29,7 +43,7 @@ describe('DonateCodesService', () => {
     );
     const app = await Test.createTestingModule({
       imports: [ScheduleModule.forRoot()],
-      providers: [DonateCodesService],
+      providers: [DonateCodesService, { provide: DRIZZLE, useValue: db }],
     }).compile();
     await app.init();
 
@@ -134,5 +148,63 @@ describe('DonateCodesService', () => {
 
     await service.retryFailedRefresh();
     expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('電子發票平台連不上時，重新開機仍用上次存下的捐贈碼', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify([
+          { donateCode: '919', donateNm: '社團法人範例協會' },
+          {
+            donateCode: '8585',
+            donateNm: '財團法人範例基金會',
+            donateShortNm: '範例',
+          },
+          { donateCode: '919', donateNm: '社團法人範例協會' },
+        ]),
+      ),
+    );
+    await service.onModuleInit();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('Forbidden', { status: 403 }),
+    );
+    const restarted = new DonateCodesService(db);
+    await restarted.onModuleInit();
+
+    expect(restarted.getAll()).toEqual([
+      {
+        donateCode: '8585',
+        donateNm: '財團法人範例基金會',
+        donateShortNm: '範例',
+      },
+      { donateCode: '919', donateNm: '社團法人範例協會' },
+    ]);
+  });
+
+  it('更新成功時以新清單取代存下的捐贈碼', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([{ donateCode: '919', donateNm: '舊協會' }]),
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([{ donateCode: '25885', donateNm: '新協會' }]),
+        ),
+      );
+    await service.refresh();
+    await service.refresh();
+
+    const restarted = new DonateCodesService(db);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(
+      new TypeError('fetch failed'),
+    );
+    await restarted.onModuleInit();
+
+    expect(restarted.getAll()).toEqual([
+      { donateCode: '25885', donateNm: '新協會' },
+    ]);
   });
 });
