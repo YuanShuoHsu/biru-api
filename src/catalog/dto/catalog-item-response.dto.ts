@@ -1,5 +1,6 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 
+import { spiceLevelEnum, type SpiceLevel } from '../../db/schema/enums.js';
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { MenuItemResponseDto } from '../../menus/dto/menu-item-response.dto.js';
 
@@ -26,6 +27,22 @@ export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
   'createdAt',
   'updatedAt',
 ]) {
+  @ApiProperty({
+    description: '推薦的辣度；只在點餐時標示',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  recommendedSpiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
+    description: '不能調辣度的辣味品項的辣度',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  fixedSpiceLevel: SpiceLevel | null;
+
   @ApiProperty({
     description: 'null 為品牌品項，有值為該門市的獨家品項',
     nullable: true,

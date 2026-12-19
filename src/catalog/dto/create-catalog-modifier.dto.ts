@@ -17,9 +17,11 @@ import {
   cupSealEnum,
   cupSizeEnum,
   servingTemperatureEnum,
+  spiceLevelEnum,
   type CupSeal,
   type CupSize,
   type ServingTemperature,
+  type SpiceLevel,
 } from '../../db/schema/enums.js';
 import { normalizeServingTemperatures } from '../../menus/dto/create-menu-item.dto.js';
 import { CreateModifierDto } from '../../menus/dto/create-modifier.dto.js';
@@ -58,6 +60,17 @@ export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
   @IsOptional()
   @IsEnum(cupSealEnum.enumValues)
   cupSeal?: CupSeal | null;
+
+  @ApiPropertyOptional({
+    description:
+      '這個選項代表的辣度，用在辣度群組；同一個群組內不能重複。null 代表不是辣度選項',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsEnum(spiceLevelEnum.enumValues)
+  spiceLevel?: SpiceLevel | null;
 
   @ApiPropertyOptional({
     description:

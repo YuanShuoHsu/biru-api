@@ -88,6 +88,15 @@ export const sweetnessLevelEnum = pgEnum('sweetness_level', [
 ]);
 export type SweetnessLevel = (typeof sweetnessLevelEnum.enumValues)[number];
 
+export const spiceLevelEnum = pgEnum('spice_level', [
+  'NotSpicy',
+  'MildSpicy',
+  'LittleSpicy',
+  'MediumSpicy',
+  'ExtraSpicy',
+]);
+export type SpiceLevel = (typeof spiceLevelEnum.enumValues)[number];
+
 export const DEFAULT_GENDER: Gender = 'other';
 export const DEFAULT_LANGUAGE: Language = 'zh-TW';
 
