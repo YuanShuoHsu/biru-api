@@ -12,12 +12,18 @@ import {
   notInArray,
   or,
   sql,
+  type AnyColumn,
   type SQL,
 } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 import { v4 as uuidv4 } from 'uuid';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
+import {
+  isCheckViolation,
+  isUniqueViolation,
+  pgConstraint,
+} from '../common/utils/pg-errors.js';
 import { orderByDirection } from '../common/utils/data-grid-sort.js';
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
@@ -693,6 +699,97 @@ const listingStillSold = sql`(
   limit 1
 ) is distinct from 'Discontinued'`;
 
+const notExcluded = (
+  catalogItemId: AnyColumn | string,
+  catalogModifierId: AnyColumn | string,
+) =>
+  sql`NOT EXISTS (
+    SELECT 1 FROM ${catalogItemExcludedModifier}
+    WHERE ${catalogItemExcludedModifier.catalogItemId} = ${catalogItemId}
+      AND ${catalogItemExcludedModifier.catalogModifierId} = ${catalogModifierId}
+  )`;
+
+// 推薦辣度要對得到品項上可選的辣度選項；固定辣度的品項不能再讓客人選辣度
+const assertItemSpiceLevel = async (tx: Transaction, catalogItemId: string) => {
+  const [item] = await tx
+    .select({
+      recommendedSpiceLevel: catalogItem.recommendedSpiceLevel,
+      fixedSpiceLevel: catalogItem.fixedSpiceLevel,
+    })
+    .from(catalogItem)
+    .where(eq(catalogItem.id, catalogItemId));
+  if (!item?.recommendedSpiceLevel && !item?.fixedSpiceLevel) return;
+
+  const offered = await tx
+    .selectDistinct({ spiceLevel: catalogModifier.spiceLevel })
+    .from(catalogItemModifierGroup)
+    .innerJoin(
+      catalogModifier,
+      eq(
+        catalogModifier.catalogModifierGroupId,
+        catalogItemModifierGroup.catalogModifierGroupId,
+      ),
+    )
+    .where(
+      and(
+        eq(catalogItemModifierGroup.catalogItemId, catalogItemId),
+        isNotNull(catalogModifier.spiceLevel),
+        notExcluded(catalogItemId, catalogModifier.id),
+      ),
+    );
+
+  if (item.fixedSpiceLevel && offered.length)
+    throw badRequestError('catalogItemFixedSpiceLevelAdjustable');
+  if (
+    item.recommendedSpiceLevel &&
+    !offered.some(({ spiceLevel }) => spiceLevel === item.recommendedSpiceLevel)
+  )
+    throw badRequestError('catalogItemRecommendedSpiceLevelUnavailable');
+};
+
+const assertGroupAllowsSpiceLevel = async (
+  tx: Transaction,
+  catalogModifierGroupId: string,
+  catalogModifierId?: string,
+) => {
+  const [fixed] = await tx
+    .select({ id: catalogItem.id })
+    .from(catalogItemModifierGroup)
+    .innerJoin(
+      catalogItem,
+      eq(catalogItem.id, catalogItemModifierGroup.catalogItemId),
+    )
+    .where(
+      and(
+        eq(
+          catalogItemModifierGroup.catalogModifierGroupId,
+          catalogModifierGroupId,
+        ),
+        isNotNull(catalogItem.fixedSpiceLevel),
+        catalogModifierId
+          ? notExcluded(catalogItem.id, catalogModifierId)
+          : undefined,
+      ),
+    )
+    .limit(1);
+  if (fixed) throw badRequestError('catalogModifierGroupHasFixedSpiceItem');
+};
+
+const rethrowSpiceLevelConstraint = (error: unknown): never => {
+  if (
+    isCheckViolation(error) &&
+    pgConstraint(error) === 'catalogItem_spice_level'
+  )
+    throw badRequestError('catalogItemSpiceLevelConflict');
+  if (
+    isUniqueViolation(error) &&
+    pgConstraint(error) ===
+      'catalogModifier_catalogModifierGroupId_spiceLevel_uidx'
+  )
+    throw conflictError('catalogModifierSpiceLevelTaken');
+  throw error;
+};
+
 @Injectable()
 export class CatalogService {
   constructor(
@@ -947,42 +1044,45 @@ export class CatalogService {
     );
     const image = await this.imageStorage.store('catalogItem', data.image);
 
-    return this.db.transaction(async (tx) => {
-      const [section] = await tx
-        .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
-        .from(catalogSection)
-        .where(eq(catalogSection.id, catalogSectionId))
-        .for('key share');
-      assertItemSection(section, ownerOrganizationId);
+    return this.db
+      .transaction(async (tx) => {
+        const [section] = await tx
+          .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
+          .from(catalogSection)
+          .where(eq(catalogSection.id, catalogSectionId))
+          .for('key share');
+        assertItemSection(section, ownerOrganizationId);
 
-      await tx
-        .update(catalogItem)
-        .set({ sortOrder: sql`${catalogItem.sortOrder} + 1` })
-        .where(eq(catalogItem.catalogSectionId, catalogSectionId));
+        await tx
+          .update(catalogItem)
+          .set({ sortOrder: sql`${catalogItem.sortOrder} + 1` })
+          .where(eq(catalogItem.catalogSectionId, catalogSectionId));
 
-      const [created] = await tx
-        .insert(catalogItem)
-        .values({
-          id: uuidv4(),
-          ownerOrganizationId,
-          catalogSectionId,
-          sortOrder: 0,
-          ...data,
-          image,
-          ...resolveDrinkOptions(NEW_MENU_ITEM_DRINK_OPTIONS, data),
-        })
-        .returning();
-      await replaceModifierGroups(tx, created, modifierGroupIds);
-      await replaceExcludedModifiers(tx, created, excludedModifierIds);
-      await replaceAddOns(tx, created, addOns);
+        const [created] = await tx
+          .insert(catalogItem)
+          .values({
+            id: uuidv4(),
+            ownerOrganizationId,
+            catalogSectionId,
+            sortOrder: 0,
+            ...data,
+            image,
+            ...resolveDrinkOptions(NEW_MENU_ITEM_DRINK_OPTIONS, data),
+          })
+          .returning();
+        await replaceModifierGroups(tx, created, modifierGroupIds);
+        await replaceExcludedModifiers(tx, created, excludedModifierIds);
+        await replaceAddOns(tx, created, addOns);
+        await assertItemSpiceLevel(tx, created.id);
 
-      return {
-        ...created,
-        modifierGroupIds: await selectModifierGroupIds(tx, created.id),
-        excludedModifierIds: await selectExcludedModifierIds(tx, created.id),
-        addOns: await selectAddOns(tx, created.id),
-      };
-    });
+        return {
+          ...created,
+          modifierGroupIds: await selectModifierGroupIds(tx, created.id),
+          excludedModifierIds: await selectExcludedModifierIds(tx, created.id),
+          addOns: await selectAddOns(tx, created.id),
+        };
+      })
+      .catch(rethrowSpiceLevelConstraint);
   }
 
   async items(
@@ -1030,54 +1130,57 @@ export class CatalogService {
     );
     const image = await this.imageStorage.store('catalogItem', data.image);
 
-    return this.db.transaction(async (tx) => {
-      const [current] =
-        touchesDrinkOptions || ownerOrganizationId !== undefined
-          ? await tx
-              .select({
-                ownerOrganizationId: catalogItem.ownerOrganizationId,
-                servingTemperatures: catalogItem.servingTemperatures,
-                recommendedServingTemperatureLevel:
-                  catalogItem.recommendedServingTemperatureLevel,
-                sweetness: catalogItem.sweetness,
-                fixedSweetnessLevel: catalogItem.fixedSweetnessLevel,
-                recommendedSweetnessLevel:
-                  catalogItem.recommendedSweetnessLevel,
-              })
-              .from(catalogItem)
-              .where(eq(catalogItem.id, id))
-              .for('update')
-          : [];
-      if (
-        ownerOrganizationId !== undefined &&
-        current?.ownerOrganizationId !== ownerOrganizationId
-      )
-        throw notFoundError('catalogItemNotFound');
+    return this.db
+      .transaction(async (tx) => {
+        const [current] =
+          touchesDrinkOptions || ownerOrganizationId !== undefined
+            ? await tx
+                .select({
+                  ownerOrganizationId: catalogItem.ownerOrganizationId,
+                  servingTemperatures: catalogItem.servingTemperatures,
+                  recommendedServingTemperatureLevel:
+                    catalogItem.recommendedServingTemperatureLevel,
+                  sweetness: catalogItem.sweetness,
+                  fixedSweetnessLevel: catalogItem.fixedSweetnessLevel,
+                  recommendedSweetnessLevel:
+                    catalogItem.recommendedSweetnessLevel,
+                })
+                .from(catalogItem)
+                .where(eq(catalogItem.id, id))
+                .for('update')
+            : [];
+        if (
+          ownerOrganizationId !== undefined &&
+          current?.ownerOrganizationId !== ownerOrganizationId
+        )
+          throw notFoundError('catalogItemNotFound');
 
-      const [updated] = await tx
-        .update(catalogItem)
-        .set({
-          ...data,
-          image,
-          ...(touchesDrinkOptions &&
-            current &&
-            resolveDrinkOptions(current, data)),
-          updatedAt: new Date(),
-        })
-        .where(eq(catalogItem.id, id))
-        .returning();
-      if (!updated) throw notFoundError('catalogItemNotFound');
-      await replaceModifierGroups(tx, updated, modifierGroupIds);
-      await replaceExcludedModifiers(tx, updated, excludedModifierIds);
-      await replaceAddOns(tx, updated, addOns);
+        const [updated] = await tx
+          .update(catalogItem)
+          .set({
+            ...data,
+            image,
+            ...(touchesDrinkOptions &&
+              current &&
+              resolveDrinkOptions(current, data)),
+            updatedAt: new Date(),
+          })
+          .where(eq(catalogItem.id, id))
+          .returning();
+        if (!updated) throw notFoundError('catalogItemNotFound');
+        await replaceModifierGroups(tx, updated, modifierGroupIds);
+        await replaceExcludedModifiers(tx, updated, excludedModifierIds);
+        await replaceAddOns(tx, updated, addOns);
+        await assertItemSpiceLevel(tx, id);
 
-      return {
-        ...updated,
-        modifierGroupIds: await selectModifierGroupIds(tx, id),
-        excludedModifierIds: await selectExcludedModifierIds(tx, id),
-        addOns: await selectAddOns(tx, id),
-      };
-    });
+        return {
+          ...updated,
+          modifierGroupIds: await selectModifierGroupIds(tx, id),
+          excludedModifierIds: await selectExcludedModifierIds(tx, id),
+          addOns: await selectAddOns(tx, id),
+        };
+      })
+      .catch(rethrowSpiceLevelConstraint);
   }
 
   async reorderItems(catalogSectionId: string, ids: string[]): Promise<void> {
@@ -1552,48 +1655,53 @@ export class CatalogService {
       throw notFoundError('catalogModifierGroupNotFound');
     const image = await this.imageStorage.store('catalogModifier', data.image);
 
-    return this.db.transaction(async (tx) => {
-      const [group] = await tx
-        .select({
-          ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
-        })
-        .from(catalogModifierGroup)
-        .where(eq(catalogModifierGroup.id, catalogModifierGroupId))
-        .for(ownerOrganizationId === undefined ? 'key share' : 'share');
-      if (
-        !group ||
-        (ownerOrganizationId !== undefined &&
-          group.ownerOrganizationId !== ownerOrganizationId)
-      )
-        throw notFoundError('catalogModifierGroupNotFound');
+    return this.db
+      .transaction(async (tx) => {
+        const [group] = await tx
+          .select({
+            ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
+          })
+          .from(catalogModifierGroup)
+          .where(eq(catalogModifierGroup.id, catalogModifierGroupId))
+          .for(ownerOrganizationId === undefined ? 'key share' : 'share');
+        if (
+          !group ||
+          (ownerOrganizationId !== undefined &&
+            group.ownerOrganizationId !== ownerOrganizationId)
+        )
+          throw notFoundError('catalogModifierGroupNotFound');
 
-      await tx
-        .update(catalogModifier)
-        .set({ sortOrder: sql`${catalogModifier.sortOrder} + 1` })
-        .where(
-          eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
-        );
+        if (data.spiceLevel)
+          await assertGroupAllowsSpiceLevel(tx, catalogModifierGroupId);
 
-      const [created] = await tx
-        .insert(catalogModifier)
-        .values({
-          id: uuidv4(),
-          catalogModifierGroupId,
-          sortOrder: 0,
-          ...data,
-          image,
-        })
-        .returning();
-      await replaceModifierRules(tx, created.id, {
-        requires: requiresModifierIds,
-        excludes: excludesModifierIds,
-      });
+        await tx
+          .update(catalogModifier)
+          .set({ sortOrder: sql`${catalogModifier.sortOrder} + 1` })
+          .where(
+            eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
+          );
 
-      return {
-        ...created,
-        ...(await selectModifierRuleIds(tx, created.id)),
-      };
-    });
+        const [created] = await tx
+          .insert(catalogModifier)
+          .values({
+            id: uuidv4(),
+            catalogModifierGroupId,
+            sortOrder: 0,
+            ...data,
+            image,
+          })
+          .returning();
+        await replaceModifierRules(tx, created.id, {
+          requires: requiresModifierIds,
+          excludes: excludesModifierIds,
+        });
+
+        return {
+          ...created,
+          ...(await selectModifierRuleIds(tx, created.id)),
+        };
+      })
+      .catch(rethrowSpiceLevelConstraint);
   }
 
   async modifiers(
@@ -1632,23 +1740,31 @@ export class CatalogService {
   ): Promise<CatalogModifier & ModifierRuleIds> {
     const image = await this.imageStorage.store('catalogModifier', data.image);
 
-    return this.db.transaction(async (tx) => {
-      if (ownerOrganizationId !== undefined)
-        await lockOwnedModifier(tx, id, ownerOrganizationId);
+    return this.db
+      .transaction(async (tx) => {
+        if (ownerOrganizationId !== undefined)
+          await lockOwnedModifier(tx, id, ownerOrganizationId);
 
-      const [updated] = await tx
-        .update(catalogModifier)
-        .set({ ...data, image, updatedAt: new Date() })
-        .where(eq(catalogModifier.id, id))
-        .returning();
-      if (!updated) throw notFoundError('catalogModifierNotFound');
-      await replaceModifierRules(tx, id, {
-        requires: requiresModifierIds,
-        excludes: excludesModifierIds,
-      });
+        const [updated] = await tx
+          .update(catalogModifier)
+          .set({ ...data, image, updatedAt: new Date() })
+          .where(eq(catalogModifier.id, id))
+          .returning();
+        if (!updated) throw notFoundError('catalogModifierNotFound');
+        if (data.spiceLevel)
+          await assertGroupAllowsSpiceLevel(
+            tx,
+            updated.catalogModifierGroupId,
+            id,
+          );
+        await replaceModifierRules(tx, id, {
+          requires: requiresModifierIds,
+          excludes: excludesModifierIds,
+        });
 
-      return { ...updated, ...(await selectModifierRuleIds(tx, id)) };
-    });
+        return { ...updated, ...(await selectModifierRuleIds(tx, id)) };
+      })
+      .catch(rethrowSpiceLevelConstraint);
   }
 
   async reorderModifiers(

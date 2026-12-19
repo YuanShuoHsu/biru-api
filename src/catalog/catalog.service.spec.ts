@@ -327,6 +327,175 @@ describe('CatalogService', () => {
     expect(drinks?.imageRef).toMatch(/^image\/png [0-9a-f]{16}$/);
   });
 
+  describe('spice levels', () => {
+    beforeEach(async () => {
+      await db.insert(catalogModifierGroup).values([
+        { id: 'spice', displayName: name('辣度') },
+        { id: 'sauce', displayName: name('醬料') },
+      ]);
+      await db.insert(catalogModifier).values([
+        {
+          id: 'not-spicy',
+          catalogModifierGroupId: 'spice',
+          displayName: name('不辣'),
+          spiceLevel: 'NotSpicy',
+        },
+        {
+          id: 'medium',
+          catalogModifierGroupId: 'spice',
+          displayName: name('中辣'),
+          spiceLevel: 'MediumSpicy',
+        },
+        {
+          id: 'tomato',
+          catalogModifierGroupId: 'sauce',
+          displayName: name('紅醬'),
+        },
+      ]);
+    });
+
+    afterEach(async () => {
+      await db.delete(catalogModifierGroup);
+    });
+
+    it('推薦辣度要對得到連結群組裡沒被停用的辣度選項', async () => {
+      const created = await service.createItem('drinks', {
+        name: name('辣味義大利麵'),
+        modifierGroupIds: ['spice', 'sauce'],
+        recommendedSpiceLevel: 'MediumSpicy',
+      });
+      expect(created.recommendedSpiceLevel).toBe('MediumSpicy');
+
+      expect(
+        await errorCode(
+          service.createItem('drinks', {
+            name: name('辣味燉飯'),
+            modifierGroupIds: ['spice'],
+            recommendedSpiceLevel: 'ExtraSpicy',
+          }),
+        ),
+      ).toBe('catalogItemRecommendedSpiceLevelUnavailable');
+      expect(
+        await errorCode(
+          service.createItem('drinks', {
+            name: name('辣味燉飯'),
+            modifierGroupIds: ['spice'],
+            excludedModifierIds: ['medium'],
+            recommendedSpiceLevel: 'MediumSpicy',
+          }),
+        ),
+      ).toBe('catalogItemRecommendedSpiceLevelUnavailable');
+      expect(
+        await errorCode(
+          service.updateItem(created.id, { modifierGroupIds: ['sauce'] }),
+        ),
+      ).toBe('catalogItemRecommendedSpiceLevelUnavailable');
+      expect((await service.item(created.id)).modifierGroupIds).toEqual([
+        'spice',
+        'sauce',
+      ]);
+    });
+
+    it('固定辣度的品項不能連結有辣度選項的群組，停用全部辣度選項則可以', async () => {
+      expect(
+        await errorCode(
+          service.createItem('drinks', {
+            name: name('麻辣鍋'),
+            modifierGroupIds: ['spice'],
+            fixedSpiceLevel: 'ExtraSpicy',
+          }),
+        ),
+      ).toBe('catalogItemFixedSpiceLevelAdjustable');
+
+      const created = await service.createItem('drinks', {
+        name: name('麻辣鍋'),
+        modifierGroupIds: ['sauce'],
+        fixedSpiceLevel: 'ExtraSpicy',
+      });
+      expect(created.fixedSpiceLevel).toBe('ExtraSpicy');
+
+      const excluded = await service.updateItem(created.id, {
+        modifierGroupIds: ['sauce', 'spice'],
+        excludedModifierIds: ['not-spicy', 'medium'],
+      });
+      expect(excluded.modifierGroupIds).toEqual(['sauce', 'spice']);
+    });
+
+    it('推薦辣度與固定辣度不能同時有值', async () => {
+      expect(
+        await errorCode(
+          service.createItem('drinks', {
+            name: name('辣味義大利麵'),
+            modifierGroupIds: ['spice'],
+            recommendedSpiceLevel: 'MediumSpicy',
+            fixedSpiceLevel: 'MediumSpicy',
+          }),
+        ),
+      ).toBe('catalogItemSpiceLevelConflict');
+
+      const created = await service.createItem('drinks', {
+        name: name('辣味義大利麵'),
+        modifierGroupIds: ['spice'],
+        recommendedSpiceLevel: 'MediumSpicy',
+      });
+      expect(
+        await errorCode(
+          service.updateItem(created.id, { fixedSpiceLevel: 'MediumSpicy' }),
+        ),
+      ).toBe('catalogItemSpiceLevelConflict');
+    });
+
+    it('同一個群組裡辣度不能重複，不同群組可以', async () => {
+      expect(
+        await errorCode(
+          service.createModifier('spice', {
+            displayName: name('也是中辣'),
+            spiceLevel: 'MediumSpicy',
+          }),
+        ),
+      ).toBe('catalogModifierSpiceLevelTaken');
+      expect(
+        await errorCode(
+          service.updateModifier('not-spicy', { spiceLevel: 'MediumSpicy' }),
+        ),
+      ).toBe('catalogModifierSpiceLevelTaken');
+
+      const created = await service.createModifier('sauce', {
+        displayName: name('辣紅醬'),
+        spiceLevel: 'MediumSpicy',
+      });
+      expect(created.spiceLevel).toBe('MediumSpicy');
+    });
+
+    it('群組連結到固定辣度的品項時，選項不能設定辣度', async () => {
+      const fixed = await service.createItem('drinks', {
+        name: name('麻辣鍋'),
+        modifierGroupIds: ['sauce'],
+        fixedSpiceLevel: 'ExtraSpicy',
+      });
+
+      expect(
+        await errorCode(
+          service.createModifier('sauce', {
+            displayName: name('辣紅醬'),
+            spiceLevel: 'MediumSpicy',
+          }),
+        ),
+      ).toBe('catalogModifierGroupHasFixedSpiceItem');
+      expect(
+        await errorCode(
+          service.updateModifier('tomato', { spiceLevel: 'MediumSpicy' }),
+        ),
+      ).toBe('catalogModifierGroupHasFixedSpiceItem');
+
+      await service.updateItem(fixed.id, { excludedModifierIds: ['tomato'] });
+      expect(
+        (await service.updateModifier('tomato', { spiceLevel: 'MediumSpicy' }))
+          .spiceLevel,
+      ).toBe('MediumSpicy');
+    });
+  });
+
   describe('catalog items', () => {
     beforeEach(async () => {
       await db.insert(catalogItem).values([

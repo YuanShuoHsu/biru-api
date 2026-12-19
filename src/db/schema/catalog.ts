@@ -20,6 +20,7 @@ import {
   restrictedDietEnum,
   servingTemperatureEnum,
   servingTemperatureLevelEnum,
+  spiceLevelEnum,
   sweetnessEnum,
   sweetnessLevelEnum,
   type LocalizedText,
@@ -91,6 +92,10 @@ export const catalogItem = pgTable(
     recommendedSweetnessLevel: sweetnessLevelEnum(
       'recommended_sweetness_level',
     ),
+    // 推薦的辣度，須是品項連結的辣度群組裡有的等級；只在點餐時標示，不自動帶入
+    recommendedSpiceLevel: spiceLevelEnum('recommended_spice_level'),
+    // 不能調辣度的辣味品項的辣度；有值時品項不能連結辣度群組
+    fixedSpiceLevel: spiceLevelEnum('fixed_spice_level'),
     nutrition: jsonb('nutrition').$type<NutritionInformation>(),
     suggestedPrice: numeric('suggested_price', { precision: 10, scale: 2 }),
     priceSpecification: jsonb(
@@ -110,6 +115,10 @@ export const catalogItem = pgTable(
     check(
       'catalogItem_recommended_sweetness_level',
       sql`${table.recommendedSweetnessLevel} IS NULL OR ${table.sweetness} = 'Adjustable'`,
+    ),
+    check(
+      'catalogItem_spice_level',
+      sql`${table.recommendedSpiceLevel} IS NULL OR ${table.fixedSpiceLevel} IS NULL`,
     ),
   ],
 ).enableRLS();
@@ -196,12 +205,18 @@ export const catalogModifier = pgTable(
     cupSize: cupSizeEnum('cup_size'),
     cupSeal: cupSealEnum('cup_seal'),
     servingTemperatures: servingTemperatureEnum('serving_temperatures').array(),
+    // 辣度群組裡這個選項代表的辣度；其他選項為 null
+    spiceLevel: spiceLevelEnum('spice_level'),
     sortOrder: integer('sort_order').notNull().default(0),
     ...timestamps,
   },
   (table) => [
     index('catalogModifier_catalogModifierGroupId_idx').on(
       table.catalogModifierGroupId,
+    ),
+    uniqueIndex('catalogModifier_catalogModifierGroupId_spiceLevel_uidx').on(
+      table.catalogModifierGroupId,
+      table.spiceLevel,
     ),
   ],
 ).enableRLS();

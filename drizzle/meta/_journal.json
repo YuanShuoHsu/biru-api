@@ -2521,6 +2521,13 @@
       "when": 1797642566206,
       "tag": "0359_donate_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 360,
+      "version": "7",
+      "when": 1797647517416,
+      "tag": "0360_catalog_spice_level",
+      "breakpoints": true
     }
   ]
 }

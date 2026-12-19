@@ -8,11 +8,13 @@ import {
   restrictedDietEnum,
   servingTemperatureEnum,
   servingTemperatureLevelEnum,
+  spiceLevelEnum,
   sweetnessEnum,
   sweetnessLevelEnum,
   type RestrictedDiet,
   type ServingTemperature,
   type ServingTemperatureLevel,
+  type SpiceLevel,
   type Sweetness,
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
@@ -162,6 +164,14 @@ class OrderMenuModifierResponseDto {
   excludesModifierIds: string[];
 
   @ApiProperty({
+    description: '這個選項代表的辣度；不是辣度選項時為 null',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  spiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
     type: MenuLabelsDto,
     description: '由這個選項的食譜推算；選了它時與品項的標示合併',
   })
@@ -262,6 +272,23 @@ class OrderMenuAddOnItemResponseDto {
     nullable: true,
   })
   recommendedSweetnessLevel: SweetnessLevel | null;
+
+  @ApiProperty({
+    description:
+      '推薦的辣度，對應某個辣度選項的 spiceLevel；只在點餐時標示，不自動帶入',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  recommendedSpiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
+    description: '不能調辣度的辣味品項的辣度',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  fixedSpiceLevel: SpiceLevel | null;
 
   @ApiProperty({ type: MenuLabelsDto, description: '由品項的食譜推算' })
   labels: MenuLabelsDto;
@@ -369,6 +396,23 @@ class OrderMenuItemResponseDto {
     nullable: true,
   })
   recommendedSweetnessLevel: SweetnessLevel | null;
+
+  @ApiProperty({
+    description:
+      '推薦的辣度，對應某個辣度選項的 spiceLevel；只在點餐時標示，不自動帶入',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  recommendedSpiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
+    description: '不能調辣度的辣味品項的辣度',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  fixedSpiceLevel: SpiceLevel | null;
 
   @ApiProperty({
     description: '可販售的點餐模式',

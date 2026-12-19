@@ -157,6 +157,7 @@ const mapModifierGroups = (
           displayName: localize(mod.displayName, lang) || '',
           servingTemperatures: servingTemperaturesOf.get(mod.id) ?? null,
           ...ruleIdsOf(mod.catalogModifierId),
+          spiceLevel: null,
           labels: modifierLabels.get(mod.id) ?? UNDERIVABLE_LABELS,
         })),
       createdAt: group.createdAt,
@@ -423,6 +424,8 @@ export class LegacyPublicMenusService {
                     sweetness,
                     fixedSweetnessLevel,
                     recommendedSweetnessLevel,
+                    recommendedSpiceLevel: null,
+                    fixedSpiceLevel: null,
                     offers: offers.map((row) => ({ ...row, priceCurrency })),
                     labels: labels.menuItems.get(id) ?? UNDERIVABLE_LABELS,
                     modifierGroups: addOnModifierGroupsByItemId.get(id) || [],
@@ -442,6 +445,8 @@ export class LegacyPublicMenusService {
             ),
             excludedModifierIds: excludedModifierIdsOf.get(item.id) ?? [],
             labels: labels.menuItems.get(item.id) ?? UNDERIVABLE_LABELS,
+            recommendedSpiceLevel: null,
+            fixedSpiceLevel: null,
           })),
       }))
       .filter(({ menuItems }) => menuItems.length > 0);

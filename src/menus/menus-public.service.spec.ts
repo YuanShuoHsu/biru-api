@@ -2,7 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
@@ -349,6 +349,56 @@ describe('PublicMenusService.findOrderMenu', () => {
         .update(catalogModifier)
         .set({ servingTemperatures: null })
         .where(eq(catalogModifier.id, 'boba'));
+    }
+  });
+
+  it('品項與加購品項回傳推薦與固定辣度，選項回傳辣度', async () => {
+    const db = drizzle(client, { schema });
+    await db
+      .update(catalogModifier)
+      .set({ spiceLevel: 'MediumSpicy' })
+      .where(eq(catalogModifier.id, 'boba'));
+    await db
+      .update(catalogItem)
+      .set({ recommendedSpiceLevel: 'MediumSpicy' })
+      .where(eq(catalogItem.id, 'latte'));
+    await db
+      .update(catalogItem)
+      .set({ fixedSpiceLevel: 'ExtraSpicy' })
+      .where(eq(catalogItem.id, 'oolong'));
+
+    try {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+      const latte = sections.get('drinks')?.menuItems[0];
+      const oolong = sections.get('tea')?.menuItems[0];
+      const addOnLatte = oolong?.addOns[0].menuItems[0];
+
+      expect([latte?.recommendedSpiceLevel, latte?.fixedSpiceLevel]).toEqual([
+        'MediumSpicy',
+        null,
+      ]);
+      expect([oolong?.recommendedSpiceLevel, oolong?.fixedSpiceLevel]).toEqual([
+        null,
+        'ExtraSpicy',
+      ]);
+      expect(addOnLatte?.recommendedSpiceLevel).toBe('MediumSpicy');
+      for (const groups of [latte?.modifierGroups, addOnLatte?.modifierGroups])
+        expect(
+          groups?.[0].modifiers.map(({ id, spiceLevel }) => [id, spiceLevel]),
+        ).toEqual([
+          ['boba', 'MediumSpicy'],
+          ['jelly', null],
+        ]);
+    } finally {
+      await db
+        .update(catalogModifier)
+        .set({ spiceLevel: null })
+        .where(eq(catalogModifier.id, 'boba'));
+      await db
+        .update(catalogItem)
+        .set({ recommendedSpiceLevel: null, fixedSpiceLevel: null })
+        .where(inArray(catalogItem.id, ['latte', 'oolong']));
     }
   });
 

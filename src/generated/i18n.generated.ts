@@ -250,11 +250,15 @@ export type I18nTranslations = {
             "catalogItemAddOnTargetNotFound": string;
             "catalogItemAddOnTargetRequired": string;
             "catalogItemExcludedModifierOwnerMismatch": string;
+            "catalogItemFixedSpiceLevelAdjustable": string;
             "catalogItemListed": string;
             "catalogItemModifierGroupOwnerMismatch": string;
             "catalogItemNotFound": string;
+            "catalogItemRecommendedSpiceLevelUnavailable": string;
             "catalogItemSectionOwnerMismatch": string;
+            "catalogItemSpiceLevelConflict": string;
             "catalogLocalItemsDisabled": string;
+            "catalogModifierGroupHasFixedSpiceItem": string;
             "catalogModifierGroupInUse": string;
             "catalogModifierGroupLinked": string;
             "catalogModifierGroupNotFound": string;
@@ -263,6 +267,7 @@ export type I18nTranslations = {
             "catalogModifierReferencedByRules": string;
             "catalogModifierRuleInvalid": string;
             "catalogModifierRuleOwnerMismatch": string;
+            "catalogModifierSpiceLevelTaken": string;
             "catalogPromotionBlocked": string;
             "catalogSectionHasItems": string;
             "catalogSectionHasSubsections": string;

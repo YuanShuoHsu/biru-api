@@ -4,9 +4,11 @@ import {
   cupSealEnum,
   cupSizeEnum,
   servingTemperatureEnum,
+  spiceLevelEnum,
   type CupSeal,
   type CupSize,
   type ServingTemperature,
+  type SpiceLevel,
 } from '../../db/schema/enums.js';
 import { ModifierResponseDto } from '../../menus/dto/modifier-response.dto.js';
 
@@ -47,6 +49,14 @@ export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
     nullable: true,
   })
   cupSeal: CupSeal | null;
+
+  @ApiProperty({
+    description: '這個選項代表的辣度；不是辣度選項時為 null',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  spiceLevel: SpiceLevel | null;
 
   @ApiProperty({
     description: '只在品項選了這些供應溫度時可選；null 代表不限',
