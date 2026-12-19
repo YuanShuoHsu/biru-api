@@ -5,6 +5,8 @@ import { hashPassword, symmetricEncrypt } from 'better-auth/crypto';
 import { statutoryLeaveTypeSeeds } from '../src/attendance/statutory-leave-types.js';
 import * as schema from '../src/db/schema/index.js';
 
+import { migrateStore } from './menu-catalog-migration.js';
+
 const ACCOUNTS = {
   PLATFORM_ADMIN: { role: 'admin', memberRole: null },
   OWNER: { role: 'user', memberRole: 'owner' },
@@ -196,6 +198,11 @@ async function main() {
           modifierGroupId,
         })),
       );
+      // 點餐菜單與計價讀品牌目錄，所以把上面的舊菜單表搬成目錄
+      await migrateStore(tx, menuId, null, {
+        apply: true,
+        log: () => undefined,
+      });
 
       const OPENING_STOCK = '10000';
       const ingredients = await tx

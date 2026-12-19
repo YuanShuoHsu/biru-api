@@ -2,7 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 
 import type { DrizzleDB } from '../src/drizzle/drizzle.module.js';
 
-// 舊菜單表複製到品牌目錄的步驟；CLI（migrate-menu-catalog.ts）與測試共用
+// 舊菜單表複製到品牌目錄的步驟；CLI（migrate-menu-catalog.ts）、端對端種子（seed-e2e.ts）與測試共用
 
 export interface CatalogCopy {
   catalog: string;
