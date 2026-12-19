@@ -413,10 +413,37 @@
     "parentSectionSelf": "分类不能设为自己的上层分类",
     "pdf": {
       "addOns": "加购",
-      "allergens": "过敏原请咨询店员",
+      "allergen": {
+        "Crustacean": "甲壳类",
+        "Mango": "芒果",
+        "Peanut": "花生",
+        "Milk": "牛奶羊奶",
+        "Egg": "蛋",
+        "TreeNut": "坚果类",
+        "Sesame": "芝麻",
+        "Gluten": "含麸质的谷物（含燕麦）",
+        "Soybean": "大豆",
+        "Fish": "鱼类",
+        "Sulfite": "亚硫酸盐"
+      },
+      "allergenList": "过敏原：{values}",
+      "allergens": "括号内的标示只在选了该选项时适用；对过敏原有疑虑请咨询店员",
+      "beefOrigin": "牛肉产地：{values}",
       "currency": "价格以{currency}计",
+      "geneticallyModified": "含转基因",
+      "labelSeparator": "；",
+      "listSeparator": "、",
       "option": "{name}：{values}",
-      "separator": "・"
+      "porkOrigin": "猪肉产地：{values}",
+      "separator": "・",
+      "vegetarian": {
+        "Vegan": "全素或纯素",
+        "Ovo": "蛋素",
+        "Lacto": "奶素",
+        "OvoLacto": "奶蛋素",
+        "FivePungent": "植物五辛素"
+      },
+      "withOption": "{values}（{name}）"
     },
     "priceSetByBrand": "这间门店的售价由品牌设定，请联系平台管理员",
     "printerNotFound": "找不到这台打印机，可能已被移除",

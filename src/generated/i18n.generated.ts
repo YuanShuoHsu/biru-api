@@ -506,10 +506,37 @@ export type I18nTranslations = {
             "parentSectionSelf": string;
             "pdf": {
                 "addOns": string;
+                "allergen": {
+                    "Crustacean": string;
+                    "Mango": string;
+                    "Peanut": string;
+                    "Milk": string;
+                    "Egg": string;
+                    "TreeNut": string;
+                    "Sesame": string;
+                    "Gluten": string;
+                    "Soybean": string;
+                    "Fish": string;
+                    "Sulfite": string;
+                };
+                "allergenList": string;
                 "allergens": string;
+                "beefOrigin": string;
                 "currency": string;
+                "geneticallyModified": string;
+                "labelSeparator": string;
+                "listSeparator": string;
                 "option": string;
+                "porkOrigin": string;
                 "separator": string;
+                "vegetarian": {
+                    "Vegan": string;
+                    "Ovo": string;
+                    "Lacto": string;
+                    "OvoLacto": string;
+                    "FivePungent": string;
+                };
+                "withOption": string;
             };
             "priceSetByBrand": string;
             "printerNotFound": string;

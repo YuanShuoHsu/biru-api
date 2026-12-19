@@ -413,10 +413,37 @@
     "parentSectionSelf": "カテゴリを自身の親カテゴリに設定できません",
     "pdf": {
       "addOns": "追加",
-      "allergens": "アレルギーについてはスタッフにお尋ねください",
+      "allergen": {
+        "Crustacean": "甲殻類",
+        "Mango": "マンゴー",
+        "Peanut": "落花生",
+        "Milk": "乳（牛乳・山羊乳）",
+        "Egg": "卵",
+        "TreeNut": "ナッツ類",
+        "Sesame": "ごま",
+        "Gluten": "グルテンを含む穀物（オーツ麦を含む）",
+        "Soybean": "大豆",
+        "Fish": "魚類",
+        "Sulfite": "亜硫酸塩"
+      },
+      "allergenList": "アレルゲン：{values}",
+      "allergens": "括弧内の表示はそのオプションを選んだ場合のみです。アレルギーについてはスタッフにお尋ねください",
+      "beefOrigin": "牛肉の原産地：{values}",
       "currency": "価格は{currency}表示です",
+      "geneticallyModified": "遺伝子組換えを含む",
+      "labelSeparator": "；",
+      "listSeparator": "、",
       "option": "{name}：{values}",
-      "separator": "・"
+      "porkOrigin": "豚肉の原産地：{values}",
+      "separator": "・",
+      "vegetarian": {
+        "Vegan": "完全菜食（ヴィーガン）",
+        "Ovo": "卵菜食",
+        "Lacto": "乳菜食",
+        "OvoLacto": "乳卵菜食",
+        "FivePungent": "五葷を含む菜食"
+      },
+      "withOption": "{values}（{name}）"
     },
     "priceSetByBrand": "この店舗の価格はブランドが設定しています。変更はプラットフォーム管理者にお問い合わせください",
     "printerNotFound": "プリンターが見つかりません。削除された可能性があります",

@@ -8,12 +8,13 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
-import type { Language } from '../db/schema/enums.js';
+import type { Allergen, Language } from '../db/schema/enums.js';
 import { menu as menuTable } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
+import type { VegetarianCategory } from '../inventory/recipe-labels.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
 import { badRequestError, notFoundError } from './menu-errors.js';
@@ -34,7 +35,29 @@ import {
 import { localize, PublicMenusService } from './menus-public.service.js';
 
 type Section = OrderMenuResponseDto['sections'][number];
-type PdfLabel = 'addOns' | 'allergens' | 'currency' | 'option' | 'separator';
+type Item = Section['menuItems'][number];
+type Modifier = Item['modifierGroups'][number]['modifiers'][number];
+type PdfLabel =
+  | 'addOns'
+  | 'allergenList'
+  | 'allergens'
+  | 'beefOrigin'
+  | 'currency'
+  | 'geneticallyModified'
+  | 'labelSeparator'
+  | 'listSeparator'
+  | 'option'
+  | 'porkOrigin'
+  | 'separator'
+  | 'withOption'
+  | `allergen.${Allergen}`
+  | `vegetarian.${VegetarianCategory}`;
+
+// 法定標示（豬牛肉原產地、基因改造）要以中文標示，菜單註記字體長寬不得小於 4 公釐
+// https://mohw.gov.tw/dl-63892-94470528-e286-4160-bb39-73e80ef94511.html
+// https://www.mohw.gov.tw/cp-2704-24112-1.html
+const LEGAL_LANGUAGE: Language = 'zh-TW';
+const LEGAL_NOTE_SIZE = mm(4);
 
 const MARGIN_X = mm(20);
 const MARGIN_Y = mm(16);
@@ -44,6 +67,10 @@ const COLUMN_GAP = mm(12);
 const NOTE_GAP = mm(6);
 const LOGO_WIDTH = mm(26);
 const LOGO_GAP = mm(6);
+
+const isListedOn = (item: Item) => (modifier: Modifier) =>
+  !modifier.requiredModifiersMissing &&
+  !item.excludedModifierIds.includes(modifier.id);
 
 type FontText = ReturnType<typeof createFontText>;
 
@@ -113,7 +140,24 @@ export class MenuPdfService {
     ]);
     if (!menu || !store) throw notFoundError('menuNotFound');
 
-    return this.render(store.name, menu, lang);
+    const legalMenu =
+      lang === LEGAL_LANGUAGE
+        ? menu
+        : await this.publicMenusService.findOrderMenu(
+            organizationId,
+            LEGAL_LANGUAGE,
+          );
+    const legalModifierNames = new Map(
+      (legalMenu?.sections ?? []).flatMap(({ menuItems }) =>
+        menuItems.flatMap(({ modifierGroups }) =>
+          modifierGroups.flatMap(({ modifiers }) =>
+            modifiers.map(({ displayName, id }) => [id, displayName] as const),
+          ),
+        ),
+      ),
+    );
+
+    return this.render(store.name, menu, lang, legalModifierNames);
   }
 
   async diningRules(organizationId: string, lang: Language): Promise<Buffer> {
@@ -204,9 +248,12 @@ export class MenuPdfService {
     storeName: string,
     menu: OrderMenuResponseDto,
     lang: Language,
+    legalModifierNames: Map<string, string>,
   ): Promise<Buffer> {
-    const t = (key: PdfLabel, args?: Record<string, string>) =>
-      this.i18n.t(`common.menus.pdf.${key}`, { lang, args });
+    const translator =
+      (language: Language) => (key: PdfLabel, args?: Record<string, string>) =>
+        this.i18n.t(`common.menus.pdf.${key}`, { lang: language, args });
+    const t = translator(lang);
     const price = new Intl.NumberFormat(lang);
     const surcharge = new Intl.NumberFormat(lang, {
       signDisplay: 'exceptZero',
@@ -233,12 +280,25 @@ export class MenuPdfService {
     const currencyNote = layout(t('currency', { currency: currencyName }), {
       width,
     });
-    const footerY = pageHeight - MARGIN_Y - currencyNote.height;
-    drawLines(currencyNote.lines, MARGIN_X, footerY, { width });
-    drawLines(layout(t('allergens'), { width }).lines, MARGIN_X, footerY, {
-      width,
+    const currencyWidth = Math.max(
+      ...currencyNote.lines.map((line) => line.width),
+    );
+    const allergenNoteStyle: TextStyle = {
+      width: width - currencyWidth - COLUMN_GAP,
       align: 'right',
-    });
+    };
+    const allergenNote = layout(t('allergens'), allergenNoteStyle);
+    const footerY =
+      pageHeight -
+      MARGIN_Y -
+      Math.max(currencyNote.height, allergenNote.height);
+    drawLines(currencyNote.lines, MARGIN_X, footerY, { width });
+    drawLines(
+      allergenNote.lines,
+      MARGIN_X + currencyWidth + COLUMN_GAP,
+      footerY,
+      allergenNoteStyle,
+    );
 
     let y = drawStoreHeader(doc, fontText, storeName, width);
     const paragraph = (
@@ -256,7 +316,7 @@ export class MenuPdfService {
     const columnTop = y + BLOCK_GAP;
     const columnHeight = footerY - BLOCK_GAP - columnTop;
 
-    const notesOf = (item: Section['menuItems'][number]) => {
+    const notesOf = (item: Item) => {
       const addOnItems = [
         ...new Map(
           item.addOns
@@ -268,11 +328,7 @@ export class MenuPdfService {
         ...item.modifierGroups
           .map(({ displayName, modifiers }) => ({
             displayName,
-            modifiers: modifiers.filter(
-              (modifier) =>
-                !modifier.requiredModifiersMissing &&
-                !item.excludedModifierIds.includes(modifier.id),
-            ),
+            modifiers: modifiers.filter(isListedOn(item)),
           }))
           .filter(({ modifiers }) => modifiers.length > 0)
           .map(({ displayName, modifiers }) =>
@@ -294,6 +350,76 @@ export class MenuPdfService {
             ]
           : []),
       ];
+    };
+
+    const labelsOf = (item: Item, language: Language) => {
+      const tl = translator(language);
+      const regionNames = new Intl.DisplayNames([language], { type: 'region' });
+      const list = (values: string[]) => values.join(tl('listSeparator'));
+      const modifierSources = item.modifierGroups
+        .flatMap(({ modifiers }) => modifiers)
+        .filter(isListedOn(item))
+        .filter(({ labels }) => labels.derivable)
+        .map(({ displayName, id, labels }) => ({
+          labels,
+          name:
+            language === lang
+              ? displayName
+              : (legalModifierNames.get(id) ?? displayName),
+        }));
+      // 品項本身的標示照列，選項才有的部分加註選項名稱
+      const describe = <T extends string>(
+        pick: (labels: Item['labels']) => T[],
+        format: (value: T) => string,
+      ) => {
+        const baseValues = item.labels.derivable ? pick(item.labels) : [];
+        return [
+          ...(baseValues.length ? [list(baseValues.map(format))] : []),
+          ...modifierSources.flatMap(({ labels, name }) => {
+            const extra = pick(labels).filter(
+              (value) => !baseValues.includes(value),
+            );
+            return extra.length
+              ? [tl('withOption', { values: list(extra.map(format)), name })]
+              : [];
+          }),
+        ].join(tl('labelSeparator'));
+      };
+      const country = (code: string) => regionNames.of(code) ?? code;
+
+      const pork = describe(
+        ({ animalOrigins }) => animalOrigins.pork ?? [],
+        country,
+      );
+      const beef = describe(
+        ({ animalOrigins }) => animalOrigins.beef ?? [],
+        country,
+      );
+      const geneticallyModified = describe(
+        (labels) => (labels.geneticallyModified ? ['geneticallyModified'] : []),
+        () => tl('geneticallyModified'),
+      );
+      const allergens = describe(
+        (labels) => labels.allergens,
+        (allergen) => tl(`allergen.${allergen}`),
+      );
+      const vegetarianCategory = item.labels.derivable
+        ? item.labels.vegetarianCategory
+        : null;
+
+      return {
+        legal: [
+          ...(pork ? [tl('porkOrigin', { values: pork })] : []),
+          ...(beef ? [tl('beefOrigin', { values: beef })] : []),
+          ...(geneticallyModified ? [geneticallyModified] : []),
+        ],
+        voluntary: [
+          ...(allergens ? [tl('allergenList', { values: allergens })] : []),
+          ...(vegetarianCategory
+            ? [tl(`vegetarian.${vegetarianCategory}`)]
+            : []),
+        ].join(tl('labelSeparator')),
+      };
     };
 
     const drawSection = (
@@ -354,9 +480,22 @@ export class MenuPdfService {
         const notes = itemNotes[index].filter(
           (note) => !sharedNotes.includes(note),
         );
+        const labels = labelsOf(item, lang);
         style(REGULAR, px(12.5), MUTED);
-        for (const text of [item.description, notes.join('\n')]) {
+        for (const text of [
+          item.description,
+          notes.join('\n'),
+          labels.voluntary,
+          ...(lang === LEGAL_LANGUAGE ? [] : labels.legal),
+        ]) {
           if (!text) continue;
+          y += mm(1);
+          paragraph(text, x, { width: columnWidth }, draw);
+        }
+        style(REGULAR, LEGAL_NOTE_SIZE, INK);
+        for (const text of lang === LEGAL_LANGUAGE
+          ? labels.legal
+          : labelsOf(item, LEGAL_LANGUAGE).legal) {
           y += mm(1);
           paragraph(text, x, { width: columnWidth }, draw);
         }

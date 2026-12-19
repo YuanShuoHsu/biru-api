@@ -413,10 +413,37 @@
     "parentSectionSelf": "A section can't be its own parent",
     "pdf": {
       "addOns": "Add-ons",
-      "allergens": "Ask our staff about allergens",
+      "allergen": {
+        "Crustacean": "Crustaceans",
+        "Mango": "Mango",
+        "Peanut": "Peanuts",
+        "Milk": "Milk (cow or goat)",
+        "Egg": "Eggs",
+        "TreeNut": "Tree nuts",
+        "Sesame": "Sesame",
+        "Gluten": "Cereals containing gluten (incl. oats)",
+        "Soybean": "Soybeans",
+        "Fish": "Fish",
+        "Sulfite": "Sulfites"
+      },
+      "allergenList": "Allergens: {values}",
+      "allergens": "Labels in parentheses apply only with that option. Ask our staff about allergens",
+      "beefOrigin": "Beef origin: {values}",
       "currency": "Prices in {currency}",
+      "geneticallyModified": "Contains GMO",
+      "labelSeparator": "; ",
+      "listSeparator": ", ",
       "option": "{name}: {values}",
-      "separator": ", "
+      "porkOrigin": "Pork origin: {values}",
+      "separator": ", ",
+      "vegetarian": {
+        "Vegan": "Vegan",
+        "Ovo": "Ovo-vegetarian",
+        "Lacto": "Lacto-vegetarian",
+        "OvoLacto": "Lacto-ovo vegetarian",
+        "FivePungent": "Vegetarian with five pungent spices"
+      },
+      "withOption": "{values} ({name})"
     },
     "priceSetByBrand": "Prices at this store are set by the brand. Contact a platform admin to change them",
     "printerNotFound": "The printer wasn't found. It may have been removed",

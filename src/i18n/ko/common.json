@@ -413,10 +413,37 @@
     "parentSectionSelf": "카테고리를 자신의 상위 카테고리로 설정할 수 없습니다",
     "pdf": {
       "addOns": "추가 구매",
-      "allergens": "알레르기 정보는 직원에게 문의해 주세요",
+      "allergen": {
+        "Crustacean": "갑각류",
+        "Mango": "망고",
+        "Peanut": "땅콩",
+        "Milk": "우유·산양유",
+        "Egg": "달걀",
+        "TreeNut": "견과류",
+        "Sesame": "참깨",
+        "Gluten": "글루텐 함유 곡물(귀리 포함)",
+        "Soybean": "대두",
+        "Fish": "어류",
+        "Sulfite": "아황산염"
+      },
+      "allergenList": "알레르기 유발 성분: {values}",
+      "allergens": "괄호 안의 표시는 그 옵션을 선택했을 때만 해당합니다. 알레르기 정보는 직원에게 문의해 주세요",
+      "beefOrigin": "쇠고기 원산지: {values}",
       "currency": "가격은 {currency} 기준입니다",
+      "geneticallyModified": "유전자변형 포함",
+      "labelSeparator": "; ",
+      "listSeparator": ", ",
       "option": "{name}: {values}",
-      "separator": ", "
+      "porkOrigin": "돼지고기 원산지: {values}",
+      "separator": ", ",
+      "vegetarian": {
+        "Vegan": "완전 채식(비건)",
+        "Ovo": "오보 채식",
+        "Lacto": "락토 채식",
+        "OvoLacto": "락토오보 채식",
+        "FivePungent": "오신채 포함 채식"
+      },
+      "withOption": "{values}({name})"
     },
     "priceSetByBrand": "이 매장의 가격은 브랜드에서 설정합니다. 변경하려면 플랫폼 관리자에게 문의하세요",
     "printerNotFound": "프린터를 찾을 수 없습니다. 삭제되었을 수 있습니다",
