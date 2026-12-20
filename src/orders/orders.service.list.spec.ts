@@ -104,4 +104,25 @@ describe('OrdersService.listOrders', () => {
 
     expect(memberIds).toEqual(['c', 'b', 'a']);
   });
+
+  it('會員訂單帶排定與實際開始製作的時間', async () => {
+    await client.exec(
+      `update "order" set order_status = 'OrderProcessing', pickup_time = '2026-01-02 10:00:00', fire_at = '2026-01-02 09:40:00' where id = 'a';
+       update "order" set order_status = 'OrderProcessing', fire_at = '2026-01-01 00:00:00', fired_at = '2026-01-01 00:00:05' where id = 'b';`,
+    );
+
+    const { data } = await service.listUserOrders('member', {});
+
+    expect(
+      data.map(({ fireAt, firedAt, id }) => ({ fireAt, firedAt, id })),
+    ).toEqual([
+      { fireAt: null, firedAt: null, id: 'c' },
+      {
+        fireAt: new Date('2026-01-01T00:00:00Z'),
+        firedAt: new Date('2026-01-01T00:00:05Z'),
+        id: 'b',
+      },
+      { fireAt: new Date('2026-01-02T09:40:00Z'), firedAt: null, id: 'a' },
+    ]);
+  });
 });
