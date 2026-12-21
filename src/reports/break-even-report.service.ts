@@ -27,6 +27,7 @@ import {
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { menuItemPriceSql, recipeCostSql } from '../inventory/pricing.js';
 import { localize } from '../menus/menus-public.service.js';
+import { storeModifiersSql } from '../menus/store-modifier-sql.js';
 import {
   COUNTED_AT,
   isCountedOrder,
@@ -535,6 +536,7 @@ export class BreakEvenReportService {
     }>(sql`
       WITH movements AS (${orderItemMovements(organizationId, start, end)}),
       recipe_cost AS (${recipeCostSql(organizationId)}),
+      store_modifier AS (${storeModifiersSql(organizationId)}),
       sold AS (
         SELECT ${orderItem.menuItemId} AS menu_item_id, ${orderItem.modifiers} AS modifiers, ${orderItem.addOns} AS add_ons, movements.quantity
         FROM movements
@@ -566,9 +568,10 @@ export class BreakEvenReportService {
           THEN ROUND(SUM(part.quantity * COALESCE(recipe_cost.gross_cost, 0)), 2)::text
         END AS "grossCost"
       FROM part
+      LEFT JOIN store_modifier ON store_modifier.catalog_modifier_id = part.modifier_id
       LEFT JOIN recipe_cost ON CASE
         WHEN part.modifier_id IS NULL THEN recipe_cost.menu_item_id = part.menu_item_id
-        ELSE recipe_cost.modifier_id = part.modifier_id
+        ELSE recipe_cost.modifier_id = store_modifier.id
       END
       GROUP BY 1
     `);

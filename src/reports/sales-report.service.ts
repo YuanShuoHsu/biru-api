@@ -17,7 +17,8 @@ import {
   type LocalizedText,
   languagesEnum,
 } from '../db/schema/enums.js';
-import { menuItem, menuSection } from '../db/schema/menus.js';
+import { catalogItem, catalogSection } from '../db/schema/catalog.js';
+import { menuItem } from '../db/schema/menus.js';
 import { orderReviewItem } from '../db/schema/order-reviews.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
@@ -244,13 +245,13 @@ export class SalesReportService {
       menuItem: [
         sql`part.menu_item_id`,
         sql`COALESCE(
-          (array_agg(${menuItem.name}))[1],
+          (array_agg(${catalogItem.name}))[1],
           jsonb_build_object(${DEFAULT_LANGUAGE}::text, (array_agg(part.menu_item_name ORDER BY ${orderItem.createdAt} DESC))[1])
         )`,
       ],
       category: [
-        sql`COALESCE(${menuSection.id}, ${UNCATEGORIZED_KEY})`,
-        sql`(array_agg(${menuSection.name}))[1]`,
+        sql`COALESCE(${catalogSection.id}, ${UNCATEGORIZED_KEY})`,
+        sql`(array_agg(${catalogSection.name}))[1]`,
       ],
     }[groupBy];
 
@@ -362,6 +363,7 @@ export class SalesReportService {
         WITH add_on AS (
           SELECT
             add_on.value ->> 'menuItemId' AS menu_item_id,
+            add_on.value ->> 'catalogItemId' AS catalog_item_id,
             add_on.value ->> 'menuItemName' AS menu_item_name,
             (add_on.value ->> 'unitPrice')::numeric + COALESCE((
               SELECT SUM((modifier.value ->> 'priceAdjustment')::numeric)
@@ -371,16 +373,18 @@ export class SalesReportService {
         )
         SELECT
           ${orderItem.menuItemId},
+          ${orderItem.catalogItemId},
           ${orderItem.menuItemName},
           (${orderItem.unitPrice} - COALESCE((SELECT SUM(price) FROM add_on), 0))
             / NULLIF(${orderItem.unitPrice}, 0),
           true
         UNION ALL
-        SELECT menu_item_id, menu_item_name, price / NULLIF(${orderItem.unitPrice}, 0), false
+        SELECT menu_item_id, catalog_item_id, menu_item_name, price / NULLIF(${orderItem.unitPrice}, 0), false
         FROM add_on
-      ) AS part(menu_item_id, menu_item_name, share, is_main)
+      ) AS part(menu_item_id, catalog_item_id, menu_item_name, share, is_main)
       LEFT JOIN ${menuItem} ON ${menuItem.id} = part.menu_item_id
-      LEFT JOIN ${menuSection} ON ${menuSection.id} = ${menuItem.menuSectionId}
+      LEFT JOIN ${catalogItem} ON ${catalogItem.id} = COALESCE(part.catalog_item_id, ${menuItem.catalogItemId})
+      LEFT JOIN ${catalogSection} ON ${catalogSection.id} = ${catalogItem.catalogSectionId}
       GROUP BY 1
     `);
 

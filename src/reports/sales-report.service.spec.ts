@@ -9,6 +9,7 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import type { SalesReportPageQueryDto } from './dto/sales-report.dto.js';
 import {
@@ -139,7 +140,8 @@ describe('SalesReportService', () => {
          ('cents', 'Cents', 'cents', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('items', 'Items', 'items', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('lines', 'Lines', 'lines', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
-         ('refunds', 'Refunds', 'refunds', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+         ('refunds', 'Refunds', 'refunds', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('catalog', 'Catalog', 'catalog', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'items', '{"zh-TW":"菜單"}');
        insert into menu_section (id, menu_id, parent_section_id, name) values
          ('coffee', 'menu', null, '{"zh-TW":"咖啡"}'),
@@ -149,6 +151,11 @@ describe('SalesReportService', () => {
          ('oat', 'menu', 'extras', '{"zh-TW":"燕麥奶"}'),
          ('cake', 'menu', null, '{"zh-TW":"蛋糕"}');`,
     );
+    // 名稱與分類讀品牌目錄
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
 
     await addOrder('before-midnight', {
       discount: 10,
@@ -879,6 +886,47 @@ describe('SalesReportService', () => {
       ['coffee', { 'zh-TW': '咖啡' }, 1, 2, 90],
       [UNCATEGORIZED_KEY, UNCATEGORIZED_NAME, 2, 2, 104],
       ['extras', { 'zh-TW': '加料' }, 1, 2, 18],
+    ]);
+  });
+
+  it('名稱與分類取目錄：上架列已移除時用訂單記下的目錄品項，加購也一樣', async () => {
+    await client.exec(
+      `insert into catalog_section (id, owner_organization_id, name) values ('tea', 'catalog', '{"zh-TW":"茶"}');
+       insert into catalog_item (id, owner_organization_id, catalog_section_id, name) values
+         ('oolong', 'catalog', 'tea', '{"zh-TW":"烏龍","en":"Oolong"}'),
+         ('jelly', 'catalog', 'tea', '{"zh-TW":"仙草"}');`,
+    );
+    await addOrder('catalog-order', { sellerId: 'catalog', subtotal: 70 });
+    await client.query(
+      `insert into order_item (id, order_id, menu_item_id, catalog_item_id, menu_item_name, order_quantity, unit_price, add_ons)
+       values ('catalog-line', 'catalog-order', 'removed-listing', 'oolong', '烏龍茶', 1, 70, $1)`,
+      [
+        JSON.stringify([
+          {
+            catalogItemId: 'jelly',
+            menuItemId: 'removed-jelly',
+            menuItemName: '仙草凍',
+            unitPrice: '20.00',
+          },
+        ]),
+      ],
+    );
+
+    const { rows: items } = await service.getSalesReport('catalog', {
+      ...range,
+      groupBy: 'menuItem',
+    });
+    expect(items.map(({ key, name, net }) => [key, name, net])).toEqual([
+      ['removed-listing', { 'zh-TW': '烏龍', en: 'Oolong' }, 50],
+      ['removed-jelly', { 'zh-TW': '仙草' }, 20],
+    ]);
+
+    const { rows: categories } = await service.getSalesReport('catalog', {
+      ...range,
+      groupBy: 'category',
+    });
+    expect(categories.map(({ key, name, net }) => [key, name, net])).toEqual([
+      ['tea', { 'zh-TW': '茶' }, 70],
     ]);
   });
 

@@ -9,6 +9,7 @@ import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
 import type { Language, LocalizedText } from '../db/schema/enums.js';
 import { ingredient, supplier } from '../db/schema/inventory.js';
+import { catalogItem } from '../db/schema/catalog.js';
 import { menuItem } from '../db/schema/menus.js';
 import { orderReview } from '../db/schema/order-reviews.js';
 import { order } from '../db/schema/orders.js';
@@ -460,8 +461,9 @@ export class OrderNotificationsService {
     const names = new Map(
       (
         await this.db
-          .select({ id: menuItem.id, name: menuItem.name })
+          .select({ id: menuItem.id, name: catalogItem.name })
           .from(menuItem)
+          .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
           .where(
             inArray(
               menuItem.id,

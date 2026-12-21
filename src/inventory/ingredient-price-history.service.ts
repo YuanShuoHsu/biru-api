@@ -15,7 +15,8 @@ import {
   supplier,
   type Ingredient,
 } from '../db/schema/inventory.js';
-import { menu, menuItem, modifier, modifierGroup } from '../db/schema/menus.js';
+import { catalogItem, catalogModifier } from '../db/schema/catalog.js';
+import { menu, menuItem, modifier } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -256,7 +257,7 @@ export class IngredientPriceHistoryService {
       SELECT
         CASE WHEN after_cost.menu_item_id IS NOT NULL THEN 'menuItem' ELSE 'modifier' END AS type,
         COALESCE(after_cost.menu_item_id, after_cost.modifier_id) AS id,
-        COALESCE(${menuItem.name}, ${modifier.displayName}) AS name,
+        COALESCE(${catalogItem.name}, ${catalogModifier.displayName}) AS name,
         ${menu.id} AS "menuId",
         ${menu.name} AS "menuName",
         (CASE WHEN after_cost.menu_item_id IS NOT NULL
@@ -268,19 +269,21 @@ export class IngredientPriceHistoryService {
       FROM after_cost
       ${before ? sql`JOIN before_cost ON before_cost.recipe_id = after_cost.recipe_id` : sql``}
       LEFT JOIN ${menuItem} ON ${menuItem.id} = after_cost.menu_item_id
+      LEFT JOIN ${catalogItem} ON ${catalogItem.id} = ${menuItem.catalogItemId}
       LEFT JOIN ${modifier} ON ${modifier.id} = after_cost.modifier_id
-      LEFT JOIN ${modifierGroup} ON ${modifierGroup.id} = ${modifier.modifierGroupId}
-      JOIN ${menu} ON ${menu.id} = COALESCE(${menuItem.menuId}, ${modifierGroup.menuId})
-      WHERE EXISTS (
-        SELECT 1 FROM ${recipeIngredient} AS ${usageLine}
-        JOIN ${ingredient} AS ${usedIngredient} ON ${usedIngredient.id} = ${usageLine.ingredientId}
-        WHERE ${usageLine.recipeId} = after_cost.recipe_id
-          AND (${usageLine.ingredientId} = ${ingredientId} OR EXISTS (
-            SELECT 1 FROM ${recipeIngredient} AS ${sourceLine}
-            WHERE ${sourceLine.recipeId} = ${usedIngredient.recipeId}
-              AND ${sourceLine.ingredientId} = ${ingredientId}
-          ))
-      )
+      LEFT JOIN ${catalogModifier} ON ${catalogModifier.id} = ${modifier.catalogModifierId}
+      JOIN ${menu} ON ${menu.id} = COALESCE(${menuItem.menuId}, ${modifier.menuId})
+      WHERE COALESCE(${catalogItem.id}, ${catalogModifier.id}) IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM ${recipeIngredient} AS ${usageLine}
+          JOIN ${ingredient} AS ${usedIngredient} ON ${usedIngredient.id} = ${usageLine.ingredientId}
+          WHERE ${usageLine.recipeId} = after_cost.recipe_id
+            AND (${usageLine.ingredientId} = ${ingredientId} OR EXISTS (
+              SELECT 1 FROM ${recipeIngredient} AS ${sourceLine}
+              WHERE ${sourceLine.recipeId} = ${usedIngredient.recipeId}
+                AND ${sourceLine.ingredientId} = ${ingredientId}
+            ))
+        )
       ORDER BY after_cost.modifier_id IS NOT NULL, after_cost.cost DESC NULLS LAST, after_cost.recipe_id
     `);
 

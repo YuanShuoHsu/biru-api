@@ -7,6 +7,7 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   BreakEvenReportService,
@@ -145,6 +146,15 @@ describe('BreakEvenReportService', () => {
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers) values
          ('o5-latte', 'o5', 'tax-latte', '拿鐵', 2, 105, null),
          ('o6-latte', 'o6', 'tax-latte', '拿鐵', 1, 105, null);`,
+    );
+    // 品項名稱與選項食譜經品牌目錄對應
+    for (const menuId of ['menu', 'plan-menu', 'tax-menu'])
+      await migrateStore(db, menuId, null, { apply: true, log: () => {} });
+    // 燕麥奶的覆寫列 id 與目錄 id 不同（PR 5c 起新建的覆寫列），成本仍經目錄 id 對到食譜
+    await client.exec(
+      `update recipe set modifier_id = null where id = 'oat-recipe';
+       update modifier set id = 'oat-row' where id = 'oat';
+       update recipe set modifier_id = 'oat-row' where id = 'oat-recipe';`,
     );
   });
 
