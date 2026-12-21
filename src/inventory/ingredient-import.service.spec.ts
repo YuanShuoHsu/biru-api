@@ -113,7 +113,7 @@ describe('IngredientImportService', () => {
     const result = await run(
       csv(
         HEADER + ',inventoryLevel',
-        `${NAMES('牛奶')},MLT,95,936,MLT,200`,
+        `${NAMES('牛奶')},MLT,95,936,MLT,`,
         `${NAMES('抹茶粉')},GRM,950,100,GRM,500`,
       ),
       { dryRun: true },
@@ -193,11 +193,11 @@ describe('IngredientImportService', () => {
     ]);
   });
 
-  it('同名的食材就更新、留白的欄位不改，期初庫存只用在新增', async () => {
+  it('同名的食材就更新、留白的欄位不改', async () => {
     const { rows } = await run(
       csv(
         `${HEADER},brand,supplier,inventoryLevel`,
-        `${NAMES('牛奶')},MLT,95,936,MLT,,宇治,400`,
+        `${NAMES('牛奶')},MLT,95,936,MLT,,宇治,`,
       ),
     );
 
@@ -237,6 +237,34 @@ describe('IngredientImportService', () => {
     await expect(
       run(csv(HEADER, `${NAMES('牛奶')},MLT,90,936,MLT`), { dryRun: true }),
     ).resolves.toEqual({ rows: [{ row: 2, action: 'update', errors: [] }] });
+  });
+
+  it('既有食材的列帶庫存時拒絕，期初庫存只用在新增', async () => {
+    const file = csv(
+      `${HEADER},inventoryLevel`,
+      `${NAMES('牛奶')},MLT,95,936,MLT,400`,
+    );
+
+    expect((await run(file, { dryRun: true })).rows).toEqual([
+      {
+        row: 2,
+        action: 'error',
+        errors: [
+          {
+            column: 'inventoryLevel',
+            code: 'importInventoryLevelOnUpdate',
+            message: 'importInventoryLevelOnUpdate',
+          },
+        ],
+      },
+    ]);
+    await expect(run(file)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'importRowsInvalid' }),
+    });
+    expect(await ingredients()).toMatchObject([
+      { id: 'milk', price: '90.00', inventoryLevel: '1000.000' },
+    ]);
+    expect(await db.select().from(inventoryTransaction)).toEqual([]);
   });
 
   it('新增的食材依 CSV 順序排在最前面，沒有變更的更新列不記異動', async () => {
@@ -405,7 +433,7 @@ describe('IngredientImportService', () => {
         csv(
           `${HEADER},note,inventoryLevel`,
           `${NAMES('甲')},GRM,1,1,GRM,ok,10`,
-          `${NAMES('牛奶')},MLT,1,1,MLT,ok,5`,
+          `${NAMES('牛奶')},MLT,1,1,MLT,ok,`,
           `${NAMES('乙')},GRM,1,1,GRM,"\u0000",`,
         ),
       ),

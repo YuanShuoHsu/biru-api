@@ -271,6 +271,7 @@
     "importFileMalformed": "CSV 格式不正確：請確認標題列沒有空白或重複的欄位名稱，且引號都有成對",
     "importFileNotUtf8": "檔案不是 UTF-8 編碼，請在試算表軟體另存為「CSV UTF-8」後再上傳",
     "importIngredientSourced": "這項食材是由食譜自製的半成品，不能以匯入更新",
+    "importInventoryLevelOnUpdate": "既有食材不能用匯入改庫存，請清空這一欄，改用盤點調整",
     "importNameAmbiguous": "已有多筆同名的資料，無法判斷要更新哪一筆，請先在後台改名",
     "importNameDuplicated": "檔案中已有同名的列",
     "importRowsInvalid": "部分列有錯誤，整個檔案都沒有寫入，請修正後再匯入",

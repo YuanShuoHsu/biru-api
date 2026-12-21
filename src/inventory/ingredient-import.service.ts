@@ -184,11 +184,19 @@ export class IngredientImportService {
           const supplierMatches = supplierName
             ? suppliersNamed(supplierName).length
             : 1;
-          const { eligibleQuantityUnitCode, unitCode } = data;
+          const { eligibleQuantityUnitCode, inventoryLevel, unitCode } = data;
 
           return [
             ...(existing?.recipeId
               ? [importRowError('importIngredientSourced', MATCHED_NAME_COLUMN)]
+              : []),
+            ...(existing && inventoryLevel != null
+              ? [
+                  importRowError(
+                    'importInventoryLevelOnUpdate',
+                    'inventoryLevel',
+                  ),
+                ]
               : []),
             ...(supplierMatches === 1
               ? []

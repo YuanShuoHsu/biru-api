@@ -364,6 +364,7 @@ export type I18nTranslations = {
             "importFileMalformed": string;
             "importFileNotUtf8": string;
             "importIngredientSourced": string;
+            "importInventoryLevelOnUpdate": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
             "importRowsInvalid": string;

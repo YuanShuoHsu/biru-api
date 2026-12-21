@@ -8,6 +8,7 @@ export const importErrorCodes = [
   'importFileMalformed',
   'importFileNotUtf8',
   'importIngredientSourced',
+  'importInventoryLevelOnUpdate',
   'importNameAmbiguous',
   'importNameDuplicated',
   'importRowsInvalid',
