@@ -12,6 +12,7 @@ import {
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import type { RecipePdfService } from './recipe-pdf.service.js';
 import { RecipesService } from './recipes.service.js';
 
 const ORG = 'org';
@@ -20,12 +21,20 @@ describe('RecipesService', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: RecipesService;
+  const render = vi.fn<RecipePdfService['render']>(async () =>
+    Buffer.from('pdf'),
+  );
 
   beforeAll(async () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new RecipesService(db as unknown as DrizzleDB);
+    service = new RecipesService(
+      db as unknown as DrizzleDB,
+      {
+        render,
+      } as unknown as RecipePdfService,
+    );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG],
@@ -99,6 +108,40 @@ describe('RecipesService', () => {
     } finally {
       await client.exec(`delete from offer where id in ('unpriced', 'priced')`);
     }
+  });
+
+  it('食譜 PDF 帶門市名稱、幣別與依排序的材料，沒有採購權限時不帶成本與單價', async () => {
+    await service.pdf('latte', false, 'zh-TW');
+
+    const [store, [latte], canReadPurchasing, lang] = render.mock.lastCall!;
+    expect(store).toEqual({ name: 'Biru', currency: 'TWD' });
+    expect(canReadPurchasing).toBe(false);
+    expect(lang).toBe('zh-TW');
+    expect(latte).toMatchObject({ id: 'latte', menuItemId: 'latte-item' });
+    expect(latte).not.toHaveProperty('cost');
+    expect(
+      latte.recipeIngredients.map(({ ingredientId }) => ingredientId),
+    ).toEqual(['milk', 'beans']);
+    expect(latte.recipeIngredients[0]).not.toHaveProperty('unitPrice');
+  });
+
+  it('整本食譜 PDF 包含門市的每份食譜，有採購權限時帶成本', async () => {
+    await service.bookPdf(ORG, true, 'en');
+
+    const [, recipes, canReadPurchasing] = render.mock.lastCall!;
+    expect(canReadPurchasing).toBe(true);
+    expect(recipes.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(['latte', 'mocha']),
+    );
+    const latte = recipes.find(({ id }) => id === 'latte')!;
+    expect(latte).toHaveProperty('cost', null);
+    expect(latte.recipeIngredients[0]).toHaveProperty('unitPrice', null);
+  });
+
+  it('找不到食譜時 PDF 回 404', async () => {
+    await expect(service.pdf('missing', true, 'zh-TW')).rejects.toMatchObject({
+      response: { code: 'recipeNotFound' },
+    });
   });
 
   it('食譜名稱的快速搜尋與篩選不比對語系鍵', async () => {

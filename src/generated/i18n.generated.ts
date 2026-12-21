@@ -427,6 +427,26 @@ export type I18nTranslations = {
             "recipeMenuItemTaken": string;
             "recipeModifierTaken": string;
             "recipeNotFound": string;
+            "recipePdf": {
+                "costPerServing": string;
+                "empty": string;
+                "grossMargin": string;
+                "ingredient": string;
+                "instructions": string;
+                "intermediates": string;
+                "menuItems": string;
+                "modifiers": string;
+                "price": string;
+                "quantity": string;
+                "recipeYield": string;
+                "shelfLifeDays": string;
+                "subtotal": string;
+                "title": string;
+                "totalCost": string;
+                "unitPrice": string;
+                "yieldQuantity": string;
+            };
+            "recipePdfUnsupportedCharacter": string;
             "recipeYieldUnpaired": string;
             "shelfLifeDaysOnSourcedIngredient": string;
             "sourceRecipeHasMenuItem": string;

@@ -41,7 +41,7 @@ import {
   pgConstraint,
 } from '../common/utils/pg-errors.js';
 import { reorderSortOrders } from '../common/utils/sort-order.js';
-import type { LocalizedText } from '../db/schema/enums.js';
+import type { Language, LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
   recipe,
@@ -57,6 +57,7 @@ import {
   modifierGroup,
   offer,
 } from '../db/schema/menus.js';
+import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
 import { localize } from '../menus/menus-public.service.js';
@@ -89,6 +90,7 @@ import {
   notFoundError,
 } from './inventory-errors.js';
 import { unitPriceSql } from './pricing.js';
+import { RecipePdfService } from './recipe-pdf.service.js';
 import { bindMenuItemByRecipeName } from './recipe-menu-item-binding.js';
 
 const totalCostOf = (
@@ -121,7 +123,10 @@ const RECIPE_INGREDIENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
 
 @Injectable()
 export class RecipesService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly recipePdfService: RecipePdfService,
+  ) {}
 
   async findAll(
     organizationId: string,
@@ -238,6 +243,67 @@ export class RecipesService {
     if (!found) throw notFoundError('recipeNotFound');
 
     return this.detailOf(found, canReadPurchasing);
+  }
+
+  async pdf(
+    recipeId: string,
+    canReadPurchasing: boolean,
+    lang: Language,
+  ): Promise<Buffer> {
+    const found = await this.db.query.recipe.findFirst({
+      where: eq(recipe.id, recipeId),
+    });
+    if (!found) throw notFoundError('recipeNotFound');
+
+    return this.renderPdf(
+      found.organizationId,
+      [found],
+      canReadPurchasing,
+      lang,
+    );
+  }
+
+  async bookPdf(
+    organizationId: string,
+    canReadPurchasing: boolean,
+    lang: Language,
+  ): Promise<Buffer> {
+    const recipes = await this.db
+      .select()
+      .from(recipe)
+      .where(eq(recipe.organizationId, organizationId));
+
+    return this.renderPdf(organizationId, recipes, canReadPurchasing, lang);
+  }
+
+  private async renderPdf(
+    organizationId: string,
+    recipes: Recipe[],
+    canReadPurchasing: boolean,
+    lang: Language,
+  ): Promise<Buffer> {
+    const materials = await this.materialsOf(
+      recipes.map(({ id }) => id),
+      canReadPurchasing,
+    );
+    const [responses, [store]] = await Promise.all([
+      this.toResponse(recipes, canReadPurchasing, materials),
+      this.db
+        .select({ name: organization.name, currency: organization.currency })
+        .from(organization)
+        .where(eq(organization.id, organizationId)),
+    ]);
+
+    return this.recipePdfService.render(
+      store,
+      responses.map((response) =>
+        Object.assign(response, {
+          recipeIngredients: materials.get(response.id) ?? [],
+        }),
+      ),
+      canReadPurchasing,
+      lang,
+    );
   }
 
   async findOneByMenuItem(
