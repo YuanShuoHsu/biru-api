@@ -242,7 +242,12 @@ describe('製作一批半成品', () => {
     });
 
     expect(created.shortfalls).toEqual([
-      { id: 'salt', name: { 'zh-TW': '鹽' }, shortfall: '90.000' },
+      {
+        id: 'salt',
+        name: { 'zh-TW': '鹽' },
+        unitCode: 'GRM',
+        shortfall: '90.000',
+      },
     ]);
     expect(await levelOf('salt')).toBe(-90);
     expect(await levelOf('tomato')).toBe(0);
@@ -264,8 +269,18 @@ describe('製作一批半成品', () => {
     });
 
     expect(created.shortfalls).toEqual([
-      { id: 'salt', name: { 'zh-TW': '鹽' }, shortfall: '100.000' },
-      { id: 'tomato', name: { 'zh-TW': '番茄' }, shortfall: '2000.000' },
+      {
+        id: 'salt',
+        name: { 'zh-TW': '鹽' },
+        unitCode: 'GRM',
+        shortfall: '100.000',
+      },
+      {
+        id: 'tomato',
+        name: { 'zh-TW': '番茄' },
+        unitCode: 'GRM',
+        shortfall: '2000.000',
+      },
     ]);
     expect(await levelOf('salt')).toBe(-190);
     expect(await levelOf('tomato')).toBe(-2000);

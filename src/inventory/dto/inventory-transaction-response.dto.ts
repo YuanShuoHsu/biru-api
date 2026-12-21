@@ -1,8 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { UNIT_FACTORS } from '../../common/constants/units.js';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
 import {
+  type UnitCode,
   type WasteReason,
   wasteReasonEnum,
 } from '../../db/schema/inventory.js';
@@ -68,6 +70,8 @@ export class InventoryTransactionResponseDto {
 export class IngredientShortfallDto {
   @ApiProperty() id: string;
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
+  @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
+  unitCode: UnitCode;
   @ApiProperty({ description: '這次操作中帳上不夠扣的量（基準單位）' })
   shortfall: string;
 }
