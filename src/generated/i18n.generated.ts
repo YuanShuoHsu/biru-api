@@ -363,9 +363,12 @@ export type I18nTranslations = {
             "importFileInvalid": string;
             "importFileMalformed": string;
             "importFileNotUtf8": string;
+            "importIngredientSourced": string;
+            "importInventoryLevelOnUpdate": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
             "importRowsInvalid": string;
+            "importSupplierNotFound": string;
             "importValueInvalid": string;
         };
         "inventory": {

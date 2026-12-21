@@ -6,6 +6,7 @@ import {
   Post,
   Query,
   StreamableFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiOkResponse,
@@ -30,13 +31,18 @@ import { OrganizationId } from '../menus/decorators/organization-id.decorator.js
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 
+import { IngredientImportService } from './ingredient-import.service.js';
+import { MenuStockInterceptor } from './menu-stock.interceptor.js';
 import { SupplierImportService } from './supplier-import.service.js';
 
 @ApiTags('inventory')
 @ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/imports')
 export class InventoryImportsController {
-  constructor(private readonly supplierImportService: SupplierImportService) {}
+  constructor(
+    private readonly ingredientImportService: IngredientImportService,
+    private readonly supplierImportService: SupplierImportService,
+  ) {}
 
   @Get('suppliers/template.csv')
   @Roles(
@@ -75,6 +81,52 @@ export class InventoryImportsController {
     @Session() session: UserSession,
   ): Promise<ImportResultDto> {
     return this.supplierImportService.import(organizationId, file.buffer, {
+      dryRun,
+      canCreate,
+      canUpdate,
+      actor: session.user,
+    });
+  }
+
+  @Get('ingredients/template.csv')
+  @Roles(
+    { inventory: { actions: ['create', 'update'], connector: 'OR' } },
+    'organizationSlug',
+  )
+  @ApiOperation({ summary: '下載食材匯入範本 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  ingredientTemplate(): StreamableFile {
+    return new StreamableFile(
+      Buffer.from(this.ingredientImportService.template()),
+      {
+        type: 'text/csv; charset=utf-8',
+        disposition: 'attachment; filename="ingredients.csv"',
+      },
+    );
+  }
+
+  @Post('ingredients')
+  @HttpCode(HttpStatus.OK)
+  @Roles(
+    { inventory: { actions: ['create', 'update'], connector: 'OR' } },
+    'organizationSlug',
+  )
+  @UseInterceptors(MenuStockInterceptor)
+  @CsvUpload()
+  @ApiOperation({
+    summary:
+      '以 CSV 匯入食材：以繁體中文名稱比對，同名更新、沒有就新增；任一列有錯就全部不寫入',
+  })
+  importIngredients(
+    @OrganizationId() organizationId: string,
+    @Query() { dryRun }: CsvImportQueryDto,
+    @CsvFile() file: Express.Multer.File,
+    @HasPermission({ inventory: ['create'] }) canCreate: boolean,
+    @HasPermission({ inventory: ['update'] }) canUpdate: boolean,
+    @Session() session: UserSession,
+  ): Promise<ImportResultDto> {
+    return this.ingredientImportService.import(organizationId, file.buffer, {
       dryRun,
       canCreate,
       canUpdate,
