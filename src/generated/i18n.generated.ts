@@ -372,7 +372,6 @@ export type I18nTranslations = {
             "idempotencyConflict": string;
             "ingredientInUse": string;
             "ingredientNotFound": string;
-            "insufficientStock": string;
             "inventoryTransactionExportTooLarge": string;
             "labelsOnSourcedIngredient": string;
             "modifierRecipeYieldNotOne": string;
@@ -436,7 +435,6 @@ export type I18nTranslations = {
             "supplierNotFound": string;
             "unlimitedStockOpen": string;
             "unlimitedStockWaste": string;
-            "wasteExceedsStock": string;
             "wasteRecipeMissing": string;
         };
         "invoices": {

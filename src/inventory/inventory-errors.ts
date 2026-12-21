@@ -11,7 +11,6 @@ export const inventoryErrorCodes = [
   'idempotencyConflict',
   'ingredientInUse',
   'ingredientNotFound',
-  'insufficientStock',
   'inventoryTransactionExportTooLarge',
   'labelsOnSourcedIngredient',
   'modifierRecipeYieldNotOne',
@@ -60,7 +59,6 @@ export const inventoryErrorCodes = [
   'supplierNotFound',
   'unlimitedStockOpen',
   'unlimitedStockWaste',
-  'wasteExceedsStock',
   'wasteRecipeMissing',
 ] as const;
 

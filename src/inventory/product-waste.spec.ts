@@ -29,7 +29,6 @@ const responseOf = async (promise: Promise<unknown>) => {
   } catch (error) {
     return (error as BadRequestException).getResponse() as {
       code: string;
-      ingredients?: { id: string; shortfall: string }[];
     };
   }
 
@@ -234,22 +233,65 @@ describe('依食譜登記成品報廢', () => {
     ).toBe('wasteRecipeMissing');
   });
 
-  it('展開的用量超過帳上數量時列出短缺食材且不寫入異動', async () => {
-    const response = await responseOf(
-      service.wasteProduct(ORG, {
-        menuItemId: LATTE,
-        servings: 6,
-        wasteReason: 'expired',
-      }),
+  it('展開的用量超過帳上數量時照樣扣成負數', async () => {
+    const created = await service.wasteProduct(ORG, {
+      menuItemId: LATTE,
+      servings: 6,
+      wasteReason: 'expired',
+    });
+
+    expect(
+      created
+        .map(({ balance, ingredientId, shortfalls }) => ({
+          balance,
+          ingredientId,
+          shortfalls,
+        }))
+        .sort((a, b) => a.ingredientId.localeCompare(b.ingredientId)),
+    ).toEqual([
+      {
+        balance: '-8.000',
+        ingredientId: 'beans',
+        shortfalls: [
+          { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '8.000' },
+        ],
+      },
+      {
+        balance: '-200.000',
+        ingredientId: 'milk',
+        shortfalls: [
+          { id: 'milk', name: { 'zh-TW': 'milk' }, shortfall: '200.000' },
+        ],
+      },
+    ]);
+    expect(await levels()).toEqual({ beans: -8, milk: -200, water: 0 });
+  });
+
+  it('帳上已是負數時缺口等於整個用量，夠扣的食材沒有缺口', async () => {
+    await client.exec(
+      `update ingredient set inventory_level = -10 where id = 'beans'`,
     );
 
-    expect(response.code).toBe('wasteExceedsStock');
-    expect(response.ingredients).toEqual([
-      { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '8.000' },
-      { id: 'milk', name: { 'zh-TW': 'milk' }, shortfall: '200.000' },
+    const created = await service.wasteProduct(ORG, {
+      menuItemId: LATTE,
+      servings: 1,
+      wasteReason: 'expired',
+    });
+
+    expect(
+      created
+        .map(({ ingredientId, shortfalls }) => ({ ingredientId, shortfalls }))
+        .sort((a, b) => a.ingredientId.localeCompare(b.ingredientId)),
+    ).toEqual([
+      {
+        ingredientId: 'beans',
+        shortfalls: [
+          { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '18.000' },
+        ],
+      },
+      { ingredientId: 'milk', shortfalls: [] },
     ]);
-    expect(await levels()).toEqual({ beans: 100, milk: 1000, water: 0 });
-    expect(await db.select().from(inventoryTransaction)).toEqual([]);
+    expect(await levels()).toEqual({ beans: -28, milk: 800, water: 0 });
   });
 
   it('降到低庫存門檻時送出通知', async () => {

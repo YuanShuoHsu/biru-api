@@ -52,7 +52,7 @@ import {
   InventoryReceiptResponseDto,
   InventoryReceiptSuggestionDto,
 } from './dto/inventory-receipt-response.dto.js';
-import { InventoryTransactionResponseDto } from './dto/inventory-transaction-response.dto.js';
+import { InventoryTransactionWithShortfallsResponseDto } from './dto/inventory-transaction-response.dto.js';
 import { RecipePaginationQueryDto } from './dto/recipe-pagination-query.dto.js';
 import {
   RecipeListResponseDto,
@@ -119,7 +119,7 @@ export class OrganizationInventoryController {
     @Body() dto: CreateIngredientBatchDto,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @Session() session: UserSession,
-  ): Promise<InventoryTransactionResponseDto> {
+  ): Promise<InventoryTransactionWithShortfallsResponseDto> {
     return this.inventoryTransactionsService.produceBatch(
       organizationId,
       ingredientId,
@@ -137,7 +137,7 @@ export class OrganizationInventoryController {
     @Body() dto: CreateProductWasteDto,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @Session() session: UserSession,
-  ): Promise<InventoryTransactionResponseDto[]> {
+  ): Promise<InventoryTransactionWithShortfallsResponseDto[]> {
     return this.inventoryTransactionsService.wasteProduct(
       organizationId,
       dto,

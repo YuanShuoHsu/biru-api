@@ -38,6 +38,7 @@ import {
 import {
   InventoryTransactionListResponseDto,
   InventoryTransactionResponseDto,
+  InventoryTransactionWithShortfallsResponseDto,
 } from './dto/inventory-transaction-response.dto.js';
 import { OpenedLotResponseDto } from './dto/opened-lot-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
@@ -172,7 +173,7 @@ export class IngredientsController {
     @Body() dto: CreateIngredientWasteDto,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @Session() session: UserSession,
-  ): Promise<InventoryTransactionResponseDto> {
+  ): Promise<InventoryTransactionWithShortfallsResponseDto> {
     return this.inventoryTransactionsService.waste(
       ingredientId,
       dto,
