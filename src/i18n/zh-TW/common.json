@@ -437,6 +437,14 @@
       "option": "{name}：{values}",
       "porkOrigin": "豬肉產地：{values}",
       "separator": "・",
+      "spiceLegend": "辣椒圖示為固定辣度，不能調整：",
+      "spiceLevel": {
+        "NotSpicy": "不辣",
+        "MildSpicy": "微辣",
+        "LittleSpicy": "小辣",
+        "MediumSpicy": "中辣",
+        "ExtraSpicy": "大辣"
+      },
       "vegetarian": {
         "Vegan": "全素或純素",
         "Ovo": "蛋素",

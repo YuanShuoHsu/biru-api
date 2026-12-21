@@ -437,6 +437,14 @@
       "option": "{name}：{values}",
       "porkOrigin": "豚肉の原産地：{values}",
       "separator": "・",
+      "spiceLegend": "唐辛子マークは辛さ固定（変更不可）：",
+      "spiceLevel": {
+        "NotSpicy": "辛さなし",
+        "MildSpicy": "ほんのり辛口",
+        "LittleSpicy": "小辛",
+        "MediumSpicy": "中辛",
+        "ExtraSpicy": "大辛"
+      },
       "vegetarian": {
         "Vegan": "完全菜食（ヴィーガン）",
         "Ovo": "卵菜食",
