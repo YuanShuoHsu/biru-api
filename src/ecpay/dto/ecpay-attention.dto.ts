@@ -1,4 +1,15 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+import {
+  ecpayAttemptRefundReasonEnum,
+  ecpayAttemptRefundStatusEnum,
+  type EcpayAttemptRefundReason,
+  type EcpayAttemptRefundStatus,
+} from '../../db/schema/ecpay-payment-attempts.js';
+import {
+  paymentMethodEnum,
+  type PaymentMethod,
+} from '../../db/schema/orders.js';
 
 const ECPAY_ATTENTION_TYPES = [
   'invoiceSettlementFailed',
@@ -7,8 +18,44 @@ const ECPAY_ATTENTION_TYPES = [
   'invoiceOverdue',
   'paymentProblem',
   'callbackFailed',
+  'unmatchedPayment',
 ] as const;
 export type EcpayAttentionType = (typeof ECPAY_ATTENTION_TYPES)[number];
+
+export class EcpayUnmatchedPaymentDto {
+  @ApiProperty({ description: '這筆付款的特店交易編號' })
+  merchantTradeNo: string;
+
+  @ApiProperty({ description: '綠界交易編號', nullable: true })
+  tradeNo: string | null;
+
+  @ApiProperty({ description: '實付金額', nullable: true })
+  amount: string | null;
+
+  @ApiProperty({ enum: paymentMethodEnum.enumValues })
+  paymentMethod: PaymentMethod;
+
+  @ApiProperty({
+    description: `退回狀態
+- pending：等待自動退回
+- failed：綠界拒絕退刷
+- manual：沒有退款 API，需到該付款方式的平台退款`,
+    enum: ecpayAttemptRefundStatusEnum.enumValues,
+    enumName: 'EcpayAttemptRefundStatus',
+  })
+  refundStatus: EcpayAttemptRefundStatus;
+
+  @ApiProperty({
+    description: `沒有認列進訂單的原因
+- duplicate：同一張訂單已由另一筆付款認列
+- cancelled：付款時訂單已取消且無法恢復
+- amountMismatch：通知金額與訂單不符`,
+    enum: ecpayAttemptRefundReasonEnum.enumValues,
+    enumName: 'EcpayAttemptRefundReason',
+    nullable: true,
+  })
+  refundReason: EcpayAttemptRefundReason | null;
+}
 
 export class EcpayAttentionItemDto {
   @ApiProperty({
@@ -18,7 +65,8 @@ export class EcpayAttentionItemDto {
 - invoiceStuck：發票卡在開立中，查證失敗需人工到綠界後台確認
 - invoiceOverdue：訂單已付款但發票遲遲沒開出來
 - paymentProblem：綠界回報付款異常
-- callbackFailed：綠界通知驗簽失敗或處理失敗`,
+- callbackFailed：綠界通知驗簽失敗或處理失敗
+- unmatchedPayment：已收款但沒有認列進訂單，需要退回`,
     enum: ECPAY_ATTENTION_TYPES,
     enumName: 'EcpayAttentionType',
   })
@@ -38,4 +86,10 @@ export class EcpayAttentionItemDto {
 
   @ApiProperty()
   occurredAt: Date;
+
+  @ApiPropertyOptional({
+    description: '只有 unmatchedPayment 有值',
+    type: EcpayUnmatchedPaymentDto,
+  })
+  unmatchedPayment?: EcpayUnmatchedPaymentDto;
 }

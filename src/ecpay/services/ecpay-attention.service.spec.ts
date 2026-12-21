@@ -67,3 +67,86 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
     });
   });
 });
+
+describe('EcpayAttentionService 已收款未認列', () => {
+  let client: PGlite;
+  let service: EcpayAttentionService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new EcpayAttentionService(db as unknown as DrizzleDB);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    await client.exec('truncate "order", organization cascade');
+    for (const [id, slug] of [
+      [ORG, 'biru'],
+      ['other', 'other'],
+    ])
+      await client.query(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $2, $2, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+        [id, slug],
+      );
+    for (const [id, sellerId, paymentMethod] of [
+      ['o1', ORG, 'Jkopay'],
+      ['o2', 'other', 'Credit'],
+    ])
+      await client.query(
+        `insert into "order" (id, customer, mode, order_number, confirmation_number, payment_method, seller_id, subtotal, payment_date, order_status, reconciled_at)
+         values ($1, '{"name":"客人"}', 'pickup', $1, $1, $3, $2, 100, now(), 'OrderProcessing', now())`,
+        [id, sellerId, paymentMethod],
+      );
+    await client.query(
+      `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, trade_no, paid_amount, paid_at, refund_status, refund_reason, refund_error) values
+       ('manual', 'o1', 'aio', 't-manual', 100, now() - interval '1 minute', 'manual', 'duplicate', null),
+       ('failed', 'o1', 'aio', 't-failed', 100, now() - interval '2 minutes', 'failed', 'cancelled', '已關帳無法退刷'),
+       ('pending-new', 'o1', 'aio', 't-new', 100, now() - interval '5 minutes', 'pending', 'duplicate', null),
+       ('pending-old', 'o1', 'aio', 't-old', 100, now() - interval '2 hours', 'pending', 'amountMismatch', null),
+       ('refunded', 'o1', 'aio', 't-refunded', 100, now() - interval '2 hours', 'refunded', 'duplicate', null),
+       ('recognized', 'o1', 'aio', 't-recognized', 100, now() - interval '2 hours', null, null, null),
+       ('other-org', 'o2', 'aio', 't-other', 100, now() - interval '2 hours', 'manual', 'duplicate', null)`,
+    );
+  });
+
+  it('列出需手動退、綠界拒絕與逾時仍待退回的付款，不列已退回、已認列與其他門市的', async () => {
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items
+        .filter(({ type }) => type === 'unmatchedPayment')
+        .map(({ unmatchedPayment }) => unmatchedPayment?.merchantTradeNo),
+    ).toEqual(['manual', 'failed', 'pending-old']);
+  });
+
+  it('帶出交易編號、實付金額、付款方式、退回狀態與原因', async () => {
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items.find(
+        ({ unmatchedPayment }) =>
+          unmatchedPayment?.merchantTradeNo === 'failed',
+      ),
+    ).toEqual({
+      confirmationNumber: 'o1',
+      detail: '已關帳無法退刷',
+      occurredAt: expect.any(Date),
+      orderId: 'o1',
+      orderNumber: 'o1',
+      type: 'unmatchedPayment',
+      unmatchedPayment: {
+        amount: '100.00',
+        merchantTradeNo: 'failed',
+        paymentMethod: 'Jkopay',
+        refundReason: 'cancelled',
+        refundStatus: 'failed',
+        tradeNo: 't-failed',
+      },
+    });
+  });
+});
