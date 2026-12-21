@@ -217,7 +217,7 @@ export class EcpayController {
         return outcomeOf(false);
       }
 
-      if (outcome === 'handled')
+      if (outcome === 'handled' || outcome === 'refundPending')
         await this.ecpayCallbackLogService.markHandled(logId);
 
       return outcomeOf(true);

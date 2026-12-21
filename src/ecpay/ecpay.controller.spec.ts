@@ -358,6 +358,16 @@ describe('EcpayController 站內付付款結果', () => {
     expect(callbackLog.markHandled).toHaveBeenCalledWith('log');
   });
 
+  it('款項已收但訂單不能認列時已記下待退回，回 1|OK 不讓綠界重送', async () => {
+    ordersService.recordPaymentResult.mockResolvedValue('refundPending');
+
+    await expect(controller.embeddedReturn(notification())).resolves.toBe(
+      '1|OK',
+    );
+    expect(callbackLog.markHandled).toHaveBeenCalledWith('log');
+    expect(callbackLog.markFailed).not.toHaveBeenCalled();
+  });
+
   it('對不上訂單時回 0|FAIL 讓綠界重送', async () => {
     ordersService.recordPaymentResult.mockResolvedValue('unmatched');
 

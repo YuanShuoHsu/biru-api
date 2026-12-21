@@ -275,4 +275,111 @@ describe('OrdersService.createPaymentAttempt', () => {
     expect(ids).toContain('due');
     expect(ids).not.toContain('not-due');
   });
+
+  it('對帳候選不帶已標記待退回的付款嘗試', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
+         ('r2', '{"name":"客人"}', 'counter', '22', 'OrderPaymentDue', 'Credit', 'c22', 'org', 100, now() - interval '2 hours');
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, refund_status, refund_reason) values
+         ('r2-mismatch', 'r2', 'aio', 'pending', 'amountMismatch'),
+         ('r2-open', 'r2', 'aio', null, null);`,
+    );
+
+    const candidates = await service.findOrdersToReconcile(100);
+
+    expect(
+      candidates
+        .find(({ id }) => id === 'r2')
+        ?.attempts.map(({ merchantTradeNo }) => merchantTradeNo),
+    ).toEqual(['r2-open']);
+  });
+
+  describe('收到款但訂單不能認列', () => {
+    const paid = (merchantTradeNo: string, tradeNo: string) => ({
+      MerchantTradeNo: merchantTradeNo,
+      PaymentDate: '2026/12/22 12:00:00',
+      PaymentTypeChargeFee: '3',
+      RtnCode: '1',
+      RtnMsg: '交易成功',
+      TradeAmt: '100',
+      TradeNo: tradeNo,
+    });
+
+    const attempt = async (merchantTradeNo: string) =>
+      (
+        await client.query<{
+          paid_amount: string | null;
+          refund_reason: string | null;
+          refund_status: string | null;
+          trade_no: string | null;
+        }>(
+          'select trade_no, paid_amount, refund_status, refund_reason from ecpay_payment_attempt where merchant_trade_no = $1',
+          [merchantTradeNo],
+        )
+      ).rows[0];
+
+    let paymentService: OrdersService;
+
+    beforeAll(async () => {
+      paymentService = new OrdersService(
+        db as unknown as DrizzleDB,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        { resetDailyLimits: vi.fn().mockResolvedValue(undefined) } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+
+      await client.exec(
+        `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at, payment_date, merchant_trade_no, trade_no) values
+           ('u1', '{"name":"客人"}', 'pickup', '31', 'OrderCancelled', 'Jkopay', 'c31', 'org', 100, now(), null, null, null),
+           ('u2', '{"name":"客人"}', 'pickup', '32', 'OrderProcessing', 'Credit', 'c32', 'org', 100, now(), now(), 'u2-first', 't-first');
+         insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, trade_no, refund_status, refund_reason) values
+           ('u1-late', 'u1', 'aio', null, null, null),
+           ('u2-first', 'u2', 'aio', 't-first', null, null),
+           ('u2-second', 'u2', 'aio', null, null, null);`,
+      );
+    });
+
+    it('取消後才付款：記下付款並標記待退回，同一通知重送不改原因', async () => {
+      await expect(
+        paymentService.recordPaymentResult(paid('u1-late', 't-late')),
+      ).resolves.toBe('refundPending');
+      await client.query(
+        `update ecpay_payment_attempt set refund_status = 'manual' where merchant_trade_no = 'u1-late'`,
+      );
+      await expect(
+        paymentService.recordPaymentResult(paid('u1-late', 't-late')),
+      ).resolves.toBe('refundPending');
+
+      expect(await attempt('u1-late')).toEqual({
+        paid_amount: '100.00',
+        refund_reason: 'cancelled',
+        refund_status: 'manual',
+        trade_no: 't-late',
+      });
+    });
+
+    it('同一張訂單的第二筆付款標記待退回，已認列的那筆不動', async () => {
+      await expect(
+        paymentService.recordPaymentResult(paid('u2-second', 't-second')),
+      ).resolves.toBe('refundPending');
+      await expect(
+        paymentService.recordPaymentResult(paid('u2-first', 't-first')),
+      ).resolves.toBe('handled');
+
+      expect(await attempt('u2-second')).toMatchObject({
+        refund_reason: 'duplicate',
+        refund_status: 'pending',
+      });
+      expect(await attempt('u2-first')).toMatchObject({
+        refund_reason: null,
+        refund_status: null,
+      });
+    });
+  });
 });
