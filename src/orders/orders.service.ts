@@ -52,7 +52,13 @@ import { orderTicketJob, printer } from '../db/schema/printers.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
-import { menu, menuItem, menuSection, modifier } from '../db/schema/menus.js';
+import {
+  menu,
+  menuItem,
+  menuSection,
+  modifier,
+  offer,
+} from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -1557,10 +1563,12 @@ export class OrdersService {
         offerStockChanged.add(sellerId);
 
       if (rule.consumesInventory) {
-        // 客人已付款，庫存不足也不能退回訂單，只能超賣並提醒店員
+        // 客人已付款，庫存不足也不能退回訂單，只能超賣並提醒店員；
+        // 例外是取消後才付款，限量不夠就改退款，不超賣
         const consumed = await this.inventoryTransactionsService.consume(
           id,
           tx,
+          { enforceStock: rule.enforcesStock === true },
         );
         if (consumed.offerStockChanged) offerStockChanged.add(sellerId);
         if (consumed.lowStock.length)
@@ -1909,28 +1917,40 @@ export class OrdersService {
 
       const rule =
         current && findTransition('payment', current.orderStatus, toStatus);
-      if (rule) {
-        const {
-          fired,
-          lowStock,
-          offerStockChanged,
-          updated: [updated],
-        } = await this.runTransition(tx, rule, [current.id], {
-          set: {
-            merchantTradeNo: body.MerchantTradeNo,
-            tradeNo: body.TradeNo,
-            ...(succeeded && {
-              authorizationNo: body.gwsr || undefined,
-              paymentDate: toPaymentDate(body.PaymentDate),
-              paymentMethodId: body.card4no || undefined,
-            }),
-          },
-          where: succeeded
-            ? sql`${order.total} = ${Number(body.TradeAmt)}`
-            : undefined,
-        });
-        if (updated)
-          return { fired, lowStock, offerStockChanged, rule, updated };
+      if (
+        rule &&
+        (!rule.enforcesStock || (await this.isRevivable(tx, current.id)))
+      ) {
+        const transition = (db: typeof tx) =>
+          this.runTransition(db, rule, [current.id], {
+            set: {
+              merchantTradeNo: body.MerchantTradeNo,
+              tradeNo: body.TradeNo,
+              ...(succeeded && {
+                authorizationNo: body.gwsr || undefined,
+                paymentDate: toPaymentDate(body.PaymentDate),
+                paymentMethodId: body.card4no || undefined,
+              }),
+            },
+            where: succeeded
+              ? sql`${order.total} = ${Number(body.TradeAmt)}`
+              : undefined,
+          });
+        const result = rule.enforcesStock
+          ? await tx.transaction(transition).catch((error: unknown) => {
+              if (error instanceof InsufficientStockError) return undefined;
+              throw error;
+            })
+          : await transition(tx);
+        const updated = result?.updated[0];
+        if (result && updated)
+          return {
+            fired: result.fired,
+            lowStock: result.lowStock,
+            offerStockChanged: result.offerStockChanged,
+            rule,
+            updated,
+          };
       }
 
       const refundReason = succeeded
@@ -1970,6 +1990,85 @@ export class OrdersService {
     );
 
     return 'handled';
+  }
+
+  // 取消後才付款：比照下單時的檢查，確定現在還能照原單製作才補回
+  private async isRevivable(
+    tx: Pick<DrizzleDB, 'select'>,
+    orderId: string,
+  ): Promise<boolean> {
+    const [found] = await tx
+      .select({
+        closedAt: organization.closedAt,
+        mode: order.mode,
+        openingHours: organization.openingHours,
+        pickupTime: order.pickupTime,
+        sellerId: order.sellerId,
+      })
+      .from(order)
+      .innerJoin(organization, eq(organization.id, order.sellerId))
+      .where(eq(order.id, orderId));
+    if (!found || found.closedAt) return false;
+
+    const now = new Date();
+    if (found.mode === 'pickup') {
+      if (!found.pickupTime || found.pickupTime <= now) return false;
+    } else {
+      const specialHours = await findSpecialHours(
+        this.db,
+        found.sellerId,
+        new Date(now.getTime() - DAY_MS),
+        new Date(now.getTime() + DAY_MS),
+      );
+      if (!openingCalendar(found.openingHours, specialHours).isOpenAt(now))
+        return false;
+    }
+
+    const items = await tx
+      .select({
+        addOns: orderItem.addOns,
+        menuItemId: orderItem.menuItemId,
+        modifiers: orderItem.modifiers,
+      })
+      .from(orderItem)
+      .where(eq(orderItem.orderId, orderId));
+    const menuItemIds = items.flatMap(({ addOns, menuItemId }) => [
+      menuItemId,
+      ...(addOns ?? []).map((addOn) => addOn.menuItemId),
+    ]);
+    const modifierIds = items.flatMap(({ addOns, modifiers }) =>
+      [modifiers ?? [], ...(addOns ?? []).map((addOn) => addOn.modifiers)]
+        .flat()
+        .map(({ modifierId }) => modifierId),
+    );
+
+    const unavailable = ['SoldOut', 'Discontinued'] as const;
+    const [unavailableOffer] = await tx
+      .select({ id: offer.id })
+      .from(offer)
+      .where(
+        and(
+          inArray(offer.menuItemId, menuItemIds),
+          inArray(offer.availability, [...unavailable]),
+        ),
+      )
+      .limit(1);
+    if (unavailableOffer) return false;
+
+    if (!modifierIds.length) return true;
+
+    const [unavailableModifier] = await tx
+      .select({ id: modifier.id })
+      .from(modifier)
+      .where(
+        and(
+          inArray(modifier.id, modifierIds),
+          inArray(modifier.availability, [...unavailable]),
+        ),
+      )
+      .limit(1);
+
+    return !unavailableModifier;
   }
 
   private attemptOrderId(
@@ -2133,7 +2232,9 @@ export class OrdersService {
       async (tx) => {
         await this.lockOrders(tx, orderIds);
 
-        return this.runTransition(tx, CANCEL_UNPAID_ORDER, orderIds);
+        return this.runTransition(tx, CANCEL_UNPAID_ORDER, orderIds, {
+          set: { paymentExpiredAt: new Date() },
+        });
       },
     );
 

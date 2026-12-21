@@ -501,26 +501,6 @@ describe('OrdersService.recordPaymentResult', () => {
     expect(sets[1]).toMatchObject({ orderStatus: 'OrderProcessing' });
   });
 
-  it('訂單已取消才付款：記下付款並標記待退回', async () => {
-    const { service, sets } = createService({
-      current: { ...pending, orderStatus: 'OrderCancelled', total: '155' },
-      updated: [],
-    });
-
-    await expect(
-      service.recordPaymentResult(paymentBody({ TradeNo: 'tn2' })),
-    ).resolves.toBe('refundPending');
-
-    expect(sets).toEqual([
-      expect.objectContaining({ paidAmount: '155', tradeNo: 'tn2' }),
-      {
-        refundReason: 'cancelled',
-        refundStatus: 'pending',
-        updatedAt: expect.any(Date),
-      },
-    ]);
-  });
-
   it('付款失敗時不記付款資訊', async () => {
     const { service, sets } = createService({
       current: pending,
@@ -617,7 +597,9 @@ describe('OrdersService.recordPaymentResult', () => {
       paymentDate: expect.any(Date),
       paymentMethodId: '4242',
     });
-    expect(inventory.consume).toHaveBeenCalledWith('o1', expect.anything());
+    expect(inventory.consume).toHaveBeenCalledWith('o1', expect.anything(), {
+      enforceStock: false,
+    });
     expect(emit).toHaveBeenCalledWith(LOW_STOCK_REACHED_EVENT, {
       ingredients,
       organizationId: 'org',

@@ -155,6 +155,7 @@ export const order = pgTable(
     tradeNo: text('trade_no'),
     authorizationNo: text('authorization_no'),
     reconciledAt: timestamp('reconciled_at'),
+    paymentExpiredAt: timestamp('payment_expired_at'),
     pointsSettledAt: timestamp('points_settled_at'),
     unattendedNotifiedAt: timestamp('unattended_notified_at'),
     // 不設外鍵：共享單閒置兩小時就刪除，之後仍要靠這個 id 認出同一群組的各輪訂單
