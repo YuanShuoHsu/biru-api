@@ -470,7 +470,7 @@ describe('OrdersService.recordPaymentResult', () => {
     await expect(service.recordPaymentResult(paymentBody())).resolves.toBe(
       'handled',
     );
-    expect(sets[0]).toMatchObject({
+    expect(sets[1]).toMatchObject({
       merchantTradeNo: 'mtn1',
       orderStatus: 'OrderProcessing',
       tradeNo: 'tn1',
@@ -480,34 +480,75 @@ describe('OrdersService.recordPaymentResult', () => {
     expect(firing.schedule).toHaveBeenCalledOnce();
   });
 
-  it('付款成功時把綠界回報的交易服務金額記在這次付款嘗試上', async () => {
+  it('付款成功時把綠界回報的交易、金額與交易服務金額記在這次付款嘗試上', async () => {
     const { service, sets } = createService({
       current: pending,
       updated: [{ ...pending, orderStatus: 'OrderProcessing' }],
     });
 
     await service.recordPaymentResult(
-      paymentBody({ PaymentTypeChargeFee: '4.65' }),
+      paymentBody({ PaymentTypeChargeFee: '4.65', gwsr: '12345' }),
     );
 
-    expect(sets[0]).toEqual({ chargeFee: '4.65', updatedAt: expect.any(Date) });
+    expect(sets[0]).toEqual({
+      authorizationNo: '12345',
+      chargeFee: '4.65',
+      paidAmount: '155',
+      paidAt: new Date('2026-10-22T12:00:00+08:00'),
+      tradeNo: 'tn1',
+      updatedAt: expect.any(Date),
+    });
     expect(sets[1]).toMatchObject({ orderStatus: 'OrderProcessing' });
   });
 
-  it.each([
-    ['付款失敗', { PaymentTypeChargeFee: '4.65', RtnCode: '10100058' }],
-    ['金額格式不對', { PaymentTypeChargeFee: 'abc' }],
-  ])('%s時不記交易服務金額', async (_, overrides) => {
+  it('訂單沒有認列這筆付款時，仍把它記在付款嘗試上', async () => {
+    const { service, sets } = createService({
+      current: { ...pending, orderStatus: 'OrderCancelled' },
+      found: { orderStatus: 'OrderCancelled', total: '155' },
+      updated: [],
+    });
+
+    await expect(
+      service.recordPaymentResult(paymentBody({ TradeNo: 'tn2' })),
+    ).resolves.toBe('unmatched');
+
+    expect(sets).toEqual([
+      expect.objectContaining({ paidAmount: '155', tradeNo: 'tn2' }),
+    ]);
+  });
+
+  it('付款失敗時不記付款資訊', async () => {
     const { service, sets } = createService({
       current: pending,
       updated: [{ ...pending, orderStatus: 'OrderProblem' }],
     });
 
-    await service.recordPaymentResult(paymentBody(overrides));
+    await service.recordPaymentResult(
+      paymentBody({ PaymentTypeChargeFee: '4.65', RtnCode: '10100058' }),
+    );
 
+    expect(sets).not.toContainEqual(
+      expect.objectContaining({ paidAmount: expect.anything() }),
+    );
     expect(sets).not.toContainEqual(
       expect.objectContaining({ chargeFee: expect.anything() }),
     );
+  });
+
+  it('金額格式不對時不記該欄', async () => {
+    const { service, sets } = createService({
+      current: pending,
+      updated: [{ ...pending, orderStatus: 'OrderProcessing' }],
+    });
+
+    await service.recordPaymentResult(
+      paymentBody({ PaymentTypeChargeFee: 'abc', TradeAmt: '1e3' }),
+    );
+
+    expect(sets[0]).toMatchObject({
+      chargeFee: undefined,
+      paidAmount: undefined,
+    });
   });
 
   it('付款失敗轉異常並還券、還庫存、收回殘留的點數，不入點', async () => {
@@ -566,7 +607,7 @@ describe('OrdersService.recordPaymentResult', () => {
         paymentBody({ card4no: '4242', gwsr: '123' }),
       ),
     ).resolves.toBe('handled');
-    expect(sets[0]).toMatchObject({
+    expect(sets[1]).toMatchObject({
       authorizationNo: '123',
       orderStatus: 'OrderProcessing',
       paymentDate: expect.any(Date),

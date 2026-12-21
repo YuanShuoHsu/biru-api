@@ -285,7 +285,7 @@ const toPaymentDate = (value?: string): Date | undefined => {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 };
 
-const toChargeFee = (value?: string): string | undefined =>
+const toAmount = (value?: string): string | undefined =>
   value !== undefined && /^\d{1,8}(\.\d{1,2})?$/.test(value)
     ? value
     : undefined;
@@ -1828,10 +1828,6 @@ export class OrdersService {
       ? 'OrderProcessing'
       : 'OrderProblem';
 
-    const chargeFee = succeeded
-      ? toChargeFee(body.PaymentTypeChargeFee)
-      : undefined;
-
     if (succeeded) {
       const [paid] = await this.db
         .select({ sellerId: order.sellerId })
@@ -1851,10 +1847,17 @@ export class OrdersService {
     }
 
     const transitioned = await this.db.transaction(async (tx) => {
-      if (chargeFee !== undefined)
+      if (succeeded)
         await tx
           .update(ecpayPaymentAttempt)
-          .set({ chargeFee, updatedAt: new Date() })
+          .set({
+            authorizationNo: body.gwsr || undefined,
+            chargeFee: toAmount(body.PaymentTypeChargeFee),
+            paidAmount: toAmount(body.TradeAmt),
+            paidAt: toPaymentDate(body.PaymentDate),
+            tradeNo: body.TradeNo || undefined,
+            updatedAt: new Date(),
+          })
           .where(eq(ecpayPaymentAttempt.merchantTradeNo, body.MerchantTradeNo));
 
       const [current] = await tx
