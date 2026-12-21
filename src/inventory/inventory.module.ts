@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ImagesModule } from '../images/images.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 
+import { IngredientImportService } from './ingredient-import.service.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsController } from './ingredients.controller.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -36,6 +37,7 @@ import { SuppliersService } from './suppliers.service.js';
     SuppliersController,
   ],
   providers: [
+    IngredientImportService,
     IngredientPriceHistoryService,
     IngredientsService,
     InventoryNotificationsService,

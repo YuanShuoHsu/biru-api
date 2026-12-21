@@ -1,0 +1,429 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+
+import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../test/pglite.js';
+import { auditLog } from '../db/schema/audit.js';
+import * as schema from '../db/schema/index.js';
+import {
+  ingredient,
+  ingredientPriceHistory,
+  inventoryLot,
+  inventoryTransaction,
+  recipe,
+  supplier,
+} from '../db/schema/inventory.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
+
+import { IngredientImportService } from './ingredient-import.service.js';
+import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
+import { InventoryTransactionsService } from './inventory-transactions.service.js';
+
+const ORG = 'org';
+const ACTOR = { id: 'amy', name: 'Amy', email: 'amy@example.com' };
+
+const HEADER =
+  'name.zh-TW,name.en,name.ja,name.ko,name.zh-CN,unitCode,price,eligibleQuantity,eligibleQuantityUnitCode';
+const NAMES = (zhTW: string) => `${zhTW},${zhTW},${zhTW},${zhTW},${zhTW}`;
+
+const csv = (...lines: string[]) => Buffer.from(lines.join('\r\n'));
+
+const NAME = { en: '牛奶', ja: '牛奶', ko: '牛奶', 'zh-CN': '牛奶' };
+
+describe('IngredientImportService', () => {
+  let client: PGlite;
+  let db: DrizzleDB;
+  let eventEmitter: EventEmitter2;
+  let service: IngredientImportService;
+
+  const run = (
+    file: Buffer,
+    options: Partial<Parameters<IngredientImportService['import']>[2]> = {},
+  ) =>
+    service.import(ORG, file, {
+      canCreate: true,
+      canUpdate: true,
+      actor: ACTOR,
+      ...options,
+    });
+
+  const ingredients = () =>
+    db
+      .select()
+      .from(ingredient)
+      .where(eq(ingredient.organizationId, ORG))
+      .orderBy(ingredient.sortOrder);
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
+    eventEmitter = new EventEmitter2();
+    const priceHistory = new IngredientPriceHistoryService(db);
+    service = new IngredientImportService(
+      db,
+      priceHistory,
+      new InventoryTransactionsService(db, eventEmitter, priceHistory),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    eventEmitter.removeAllListeners();
+    await client.exec(
+      'truncate audit_log, ingredient, supplier, recipe, organization, "user" cascade',
+    );
+    await client.query(
+      `insert into "user" (id, name, first_name, email, lang) values ($1, $2, $2, $3, 'zh-TW')`,
+      [ACTOR.id, ACTOR.name, ACTOR.email],
+    );
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+      [ORG],
+    );
+    await db.insert(supplier).values([
+      { id: 'cross', name: '全國食材廣場', organizationId: ORG },
+      { id: 'uji', name: '宇治', organizationId: ORG },
+    ]);
+    await db.insert(ingredient).values({
+      id: 'milk',
+      organizationId: ORG,
+      name: { 'zh-TW': '牛奶', ...NAME },
+      brand: '光泉',
+      unitCode: 'MLT',
+      price: '90.00',
+      eligibleQuantity: '936.000',
+      eligibleQuantityUnitCode: 'MLT',
+      inventoryLevel: '1000.000',
+      lowStockThreshold: '500.000',
+    });
+  });
+
+  it('範本可以原樣匯入', async () => {
+    await expect(
+      run(Buffer.from(service.template()), { dryRun: true }),
+    ).resolves.toEqual({ rows: [{ row: 2, action: 'create', errors: [] }] });
+  });
+
+  it('dryRun 只回傳每列結果，不寫入', async () => {
+    const result = await run(
+      csv(
+        HEADER + ',inventoryLevel',
+        `${NAMES('牛奶')},MLT,95,936,MLT,200`,
+        `${NAMES('抹茶粉')},GRM,950,100,GRM,500`,
+      ),
+      { dryRun: true },
+    );
+
+    expect(result.rows).toEqual([
+      { row: 2, action: 'update', errors: [] },
+      { row: 3, action: 'create', errors: [] },
+    ]);
+    expect(await ingredients()).toMatchObject([
+      { id: 'milk', price: '90.00', inventoryLevel: '1000.000' },
+    ]);
+    expect(await db.select().from(inventoryTransaction)).toEqual([]);
+    expect(await db.select().from(auditLog)).toEqual([]);
+  });
+
+  it('新增的食材對應供應商並以期初庫存寫入盤點帳本', async () => {
+    const { rows } = await run(
+      csv(
+        `${HEADER},supplier,shelfLifeDays,unlimitedStock,inventoryLevel`,
+        ` 抹茶粉 ,Matcha,抹茶,말차,抹茶粉,GRM,950,100,GRM, 全國食材廣場 ,365,FALSE,500`,
+      ),
+    );
+
+    expect(rows).toEqual([{ row: 2, action: 'create', errors: [] }]);
+    const [created, milk] = await ingredients();
+    expect(created).toMatchObject({
+      name: { 'zh-TW': '抹茶粉', en: 'Matcha' },
+      supplierId: 'cross',
+      shelfLifeDays: 365,
+      unlimitedStock: false,
+      inventoryLevel: '500.000',
+      sortOrder: 0,
+    });
+    expect(milk).toMatchObject({ id: 'milk', sortOrder: 1 });
+    expect(
+      await db
+        .select({
+          quantity: inventoryTransaction.quantity,
+          openingStock: inventoryTransaction.openingStock,
+          createdBy: inventoryTransaction.createdBy,
+        })
+        .from(inventoryTransaction),
+    ).toEqual([{ quantity: '500.000', openingStock: true, createdBy: 'amy' }]);
+    expect(
+      await db
+        .select({ remaining: inventoryLot.remaining })
+        .from(inventoryLot)
+        .where(eq(inventoryLot.ingredientId, created.id)),
+    ).toEqual([{ remaining: '500.000' }]);
+    expect(
+      await db
+        .select({ ingredientId: ingredientPriceHistory.ingredientId })
+        .from(ingredientPriceHistory),
+    ).toEqual([{ ingredientId: created.id }]);
+    expect(
+      await db
+        .select({
+          action: auditLog.action,
+          resource: auditLog.resource,
+          resourceId: auditLog.resourceId,
+          actorEmail: auditLog.actorEmail,
+          inventoryLevel: auditLog.changes,
+        })
+        .from(auditLog),
+    ).toEqual([
+      {
+        action: 'create',
+        resource: 'ingredient',
+        resourceId: created.id,
+        actorEmail: ACTOR.email,
+        inventoryLevel: expect.objectContaining({
+          inventoryLevel: { before: null, after: '500.000' },
+          supplierId: { before: null, after: 'cross' },
+        }),
+      },
+    ]);
+  });
+
+  it('同名的食材就更新、留白的欄位不改，庫存不同時記一筆盤點', async () => {
+    const lowStock = vi.fn();
+    eventEmitter.on(LOW_STOCK_REACHED_EVENT, lowStock);
+
+    const { rows } = await run(
+      csv(
+        `${HEADER},brand,supplier,inventoryLevel`,
+        `${NAMES('牛奶')},MLT,95,936,MLT,,宇治,400`,
+      ),
+    );
+
+    expect(rows).toEqual([{ row: 2, action: 'update', errors: [] }]);
+    expect(await ingredients()).toMatchObject([
+      {
+        id: 'milk',
+        brand: '光泉',
+        price: '95.00',
+        supplierId: 'uji',
+        inventoryLevel: '400.000',
+      },
+    ]);
+    expect(
+      await db
+        .select({
+          quantity: inventoryTransaction.quantity,
+          openingStock: inventoryTransaction.openingStock,
+          createdBy: inventoryTransaction.createdBy,
+        })
+        .from(inventoryTransaction),
+    ).toEqual([
+      { quantity: '-600.000', openingStock: false, createdBy: 'amy' },
+    ]);
+    expect(lowStock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: ORG,
+        ingredients: [expect.objectContaining({ id: 'milk' })],
+      }),
+    );
+    expect(
+      await db
+        .select({ action: auditLog.action, changes: auditLog.changes })
+        .from(auditLog),
+    ).toEqual([
+      {
+        action: 'update',
+        changes: {
+          price: { before: '90.00', after: '95.00' },
+          supplierId: { before: null, after: 'uji' },
+          inventoryLevel: { before: '1000.000', after: '400.000' },
+        },
+      },
+    ]);
+  });
+
+  it('庫存與帳上相同時不記盤點', async () => {
+    await run(
+      csv(`${HEADER},inventoryLevel`, `${NAMES('牛奶')},MLT,90,936,MLT,1000`),
+    );
+
+    expect(await db.select().from(inventoryTransaction)).toEqual([]);
+    expect(await db.select().from(auditLog)).toEqual([]);
+  });
+
+  it('逐列回報錯誤，任一列有錯就整個檔案都不寫入', async () => {
+    await db.insert(recipe).values({
+      id: 'syrup-recipe',
+      organizationId: ORG,
+      name: { 'zh-TW': '糖漿' },
+    });
+    await db.insert(ingredient).values({
+      id: 'syrup',
+      organizationId: ORG,
+      name: { 'zh-TW': '糖漿' },
+      unitCode: 'MLT',
+      recipeId: 'syrup-recipe',
+    });
+
+    const file = csv(
+      `${HEADER},supplier`,
+      `${NAMES('抹茶粉')},GRM,950,100,GRM,`,
+      `${NAMES('可可粉')},GRM,950,100,MLT,不存在`,
+      `${NAMES('糖漿')},MLT,1,1,MLT,`,
+      `可可,,,,,GRM,950,100,GRM,`,
+    );
+
+    expect((await run(file, { dryRun: true })).rows).toEqual([
+      { row: 2, action: 'create', errors: [] },
+      {
+        row: 3,
+        action: 'error',
+        errors: [
+          {
+            column: 'supplier',
+            code: 'importSupplierNotFound',
+            message: 'importSupplierNotFound',
+          },
+          {
+            column: 'eligibleQuantityUnitCode',
+            code: 'importValueInvalid',
+            message: 'importValueInvalid',
+          },
+        ],
+      },
+      {
+        row: 4,
+        action: 'error',
+        errors: [
+          {
+            column: 'name.zh-TW',
+            code: 'importIngredientSourced',
+            message: 'importIngredientSourced',
+          },
+        ],
+      },
+      {
+        row: 5,
+        action: 'error',
+        errors: [
+          {
+            column: 'name',
+            code: 'importValueInvalid',
+            message: 'importValueInvalid',
+          },
+        ],
+      },
+    ]);
+    await expect(run(file)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'importRowsInvalid' }),
+    });
+    expect(await ingredients()).toHaveLength(2);
+  });
+
+  it.each(['image', 'recipeId', 'transactionNote', 'allergens'])(
+    '範本以外的欄位 %s 都算錯誤',
+    async (column) => {
+      const { rows } = await run(
+        csv(`${HEADER},${column}`, `${NAMES('甲')},GRM,1,1,GRM,x`),
+        { dryRun: true },
+      );
+
+      expect(rows).toEqual([
+        {
+          row: 2,
+          action: 'error',
+          errors: [
+            {
+              column,
+              code: 'importValueInvalid',
+              message: 'importValueInvalid',
+            },
+          ],
+        },
+      ]);
+    },
+  );
+
+  it('檔案內同名、既有資料或供應商有多筆同名時不知道要對應哪一筆', async () => {
+    await db.insert(ingredient).values({
+      id: 'milk-2',
+      organizationId: ORG,
+      name: { 'zh-TW': '牛奶' },
+      unitCode: 'MLT',
+    });
+    await db
+      .insert(supplier)
+      .values({ id: 'uji-2', name: '宇治', organizationId: ORG });
+
+    const { rows } = await run(
+      csv(
+        `${HEADER},supplier`,
+        `${NAMES('甲')},GRM,1,1,GRM,`,
+        `${NAMES('甲')},GRM,1,1,GRM,`,
+        `${NAMES('牛奶')},MLT,1,1,MLT,`,
+        `${NAMES('乙')},GRM,1,1,GRM,宇治`,
+      ),
+      { dryRun: true },
+    );
+
+    expect(
+      rows.map(({ errors }) =>
+        errors.map(({ code, column }) => `${column}:${code}`),
+      ),
+    ).toEqual([
+      [],
+      ['name.zh-TW:importNameDuplicated'],
+      ['name.zh-TW:importNameAmbiguous'],
+      ['supplier:importNameAmbiguous'],
+    ]);
+  });
+
+  it('寫入途中失敗時整批回滾', async () => {
+    await expect(
+      run(
+        csv(
+          `${HEADER},note,inventoryLevel`,
+          `${NAMES('甲')},GRM,1,1,GRM,ok,10`,
+          `${NAMES('牛奶')},MLT,1,1,MLT,ok,5`,
+          `${NAMES('乙')},GRM,1,1,GRM,"\u0000",`,
+        ),
+      ),
+    ).rejects.toThrow();
+
+    expect(await ingredients()).toMatchObject([
+      { id: 'milk', price: '90.00', inventoryLevel: '1000.000', sortOrder: 0 },
+    ]);
+    expect(await db.select().from(inventoryTransaction)).toEqual([]);
+    expect(await db.select().from(auditLog)).toEqual([]);
+  });
+
+  it('缺少新增或更新權限時拒絕需要它的檔案', async () => {
+    await expect(
+      run(csv(HEADER, `${NAMES('甲')},GRM,1,1,GRM`), {
+        dryRun: true,
+        canCreate: false,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      run(csv(HEADER, `${NAMES('牛奶')},MLT,1,1,MLT`), {
+        dryRun: true,
+        canUpdate: false,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      run(csv(HEADER, `${NAMES('牛奶')},MLT,1,1,MLT`), {
+        dryRun: true,
+        canCreate: false,
+      }),
+    ).resolves.toMatchObject({ rows: [{ action: 'update' }] });
+  });
+});

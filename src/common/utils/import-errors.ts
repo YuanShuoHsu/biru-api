@@ -7,9 +7,11 @@ export const importErrorCodes = [
   'importFileInvalid',
   'importFileMalformed',
   'importFileNotUtf8',
+  'importIngredientSourced',
   'importNameAmbiguous',
   'importNameDuplicated',
   'importRowsInvalid',
+  'importSupplierNotFound',
   'importValueInvalid',
 ] as const;
 

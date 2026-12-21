@@ -270,9 +270,11 @@
     "importFileInvalid": "1 MB 以下の CSV ファイルをアップロードしてください",
     "importFileMalformed": "CSV の形式が正しくありません。見出し行に空欄や重複した列名がないこと、引用符が閉じていることを確認してください",
     "importFileNotUtf8": "ファイルが UTF-8 ではありません。表計算ソフトで「CSV UTF-8」として保存してからアップロードしてください",
+    "importIngredientSourced": "この食材はレシピから作る自家製の半製品のため、インポートで更新できません",
     "importNameAmbiguous": "同じ名前のデータが複数あるため、どれを更新するか判断できません。先に管理画面で名前を変更してください",
     "importNameDuplicated": "ファイル内に同じ名前の行がほかにもあります",
     "importRowsInvalid": "一部の行にエラーがあるため、ファイル全体を保存しませんでした。修正してからもう一度インポートしてください",
+    "importSupplierNotFound": "この名前の仕入先が見つかりません。先に仕入先を作成するか、名前を確認してください",
     "importValueInvalid": "「{column}」列の値が無効です"
   },
   "inventory": {

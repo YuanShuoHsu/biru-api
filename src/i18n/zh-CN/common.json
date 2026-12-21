@@ -270,9 +270,11 @@
     "importFileInvalid": "请上传不超过 1 MB 的 CSV 文件",
     "importFileMalformed": "CSV 格式不正确：请确认标题行没有空白或重复的字段名称，且引号都成对",
     "importFileNotUtf8": "文件不是 UTF-8 编码，请在电子表格软件中另存为“CSV UTF-8”后再上传",
+    "importIngredientSourced": "这项食材是由食谱自制的半成品，不能通过导入更新",
     "importNameAmbiguous": "已有多条同名的数据，无法判断要更新哪一条，请先在后台改名",
     "importNameDuplicated": "文件中已有同名的行",
     "importRowsInvalid": "部分行有错误，整个文件都没有写入，请修正后再导入",
+    "importSupplierNotFound": "找不到这个名称的供应商，请先建立供应商或确认名称",
     "importValueInvalid": "“{column}”字段的值无效"
   },
   "inventory": {
