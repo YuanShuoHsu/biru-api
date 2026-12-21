@@ -304,6 +304,8 @@ const ORDER_RECEIPT_COLUMNS = {
   tradeNo: true,
   partySize: true,
   pickupTime: true,
+  fireAt: true,
+  firedAt: true,
   tableNumber: true,
   discount: true,
   discountCode: true,

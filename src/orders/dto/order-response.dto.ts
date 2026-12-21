@@ -202,6 +202,15 @@ export class OrderResponseDto {
   @ApiPropertyOptional() tradeNo?: string | null;
   @ApiPropertyOptional() partySize?: number | null;
   @ApiPropertyOptional() pickupTime?: Date | null;
+  @ApiPropertyOptional({
+    description:
+      '付款時排定的開始製作時間：預約單為取餐時間減去預估製作分鐘數，且至少提前自取前置時間；付款時已過或不是預約單則為付款時間。未付款，或此欄位上線時已取消或轉異常的訂單為 null',
+  })
+  fireAt?: Date | null;
+  @ApiPropertyOptional({
+    description: '實際開始製作的時間；還沒開始製作為 null',
+  })
+  firedAt?: Date | null;
   @ApiPropertyOptional() tableNumber?: number | null;
   @ApiPropertyOptional() discount?: string | null;
   @ApiPropertyOptional() discountCode?: string | null;
