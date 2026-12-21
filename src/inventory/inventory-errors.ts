@@ -48,6 +48,7 @@ export const inventoryErrorCodes = [
   'recipeMenuItemTaken',
   'recipeModifierTaken',
   'recipeNotFound',
+  'recipePdfUnsupportedCharacter',
   'recipeYieldUnpaired',
   'shelfLifeDaysOnSourcedIngredient',
   'sourceRecipeHasMenuItem',

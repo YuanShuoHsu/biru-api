@@ -7,17 +7,24 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { I18nLang } from 'nestjs-i18n';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdsDto } from '../common/dto/ids.dto.js';
+import { toLanguage } from '../common/utils/language.js';
 
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import {
+  ApiQrCardPdf,
+  qrCardPdfFile,
+} from '../orders/qr-card-pdf.decorator.js';
 
 import {
   CreateRecipeIngredientDto,
@@ -31,6 +38,7 @@ import {
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
 import { MenuStockInterceptor } from './menu-stock.interceptor.js';
+import { recipePdfName } from './recipe-pdf.service.js';
 import { RecipesService } from './recipes.service.js';
 
 @ApiTags('inventory')
@@ -47,6 +55,25 @@ export class RecipesController {
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
   ): Promise<RecipeResponseDto> {
     return this.recipesService.findOne(recipeId, canReadPurchasing);
+  }
+
+  @Get('pdf')
+  @Roles({ inventory: ['read'] }, 'recipeId')
+  @ApiOperation({ summary: '下載食譜 PDF（A4）' })
+  @ApiQrCardPdf()
+  async pdf(
+    @Param('recipeId') recipeId: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    return qrCardPdfFile(
+      await this.recipesService.pdf(
+        recipeId,
+        canReadPurchasing,
+        toLanguage(lang),
+      ),
+      recipePdfName(recipeId),
+    );
   }
 
   @Patch()

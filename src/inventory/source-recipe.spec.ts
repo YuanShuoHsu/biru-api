@@ -26,6 +26,7 @@ import {
   bindMenuItemByRecipeName,
   bindRecipeByMenuItemName,
 } from './recipe-menu-item-binding.js';
+import type { RecipePdfService } from './recipe-pdf.service.js';
 import { RecipesService } from './recipes.service.js';
 
 const ORG = 'org';
@@ -67,7 +68,7 @@ describe('來源食譜', () => {
         get: () => undefined,
       } as unknown as ConfigService),
     );
-    recipes = new RecipesService(db);
+    recipes = new RecipesService(db, {} as RecipePdfService);
   }, 60_000);
 
   afterAll(async () => {

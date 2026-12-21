@@ -37,6 +37,14 @@ describe('OrganizationInventoryController', () => {
     expect(rolesOf('createIngredientBatch').action).toEqual(roles.action);
   });
 
+  it('整本食譜 PDF 與食譜列表同樣需要庫存的讀取權限', () => {
+    expect(rolesOf('findAllRecipesPdf')).toEqual(rolesOf('findAllRecipes'));
+    expect(rolesOf('findAllRecipesPdf')).toEqual({
+      action: { inventory: ['read'] },
+      organizationParam: 'organizationSlug',
+    });
+  });
+
   it('營業日資訊開放給門市的任何成員', () => {
     expect(rolesOf('findBusinessDay')).toEqual({
       organizationParam: 'organizationSlug',
