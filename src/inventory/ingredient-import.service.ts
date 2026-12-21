@@ -19,7 +19,6 @@ import {
 import type { Language } from '../db/schema/enums.js';
 import { ingredient, supplier } from '../db/schema/inventory.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import type { LowStockReachedEvent } from '../events/low-stock-reached.event.js';
 import { toCsv } from '../reports/report-csv.service.js';
 
 import { CreateIngredientDto } from './dto/create-ingredient.dto.js';
@@ -168,7 +167,7 @@ export class IngredientImportService {
         .where(eq(supplier.organizationId, organizationId)),
     ]);
     const suppliersNamed = (name: string) =>
-      suppliers.filter((found) => found.name === name);
+      suppliers.filter((found) => found.name.trim() === name);
 
     const planned = planImportRows(
       rows,
@@ -176,7 +175,7 @@ export class IngredientImportService {
       {
         column: MATCHED_NAME_COLUMN,
         data: ({ name }) => name['zh-TW'] ?? '',
-        existing: ({ name }) => name['zh-TW'] ?? '',
+        existing: ({ name }) => name['zh-TW']?.trim() ?? '',
       },
       {
         ...options,
@@ -221,9 +220,16 @@ export class IngredientImportService {
     );
     if (options.dryRun) return result;
 
-    const lowStock: LowStockReachedEvent['ingredients'] = [];
+    const created = planned.filter(({ data, existing }) => data && !existing);
     await this.db.transaction(async (tx) => {
-      for (const { record, data, existing } of planned) {
+      if (created.length)
+        await tx
+          .update(ingredient)
+          .set({ sortOrder: sql`${ingredient.sortOrder} + ${created.length}` })
+          .where(eq(ingredient.organizationId, organizationId));
+
+      for (const planRow of planned) {
+        const { record, data, existing } = planRow;
         if (!data) continue;
         const { inventoryLevel, ...fields } = data;
         const supplierName = supplierNameOf(record);
@@ -232,11 +238,6 @@ export class IngredientImportService {
           supplierId: supplierName ? suppliersNamed(supplierName)[0].id : null,
         };
 
-        if (!existing)
-          await tx
-            .update(ingredient)
-            .set({ sortOrder: sql`${ingredient.sortOrder} + 1` })
-            .where(eq(ingredient.organizationId, organizationId));
         const [row] = existing
           ? await tx
               .update(ingredient)
@@ -249,7 +250,12 @@ export class IngredientImportService {
               .returning()
           : await tx
               .insert(ingredient)
-              .values({ ...values, id: randomUUID(), organizationId })
+              .values({
+                ...values,
+                id: randomUUID(),
+                organizationId,
+                sortOrder: created.indexOf(planRow),
+              })
               .returning();
         if (!row) throw notFoundError('ingredientNotFound');
         await this.ingredientPriceHistoryService.record(
@@ -258,33 +264,30 @@ export class IngredientImportService {
           options.actor.id,
         );
 
-        let after = row;
-        if (
-          inventoryLevel != null &&
-          Number(inventoryLevel) !== Number(row.inventoryLevel)
-        ) {
-          const counted = await this.inventoryTransactionsService.recordCount(
-            row.id,
-            { inventoryLevel },
-            tx,
-            options.actor.id,
-            { openingStock: !existing },
-          );
-          after = { ...row, inventoryLevel: counted.created.balance };
-          lowStock.push(...counted.lowStock);
-        }
+        const opened =
+          !existing && inventoryLevel != null && Number(inventoryLevel)
+            ? await this.inventoryTransactionsService.recordCount(
+                row.id,
+                { inventoryLevel },
+                tx,
+                options.actor.id,
+                { openingStock: true },
+              )
+            : null;
 
         await insertImportAudit(
           tx,
           'ingredient',
           organizationId,
           options.actor,
-          existing,
-          after,
+          existing && {
+            ...existing,
+            sortOrder: existing.sortOrder + created.length,
+          },
+          opened ? { ...row, inventoryLevel: opened.created.balance } : row,
         );
       }
     });
-    this.inventoryTransactionsService.notifyLowStock(organizationId, lowStock);
 
     return result;
   }

@@ -17,7 +17,6 @@ import {
   supplier,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
 
 import { IngredientImportService } from './ingredient-import.service.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
@@ -37,7 +36,6 @@ const NAME = { en: '牛奶', ja: '牛奶', ko: '牛奶', 'zh-CN': '牛奶' };
 describe('IngredientImportService', () => {
   let client: PGlite;
   let db: DrizzleDB;
-  let eventEmitter: EventEmitter2;
   let service: IngredientImportService;
 
   const run = (
@@ -63,12 +61,11 @@ describe('IngredientImportService', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    eventEmitter = new EventEmitter2();
     const priceHistory = new IngredientPriceHistoryService(db);
     service = new IngredientImportService(
       db,
       priceHistory,
-      new InventoryTransactionsService(db, eventEmitter, priceHistory),
+      new InventoryTransactionsService(db, new EventEmitter2(), priceHistory),
     );
   }, 60_000);
 
@@ -77,7 +74,6 @@ describe('IngredientImportService', () => {
   });
 
   beforeEach(async () => {
-    eventEmitter.removeAllListeners();
     await client.exec(
       'truncate audit_log, ingredient, supplier, recipe, organization, "user" cascade',
     );
@@ -197,10 +193,7 @@ describe('IngredientImportService', () => {
     ]);
   });
 
-  it('同名的食材就更新、留白的欄位不改，庫存不同時記一筆盤點', async () => {
-    const lowStock = vi.fn();
-    eventEmitter.on(LOW_STOCK_REACHED_EVENT, lowStock);
-
+  it('同名的食材就更新、留白的欄位不改，期初庫存只用在新增', async () => {
     const { rows } = await run(
       csv(
         `${HEADER},brand,supplier,inventoryLevel`,
@@ -215,26 +208,11 @@ describe('IngredientImportService', () => {
         brand: '光泉',
         price: '95.00',
         supplierId: 'uji',
-        inventoryLevel: '400.000',
+        inventoryLevel: '1000.000',
+        sortOrder: 0,
       },
     ]);
-    expect(
-      await db
-        .select({
-          quantity: inventoryTransaction.quantity,
-          openingStock: inventoryTransaction.openingStock,
-          createdBy: inventoryTransaction.createdBy,
-        })
-        .from(inventoryTransaction),
-    ).toEqual([
-      { quantity: '-600.000', openingStock: false, createdBy: 'amy' },
-    ]);
-    expect(lowStock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        organizationId: ORG,
-        ingredients: [expect.objectContaining({ id: 'milk' })],
-      }),
-    );
+    expect(await db.select().from(inventoryTransaction)).toEqual([]);
     expect(
       await db
         .select({ action: auditLog.action, changes: auditLog.changes })
@@ -245,19 +223,53 @@ describe('IngredientImportService', () => {
         changes: {
           price: { before: '90.00', after: '95.00' },
           supplierId: { before: null, after: 'uji' },
-          inventoryLevel: { before: '1000.000', after: '400.000' },
         },
       },
     ]);
   });
 
-  it('庫存與帳上相同時不記盤點', async () => {
-    await run(
-      csv(`${HEADER},inventoryLevel`, `${NAMES('牛奶')},MLT,90,936,MLT,1000`),
+  it('既有食材的名稱前後有空白也比對得到', async () => {
+    await db
+      .update(ingredient)
+      .set({ name: { 'zh-TW': ' 牛奶 ', ...NAME } })
+      .where(eq(ingredient.id, 'milk'));
+
+    await expect(
+      run(csv(HEADER, `${NAMES('牛奶')},MLT,90,936,MLT`), { dryRun: true }),
+    ).resolves.toEqual({ rows: [{ row: 2, action: 'update', errors: [] }] });
+  });
+
+  it('新增的食材依 CSV 順序排在最前面，沒有變更的更新列不記異動', async () => {
+    const { rows } = await run(
+      csv(
+        `${HEADER},brand`,
+        `${NAMES('甲')},GRM,1,1,GRM,`,
+        `${NAMES('乙')},GRM,1,1,GRM,`,
+        `${NAMES('牛奶')},MLT,90,936,MLT,光泉`,
+      ),
     );
 
-    expect(await db.select().from(inventoryTransaction)).toEqual([]);
-    expect(await db.select().from(auditLog)).toEqual([]);
+    expect(rows.map(({ action }) => action)).toEqual([
+      'create',
+      'create',
+      'update',
+    ]);
+    expect(
+      (await ingredients()).map(({ name, sortOrder }) => [
+        name['zh-TW'],
+        sortOrder,
+      ]),
+    ).toEqual([
+      ['甲', 0],
+      ['乙', 1],
+      ['牛奶', 2],
+    ]);
+    expect(
+      await db
+        .select({ action: auditLog.action })
+        .from(auditLog)
+        .orderBy(auditLog.action),
+    ).toEqual([{ action: 'create' }, { action: 'create' }]);
   });
 
   it('逐列回報錯誤，任一列有錯就整個檔案都不寫入', async () => {
@@ -362,7 +374,7 @@ describe('IngredientImportService', () => {
     });
     await db
       .insert(supplier)
-      .values({ id: 'uji-2', name: '宇治', organizationId: ORG });
+      .values({ id: 'uji-2', name: ' 宇治 ', organizationId: ORG });
 
     const { rows } = await run(
       csv(
