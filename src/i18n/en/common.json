@@ -437,6 +437,14 @@
       "option": "{name}: {values}",
       "porkOrigin": "Pork origin: {values}",
       "separator": ", ",
+      "spiceLegend": "Chili icons mark a fixed spice level that can't be changed:",
+      "spiceLevel": {
+        "NotSpicy": "Not spicy",
+        "MildSpicy": "Mild",
+        "LittleSpicy": "Slightly spicy",
+        "MediumSpicy": "Medium spicy",
+        "ExtraSpicy": "Extra spicy"
+      },
       "vegetarian": {
         "Vegan": "Vegan",
         "Ovo": "Ovo-vegetarian",

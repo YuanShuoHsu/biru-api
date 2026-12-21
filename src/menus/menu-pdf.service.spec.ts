@@ -729,6 +729,80 @@ describe('MenuPdfService', () => {
     ).toEqual([]);
   });
 
+  const recordChilies = () => {
+    const original = PDFDocument.prototype.path;
+    const chilies: { x: number; y: number }[] = [];
+    vi.spyOn(PDFDocument.prototype, 'path').mockImplementation(function (
+      this: PDFKit.PDFDocument & { _ctm: number[] },
+      path: string,
+    ) {
+      // 每顆辣椒畫果身、蒂頭和梗三條路徑，只數果身
+      if (path.startsWith('M12.6 4.6'))
+        chilies.push({ x: this._ctm[4], y: this._ctm[5] });
+      return original.call(this, path);
+    } as never);
+    return chilies;
+  };
+
+  it('draws one chili per fixed spice level right of the item name and a legend of the levels used', async () => {
+    const menu = menuOf([{ name: '炒麵', items: 3 }]);
+    const [medium, mild, notSpicy] = menu.sections[0].menuItems;
+    medium.fixedSpiceLevel = 'MediumSpicy';
+    mild.fixedSpiceLevel = 'MildSpicy';
+    notSpicy.fixedSpiceLevel = 'NotSpicy';
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+    const chilies = recordChilies();
+    const { drawn } = recordText();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    // 品項 3 + 1，圖例 1 + 3；不辣不畫
+    expect(chilies).toHaveLength(8);
+    const nameOf = (text: string) => drawn.find((run) => run.text === text)!;
+    const mediumName = nameOf('炒麵 1');
+    const pageHeight = 841.89;
+    const itemChilies = chilies.filter(
+      ({ y }) => pageHeight - y < mediumName.bottom + 1,
+    );
+    expect(itemChilies.slice(0, 3).every(({ x }) => x > mediumName.right)).toBe(
+      true,
+    );
+
+    const legend = nameOf('辣椒圖示為固定辣度，不能調整：');
+    const currency = drawn.find((run) => run.text.startsWith('價格以'))!;
+    expect(legend.bottom).toBeLessThanOrEqual(currency.y);
+    const legendRow = drawn
+      .filter((run) => run.y === legend.y)
+      .sort((a, b) => a.x - b.x)
+      .map(({ text }) => text);
+    expect(legendRow).toEqual([
+      '辣椒圖示為固定辣度，不能調整：',
+      '微辣',
+      '中辣',
+    ]);
+    const lastItemLine = Math.max(
+      ...drawn
+        .filter((run) => run.y < legend.y && run !== legend)
+        .map(({ bottom }) => bottom),
+    );
+    expect(lastItemLine).toBeLessThanOrEqual(legend.y);
+  });
+
+  it('draws no chilies or legend when no item has a fixed spice level', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '炒麵', items: 2 }]),
+    );
+    const chilies = recordChilies();
+    const translate = vi.spyOn(service['i18n'], 't');
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    expect(chilies).toEqual([]);
+    expect(
+      translate.mock.calls.filter(([key]) => key.includes('spice')),
+    ).toEqual([]);
+  });
+
   it.each(languagesEnum.enumValues)(
     'has glyphs in both weights of its font for every %s label',
     (lang) => {

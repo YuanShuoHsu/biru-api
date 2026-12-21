@@ -8,7 +8,7 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
-import type { Allergen, Language } from '../db/schema/enums.js';
+import type { Allergen, Language, SpiceLevel } from '../db/schema/enums.js';
 import { menu as menuTable } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -49,8 +49,10 @@ type PdfLabel =
   | 'option'
   | 'porkOrigin'
   | 'separator'
+  | 'spiceLegend'
   | 'withOption'
   | `allergen.${Allergen}`
+  | `spiceLevel.${SpiceLevel}`
   | `vegetarian.${VegetarianCategory}`;
 
 // 法定標示（豬牛肉原產地、基因改造）要以中文標示，菜單註記字體長寬不得小於 4 公釐
@@ -67,6 +69,22 @@ const COLUMN_GAP = mm(12);
 const NOTE_GAP = mm(6);
 const LOGO_WIDTH = mm(26);
 const LOGO_GAP = mm(6);
+// 固定辣度用辣椒數表示，不辣不畫
+const CHILI_COUNT: Record<SpiceLevel, number> = {
+  NotSpicy: 0,
+  MildSpicy: 1,
+  LittleSpicy: 2,
+  MediumSpicy: 3,
+  ExtraSpicy: 4,
+};
+const CHILI_GAP = px(1.5);
+// 辣椒圖示以 16 x 16 的路徑畫（x 約 1 到 15）：果身、蒂頭、梗
+const CHILI_POD =
+  'M12.6 4.6 C14.8 6.2 14.8 9.8 12.2 12.4 C9.6 15 5.4 15.8 1.8 14.6 C1.2 14.4 1.2 13.7 1.9 13.5 C5.2 12.5 7.9 10.5 9.3 7.4 C10.2 5.4 11.2 4 12.6 4.6 Z';
+const CHILI_CALYX =
+  'M9.6 5.6 C10.4 3.8 12.8 3.4 14.6 4.6 C13.6 5.4 12.8 5.8 12.2 6.8 C11.6 5.9 10.6 5.6 9.6 5.6 Z';
+const CHILI_STEM = 'M12.2 4.8 C12.2 3 13.2 1.8 14.8 1.4';
+const CHILI_ASPECT = 14 / 16;
 
 const isListedOn = (item: Item) => (modifier: Modifier) =>
   !modifier.requiredModifiersMissing &&
@@ -273,6 +291,34 @@ export class MenuPdfService {
     );
     const { style, layout, draw: drawLines } = fontText;
 
+    const chiliWidth = (count: number, size: number) =>
+      count > 0 ? count * size * CHILI_ASPECT + (count - 1) * CHILI_GAP : 0;
+    const drawChilies = (
+      count: number,
+      x: number,
+      top: number,
+      size: number,
+    ) => {
+      for (let index = 0; index < count; index++) {
+        doc
+          .save()
+          .translate(x + index * (size * CHILI_ASPECT + CHILI_GAP), top)
+          .scale(size / 16)
+          .translate(-1, 0)
+          .path(CHILI_POD)
+          .fill(INK)
+          .path(CHILI_CALYX)
+          .fill(INK)
+          .path(CHILI_STEM)
+          .lineWidth(1.4)
+          .lineCap('round')
+          .stroke(INK)
+          .restore();
+      }
+    };
+    const fixedChilies = (item: Item) =>
+      item.fixedSpiceLevel ? CHILI_COUNT[item.fixedSpiceLevel] : 0;
+
     const currencyName =
       new Intl.DisplayNames([lang], { type: 'currency' }).of(menu.currency) ??
       menu.currency;
@@ -292,6 +338,75 @@ export class MenuPdfService {
       pageHeight -
       MARGIN_Y -
       Math.max(currencyNote.height, allergenNote.height);
+
+    // 固定辣度的圖例只列菜單上用到的等級
+    const legendLevels = [
+      ...new Set(
+        menu.sections
+          .flatMap(({ menuItems }) => menuItems)
+          .map(({ fixedSpiceLevel }) => fixedSpiceLevel)
+          .filter(
+            (level): level is SpiceLevel =>
+              level !== null && CHILI_COUNT[level] > 0,
+          ),
+      ),
+    ].sort((a, b) => CHILI_COUNT[a] - CHILI_COUNT[b]);
+    let legendY = footerY;
+    if (legendLevels.length > 0) {
+      const legendSize = px(11);
+      const chiliSize = legendSize * 0.85;
+      style(REGULAR, legendSize, MUTED);
+      const legendTitle = layout(t('spiceLegend'), { width });
+      // 標題與每個等級各為一段，放不下就換行，不拆開同一段
+      const pieces = [
+        { count: 0, text: legendTitle },
+        ...legendLevels.map((level) => ({
+          count: CHILI_COUNT[level],
+          text: layout(t(`spiceLevel.${level}`), { width }),
+        })),
+      ].map(({ count, text }) => {
+        const iconWidth = count > 0 ? chiliWidth(count, chiliSize) + mm(1) : 0;
+        return {
+          count,
+          text,
+          iconWidth,
+          width: iconWidth + Math.max(...text.lines.map((line) => line.width)),
+          height: text.height,
+        };
+      });
+      const rows: (typeof pieces)[] = [];
+      let rowWidth = 0;
+      for (const piece of pieces) {
+        const gap = rowWidth > 0 ? mm(3) : 0;
+        if (rows.length === 0 || rowWidth + gap + piece.width > width) {
+          rows.push([piece]);
+          rowWidth = piece.width;
+        } else {
+          rows.at(-1)?.push(piece);
+          rowWidth += gap + piece.width;
+        }
+      }
+      const rowHeights = rows.map((row) =>
+        Math.max(...row.map(({ height }) => height)),
+      );
+      legendY =
+        footerY - mm(2) - rowHeights.reduce((sum, height) => sum + height, 0);
+      let rowTop = legendY;
+      rows.forEach((row, index) => {
+        let x = MARGIN_X;
+        for (const piece of row) {
+          drawChilies(
+            piece.count,
+            x,
+            rowTop + (rowHeights[index] - chiliSize) / 2,
+            chiliSize,
+          );
+          drawLines(piece.text.lines, x + piece.iconWidth, rowTop, { width });
+          x += piece.width + mm(3);
+        }
+        rowTop += rowHeights[index];
+      });
+    }
     drawLines(currencyNote.lines, MARGIN_X, footerY, { width });
     drawLines(
       allergenNote.lines,
@@ -314,7 +429,7 @@ export class MenuPdfService {
 
     const columnWidth = (width - COLUMN_GAP) / 2;
     const columnTop = y + BLOCK_GAP;
-    const columnHeight = footerY - BLOCK_GAP - columnTop;
+    const columnHeight = legendY - BLOCK_GAP - columnTop;
 
     const notesOf = (item: Item) => {
       const addOnItems = [
@@ -468,12 +583,30 @@ export class MenuPdfService {
         style(REGULAR, px(16), INK);
         const priceStyle: TextStyle = { width: columnWidth, align: 'right' };
         const priceLayout = layout(priceText, priceStyle);
+        const chilies = fixedChilies(item);
+        const chiliSize = px(16) * 0.8;
+        const chiliSpace =
+          chilies > 0 ? chiliWidth(chilies, chiliSize) + mm(1.5) : 0;
         const name = layout(item.name, {
-          width: columnWidth - (priceLayout.lines[0]?.width ?? 0) - mm(4),
+          width:
+            columnWidth -
+            (priceLayout.lines[0]?.width ?? 0) -
+            mm(4) -
+            chiliSpace,
         });
         if (draw) {
           drawLines(priceLayout.lines, x, y, priceStyle);
           drawLines(name.lines, x, y, { width: columnWidth });
+          const lastLine = name.lines.at(-1);
+          if (chilies > 0 && lastLine) {
+            const lastTop = y + name.height - lastLine.height;
+            drawChilies(
+              chilies,
+              x + lastLine.width + mm(1.5),
+              lastTop + (lastLine.height - chiliSize) / 2,
+              chiliSize,
+            );
+          }
         }
         y += Math.max(priceLayout.height, name.height);
 

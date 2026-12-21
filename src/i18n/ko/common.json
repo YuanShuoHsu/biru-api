@@ -437,6 +437,14 @@
       "option": "{name}: {values}",
       "porkOrigin": "돼지고기 원산지: {values}",
       "separator": ", ",
+      "spiceLegend": "고추 표시는 맵기 고정(변경 불가):",
+      "spiceLevel": {
+        "NotSpicy": "안 맵게",
+        "MildSpicy": "순한 맛",
+        "LittleSpicy": "약간 맵게",
+        "MediumSpicy": "중간 맵게",
+        "ExtraSpicy": "아주 맵게"
+      },
       "vegetarian": {
         "Vegan": "완전 채식(비건)",
         "Ovo": "오보 채식",

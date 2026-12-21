@@ -530,6 +530,14 @@ export type I18nTranslations = {
                 "option": string;
                 "porkOrigin": string;
                 "separator": string;
+                "spiceLegend": string;
+                "spiceLevel": {
+                    "NotSpicy": string;
+                    "MildSpicy": string;
+                    "LittleSpicy": string;
+                    "MediumSpicy": string;
+                    "ExtraSpicy": string;
+                };
                 "vegetarian": {
                     "Vegan": string;
                     "Ovo": string;
