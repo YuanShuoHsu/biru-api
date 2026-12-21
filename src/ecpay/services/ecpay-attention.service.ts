@@ -6,6 +6,7 @@ import {
   eq,
   gt,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -35,6 +36,11 @@ const LIMIT_PER_TYPE = 50;
 
 const resolved = alias(ecpayCallbackLog, 'resolved');
 
+const UNMATCHED_OCCURRED_AT =
+  sql<Date>`coalesce(${ecpayPaymentAttempt.paidAt}, ${ecpayPaymentAttempt.updatedAt})`.mapWith(
+    ecpayPaymentAttempt.updatedAt,
+  );
+
 @Injectable()
 export class EcpayAttentionService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
@@ -51,124 +57,156 @@ export class EcpayAttentionService {
     const settleStale = new Date(now - SETTLE_GRACE_MS);
     const issueStale = new Date(now - ISSUE_GRACE_MS);
 
-    const [refunds, invoices, problems, callbacks] = await Promise.all([
-      this.db
-        .select({
-          confirmationNumber: order.confirmationNumber,
-          invoiceError: refund.invoiceError,
-          occurredAt: refund.createdAt,
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-        })
-        .from(refund)
-        .innerJoin(order, eq(order.id, refund.orderId))
-        .where(
-          and(
-            eq(order.sellerId, organizationId),
-            lt(refund.createdAt, settleStale),
-            or(
-              and(
-                isNotNull(refund.invoiceError),
-                isNull(refund.invoiceRetryAt),
-              ),
-              eq(refund.status, 'pending'),
-            ),
-          ),
-        )
-        .orderBy(desc(refund.createdAt))
-        .limit(LIMIT_PER_TYPE),
-
-      this.db
-        .select({
-          confirmationNumber: order.confirmationNumber,
-          occurredAt: invoice.createdAt,
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          status: invoice.status,
-        })
-        .from(invoice)
-        .innerJoin(order, eq(order.id, invoice.orderId))
-        .where(
-          and(
-            eq(order.sellerId, organizationId),
-            isNotNull(order.paymentDate),
-            lt(invoice.createdAt, issueStale),
-            or(
-              eq(invoice.status, 'issuing'),
-              and(eq(invoice.status, 'pending'), isCountedOrder),
-            ),
-          ),
-        )
-        .orderBy(desc(invoice.createdAt))
-        .limit(LIMIT_PER_TYPE),
-
-      this.db
-        .select({
-          confirmationNumber: order.confirmationNumber,
-          occurredAt: order.updatedAt,
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-        })
-        .from(order)
-        .where(
-          and(
-            eq(order.sellerId, organizationId),
-            isProblemAwaitingRecheck(now),
-          ),
-        )
-        .orderBy(desc(order.updatedAt))
-        .limit(LIMIT_PER_TYPE),
-
-      this.db
-        .select({
-          confirmationNumber: order.confirmationNumber,
-          error: ecpayCallbackLog.error,
-          macValid: ecpayCallbackLog.macValid,
-          occurredAt: ecpayCallbackLog.createdAt,
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-        })
-        .from(ecpayCallbackLog)
-        .innerJoin(
-          ecpayPaymentAttempt,
-          eq(
-            ecpayPaymentAttempt.merchantTradeNo,
-            ecpayCallbackLog.merchantTradeNo,
-          ),
-        )
-        .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
-        .where(
-          and(
-            eq(order.sellerId, organizationId),
-            gte(
-              ecpayCallbackLog.createdAt,
-              new Date(now - CALLBACK_LOOKBACK_MS),
-            ),
-            // 綠界重送成功會是新的一列，失敗那列自己永遠不會被標記 handled
-            notExists(
-              this.db
-                .select({ one: sql`1` })
-                .from(resolved)
-                .where(
-                  and(
-                    eq(
-                      resolved.merchantTradeNo,
-                      ecpayCallbackLog.merchantTradeNo,
-                    ),
-                    eq(resolved.handled, true),
-                    gt(resolved.createdAt, ecpayCallbackLog.createdAt),
-                  ),
+    const [refunds, invoices, problems, callbacks, unmatched] =
+      await Promise.all([
+        this.db
+          .select({
+            confirmationNumber: order.confirmationNumber,
+            invoiceError: refund.invoiceError,
+            occurredAt: refund.createdAt,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+          })
+          .from(refund)
+          .innerJoin(order, eq(order.id, refund.orderId))
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              lt(refund.createdAt, settleStale),
+              or(
+                and(
+                  isNotNull(refund.invoiceError),
+                  isNull(refund.invoiceRetryAt),
                 ),
+                eq(refund.status, 'pending'),
+              ),
             ),
-            or(
-              eq(ecpayCallbackLog.macValid, false),
-              isNotNull(ecpayCallbackLog.error),
+          )
+          .orderBy(desc(refund.createdAt))
+          .limit(LIMIT_PER_TYPE),
+
+        this.db
+          .select({
+            confirmationNumber: order.confirmationNumber,
+            occurredAt: invoice.createdAt,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            status: invoice.status,
+          })
+          .from(invoice)
+          .innerJoin(order, eq(order.id, invoice.orderId))
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              isNotNull(order.paymentDate),
+              lt(invoice.createdAt, issueStale),
+              or(
+                eq(invoice.status, 'issuing'),
+                and(eq(invoice.status, 'pending'), isCountedOrder),
+              ),
             ),
-          ),
-        )
-        .orderBy(desc(ecpayCallbackLog.createdAt))
-        .limit(LIMIT_PER_TYPE),
-    ]);
+          )
+          .orderBy(desc(invoice.createdAt))
+          .limit(LIMIT_PER_TYPE),
+
+        this.db
+          .select({
+            confirmationNumber: order.confirmationNumber,
+            occurredAt: order.updatedAt,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+          })
+          .from(order)
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              isProblemAwaitingRecheck(now),
+            ),
+          )
+          .orderBy(desc(order.updatedAt))
+          .limit(LIMIT_PER_TYPE),
+
+        this.db
+          .select({
+            confirmationNumber: order.confirmationNumber,
+            error: ecpayCallbackLog.error,
+            macValid: ecpayCallbackLog.macValid,
+            occurredAt: ecpayCallbackLog.createdAt,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+          })
+          .from(ecpayCallbackLog)
+          .innerJoin(
+            ecpayPaymentAttempt,
+            eq(
+              ecpayPaymentAttempt.merchantTradeNo,
+              ecpayCallbackLog.merchantTradeNo,
+            ),
+          )
+          .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              gte(
+                ecpayCallbackLog.createdAt,
+                new Date(now - CALLBACK_LOOKBACK_MS),
+              ),
+              // 綠界重送成功會是新的一列，失敗那列自己永遠不會被標記 handled
+              notExists(
+                this.db
+                  .select({ one: sql`1` })
+                  .from(resolved)
+                  .where(
+                    and(
+                      eq(
+                        resolved.merchantTradeNo,
+                        ecpayCallbackLog.merchantTradeNo,
+                      ),
+                      eq(resolved.handled, true),
+                      gt(resolved.createdAt, ecpayCallbackLog.createdAt),
+                    ),
+                  ),
+              ),
+              or(
+                eq(ecpayCallbackLog.macValid, false),
+                isNotNull(ecpayCallbackLog.error),
+              ),
+            ),
+          )
+          .orderBy(desc(ecpayCallbackLog.createdAt))
+          .limit(LIMIT_PER_TYPE),
+
+        this.db
+          .select({
+            amount: ecpayPaymentAttempt.paidAmount,
+            confirmationNumber: order.confirmationNumber,
+            merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
+            occurredAt: UNMATCHED_OCCURRED_AT,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            paymentMethod: order.paymentMethod,
+            refundError: ecpayPaymentAttempt.refundError,
+            refundReason: ecpayPaymentAttempt.refundReason,
+            refundStatus: ecpayPaymentAttempt.refundStatus,
+            tradeNo: ecpayPaymentAttempt.tradeNo,
+          })
+          .from(ecpayPaymentAttempt)
+          .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              or(
+                inArray(ecpayPaymentAttempt.refundStatus, ['failed', 'manual']),
+                and(
+                  eq(ecpayPaymentAttempt.refundStatus, 'pending'),
+                  lt(UNMATCHED_OCCURRED_AT, settleStale),
+                ),
+              ),
+            ),
+          )
+          .orderBy(desc(UNMATCHED_OCCURRED_AT))
+          .limit(LIMIT_PER_TYPE),
+      ]);
 
     return [
       ...refunds.map(({ invoiceError, ...rest }) => ({
@@ -196,6 +234,32 @@ export class EcpayAttentionService {
         detail: macValid ? error : '驗簽失敗',
         type: 'callbackFailed' as const,
       })),
+      ...unmatched.map(
+        ({
+          amount,
+          confirmationNumber,
+          occurredAt,
+          orderId,
+          orderNumber,
+          refundError,
+          refundReason,
+          refundStatus,
+          ...payment
+        }) => ({
+          confirmationNumber,
+          detail: refundError,
+          occurredAt,
+          orderId,
+          orderNumber,
+          type: 'unmatchedPayment' as const,
+          unmatchedPayment: {
+            ...payment,
+            amount,
+            refundReason,
+            refundStatus: refundStatus!,
+          },
+        }),
+      ),
     ].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
   }
 }

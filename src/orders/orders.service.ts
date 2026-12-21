@@ -35,7 +35,10 @@ import {
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 import { auditLog } from '../db/schema/audit.js';
-import type { EcpayIntegration } from '../db/schema/ecpay-payment-attempts.js';
+import type {
+  EcpayAttemptRefundReason,
+  EcpayIntegration,
+} from '../db/schema/ecpay-payment-attempts.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import type { Language } from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
@@ -50,7 +53,7 @@ import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import { catalogItem, catalogModifier } from '../db/schema/catalog.js';
-import { menu, menuItem } from '../db/schema/menus.js';
+import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -129,6 +132,7 @@ import { localize } from '../menus/menus-public.service.js';
 import {
   loadSectionParents,
   loadSectionSettings,
+  loadStoreModifierIds,
   sectionSetting,
 } from '../menus/store-catalog-reads.js';
 import { PointsService } from '../points/points.service.js';
@@ -271,7 +275,38 @@ export const paymentDeadlineOf = (
   );
 };
 
-type PaymentResultOutcome = 'handled' | 'ignored' | 'unmatched';
+export type PaymentResultOutcome =
+  'handled' | 'ignored' | 'refundPending' | 'unmatched';
+
+// 錢已經收了、訂單卻不能認列這筆付款的情形；其餘對不上的（例如帶券的異常訂單）維持人工確認
+const unrecognizedPaymentReason = (
+  current:
+    | {
+        merchantTradeNo: string | null;
+        orderStatus: OrderStatus;
+        paymentDate: Date | null;
+        total: string;
+        tradeNo: string | null;
+      }
+    | undefined,
+  body: Record<string, string>,
+): EcpayAttemptRefundReason | undefined => {
+  if (!current) return undefined;
+  if (current.paymentDate)
+    return current.merchantTradeNo === body.MerchantTradeNo ||
+      current.tradeNo === body.TradeNo
+      ? undefined
+      : 'duplicate';
+  if (current.orderStatus === 'OrderCancelled') return 'cancelled';
+  if (
+    (current.orderStatus === 'OrderPaymentDue' ||
+      current.orderStatus === 'OrderProblem') &&
+    Number(current.total) !== Number(body.TradeAmt)
+  )
+    return 'amountMismatch';
+
+  return undefined;
+};
 
 export interface ReconcilableAttempt {
   integration: EcpayIntegration;
@@ -1517,10 +1552,12 @@ export class OrdersService {
         offerStockChanged.add(sellerId);
 
       if (rule.consumesInventory) {
-        // 客人已付款，庫存不足也不能退回訂單，只能超賣並提醒店員
+        // 客人已付款，庫存不足也不能退回訂單，只能超賣並提醒店員；
+        // 例外是取消後才付款，限量不夠就改退款，不超賣
         const consumed = await this.inventoryTransactionsService.consume(
           id,
           tx,
+          { enforceStock: rule.enforcesStock === true },
         );
         if (consumed.offerStockChanged) offerStockChanged.add(sellerId);
         if (consumed.lowStock.length)
@@ -1855,36 +1892,81 @@ export class OrdersService {
           .where(eq(ecpayPaymentAttempt.merchantTradeNo, body.MerchantTradeNo));
 
       const [current] = await tx
-        .select({ id: order.id, orderStatus: order.orderStatus })
+        .select({
+          id: order.id,
+          merchantTradeNo: order.merchantTradeNo,
+          orderStatus: order.orderStatus,
+          paymentDate: order.paymentDate,
+          total: order.total,
+          tradeNo: order.tradeNo,
+        })
         .from(order)
         .where(eq(order.id, this.attemptOrderId(tx, body.MerchantTradeNo)))
         .for('update');
+
       const rule =
         current && findTransition('payment', current.orderStatus, toStatus);
-      if (!rule) return undefined;
+      if (
+        rule &&
+        (!rule.enforcesStock || (await this.isRevivable(tx, current.id)))
+      ) {
+        const transition = (db: typeof tx) =>
+          this.runTransition(db, rule, [current.id], {
+            set: {
+              merchantTradeNo: body.MerchantTradeNo,
+              tradeNo: body.TradeNo,
+              ...(succeeded && {
+                authorizationNo: body.gwsr || undefined,
+                paymentDate: toPaymentDate(body.PaymentDate),
+                paymentMethodId: body.card4no || undefined,
+              }),
+            },
+            where: succeeded
+              ? sql`${order.total} = ${Number(body.TradeAmt)}`
+              : undefined,
+          });
+        const result = rule.enforcesStock
+          ? await tx.transaction(transition).catch((error: unknown) => {
+              if (error instanceof InsufficientStockError) return undefined;
+              throw error;
+            })
+          : await transition(tx);
+        const updated = result?.updated[0];
+        if (result && updated)
+          return {
+            fired: result.fired,
+            lowStock: result.lowStock,
+            offerStockChanged: result.offerStockChanged,
+            rule,
+            updated,
+          };
+      }
 
-      const {
-        fired,
-        lowStock,
-        offerStockChanged,
-        updated: [updated],
-      } = await this.runTransition(tx, rule, [current.id], {
-        set: {
-          merchantTradeNo: body.MerchantTradeNo,
-          tradeNo: body.TradeNo,
-          ...(succeeded && {
-            authorizationNo: body.gwsr || undefined,
-            paymentDate: toPaymentDate(body.PaymentDate),
-            paymentMethodId: body.card4no || undefined,
-          }),
-        },
-        where: succeeded
-          ? sql`${order.total} = ${Number(body.TradeAmt)}`
-          : undefined,
-      });
+      const refundReason = succeeded
+        ? unrecognizedPaymentReason(current, body)
+        : undefined;
+      if (!refundReason) return undefined;
 
-      return updated && { fired, lowStock, offerStockChanged, rule, updated };
+      await tx
+        .update(ecpayPaymentAttempt)
+        .set({ refundReason, refundStatus: 'pending', updatedAt: new Date() })
+        .where(
+          and(
+            eq(ecpayPaymentAttempt.merchantTradeNo, body.MerchantTradeNo),
+            isNull(ecpayPaymentAttempt.refundStatus),
+          ),
+        );
+
+      return { refundReason };
     });
+
+    if (transitioned && 'refundReason' in transitioned) {
+      this.logger.warn(
+        `綠界付款無法認列進訂單，待退回：${body.MerchantTradeNo}（綠界交易 ${body.TradeNo}，金額 ${body.TradeAmt}，原因 ${transitioned.refundReason}）`,
+      );
+
+      return 'refundPending';
+    }
 
     if (!transitioned) return this.classifyUnmatchedPayment(body, succeeded);
 
@@ -1897,6 +1979,91 @@ export class OrdersService {
     );
 
     return 'handled';
+  }
+
+  // 取消後才付款：比照下單時的檢查，確定現在還能照原單製作才補回
+  private async isRevivable(
+    tx: Pick<DrizzleDB, 'select'>,
+    orderId: string,
+  ): Promise<boolean> {
+    const [found] = await tx
+      .select({
+        closedAt: organization.closedAt,
+        mode: order.mode,
+        openingHours: organization.openingHours,
+        pickupTime: order.pickupTime,
+        sellerId: order.sellerId,
+      })
+      .from(order)
+      .innerJoin(organization, eq(organization.id, order.sellerId))
+      .where(eq(order.id, orderId));
+    if (!found || found.closedAt) return false;
+
+    const now = new Date();
+    if (found.mode === 'pickup') {
+      if (!found.pickupTime || found.pickupTime <= now) return false;
+    } else {
+      const specialHours = await findSpecialHours(
+        this.db,
+        found.sellerId,
+        new Date(now.getTime() - DAY_MS),
+        new Date(now.getTime() + DAY_MS),
+      );
+      if (!openingCalendar(found.openingHours, specialHours).isOpenAt(now))
+        return false;
+    }
+
+    const items = await tx
+      .select({
+        addOns: orderItem.addOns,
+        menuItemId: orderItem.menuItemId,
+        modifiers: orderItem.modifiers,
+      })
+      .from(orderItem)
+      .where(eq(orderItem.orderId, orderId));
+    const menuItemIds = items.flatMap(({ addOns, menuItemId }) => [
+      menuItemId,
+      ...(addOns ?? []).map((addOn) => addOn.menuItemId),
+    ]);
+    const modifierIds = items.flatMap(({ addOns, modifiers }) =>
+      [modifiers ?? [], ...(addOns ?? []).map((addOn) => addOn.modifiers)]
+        .flat()
+        .map(({ modifierId }) => modifierId),
+    );
+
+    const unavailable = ['SoldOut', 'Discontinued'] as const;
+    const [unavailableOffer] = await tx
+      .select({ id: offer.id })
+      .from(offer)
+      .where(
+        and(
+          inArray(offer.menuItemId, menuItemIds),
+          inArray(offer.availability, [...unavailable]),
+        ),
+      )
+      .limit(1);
+    if (unavailableOffer) return false;
+
+    if (!modifierIds.length) return true;
+
+    // 快照的選項 id 是目錄 id，供應狀態在本店覆寫列上；沒有覆寫列的目錄選項沒有供應狀態可查
+    const storeModifierIds = [
+      ...(await loadStoreModifierIds(tx, found.sellerId, modifierIds)).values(),
+    ];
+    if (!storeModifierIds.length) return true;
+
+    const [unavailableModifier] = await tx
+      .select({ id: modifier.id })
+      .from(modifier)
+      .where(
+        and(
+          inArray(modifier.id, storeModifierIds),
+          inArray(modifier.availability, [...unavailable]),
+        ),
+      )
+      .limit(1);
+
+    return !unavailableModifier;
   }
 
   private attemptOrderId(
@@ -1917,25 +2084,15 @@ export class OrdersService {
       where: eq(order.id, this.attemptOrderId(this.db, body.MerchantTradeNo)),
       columns: {
         discountCode: true,
-        merchantTradeNo: true,
         orderStatus: true,
         paymentDate: true,
         total: true,
-        tradeNo: true,
       },
     });
 
     if (!found) {
       this.logger.error(
         `綠界付款通知找不到對應訂單：${body.MerchantTradeNo}（通知金額 ${body.TradeAmt}）`,
-      );
-
-      return 'unmatched';
-    }
-
-    if (found.paymentDate && succeeded && found.tradeNo !== body.TradeNo) {
-      this.logger.error(
-        `綠界回報同一張訂單第二筆付款，需人工退款：${body.MerchantTradeNo}（綠界交易 ${body.TradeNo}，金額 ${body.TradeAmt}；訂單已由 ${found.merchantTradeNo} 認列）`,
       );
 
       return 'unmatched';
@@ -2016,9 +2173,13 @@ export class OrdersService {
           })
           .from(ecpayPaymentAttempt)
           .where(
-            inArray(
-              ecpayPaymentAttempt.orderId,
-              candidates.map(({ id }) => id),
+            and(
+              inArray(
+                ecpayPaymentAttempt.orderId,
+                candidates.map(({ id }) => id),
+              ),
+              // 已標記待退回的付款不會認列進這張訂單，不再拿來查證
+              isNull(ecpayPaymentAttempt.refundStatus),
             ),
           )
           .orderBy(desc(ecpayPaymentAttempt.createdAt))
@@ -2066,7 +2227,9 @@ export class OrdersService {
       async (tx) => {
         await this.lockOrders(tx, orderIds);
 
-        return this.runTransition(tx, CANCEL_UNPAID_ORDER, orderIds);
+        return this.runTransition(tx, CANCEL_UNPAID_ORDER, orderIds, {
+          set: { paymentExpiredAt: new Date() },
+        });
       },
     );
 

@@ -1,4 +1,4 @@
-import { type SQL, isNull } from 'drizzle-orm';
+import { type SQL, and, isNotNull, isNull } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
 import { ORDER_FLOW_STATUSES, order } from '../db/schema/orders.js';
@@ -24,6 +24,7 @@ export interface OrderTransitionRule {
   cashOnly?: boolean;
   consumesInventory?: boolean;
   direction: OrderTransitionDirection;
+  enforcesStock?: boolean;
   extraSet?: () => PgUpdateSetSource<typeof order>;
   firesOrder?: boolean;
   fromStatus: OrderStatus;
@@ -135,6 +136,19 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     triggers: ['payment'],
     // 轉異常時已還券，券可能已被別人用完，帶券的訂單不能自動補回
     where: () => isNull(order.discountCode),
+  },
+  {
+    consumesInventory: true,
+    direction: 'advance',
+    enforcesStock: true,
+    extraSet: () => POINTS_SNAPSHOT_SET,
+    fromStatus: 'OrderCancelled',
+    recordsPayment: true,
+    toStatus: 'OrderProcessing',
+    triggers: ['payment'],
+    // 只補回逾時自動取消的；店員取消的不是顧客要的，取消時已還券的也不補回
+    where: () =>
+      and(isNotNull(order.paymentExpiredAt), isNull(order.discountCode))!,
   },
 ];
 

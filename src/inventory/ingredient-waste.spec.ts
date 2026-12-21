@@ -255,7 +255,12 @@ describe('登記食材報廢', () => {
     expect(wasted).toMatchObject({
       balance: '-500.000',
       shortfalls: [
-        { id: 'milk', name: { 'zh-TW': '牛奶' }, shortfall: '500.000' },
+        {
+          id: 'milk',
+          name: { 'zh-TW': '牛奶' },
+          unitCode: 'MLT',
+          shortfall: '500.000',
+        },
       ],
     });
     expect(await levelOf()).toBe(-500);
@@ -273,7 +278,12 @@ describe('登記食材報廢', () => {
     });
 
     expect(wasted.shortfalls).toEqual([
-      { id: 'milk', name: { 'zh-TW': '牛奶' }, shortfall: '50.000' },
+      {
+        id: 'milk',
+        name: { 'zh-TW': '牛奶' },
+        unitCode: 'MLT',
+        shortfall: '50.000',
+      },
     ]);
     expect(await levelOf()).toBe(-150);
   });

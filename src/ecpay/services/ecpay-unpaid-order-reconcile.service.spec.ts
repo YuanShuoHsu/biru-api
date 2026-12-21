@@ -116,6 +116,19 @@ describe('EcpayUnpaidOrderReconcileService', () => {
     expect(cancelled(0)).toEqual([]);
   });
 
+  it('查到已付款但訂單不能認列時記為已處理，接著查其他付款嘗試，這輪不取消', async () => {
+    const { cancelled, ordersService, queryTradeInfo, service } = setup(
+      [candidateOf('a', 2)],
+      ['a-0'],
+    );
+    ordersService.recordPaymentResult.mockResolvedValue('refundPending');
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual(['a-0', 'a-1']);
+    expect(cancelled(0)).toEqual([]);
+  });
+
   it('站內付查到未付款且過了付款期限的寬限才取消', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { cancelled, service } = setup([

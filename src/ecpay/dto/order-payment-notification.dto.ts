@@ -2,6 +2,10 @@ import { ApiProperty } from '@nestjs/swagger';
 
 import type { EcpayCallbackEndpoint } from '../../db/schema/ecpay-callback-logs.js';
 import { ecpayCallbackEndpointEnum } from '../../db/schema/ecpay-callback-logs.js';
+import {
+  ecpayAttemptRefundStatusEnum,
+  type EcpayAttemptRefundStatus,
+} from '../../db/schema/ecpay-payment-attempts.js';
 
 export class OrderPaymentNotificationDto {
   @ApiProperty({ description: '紀錄 ID' })
@@ -26,4 +30,15 @@ export class OrderPaymentNotificationDto {
 
   @ApiProperty({ description: '發生時間' })
   createdAt: Date;
+
+  @ApiProperty({
+    description: '這筆付款沒有認列進訂單時的退回狀態',
+    enum: ecpayAttemptRefundStatusEnum.enumValues,
+    enumName: 'EcpayAttemptRefundStatus',
+    nullable: true,
+  })
+  refundStatus: EcpayAttemptRefundStatus | null;
+
+  @ApiProperty({ description: '退回失敗的原因', nullable: true })
+  refundError: string | null;
 }

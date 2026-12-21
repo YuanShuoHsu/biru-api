@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { EcpayCallbackEndpoint } from '../../db/schema/ecpay-callback-logs.js';
 import { ecpayCallbackLog } from '../../db/schema/ecpay-callback-logs.js';
 import { ecpayPaymentAttempt } from '../../db/schema/ecpay-payment-attempts.js';
@@ -117,19 +117,20 @@ export class EcpayCallbackLogService {
           error: ecpayCallbackLog.error,
           handled: ecpayCallbackLog.handled,
           macValid: ecpayCallbackLog.macValid,
+          refundError: ecpayPaymentAttempt.refundError,
+          refundStatus: ecpayPaymentAttempt.refundStatus,
         })
         .from(ecpayCallbackLog)
         // 驗簽失敗的通知不能濾掉：「通知有進來但驗簽沒過」正是金鑰設錯時唯一的線索，
         // 而 merchantTradeNo 是每張訂單獨有的隨機碼，亂打的請求對不上任何訂單
-        .where(
-          inArray(
+        .innerJoin(
+          ecpayPaymentAttempt,
+          eq(
+            ecpayPaymentAttempt.merchantTradeNo,
             ecpayCallbackLog.merchantTradeNo,
-            this.db
-              .select({ merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo })
-              .from(ecpayPaymentAttempt)
-              .where(eq(ecpayPaymentAttempt.orderId, found.id)),
           ),
         )
+        .where(eq(ecpayPaymentAttempt.orderId, found.id))
         .orderBy(desc(ecpayCallbackLog.createdAt))
     );
   }

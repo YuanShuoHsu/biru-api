@@ -282,14 +282,24 @@ describe('依食譜登記成品報廢', () => {
         balance: '-8.000',
         ingredientId: 'beans',
         shortfalls: [
-          { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '8.000' },
+          {
+            id: 'beans',
+            name: { 'zh-TW': 'beans' },
+            unitCode: 'GRM',
+            shortfall: '8.000',
+          },
         ],
       },
       {
         balance: '-200.000',
         ingredientId: 'milk',
         shortfalls: [
-          { id: 'milk', name: { 'zh-TW': 'milk' }, shortfall: '200.000' },
+          {
+            id: 'milk',
+            name: { 'zh-TW': 'milk' },
+            unitCode: 'GRM',
+            shortfall: '200.000',
+          },
         ],
       },
     ]);
@@ -315,7 +325,12 @@ describe('依食譜登記成品報廢', () => {
       {
         ingredientId: 'beans',
         shortfalls: [
-          { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '18.000' },
+          {
+            id: 'beans',
+            name: { 'zh-TW': 'beans' },
+            unitCode: 'GRM',
+            shortfall: '18.000',
+          },
         ],
       },
       { ingredientId: 'milk', shortfalls: [] },

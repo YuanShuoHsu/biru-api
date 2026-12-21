@@ -610,6 +610,7 @@ export class InventoryTransactionsService {
             id: ingredient.id,
             inventoryLevel: ingredient.inventoryLevel,
             name: ingredient.name,
+            unitCode: ingredient.unitCode,
           })
           .from(ingredient)
           .where(inArray(ingredient.id, [...ids]))
@@ -627,6 +628,7 @@ export class InventoryTransactionsService {
                 {
                   id: material.id,
                   name: material.name,
+                  unitCode: material.unitCode,
                   shortfall: shortfall.toFixed(3),
                 },
               ]
@@ -723,6 +725,7 @@ export class InventoryTransactionsService {
             inventoryLevel: ingredient.inventoryLevel,
             name: ingredient.name,
             organizationId: ingredient.organizationId,
+            unitCode: ingredient.unitCode,
             unitPrice: unitPriceSql,
             unlimitedStock: ingredient.unlimitedStock,
           })
@@ -770,6 +773,7 @@ export class InventoryTransactionsService {
                   {
                     id: found.id,
                     name: found.name,
+                    unitCode: found.unitCode,
                     shortfall: shortfall.toFixed(3),
                   },
                 ]
@@ -1073,6 +1077,7 @@ export class InventoryTransactionsService {
             id: ingredient.id,
             inventoryLevel: ingredient.inventoryLevel,
             name: ingredient.name,
+            unitCode: ingredient.unitCode,
             unitPrice: unitPriceSql,
           })
           .from(ingredient)
@@ -1133,6 +1138,7 @@ export class InventoryTransactionsService {
                 {
                   id: material.id,
                   name: material.name,
+                  unitCode: material.unitCode,
                   shortfall: shortfall.toFixed(3),
                 },
               ]
