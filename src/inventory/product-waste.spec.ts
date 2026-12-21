@@ -66,16 +66,20 @@ describe('依食譜登記成品報廢', () => {
       await client.exec(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('${id}', '${id}', '${id}', now(), 'TW', '桃園市', '大園區', '中正東路一段');
          insert into menu (id, organization_id, name) values ('${id}', '${id}', '{"zh-TW":"菜單"}');
-         insert into modifier_group (id, menu_id, display_name) values ('${id}', '${id}', '{"zh-TW":"群組"}');`,
+         insert into modifier_group (id, menu_id, display_name) values ('${id}', '${id}', '{"zh-TW":"群組"}');
+         insert into catalog_modifier_group (id, owner_organization_id, display_name) values ('${id}', '${id}', '{"zh-TW":"群組"}');`,
       );
     await client.exec(
       `insert into menu_item (id, menu_id, name) values
          ('${LATTE}', '${ORG}', '{"zh-TW":"拿鐵"}'),
          ('${NO_RECIPE}', '${ORG}', '{"zh-TW":"冰塊"}'),
          ('${OTHER_LATTE}', '${OTHER_ORG}', '{"zh-TW":"拿鐵"}');
-       insert into modifier (id, modifier_group_id, display_name) values
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
          ('${OAT}', '${ORG}', '{"zh-TW":"燕麥奶"}'),
          ('${OTHER_OAT}', '${OTHER_ORG}', '{"zh-TW":"燕麥奶"}');
+       insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name) values
+         ('${OAT}', '${ORG}', '${ORG}', '${OAT}', '{"zh-TW":"燕麥奶"}'),
+         ('${OTHER_OAT}', '${OTHER_ORG}', '${OTHER_ORG}', '${OTHER_OAT}', '{"zh-TW":"燕麥奶"}');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, low_stock_threshold, unlimited_stock, eligible_quantity, eligible_quantity_unit_code, price) values
          ('beans', '${ORG}', '{"zh-TW":"beans"}', 'GRM', 100, null, false, 1000, 'GRM', 1000),
          ('milk', '${ORG}', '{"zh-TW":"milk"}', 'GRM', 1000, 700, false, 1000, 'GRM', 1000),
@@ -182,6 +186,31 @@ describe('依食譜登記成品報廢', () => {
         )
       ).code,
     ).toBe('modifierNotFound');
+  });
+
+  it('選項以目錄 id 指定，經本店覆寫列找食譜；沒有覆寫列的品牌選項沒有食譜，不展開', async () => {
+    const BRAND_OAT = '00000000-0000-4000-8000-000000000013';
+    const PLAIN = '00000000-0000-4000-8000-000000000014';
+    await client.exec(
+      `update recipe set modifier_id = null where id = 'oat';
+       delete from modifier where id = '${OAT}';
+       insert into catalog_modifier_group (id, display_name) values ('brand', '{"zh-TW":"品牌群組"}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
+         ('${BRAND_OAT}', 'brand', '{"zh-TW":"燕麥奶"}'),
+         ('${PLAIN}', 'brand', '{"zh-TW":"原味"}');
+       insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name) values
+         ('oat-row', '${ORG}', '${ORG}', '${BRAND_OAT}', '{"zh-TW":"燕麥奶"}');
+       update recipe set modifier_id = 'oat-row' where id = 'oat';`,
+    );
+
+    await service.wasteProduct(ORG, {
+      menuItemId: NO_RECIPE,
+      modifierIds: [BRAND_OAT, PLAIN],
+      servings: 2,
+      wasteReason: 'spilled',
+    });
+
+    expect(await levels()).toEqual({ beans: 100, milk: 900, water: 0 });
   });
 
   it('品項沒有食譜時以 wasteRecipeMissing 擋下', async () => {

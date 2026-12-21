@@ -149,10 +149,13 @@ describe('庫存扣除、還原與自動售完', () => {
       autoSoldOut = false,
       availability = 'InStock',
       remaining,
+      rowId = id,
     }: {
       autoSoldOut?: boolean;
       availability?: 'InStock' | 'SoldOut';
       remaining?: number;
+      // 本店覆寫列的 id；搬移過的選項與目錄 id 相同，PR 5c 起新建的不同
+      rowId?: string;
     } = {},
   ) => {
     await client.query(
@@ -161,8 +164,18 @@ describe('庫存扣除、還原與自動售完', () => {
       ['group'],
     );
     await client.query(
-      `insert into modifier (id, modifier_group_id, display_name, availability, auto_sold_out, inventory_level) values ($1, 'group', $2, $3, $4, $5)`,
+      `insert into catalog_modifier_group (id, display_name) values ($1, '{"zh-TW":"群組"}')
+       on conflict do nothing`,
+      ['group'],
+    );
+    await client.query(
+      `insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ($1, 'group', $2)`,
+      [id, JSON.stringify({ 'zh-TW': id })],
+    );
+    await client.query(
+      `insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name, availability, auto_sold_out, inventory_level) values ($1, 'group', 'menu', $2, $3, $4, $5, $6)`,
       [
+        rowId,
         id,
         JSON.stringify({ 'zh-TW': id }),
         availability,
@@ -576,6 +589,52 @@ describe('庫存扣除、還原與自動售完', () => {
 
       expect(await levelOf('noodle')).toBe(1000);
       expect(await levelOf('parmesan')).toBe(100);
+    });
+
+    it('快照的目錄選項 id 經本店覆寫列找食譜與剩餘數量，覆寫列 id 與目錄 id 不同也一樣', async () => {
+      await addItem('pasta');
+      await addModifier('cheese', { remaining: 5, rowId: 'cheese-row' });
+      await addIngredient('parmesan', '100');
+      await addModifierRecipe('cheese-row', { parmesan: '10' });
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'b', 'b', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+         insert into menu (id, organization_id, name) values ('menu-b', 'org-b', '{"zh-TW":"菜單"}');
+         insert into modifier (id, menu_id, catalog_modifier_id, modifier_group_id, display_name, inventory_level)
+           values ('cheese-b', 'menu-b', 'cheese', 'group', '{"zh-TW":"cheese"}', '{"value":5}');`,
+      );
+      await addOrder('o1', [
+        { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
+      ]);
+
+      await consume('o1', true);
+
+      expect(await levelOf('parmesan')).toBe(80);
+      expect(await modifierRemainingOf('cheese-row')).toBe(3);
+      expect(await modifierRemainingOf('cheese-b')).toBe(5);
+      const {
+        rows: [held],
+      } = await client.query<{ held_modifier_stock: unknown }>(
+        `select held_modifier_stock from "order" where id = 'o1'`,
+      );
+      expect(held.held_modifier_stock).toEqual({ 'cheese-row': 2 });
+
+      await restore('o1');
+
+      expect(await levelOf('parmesan')).toBe(100);
+      expect(await modifierRemainingOf('cheese-row')).toBe(5);
+    });
+
+    it('覆寫列 id 與目錄 id 不同時，選項剩餘數量不夠仍以目錄 id 指出選項', async () => {
+      await addItem('pasta');
+      await addModifier('cheese', { remaining: 1, rowId: 'cheese-row' });
+      await addOrder('o1', [
+        { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
+      ]);
+
+      await expect(consume('o1', true)).rejects.toEqual(
+        new InsufficientStockError({ modifierId: 'cheese' }),
+      );
+      expect(await modifierRemainingOf('cheese-row')).toBe(1);
     });
 
     it('沒有食譜的選項不扣庫存', async () => {

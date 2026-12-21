@@ -8,7 +8,6 @@ import {
   menu,
   menuItem,
   modifier,
-  modifierGroup,
   offer,
   type ItemAvailability,
 } from '../db/schema/menus.js';
@@ -99,11 +98,7 @@ export class MenuStockService {
       this.db
         .selectDistinct({ id: menu.organizationId })
         .from(modifier)
-        .innerJoin(
-          modifierGroup,
-          eq(modifierGroup.id, modifier.modifierGroupId),
-        )
-        .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+        .innerJoin(menu, eq(menu.id, modifier.menuId))
         .where(isNotNull(modifier.dailyLimit)),
     ).orderBy(asc(menu.organizationId));
 
@@ -166,11 +161,7 @@ export class MenuStockService {
           inventoryLevel: modifier.inventoryLevel,
         })
         .from(modifier)
-        .innerJoin(
-          modifierGroup,
-          eq(modifierGroup.id, modifier.modifierGroupId),
-        )
-        .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+        .innerJoin(menu, eq(menu.id, modifier.menuId))
         .where(
           and(
             eq(menu.organizationId, organizationId),

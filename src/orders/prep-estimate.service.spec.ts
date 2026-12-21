@@ -8,6 +8,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 
@@ -199,6 +200,16 @@ describe('PrepEstimateService', () => {
        insert into offer (id, menu_item_id, price, delivery_lead_time_minutes, created_at) values
          ('mocha-offer', 'mocha', 100, 20, now());`,
     );
+    await migrateStore(
+      drizzle(client, { schema }) as unknown as DrizzleDB,
+      'timed-menu',
+      null,
+      { apply: true, log: () => {} },
+    );
+    // 名稱讀品牌目錄
+    await client.exec(
+      `update catalog_item set name = '{"zh-TW":"錫蘭紅茶"}' where id = 'tea'`,
+    );
     const addReady = async (
       id: string,
       menuItemIds: string[],
@@ -266,7 +277,7 @@ describe('PrepEstimateService', () => {
         leadTimeMinutes: 15,
         medianMinutes: null,
         menuItemId: 'tea',
-        name: { 'zh-TW': '紅茶' },
+        name: { 'zh-TW': '錫蘭紅茶' },
         sampleSize: 1,
       },
     ]);
