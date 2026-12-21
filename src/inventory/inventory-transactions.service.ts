@@ -1015,8 +1015,8 @@ export class InventoryTransactionsService {
     }: CreateProductWasteDto,
     canReadPurchasing = true,
     createdBy?: string,
-  ): Promise<InventoryTransactionResponseDto[]> {
-    const { wasted, balances, lowStock } = await this.db.transaction(
+  ): Promise<InventoryTransactionWithShortfallsResponseDto[]> {
+    const { wasted, balances, lowStock, locked } = await this.db.transaction(
       async (tx) => {
         const [item] = await tx
           .select({ id: menuItem.id })
@@ -1057,7 +1057,12 @@ export class InventoryTransactionsService {
         if (!quantities.size) throw badRequestError('wasteRecipeMissing');
 
         const locked = await tx
-          .select({ id: ingredient.id, unitPrice: unitPriceSql })
+          .select({
+            id: ingredient.id,
+            inventoryLevel: ingredient.inventoryLevel,
+            name: ingredient.name,
+            unitPrice: unitPriceSql,
+          })
           .from(ingredient)
           .where(inArray(ingredient.id, [...quantities.keys()]))
           .orderBy(asc(ingredient.id))
@@ -1091,19 +1096,37 @@ export class InventoryTransactionsService {
           .from(ingredient)
           .where(inArray(ingredient.id, [...quantities.keys()]));
 
-        return { wasted: created, balances, lowStock };
+        return { wasted: created, balances, lowStock, locked };
       },
     );
 
     this.notifyLowStock(organizationId, lowStock);
 
-    return wasted.map(({ unitCost, ...rest }) => ({
-      ...rest,
-      ...(canReadPurchasing && { unitCost }),
-      balance: balances.find(({ id }) => id === rest.ingredientId)!.balance,
-      orderNumber: null,
-      reason: 'waste',
-    }));
+    return wasted.map(({ unitCost, ...rest }) => {
+      const material = locked.find(({ id }) => id === rest.ingredientId)!;
+      const shortfall = shortfallOf(
+        -Number(rest.quantity),
+        material.inventoryLevel,
+      );
+
+      return {
+        ...rest,
+        ...(canReadPurchasing && { unitCost }),
+        balance: balances.find(({ id }) => id === rest.ingredientId)!.balance,
+        orderNumber: null,
+        reason: 'waste',
+        shortfalls:
+          shortfall > QUANTITY_TOLERANCE
+            ? [
+                {
+                  id: material.id,
+                  name: material.name,
+                  shortfall: shortfall.toFixed(3),
+                },
+              ]
+            : [],
+      };
+    });
   }
 
   async receive(

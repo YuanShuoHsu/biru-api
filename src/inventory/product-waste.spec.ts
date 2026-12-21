@@ -242,13 +242,56 @@ describe('依食譜登記成品報廢', () => {
 
     expect(
       created
-        .map(({ balance, ingredientId }) => ({ balance, ingredientId }))
+        .map(({ balance, ingredientId, shortfalls }) => ({
+          balance,
+          ingredientId,
+          shortfalls,
+        }))
         .sort((a, b) => a.ingredientId.localeCompare(b.ingredientId)),
     ).toEqual([
-      { balance: '-8.000', ingredientId: 'beans' },
-      { balance: '-200.000', ingredientId: 'milk' },
+      {
+        balance: '-8.000',
+        ingredientId: 'beans',
+        shortfalls: [
+          { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '8.000' },
+        ],
+      },
+      {
+        balance: '-200.000',
+        ingredientId: 'milk',
+        shortfalls: [
+          { id: 'milk', name: { 'zh-TW': 'milk' }, shortfall: '200.000' },
+        ],
+      },
     ]);
     expect(await levels()).toEqual({ beans: -8, milk: -200, water: 0 });
+  });
+
+  it('帳上已是負數時缺口等於整個用量，夠扣的食材沒有缺口', async () => {
+    await client.exec(
+      `update ingredient set inventory_level = -10 where id = 'beans'`,
+    );
+
+    const created = await service.wasteProduct(ORG, {
+      menuItemId: LATTE,
+      servings: 1,
+      wasteReason: 'expired',
+    });
+
+    expect(
+      created
+        .map(({ ingredientId, shortfalls }) => ({ ingredientId, shortfalls }))
+        .sort((a, b) => a.ingredientId.localeCompare(b.ingredientId)),
+    ).toEqual([
+      {
+        ingredientId: 'beans',
+        shortfalls: [
+          { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '18.000' },
+        ],
+      },
+      { ingredientId: 'milk', shortfalls: [] },
+    ]);
+    expect(await levels()).toEqual({ beans: -28, milk: 800, water: 0 });
   });
 
   it('降到低庫存門檻時送出通知', async () => {
