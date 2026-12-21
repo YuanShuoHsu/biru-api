@@ -5,6 +5,7 @@ import { QUERY_INTERVAL_MS, sleep } from '../utils/ecpay.js';
 
 import {
   OrdersService,
+  type PaymentResultOutcome,
   type ReconcilableAttempt,
 } from '../../orders/orders.service.js';
 
@@ -207,9 +208,17 @@ export class EcpayUnpaidOrderReconcileService {
           });
 
           if (result.TradeStatus === ECPAY_TRADE_STATUS.Paid) {
+            const outcome = await this.recoverPaidOrder(result);
+
+            if (outcome === 'refundPending') {
+              await this.ecpayCallbackLogService.markHandled(logId);
+
+              continue;
+            }
+
             this.checkedAttempts.delete(id);
 
-            if (await this.recoverPaidOrder(result))
+            if (outcome === 'handled')
               await this.ecpayCallbackLogService.markHandled(logId);
 
             recovered = true;
@@ -306,7 +315,7 @@ export class EcpayUnpaidOrderReconcileService {
     PaymentTypeChargeFee: string;
     TradeAmt: string;
     TradeNo: string;
-  }): Promise<boolean> {
+  }): Promise<PaymentResultOutcome> {
     const outcome = await this.ordersService.recordPaymentResult({
       MerchantTradeNo: result.MerchantTradeNo,
       PaymentDate: result.PaymentDate,
@@ -316,13 +325,11 @@ export class EcpayUnpaidOrderReconcileService {
       TradeNo: result.TradeNo,
     });
 
-    const recovered = outcome === 'handled';
-
-    if (recovered)
+    if (outcome === 'handled')
       this.logger.warn(
         `訂單 ${result.MerchantTradeNo} 在綠界已付款但未收到通知，已自動補正`,
       );
 
-    return recovered;
+    return outcome;
   }
 }
