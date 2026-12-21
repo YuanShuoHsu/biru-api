@@ -29,7 +29,6 @@ const responseOf = async (promise: Promise<unknown>) => {
   } catch (error) {
     return (error as BadRequestException).getResponse() as {
       code: string;
-      ingredients?: { id: string; shortfall: string }[];
     };
   }
 
@@ -180,6 +179,7 @@ describe('製作一批半成品', () => {
       orderId: null,
       quantity: '1000.000',
       reason: 'batch',
+      shortfalls: [],
     });
     expect(Number(created.unitCost)).toBeCloseTo(101 / 2000);
     expect(
@@ -231,35 +231,44 @@ describe('製作一批半成品', () => {
     expect(await transactionsOf('water')).toEqual([]);
   });
 
-  it('原料不足時列出全部缺口且不寫入任何異動', async () => {
+  it('原料不足時照樣扣成負數並列出缺口', async () => {
     await db
       .update(ingredient)
       .set({ inventoryLevel: '10' })
       .where(eq(ingredient.id, 'salt'));
 
-    const response = await responseOf(
-      service.produceBatch(ORG, 'sauce', { quantity: '4000' }),
-    );
+    const created = await service.produceBatch(ORG, 'sauce', {
+      quantity: '4000',
+    });
 
-    expect(response.code).toBe('insufficientStock');
-    expect(response.ingredients).toEqual([
+    expect(created.shortfalls).toEqual([
       { id: 'salt', name: { 'zh-TW': '鹽' }, shortfall: '90.000' },
     ]);
+    expect(await levelOf('salt')).toBe(-90);
+    expect(await levelOf('tomato')).toBe(0);
+    expect(await levelOf('sauce')).toBe(4000);
+  });
 
+  it('原料帳上已是負數時缺口等於整個用量', async () => {
     await db
       .update(ingredient)
-      .set({ inventoryLevel: '1000' })
+      .set({ inventoryLevel: '-90' })
+      .where(eq(ingredient.id, 'salt'));
+    await db
+      .update(ingredient)
+      .set({ inventoryLevel: '0' })
       .where(eq(ingredient.id, 'tomato'));
-    const both = await responseOf(
-      service.produceBatch(ORG, 'sauce', { quantity: '4000' }),
-    );
 
-    expect(both.ingredients).toEqual([
-      { id: 'salt', name: { 'zh-TW': '鹽' }, shortfall: '90.000' },
-      { id: 'tomato', name: { 'zh-TW': '番茄' }, shortfall: '1000.000' },
+    const created = await service.produceBatch(ORG, 'sauce', {
+      quantity: '4000',
+    });
+
+    expect(created.shortfalls).toEqual([
+      { id: 'salt', name: { 'zh-TW': '鹽' }, shortfall: '100.000' },
+      { id: 'tomato', name: { 'zh-TW': '番茄' }, shortfall: '2000.000' },
     ]);
-    expect(await levelOf('sauce')).toBe(0);
-    expect(await db.select().from(inventoryTransaction)).toEqual([]);
+    expect(await levelOf('salt')).toBe(-190);
+    expect(await levelOf('tomato')).toBe(-2000);
   });
 
   it('原料剛好用完時可以製作', async () => {

@@ -29,7 +29,6 @@ const responseOf = async (promise: Promise<unknown>) => {
   } catch (error) {
     return (error as BadRequestException).getResponse() as {
       code: string;
-      ingredients?: { id: string; shortfall: string }[];
     };
   }
 
@@ -234,22 +233,22 @@ describe('依食譜登記成品報廢', () => {
     ).toBe('wasteRecipeMissing');
   });
 
-  it('展開的用量超過帳上數量時列出短缺食材且不寫入異動', async () => {
-    const response = await responseOf(
-      service.wasteProduct(ORG, {
-        menuItemId: LATTE,
-        servings: 6,
-        wasteReason: 'expired',
-      }),
-    );
+  it('展開的用量超過帳上數量時照樣扣成負數', async () => {
+    const created = await service.wasteProduct(ORG, {
+      menuItemId: LATTE,
+      servings: 6,
+      wasteReason: 'expired',
+    });
 
-    expect(response.code).toBe('wasteExceedsStock');
-    expect(response.ingredients).toEqual([
-      { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '8.000' },
-      { id: 'milk', name: { 'zh-TW': 'milk' }, shortfall: '200.000' },
+    expect(
+      created
+        .map(({ balance, ingredientId }) => ({ balance, ingredientId }))
+        .sort((a, b) => a.ingredientId.localeCompare(b.ingredientId)),
+    ).toEqual([
+      { balance: '-8.000', ingredientId: 'beans' },
+      { balance: '-200.000', ingredientId: 'milk' },
     ]);
-    expect(await levels()).toEqual({ beans: 100, milk: 1000, water: 0 });
-    expect(await db.select().from(inventoryTransaction)).toEqual([]);
+    expect(await levels()).toEqual({ beans: -8, milk: -200, water: 0 });
   });
 
   it('降到低庫存門檻時送出通知', async () => {

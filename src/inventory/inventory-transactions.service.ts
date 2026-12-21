@@ -112,6 +112,7 @@ import {
 } from './dto/inventory-receipt-response.dto.js';
 import {
   InventoryTransactionResponseDto,
+  InventoryTransactionWithShortfallsResponseDto,
   type InventoryTransactionReason,
 } from './dto/inventory-transaction-response.dto.js';
 import {
@@ -151,6 +152,9 @@ type LotSource = Pick<
   > & { expiresOn?: string | null };
 
 type ReturnableLot = { lotId: string; quantity: number };
+
+const shortfallOf = (used: number, inventoryLevel: string) =>
+  Math.min(used, used - Math.max(0, Number(inventoryLevel)));
 
 const expiryDateOf = (madeAt: Date, shelfLifeDays: number | null) =>
   shelfLifeDays
@@ -546,8 +550,8 @@ export class InventoryTransactionsService {
     { expiresOn, note, quantity }: CreateIngredientBatchDto,
     canReadPurchasing = true,
     createdBy?: string,
-  ): Promise<InventoryTransactionResponseDto> {
-    const { batch, balance, lowStock } = await this.db.transaction(
+  ): Promise<InventoryTransactionWithShortfallsResponseDto> {
+    const { batch, balance, lowStock, shortfalls } = await this.db.transaction(
       async (tx) => {
         const [target] = await tx
           .select({
@@ -617,8 +621,9 @@ export class InventoryTransactionsService {
 
         const shortfalls = used.flatMap(({ ingredientId, quantity }) => {
           const material = locked.find(({ id }) => id === ingredientId);
-          const shortfall = quantity - Number(material?.inventoryLevel);
-          return material && shortfall > QUANTITY_TOLERANCE
+          if (!material) return [];
+          const shortfall = shortfallOf(quantity, material.inventoryLevel);
+          return shortfall > QUANTITY_TOLERANCE
             ? [
                 {
                   id: material.id,
@@ -628,10 +633,6 @@ export class InventoryTransactionsService {
               ]
             : [];
         });
-        if (shortfalls.length)
-          throw badRequestError('insufficientStock', {
-            ingredients: shortfalls,
-          });
 
         const batchOptions = {
           createdBy,
@@ -690,6 +691,7 @@ export class InventoryTransactionsService {
           batch: producedRecord.created[0],
           balance,
           lowStock: [...consumed.lowStock, ...producedRecord.lowStock],
+          shortfalls,
         };
       },
     );
@@ -704,6 +706,7 @@ export class InventoryTransactionsService {
       balance,
       orderNumber: null,
       reason: 'batch',
+      shortfalls,
     };
   }
 
@@ -712,8 +715,8 @@ export class InventoryTransactionsService {
     { note, quantity, wasteReason }: CreateIngredientWasteDto,
     canReadPurchasing = true,
     createdBy?: string,
-  ): Promise<InventoryTransactionResponseDto> {
-    const { wasted, balance, lowStock, organizationId } =
+  ): Promise<InventoryTransactionWithShortfallsResponseDto> {
+    const { wasted, balance, lowStock, organizationId, shortfalls } =
       await this.db.transaction(async (tx) => {
         const [found] = await tx
           .select({
@@ -730,17 +733,7 @@ export class InventoryTransactionsService {
         if (!found) throw notFoundError('ingredientNotFound');
         if (found.unlimitedStock) throw badRequestError('unlimitedStockWaste');
 
-        const shortfall = Number(quantity) - Number(found.inventoryLevel);
-        if (shortfall > QUANTITY_TOLERANCE)
-          throw badRequestError('wasteExceedsStock', {
-            ingredients: [
-              {
-                id: found.id,
-                name: found.name,
-                shortfall: shortfall.toFixed(3),
-              },
-            ],
-          });
+        const shortfall = shortfallOf(Number(quantity), found.inventoryLevel);
 
         const {
           created: [wasted],
@@ -772,6 +765,16 @@ export class InventoryTransactionsService {
           balance,
           lowStock,
           organizationId: found.organizationId,
+          shortfalls:
+            shortfall > QUANTITY_TOLERANCE
+              ? [
+                  {
+                    id: found.id,
+                    name: found.name,
+                    shortfall: shortfall.toFixed(3),
+                  },
+                ]
+              : [],
         };
       });
 
@@ -785,6 +788,7 @@ export class InventoryTransactionsService {
       balance,
       orderNumber: null,
       reason: 'waste',
+      shortfalls,
     };
   }
 
@@ -1053,36 +1057,13 @@ export class InventoryTransactionsService {
         if (!quantities.size) throw badRequestError('wasteRecipeMissing');
 
         const locked = await tx
-          .select({
-            id: ingredient.id,
-            inventoryLevel: ingredient.inventoryLevel,
-            name: ingredient.name,
-            unitPrice: unitPriceSql,
-          })
+          .select({ id: ingredient.id, unitPrice: unitPriceSql })
           .from(ingredient)
           .where(inArray(ingredient.id, [...quantities.keys()]))
           .orderBy(asc(ingredient.id))
           .for('update');
         if (locked.length !== quantities.size)
           throw notFoundError('ingredientNotFound');
-
-        const shortfalls = [...quantities].flatMap(([ingredientId, used]) => {
-          const material = locked.find(({ id }) => id === ingredientId);
-          const shortfall = used - Number(material?.inventoryLevel);
-          return material && shortfall > QUANTITY_TOLERANCE
-            ? [
-                {
-                  id: material.id,
-                  name: material.name,
-                  shortfall: shortfall.toFixed(3),
-                },
-              ]
-            : [];
-        });
-        if (shortfalls.length)
-          throw badRequestError('wasteExceedsStock', {
-            ingredients: shortfalls,
-          });
 
         const { created, lowStock } = await this.record(
           [...quantities].map(([ingredientId, used]) => ({

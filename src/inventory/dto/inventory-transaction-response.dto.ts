@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
+import type { LocalizedText } from '../../db/schema/enums.js';
 import {
   type WasteReason,
   wasteReasonEnum,
@@ -61,6 +63,18 @@ export class InventoryTransactionResponseDto {
   createdBy: string | null;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
+}
+
+export class IngredientShortfallDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
+  @ApiProperty({ description: '這次操作中帳上不夠扣的量（基準單位）' })
+  shortfall: string;
+}
+
+export class InventoryTransactionWithShortfallsResponseDto extends InventoryTransactionResponseDto {
+  @ApiProperty({ type: [IngredientShortfallDto] })
+  shortfalls: IngredientShortfallDto[];
 }
 
 export class InventoryTransactionListResponseDto {
