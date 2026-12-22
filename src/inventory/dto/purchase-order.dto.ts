@@ -134,6 +134,7 @@ class PurchaseOrderItemResponseDto {
   @ApiProperty({
     enum: Object.keys(UNIT_FACTORS),
     enumName: 'UnitCode',
+    description: 'ingredientPackageQuantity 的單位',
     nullable: true,
   })
   ingredientPackageUnitCode: UnitCode | null;
