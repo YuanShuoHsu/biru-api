@@ -204,7 +204,7 @@ export class ReportCsvService {
         row.allowanceNumber,
         this.i18n.t(`common.reports.invoiceTypes.${row.type}`, { lang }),
         row.customerIdentifier,
-        row.orderNumber,
+        row.confirmationNumber,
         row.amount,
         row.tax,
         row.status &&

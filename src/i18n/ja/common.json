@@ -761,6 +761,7 @@
       "periodEndsAt": "期間終了",
       "periodStartsAt": "期間開始",
       "personnelCost": "人件費",
+      "pickupNumber": "受け取り番号",
       "pickupTime": "受け取り時間",
       "quantity": "数量",
       "quantityChange": "変動量",
