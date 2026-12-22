@@ -250,19 +250,35 @@ const isUsableInCurrency = (
 ) => found.discountCurrency === currency || hasNoCurrencyAmount(found);
 
 const isEligibleFor =
-  (found: Pick<Coupon, 'menuItemIds' | 'menuSectionIds' | 'scope'>) =>
-  (item: { catalogItemId: string; menuSectionIds: string[] }) =>
+  (
+    found: Pick<
+      Coupon,
+      'menuItemIds' | 'menuSectionIds' | 'requiredMenuSectionIds' | 'scope'
+    >,
+  ) =>
+  (item: {
+    catalogItemId: string;
+    comboMenuSectionIds?: string[] | null;
+    menuSectionIds: string[];
+  }) =>
     found.scope === 'order' ||
     !!found.menuItemIds?.includes(item.catalogItemId) ||
-    item.menuSectionIds.some((id) => found.menuSectionIds?.includes(id));
+    // 生日券免費的那份只折單點的，不把放在同分類的整份套餐折掉
+    (!(item.comboMenuSectionIds && found.requiredMenuSectionIds?.length) &&
+      item.menuSectionIds.some((id) => found.menuSectionIds?.includes(id)));
 
 const discountedQuantities = (
   found: Pick<
     Coupon,
-    'maxDiscountedQuantity' | 'menuItemIds' | 'menuSectionIds' | 'scope'
+    | 'maxDiscountedQuantity'
+    | 'menuItemIds'
+    | 'menuSectionIds'
+    | 'requiredMenuSectionIds'
+    | 'scope'
   >,
   items: {
     catalogItemId: string;
+    comboMenuSectionIds?: string[] | null;
     menuSectionIds: string[];
     orderQuantity: number;
     unitPrice: string;
@@ -294,7 +310,7 @@ type CouponTargets = {
 const hasRequiredSection = (
   { requiredMenuSectionIds }: Pick<Coupon, 'requiredMenuSectionIds'>,
   items: {
-    comboMenuSectionIds?: string[];
+    comboMenuSectionIds?: string[] | null;
     menuSectionIds: string[];
     orderQuantity: number;
   }[],
