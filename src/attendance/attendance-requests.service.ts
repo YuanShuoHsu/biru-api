@@ -81,7 +81,6 @@ import {
   MAX_DAILY_WORK_SECONDS,
   NOTICE_TERMINATION_REASONS,
   punchLeewayMs,
-  scheduledWorkSeconds,
   summarizeEvents,
   unreviewedOvertime,
   weekStartOfDate,
@@ -1028,27 +1027,6 @@ export class AttendanceRequestsService {
     );
   }
 
-  private async overtimeSeconds(
-    tx: Transaction,
-    employeeId: string,
-    scope: SQL,
-  ) {
-    const [{ seconds }] = await tx
-      .select({
-        seconds: sql<number>`COALESCE(SUM(EXTRACT(EPOCH FROM (${attendanceRequest.endsAt} - ${attendanceRequest.startsAt}))), 0)::int`,
-      })
-      .from(attendanceRequest)
-      .where(
-        and(
-          eq(attendanceRequest.employeeId, employeeId),
-          eq(attendanceRequest.kind, 'overtime'),
-          inArray(attendanceRequest.status, blockingRequestStatuses),
-          scope,
-        ),
-      );
-    return seconds;
-  }
-
   private async assertOvertimeFits(
     tx: Transaction,
     shift: AttendanceShiftRow,
@@ -1084,35 +1062,26 @@ export class AttendanceRequestsService {
       )
     )
       throw badRequestError('maternalNightWork');
-    const seconds =
-      (interval.endsAt.getTime() - interval.startsAt.getTime()) / 1000;
-    if (shift.dayKind !== 'regularLeave') {
-      const sameShift = await this.overtimeSeconds(
-        tx,
-        shift.employeeId,
-        eq(attendanceRequest.shiftId, shift.id),
-      );
-      if (
-        (adjacent ? scheduledWorkSeconds(shift) : 0) + sameShift + seconds >
-        MAX_DAILY_WORK_SECONDS
-      )
-        throw badRequestError('dailyHoursExceeded');
-    }
-    const month = platformDateString(shift.startsAt).slice(0, 7);
+    const date = platformDateString(shift.startsAt);
+    const month = date.slice(0, 7);
     const planned = await loadPlannedOvertimeInputs(
       tx,
       shift.organizationId,
       shift.employeeId,
       [month],
     );
-    const violation = overtimeLimitViolation(
-      plannedWorkDays(planned.shifts, [
-        ...planned.overtime,
-        { shiftId: shift.id, ...interval },
-      ]),
-      planned.limits,
-      [month],
-    );
+    const days = plannedWorkDays(planned.shifts, [
+      ...planned.overtime,
+      { shiftId: shift.id, ...interval },
+    ]);
+    if (
+      shift.dayKind !== 'regularLeave' &&
+      days.some(
+        (day) => day.date === date && day.seconds > MAX_DAILY_WORK_SECONDS,
+      )
+    )
+      throw badRequestError('dailyHoursExceeded');
+    const violation = overtimeLimitViolation(days, planned.limits, [month]);
     if (violation) throw badRequestError(violation);
   }
 

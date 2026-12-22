@@ -85,18 +85,8 @@ describe('AttendanceRequestsService.reviewExtraWork', () => {
   type Range = [from: string, to: string];
 
   it.each<[string, Range, Range, Range]>([
-    [
-      '下班後',
-      ['18:00', '19:00'],
-      ['09:00', '19:30'],
-      ['19:00', '19:30'],
-    ],
-    [
-      '上班前',
-      ['08:00', '09:00'],
-      ['07:45', '18:00'],
-      ['07:45', '08:00'],
-    ],
+    ['下班後', ['18:00', '19:00'], ['09:00', '19:30'], ['19:00', '19:30']],
+    ['上班前', ['08:00', '09:00'], ['07:45', '18:00'], ['07:45', '08:00']],
   ])(
     '%s已核准的加班又多做一段時，多出來的時數可以核准',
     async (_, approved, punched, extra) => {
@@ -109,6 +99,28 @@ describe('AttendanceRequestsService.reviewExtraWork', () => {
       });
     },
   );
+
+  it('休息日已核准整班出勤又多做時，12 小時上限不重複計入班內時數', async () => {
+    await client.exec(`update attendance_shift set day_kind = 'restDay'`);
+    await addOvertime('09:00', '18:00');
+    await punch('09:00', '19:00');
+
+    await expect(approve('18:00', '19:00')).resolves.toMatchObject({
+      status: 'approved',
+    });
+  });
+
+  it('同一天還有另一班時，兩班合計超過 12 小時就拒絕', async () => {
+    await client.exec(
+      `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind) values
+         ('late', 'org', 'emp', '${at('19:30')}', '${at('23:00')}', 'workday');`,
+    );
+    await punch('09:00', '19:00');
+
+    await expect(approve('18:00', '19:00')).rejects.toMatchObject({
+      response: { code: 'dailyHoursExceeded' },
+    });
+  });
 
   it('接在不核准的時數後面仍不能核准', async () => {
     await addOvertime('18:00', '19:00', 'rejected');
