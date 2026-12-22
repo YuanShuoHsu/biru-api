@@ -59,11 +59,11 @@ export const buildStringFilterCondition = (
     case 'contains':
       return ilike(colSql, `%${escapeLike(value)}%`);
     case 'doesNotContain':
-      return notIlike(colSql, `%${escapeLike(value)}%`);
+      return or(isNull(colSql), notIlike(colSql, `%${escapeLike(value)}%`));
     case 'equals':
       return eq(colSql, value);
     case 'doesNotEqual':
-      return ne(colSql, value);
+      return or(isNull(colSql), ne(colSql, value));
     case 'startsWith':
       return ilike(colSql, `${escapeLike(value)}%`);
     case 'endsWith':

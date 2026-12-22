@@ -174,8 +174,8 @@ describe('buildStringFilterCondition 的 LIKE 比對', () => {
   const matches = async (operator: string, value: string) => {
     const condition = buildStringFilterCondition(sql`name`, operator, value);
     const { sql: where, params } = new PgDialect().sqlToQuery(condition!);
-    const { rows } = await client.query<{ name: string }>(
-      `select name from (values ('100%'), ('1000'), ('a_b'), ('axb'), ('c:\\d'), ('c:d')) t(name) where ${where} order by name`,
+    const { rows } = await client.query<{ name: string | null }>(
+      `select name from (values ('100%'), ('1000'), ('a_b'), ('axb'), ('c:\\d'), ('c:d'), (null)) t(name) where ${where} order by name`,
       params,
     );
     return rows.map(({ name }) => name);
@@ -195,9 +195,19 @@ describe('buildStringFilterCondition 的 LIKE 比對', () => {
     ['contains', '\\', ['c:\\d']],
     ['startsWith', 'a_', ['a_b']],
     ['endsWith', '0%', ['100%']],
-    ['doesNotContain', '_', ['100%', '1000', 'axb', 'c:\\d', 'c:d']],
+    ['doesNotContain', '_', ['100%', '1000', 'axb', 'c:\\d', 'c:d', null]],
   ])('%s %s 把萬用字元當成一般字元', async (operator, value, expected) => {
     expect(await matches(operator, value)).toEqual(expected);
+  });
+
+  it.each([
+    ['doesNotContain', ['a_b', 'axb', 'c:\\d', 'c:d', null]],
+    ['doesNotEqual', ['1000', 'a_b', 'axb', 'c:\\d', 'c:d', null]],
+    ['contains', ['100%', '1000']],
+  ])('%s 沒有值的列', async (operator, expected) => {
+    expect(
+      await matches(operator, operator === 'doesNotEqual' ? '100%' : '100'),
+    ).toEqual(expected);
   });
 });
 
