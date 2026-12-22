@@ -27,6 +27,7 @@ import {
   buildFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
+  localTimeText,
 } from '../common/utils/data-grid-filters.js';
 import {
   type NullsAs,
@@ -121,7 +122,6 @@ const PURCHASE_ORDER_COLUMNS = {
 
 const PURCHASE_ORDER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   supplierName: 'last',
-  createdByName: 'last',
   createdByEmail: 'last',
   note: 'last',
   totalPrice: 'last',
@@ -214,7 +214,6 @@ export class PurchaseOrdersService {
 
     const fieldMap: Record<string, Column | SQL> = {
       supplierName: supplier.name,
-      createdByName: user.name,
       createdByEmail: user.email,
       note: purchaseOrder.note,
       itemCount,
@@ -261,9 +260,14 @@ export class PurchaseOrdersService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) =>
-          [supplier.name, purchaseOrder.note, user.name, user.email].map(
-            (column) => ilike(column, `%${escapeLike(value)}%`),
-          ),
+          [
+            supplier.name,
+            purchaseOrder.note,
+            user.name,
+            user.email,
+            localTimeText(purchaseOrder.submittedAt),
+            localTimeText(purchaseOrder.createdAt),
+          ].map((column) => ilike(column, `%${escapeLike(value)}%`)),
       }),
     );
 

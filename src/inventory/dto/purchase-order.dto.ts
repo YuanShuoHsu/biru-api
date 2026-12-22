@@ -38,7 +38,6 @@ import {
 
 export const PURCHASE_ORDER_STRING_FILTER_FIELDS = [
   'supplierName',
-  'createdByName',
   'createdByEmail',
   'note',
 ] as const;

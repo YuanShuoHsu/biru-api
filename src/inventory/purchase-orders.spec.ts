@@ -578,6 +578,9 @@ describe('採購單', () => {
       [{ quickFilterValue: 'boss' }, 'b'],
       [{ quickFilterValue: 'STAFF@example' }, 'da'],
       [{ quickFilterValue: '%' }, 'c'],
+      [{ quickFilterValue: '2026/12/02 09:00' }, 'b'],
+      [{ quickFilterValue: '2026/12/03 09:00' }, 'dca'],
+      [{ quickFilterValue: '2026/12/01 09:00' }, 'a'],
       [{ quickFilterValue: '草稿', quickFilterEnums: ['status:draft'] }, 'dc'],
       [
         {
@@ -601,7 +604,6 @@ describe('採購單', () => {
       ['itemCount', 'cabd', 'dbac'],
       ['totalPrice', 'abcd', 'badc'],
       ['submittedAt', 'bacd', 'abdc'],
-      ['createdByName', 'badc', 'dabc'],
       ['createdByEmail', 'badc', 'dabc'],
       ['note', 'cabd', 'acdb'],
       ['createdAt', 'abcd', 'dcba'],
@@ -625,7 +627,6 @@ describe('採購單', () => {
       ['status', 'isAnyOf', 'submitted,received', 'ba'],
       ['supplierName', 'contains', '牧', 'da'],
       ['supplierName', 'isEmpty', undefined, 'c'],
-      ['createdByName', 'equals', 'Boss', 'b'],
       ['createdByEmail', 'startsWith', 'staff', 'da'],
       ['note', 'isNotEmpty', undefined, 'ca'],
       ['itemCount', '>=', '2', 'db'],
