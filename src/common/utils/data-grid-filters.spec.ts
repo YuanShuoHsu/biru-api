@@ -174,8 +174,8 @@ describe('buildStringFilterCondition 的 LIKE 比對', () => {
   const matches = async (operator: string, value: string) => {
     const condition = buildStringFilterCondition(sql`name`, operator, value);
     const { sql: where, params } = new PgDialect().sqlToQuery(condition!);
-    const { rows } = await client.query<{ name: string }>(
-      `select name from (values ('100%'), ('1000'), ('a_b'), ('axb'), ('c:\\d'), ('c:d')) t(name) where ${where} order by name`,
+    const { rows } = await client.query<{ name: string | null }>(
+      `select name from (values ('100%'), ('1000'), ('a_b'), ('axb'), ('c:\\d'), ('c:d'), (null)) t(name) where ${where} order by name`,
       params,
     );
     return rows.map(({ name }) => name);
@@ -195,10 +195,21 @@ describe('buildStringFilterCondition 的 LIKE 比對', () => {
     ['contains', '\\', ['c:\\d']],
     ['startsWith', 'a_', ['a_b']],
     ['endsWith', '0%', ['100%']],
-    ['doesNotContain', '_', ['100%', '1000', 'axb', 'c:\\d', 'c:d']],
+    ['doesNotContain', '_', ['100%', '1000', 'axb', 'c:\\d', 'c:d', null]],
   ])('%s %s 把萬用字元當成一般字元', async (operator, value, expected) => {
     expect(await matches(operator, value)).toEqual(expected);
   });
+
+  it.each([
+    ['doesNotContain', '100', ['a_b', 'axb', 'c:\\d', 'c:d', null]],
+    ['doesNotEqual', '100%', ['1000', 'a_b', 'axb', 'c:\\d', 'c:d', null]],
+    ['contains', '100', ['100%', '1000']],
+  ])(
+    '%s %s 只有否定條件會保留沒有值的列',
+    async (operator, value, expected) => {
+      expect(await matches(operator, value)).toEqual(expected);
+    },
+  );
 });
 
 describe('enum 欄位的篩選', () => {
@@ -215,7 +226,7 @@ describe('enum 欄位的篩選', () => {
       ['status'],
     );
     const { sql: where, params } = new PgDialect().sqlToQuery(condition!);
-    const { rows } = await client.query<{ status: string }>(
+    const { rows } = await client.query<{ status: string | null }>(
       `select status from enum_filter_test where ${where} order by status`,
       params,
     );
@@ -226,8 +237,8 @@ describe('enum 欄位的篩選', () => {
     client = createPGlite();
     await client.exec(`
       create type enum_filter_status as enum ('active', 'inactive');
-      create table enum_filter_test (status enum_filter_status not null);
-      insert into enum_filter_test values ('active'), ('inactive');
+      create table enum_filter_test (status enum_filter_status);
+      insert into enum_filter_test values ('active'), ('inactive'), (null);
     `);
   });
 
@@ -237,10 +248,10 @@ describe('enum 欄位的篩選', () => {
 
   it.each([
     ['is', 'active', ['active']],
-    ['not', 'active', ['inactive']],
+    ['not', 'active', ['inactive', null]],
     ['isAnyOf', 'active,inactive', ['active', 'inactive']],
     ['is', 'unknown', []],
-    ['not', 'unknown', ['active', 'inactive']],
+    ['not', 'unknown', ['active', 'inactive', null]],
     ['isAnyOf', 'active,unknown', ['active']],
     ['isAnyOf', 'unknown,other', []],
   ])('%s %s 不因 enum 沒有的值而失敗', async (operator, value, expected) => {
