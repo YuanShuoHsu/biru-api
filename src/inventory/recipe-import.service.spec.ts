@@ -162,7 +162,7 @@ describe('RecipeImportService', () => {
         row: 2,
         action: 'update',
         errors: [],
-        removedIngredients: ['全脂牛奶'],
+        removedIngredients: ['全脂牛奶', '抹茶粉'],
       },
       { row: 3, action: 'create', errors: [] },
     ]);

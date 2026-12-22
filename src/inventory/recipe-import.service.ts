@@ -381,9 +381,9 @@ export class RecipeImportService {
           materials.removed.length && {
             removedIngredients: materials.removed.map(
               ({ ingredientId }) =>
-                ingredients.find(({ id }) => id === ingredientId)?.name[
-                  'zh-TW'
-                ] ?? '',
+                ingredients
+                  .find(({ id }) => id === ingredientId)
+                  ?.name['zh-TW']?.trim() ?? '',
             ),
           }),
       })),
