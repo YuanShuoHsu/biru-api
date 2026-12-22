@@ -307,7 +307,7 @@
     "purchaseOrderEmailFailed": "採購單寄給供應商失敗，採購單仍是草稿，請稍後再試",
     "purchaseOrderIngredientNotSupplied": "這項食材不是由這家供應商供應，請先在食材或供應商設定綁定",
     "purchaseOrderItemsMissing": "這張採購單沒有任何品項，請先加入要叫的貨",
-    "purchaseOrderModified": "這張採購單在您編輯時已被更新（例如每日排程補進品項），請重新整理後再編輯",
+    "purchaseOrderModified": "這張採購單已被更新（例如每日排程補進品項），請重新整理、確認內容後再試一次",
     "purchaseOrderNotDraft": "只有草稿可以修改或刪除",
     "purchaseOrderNotFound": "找不到這張採購單，可能已被刪除",
     "purchaseOrderNotReceivable": "只有已送出或部分到貨的採購單可以進貨，請重新整理後再試",

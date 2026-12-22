@@ -342,6 +342,38 @@ describe('採購單', () => {
     ).toEqual(['cream', 'milk']);
   });
 
+  it('送出時帶的 expectedUpdatedAt 過期就回 409，不寄信也維持草稿', async () => {
+    const order = await draft();
+    await client.exec(
+      `update supplier set email = 'farm@example.com' where id = '${ORG}-farm';
+       update purchase_order set updated_at = updated_at + interval '1 second' where id = '${order.id}'`,
+    );
+    sendPurchaseOrder.mockClear();
+
+    expect(
+      await failureOf(
+        service.transition(
+          ORG,
+          order.id,
+          'submit',
+          order.updatedAt.toISOString(),
+        ),
+      ),
+    ).toEqual({ code: 'purchaseOrderModified', status: 409 });
+    expect(sendPurchaseOrder).not.toHaveBeenCalled();
+
+    const current = await service.findOne(ORG, order.id);
+    expect(current.status).toBe('draft');
+
+    const submitted = await service.transition(
+      ORG,
+      order.id,
+      'submit',
+      current.updatedAt.toISOString(),
+    );
+    expect(submitted.status).toBe('submitted');
+  });
+
   it('送出蓋上送出時間，之後不能再修改、送出或刪除', async () => {
     const order = await draft();
 

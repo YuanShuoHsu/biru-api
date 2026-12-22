@@ -38,6 +38,7 @@ import {
   PurchaseOrderListResponseDto,
   PurchaseOrderQueryDto,
   PurchaseOrderResponseDto,
+  SubmitPurchaseOrderDto,
   UpdatePurchaseOrderDto,
 } from './dto/purchase-order.dto.js';
 import { purchaseOrderPdfName } from './purchase-order-pdf.service.js';
@@ -154,11 +155,13 @@ export class PurchaseOrdersController {
   submit(
     @OrganizationId() organizationId: string,
     @Param('purchaseOrderId') purchaseOrderId: string,
+    @Body() dto: SubmitPurchaseOrderDto,
   ): Promise<PurchaseOrderResponseDto> {
     return this.purchaseOrdersService.transition(
       organizationId,
       purchaseOrderId,
       'submit',
+      dto.expectedUpdatedAt,
     );
   }
 
