@@ -212,7 +212,12 @@ export class IngredientImportService {
     );
 
     const result = importResult(
-      planned.map(({ row, action, errors }) => ({ row, action, errors })),
+      planned.map(({ row, action, errors, name }) => ({
+        row,
+        action,
+        errors,
+        name,
+      })),
       options.dryRun,
     );
     if (options.dryRun) return result;

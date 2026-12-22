@@ -8,7 +8,6 @@ import {
   DEFAULT_CUP_SEAL,
   SERVING_TEMPERATURE_OF_LEVEL,
 } from '../common/constants/serving-temperature.js';
-import { platformDateString } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
 import { sumOrderItems } from '../common/utils/order-items.js';
@@ -27,11 +26,7 @@ import {
   type ServingTemperatureLevel,
   type SweetnessLevel,
 } from '../db/schema/enums.js';
-import type {
-  ItemAvailability,
-  ModifierGroup,
-  PriceSpecification,
-} from '../db/schema/menus.js';
+import type { ItemAvailability, ModifierGroup } from '../db/schema/menus.js';
 import { takeawayPackaging } from '../db/schema/inventory.js';
 import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import type {
@@ -56,6 +51,7 @@ import {
   storeModifier,
   type StoreModifierOverride,
 } from '../menus/store-catalog-reads.js';
+import { storePrice } from '../menus/store-price.js';
 
 import type {
   CreateOrderItemAddOnDto,
@@ -94,55 +90,6 @@ export const sectionAncestry = (
 
 const getName = (text: LocalizedText | null | undefined): string =>
   text?.[DEFAULT_LANGUAGE] || Object.values(text || {}).find(Boolean) || '';
-
-// 店面判斷促銷是否進行中用同一個格式，改這裡要一起改
-const PROMO_DATE_PATTERN =
-  /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/;
-
-const platformDateOf = (value: string): string | null => {
-  if (!PROMO_DATE_PATTERN.test(value)) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : platformDateString(date);
-};
-
-const activePromoPrice = (
-  priceSpecification: PriceSpecification | null | undefined,
-  at: Date,
-): string | null => {
-  if (!priceSpecification) return null;
-
-  const { price, validFrom, validThrough } = priceSpecification;
-  const today = platformDateString(at);
-
-  if (validFrom) {
-    const firstDay = platformDateOf(validFrom);
-    if (!firstDay || today < firstDay) return null;
-  }
-  if (validThrough) {
-    const lastDay = platformDateOf(validThrough);
-    if (!lastDay || today > lastDay) return null;
-  }
-
-  return price || null;
-};
-
-type PricedRow = {
-  price?: string | null;
-  suggestedPrice?: string | null;
-  priceSpecification: PriceSpecification | null;
-};
-
-// 門市價格沒填時退回品牌建議價；促銷價各自優先於同一層的原價
-const storePrice = (
-  offerRow: PricedRow | undefined,
-  catalogRow: PricedRow | undefined,
-  at: Date,
-): string | null =>
-  activePromoPrice(offerRow?.priceSpecification, at) ??
-  offerRow?.price ??
-  activePromoPrice(catalogRow?.priceSpecification, at) ??
-  catalogRow?.suggestedPrice ??
-  null;
 
 const isUnavailable = (availability: ItemAvailability | null | undefined) =>
   availability === 'SoldOut' || availability === 'Discontinued';

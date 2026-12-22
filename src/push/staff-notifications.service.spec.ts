@@ -307,6 +307,7 @@ describe('StaffNotificationsService', () => {
   });
 
   describe('notifyOfflinePrinters', () => {
+    const OFFLINE_SINCE = new Date('2026-12-01T00:00:00Z');
     const insertPrinter = (lastSeenAt: Date | null) =>
       db.insert(printer).values({
         digestHa1: 'ha1',
@@ -318,7 +319,7 @@ describe('StaffNotificationsService', () => {
       });
 
     it('營業時間內離線的發票機只推一次，恢復上線後重置', async () => {
-      await insertPrinter(null);
+      await insertPrinter(OFFLINE_SINCE);
 
       await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(1);
       await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(0);
@@ -347,8 +348,15 @@ describe('StaffNotificationsService', () => {
       await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(1);
     });
 
-    it('營業時間外不推，也不記為已通知', async () => {
+    it('剛設定或重設、還沒連過線的發票機不推', async () => {
       await insertPrinter(null);
+
+      await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(0);
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+    });
+
+    it('營業時間外不推，也不記為已通知', async () => {
+      await insertPrinter(OFFLINE_SINCE);
 
       await expect(service.notifyOfflinePrinters(CLOSED_AT)).resolves.toBe(0);
       expect(pushToAdminUsers).not.toHaveBeenCalled();
@@ -357,7 +365,7 @@ describe('StaffNotificationsService', () => {
     });
 
     it('開店 15 分鐘內不推，也不記為已通知，之後才推', async () => {
-      await insertPrinter(null);
+      await insertPrinter(OFFLINE_SINCE);
 
       await expect(
         service.notifyOfflinePrinters(new Date('2026-12-15T23:14:00Z')),
@@ -372,7 +380,7 @@ describe('StaffNotificationsService', () => {
 
     it('推給在班員工', async () => {
       await punch('amy', ['clockIn']);
-      await insertPrinter(null);
+      await insertPrinter(OFFLINE_SINCE);
 
       await service.notifyOfflinePrinters(OPEN_AT);
 

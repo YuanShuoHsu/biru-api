@@ -183,8 +183,8 @@ describe('RecipeImportService', () => {
       run(Buffer.from(service.template()), { dryRun: true }),
     ).resolves.toEqual({
       rows: [
-        { row: 2, action: 'create', errors: [] },
-        { row: 3, action: 'create', errors: [] },
+        { row: 2, action: 'create', errors: [], name: '抹茶奶酪' },
+        { row: 3, action: 'create', errors: [], name: '加濃縮' },
       ],
     });
   });
@@ -202,11 +202,12 @@ describe('RecipeImportService', () => {
     expect(rows).toEqual([
       {
         row: 2,
+        name: '抹茶拿鐵',
         action: 'update',
         errors: [],
         removedIngredients: ['全脂牛奶', '抹茶粉'],
       },
-      { row: 3, action: 'create', errors: [] },
+      { row: 3, action: 'create', errors: [], name: '奶酪' },
     ]);
     expect(await db.select().from(recipe)).toMatchObject([
       { id: 'latte', recipeYield: 2 },
@@ -512,8 +513,8 @@ describe('RecipeImportService', () => {
       );
 
       expect((await run(file, { dryRun: true })).rows).toEqual([
-        { row: 2, action: 'update', errors: [] },
-        { row: 3, action: 'create', errors: [] },
+        { row: 2, action: 'update', errors: [], name: '抹茶拿鐵' },
+        { row: 3, action: 'create', errors: [], name: '奶蓋' },
       ]);
       expect(await storeModifiers()).toEqual([]);
       expect((await recipeNamed('抹茶拿鐵')).modifierId).toBeNull();
@@ -552,11 +553,23 @@ describe('RecipeImportService', () => {
 
       await run(csv(header, ['抹茶拿鐵', '', ' ']));
       await run(csv(['name.zh-TW'], ['抹茶拿鐵']));
-      await run(csv(header, ['抹茶拿鐵', '', '加料=濃縮']));
+      expect(
+        (await run(csv(header, ['抹茶拿鐵', '', '加料=濃縮']))).rows[0],
+      ).not.toHaveProperty('replacedModifier');
       expect(await recipeNamed('抹茶拿鐵')).toMatchObject({ modifierId });
       expect(await audits()).toEqual([]);
 
-      await run(csv(header, ['抹茶拿鐵', '', '加料=珍珠']));
+      const rebound = csv(header, ['抹茶拿鐵', '', '加料=珍珠']);
+      expect((await run(rebound, { dryRun: true })).rows).toEqual([
+        {
+          row: 2,
+          action: 'update',
+          errors: [],
+          name: '抹茶拿鐵',
+          replacedModifier: '加料=濃縮',
+        },
+      ]);
+      await run(rebound);
       const pearl = (await storeModifiers()).find(
         ({ catalogModifierId }) => catalogModifierId === 'pearl',
       )!;

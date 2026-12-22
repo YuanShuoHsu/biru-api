@@ -66,7 +66,7 @@ export const staffCapacity = (
 const mean = (values: number[]) =>
   values.reduce((total, value) => total + value, 0) / values.length;
 
-const oneDecimal = (value: number) => Math.round(value * 10) / 10;
+export const oneDecimal = (value: number) => Math.round(value * 10) / 10;
 
 const forecastOrders = (store: number[], brand: number[]) => {
   if (store.length >= MIN_SAMPLE_WEEKS)
