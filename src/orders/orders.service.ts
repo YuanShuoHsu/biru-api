@@ -47,8 +47,6 @@ import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
 import { ORDER_FLOW_STATUSES, order, orderItem } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
-import type { OrderTicketJob, Printer } from '../db/schema/printers.js';
-import { orderTicketJob, printer } from '../db/schema/printers.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
@@ -185,11 +183,6 @@ import {
   personalDataCutoff,
 } from './guest-personal-data.js';
 import { isProblemAwaitingRecheck } from './problem-recheck.js';
-import {
-  IN_FLIGHT_ORDER_TICKET_STATUSES,
-  orderTicketPrinterIdsOf,
-  toOrderTicketJobDto,
-} from './order-ticket.service.js';
 import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import {
@@ -396,34 +389,20 @@ const ADMIN_ORDER_RELATIONS = {
     },
   },
   items: true,
-  orderTicketJobs: {
-    where: ne(orderTicketJob.status, 'cancelled'),
-    orderBy: asc(orderTicketJob.createdAt),
-    with: { printer: { columns: { name: true } } },
-  },
 } as const;
 
 const toAdminOrderWithInvoice = <
   TOrder extends Omit<OrderResponseDto, 'invoice'> & {
     invoices: (Invoice & { printJobs: InvoicePrintJob[] })[];
-    orderTicketJobs: (OrderTicketJob & {
-      printer: Pick<Printer, 'name'> | null;
-    })[];
   },
 >(
   found: TOrder,
 ) => {
-  const { invoice: active, orderTicketJobs, ...rest } = toActiveInvoice(found);
+  const { invoice: active, ...rest } = toActiveInvoice(found);
 
   return toAdminOrder({
     ...rest,
     invoice: active && withPrintJob(active),
-    orderTicketJobs: orderTicketJobs
-      .filter(({ status }) =>
-        IN_FLIGHT_ORDER_TICKET_STATUSES.some((inFlight) => inFlight === status),
-      )
-      .map(toOrderTicketJobDto),
-    orderTicketPrinterIds: orderTicketPrinterIdsOf(orderTicketJobs),
   });
 };
 
@@ -1241,31 +1220,25 @@ export class OrdersService {
 
   async listKitchenOrders(
     organizationSlug: string,
-    { printerId, stationId }: KitchenOrdersQueryDto,
+    { stationId }: KitchenOrdersQueryDto,
   ): Promise<KitchenOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
-    const [{ id: kitchenStationId } = { id: null }] =
-      printerId || stationId
-        ? await this.db
-            .select({ id: kitchenStation.id })
-            .from(kitchenStation)
-            .leftJoin(printer, eq(printer.kitchenStationId, kitchenStation.id))
-            .where(
-              and(
-                eq(kitchenStation.organizationId, org.id),
-                printerId ? eq(printer.id, printerId) : undefined,
-                stationId ? eq(kitchenStation.id, stationId) : undefined,
-              ),
-            )
-            .limit(1)
-        : [];
-
-    if ((printerId || stationId) && !kitchenStationId) return [];
+    const [station] = stationId
+      ? await this.db
+          .select({ id: kitchenStation.id })
+          .from(kitchenStation)
+          .where(
+            and(
+              eq(kitchenStation.id, stationId),
+              eq(kitchenStation.organizationId, org.id),
+            ),
+          )
+      : [];
+    if (stationId && !station) return [];
 
     const stationItem =
-      kitchenStationId &&
-      (await this.kitchenStationItemFilter(org.id, kitchenStationId));
+      station && (await this.kitchenStationItemFilter(org.id, station.id));
 
     await this.orderFiringService.fireDue(org.id);
 

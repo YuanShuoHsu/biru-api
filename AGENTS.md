@@ -97,7 +97,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | TasksModule           | `src/tasks/`            | 排程工作：保存期限清除、通知、資料匯入                                                         |
 | InventoryModule       | `src/inventory/`        | 供應商、食材、配方、庫存異動、低庫存提醒                                                       |
 | WaitlistModule        | `src/waitlist/`         | 候位設定與號碼牌                                                                               |
-| PrintersModule        | `src/printers/`         | 出單機與訂單出單工作（由 OrdersModule 與 EcpayModule import，不是 AppModule）                  |
+| PrintersModule        | `src/printers/`         | 發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態                                   |
 | StoreLayoutModule     | `src/store-layout/`     | 各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）                                       |
 | AuditModule           | `src/audit/`            | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
 | DeletedRecordsModule  | `src/deleted-records/`  | `deleted_record` 的擷取、列表與還原                                                            |
@@ -136,8 +136,8 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見「Ingredient Stock」）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
 - `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
-- `printers.ts` — `printer`（`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）、`orderTicketJob`
-- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：由 `KitchenStationsModule` 獨立新增、改名與刪除（刪除時，指向它的工作單印表機比照舊端點移除：`OrderTicketService.removePrinter` 連同工作站一起刪除），分類與品項可直接寫入 `kitchenStationId`（同時寫入該工作站的印表機，沒有則為 null）；舊的工作單印表機端點仍會隨印表機建立、改名與刪除同 id 的工作站（`OrderTicketService`），寫入 `orderTicketPrinterId` 時也一併寫入該印表機的工作站，所以兩個欄位維持一致；訂單不再排工作單，重印仍以 `order_ticket_printer_id` 為準（#695）
+- `printers.ts` — `printer`（`purpose` 目前只有發票，`name`、`is_default`、`kitchen_station_id` 留給 #696 的標籤印表機；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
+- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
 - `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）

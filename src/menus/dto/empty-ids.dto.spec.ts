@@ -16,11 +16,11 @@ const errorsOf = async (cls: new () => object, fields: object) =>
 describe('menu DTO foreign key ids', () => {
   it.each([
     [CreateMenuSectionDto, 'parentSectionId'],
-    [CreateMenuSectionDto, 'orderTicketPrinterId'],
+    [CreateMenuSectionDto, 'kitchenStationId'],
     [UpdateMenuSectionDto, 'parentSectionId'],
-    [UpdateMenuSectionDto, 'orderTicketPrinterId'],
-    [CreateMenuItemDto, 'orderTicketPrinterId'],
-    [UpdateMenuItemDto, 'orderTicketPrinterId'],
+    [UpdateMenuSectionDto, 'kitchenStationId'],
+    [CreateMenuItemDto, 'kitchenStationId'],
+    [UpdateMenuItemDto, 'kitchenStationId'],
     [CreateMenuItemAddOnDto, 'addOnMenuItemId'],
     [CreateMenuItemAddOnDto, 'addOnMenuSectionId'],
     [UpdateMenuItemAddOnDto, 'addOnMenuItemId'],
@@ -31,8 +31,8 @@ describe('menu DTO foreign key ids', () => {
 
   it.each([
     [UpdateMenuSectionDto, 'parentSectionId'],
-    [UpdateMenuSectionDto, 'orderTicketPrinterId'],
-    [UpdateMenuItemDto, 'orderTicketPrinterId'],
+    [UpdateMenuSectionDto, 'kitchenStationId'],
+    [UpdateMenuItemDto, 'kitchenStationId'],
     [UpdateMenuItemAddOnDto, 'addOnMenuItemId'],
     [UpdateMenuItemAddOnDto, 'addOnMenuSectionId'],
   ] as const)('%o still clears %s with null', async (cls, field) => {
