@@ -1,6 +1,3 @@
-// https://developers.ecpay.com.tw/2885.md
-// https://developers.ecpay.com.tw/2894.md
-
 import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -13,9 +10,19 @@ import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 import { getRefundChannel } from '../../orders/order-transitions.js';
 
+import { ECPAY_DO_ACTION } from '../dto/do-action-ecpay.dto.js';
+
 import { QUERY_INTERVAL_MS, sleep } from '../utils/ecpay.js';
+import {
+  type EcpayDoAction,
+  type FullCardRefundPlan,
+  isAutoCaptureWindow,
+  planFullCardRefund,
+  refundableWithoutQueryAt,
+} from '../utils/full-card-refund.js';
 
 import {
+  type DoActionParams,
   EcpayDoActionService,
   EcpayResultUnknownError,
 } from './ecpay-do-action.service.js';
@@ -24,7 +31,6 @@ import { EcpayRateLimitedError } from './ecpay-query-trade-info.service.js';
 
 const REFUND_LIMIT_PER_RUN = 20;
 const RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000;
-const CLOSED_TRADE_STATUSES = ['已關帳', '已取消'];
 
 // 待退回且帶著這段訊息＝退刷已送出、還沒拿到綠界結果：之後只能查證，絕不重送
 const SUBMITTED = '退刷已送出，等待綠界回覆';
@@ -33,6 +39,7 @@ type PendingAttempt = {
   authorizationNo: string | null;
   merchantTradeNo: string;
   paidAmount: string | null;
+  paidAt: Date | null;
   refundError: string | null;
   tradeNo: string | null;
 };
@@ -83,12 +90,14 @@ export class EcpayUnmatchedPaymentRefundService {
 
   private async refund(): Promise<void> {
     if (!this.ecpayDoActionService.isAvailable) return;
+    if (isAutoCaptureWindow(new Date())) return;
 
     const pending = await this.db
       .select({
         authorizationNo: ecpayPaymentAttempt.authorizationNo,
         merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
         paidAmount: ecpayPaymentAttempt.paidAmount,
+        paidAt: ecpayPaymentAttempt.paidAt,
         refundError: ecpayPaymentAttempt.refundError,
         tradeNo: ecpayPaymentAttempt.tradeNo,
       })
@@ -132,6 +141,14 @@ export class EcpayUnmatchedPaymentRefundService {
       return;
     }
 
+    const plan = await this.plan(attempt, amount);
+    if (plan === 'unclear') return;
+    if (plan === 'refunded') {
+      await this.settleRefunded(attempt, '經查證已退刷');
+
+      return;
+    }
+
     const [claimed] = await this.db
       .update(ecpayPaymentAttempt)
       .set({ refundError: SUBMITTED, updatedAt: new Date() })
@@ -146,7 +163,7 @@ export class EcpayUnmatchedPaymentRefundService {
     if (!claimed) return;
 
     try {
-      await this.ecpayDoActionService.refund({
+      await this.execute(plan, {
         amount,
         merchantTradeNo: attempt.merchantTradeNo,
         tradeNo: attempt.tradeNo,
@@ -161,69 +178,141 @@ export class EcpayUnmatchedPaymentRefundService {
         return;
       }
 
-      await this.settle(attempt.merchantTradeNo, {
-        refundError: error instanceof Error ? error.message : String(error),
-        refundStatus: 'failed',
-      });
+      await this.settleRejected(attempt, { amount, error, plan });
 
       return;
     }
 
+    await this.settleRefunded(attempt, '已自動退刷');
+  }
+
+  private async execute(
+    actions: EcpayDoAction[],
+    params: DoActionParams,
+  ): Promise<void> {
+    for (const [index, action] of actions.entries()) {
+      if (index > 0) await sleep(QUERY_INTERVAL_MS);
+
+      await this.ecpayDoActionService.execute(action, params);
+    }
+  }
+
+  private async plan(
+    attempt: PendingAttempt,
+    amount: number,
+  ): Promise<FullCardRefundPlan> {
+    if (this.canQuery(attempt)) return this.queryPlan(attempt, amount);
+
+    return attempt.paidAt &&
+      Date.now() < refundableWithoutQueryAt(attempt.paidAt)
+      ? 'unclear'
+      : [ECPAY_DO_ACTION.Refund];
+  }
+
+  private canQuery(
+    attempt: PendingAttempt,
+  ): attempt is PendingAttempt & { authorizationNo: string } {
+    return (
+      !!attempt.authorizationNo &&
+      this.ecpayQueryCreditDetailService.isAvailable
+    );
+  }
+
+  private async queryPlan(
+    { authorizationNo }: { authorizationNo: string },
+    amount: number,
+  ): Promise<FullCardRefundPlan> {
+    if (Date.now() < this.rateLimitedUntil) return 'unclear';
+
+    const { RtnValue: value } =
+      await this.ecpayQueryCreditDetailService.queryCreditDetail({
+        amount,
+        authorizationNo,
+      });
+
+    return value ? planFullCardRefund(value, amount) : 'unclear';
+  }
+
+  private async verify(attempt: PendingAttempt): Promise<void> {
+    if (!this.canQuery(attempt)) return;
+
+    const plan = await this.queryPlan(
+      attempt,
+      Math.round(Number(attempt.paidAmount)),
+    );
+    if (plan === 'unclear') return;
+    if (plan === 'refunded') {
+      await this.settleRefunded(attempt, '經查證已退刷');
+
+      return;
+    }
+
+    await this.release(attempt);
+    this.logger.warn(
+      `收款未認列的退刷 ${attempt.merchantTradeNo} 經查證未退刷，下一輪重送`,
+    );
+  }
+
+  private async settleRejected(
+    attempt: PendingAttempt,
+    {
+      amount,
+      error,
+      plan,
+    }: { amount: number; error: unknown; plan: EcpayDoAction[] },
+  ): Promise<void> {
+    this.logger.error(
+      `收款未認列的退刷 ${attempt.merchantTradeNo} 遭綠界拒絕（${plan.join('、')}）`,
+      error,
+    );
+
+    if (this.canQuery(attempt)) {
+      await sleep(QUERY_INTERVAL_MS);
+
+      const current = await this.queryPlan(attempt, amount);
+      if (current === 'unclear') return;
+      if (current === 'refunded') {
+        await this.settleRefunded(attempt, '經查證已退刷');
+
+        return;
+      }
+      if (current.join() !== plan.join()) {
+        await this.release(attempt);
+
+        return;
+      }
+    }
+
     await this.settle(attempt.merchantTradeNo, {
+      refundError: error instanceof Error ? error.message : String(error),
+      refundStatus: 'failed',
+    });
+  }
+
+  private async settleRefunded(
+    { merchantTradeNo, paidAmount, tradeNo }: PendingAttempt,
+    result: string,
+  ): Promise<void> {
+    await this.settle(merchantTradeNo, {
       refundedAt: new Date(),
       refundStatus: 'refunded',
     });
     this.logger.warn(
-      `收款未認列的款項已自動退刷：${attempt.merchantTradeNo}（綠界交易 ${attempt.tradeNo}，金額 ${amount}）`,
+      `收款未認列的款項${result}：${merchantTradeNo}（綠界交易 ${tradeNo}，金額 ${paidAmount}）`,
     );
   }
 
-  private async verify(attempt: PendingAttempt): Promise<void> {
-    if (
-      !attempt.authorizationNo ||
-      !this.ecpayQueryCreditDetailService.isAvailable ||
-      Date.now() < this.rateLimitedUntil
-    )
-      return;
-
-    const amount = Math.round(Number(attempt.paidAmount));
-    const { RtnValue: value } =
-      await this.ecpayQueryCreditDetailService.queryCreditDetail({
-        amount,
-        authorizationNo: attempt.authorizationNo,
-      });
-    if (!value || !CLOSED_TRADE_STATUSES.includes(value.status)) return;
-
-    const refundedAtEcpay = Number(value.amount) - Number(value.clsamt);
-    if (!Number.isFinite(refundedAtEcpay)) return;
-
-    if (refundedAtEcpay >= amount) {
-      await this.settle(attempt.merchantTradeNo, {
-        refundedAt: new Date(),
-        refundStatus: 'refunded',
-      });
-      this.logger.warn(
-        `收款未認列的退刷 ${attempt.merchantTradeNo} 經查證已退刷`,
+  private async release({ merchantTradeNo }: PendingAttempt): Promise<void> {
+    await this.db
+      .update(ecpayPaymentAttempt)
+      .set({ refundError: null, updatedAt: new Date() })
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+          eq(ecpayPaymentAttempt.refundStatus, 'pending'),
+          isNotNull(ecpayPaymentAttempt.refundError),
+        ),
       );
-
-      return;
-    }
-
-    if (refundedAtEcpay <= 0) {
-      await this.db
-        .update(ecpayPaymentAttempt)
-        .set({ refundError: null, updatedAt: new Date() })
-        .where(
-          and(
-            eq(ecpayPaymentAttempt.merchantTradeNo, attempt.merchantTradeNo),
-            eq(ecpayPaymentAttempt.refundStatus, 'pending'),
-            isNotNull(ecpayPaymentAttempt.refundError),
-          ),
-        );
-      this.logger.warn(
-        `收款未認列的退刷 ${attempt.merchantTradeNo} 經查證未退刷，下一輪重送`,
-      );
-    }
   }
 
   private async settle(
