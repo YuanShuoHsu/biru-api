@@ -428,6 +428,7 @@ export class RecipesService {
       if (!row) throw notFoundError('recipeNotFound');
 
       if (
+        dto.name === undefined ||
         dto.menuItemId !== undefined ||
         dto.modifierId !== undefined ||
         row.menuItemId ||
