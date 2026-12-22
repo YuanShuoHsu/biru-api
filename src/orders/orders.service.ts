@@ -185,7 +185,7 @@ import type {
   ReturnedPaymentDto,
   UserOrderResponseDto,
 } from './dto/order-response.dto.js';
-import { PaymentAvailabilityResponseDto } from './dto/payment-availability.dto.js';
+import type { PaymentAvailabilityResponseDto } from './dto/payment-availability.dto.js';
 import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-query.dto.js';
 
 import { isValidOrderAccessToken } from './order-access-token.js';

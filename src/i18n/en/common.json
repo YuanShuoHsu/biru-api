@@ -530,7 +530,7 @@
     "tableNumber": "Table {tableNumber}"
   },
   "orders": {
-    "cardUnavailableOnTablet": "Credit cards and Apple Pay aren't available on the in-store tablet. Please pay by scanning with your phone or with cash.",
+    "cardUnavailableOnTablet": "Credit cards and Apple Pay aren't available on the in-store tablet. Please choose another payment method.",
     "cashUnavailableForMode": "Cash payment isn't available for this ordering method.",
     "cupAlreadyReceived": "The cup for this item has already been received",
     "eligibleQuantityExceeded": "\"{name}\" is limited to {maxValue} per order",

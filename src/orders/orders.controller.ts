@@ -247,12 +247,6 @@ export class OrdersController {
     });
   }
 
-  private async isTablet(req: Request): Promise<boolean> {
-    return !!(await this.tabletsService.findByCredential(
-      req.cookies?.[TABLET_DEVICE_COOKIE],
-    ));
-  }
-
   @Get('prep-times')
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '查詢各品項設定的備餐時間與近 14 天實際平均' })
@@ -342,5 +336,11 @@ export class OrdersController {
       dto.orderIds,
       toStatus,
     );
+  }
+
+  private async isTablet(req: Request): Promise<boolean> {
+    return !!(await this.tabletsService.findByCredential(
+      req.cookies?.[TABLET_DEVICE_COOKIE],
+    ));
   }
 }
