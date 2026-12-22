@@ -808,6 +808,8 @@ export type I18nTranslations = {
                 "closing": string;
                 "consumed": string;
                 "createdAt": string;
+                "createdByEmail": string;
+                "createdByName": string;
                 "customerEmail": string;
                 "customerName": string;
                 "customerTelephone": string;

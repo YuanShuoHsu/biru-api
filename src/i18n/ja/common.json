@@ -715,6 +715,8 @@
       "closing": "期末在庫",
       "consumed": "消費",
       "createdAt": "作成日時",
+      "createdByEmail": "操作者のメールアドレス",
+      "createdByName": "操作者",
       "customerEmail": "顧客メールアドレス",
       "customerName": "お客様名",
       "customerTelephone": "顧客電話番号",
