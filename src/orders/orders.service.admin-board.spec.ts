@@ -84,11 +84,7 @@ describe('OrdersService.listAdminBoard', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
-         ('busy', 'Busy', 'busy', now(), 'TW', '桃園市', '大園區', '中正東路一段');
-       insert into printer (id, organization_id, purpose, name, username, digest_ha1) values
-         ('bar', 'org', 'orderTicket', '吧台', 'bar', 'ha1'),
-         ('kitchen', 'org', 'orderTicket', '廚房', 'kitchen', 'ha1'),
-         ('pastry', 'org', 'orderTicket', '甜點', 'pastry', 'ha1');`,
+         ('busy', 'Busy', 'busy', now(), 'TW', '桃園市', '大園區', '中正東路一段');`,
     );
 
     await addOrder('due-cash', 'OrderPaymentDue', { paymentMethod: 'Cash' });
@@ -127,11 +123,7 @@ describe('OrdersService.listAdminBoard', () => {
     await addOrder('other-store', 'OrderProcessing', { sellerId: 'other' });
 
     await client.exec(
-      `insert into order_ticket_job (id, order_id, printer_id, organization_id, kind, order_item_ids, copy, status, created_at) values
-         ('ticket-printed', 'walk-in', 'kitchen', 'org', 'order', '{}', 'original', 'printed', now() - interval '3 minutes'),
-         ('ticket-queued', 'walk-in', 'bar', 'org', 'order', '{}', 'original', 'queued', now() - interval '2 minutes'),
-         ('ticket-cancelled', 'walk-in', 'pastry', 'org', 'order', '{}', 'original', 'cancelled', now() - interval '1 minute');
-       insert into invoice (id, order_id, type, status) values
+      `insert into invoice (id, order_id, type, status) values
          ('voided-invoice', 'walk-in', 'personal', 'voided'),
          ('active-invoice', 'walk-in', 'personal', 'issued');
        insert into invoice_print_job (id, invoice_id, organization_id, copy, status, created_at) values
@@ -215,21 +207,6 @@ describe('OrdersService.listAdminBoard', () => {
         (_, n) => `busy-done-${n}`,
       ),
     );
-  });
-
-  it('工作單只列進行中的，補印印表機只列正本已送出的', async () => {
-    const walkIn = (await column('biru', 'OrderProcessing')).find(
-      ({ id }) => id === 'walk-in',
-    )!;
-
-    expect(walkIn.orderTicketJobs).toEqual([
-      expect.objectContaining({
-        id: 'ticket-queued',
-        printerName: '吧台',
-        status: 'queued',
-      }),
-    ]);
-    expect(walkIn.orderTicketPrinterIds).toEqual(['kitchen']);
   });
 
   it('發票取未作廢的一張，列印工作只帶最新一筆進行中的', async () => {

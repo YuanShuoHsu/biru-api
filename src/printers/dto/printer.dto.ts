@@ -19,14 +19,12 @@ export class PrinterDto {
   })
   purpose: PrinterPurpose;
   @ApiProperty({
-    description: '店家自訂的名稱（例如吧台、廚房）；發票印表機為 null',
+    description: '店家自訂的名稱；發票印表機為 null',
     nullable: true,
     type: String,
   })
   name: string | null;
-  @ApiProperty({
-    description: '沒指定工作單印表機的品項印到這台；只有工作單印表機會是 true',
-  })
+  @ApiProperty({ description: '是否為預設印表機；發票印表機為 false' })
   isDefault: boolean;
   @ApiProperty({ description: '填入印表機 Server Direct Print 的 ID' })
   username: string;

@@ -50,19 +50,7 @@ export class CreateMenuSectionDto {
   image?: string | null;
 
   @ApiPropertyOptional({
-    description:
-      '工作單印表機；null 時沿用上層分類，最上層也沒設就印到預設工作單印表機',
-    nullable: true,
-    type: String,
-  })
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  orderTicketPrinterId?: string | null;
-
-  @ApiPropertyOptional({
-    description:
-      '工作站；不能和不同於目前值的 orderTicketPrinterId 同時送出，null 時沿用上層分類',
+    description: '工作站；null 時沿用上層分類',
     nullable: true,
     type: String,
   })

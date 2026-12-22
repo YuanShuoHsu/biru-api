@@ -6,7 +6,6 @@ import type { RefundChannel } from '../db/schema/refunds.js';
 
 import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
 import type { OrderResponseDto } from './dto/order-response.dto.js';
-import type { OrderTicketJobDto } from './dto/order-ticket.dto.js';
 
 import { COUNTED_ORDER_STATUSES } from './counted-orders.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
@@ -39,17 +38,8 @@ export interface OrderTransitionRule {
   withdrawsPoints?: boolean;
 }
 
-// 製作中與可取餐的訂單吧台還在處理，工作單才有意義
-const ORDER_TICKET_STATUSES: OrderStatus[] = [
-  'OrderProcessing',
-  'OrderPickupAvailable',
-];
-
 export const isOrderDetailPrintable = (orderStatus: OrderStatus) =>
   COUNTED_ORDER_STATUSES.some((status) => status === orderStatus);
-
-export const isOrderTicketPrintable = (orderStatus: OrderStatus) =>
-  ORDER_TICKET_STATUSES.includes(orderStatus);
 
 export const CANCEL_UNPAID_ORDER: OrderTransitionRule = {
   direction: 'cancel',
@@ -195,16 +185,10 @@ export const getAvailableTransitions = (found: {
   );
 
 export const toAdminOrder = (
-  found: OrderResponseDto & {
-    orderTicketJobs?: OrderTicketJobDto[];
-    orderTicketPrinterIds?: string[];
-  },
+  found: OrderResponseDto,
 ): AdminOrderResponseDto => ({
   ...found,
   detailPrintable: isOrderDetailPrintable(found.orderStatus),
-  orderTicketJobs: found.orderTicketJobs ?? [],
-  orderTicketPrinterIds: found.orderTicketPrinterIds ?? [],
-  orderTicketReprintable: isOrderTicketPrintable(found.orderStatus),
   refundable: isRefundable(found),
   refundChannel: getRefundChannel(found.paymentMethod),
   availableTransitions: getAvailableTransitions(found).map(

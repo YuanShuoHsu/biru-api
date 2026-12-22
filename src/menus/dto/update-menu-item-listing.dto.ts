@@ -19,7 +19,6 @@ export class UpdateListingOfferDto extends IntersectionType(
 export class UpdateMenuItemListingDto extends PickType(CreateMenuItemDto, [
   'availableModes',
   'kitchenStationId',
-  'orderTicketPrinterId',
 ] as const) {
   @ApiPropertyOptional({ type: UpdateListingOfferDto })
   @IsOptional()

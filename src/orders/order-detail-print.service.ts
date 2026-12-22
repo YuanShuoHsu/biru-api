@@ -20,7 +20,10 @@ import type {
   OrderItemAddOnSnapshot,
 } from '../db/schema/orders.js';
 import { order } from '../db/schema/orders.js';
-import type { Printer } from '../db/schema/printers.js';
+import {
+  type Printer,
+  printer as printerTable,
+} from '../db/schema/printers.js';
 import type { Refund } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -72,10 +75,12 @@ export class OrderDetailPrintService implements PrintJobSource {
     if (!isOrderDetailPrintable(found.orderStatus))
       throw conflictError('orderDetailNotPrintable');
 
-    const [printer] = await this.printersService.list(
-      organizationId,
-      'invoice',
-    );
+    const printer = await this.db.query.printer.findFirst({
+      where: and(
+        eq(printerTable.organizationId, organizationId),
+        eq(printerTable.purpose, 'invoice'),
+      ),
+    });
     if (!printer) throw conflictError('invoicePrinterNotConfigured');
     if (!isOnline(printer)) throw conflictError('invoicePrinterOffline');
 

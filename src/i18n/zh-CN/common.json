@@ -422,7 +422,6 @@
     "eligibleQuantityExceedsDailyLimit": "限购只能设在有每日限量的品项或选项，且不能大于每日限量",
     "fixedSweetnessLevelRequired": "甜度设为固定时，请选择固定甜度",
     "kitchenStationNotFound": "找不到这个工作站，可能已被删除",
-    "kitchenStationWithPrinter": "工作单打印机与工作站只能二选一",
     "menuItemListed": "本店已上架这个商品，请改为调整供应状态",
     "menuItemModifierGroupNotFound": "这个选项群组没有挂载到这个品项，可能已被移除",
     "menuItemNotFound": "找不到这个品项，可能已被删除",
@@ -482,7 +481,6 @@
       "withOption": "{values}（{name}）"
     },
     "priceSetByBrand": "这间门店的售价由品牌设定，请联系平台管理员",
-    "printerNotFound": "找不到这台打印机，可能已被移除",
     "promoDateRangeInvalid": "促销结束日不能早于开始日",
     "selectionCountInvalid": "最多选择数量不能少于最少选择数量"
   },
@@ -518,45 +516,11 @@
     "total": "总计",
     "totalAfterRefund": "退款后金额"
   },
-  "orderTickets": {
-    "cupSeals": {
-      "film": "封膜",
-      "lid": "杯盖"
-    },
-    "modes": {
-      "counter": "现场外带",
-      "dineIn": "堂食",
-      "driveThru": "猫速通",
-      "pickup": "线上自取"
-    },
-    "noPrinter": "尚未设置工作单打印机",
-    "notReprintable": "只有制作中或可取餐的订单可以重印工作单",
-    "orderedAt": "下单 {time}",
-    "otherPrinters": "另有：{printers}",
-    "participant": "点餐人：{nickname}",
-    "pickupTime": "取餐 {time}",
-    "printJobResolved": "这张工作单已确认过，请刷新后再试",
-    "printerBusy": "移除时有新的工作单正送往这台打印机，请再试一次",
-    "printerNameTaken": "这家店已有同名的工作单打印机，请换一个名称",
-    "refund": "退品",
-    "reprint": "补印",
-    "servingTemperatureLevels": {
-      "Hot": "热",
-      "LessIce": "少冰",
-      "LightIce": "微冰",
-      "NoIce": "去冰",
-      "RegularIce": "正常冰",
-      "Warm": "温"
-    },
-    "sweetnessLevels": {
-      "FullSugar": "全糖",
-      "HalfSugar": "半糖",
-      "LessSugar": "少糖",
-      "LightSugar": "微糖",
-      "MinimalSugar": "一分糖",
-      "NoSugar": "无糖"
-    },
-    "tableNumber": "桌号 {tableNumber}"
+  "orderModes": {
+    "counter": "现场外带",
+    "dineIn": "堂食",
+    "driveThru": "猫速通",
+    "pickup": "线上自取"
   },
   "orders": {
     "cashUnavailableForMode": "此点餐方式无法使用现金付款",

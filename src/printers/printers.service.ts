@@ -21,7 +21,6 @@ import type { Printer, PrinterPurpose } from '../db/schema/printers.js';
 import { printer as printerTable } from '../db/schema/printers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import { notFoundError } from '../menus/menu-errors.js';
 
 // 比印表機自己的輪詢間隔再晚這麼久還沒來，就視為離線
 export const PRINTER_OFFLINE_AFTER_MS = 60_000;
@@ -92,23 +91,6 @@ export class PrintersService {
     return getOrganizationIdBySlug(this.db, organizationSlug);
   }
 
-  list(
-    organizationId: string,
-    purpose: PrinterPurpose,
-    db: Pick<DrizzleDB, 'query'> = this.db,
-  ): Promise<Printer[]> {
-    return db.query.printer.findMany({
-      where: and(
-        eq(printerTable.organizationId, organizationId),
-        eq(printerTable.purpose, purpose),
-      ),
-      orderBy: (printers, { asc }) => [
-        asc(printers.createdAt),
-        asc(printers.id),
-      ],
-    });
-  }
-
   async listOffline(purpose: PrinterPurpose): Promise<Printer[]> {
     return (
       await this.db.query.printer.findMany({
@@ -161,15 +143,10 @@ export class PrintersService {
     return accepted.length > 0;
   }
 
-  /**
-   * 建立印表機或重設既有印表機的帳密（舊帳密立即失效）。
-   * 發票印表機一店只有一台，所以不帶 printerId 也會重設同一台。
-   */
+  /** 建立發票印表機；一店只有一台，已有時重設它的帳密（舊帳密立即失效） */
   async register(
     tx: Tx,
     organizationId: string,
-    purpose: PrinterPurpose,
-    options: { name?: string; printerId?: string } = {},
   ): Promise<{ password: string; printer: Printer }> {
     const username = `biru-${randomBytes(6).toString('hex')}`;
     const password = randomBytes(18).toString('base64url');
@@ -180,43 +157,20 @@ export class PrintersService {
       username,
     };
 
-    if (options.printerId) {
-      const [reset] = await tx
-        .update(printerTable)
-        .set(credentials)
-        .where(
-          and(
-            eq(printerTable.id, options.printerId),
-            eq(printerTable.organizationId, organizationId),
-            eq(printerTable.purpose, purpose),
-          ),
-        )
-        .returning();
-      if (!reset) throw notFoundError('printerNotFound');
-
-      return { password, printer: reset };
-    }
-
-    const values = {
-      ...credentials,
-      id: randomUUID(),
-      name: options.name ?? null,
-      organizationId,
-      purpose,
-    };
-
-    const [created] =
-      purpose === 'invoice'
-        ? await tx
-            .insert(printerTable)
-            .values(values)
-            .onConflictDoUpdate({
-              set: credentials,
-              target: printerTable.organizationId,
-              targetWhere: eq(printerTable.purpose, 'invoice'),
-            })
-            .returning()
-        : await tx.insert(printerTable).values(values).returning();
+    const [created] = await tx
+      .insert(printerTable)
+      .values({
+        ...credentials,
+        id: randomUUID(),
+        organizationId,
+        purpose: 'invoice',
+      })
+      .onConflictDoUpdate({
+        set: credentials,
+        target: printerTable.organizationId,
+        targetWhere: eq(printerTable.purpose, 'invoice'),
+      })
+      .returning();
 
     return { password, printer: created };
   }

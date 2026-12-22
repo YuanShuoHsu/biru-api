@@ -58,7 +58,6 @@ import {
   offer,
 } from '../db/schema/menus.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
-import { printer } from '../db/schema/printers.js';
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -82,7 +81,6 @@ import {
   type RecipeLabels,
 } from '../inventory/recipe-labels.js';
 import { RecipesService } from '../inventory/recipes.service.js';
-import type { OrderTicketPrinterOptionDto } from '../orders/dto/order-ticket.dto.js';
 
 import {
   buildArrayOverlapCondition,
@@ -404,78 +402,20 @@ export class MenusService {
       throw badRequestError('parentSectionDescendant');
   }
 
-  private async orderTicketStation(
+  private async validateKitchenStation(
     tx: Pick<DrizzleDB, 'select'>,
     menuId: string,
-    printerId: string | null | undefined,
-  ): Promise<Partial<Pick<MenuItem, 'kitchenStationId'>>> {
-    if (printerId === undefined) return {};
-    if (!printerId) return { kitchenStationId: null };
+    kitchenStationId?: string | null,
+  ): Promise<void> {
+    if (!kitchenStationId) return;
 
     const [found] = await tx
-      .select({ kitchenStationId: printer.kitchenStationId })
-      .from(printer)
-      .innerJoin(menu, eq(menu.organizationId, printer.organizationId))
-      .where(
-        and(
-          eq(menu.id, menuId),
-          eq(printer.id, printerId),
-          eq(printer.purpose, 'orderTicket'),
-        ),
-      )
-      .for('key share', { of: printer });
-    if (!found) throw notFoundError('printerNotFound');
-
-    return found;
-  }
-
-  private async kitchenStationOf(
-    tx: Pick<DrizzleDB, 'select'>,
-    menuId: string,
-    {
-      kitchenStationId,
-      orderTicketPrinterId,
-    }: Pick<CreateMenuItemDto, 'kitchenStationId' | 'orderTicketPrinterId'>,
-    currentPrinterId?: string | null,
-  ): Promise<
-    Partial<Pick<MenuItem, 'kitchenStationId' | 'orderTicketPrinterId'>>
-  > {
-    // 舊後台每次存檔都會送回 orderTicketPrinterId；沒變就不能蓋掉直接指定的工作站
-    if (orderTicketPrinterId === currentPrinterId)
-      orderTicketPrinterId = undefined;
-    if (kitchenStationId === undefined)
-      return this.orderTicketStation(tx, menuId, orderTicketPrinterId);
-    if (orderTicketPrinterId !== undefined)
-      throw badRequestError('kitchenStationWithPrinter');
-    if (!kitchenStationId)
-      return { kitchenStationId: null, orderTicketPrinterId: null };
-
-    const [found] = await tx
-      .select({
-        kitchenStationId: kitchenStation.id,
-        orderTicketPrinterId: printer.id,
-      })
+      .select({ id: kitchenStation.id })
       .from(kitchenStation)
       .innerJoin(menu, eq(menu.organizationId, kitchenStation.organizationId))
-      .leftJoin(printer, eq(printer.kitchenStationId, kitchenStation.id))
       .where(and(eq(menu.id, menuId), eq(kitchenStation.id, kitchenStationId)))
       .for('key share', { of: kitchenStation });
     if (!found) throw notFoundError('kitchenStationNotFound');
-
-    return found;
-  }
-
-  orderTicketPrinters(menuId: string): Promise<OrderTicketPrinterOptionDto[]> {
-    return this.db
-      .select({
-        id: printer.id,
-        isDefault: printer.isDefault,
-        name: printer.name,
-      })
-      .from(printer)
-      .innerJoin(menu, eq(menu.organizationId, printer.organizationId))
-      .where(and(eq(menu.id, menuId), eq(printer.purpose, 'orderTicket')))
-      .orderBy(asc(printer.createdAt), asc(printer.id));
   }
 
   async createMenuSection(
@@ -486,7 +426,7 @@ export class MenusService {
 
     return this.db.transaction(async (tx) => {
       await this.validateParentSection(tx, menuId, data.parentSectionId);
-      const station = await this.kitchenStationOf(tx, menuId, data);
+      await this.validateKitchenStation(tx, menuId, data.kitchenStationId);
 
       await tx
         .update(menuSection)
@@ -500,7 +440,6 @@ export class MenusService {
           menuId,
           sortOrder: 0,
           ...data,
-          ...station,
           image,
         })
         .returning();
@@ -646,7 +585,6 @@ export class MenusService {
       const [current] = await tx
         .select({
           menuId: menuSection.menuId,
-          orderTicketPrinterId: menuSection.orderTicketPrinterId,
         })
         .from(menuSection)
         .where(eq(menuSection.id, params.where.id));
@@ -657,16 +595,15 @@ export class MenusService {
         params.data.parentSectionId,
         params.where.id,
       );
-      const station = await this.kitchenStationOf(
+      await this.validateKitchenStation(
         tx,
         current.menuId,
-        params.data,
-        current.orderTicketPrinterId,
+        params.data.kitchenStationId,
       );
 
       const [updated] = await tx
         .update(menuSection)
-        .set({ ...params.data, ...station, image, updatedAt: new Date() })
+        .set({ ...params.data, image, updatedAt: new Date() })
         .where(eq(menuSection.id, params.where.id))
         .returning();
       if (!updated) throw notFoundError('menuSectionNotFound');
@@ -718,7 +655,11 @@ export class MenusService {
     const image = await this.imageStorage.store('menuItem', itemData.image);
 
     const result = await this.db.transaction(async (tx) => {
-      const station = await this.kitchenStationOf(tx, section.menuId, itemData);
+      await this.validateKitchenStation(
+        tx,
+        section.menuId,
+        itemData.kitchenStationId,
+      );
 
       await tx
         .update(menuItem)
@@ -733,7 +674,6 @@ export class MenusService {
           menuId: section.menuId,
           sortOrder: 0,
           ...itemData,
-          ...station,
           image,
           ...resolveDrinkOptions(NEW_MENU_ITEM_DRINK_OPTIONS, itemData),
         })
@@ -1039,26 +979,18 @@ export class MenusService {
     const image = await this.imageStorage.store('menuItem', itemData.image);
 
     const result = await this.db.transaction(async (tx) => {
-      const touchesStation =
-        itemData.orderTicketPrinterId !== undefined ||
-        itemData.kitchenStationId !== undefined;
-      const [current] = touchesStation
-        ? await tx
-            .select({
-              menuId: menuItem.menuId,
-              orderTicketPrinterId: menuItem.orderTicketPrinterId,
-            })
-            .from(menuItem)
-            .where(eq(menuItem.id, params.where.id))
-        : [];
-      if (touchesStation && !current) throw notFoundError('menuItemNotFound');
-
-      const station = await this.kitchenStationOf(
-        tx,
-        current?.menuId ?? '',
-        itemData,
-        current?.orderTicketPrinterId,
-      );
+      if (itemData.kitchenStationId) {
+        const [current] = await tx
+          .select({ menuId: menuItem.menuId })
+          .from(menuItem)
+          .where(eq(menuItem.id, params.where.id));
+        if (!current) throw notFoundError('menuItemNotFound');
+        await this.validateKitchenStation(
+          tx,
+          current.menuId,
+          itemData.kitchenStationId,
+        );
+      }
 
       const [previous] =
         itemData.name || touchesDrinkOptions
@@ -1082,7 +1014,6 @@ export class MenusService {
           .update(menuItem)
           .set({
             ...itemData,
-            ...station,
             image,
             ...(touchesDrinkOptions &&
               previous &&
@@ -2465,11 +2396,11 @@ export class MenusService {
       if (!item) throw catalogNotFoundError('catalogItemNotFound');
       if (item.discontinued)
         throw catalogConflictError('catalogItemDiscontinued');
-      const station = await this.kitchenStationOf(tx, menuId, listing);
+      await this.validateKitchenStation(tx, menuId, listing.kitchenStationId);
 
       const [created] = await tx
         .insert(menuItem)
-        .values({ id: uuidv4(), menuId, catalogItemId, ...listing, ...station })
+        .values({ id: uuidv4(), menuId, catalogItemId, ...listing })
         .onConflictDoNothing({
           target: [menuItem.menuId, menuItem.catalogItemId],
         })
@@ -2520,7 +2451,7 @@ export class MenusService {
   async updateSectionSettings(
     organizationId: string,
     catalogSectionId: string,
-    { hidden, ...printer }: UpdateCatalogSectionSettingsDto,
+    data: UpdateCatalogSectionSettingsDto,
   ): Promise<MenuSection> {
     return this.db.transaction(async (tx) => {
       const menuId = await this.storeMenuId(tx, organizationId);
@@ -2535,12 +2466,10 @@ export class MenusService {
         )
         .for('key share');
       if (!section) throw catalogNotFoundError('catalogSectionNotFound');
+      await this.validateKitchenStation(tx, menuId, data.kitchenStationId);
 
       const [current] = await tx
-        .select({
-          id: menuSection.id,
-          orderTicketPrinterId: menuSection.orderTicketPrinterId,
-        })
+        .select({ id: menuSection.id })
         .from(menuSection)
         .where(
           and(
@@ -2549,29 +2478,19 @@ export class MenusService {
           ),
         )
         .for('update');
-      const changes = {
-        ...printer,
-        ...(await this.kitchenStationOf(
-          tx,
-          menuId,
-          printer,
-          current?.orderTicketPrinterId,
-        )),
-        ...(hidden !== undefined && { hidden }),
-      };
 
       const [saved] = current
         ? await tx
             .update(menuSection)
-            .set({ ...changes, updatedAt: new Date() })
+            .set({ ...data, updatedAt: new Date() })
             .where(eq(menuSection.id, current.id))
             .returning()
         : await tx
             .insert(menuSection)
-            .values({ id: uuidv4(), menuId, catalogSectionId, ...changes })
+            .values({ id: uuidv4(), menuId, catalogSectionId, ...data })
             .onConflictDoUpdate({
               target: [menuSection.menuId, menuSection.catalogSectionId],
-              set: { ...changes, updatedAt: new Date() },
+              set: { ...data, updatedAt: new Date() },
             })
             .returning();
 

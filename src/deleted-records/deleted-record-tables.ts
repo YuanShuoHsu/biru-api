@@ -13,7 +13,6 @@ export const UNTRACKED_TABLES = [
   'quant_engine_lease',
   'quant_ai_request',
   'printer',
-  'order_ticket_job',
   'invoice_print_job',
   'order_detail_print_job',
   'shared_cart',

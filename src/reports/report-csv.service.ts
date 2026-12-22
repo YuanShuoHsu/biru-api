@@ -80,7 +80,7 @@ export class ReportCsvService {
     const label = (key: string, name: Parameters<typeof localize>[0]) => {
       switch (groupBy) {
         case 'mode':
-          return this.i18n.t(`common.orderTickets.modes.${key as OrderMode}`, {
+          return this.i18n.t(`common.orderModes.${key as OrderMode}`, {
             lang,
           });
         case 'paymentMethod':

@@ -138,7 +138,6 @@ const clearable: [Dto, string][] = [
   [UpdateMenuDto, 'description'],
   [UpdateMenuDto, 'image'],
   [UpdateMenuSectionDto, 'parentSectionId'],
-  [UpdateMenuSectionDto, 'orderTicketPrinterId'],
   [UpdateOfferDto, 'availableHours'],
   [UpdateModifierGroupDto, 'maxSelectionCount'],
   [UpdateModifierDto, 'priceAdjustment'],

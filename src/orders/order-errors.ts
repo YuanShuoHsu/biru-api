@@ -58,30 +58,11 @@ export const orderErrorCodes = [
   'tableNumberOutOfRange',
 ] as const;
 
-export const orderTicketErrorCodes = [
-  'noPrinter',
-  'notReprintable',
-  'printJobResolved',
-  'printerBusy',
-  'printerNameTaken',
-] as const;
-
-type OrderTicketErrorCode = (typeof orderTicketErrorCodes)[number];
-
-type OrderErrorCode = (typeof orderErrorCodes)[number] | OrderTicketErrorCode;
-
-const isTicketCode = (code: OrderErrorCode): code is OrderTicketErrorCode =>
-  orderTicketErrorCodes.some((ticketCode) => ticketCode === code);
+type OrderErrorCode = (typeof orderErrorCodes)[number];
 
 const errorBody = (code: OrderErrorCode, args?: Record<string, unknown>) => ({
   code,
-  message:
-    currentI18n()?.t(
-      isTicketCode(code)
-        ? `common.orderTickets.${code}`
-        : `common.orders.${code}`,
-      { args },
-    ) ?? code,
+  message: currentI18n()?.t(`common.orders.${code}`, { args }) ?? code,
 });
 
 export const badRequestError = (

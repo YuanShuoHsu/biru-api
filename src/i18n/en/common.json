@@ -422,7 +422,6 @@
     "eligibleQuantityExceedsDailyLimit": "A purchase limit can only be set on an item or option with a daily limit, and can't exceed the daily limit",
     "fixedSweetnessLevelRequired": "Please choose a fixed sweetness level when sweetness is fixed",
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted",
-    "kitchenStationWithPrinter": "Specify either an order ticket printer or a kitchen station, not both",
     "menuItemListed": "This store already lists this item. Change its availability instead",
     "menuItemModifierGroupNotFound": "This option group isn't attached to the item. It may have been removed",
     "menuItemNotFound": "The item wasn't found. It may have been deleted",
@@ -482,7 +481,6 @@
       "withOption": "{values} ({name})"
     },
     "priceSetByBrand": "Prices at this store are set by the brand. Contact a platform admin to change them",
-    "printerNotFound": "The printer wasn't found. It may have been removed",
     "promoDateRangeInvalid": "The sale can't end before it starts",
     "selectionCountInvalid": "Maximum selections can't be less than minimum selections"
   },
@@ -518,45 +516,11 @@
     "total": "Total",
     "totalAfterRefund": "Total after refund"
   },
-  "orderTickets": {
-    "cupSeals": {
-      "film": "Film seal",
-      "lid": "Lid"
-    },
-    "modes": {
-      "counter": "In-store takeout",
-      "dineIn": "Dine-in",
-      "driveThru": "Meow-thru",
-      "pickup": "Online pickup"
-    },
-    "noPrinter": "No order ticket printer is set up",
-    "notReprintable": "Only orders being prepared or ready for pickup can have their ticket reprinted",
-    "orderedAt": "Ordered {time}",
-    "otherPrinters": "Also at: {printers}",
-    "participant": "Ordered by: {nickname}",
-    "pickupTime": "Pickup {time}",
-    "printJobResolved": "This ticket has already been confirmed. Please refresh and try again",
-    "printerBusy": "New tickets were sent to this printer while it was being removed. Please try again",
-    "printerNameTaken": "This store already has an order ticket printer with this name. Please choose another name",
-    "refund": "REFUND",
-    "reprint": "REPRINT",
-    "servingTemperatureLevels": {
-      "Hot": "Hot",
-      "LessIce": "Less ice",
-      "LightIce": "Light ice",
-      "NoIce": "No ice",
-      "RegularIce": "Regular ice",
-      "Warm": "Warm"
-    },
-    "sweetnessLevels": {
-      "FullSugar": "Full sugar",
-      "HalfSugar": "Half sugar",
-      "LessSugar": "Less sugar",
-      "LightSugar": "Light sugar",
-      "MinimalSugar": "Minimal sugar",
-      "NoSugar": "No sugar"
-    },
-    "tableNumber": "Table {tableNumber}"
+  "orderModes": {
+    "counter": "In-store takeout",
+    "dineIn": "Dine-in",
+    "driveThru": "Meow-thru",
+    "pickup": "Online pickup"
   },
   "orders": {
     "cashUnavailableForMode": "Cash payment isn't available for this ordering method.",

@@ -2581,8 +2581,15 @@
     {
       "idx": 368,
       "version": "7",
-      "when": 1797933428106,
-      "tag": "0368_order_detail_print_job",
+      "when": 1797932681810,
+      "tag": "0368_drop_order_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 369,
+      "version": "7",
+      "when": 1797933963014,
+      "tag": "0369_order_detail_print_job",
       "breakpoints": true
     }
   ]
