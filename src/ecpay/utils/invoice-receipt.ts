@@ -2,16 +2,18 @@ import QRCode from 'qrcode';
 
 import type { GetIssueInvoiceEcpayDecryptedResponseDto } from '../dto/get-issue-invoice-ecpay.dto.js';
 
-import { escapeXml } from '../../printers/server-direct-print.js';
+import {
+  columns,
+  formatAmount,
+  line,
+  LINE_DOTS,
+  RULE,
+  textDots,
+} from '../../printers/receipt-text.js';
 
-// 證明聯寬 5.7 公分（±3%）；TM-m30III 換 58mm 紙寬後可印 420 dots（203 dpi）
-const LINE_DOTS = 420;
 // 點陣圖寬度要是 8 的倍數
 const IMAGE_DOTS = 416;
 const DOTS_PER_CM = 80;
-
-const HALF_WIDTH_DOTS = 12;
-const FULL_WIDTH_DOTS = 24;
 
 // 財政部規格：條碼高 0.5 公分以上、QR 編碼區 1.5 公分以上且四周留白 0.2 公分以上
 const BARCODE_HEIGHT_DOTS = Math.ceil(0.6 * DOTS_PER_CM);
@@ -164,23 +166,6 @@ const qrPairImage = (left: string, right: string): string => {
   return toImageElement(bitmap);
 };
 
-const textDots = (value: string): number =>
-  Array.from(value).reduce(
-    (sum, char) =>
-      sum +
-      ((char.codePointAt(0) ?? 0) < 0x80 ? HALF_WIDTH_DOTS : FULL_WIDTH_DOTS),
-    0,
-  );
-
-const line = (value: string) => `<text>${escapeXml(value)}&#10;</text>`;
-
-const columns = (left: string, right: string) =>
-  right
-    ? `<text>${escapeXml(left)}</text><text x="${LINE_DOTS - textDots(right)}"/><text>${escapeXml(right)}&#10;</text>`
-    : line(left);
-
-const formatAmount = (value: number) => value.toLocaleString('en-US');
-
 const toPeriodText = (createDate: string): string => {
   const [year, month] = createDate.split(/[-/ ]/).map(Number);
   const endMonth = month % 2 === 0 ? month : month + 1;
@@ -265,7 +250,7 @@ export const buildInvoiceReceipt = ({
         `${formatAmount(item.ItemAmount)} ${TAX_TYPE_MARKS[item.ItemTaxType] ?? 'TX'}`,
       ),
     ]),
-    line('-'.repeat(LINE_DOTS / HALF_WIDTH_DOTS)),
+    line(RULE),
     line(`合計 ${items.length} 項`),
     ...(buyer
       ? [

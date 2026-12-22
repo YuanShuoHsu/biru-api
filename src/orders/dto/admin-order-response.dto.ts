@@ -11,6 +11,12 @@ export class AdminOrderResponseDto extends OrderResponseDto {
 
   @ApiProperty({
     description:
+      '是否可列印消費明細；店家有沒有發票印表機要另外看 invoice-printer/status',
+  })
+  detailPrintable: boolean;
+
+  @ApiProperty({
+    description:
       '是否可退款；退款不走 transitions，須呼叫 orders/{orderId}/refunds',
   })
   refundable: boolean;

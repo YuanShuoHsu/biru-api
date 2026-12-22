@@ -97,7 +97,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | TasksModule           | `src/tasks/`            | 排程工作：保存期限清除、通知、資料匯入                                                         |
 | InventoryModule       | `src/inventory/`        | 供應商、食材、配方、庫存異動、低庫存提醒                                                       |
 | WaitlistModule        | `src/waitlist/`         | 候位狀態與號碼牌                                                                               |
-| PrintersModule        | `src/printers/`         | 發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態                                   |
+| PrintersModule        | `src/printers/`         | 發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態；一種用途可註冊多個列印來源       |
 | StoreLayoutModule     | `src/store-layout/`     | 各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）                                       |
 | AuditModule           | `src/audit/`            | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
 | DeletedRecordsModule  | `src/deleted-records/`  | `deleted_record` 的擷取、列表與還原                                                            |
@@ -132,6 +132,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `banners.ts` — `banner`
 - `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`
 - `refunds.ts` — `refund`
+- `order-detail-prints.ts` — `orderDetailPrintJob`（客人要才印的消費明細，和發票共用發票印表機；排隊 5 分鐘沒印就取消）
 - `ecpay-merchants.ts` — `organizationInvoiceSetting`（統編、稅籍日期與發票特店）、`organizationPaymentMerchant`（門市自己的金流特店）：`HashKey`／`HashIV` 以 `encryptField(…, 'ecpayMerchant')` 加密，只有平台管理員能寫入，API 絕不回傳
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見「Ingredient Stock」）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）

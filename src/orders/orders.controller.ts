@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseEnumPipe,
   Patch,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiHeader,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
@@ -79,6 +81,7 @@ import {
 } from './dto/order-response.dto.js';
 import { orderAccessToken } from './order-access-token.js';
 import { OrderCsvService } from './order-csv.service.js';
+import { OrderDetailPrintService } from './order-detail-print.service.js';
 import {
   ORDER_QR_SESSION_COOKIE,
   setOrderQrSessionCookie,
@@ -93,6 +96,7 @@ import { PrepEstimateService } from './prep-estimate.service.js';
 export class OrdersController {
   constructor(
     private readonly orderCsvService: OrderCsvService,
+    private readonly orderDetailPrintService: OrderDetailPrintService,
     private readonly orderQrService: OrderQrService,
     private readonly ordersService: OrdersService,
     private readonly prepEstimateService: PrepEstimateService,
@@ -285,6 +289,20 @@ export class OrdersController {
       orderId,
       dto,
     );
+  }
+
+  @Post(':orderId/detail/print')
+  @HttpCode(204)
+  @Roles({ order: ['update'] }, 'organizationSlug')
+  @ApiNoContentResponse()
+  @ApiOperation({
+    summary: '列印給客人的消費明細（送到發票印表機；付款後的訂單才可）',
+  })
+  printDetail(
+    @Param('organizationSlug') organizationSlug: string,
+    @Param('orderId') orderId: string,
+  ): Promise<void> {
+    return this.orderDetailPrintService.enqueue(organizationSlug, orderId);
   }
 
   @Patch('transitions/:toStatus')
