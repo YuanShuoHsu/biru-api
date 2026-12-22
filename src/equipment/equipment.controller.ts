@@ -220,7 +220,7 @@ export class EquipmentController {
   @Audit('equipmentMaintenanceLog', { param: 'logId' })
   @ApiNoContentResponse()
   @ApiOperation({
-    summary: '刪除登記錯的保養紀錄，下次保養時間依剩下的紀錄重算',
+    summary: '刪除登記錯的保養紀錄（無法還原），下次保養時間依剩下的紀錄重算',
   })
   removeLog(
     @OrganizationId() organizationId: string,
