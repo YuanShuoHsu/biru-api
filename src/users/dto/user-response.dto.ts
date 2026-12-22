@@ -72,7 +72,7 @@ class UserResponseDto {
   // gender: Gender;
 
   @ApiProperty({
-    description: '電話（E.164），會員自行填寫、未經驗證',
+    description: '會員自行填寫、未經驗證的電話，前台存成 E.164',
     example: '+886912345678',
     nullable: true,
     type: String,

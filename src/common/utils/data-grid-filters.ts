@@ -20,6 +20,7 @@ import {
 } from 'drizzle-orm';
 import { PgTimestamp, PgTimestampString } from 'drizzle-orm/pg-core';
 import { isISO8601 } from 'class-validator';
+import { getCountries, getCountryCallingCode } from 'libphonenumber-js';
 
 import { PLATFORM_TIMEZONE } from '../constants/timezone.js';
 
@@ -88,6 +89,12 @@ const NEGATED_PHONE_OPERATORS: Record<string, string> = {
   doesNotEqual: 'equals',
 };
 
+const CALLING_CODES = [
+  ...new Set(getCountries().map((country) => getCountryCallingCode(country))),
+].join('|');
+
+const PHONE_INPUT_MAX_LENGTH = 30;
+
 // 電話存成 E.164（+886912345678），使用者輸入的多半是國內寫法（0912-345-678），原樣比對不到
 // https://www.itu.int/rec/T-REC-E.164
 const phoneMatches = (
@@ -95,18 +102,22 @@ const phoneMatches = (
   operator: string,
   value: string,
 ): SQL | undefined => {
-  if (!/^\+?[\d\s()-]*\d[\d\s()-]*$/.test(value.trim())) return undefined;
+  if (
+    value.length > PHONE_INPUT_MAX_LENGTH ||
+    !/^\+?[\d\s()-]*\d[\d\s()-]*$/.test(value.trim())
+  )
+    return undefined;
 
   const digits = value.replace(/\D/g, '');
   const prefix = value.includes('+')
     ? `^\\+${digits}`
     : /^0[1-9]/.test(digits)
-      ? `^\\+\\d{1,3}${digits.slice(1)}`
+      ? `^\\+(${CALLING_CODES})${digits.slice(1)}`
       : undefined;
 
   switch (operator) {
     case 'contains':
-      return sql`${column} ~ ${prefix ?? digits}`;
+      return sql`${column} ~ ${prefix ? `${prefix}|${digits}` : digits}`;
     case 'equals':
       return prefix === undefined
         ? undefined
@@ -114,7 +125,7 @@ const phoneMatches = (
     case 'startsWith':
       return sql`${column} ~ ${prefix ?? `^\\+${digits}`}`;
     case 'endsWith':
-      return sql`${column} ~ ${`${digits}$`}`;
+      return sql`${column} ~ ${prefix ? `${prefix}$|${digits}$` : `${digits}$`}`;
   }
 };
 
