@@ -49,7 +49,7 @@ describe('shared cart participant cookie', () => {
     expect(sharedCartParticipantCookie('org-a')).not.toBe(
       sharedCartParticipantCookie('org-b'),
     );
-    expect(issueSharedCartParticipant('org', null, 'device').name).toBe(
+    expect(issueSharedCartParticipant('org', 'secret', 'device').name).toBe(
       sharedCartParticipantCookie('org'),
     );
   });
@@ -65,14 +65,14 @@ describe('shared cart participant cookie', () => {
   });
 
   it('rejects a payload swapped to another device', () => {
-    const { value } = issueSharedCartParticipant('org', null, 'device');
+    const { value } = issueSharedCartParticipant('org', 'secret', 'device');
     const [, signature] = value.split('.');
     const forged = Buffer.from(JSON.stringify(['org', 'other'])).toString(
       'base64url',
     );
 
     expect(
-      verifySharedCartParticipant('org', null, `${forged}.${signature}`),
+      verifySharedCartParticipant('org', 'secret', `${forged}.${signature}`),
     ).toBeNull();
   });
 
@@ -83,11 +83,15 @@ describe('shared cart participant cookie', () => {
     ['a tampered signature', (v: string) => `${v.slice(0, -1)}x`],
     ['extra segments', (v: string) => `${v}.extra`],
   ])('returns null for %s', (_, value) => {
-    const { value: issued } = issueSharedCartParticipant('org', null, 'device');
+    const { value: issued } = issueSharedCartParticipant(
+      'org',
+      'secret',
+      'device',
+    );
     expect(
       verifySharedCartParticipant(
         'org',
-        null,
+        'secret',
         typeof value === 'function' ? value(issued) : value,
       ),
     ).toBeNull();
@@ -95,7 +99,7 @@ describe('shared cart participant cookie', () => {
 
   it('sets an httpOnly lax browser-session cookie', () => {
     const cookie = vi.fn();
-    const issued = issueSharedCartParticipant('org', null, 'device');
+    const issued = issueSharedCartParticipant('org', 'secret', 'device');
 
     setSharedCartParticipantCookie({ cookie } as unknown as Response, issued);
 

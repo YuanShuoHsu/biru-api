@@ -8,7 +8,7 @@ import { migrationsBefore } from '../../test/migrations-before.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 
-const MIGRATION = '0371_drop_placeholder_store_photos';
+const MIGRATION = '0372_drop_placeholder_store_photos';
 
 describe(`${MIGRATION}：清除示意照片`, () => {
   let client: PGlite;

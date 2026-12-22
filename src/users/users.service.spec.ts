@@ -376,4 +376,52 @@ describe('UsersService.listUserSessions', () => {
       { id: 'own', impersonatorName: null, impersonatorEmail: null },
     ]);
   });
+
+  it('以畫面顯示的裝置名稱搜尋、篩選與排序', async () => {
+    const userAgents = {
+      own: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+      impersonated:
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+    };
+    for (const [id, userAgent] of Object.entries(userAgents))
+      await client.query(`update session set user_agent = $1 where id = $2`, [
+        userAgent,
+        id,
+      ]);
+    const idsOf = async (
+      query: Parameters<UsersService['listUserSessions']>[1],
+    ) =>
+      (await service.listUserSessions('member', query)).data.map(
+        ({ id }) => id,
+      );
+
+    expect(await idsOf({ quickFilterValue: 'ios' })).toEqual(['own']);
+    expect(await idsOf({ quickFilterValue: 'Edge · Windows' })).toEqual([
+      'impersonated',
+    ]);
+    expect(await idsOf({ quickFilterValue: 'AppleWebKit' })).toEqual([]);
+    expect(
+      await idsOf({
+        filterField: 'userAgent',
+        filterOperator: 'doesNotContain',
+        filterValue: 'iOS',
+      }),
+    ).toEqual(['deleted-impersonator', 'impersonated']);
+    expect(
+      await idsOf({
+        filterField: 'userAgent',
+        filterOperator: 'equals',
+        filterValue: 'Mobile Safari · iOS',
+      }),
+    ).toEqual(['own']);
+    expect(await idsOf({ sortBy: 'userAgent', sortDirection: 'asc' })).toEqual([
+      'impersonated',
+      'own',
+      'deleted-impersonator',
+    ]);
+    expect(
+      (await service.listUserSessions('member', { quickFilterValue: 'ios' }))
+        .data[0].userAgent,
+    ).toBe(userAgents.own);
+  });
 });

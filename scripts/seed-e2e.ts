@@ -4,6 +4,7 @@ import { hashPassword, symmetricEncrypt } from 'better-auth/crypto';
 
 import { statutoryLeaveTypeSeeds } from '../src/attendance/statutory-leave-types.js';
 import * as schema from '../src/db/schema/index.js';
+import { newQrSecret } from '../src/orders/order-qr-token.js';
 
 import { migrateStore } from './menu-catalog-migration.js';
 
@@ -75,6 +76,9 @@ async function main() {
       await tx
         .insert(schema.organizationOperatingType)
         .values({ organizationId, operatingType: 'direct' });
+      await tx
+        .insert(schema.organizationQrSecret)
+        .values({ organizationId, secret: newQrSecret() });
       await tx
         .insert(schema.attendanceLeaveType)
         .values(statutoryLeaveTypeSeeds(organizationId));
