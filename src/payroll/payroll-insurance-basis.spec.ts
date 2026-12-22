@@ -164,6 +164,45 @@ describe('投保級距的推導與試算檢查', () => {
     expect(await save('2026-09', 36000)).toMatchObject({ pensionBasis: 36300 });
   });
 
+  it('月薪調降時以調整後的約定月薪申報，加班費仍取三個月平均', async () => {
+    await save('2026-01', 40000);
+    await publish({ '2026-06': 40000, '2026-07': 40000, '2026-08': 40000 });
+    expect(await save('2026-10', 30000)).toMatchObject({ pensionBasis: 30300 });
+    expect(await blockersOf('2026-10')).not.toContain(
+      'insuranceBasisUnderDeclared',
+    );
+
+    await db.delete(schema.payrollStatement);
+    await publish({ '2026-06': 44000, '2026-07': 43000, '2026-08': 45000 });
+    expect(await blockersOf('2026-10')).toContain(
+      'insuranceBasisUnderDeclared',
+    );
+    expect(await save('2026-10', 30000)).toMatchObject({ pensionBasis: 34800 });
+    expect(await blockersOf('2026-10')).not.toContain(
+      'insuranceBasisUnderDeclared',
+    );
+  });
+
+  it('時薪改為月薪時，不用時薪期間的平均', async () => {
+    await save('2026-01', 200, 'hourly');
+    await publish({ '2026-06': 45000, '2026-07': 45000, '2026-08': 45000 });
+
+    expect(await save('2026-10', 32000)).toMatchObject({ pensionBasis: 33300 });
+    expect(await blockersOf('2026-10')).not.toContain(
+      'insuranceBasisUnderDeclared',
+    );
+  });
+
+  it('1 月生效時參考月份跨到前一年', async () => {
+    await save('2026-01', 32000);
+    await publish({ '2026-09': 36000, '2026-10': 36000, '2026-11': 36000 });
+
+    expect(await save('2027-01', 32000)).toMatchObject({ pensionBasis: 36300 });
+    expect(await blockersOf('2027-01')).not.toContain(
+      'insuranceBasisUnderDeclared',
+    );
+  });
+
   it('三個月的薪資單沒有全部發布時用約定月薪', async () => {
     await publish({ '2026-06': 34000, '2026-07': 34000 });
 
