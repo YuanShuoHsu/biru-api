@@ -773,6 +773,29 @@ describe('EquipmentService', () => {
       });
     });
 
+    it('只設份數週期、已達份數的設備在列表排最前面', async () => {
+      await service.create('biru', { name: 'A' });
+      const machine = await service.create('biru', { name: 'B' });
+      const filter = await service.createTask('biru', machine.id, {
+        name: '換濾心',
+        intervalServings: 3,
+        menuItemIds: ['latte'],
+      });
+      await createdAt(filter.id, '2026-12-01 00:00:00');
+      const names = async () =>
+        (await service.findAll('biru')).data.map(({ name }) => name);
+
+      await serve('OrderDelivered', '2026-12-02 01:00:00', [
+        { menuItemId: 'latte', quantity: 2 },
+      ]);
+      expect(await names()).toEqual(['A', 'B']);
+
+      await serve('OrderDelivered', '2026-12-02 02:00:00', [
+        { menuItemId: 'latte', quantity: 1 },
+      ]);
+      expect(await names()).toEqual(['B', 'A']);
+    });
+
     it('已確認的部分退款扣回退掉的份數，主品項與加購一致，未確認的不扣', async () => {
       const machine = await service.create('biru', { name: '咖啡機' });
       const filter = await service.createTask('biru', machine.id, {
