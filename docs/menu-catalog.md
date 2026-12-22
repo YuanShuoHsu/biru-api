@@ -263,12 +263,12 @@ S3 的物件鍵是 `<kind>/<imageVersion>.<ext>`（`ImageStorageService.storeDat
 ## 圖片儲存的對應
 
 `IMAGE_KINDS`（`src/images/image-url.ts`）與 `IMAGE_TABLES`（`src/images/image-orphans.service.ts`）在 **PR 1** 加入 `catalogSection`、`catalogItem`、`catalogModifier`，對到三張有 `image` 的目錄表。
-一定要在 PR 2 搬圖片之前完成：孤兒清理把 `IMAGE_TABLES` 每張表的 `image`、這些表在 `deleted_record` 的 `image`、以及近 7 天異動紀錄的 `image.before` 都算成參照（`src/images/image-orphans.service.ts:77-113`）。
+一定要在 PR 2 搬圖片之前完成：孤兒清理把 `IMAGE_TABLES` 每張表的 `image`、這些表在 `deleted_record` 的 `image`、以及近 7 天異動紀錄的 `image.before` 都算成參照（`src/images/image-orphans.service.ts` 的 `referencedKeys`）。
 
 這套機制在過渡期正好安全：
 
-- 參照是以物件鍵（網址最後兩段，`image-orphans.service.ts:17-18`）收成一個全域集合，不分 kind；所以 `catalog_item.image` 指向 `menuItem/xxx.png` 時，即使舊的 `menu_item` 列被刪、圖片被換，物件仍被目錄參照。
-- 異動紀錄的參照以 `audit_log.resource` 是否屬於 `IMAGE_KINDS` 判斷（`image-orphans.service.ts:105`），所以目錄的異動資源名稱必須和圖片 kind 同名（`catalogSection`、`catalogItem`、`catalogModifier`），每個會寫入目錄 `image` 的端點（新增、修改，平台管理員與門市獨家兩組都算）都要掛對應資源的 `@Audit`，而且 `image` 不能列進 `AUDIT_IGNORED_COLUMNS`。
+- 參照是以物件鍵（網址最後兩段，`image-orphans.service.ts` 的 `keyOf`）收成一個全域集合，不分 kind；所以 `catalog_item.image` 指向 `menuItem/xxx.png` 時，即使舊的 `menu_item` 列被刪、圖片被換，物件仍被目錄參照。
+- 異動紀錄的參照以 `audit_log.resource` 是否屬於 `IMAGE_KINDS` 判斷（`image-orphans.service.ts` 的 `referencedKeys`），所以目錄的異動資源名稱必須和圖片 kind 同名（`catalogSection`、`catalogItem`、`catalogModifier`），每個會寫入目錄 `image` 的端點（新增、修改，平台管理員與門市獨家兩組都算）都要掛對應資源的 `@Audit`，而且 `image` 不能列進 `AUDIT_IGNORED_COLUMNS`。
 - 新上傳的目錄圖片用新的 kind 當前綴；搬過來的舊物件留在 `menuItem/`、`menuSection/`、`modifier/` 前綴，不搬動。
 
 PR 9 刪掉 `menu_section`、`menu_item`、`modifier` 的 `image` 後，這三個 kind 就沒有對應的表，要從 `IMAGE_TABLES` 拿掉；但孤兒清理仍要列出這三個前綴，否則前綴下不再被參照的物件永遠不會被清掉。

@@ -35,6 +35,7 @@ import {
   offer,
 } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { ImageKind } from '../images/image-url.js';
 
 import { AdminCatalogController } from './admin-catalog.controller.js';
 import { CatalogService } from './catalog.service.js';
@@ -350,6 +351,67 @@ describe('CatalogService', () => {
 
     const drinks = (await service.sections()).find(({ id }) => id === 'drinks');
     expect(drinks?.image).toBe('data:image/png;base64,AAAA');
+  });
+
+  describe('圖片只收自家網址', () => {
+    beforeEach(async () => {
+      await db.insert(catalogItem).values({
+        id: 'pictured',
+        catalogSectionId: 'drinks',
+        name: name('拿鐵'),
+      });
+      await db
+        .insert(catalogModifierGroup)
+        .values({ id: 'pictured-group', displayName: name('加料') });
+    });
+
+    afterEach(async () => {
+      await db
+        .delete(catalogModifierGroup)
+        .where(eq(catalogModifierGroup.id, 'pictured-group'));
+    });
+
+    it.each<[string, ImageKind, (image: string) => Promise<unknown>]>([
+      [
+        '新增分類',
+        'catalogSection',
+        (image) => service.createSection({ name: name('甜點'), image }),
+      ],
+      [
+        '更新分類',
+        'catalogSection',
+        (image) => service.updateSection('drinks', { image }),
+      ],
+      [
+        '新增品項',
+        'catalogItem',
+        (image) => service.createItem('drinks', { name: name('摩卡'), image }),
+      ],
+      [
+        '更新品項',
+        'catalogItem',
+        (image) => service.updateItem('pictured', { image }),
+      ],
+      [
+        '新增選項',
+        'catalogModifier',
+        (image) =>
+          service.createModifier('pictured-group', {
+            displayName: name('珍珠'),
+            image,
+          }),
+      ],
+    ])('%s只收 %s 的上傳網址', async (_label, kind, write) => {
+      for (const rejected of [
+        storedImageUrl('menu'),
+        'https://example.com/a.png',
+        'data:image/webp;base64,UklGRg==',
+      ])
+        expect(await errorCode(write(rejected))).toBe('imageUrlNotAllowed');
+
+      const image = storedImageUrl(kind);
+      expect(await write(image)).toMatchObject({ image });
+    });
   });
 
   describe('spice levels', () => {

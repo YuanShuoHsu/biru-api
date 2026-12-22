@@ -66,8 +66,13 @@ const imageSources = [
 ];
 
 async function main() {
-  if (apply && !URL.canParse(process.env.S3_PUBLIC_URL ?? ''))
-    throw new Error('--apply needs all S3_* variables');
+  if (
+    apply &&
+    URL.parse(process.env.S3_PUBLIC_URL ?? '')?.protocol !== 'https:'
+  )
+    throw new Error(
+      '--apply needs all S3_* variables and an https S3_PUBLIC_URL: it is written into the database, and an http URL of a local storage would break the images of everyone sharing that database',
+    );
   const imageStorage = apply && new ImageStorageService(new ConfigService());
 
   for (const { kind, table, id: idColumn, image, replace } of imageSources) {
