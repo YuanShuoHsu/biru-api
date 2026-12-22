@@ -2588,8 +2588,15 @@
     {
       "idx": 369,
       "version": "7",
-      "when": 1797933963014,
-      "tag": "0369_order_detail_print_job",
+      "when": 1797933959486,
+      "tag": "0369_drop_store_pickup_waitlist_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 370,
+      "version": "7",
+      "when": 1797936905255,
+      "tag": "0370_order_detail_print_job",
       "breakpoints": true
     }
   ]
