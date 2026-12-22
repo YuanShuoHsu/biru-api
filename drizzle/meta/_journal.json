@@ -2633,6 +2633,13 @@
       "when": 1797945561868,
       "tag": "0375_catalog_legacy_section_links",
       "breakpoints": true
+    },
+    {
+      "idx": 376,
+      "version": "7",
+      "when": 1797945561869,
+      "tag": "0376_drop_order_item_cup_received_at",
+      "breakpoints": true
     }
   ]
 }
