@@ -12,6 +12,7 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
+import { roundMoney } from '../common/utils/money.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
 import { orderDetailPrintJob } from '../db/schema/order-detail-prints.js';
 import type {
@@ -47,6 +48,21 @@ export const ORDER_DETAIL_PRINT_EXPIRES_MS = 5 * 60 * 1000;
 
 const withPrice = (name: string, price: number): string =>
   price ? `${name} ${price > 0 ? '+' : ''}${price}` : name;
+
+// 套餐選項的 unitPrice 已含客製，客製另外逐項印
+const basePriceOf = ({
+  comboGroupId,
+  modifiers,
+  unitPrice,
+}: OrderItemAddOnSnapshot): number =>
+  comboGroupId
+    ? roundMoney(
+        (modifiers ?? []).reduce(
+          (price, { priceAdjustment }) => price - Number(priceAdjustment ?? 0),
+          Number(unitPrice),
+        ),
+      )
+    : Number(unitPrice);
 
 type PrintableOrder = Order & { items: OrderItem[]; seller: { name: string } };
 
@@ -167,7 +183,7 @@ export class OrderDetailPrintService implements PrintJobSource {
             this.describe(item).join(' / '),
             ...(item.addOns ?? []).map((addOn) =>
               [
-                `+ ${withPrice(addOn.menuItemName, Number(addOn.unitPrice))}`,
+                `+ ${withPrice(addOn.menuItemName, basePriceOf(addOn))}`,
                 ...this.describe(addOn),
               ].join(' / '),
             ),
