@@ -238,6 +238,7 @@
   "equipment": {
     "equipmentMaintenanceInFuture": "保養完成時間不能晚於現在",
     "equipmentMaintenanceIntervalRequired": "請設定保養的天數週期、出餐份數週期，或兩者都設定",
+    "equipmentMaintenanceLogNotFound": "找不到這筆保養紀錄，可能已被刪除",
     "equipmentMaintenanceMenuItemsRequired": "請選擇要計入出餐份數的菜單品項",
     "equipmentMaintenanceTaskNotFound": "找不到這個保養項目，可能已被刪除",
     "equipmentMenuItemNotFound": "找不到部分選擇的菜單品項，可能已被刪除或不屬於本店",

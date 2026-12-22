@@ -238,6 +238,7 @@
   "equipment": {
     "equipmentMaintenanceInFuture": "保养完成时间不能晚于现在",
     "equipmentMaintenanceIntervalRequired": "请设置保养的天数周期、出餐份数周期，或两者都设置",
+    "equipmentMaintenanceLogNotFound": "找不到这笔保养记录，可能已被删除",
     "equipmentMaintenanceMenuItemsRequired": "请选择要计入出餐份数的菜单品项",
     "equipmentMaintenanceTaskNotFound": "找不到这个保养项目，可能已被删除",
     "equipmentMenuItemNotFound": "找不到部分选择的菜单品项，可能已被删除或不属于本店",

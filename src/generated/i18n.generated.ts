@@ -331,6 +331,7 @@ export type I18nTranslations = {
         "equipment": {
             "equipmentMaintenanceInFuture": string;
             "equipmentMaintenanceIntervalRequired": string;
+            "equipmentMaintenanceLogNotFound": string;
             "equipmentMaintenanceMenuItemsRequired": string;
             "equipmentMaintenanceTaskNotFound": string;
             "equipmentMenuItemNotFound": string;
