@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 
 import type { NotFoundException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import type { PGlite } from '@electric-sql/pglite';
@@ -18,6 +19,7 @@ import {
   sharedCartParticipant,
 } from '../db/schema/shared-carts.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
 import { issueOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
@@ -136,6 +138,9 @@ describe('SharedCartsService', () => {
       new OrderQrService(db as unknown as DrizzleDB),
       new OrderPricingService(db as unknown as DrizzleDB),
       eventEmitter,
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ($1, 'Biru', $2, now(), 'TW', '桃園市', '大園區', '中正東路一段', 10)`,
@@ -163,7 +168,7 @@ describe('SharedCartsService', () => {
 
   beforeEach(async () => {
     await client.query(
-      `insert into "user" (id, name, first_name, email, lang, image) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW', 'https://example.com/amy.png') on conflict (id) do nothing`,
+      `insert into "user" (id, name, first_name, email, lang, image) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW', 'https://lh3.googleusercontent.com/a/amy') on conflict (id) do nothing`,
     );
     await client.query(
       `insert into session (id, expires_at, token, updated_at, user_id) values ('amy-session', now() + interval '1 day', 'amy-token', now(), 'amy') on conflict (id) do update set expires_at = excluded.expires_at`,
@@ -242,11 +247,34 @@ describe('SharedCartsService', () => {
         {
           avatar: 'member',
           id: expect.any(String),
-          image: 'https://example.com/amy.png',
+          image: 'https://lh3.googleusercontent.com/a/amy',
           isMe: true,
           nickname: 'Amy',
         },
       ]);
+    });
+
+    it('does not hand out an external member image url', async () => {
+      await client.exec(
+        `update "user" set image = 'https://example.com/amy.png' where id = 'amy'`,
+      );
+      try {
+        const { cart } = await service.create(
+          SLUG,
+          { mode: 'pickup' },
+          AMY,
+          undefined,
+          undefined,
+        );
+
+        expect(cart.participants).toEqual([
+          expect.objectContaining({ avatar: 'member', image: null }),
+        ]);
+      } finally {
+        await client.exec(
+          `update "user" set image = 'https://lh3.googleusercontent.com/a/amy' where id = 'amy'`,
+        );
+      }
     });
 
     it('cuts a member name by characters and drops control characters', async () => {
@@ -1301,7 +1329,7 @@ describe('SharedCartsService', () => {
       )[0];
     const amyAsMember = {
       avatar: 'member',
-      image: 'https://example.com/amy.png',
+      image: 'https://lh3.googleusercontent.com/a/amy',
       nickname: 'Amy',
     };
     const anonymous = (id: string) => {
@@ -1538,7 +1566,7 @@ describe('SharedCartsService', () => {
       );
       expect(back.cart.me).toMatchObject({
         avatar: 'member',
-        image: 'https://example.com/amy.png',
+        image: 'https://lh3.googleusercontent.com/a/amy',
         nickname: '小明',
       });
       expect(await linkOf(host.cart.me.id)).toEqual({
@@ -1616,7 +1644,7 @@ describe('SharedCartsService', () => {
       expect(cart.participants).toEqual([
         expect.objectContaining({
           avatar: 'member',
-          image: 'https://example.com/amy.png',
+          image: 'https://lh3.googleusercontent.com/a/amy',
           nickname: '阿美',
         }),
       ]);

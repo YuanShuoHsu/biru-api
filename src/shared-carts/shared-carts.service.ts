@@ -46,6 +46,7 @@ import {
   type SharedCartUpdatedEvent,
 } from '../events/shared-cart-updated.event.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { badRequestError as orderBadRequestError } from '../orders/order-errors.js';
 import {
@@ -452,6 +453,7 @@ export class SharedCartsService {
     private readonly orderQrService: OrderQrService,
     private readonly orderPricingService: OrderPricingService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly imageStorageService: ImageStorageService,
   ) {}
 
   private emitUpdated(...sharedCartIds: (string | undefined)[]) {
@@ -822,7 +824,10 @@ export class SharedCartsService {
       return {
         ...shown,
         id: person.id,
-        image: shown.avatar === 'member' ? person.image : null,
+        image:
+          shown.avatar === 'member'
+            ? this.imageStorageService.withoutExternalUrl(person.image)
+            : null,
       };
     };
     const visible = isActive ? people : [];
