@@ -596,6 +596,7 @@
     "specialHoursTooLong": "特殊營業日最長只能設定一年。"
   },
   "points": {
+    "adjustInsufficient": "本店發出且未過期的貓罐頭只剩 {available} 個，最多只能扣 {available} 個",
     "adjustOwnerOnly": "本店對同一會員當日補發與扣除的貓罐頭合計超過 {maxPoints} 個，只有擁有者能調整",
     "adjustSelf": "不能調整自己的貓罐頭",
     "insufficient": "貓罐頭不足",

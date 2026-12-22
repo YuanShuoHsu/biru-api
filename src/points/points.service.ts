@@ -1197,7 +1197,10 @@ export class PointsService {
           (sum, row) => sum + row.remainingPoints,
           0,
         );
-        if (balance < -points) throw badRequestError('insufficient');
+        if (balance < -points)
+          throw badRequestError('adjustInsufficient', {
+            available: Math.max(balance, 0),
+          });
 
         let deficit = -points;
         for (const holding of holdings) {

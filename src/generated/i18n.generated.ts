@@ -689,6 +689,7 @@ export type I18nTranslations = {
             "specialHoursTooLong": string;
         };
         "points": {
+            "adjustInsufficient": string;
             "adjustOwnerOnly": string;
             "adjustSelf": string;
             "insufficient": string;

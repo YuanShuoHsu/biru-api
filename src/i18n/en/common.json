@@ -596,6 +596,7 @@
     "specialHoursTooLong": "Special hours can cover at most one year."
   },
   "points": {
+    "adjustInsufficient": "You can deduct up to {available} of the Cat Treats this store gave this member. The rest are used, expired or from other stores.",
     "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} Cat Treats in total for one member at this store in a day.",
     "adjustSelf": "You cannot adjust your own Cat Treats",
     "insufficient": "Not enough Cat Treats",
