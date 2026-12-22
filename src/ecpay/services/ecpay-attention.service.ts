@@ -22,6 +22,7 @@ import { ecpayCallbackLog } from '../../db/schema/ecpay-callback-logs.js';
 import { ecpayPaymentAttempt } from '../../db/schema/ecpay-payment-attempts.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { order } from '../../db/schema/orders.js';
+import { organization } from '../../db/schema/organizations.js';
 import { refund } from '../../db/schema/refunds.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
@@ -180,11 +181,15 @@ export class EcpayAttentionService {
           .select({
             amount: ecpayPaymentAttempt.paidAmount,
             confirmationNumber: order.confirmationNumber,
+            currency: organization.currency,
             merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
             occurredAt: UNMATCHED_OCCURRED_AT,
             orderId: order.id,
             orderNumber: order.orderNumber,
             paymentMethod: order.paymentMethod,
+            recognizedTradeNo: sql<
+              string | null
+            >`case when ${isNotNull(order.paymentDate)} then ${order.tradeNo} end`,
             refundError: ecpayPaymentAttempt.refundError,
             refundReason: ecpayPaymentAttempt.refundReason,
             refundStatus: ecpayPaymentAttempt.refundStatus,
@@ -192,6 +197,7 @@ export class EcpayAttentionService {
           })
           .from(ecpayPaymentAttempt)
           .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
+          .innerJoin(organization, eq(organization.id, order.sellerId))
           .where(
             and(
               eq(order.sellerId, organizationId),
