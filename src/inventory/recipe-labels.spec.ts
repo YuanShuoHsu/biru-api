@@ -61,6 +61,7 @@ describe('recipeLabelsOf', () => {
       organizationId,
       name: { 'zh-TW': id },
       unitCode: 'GRM',
+      labelsConfirmed: true,
       ...labels,
     });
 
@@ -111,6 +112,8 @@ describe('recipeLabelsOf', () => {
         'latte',
         'scallion-pancake',
         'plain-water',
+        'jelly',
+        'butter-toast',
         'panna-cotta',
         'custard',
         'sauced-rice',
@@ -170,7 +173,11 @@ describe('recipeLabelsOf', () => {
     await addIngredient('scallion', { containsFivePungent: true });
     await addIngredient('flour', { allergens: ['Gluten'] });
     await addIngredient('water');
-    await addIngredient('gelatin');
+    await addIngredient('gelatin', { labelsConfirmed: false });
+    await addIngredient('butter', {
+      containsMilk: true,
+      labelsConfirmed: false,
+    });
     await addIngredient('cheese', { allergens: ['Milk'] });
     await addIngredient('egg-tofu', { containsEgg: true });
     await addIngredient('fish-stock', { allergens: ['Fish'] });
@@ -206,6 +213,14 @@ describe('recipeLabelsOf', () => {
     );
     await addRecipe('plain-water-recipe', { menuItemId: 'plain-water' }, [
       'water',
+    ]);
+    await addRecipe('jelly-recipe', { menuItemId: 'jelly' }, [
+      'water',
+      'gelatin',
+    ]);
+    await addRecipe('butter-toast-recipe', { menuItemId: 'butter-toast' }, [
+      'flour',
+      'butter',
     ]);
     await addRecipe('panna-cotta-recipe', { menuItemId: 'panna-cotta' }, [
       'milk',
@@ -285,10 +300,30 @@ describe('recipeLabelsOf', () => {
     });
   });
 
-  it('原料的標示欄位全是預設值時當成沒填，不判定為全素', async () => {
+  it('確認過標示且都不含的原料判定為全素', async () => {
     const { menuItems } = await recipeLabelsOf(db, ORG);
 
-    expect(menuItems.get('plain-water')).toEqual({
+    expect(menuItems.get('plain-water')).toMatchObject({
+      allergens: [],
+      vegetarianCategory: 'Vegan',
+      complete: true,
+    });
+  });
+
+  it('填了部分標示但還沒確認時不完整，只列出已知的過敏原', async () => {
+    const { menuItems } = await recipeLabelsOf(db, ORG);
+
+    expect(menuItems.get('butter-toast')).toMatchObject({
+      allergens: ['Milk', 'Gluten'],
+      vegetarianCategory: null,
+      complete: false,
+    });
+  });
+
+  it('原料還沒確認標示時不判定為全素', async () => {
+    const { menuItems } = await recipeLabelsOf(db, ORG);
+
+    expect(menuItems.get('jelly')).toEqual({
       animalOrigins: {},
       geneticallyModified: false,
       allergens: [],
@@ -298,7 +333,7 @@ describe('recipeLabelsOf', () => {
     });
   });
 
-  it('只要一項原料沒填就不完整，已填的產地與過敏原照列', async () => {
+  it('只要一項原料沒確認就不完整，已填的產地與過敏原照列', async () => {
     const { menuItems } = await recipeLabelsOf(db, ORG);
 
     expect(menuItems.get('panna-cotta')).toEqual({
@@ -311,7 +346,7 @@ describe('recipeLabelsOf', () => {
     });
   });
 
-  it('自製半成品的來源食譜有原料沒填，或來源食譜沒有原料時都不完整', async () => {
+  it('自製半成品的來源食譜有原料沒確認，或來源食譜沒有原料時都不完整', async () => {
     const { menuItems } = await recipeLabelsOf(db, ORG);
 
     expect(menuItems.get('custard')).toMatchObject({

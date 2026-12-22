@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { OUTDATABLE_GRADES } from '../rule-source.js';
+
 class WithholdingBracketResponseDto {
   @ApiPropertyOptional({ nullable: true, type: Number }) upTo: number | null;
   @ApiProperty() rateBp: number;
@@ -78,6 +80,12 @@ export class PayrollRuleSetResponseDto {
   stale: boolean;
   @ApiProperty({ enum: ['minimumHourlyWageCents'], isArray: true })
   unconfirmed: (keyof TaiwanRuleSetResponseDto)[];
+  @ApiProperty({
+    description: '第一級低於該期每月最低工資、仍沿用舊表的投保級距',
+    enum: OUTDATABLE_GRADES,
+    isArray: true,
+  })
+  outdatedGrades: (typeof OUTDATABLE_GRADES)[number][];
   @ApiProperty() createdAt: Date;
 }
 
@@ -87,4 +95,9 @@ export class PayrollRuleIngestResponseDto {
   @ApiProperty({ type: [String] }) rejected: string[];
   @ApiProperty() checked: boolean;
   @ApiProperty({ type: [Number] }) holidayYears: number[];
+  @ApiProperty({
+    description: '必要年度（今年，11 月起含明年）中這次沒寫入國定假日的年度',
+    type: [Number],
+  })
+  missingHolidayYears: number[];
 }

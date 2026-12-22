@@ -20,9 +20,6 @@ const labelFieldsSet = (fields: PurchasedOnlyFields) =>
     return Array.isArray(value) ? value.length > 0 : Boolean(value);
   });
 
-export const setsLabels = (fields: PurchasedOnlyFields) =>
-  labelFieldsSet(fields).length > 0;
-
 export const sourcedIngredientFieldErrors = (
   fields: PurchasedOnlyFields,
 ): { code: InventoryErrorCode; field: PurchasedOnlyField }[] => [

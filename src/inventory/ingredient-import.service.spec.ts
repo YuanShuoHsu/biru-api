@@ -238,12 +238,12 @@ describe('IngredientImportService', () => {
   });
 
   it('標示欄位可用換行或頓號列多個值，更新時留白的欄位不改', async () => {
-    const header = `${HEADER},porkOrigins,beefOrigins,allergens,geneticallyModified,containsMeat,containsEgg,containsMilk,containsFivePungent`;
+    const header = `${HEADER},porkOrigins,beefOrigins,allergens,geneticallyModified,containsMeat,containsEgg,containsMilk,containsFivePungent,labelsConfirmed`;
     await run(
       csv(
         header,
-        `${NAMES('培根')},GRM,300,1000,GRM,"US\nCA",,Soybean、Gluten,FALSE,TRUE,,,`,
-        `${NAMES('牛奶')},GRM,95,936,GRM,,,Milk,,,,true,`,
+        `${NAMES('培根')},GRM,300,1000,GRM,"US\nCA",,Soybean、Gluten,FALSE,TRUE,,,,true`,
+        `${NAMES('牛奶')},GRM,95,936,GRM,,,Milk,,,,true,,`,
       ),
     );
 
@@ -255,20 +255,23 @@ describe('IngredientImportService', () => {
       geneticallyModified: false,
       containsMeat: true,
       containsMilk: false,
+      labelsConfirmed: true,
     });
     expect(await labelsOf('牛奶')).toMatchObject({
       animalOrigins: null,
       allergens: ['Milk'],
       containsMilk: true,
+      labelsConfirmed: false,
     });
 
-    await run(csv(header, `${NAMES('培根')},GRM,300,1000,GRM,,AU,,true,,,,`));
+    await run(csv(header, `${NAMES('培根')},GRM,300,1000,GRM,,AU,,true,,,,,`));
 
     expect(await labelsOf('培根')).toMatchObject({
       animalOrigins: { pork: ['US', 'CA'], beef: ['AU'] },
       allergens: ['Soybean', 'Gluten'],
       geneticallyModified: true,
       containsMeat: true,
+      labelsConfirmed: true,
     });
   });
 

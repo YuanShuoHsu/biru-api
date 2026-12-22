@@ -332,6 +332,7 @@ describe('點餐菜單改讀品牌目錄後與舊實作一致', () => {
         unitCode: 'MLT',
         containsMilk: true,
         allergens: ['Milk'],
+        labelsConfirmed: true,
       },
       {
         id: 'tapioca',

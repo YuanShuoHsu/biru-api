@@ -24,7 +24,7 @@ export class OrderItemUnavailableDto {
 export class OrderItemPriceDto {
   @ApiProperty({
     description:
-      '每份單價，含客製選項、加購與自備杯折抵；品項或選項目前無法點選（自取以外的模式含現在不在供應時段）時為 null，送單會被拒絕。限購等跨品項的檢查在送單時才做，所以不是 null 也可能被拒絕',
+      '每份單價，含客製選項、加購、套餐加價與自備杯折抵；品項或選項目前無法點選（自取以外的模式含現在不在供應時段）時為 null，送單會被拒絕。限購等跨品項的檢查在送單時才做，所以不是 null 也可能被拒絕',
     nullable: true,
     type: String,
   })

@@ -30,7 +30,10 @@ export class WaitlistStatsResponseDto {
   @ApiProperty() noShow: number;
   @ApiProperty({ description: '含顧客取消與店員取消' })
   cancelled: number;
-  @ApiProperty({ description: '逾 24 小時未處理而自動作廢' })
+  @ApiProperty({
+    description:
+      '到下一個營業日仍未處理而自動作廢（全天營業的門市為逾 24 小時）',
+  })
   expired: number;
   @ApiPropertyOptional({
     description: '已入座號碼牌從取號到入座的分鐘數中位數，無入座為 null',

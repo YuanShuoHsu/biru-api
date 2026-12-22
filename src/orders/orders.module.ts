@@ -18,6 +18,7 @@ import { OrderDetailPrintService } from './order-detail-print.service.js';
 import { OrderFiringService } from './order-firing.service.js';
 import { OrderNotificationsService } from './order-notifications.service.js';
 import { OrderPickupNotificationsService } from './order-pickup-notifications.service.js';
+import { OrderRefundNotificationsService } from './order-refund-notifications.service.js';
 import { OrderReviewNotificationsService } from './order-review-notifications.service.js';
 import { OrderPricingModule } from './order-pricing.module.js';
 import { OrderQrController } from './order-qr.controller.js';
@@ -68,6 +69,7 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     OrderFiringService,
     OrderNotificationsService,
     OrderPickupNotificationsService,
+    OrderRefundNotificationsService,
     OrderReviewNotificationsService,
     OrderQrService,
     OrderReviewsService,

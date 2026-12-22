@@ -144,6 +144,31 @@ describe('Rule set listing', () => {
     const [, previous] = await list(seed);
     expect(previous.stale).toBe(false);
   });
+  it('lists the ladders whose first grade is below the minimum monthly wage', async () => {
+    const outdated = async (rules: Partial<typeof taiwan2026>) => {
+      const [latest] = await list({
+        ...seed,
+        rules: { ...taiwan2026, ...rules },
+      });
+      return latest.outdatedGrades;
+    };
+    const raised = { minimumMonthlyWageCents: '3090000' };
+    const grades = [30900, 313000];
+
+    expect(await outdated({})).toEqual([]);
+    expect(await outdated(raised)).toEqual([
+      'laborGrades',
+      'occupationalGrades',
+      'healthGrades',
+    ]);
+    expect(
+      await outdated({
+        ...raised,
+        laborGrades: grades,
+        occupationalGrades: grades,
+      }),
+    ).toEqual(['healthGrades']);
+  });
 });
 
 describe('Official grade ingestion', () => {
@@ -701,11 +726,11 @@ describe('National holiday ingestion', () => {
   });
 
   it('rewrites the current and later years on every run', async () => {
-    const { written, inserted, deleteRows, execute, fetched } = await ingest([
-      lastYearStored,
-    ]);
+    const { written, missing, inserted, deleteRows, execute, fetched } =
+      await ingest([lastYearStored]);
 
     expect(written).toEqual([2026, 2027]);
+    expect(missing).toEqual([]);
     expect(fetched).not.toContain('https://example.test/2025.csv');
     expect(deleteRows).toHaveBeenCalledTimes(2);
     expect(execute).toHaveBeenCalledTimes(2);
@@ -749,6 +774,21 @@ describe('National holiday ingestion', () => {
       expect.objectContaining({ date: '2025-01-01' }),
     );
   });
+  it('reports the required years it could not write, next year only from November', async () => {
+    const unreachable = {
+      'https://example.test/2026.csv': null,
+      'https://example.test/2027-revised.csv': null,
+    };
+
+    expect((await ingest([lastYearStored], unreachable)).missing).toEqual([
+      2026, 2027,
+    ]);
+
+    vi.setSystemTime(new Date('2026-10-31T04:00:00Z'));
+    expect((await ingest([lastYearStored], unreachable)).missing).toEqual([
+      2026,
+    ]);
+  });
   it('fetches only the latest revision of a year', async () => {
     const { fetched } = await ingest([lastYearStored]);
 
@@ -790,6 +830,21 @@ describe('Minimum wage confirmation', () => {
     };
     expect((await confirm([]))?.stale).toBe(true);
     expect((await confirm([{ id: 'next' }]))?.stale).toBe(false);
+  });
+  it('reports the outdated ladders of the confirmed period', async () => {
+    const { service } = setup([
+      [
+        {
+          ...pending,
+          rules: { ...taiwan2026, minimumMonthlyWageCents: '3090000' },
+        },
+      ],
+    ]);
+    expect((await service.confirm('2026-01', dto)).outdatedGrades).toEqual([
+      'laborGrades',
+      'occupationalGrades',
+      'healthGrades',
+    ]);
   });
   it('answers an unknown period with the notFound code', async () => {
     const { service, update } = setup([[]]);

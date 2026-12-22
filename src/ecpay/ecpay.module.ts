@@ -32,6 +32,7 @@ import { EcpayUnmatchedPaymentService } from './services/ecpay-unmatched-payment
 import { EcpayQueryCreditDetailService } from './services/ecpay-query-credit-detail.service.js';
 import { EcpayQueryTradeInfoService } from './services/ecpay-query-trade-info.service.js';
 import { EcpaySyncInvoiceWordSettingsService } from './services/ecpay-sync-invoice-word-settings.service.js';
+import { EcpayTicketService } from './services/ecpay-ticket.service.js';
 import { EcpayUnpaidOrderReconcileService } from './services/ecpay-unpaid-order-reconcile.service.js';
 import { EcpayUpdateInvoiceWordStatusService } from './services/ecpay-update-invoice-word-status.service.js';
 import { InvoicePrinterService } from './services/invoice-printer.service.js';
@@ -88,6 +89,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayUnmatchedPaymentService,
     EcpayQueryCreditDetailService,
     EcpayQueryTradeInfoService,
+    EcpayTicketService,
     EcpayUnpaidOrderReconcileService,
     EcpayGetGovInvoiceWordSettingService,
     EcpayGetIssueInvoiceService,

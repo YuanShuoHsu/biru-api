@@ -189,6 +189,23 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "order_refund": {
+    "subject": "{organizationName}: 주문 {orderNumber} 환불 {amount}",
+    "title": "주문 환불 안내",
+    "intro": "{organizationName}에서 주문 {orderNumber}의 환불을 처리했습니다. 이번 환불 금액은 {amount}입니다.",
+    "scopes": {
+      "full": "이 주문의 모든 상품이 환불되어 주문이 종료되었습니다. 아직 픽업하지 않으셨다면 방문하지 않으셔도 됩니다.",
+      "partial": "이번에는 일부 상품만 환불되었으며, 주문의 다른 상품에는 영향이 없습니다."
+    },
+    "channels": {
+      "cash": "환불 금액은 매장에서 현금으로 돌려드립니다. 아직 받지 못하셨다면 매장에 문의해 주세요.",
+      "ecpay": "결제하신 카드({paymentMethod})로 환불되었습니다. 환불 금액이 반영되는 시점은 카드사의 처리에 따라 다릅니다.",
+      "manual": "환불 금액은 매장에서 {paymentMethod}을(를) 통해 돌려드립니다. 환불 금액이 반영되는 시점은 결제 서비스의 처리에 따라 다릅니다."
+    },
+    "action": "주문 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "order_review_reply": {
     "subject": "{organizationName}에서 주문 {orderNumber}에 대한 피드백에 답변했습니다",
     "title": "매장에서 피드백에 답변했습니다",
