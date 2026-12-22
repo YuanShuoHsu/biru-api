@@ -3,6 +3,10 @@
     "title": "{organizationName}：餐点好了",
     "body": "{orderNumber} 号餐点好了，请到取餐处取餐。"
   },
+  "order_cancelled": {
+    "title": "{organizationName}：订单已取消",
+    "body": "{orderNumber} 号订单已由店家取消，请不用前往取餐。如需餐点，请重新下单。"
+  },
   "order_refunded": {
     "title": "{organizationName}：订单退款通知",
     "body_full": "{orderNumber} 号订单已全部退款，这次退 {amount}（{paymentMethod}）。如果还没取餐，请不用前往。",

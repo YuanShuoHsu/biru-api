@@ -1304,6 +1304,16 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "order_cancelled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "payment_hint": string;
+            "reorder_hint": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "order_refund": {
             "subject": string;
             "title": string;
@@ -1574,6 +1584,10 @@ export type I18nTranslations = {
     };
     "push": {
         "order_pickup_available": {
+            "title": string;
+            "body": string;
+        };
+        "order_cancelled": {
             "title": string;
             "body": string;
         };

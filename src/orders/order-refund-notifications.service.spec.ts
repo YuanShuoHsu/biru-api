@@ -16,6 +16,7 @@ import {
 import { MailsService } from '../mails/mails.service.js';
 import { NotificationsService } from '../push/notifications.service.js';
 
+import { OrderCancelNotificationsService } from './order-cancel-notifications.service.js';
 import { orderAccessToken } from './order-access-token.js';
 import { OrderRefundNotificationsService } from './order-refund-notifications.service.js';
 
@@ -23,6 +24,8 @@ describe('OrderRefundNotificationsService', () => {
   let client: PGlite;
   let module: TestingModule;
   const notify = vi.fn<NotificationsService['notify']>();
+  const notifyCancelled =
+    vi.fn<OrderCancelNotificationsService['notifyCancelled']>();
   const sendOrderRefund = vi.fn<MailsService['sendOrderRefund']>();
 
   const settle = (reasonCode: RefundReasonCode | null = 'outOfStock') =>
@@ -44,6 +47,10 @@ describe('OrderRefundNotificationsService', () => {
         OrderRefundNotificationsService,
         { provide: DRIZZLE, useValue: db },
         { provide: I18nService, useValue: { t: (key: string) => key } },
+        {
+          provide: OrderCancelNotificationsService,
+          useValue: { notifyCancelled },
+        },
         { provide: MailsService, useValue: { sendOrderRefund } },
         { provide: NotificationsService, useValue: { notify } },
       ],
@@ -59,6 +66,7 @@ describe('OrderRefundNotificationsService', () => {
 
   beforeEach(async () => {
     notify.mockReset().mockImplementation(async (_, { email }) => email?.());
+    notifyCancelled.mockReset();
     sendOrderRefund.mockReset();
     await client.exec(`
       truncate organization, "user" cascade;
@@ -157,11 +165,14 @@ describe('OrderRefundNotificationsService', () => {
     expect(notify).toHaveBeenCalledOnce();
   });
 
-  it('沒有退回任何金額時不通知', async () => {
+  it('沒有金額可退的整單退款改通知訂單已取消；部分退款不通知', async () => {
     await client.exec(`update refund set amount = 0 where id = 'r1'`);
-
     await settle();
+    expect(notifyCancelled).not.toHaveBeenCalled();
 
+    await client.exec(`update refund set scope = 'full' where id = 'r1'`);
+    await settle();
+    expect(notifyCancelled).toHaveBeenCalledExactlyOnceWith('o1');
     expect(notify).not.toHaveBeenCalled();
   });
 });

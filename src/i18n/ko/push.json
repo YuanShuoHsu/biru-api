@@ -3,6 +3,10 @@
     "title": "{organizationName}: 주문이 준비되었습니다",
     "body": "{orderNumber}번 주문이 준비되었습니다. 픽업 장소에서 받아 가세요."
   },
+  "order_cancelled": {
+    "title": "{organizationName}: 주문이 취소되었습니다",
+    "body": "매장에서 {orderNumber}번 주문을 취소했습니다. 픽업하러 방문하지 않으셔도 됩니다. 원하시면 다시 주문해 주세요."
+  },
   "order_refunded": {
     "title": "{organizationName}: 주문 환불 안내",
     "body_full": "{orderNumber}번 주문이 모두 환불되었습니다. 이번 환불 금액: {amount}({paymentMethod}). 아직 픽업하지 않으셨다면 방문하지 않으셔도 됩니다.",
