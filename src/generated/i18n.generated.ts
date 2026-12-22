@@ -515,7 +515,6 @@ export type I18nTranslations = {
             "eligibleQuantityExceedsDailyLimit": string;
             "fixedSweetnessLevelRequired": string;
             "kitchenStationNotFound": string;
-            "kitchenStationWithPrinter": string;
             "menuItemListed": string;
             "menuItemModifierGroupNotFound": string;
             "menuItemNotFound": string;
@@ -575,7 +574,6 @@ export type I18nTranslations = {
                 "withOption": string;
             };
             "priceSetByBrand": string;
-            "printerNotFound": string;
             "promoDateRangeInvalid": string;
             "selectionCountInvalid": string;
         };
@@ -584,45 +582,11 @@ export type I18nTranslations = {
             "operatingCostNotFound": string;
             "personnelInputTax": string;
         };
-        "orderTickets": {
-            "cupSeals": {
-                "film": string;
-                "lid": string;
-            };
-            "modes": {
-                "counter": string;
-                "dineIn": string;
-                "driveThru": string;
-                "pickup": string;
-            };
-            "noPrinter": string;
-            "notReprintable": string;
-            "orderedAt": string;
-            "otherPrinters": string;
-            "participant": string;
-            "pickupTime": string;
-            "printJobResolved": string;
-            "printerBusy": string;
-            "printerNameTaken": string;
-            "refund": string;
-            "reprint": string;
-            "servingTemperatureLevels": {
-                "Hot": string;
-                "LessIce": string;
-                "LightIce": string;
-                "NoIce": string;
-                "RegularIce": string;
-                "Warm": string;
-            };
-            "sweetnessLevels": {
-                "FullSugar": string;
-                "HalfSugar": string;
-                "LessSugar": string;
-                "LightSugar": string;
-                "MinimalSugar": string;
-                "NoSugar": string;
-            };
-            "tableNumber": string;
+        "orderModes": {
+            "counter": string;
+            "dineIn": string;
+            "driveThru": string;
+            "pickup": string;
         };
         "orders": {
             "cashUnavailableForMode": string;

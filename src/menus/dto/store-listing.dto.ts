@@ -19,7 +19,6 @@ import { UpdateModifierDto } from './update-modifier.dto.js';
 export class CreateMenuItemListingDto extends PickType(CreateMenuItemDto, [
   'availableModes',
   'kitchenStationId',
-  'orderTicketPrinterId',
 ] as const) {
   @ApiProperty({ description: '要上架的品牌或本店獨家目錄品項' })
   @IsString()
@@ -38,7 +37,7 @@ export class CreateMenuItemListingDto extends PickType(CreateMenuItemDto, [
 
 export class UpdateCatalogSectionSettingsDto extends PickType(
   CreateMenuSectionDto,
-  ['orderTicketPrinterId', 'kitchenStationId'] as const,
+  ['kitchenStationId'] as const,
 ) {
   @ApiPropertyOptional({
     description: '在本店點餐菜單隱藏這個分類與其下所有品項',

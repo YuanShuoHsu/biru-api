@@ -27,14 +27,6 @@ export class MenuSectionResponseDto {
   imageUrl: string | null;
 
   @ApiProperty({
-    description:
-      '工作單印表機；null 時沿用上層分類，最上層也沒設就印到預設工作單印表機',
-    nullable: true,
-    type: String,
-  })
-  orderTicketPrinterId: string | null;
-
-  @ApiProperty({
     description: '工作站；null 時沿用上層分類',
     nullable: true,
     type: String,

@@ -26,7 +26,6 @@ import { Audit } from '../common/decorators/audit.decorator.js';
 import { toLanguage } from '../common/utils/language.js';
 import { languagesEnum } from '../db/schema/enums.js';
 import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
-import { OrderTicketPrinterOptionDto } from '../orders/dto/order-ticket.dto.js';
 
 import { OrganizationId } from './decorators/organization-id.decorator.js';
 import { HasPermission } from './decorators/permission.decorator.js';
@@ -193,15 +192,6 @@ export class MenusController {
       data: data.map((row) => withImageRefUrl('menuSection', row)),
       total,
     };
-  }
-
-  @Get('menus/:menuId/order-ticket-printers')
-  @Roles({ menu: ['read'] }, 'menuId')
-  @ApiOperation({ summary: '分類與品項可指定的工作單印表機' })
-  findOrderTicketPrinters(
-    @Param('menuId') menuId: string,
-  ): Promise<OrderTicketPrinterOptionDto[]> {
-    return this.menusService.orderTicketPrinters(menuId);
   }
 
   @Patch('menus/:menuId/menu-sections/reorder')
