@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 import type { MailsService } from '../mails/mails.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
 
@@ -22,6 +23,9 @@ describe('LeaderboardProfileService', () => {
   const serviceWith = (env: Record<string, string>) =>
     new LeaderboardProfileService(
       db,
+      new ImageStorageService({
+        get: (name: string) => env[name],
+      } as unknown as ConfigService),
       new NameModerationService(
         db,
         {
@@ -62,6 +66,16 @@ describe('LeaderboardProfileService', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('自填的外部頭像網址不出現在預覽', async () => {
+    await setColumns(
+      `leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://tracker.example.com/a.png'`,
+    );
+
+    await expect(service.get('amy')).resolves.toMatchObject({
+      shown: { display: 'name', imageUrl: null },
+    });
   });
 
   it('預設匿名、兩個審核都待審，回傳遮罩名稱供同意前預覽', async () => {

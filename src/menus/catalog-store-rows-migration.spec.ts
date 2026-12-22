@@ -10,7 +10,7 @@ import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
-const MIGRATION = '0366_catalog_store_rows';
+const MIGRATION = '0367_catalog_store_rows';
 
 describe(`${MIGRATION}：放寬門市列的內容欄位`, () => {
   let client: PGlite;

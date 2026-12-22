@@ -441,7 +441,7 @@ PR 6 與 5a 同時上線，PR 6 的上架頁在 5c 上線前不顯示「上架�
 
 5c 也拆成兩個 PR，5c-1 全環境部署後才部署 5c-2。
 
-- 5c-1：migration `0366` 放寬四個舊內容欄位的 not null。套用前檢查每間門市的 `menu_section`、`menu_item` 都已連到目錄，有沒連到的就拒絕並列出門市：此後搬移腳本拒絕執行（見「可重跑」），沒搬過的舊菜單就搬不過來了，所以部署前先跑最後一次 `--apply`。會新增門市列的端點（上架、分類設定、選項覆寫與 `/availability`、以目錄 id 建選項食譜與 `GET organizations/:organizationSlug/catalog-modifiers/:catalogModifierId/recipe`）；售價為 null 時的建議售價後備（`pricesOf`、`menuItemPriceSql`，食材調價影響的選項加價也退回目錄建議加價、選項 id 回目錄 id）；上架與 `PATCH menu-items/:menuItemId` 的 `offer.price` 可為 null（跟隨品牌，仍受 `allow_local_pricing` 管制）；刪除紀錄與異動紀錄的門市列標籤改取目錄名稱。分類設定與選項覆寫是「沒送的欄位維持原值」的 upsert，選項的 `/availability` 沒有覆寫列時一併建立。
+- 5c-1：migration `0367` 放寬四個舊內容欄位的 not null。套用前檢查每間門市的 `menu_section`、`menu_item` 都已連到目錄，有沒連到的就拒絕並列出門市：此後搬移腳本拒絕執行（見「可重跑」），沒搬過的舊菜單就搬不過來了，所以部署前先跑最後一次 `--apply`。會新增門市列的端點（上架、分類設定、選項覆寫與 `/availability`、以目錄 id 建選項食譜與 `GET organizations/:organizationSlug/catalog-modifiers/:catalogModifierId/recipe`）；售價為 null 時的建議售價後備（`pricesOf`、`menuItemPriceSql`，食材調價影響的選項加價也退回目錄建議加價、選項 id 回目錄 id）；上架與 `PATCH menu-items/:menuItemId` 的 `offer.price` 可為 null（跟隨品牌，仍受 `allow_local_pricing` 管制）；刪除紀錄與異動紀錄的門市列標籤改取目錄名稱。分類設定與選項覆寫是「沒送的欄位維持原值」的 upsert，選項的 `/availability` 沒有覆寫列時一併建立。
 - 5c-2：migration 再做一次同樣的檢查後清空三個舊分類外鍵，並做跟隨品牌售價與促銷價的資料步驟；停用三個舊分類讀取端點與 `PATCH menu-sections/:sectionId`；目錄分類刪除時先刪本店分類設定列。清空外鍵前刪分類設定列會連帶刪掉舊 `menu_section_id` 仍指向它的上架列，所以這一步不能早於這個 migration。
 
 ### 與其他 issue 的關係

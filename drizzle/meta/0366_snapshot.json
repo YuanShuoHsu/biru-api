@@ -1,5 +1,5 @@
 {
-  "id": "e54c753e-de63-4b53-9ba2-7ce9a7bff6b5",
+  "id": "7d6bbe85-517f-4098-8926-c0042b35e0cb",
   "prevId": "a25f8227-e2ac-460e-bd93-d4ae3aa15d74",
   "version": "7",
   "dialect": "postgresql",
@@ -9062,6 +9062,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "notified_at": {
+          "name": "notified_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9136,6 +9142,12 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": true
+        },
+        "retention_reminded_at": {
+          "name": "retention_reminded_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -9295,7 +9307,7 @@
           "name": "name",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "description": {
           "name": "description",
@@ -9885,7 +9897,7 @@
           "name": "name",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "description": {
           "name": "description",
@@ -10116,13 +10128,13 @@
           "name": "modifier_group_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "display_name": {
           "name": "display_name",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "image": {
           "name": "image",

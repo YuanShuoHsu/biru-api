@@ -82,7 +82,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | SharedCartsModule     | `src/shared-carts/`     | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule         | `src/coupons/`          | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule          | `src/points/`           | 會員點數交易、兌換、全品牌點數規則                                                             |
-| MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
+| MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`          |
 | LeaderboardsModule    | `src/leaderboards/`     | 會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`             |
 | BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
 | StorePhotosModule     | `src/store-photos/`     | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
@@ -126,7 +126,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`；`unattended_notified_at`：沒人看單已推播；`fire_at`：付款時排定、之後不變的開始製作時間，預約單為取餐時間減去含排隊的預估製作分鐘數且至少提前自取前置時間，付款時已過就立即開火；`fired_at`：實際開始製作，由 `OrderFiringService` 每 30 秒與製作畫面讀取時寫入，`fire_at` 為 null 的製作中訂單視為已到時間，製作畫面只列已開始製作的訂單）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
-- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`）、`memberTierHistory`；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
+- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`；`retention_reminded_at`：這個資格期間已寄保級提醒，換級與續期時清回 null）、`memberTierHistory`（`notified_at`：已寄升降級通知；評定在付款與退款的 transaction 內，所以寄信一律由 `MemberTierNotificationsService` 在 commit 後讀這個欄位補寄，24 小時內寄不出就放棄）；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
 - `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、`attendanceAvailability`、`attendanceAvailabilityException`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
@@ -224,7 +224,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 食材庫存（Ingredient Stock）
 
-`ingredient.inventory_level` 是依配方推算的理論值，訂單扣料、批次製作與報廢都不檢查它夠不夠：不足時照樣扣成負數，`record` 會在低庫存通知裡把該食材標為 `oversold`，批次製作與報廢的回應以 `shortfalls` 列出這次帳上不夠扣的量。下單的 `enforceStock` 只檢查品項與選項的份數（`offer`、門市 `modifier` 的 `inventory_level`），`MenuStockService.sync` 也只依份數自動售完（#954）。盤點與期初庫存在 DTO 中驗證為非負。負數代表漏登進貨或份量有誤、員工必須補登或盤點；不要把它當成拒絕訂單或售完的理由，也不要接受負數的盤點。每個食材的 `inventory_lot.remaining` 總和恆等於 `max(0, inventory_level)`：增量建一批，減量依 `expires_on`（空值最後）先到期先出扣批次並寫 `inventory_lot_allocation`，同一天到期時先扣已開封批，超賣超出批次的部分不分配，`restoreAll` 先退回原批次，開封（`openPackage`）把一個包裝拆成已開封批並縮短到期日、不改剩餘總和；所以 `inventory_level` 只能經 `record`／`recordCount` 改變，它們會呼叫 `syncLots`。扣量全部由有進價的批次承擔時，`syncLots` 把該異動的 `unit_cost` 改寫成扣到的批次加權進價（個別辨認法，[所得稅法 §44](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340003&flno=44)），否則維持呼叫端傳入的值。
+`ingredient.inventory_level` 是依配方推算的理論值，訂單扣料、批次製作與報廢都不檢查它夠不夠：不足時照樣扣成負數，`record` 會在低庫存通知裡把該食材標為 `oversold` 並推播給在班員工，批次製作與報廢的回應以 `shortfalls` 列出這次帳上不夠扣的量。下單的 `enforceStock` 只檢查品項與選項的份數（`offer`、門市 `modifier` 的 `inventory_level`），`MenuStockService.sync` 也只依份數自動售完（#954）。盤點與期初庫存在 DTO 中驗證為非負。負數代表漏登進貨或份量有誤、員工必須補登或盤點；不要把它當成拒絕訂單或售完的理由，也不要接受負數的盤點。每個食材的 `inventory_lot.remaining` 總和恆等於 `max(0, inventory_level)`：增量建一批，減量依 `expires_on`（空值最後）先到期先出扣批次並寫 `inventory_lot_allocation`，同一天到期時先扣已開封批，超賣超出批次的部分不分配，`restoreAll` 先退回原批次，開封（`openPackage`）把一個包裝拆成已開封批並縮短到期日、不改剩餘總和；所以 `inventory_level` 只能經 `record`／`recordCount` 改變，它們會呼叫 `syncLots`。扣量全部由有進價的批次承擔時，`syncLots` 把該異動的 `unit_cost` 改寫成扣到的批次加權進價（個別辨認法，[所得稅法 §44](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340003&flno=44)），否則維持呼叫端傳入的值。
 
 訂單消耗也會扣除外帶包材：每個存有封口方式的品項與加購，依其供應溫度（`SERVING_TEMPERATURE_OF_LEVEL`）、其客製選項 snapshot 帶的 `cupSize`（下單時從 `catalog_modifier` 複製；預設 `12oz`）與該封口方式找到對應的 `takeaway_packaging` 列，得到一個每份消耗一次的配方，和其他配方一樣。封口方式只在下單時決定一次（`OrderPricingService`），存在 `order_item.cup_seal` 與加購 snapshot 的 `cupSeal`：取 `cupSeal` 客製選項，否則取全品牌預設（`DEFAULT_CUP_SEAL`：封膜，依供應溫度的包材列，熱飲為紙膜、冰飲為塑膠膜），所以顧客只有在例外時才選封口方式（杯蓋，或自備杯）。沒有 `takeaway_packaging` 列的門市沒有預設，只用客製選項帶的封口方式（每張訂單查一次）。內用訂單、沒有供應溫度的品項與 `customerProvidedCup` 品項沒有封口方式。消耗與訂單回應都讀儲存的封口方式，絕不重新計算，所以沒有封口方式的品項（包括儲存它之前下的每張訂單）不扣任何東西；找不到對應列時也一樣。
 
@@ -251,7 +251,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### Email 訂閱（Email Opt-in）
 
-`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。目前沒有任何信件檢查它；每一種信件是否遵守它，各自決定。關於會員自己帳號的通知（例如點數到期提醒）不遵守它。遵守它的信件類型必須跳過 `emailSubscribed = false` 的會員，並連結到個人資料設定頁讓會員取消訂閱（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)），而且要走同一條同時做到這兩件事的 `MailsService` 路徑，絕不在每個呼叫端各自檢查。
+`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附個人資料設定頁的取消訂閱連結（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
 
 ### 依賴注入模式（Dependency Injection Pattern）
 
