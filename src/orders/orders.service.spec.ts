@@ -61,7 +61,7 @@ const sessionOf = (
   mode: 'counter' | 'dineIn' | 'driveThru',
   tableNumber: number | null = null,
   organizationId = ORG_ID,
-  qrSecret: string | null = QR_SECRET,
+  qrSecret = QR_SECRET,
 ) => issueOrderQrSession(organizationId, qrSecret, mode, tableNumber).value;
 
 const fingerprintOf = (dto: CreateOrderDto) =>
@@ -103,7 +103,7 @@ const createService = ({
   lowStock?: { id: string; name: Record<string, string> }[];
   offerStockChanged?: boolean;
   openingHours?: string | null;
-  qrSecret?: string | null;
+  qrSecret?: string;
   queuedPrepMinutes?: number;
   replayed?: { id: string; idempotencyFingerprint: string | null };
   specialHours?: SpecialOpeningHours[];
@@ -261,7 +261,10 @@ describe('OrdersService.createOrder', () => {
       ['沒掃過桌上 QR code', () => undefined],
       ['掃的是別桌', () => sessionOf('dineIn', 8)],
       ['掃的是別店', () => sessionOf('dineIn', 7, 'other-org')],
-      ['掃碼後門市換過 QR secret', () => sessionOf('dineIn', 7, ORG_ID, null)],
+      [
+        '掃碼後門市換過 QR secret',
+        () => sessionOf('dineIn', 7, ORG_ID, 'old-secret'),
+      ],
       ['掃的是櫃台 QR code', () => sessionOf('counter')],
     ])('內用%s會被擋', async (_, qrSessionOf) => {
       const { db, service } = createService();
@@ -344,21 +347,6 @@ describe('OrdersService.createOrder', () => {
       );
 
       expect(inserted.get(order)).toMatchObject({ locale: 'ja' });
-    });
-
-    it('尚未換過 QR secret 的門市沿用舊金鑰', async () => {
-      const { inserted, service } = createService({ qrSecret: null });
-
-      await service.createOrder(
-        'slug',
-        dtoOf({ mode: 'dineIn', partySize: 2, tableNumber: 7 }),
-        null,
-        'zh-TW',
-        null,
-        sessionOf('dineIn', 7, ORG_ID, null),
-      );
-
-      expect(inserted.get(order)).toMatchObject({ tableNumber: 7 });
     });
 
     it.each<

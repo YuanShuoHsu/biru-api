@@ -97,11 +97,14 @@ describe('App (e2e)', () => {
     request(app.getHttpServer()).get('/api/health').expect(200));
 
   describe('共享點餐單', () => {
-    beforeAll(() =>
-      pglite.$client.query(
+    beforeAll(async () => {
+      await pglite.$client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('shared-cart-org', 'Biru', 'shared-cart-store', now(), 'TW', '桃園市', '大園區', '中正東路一段'), ('shared-cart-org-b', 'Biru B', 'shared-cart-store-b', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
-      ),
-    );
+      );
+      await pglite.$client.query(
+        `insert into organization_qr_secret (organization_id, secret) select id, 'qr-secret' from organization`,
+      );
+    });
 
     const base = '/api/organizations/shared-cart-store/shared-carts';
     const baseB = '/api/organizations/shared-cart-store-b/shared-carts';
@@ -363,7 +366,7 @@ describe('App (e2e)', () => {
 
       const counterSession = issueOrderQrSession(
         'shared-cart-org',
-        null,
+        'qr-secret',
         'counter',
         null,
       ).value;

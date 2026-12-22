@@ -47,6 +47,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 });
 
 const ORG = 'org';
+const QR_SECRET = 'qr-secret';
 const SLUG = 'biru';
 const AMY = {
   id: 'amy',
@@ -74,9 +75,9 @@ describe('SharedCartsService', () => {
   const eventEmitter = new EventEmitter2();
 
   const counterSession = () =>
-    issueOrderQrSession(ORG, null, 'counter', null).value;
+    issueOrderQrSession(ORG, QR_SECRET, 'counter', null).value;
   const tableSession = (table: number) =>
-    issueOrderQrSession(ORG, null, 'dineIn', table).value;
+    issueOrderQrSession(ORG, QR_SECRET, 'dineIn', table).value;
 
   const startPickup = (cookies?: Record<string, string>) =>
     service.create(
@@ -142,6 +143,7 @@ describe('SharedCartsService', () => {
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('elsewhere', 'Elsewhere', 'elsewhere', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('elsewhere-menu', 'elsewhere', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}'), ('foreign', 'elsewhere-menu', '{"zh-TW":"別家"}');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now()), ('foreign-offer', 'foreign', 50, now());
@@ -198,7 +200,7 @@ describe('SharedCartsService', () => {
         new Date(row.lastActivityAt.getTime() + SHARED_CART_TTL_MS),
       );
       expect(issued.name).toBe(sharedCartParticipantCookie(ORG));
-      expect(verifySharedCartParticipant(ORG, null, issued.value)).toBe(
+      expect(verifySharedCartParticipant(ORG, QR_SECRET, issued.value)).toBe(
         issued.deviceKey,
       );
     });
@@ -382,6 +384,10 @@ describe('SharedCartsService', () => {
       await client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'Biru B', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段') on conflict do nothing`,
       );
+      await client.query(
+        `insert into organization_qr_secret (organization_id, secret) values ('org-b', $1) on conflict do nothing`,
+        [QR_SECRET],
+      );
       const here = await startPickup();
       vi.mocked(randomInt)
         .mockReturnValueOnce(Number(here.cart.code) as never)
@@ -404,6 +410,10 @@ describe('SharedCartsService', () => {
     it('rotates a code only against this store', async () => {
       await client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'Biru B', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段') on conflict do nothing`,
+      );
+      await client.query(
+        `insert into organization_qr_secret (organization_id, secret) values ('org-b', $1) on conflict do nothing`,
+        [QR_SECRET],
       );
       const there = await service.create(
         'biru-b',

@@ -82,7 +82,7 @@ export class QrCardPdfService {
         password: organizationWifi.password,
       })
       .from(organization)
-      .leftJoin(
+      .innerJoin(
         organizationQrSecret,
         eq(organizationQrSecret.organizationId, organization.id),
       )
