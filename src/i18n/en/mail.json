@@ -306,6 +306,10 @@
     "sales_unavailable": "Sales figures for this store couldn't be loaded; check its dashboard.",
     "image_storage": "Image storage",
     "swept_images": "Images unused by any record for over 7 days deleted: {count}",
+    "payroll_data": "Official payroll data",
+    "payroll_rules_unchecked": "The latest payroll rule set has not been verified against government data. Until it is, payroll drafts for months not yet verified cannot be published.",
+    "minimum_wage_unconfirmed": "The hourly minimum wage effective from {periods} is not confirmed yet. Please enter it from the Ministry of Labor announcement.",
+    "holidays_missing": "National holidays for {years} are missing, so shifts and payroll cannot be prepared for those dates.",
     "action": "View all stores",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."

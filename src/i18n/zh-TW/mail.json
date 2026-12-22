@@ -306,6 +306,10 @@
     "sales_unavailable": "這家門市的營業統計暫時無法取得，請到儀表板查看。",
     "image_storage": "圖片儲存空間",
     "swept_images": "已刪除超過 7 天沒有任何資料使用的圖片：{count} 張",
+    "payroll_data": "薪資官方資料",
+    "payroll_rules_unchecked": "薪資規則集最新一期尚未完成與政府資料的核對。完成前，還沒核對過的月份無法產生可發布的薪資草稿。",
+    "minimum_wage_unconfirmed": "{periods} 起的每小時最低工資尚未確認，請依勞動部公告填入。",
+    "holidays_missing": "還沒有 {years} 年的國定假日資料，該年無法排班與計薪。",
     "action": "查看所有門市",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"

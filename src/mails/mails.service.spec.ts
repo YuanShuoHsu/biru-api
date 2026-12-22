@@ -657,6 +657,7 @@ describe('MailsService 語系', () => {
       date: new Date('2026-10-21T16:00:00Z'),
       path: '/organizations',
       sweptImages: 0,
+      payrollData: { issues: [], path: '/payroll-rule-sets' },
       stores: [
         {
           ...store,
@@ -814,6 +815,7 @@ describe('MailsService 語系', () => {
       date: new Date('2026-10-21T16:00:00Z'),
       path: '/organizations',
       sweptImages: 2,
+      payrollData: { issues: [], path: '/payroll-rule-sets' },
       stores: [],
     });
 
@@ -830,6 +832,37 @@ describe('MailsService 語系', () => {
         item.trim(),
       ),
     ).toEqual(['已刪除超過 7 天沒有任何資料使用的圖片：2 張']);
+  });
+
+  it('平台總覽列出薪資官方資料的問題，並連到薪資規則集頁', async () => {
+    await service.sendPlatformDailyDigest({
+      recipient: { email: 'root@example.com', lang: 'zh-TW' },
+      date: new Date('2026-10-21T16:00:00Z'),
+      path: '/organizations',
+      sweptImages: 0,
+      payrollData: {
+        issues: [
+          { kind: 'rulesUnchecked' },
+          { kind: 'minimumWageUnconfirmed', periods: ['2027-01'] },
+          { kind: 'holidaysMissing', years: ['2026', '2027'] },
+        ],
+        path: '/payroll-rule-sets',
+      },
+      stores: [],
+    });
+
+    expect(sent[0].html).toMatch(
+      /href="[^"]*\/zh-TW\/payroll-rule-sets"[^>]*>薪資官方資料</,
+    );
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '薪資規則集最新一期尚未完成與政府資料的核對。完成前，還沒核對過的月份無法產生可發布的薪資草稿。',
+      '2027-01 起的每小時最低工資尚未確認，請依勞動部公告填入。',
+      '還沒有 2026和2027 年的國定假日資料，該年無法排班與計薪。',
+    ]);
   });
 
   it('門市低庫存摘要在供應商分組後列出今天到期與已過期的食材', async () => {

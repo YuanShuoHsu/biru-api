@@ -10,7 +10,7 @@
 
 最低工資來自資料集 `6281`。當它沒有該期可用的數字時（連不上、因顯示調降而被拒絕，或低於一般勞工級距表的第一級，而分級表把第一級綁定每月最低工資），月薪數字取第一級，時薪沿用前一期。若因此改變了月薪數字，該期會得到 `unconfirmed: ['minimumHourlyWageCents']`，時薪制的試算會帶 `minimumWageUnconfirmed`，直到之後的匯入在 `6281` 找到數字，或平台管理員透過 `PATCH /api/payroll/rule-sets/:effectiveFrom` 設定公告值。
 
-抓到每個資料集且沒有任何拒絕的匯入，會在最新一期蓋上 `checked_at`；缺少的資料集編號會寫進警告。試算若用的是最新的規則集，而它沒有在薪資月份開始當天或之後被檢查過，就會帶 `payrollRuleSetStale`：一月抓取失敗時不能默默用去年的級距表計算。部署 `checked_at` 後要跑一次匯入，否則所有試算都會被卡住。
+抓到每個資料集且沒有任何拒絕的匯入，會在最新一期蓋上 `checked_at`；缺少的資料集編號會寫進警告。試算若用的是最新的規則集，而它沒有在薪資月份開始當天或之後被檢查過，就會帶 `payrollRuleSetStale`：一月抓取失敗時不能默默用去年的級距表計算。部署 `checked_at` 後要跑一次匯入，否則所有試算都會被卡住。`dataIssues` 把沒通過的核對、待確認的最低工資與缺少的假日年度列進全平台每日總覽。
 
 勞保有兩張級距表：`laborGrades`（一般勞工）與 `partTimeLaborGrades`（部分工時勞工，下限 NT$11,100），由 `insurance.laborLadder` 選擇，儲存薪資條件時推導出來（`deriveInsurance`）：除非已知員工在條件的 `effectiveFrom` 是全職（見 `src/attendance/AGENTS.md`「Weekly Hours」），否則為 `partTime`。條件帶 `partTime`、但員工在期初已知為全職的試算，會帶 `partTimeLadderRequiresPartTime`。健保沒有部分工時級距表，下限維持分級表第一級。
 

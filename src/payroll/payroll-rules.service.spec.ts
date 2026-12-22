@@ -829,3 +829,58 @@ describe('Minimum wage confirmation', () => {
     await expect(service.confirm('2030-01', dto)).rejects.toThrow();
   });
 });
+
+describe('Payroll data issues', () => {
+  const NOVEMBER = new Date('2026-11-04T04:00:00Z');
+  const hoursBefore = (now: Date, hours: number) =>
+    new Date(now.getTime() - hours * 60 * 60 * 1000);
+  const issues = (rows: unknown[][], now = NOVEMBER) =>
+    setup(rows).service.dataIssues(now);
+  const stored = [{ date: 'stored' }];
+  const checked = { ...seed, checkedAt: hoursBefore(NOVEMBER, 8) };
+
+  it('reports nothing when the latest rules are checked and the holidays exist', async () => {
+    expect(await issues([[checked], stored, stored])).toEqual([]);
+  });
+
+  it('reports rules whose latest period was not checked in the last three days', async () => {
+    expect(
+      await issues([
+        [{ ...seed, checkedAt: hoursBefore(NOVEMBER, 80) }],
+        stored,
+        stored,
+      ]),
+    ).toEqual([{ kind: 'rulesUnchecked' }]);
+    expect(
+      await issues([
+        [checked, { ...seed, effectiveFrom: '2027-01' }],
+        stored,
+        stored,
+      ]),
+    ).toEqual([{ kind: 'rulesUnchecked' }]);
+  });
+
+  it('reports periods whose hourly minimum wage is unconfirmed', async () => {
+    expect(
+      await issues([
+        [{ ...checked, unconfirmed: ['minimumHourlyWageCents'] }],
+        stored,
+        stored,
+      ]),
+    ).toEqual([{ kind: 'minimumWageUnconfirmed', periods: ['2026-01'] }]);
+  });
+
+  it('requires the next year’s holidays from November', async () => {
+    const october = new Date('2026-10-31T04:00:00Z');
+
+    expect(await issues([[checked], stored, []])).toEqual([
+      { kind: 'holidaysMissing', years: ['2027'] },
+    ]);
+    expect(
+      await issues(
+        [[{ ...seed, checkedAt: hoursBefore(october, 8) }], stored, []],
+        october,
+      ),
+    ).toEqual([]);
+  });
+});

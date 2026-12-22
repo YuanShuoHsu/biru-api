@@ -38,6 +38,7 @@ import {
   servingsReached,
 } from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
+import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
 import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
 import { UAParser } from 'ua-parser-js';
@@ -1855,12 +1856,14 @@ export class MailsService {
     date,
     path,
     sweptImages,
+    payrollData,
     stores,
   }: {
     recipient: { email: string; lang: Language };
     date: Date;
     path: string;
     sweptImages: number;
+    payrollData: { issues: PayrollDataIssue[]; path: string };
     stores: {
       organizationName: string;
       currency: string;
@@ -2078,6 +2081,37 @@ export class MailsService {
                       lang,
                     }),
                   ],
+                }
+              : [],
+            payrollData.issues.length
+              ? {
+                  heading: this.i18n.t(
+                    'mail.platform_daily_digest.payroll_data',
+                    options,
+                  ),
+                  url: `${adminUrl}${payrollData.path}`,
+                  items: payrollData.issues.map((issue) => {
+                    switch (issue.kind) {
+                      case 'rulesUnchecked':
+                        return this.i18n.t(
+                          'mail.platform_daily_digest.payroll_rules_unchecked',
+                          options,
+                        );
+                      case 'minimumWageUnconfirmed':
+                        return this.i18n.t(
+                          'mail.platform_daily_digest.minimum_wage_unconfirmed',
+                          {
+                            args: { periods: list.format(issue.periods) },
+                            lang,
+                          },
+                        );
+                      case 'holidaysMissing':
+                        return this.i18n.t(
+                          'mail.platform_daily_digest.holidays_missing',
+                          { args: { years: list.format(issue.years) }, lang },
+                        );
+                    }
+                  }),
                 }
               : [],
           ),

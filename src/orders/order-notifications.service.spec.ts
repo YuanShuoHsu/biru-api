@@ -583,6 +583,7 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
       date: YESTERDAY_START,
       path: '/organizations',
       sweptImages: 0,
+      payrollData: { issues: [], path: '/payroll-rule-sets' },
       stores: [
         {
           organizationName: 'biru',
@@ -839,6 +840,21 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
     expect(notified).toBe(2);
     expect(sendPlatformDailyDigest.mock.calls[0][0]).toMatchObject({
       sweptImages: 3,
+      stores: [],
+    });
+  });
+
+  it('沒有任何門市有資料、但薪資官方資料有問題時仍寄出總覽', async () => {
+    await client.exec(
+      'truncate "order", point_transaction, ingredient cascade',
+    );
+    const issues = [{ kind: 'holidaysMissing' as const, years: ['2027'] }];
+
+    const notified = await service.notifyPlatformDailyDigest(NOW, 0, issues);
+
+    expect(notified).toBe(2);
+    expect(sendPlatformDailyDigest.mock.calls[0][0]).toMatchObject({
+      payrollData: { issues, path: '/payroll-rule-sets' },
       stores: [],
     });
   });

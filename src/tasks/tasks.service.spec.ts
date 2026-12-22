@@ -8,6 +8,7 @@ import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import type { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
 import type { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import type { OrderNotificationsService } from '../orders/order-notifications.service.js';
+import type { PayrollRulesService } from '../payroll/payroll-rules.service.js';
 import type { StaffNotificationsService } from '../push/staff-notifications.service.js';
 import type { NameModerationService } from '../users/name-moderation.service.js';
 import type { WaitlistService } from '../waitlist/waitlist.service.js';
@@ -201,14 +202,21 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
   const sweep = vi.fn<ImageOrphansService['sweep']>();
   const notifyPlatformDailyDigest =
     vi.fn<OrderNotificationsService['notifyPlatformDailyDigest']>();
+  const dataIssues = vi.fn<PayrollRulesService['dataIssues']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(...Array<undefined>(5), { sweep }, ...Array<undefined>(4), {
-    notifyPlatformDailyDigest,
-  });
+  )(
+    ...Array<undefined>(5),
+    { sweep },
+    ...Array<undefined>(4),
+    { notifyPlatformDailyDigest },
+    undefined,
+    { dataIssues },
+  );
 
   beforeEach(() => {
-    sweep.mockReset();
+    sweep.mockReset().mockResolvedValue({ applied: true, kinds: [] });
+    dataIssues.mockReset().mockResolvedValue([]);
     notifyPlatformDailyDigest.mockReset().mockResolvedValue(1);
   });
 
@@ -239,7 +247,11 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
     await service.handlePlatformDailyDigestCron();
 
     expect(sweep).toHaveBeenCalledWith(true);
-    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(expect.any(Date), 3);
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(
+      expect.any(Date),
+      3,
+      [],
+    );
   });
 
   it('清除失敗時記錄錯誤，總覽照常寄出', async () => {
@@ -252,7 +264,41 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
     await service.handlePlatformDailyDigestCron();
 
     expect(logged).toHaveBeenCalledWith('清除孤兒圖片失敗', error);
-    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(expect.any(Date), 0);
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(
+      expect.any(Date),
+      0,
+      [],
+    );
+    logged.mockRestore();
+  });
+
+  it('把薪資官方資料的問題列進總覽', async () => {
+    dataIssues.mockResolvedValue([{ kind: 'rulesUnchecked' }]);
+
+    await service.handlePlatformDailyDigestCron();
+
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(
+      expect.any(Date),
+      0,
+      [{ kind: 'rulesUnchecked' }],
+    );
+  });
+
+  it('檢查薪資官方資料失敗時記錄錯誤，總覽照常寄出', async () => {
+    const error = new Error('db down');
+    dataIssues.mockRejectedValue(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await service.handlePlatformDailyDigestCron();
+
+    expect(logged).toHaveBeenCalledWith('檢查薪資官方資料失敗', error);
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(
+      expect.any(Date),
+      0,
+      [],
+    );
     logged.mockRestore();
   });
 });
