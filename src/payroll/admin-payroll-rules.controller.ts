@@ -35,10 +35,10 @@ export class AdminPayrollRulesController {
   @ApiOperation({ summary: '從政府開放資料更新投保級距與國定假日' })
   async ingest(): Promise<PayrollRuleIngestResponseDto> {
     const result = await this.payrollRulesService.ingest();
-    const { written: holidayYears } =
+    const { written: holidayYears, missing: missingHolidayYears } =
       await this.payrollRulesService.ingestHolidays();
 
-    return { ...result, holidayYears };
+    return { ...result, holidayYears, missingHolidayYears };
   }
 
   @Patch(':effectiveFrom')

@@ -35,6 +35,7 @@ import {
   MINIMUM_WAGE_DATASET,
   OCCUPATIONAL_GRADE_DATASET,
   OCCUPATIONAL_RATE_DATASET,
+  OUTDATABLE_GRADES,
   PENSION_GRADE_DATASET,
   parseDataGovResources,
   parseHealthGrades,
@@ -118,9 +119,23 @@ const staleRuleSet = (
   );
 };
 
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=L0060001&flno=19
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0050031&flno=17
+const outdatedGrades = (rules: TaiwanRuleSet) =>
+  OUTDATABLE_GRADES.filter(
+    (key) =>
+      BigInt(rules[key][0] * 100) < BigInt(rules.minimumMonthlyWageCents),
+  );
+
 const UNCHECKED_ALERT_MS = 3 * DAY_MS;
 
 const NEXT_YEAR_HOLIDAYS_ALERT_MONTH = 11;
+
+const requiredHolidayYears = (now: Date) => {
+  const [year, month] = platformDateString(now).split('-').map(Number);
+
+  return month >= NEXT_YEAR_HOLIDAYS_ALERT_MONTH ? [year, year + 1] : [year];
+};
 
 export type PayrollDataIssue =
   | { kind: 'rulesUnchecked' }
@@ -245,6 +260,7 @@ export class PayrollRulesService {
 
       return {
         ...updated,
+        outdatedGrades: outdatedGrades(updated.rules),
         stale: staleRuleSet(
           updated.checkedAt,
           !(await this.hasSuccessor(tx, effectiveFrom)),
@@ -264,6 +280,7 @@ export class PayrollRulesService {
 
     return rows.map((row, index) => ({
       ...row,
+      outdatedGrades: outdatedGrades(row.rules),
       stale: staleRuleSet(row.checkedAt, index === 0, month),
     }));
   }
@@ -577,7 +594,8 @@ export class PayrollRulesService {
   }
 
   async ingestHolidays() {
-    const currentYear = Number(platformDateString(new Date()).slice(0, 4));
+    const requiredYears = requiredHolidayYears(new Date());
+    const [currentYear] = requiredYears;
     const earliestYear = (await this.hasHolidays(this.db, currentYear - 1))
       ? currentYear
       : currentYear - 1;
@@ -615,11 +633,13 @@ export class PayrollRulesService {
       if (wrote) written.push(year);
     }
 
-    return { written };
+    return {
+      written,
+      missing: requiredYears.filter((year) => !written.includes(year)),
+    };
   }
 
   async dataIssues(now = new Date()): Promise<PayrollDataIssue[]> {
-    const [year, month] = platformDateString(now).split('-').map(Number);
     const ruleSets = await this.db
       .select({
         effectiveFrom: payrollRuleSet.effectiveFrom,
@@ -634,11 +654,8 @@ export class PayrollRulesService {
       unconfirmed.length ? [effectiveFrom] : [],
     );
     const years: string[] = [];
-    for (const required of month >= NEXT_YEAR_HOLIDAYS_ALERT_MONTH
-      ? [year, year + 1]
-      : [year])
-      if (!(await this.hasHolidays(this.db, required)))
-        years.push(String(required));
+    for (const year of requiredHolidayYears(now))
+      if (!(await this.hasHolidays(this.db, year))) years.push(String(year));
 
     return [
       ...(!checkedAt || now.getTime() - checkedAt.getTime() > UNCHECKED_ALERT_MS

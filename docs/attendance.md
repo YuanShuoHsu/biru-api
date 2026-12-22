@@ -24,7 +24,7 @@
 
 1. 在 biru-api 依現有部署流程，對確認的目標資料庫依 `drizzle/meta/_journal.json` 的順序套用尚未套用的 migration。0122–0131 已在隔離 PostgreSQL 18 驗證，0122–0136 另以 PGlite（PostgreSQL 17）驗證；之後的 migration 未在本文記錄重播結果。
 2. 部署更新後的 biru-api 與 biru-admin；API 型別依更新模組的 Swagger 產生。biru-admin 已有班次休息時段與各阻擋原因的顯示，以及平台管理員確認每小時最低工資的 `/payroll-rule-sets` 畫面；勞保 `laborLadder` 由系統推得，沒有輸入欄位。
-3. 部署後由平台管理員執行一次 `POST /api/payroll/rule-sets/ingest`。規則集尚未在薪資月份開始後成功同步前（六份官方資料都要取得，且沒有任何期間因數值不合理被退回），所有薪資草稿都會被 `payrollRuleSetStale` 阻擋。這個端點也會同步今年起的國定假日，回應的 `holidayYears` 列出寫入的年度；migration 沒有預載國定假日；過去的年度只補前一年（資料庫還沒有時寫入一次，之後不再改寫），更早的年度不會補，尚未寫入的年度排班會回傳 `holidayCalendarMissing`，薪資草稿也被同名原因阻擋。
+3. 部署後由平台管理員執行一次 `POST /api/payroll/rule-sets/ingest`。規則集尚未在薪資月份開始後成功同步前（七份官方資料都要取得，且沒有任何期間因數值不合理被退回），所有薪資草稿都會被 `payrollRuleSetStale` 阻擋。這個端點也會同步今年起的國定假日，回應的 `holidayYears` 列出寫入的年度，`missingHolidayYears` 列出今年（11 月起含明年）沒寫入的年度；migration 沒有預載國定假日；過去的年度只補前一年（資料庫還沒有時寫入一次，之後不再改寫），更早的年度不會補，尚未寫入的年度排班會回傳 `holidayCalendarMissing`，薪資草稿也被同名原因阻擋。
 4. owner 設定店家經緯度、範圍及固定公網 IP，新增假別及薪資條件。主管啟用員工，設定到職日並排班。自訂假別需人工核給額度；法定假別依以下規則計算。
 5. 在實際 HTTPS 網址驗證 GPS 與網路。定位需在 60 秒內，定位誤差加上距離須在店家範圍內，且來源 IP 必須同時通過白名單。
 
@@ -56,13 +56,13 @@ Wi-Fi 區網 IP 不可當成店家固定公網 IP。GPS 與 IP 是出勤條件�
 
 ## 投保級距與規則集
 
-`payroll_rule_set` 每個生效期間一筆，薪資草稿依月份選用當時有效的一筆，重算舊月份仍使用舊規則。每天凌晨 4 點（Asia/Taipei）從政府開放資料同步勞保（[data.gov.tw 6258](https://data.gov.tw/dataset/6258)）、職災保險（[data.gov.tw 170557](https://data.gov.tw/dataset/170557)）、勞退（[data.gov.tw 6274](https://data.gov.tw/dataset/6274)）與健保（[data.gov.tw 20251](https://data.gov.tw/dataset/20251)）分級表、最低工資（[data.gov.tw 6281](https://data.gov.tw/dataset/6281)）及職災保險費率（[data.gov.tw 6262](https://data.gov.tw/dataset/6262)），平台管理員也可手動執行。六份資料都成功取得且沒有期間被退回才記錄確認時間；下限或上限下降、或超過兩倍的級距視為來源異常並沿用前期。
+`payroll_rule_set` 每個生效期間一筆，薪資草稿依月份選用當時有效的一筆，重算舊月份仍使用舊規則。每天凌晨 4 點（Asia/Taipei）從政府開放資料同步勞保（[data.gov.tw 6258](https://data.gov.tw/dataset/6258)）、職災保險（[data.gov.tw 170557](https://data.gov.tw/dataset/170557)）、勞退（[data.gov.tw 6274](https://data.gov.tw/dataset/6274)）與健保（[data.gov.tw 20251](https://data.gov.tw/dataset/20251)）分級表、勞就保費率（[data.gov.tw 6259](https://data.gov.tw/dataset/6259)）、最低工資（[data.gov.tw 6281](https://data.gov.tw/dataset/6281)）及職災保險費率（[data.gov.tw 6262](https://data.gov.tw/dataset/6262)），平台管理員也可手動執行。七份資料都成功取得且沒有期間被退回才記錄確認時間；下限或上限下降、或超過兩倍的級距視為來源異常並沿用前期。
 
 勞保分為一般勞工與部分工時勞工兩條級距，部分工時級距自 11,100 元起；`laborLadder` 由系統在儲存薪資條件時推得：排班推得的每週工時達 40 小時者用一般級距，其餘（含尚無可計班次者）用部分工時級距。健保沒有部分工時級距，下限仍為分級表第一級（[健保署承保問答](https://www.nhi.gov.tw/ch/dl-7767-9c7e2b52e55a4dbe9f4f5ae4cbd880bc-1.pdf)）。
 
 投保級距由系統在儲存薪資條件時推得，依據是申報前三個月已發布薪資單的平均工資（含加班費）。申報自次月 1 日生效，所以 3 月生效用前一年 11 月至 1 月、9 月生效用 5 月至 7 月（[勞動部](https://www.mol.gov.tw/1607/1632/1640/78147/post)、[勞保局試算](https://www.bli.gov.tw/0108787.html)），其他月份生效的依此類推。時薪人員用平均。月薪人員在這段期間調整過約定月薪時，約定部分換成調整後的金額，只有加班費等變動部分取平均，且不低於調整後的約定月薪。三個月的薪資單沒有全部發布，或期間內換過薪資類型時，用約定工資，試算也不檢查；滿三個月後要重新儲存薪資條件。健保可以扣除加班費，但不得低於勞保投保薪資與勞退提繳工資（[健保署問答](https://www.nhi.gov.tw/ch/dl-81751-47f08c544b6d47f99e8e0227066ddb56-1.pdf)），所以用同一個工資。試算時以最近一次法定調整（3 月或 9 月生效）檢查，薪資條件在那之後生效的改用它的生效月；級距低於依同一算法得出的級距就阻擋（`insuranceBasisUnderDeclared`），重新儲存該月生效的薪資條件即可解除。
 
-職災行業別與通勤費率取自 6262，最低工資取自 6281；其他費率沿用前期（記錄於 `rates_carried_from`），公告調整時須另以 migration 更新。6281 沒有可用數字（取不到、數值下降，或低於一般勞工級距第一級）時，每月最低工資取一般勞工級距第一級、每小時最低工資沿用前期；月最低工資因此變動時該期標記為待確認，時薪人員的草稿會被阻擋，直到平台管理員以 `PATCH /api/payroll/rule-sets/:effectiveFrom` 依[勞動部公告](https://www.mol.gov.tw/1607/28162/28166/28180/70460/76761/)填入金額與來源。
+職災行業別與通勤費率取自 6262，勞保與就保費率取自 6259，最低工資取自 6281；其他費率沿用前期（記錄於 `rates_carried_from`），公告調整時須另以 migration 更新。6281 沒有可用數字（取不到、數值下降，或低於一般勞工級距第一級）時，每月最低工資取一般勞工級距第一級、每小時最低工資沿用前期；月最低工資因此變動時該期標記為待確認，時薪人員的草稿會被阻擋，直到平台管理員以 `PATCH /api/payroll/rule-sets/:effectiveFrom` 依[勞動部公告](https://www.mol.gov.tw/1607/28162/28166/28180/70460/76761/)填入金額與來源。
 
 ## 假別與事件額度
 
