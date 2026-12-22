@@ -901,7 +901,12 @@ export class AttendanceRequestsService {
       ...interval,
     });
     if (dto.status === 'approved')
-      await this.assertOvertimeFits(tx, shift, interval);
+      await this.assertOvertimeFits(
+        tx,
+        shift,
+        interval,
+        overtime.filter((request) => request.status === 'approved'),
+      );
     const reviewedAt = new Date();
     const [request] = await tx
       .insert(attendanceRequest)
@@ -1048,13 +1053,16 @@ export class AttendanceRequestsService {
     tx: Transaction,
     shift: AttendanceShiftRow,
     interval: { endsAt: Date; startsAt: Date },
+    approvedOvertime: { endsAt: Date; startsAt: Date }[] = [],
   ) {
     const workday = shift.dayKind === 'workday';
-    const adjacent =
-      interval.startsAt.getTime() === shift.endsAt.getTime() ||
-      interval.endsAt.getTime() === shift.startsAt.getTime();
+    const touches = (other: { endsAt: Date; startsAt: Date }) =>
+      interval.startsAt.getTime() === other.endsAt.getTime() ||
+      interval.endsAt.getTime() === other.startsAt.getTime();
     const inside =
       interval.startsAt >= shift.startsAt && interval.endsAt <= shift.endsAt;
+    const adjacent =
+      touches(shift) || (!inside && approvedOvertime.some(touches));
     if (workday ? !adjacent : !adjacent && !inside)
       throw badRequestError('invalidInterval');
     const [protection] = await tx
