@@ -82,7 +82,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | SharedCartsModule     | `src/shared-carts/`     | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule         | `src/coupons/`          | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule          | `src/points/`           | 會員點數交易、兌換、全品牌點數規則                                                             |
-| MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
+| MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`          |
 | LeaderboardsModule    | `src/leaderboards/`     | 會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`             |
 | BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
 | StorePhotosModule     | `src/store-photos/`     | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
@@ -126,7 +126,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`；`unattended_notified_at`：沒人看單已推播；`fire_at`：付款時排定、之後不變的開始製作時間，預約單為取餐時間減去含排隊的預估製作分鐘數且至少提前自取前置時間，付款時已過就立即開火；`fired_at`：實際開始製作，由 `OrderFiringService` 每 30 秒與製作畫面讀取時寫入，`fire_at` 為 null 的製作中訂單視為已到時間，製作畫面只列已開始製作的訂單）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
-- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`）、`memberTierHistory`；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
+- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`；`retention_reminded_at`：這個資格期間已寄保級提醒，換級與續期時清回 null）、`memberTierHistory`（`notified_at`：已寄升降級通知；評定在付款與退款的 transaction 內，所以寄信一律由 `MemberTierNotificationsService` 在 commit 後讀這個欄位補寄，24 小時內寄不出就放棄）；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
 - `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、`attendanceAvailability`、`attendanceAvailabilityException`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
@@ -251,7 +251,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### Email 訂閱（Email Opt-in）
 
-`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。目前沒有任何信件檢查它；每一種信件是否遵守它，各自決定。關於會員自己帳號的通知（例如點數到期提醒）不遵守它。遵守它的信件類型必須跳過 `emailSubscribed = false` 的會員，並連結到個人資料設定頁讓會員取消訂閱（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)），而且要走同一條同時做到這兩件事的 `MailsService` 路徑，絕不在每個呼叫端各自檢查。
+`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附個人資料設定頁的取消訂閱連結（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
 
 ### 依賴注入模式（Dependency Injection Pattern）
 

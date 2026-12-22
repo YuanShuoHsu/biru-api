@@ -495,6 +495,101 @@ describe('MailsService 語系', () => {
     });
   });
 
+  describe('sendMemberTierChanged', () => {
+    const member = { email: 'invitee@example.com', lang: 'en' } as const;
+    const expiresAt = new Date('2027-12-22T15:59:59.999Z');
+
+    it('用會員的 lang 寫等級名稱與新的有效期限，不附取消訂閱', async () => {
+      await service.sendMemberTierChanged(member, {
+        expiresAt,
+        fromTier: 'starter',
+        kind: 'upgraded',
+        toTier: 'gold',
+      });
+
+      expect(sent[0].subject).toBe("You've been upgraded to Cat Alien");
+      expect(sent[0].html).toContain('from Kitten to Cat Alien');
+      expect(sent[0].html).toContain('valid until Dec 22, 2027');
+      expect(sent[0].html).toContain(
+        'href="http://localhost:3000/en/auth/points/transactions"',
+      );
+      expect(sent[0].html).not.toContain('auth/settings');
+    });
+
+    it('降回 starter 時不寫有效期限，並說明是退款造成', async () => {
+      await service.sendMemberTierChanged(member, {
+        expiresAt,
+        fromTier: 'bronze',
+        kind: 'refund',
+        toTier: 'starter',
+      });
+
+      expect(sent[0].html).toContain('refunded or canceled');
+      expect(sent[0].html).not.toContain('valid until');
+    });
+
+    it('寄送失敗時往外丟，讓呼叫端重試', async () => {
+      vi.mocked(sendMail).mockRejectedValueOnce(smtpError());
+
+      await expect(
+        service.sendMemberTierChanged(member, {
+          expiresAt,
+          fromTier: 'gold',
+          kind: 'expired',
+          toTier: 'silver',
+        }),
+      ).rejects.toThrow('Failed to send member-tier-changed email');
+    });
+  });
+
+  describe('sendMemberTierRetentionReminder', () => {
+    const remind = (userId: string) =>
+      service.sendMemberTierRetentionReminder({
+        expiresAt: new Date('2027-01-21T15:59:59.999Z'),
+        points: 30,
+        tier: 'silver',
+        userId,
+      });
+
+    beforeAll(async () => {
+      const members = [
+        { id: 'tier-subscribed' },
+        { id: 'tier-unsubscribed', emailSubscribed: false },
+        { id: 'tier-unverified', emailVerified: false },
+        { id: 'tier-banned', banned: true },
+      ];
+      await db.insert(schema.user).values(
+        members.map((member) => ({
+          email: `${member.id}@example.com`,
+          emailSubscribed: true,
+          emailVerified: true,
+          firstName: 'Ann',
+          name: 'Ann',
+          ...member,
+        })),
+      );
+    });
+
+    it('寫還差的點數與約當消費，附個人資料設定頁的取消訂閱連結', async () => {
+      await expect(remind('tier-subscribed')).resolves.toBe(true);
+
+      expect(sent[0].subject).toBe('再獲得 30 個貓罐頭，即可保留成貓資格');
+      expect(sent[0].html).toContain('2027年1月21日');
+      expect(sent[0].html).toContain('約消費 $1,500');
+      expect(sent[0].html).toMatch(
+        /href="http:\/\/localhost:3000\/zh-TW\/auth\/settings"[^>]*>取消訂閱</,
+      );
+    });
+
+    it.each(['tier-unsubscribed', 'tier-unverified', 'tier-banned'])(
+      '%s 不寄',
+      async (userId) => {
+        await expect(remind(userId)).resolves.toBe(false);
+        expect(sent).toEqual([]);
+      },
+    );
+  });
+
   describe('sendNameRejected', () => {
     it('用會員的 lang，附個人資料設定連結', async () => {
       await service.sendNameRejected({

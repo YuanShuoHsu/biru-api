@@ -1417,6 +1417,39 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "member_tier_changed": {
+            "upgraded": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "expired": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "refund": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "valid_until": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "member_tier_retention": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "marketing": {
+            "salutation": string;
+            "trouble_hint": string;
+            "unsubscribe_hint": string;
+            "unsubscribe": string;
+        };
         "invoice_filing_reminder": {
             "subject": string;
             "title": string;
