@@ -24,6 +24,7 @@ import { order } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 import {
   COUNTED_AT,
   isConfirmedRefund,
@@ -121,7 +122,10 @@ export class LeaderboardsService {
     { cachedAt: number; members: Promise<RankedMember[]> }
   >();
 
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly imageStorageService: ImageStorageService,
+  ) {}
 
   async list({
     board,
@@ -157,7 +161,15 @@ export class LeaderboardsService {
       .select({ id: user.id, ...leaderboardIdentityColumns })
       .from(user)
       .where(inArray(user.id, userIds));
-    return new Map(rows.map(({ id, ...row }) => [id, row]));
+    return new Map(
+      rows.map(({ id, ...row }) => [
+        id,
+        {
+          ...row,
+          image: this.imageStorageService.publicMemberImage(row.image),
+        },
+      ]),
+    );
   }
 
   listMine(

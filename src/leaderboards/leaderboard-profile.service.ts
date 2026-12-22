@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
 
 import type {
@@ -21,6 +22,7 @@ import {
 export class LeaderboardProfileService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly imageStorageService: ImageStorageService,
     private readonly nameModerationService: NameModerationService,
   ) {}
 
@@ -34,7 +36,10 @@ export class LeaderboardProfileService {
       nameModerationStatus: row.nameModerationStatus,
       nicknameModerationStatus: row.leaderboardNicknameModerationStatus,
       maskedName: maskName(row.name),
-      shown: publicIdentity(row),
+      shown: publicIdentity({
+        ...row,
+        image: this.imageStorageService.publicMemberImage(row.image),
+      }),
     };
   }
 
