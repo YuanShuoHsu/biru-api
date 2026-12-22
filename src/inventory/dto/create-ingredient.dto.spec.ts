@@ -28,6 +28,17 @@ const errorsOf = async (fields: object) =>
   ).map(({ property }) => property);
 
 describe('CreateIngredientDto', () => {
+  it.each(['GRM', 'H87'])('accepts unitCode %s', async (unitCode) => {
+    expect(await errorsOf({ unitCode })).toEqual([]);
+  });
+
+  it.each(['MLT', 'LTR', 'KGM'])(
+    'rejects unitCode %s, since stock is weighed in grams or counted',
+    async (unitCode) => {
+      expect(await errorsOf({ unitCode })).toEqual(['unitCode']);
+    },
+  );
+
   it.each(['0', '950', '950.5', '99999999.99'])(
     'accepts price %s',
     async (price) => {

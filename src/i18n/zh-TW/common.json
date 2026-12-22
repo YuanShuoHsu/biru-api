@@ -285,6 +285,7 @@
     "importNameDuplicated": "檔案中已有同名的列",
     "importRowsInvalid": "部分列有錯誤，整個檔案都沒有寫入，請修正後再匯入",
     "importSupplierNotFound": "找不到這個名稱的供應商，請先建立供應商或確認名稱",
+    "importUnitCodeOnUpdate": "既有食材的計量單位不能用匯入修改，庫存與食譜用量不會跟著換算，請到後台編輯該食材",
     "importValueInvalid": "「{column}」欄位的值無效"
   },
   "inventory": {

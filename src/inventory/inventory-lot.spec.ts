@@ -451,10 +451,10 @@ describe('食材庫存批次與先到期先出', () => {
 
     const created = await ingredients.create(ORG, {
       name: { 'zh-TW': '燕麥奶' },
-      unitCode: 'MLT',
+      unitCode: 'GRM',
       price: '120',
       eligibleQuantity: '1',
-      eligibleQuantityUnitCode: 'LTR',
+      eligibleQuantityUnitCode: 'KGM',
       inventoryLevel: '500',
     });
 

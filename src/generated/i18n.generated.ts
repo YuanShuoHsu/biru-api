@@ -378,6 +378,7 @@ export type I18nTranslations = {
             "importNameDuplicated": string;
             "importRowsInvalid": string;
             "importSupplierNotFound": string;
+            "importUnitCodeOnUpdate": string;
             "importValueInvalid": string;
         };
         "inventory": {
