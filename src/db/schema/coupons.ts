@@ -94,6 +94,9 @@ export const userCoupon = pgTable(
       onDelete: 'set null',
     }),
     source: userCouponSourceEnum('source').notNull(),
+    sourceOrderId: text('source_order_id').references(() => order.id, {
+      onDelete: 'set null',
+    }),
     usedAt: timestamp('used_at'),
     userId: text('user_id')
       .notNull()
@@ -107,10 +110,14 @@ export const userCoupon = pgTable(
       table.createdAt,
     ),
     index('userCoupon_orderId_idx').on(table.orderId),
+    uniqueIndex('userCoupon_sourceOrderId_couponId_unique').on(
+      table.sourceOrderId,
+      table.couponId,
+    ),
     index('userCoupon_couponId_unused_idx')
       .on(table.couponId)
       .where(sql`"used_at" IS NULL`),
-    // 領取與註冊禮每人每券限一張；granted 可重複補發、birthday 每年重發、spend 可累積
+    // 領取與註冊禮每人每券限一張；granted 可重複補發、birthday 每年重發、spend 每筆達標訂單一張
     uniqueIndex('userCoupon_couponId_userId_source_unique')
       .on(table.couponId, table.userId, table.source)
       .where(sql`"source" IN ('claimed', 'signup')`),

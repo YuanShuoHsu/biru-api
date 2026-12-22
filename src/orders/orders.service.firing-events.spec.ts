@@ -29,7 +29,7 @@ describe('OrdersService 轉換時的開火事件', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new OrdersService(
       db as unknown as DrizzleDB,
-      {} as never,
+      { revokeUnearnedSpendCoupons: vi.fn() } as never,
       {
         consume: vi
           .fn()

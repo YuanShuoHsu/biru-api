@@ -53,7 +53,7 @@ export type AuthRequest = Request & {
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 // 停業後仍須結算薪資、辦理離職、處理售後退款與登記稅籍停業或註銷；復業會讓門市重新上架，不能拿來替代
-export const CLOSED_WRITABLE_RESOURCES = new Set([
+const CLOSED_WRITABLE_RESOURCES = new Set([
   'attendanceRequest',
   'attendanceSetting',
   'employee',
@@ -71,6 +71,21 @@ export const CLOSED_WRITABLE_RESOURCES = new Set([
   'shiftType',
   'taxRegistration',
 ]);
+
+// 停業後機台裡剩下的現金仍要收走並留下紀錄
+const CLOSED_WRITABLE_ACTIONS: Record<string, string[]> = {
+  cashDevice: ['collection'],
+};
+
+export const isClosedWritable = (request: PermissionRequest): boolean =>
+  Object.entries(request).every(
+    ([resource, actions]) =>
+      CLOSED_WRITABLE_RESOURCES.has(resource) ||
+      (Array.isArray(actions) &&
+        actions.every((action) =>
+          CLOSED_WRITABLE_ACTIONS[resource]?.includes(action),
+        )),
+  );
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -105,9 +120,7 @@ export class RolesGuard implements CanActivate {
 
     if (
       !READ_METHODS.has(request.method) &&
-      Object.keys(requiredRoles.action ?? {}).some(
-        (resource) => !CLOSED_WRITABLE_RESOURCES.has(resource),
-      )
+      !isClosedWritable(requiredRoles.action ?? {})
     ) {
       const org = await this.db.query.organization.findFirst({
         where: eq(organization.id, organizationId),
