@@ -136,6 +136,7 @@ export class EcpayUnmatchedPaymentService {
     const alerts = await this.db
       .select({
         amount: ecpayPaymentAttempt.paidAmount,
+        confirmationNumber: order.confirmationNumber,
         currency: organization.currency,
         merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
         orderNumber: order.orderNumber,
@@ -158,13 +159,17 @@ export class EcpayUnmatchedPaymentService {
         ),
       );
 
-    for (const alert of alerts) {
+    for (const { confirmationNumber, orderNumber, ...alert } of alerts) {
       if (alert.refundStatus !== 'manual' && alert.refundStatus !== 'failed')
         continue;
 
       try {
         await this.notify(
-          { ...alert, refundStatus: alert.refundStatus },
+          {
+            ...alert,
+            orderNumber: confirmationNumber ?? orderNumber,
+            refundStatus: alert.refundStatus,
+          },
           await this.recipients(alert.organizationId, now),
         );
       } catch (error) {

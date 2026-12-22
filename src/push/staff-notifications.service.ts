@@ -206,7 +206,10 @@ export class StaffNotificationsService {
 
     try {
       const [found] = await this.db
-        .select({ orderNumber: order.orderNumber })
+        .select({
+          confirmationNumber: order.confirmationNumber,
+          orderNumber: order.orderNumber,
+        })
         .from(order)
         .where(eq(order.id, orderId));
       const seller = (await this.organizationsById([organizationId])).get(
@@ -221,7 +224,7 @@ export class StaffNotificationsService {
           orderNumber: found.orderNumber,
           organizationName: seller.name,
         },
-        path: `/orders/list?${organizationQuery(seller.slug, { quickFilterValue: found.orderNumber })}`,
+        path: `/orders/list?${organizationQuery(seller.slug, { quickFilterValue: found.confirmationNumber ?? found.orderNumber })}`,
         tag: `order-problem:${orderId}`,
         ttlSeconds: STAFF_PUSH_TTL_SECONDS,
       });
