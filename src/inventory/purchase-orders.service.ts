@@ -146,6 +146,14 @@ const ownOrder = (organizationId: string, id: string) =>
     eq(purchaseOrder.organizationId, organizationId),
   );
 
+const assertUnmodified = (updatedAt: Date, expectedUpdatedAt?: string) => {
+  if (
+    expectedUpdatedAt !== undefined &&
+    updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()
+  )
+    throw conflictError('purchaseOrderModified');
+};
+
 @Injectable()
 export class PurchaseOrdersService {
   private readonly logger = new Logger(PurchaseOrdersService.name);
@@ -324,11 +332,7 @@ export class PurchaseOrdersService {
       if (!existing) throw notFoundError('purchaseOrderNotFound');
       if (existing.status !== 'draft')
         throw conflictError('purchaseOrderNotDraft');
-      if (
-        expectedUpdatedAt !== undefined &&
-        existing.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()
-      )
-        throw conflictError('purchaseOrderModified');
+      assertUnmodified(existing.updatedAt, expectedUpdatedAt);
 
       if (items)
         await this.replaceItems(
@@ -352,6 +356,7 @@ export class PurchaseOrdersService {
     organizationId: string,
     id: string,
     action: PurchaseOrderAction,
+    expectedUpdatedAt?: string,
   ): Promise<PurchaseOrderResponseDto> {
     const {
       checksSuppliedItems,
@@ -366,6 +371,7 @@ export class PurchaseOrdersService {
         .select({
           status: purchaseOrder.status,
           supplierId: purchaseOrder.supplierId,
+          updatedAt: purchaseOrder.updatedAt,
         })
         .from(purchaseOrder)
         .where(ownOrder(organizationId, id))
@@ -373,6 +379,7 @@ export class PurchaseOrdersService {
       if (!existing) throw notFoundError('purchaseOrderNotFound');
       if (!fromStatuses.includes(existing.status))
         throw conflictError('purchaseOrderStatusConflict');
+      assertUnmodified(existing.updatedAt, expectedUpdatedAt);
       if (checksSuppliedItems)
         await this.assertSuppliedItems(tx, id, existing.supplierId);
 

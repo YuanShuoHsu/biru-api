@@ -308,7 +308,7 @@
     "purchaseOrderEmailFailed": "Could not email the purchase order to the supplier. It is still a draft; please try again later",
     "purchaseOrderIngredientNotSupplied": "This ingredient is not supplied by this supplier. Assign it to the supplier first",
     "purchaseOrderItemsMissing": "This purchase order has no items. Add what to order first",
-    "purchaseOrderModified": "This purchase order was updated while you were editing it (for example, the daily draft added items). Refresh and try again",
+    "purchaseOrderModified": "This purchase order has been updated (for example, the daily draft added items). Refresh, check the contents and try again",
     "purchaseOrderNotDraft": "Only drafts can be edited or deleted",
     "purchaseOrderNotFound": "Purchase order not found. It may have been deleted",
     "purchaseOrderNotReceivable": "Only submitted or partially received purchase orders can be received against. Refresh and try again",
