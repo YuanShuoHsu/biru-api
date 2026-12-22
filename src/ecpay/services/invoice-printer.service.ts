@@ -403,18 +403,17 @@ export class InvoicePrinterService implements PrintJobSource {
     copy: PrintCopy,
   ): Promise<InvoicePrintJob | null> {
     const job = await this.db.transaction(async (tx) => {
-      // 印表機離線時改由瀏覽器印，排隊中的正本要先撤下，否則印表機恢復後會再印一張
-      if (copy === 'original')
-        await tx
-          .update(invoicePrintJob)
-          .set({ finishedAt: new Date(), status: 'cancelled' })
-          .where(
-            and(
-              eq(invoicePrintJob.invoiceId, invoiceId),
-              eq(invoicePrintJob.copy, 'original'),
-              eq(invoicePrintJob.status, 'queued'),
-            ),
-          );
+      // 印表機離線時改由瀏覽器印，排隊中的同一聯要先撤下，否則印表機恢復後會再印一張
+      await tx
+        .update(invoicePrintJob)
+        .set({ finishedAt: new Date(), status: 'cancelled' })
+        .where(
+          and(
+            eq(invoicePrintJob.invoiceId, invoiceId),
+            eq(invoicePrintJob.copy, copy),
+            eq(invoicePrintJob.status, 'queued'),
+          ),
+        );
 
       const [created] = await tx
         .insert(invoicePrintJob)
@@ -575,9 +574,9 @@ export class InvoicePrinterService implements PrintJobSource {
           eq(printerTable.organizationId, job.organizationId),
           eq(printerTable.purpose, 'invoice'),
         ),
-        columns: { id: true },
+        columns: { lastSeenAt: true, pollGapsMs: true },
       });
-      if (!printer) return { job, reprint: null };
+      if (!printer || !isOnline(printer)) return { job, reprint: null };
 
       const [reprint] = await tx
         .insert(invoicePrintJob)
