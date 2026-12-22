@@ -53,6 +53,21 @@ export const ATTENDANCE_WORK_PERMIT_STATUSES = [
 export type AttendanceWorkPermitStatus =
   (typeof ATTENDANCE_WORK_PERMIT_STATUSES)[number];
 
+export const FOOD_HYGIENE_STATUSES = ['valid', 'expiring', 'invalid'] as const;
+
+export type FoodHygieneStatus = (typeof FOOD_HYGIENE_STATUSES)[number];
+
+export interface HygieneTrainingMissedYear {
+  from: string;
+  to: string;
+  minutes: number;
+}
+
+export const HYGIENE_TRAINING_CATEGORIES = ['newHire', 'annual'] as const;
+
+export type HygieneTrainingCategory =
+  (typeof HYGIENE_TRAINING_CATEGORIES)[number];
+
 export const ATTENDANCE_EMPLOYMENT_TYPES = ['fullTime', 'partTime'] as const;
 
 export type AttendanceEmploymentType =
@@ -754,6 +769,77 @@ export const attendanceAvailabilityException = pgTable(
     check(
       'attendance_availability_exception_slot',
       sql`${t.date} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND (${t.startTime} IS NULL AND ${t.endTime} IS NULL OR ${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' AND ${t.endTime} > ${t.startTime})`,
+    ),
+  ],
+).enableRLS();
+
+// 健康檢查是特種個資（個資法 §6）：只記醫療機構檢查合格的日期，不記項目、結果與報告
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=6
+export const attendanceHealthCheck = pgTable(
+  'attendance_health_check',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => attendanceEmployee.id, { onDelete: 'restrict' }),
+    checkedOn: text('checked_on').notNull(),
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('attendance_health_check_employee_uidx')
+      .on(t.employeeId, t.checkedOn)
+      .where(sql`${t.voidedAt} IS NULL`),
+    index('attendance_health_check_org_idx').on(t.organizationId),
+    check(
+      'attendance_health_check_date',
+      sql`${t.checkedOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`,
+    ),
+  ],
+).enableRLS();
+
+export const attendanceHygieneTraining = pgTable(
+  'attendance_hygiene_training',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => attendanceEmployee.id, { onDelete: 'restrict' }),
+    trainedOn: text('trained_on').notNull(),
+    minutes: integer('minutes').notNull(),
+    category: text('category').$type<HygieneTrainingCategory>().notNull(),
+    course: text('course').notNull(),
+    provider: text('provider').notNull(),
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('attendance_hygiene_training_employee_idx').on(
+      t.employeeId,
+      t.trainedOn,
+    ),
+    index('attendance_hygiene_training_org_idx').on(t.organizationId),
+    check(
+      'attendance_hygiene_training_date',
+      sql`${t.trainedOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`,
+    ),
+    check(
+      'attendance_hygiene_training_minutes',
+      sql`${t.minutes} > 0 AND ${t.minutes} % 30 = 0`,
+    ),
+    check(
+      'attendance_hygiene_training_category',
+      sql`${t.category} IN ('newHire', 'annual')`,
     ),
   ],
 ).enableRLS();

@@ -986,6 +986,43 @@ describe('MailsService 語系', () => {
     ]);
   });
 
+  it('健康檢查與衛生訓練提醒只列員工與過去未滿的年度，不寫健康檢查的日期', async () => {
+    const amy = { name: '王小美', email: 'amy@example.com' };
+    await service.sendFoodHygieneDigest({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      path: '/attendance/settings/employees?organization=biru',
+      count: 1,
+      healthCheckInvalid: [],
+      healthCheckExpiring: [amy],
+      hygieneTrainingInvalid: [amy],
+      hygieneTrainingExpiring: [],
+      missedYears: [
+        { ...amy, from: '2025-12-01', to: '2026-11-30', minutes: 90 },
+      ],
+    });
+
+    expect(sent[0].subject).toBe('Biru：1 位員工的健康檢查或衛生訓練需要處理');
+    expect(
+      [...sent[0].html.matchAll(/<h2[^>]*>(.*?)<\/h2>/gs)].map(([, heading]) =>
+        heading.trim(),
+      ),
+    ).toEqual([
+      '健康檢查 30 天內到期：1 位',
+      '衛生訓練時數不足：1 位',
+      '過去時數未滿的年度',
+    ]);
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '王小美（amy@example.com）',
+      '王小美（amy@example.com）',
+      '王小美（amy@example.com）：2025/12/1至2026/11/30，1.5 小時',
+    ]);
+  });
+
   it('發票申報提醒列出上一期的摘要與最多 10 筆異常，主旨帶期別與台灣時間的申報期限', async () => {
     await service.sendInvoiceFilingReminder({
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },

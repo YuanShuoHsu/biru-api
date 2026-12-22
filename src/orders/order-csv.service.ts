@@ -37,6 +37,7 @@ export class OrderCsvService {
     return toCsv([
       [
         t('orderNumber'),
+        t('pickupNumber'),
         t('createdAt'),
         t('mode'),
         t('tableNumber'),
@@ -52,6 +53,7 @@ export class OrderCsvService {
         t('customerEmail'),
       ],
       ...rows.map((row) => [
+        row.confirmationNumber,
         row.orderNumber,
         platformTime(row.createdAt),
         this.i18n.t(`common.orderModes.${row.mode}`, { lang }),

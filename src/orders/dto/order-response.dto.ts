@@ -3,6 +3,10 @@ import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { PrintJobDto } from '../../printers/dto/printer.dto.js';
 
 import {
+  ecpayIntegrationEnum,
+  type EcpayIntegration,
+} from '../../db/schema/ecpay-payment-attempts.js';
+import {
   invoiceCarrierTypeEnum,
   invoiceStatusEnum,
   invoiceTypeEnum,
@@ -256,6 +260,20 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
     type: Number,
   })
   expectedPoints: number | null;
+
+  @ApiProperty({
+    description:
+      '線上付款的串接方式：aio 整頁導向綠界付款頁，embedded 在完成頁顯示綠界的付款欄位；現金為 null',
+    enum: ecpayIntegrationEnum.enumValues,
+    enumName: 'EcpayIntegration',
+    nullable: true,
+  })
+  paymentIntegration: EcpayIntegration | null;
+
+  @ApiProperty({
+    description: '已確認退出的退款總額；不含結果未明的退款與 returnedPayments',
+  })
+  refundedAmount: string;
 
   @ApiProperty({
     description: '收到但無法計入這張訂單、正在退回或已退回的付款',

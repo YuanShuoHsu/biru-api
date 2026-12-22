@@ -106,7 +106,9 @@ describe('IngredientImportService', () => {
   it('範本可以原樣匯入', async () => {
     await expect(
       run(Buffer.from(service.template()), { dryRun: true }),
-    ).resolves.toEqual({ rows: [{ row: 2, action: 'create', errors: [] }] });
+    ).resolves.toEqual({
+      rows: [{ row: 2, action: 'create', errors: [], name: '抹茶粉' }],
+    });
   });
 
   it('dryRun 只回傳每列結果，不寫入', async () => {
@@ -120,8 +122,8 @@ describe('IngredientImportService', () => {
     );
 
     expect(result.rows).toEqual([
-      { row: 2, action: 'update', errors: [] },
-      { row: 3, action: 'create', errors: [] },
+      { row: 2, action: 'update', errors: [], name: '牛奶' },
+      { row: 3, action: 'create', errors: [], name: '抹茶粉' },
     ]);
     expect(await ingredients()).toMatchObject([
       { id: 'milk', price: '90.00', inventoryLevel: '1000.000' },
@@ -138,7 +140,9 @@ describe('IngredientImportService', () => {
       ),
     );
 
-    expect(rows).toEqual([{ row: 2, action: 'create', errors: [] }]);
+    expect(rows).toEqual([
+      { row: 2, action: 'create', errors: [], name: '抹茶粉' },
+    ]);
     const [created, milk] = await ingredients();
     expect(created).toMatchObject({
       name: { 'zh-TW': '抹茶粉', en: 'Matcha' },
@@ -193,6 +197,56 @@ describe('IngredientImportService', () => {
     ]);
   });
 
+  it('標示欄位可用換行或頓號列多個值，更新時留白的欄位不改', async () => {
+    const header = `${HEADER},porkOrigins,beefOrigins,allergens,geneticallyModified,containsMeat,containsEgg,containsMilk,containsFivePungent`;
+    await run(
+      csv(
+        header,
+        `${NAMES('培根')},GRM,300,1000,GRM,"US\nCA",,Soybean、Gluten,FALSE,TRUE,,,`,
+        `${NAMES('牛奶')},GRM,95,936,GRM,,,Milk,,,,true,`,
+      ),
+    );
+
+    const labelsOf = async (name: string) =>
+      (await ingredients()).find((row) => row.name['zh-TW'] === name);
+    expect(await labelsOf('培根')).toMatchObject({
+      animalOrigins: { pork: ['US', 'CA'] },
+      allergens: ['Soybean', 'Gluten'],
+      geneticallyModified: false,
+      containsMeat: true,
+      containsMilk: false,
+    });
+    expect(await labelsOf('牛奶')).toMatchObject({
+      animalOrigins: null,
+      allergens: ['Milk'],
+      containsMilk: true,
+    });
+
+    await run(csv(header, `${NAMES('培根')},GRM,300,1000,GRM,,AU,,true,,,,`));
+
+    expect(await labelsOf('培根')).toMatchObject({
+      animalOrigins: { pork: ['US', 'CA'], beef: ['AU'] },
+      allergens: ['Soybean', 'Gluten'],
+      geneticallyModified: true,
+      containsMeat: true,
+    });
+  });
+
+  it('標示欄位的值不合法時回報該欄', async () => {
+    const { rows } = await run(
+      csv(
+        `${HEADER},porkOrigins,allergens,containsMilk`,
+        `${NAMES('培根')},GRM,300,1000,GRM,台灣,Nuts,是`,
+      ),
+      { dryRun: true },
+    );
+
+    expect(rows[0].action).toBe('error');
+    expect(new Set(rows[0].errors.map(({ column }) => column))).toEqual(
+      new Set(['allergens', 'containsMilk', 'porkOrigins']),
+    );
+  });
+
   it('同名的食材就更新、留白的欄位不改', async () => {
     const { rows } = await run(
       csv(
@@ -201,7 +255,9 @@ describe('IngredientImportService', () => {
       ),
     );
 
-    expect(rows).toEqual([{ row: 2, action: 'update', errors: [] }]);
+    expect(rows).toEqual([
+      { row: 2, action: 'update', errors: [], name: '牛奶' },
+    ]);
     expect(await ingredients()).toMatchObject([
       {
         id: 'milk',
@@ -236,7 +292,9 @@ describe('IngredientImportService', () => {
 
     await expect(
       run(csv(HEADER, `${NAMES('牛奶')},GRM,90,936,GRM`), { dryRun: true }),
-    ).resolves.toEqual({ rows: [{ row: 2, action: 'update', errors: [] }] });
+    ).resolves.toEqual({
+      rows: [{ row: 2, action: 'update', errors: [], name: '牛奶' }],
+    });
   });
 
   it('既有食材的列帶庫存時拒絕，期初庫存只用在新增', async () => {
@@ -248,6 +306,7 @@ describe('IngredientImportService', () => {
     expect((await run(file, { dryRun: true })).rows).toEqual([
       {
         row: 2,
+        name: '牛奶',
         action: 'error',
         errors: [
           {
@@ -277,6 +336,7 @@ describe('IngredientImportService', () => {
     expect((await run(file, { dryRun: true })).rows).toEqual([
       {
         row: 2,
+        name: '牛奶',
         action: 'error',
         errors: [
           {
@@ -351,9 +411,10 @@ describe('IngredientImportService', () => {
     );
 
     expect((await run(file, { dryRun: true })).rows).toEqual([
-      { row: 2, action: 'create', errors: [] },
+      { row: 2, action: 'create', errors: [], name: '抹茶粉' },
       {
         row: 3,
+        name: '可可粉',
         action: 'error',
         errors: [
           {
@@ -370,6 +431,7 @@ describe('IngredientImportService', () => {
       },
       {
         row: 4,
+        name: '糖漿',
         action: 'error',
         errors: [
           {
@@ -381,6 +443,7 @@ describe('IngredientImportService', () => {
       },
       {
         row: 5,
+        name: '可可',
         action: 'error',
         errors: [
           {
@@ -408,6 +471,7 @@ describe('IngredientImportService', () => {
       expect(rows).toEqual([
         {
           row: 2,
+          name: '甲',
           action: 'error',
           errors: [
             {

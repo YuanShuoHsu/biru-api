@@ -30,6 +30,7 @@ import { AttendanceLeavesService } from '../attendance/attendance-leaves.service
 import { AttendanceParentalService } from '../attendance/attendance-parental.service.js';
 import { AttendanceShiftTypesService } from '../attendance/attendance-shift-types.service.js';
 import { isAuthorized } from '../auth/permissions.js';
+import { organizationIdsListing } from '../catalog/catalog-menu-events.service.js';
 import { platformDateString } from '../common/constants/timezone.js';
 import type { AuditSubTable } from '../common/decorators/audit.decorator.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
@@ -67,7 +68,7 @@ import {
 import { SWEPT_IMAGE_COLUMNS } from '../images/image-orphans.service.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { isStorableImageDataUrl } from '../images/image-url.js';
-import { CLOSED_WRITABLE_RESOURCES } from '../menus/guards/roles.guard.js';
+import { isClosedWritable } from '../menus/guards/roles.guard.js';
 import { PayrollEarningsService } from '../payroll/payroll-earnings.service.js';
 import {
   asBoolean,
@@ -154,12 +155,7 @@ const restoreBlockedBy = (
 
   if (!isAuthorized(scope.role, action)) return 'forbidden';
 
-  return scope.closed &&
-    !Object.keys(action).every((resource) =>
-      CLOSED_WRITABLE_RESOURCES.has(resource),
-    )
-    ? 'closed'
-    : null;
+  return scope.closed && !isClosedWritable(action) ? 'closed' : null;
 };
 
 const grantsRevokedPlatformAdmin = (row: string) => sql`(
@@ -720,14 +716,25 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
         ? data.menu_id
         : [],
     );
-    if (menuIds.length === 0) return [];
+    const catalogIds = (column: string) =>
+      restored.flatMap(({ tableName, data }) =>
+        tableName.startsWith('catalog_') ? (asString(data[column]) ?? []) : [],
+      );
+    const itemIds = catalogIds('catalog_item_id');
+    const modifierGroupIds = catalogIds('catalog_modifier_group_id');
 
-    const organizations = await this.db
-      .selectDistinct({ id: menu.organizationId })
-      .from(menu)
-      .where(inArray(menu.id, menuIds));
+    const organizations = menuIds.length
+      ? await this.db
+          .selectDistinct({ id: menu.organizationId })
+          .from(menu)
+          .where(inArray(menu.id, menuIds))
+      : [];
+    const listing =
+      itemIds.length || modifierGroupIds.length
+        ? await organizationIdsListing(this.db, { itemIds, modifierGroupIds })
+        : [];
 
-    return organizations.map(({ id }) => id);
+    return [...new Set([...organizations.map(({ id }) => id), ...listing])];
   }
 
   private async storeDataUrlImages(rows: Row[]): Promise<Row[]> {

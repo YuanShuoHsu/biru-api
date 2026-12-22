@@ -20,6 +20,11 @@ class AttendanceStaffingTeamResponseDto {
   @ApiProperty() teamId: string;
   @ApiProperty() teamName: string;
   @ApiProperty() staff: number;
+  @ApiProperty({
+    description:
+      '這小時已排的人數，以扣掉休息與已核准請假的排定工時計（在班半小時算 0.5 人）',
+  })
+  scheduledStaff: number;
 }
 
 class AttendanceStaffingHourResponseDto {
@@ -37,6 +42,11 @@ class AttendanceStaffingHourResponseDto {
   @ApiProperty({ enum: STAFFING_DATA_SOURCES, enumName: 'StaffingDataSource' })
   capacitySource: StaffingDataSource;
   @ApiProperty() requiredStaff: number;
+  @ApiProperty({
+    description:
+      '這小時已排的人數，以扣掉休息與已核准請假的排定工時計（在班半小時算 0.5 人）；含沒有指定團隊的班',
+  })
+  scheduledStaff: number;
   @ApiProperty({ isArray: true, type: AttendanceStaffingTeamResponseDto })
   teams: AttendanceStaffingTeamResponseDto[];
 }

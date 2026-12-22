@@ -3,12 +3,13 @@ import { Logger } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
+import { databaseUrl } from './database-url.js';
 import * as schema from './schema/index.js';
 
 const logger = new Logger('Database');
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL!,
+  connectionString: databaseUrl(),
 });
 
 const logConnectionError = (error: Error) =>

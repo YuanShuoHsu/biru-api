@@ -56,7 +56,7 @@ describe('InventoryTransactionCsvService', () => {
       balance: '1750.000',
       createdAt: new Date('2026-11-18T16:30:05Z'),
       note: '=過期',
-      orderNumber: null,
+      confirmationNumber: null,
       quantity: '-250.000',
       reason: 'waste',
       unitCost: '0.1',
@@ -66,7 +66,7 @@ describe('InventoryTransactionCsvService', () => {
       balance: '2000.000',
       createdAt: new Date('2026-11-18T01:00:00Z'),
       note: null,
-      orderNumber: 'A001',
+      confirmationNumber: 'ORD1',
       quantity: '-30.000',
       reason: 'consume',
       unitCost: '0.1',
@@ -92,7 +92,7 @@ describe('InventoryTransactionCsvService', () => {
     expect(csv.split('\r\n')).toEqual([
       '﻿原因,報廢原因,異動量,異動後庫存,單位成本,訂單編號,備註,建立時間',
       "報廢,過期,-250.000,1750.000,0.1,,'=過期,2026-11-19 00:30:05",
-      '訂單耗用,,-30.000,2000.000,0.1,A001,,2026-11-18 09:00:00',
+      '訂單耗用,,-30.000,2000.000,0.1,ORD1,,2026-11-18 09:00:00',
       '',
     ]);
   });
@@ -104,7 +104,7 @@ describe('InventoryTransactionCsvService', () => {
 
     expect(csv.split('\r\n').slice(0, 2)).toEqual([
       '﻿原因,報廢原因,異動量,異動後庫存,訂單編號,備註,建立時間',
-      '訂單耗用,,-30.000,2000.000,A001,,2026-11-18 09:00:00',
+      '訂單耗用,,-30.000,2000.000,ORD1,,2026-11-18 09:00:00',
     ]);
   });
 });

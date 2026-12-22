@@ -124,7 +124,7 @@ export interface InvoiceDetailRow {
   allowanceNumber: string | null;
   type: InvoiceType;
   customerIdentifier: string | null;
-  orderNumber: string;
+  confirmationNumber: string | null;
   amount: number;
   tax: number | null;
   status: InvoiceStatus | null;
@@ -292,7 +292,7 @@ export class InvoicePeriodReportService {
       invoiceNumber: invoice.invoiceNumber,
       type: invoice.type,
       customerIdentifier: invoice.customerIdentifier,
-      orderNumber: order.orderNumber,
+      confirmationNumber: order.confirmationNumber,
     };
 
     const [invoices, allowances] = await Promise.all([

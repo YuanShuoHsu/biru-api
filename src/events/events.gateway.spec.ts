@@ -39,7 +39,7 @@ describe('EventsGateway prepEstimateUpdated', () => {
       Promise.resolve(ids.filter((id) => id !== 'fake')),
     );
     const emit = vi.fn();
-    const to = vi.fn(() => ({ emit }));
+    const to = vi.fn((_room: string) => ({ emit }));
     const gateway = new EventsGateway(
       {} as AuthService<Auth>,
       {} as PublicMenusService,
@@ -59,7 +59,7 @@ describe('EventsGateway prepEstimateUpdated', () => {
       to,
     } as unknown as Namespace;
 
-    return { emit, estimate, findByOrganizationId, gateway };
+    return { emit, estimate, findByOrganizationId, gateway, to };
   };
 
   const statusUpdated = (gateway: EventsGateway, organizationId = 'org') =>
@@ -97,6 +97,15 @@ describe('EventsGateway prepEstimateUpdated', () => {
     });
     await nextTick();
     expect(findByOrganizationId).toHaveBeenCalledOnce();
+  });
+
+  it('預約單開始製作時通知公開取餐看板', () => {
+    const { emit, gateway, to } = setup([]);
+
+    gateway.handleOrderFired({ orderId: 'o1', organizationId: 'org' });
+
+    expect(to.mock.calls).toEqual([['public-orders-board:org']]);
+    expect(emit).toHaveBeenCalledWith('orderBoardUpdated');
   });
 
   it('沒有訂閱者的店不重算', async () => {

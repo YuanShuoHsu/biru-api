@@ -29,6 +29,7 @@ import {
   notInArray,
   or,
   sql,
+  sum,
 } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
@@ -83,6 +84,7 @@ import { accessForbiddenError } from '../common/utils/access-forbidden-error.js'
 import { toLanguage } from '../common/utils/language.js';
 import {
   buildFilterCondition,
+  buildPhoneFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
   localTimeText,
@@ -107,7 +109,10 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
-import { isEmbeddedPaymentMethod } from '../ecpay/ecpay-payment-routes.js';
+import {
+  isEmbeddedPaymentMethod,
+  paymentIntegrationOf,
+} from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import {
   LOW_STOCK_REACHED_EVENT,
@@ -187,6 +192,7 @@ import type {
 import type { PaymentAvailabilityResponseDto } from './dto/payment-availability.dto.js';
 import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-query.dto.js';
 
+import { isConfirmedRefund } from './counted-orders.js';
 import { isValidOrderAccessToken } from './order-access-token.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import {
@@ -428,7 +434,6 @@ const refundedQuantitiesOf = (
   return refundedQuantities;
 };
 
-const PUBLIC_BOARD_LEAD_MS = 60 * 60 * 1000;
 const ADMIN_BOARD_LEAD_MS = 24 * 60 * 60 * 1000;
 
 export const ORDER_EXPORT_MAX_ROWS = 10_000;
@@ -534,10 +539,11 @@ export class OrdersService {
     });
     if (!found) throw notFoundError('orderNotFound');
 
-    const [expectedPoints, ownCupOrderIds, returnedPayments] =
+    const [expectedPoints, ownCupOrderIds, refundedAmounts, returnedPayments] =
       await Promise.all([
         this.pointsService.expectedPoints([found.id]),
         this.ownCupOrderIdsOf([found.id]),
+        this.findRefundedAmounts([found.id]),
         this.findReturnedPayments([found.id]),
       ]);
 
@@ -545,8 +551,26 @@ export class OrdersService {
       ...toActiveInvoice(found),
       customerProvidedCup: ownCupOrderIds.has(found.id),
       expectedPoints: expectedPoints.get(found.id) ?? null,
+      paymentIntegration: paymentIntegrationOf(found.paymentMethod),
+      refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
       returnedPayments: returnedPayments.get(found.id) ?? [],
     };
+  }
+
+  private async findRefundedAmounts(
+    orderIds: string[],
+  ): Promise<Map<string, string>> {
+    if (!orderIds.length) return new Map();
+
+    const rows = await this.db
+      .select({ amount: sum(refund.amount), orderId: refund.orderId })
+      .from(refund)
+      .where(and(inArray(refund.orderId, orderIds), isConfirmedRefund))
+      .groupBy(refund.orderId);
+
+    return new Map(
+      rows.map(({ amount, orderId }) => [orderId, amount ?? '0.00']),
+    );
   }
 
   private async findReturnedPayments(
@@ -969,6 +993,7 @@ export class OrdersService {
       where,
       orderBy,
       columns: {
+        confirmationNumber: true,
         orderNumber: true,
         createdAt: true,
         mode: true,
@@ -1089,6 +1114,11 @@ export class OrdersService {
             ORDER_DATE_FILTER_FIELDS,
             ORDER_ENUM_FILTER_FIELDS,
             ORDER_NUMBER_FILTER_FIELDS,
+            [],
+            [],
+            [],
+            [],
+            ['customerTelephone'],
           )
         : undefined,
       buildQuickFilterCondition({
@@ -1100,7 +1130,11 @@ export class OrdersService {
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
           ilike(sql`${order.confirmationNumber}`, `%${escapeLike(value)}%`),
           ilike(sql`${order.customer}->>'name'`, `%${escapeLike(value)}%`),
-          ilike(sql`${order.customer}->>'telephone'`, `%${escapeLike(value)}%`),
+          buildPhoneFilterCondition(
+            orderFieldMap.customerTelephone,
+            'contains',
+            value,
+          ),
           ilike(sql`${order.customer}->>'email'`, `%${escapeLike(value)}%`),
           ilike(sql`${order.tableNumber}::text`, `%${escapeLike(value)}%`),
           ilike(localTimeText(order.paymentDate), `%${escapeLike(value)}%`),
@@ -1147,10 +1181,11 @@ export class OrdersService {
     ]);
 
     const orderIds = data.map(({ id }) => id);
-    const [expectedPoints, ownCupOrderIds, returnedPayments] =
+    const [expectedPoints, ownCupOrderIds, refundedAmounts, returnedPayments] =
       await Promise.all([
         this.pointsService.expectedPoints(orderIds),
         this.ownCupOrderIdsOf(orderIds),
+        this.findRefundedAmounts(orderIds),
         this.findReturnedPayments(orderIds),
       ]);
 
@@ -1159,6 +1194,8 @@ export class OrdersService {
         ...toActiveInvoice(found),
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
+        paymentIntegration: paymentIntegrationOf(found.paymentMethod),
+        refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
         returnedPayments: returnedPayments.get(found.id) ?? [],
       })),
       total,
@@ -1431,11 +1468,11 @@ export class OrdersService {
         and(
           eq(order.sellerId, organizationId),
           gte(BOARD_AT, utcTimestampParam(new Date(now - BOARD_WINDOW_MS))),
-          or(
-            isNull(order.pickupTime),
-            lt(order.pickupTime, new Date(now + PUBLIC_BOARD_LEAD_MS)),
-          ),
           inArray(order.orderStatus, [...ORDER_BOARD_STATUSES]),
+          or(
+            ne(order.orderStatus, 'OrderProcessing'),
+            isNotNull(order.firedAt),
+          ),
           or(
             ne(order.orderStatus, 'OrderPaymentDue'),
             eq(order.paymentMethod, 'Cash'),
@@ -1523,7 +1560,13 @@ export class OrdersService {
           offerStockChanged,
           updated: [updated],
         } = await this.runTransition(tx, rule, [current.id]);
-        if (!updated) throw badRequestError('statusChanged');
+        if (!updated)
+          throw badRequestError(
+            toStatus === 'OrderPaymentDue' &&
+              (await tx.$count(refund, eq(refund.orderId, current.id)))
+              ? 'orderRefunded'
+              : 'statusChanged',
+          );
 
         if (offerStockChanged.size) changedOfferStock.add(current.id);
         for (const id of fired) firedOrders.add(id);
@@ -1607,6 +1650,9 @@ export class OrdersService {
 
       if (rule.withdrawsPoints)
         await this.pointsService.withdrawUnusedEarn(tx, id);
+
+      if (rule.revokesSpendCoupons)
+        await this.couponsService.revokeUnearnedSpendCoupons(tx, id);
 
       if (rule.revokesPoints)
         await this.pointsService.revokeForCancelledOrder(tx, id);

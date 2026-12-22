@@ -168,7 +168,7 @@ PR 9 以前舊的分類外鍵都還在，而且都是 cascade：`menu_item.menu_
 `deleted-records.service.ts` 要一起改：
 
 - 資源對照表（`:199-230`）加入六張目錄表對應的異動資源。
-- `MENU_TABLES`（`:232-240`）加入目錄表，還原後送出 `menuUpdated`；目錄列的門市為 null，要改成推給有上架受影響品項的門市（見「即時推播」）。
+- 還原目錄列後送出 `menuUpdated`；目錄列的門市為 null，所以推給有上架受影響品項的門市（`menuOrganizationIds`，見「即時推播」）。
 - `organizationIdOf`（`:258-283`）目前只認 `organization_id`、`seller_id` 與沿 `menu_id` 往上找；要加入 `owner_organization_id`，以及 `catalog_item_id`、`catalog_modifier_group_id` 往上找擁有者。不加的話門市獨家品項的刪除紀錄會被當成平台層級，平台列表顯示不出所屬門市，還原時的異動紀錄也記不到門市。門市成員依問題 10 不能還原目錄列，而門市範圍的列表只列出該角色能還原的批次（`deleted-records.service.ts` 的 `list`），所以門市看不到這些紀錄，要還原請平台管理員處理。
 
 ## 既有資料搬移（PR 2）
@@ -393,9 +393,9 @@ PR 5b 必須在 PR 5c 之前全環境部署，否則 PR 5c 新建的覆寫列會
 
 ## 即時推播與自動售完
 
-現在 `menuUpdated` 只送到單一門市的房間（`src/events/events.gateway.ts:189-192`），來源有兩個：`MenuEventsInterceptor` 在每個非 GET 請求後以 `request.organizationId` 呼叫 `MenuStockService.refresh(organizationId, true)`（`menu-events.interceptor.ts:18-30`），以及還原菜單資料後（`deleted-records.service.ts:574-577`）。
+`menuUpdated` 只送到單一門市的房間（`src/events/events.gateway.ts:189-192`），來源有三個：平台管理員的目錄寫入、`MenuEventsInterceptor` 在每個非 GET 請求後以 `request.organizationId` 呼叫 `MenuStockService.refresh(organizationId, true)`（`menu-events.interceptor.ts:18-30`），以及還原菜單資料後（`deleted-records.service.ts:574-577`）。
 
-- 平台管理員的目錄端點沒有 `request.organizationId`，攔截器會直接略過。目錄寫入要改成：找出有上架受影響品項的門市（分類、客製群組的變更則找有上架其下任一品項的門市），逐一 `refresh(organizationId, true)`。
+- 平台管理員的目錄端點沒有 `request.organizationId`，不掛攔截器，寫入後由 `CatalogMenuEventsService`（`src/catalog/catalog-menu-events.service.ts`）找出有上架受影響品項的門市（分類含子孫分類；分類、客製群組與選項的變更則找有上架其下任一品項的門市），逐一 `refresh(organizationId, true)`。加購只顯示門市自己有上架的目標品項，所以不另外查。不影響點餐菜單的端點（刪除分類、品項、群組，新建品項與群組，升級品項與群組，群組排序）不推；新建分類只可能改變它和門市獨家分類的相對順序，也不推。
 - 門市獨家端點與上架端點照舊由攔截器處理。
 - 事件名稱與 payload 不變，前台不需要改。
 
@@ -443,7 +443,7 @@ PR 6 與 5a 同時上線，PR 6 的上架頁在 5c 上線前不顯示「上架�
 5c 也拆成兩個 PR，5c-1 全環境部署後才部署 5c-2。
 
 - 5c-1：migration `0367` 放寬四個舊內容欄位的 not null。套用前檢查每間門市的 `menu_section`、`menu_item` 都已連到目錄，有沒連到的就拒絕並列出門市：此後搬移腳本拒絕執行（見「可重跑」），沒搬過的舊菜單就搬不過來了，所以部署前先跑最後一次 `--apply`。會新增門市列的端點（上架、分類設定、選項覆寫與 `/availability`、以目錄 id 建選項食譜與 `GET organizations/:organizationSlug/catalog-modifiers/:catalogModifierId/recipe`）；售價為 null 時的建議售價後備（`pricesOf`、`menuItemPriceSql`，食材調價影響的選項加價也退回目錄建議加價、選項 id 回目錄 id）；上架與 `PATCH menu-items/:menuItemId` 的 `offer.price` 可為 null（跟隨品牌，仍受 `allow_local_pricing` 管制）；刪除紀錄與異動紀錄的門市列標籤改取目錄名稱。分類設定與選項覆寫是「沒送的欄位維持原值」的 upsert，選項的 `/availability` 沒有覆寫列時一併建立。
-- 5c-2：migration 再做一次同樣的檢查後清空三個舊分類外鍵，並做跟隨品牌售價與促銷價的資料步驟；停用三個舊分類讀取端點與 `PATCH menu-sections/:sectionId`；目錄分類刪除時先刪本店分類設定列。清空外鍵前刪分類設定列會連帶刪掉舊 `menu_section_id` 仍指向它的上架列，所以這一步不能早於這個 migration。
+- 5c-2：migration 再做一次同樣的檢查後清空三個舊分類外鍵，並做跟隨品牌售價與促銷價的資料步驟；停用三個舊分類讀取端點與 `PATCH menu-sections/:sectionId`；目錄分類刪除時先刪本店分類設定列（同一交易內先清掉仍指向這些列的舊分類外鍵，例如從刪除紀錄還原的舊列，免得 cascade 連帶刪掉上架列）。資料步驟只清品牌品項中售價等於建議售價、且促銷與品牌促銷相同的 offer（售價與促銷一起清），以及品牌選項中加價等於建議加價的覆寫列，所以每個品項與選項的實際售價不變；點餐菜單補上的建議售價與建議加價照被補那一邊的 numeric 寫法（offer 由巢狀查詢讀出不補零，覆寫列補到兩位），清空前後的回應相同。
 
 ### 與其他 issue 的關係
 

@@ -178,7 +178,11 @@ export const planImportRows = <T, E>(
   },
 ): PlannedImportRow<T, E>[] => {
   const seen = new Set<string>();
-  const planned = rows.map((row): PlannedImportRow<T, E> => {
+  const planned = rows.map((validated): PlannedImportRow<T, E> => {
+    const row = {
+      ...validated,
+      name: validated.record?.[name.column]?.trim() || undefined,
+    };
     const { data } = row;
     if (!data) return { ...row, action: 'error' };
 

@@ -293,14 +293,16 @@ describe('PublicMenusService.findOrderMenu', () => {
         allergens: ['Milk'],
         vegetarianCategory: 'Lacto',
         derivable: true,
+        complete: true,
       };
 
       expect(latte?.labels).toEqual(latteLabels);
       expect(oolong?.labels).toEqual(UNDERIVABLE_LABELS);
       expect(oolong?.addOns[0].menuItems[0].labels).toEqual(latteLabels);
       expect(boba.labels).toMatchObject({
-        vegetarianCategory: 'Vegan',
+        vegetarianCategory: null,
         derivable: true,
+        complete: false,
       });
       expect(jelly.labels).toEqual(UNDERIVABLE_LABELS);
       expect(
@@ -309,6 +311,61 @@ describe('PublicMenusService.findOrderMenu', () => {
     } finally {
       await db.delete(recipe);
       await db.delete(ingredient);
+    }
+  });
+
+  it('原料標示沒填完的品項不回傳素食、無麩質等由成分決定的飲食類型', async () => {
+    const db = drizzle(client, { schema });
+    const dietsOf = async () => {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      return orderMenu?.sections.find(({ id }) => id === 'drinks')?.menuItems[0]
+        .suitableForDiet;
+    };
+    await db
+      .update(catalogItem)
+      .set({
+        suitableForDiet: ['GlutenFreeDiet', 'LowFatDiet', 'VegetarianDiet'],
+      })
+      .where(eq(catalogItem.id, 'latte'));
+    await db.insert(ingredient).values({
+      id: 'milk',
+      organizationId: ORG,
+      name: { 'zh-TW': '鮮奶' },
+      unitCode: 'GRM',
+    });
+    await db.insert(recipe).values({
+      id: 'latte-recipe',
+      organizationId: ORG,
+      menuItemId: 'latte',
+      name: { 'zh-TW': '拿鐵' },
+    });
+    await db.insert(recipeIngredient).values({
+      id: 'latte-milk',
+      recipeId: 'latte-recipe',
+      ingredientId: 'milk',
+      requiredQuantity: '200',
+    });
+
+    try {
+      expect(await dietsOf()).toEqual(['LowFatDiet']);
+
+      await db
+        .update(ingredient)
+        .set({ containsMilk: true })
+        .where(eq(ingredient.id, 'milk'));
+
+      expect(await dietsOf()).toEqual([
+        'GlutenFreeDiet',
+        'LowFatDiet',
+        'VegetarianDiet',
+      ]);
+    } finally {
+      await db.delete(recipe);
+      await db.delete(ingredient);
+      await db
+        .update(catalogItem)
+        .set({ suitableForDiet: null })
+        .where(eq(catalogItem.id, 'latte'));
     }
   });
 
@@ -600,7 +657,7 @@ describe('PublicMenusService.findOrderMenu', () => {
         ?.menuItems[0];
 
       expect(latte?.offers).toMatchObject([
-        { id: 'latte-offer', price: '150.00', priceSpecification: promo },
+        { id: 'latte-offer', price: '150', priceSpecification: promo },
       ]);
 
       await db
@@ -628,6 +685,50 @@ describe('PublicMenusService.findOrderMenu', () => {
         suggestedPrice: null,
         priceSpecification: null,
       });
+      await db.delete(offer).where(eq(offer.id, 'latte-offer'));
+    }
+  });
+
+  it('門市與品牌都沒有有效的售價時回報售完，因為下單會被拒絕；有促銷價就照常供應', async () => {
+    const db = drizzle(client, { schema });
+    await db.insert(offer).values({ id: 'latte-offer', menuItemId: 'latte' });
+    const offerOf = async () =>
+      (await service.findOrderMenu(ORG, 'zh-TW'))?.sections.find(
+        ({ id }) => id === 'drinks',
+      )?.menuItems[0].offers[0];
+    const setPromo = (validThrough: string) =>
+      db
+        .update(catalogItem)
+        .set({
+          priceSpecification: {
+            price: '130.00',
+            validFrom: '2026-01-01',
+            validThrough,
+          },
+        })
+        .where(eq(catalogItem.id, 'latte'));
+
+    try {
+      expect(await offerOf()).toMatchObject({
+        price: null,
+        availability: 'SoldOut',
+      });
+
+      await setPromo('2026-01-02');
+      expect(await offerOf()).toMatchObject({ availability: 'SoldOut' });
+
+      await setPromo('2099-12-31');
+      expect((await offerOf())?.availability).not.toBe('SoldOut');
+
+      await db
+        .update(catalogItem)
+        .set({ priceSpecification: null, suggestedPrice: '0.00' })
+        .where(eq(catalogItem.id, 'latte'));
+      expect((await offerOf())?.availability).not.toBe('SoldOut');
+    } finally {
+      await db
+        .update(catalogItem)
+        .set({ suggestedPrice: null, priceSpecification: null });
       await db.delete(offer).where(eq(offer.id, 'latte-offer'));
     }
   });

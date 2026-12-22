@@ -45,6 +45,7 @@ import {
   orderItem,
 } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
+import { refund } from '../db/schema/refunds.js';
 import { user } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -86,6 +87,7 @@ import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { localize } from '../menus/menus-public.service.js';
 import { loadSectionParents } from '../menus/store-catalog-reads.js';
 
+import { isConfirmedRefund } from '../orders/counted-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 import {
   OrderPricingService,
@@ -149,6 +151,16 @@ const toCustomerCoupon = (found: Coupon): CustomerCouponDto => ({
   validThrough: found.validThrough,
   isActive: found.isActive,
 });
+
+const ORDER_AMOUNT = sql`(
+  (SELECT COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0) FROM ${orderItem} WHERE ${eq(orderItem.orderId, order.id)})
+  - COALESCE(${order.discount}, 0)
+)`;
+
+const ORDER_NET_AMOUNT = sql`(
+  ${ORDER_AMOUNT}
+  - (SELECT COALESCE(SUM(${refund.amount}), 0) FROM ${refund} WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)})
+)`;
 
 const AUDIT_CLOCK_SKEW_MS = 60_000;
 
@@ -1221,6 +1233,12 @@ export class CouponsService {
             : remainingOf(c, true);
         };
 
+        const lockedSpendOrderIds = await this.lockUnissuedSpendOrders(
+          tx,
+          autoCoupons.filter(({ issueTrigger }) => issueTrigger === 'spend'),
+          userId,
+        );
+
         for (const c of autoCoupons.toSorted((a, b) =>
           a.id < b.id ? -1 : 1,
         )) {
@@ -1290,60 +1308,131 @@ export class CouponsService {
           }
 
           if (c.issueTrigger === 'spend') {
-            const startsAt = c.validFrom ?? c.createdAt;
-            const [qualified, [{ value: issued }]] = await Promise.all([
-              tx
-                .select({ id: order.id })
-                .from(order)
-                .innerJoin(orderItem, eq(orderItem.orderId, order.id))
-                .innerJoin(organization, eq(organization.id, order.sellerId))
-                .where(
-                  and(
-                    eq(organization.currency, c.discountCurrency),
-                    ...(c.applicableOrganizationIds
-                      ? [inArray(order.sellerId, c.applicableOrganizationIds)]
-                      : []),
-                    eq(order.userId, userId),
-                    gte(order.paymentDate, startsAt),
-                    notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
-                  ),
+            const earned = lockedSpendOrderIds.length
+              ? await this.unissuedSpendOrderIds(
+                  tx,
+                  c,
+                  userId,
+                  lockedSpendOrderIds,
                 )
-                .groupBy(order.id, order.discount)
-                .having(
-                  sql`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0) - COALESCE(${order.discount}, 0) >= ${Number(c.issueMinSpend)}`,
-                ),
-              tx
-                .select({ value: count() })
-                .from(userCoupon)
-                .where(
-                  and(
-                    eq(userCoupon.couponId, c.id),
-                    eq(userCoupon.userId, userId),
-                    eq(userCoupon.source, 'spend'),
-                    gte(userCoupon.createdAt, startsAt),
-                  ),
-                ),
-            ]);
-
-            const deficit = qualified.length - issued;
-            const issuable =
-              deficit > 0 ? Math.min(deficit, await remainingCapacity(c)) : 0;
-            if (issuable > 0) {
+              : [];
+            const issuable = earned.length
+              ? Math.min(earned.length, await remainingCapacity(c))
+              : 0;
+            if (issuable > 0)
               await tx.insert(userCoupon).values(
-                Array.from({ length: issuable }, () => ({
+                earned.slice(0, issuable).map((sourceOrderId) => ({
                   id: randomUUID(),
                   couponId: c.id,
                   source: 'spend' as const,
+                  sourceOrderId,
                   userId,
                 })),
               );
-            }
           }
         }
       });
     } catch (error) {
       if (!isCouponDeleted(error)) throw error;
     }
+  }
+
+  private async unissuedSpendOrderIds(
+    tx: Pick<DrizzleDB, 'select'>,
+    c: Coupon,
+    userId: string,
+    orderIds?: string[],
+  ): Promise<string[]> {
+    const rows = await tx
+      .select({ id: order.id })
+      .from(order)
+      .innerJoin(organization, eq(organization.id, order.sellerId))
+      .where(
+        and(
+          orderIds && inArray(order.id, orderIds),
+          eq(organization.currency, c.discountCurrency),
+          c.applicableOrganizationIds
+            ? inArray(order.sellerId, c.applicableOrganizationIds)
+            : undefined,
+          eq(order.userId, userId),
+          gte(order.paymentDate, c.validFrom ?? c.createdAt),
+          notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
+          gte(ORDER_NET_AMOUNT, Number(c.issueMinSpend)),
+          notExists(
+            tx
+              .select({ id: userCoupon.id })
+              .from(userCoupon)
+              .where(
+                and(
+                  eq(userCoupon.couponId, c.id),
+                  eq(userCoupon.sourceOrderId, order.id),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(asc(order.paymentDate), asc(order.id));
+
+    return rows.map(({ id }) => id);
+  }
+
+  // 鎖住後才判定達標，同時進行的退款才不會漏收回；要先於券的鎖，退款是先鎖訂單再更新券
+  private async lockUnissuedSpendOrders(
+    tx: Pick<DrizzleDB, 'select'>,
+    spendCoupons: Coupon[],
+    userId: string,
+  ): Promise<string[]> {
+    const ids = new Set<string>();
+    for (const c of spendCoupons)
+      for (const id of await this.unissuedSpendOrderIds(tx, c, userId))
+        ids.add(id);
+    if (!ids.size) return [];
+
+    const locked = await tx
+      .select({ id: order.id })
+      .from(order)
+      .where(inArray(order.id, [...ids]))
+      .orderBy(asc(order.id))
+      .for('share');
+
+    return locked.map(({ id }) => id);
+  }
+
+  async revokeUnearnedSpendCoupons(
+    tx: Pick<DrizzleDB, 'delete' | 'select'>,
+    orderId: string,
+  ): Promise<void> {
+    await tx
+      .select({ id: order.id })
+      .from(order)
+      .where(eq(order.id, orderId))
+      .for('share');
+
+    await tx.delete(userCoupon).where(
+      and(
+        eq(userCoupon.sourceOrderId, orderId),
+        isNull(userCoupon.usedAt),
+        exists(
+          tx
+            .select({ id: order.id })
+            .from(order)
+            .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
+            .where(
+              and(
+                eq(order.id, userCoupon.sourceOrderId),
+                or(
+                  isNull(order.paymentDate),
+                  inArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
+                  and(
+                    gte(ORDER_AMOUNT, coupon.issueMinSpend),
+                    lt(ORDER_NET_AMOUNT, coupon.issueMinSpend),
+                  ),
+                ),
+              ),
+            ),
+        ),
+      ),
+    );
   }
 
   async getAvailable(
@@ -2057,14 +2146,19 @@ export class CouponsService {
   }
 
   async restore(
-    db: Pick<DrizzleDB, 'select' | 'update'>,
+    db: Pick<DrizzleDB, 'delete' | 'select' | 'update'>,
     applied: { code: string; orderId: string },
   ): Promise<void> {
     const [held] = await db
       .update(userCoupon)
       .set({ orderId: null, updatedAt: new Date(), usedAt: null })
       .where(eq(userCoupon.orderId, applied.orderId))
-      .returning({ couponId: userCoupon.couponId });
+      .returning({
+        couponId: userCoupon.couponId,
+        sourceOrderId: userCoupon.sourceOrderId,
+      });
+    if (held?.sourceOrderId)
+      await this.revokeUnearnedSpendCoupons(db, held.sourceOrderId);
 
     const [found] = await db
       .select({ id: coupon.id })

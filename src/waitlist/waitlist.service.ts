@@ -35,6 +35,7 @@ import {
 } from '../common/constants/timezone.js';
 import {
   buildFilterCondition,
+  buildPhoneFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
   localTimeText,
@@ -1040,6 +1041,11 @@ export class WaitlistService {
             WAITLIST_TICKET_DATE_FILTER_FIELDS,
             WAITLIST_TICKET_ENUM_FILTER_FIELDS,
             WAITLIST_TICKET_NUMBER_FILTER_FIELDS,
+            [],
+            [],
+            [],
+            [],
+            ['phoneNumber'],
           )
         : undefined,
       buildQuickFilterCondition({
@@ -1050,7 +1056,11 @@ export class WaitlistService {
         textConditions: (value) => [
           ilike(ticketNumber, `%${escapeLike(value)}%`),
           ilike(waitlistTicket.name, `%${escapeLike(value)}%`),
-          ilike(waitlistTicket.phoneNumber, `%${escapeLike(value)}%`),
+          buildPhoneFilterCondition(
+            waitlistTicket.phoneNumber,
+            'contains',
+            value,
+          ),
           ilike(waitlistTicket.email, `%${escapeLike(value)}%`),
           ilike(
             sql`${waitlistTicket.partySize}::text`,

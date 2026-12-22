@@ -248,6 +248,39 @@ describe('RolesGuard', () => {
     ).resolves.toBe(true);
   });
 
+  it('still lets a closed organization record a cash device collection', async () => {
+    const { context } = contextFor({ cashDevice: ['collection'] }, 'POST');
+
+    await expect(
+      guardFor({
+        userRole: 'user',
+        memberRole: 'member',
+        closed: true,
+      }).canActivate(context),
+    ).resolves.toBe(true);
+  });
+
+  it.each([
+    ['create'],
+    ['update'],
+    ['delete'],
+    ['refill'],
+    ['collection', 'refill'],
+  ])(
+    'keeps other cash device writes (%s, %s) blocked in a closed organization',
+    async (...actions) => {
+      const { context } = contextFor({ cashDevice: actions }, 'POST');
+
+      await expect(
+        guardFor({
+          userRole: 'user',
+          memberRole: 'owner',
+          closed: true,
+        }).canActivate(context),
+      ).rejects.toThrow(/read-only/);
+    },
+  );
+
   it('keeps a closed organization read-only for a platform admin', async () => {
     const { context } = contextFor({ menu: ['update'] }, 'PATCH');
 

@@ -252,6 +252,21 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "food_hygiene_digest": {
+    "subject": "{organizationName}：健康診断または衛生教育の対応が必要な従業員 {count} 名",
+    "title": "健康診断と衛生教育のお知らせ",
+    "intro": "{organizationName} には、健康診断または衛生教育が未完了、もしくは {days} 日以内に期限を迎える従業員が {count} 名います。完了後、従業員ページで日付を登録してください。",
+    "health_check_invalid": "健康診断が未登録または期限切れ：{count} 名",
+    "health_check_expiring": "健康診断の期限が {days} 日以内：{count} 名",
+    "hygiene_training_invalid": "衛生教育の時間不足：{count} 名",
+    "hygiene_training_expiring": "衛生教育の年度が {days} 日以内に終了、時間不足：{count} 名",
+    "missed_years": "時間が不足していた過去の年度",
+    "item": "{name}（{email}）",
+    "missed_year": "{name}（{email}）：{period}、{hours} 時間",
+    "action": "従業員を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "daily_sales_digest": {
     "subject": "{organizationName}：{date} の営業サマリー",
     "title": "昨日の営業サマリー",

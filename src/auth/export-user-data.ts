@@ -131,6 +131,7 @@ const POINT_TRANSACTION_COLUMNS = {
 const USER_COUPON_COLUMNS = {
   id: true,
   source: true,
+  sourceOrderId: true,
   orderId: true,
   usedAt: true,
   expiresAt: true,
@@ -294,42 +295,61 @@ const userData = async (userId: string) => {
   ]);
 
   const employeeIds = employees.map(({ id }) => id);
-  const [shifts, events, requests, leaveCases, payslips, taxIdentities] =
-    employeeIds.length
-      ? await Promise.all([
-          db.query.attendanceShift.findMany({
-            where: inArray(schema.attendanceShift.employeeId, employeeIds),
-            columns: { missingClockOutRemindedAt: false },
-            orderBy: schema.attendanceShift.startsAt,
-          }),
-          db.query.attendanceEvent.findMany({
-            where: inArray(schema.attendanceEvent.employeeId, employeeIds),
-            columns: { idempotencyKey: false },
-            orderBy: schema.attendanceEvent.occurredAt,
-          }),
-          db.query.attendanceRequest.findMany({
-            where: inArray(schema.attendanceRequest.employeeId, employeeIds),
-            columns: { reviewedBy: false },
-            orderBy: schema.attendanceRequest.startsAt,
-          }),
-          db.query.attendanceLeaveCase.findMany({
-            where: inArray(schema.attendanceLeaveCase.employeeId, employeeIds),
-            columns: { createdBy: false },
-            orderBy: schema.attendanceLeaveCase.startsAt,
-          }),
-          db.query.payrollStatement.findMany({
-            where: and(
-              inArray(schema.payrollStatement.employeeId, employeeIds),
-              eq(schema.payrollStatement.status, 'published'),
-            ),
-            columns: PAYSLIP_COLUMNS,
-            orderBy: schema.payrollStatement.month,
-          }),
-          db.query.payrollTaxIdentity.findMany({
-            where: inArray(schema.payrollTaxIdentity.employeeId, employeeIds),
-          }),
-        ])
-      : [[], [], [], [], [], []];
+  const [
+    shifts,
+    events,
+    requests,
+    leaveCases,
+    payslips,
+    taxIdentities,
+    healthChecks,
+    hygieneTrainings,
+  ] = employeeIds.length
+    ? await Promise.all([
+        db.query.attendanceShift.findMany({
+          where: inArray(schema.attendanceShift.employeeId, employeeIds),
+          columns: { missingClockOutRemindedAt: false },
+          orderBy: schema.attendanceShift.startsAt,
+        }),
+        db.query.attendanceEvent.findMany({
+          where: inArray(schema.attendanceEvent.employeeId, employeeIds),
+          columns: { idempotencyKey: false },
+          orderBy: schema.attendanceEvent.occurredAt,
+        }),
+        db.query.attendanceRequest.findMany({
+          where: inArray(schema.attendanceRequest.employeeId, employeeIds),
+          columns: { reviewedBy: false },
+          orderBy: schema.attendanceRequest.startsAt,
+        }),
+        db.query.attendanceLeaveCase.findMany({
+          where: inArray(schema.attendanceLeaveCase.employeeId, employeeIds),
+          columns: { createdBy: false },
+          orderBy: schema.attendanceLeaveCase.startsAt,
+        }),
+        db.query.payrollStatement.findMany({
+          where: and(
+            inArray(schema.payrollStatement.employeeId, employeeIds),
+            eq(schema.payrollStatement.status, 'published'),
+          ),
+          columns: PAYSLIP_COLUMNS,
+          orderBy: schema.payrollStatement.month,
+        }),
+        db.query.payrollTaxIdentity.findMany({
+          where: inArray(schema.payrollTaxIdentity.employeeId, employeeIds),
+        }),
+        db.query.attendanceHealthCheck.findMany({
+          where: inArray(schema.attendanceHealthCheck.employeeId, employeeIds),
+          orderBy: schema.attendanceHealthCheck.checkedOn,
+        }),
+        db.query.attendanceHygieneTraining.findMany({
+          where: inArray(
+            schema.attendanceHygieneTraining.employeeId,
+            employeeIds,
+          ),
+          orderBy: schema.attendanceHygieneTraining.trainedOn,
+        }),
+      ])
+    : [[], [], [], [], [], [], [], []];
 
   return {
     exportedAt: new Date(),
@@ -351,6 +371,8 @@ const userData = async (userId: string) => {
       events,
       requests,
       leaveCases,
+      healthChecks,
+      hygieneTrainings,
       payslips,
       taxIdentities: taxIdentities.map((identity) => ({
         employeeId: identity.employeeId,

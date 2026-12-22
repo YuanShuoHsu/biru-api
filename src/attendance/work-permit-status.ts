@@ -15,7 +15,7 @@ const workPermitApplicableSql = sql`(${attendanceEmployee.legalStatus} IN (${sql
   sql`, `,
 )}) AND (${attendanceEmployee.terminatedAt} IS NULL OR ${attendanceEmployee.terminatedAt} > now()))`;
 
-const platformTodaySql = sql`(now() AT TIME ZONE ${PLATFORM_TIMEZONE})::date`;
+export const platformTodaySql = sql`(now() AT TIME ZONE ${PLATFORM_TIMEZONE})::date`;
 
 const coverageStartSql = sql`greatest(${platformTodaySql}, (${attendanceEmployee.hiredAt} AT TIME ZONE ${PLATFORM_TIMEZONE})::date)`;
 
