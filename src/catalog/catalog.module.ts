@@ -4,6 +4,8 @@ import { ImagesModule } from '../images/images.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 
 import { AdminCatalogController } from './admin-catalog.controller.js';
+import { CatalogImportService } from './catalog-import.service.js';
+import { CatalogImportsController } from './catalog-imports.controller.js';
 import { CatalogMenuEventsService } from './catalog-menu-events.service.js';
 import { CatalogService } from './catalog.service.js';
 import { StoreCatalogImagesController } from './store-catalog-images.controller.js';
@@ -15,10 +17,16 @@ import { StoreExclusiveCatalogController } from './store-exclusive-catalog.contr
   imports: [ImagesModule, InventoryModule],
   controllers: [
     AdminCatalogController,
+    CatalogImportsController,
     StoreCatalogController,
     StoreExclusiveCatalogController,
     StoreCatalogImagesController,
   ],
-  providers: [CatalogMenuEventsService, CatalogService, StoreCatalogService],
+  providers: [
+    CatalogImportService,
+    CatalogMenuEventsService,
+    CatalogService,
+    StoreCatalogService,
+  ],
 })
 export class CatalogModule {}

@@ -83,6 +83,7 @@ const selectChain = (rows: unknown[]) => {
 
 const createService = ({
   applied = null,
+  cashDevice = { id: 'cash-device' },
   closedAt = null,
   consumeError,
   lowStock = [],
@@ -99,6 +100,7 @@ const createService = ({
     discount: number;
     itemDiscounts: number[];
   } | null;
+  cashDevice?: { id: string } | null;
   closedAt?: Date | null;
   consumeError?: Error;
   lowStock?: { id: string; name: Record<string, string> }[];
@@ -130,6 +132,7 @@ const createService = ({
 
   const db = {
     query: {
+      cashDevice: { findFirst: vi.fn().mockResolvedValue(cashDevice) },
       order: {
         findFirst: vi.fn(({ columns }: { columns: object }) =>
           Promise.resolve(
@@ -242,7 +245,60 @@ describe('OrdersService.createOrder', () => {
           null,
         ),
       ).rejects.toThrow('cashUnavailableForMode');
-      expect(db.query.organization.findFirst).not.toHaveBeenCalled();
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('門市沒有啟用中的現金機台時不能付現金', async () => {
+      const { db, service } = createService({ cashDevice: null });
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ payment: 'Cash' }),
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
+      ).rejects.toThrow('cashUnavailableForStore');
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('門市有啟用中的現金機台時可以付現金', async () => {
+      const { service } = createService();
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ payment: 'Cash' }),
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
+      ).resolves.toMatchObject({ id: 'receipt' });
+    });
+
+    it('付現的訂單送出後機台才停用，重送仍回原本的訂單', async () => {
+      const dto = dtoOf({ payment: 'Cash' });
+      const { service } = createService({
+        cashDevice: null,
+        replayed: {
+          id: 'receipt',
+          idempotencyFingerprint: fingerprintOf(dto),
+        },
+      });
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dto,
+          null,
+          'zh-TW',
+          'key',
+          sessionOf('counter'),
+        ),
+      ).resolves.toMatchObject({ id: 'receipt' });
     });
 
     it.each([undefined, '+886223456789'])(

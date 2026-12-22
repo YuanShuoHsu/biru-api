@@ -796,8 +796,16 @@ export class PointsService {
     tx: Pick<DrizzleDB, 'select'>,
     orderId: string,
   ): Promise<number> {
-    const [{ revoked }] = await tx
+    return (await this.revokedPoints(tx, [orderId])).get(orderId) ?? 0;
+  }
+
+  private async revokedPoints(
+    db: Pick<DrizzleDB, 'select'>,
+    orderIds: string[],
+  ): Promise<Map<string | null, number>> {
+    const rows = await db
       .select({
+        orderId: pointTransaction.orderId,
         revoked:
           sql<number>`-COALESCE(SUM(${pointTransaction.points}), 0)`.mapWith(
             Number,
@@ -806,12 +814,13 @@ export class PointsService {
       .from(pointTransaction)
       .where(
         and(
-          eq(pointTransaction.orderId, orderId),
+          inArray(pointTransaction.orderId, orderIds),
           eq(pointTransaction.type, 'revoke'),
         ),
-      );
+      )
+      .groupBy(pointTransaction.orderId);
 
-    return revoked;
+    return new Map(rows.map(({ orderId, revoked }) => [orderId, revoked]));
   }
 
   /** 尚未 lazy 入點的訂單，依付款當下的快照算出它應得多少點 */
@@ -877,6 +886,8 @@ export class PointsService {
       )
       .groupBy(order.id, pointSetting.id);
 
+    const revoked = await this.revokedPoints(this.db, orderIds);
+
     return new Map(
       rows.flatMap((row) => {
         const points = expectedPointsFor(
@@ -885,7 +896,14 @@ export class PointsService {
           row.amountPerPoint,
         );
 
-        return points === null ? [] : [[row.orderId, points] as const];
+        return points === null
+          ? []
+          : [
+              [
+                row.orderId,
+                Math.max(points - (revoked.get(row.orderId) ?? 0), 0),
+              ] as const,
+            ];
       }),
     );
   }
@@ -1184,7 +1202,10 @@ export class PointsService {
           (sum, row) => sum + row.remainingPoints,
           0,
         );
-        if (balance < -points) throw badRequestError('insufficient');
+        if (balance < -points)
+          throw badRequestError('adjustInsufficient', {
+            available: Math.max(balance, 0),
+          });
 
         let deficit = -points;
         for (const holding of holdings) {

@@ -260,7 +260,8 @@ export interface ResolvedOrderItem {
   id: string;
   addOns: OrderItemAddOnSnapshot[];
   catalogItemId: string;
-  comboMenuSectionIds: string[];
+  // 套餐選到的品項所屬分類；不是套餐時為 null
+  comboMenuSectionIds: string[] | null;
   cupSeal: CupSeal | null;
   leadTimeMinutes: number;
   menuItemId: string;
@@ -904,7 +905,8 @@ export class OrderPricingService {
         itemPrice,
       );
       const addOns = cartItem.addOns.map((addOn) => resolveAddOn(item, addOn));
-      for (const group of comboGroupsOf(item)) {
+      const itemComboGroups = comboGroupsOf(item);
+      for (const group of itemComboGroups) {
         const count = comboSelectionCount(cartItem.addOns, group);
         if (count < group.minSelectionCount || count > group.maxSelectionCount)
           throw optionsInvalid(item);
@@ -926,11 +928,13 @@ export class OrderPricingService {
         catalogItemId: item.catalogItemId,
         menuItemName: getName(item.name),
         menuSectionIds: sectionAncestry(parentSectionIdOf, item.menuSectionId),
-        comboMenuSectionIds: addOns.flatMap(({ menuSectionId, snapshot }) =>
-          snapshot.comboGroupId
-            ? sectionAncestry(parentSectionIdOf, menuSectionId)
-            : [],
-        ),
+        comboMenuSectionIds: itemComboGroups.length
+          ? addOns.flatMap(({ menuSectionId, snapshot }) =>
+              snapshot.comboGroupId
+                ? sectionAncestry(parentSectionIdOf, menuSectionId)
+                : [],
+            )
+          : null,
         unitPrice: Math.max(0, unitPrice).toFixed(2),
         // 訂單成立當下的幣別快照；店家日後改幣別不影響已成立的訂單
         priceCurrency,

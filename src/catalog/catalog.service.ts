@@ -863,6 +863,10 @@ export class CatalogService {
     private readonly imageStorage: ImageStorageService,
   ) {}
 
+  within(tx: Transaction): CatalogService {
+    return new CatalogService(tx as DrizzleDB, this.imageStorage);
+  }
+
   private async validateParentSection(
     tx: Transaction,
     ownerOrganizationId: string | null,

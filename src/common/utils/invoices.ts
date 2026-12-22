@@ -90,6 +90,8 @@ export const IN_FLIGHT_PRINT_JOB_STATUSES = [
   'unknown',
 ] as const satisfies InvoicePrintJob['status'][];
 
+export const INVOICE_VOIDED_AT_ECPAY = 'INVOICE_VOIDED_AT_ECPAY';
+
 export const withPrintJob = <
   TInvoice extends { printJobs: InvoicePrintJob[] },
 >({

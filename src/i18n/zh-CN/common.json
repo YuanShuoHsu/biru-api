@@ -253,9 +253,9 @@
     "forbidden": "你没有权限访问此数据",
     "internalServerError": "内部服务器错误",
     "organizationClosed": "此门店已停止营业",
-    "organizationHasOpenWork": "尚有 {orders} 笔未完成的订单、{unreconciledOrders} 笔仍在向绿界确认付款结果的异常订单、{tickets} 张候位中的号码牌，请先完成或取消订单与号码牌，并等付款结果确认完毕后再停业",
+    "organizationHasOpenWork": "尚有 {orders} 笔未完成的订单、{unreconciledOrders} 笔仍在向绿界确认付款结果的异常订单、{tickets} 张排队中的号码牌，请先完成或取消订单与号码牌，并等付款结果确认完毕后再停业",
     "organizationNotFound": "找不到此门店。",
-    "organizationReadOnly": "此门店已停业，菜单、库存、优惠券、候位与店家设置仅供查看",
+    "organizationReadOnly": "此门店已停业，菜单、库存、优惠券、排队与店家设置仅供查看",
     "returnUrlNotAllowed": "不允许使用此返回网址",
     "smtpTestFailed": "测试邮件发送失败，请检查 SMTP 设置后再试",
     "statsSinceNotMonthStart": "开始时间必须是平台时区的月初",
@@ -272,6 +272,7 @@
     "imageStorageUnavailable": "图片存储暂时无法使用，请稍后再试"
   },
   "imports": {
+    "importCatalogSectionNotFound": "找不到这个名称的品牌分类，请先建立分类或确认名称",
     "importColumnCountMismatch": "这一行的字段数与标题行不同",
     "importFileInvalid": "请上传不超过 1 MB 的 CSV 文件",
     "importFileMalformed": "CSV 格式不正确：请确认标题行没有空白或重复的字段名称，且引号都成对",
@@ -285,6 +286,8 @@
     "importInventoryLevelOnUpdate": "已有食材不能通过导入修改库存，请清空这一栏，改用盘点调整",
     "importModifierAmbiguous": "“{line}”有多个同名的选项，无法判断要用哪一个，请先在后台改名",
     "importModifierDuplicated": "“{line}”在文件中已有另一行绑定，一个选项只能有一份食谱",
+    "importModifierGroupAmbiguous": "“{line}”有多个同名的选项组，无法判断要用哪一个，请先在后台改名",
+    "importModifierGroupNotFound": "找不到“{line}”这个选项组，请先建立选项组或确认名称",
     "importModifierNotFound": "找不到“{line}”这个选项，请写成“选项组名称=选项名称”，并确认繁体中文名称与后台相同",
     "importNameAmbiguous": "已有多条同名的数据，无法判断要更新哪一条，请先在后台改名",
     "importNameDuplicated": "文件中已有同名的行",
@@ -537,6 +540,7 @@
   "orders": {
     "cardUnavailableOnTablet": "店内平板无法使用信用卡与 Apple Pay，请改用其他付款方式",
     "cashUnavailableForMode": "此点餐方式无法使用现金付款",
+    "cashUnavailableForStore": "门店目前不收现金，请改用其他付款方式",
     "eligibleQuantityExceeded": "「{name}」每笔订单限购 {maxValue} 份",
     "embeddedPaymentAlreadyRequested": "这笔付款已送出，请刷新页面查看结果，或重新开始付款",
     "embeddedPaymentUnavailable": "此付款方式无法在本页付款，请选择其他付款方式",
@@ -597,6 +601,7 @@
     "specialHoursTooLong": "特殊营业日最长只能设置一年。"
   },
   "points": {
+    "adjustInsufficient": "本店发出且未过期的猫罐头只剩 {available} 个，最多只能扣 {available} 个",
     "adjustOwnerOnly": "本店对同一会员当日补发与扣除的猫罐头合计超过 {maxPoints} 个，只有拥有者能调整",
     "adjustSelf": "不能调整自己的猫罐头",
     "insufficient": "猫罐头不足",

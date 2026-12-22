@@ -37,6 +37,24 @@
     "body": "주문 {orderNumber}의 세금계산서에 대해 ECPay에서 결과를 받지 못했습니다. 시스템이 10분마다 ECPay에 확인합니다. 현재 미발행은 {unissued}건입니다.",
     "body_rejected": "ECPay가 주문 {orderNumber}의 세금계산서를 거절했습니다: {rejection}. 시스템이 10분마다 다시 시도합니다. 현재 미발행은 {unissued}건입니다."
   },
+  "staff_invoice_numbers": {
+    "exhausted": {
+      "title": "사용할 수 있는 세금계산서 번호가 없습니다",
+      "body": "{period}에 사용할 수 있는 세금계산서 번호가 없어 발행할 수 없습니다. 재정부 플랫폼에서 번호를 추가로 받아 주세요."
+    },
+    "low": {
+      "title": "세금계산서 번호가 얼마 남지 않았습니다",
+      "body": "{period}의 세금계산서 번호가 {remaining}개 남았습니다. 모두 사용하면 발행할 수 없습니다. 재정부 플랫폼에서 번호를 추가로 받아 주세요."
+    },
+    "nextTermMissing": {
+      "title": "다음 기간의 세금계산서 번호가 준비되지 않았습니다",
+      "body": "{period}에 활성화된 세금계산서 번호가 아직 없어 기간이 바뀌면 발행할 수 없습니다. 재정부 플랫폼에서 번호를 받았는지 확인해 주세요."
+    },
+    "syncFailed": {
+      "title": "세금계산서 번호 동기화 실패",
+      "body": "동기화가 연속으로 실패해 {period}의 세금계산서 번호가 충분한지 확인할 수 없습니다. 시스템이 1시간마다 다시 시도합니다."
+    }
+  },
   "staff_order_problem": {
     "title": "{organizationName}: 결제 문제",
     "body": "{orderNumber}번 주문의 결제에 문제가 있습니다. 확인해 주세요."

@@ -182,6 +182,33 @@ describe('DonateCodesService', () => {
     ]);
   });
 
+  it('已有存下的捐贈碼時，電子發票平台沒有回應也不拖住啟動', async () => {
+    await db.insert(schema.donateCode).values({ code: '919', name: '協會' });
+    let respond!: (response: Response) => void;
+    vi.spyOn(globalThis, 'fetch').mockReturnValue(
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+    );
+
+    await service.onModuleInit();
+    expect(service.getAll()).toEqual([{ donateCode: '919', donateNm: '協會' }]);
+
+    respond(
+      new Response(
+        JSON.stringify([{ donateCode: '25885', donateNm: '新協會' }]),
+      ),
+    );
+    await vi.waitFor(async () =>
+      expect(await db.select().from(schema.donateCode)).toMatchObject([
+        { code: '25885' },
+      ]),
+    );
+    expect(service.getAll()).toEqual([
+      { donateCode: '25885', donateNm: '新協會' },
+    ]);
+  });
+
   it('更新成功時以新清單取代存下的捐贈碼', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(

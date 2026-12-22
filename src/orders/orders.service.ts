@@ -34,6 +34,7 @@ import {
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 import { auditLog } from '../db/schema/audit.js';
+import { cashDevice } from '../db/schema/cash-devices.js';
 import type {
   EcpayAttemptRefundReason,
   EcpayIntegration,
@@ -95,6 +96,7 @@ import {
 } from '../common/utils/data-grid-sort.js';
 import {
   IN_FLIGHT_PRINT_JOB_STATUSES,
+  INVOICE_VOIDED_AT_ECPAY,
   toActiveInvoice,
   toInvoiceBuyer,
   withPrintJob,
@@ -387,14 +389,20 @@ const ORDER_RECEIPT_INVOICE_COLUMNS = {
   updatedAt: true,
 } as const;
 
+const PRINT_JOB_ORDER = [
+  asc(eq(invoicePrintJob.status, 'cancelled')),
+  desc(invoicePrintJob.createdAt),
+];
+
 const ADMIN_ORDER_RELATIONS = {
   invoices: {
     with: {
       printJobs: {
-        where: inArray(invoicePrintJob.status, [
-          ...IN_FLIGHT_PRINT_JOB_STATUSES,
-        ]),
-        orderBy: desc(invoicePrintJob.createdAt),
+        where: or(
+          inArray(invoicePrintJob.status, [...IN_FLIGHT_PRINT_JOB_STATUSES]),
+          eq(invoicePrintJob.errorCode, INVOICE_VOIDED_AT_ECPAY),
+        ),
+        orderBy: PRINT_JOB_ORDER,
         limit: 1,
       },
     },
@@ -643,12 +651,28 @@ export class OrdersService {
     organizationSlug: string,
     context: { isTablet: boolean; mode: OrderMode },
   ): Promise<PaymentAvailabilityResponseDto[]> {
-    await this.getOrgBySlug(organizationSlug);
+    const org = await this.getOrgBySlug(organizationSlug);
+    const hasCashDevice = await this.hasActiveCashDevice(org.id);
 
     return paymentMethodEnum.enumValues.map((paymentMethod) => ({
       paymentMethod,
-      unavailableReason: paymentUnavailableReason(paymentMethod, context),
+      unavailableReason: paymentUnavailableReason(paymentMethod, {
+        ...context,
+        hasCashDevice,
+      }),
     }));
+  }
+
+  private async hasActiveCashDevice(organizationId: string): Promise<boolean> {
+    const device = await this.db.query.cashDevice.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(cashDevice.organizationId, organizationId),
+        eq(cashDevice.status, 'active'),
+      ),
+    });
+
+    return !!device;
   }
 
   private async resolvePickupTime(
@@ -693,12 +717,6 @@ export class OrdersService {
     sharedCartCookies?: SharedCartCookies,
     isTablet = false,
   ): Promise<OrderReceiptResponseDto> {
-    const unavailableReason = paymentUnavailableReason(dto.payment, {
-      isTablet,
-      mode: dto.mode,
-    });
-    if (unavailableReason) throw badRequestError(unavailableReason);
-
     if (
       paymentIntegrationOf(dto.payment) === 'embedded' &&
       !hasConsumerContact(dto.customer)
@@ -744,6 +762,14 @@ export class OrdersService {
     if (replayed) return this.findOrderReceipt(org.id, replayed.id);
 
     if (org.closedAt) throw organizationClosedError();
+
+    const unavailableReason = paymentUnavailableReason(dto.payment, {
+      hasCashDevice:
+        dto.payment === 'Cash' && (await this.hasActiveCashDevice(org.id)),
+      isTablet,
+      mode: dto.mode,
+    });
+    if (unavailableReason) throw badRequestError(unavailableReason);
 
     const pickupTime = isPickup
       ? await this.resolvePickupTime(org, dto.pickupTime)

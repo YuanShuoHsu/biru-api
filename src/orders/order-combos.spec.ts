@@ -433,7 +433,7 @@ describe('下單的套餐與加購價', () => {
     });
     expect(
       (await resolve(line('pasta', choice(null, 'latte')))).comboMenuSectionIds,
-    ).toEqual([]);
+    ).toBeNull();
   });
 
   it('加購價與促銷價取較便宜的，和點餐菜單一致；快照不帶套餐欄位', async () => {

@@ -227,7 +227,7 @@ export const planImportRows = <T, E>(
 export const insertImportAudit = async (
   tx: Pick<DrizzleDB, 'select' | 'insert'>,
   target: { resource: AuditResource; id: string; via?: AuditSubTable },
-  organizationId: string,
+  organizationId: string | null,
   actor: ImportActor,
   before: AuditRow | undefined,
   after: AuditRow | undefined,
