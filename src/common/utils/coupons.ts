@@ -1,5 +1,6 @@
 import { and, eq, gt, gte, isNull, lte, or, sql } from 'drizzle-orm';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
+import { organization } from '../../db/schema/organizations.js';
 import { isForeignKeyViolation, pgConstraint } from './pg-errors.js';
 
 // 排除點數兌換券：僅能以點數兌換取得，不參與輸碼／領取／自動發放
@@ -9,6 +10,13 @@ export const applicableToOrganization = (organizationId: string) =>
   or(
     isNull(coupon.applicableOrganizationIds),
     sql`${organizationId} = ANY(${coupon.applicableOrganizationIds})`,
+  );
+
+export const usableAtOpenStore = () =>
+  or(
+    isNull(coupon.applicableOrganizationIds),
+    // RQB 會改寫 sql fragment 內的 Column，跨表欄位須寫死別名
+    sql`EXISTS (SELECT 1 FROM ${organization} AS "org" WHERE "org"."id" = ANY(${coupon.applicableOrganizationIds}) AND "org"."closed_at" IS NULL)`,
   );
 
 export const usableInCurrency = (currency: string) =>

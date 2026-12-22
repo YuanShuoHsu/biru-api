@@ -58,6 +58,7 @@ import {
   applicableToOrganization,
   isCouponDeleted,
   notPointsRedeem,
+  usableAtOpenStore,
   usableInCurrency,
   walletCouponUnexpired,
   withinCapacity,
@@ -1172,6 +1173,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         isNotNull(coupon.issueTrigger),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
       ),
     });
@@ -1570,11 +1572,11 @@ export class CouponsService {
         withinValidity(),
         userId
           ? or(
-              withinCapacity(),
+              and(withinCapacity(), usableAtOpenStore()),
               // RQB 會改寫 sql fragment 內的 Column，跨表欄位須寫死別名
               sql`EXISTS (SELECT 1 FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'claimed')`,
             )
-          : withinCapacity(),
+          : and(withinCapacity(), usableAtOpenStore()),
       ),
       orderBy: [desc(coupon.createdAt)],
     });
@@ -1610,6 +1612,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         eq(coupon.isClaimable, true),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
       );
     const found = await this.db.query.coupon.findFirst({ where: claimable() });
@@ -1774,6 +1777,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         eq(coupon.isClaimable, true),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
         withinCapacity(),
       ),
