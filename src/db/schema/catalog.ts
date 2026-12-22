@@ -141,10 +141,13 @@ export const catalogItemAddOn = pgTable(
       () => catalogSection.id,
       { onDelete: 'cascade' },
     ),
+    // 加購價；null 為原價
+    price: numeric('price', { precision: 10, scale: 2 }),
     sortOrder: integer('sort_order').notNull().default(0),
     ...timestamps,
   },
   (table) => [
+    check('catalogItemAddOn_price', sql`${table.price} >= 0`),
     index('catalogItemAddOn_addOnCatalogItemId_idx').on(
       table.addOnCatalogItemId,
     ),
@@ -163,6 +166,83 @@ export const catalogItemAddOn = pgTable(
 ).enableRLS();
 
 export type CatalogItemAddOn = typeof catalogItemAddOn.$inferSelect;
+
+export const catalogItemComboGroup = pgTable(
+  'catalog_item_combo_group',
+  {
+    id: text('id').primaryKey(),
+    catalogItemId: text('catalog_item_id')
+      .notNull()
+      .references(() => catalogItem.id, { onDelete: 'cascade' }),
+    displayName: jsonb('display_name').notNull().$type<LocalizedText>(),
+    minSelectionCount: integer('min_selection_count').notNull().default(1),
+    maxSelectionCount: integer('max_selection_count').notNull().default(1),
+    // 套餐價已含的單點價；選到更貴的品項時補差額，null 為不補
+    includedPrice: numeric('included_price', { precision: 10, scale: 2 }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    index('catalogItemComboGroup_catalogItemId_idx').on(table.catalogItemId),
+    check(
+      'catalogItemComboGroup_selection_count',
+      sql`${table.minSelectionCount} >= 0 AND ${table.maxSelectionCount} >= 1 AND ${table.minSelectionCount} <= ${table.maxSelectionCount}`,
+    ),
+    check(
+      'catalogItemComboGroup_included_price',
+      sql`${table.includedPrice} >= 0`,
+    ),
+  ],
+).enableRLS();
+
+export type CatalogItemComboGroup = typeof catalogItemComboGroup.$inferSelect;
+
+export const catalogItemComboChoice = pgTable(
+  'catalog_item_combo_choice',
+  {
+    id: text('id').primaryKey(),
+    catalogItemComboGroupId: text('catalog_item_combo_group_id')
+      .notNull()
+      .references(() => catalogItemComboGroup.id, { onDelete: 'cascade' }),
+    choiceCatalogItemId: text('choice_catalog_item_id').references(
+      () => catalogItem.id,
+      { onDelete: 'cascade' },
+    ),
+    choiceCatalogSectionId: text('choice_catalog_section_id').references(
+      () => catalogSection.id,
+      { onDelete: 'cascade' },
+    ),
+    // 指定的加價，優先於群組的 included_price；null 為依群組計算
+    priceAdjustment: numeric('price_adjustment', { precision: 10, scale: 2 }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    index('catalogItemComboChoice_choiceCatalogItemId_idx').on(
+      table.choiceCatalogItemId,
+    ),
+    index('catalogItemComboChoice_choiceCatalogSectionId_idx').on(
+      table.choiceCatalogSectionId,
+    ),
+    uniqueIndex('catalogItemComboChoice_groupId_choiceCatalogItemId_uidx').on(
+      table.catalogItemComboGroupId,
+      table.choiceCatalogItemId,
+    ),
+    uniqueIndex(
+      'catalogItemComboChoice_groupId_choiceCatalogSectionId_uidx',
+    ).on(table.catalogItemComboGroupId, table.choiceCatalogSectionId),
+    check(
+      'catalogItemComboChoice_one_target',
+      sql`num_nonnulls(${table.choiceCatalogItemId}, ${table.choiceCatalogSectionId}) = 1`,
+    ),
+    check(
+      'catalogItemComboChoice_price_adjustment',
+      sql`${table.priceAdjustment} >= 0`,
+    ),
+  ],
+).enableRLS();
+
+export type CatalogItemComboChoice = typeof catalogItemComboChoice.$inferSelect;
 
 // https://docs.cloud.google.com/food-ai/reference/rest/v1beta/projects.locations.menus#ModifierGroup
 export const catalogModifierGroup = pgTable(
@@ -342,6 +422,7 @@ export const catalogItemRelations = relations(catalogItem, ({ one, many }) => ({
     references: [catalogSection.id],
   }),
   addOns: many(catalogItemAddOn, { relationName: 'catalogItemAddOns' }),
+  comboGroups: many(catalogItemComboGroup),
   modifierGroups: many(catalogItemModifierGroup),
   excludedModifiers: many(catalogItemExcludedModifier),
 }));
@@ -360,6 +441,35 @@ export const catalogItemAddOnRelations = relations(
     }),
     addOnCatalogSection: one(catalogSection, {
       fields: [catalogItemAddOn.addOnCatalogSectionId],
+      references: [catalogSection.id],
+    }),
+  }),
+);
+
+export const catalogItemComboGroupRelations = relations(
+  catalogItemComboGroup,
+  ({ one, many }) => ({
+    catalogItem: one(catalogItem, {
+      fields: [catalogItemComboGroup.catalogItemId],
+      references: [catalogItem.id],
+    }),
+    choices: many(catalogItemComboChoice),
+  }),
+);
+
+export const catalogItemComboChoiceRelations = relations(
+  catalogItemComboChoice,
+  ({ one }) => ({
+    catalogItemComboGroup: one(catalogItemComboGroup, {
+      fields: [catalogItemComboChoice.catalogItemComboGroupId],
+      references: [catalogItemComboGroup.id],
+    }),
+    choiceCatalogItem: one(catalogItem, {
+      fields: [catalogItemComboChoice.choiceCatalogItemId],
+      references: [catalogItem.id],
+    }),
+    choiceCatalogSection: one(catalogSection, {
+      fields: [catalogItemComboChoice.choiceCatalogSectionId],
       references: [catalogSection.id],
     }),
   }),

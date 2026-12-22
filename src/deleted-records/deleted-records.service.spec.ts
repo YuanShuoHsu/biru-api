@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { v4 as uuidv4 } from 'uuid';
@@ -1009,6 +1009,65 @@ describe('DeletedRecordsService 目錄資料', () => {
         .from(schema.catalogItem)
         .where(eq(schema.catalogItem.id, 'brand')),
     ).toEqual([{ id: 'brand' }]);
+  });
+
+  it('刪除套餐群組或套餐品項後，群組與選項一起還原', async () => {
+    await db.insert(schema.catalogItem).values([
+      { id: 'set', name: { 'zh-TW': '午間套餐' } },
+      { id: 'americano', name: { 'zh-TW': '美式' } },
+    ]);
+    await db.insert(schema.catalogItemComboGroup).values({
+      id: 'drink',
+      catalogItemId: 'set',
+      displayName: { 'zh-TW': '飲品' },
+      includedPrice: '90',
+    });
+    await db.insert(schema.catalogItemComboChoice).values({
+      id: 'drink-americano',
+      catalogItemComboGroupId: 'drink',
+      choiceCatalogItemId: 'americano',
+    });
+    const batchOf = async (recordId: string) => {
+      const [{ batchId }] = await db
+        .select({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.recordId, recordId));
+      return batchId;
+    };
+
+    await db
+      .delete(schema.catalogItemComboGroup)
+      .where(eq(schema.catalogItemComboGroup.id, 'drink'));
+    const {
+      data: [deletedGroup],
+    } = await service.list({ sortBy: 'deletedAt', sortDirection: 'desc' });
+    expect(deletedGroup).toMatchObject({
+      recordId: 'drink',
+      tableName: 'catalog_item_combo_group',
+      canRestore: true,
+    });
+    await service.restore([await batchOf('drink')], admin);
+
+    await db.delete(schema.catalogItem).where(eq(schema.catalogItem.id, 'set'));
+    expect(await db.select().from(schema.catalogItemComboChoice)).toEqual([]);
+    await service.restore([await batchOf('set')], admin);
+
+    expect(
+      await db.query.catalogItemComboGroup.findMany({
+        columns: { id: true, includedPrice: true },
+        with: { choices: { columns: { id: true, choiceCatalogItemId: true } } },
+      }),
+    ).toEqual([
+      {
+        id: 'drink',
+        includedPrice: '90.00',
+        choices: [{ id: 'drink-americano', choiceCatalogItemId: 'americano' }],
+      },
+    ]);
+
+    await db
+      .delete(schema.catalogItem)
+      .where(inArray(schema.catalogItem.id, ['set', 'americano']));
   });
 
   it('連同門市上架列與覆寫列一起刪的目錄資料，仍以目錄資料列出並可還原', async () => {
