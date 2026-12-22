@@ -57,6 +57,7 @@ import {
   ExpectedPointsDto,
   ExpectedPointsResponseDto,
 } from './dto/expected-points.dto.js';
+import { OrderQuoteDto, OrderQuoteResponseDto } from './dto/order-quote.dto.js';
 import {
   KitchenOrderResponseDto,
   KitchenOrdersQueryDto,
@@ -161,6 +162,16 @@ export class OrdersController {
       dto,
       session?.user.id || null,
     );
+  }
+
+  @Post('quote')
+  @Throttle({ default: { limit: 300, ttl: minutes(1) } })
+  @ApiOperation({ summary: '計算購物車金額，不建立訂單' })
+  quote(
+    @Param('organizationSlug') organizationSlug: string,
+    @Body() dto: OrderQuoteDto,
+  ): Promise<OrderQuoteResponseDto> {
+    return this.ordersService.quote(organizationSlug, dto);
   }
 
   @Get()

@@ -60,7 +60,7 @@ export const orderErrorCodes = [
   'tableNumberOutOfRange',
 ] as const;
 
-type OrderErrorCode = (typeof orderErrorCodes)[number];
+export type OrderErrorCode = (typeof orderErrorCodes)[number];
 
 const errorBody = (code: OrderErrorCode, args?: Record<string, unknown>) => ({
   code,

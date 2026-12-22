@@ -5,6 +5,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { eq, inArray } from 'drizzle-orm';
 import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
+import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
 import {
   catalogItem,
   catalogItemExcludedModifier,
@@ -348,6 +349,38 @@ describe('PublicMenusService.findOrderMenu', () => {
       await db
         .update(catalogModifier)
         .set({ servingTemperatures: null })
+        .where(eq(catalogModifier.id, 'boba'));
+    }
+  });
+
+  it('自備杯選項回傳每杯折的金額，其他選項為 null，加購品項底下也是', async () => {
+    const db = drizzle(client, { schema });
+    await db
+      .update(catalogModifier)
+      .set({ customerProvidedCup: true })
+      .where(eq(catalogModifier.id, 'boba'));
+
+    try {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+
+      for (const groups of [
+        sections.get('drinks')?.menuItems[0].modifierGroups,
+        sections.get('tea')?.menuItems[0].addOns[0].menuItems[0].modifierGroups,
+      ])
+        expect(
+          groups?.[0].modifiers.map(({ id, ownCupDiscount }) => [
+            id,
+            ownCupDiscount,
+          ]),
+        ).toEqual([
+          ['boba', OWN_CUP_DISCOUNT],
+          ['jelly', null],
+        ]);
+    } finally {
+      await db
+        .update(catalogModifier)
+        .set({ customerProvidedCup: false })
         .where(eq(catalogModifier.id, 'boba'));
     }
   });
