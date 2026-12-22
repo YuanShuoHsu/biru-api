@@ -3,6 +3,8 @@ import {
   parseDataGovResources,
   parseHealthGrades,
   parseLaborGrades,
+  parseLaborRates,
+  parseMinimumWages,
   rocPeriod,
 } from './rule-source.js';
 
@@ -98,6 +100,34 @@ describe('Official insurance grade sources', () => {
       '一般勞工',
     );
     expect(grades.get('2026-01')).toEqual([45800]);
+  });
+  it('reads the minimum wage whichever calendar the effective date column is labelled with', () => {
+    const wage = [
+      {
+        effectiveFrom: '2026-01',
+        minimumMonthlyWageCents: '2950000',
+        minimumHourlyWageCents: '19600',
+      },
+    ];
+    for (const column of ['實施日期（西元）', '實施日期（民國）'])
+      expect(
+        parseMinimumWages([
+          {
+            '內容/調整金額（新台幣）': '月薪29,500、時薪196',
+            [column]: '20260101',
+          },
+        ]),
+      ).toEqual(wage);
+  });
+  it('reads the labor and employment insurance rates only when every row agrees', () => {
+    const row = { 勞保普通費率: '11.5%', 就保費率: '1%', 投保薪資: '11100' };
+    expect(parseLaborRates([row, { ...row, 投保薪資: '12540' }])).toEqual({
+      laborPercentBp: 1150,
+      employmentPercentBp: 100,
+    });
+    expect(parseLaborRates([row, { ...row, 勞保普通費率: '12%' }])).toBeNull();
+    expect(parseLaborRates([{ 投保薪資: '11100' }])).toBeNull();
+    expect(parseLaborRates([])).toBeNull();
   });
   it('parses the health ladder past its byte order mark', () => {
     const csv =
