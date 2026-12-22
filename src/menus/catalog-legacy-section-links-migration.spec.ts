@@ -1,11 +1,14 @@
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 
 import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { migrateStore } from '../../scripts/menu-catalog-migration.js';
-import { migrationsBefore } from '../../test/migrations-before.js';
+import {
+  migrationsBefore,
+  migrationsWithout,
+} from '../../test/migrations-before.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -33,8 +36,7 @@ describe(`${MIGRATION}：清空舊分類外鍵，跟隨品牌的售價清成 nul
   let publicMenus: PublicMenusService;
   const folders: string[] = [];
 
-  const migrateBefore = async (tag: string) => {
-    const folder = migrationsBefore(tag);
+  const migrateFrom = async (folder: string) => {
     folders.push(folder);
     await migrate(db, { migrationsFolder: folder });
   };
@@ -53,8 +55,8 @@ describe(`${MIGRATION}：清空舊分類外鍵，跟隨品牌的售價清成 nul
       } as unknown as MenuStockService,
     );
 
-    // 舊菜單照 PR 2 以前的 schema 建，跑搬移腳本，再套用到這個 migration 之前
-    await migrateBefore('0367_catalog_store_rows');
+    // 舊菜單照 PR 2 以前的 schema 建，跑搬移腳本，再套用這個以外的 migration
+    await migrateFrom(migrationsBefore('0367_catalog_store_rows'));
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -93,7 +95,7 @@ describe(`${MIGRATION}：清空舊分類外鍵，跟隨品牌的售價清成 nul
       apply: true,
       log: () => {},
     });
-    await migrateBefore(MIGRATION);
+    await migrateFrom(migrationsWithout(MIGRATION));
 
     // 搬移之後門市自己改過的售價、加價與品牌之後改過的促銷，都要留著
     await client.exec(`
@@ -140,7 +142,7 @@ describe(`${MIGRATION}：清空舊分類外鍵，跟隨品牌的售價清成 nul
       ['cake', '90'],
     ]);
 
-    await migrate(db, { migrationsFolder: './drizzle' });
+    await client.exec(readFileSync(`./drizzle/${MIGRATION}.sql`, 'utf8'));
 
     expect(await orderMenuOf('org')).toEqual(before);
     expect(await orderMenuOf('other')).toEqual(otherBefore);
