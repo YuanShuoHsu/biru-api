@@ -67,11 +67,8 @@ describe('MenusController pdf downloads', () => {
 
 describe('MenusController 改在品牌目錄編輯的舊內容端點', () => {
   let app: INestApplication<App>;
-  const updateMenuSection = vi
-    .fn()
-    .mockResolvedValue({ id: 'section-1', image: null });
   // 停用的端點若還呼叫服務，就會因為方法不存在而回 500
-  const menusService = { updateMenuSection };
+  const menusService = {};
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -104,6 +101,10 @@ describe('MenusController 改在品牌目錄編輯的舊內容端點', () => {
   });
 
   it.each([
+    ['get', '/menus/menu-1/menu-sections'],
+    ['get', '/menu-sections/section-1'],
+    ['patch', '/menu-sections/section-1'],
+    ['get', '/menu-sections/section-1/menu-items'],
     ['post', '/menus/menu-1/menu-sections'],
     ['patch', '/menus/menu-1/menu-sections/reorder'],
     ['delete', '/menus/menu-1/menu-sections'],
@@ -141,23 +142,6 @@ describe('MenusController 改在品牌目錄編輯的舊內容端點', () => {
     expect(response.body).toMatchObject({
       code: 'menuMovedToCatalog',
       message: expect.stringContaining('品牌目錄') as string,
-    });
-  });
-
-  it('分類只能改本店的工作站', async () => {
-    await request(app.getHttpServer())
-      .patch('/menu-sections/section-1')
-      .send({ name: { 'zh-TW': '飲品' } })
-      .expect(400);
-    expect(updateMenuSection).not.toHaveBeenCalled();
-
-    await request(app.getHttpServer())
-      .patch('/menu-sections/section-1')
-      .send({ kitchenStationId: 'station-1' })
-      .expect(200);
-    expect(updateMenuSection).toHaveBeenCalledWith({
-      where: { id: 'section-1' },
-      data: { kitchenStationId: 'station-1' },
     });
   });
 

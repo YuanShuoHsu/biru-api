@@ -657,7 +657,7 @@ describe('PublicMenusService.findOrderMenu', () => {
         ?.menuItems[0];
 
       expect(latte?.offers).toMatchObject([
-        { id: 'latte-offer', price: '150.00', priceSpecification: promo },
+        { id: 'latte-offer', price: '150', priceSpecification: promo },
       ]);
 
       await db
