@@ -17,6 +17,7 @@ import {
 import { I18nContext } from 'nestjs-i18n';
 
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
+import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import {
   buildFilterCondition,
   buildQuickFilterCondition,
@@ -332,10 +333,14 @@ export class SuppliersService {
   }
 
   async remove(supplierId: string): Promise<void> {
-    const deleted = await this.db
-      .delete(supplier)
-      .where(eq(supplier.id, supplierId))
-      .returning({ id: supplier.id });
+    const deleted = await this.db.transaction((tx) =>
+      deleteRetainingReferences(tx, 'supplier', supplierId, () =>
+        tx
+          .delete(supplier)
+          .where(eq(supplier.id, supplierId))
+          .returning({ id: supplier.id }),
+      ),
+    );
     if (!deleted.length) throw notFoundError('supplierNotFound');
   }
 
@@ -343,15 +348,21 @@ export class SuppliersService {
     await this.db.transaction(async (tx) => {
       for (const id of ids) {
         await startDeletedRecordBatch(tx);
-        const deleted = await tx
-          .delete(supplier)
-          .where(
-            and(
-              eq(supplier.organizationId, organizationId),
-              eq(supplier.id, id),
-            ),
-          )
-          .returning({ id: supplier.id });
+        const deleted = await deleteRetainingReferences(
+          tx,
+          'supplier',
+          id,
+          () =>
+            tx
+              .delete(supplier)
+              .where(
+                and(
+                  eq(supplier.organizationId, organizationId),
+                  eq(supplier.id, id),
+                ),
+              )
+              .returning({ id: supplier.id }),
+        );
         if (!deleted.length) throw notFoundError('supplierNotFound');
       }
     });

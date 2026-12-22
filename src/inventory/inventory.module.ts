@@ -55,6 +55,7 @@ import { SuppliersService } from './suppliers.service.js';
     SuppliersService,
   ],
   exports: [
+    IngredientPriceHistoryService,
     InventoryNotificationsService,
     InventoryTransactionsService,
     MenuStockService,

@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { NotFoundException } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
+import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
@@ -13,6 +14,7 @@ import {
   recipe,
   supplier,
 } from '../db/schema/inventory.js';
+import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
@@ -266,6 +268,203 @@ describe('SuppliersService.findOne', () => {
       );
 
       expect(await historyOfMatcha()).toHaveLength(1);
+    });
+  });
+
+  describe('刪除後還原', () => {
+    const actor = { id: 'amy', name: 'Amy', email: 'amy@example.com' };
+
+    const restore = async (...recordIds: string[]) => {
+      const { rows } = await client.query<{ batch_id: number }>(
+        `select batch_id from deleted_record where table_name = 'supplier' and record_id = any($1)`,
+        [recordIds],
+      );
+      await new DeletedRecordsService(
+        db as unknown as DrizzleDB,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        { emit: vi.fn() } as unknown as EventEmitter2,
+        {} as never,
+        {} as never,
+        new IngredientPriceHistoryService(db as unknown as DrizzleDB),
+      ).restore(
+        rows.map(({ batch_id }) => batch_id),
+        actor,
+      );
+    };
+
+    const supplierIds = async () =>
+      Object.fromEntries(
+        (
+          await db
+            .select({ id: ingredient.id, supplierId: ingredient.supplierId })
+            .from(ingredient)
+        ).map(({ id, supplierId }) => [id, supplierId]),
+      );
+
+    const histories = () =>
+      db
+        .select({
+          price: ingredientPriceHistory.price,
+          supplierId: ingredientPriceHistory.supplierId,
+          createdBy: ingredientPriceHistory.createdBy,
+        })
+        .from(ingredientPriceHistory)
+        .orderBy(asc(ingredientPriceHistory.createdAt));
+
+    beforeEach(async () => {
+      await client.exec('truncate deleted_record, audit_log');
+      await db
+        .update(ingredient)
+        .set({
+          price: '500',
+          eligibleQuantity: '1000',
+          eligibleQuantityUnitCode: 'GRM',
+        })
+        .where(eq(ingredient.id, 'apple'));
+      await db.insert(ingredientPriceHistory).values({
+        id: 'initial',
+        ingredientId: 'apple',
+        price: '500',
+        eligibleQuantity: '1000',
+        eligibleQuantityUnitCode: 'GRM',
+        supplierId: 'supplier',
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      });
+    });
+
+    it('接回食材、報價、進貨單與採購單，報價沒變時不重複記', async () => {
+      await client.exec(`
+        insert into inventory_receipt (id, organization_id, received_at, supplier_id) values ('receipt', '${ORG}', now(), 'supplier');
+        insert into purchase_order (id, organization_id, supplier_id) values ('order', '${ORG}', 'supplier');
+      `);
+
+      await service.remove('supplier');
+      expect(await supplierIds()).toEqual({
+        apple: null,
+        untranslated: null,
+        zebra: null,
+      });
+      await restore('supplier');
+
+      expect(await supplierIds()).toEqual({
+        apple: 'supplier',
+        untranslated: 'supplier',
+        zebra: 'supplier',
+      });
+      expect(await histories()).toEqual([
+        { price: '500.00', supplierId: 'supplier', createdBy: null },
+      ]);
+      const { rows } = await client.query(
+        'select supplier_id from inventory_receipt union all select supplier_id from purchase_order',
+      );
+      expect(rows).toEqual([
+        { supplier_id: 'supplier' },
+        { supplier_id: 'supplier' },
+      ]);
+      const audits = await db.select().from(schema.auditLog);
+      expect(audits).toHaveLength(1);
+      expect(JSON.stringify(audits[0].changes)).not.toMatch(
+        /references|apple/i,
+      );
+    });
+
+    it('刪除期間改過報價的食材，接回時記一筆供應商的報價', async () => {
+      await service.remove('supplier');
+      const [changed] = await db
+        .update(ingredient)
+        .set({ price: '600' })
+        .where(eq(ingredient.id, 'apple'))
+        .returning();
+      await new IngredientPriceHistoryService(
+        db as unknown as DrizzleDB,
+      ).record(db as unknown as DrizzleDB, changed);
+      await restore('supplier');
+
+      expect(await histories()).toEqual([
+        { price: '500.00', supplierId: 'supplier', createdBy: null },
+        { price: '600.00', supplierId: null, createdBy: null },
+        { price: '600.00', supplierId: 'supplier', createdBy: 'amy' },
+      ]);
+    });
+
+    it('不蓋掉後來改選的供應商，也不接回已改由食譜製成或屬於其他門市的食材', async () => {
+      await db
+        .insert(supplier)
+        .values({ id: 'chosen', name: '八女', organizationId: ORG });
+      await client.exec(`
+        insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+        insert into recipe (id, name, organization_id) values ('syrup', '{"zh-TW":"糖漿"}', '${ORG}');
+      `);
+
+      await service.remove('supplier');
+      await client.exec(`
+        update ingredient set supplier_id = 'chosen' where id = 'apple';
+        update ingredient set recipe_id = 'syrup' where id = 'zebra';
+        update ingredient set organization_id = 'other' where id = 'untranslated';
+      `);
+      await restore('supplier');
+
+      expect(await supplierIds()).toEqual({
+        apple: 'chosen',
+        untranslated: null,
+        zebra: null,
+      });
+    });
+
+    it('批次刪除的每筆各自接回自己的食材', async () => {
+      await db
+        .insert(supplier)
+        .values({ id: 'second', name: '八女', organizationId: ORG });
+      await db
+        .update(ingredient)
+        .set({ supplierId: 'second' })
+        .where(eq(ingredient.id, 'zebra'));
+
+      await service.removeMany(ORG, ['supplier', 'second']);
+      await restore('second');
+      expect(await supplierIds()).toEqual({
+        apple: null,
+        untranslated: null,
+        zebra: 'second',
+      });
+
+      await restore('supplier');
+      expect(await supplierIds()).toEqual({
+        apple: 'supplier',
+        untranslated: 'supplier',
+        zebra: 'second',
+      });
+    });
+
+    it('沒有記下引用的舊紀錄照舊還原', async () => {
+      await db.delete(supplier).where(eq(supplier.id, 'supplier'));
+      await restore('supplier');
+
+      expect((await service.findOne('supplier')).ingredients).toEqual([]);
+    });
+
+    it('整間門市刪除再還原時，食材與報價保有原本的供應商', async () => {
+      await client.query('delete from organization where id = $1', [ORG]);
+      const { rows } = await client.query(
+        `select table_name, data ->> 'supplier_id' as supplier_id, data ? 'restore_references' as has_references from deleted_record where table_name in ('supplier', 'ingredient', 'ingredient_price_history') order by table_name, record_id`,
+      );
+
+      expect(rows).toEqual([
+        ...['ingredient', 'ingredient', 'ingredient'].map((table_name) => ({
+          table_name,
+          supplier_id: 'supplier',
+          has_references: false,
+        })),
+        {
+          table_name: 'ingredient_price_history',
+          supplier_id: 'supplier',
+          has_references: false,
+        },
+        { table_name: 'supplier', supplier_id: null, has_references: false },
+      ]);
     });
   });
 

@@ -1040,6 +1040,7 @@ describe('EquipmentService', () => {
         { emit: vi.fn() } as unknown as EventEmitter2,
         {} as never,
         {} as never,
+        {} as never,
       );
 
     const withHistory = async () => {

@@ -32,6 +32,7 @@ describe('DeletedRecordsService.restore', () => {
       { emit: vi.fn() } as unknown as EventEmitter2,
       { store } as never,
       {} as never,
+      {} as never,
     );
   }, 60_000);
 
@@ -143,6 +144,7 @@ describe('DeletedRecordsService.restore', () => {
       { emit: vi.fn() } as unknown as EventEmitter2,
       {} as never,
       {} as never,
+      {} as never,
     );
     await db.insert(deletedRecord).values({
       batchId: 100,
@@ -218,6 +220,7 @@ describe('DeletedRecordsService.restore', () => {
       { emit: vi.fn() } as unknown as EventEmitter2,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await serviceRestored.restore([batchId], {
@@ -264,6 +267,7 @@ describe('DeletedRecordsService.list', () => {
       {} as never,
       {} as never,
       {} as EventEmitter2,
+      {} as never,
       {} as never,
       {} as never,
     );
@@ -562,6 +566,7 @@ describe('DeletedRecordsService 還原平台管理員身分加入的成員', () 
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
       {} as never,
       {} as never,
     );
@@ -941,6 +946,7 @@ describe('DeletedRecordsService 目錄資料', () => {
       {} as never,
       {} as never,
       { emit } as unknown as EventEmitter2,
+      {} as never,
       {} as never,
       {} as never,
     );
@@ -1342,6 +1348,7 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
       {} as never,
       {} as never,
       {} as EventEmitter2,
+      {} as never,
       {} as never,
       {} as never,
     );
