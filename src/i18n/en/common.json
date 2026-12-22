@@ -271,6 +271,7 @@
     "imageStorageUnavailable": "The image storage is temporarily unavailable. Please try again later."
   },
   "imports": {
+    "importCatalogSectionNotFound": "No brand section has this name. Create the section first or check the name.",
     "importColumnCountMismatch": "This row has a different number of columns from the header row.",
     "importFileInvalid": "Please upload a CSV file of up to 1 MB.",
     "importFileMalformed": "The CSV is malformed. Make sure the header row has no blank or duplicate column names and every quote is closed.",
@@ -284,6 +285,8 @@
     "importInventoryLevelOnUpdate": "Stock of an existing ingredient cannot be changed by import. Clear this column and adjust it with a stock count instead.",
     "importModifierAmbiguous": "“{line}”: several options have this name, so it is unclear which one to use. Rename them in the admin first.",
     "importModifierDuplicated": "“{line}”: another row in the file is already linked to this option. An option can have only one recipe.",
+    "importModifierGroupAmbiguous": "“{line}”: several option groups have this name, so it is unclear which one to use. Rename them in the admin first.",
+    "importModifierGroupNotFound": "“{line}”: no option group has this name. Create the group first or check the name.",
     "importModifierNotFound": "“{line}”: no option has this name. Write it as \"group name=option name\", using the same Traditional Chinese names as in the admin.",
     "importNameAmbiguous": "Several existing records have this name, so it is unclear which one to update. Rename them in the admin first.",
     "importNameDuplicated": "Another row in the file has the same name.",
