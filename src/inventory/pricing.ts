@@ -10,7 +10,8 @@ import {
   recipeIngredient,
   supplier,
 } from '../db/schema/inventory.js';
-import { offer } from '../db/schema/menus.js';
+import { catalogItem } from '../db/schema/catalog.js';
+import { menuItem, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 type Package = Pick<
@@ -145,8 +146,13 @@ export const recipeCostSql = (
   `;
 };
 
+const pricedListing = alias(menuItem, 'priced_listing');
+const pricedCatalogItem = alias(catalogItem, 'priced_catalog_item');
+
 export const menuItemPriceSql = (menuItemId: PgColumn): SQL => sql`(
-  SELECT ${offer.price} FROM ${offer}
+  SELECT COALESCE(${offer.price}, ${pricedCatalogItem.suggestedPrice}) FROM ${offer}
+  JOIN ${menuItem} AS ${pricedListing} ON ${pricedListing.id} = ${offer.menuItemId}
+  LEFT JOIN ${catalogItem} AS ${pricedCatalogItem} ON ${pricedCatalogItem.id} = ${pricedListing.catalogItemId}
   WHERE ${offer.menuItemId} = ${menuItemId}
   ORDER BY ${offer.createdAt} ASC, ${offer.id} ASC
   LIMIT 1

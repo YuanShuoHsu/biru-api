@@ -12,6 +12,7 @@ export const catalogErrorCodes = [
   'catalogItemAddOnSelf',
   'catalogItemAddOnTargetNotFound',
   'catalogItemAddOnTargetRequired',
+  'catalogItemDiscontinued',
   'catalogItemExcludedModifierOwnerMismatch',
   'catalogItemFixedSpiceLevelAdjustable',
   'catalogItemListed',

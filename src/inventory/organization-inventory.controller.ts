@@ -62,6 +62,7 @@ import {
 import { InventoryTransactionWithShortfallsResponseDto } from './dto/inventory-transaction-response.dto.js';
 import { RecipePaginationQueryDto } from './dto/recipe-pagination-query.dto.js';
 import {
+  MenuItemRecipeDetailResponseDto,
   RecipeListResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
@@ -366,6 +367,23 @@ export class OrganizationInventoryController {
       ),
       recipeBookPdfName(organizationSlug),
     );
+  }
+
+  @Get('catalog-modifiers/:catalogModifierId/recipe')
+  @Roles({ inventory: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '取得目錄選項在本店的食譜' })
+  async findCatalogModifierRecipe(
+    @OrganizationId() organizationId: string,
+    @Param('catalogModifierId') catalogModifierId: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<MenuItemRecipeDetailResponseDto> {
+    return {
+      recipe: await this.recipesService.findOneByCatalogModifier(
+        organizationId,
+        catalogModifierId,
+        canReadPurchasing,
+      ),
+    };
   }
 
   @Post('recipes')
