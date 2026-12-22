@@ -111,17 +111,16 @@ const isBannedNow = (): SQL =>
     or(isNull(user.banExpires), gt(user.banExpires, new Date())),
   )!;
 
-const booleanEquals = (
-  field: typeof user.banned | typeof user.emailSubscribed,
-  value: boolean,
-): SQL => {
+type UserBooleanColumn = (typeof user)[BooleanFilterField];
+
+const booleanEquals = (field: UserBooleanColumn, value: boolean): SQL => {
   if (field !== user.banned) return eq(field, value);
 
   return value ? isBannedNow() : not(isBannedNow());
 };
 
 const buildBooleanFilterCondition = (
-  field: typeof user.banned | typeof user.emailSubscribed,
+  field: UserBooleanColumn,
   operator: EnumFilterOperator,
   value: string,
 ): SQL | undefined => {
@@ -144,7 +143,7 @@ const buildBooleanFilterCondition = (
 
 // 快速搜尋的布林欄位可同時命中兩個標籤(已停權+使用中),兩者都要納入 OR
 const buildBooleanQuickFilterCondition = (
-  column: typeof user.banned | typeof user.emailSubscribed,
+  column: UserBooleanColumn,
   value: string,
 ): SQL | undefined => {
   const values = value.split(',').filter(Boolean);
@@ -244,6 +243,8 @@ export class UsersService {
         banned: (value) => buildBooleanQuickFilterCondition(user.banned, value),
         emailSubscribed: (value) =>
           buildBooleanQuickFilterCondition(user.emailSubscribed, value),
+        emailVerified: (value) =>
+          buildBooleanQuickFilterCondition(user.emailVerified, value),
         role: (value) => buildEnumFilterCondition(user.role, 'isAnyOf', value),
       },
       fieldMap: {},
@@ -285,6 +286,7 @@ export class UsersService {
           createdAt: user.createdAt,
           email: user.email,
           emailSubscribed: user.emailSubscribed,
+          emailVerified: user.emailVerified,
           firstName: user.firstName,
           lang: user.lang,
           lastName: user.lastName,

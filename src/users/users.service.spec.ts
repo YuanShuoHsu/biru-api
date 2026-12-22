@@ -31,6 +31,7 @@ describe('UsersService.listUsers filters', () => {
         name: 'Active',
         email: 'active@example.com',
         firstName: 'A',
+        emailVerified: true,
         phoneNumber: '+886912345678',
         role: 'user',
       },
@@ -165,6 +166,33 @@ describe('UsersService.listUsers filters', () => {
     ]);
   });
 
+  it('可依 email 是否已驗證篩選、快速搜尋與排序，並回傳驗證狀態', async () => {
+    const unverified = ['expired', 'forever', 'legacy', 'until'];
+
+    expect(
+      await idsOf({
+        filterField: 'emailVerified',
+        filterOperator: 'is',
+        filterValue: 'false',
+      }),
+    ).toEqual(unverified);
+    expect(
+      await idsOf({
+        quickFilterEnums: ['emailVerified:false'],
+        quickFilterValue: 'zzz-no-text-match',
+      }),
+    ).toEqual(unverified);
+
+    const { data } = await service.listUsers({
+      limit: 1,
+      sortBy: 'emailVerified',
+      sortDirection: 'desc',
+    } as Parameters<UsersService['listUsers']>[0]);
+    expect(data).toEqual([
+      expect.objectContaining({ id: 'active', emailVerified: true }),
+    ]);
+  });
+
   it('同值排序以 id 決定順序，分頁不重複也不漏', async () => {
     const page = async (offset: number) =>
       (
@@ -245,6 +273,7 @@ describe('UsersService 頭像', () => {
       'deletable',
       'email',
       'emailSubscribed',
+      'emailVerified',
       'firstName',
       'hasSession',
       'id',
