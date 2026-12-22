@@ -1126,6 +1126,42 @@ describe('PointsService.findAllForOrganization', () => {
     );
   });
 
+  it('部分退款收回的點數從訂單可得點數扣掉，全數收回時為 0', async () => {
+    await addPaidOrder('partial', ORG, 'amy', { unitPrice: '500' });
+    await addPaidOrder('unsettled', ORG, 'amy', { unitPrice: '500' });
+    await addPaidOrder('full', ORG, 'amy', { unitPrice: '500' });
+    await service.earnForOrder(db as unknown as DrizzleDB, 'partial');
+    await service.earnForOrder(db as unknown as DrizzleDB, 'full');
+    const before = await service.expectedPoints([
+      'partial',
+      'unsettled',
+      'full',
+    ]);
+    const revoke = (orderId: string, refundedRatio: number) =>
+      service.revokeForOrder(db as unknown as DrizzleDB, {
+        orderBecomesTerminal: false,
+        orderId,
+        refundedRatio,
+      });
+
+    await revoke('partial', 0.2);
+    await revoke('partial', 0.5);
+    await revoke('unsettled', 0.5);
+    await revoke('full', 1);
+
+    const half = before.get('partial')! / 2;
+    expect(half).toBeGreaterThan(0);
+    expect(
+      await service.expectedPoints(['partial', 'unsettled', 'full']),
+    ).toEqual(
+      new Map([
+        ['partial', half],
+        ['unsettled', half],
+        ['full', 0],
+      ]),
+    );
+  });
+
   it('下單前預估點數與未付款訂單的預估一致', async () => {
     await addPaidOrder('unpaid', ORG, 'amy', {
       discount: '3',
