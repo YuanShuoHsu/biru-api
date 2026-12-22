@@ -5,6 +5,8 @@ import { CRON_ENABLED } from '../common/constants/cron.js';
 import type { ImageOrphansService } from '../images/image-orphans.service.js';
 import type { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
+import type { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
+import type { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import type { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import type { StaffNotificationsService } from '../push/staff-notifications.service.js';
 import type { NameModerationService } from '../users/name-moderation.service.js';
@@ -91,6 +93,43 @@ describe('TasksService.handleExpiredLotsCron', () => {
     await service.handleExpiredLotsCron();
 
     expect(refresh.mock.calls).toEqual([['a'], ['b']]);
+  });
+});
+
+describe('TasksService 會員等級通知', () => {
+  const expireDue = vi.fn<MemberTiersService['expireDue']>();
+  const notifyPending =
+    vi.fn<MemberTierNotificationsService['notifyPending']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(8), { expireDue }, ...Array<undefined>(12), {
+    notifyPending,
+  });
+
+  it.each([
+    ['handleMemberTierChangesCron', CronExpression.EVERY_HOUR],
+    ['handleMemberTierRetentionReminderCron', CronExpression.EVERY_DAY_AT_10AM],
+  ])('%s 只在 CRON_ENABLED 時執行', (handler, cronTime) => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(TasksService.prototype, handler)
+          ?.value as object,
+      ),
+    ).toMatchObject({ cronTime, disabled: !CRON_ENABLED });
+  });
+
+  it('到期評定失敗時仍寄出尚未通知的變更', async () => {
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    expireDue.mockRejectedValue(new Error('db down'));
+    notifyPending.mockResolvedValue(0);
+
+    await service.handleMemberTierExpiryCron();
+
+    expect(notifyPending).toHaveBeenCalledWith();
+    logged.mockRestore();
   });
 });
 

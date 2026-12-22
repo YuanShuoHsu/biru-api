@@ -23,6 +23,7 @@ import {
 
 // https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html
 const DELETE_BATCH_SIZE = 1000;
+const GOOGLE_AVATAR_URL = /^https:\/\/lh\d+\.googleusercontent\.com\//;
 
 @Injectable()
 export class ImageStorageService {
@@ -103,7 +104,15 @@ export class ImageStorageService {
     );
   }
 
-  private isStoredUrl(kind: ImageKind, url: string) {
+  // 會員能自填任意 https 網址，原樣公開會讓瀏覽者的瀏覽器連到會員指定的主機
+  publicMemberImage(image: string | null): string | null {
+    return image &&
+      (this.isStoredUrl('user', image) || GOOGLE_AVATAR_URL.test(image))
+      ? image
+      : null;
+  }
+
+  private isStoredUrl(kind: ImageKind | 'user', url: string) {
     if (!this.storage) return false;
 
     const key = url.slice(this.storage.publicUrl.length);

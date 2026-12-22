@@ -295,9 +295,9 @@ describe('QrCardPdfService', () => {
   it.each(languagesEnum.enumValues)(
     'has glyphs in both weights of its font for every %s label',
     (lang) => {
-      const { orderTickets, qrCards } = translationsOf(lang);
+      const { orderModes, qrCards } = translationsOf(lang);
       const text = [
-        ...Object.values(orderTickets.modes as Record<string, string>),
+        ...Object.values(orderModes as Record<string, string>),
         ...Object.values(qrCards as Record<string, string>),
       ].join('');
 

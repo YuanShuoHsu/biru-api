@@ -13,8 +13,12 @@ export class MenuSectionResponseDto {
   @ApiPropertyOptional()
   parentSectionId: string | null;
 
-  @ApiProperty({ type: LocalizedTextDto })
-  name: LocalizedText;
+  @ApiProperty({
+    type: LocalizedTextDto,
+    nullable: true,
+    description: '本店分類設定列沒有名稱，名稱在 catalogSectionId 的目錄分類',
+  })
+  name: LocalizedText | null;
 
   @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
   description: LocalizedText | null;
@@ -23,19 +27,17 @@ export class MenuSectionResponseDto {
   imageUrl: string | null;
 
   @ApiProperty({
-    description:
-      '工作單印表機；null 時沿用上層分類，最上層也沒設就印到預設工作單印表機',
-    nullable: true,
-    type: String,
-  })
-  orderTicketPrinterId: string | null;
-
-  @ApiProperty({
     description: '工作站；null 時沿用上層分類',
     nullable: true,
     type: String,
   })
   kitchenStationId: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  catalogSectionId: string | null;
+
+  @ApiProperty({ description: '在本店點餐菜單隱藏這個分類與其下所有品項' })
+  hidden: boolean;
 
   @ApiProperty()
   createdAt: Date;

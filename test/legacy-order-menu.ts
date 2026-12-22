@@ -153,6 +153,7 @@ const mapModifierGroups = (
         .filter((mod) => mod.availability !== 'Discontinued')
         .map((mod) => ({
           ...withImageRefUrl('modifier', mod),
+          modifierGroupId: group.id,
           priceCurrency,
           displayName: localize(mod.displayName, lang) || '',
           servingTemperatures: servingTemperaturesOf.get(mod.id) ?? null,

@@ -56,8 +56,6 @@ import {
 } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
-import type { OrderTicketJob, Printer } from '../db/schema/printers.js';
-import { orderTicketJob, printer } from '../db/schema/printers.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
@@ -195,11 +193,6 @@ import {
   personalDataCutoff,
 } from './guest-personal-data.js';
 import { isProblemAwaitingRecheck } from './problem-recheck.js';
-import {
-  IN_FLIGHT_ORDER_TICKET_STATUSES,
-  orderTicketPrinterIdsOf,
-  toOrderTicketJobDto,
-} from './order-ticket.service.js';
 import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import {
@@ -257,6 +250,9 @@ const PAYMENT_WINDOW_MS = 60 * 60 * 1000;
 const MIN_PAYMENT_WINDOW_MS = 10 * 60 * 1000;
 
 export const MAX_PAYMENT_ATTEMPTS_PER_ORDER = 10;
+
+const CANCELLED_RECHECK_DELAY_MS = DAY_MS;
+const CANCELLED_RECHECK_WINDOW_MS = 7 * DAY_MS;
 
 // 金額欄位是 numeric(10,2)，超過會在寫入時變成 500
 const MAX_ORDER_AMOUNT = 99_999_999.99;
@@ -404,34 +400,20 @@ const ADMIN_ORDER_RELATIONS = {
     },
   },
   items: true,
-  orderTicketJobs: {
-    where: ne(orderTicketJob.status, 'cancelled'),
-    orderBy: asc(orderTicketJob.createdAt),
-    with: { printer: { columns: { name: true } } },
-  },
 } as const;
 
 const toAdminOrderWithInvoice = <
   TOrder extends Omit<OrderResponseDto, 'invoice'> & {
     invoices: (Invoice & { printJobs: InvoicePrintJob[] })[];
-    orderTicketJobs: (OrderTicketJob & {
-      printer: Pick<Printer, 'name'> | null;
-    })[];
   },
 >(
   found: TOrder,
 ) => {
-  const { invoice: active, orderTicketJobs, ...rest } = toActiveInvoice(found);
+  const { invoice: active, ...rest } = toActiveInvoice(found);
 
   return toAdminOrder({
     ...rest,
     invoice: active && withPrintJob(active),
-    orderTicketJobs: orderTicketJobs
-      .filter(({ status }) =>
-        IN_FLIGHT_ORDER_TICKET_STATUSES.some((inFlight) => inFlight === status),
-      )
-      .map(toOrderTicketJobDto),
-    orderTicketPrinterIds: orderTicketPrinterIdsOf(orderTicketJobs),
   });
 };
 
@@ -1265,31 +1247,25 @@ export class OrdersService {
 
   async listKitchenOrders(
     organizationSlug: string,
-    { printerId, stationId }: KitchenOrdersQueryDto,
+    { stationId }: KitchenOrdersQueryDto,
   ): Promise<KitchenOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
-    const [{ id: kitchenStationId } = { id: null }] =
-      printerId || stationId
-        ? await this.db
-            .select({ id: kitchenStation.id })
-            .from(kitchenStation)
-            .leftJoin(printer, eq(printer.kitchenStationId, kitchenStation.id))
-            .where(
-              and(
-                eq(kitchenStation.organizationId, org.id),
-                printerId ? eq(printer.id, printerId) : undefined,
-                stationId ? eq(kitchenStation.id, stationId) : undefined,
-              ),
-            )
-            .limit(1)
-        : [];
-
-    if ((printerId || stationId) && !kitchenStationId) return [];
+    const [station] = stationId
+      ? await this.db
+          .select({ id: kitchenStation.id })
+          .from(kitchenStation)
+          .where(
+            and(
+              eq(kitchenStation.id, stationId),
+              eq(kitchenStation.organizationId, org.id),
+            ),
+          )
+      : [];
+    if (stationId && !station) return [];
 
     const stationItem =
-      kitchenStationId &&
-      (await this.kitchenStationItemFilter(org.id, kitchenStationId));
+      station && (await this.kitchenStationItemFilter(org.id, station.id));
 
     await this.orderFiringService.fireDue(org.id);
 
@@ -1975,7 +1951,12 @@ export class OrdersService {
         current && findTransition('payment', current.orderStatus, toStatus);
       if (
         rule &&
-        (!rule.enforcesStock || (await this.isRevivable(tx, current.id)))
+        (!rule.enforcesStock ||
+          (await this.isRevivable(
+            tx,
+            current.id,
+            toPaymentDate(body.PaymentDate),
+          )))
       ) {
         const transition = (db: typeof tx) =>
           this.runTransition(db, rule, [current.id], {
@@ -2050,8 +2031,9 @@ export class OrdersService {
 
   // 取消後才付款：比照下單時的檢查，確定現在還能照原單製作才補回
   private async isRevivable(
-    tx: Pick<DrizzleDB, 'select'>,
+    tx: Pick<DrizzleDB, 'query' | 'select'>,
     orderId: string,
+    paidAt: Date | undefined,
   ): Promise<boolean> {
     const [found] = await tx
       .select({
@@ -2070,8 +2052,12 @@ export class OrdersService {
     if (found.mode === 'pickup') {
       if (!found.pickupTime || found.pickupTime <= now) return false;
     } else {
+      // 沒有取餐時間的訂單要當場做，付款太久才得知時顧客已經離開
+      if (paidAt && paidAt.getTime() < now.getTime() - PAYMENT_WINDOW_MS)
+        return false;
+
       const specialHours = await findSpecialHours(
-        this.db,
+        tx,
         found.sellerId,
         new Date(now.getTime() - DAY_MS),
         new Date(now.getTime() + DAY_MS),
@@ -2208,15 +2194,16 @@ export class OrdersService {
     }[]
   > {
     const now = Date.now();
+    const columns = {
+      confirmationNumber: order.confirmationNumber,
+      id: order.id,
+      orderStatus: order.orderStatus,
+      paymentDeadline: PAYMENT_DEADLINE,
+      paymentMethod: order.paymentMethod,
+    };
 
-    const candidates = await this.db
-      .select({
-        confirmationNumber: order.confirmationNumber,
-        id: order.id,
-        orderStatus: order.orderStatus,
-        paymentDeadline: PAYMENT_DEADLINE,
-        paymentMethod: order.paymentMethod,
-      })
+    const open = await this.db
+      .select(columns)
       .from(order)
       .where(
         or(
@@ -2229,6 +2216,48 @@ export class OrdersService {
       )
       .orderBy(asc(order.createdAt))
       .limit(limit);
+
+    const lastAttemptAt = sql`max(${ecpayPaymentAttempt.createdAt})`;
+    const cancelled =
+      open.length < limit
+        ? await this.db
+            .select(columns)
+            .from(order)
+            .where(
+              and(
+                eq(order.orderStatus, 'OrderCancelled'),
+                isNull(order.paymentDate),
+                isNull(order.reconciledAt),
+                inArray(
+                  order.id,
+                  this.db
+                    .select({ orderId: ecpayPaymentAttempt.orderId })
+                    .from(ecpayPaymentAttempt)
+                    .where(
+                      and(
+                        isNull(ecpayPaymentAttempt.refundStatus),
+                        gte(
+                          ecpayPaymentAttempt.createdAt,
+                          new Date(now - CANCELLED_RECHECK_WINDOW_MS),
+                        ),
+                      ),
+                    )
+                    .groupBy(ecpayPaymentAttempt.orderId)
+                    .having(
+                      lt(
+                        lastAttemptAt,
+                        utcTimestampParam(
+                          new Date(now - CANCELLED_RECHECK_DELAY_MS),
+                        ),
+                      ),
+                    ),
+                ),
+              ),
+            )
+            .orderBy(asc(order.createdAt))
+            .limit(limit - open.length)
+        : [];
+    const candidates = [...open, ...cancelled];
 
     const attempts = candidates.length
       ? await this.db

@@ -156,6 +156,7 @@
     "catalogItemAddOnSelf": "加購品項不能是品項本身",
     "catalogItemAddOnTargetNotFound": "找不到加購的商品或分類，可能已被刪除",
     "catalogItemAddOnTargetRequired": "加購要指定一個品項或一個分類，只能擇一",
+    "catalogItemDiscontinued": "品牌已停止供應這個商品，無法上架",
     "catalogItemExcludedModifierOwnerMismatch": "品牌商品只能停用品牌選項；門市獨家商品也可停用同一門市的獨家群組的選項",
     "catalogItemFixedSpiceLevelAdjustable": "固定辣度的商品不能連結有辣度選項的群組；請移除辣度群組或改用推薦辣度",
     "catalogItemListed": "以下門市仍在販售此商品：{names}，請先在這些門市下架再刪除",
@@ -421,7 +422,7 @@
     "eligibleQuantityExceedsDailyLimit": "限購只能設在有每日限量的品項或選項，且不能大於每日限量",
     "fixedSweetnessLevelRequired": "甜度設為固定時，請選擇固定甜度",
     "kitchenStationNotFound": "找不到這個工作站，可能已被刪除",
-    "kitchenStationWithPrinter": "工作單印表機與工作站只能擇一指定",
+    "menuItemListed": "本店已上架這個商品，請改為調整供應狀態",
     "menuItemModifierGroupNotFound": "這個選項群組沒有掛載到這個品項，可能已被移除",
     "menuItemNotFound": "找不到這個品項，可能已被刪除",
     "menuMovedToCatalog": "菜單內容已改在品牌目錄編輯，請重新整理頁面後到品牌目錄修改",
@@ -480,7 +481,6 @@
       "withOption": "{values}（{name}）"
     },
     "priceSetByBrand": "這間門市的售價由品牌設定，請聯絡平台管理員",
-    "printerNotFound": "找不到這台印表機，可能已被移除",
     "promoDateRangeInvalid": "促銷結束日不能早於開始日",
     "selectionCountInvalid": "最多選擇數量不能少於最少選擇數量"
   },
@@ -489,45 +489,11 @@
     "operatingCostNotFound": "找不到這筆固定成本，可能已被刪除",
     "personnelInputTax": "人事成本沒有統一發票，不能設為進項稅可扣抵"
   },
-  "orderTickets": {
-    "cupSeals": {
-      "film": "封膜",
-      "lid": "杯蓋"
-    },
-    "modes": {
-      "counter": "現場外帶",
-      "dineIn": "內用",
-      "driveThru": "貓速通",
-      "pickup": "線上自取"
-    },
-    "noPrinter": "尚未設定工作單印表機",
-    "notReprintable": "只有製作中或可取餐的訂單可以重印工作單",
-    "orderedAt": "下單 {time}",
-    "otherPrinters": "另有：{printers}",
-    "participant": "點餐人：{nickname}",
-    "pickupTime": "取餐 {time}",
-    "printJobResolved": "這筆工作單已確認過，請重新整理後再試",
-    "printerBusy": "移除時有新的工作單正送往這台印表機，請再試一次",
-    "printerNameTaken": "這間店已有同名的工作單印表機，請換一個名稱",
-    "refund": "退品",
-    "reprint": "補印",
-    "servingTemperatureLevels": {
-      "Hot": "熱",
-      "LessIce": "少冰",
-      "LightIce": "微冰",
-      "NoIce": "去冰",
-      "RegularIce": "正常冰",
-      "Warm": "溫"
-    },
-    "sweetnessLevels": {
-      "FullSugar": "全糖",
-      "HalfSugar": "半糖",
-      "LessSugar": "少糖",
-      "LightSugar": "微糖",
-      "MinimalSugar": "一分糖",
-      "NoSugar": "無糖"
-    },
-    "tableNumber": "桌號 {tableNumber}"
+  "orderModes": {
+    "counter": "現場外帶",
+    "dineIn": "內用",
+    "driveThru": "貓速通",
+    "pickup": "線上自取"
   },
   "orders": {
     "cardUnavailableOnTablet": "店內平板無法使用信用卡與 Apple Pay，請改用其他付款方式",
@@ -659,6 +625,7 @@
   "refunds": {
     "allowanceExceeded": "折讓金額 {amount} 超過此發票剩餘可折讓金額 {remaining}，請至綠界後台確認折讓紀錄",
     "alreadyRefunded": "此訂單已全額退款",
+    "autoCaptureInProgress": "綠界每天 20:15 到 20:30 自動關帳，這段時間不能退款，請 20:30 後再試",
     "cardRefundUnavailable": "綠界信用卡退刷沒有測試環境，只能在正式環境退款",
     "invalidAmount": "退款金額計算異常，請確認訂單金額",
     "itemNotInOrder": "退款品項不屬於此訂單",

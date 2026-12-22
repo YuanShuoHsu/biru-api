@@ -204,7 +204,6 @@ const FK_LABEL_SOURCES: Partial<
     catalogSectionId: { table: catalogSection, column: 'name' },
     kitchenStationId: { table: kitchenStation, column: 'name' },
     menuId: { table: menu, column: 'name' },
-    orderTicketPrinterId: { table: printer, column: 'name' },
     parentSectionId: { table: menuSection, column: 'name' },
   },
   menuItem: {
@@ -212,7 +211,6 @@ const FK_LABEL_SOURCES: Partial<
     kitchenStationId: { table: kitchenStation, column: 'name' },
     menuId: { table: menu, column: 'name' },
     menuSectionId: { table: menuSection, column: 'name' },
-    orderTicketPrinterId: { table: printer, column: 'name' },
   },
   offer: {
     menuItemId: { table: menuItem, column: 'name' },
@@ -346,19 +344,88 @@ const selectByIds = async (
   );
 };
 
+// 本店的上架列、分類設定列與選項覆寫列沒有自己的名稱，標籤取它們連到的目錄列
+const CATALOG_LABELS = new Map<
+  AuditableTable,
+  { link: string; source: LabelSource }
+>([
+  [
+    menuItem,
+    { link: 'catalogItemId', source: { table: catalogItem, column: 'name' } },
+  ],
+  [
+    menuSection,
+    {
+      link: 'catalogSectionId',
+      source: { table: catalogSection, column: 'name' },
+    },
+  ],
+  [
+    modifier,
+    {
+      link: 'catalogModifierId',
+      source: { table: catalogModifier, column: 'displayName' },
+    },
+  ],
+]);
+
+const catalogLabelsOf = async (
+  db: Pick<DrizzleDB, 'select'>,
+  table: AuditableTable,
+  rows: [string, Row][],
+): Promise<Map<string, AuditResourceLabel>> => {
+  const catalog = CATALOG_LABELS.get(table);
+  const links = catalog
+    ? rows.flatMap(([id, row]) => {
+        const link = asId(row[catalog.link]);
+
+        return link ? [[id, link] as const] : [];
+      })
+    : [];
+  if (!catalog || !links.length) return new Map();
+
+  const labels = await selectLabelsByIds(
+    db,
+    catalog.source,
+    links.map(([, link]) => link),
+  );
+
+  return new Map(
+    links.flatMap(([id, link]) => {
+      const label = labels.get(link);
+
+      return label ? [[id, label] as const] : [];
+    }),
+  );
+};
+
 const selectLabelsByIds = async (
   db: Pick<DrizzleDB, 'select'>,
   { table, column }: LabelSource,
   ids: string[],
 ): Promise<Map<string, AuditResourceLabel>> => {
+  const columns = getTableColumns(table);
+  const link = CATALOG_LABELS.get(table)?.link;
   const rows = await db
-    .select({ id: table.id, label: getTableColumns(table)[column] })
+    .select({
+      id: table.id,
+      label: columns[column],
+      ...(link && { [link]: columns[link] }),
+    })
     .from(table)
     .where(inArray(table.id, ids));
+  const unlabeled = rows.flatMap((row): [string, Row][] =>
+    typeof row.id === 'string' && !asLabel(row.label) ? [[row.id, row]] : [],
+  );
+  const catalogLabels = unlabeled.length
+    ? await catalogLabelsOf(db, table, unlabeled)
+    : new Map<string, AuditResourceLabel>();
 
   return new Map(
     rows.flatMap(({ id, label }) => {
-      const value = asLabel(label);
+      const value =
+        asLabel(label) ??
+        (typeof id === 'string' ? catalogLabels.get(id) : undefined);
 
       return typeof id === 'string' && value ? [[id, value] as const] : [];
     }),
@@ -526,6 +593,12 @@ export const resolveAuditLabels = async (
     );
   }
 
+  const catalogLabels = await catalogLabelsOf(
+    db,
+    AUDIT_TABLES[resource],
+    [...resolved].filter(([, row]) => !asLabel(row.name ?? row.displayName)),
+  );
+
   return new Map(
     [...resolved].map(([resourceId, row]) => {
       switch (resource) {
@@ -533,15 +606,28 @@ export const resolveAuditLabels = async (
           return [
             resourceId,
             {
-              resourceLabel: asLabel(row.name),
+              resourceLabel:
+                asLabel(row.name) ?? catalogLabels.get(resourceId) ?? null,
               ancestorIds: compact(asId(row.menuSectionId)),
+            },
+          ];
+        case 'menuSection':
+          return [
+            resourceId,
+            {
+              resourceLabel:
+                asLabel(row.name) ?? catalogLabels.get(resourceId) ?? null,
+              ancestorIds: [],
             },
           ];
         case 'modifier':
           return [
             resourceId,
             {
-              resourceLabel: asLabel(row.displayName),
+              resourceLabel:
+                asLabel(row.displayName) ??
+                catalogLabels.get(resourceId) ??
+                null,
               ancestorIds: compact(asId(row.modifierGroupId)),
             },
           ];

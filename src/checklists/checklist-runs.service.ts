@@ -14,6 +14,7 @@ import {
   isNull,
   lte,
   notExists,
+  sql,
 } from 'drizzle-orm';
 
 import { organizationReadOnlyError } from '../common/utils/organization-closure.js';
@@ -198,6 +199,11 @@ export class ChecklistRunsService {
         .onConflictDoUpdate({
           target: [checklistRunItem.runId, checklistRunItem.itemId],
           set: filled,
+          // 畫面過期的人重送同一個勾選狀態時，保留實際完成的人與時間
+          setWhere:
+            item.type === 'check'
+              ? sql`(${checklistRunItem.checked}, ${checklistRunItem.actionNote}) is distinct from (${filled.checked}, ${filled.actionNote})`
+              : undefined,
         });
 
       const rows = await tx

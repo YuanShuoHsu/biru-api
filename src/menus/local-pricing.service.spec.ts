@@ -68,6 +68,13 @@ describe('offerPricingChanged', () => {
     ).toBe(true);
   });
 
+  it('售價跟隨品牌（null）時送回 null 不算改價，改成自訂售價算改價', () => {
+    const following = { price: null, priceSpecification: null };
+    expect(offerPricingChanged({ price: null }, following)).toBe(false);
+    expect(offerPricingChanged({ price: '120.00' }, following)).toBe(true);
+    expect(offerPricingChanged({ price: null }, current)).toBe(true);
+  });
+
   it('還沒有定價時，送出售價就算改價，只清除促銷則不算', () => {
     expect(offerPricingChanged({ price: '120.00' }, undefined)).toBe(true);
     expect(offerPricingChanged({ priceSpecification: null }, undefined)).toBe(
@@ -100,9 +107,14 @@ describe('LocalPricingService', () => {
       insert into offer (id, menu_item_id, price, created_at) values
         ('latte-later-offer', 'latte', '999.00', now()),
         ('latte-offer', 'latte', '120.00', now() - interval '1 day');
-      insert into modifier_group (id, menu_id, display_name) values ('group', 'menu', '{"zh-TW":"加料"}');
-      insert into modifier (id, modifier_group_id, display_name, price_adjustment) values
-        ('foam', 'group', '{"zh-TW":"奶蓋"}', 20);
+      insert into catalog_modifier_group (id, display_name) values ('group', '{"zh-TW":"加料"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name, price_adjustment) values
+        ('foam', 'group', '{"zh-TW":"奶蓋"}', 20),
+        ('pearl', 'group', '{"zh-TW":"珍珠"}', 10),
+        ('ice', 'group', '{"zh-TW":"去冰"}', null);
+      insert into modifier (id, menu_id, catalog_modifier_id, price_adjustment) values
+        ('foam-override', 'menu', 'foam', 20),
+        ('ice-override', 'menu', 'ice', null);
     `);
   }, 60_000);
 
@@ -178,11 +190,20 @@ describe('LocalPricingService', () => {
         service.assertModifierPricing('org', false, '20', 'foam'),
       ).resolves.toBeUndefined();
       await expect(
-        service.assertModifierPricing('org', false, null, null),
+        service.assertModifierPricing('org', false, null, 'pearl'),
       ).resolves.toBeUndefined();
       await expect(
-        service.assertModifierPricing('org', false, '10', null),
+        service.assertModifierPricing('org', false, '10', 'pearl'),
       ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('選項加價跟隨品牌（null）時送出 0 算改價，送回 null 不算', async () => {
+      await expect(
+        service.assertModifierPricing('org', false, '0', 'ice'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        service.assertModifierPricing('org', false, null, 'ice'),
+      ).resolves.toBeUndefined();
     });
 
     it('平台管理員照常可改', async () => {

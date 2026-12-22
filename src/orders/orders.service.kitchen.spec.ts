@@ -58,8 +58,8 @@ describe('OrdersService kitchen lists', () => {
       ],
     );
 
-  const idsOf = async (slug: string, printerId?: string) =>
-    (await service.listKitchenOrders(slug, { printerId })).map(({ id }) => id);
+  const idsOf = async (slug: string) =>
+    (await service.listKitchenOrders(slug, {})).map(({ id }) => id);
 
   beforeAll(async () => {
     client = createPGlite();
@@ -92,11 +92,6 @@ describe('OrdersService kitchen lists', () => {
          ('kitchen-station', 'org', '廚房'),
          ('empty-station', 'org', '外場'),
          ('elsewhere-station', 'other', '吧台');
-       insert into printer (id, organization_id, purpose, name, username, digest_ha1, kitchen_station_id) values
-         ('bar', 'org', 'orderTicket', '吧台', 'bar', 'ha1', 'bar-station'),
-         ('kitchen', 'org', 'orderTicket', '廚房', 'kitchen', 'ha1', 'kitchen-station'),
-         ('kitchen-2', 'org', 'orderTicket', '廚房二', 'kitchen-2', 'ha1', 'kitchen-station'),
-         ('elsewhere-bar', 'other', 'orderTicket', '吧台', 'elsewhere-bar', 'ha1', 'elsewhere-station');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
        insert into menu_section (id, menu_id, name, kitchen_station_id) values
          ('drinks', 'menu', '{"zh-TW":"飲品"}', 'bar-station'),
@@ -219,17 +214,6 @@ describe('OrdersService kitchen lists', () => {
          ('add-on-cup-waiting', 'cup-only', 'm6', '蛋糕', 1, 100, null, null),
          ('ready-own-cup', 'ready-old', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null);
        update order_item set add_ons = '[{"menuItemId":"m5","menuItemName":"美式","unitPrice":"95","modifiers":[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]}]' where id = 'add-on-cup-waiting';
-       insert into order_ticket_job (id, order_id, printer_id, organization_id, kind, order_item_ids, copy, status) values
-         ('early-bar', 'paid-early', 'bar', 'org', 'order', '{latte}', 'original', 'printed'),
-         ('early-kitchen', 'paid-early', 'kitchen', 'org', 'order', '{cake}', 'original', 'queued'),
-         ('late-kitchen', 'paid-late', 'kitchen', 'org', 'order', '{tea}', 'original', 'queued'),
-         ('late-kitchen-2', 'paid-late', 'kitchen-2', 'org', 'order', '{own-cup-received}', 'original', 'queued'),
-         ('scheduled-bar-cancelled', 'scheduled', 'bar', 'org', 'order', '{soda}', 'original', 'cancelled'),
-         ('scheduled-bar-reprint', 'scheduled', 'bar', 'org', 'order', '{soda}', 'reprint', 'printed'),
-         ('other-bar', 'other-store', 'elsewhere-bar', 'other', 'order', '{elsewhere}', 'original', 'printed'),
-         ('ready-new-bar', 'ready-new', 'bar', 'org', 'order', '{ready-latte}', 'original', 'printed'),
-         ('ready-new-kitchen', 'ready-new', 'kitchen', 'org', 'order', '{ready-cake}', 'original', 'printed'),
-         ('ready-old-kitchen', 'ready-old', 'kitchen', 'org', 'order', '{old-tea}', 'original', 'printed');
        insert into refund (id, order_id, amount, scope, channel, items, status) values
          ('cake-refund', 'paid-early', 100, 'partial', 'manual', '[{"orderItemId":"cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
          ('ready-cake-refund', 'ready-new', 100, 'partial', 'manual', '[{"orderItemId":"ready-cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
@@ -289,7 +273,7 @@ describe('OrdersService kitchen lists', () => {
     ]);
   });
 
-  it('帶出品項的已退款數量與工作單印表機', async () => {
+  it('帶出品項的已退款數量', async () => {
     const [paidEarly] = await service.listKitchenOrders('biru', {});
 
     expect(paidEarly.items).toEqual(
@@ -302,14 +286,10 @@ describe('OrdersService kitchen lists', () => {
       ]),
     );
     expect(paidEarly.items).toHaveLength(2);
-    expect(paidEarly.orderTicketPrinterIds).toEqual(['bar']);
   });
 
-  it('指定工作站時只列品項的工作站（沒有則取分類的）是它的品項，不看工作單，沒有品項的訂單不列', async () => {
-    const itemIdsOf = async (query: {
-      printerId?: string;
-      stationId?: string;
-    }) =>
+  it('指定工作站時只列品項的工作站（沒有則取分類的）是它的品項，沒有品項的訂單不列', async () => {
+    const itemIdsOf = async (query: { stationId?: string }) =>
       (await service.listKitchenOrders('biru', query)).map(({ id, items }) => [
         id,
         items.map((item) => item.id).sort(),
@@ -351,34 +331,6 @@ describe('OrdersService kitchen lists', () => {
       ).toEqual(['removed', 'water']);
   });
 
-  it('指定印表機時看它所屬的工作站，與工作站並用時印表機要掛在該工作站上', async () => {
-    const itemIdsOf = async (query: {
-      printerId?: string;
-      stationId?: string;
-    }) =>
-      (await service.listKitchenOrders('biru', query)).map(({ id, items }) => [
-        id,
-        items.map((item) => item.id).sort(),
-      ]);
-
-    await expect(itemIdsOf({ printerId: 'kitchen-2' })).resolves.toEqual([
-      ['paid-early', ['cake']],
-      ['paid-late', ['own-cup-received', 'tea']],
-      ['tie-a', ['scone']],
-      ['tie-b', ['removed', 'water']],
-    ]);
-    await expect(
-      itemIdsOf({ printerId: 'bar', stationId: 'bar-station' }),
-    ).resolves.toEqual([
-      ['paid-early', ['latte']],
-      ['scheduled', ['soda']],
-      ['tie-b', ['removed', 'water']],
-    ]);
-    await expect(
-      itemIdsOf({ printerId: 'bar', stationId: 'kitchen-station' }),
-    ).resolves.toEqual([]);
-  });
-
   it('別家店的工作站查不到任何訂單', async () => {
     await expect(
       service.listKitchenOrders('biru', { stationId: 'elsewhere-station' }),
@@ -393,10 +345,6 @@ describe('OrdersService kitchen lists', () => {
       orders.find(({ id }) => id === 'paid-late')?.items.map(({ id }) => id),
     ).toEqual(expect.arrayContaining(['tea', 'own-cup-received']));
     expect(orders.find(({ id }) => id === 'paid-late')?.items).toHaveLength(2);
-  });
-
-  it('別家店的印表機查不到任何訂單', async () => {
-    await expect(idsOf('biru', 'elsewhere-bar')).resolves.toEqual([]);
   });
 
   it('最多回 ADMIN_BOARD_COLUMN_LIMIT 筆，取最早的', async () => {
