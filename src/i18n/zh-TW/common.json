@@ -523,6 +523,7 @@
     "pickup": "線上自取"
   },
   "orders": {
+    "cardUnavailableOnTablet": "店內平板無法使用信用卡與 Apple Pay，請改用其他付款方式",
     "cashUnavailableForMode": "此點餐方式無法使用現金付款",
     "cupAlreadyReceived": "這杯已經收過杯了",
     "eligibleQuantityExceeded": "「{name}」每筆訂單限購 {maxValue} 份",

@@ -6,8 +6,10 @@ import {
 
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
+import { paymentUnavailableReasons } from './payment-availability.js';
+
 export const orderErrorCodes = [
-  'cashUnavailableForMode',
+  ...paymentUnavailableReasons,
   'cupAlreadyReceived',
   'eligibleQuantityExceeded',
   'embeddedPaymentAlreadyRequested',

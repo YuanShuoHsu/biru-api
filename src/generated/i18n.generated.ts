@@ -616,6 +616,7 @@ export type I18nTranslations = {
             "pickup": string;
         };
         "orders": {
+            "cardUnavailableOnTablet": string;
             "cashUnavailableForMode": string;
             "cupAlreadyReceived": string;
             "eligibleQuantityExceeded": string;

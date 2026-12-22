@@ -295,7 +295,7 @@ export class WaitlistController {
   @ApiOperation({
     summary: '顧客掃內用桌號 QR code 後入座',
     description:
-      '須持有該門市的內用桌號點餐 QR session；只把已叫號的號碼牌標成入座',
+      '須持有該門市的內用桌號點餐 QR session；把已叫號的號碼牌標成入座；沒有已叫號的，而最後結束的一張是 30 分鐘內過號、且沒有其他進行中的號碼牌，就把那張標成入座',
   })
   seatAtTable(
     @Param('organizationSlug') organizationSlug: string,

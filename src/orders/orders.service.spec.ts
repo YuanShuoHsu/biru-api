@@ -243,6 +243,44 @@ describe('OrdersService.createOrder', () => {
       expect(db.query.organization.findFirst).not.toHaveBeenCalled();
     });
 
+    it.each(['ApplePay', 'Credit'] as const)(
+      '店內平板送出 %s 會被擋',
+      async (payment) => {
+        const { db, service } = createService();
+
+        await expect(
+          service.createOrder(
+            'slug',
+            dtoOf({ payment }),
+            null,
+            'zh-TW',
+            null,
+            sessionOf('counter'),
+            undefined,
+            true,
+          ),
+        ).rejects.toThrow('cardUnavailableOnTablet');
+        expect(db.transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('店內平板可以送出掃碼付款', async () => {
+      const { service } = createService();
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ payment: 'TWQR' }),
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+          undefined,
+          true,
+        ),
+      ).resolves.toMatchObject({ id: 'receipt' });
+    });
+
     it('非自取帶 pickupTime 會被擋', async () => {
       const { service } = createService();
 

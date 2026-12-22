@@ -40,6 +40,8 @@ import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.j
 import { toLanguage } from '../common/utils/language.js';
 import { orderStatusEnum, type OrderStatus } from '../db/schema/orders.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
+import { TabletsService } from '../tablets/tablets.service.js';
 
 import { AdminOrderBoardColumnDto } from './dto/admin-order-board-response.dto.js';
 import {
@@ -64,6 +66,10 @@ import {
   OrderExportQueryDto,
   OrderPaginationQueryDto,
 } from './dto/order-pagination-query.dto.js';
+import {
+  PaymentAvailabilityQueryDto,
+  PaymentAvailabilityResponseDto,
+} from './dto/payment-availability.dto.js';
 import { PrepEstimateQueryDto } from './dto/prep-estimate-query.dto.js';
 import {
   PrepEstimateResponseDto,
@@ -96,6 +102,7 @@ export class OrdersController {
     private readonly orderQrService: OrderQrService,
     private readonly ordersService: OrdersService,
     private readonly prepEstimateService: PrepEstimateService,
+    private readonly tabletsService: TabletsService,
   ) {}
 
   @Post()
@@ -129,6 +136,7 @@ export class OrdersController {
       idempotencyKey,
       qrSessionValue,
       req.cookies as Record<string, unknown> | undefined,
+      await this.isTablet(req),
     );
 
     const renewed = await this.orderQrService.renewSession(
@@ -225,6 +233,22 @@ export class OrdersController {
     @Query() { leadMinutes }: PrepEstimateQueryDto,
   ): Promise<PrepEstimateResponseDto> {
     return this.prepEstimateService.findBySlug(organizationSlug, leadMinutes);
+  }
+
+  @Get('payment-methods')
+  @ApiOperation({
+    summary: '查詢各付款方式在這個裝置與點餐方式能否使用（公開）',
+  })
+  @ApiOkResponse({ type: [PaymentAvailabilityResponseDto] })
+  async findPaymentMethods(
+    @Param('organizationSlug') organizationSlug: string,
+    @Query() { mode }: PaymentAvailabilityQueryDto,
+    @Req() req: Request,
+  ): Promise<PaymentAvailabilityResponseDto[]> {
+    return this.ordersService.findPaymentMethods(organizationSlug, {
+      isTablet: await this.isTablet(req),
+      mode,
+    });
   }
 
   @Get('prep-times')
@@ -330,5 +354,11 @@ export class OrdersController {
       dto.orderIds,
       toStatus,
     );
+  }
+
+  private async isTablet(req: Request): Promise<boolean> {
+    return !!(await this.tabletsService.findByCredential(
+      req.cookies?.[TABLET_DEVICE_COOKIE],
+    ));
   }
 }
