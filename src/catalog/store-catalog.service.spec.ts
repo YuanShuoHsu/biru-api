@@ -4,9 +4,22 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
-import { catalogItem, catalogSection } from '../db/schema/catalog.js';
+import {
+  catalogItem,
+  catalogModifier,
+  catalogModifierGroup,
+  catalogSection,
+} from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
-import { menu, menuItem, offer } from '../db/schema/menus.js';
+import {
+  menu,
+  menuItem,
+  menuSection,
+  modifier,
+  modifierGroup,
+  offer,
+} from '../db/schema/menus.js';
+import { orderModeEnum } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { StoreCatalogService } from './store-catalog.service.js';
@@ -245,6 +258,136 @@ describe('StoreCatalogService', () => {
       'local-tea',
       'mocha',
     ]);
+  });
+
+  it('lists brand and own sections with the store’s settings, defaults when it has none', async () => {
+    await db.insert(menuSection).values([
+      {
+        id: 'ms-drinks',
+        menuId: 'menu',
+        catalogSectionId: 'drinks',
+        name: name('飲品'),
+        hidden: true,
+      },
+      {
+        id: 'other-ms-food',
+        menuId: 'other-menu',
+        catalogSectionId: 'food',
+        name: name('餐點'),
+        hidden: true,
+      },
+    ]);
+
+    const sections = await service.sections(ORG);
+
+    expect(sections.map(({ id, settings }) => [id, settings])).toEqual([
+      [
+        'drinks',
+        { hidden: true, kitchenStationId: null, orderTicketPrinterId: null },
+      ],
+      [
+        'food',
+        { hidden: false, kitchenStationId: null, orderTicketPrinterId: null },
+      ],
+      [
+        'local',
+        { hidden: false, kitchenStationId: null, orderTicketPrinterId: null },
+      ],
+    ]);
+    expect(sections[0]).not.toHaveProperty('image');
+  });
+
+  it('lists brand and own modifiers with the store’s settings, defaults when it has none', async () => {
+    await db.insert(catalogModifierGroup).values([
+      { id: 'milk', displayName: name('換奶') },
+      {
+        id: 'local-group',
+        ownerOrganizationId: ORG,
+        displayName: name('本店加料'),
+      },
+      {
+        id: 'other-group',
+        ownerOrganizationId: OTHER_ORG,
+        displayName: name('他店加料'),
+      },
+    ]);
+    await db.insert(catalogModifier).values([
+      {
+        id: 'soy',
+        catalogModifierGroupId: 'milk',
+        displayName: name('豆漿'),
+        sortOrder: 1,
+      },
+      {
+        id: 'oat',
+        catalogModifierGroupId: 'milk',
+        displayName: name('燕麥奶'),
+        priceAdjustment: '20.00',
+      },
+      {
+        id: 'pearl',
+        catalogModifierGroupId: 'local-group',
+        displayName: name('珍珠'),
+      },
+      {
+        id: 'other-pearl',
+        catalogModifierGroupId: 'other-group',
+        displayName: name('珍珠'),
+      },
+    ]);
+    await db.insert(modifierGroup).values([
+      { id: 'mg', menuId: 'menu', displayName: name('換奶') },
+      { id: 'other-mg', menuId: 'other-menu', displayName: name('換奶') },
+    ]);
+    await db.insert(modifier).values([
+      {
+        id: 'mo-oat',
+        modifierGroupId: 'mg',
+        menuId: 'menu',
+        catalogModifierId: 'oat',
+        displayName: name('燕麥奶'),
+        availability: 'SoldOut',
+        availableModes: ['pickup'],
+        dailyLimit: 5,
+        priceAdjustment: '25.00',
+      },
+      {
+        id: 'other-mo-soy',
+        modifierGroupId: 'other-mg',
+        menuId: 'other-menu',
+        catalogModifierId: 'soy',
+        displayName: name('豆漿'),
+        availability: 'SoldOut',
+      },
+    ]);
+
+    const modifiers = await service.modifiers(ORG);
+
+    expect(modifiers.map(({ id }) => id)).toEqual(['oat', 'soy', 'pearl']);
+    expect(modifiers[0]).toMatchObject({
+      catalogModifierGroupId: 'milk',
+      catalogModifierGroupName: name('換奶'),
+      ownerOrganizationId: null,
+      priceAdjustment: '20.00',
+      priceCurrency: 'TWD',
+      settings: {
+        autoSoldOut: false,
+        availability: 'SoldOut',
+        availableModes: ['pickup'],
+        dailyLimit: 5,
+        priceAdjustment: '25.00',
+      },
+    });
+    expect(modifiers[1].settings).toEqual({
+      autoSoldOut: false,
+      availability: 'InStock',
+      availableModes: orderModeEnum.enumValues,
+      dailyLimit: null,
+      eligibleQuantity: null,
+      inventoryLevel: null,
+      priceAdjustment: null,
+    });
+    expect(modifiers[2].ownerOrganizationId).toBe(ORG);
   });
 
   describe('listings', () => {

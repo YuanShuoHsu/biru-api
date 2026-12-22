@@ -346,17 +346,18 @@ PR 5c 起新寫入的門市列沒有 `name`、`display_name`，刪除紀錄的�
 
 新增端點：
 
-| 端點                                                                                                              | 守衛                                                                                             | PR  |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --- |
-| `catalog/sections`、`catalog/items`、`catalog/modifier-groups` 的 CRUD、`reorder`、子資源（選項、群組連結、加購） | `AdminGuard`                                                                                     | 3   |
-| `POST catalog/items/:catalogItemId/promote`（同理分類、客製群組）                                                 | `AdminGuard`                                                                                     | 4   |
-| `GET catalog/items/:catalogItemId/listings`（哪些門市上架）                                                       | `AdminGuard`                                                                                     | 4   |
-| `PATCH organizations/:organizationId/menu-settings`（兩個開關）                                                   | `AdminGuard`                                                                                     | 4   |
-| `organizations/:organizationSlug/catalog/...` 新增獨家項目；`catalog-items/:catalogItemId` 等修改與刪除           | `@Roles({ menu })`＋`allow_local_menu_items`                                                     | 4   |
-| `GET organizations/:organizationSlug/catalog`：品牌＋本店獨家項目，附本店上架狀態（DataGrid）                     | `@Roles({ menu: ['read'] })`                                                                     | 4   |
-| `POST organizations/:organizationSlug/menu-items`（以 `catalogItemId` 上架，同時建立 offer）                      | `@Roles({ menu: ['create'] })`                                                                   | 5c  |
-| `PUT organizations/:organizationSlug/catalog-sections/:catalogSectionId/settings`（出單機、隱藏）                 | `@Roles({ menu: ['update'] })`                                                                   | 5c  |
-| `PUT organizations/:organizationSlug/catalog-modifiers/:catalogModifierId/settings`、`/availability`              | `menu: ['update']`（加價另看開關）／`itemAvailability`（`Discontinued` 另需 `menu: ['update']`） | 5c  |
+| 端點                                                                                                                                                                 | 守衛                                                                                             | PR  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --- |
+| `catalog/sections`、`catalog/items`、`catalog/modifier-groups` 的 CRUD、`reorder`、子資源（選項、群組連結、加購）                                                    | `AdminGuard`                                                                                     | 3   |
+| `POST catalog/items/:catalogItemId/promote`（同理分類、客製群組）                                                                                                    | `AdminGuard`                                                                                     | 4   |
+| `GET catalog/items/:catalogItemId/listings`（哪些門市上架）                                                                                                          | `AdminGuard`                                                                                     | 4   |
+| `PATCH organizations/:organizationId/menu-settings`（兩個開關）                                                                                                      | `AdminGuard`                                                                                     | 4   |
+| `organizations/:organizationSlug/catalog/...` 新增獨家項目；`catalog-items/:catalogItemId` 等修改與刪除                                                              | `@Roles({ menu })`＋`allow_local_menu_items`                                                     | 4   |
+| `GET organizations/:organizationSlug/catalog`：品牌＋本店獨家項目，附本店上架狀態（DataGrid）                                                                        | `@Roles({ menu: ['read'] })`                                                                     | 4   |
+| `GET organizations/:organizationSlug/catalog/sections`、`/catalog/modifiers`：品牌＋本店獨家的分類與選項，附本店設定（沒有設定列時給預設值），供 5c 的兩個設定頁讀取 | `@Roles({ menu: ['read'] })`                                                                     | 5c  |
+| `POST organizations/:organizationSlug/menu-items`（以 `catalogItemId` 上架，同時建立 offer）                                                                         | `@Roles({ menu: ['create'] })`                                                                   | 5c  |
+| `PUT organizations/:organizationSlug/catalog-sections/:catalogSectionId/settings`（出單機、隱藏）                                                                    | `@Roles({ menu: ['update'] })`                                                                   | 5c  |
+| `PUT organizations/:organizationSlug/catalog-modifiers/:catalogModifierId/settings`、`/availability`                                                                 | `menu: ['update']`（加價另看開關）／`itemAvailability`（`Discontinued` 另需 `menu: ['update']`） | 5c  |
 
 PR 3、4 的目錄端點只寫目錄表：刪除時遇到任何門市列（上架列、覆寫列、分類設定列）都拒絕，所以 PR 5a 以前不影響點餐菜單；PR 5a 起刪除才會連帶處理門市列，會新增門市列的端點都在 PR 5c。
 新端點都要掛 `MenuEventsInterceptor`（`src/menus/interceptors/menu-events.interceptor.ts`）或等效的推播，見「即時推播」。
