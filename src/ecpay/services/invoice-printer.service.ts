@@ -197,15 +197,13 @@ export class InvoicePrinterService implements PrintJobSource {
 
     const { password, printer, queued } = await this.db.transaction(
       async (tx) => {
-        const [existing] = await tx
-          .select({ id: printerTable.id })
-          .from(printerTable)
-          .where(
-            and(
-              eq(printerTable.organizationId, organizationId),
-              eq(printerTable.purpose, 'invoice'),
-            ),
-          );
+        const existing = await tx.query.printer.findFirst({
+          columns: { id: true },
+          where: and(
+            eq(printerTable.organizationId, organizationId),
+            eq(printerTable.purpose, 'invoice'),
+          ),
+        });
 
         return {
           ...(await this.printersService.register(tx, organizationId)),
