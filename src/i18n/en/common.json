@@ -558,6 +558,7 @@
     "orderNotFound": "This order could not be found.",
     "orderQrSecretNeverRotated": "The QR codes have never been regenerated, so there is no previous version to restore.",
     "orderQrSessionNotFound": "Your ordering session has expired. Please scan the QR code again.",
+    "orderRefunded": "This order already has a refund, so it can't go back to payment due.",
     "orderReviewLocked": "Feedback can only be changed within 7 days of first sending it.",
     "orderReviewNotFound": "This feedback could not be found.",
     "orderReviewReplyExpired": "This guest order is past its personal data retention period, so a reply would be erased and can no longer be sent.",

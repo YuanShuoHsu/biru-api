@@ -558,6 +558,7 @@
     "orderNotFound": "找不到这笔订单",
     "orderQrSecretNeverRotated": "二维码尚未更换过，没有可还原的旧版",
     "orderQrSessionNotFound": "点餐会话已失效，请重新扫描二维码",
+    "orderRefunded": "此订单已有退款，无法退回待付款",
     "orderReviewLocked": "反馈只能在首次送出后 7 天内修改",
     "orderReviewNotFound": "找不到这则反馈",
     "orderReviewReplyExpired": "这笔访客订单已超过个人信息保存期限，回复会被清除，无法再回复",
