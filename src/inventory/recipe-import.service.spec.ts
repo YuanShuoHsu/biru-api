@@ -13,6 +13,7 @@ import {
   recipe,
   recipeIngredient,
 } from '../db/schema/inventory.js';
+import { modifier } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { RecipeImportService } from './recipe-import.service.js';
@@ -76,6 +77,34 @@ describe('RecipeImportService', () => {
         changes: auditLog.changes,
       })
       .from(auditLog);
+
+  const seedModifiers = () =>
+    client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into menu (id, organization_id, name) values
+        ('menu', '${ORG}', '{"zh-TW":"菜單"}'),
+        ('other-menu', 'other', '{"zh-TW":"菜單"}');
+      insert into catalog_modifier_group (id, owner_organization_id, display_name) values
+        ('brand', null, '{"zh-TW":" 加料 "}'),
+        ('local', '${ORG}', '{"zh-TW":"本店"}'),
+        ('foreign', 'other', '{"zh-TW":"別店"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
+        ('shot', 'brand', '{"zh-TW":"濃縮 "}'),
+        ('pearl', 'brand', '{"zh-TW":"珍珠"}'),
+        ('jelly-1', 'brand', '{"zh-TW":"仙草"}'),
+        ('jelly-2', 'brand', '{"zh-TW":"仙草"}'),
+        ('foam', 'local', '{"zh-TW":"奶蓋"}'),
+        ('taro', 'foreign', '{"zh-TW":"芋圓"}');
+    `);
+
+  const storeModifiers = () =>
+    db
+      .select({
+        id: modifier.id,
+        menuId: modifier.menuId,
+        catalogModifierId: modifier.catalogModifierId,
+      })
+      .from(modifier);
 
   beforeAll(async () => {
     client = createPGlite();
@@ -141,10 +170,23 @@ describe('RecipeImportService', () => {
     ]);
   });
 
-  it('範本可以原樣匯入', async () => {
+  it('食材與選項都建好時，範本可以原樣匯入', async () => {
+    await seedModifiers();
+    await db.insert(ingredient).values({
+      id: 'beans',
+      organizationId: ORG,
+      name: { 'zh-TW': '咖啡豆' },
+      unitCode: 'GRM',
+    });
+
     await expect(
       run(Buffer.from(service.template()), { dryRun: true }),
-    ).resolves.toEqual({ rows: [{ row: 2, action: 'create', errors: [] }] });
+    ).resolves.toEqual({
+      rows: [
+        { row: 2, action: 'create', errors: [] },
+        { row: 3, action: 'create', errors: [] },
+      ],
+    });
   });
 
   it('dryRun 只回傳每列結果，不寫入', async () => {
@@ -455,6 +497,186 @@ describe('RecipeImportService', () => {
       ['recipeYield:modifierRecipeYieldNotOne'],
     ]);
     expect(await errorsOf(csv(header, ['抹茶拿鐵', '']))).toEqual([[]]);
+  });
+
+  describe('modifier 欄', () => {
+    const header = ['name.zh-TW', 'recipeYield', 'modifier'];
+
+    beforeEach(seedModifiers);
+
+    it('新增與更新的食譜都綁到本店的選項列，並記錄異動', async () => {
+      const file = csv(
+        header,
+        ['抹茶拿鐵', '1', ' 加料 = 濃縮 '],
+        ['奶蓋', '', '本店=奶蓋'],
+      );
+
+      expect((await run(file, { dryRun: true })).rows).toEqual([
+        { row: 2, action: 'update', errors: [] },
+        { row: 3, action: 'create', errors: [] },
+      ]);
+      expect(await storeModifiers()).toEqual([]);
+      expect((await recipeNamed('抹茶拿鐵')).modifierId).toBeNull();
+
+      await run(file);
+
+      const modifiers = await storeModifiers();
+      expect(modifiers).toHaveLength(2);
+      const idOf = (catalogModifierId: string) =>
+        modifiers.find(
+          (row) =>
+            row.menuId === 'menu' &&
+            row.catalogModifierId === catalogModifierId,
+        )!.id;
+      expect(await recipeNamed('抹茶拿鐵')).toMatchObject({
+        id: 'latte',
+        modifierId: idOf('shot'),
+        recipeYield: 1,
+      });
+      expect(await recipeNamed('奶蓋')).toMatchObject({
+        modifierId: idOf('foam'),
+        recipeYield: 1,
+      });
+      expect(
+        (await audits()).find(({ action }) => action === 'update')?.changes,
+      ).toEqual({
+        modifierId: { before: null, after: idOf('shot') },
+        recipeYield: { before: 2, after: 1 },
+      });
+    });
+
+    it('留白或沒有這一欄時不改綁定，填同一個選項也不算異動，填別的選項則改綁', async () => {
+      await run(csv(header, ['抹茶拿鐵', '1', '加料=濃縮']));
+      const { modifierId } = await recipeNamed('抹茶拿鐵');
+      await db.delete(auditLog);
+
+      await run(csv(header, ['抹茶拿鐵', '', ' ']));
+      await run(csv(['name.zh-TW'], ['抹茶拿鐵']));
+      await run(csv(header, ['抹茶拿鐵', '', '加料=濃縮']));
+      expect(await recipeNamed('抹茶拿鐵')).toMatchObject({ modifierId });
+      expect(await audits()).toEqual([]);
+
+      await run(csv(header, ['抹茶拿鐵', '', '加料=珍珠']));
+      const pearl = (await storeModifiers()).find(
+        ({ catalogModifierId }) => catalogModifierId === 'pearl',
+      )!;
+      expect(await recipeNamed('抹茶拿鐵')).toMatchObject({
+        modifierId: pearl.id,
+      });
+    });
+
+    it('綁了選項的食譜不會再依名稱綁定品項', async () => {
+      await client.exec(`
+        insert into catalog_item (id, name) values ('pearl-item', '{"zh-TW":"珍珠"}');
+        insert into menu_item (id, menu_id, catalog_item_id) values ('pearl-listing', 'menu', 'pearl-item');
+      `);
+
+      await run(csv(header, ['珍珠', '', '加料=珍珠']));
+
+      expect(await recipeNamed('珍珠')).toMatchObject({
+        menuItemId: null,
+        modifierId: expect.any(String) as string,
+      });
+    });
+
+    it('找不到、同名多個、別間門市獨家、檔案內重複與份量不是 1 都算該欄的錯誤', async () => {
+      const file = csv(
+        header,
+        ['甲', '', '加料=椰果'],
+        ['乙', '', '濃縮'],
+        ['丙', '', '加料=仙草'],
+        ['丁', '', '別店=芋圓'],
+        ['戊', '', '加料=珍珠'],
+        ['己', '', '加料=珍珠'],
+        ['庚', '2', '加料=濃縮'],
+        ['抹茶拿鐵', '', '本店=奶蓋'],
+      );
+
+      expect(await errorsOf(file)).toEqual([
+        ['modifier:importModifierNotFound'],
+        ['modifier:importModifierNotFound'],
+        ['modifier:importModifierAmbiguous'],
+        ['modifier:importModifierNotFound'],
+        [],
+        ['modifier:importModifierDuplicated'],
+        ['modifier:modifierRecipeYieldNotOne'],
+        ['modifier:modifierRecipeYieldNotOne'],
+      ]);
+      await expect(run(file)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'importRowsInvalid' }),
+      });
+      expect(await db.select().from(recipe)).toHaveLength(1);
+      expect(await storeModifiers()).toEqual([]);
+    });
+
+    it('選項已有另一份食譜、食譜已綁品項或是來源食譜時不能綁定', async () => {
+      await run(csv(header, ['濃縮', '', '加料=濃縮']));
+      await client.exec(`
+        insert into catalog_item (id, name) values ('latte-item', '{"zh-TW":"拿鐵"}');
+        insert into menu_item (id, menu_id, catalog_item_id) values ('latte-listing', 'menu', 'latte-item');
+      `);
+      await db.insert(recipe).values([
+        {
+          id: 'bound',
+          organizationId: ORG,
+          name: { 'zh-TW': '已綁品項' },
+          menuItemId: 'latte-listing',
+        },
+        {
+          id: 'syrup',
+          organizationId: ORG,
+          name: { 'zh-TW': '糖漿' },
+          recipeYieldQuantity: '100',
+          recipeYieldUnitCode: 'GRM',
+        },
+      ]);
+      await db
+        .update(ingredient)
+        .set({ recipeId: 'syrup' })
+        .where(eq(ingredient.id, 'sugar'));
+
+      expect(
+        await errorsOf(
+          csv(
+            header,
+            ['甲', '', '加料=濃縮'],
+            ['已綁品項', '', '加料=珍珠'],
+            ['糖漿', '', '本店=奶蓋'],
+          ),
+        ),
+      ).toEqual([
+        ['modifier:recipeModifierTaken'],
+        ['modifier:recipeMenuItemAndModifier'],
+        ['modifier:sourceRecipeHasModifier'],
+      ]);
+    });
+
+    it.each([
+      ['新增', '甲'],
+      ['更新', '抹茶拿鐵'],
+    ])('檢查後選項才被別的食譜綁走時，%s回報衝突', async (_, name) => {
+      await run(csv(header, ['珍珠', '', '加料=珍珠']));
+      const { modifierId } = await recipeNamed('珍珠');
+      await db.update(recipe).set({ modifierId: null });
+      const transaction = db.transaction.bind(db);
+      const spy = vi
+        .spyOn(db, 'transaction')
+        .mockImplementationOnce(async (...args) => {
+          await db
+            .update(recipe)
+            .set({ modifierId })
+            .where(eq(recipe.name, { 'zh-TW': '珍珠' }));
+          return transaction(...args);
+        });
+
+      await expect(
+        run(csv(header, [name, '1', '加料=珍珠'])),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'recipeModifierTaken' }),
+      });
+      spy.mockRestore();
+    });
   });
 
   it('新增與更新的食譜都依名稱自動綁定品項', async () => {

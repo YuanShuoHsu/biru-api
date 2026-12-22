@@ -371,6 +371,9 @@ export type I18nTranslations = {
             "importIngredientSourced": string;
             "importInstructionCountMismatch": string;
             "importInventoryLevelOnUpdate": string;
+            "importModifierAmbiguous": string;
+            "importModifierDuplicated": string;
+            "importModifierNotFound": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
             "importRowsInvalid": string;
