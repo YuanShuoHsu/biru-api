@@ -4,14 +4,7 @@ import { z } from 'zod';
 import { fieldEncryptionKeys } from './common/utils/field-encryption.js';
 import { languagesEnum } from './db/schema/enums.js';
 
-const S3_VARIABLES = [
-  'S3_ENDPOINT',
-  'S3_REGION',
-  'S3_ACCESS_KEY_ID',
-  'S3_SECRET_ACCESS_KEY',
-  'S3_BUCKET',
-  'S3_PUBLIC_URL',
-] as const;
+const S3_URL_VARIABLES = ['S3_ENDPOINT', 'S3_PUBLIC_URL'] as const;
 
 const MAIL_VARIABLES = ['MAIL_HOST', 'MAIL_USER', 'MAIL_PASS'] as const;
 
@@ -101,12 +94,12 @@ export const envSchema = z
     MAIL_HOST: z.string().optional(),
     MAIL_USER: z.string().optional(),
     MAIL_PASS: z.string().optional(),
-    S3_ENDPOINT: optionalUrl,
-    S3_REGION: z.string().optional(),
-    S3_ACCESS_KEY_ID: z.string().optional(),
-    S3_SECRET_ACCESS_KEY: z.string().optional(),
-    S3_BUCKET: z.string().optional(),
-    S3_PUBLIC_URL: optionalUrl,
+    S3_ENDPOINT: requiredUrl,
+    S3_REGION: required,
+    S3_ACCESS_KEY_ID: required,
+    S3_SECRET_ACCESS_KEY: required,
+    S3_BUCKET: required,
+    S3_PUBLIC_URL: requiredUrl,
     NEXT_PUBLIC_VAPID_PUBLIC_KEY: optionalVapidKey(65),
     VAPID_PRIVATE_KEY: optionalVapidKey(32),
     TRUSTED_PROXIES: z.string().optional(),
@@ -142,14 +135,14 @@ export const envSchema = z
               path: [name],
               message: 'is required unless MAIL_PREVIEW is true',
             });
-      const unset = S3_VARIABLES.filter((name) => !env[name]);
-      if (unset.length && unset.length < S3_VARIABLES.length)
-        for (const name of unset)
-          ctx.addIssue({
-            code: 'custom',
-            path: [name],
-            message: 'is required when any S3 variable is set',
-          });
+      if (env.NODE_ENV === 'production')
+        for (const name of S3_URL_VARIABLES)
+          if (isHttpUrl(env[name]) && new URL(env[name]).protocol !== 'https:')
+            ctx.addIssue({
+              code: 'custom',
+              path: [name],
+              message: 'must be an https URL in production',
+            });
       const unsetVapid = VAPID_VARIABLES.filter((name) => !env[name]);
       if (unsetVapid.length && unsetVapid.length < VAPID_VARIABLES.length)
         for (const name of unsetVapid)

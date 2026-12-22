@@ -26,7 +26,6 @@ import {
 } from '../db/schema/menus.js';
 import { orderModeEnum } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { imageRefQuery, type WithImageRef } from '../images/image-url.js';
 
 import { toModifierRules, type ModifierRules } from './modifier-rules.js';
 import { activePromoPrice } from './store-price.js';
@@ -208,7 +207,6 @@ export const loadItemModifierGroups = (db: Db, catalogItemIds: string[]) =>
           catalogModifierGroup: {
             with: {
               modifiers: {
-                ...imageRefQuery,
                 orderBy: [
                   asc(catalogModifier.sortOrder),
                   asc(catalogModifier.id),
@@ -224,7 +222,7 @@ export type ItemModifierGroupRow = {
   catalogItemId: string;
   sortOrder: number;
   catalogModifierGroup: CatalogModifierGroup & {
-    modifiers: WithImageRef<CatalogModifier>[];
+    modifiers: CatalogModifier[];
   };
 };
 

@@ -3,10 +3,13 @@ import { betterAuth } from 'better-auth/minimal';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import * as schema from '../db/schema/index.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { runInAuthTransaction } from './auth-transaction.js';
 import { runWithAuthHookState } from './hooks.js';
@@ -14,7 +17,7 @@ import { createAuthI18n } from './i18n.js';
 import { authDatabase, createAuth } from './index.js';
 
 const BASE_URL = 'http://localhost:3001';
-const UPLOADED = 'data:image/png;base64,iVBORw0KGgo=';
+const UPLOADED = storedImageUrl('user');
 const PICTURE = 'https://lh3.googleusercontent.com/a/linked=s96-c';
 
 describe('連結 Google 換掉頭像時寫下異動紀錄', () => {
@@ -34,7 +37,7 @@ describe('連結 Google 換掉頭像時寫下異動紀錄', () => {
       { sendVerificationEmail: vi.fn() } as never,
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
-      new ImageStorageService({ get: () => undefined } as never),
+      new FakeImageStorageService(),
       { moderate: async () => 'pending' },
     );
     auth = betterAuth({

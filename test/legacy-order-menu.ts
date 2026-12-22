@@ -29,11 +29,7 @@ import {
 } from '../src/db/schema/menus.js';
 import type { DrizzleDB } from '../src/drizzle/drizzle.module.js';
 import { DRIZZLE } from '../src/drizzle/drizzle.module.js';
-import {
-  imageRefQuery,
-  withImageRefUrl,
-  type WithImageRef,
-} from '../src/images/image-url.js';
+import { withImageUrl } from '../src/images/image-url.js';
 import { MenuStockService } from '../src/inventory/menu-stock.service.js';
 import {
   UNDERIVABLE_LABELS,
@@ -96,7 +92,6 @@ const modifierGroupsQuery = {
     modifierGroup: {
       with: {
         modifiers: {
-          ...imageRefQuery,
           orderBy: [asc(modifier.sortOrder), asc(modifier.id)],
         },
       },
@@ -107,7 +102,7 @@ const modifierGroupsQuery = {
 const mapModifierGroups = (
   modifierGroups: {
     sortOrder: number;
-    modifierGroup: ModifierGroup & { modifiers: WithImageRef<Modifier>[] };
+    modifierGroup: ModifierGroup & { modifiers: Modifier[] };
   }[],
   lang: Language,
   priceCurrency: string,
@@ -152,7 +147,7 @@ const mapModifierGroups = (
       modifiers: group.modifiers
         .filter((mod) => mod.availability !== 'Discontinued')
         .map((mod) => ({
-          ...withImageRefUrl('modifier', mod),
+          ...withImageUrl(mod),
           modifierGroupId: group.id,
           priceCurrency,
           displayName: localize(mod.displayName, lang) || '',
@@ -187,16 +182,13 @@ export class LegacyPublicMenusService {
 
     const [orderMenu, salesByMenuItemId] = await Promise.all([
       this.db.query.menu.findFirst({
-        ...imageRefQuery,
         where: eq(menu.organizationId, organizationId),
         with: {
           organization: { columns: { currency: true } },
           menuSections: {
-            ...imageRefQuery,
             orderBy: [asc(menuSection.sortOrder), asc(menuSection.id)],
             with: {
               menuItems: {
-                ...imageRefQuery,
                 orderBy: [asc(menuItem.sortOrder), asc(menuItem.id)],
                 with: {
                   offers: { orderBy: [asc(offer.createdAt), asc(offer.id)] },
@@ -207,7 +199,6 @@ export class LegacyPublicMenusService {
                     ],
                     with: {
                       addOnMenuItem: {
-                        ...imageRefQuery,
                         with: {
                           offers: {
                             orderBy: [asc(offer.createdAt), asc(offer.id)],
@@ -218,7 +209,6 @@ export class LegacyPublicMenusService {
                         columns: { id: true },
                         with: {
                           menuItems: {
-                            ...imageRefQuery,
                             orderBy: [
                               asc(menuItem.sortOrder),
                               asc(menuItem.id),
@@ -385,13 +375,13 @@ export class LegacyPublicMenusService {
 
     const sections = orderMenu.menuSections
       .map((section) => ({
-        ...withImageRefUrl('menuSection', section),
+        ...withImageUrl(section),
         name: localize(section.name, lang) || '',
         description: localize(section.description, lang),
         menuItems: section.menuItems
           .filter((entry) => !isDiscontinued(entry))
           .map(({ addOns, modifierGroups, offers, ...item }) => ({
-            ...withImageRefUrl('menuItem', item),
+            ...withImageUrl(item),
             offers: offers.map((row) => ({ ...row, priceCurrency })),
             name: localize(item.name, lang) || '',
             description: localize(item.description, lang),
@@ -408,7 +398,7 @@ export class LegacyPublicMenusService {
                     availableModes,
                     fixedSweetnessLevel,
                     id,
-                    imageRef,
+                    image,
                     name,
                     offers,
                     recommendedServingTemperatureLevel,
@@ -418,8 +408,7 @@ export class LegacyPublicMenusService {
                   }) => ({
                     id,
                     name: localize(name, lang) || '',
-                    imageUrl: withImageRefUrl('menuItem', { id, imageRef })
-                      .imageUrl,
+                    imageUrl: image,
                     availableModes,
                     servingTemperatures,
                     recommendedServingTemperatureLevel,
@@ -460,7 +449,7 @@ export class LegacyPublicMenusService {
       id: orderMenu.id,
       name: localize(orderMenu.name, lang) || '',
       description: localize(orderMenu.description, lang),
-      imageUrl: withImageRefUrl('menu', orderMenu).imageUrl,
+      imageUrl: orderMenu.image,
       currency: priceCurrency,
       sections,
       createdAt: orderMenu.createdAt,

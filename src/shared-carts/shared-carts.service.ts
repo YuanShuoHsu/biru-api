@@ -816,7 +816,7 @@ export class SharedCartsService {
         id: person.id,
         image:
           shown.avatar === 'member'
-            ? this.imageStorageService.withoutExternalUrl(person.image)
+            ? this.imageStorageService.publicMemberImage(person.image)
             : null,
       };
     };

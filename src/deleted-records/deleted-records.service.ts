@@ -751,7 +751,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
               ...row,
               data: {
                 ...row.data,
-                [target.column.name]: await this.imageStorage.store(
+                [target.column.name]: await this.imageStorage.storeDataUrl(
                   target.kind,
                   image,
                 ),

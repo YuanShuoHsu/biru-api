@@ -5,9 +5,11 @@ import { and, eq, getTableName, sql } from 'drizzle-orm';
 import { IMAGE_DATA_URL_MAX_LENGTH } from '../src/common/constants/image.js';
 import { db } from '../src/db/index.js';
 import { deletedRecord, organization, user } from '../src/db/schema/index.js';
-import { SWEPT_IMAGE_COLUMNS } from '../src/images/image-orphans.service.js';
+import {
+  IMAGE_TABLES,
+  SWEPT_IMAGE_COLUMNS,
+} from '../src/images/image-orphans.service.js';
 import { ImageStorageService } from '../src/images/image-storage.service.js';
-import { IMAGE_TABLES } from '../src/images/images.service.js';
 import {
   isStorableImageDataUrl,
   type ImageKind,
@@ -64,7 +66,9 @@ const imageSources = [
 ];
 
 async function main() {
-  const imageStorage = new ImageStorageService(new ConfigService());
+  if (apply && !URL.canParse(process.env.S3_PUBLIC_URL ?? ''))
+    throw new Error('--apply needs all S3_* variables');
+  const imageStorage = apply && new ImageStorageService(new ConfigService());
 
   for (const { kind, table, id: idColumn, image, replace } of imageSources) {
     const isDataUrl = sql`starts_with(${image}, 'data:')`;
@@ -96,14 +100,9 @@ async function main() {
         console.error(`cannot move ${kind} ${id}`);
         continue;
       }
-      if (!apply) continue;
+      if (!imageStorage) continue;
 
-      const stored = await imageStorage.store(kind, row.image);
-      if (!stored.startsWith('https://')) {
-        throw new Error(
-          '--apply needs all S3_* variables and an https S3_PUBLIC_URL',
-        );
-      }
+      const stored = await imageStorage.storeDataUrl(kind, row.image);
       const updated = await replace(id, row.image, stored);
       if (updated.length > 0) moved++;
       else skipped++;
@@ -150,14 +149,9 @@ async function main() {
         console.error(`cannot move deleted_record ${tableName} ${id}`);
         continue;
       }
-      if (!apply) continue;
+      if (!imageStorage) continue;
 
-      const stored = await imageStorage.store(kind, row.image);
-      if (!stored.startsWith('https://')) {
-        throw new Error(
-          '--apply needs all S3_* variables and an https S3_PUBLIC_URL',
-        );
-      }
+      const stored = await imageStorage.storeDataUrl(kind, row.image);
       const updated = await db
         .update(deletedRecord)
         .set({

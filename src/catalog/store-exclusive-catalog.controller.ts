@@ -58,7 +58,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogSection',
       await this.catalogService.createSection(dto, organizationId),
     );
   }
@@ -79,7 +78,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogSection',
       await this.catalogService.updateSection(
         catalogSectionId,
         dto,
@@ -103,7 +101,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogSection',
       await this.catalogService.deleteSection(catalogSectionId, organizationId),
     );
   }
@@ -124,7 +121,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogItem',
       await this.catalogService.createItem(
         catalogSectionId,
         dto,
@@ -149,7 +145,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogItem',
       await this.catalogService.updateItem(catalogItemId, dto, organizationId),
     );
   }
@@ -169,7 +164,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogItem',
       await this.catalogService.deleteItem(catalogItemId, organizationId),
     );
   }
@@ -250,7 +244,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogModifier',
       await this.catalogService.createModifier(
         catalogModifierGroupId,
         dto,
@@ -275,7 +268,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogModifier',
       await this.catalogService.updateModifier(
         catalogModifierId,
         dto,
@@ -299,7 +291,6 @@ export class StoreExclusiveCatalogController {
     );
 
     return withImageUrl(
-      'catalogModifier',
       await this.catalogService.deleteModifier(
         catalogModifierId,
         organizationId,

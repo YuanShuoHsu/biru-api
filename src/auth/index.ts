@@ -48,10 +48,7 @@ import type { Transaction } from '../attendance/attendance-audit.js';
 import { statutoryLeaveTypeSeeds } from '../attendance/statutory-leave-types.js';
 
 import { DINE_IN_MAX_TABLE_COUNT } from '../common/constants/dine-in.js';
-import {
-  IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
-} from '../common/constants/image.js';
+import { IMAGE_DATA_URL_MAX_LENGTH } from '../common/constants/image.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import {
   AUTH_CLIENT_IP_HEADER,
@@ -66,6 +63,7 @@ import { eraseOrderPersonalData } from '../orders/guest-personal-data.js';
 import { newQrSecret } from '../orders/order-qr-token.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { ImageStorageService } from '../images/image-storage.service.js';
+import { isStorableImageDataUrl } from '../images/image-url.js';
 import type { MailsService } from '../mails/mails.service.js';
 import type { NameModerationService } from '../users/name-moderation.service.js';
 
@@ -213,19 +211,21 @@ const withStoredImage = async <T extends Record<string, unknown>>(
   if (typeof image !== 'string') return data;
 
   if (
-    image !== '' &&
-    (image.length > IMAGE_DATA_URL_MAX_LENGTH ||
-      !(
-        imageStorage.isAllowedUrl(kind, image) ||
-        IMAGE_DATA_URL_PATTERN.test(image)
-      ))
+    image === '' ||
+    (image.length <= IMAGE_DATA_URL_MAX_LENGTH &&
+      imageStorage.isAllowedUrl(kind, image))
   )
-    throw new APIError('BAD_REQUEST', {
-      code: 'INVALID_IMAGE',
-      message: `${field} must be the URL of an uploaded image or a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters`,
-    });
+    return data;
+  if (kind === 'user' && isStorableImageDataUrl(image))
+    return { ...data, [field]: await imageStorage.storeDataUrl(kind, image) };
 
-  return { ...data, [field]: await imageStorage.store(kind, image) };
+  throw new APIError('BAD_REQUEST', {
+    code: 'INVALID_IMAGE',
+    message:
+      kind === 'user'
+        ? `${field} must be the URL of an uploaded image or a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters`
+        : `${field} must be the URL of an uploaded image`,
+  });
 };
 
 // 登入服務換了頭像主機時只少一張頭像，不能擋下登入與註冊

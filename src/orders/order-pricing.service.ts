@@ -36,7 +36,6 @@ import type {
 } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import type { WithImageRef } from '../images/image-url.js';
 import { localize } from '../menus/menus-public.service.js';
 import type { ModifierRules } from '../menus/modifier-rules.js';
 import {
@@ -252,7 +251,7 @@ const cupSealOf = (
 type Customization = Omit<CreateOrderItemDto, 'quantity'>;
 
 const storeModifierEntry = (
-  { imageRef: _imageRef, ...catalogRow }: WithImageRef<CatalogModifier>,
+  { image: _image, ...catalogRow }: CatalogModifier,
   override: StoreModifierOverride | undefined,
   modifierGroup: CatalogModifierGroup,
 ) => ({

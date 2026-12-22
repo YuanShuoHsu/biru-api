@@ -1,11 +1,12 @@
-import type { ConfigService } from '@nestjs/config';
-
-import { S3Client } from '@aws-sdk/client-s3';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import type { FilterOperator } from '../common/constants/pagination.js';
 import * as schema from '../db/schema/index.js';
@@ -15,8 +16,6 @@ import {
   recipeIngredient,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
-import { imageVersion } from '../images/image-url.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -37,9 +36,7 @@ describe('IngredientsService.findAll lowStock', () => {
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -96,9 +93,7 @@ describe('IngredientsService.findAll name sort', () => {
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -179,9 +174,7 @@ describe('IngredientsService name filter and purchasing fields', () => {
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -317,9 +310,7 @@ describe('IngredientsService remove', () => {
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -391,9 +382,7 @@ describe('IngredientsService unlimitedStock', () => {
       db as unknown as DrizzleDB,
       { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -538,9 +527,7 @@ describe('IngredientsService labels', () => {
       db as unknown as DrizzleDB,
       { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -646,32 +633,21 @@ describe('IngredientsService image', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
 
-  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
-  const PUBLIC_URL = 'https://images.example.com/storage/v1/object/public/biru';
-  const S3_ENV: Record<string, string> = {
-    S3_ENDPOINT: 'https://project.storage.supabase.co/storage/v1/s3',
-    S3_REGION: 'ap-northeast-1',
-    S3_ACCESS_KEY_ID: 'key',
-    S3_SECRET_ACCESS_KEY: 'secret',
-    S3_BUCKET: 'biru-images',
-    S3_PUBLIC_URL: PUBLIC_URL,
-  };
+  const IMAGE = storedImageUrl('ingredient');
   const dto = { name: { 'zh-TW': '牛奶' }, unitCode: 'GRM' as const };
 
-  const serviceWith = (env: Record<string, string> = {}) =>
-    new IngredientsService(
-      db as unknown as DrizzleDB,
-      { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
-      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: (key: string) => env[key],
-      } as unknown as ConfigService),
-    );
+  let service: IngredientsService;
 
   beforeAll(async () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
+    service = new IngredientsService(
+      db as unknown as DrizzleDB,
+      { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
+      new FakeImageStorageService(),
+    );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG],
@@ -682,62 +658,37 @@ describe('IngredientsService image', () => {
     await client.close();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  it('新增、單筆與列表的 image 與 imageUrl 都是儲存網址', async () => {
+    const created = await service.create(ORG, { ...dto, image: IMAGE });
+    const images = { image: IMAGE, imageUrl: IMAGE };
 
-  it('沒有物件儲存時保留 data URL，並同時回傳 image 與 imageUrl', async () => {
-    const service = serviceWith();
-    const { id, image, imageUrl } = await service.create(ORG, {
-      ...dto,
-      image: PNG,
-    });
-    const expected = `/api/images/ingredient/${id}/${imageVersion(PNG)}.png`;
-
-    expect({ image, imageUrl }).toEqual({ image: PNG, imageUrl: expected });
-    expect(await service.findOne(id)).toMatchObject({
-      image: PNG,
-      imageUrl: expected,
-    });
+    expect(created).toMatchObject(images);
+    expect(await service.findOne(created.id)).toMatchObject(images);
     expect(
-      (await service.findAll(ORG)).data.find((row) => row.id === id),
-    ).toMatchObject({ image: PNG, imageUrl: expected });
+      (await service.findAll(ORG)).data.find(({ id }) => id === created.id),
+    ).toMatchObject(images);
   });
 
-  it('設定物件儲存時上傳到 ingredient 前綴，image 與 imageUrl 都是儲存網址', async () => {
-    const send = vi
-      .spyOn(S3Client.prototype, 'send')
-      .mockResolvedValue({} as never);
-    const service = serviceWith(S3_ENV);
-    const stored = `${PUBLIC_URL}/ingredient/${imageVersion(PNG)}.png`;
-
-    const created = await service.create(ORG, { ...dto, image: PNG });
-    expect(created).toMatchObject({ image: stored, imageUrl: stored });
-
+  it.each([
+    'https://example.com/ingredient/a.png',
+    'data:image/png;base64,iVBORw0KGgo=',
+    '',
+  ])('%j 不是上傳得到的網址，以 imageUrlNotAllowed 拒絕', async (image) => {
     const { id } = await service.create(ORG, dto);
-    expect(await service.update(id, { image: PNG })).toMatchObject({
-      image: stored,
-      imageUrl: stored,
-    });
-    expect(send).toHaveBeenCalledTimes(2);
-  });
+    const rejected = { response: { code: 'imageUrlNotAllowed' } };
 
-  it('不是自家儲存的網址以 imageUrlNotAllowed 拒絕，原圖不變', async () => {
-    const service = serviceWith(S3_ENV);
-    const { id } = await service.create(ORG, dto);
-
-    await expect(
-      service.update(id, { image: 'https://example.com/ingredient/a.png' }),
-    ).rejects.toMatchObject({ response: { code: 'imageUrlNotAllowed' } });
+    await expect(service.create(ORG, { ...dto, image })).rejects.toMatchObject(
+      rejected,
+    );
+    await expect(service.update(id, { image })).rejects.toMatchObject(rejected);
     expect((await service.findOne(id)).image).toBeNull();
   });
 
   it('更新沒送圖片時保留原圖', async () => {
-    const service = serviceWith();
-    const { id } = await service.create(ORG, { ...dto, image: PNG });
+    const { id } = await service.create(ORG, { ...dto, image: IMAGE });
 
     expect(await service.update(id, { note: '鮮奶' })).toMatchObject({
-      image: PNG,
+      image: IMAGE,
       note: '鮮奶',
     });
   });
