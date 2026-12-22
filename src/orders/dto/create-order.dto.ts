@@ -201,6 +201,16 @@ export class CreateOrderItemAddOnDto {
   @IsString()
   menuItemId: string;
 
+  @ApiPropertyOptional({
+    description: '選自哪個套餐群組；加購時省略',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  comboGroupId?: string | null;
+
   @ApiProperty({
     additionalProperties: { items: { type: 'string' }, type: 'array' },
     description: 'modifierGroupId → modifierIds[]',
@@ -254,7 +264,9 @@ export class CreateOrderItemDto {
   @ApiProperty({ type: [CreateOrderItemAddOnDto] })
   @IsArray()
   @ArrayMaxSize(20)
-  @ArrayUnique((addOn: CreateOrderItemAddOnDto) => addOn.menuItemId)
+  @ArrayUnique(({ comboGroupId, menuItemId }: CreateOrderItemAddOnDto) =>
+    JSON.stringify([comboGroupId ?? null, menuItemId]),
+  )
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemAddOnDto)
   addOns: CreateOrderItemAddOnDto[];

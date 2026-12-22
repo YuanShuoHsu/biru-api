@@ -37,11 +37,14 @@ import type {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import type { WithImageRef } from '../images/image-url.js';
+import { discountedAddOnPrice, isAddOnTarget } from '../menus/add-on.js';
+import { comboChoiceOf, comboSurcharge } from '../menus/combo.js';
 import { localize } from '../menus/menus-public.service.js';
 import type { ModifierRules } from '../menus/modifier-rules.js';
 import {
   isSectionHidden,
   loadAddOns,
+  loadComboGroups,
   loadExcludedModifierIds,
   loadHiddenSectionIds,
   loadItemModifierGroups,
@@ -51,7 +54,7 @@ import {
   storeModifier,
   type StoreModifierOverride,
 } from '../menus/store-catalog-reads.js';
-import { storePrice } from '../menus/store-price.js';
+import { listPrice, storePrice } from '../menus/store-price.js';
 
 import type {
   CreateOrderItemAddOnDto,
@@ -162,25 +165,10 @@ const allowsModifier = (mod: RuleBoundModifier, context: ModifierContext) =>
   allowsModifierOnItem(mod, context) &&
   !(mod.catalogModifierId && violatesRules(mod.catalogModifierId, context));
 
-type StoreAddOn = {
-  catalogItemId: string;
-  addOnCatalogItemId: string | null;
-  addOnCatalogSectionId: string | null;
-};
-
-const isAddOnOf = (
-  links: StoreAddOn[],
-  parent: { id: string; catalogItemId: string },
-  item: { id: string; catalogItemId: string; menuSectionId: string | null },
-) =>
-  item.id !== parent.id &&
-  links.some(
-    (link) =>
-      link.catalogItemId === parent.catalogItemId &&
-      (link.addOnCatalogItemId === item.catalogItemId ||
-        (!!item.menuSectionId &&
-          link.addOnCatalogSectionId === item.menuSectionId)),
-  );
+const comboSelectionCount = (
+  addOns: Pick<CreateOrderItemAddOnDto, 'comboGroupId'>[],
+  { id }: { id: string },
+) => addOns.filter(({ comboGroupId }) => comboGroupId === id).length;
 
 const requiredSelectionCount = (
   {
@@ -273,6 +261,7 @@ export interface ResolvedOrderItem {
   id: string;
   addOns: OrderItemAddOnSnapshot[];
   catalogItemId: string;
+  comboMenuSectionIds: string[];
   cupSeal: CupSeal | null;
   leadTimeMinutes: number;
   menuItemId: string;
@@ -352,18 +341,24 @@ export class OrderPricingService {
         ),
       ),
     ];
-    const [catalogItems, itemModifierGroups, itemAddOns, excludedModifiers] =
-      await Promise.all([
-        catalogItemIds.length > 0
-          ? this.db.query.catalogItem.findMany({
-              columns: { image: false },
-              where: inArray(catalogItem.id, catalogItemIds),
-            })
-          : Promise.resolve([]),
-        loadItemModifierGroups(this.db, catalogItemIds),
-        loadAddOns(this.db, catalogItemIds),
-        loadExcludedModifierIds(this.db, catalogItemIds),
-      ]);
+    const [
+      catalogItems,
+      itemModifierGroups,
+      itemAddOns,
+      comboGroups,
+      excludedModifiers,
+    ] = await Promise.all([
+      catalogItemIds.length > 0
+        ? this.db.query.catalogItem.findMany({
+            columns: { image: false },
+            where: inArray(catalogItem.id, catalogItemIds),
+          })
+        : Promise.resolve([]),
+      loadItemModifierGroups(this.db, catalogItemIds),
+      loadAddOns(this.db, catalogItemIds),
+      loadComboGroups(this.db, catalogItemIds),
+      loadExcludedModifierIds(this.db, catalogItemIds),
+    ]);
     const modifierRules = await loadModifierRules(this.db, [
       ...new Set(
         itemModifierGroups.flatMap(({ catalogModifierGroup }) =>
@@ -479,10 +474,44 @@ export class OrderPricingService {
       );
     };
 
+    type CatalogOption = {
+      id: string;
+      catalogItemId: string;
+      catalogSectionId: string | null;
+    };
+    const comboGroupsOf = ({ catalogItemId }: { catalogItemId: string }) =>
+      comboGroups.filter((group) => group.catalogItemId === catalogItemId);
+    const addOnLinksOf = (parent: CatalogOption, item: CatalogOption) =>
+      item.id === parent.id || comboGroupsOf(item).length > 0
+        ? []
+        : itemAddOns.filter(
+            (link) =>
+              link.catalogItemId === parent.catalogItemId &&
+              isAddOnTarget(link, item),
+          );
+    const comboOptionOf = (
+      parent: CatalogOption,
+      item: CatalogOption,
+      comboGroupId: string,
+    ) => {
+      if (comboGroupsOf(item).length > 0) return undefined;
+      const group = comboGroupsOf(parent).find(({ id }) => id === comboGroupId);
+      const choice = group && comboChoiceOf(group.choices, item);
+      return (
+        choice && {
+          group,
+          choice,
+          price: listPrice(offerMap.get(item.id), menuItemMap.get(item.id)),
+        }
+      );
+    };
+
     return {
+      addOnLinksOf,
       availabilityOf,
+      comboGroupsOf,
+      comboOptionOf,
       groupsByMenuItemId,
-      itemAddOns,
       menuItemMap,
       modifierContext,
       modifierMap,
@@ -626,9 +655,11 @@ export class OrderPricingService {
     if (!catalog) throw notFoundError('menuChanged');
     const hasTakeawayPackaging = !!packaging;
     const {
+      addOnLinksOf,
       availabilityOf,
+      comboGroupsOf,
+      comboOptionOf,
       groupsByMenuItemId,
-      itemAddOns,
       menuItemMap,
       modifierContext,
       modifierMap,
@@ -771,26 +802,66 @@ export class OrderPricingService {
       );
     };
 
-    const resolveAddOnSnapshot = (
+    const resolveOptionPrice = (
+      parent: ReturnType<typeof getMenuItem>,
+      item: ReturnType<typeof getMenuItem>,
+      comboGroupId: string | null | undefined,
+    ) => {
+      if (!comboGroupId) {
+        const links = addOnLinksOf(parent, item);
+        if (!links.length) throw optionsInvalid(parent);
+        const regularPrice = getOfferPrice(item);
+        const price =
+          discountedAddOnPrice(links, item, regularPrice) ?? regularPrice;
+        return { basePrice: price, price };
+      }
+
+      const option = comboOptionOf(parent, item, comboGroupId);
+      if (!option) throw optionsInvalid(parent);
+      const { choice, group, price } = option;
+      if (price === null)
+        throw badRequestError('menuItemUnavailable', {
+          name: this.localName(item.name),
+        });
+      return {
+        basePrice: price,
+        combo: {
+          comboGroupId: group.id,
+          comboGroupName: getName(group.displayName),
+          listPrice: Number(price).toFixed(2),
+        },
+        price: comboSurcharge(choice, group, price),
+      };
+    };
+
+    const resolveAddOn = (
       parent: ReturnType<typeof getMenuItem>,
       addOn: CreateOrderItemAddOnDto,
-    ): OrderItemAddOnSnapshot => {
+    ): {
+      amount: number;
+      menuSectionId: string | null;
+      snapshot: OrderItemAddOnSnapshot;
+    } => {
       const item = getMenuItem(addOn.menuItemId);
-      if (!isAddOnOf(itemAddOns, parent, item)) throw optionsInvalid(parent);
+      const { basePrice, combo, price } = resolveOptionPrice(
+        parent,
+        item,
+        addOn.comboGroupId,
+      );
       const servingTemperatureLevel = resolveServingTemperatureLevel(
         item,
         addOn.servingTemperatureLevel,
       );
       const sweetnessLevel = resolveSweetnessLevel(item, addOn.sweetnessLevel);
-      const unitPrice = getOfferPrice(item);
       const modifiers = discountOwnCup(
         resolveModifierSnapshots(
           item,
           addOn.modifiers,
           servingTemperatureLevel,
         ),
-        Number(unitPrice),
+        Number(basePrice),
       );
+      const amount = Number(price) + sumModifierAdjustments(modifiers);
       const cupSeal = cupSealOf(
         mode,
         hasTakeawayPackaging,
@@ -798,14 +869,19 @@ export class OrderPricingService {
         modifiers,
       );
       return {
-        menuItemId: item.id,
-        catalogItemId: item.catalogItemId,
-        menuItemName: getName(item.name),
-        unitPrice,
-        modifiers,
-        servingTemperatureLevel,
-        sweetnessLevel,
-        ...(cupSeal && { cupSeal }),
+        amount,
+        menuSectionId: item.menuSectionId,
+        snapshot: {
+          menuItemId: item.id,
+          catalogItemId: item.catalogItemId,
+          menuItemName: getName(item.name),
+          unitPrice: combo ? amount.toFixed(2) : price,
+          modifiers,
+          servingTemperatureLevel,
+          sweetnessLevel,
+          ...(cupSeal && { cupSeal }),
+          ...combo,
+        },
       };
     };
 
@@ -828,20 +904,17 @@ export class OrderPricingService {
         ),
         itemPrice,
       );
-      const addOns = cartItem.addOns.map((addOn) =>
-        resolveAddOnSnapshot(item, addOn),
-      );
+      const addOns = cartItem.addOns.map((addOn) => resolveAddOn(item, addOn));
+      for (const group of comboGroupsOf(item)) {
+        const count = comboSelectionCount(cartItem.addOns, group);
+        if (count < group.minSelectionCount || count > group.maxSelectionCount)
+          throw optionsInvalid(item);
+      }
 
       const unitPrice =
         itemPrice +
         sumModifierAdjustments(itemModifiers) +
-        addOns.reduce(
-          (sum, addOn) =>
-            sum +
-            Number(addOn.unitPrice) +
-            sumModifierAdjustments(addOn.modifiers),
-          0,
-        );
+        addOns.reduce((sum, { amount }) => sum + amount, 0);
 
       return {
         id: randomUUID(),
@@ -854,12 +927,17 @@ export class OrderPricingService {
         catalogItemId: item.catalogItemId,
         menuItemName: getName(item.name),
         menuSectionIds: sectionAncestry(parentSectionIdOf, item.menuSectionId),
+        comboMenuSectionIds: addOns.flatMap(({ menuSectionId, snapshot }) =>
+          snapshot.comboGroupId
+            ? sectionAncestry(parentSectionIdOf, menuSectionId)
+            : [],
+        ),
         unitPrice: Math.max(0, unitPrice).toFixed(2),
         // 訂單成立當下的幣別快照；店家日後改幣別不影響已成立的訂單
         priceCurrency,
         orderQuantity: cartItem.quantity,
         modifiers: itemModifiers,
-        addOns,
+        addOns: addOns.map(({ snapshot }) => snapshot),
         cupSeal: cupSealOf(
           mode,
           hasTakeawayPackaging,
@@ -974,9 +1052,11 @@ export class OrderPricingService {
       items.length > 0 ? await this.loadCatalog(organizationId, items) : null;
     if (!catalog) return [];
     const {
+      addOnLinksOf,
       availabilityOf,
+      comboGroupsOf,
+      comboOptionOf,
       groupsByMenuItemId,
-      itemAddOns,
       menuItemMap,
       modifierContext,
       modifierMap,
@@ -1066,12 +1146,20 @@ export class OrderPricingService {
         return level ?? null;
       };
 
-      const addOns = input.addOns.flatMap((addOn) => {
+      const isOption = (
+        addOnItem: typeof item,
+        comboGroupId: string | null | undefined,
+      ) =>
+        comboGroupId
+          ? !!comboOptionOf(item, addOnItem, comboGroupId)?.price
+          : addOnLinksOf(item, addOnItem).length > 0;
+
+      const listedAddOns = input.addOns.flatMap((addOn) => {
         const addOnItem = listedItem(addOn.menuItemId);
         if (
           !addOnItem ||
           isUnavailable(availabilityOf(addOnItem.id)) ||
-          !isAddOnOf(itemAddOns, item, addOnItem)
+          !isOption(addOnItem, addOn.comboGroupId)
         ) {
           changed = true;
           return [];
@@ -1082,6 +1170,7 @@ export class OrderPricingService {
         );
         return [
           {
+            ...(addOn.comboGroupId && { comboGroupId: addOn.comboGroupId }),
             menuItemId: addOnItem.id,
             modifiers: keepModifiers(
               addOnItem,
@@ -1093,6 +1182,17 @@ export class OrderPricingService {
           },
         ];
       });
+      const overfilledGroupIds = new Set<string>();
+      for (const group of comboGroupsOf(item)) {
+        const count = comboSelectionCount(listedAddOns, group);
+        if (count > group.maxSelectionCount) overfilledGroupIds.add(group.id);
+        if (count < group.minSelectionCount || count > group.maxSelectionCount)
+          changed = true;
+      }
+      const addOns = listedAddOns.filter(
+        ({ comboGroupId }) =>
+          !comboGroupId || !overfilledGroupIds.has(comboGroupId),
+      );
       const servingTemperatureLevel = keepTemperature(
         item,
         input.servingTemperatureLevel,

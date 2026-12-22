@@ -14,6 +14,24 @@ export const comboSurcharge = (
   return Math.max(0, Number(listPrice) - Number(includedPrice)).toFixed(2);
 };
 
+export const comboChoiceOf = <
+  Choice extends Pick<
+    CatalogItemComboChoice,
+    'choiceCatalogItemId' | 'choiceCatalogSectionId'
+  >,
+>(
+  choices: Choice[],
+  {
+    catalogItemId,
+    catalogSectionId,
+  }: { catalogItemId: string; catalogSectionId: string | null },
+): Choice | undefined =>
+  choices.find((choice) => choice.choiceCatalogItemId === catalogItemId) ??
+  choices.find(
+    (choice) =>
+      !!catalogSectionId && choice.choiceCatalogSectionId === catalogSectionId,
+  );
+
 type PricedComboGroup<Choice> = {
   minSelectionCount: number;
   menuItems: Choice[];
