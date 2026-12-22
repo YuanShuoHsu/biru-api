@@ -161,7 +161,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
       {} as never,
     );
     await client.exec(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', 10);
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}');
@@ -319,6 +319,38 @@ describe('OrdersService.createOrder from a shared cart', () => {
       response: { code: 'sharedCartModeMismatch' },
     });
     expect(await cartItems()).toHaveLength(1);
+  });
+
+  it('places the order at the table the submitter is at, wherever the cart started', async () => {
+    const tableSession = (table: number) =>
+      issueOrderQrSession(ORG, QR_SECRET, 'dineIn', table).value;
+    const host = await carts.create(
+      SLUG,
+      { mode: 'dineIn' },
+      null,
+      tableSession(3),
+      undefined,
+    );
+    const submitAt = async (table: number) => {
+      await addItems(host, [item('latte')]);
+      await lock(host);
+      return orders.createOrder(
+        SLUG,
+        dtoOf({ mode: 'dineIn', tableNumber: table }),
+        null,
+        'zh-TW',
+        null,
+        tableSession(table),
+        cookiesOf(host.issued),
+      );
+    };
+
+    expect(await submitAt(3)).toMatchObject({ tableNumber: 3 });
+    expect(await submitAt(8)).toMatchObject({ tableNumber: 8 });
+    expect(
+      new Set((await db.select().from(order)).map((row) => row.sharedCartId))
+        .size,
+    ).toBe(1);
   });
 
   it('rejects an empty cart and a caller outside any cart', async () => {
