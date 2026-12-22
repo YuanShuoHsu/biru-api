@@ -2605,6 +2605,13 @@
       "when": 1797939888952,
       "tag": "0371_organization_qr_secret_required",
       "breakpoints": true
+    },
+    {
+      "idx": 372,
+      "version": "7",
+      "when": 1797941630153,
+      "tag": "0372_drop_order_item_cup_received_at",
+      "breakpoints": true
     }
   ]
 }

@@ -208,12 +208,11 @@ describe('OrdersService kitchen lists', () => {
          ('scone', 'tie-a', 'm7', '司康', 1, 100),
          ('water', 'tie-b', 'm8', '水', 1, 100),
          ('removed', 'tie-b', 'gone', '已下架', 1, 100);
-       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, cup_received_at) values
-         ('own-cup-waiting', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null),
-         ('own-cup-received', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', now()),
-         ('add-on-cup-waiting', 'cup-only', 'm6', '蛋糕', 1, 100, null, null),
-         ('ready-own-cup', 'ready-old', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null);
-       update order_item set add_ons = '[{"menuItemId":"m5","menuItemName":"美式","unitPrice":"95","modifiers":[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]}]' where id = 'add-on-cup-waiting';
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers) values
+         ('own-cup', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]'),
+         ('add-on-cup', 'cup-only', 'm6', '蛋糕', 1, 100, null),
+         ('ready-own-cup', 'ready-old', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]');
+       update order_item set add_ons = '[{"menuItemId":"m5","menuItemName":"美式","unitPrice":"95","modifiers":[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]}]' where id = 'add-on-cup';
        insert into refund (id, order_id, amount, scope, channel, items, status) values
          ('cake-refund', 'paid-early', 100, 'partial', 'manual', '[{"orderItemId":"cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
          ('ready-cake-refund', 'ready-new', 100, 'partial', 'manual', '[{"orderItemId":"ready-cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
@@ -303,8 +302,8 @@ describe('OrdersService kitchen lists', () => {
     ]);
     await expect(itemIdsOf({ stationId: 'kitchen-station' })).resolves.toEqual([
       ['paid-early', ['cake']],
-      ['paid-late', ['own-cup-received', 'own-cup-waiting', 'tea']],
-      ['cup-only', ['add-on-cup-waiting']],
+      ['paid-late', ['own-cup', 'tea']],
+      ['cup-only', ['add-on-cup']],
       ['tie-a', ['scone']],
       ['tie-b', ['removed', 'water']],
     ]);
@@ -347,12 +346,8 @@ describe('OrdersService kitchen lists', () => {
         ?.items.map(({ id }) => id)
         .sort();
 
-    expect(itemIdsOf('cup-only')).toEqual(['add-on-cup-waiting']);
-    expect(itemIdsOf('paid-late')).toEqual([
-      'own-cup-received',
-      'own-cup-waiting',
-      'tea',
-    ]);
+    expect(itemIdsOf('cup-only')).toEqual(['add-on-cup']);
+    expect(itemIdsOf('paid-late')).toEqual(['own-cup', 'tea']);
   });
 
   it('最多回 ADMIN_BOARD_COLUMN_LIMIT 筆，取最早的', async () => {
