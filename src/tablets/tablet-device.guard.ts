@@ -36,10 +36,7 @@ export class TabletDeviceGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<TabletRequest>();
     const credential: unknown = request.cookies?.[TABLET_DEVICE_COOKIE];
-    const tablet =
-      typeof credential === 'string' && credential
-        ? await this.tabletsService.findByCredential(credential)
-        : null;
+    const tablet = await this.tabletsService.findByCredential(credential);
     if (!tablet) throw tabletNotPairedError();
 
     const purposes = this.reflector.getAllAndOverride<

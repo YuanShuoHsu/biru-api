@@ -102,7 +102,7 @@ const totalCostOf = (
 
 const PURCHASING_FIELDS: string[] = ['unitPrice', 'cost'];
 
-const rethrowBindingConflict = (error: unknown): never => {
+export const rethrowBindingConflict = (error: unknown): never => {
   const constraint = pgConstraint(error);
   if (isUniqueViolation(error) && constraint === 'recipe_menuItemId_uidx')
     throw conflictError('recipeMenuItemTaken');
@@ -117,7 +117,7 @@ const rethrowBindingConflict = (error: unknown): never => {
 };
 
 // 食譜收、回傳的選項 id 是目錄 id，存的是本店覆寫列 id
-const storeModifierIdOf = async (
+export const storeModifierIdOf = async (
   tx: Pick<DrizzleDB, 'insert' | 'select'>,
   organizationId: string,
   catalogModifierId: string | null | undefined,

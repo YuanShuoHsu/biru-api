@@ -256,7 +256,7 @@ describe('SpecialHoursService', () => {
 
     beforeEach(async () => {
       await client.exec(
-        `update organization set opening_hours = 'Mo-Su 08:00-20:00', pickup_cutoff_minutes = 15 where id = 'biru'`,
+        `update organization set opening_hours = 'Mo-Su 08:00-20:00' where id = 'biru'`,
       );
     });
 

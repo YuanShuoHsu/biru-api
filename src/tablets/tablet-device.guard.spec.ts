@@ -60,20 +60,13 @@ describe('TabletDeviceGuard', () => {
   it('沒有 cookie 或憑證無效時回 401', async () => {
     findByCredential.mockResolvedValue(null);
 
-    for (const cookies of [{}, { [TABLET_DEVICE_COOKIE]: ['x'] }])
+    for (const cookies of [{}, { [TABLET_DEVICE_COOKIE]: 'revoked' }])
       await expect(
         guard.canActivate(contextFor('any', cookies).context),
       ).rejects.toMatchObject({
         status: 401,
         response: { code: 'tabletNotPaired' },
       });
-    expect(findByCredential).not.toHaveBeenCalled();
-
-    await expect(
-      guard.canActivate(
-        contextFor('any', { [TABLET_DEVICE_COOKIE]: 'revoked' }).context,
-      ),
-    ).rejects.toMatchObject({ status: 401 });
   });
 
   it('憑證有效時把平板放到 request 上', async () => {

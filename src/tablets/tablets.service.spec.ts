@@ -409,6 +409,7 @@ describe('TabletsService（PGlite）', () => {
       organizationName: 'Biru',
       dineInTableCount: 12,
     });
-    expect(await service.findByCredential(`${credential}x`)).toBeNull();
+    for (const invalid of [`${credential}x`, '', undefined, [credential]])
+      expect(await service.findByCredential(invalid)).toBeNull();
   });
 });

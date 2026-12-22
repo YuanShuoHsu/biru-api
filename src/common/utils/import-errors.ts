@@ -14,10 +14,14 @@ export const importErrorCodes = [
   'importIngredientSourced',
   'importInstructionCountMismatch',
   'importInventoryLevelOnUpdate',
+  'importModifierAmbiguous',
+  'importModifierDuplicated',
+  'importModifierNotFound',
   'importNameAmbiguous',
   'importNameDuplicated',
   'importRowsInvalid',
   'importSupplierNotFound',
+  'importUnitCodeOnUpdate',
   'importValueInvalid',
 ] as const;
 

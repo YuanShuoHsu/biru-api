@@ -56,6 +56,7 @@ import {
 import { auditLog, type AuditResource } from '../db/schema/audit.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
 import type { LocalizedText } from '../db/schema/enums.js';
+import { menu } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { PAYROLL_EARNING_CATEGORIES } from '../db/schema/payroll.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -516,6 +517,9 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                     OR a.resource_id IN (
                       r.data ->> 'team_id',
                       r.data ->> 'menu_item_id',
+                      CASE WHEN r.table_name IN ('catalog_item_add_on', 'catalog_item_modifier_group')
+                        THEN r.data ->> 'catalog_item_id'
+                      END,
                       r.data ->> 'recipe_id'
                     )
                   )
@@ -658,13 +662,17 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     await Promise.all(
       batches
         .filter(({ root }) => !SERVICE_RESTORED_TABLES.has(root.tableName))
-        .map(async ({ root }) => {
+        .map(async ({ root, restored }) => {
           try {
             const organizationId = await this.resolveOrganizationId(root);
 
-            if (organizationId && MENU_TABLES.has(root.tableName))
+            for (const id of await this.menuOrganizationIds(
+              root,
+              restored,
+              organizationId,
+            ))
               this.eventEmitter.emit(MENU_UPDATED_EVENT, {
-                organizationId,
+                organizationId: id,
               } satisfies MenuUpdatedEvent);
 
             await this.writeRestoreAudit(root, organizationId, actor);
@@ -673,6 +681,29 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
         }),
     );
+  }
+
+  private async menuOrganizationIds(
+    root: Row,
+    restored: Row[],
+    organizationId: string | null,
+  ): Promise<string[]> {
+    if (MENU_TABLES.has(root.tableName))
+      return organizationId ? [organizationId] : [];
+
+    const menuIds = restored.flatMap(({ tableName, data }) =>
+      MENU_TABLES.has(tableName) && typeof data.menu_id === 'string'
+        ? data.menu_id
+        : [],
+    );
+    if (menuIds.length === 0) return [];
+
+    const organizations = await this.db
+      .selectDistinct({ id: menu.organizationId })
+      .from(menu)
+      .where(inArray(menu.id, menuIds));
+
+    return organizations.map(({ id }) => id);
   }
 
   private async storeDataUrlImages(rows: Row[]): Promise<Row[]> {

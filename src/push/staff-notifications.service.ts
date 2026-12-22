@@ -17,7 +17,10 @@ import {
 } from 'drizzle-orm';
 
 import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
-import { PICKUP_MINUTES_STEP } from '../common/constants/pickup.js';
+import {
+  PICKUP_MIN_LEAD_MINUTES,
+  PICKUP_MINUTES_STEP,
+} from '../common/constants/pickup.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
@@ -83,7 +86,6 @@ export class StaffNotificationsService {
     const due = await this.db
       .select({ id: order.id, organizationId: order.sellerId })
       .from(order)
-      .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(
         and(
           eq(order.orderStatus, 'OrderProcessing'),
@@ -92,7 +94,7 @@ export class StaffNotificationsService {
             isNull(order.pickupTime),
             lte(
               order.pickupTime,
-              sql`${order.paymentDate} + make_interval(mins => greatest(${organization.pickupLeadMinutes}, ${this.itemLeadMinutes()}) + ${PICKUP_MINUTES_STEP})`,
+              sql`${order.paymentDate} + make_interval(mins => greatest(${PICKUP_MIN_LEAD_MINUTES}, ${this.itemLeadMinutes()}) + ${PICKUP_MINUTES_STEP})`,
             ),
           ),
           gte(

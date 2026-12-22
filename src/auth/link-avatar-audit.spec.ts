@@ -6,6 +6,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import * as schema from '../db/schema/index.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { runInAuthTransaction } from './auth-transaction.js';
 import { runWithAuthHookState } from './hooks.js';
@@ -21,6 +22,7 @@ describe('連結 Google 換掉頭像時寫下異動紀錄', () => {
   let db: Transaction;
   let auth: ReturnType<typeof betterAuth>;
   let googleEmail: string;
+  let googlePicture = PICTURE;
 
   beforeAll(async () => {
     client = createPGlite();
@@ -32,7 +34,7 @@ describe('連結 Google 換掉頭像時寫下異動紀錄', () => {
       { sendVerificationEmail: vi.fn() } as never,
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
-      { store: (_kind: string, image: string) => image } as never,
+      new ImageStorageService({ get: () => undefined } as never),
       { moderate: async () => 'pending' },
     );
     auth = betterAuth({
@@ -68,7 +70,7 @@ describe('連結 Google 換掉頭像時寫下異動紀錄', () => {
                   name: 'Ann Lee',
                   given_name: 'Ann',
                   family_name: 'Lee',
-                  picture: PICTURE,
+                  picture: googlePicture,
                 },
               ]
                 .map((part) =>
@@ -194,5 +196,56 @@ describe('連結 Google 換掉頭像時寫下異動紀錄', () => {
         changes: { image: { before: UPLOADED, after: PICTURE } },
       },
     ]);
+  });
+
+  describe('Google 回傳其他主機的頭像時', () => {
+    const userImage = async (email: string) => {
+      const { rows } = await client.query<{ image: string | null }>(
+        'select image from "user" where email = $1',
+        [email],
+      );
+
+      return rows[0]?.image;
+    };
+
+    const signInWithGoogle = async () =>
+      completeOAuth(
+        await request('/sign-in/social', {
+          body: { provider: 'google', callbackURL: `${BASE_URL}/` },
+        }),
+        '',
+      );
+
+    beforeEach(() => {
+      googlePicture = 'https://avatars.example.com/a.png';
+    });
+
+    afterEach(() => {
+      googlePicture = PICTURE;
+    });
+
+    it('照常註冊，只是沒有頭像', async () => {
+      googleEmail = 'cy@example.com';
+
+      await signInWithGoogle();
+
+      expect(await userImage(googleEmail)).toBeNull();
+    });
+
+    it('連結既有帳號時保留原本的頭像', async () => {
+      googleEmail = 'dee@example.com';
+      await signUp(googleEmail);
+
+      await signInWithGoogle();
+
+      expect(await userImage(googleEmail)).toBe(UPLOADED);
+      expect(await imageAudits(googleEmail)).toEqual([]);
+      const { rows } = await client.query(
+        `select 1 from account a join "user" u on u.id = a.user_id
+         where u.email = $1 and a.provider_id = 'google'`,
+        [googleEmail],
+      );
+      expect(rows).toHaveLength(1);
+    });
   });
 });
