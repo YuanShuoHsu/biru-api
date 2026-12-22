@@ -332,6 +332,44 @@ describe('OrdersService kitchen lists', () => {
       ).toEqual(['removed', 'water']);
   });
 
+  it('套餐列在選到的品項所屬的每個工作站，套餐本身沒設工作站時不會到處都列', async () => {
+    await addOrder('combo', { paymentDate: '2026-11-12 03:30:00' });
+    const addCombo = (id: string, options: object[]) =>
+      client.query(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, add_ons)
+         values ($1, 'combo', 'm8', '早午餐套餐', 1, 200, $2)`,
+        [id, JSON.stringify(options)],
+      );
+    await addCombo('combo-line', [
+      { comboGroupId: 'main', menuItemId: 'm2' },
+      { comboGroupId: 'drink', menuItemId: 'm1' },
+    ]);
+    await addCombo('unrouted-option', [
+      { comboGroupId: 'drink', menuItemId: 'm8' },
+    ]);
+    const comboItemsAt = async (stationId: string) =>
+      (await service.listKitchenOrders('biru', { stationId }))
+        .find(({ id }) => id === 'combo')
+        ?.items.map(({ id }) => id)
+        .sort();
+
+    try {
+      await expect(comboItemsAt('bar-station')).resolves.toEqual([
+        'combo-line',
+        'unrouted-option',
+      ]);
+      await expect(comboItemsAt('kitchen-station')).resolves.toEqual([
+        'combo-line',
+        'unrouted-option',
+      ]);
+      await expect(comboItemsAt('empty-station')).resolves.toEqual([
+        'unrouted-option',
+      ]);
+    } finally {
+      await client.exec(`delete from "order" where id = 'combo'`);
+    }
+  });
+
   it('別家店的工作站查不到任何訂單', async () => {
     await expect(
       service.listKitchenOrders('biru', { stationId: 'elsewhere-station' }),

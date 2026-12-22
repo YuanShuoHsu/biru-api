@@ -336,6 +336,10 @@ export class BreakEvenReportService {
     const lang = toLanguage(I18nContext.current()?.lang);
 
     return itemSales
+      .filter(
+        ({ key, refunded, revenue }) =>
+          itemCosts.has(key) || revenue !== 0 || refunded !== 0,
+      )
       .map((row): CostedItem => {
         const itemRevenue = roundMoney(excludingTax(row.net));
         const { cost, grossCost } = itemCosts.get(row.key) ?? {
@@ -538,23 +542,33 @@ export class BreakEvenReportService {
       recipe_cost AS (${recipeCostSql(organizationId)}),
       store_modifier AS (${storeModifiersSql(organizationId)}),
       sold AS (
-        SELECT ${orderItem.menuItemId} AS menu_item_id, ${orderItem.modifiers} AS modifiers, ${orderItem.addOns} AS add_ons, movements.quantity
+        SELECT
+          ${orderItem.menuItemId} AS menu_item_id,
+          ${orderItem.modifiers} AS modifiers,
+          ${orderItem.addOns} AS add_ons,
+          movements.quantity,
+          jsonb_path_exists(COALESCE(${orderItem.addOns}, '[]'::jsonb), '$[*].comboGroupId') AS is_combo
         FROM movements
         JOIN ${orderItem} ON ${orderItem.id} = movements.order_item_id
       ),
       part AS (
-        SELECT menu_item_id AS owner, menu_item_id, NULL::text AS modifier_id, quantity
+        SELECT
+          menu_item_id AS owner,
+          menu_item_id,
+          NULL::text AS modifier_id,
+          quantity,
+          is_combo
         FROM sold
         UNION ALL
-        SELECT menu_item_id, NULL, modifier.value ->> 'modifierId', quantity
+        SELECT menu_item_id, NULL, modifier.value ->> 'modifierId', quantity, is_combo
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(modifiers, '[]'::jsonb)) AS modifier
         UNION ALL
-        SELECT add_on.value ->> 'menuItemId', add_on.value ->> 'menuItemId', NULL, quantity
+        SELECT add_on.value ->> 'menuItemId', add_on.value ->> 'menuItemId', NULL, quantity, false
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_ons, '[]'::jsonb)) AS add_on
         UNION ALL
-        SELECT add_on.value ->> 'menuItemId', NULL, modifier.value ->> 'modifierId', quantity
+        SELECT add_on.value ->> 'menuItemId', NULL, modifier.value ->> 'modifierId', quantity, false
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_ons, '[]'::jsonb)) AS add_on
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_on.value -> 'modifiers', '[]'::jsonb)) AS modifier
@@ -573,6 +587,7 @@ export class BreakEvenReportService {
         WHEN part.modifier_id IS NULL THEN recipe_cost.menu_item_id = part.menu_item_id
         ELSE recipe_cost.modifier_id = store_modifier.id
       END
+      WHERE NOT (part.is_combo AND recipe_cost.menu_item_id IS NULL AND recipe_cost.modifier_id IS NULL)
       GROUP BY 1
     `);
 

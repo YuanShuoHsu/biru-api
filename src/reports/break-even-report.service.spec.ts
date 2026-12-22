@@ -354,6 +354,33 @@ describe('BreakEvenReportService', () => {
     });
   });
 
+  it('leaves a set meal without its own recipe out and credits its revenue to the chosen items', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date) values
+         ('set-order', '{"name":"客人"}', 'counter', '9', 'OrderDelivered', 'Cash', 'org', 210, '2026-12-05T02:00:00Z'::timestamptz at time zone 'UTC');
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, add_ons) values
+         ('set-line', 'set-order', 'set', '套餐', 1, 210, '[{"modifierId":"less-ice","modifierName":"少冰"}]', '[{"comboGroupId":"drink","listPrice":"150.00","menuItemId":"latte","menuItemName":"拿鐵","modifiers":[],"unitPrice":"0.00"},{"comboGroupId":"dessert","listPrice":"50.00","menuItemId":"cake","menuItemName":"蛋糕","modifiers":[],"unitPrice":"0.00"}]')`,
+    );
+
+    const items = await service.itemsOf(
+      'org',
+      new Date('2026-11-30T16:00:00Z'),
+      new Date('2026-12-31T16:00:00Z'),
+    );
+
+    expect(
+      items.map(({ menuItemId, quantity, revenue, cost }) => [
+        menuItemId,
+        quantity,
+        revenue,
+        cost,
+      ]),
+    ).toEqual([
+      ['latte', 1, 150, 20],
+      ['cake', 1, 50, null],
+    ]);
+  });
+
   it('has no break-even without sales whose cost is known', async () => {
     const report = await service.getBreakEvenReport(
       'empty',
