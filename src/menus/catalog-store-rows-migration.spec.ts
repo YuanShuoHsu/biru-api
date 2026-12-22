@@ -32,7 +32,7 @@ describe(`${MIGRATION}：放寬門市列的內容欄位`, () => {
 
   beforeAll(async () => {
     before = migrationsBefore(MIGRATION);
-    after = migrationsBefore('0370_catalog_legacy_section_links');
+    after = migrationsBefore('0371_catalog_legacy_section_links');
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: before });
