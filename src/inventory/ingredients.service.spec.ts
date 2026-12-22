@@ -429,6 +429,44 @@ describe('IngredientsService unlimitedStock', () => {
     expect(tracked.inventoryLevel).toBe('500.000');
   });
 
+  it('既有的毫升食材不帶單位更新時照舊接受，單位不變', async () => {
+    const { id } = await service.create(ORG, {
+      ...dto,
+      name: { 'zh-TW': '牛奶' },
+    });
+    await client.query(
+      `update ingredient set unit_code = 'MLT', eligible_quantity_unit_code = 'LTR' where id = '${id}'`,
+    );
+
+    const updated = await service.update(id, {
+      eligibleQuantity: '936',
+      eligibleQuantityUnitCode: 'MLT',
+      price: '90',
+    });
+
+    expect(updated).toMatchObject({
+      eligibleQuantityUnitCode: 'MLT',
+      price: '90.00',
+      unitCode: 'MLT',
+    });
+  });
+
+  it('既有的毫升自製食材沿用毫升的來源食譜時可以更新', async () => {
+    await client.query(
+      `insert into recipe (id, organization_id, name, recipe_yield, recipe_yield_quantity, recipe_yield_unit_code) values ('syrup-recipe', '${ORG}', '{"zh-TW":"糖漿"}', 1, 1000, 'MLT')`,
+    );
+    await client.query(
+      `insert into ingredient (id, organization_id, name, unit_code, recipe_id) values ('syrup', '${ORG}', '{"zh-TW":"糖漿"}', 'MLT', 'syrup-recipe')`,
+    );
+
+    const updated = await service.update('syrup', {
+      note: '冷藏',
+      recipeId: 'syrup-recipe',
+    });
+
+    expect(updated).toMatchObject({ note: '冷藏', unitCode: 'MLT' });
+  });
+
   it('不限量的食材不列入低庫存篩選', async () => {
     const { id } = await service.create(ORG, {
       ...dto,

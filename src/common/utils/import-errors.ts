@@ -18,6 +18,7 @@ export const importErrorCodes = [
   'importNameDuplicated',
   'importRowsInvalid',
   'importSupplierNotFound',
+  'importUnitCodeOnUpdate',
   'importValueInvalid',
 ] as const;
 

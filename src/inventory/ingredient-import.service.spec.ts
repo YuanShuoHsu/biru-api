@@ -267,6 +267,34 @@ describe('IngredientImportService', () => {
     expect(await db.select().from(inventoryTransaction)).toEqual([]);
   });
 
+  it('既有食材的計量單位與檔案不同時拒絕，庫存與食譜用量不會換算', async () => {
+    await db
+      .update(ingredient)
+      .set({ unitCode: 'MLT' })
+      .where(eq(ingredient.id, 'milk'));
+    const file = csv(HEADER, `${NAMES('牛奶')},GRM,95,936,GRM`);
+
+    expect((await run(file, { dryRun: true })).rows).toEqual([
+      {
+        row: 2,
+        action: 'error',
+        errors: [
+          {
+            column: 'unitCode',
+            code: 'importUnitCodeOnUpdate',
+            message: 'importUnitCodeOnUpdate',
+          },
+        ],
+      },
+    ]);
+    await expect(run(file)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'importRowsInvalid' }),
+    });
+    expect(await ingredients()).toMatchObject([
+      { id: 'milk', unitCode: 'MLT', price: '90.00' },
+    ]);
+  });
+
   it('新增的食材依 CSV 順序排在最前面，沒有變更的更新列不記異動', async () => {
     const { rows } = await run(
       csv(
