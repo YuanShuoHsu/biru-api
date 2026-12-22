@@ -12,13 +12,18 @@ import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type { ImageOrphanSweepResponseDto } from './dto/image-orphan-sweep.dto.js';
 import { ImageStorageService } from './image-storage.service.js';
-import { IMAGE_KINDS, type SweptImageKind } from './image-url.js';
+import {
+  IMAGE_KINDS,
+  SWEPT_IMAGE_KINDS,
+  type RetiredImageKind,
+  type SweptImageKind,
+} from './image-url.js';
 import { IMAGE_TABLES } from './images.service.js';
 
 const GRACE_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const SWEPT_IMAGE_COLUMNS: {
-  kind: SweptImageKind;
+  kind: Exclude<SweptImageKind, RetiredImageKind>;
   column: AnyPgColumn;
 }[] = [
   ...IMAGE_KINDS.map((kind) => ({ kind, column: IMAGE_TABLES[kind].image })),
@@ -42,7 +47,7 @@ export class ImageOrphansService {
 
   async sweep(apply: boolean): Promise<ImageOrphanSweepResponseDto> {
     const listings: { kind: SweptImageKind; objects: _Object[] }[] = [];
-    for (const { kind } of SWEPT_IMAGE_COLUMNS) {
+    for (const kind of SWEPT_IMAGE_KINDS) {
       const objects = await this.imageStorageService.list(`${kind}/`);
       if (!objects) return { applied: apply, kinds: [] };
       listings.push({ kind, objects });

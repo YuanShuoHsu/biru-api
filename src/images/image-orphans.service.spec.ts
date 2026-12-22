@@ -81,7 +81,7 @@ describe('ImageOrphansService', () => {
     await db.insert(schema.deletedRecord).values([
       {
         batchId: 1,
-        tableName: 'menu_item',
+        tableName: 'catalog_item',
         recordId: 'item-1',
         data: { id: 'item-1', image: `${PUBLIC_URL}/menuItem/deleted.png` },
       },
@@ -192,7 +192,7 @@ describe('ImageOrphansService', () => {
   it('7 天內才被換下的舊圖不刪；超過 7 天、不屬於圖片種類、data URL 或只有新圖的異動不算參照', async () => {
     const audit = (
       id: string,
-      resource: 'modifier' | 'coupon',
+      resource: 'catalogModifier' | 'coupon',
       image: { before: string | null; after: string | null },
       createdAt: SQL,
     ) => ({
@@ -210,52 +210,64 @@ describe('ImageOrphansService', () => {
     const rows = [
       audit(
         'audit-1',
-        'modifier',
-        { before: `${PUBLIC_URL}/modifier/replaced-recently.png`, after: null },
+        'catalogModifier',
+        {
+          before: `${PUBLIC_URL}/catalogModifier/replaced-recently.png`,
+          after: null,
+        },
         sixDaysAgo,
       ),
       audit(
         'audit-2',
-        'modifier',
-        { before: `${PUBLIC_URL}/modifier/replaced-long-ago.png`, after: null },
+        'catalogModifier',
+        {
+          before: `${PUBLIC_URL}/catalogModifier/replaced-long-ago.png`,
+          after: null,
+        },
         eightDaysAgo,
       ),
       audit(
         'audit-3',
         'coupon',
-        { before: `${PUBLIC_URL}/modifier/other-resource.png`, after: null },
+        {
+          before: `${PUBLIC_URL}/catalogModifier/other-resource.png`,
+          after: null,
+        },
         sixDaysAgo,
       ),
       audit(
         'audit-4',
-        'modifier',
-        { before: 'data:image/png;base64,iVBO/modifier/dataurl', after: null },
+        'catalogModifier',
+        {
+          before: 'data:image/png;base64,iVBO/catalogModifier/dataurl',
+          after: null,
+        },
         sixDaysAgo,
       ),
       audit(
         'audit-5',
-        'modifier',
-        { before: null, after: `${PUBLIC_URL}/modifier/after-only.png` },
+        'catalogModifier',
+        { before: null, after: `${PUBLIC_URL}/catalogModifier/after-only.png` },
         sixDaysAgo,
       ),
     ];
-    objects['modifier/'] = [
-      { Key: 'modifier/replaced-recently.png', LastModified: OLD },
-      { Key: 'modifier/replaced-long-ago.png', LastModified: OLD },
-      { Key: 'modifier/other-resource.png', LastModified: OLD },
-      { Key: 'modifier/dataurl', LastModified: OLD },
-      { Key: 'modifier/after-only.png', LastModified: OLD },
+    objects['catalogModifier/'] = [
+      { Key: 'catalogModifier/replaced-recently.png', LastModified: OLD },
+      { Key: 'catalogModifier/replaced-long-ago.png', LastModified: OLD },
+      { Key: 'catalogModifier/other-resource.png', LastModified: OLD },
+      { Key: 'catalogModifier/dataurl', LastModified: OLD },
+      { Key: 'catalogModifier/after-only.png', LastModified: OLD },
     ];
 
     await db.insert(schema.auditLog).values(rows);
     try {
       const result = await createService().sweep(false);
 
-      expect(kindOf(result, 'modifier')?.keys).toEqual([
-        'modifier/replaced-long-ago.png',
-        'modifier/other-resource.png',
-        'modifier/dataurl',
-        'modifier/after-only.png',
+      expect(kindOf(result, 'catalogModifier')?.keys).toEqual([
+        'catalogModifier/replaced-long-ago.png',
+        'catalogModifier/other-resource.png',
+        'catalogModifier/dataurl',
+        'catalogModifier/after-only.png',
       ]);
     } finally {
       await db.delete(schema.auditLog).where(
@@ -272,10 +284,6 @@ describe('ImageOrphansService', () => {
 
     expect(listCalls().map(({ input }) => input.Prefix)).toEqual([
       'menu/',
-      'menuSection/',
-      'menuItem/',
-      'menuItem/',
-      'modifier/',
       'banner/',
       'banner/',
       'storePhoto/',
@@ -283,6 +291,10 @@ describe('ImageOrphansService', () => {
       'catalogItem/',
       'catalogModifier/',
       'ingredient/',
+      'menuSection/',
+      'menuItem/',
+      'menuItem/',
+      'modifier/',
       'user/',
       'organization/',
     ]);
@@ -457,9 +469,9 @@ describe('ImageOrphansService', () => {
       'biru-images',
     ]);
     expect(deletedKeys()).toEqual([
+      'banner/orphan.png',
       'menuItem/not-image-table.png',
       'menuItem/orphan.png',
-      'banner/orphan.png',
     ]);
     expect(result.kinds.flatMap(({ keys }) => keys)).toEqual(deletedKeys());
   });

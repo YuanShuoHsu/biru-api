@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
 import {
   catalogItem,
   catalogItemAddOn,
@@ -124,14 +124,8 @@ export const loadModifierOverrides = async (
       updatedAt: modifier.updatedAt,
     })
     .from(modifier)
-    .where(
-      and(eq(modifier.menuId, menuId), isNotNull(modifier.catalogModifierId)),
-    );
-  return new Map(
-    rows.flatMap((row) =>
-      row.catalogModifierId ? [[row.catalogModifierId, row] as const] : [],
-    ),
-  );
+    .where(eq(modifier.menuId, menuId));
+  return new Map(rows.map((row) => [row.catalogModifierId, row]));
 };
 
 export const loadHiddenSectionIds = async (
@@ -142,11 +136,7 @@ export const loadHiddenSectionIds = async (
     .select({ catalogSectionId: menuSection.catalogSectionId })
     .from(menuSection)
     .where(and(eq(menuSection.menuId, menuId), eq(menuSection.hidden, true)));
-  return new Set(
-    rows.flatMap(({ catalogSectionId }) =>
-      catalogSectionId ? [catalogSectionId] : [],
-    ),
-  );
+  return new Set(rows.map(({ catalogSectionId }) => catalogSectionId));
 };
 
 export const isSectionHidden = (
@@ -192,7 +182,7 @@ export const loadListings = (db: Db, menuId: string) =>
       createdAt: true,
       updatedAt: true,
     },
-    where: and(eq(menuItem.menuId, menuId), isNotNull(menuItem.catalogItemId)),
+    where: eq(menuItem.menuId, menuId),
     with: { offers: { orderBy: [asc(offer.createdAt), asc(offer.id)] } },
   });
 
@@ -312,16 +302,12 @@ export const loadSectionSettings = async (
     })
     .from(menuSection)
     .innerJoin(menu, eq(menu.id, menuSection.menuId))
-    .where(
-      and(
-        eq(menu.organizationId, organizationId),
-        isNotNull(menuSection.catalogSectionId),
-      ),
-    );
+    .where(eq(menu.organizationId, organizationId));
   return new Map(
-    rows.flatMap(({ catalogSectionId, ...settings }) =>
-      catalogSectionId ? [[catalogSectionId, settings] as const] : [],
-    ),
+    rows.map(({ catalogSectionId, ...settings }) => [
+      catalogSectionId,
+      settings,
+    ]),
   );
 };
 
@@ -369,9 +355,7 @@ export const loadStoreModifierIds = async (
       ),
     );
   return new Map(
-    rows.flatMap(({ catalogModifierId, id }) =>
-      catalogModifierId ? [[catalogModifierId, id] as const] : [],
-    ),
+    rows.map(({ catalogModifierId, id }) => [catalogModifierId, id]),
   );
 };
 

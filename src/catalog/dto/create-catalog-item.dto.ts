@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Transform, Type } from 'class-transformer';
 import {
@@ -9,16 +9,63 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumberString,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
-import { spiceLevelEnum, type SpiceLevel } from '../../db/schema/enums.js';
+import {
+  IMAGE_DATA_URL_MAX_LENGTH,
+  IMAGE_INPUT_PATTERN,
+} from '../../common/constants/image.js';
+import {
+  IsCompleteLocalizedText,
+  IsLocalizedText,
+} from '../../common/decorators/is-localized-text.decorator.js';
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
+import { emptyLocalizedTextToNull } from '../../common/utils/localized-text.js';
+import {
+  restrictedDietEnum,
+  servingTemperatureEnum,
+  servingTemperatureLevelEnum,
+  spiceLevelEnum,
+  sweetnessEnum,
+  sweetnessLevelEnum,
+  type LocalizedText,
+  type RestrictedDiet,
+  type ServingTemperature,
+  type ServingTemperatureLevel,
+  type SpiceLevel,
+  type Sweetness,
+  type SweetnessLevel,
+} from '../../db/schema/enums.js';
+import type { NutritionInformation } from '../../db/schema/menus.js';
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
-import { CreateMenuItemDto } from '../../menus/dto/create-menu-item.dto.js';
+import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
+
+const servingTemperatureOrder = (value: ServingTemperature) => {
+  const index = servingTemperatureEnum.enumValues.indexOf(value);
+
+  return index === -1 ? Infinity : index;
+};
+
+// 去重並依 enum 順序排序，同一組溫度在 DB 只有一種寫法；非法值保留給 @IsEnum 擋
+export const normalizeServingTemperatures = ({
+  value,
+}: {
+  value: unknown;
+}): unknown =>
+  Array.isArray(value)
+    ? [...new Set(value)].sort(
+        (a, b) =>
+          servingTemperatureOrder(a as ServingTemperature) -
+          servingTemperatureOrder(b as ServingTemperature),
+      )
+    : value;
 
 export class CatalogItemAddOnDto {
   @ApiPropertyOptional({
@@ -38,18 +85,95 @@ export class CatalogItemAddOnDto {
   catalogSectionId?: string;
 }
 
-export class CreateCatalogItemDto extends PickType(CreateMenuItemDto, [
-  'name',
-  'description',
-  'image',
-  'suitableForDiet',
-  'servingTemperatures',
-  'recommendedServingTemperatureLevel',
-  'sweetness',
-  'fixedSweetnessLevel',
-  'recommendedSweetnessLevel',
-  'nutrition',
-]) {
+export class CreateCatalogItemDto {
+  @ApiProperty({
+    type: LocalizedTextDto,
+    example: { 'zh-TW': '拿鐵', en: 'Latte' },
+  })
+  @IsLocalizedText()
+  @IsCompleteLocalizedText()
+  name: LocalizedText;
+
+  @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
+  @IsOptional()
+  @IsLocalizedText()
+  @IsCompleteLocalizedText()
+  @Transform(({ value }: { value: unknown }) => emptyLocalizedTextToNull(value))
+  description?: LocalizedText | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
+  @Matches(IMAGE_INPUT_PATTERN)
+  image?: string | null;
+
+  @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @IsEnum(restrictedDietEnum.enumValues, { each: true })
+  suitableForDiet?: RestrictedDiet[];
+
+  @ApiPropertyOptional({
+    description: '可供應的飲品溫度；省略代表不適用',
+    enum: servingTemperatureEnum.enumValues,
+    enumName: 'ServingTemperature',
+    isArray: true,
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @IsEnum(servingTemperatureEnum.enumValues, { each: true })
+  @Transform(normalizeServingTemperatures)
+  servingTemperatures?: ServingTemperature[];
+
+  @ApiPropertyOptional({
+    description: '推薦的溫度細項；須屬於可供應的冷熱，否則存 null',
+    enum: servingTemperatureLevelEnum.enumValues,
+    enumName: 'ServingTemperatureLevel',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsEnum(servingTemperatureLevelEnum.enumValues)
+  recommendedServingTemperatureLevel?: ServingTemperatureLevel | null;
+
+  @ApiPropertyOptional({
+    description: '甜度：不適用、固定、可調；省略代表不適用',
+    enum: sweetnessEnum.enumValues,
+    enumName: 'Sweetness',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(sweetnessEnum.enumValues)
+  sweetness?: Sweetness;
+
+  @ApiPropertyOptional({
+    description:
+      '甜度固定時的等級；sweetness 為 Fixed 時必填，其他情況一律存 null',
+    enum: sweetnessLevelEnum.enumValues,
+    enumName: 'SweetnessLevel',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsEnum(sweetnessLevelEnum.enumValues)
+  fixedSweetnessLevel?: SweetnessLevel | null;
+
+  @ApiPropertyOptional({
+    description:
+      '推薦的甜度；僅 sweetness 為 Adjustable 時可設，其他情況一律存 null',
+    enum: sweetnessLevelEnum.enumValues,
+    enumName: 'SweetnessLevel',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsEnum(sweetnessLevelEnum.enumValues)
+  recommendedSweetnessLevel?: SweetnessLevel | null;
+
+  @ApiPropertyOptional({ type: NutritionInformationDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => NutritionInformationDto)
+  nutrition?: NutritionInformation;
+
   @ApiPropertyOptional({
     description:
       '推薦的辣度，須是品項連結的選項群組裡某個選項的辣度；只在點餐時標示，不自動帶入。不能與 fixedSpiceLevel 同時有值',

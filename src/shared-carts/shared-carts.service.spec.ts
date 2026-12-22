@@ -10,7 +10,6 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import {
@@ -150,20 +149,20 @@ describe('SharedCartsService', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('elsewhere', 'Elsewhere', 'elsewhere', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('elsewhere-menu', 'elsewhere', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}'), ('foreign', 'elsewhere-menu', '{"zh-TW":"別家"}');
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('cake', '{"zh-TW":"蛋糕"}'),
+         ('foreign', '{"zh-TW":"別家"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('cake', 'menu', 'cake'),
+         ('foreign', 'elsewhere-menu', 'foreign');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now()), ('foreign-offer', 'foreign', 50, now());
-       insert into modifier_group (id, menu_id, display_name) values ('extras', 'menu', '{"zh-TW":"加料"}');
-       insert into modifier (id, modifier_group_id, display_name, price_adjustment) values ('extra-shot', 'extras', '{"zh-TW":"加濃縮"}', 15);
-       insert into menu_item_modifier_group (id, menu_item_id, modifier_group_id) values ('latte-extras', 'latte', 'extras');`,
+       insert into catalog_modifier_group (id, display_name) values ('extras', '{"zh-TW":"加料"}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name, price_adjustment) values ('extra-shot', 'extras', '{"zh-TW":"加濃縮"}', 15);
+       insert into modifier (id, menu_id, catalog_modifier_id, price_adjustment) values ('extra-shot', 'menu', 'extra-shot', 15);
+       insert into catalog_item_modifier_group (id, catalog_item_id, catalog_modifier_group_id) values ('latte-extras', 'latte', 'extras');`,
     );
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
-    });
-    await migrateStore(db as unknown as DrizzleDB, 'elsewhere-menu', null, {
-      apply: true,
-      log: () => {},
-    });
   }, 120_000);
 
   beforeEach(async () => {

@@ -15,7 +15,7 @@ import {
   catalogSection,
 } from '../db/schema/catalog.js';
 import { ingredient } from '../db/schema/inventory.js';
-import { menu, menuItem, menuSection, modifier } from '../db/schema/menus.js';
+import { menu } from '../db/schema/menus.js';
 import { storePhoto } from '../db/schema/store-photos.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -30,9 +30,6 @@ import {
 
 export const IMAGE_TABLES = {
   menu,
-  menuSection,
-  menuItem,
-  modifier,
   banner,
   storePhoto,
   catalogSection,

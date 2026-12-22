@@ -1,4 +1,4 @@
-import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Transform } from 'class-transformer';
 import {
@@ -8,11 +8,23 @@ import {
   IsBoolean,
   IsEnum,
   IsNotEmpty,
+  IsNumberString,
   IsOptional,
   IsString,
+  Matches,
+  MaxLength,
   ValidateIf,
 } from 'class-validator';
 
+import {
+  IMAGE_DATA_URL_MAX_LENGTH,
+  IMAGE_INPUT_PATTERN,
+} from '../../common/constants/image.js';
+import {
+  IsCompleteLocalizedText,
+  IsLocalizedText,
+} from '../../common/decorators/is-localized-text.decorator.js';
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
   cupSealEnum,
   cupSizeEnum,
@@ -20,20 +32,44 @@ import {
   spiceLevelEnum,
   type CupSeal,
   type CupSize,
+  type LocalizedText,
   type ServingTemperature,
   type SpiceLevel,
 } from '../../db/schema/enums.js';
-import { normalizeServingTemperatures } from '../../menus/dto/create-menu-item.dto.js';
-import { CreateModifierDto } from '../../menus/dto/create-modifier.dto.js';
+
+import { normalizeServingTemperatures } from './create-catalog-item.dto.js';
 
 const uniqueIds = ({ value }: { value: unknown }) =>
   Array.isArray(value) ? [...new Set(value)] : value;
 
-export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
-  'displayName',
-  'image',
-  'priceAdjustment',
-]) {
+export class CreateCatalogModifierDto {
+  @ApiProperty({
+    type: LocalizedTextDto,
+    description: '選項名稱，如「半糖」「珍珠」',
+    example: { 'zh-TW': '半糖', en: 'Half Sugar' },
+  })
+  @IsLocalizedText()
+  @IsCompleteLocalizedText()
+  displayName: LocalizedText;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
+  @Matches(IMAGE_INPUT_PATTERN)
+  image?: string | null;
+
+  @ApiPropertyOptional({
+    description: '加價金額；省略代表不影響價格',
+    example: '10.00',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @Matches(/^\d{1,8}(\.\d{1,2})?$/)
+  @IsNumberString()
+  priceAdjustment?: string | null;
+
   @ApiPropertyOptional({
     description: '客人自備杯：每杯扣自備杯折扣（最低 0）；省略代表否',
   })

@@ -2,9 +2,9 @@ import { sql, type SQL } from 'drizzle-orm';
 
 import type { DrizzleDB } from '../src/drizzle/drizzle.module.js';
 
-// 舊菜單表複製到品牌目錄的步驟；CLI（migrate-menu-catalog.ts）、端對端種子（seed-e2e.ts）與測試共用
+// 當初把舊菜單表複製到品牌目錄的步驟，搬移前後的 migration 測試用它建資料
 
-export interface CatalogCopy {
+interface CatalogCopy {
   catalog: string;
   source: string;
   from: string;
@@ -14,14 +14,14 @@ export interface CatalogCopy {
   keyTaken?: string;
 }
 
-export const ID_CONFLICT = { target: 'id', match: 'c.id = s.id' };
+const ID_CONFLICT = { target: 'id', match: 'c.id = s.id' };
 
-export const FIRST_OFFER = `LEFT JOIN LATERAL (
+const FIRST_OFFER = `LEFT JOIN LATERAL (
   SELECT price, price_specification FROM offer
   WHERE offer.menu_item_id = s.id ORDER BY offer.created_at, offer.id LIMIT 1
 ) o ON true`;
 
-export const CATALOG_COPIES: CatalogCopy[] = [
+const CATALOG_COPIES: CatalogCopy[] = [
   {
     catalog: 'catalog_section',
     source: 'menu_section',

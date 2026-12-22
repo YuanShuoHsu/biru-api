@@ -2,13 +2,13 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
+import { seedStoreMenu } from '../../test/store-menu.js';
 import { createPGlite } from '../../test/pglite.js';
 import { auditLog } from '../db/schema/audit.js';
 import type { Coupon } from '../db/schema/coupons.js';
 import { coupon } from '../db/schema/coupons.js';
 import * as schema from '../db/schema/index.js';
-import { menu, menuItem, menuSection } from '../db/schema/menus.js';
+import { menu } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type {
   OrderPricingService,
@@ -335,33 +335,31 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await db
       .insert(menu)
       .values({ id: 'menu', organizationId: ORG_ID, name: { en: 'Menu' } });
-    await db.insert(menuSection).values([
-      { id: 'drinks', menuId: 'menu', name: { en: 'Drinks' } },
-      {
-        id: 'coffee',
-        menuId: 'menu',
-        name: { en: 'Coffee' },
-        parentSectionId: 'drinks',
-      },
-      { id: 'dessert', menuId: 'menu', name: { en: 'Dessert' } },
-    ]);
-    await db.insert(menuItem).values([
-      {
-        id: 'latte',
-        menuId: 'menu',
-        menuSectionId: 'coffee',
-        name: { en: 'Latte' },
-      },
-      {
-        id: 'cake',
-        menuId: 'menu',
-        menuSectionId: 'dessert',
-        name: { en: 'Cake' },
-      },
-    ]);
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
+    await seedStoreMenu(db as unknown as DrizzleDB, {
+      sections: [
+        { id: 'drinks', menuId: 'menu', name: { en: 'Drinks' } },
+        {
+          id: 'coffee',
+          menuId: 'menu',
+          name: { en: 'Coffee' },
+          parentCatalogSectionId: 'drinks',
+        },
+        { id: 'dessert', menuId: 'menu', name: { en: 'Dessert' } },
+      ],
+      items: [
+        {
+          id: 'latte',
+          menuId: 'menu',
+          catalogSectionId: 'coffee',
+          name: { en: 'Latte' },
+        },
+        {
+          id: 'cake',
+          menuId: 'menu',
+          catalogSectionId: 'dessert',
+          name: { en: 'Cake' },
+        },
+      ],
     });
   }, 60_000);
 

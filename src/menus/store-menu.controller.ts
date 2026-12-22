@@ -15,7 +15,6 @@ import {
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
-import { withImageUrl } from '../images/image-url.js';
 
 import { OrganizationId } from './decorators/organization-id.decorator.js';
 import { HasPermission } from './decorators/permission.decorator.js';
@@ -70,10 +69,7 @@ export class StoreMenuController {
       null,
     );
 
-    return withImageUrl(
-      'menuItem',
-      await this.menusService.createListing(organizationId, dto),
-    );
+    return this.menusService.createListing(organizationId, dto);
   }
 
   @Put('catalog-sections/:catalogSectionId/settings')
@@ -91,13 +87,10 @@ export class StoreMenuController {
     @Param('catalogSectionId') catalogSectionId: string,
     @Body() dto: UpdateCatalogSectionSettingsDto,
   ): Promise<MenuSectionResponseDto> {
-    return withImageUrl(
-      'menuSection',
-      await this.menusService.updateSectionSettings(
-        organizationId,
-        catalogSectionId,
-        dto,
-      ),
+    return this.menusService.updateSectionSettings(
+      organizationId,
+      catalogSectionId,
+      dto,
     );
   }
 
@@ -124,13 +117,10 @@ export class StoreMenuController {
       catalogModifierId,
     );
 
-    return withImageUrl(
-      'modifier',
-      await this.menusService.updateModifierSettings(
-        organizationId,
-        catalogModifierId,
-        dto,
-      ),
+    return this.menusService.updateModifierSettings(
+      organizationId,
+      catalogModifierId,
+      dto,
     );
   }
 
@@ -147,14 +137,11 @@ export class StoreMenuController {
     @HasPermission({ menu: ['update'] }) canUpdateMenu: boolean,
     @Body() dto: UpdateModifierAvailabilityDto,
   ): Promise<ModifierResponseDto> {
-    return withImageUrl(
-      'modifier',
-      await this.menusService.updateCatalogModifierAvailability({
-        organizationId,
-        catalogModifierId,
-        data: dto,
-        canUpdateMenu,
-      }),
-    );
+    return this.menusService.updateCatalogModifierAvailability({
+      organizationId,
+      catalogModifierId,
+      data: dto,
+      canUpdateMenu,
+    });
   }
 }

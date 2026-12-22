@@ -514,32 +514,18 @@ export type I18nTranslations = {
             "starter": string;
         };
         "menus": {
-            "addOnMenuSectionNotFound": string;
-            "addOnNotFound": string;
-            "addOnSelf": string;
-            "addOnTargetAttached": string;
-            "addOnTargetRequired": string;
             "diningRulesMissing": string;
             "diningRulesPdfTooLong": string;
             "eligibleQuantityExceedsDailyLimit": string;
             "fixedSweetnessLevelRequired": string;
             "kitchenStationNotFound": string;
             "menuItemListed": string;
-            "menuItemModifierGroupNotFound": string;
             "menuItemNotFound": string;
-            "menuMovedToCatalog": string;
             "menuNotFound": string;
             "menuPdfTooLong": string;
             "menuPdfUnsupportedCharacter": string;
-            "menuSectionNotFound": string;
-            "modifierGroupAttached": string;
-            "modifierGroupNotFound": string;
             "modifierNotFound": string;
-            "offerExists": string;
             "offerNotFound": string;
-            "parentSectionDescendant": string;
-            "parentSectionNotFound": string;
-            "parentSectionSelf": string;
             "pdf": {
                 "addOns": string;
                 "allergen": {

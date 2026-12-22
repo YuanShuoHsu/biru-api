@@ -4,21 +4,13 @@ import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
-import { I18nContext } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
+import { seedStoreMenu } from '../../test/store-menu.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
-import {
-  menu,
-  menuItem,
-  menuItemAddOn,
-  menuItemModifierGroup,
-  menuSection,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
+import { catalogItem } from '../db/schema/catalog.js';
+import { menu, modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
@@ -42,7 +34,7 @@ const DRINKS = [
   { id: 'mocha', name: { 'zh-TW': '摩卡' } },
 ];
 
-describe('MenusService localized text filters and sorting', () => {
+describe('MenusService', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: MenusService;
@@ -67,348 +59,28 @@ describe('MenusService localized text filters and sorting', () => {
     await db
       .insert(menu)
       .values({ id: 'menu', organizationId: ORG, name: { 'zh-TW': '菜單' } });
-    await db.insert(menuSection).values([
-      {
-        id: 'drinks',
-        menuId: 'menu',
-        name: { en: 'Drinks', 'zh-TW': '飲品' },
-        sortOrder: 3,
-      },
-      {
-        id: 'toppings',
-        menuId: 'menu',
-        name: { en: 'Toppings', 'zh-TW': '配料' },
-        sortOrder: 4,
-      },
-    ]);
-    await db.insert(menuItem).values(
-      DRINKS.map((row, index) => ({
-        ...row,
-        menuId: 'menu',
-        menuSectionId: 'drinks',
-        sortOrder: index,
-      })),
-    );
-    await db.insert(menuItemAddOn).values([
-      {
-        id: 'with-americano',
-        menuItemId: 'latte',
-        addOnMenuItemId: 'americano',
-        sortOrder: 0,
-      },
-      {
-        id: 'with-toppings',
-        menuItemId: 'latte',
-        addOnMenuSectionId: 'toppings',
-        sortOrder: 1,
-      },
-    ]);
-    await db.insert(modifierGroup).values([
-      {
-        id: 'ice',
-        menuId: 'menu',
-        displayName: { en: 'Ice level', 'zh-TW': '冰量' },
-        sortOrder: 0,
-      },
-      {
-        id: 'extras',
-        menuId: 'menu',
-        displayName: { en: 'Add-ons', 'zh-TW': '加料' },
-        sortOrder: 1,
-      },
-    ]);
-    await db.insert(menuItemModifierGroup).values([
-      { id: 'latte-ice', menuItemId: 'latte', modifierGroupId: 'ice' },
-      { id: 'latte-extras', menuItemId: 'latte', modifierGroupId: 'extras' },
-    ]);
-    await db.insert(modifier).values([
-      {
-        id: 'boba',
-        modifierGroupId: 'extras',
-        displayName: { en: 'Boba', 'zh-TW': '珍珠' },
-        sortOrder: 0,
-      },
-      {
-        id: 'jelly',
-        modifierGroupId: 'extras',
-        displayName: { en: 'Grass jelly', 'zh-TW': '仙草' },
-        sortOrder: 1,
-      },
-    ]);
+    await seedStoreMenu(db as unknown as DrizzleDB, {
+      items: DRINKS.map((row) => ({ ...row, menuId: 'menu' })),
+      modifierGroups: [{ id: 'extras', displayName: { 'zh-TW': '加料' } }],
+      modifiers: [
+        {
+          id: 'jelly',
+          menuId: 'menu',
+          catalogModifierGroupId: 'extras',
+          displayName: { 'zh-TW': '仙草' },
+        },
+      ],
+    });
   }, 60_000);
 
   afterAll(async () => {
     await client.close();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const inEnglish = () =>
-    vi.spyOn(I18nContext, 'current').mockReturnValue({
-      lang: 'en',
-    } as I18nContext);
-
-  it('同一品項的 offer 建立時間相同時，單筆與 offer 列表都把 id 較小的排在前面', async () => {
-    const createdAt = new Date('2026-01-01T00:00:00Z');
-    await db.insert(offer).values([
-      { id: 'offer-b', menuItemId: 'mocha', price: '80', createdAt },
-      { id: 'offer-a', menuItemId: 'mocha', price: '60', createdAt },
-    ]);
-    try {
-      expect((await service.menuItem({ id: 'mocha' }, ORG))?.offer?.id).toBe(
-        'offer-a',
-      );
-      expect(
-        (await service.menuItemOffers('mocha', ORG)).map(({ id }) => id),
-      ).toEqual(['offer-a', 'offer-b']);
-    } finally {
-      await client.exec(`delete from offer`);
-    }
-  });
-
-  describe('menuItemAddOns', () => {
-    const addOnIds = async (
-      query: Parameters<MenusService['menuItemAddOns']>[1],
-    ) =>
-      (await service.menuItemAddOns('latte', query)).data.map(({ id }) => id);
-
-    it('列表帶出加購品項與分類名稱，總數套用同樣的篩選', async () => {
-      const { data, total } = await service.menuItemAddOns('latte', {
-        quickFilterValue: '美式',
-      });
-
-      expect(total).toBe(1);
-      expect(data).toEqual([
-        expect.objectContaining({
-          id: 'with-americano',
-          addOnMenuItemName: expect.objectContaining({ 'zh-TW': '美式' }),
-          addOnMenuSectionName: null,
-          addOnMenuItemSectionId: 'drinks',
-          addOnMenuItemSectionName: expect.objectContaining({
-            'zh-TW': '飲品',
-          }),
-        }),
-      ]);
-    });
-
-    it.each(['zh', 'TW', '"'])(
-      '快速搜尋 %s 不會因為語系鍵或 JSON 符號命中',
-      async (value) => {
-        expect(await addOnIds({ quickFilterValue: value })).toEqual([]);
-      },
+  it('單筆品項的名稱取自目錄', async () => {
+    await expect(service.menuItem({ id: 'mocha' }, ORG)).resolves.toMatchObject(
+      { catalogItemId: 'mocha', name: { 'zh-TW': '摩卡' } },
     );
-
-    it('分類名稱先取加購分類，沒有時取加購品項所屬分類', async () => {
-      expect(await addOnIds({ quickFilterValue: '配料' })).toEqual([
-        'with-toppings',
-      ]);
-      expect(
-        await addOnIds({
-          filterField: 'addOnMenuSectionName',
-          filterOperator: 'equals',
-          filterValue: 'Drinks',
-        }),
-      ).toEqual(['with-americano']);
-      expect(
-        await addOnIds({
-          filterField: 'addOnMenuItemName',
-          filterOperator: 'equals',
-          filterValue: '美式',
-        }),
-      ).toEqual(['with-americano']);
-      expect(
-        await addOnIds({
-          filterField: 'addOnMenuItemName',
-          filterOperator: 'isEmpty',
-        }),
-      ).toEqual(['with-toppings']);
-      expect(
-        await addOnIds({
-          filterField: 'addOnMenuItemName',
-          filterOperator: 'doesNotContain',
-          filterValue: 'Americano',
-        }),
-      ).toEqual(['with-toppings']);
-    });
-
-    it('依分類名稱排序時取目前語系的名稱', async () => {
-      expect(
-        await addOnIds({
-          sortBy: 'addOnMenuSectionName',
-          sortDirection: 'asc',
-        }),
-      ).toEqual(['with-toppings', 'with-americano']);
-      inEnglish();
-      expect(
-        await addOnIds({
-          sortBy: 'addOnMenuSectionName',
-          sortDirection: 'asc',
-        }),
-      ).toEqual(['with-americano', 'with-toppings']);
-    });
-  });
-
-  describe('modifier groups', () => {
-    const groupIds = async (
-      query: Parameters<MenusService['modifierGroups']>[1],
-    ) => (await service.modifierGroups('menu', query)).data.map(({ id }) => id);
-
-    const itemGroupIds = async (
-      query: Parameters<MenusService['menuItemModifierGroups']>[1],
-    ) =>
-      (await service.menuItemModifierGroups('latte', query)).data.map(
-        ({ modifierGroupId }) => modifierGroupId,
-      );
-
-    it('快速搜尋與篩選以顯示名稱的文字命中', async () => {
-      expect(await groupIds({ quickFilterValue: 'zh' })).toEqual([]);
-      expect(await groupIds({ quickFilterValue: '冰' })).toEqual(['ice']);
-      expect(
-        await groupIds({
-          filterField: 'displayName',
-          filterOperator: 'equals',
-          filterValue: 'Add-ons',
-        }),
-      ).toEqual(['extras']);
-      expect(await itemGroupIds({ quickFilterValue: '"' })).toEqual([]);
-      expect(
-        await itemGroupIds({
-          filterField: 'displayName',
-          filterOperator: 'equals',
-          filterValue: '冰量',
-        }),
-      ).toEqual(['ice']);
-    });
-
-    it('依顯示名稱排序時取目前語系的名稱', async () => {
-      const sorted = { sortBy: 'displayName', sortDirection: 'asc' } as const;
-      expect(await groupIds(sorted)).toEqual(['ice', 'extras']);
-      expect(await itemGroupIds(sorted)).toEqual(['ice', 'extras']);
-      inEnglish();
-      expect(await groupIds(sorted)).toEqual(['extras', 'ice']);
-      expect(await itemGroupIds(sorted)).toEqual(['extras', 'ice']);
-    });
-
-    it('預設依各自的排序與 id 排列', async () => {
-      expect(await groupIds({})).toEqual(['ice', 'extras']);
-      expect(await itemGroupIds({})).toEqual(['extras', 'ice']);
-    });
-
-    it('欄位篩選、排序與快速搜尋使用各自的建立時間', async () => {
-      const groups = await db.select().from(modifierGroup);
-      const links = await db.select().from(menuItemModifierGroup);
-      try {
-        await db
-          .update(modifierGroup)
-          .set({ minSelectionCount: 1, createdAt: new Date('2020-06-01') })
-          .where(eq(modifierGroup.id, 'extras'));
-        await db
-          .update(modifierGroup)
-          .set({ createdAt: new Date('2020-07-01') })
-          .where(eq(modifierGroup.id, 'ice'));
-        await db
-          .update(menuItemModifierGroup)
-          .set({ createdAt: new Date('2021-06-01') })
-          .where(eq(menuItemModifierGroup.id, 'latte-ice'));
-        await db
-          .update(menuItemModifierGroup)
-          .set({ createdAt: new Date('2021-07-01') })
-          .where(eq(menuItemModifierGroup.id, 'latte-extras'));
-
-        const minOne = {
-          filterField: 'minSelectionCount',
-          filterOperator: '=',
-          filterValue: '1',
-        } as const;
-        expect(await groupIds(minOne)).toEqual(['extras']);
-        expect(await itemGroupIds(minOne)).toEqual(['extras']);
-
-        const before2021 = {
-          filterField: 'createdAt',
-          filterOperator: 'before',
-          filterValue: '2021-01-01',
-        } as const;
-        expect(await groupIds(before2021)).toEqual(['ice', 'extras']);
-        expect(await itemGroupIds(before2021)).toEqual([]);
-
-        const byCreatedAt = {
-          sortBy: 'createdAt',
-          sortDirection: 'asc',
-        } as const;
-        expect(await groupIds(byCreatedAt)).toEqual(['extras', 'ice']);
-        expect(await itemGroupIds(byCreatedAt)).toEqual(['ice', 'extras']);
-        expect(
-          await groupIds({ sortBy: 'createdAt', sortDirection: 'desc' }),
-        ).toEqual(['ice', 'extras']);
-
-        expect(await groupIds({ quickFilterValue: '2020/' })).toEqual([
-          'ice',
-          'extras',
-        ]);
-        expect(await itemGroupIds({ quickFilterValue: '2020/' })).toEqual([]);
-        expect(await groupIds({ quickFilterValue: '2021/' })).toEqual([]);
-        expect(await itemGroupIds({ quickFilterValue: '2021/' })).toEqual([
-          'extras',
-          'ice',
-        ]);
-        expect(await itemGroupIds({ quickFilterValue: '冰' })).toEqual(['ice']);
-      } finally {
-        for (const { id, minSelectionCount, createdAt, updatedAt } of groups)
-          await db
-            .update(modifierGroup)
-            .set({ minSelectionCount, createdAt, updatedAt })
-            .where(eq(modifierGroup.id, id));
-        for (const { id, createdAt, updatedAt } of links)
-          await db
-            .update(menuItemModifierGroup)
-            .set({ createdAt, updatedAt })
-            .where(eq(menuItemModifierGroup.id, id));
-      }
-    });
-  });
-
-  describe('modifiers', () => {
-    const modifierIds = async (
-      query: Parameters<MenusService['modifiers']>[2],
-    ) =>
-      (await service.modifiers('extras', ORG, query)).data.map(({ id }) => id);
-
-    it('快速搜尋與篩選以顯示名稱的文字命中', async () => {
-      expect(await modifierIds({ quickFilterValue: 'en' })).toEqual([]);
-      expect(await modifierIds({ quickFilterValue: '珍珠' })).toEqual(['boba']);
-      expect(
-        await modifierIds({
-          filterField: 'displayName',
-          filterOperator: 'equals',
-          filterValue: 'Grass jelly',
-        }),
-      ).toEqual(['jelly']);
-    });
-
-    it('依顯示名稱排序時取目前語系的名稱', async () => {
-      const sorted = { sortBy: 'displayName', sortDirection: 'asc' } as const;
-      expect(await modifierIds(sorted)).toEqual(['jelly', 'boba']);
-      inEnglish();
-      expect(await modifierIds(sorted)).toEqual(['boba', 'jelly']);
-    });
-
-    it('取得單一選項時帶門市幣別，不存在時回帶代碼的 404', async () => {
-      await expect(
-        service.modifier({ id: 'boba' }, ORG),
-      ).resolves.toMatchObject({
-        id: 'boba',
-        modifierGroupId: 'extras',
-        priceCurrency: 'TWD',
-      });
-      await expect(
-        service.modifier({ id: 'missing' }, ORG),
-      ).rejects.toMatchObject({
-        response: { code: 'modifierNotFound' },
-        status: 404,
-      });
-    });
   });
 
   describe('missing records', () => {
@@ -519,8 +191,8 @@ describe('MenusService localized text filters and sorting', () => {
       availability: 'InStock' | 'SoldOut' | 'Discontinued',
       canUpdateMenu: boolean,
     ) =>
-      service.updateModifierAvailability({
-        where: { id: 'jelly' },
+      service.updateCatalogModifierAvailability({
+        catalogModifierId: 'jelly',
         organizationId: ORG,
         data: { availability },
         canUpdateMenu,
@@ -592,8 +264,8 @@ describe('MenusService localized text filters and sorting', () => {
         inventoryLevel: { value: 5 },
       });
       await expect(
-        service.updateModifierAvailability({
-          where: { id: 'jelly' },
+        service.updateCatalogModifierAvailability({
+          catalogModifierId: 'jelly',
           organizationId: ORG,
           data,
           canUpdateMenu: true,
@@ -677,8 +349,8 @@ describe('MenusService localized text filters and sorting', () => {
         data: UpdateModifierAvailabilityDto,
         canUpdateMenu: boolean,
       ) =>
-        service.updateModifierAvailability({
-          where: { id: 'jelly' },
+        service.updateCatalogModifierAvailability({
+          catalogModifierId: 'jelly',
           organizationId: ORG,
           data,
           canUpdateMenu,
@@ -733,14 +405,8 @@ describe('MenusService localized text filters and sorting', () => {
       await expect(update({ unitText: '份' })).resolves.toMatchObject({
         inventoryLevel: { unitText: '份', value: 5 },
       });
-      await expect(
-        service.updateMenuItem({
-          where: { id: 'americano' },
-          organizationId: ORG,
-          data: { offer: { price: '60', inventoryLevel: { value: 3 } } },
-        }),
-      ).resolves.toMatchObject({
-        offer: { inventoryLevel: { unitText: '份', value: 3 } },
+      await expect(update({ value: 3 })).resolves.toMatchObject({
+        inventoryLevel: { unitText: '份', value: 3 },
       });
       await expect(update({ value: null })).resolves.toMatchObject({
         inventoryLevel: { unitText: '份' },
@@ -760,8 +426,8 @@ describe('MenusService localized text filters and sorting', () => {
         .set({ dailyLimit: null, inventoryLevel: { unitText: '份', value: 4 } })
         .where(eq(modifier.id, 'jelly'));
       await expect(
-        service.updateModifierAvailability({
-          where: { id: 'jelly' },
+        service.updateCatalogModifierAvailability({
+          catalogModifierId: 'jelly',
           organizationId: ORG,
           data: { inventoryLevel: { value: 3 } },
           canUpdateMenu: true,
@@ -804,37 +470,22 @@ describe('MenusService localized text filters and sorting', () => {
       ).resolves.toMatchObject({ dailyLimit: null, eligibleQuantity: null });
     });
 
-    it('編輯品項時一併設定 offer 的限購，既有 offer 與新建 offer 都驗證', async () => {
-      await db.insert(menuItem).values({
-        id: 'cold-brew',
-        menuId: 'menu',
-        menuSectionId: 'drinks',
-        name: { 'zh-TW': '冷萃' },
-      });
-      const updateItem = (id: string, dailyLimit: number, maxValue: number) =>
-        service.updateMenuItem({
-          where: { id },
-          organizationId: ORG,
-          data: {
-            offer: { price: '60', dailyLimit, eligibleQuantity: { maxValue } },
-          },
-        });
-      const rejected = {
-        response: { code: 'eligibleQuantityExceedsDailyLimit' },
-      };
-
-      for (const id of ['americano', 'cold-brew']) {
-        await expect(updateItem(id, 5, 6)).rejects.toMatchObject(rejected);
-        await expect(updateItem(id, 5, 2)).resolves.toMatchObject({
-          offer: { dailyLimit: 5, eligibleQuantity: { maxValue: 2 } },
-        });
-      }
-
-      await db.delete(menuItem).where(eq(menuItem.id, 'cold-brew'));
+    it('上架時設定的限購不能大於每日限量', async () => {
       await db
-        .update(offer)
-        .set({ dailyLimit: null, eligibleQuantity: null })
-        .where(eq(offer.id, 'americano-offer'));
+        .insert(catalogItem)
+        .values({ id: 'cold-brew', name: { 'zh-TW': '冷萃' } });
+      const list = (maxValue: number) =>
+        service.createListing(ORG, {
+          catalogItemId: 'cold-brew',
+          offer: { dailyLimit: 5, eligibleQuantity: { maxValue } },
+        });
+
+      await expect(list(6)).rejects.toMatchObject({
+        response: { code: 'eligibleQuantityExceedsDailyLimit' },
+      });
+      await expect(list(2)).resolves.toMatchObject({
+        offer: { dailyLimit: 5, eligibleQuantity: { maxValue: 2 } },
+      });
     });
 
     it('沒有 menu:update 時不能改限購，送出與目前相同的值則通過', async () => {
@@ -871,15 +522,15 @@ describe('MenusService localized text filters and sorting', () => {
         response: { code: 'eligibleQuantityExceedsDailyLimit' },
       };
       const update = (data: UpdateModifierAvailabilityDto) =>
-        service.updateModifierAvailability({
-          where: { id: 'jelly' },
+        service.updateCatalogModifierAvailability({
+          catalogModifierId: 'jelly',
           organizationId: ORG,
           data,
           canUpdateMenu: true,
         });
       const updateAvailability = (maxValue: number, canUpdateMenu: boolean) =>
-        service.updateModifierAvailability({
-          where: { id: 'jelly' },
+        service.updateCatalogModifierAvailability({
+          catalogModifierId: 'jelly',
           organizationId: ORG,
           data: { availability: 'InStock', eligibleQuantity: { maxValue } },
           canUpdateMenu,
@@ -945,13 +596,15 @@ describe('MenusService localized text filters and sorting', () => {
         }),
       ).rejects.toMatchObject({ response: { code: 'offerNotFound' } });
       await expect(
-        service.updateModifierAvailability({
-          where: { id: 'missing' },
+        service.updateCatalogModifierAvailability({
+          catalogModifierId: 'missing',
           organizationId: ORG,
           data: { availability: 'SoldOut' },
           canUpdateMenu: false,
         }),
-      ).rejects.toMatchObject({ response: { code: 'modifierNotFound' } });
+      ).rejects.toMatchObject({
+        response: { code: 'catalogModifierNotFound' },
+      });
       await expect(
         service.updateOfferAvailability({
           where: { id: 'missing' },
@@ -961,13 +614,15 @@ describe('MenusService localized text filters and sorting', () => {
         }),
       ).rejects.toMatchObject({ response: { code: 'offerNotFound' } });
       await expect(
-        service.updateModifierAvailability({
-          where: { id: 'missing' },
+        service.updateCatalogModifierAvailability({
+          catalogModifierId: 'missing',
           organizationId: ORG,
           data: { availability: 'SoldOut' },
           canUpdateMenu: true,
         }),
-      ).rejects.toMatchObject({ response: { code: 'modifierNotFound' } });
+      ).rejects.toMatchObject({
+        response: { code: 'catalogModifierNotFound' },
+      });
     });
   });
 });
@@ -976,7 +631,6 @@ describe('MenusService 列表的圖片網址', () => {
   let client: PGlite;
   let service: MenusService;
   const MENU_IMAGE = 'data:image/png;base64,iVBORw0KGgo=';
-  const MODIFIER_IMAGE = 'data:image/png;base64,Qm9iYQ==';
 
   beforeAll(async () => {
     client = createPGlite();
@@ -1001,30 +655,10 @@ describe('MenusService 列表的圖片網址', () => {
       name: { 'zh-TW': '菜單' },
       image: MENU_IMAGE,
     });
-    await db.insert(modifierGroup).values({
-      id: 'extras',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '加料' },
-    });
-    await db.insert(modifier).values({
-      id: 'boba',
-      modifierGroupId: 'extras',
-      displayName: { 'zh-TW': '珍珠' },
-      image: MODIFIER_IMAGE,
-    });
   }, 60_000);
 
   afterAll(async () => {
     await client.close();
-  });
-
-  it('選項列表不載入圖片，網址和 withImageUrl 相同', async () => {
-    const { data } = await service.modifiers('extras', ORG);
-
-    expect(data[0]).not.toHaveProperty('image');
-    expect(withImageRefUrl('modifier', data[0]).imageUrl).toBe(
-      withImageUrl('modifier', { id: 'boba', image: MODIFIER_IMAGE }).imageUrl,
-    );
   });
 
   it('菜單列表不載入圖片，網址和 withImageUrl 相同', async () => {

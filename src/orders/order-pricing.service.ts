@@ -12,7 +12,7 @@ import { toLanguage } from '../common/utils/language.js';
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
 import { sumOrderItems } from '../common/utils/order-items.js';
 
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
   catalogItem,
   catalogModifier,
@@ -26,7 +26,7 @@ import {
   type ServingTemperatureLevel,
   type SweetnessLevel,
 } from '../db/schema/enums.js';
-import type { ItemAvailability, ModifierGroup } from '../db/schema/menus.js';
+import type { ItemAvailability } from '../db/schema/menus.js';
 import { takeawayPackaging } from '../db/schema/inventory.js';
 import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import type {
@@ -186,7 +186,7 @@ const requiredSelectionCount = (
   {
     minSelectionCount,
     modifiers,
-  }: Pick<ModifierGroup, 'minSelectionCount'> & {
+  }: Pick<CatalogModifierGroup, 'minSelectionCount'> & {
     modifiers: {
       availability: ItemAvailability | null;
       availableModes: OrderMode[];
@@ -334,7 +334,6 @@ export class OrderPricingService {
           where: and(
             inArray(menuItem.id, allMenuItemIds),
             eq(menuItem.menuId, orgMenu.id),
-            isNotNull(menuItem.catalogItemId),
           ),
         }),
         this.db.query.offer.findMany({
@@ -346,11 +345,7 @@ export class OrderPricingService {
         loadSectionParents(this.db, organizationId),
       ]);
     const catalogItemIds = [
-      ...new Set(
-        listings.flatMap(({ catalogItemId }) =>
-          catalogItemId ? [catalogItemId] : [],
-        ),
-      ),
+      ...new Set(listings.map(({ catalogItemId }) => catalogItemId)),
     ];
     const [catalogItems, itemModifierGroups, itemAddOns, excludedModifiers] =
       await Promise.all([

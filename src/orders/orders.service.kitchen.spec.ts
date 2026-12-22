@@ -3,7 +3,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import { ADMIN_BOARD_COLUMN_LIMIT } from '../common/constants/board.js';
 import * as schema from '../db/schema/index.js';
@@ -93,27 +92,36 @@ describe('OrdersService kitchen lists', () => {
          ('empty-station', 'org', '外場'),
          ('elsewhere-station', 'other', '吧台');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_section (id, menu_id, name, kitchen_station_id) values
-         ('drinks', 'menu', '{"zh-TW":"飲品"}', 'bar-station'),
-         ('food', 'menu', '{"zh-TW":"餐點"}', 'kitchen-station'),
-         ('misc', 'menu', '{"zh-TW":"其他"}', null);
-       insert into menu_section (id, menu_id, name, parent_section_id) values
-         ('pastry', 'menu', '{"zh-TW":"甜點"}', 'food');
-       insert into menu_item (id, menu_id, menu_section_id, name, kitchen_station_id) values
-         ('m1', 'menu', 'drinks', '{"zh-TW":"拿鐵"}', null),
-         ('m2', 'menu', 'food', '{"zh-TW":"蛋糕"}', null),
-         ('m3', 'menu', 'drinks', '{"zh-TW":"紅茶"}', 'kitchen-station'),
-         ('m4', 'menu', 'drinks', '{"zh-TW":"汽水"}', null),
-         ('m5', 'menu', null, '{"zh-TW":"美式"}', 'kitchen-station'),
-         ('m6', 'menu', 'food', '{"zh-TW":"蛋糕"}', null),
-         ('m7', 'menu', 'pastry', '{"zh-TW":"司康"}', null),
-         ('m8', 'menu', 'misc', '{"zh-TW":"水"}', null);`,
+       insert into catalog_section (id, name) values
+         ('drinks', '{"zh-TW":"飲品"}'),
+         ('food', '{"zh-TW":"餐點"}'),
+         ('misc', '{"zh-TW":"其他"}');
+       insert into menu_section (id, menu_id, catalog_section_id, kitchen_station_id) values
+         ('drinks', 'menu', 'drinks', 'bar-station'),
+         ('food', 'menu', 'food', 'kitchen-station'),
+         ('misc', 'menu', 'misc', null);
+       insert into catalog_section (id, parent_catalog_section_id, name) values ('pastry', 'food', '{"zh-TW":"甜點"}');
+       insert into menu_section (id, menu_id, catalog_section_id) values ('pastry', 'menu', 'pastry');
+       insert into catalog_item (id, catalog_section_id, name) values
+         ('m1', 'drinks', '{"zh-TW":"拿鐵"}'),
+         ('m2', 'food', '{"zh-TW":"蛋糕"}'),
+         ('m3', 'drinks', '{"zh-TW":"紅茶"}'),
+         ('m4', 'drinks', '{"zh-TW":"汽水"}'),
+         ('m5', null, '{"zh-TW":"美式"}'),
+         ('m6', 'food', '{"zh-TW":"蛋糕"}'),
+         ('m7', 'pastry', '{"zh-TW":"司康"}'),
+         ('m8', 'misc', '{"zh-TW":"水"}');
+       insert into menu_item (id, menu_id, catalog_item_id, kitchen_station_id) values
+         ('m1', 'menu', 'm1', null),
+         ('m2', 'menu', 'm2', null),
+         ('m3', 'menu', 'm3', 'kitchen-station'),
+         ('m4', 'menu', 'm4', null),
+         ('m5', 'menu', 'm5', 'kitchen-station'),
+         ('m6', 'menu', 'm6', null),
+         ('m7', 'menu', 'm7', null),
+         ('m8', 'menu', 'm8', null);`,
     );
     // 分類與品項搬到品牌目錄，工作站改由上架列與目錄分類鏈上的本店分類設定決定
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
-    });
 
     await addOrder('paid-late', { paymentDate: '2026-11-12 03:00:00' });
     await addOrder('paid-early', { paymentDate: '2026-11-12 02:00:00' });

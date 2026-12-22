@@ -15,12 +15,7 @@ export const ADMIN_UPLOAD_IMAGE_KINDS = [
   'organization',
 ] as const;
 
-export const MENU_UPLOAD_IMAGE_KINDS = [
-  'menu',
-  'menuSection',
-  'menuItem',
-  'modifier',
-] as const;
+export const MENU_UPLOAD_IMAGE_KINDS = ['menu'] as const;
 
 export class ImageUploadDto {
   @ApiProperty({

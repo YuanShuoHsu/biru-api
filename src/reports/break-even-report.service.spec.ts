@@ -7,7 +7,6 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   BreakEvenReportService,
@@ -63,14 +62,21 @@ describe('BreakEvenReportService', () => {
          ('plan', 'Plan', 'plan', now(), 'TW', '桃園市', '大園區', '中正東路一段', null),
          ('tax', 'Tax', 'tax', now(), 'TW', '桃園市', '大園區', '中正東路一段', null);
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values
-         ('latte', 'menu', '{"zh-TW":"拿鐵"}'),
-         ('cake', 'menu', '{"zh-TW":"蛋糕"}'),
-         ('cookie', 'menu', '{"zh-TW":"餅乾"}');
-       insert into modifier_group (id, menu_id, display_name) values ('milk', 'menu', '{"zh-TW":"奶類"}');
-       insert into modifier (id, modifier_group_id, display_name) values
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('cake', '{"zh-TW":"蛋糕"}'),
+         ('cookie', '{"zh-TW":"餅乾"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('cake', 'menu', 'cake'),
+         ('cookie', 'menu', 'cookie');
+       insert into catalog_modifier_group (id, display_name) values ('milk', '{"zh-TW":"奶類"}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
          ('oat', 'milk', '{"zh-TW":"燕麥奶"}'),
          ('less-ice', 'milk', '{"zh-TW":"少冰"}');
+       insert into modifier (id, menu_id, catalog_modifier_id) values
+         ('oat', 'menu', 'oat'),
+         ('less-ice', 'menu', 'less-ice');
        insert into ingredient (id, organization_id, name, unit_code, price, eligible_quantity, eligible_quantity_unit_code) values
          ('beans', 'org', '{"zh-TW":"咖啡豆"}', 'GRM', 1000, 1000, 'GRM'),
          ('oatmilk', 'org', '{"zh-TW":"燕麥奶"}', 'MLT', 100, 1000, 'MLT'),
@@ -99,11 +105,16 @@ describe('BreakEvenReportService', () => {
          ('o3-latte', 'o3', 'latte', '拿鐵', 1, 105, null),
          ('o4-cake', 'o4', 'cake', '蛋糕', 1, 105, null);
        insert into menu (id, organization_id, name) values ('plan-menu', 'plan', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values
-         ('plan-latte', 'plan-menu', '{"zh-TW":"拿鐵"}'),
-         ('plan-steak', 'plan-menu', '{"zh-TW":"牛排"}'),
-         ('plan-soup', 'plan-menu', '{"zh-TW":"湯"}'),
-         ('plan-tea', 'plan-menu', '{"zh-TW":"茶"}');
+       insert into catalog_item (id, name) values
+         ('plan-latte', '{"zh-TW":"拿鐵"}'),
+         ('plan-steak', '{"zh-TW":"牛排"}'),
+         ('plan-soup', '{"zh-TW":"湯"}'),
+         ('plan-tea', '{"zh-TW":"茶"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('plan-latte', 'plan-menu', 'plan-latte'),
+         ('plan-steak', 'plan-menu', 'plan-steak'),
+         ('plan-soup', 'plan-menu', 'plan-soup'),
+         ('plan-tea', 'plan-menu', 'plan-tea');
        insert into offer (id, menu_item_id, price) values
          ('plan-latte-offer', 'plan-latte', 105),
          ('plan-steak-offer', 'plan-steak', 210),
@@ -134,7 +145,8 @@ describe('BreakEvenReportService', () => {
          ('tax-power', 'tax', 'electricity', '2026-01', 10500, true);
        insert into supplier (id, organization_id, name, uniform_invoice) values ('tax-supplier', 'tax', '有發票的供應商', true);
        insert into menu (id, organization_id, name) values ('tax-menu', 'tax', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('tax-latte', 'tax-menu', '{"zh-TW":"拿鐵"}');
+       insert into catalog_item (id, name) values ('tax-latte', '{"zh-TW":"拿鐵"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values ('tax-latte', 'tax-menu', 'tax-latte');
        insert into ingredient (id, organization_id, name, unit_code, price, eligible_quantity, eligible_quantity_unit_code, supplier_id) values
          ('tax-beans', 'tax', '{"zh-TW":"咖啡豆"}', 'GRM', 1050, 1000, 'GRM', 'tax-supplier');
        insert into recipe (id, organization_id, menu_item_id, name, recipe_yield) values ('tax-latte-recipe', 'tax', 'tax-latte', '{"zh-TW":"拿鐵"}', 1);
@@ -147,9 +159,6 @@ describe('BreakEvenReportService', () => {
          ('o5-latte', 'o5', 'tax-latte', '拿鐵', 2, 105, null),
          ('o6-latte', 'o6', 'tax-latte', '拿鐵', 1, 105, null);`,
     );
-    // 品項名稱與選項食譜經品牌目錄對應
-    for (const menuId of ['menu', 'plan-menu', 'tax-menu'])
-      await migrateStore(db, menuId, null, { apply: true, log: () => {} });
     // 燕麥奶的覆寫列 id 與目錄 id 不同（PR 5c 起新建的覆寫列），成本仍經目錄 id 對到食譜
     await client.exec(
       `update recipe set modifier_id = null where id = 'oat-recipe';

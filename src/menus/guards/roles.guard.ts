@@ -26,15 +26,7 @@ import {
   catalogSection,
 } from '../../db/schema/catalog.js';
 import { ingredient, recipe, supplier } from '../../db/schema/inventory.js';
-import {
-  menu,
-  menuItem,
-  menuItemAddOn,
-  menuSection,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../../db/schema/menus.js';
+import { menu, menuItem, offer } from '../../db/schema/menus.js';
 import { member, organization } from '../../db/schema/organizations.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
@@ -178,16 +170,6 @@ export class RolesGuard implements CanActivate {
         return row?.organizationId;
       }
 
-      case 'sectionId': {
-        const row = await this.db.query.menuSection.findFirst({
-          columns: {},
-          where: eq(menuSection.id, params.sectionId),
-          with: { menu: { columns: { organizationId: true } } },
-        });
-
-        return row?.menu?.organizationId;
-      }
-
       case 'menuItemId': {
         const row = await this.db.query.menuItem.findFirst({
           columns: {},
@@ -205,71 +187,12 @@ export class RolesGuard implements CanActivate {
           with: {
             menuItem: {
               columns: {},
-              with: {
-                menu: { columns: { organizationId: true } },
-                menuSection: {
-                  columns: {},
-                  with: { menu: { columns: { organizationId: true } } },
-                },
-              },
-            },
-            menuSection: {
-              columns: {},
               with: { menu: { columns: { organizationId: true } } },
             },
           },
         });
 
-        return (
-          row?.menuItem?.menu?.organizationId ??
-          row?.menuItem?.menuSection?.menu?.organizationId ??
-          row?.menuSection?.menu?.organizationId
-        );
-      }
-
-      case 'addOnId': {
-        const row = await this.db.query.menuItemAddOn.findFirst({
-          columns: {},
-          where: eq(menuItemAddOn.id, params.addOnId),
-          with: {
-            menuItem: {
-              columns: {},
-              with: {
-                menu: { columns: { organizationId: true } },
-                menuSection: {
-                  columns: {},
-                  with: { menu: { columns: { organizationId: true } } },
-                },
-              },
-            },
-          },
-        });
-
-        return (
-          row?.menuItem?.menu?.organizationId ??
-          row?.menuItem?.menuSection?.menu?.organizationId
-        );
-      }
-
-      case 'groupId': {
-        const row = await this.db.query.modifierGroup.findFirst({
-          columns: {},
-          where: eq(modifierGroup.id, params.groupId),
-          with: { menu: { columns: { organizationId: true } } },
-        });
-
-        return row?.menu?.organizationId;
-      }
-
-      // 門市覆寫列以自己的 menu_id 找門市：PR 5c 起新建的覆寫列沒有 modifier_group_id
-      case 'modifierId': {
-        const [row] = await this.db
-          .select({ organizationId: menu.organizationId })
-          .from(modifier)
-          .innerJoin(menu, eq(menu.id, modifier.menuId))
-          .where(eq(modifier.id, params.modifierId));
-
-        return row?.organizationId;
+        return row?.menuItem?.menu?.organizationId;
       }
 
       case 'catalogSectionId': {

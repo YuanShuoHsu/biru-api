@@ -54,7 +54,7 @@ describe('withImageUrl', () => {
 
   it('以圖片內容的雜湊當版本，並拿掉原本的 image', () => {
     expect(
-      withImageUrl('menuItem', {
+      withImageUrl('catalogItem', {
         id: 'item-1',
         image,
         updatedAt,
@@ -62,7 +62,7 @@ describe('withImageUrl', () => {
       }),
     ).toEqual({
       id: 'item-1',
-      imageUrl: `/api/images/menuItem/item-1/${imageVersion(image)}.webp`,
+      imageUrl: `/api/images/catalogItem/item-1/${imageVersion(image)}.webp`,
       updatedAt,
       name: 'Latte',
     });
@@ -101,12 +101,14 @@ describe('withImageRefUrl', () => {
     const image = 'data:image/webp;base64,UklGRg==';
 
     expect(
-      withImageRefUrl('menuItem', {
+      withImageRefUrl('catalogItem', {
         id: 'item-1',
         imageRef: `image/webp ${imageVersion(image)}`,
         name: 'Latte',
       }),
-    ).toEqual(withImageUrl('menuItem', { id: 'item-1', image, name: 'Latte' }));
+    ).toEqual(
+      withImageUrl('catalogItem', { id: 'item-1', image, name: 'Latte' }),
+    );
   });
 
   it('https 網址原樣當成 imageUrl', () => {

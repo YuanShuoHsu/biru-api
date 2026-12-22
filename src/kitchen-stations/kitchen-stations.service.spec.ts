@@ -119,8 +119,10 @@ describe('KitchenStationsService（PGlite）', () => {
     const station = await service.create('org', '甜點');
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-      insert into menu_section (id, menu_id, name, kitchen_station_id) values ('food', 'menu', '{"zh-TW":"餐點"}', '${station.id}');
-      insert into menu_item (id, menu_id, menu_section_id, name, kitchen_station_id) values ('cake', 'menu', 'food', '{"zh-TW":"蛋糕"}', '${station.id}');
+      insert into catalog_section (id, name) values ('food', '{"zh-TW":"餐點"}');
+      insert into menu_section (id, menu_id, catalog_section_id, kitchen_station_id) values ('food', 'menu', 'food', '${station.id}');
+      insert into catalog_item (id, catalog_section_id, name) values ('cake', 'food', '{"zh-TW":"蛋糕"}');
+      insert into menu_item (id, menu_id, catalog_item_id, kitchen_station_id) values ('cake', 'menu', 'cake', '${station.id}');
     `);
 
     await service.remove('org', station.id);

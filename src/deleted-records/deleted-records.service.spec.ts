@@ -1105,25 +1105,17 @@ describe('DeletedRecordsService 目錄資料', () => {
       id: 'listing',
       menuId: 'menu',
       catalogItemId: 'mocha',
-      name: { 'zh-TW': '摩卡' },
     });
     await db.insert(schema.offer).values({
       id: 'listing-offer',
       menuItemId: 'listing',
       price: '100',
     });
-    await db.insert(schema.modifierGroup).values({
-      id: 'store-ice',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '冰塊' },
-    });
     await db.insert(schema.modifier).values(
       ['less', 'none'].map((id) => ({
         id: `${id}-override`,
         menuId: 'menu',
-        modifierGroupId: 'store-ice',
         catalogModifierId: id,
-        displayName: { 'zh-TW': id },
       })),
     );
     await db.insert(schema.auditLog).values([
@@ -1277,13 +1269,11 @@ describe('DeletedRecordsService 目錄資料', () => {
         id: 'tea-listing',
         menuId: 'tea-store-menu',
         catalogItemId: 'tea',
-        name: { 'zh-TW': '茶' },
       },
       {
         id: 'cake-listing',
         menuId: 'cake-store-menu',
         catalogItemId: 'cake',
-        name: { 'zh-TW': '蛋糕' },
       },
     ]);
     await db.insert(schema.catalogModifierGroup).values({
@@ -1389,43 +1379,9 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
       catalogSectionId: 'desserts',
     });
     await db.insert(schema.menuItem).values([
-      { id: 'store-latte', menuId: 'menu', catalogItemId: 'latte' },
       { id: 'store-scone', menuId: 'menu', catalogItemId: 'scone' },
       { id: 'store-cookie', menuId: 'menu', catalogItemId: 'cookie' },
-      { id: 'store-tea', menuId: 'menu', name: { 'zh-TW': '紅茶' } },
     ]);
-    await db.insert(schema.menuItemAddOn).values([
-      {
-        id: 'add-item',
-        menuItemId: 'store-latte',
-        addOnMenuItemId: 'store-scone',
-      },
-      {
-        id: 'add-deleted-item',
-        menuItemId: 'store-latte',
-        addOnMenuItemId: 'store-cookie',
-      },
-      {
-        id: 'add-named-item',
-        menuItemId: 'store-latte',
-        addOnMenuItemId: 'store-tea',
-      },
-      {
-        id: 'add-section',
-        menuItemId: 'store-latte',
-        addOnMenuSectionId: 'store-desserts',
-      },
-    ]);
-    await db.insert(schema.modifierGroup).values({
-      id: 'store-sweetness',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '甜度' },
-    });
-    await db.insert(schema.menuItemModifierGroup).values({
-      id: 'group-link',
-      menuItemId: 'store-latte',
-      modifierGroupId: 'store-sweetness',
-    });
     await db.insert(schema.ingredient).values(
       ['鮮奶', '可可粉'].map((name) => ({
         id: name,
@@ -1462,19 +1418,15 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
       `delete from catalog_item_add_on where id = 'catalog-add-item'`,
       `delete from catalog_item_add_on where id = 'catalog-add-section'`,
       `delete from catalog_item_modifier_group`,
-      `delete from menu_item_add_on where id = 'add-item'`,
-      `delete from menu_item_add_on where id = 'add-deleted-item'`,
-      `delete from menu_item_add_on where id = 'add-named-item'`,
-      `delete from menu_item_add_on where id = 'add-section'`,
-      `delete from menu_item_modifier_group`,
       `delete from recipe_ingredient where id = 'use-鮮奶'`,
       `delete from recipe_ingredient where id = 'use-可可粉'`,
       `delete from banner where id = 'banner-url'`,
       `delete from banner where id = 'banner-alt'`,
       `delete from banner where id = 'banner-none'`,
+      `delete from menu_section where id = 'store-desserts'`,
+      `delete from menu_item where id = 'store-scone'`,
       `delete from menu_item where id = 'store-cookie'`,
       `delete from catalog_item where id = 'cookie'`,
-      `delete from modifier_group where id = 'store-sweetness'`,
       `delete from ingredient where id = '可可粉'`,
     ])
       await client.exec(statement);
@@ -1502,11 +1454,9 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
       'catalog-add-item': { 'zh-TW': '司康' },
       'catalog-add-section': { 'zh-TW': '甜點' },
       'catalog-group-link': { 'zh-TW': '冰塊' },
-      'add-item': { 'zh-TW': '司康' },
-      'add-deleted-item': { 'zh-TW': '餅乾' },
-      'add-named-item': { 'zh-TW': '紅茶' },
-      'add-section': { 'zh-TW': '甜點' },
-      'group-link': { 'zh-TW': '甜度' },
+      'store-scone': { 'zh-TW': '司康' },
+      'store-cookie': { 'zh-TW': '餅乾' },
+      'store-desserts': { 'zh-TW': '甜點' },
       'use-鮮奶': { 'zh-TW': '鮮奶' },
       'use-可可粉': { 'zh-TW': '可可粉' },
       'use-gone': null,
@@ -1518,8 +1468,8 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
 
   it('快速搜尋比對連到的名稱與 banner 網址', async () => {
     expect(Object.keys(await labels('司康')).toSorted()).toEqual([
-      'add-item',
       'catalog-add-item',
+      'store-scone',
     ]);
     expect(Object.keys(await labels('鮮奶'))).toEqual(['use-鮮奶']);
     expect(Object.keys(await labels('example.com'))).toEqual(['banner-url']);

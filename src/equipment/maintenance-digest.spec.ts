@@ -186,7 +186,8 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
   it('出餐份數達到使用量週期的項目列在已逾期，排在依日期逾期的項目前面', async () => {
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-      insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}');
+      insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+      insert into menu_item (id, menu_id, catalog_item_id) values ('latte', 'menu', 'latte');
       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at) values
         ('o1', '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 315, '2026-12-08 01:00:00');
       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values

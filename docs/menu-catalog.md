@@ -190,7 +190,8 @@ PR 9 以前舊的分類外鍵都還在，而且都是 cascade：`menu_item.menu_
 
 ## 既有資料搬移（PR 2）
 
-`scripts/migrate-menu-catalog.ts`，用法比照 `scripts/migrate-images-to-storage.ts`：預設 dry-run 只印出計畫與數量，`--apply` 才寫入，整個門市在一個交易內完成。
+以 `scripts/migrate-menu-catalog.ts` 搬移：預設 dry-run 只印出計畫與數量，`--apply` 才寫入，整個門市在一個交易內完成。
+PR 9 已移除這支腳本（PR 5c 起它就拒絕執行）；複製步驟留在 `test/menu-catalog-migration.ts`，供搬移前後的 migration 測試建資料。
 
 ### 對應規則
 
@@ -290,17 +291,18 @@ PR 9 刪掉 `menu_section`、`menu_item`、`modifier` 的 `image` 後，這三�
 
 `RolesGuard.resolveOrganizationId`（`src/menus/guards/roles.guard.ts:132-284`）與 `OrganizationParam`（`src/menus/decorators/roles.decorator.ts:7-19`）的變更：
 
-| 參數                                | 變更                                                                                                                                                 | PR  |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| `catalogSectionId`                  | 新增：回傳 `catalog_section.owner_organization_id`                                                                                                   | 4   |
-| `catalogItemId`                     | 新增：回傳 `catalog_item.owner_organization_id`                                                                                                      | 4   |
-| `catalogModifierGroupId`            | 新增：回傳 `catalog_modifier_group.owner_organization_id`                                                                                            | 4   |
-| `catalogModifierId`                 | 新增：沿 `catalog_modifier_group` 取 `owner_organization_id`                                                                                         | 4   |
-| `modifierId`                        | 改用 `modifier.menu_id → menu.organization_id`（現在沿 `modifier_group.menu`，`roles.guard.ts:241-254`；PR 5c 起的新覆寫列沒有 `modifier_group_id`） | 5b  |
-| `offerId`                           | 只保留 `offer.menu_item → menu` 一條路徑（`roles.guard.ts:178-205` 另外兩條經過 `menu_section_id`）                                                  | 9   |
-| `groupId`                           | 對應端點在 PR 9 移除後一併刪掉（`roles.guard.ts:231-239`）                                                                                           | 9   |
-| `addOnId`                           | 現在已沒有任何 `@Roles` 使用（加購端點都以 `menuItemId` 守衛，`menus.controller.ts:441-503`），PR 9 一併刪掉（`roles.guard.ts:207-229`）             | 9   |
-| `menuId`、`sectionId`、`menuItemId` | 不變；`menu_section`、`menu_item` 保留 `menu_id`                                                                                                     | —   |
+| 參數                      | 變更                                                                                                                                                 | PR  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| `catalogSectionId`        | 新增：回傳 `catalog_section.owner_organization_id`                                                                                                   | 4   |
+| `catalogItemId`           | 新增：回傳 `catalog_item.owner_organization_id`                                                                                                      | 4   |
+| `catalogModifierGroupId`  | 新增：回傳 `catalog_modifier_group.owner_organization_id`                                                                                            | 4   |
+| `catalogModifierId`       | 新增：沿 `catalog_modifier_group` 取 `owner_organization_id`                                                                                         | 4   |
+| `modifierId`              | 改用 `modifier.menu_id → menu.organization_id`（現在沿 `modifier_group.menu`，`roles.guard.ts:241-254`；PR 5c 起的新覆寫列沒有 `modifier_group_id`） | 5b  |
+| `offerId`                 | 只保留 `offer.menu_item → menu` 一條路徑（`roles.guard.ts:178-205` 另外兩條經過 `menu_section_id`）                                                  | 9   |
+| `groupId`                 | 對應端點在 PR 9 移除後一併刪掉（`roles.guard.ts:231-239`）                                                                                           | 9   |
+| `addOnId`                 | 現在已沒有任何 `@Roles` 使用（加購端點都以 `menuItemId` 守衛，`menus.controller.ts:441-503`），PR 9 一併刪掉（`roles.guard.ts:207-229`）             | 9   |
+| `sectionId`、`modifierId` | 對應端點在 PR 9 移除後一併刪掉                                                                                                                       | 9   |
+| `menuId`、`menuItemId`    | 不變；`menu_item` 保留 `menu_id`                                                                                                                     | —   |
 
 品牌項目的擁有者是 null，四個新參數會解析成 undefined，`RolesGuard` 回 403（`roles.guard.ts:93`），連平台管理員也一樣，因為角色是在找到門市之後才換成 owner（`:110-121`）。
 因此同一份服務有兩組入口：
@@ -466,6 +468,9 @@ PR 8 的 migration 把 `coupon.menu_item_ids` 裡的上架列 id 換成它連結
 - 5c-1：migration `0367` 放寬四個舊內容欄位的 not null。套用前檢查每間門市的 `menu_section`、`menu_item` 都已連到目錄，有沒連到的就拒絕並列出門市：此後搬移腳本拒絕執行（見「可重跑」），沒搬過的舊菜單就搬不過來了，所以部署前先跑最後一次 `--apply`。會新增門市列的端點（上架、分類設定、選項覆寫與 `/availability`、以目錄 id 建選項食譜與 `GET organizations/:organizationSlug/catalog-modifiers/:catalogModifierId/recipe`）；售價為 null 時的建議售價後備（`pricesOf`、`menuItemPriceSql`，食材調價影響的選項加價也退回目錄建議加價、選項 id 回目錄 id）；上架與 `PATCH menu-items/:menuItemId` 的 `offer.price` 可為 null（跟隨品牌，仍受 `allow_local_pricing` 管制）；刪除紀錄與異動紀錄的門市列標籤改取目錄名稱。分類設定與選項覆寫是「沒送的欄位維持原值」的 upsert，選項的 `/availability` 沒有覆寫列時一併建立。
 - 5c-2：migration 再做一次同樣的檢查後清空三個舊分類外鍵，並做跟隨品牌售價與促銷價的資料步驟；停用三個舊分類讀取端點與 `PATCH menu-sections/:sectionId`；目錄分類刪除時先刪本店分類設定列（同一交易內先清掉仍指向這些列的舊分類外鍵，例如從刪除紀錄還原的舊列，免得 cascade 連帶刪掉上架列）。資料步驟只清品牌品項中售價等於建議售價、且促銷與品牌促銷相同的 offer（售價與促銷一起清），以及品牌選項中加價等於建議加價的覆寫列，所以每個品項與選項的實際售價不變；點餐菜單補上的建議售價與建議加價照被補那一邊的 numeric 寫法（offer 由巢狀查詢讀出不補零，覆寫列補到兩位），清空前後的回應相同。
 
+PR 9 的 migration 不可復原，執行順序是：刪掉沒連到目錄的選項列與每個上架列最早一筆以外的 offer、刪三張舊表與它們的刪除紀錄、連結欄位改 not null 並加 `offer(menu_item_id)` 唯一鍵、刪舊內容欄位。還有沒連到目錄的分類設定列或上架列時，not null 失敗，整個 migration 不生效。
+舊點餐菜單實作（`test/legacy-order-menu.ts`）與新舊比對測試一併移除，因為它們讀的舊欄位已不存在。
+
 ### 與其他 issue 的關係
 
 只列本文新增的接點；#461 已寫明的依賴順序不重複。
@@ -485,7 +490,7 @@ PR 8 的 migration 把 `coupon.menu_item_ids` 裡的上架列 id 換成它連結
 - 兩個門市開關先保留（問題 5 照預設，不替現有門市打開）。
 - 問題 16、17 另有決定，寫在各題的「決定」。
 - 資料庫裡的菜單都是測試資料，可以清空。
-- 問題 11：同意 PR 5a 停用舊的內容寫入端點，也同意 PR 5c 清空舊分類欄位並停用三個舊讀取端點。PR 9 尚未詢問，仍需另外同意。
+- 問題 11：同意 PR 5a 停用舊的內容寫入端點，也同意 PR 5c 清空舊分類欄位並停用三個舊讀取端點。PR 9 於 2026-12-23 同意撰寫並開 PR；刪除在開發者合併後才發生。
 - 其餘各題照預設。
 
 1. **搬移時目錄列沿用來源列的 id？**

@@ -46,10 +46,14 @@ describe('MenusService 指定品項的工作站', () => {
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('other-org', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
       insert into kitchen_station (id, organization_id, name, sort_order) values ('other', 'other-org', '吧台', 0);
-      insert into menu_section (id, menu_id, name) values ('drinks', 'menu', '{"zh-TW":"飲品"}');
-      insert into menu_item (id, menu_id, menu_section_id, name, kitchen_station_id) values
-        ('latte', 'menu', 'drinks', '{"zh-TW":"烤布蕾拿鐵"}', 'kitchen'),
-        ('sandwich', 'menu', 'drinks', '{"zh-TW":"三明治"}', null);
+      insert into catalog_section (id, name) values ('drinks', '{"zh-TW":"飲品"}');
+      insert into menu_section (id, menu_id, catalog_section_id) values ('drinks', 'menu', 'drinks');
+      insert into catalog_item (id, catalog_section_id, name) values
+        ('latte', 'drinks', '{"zh-TW":"烤布蕾拿鐵"}'),
+        ('sandwich', 'drinks', '{"zh-TW":"三明治"}');
+      insert into menu_item (id, menu_id, catalog_item_id, kitchen_station_id) values
+        ('latte', 'menu', 'latte', 'kitchen'),
+        ('sandwich', 'menu', 'sandwich', null);
     `);
   }, 60_000);
 
@@ -61,7 +65,7 @@ describe('MenusService 指定品項的工作站', () => {
     await service.updateMenuItem({
       where: { id: 'latte' },
       organizationId: 'org',
-      data: { name: { 'zh-TW': '焦糖拿鐵' } },
+      data: { availableModes: ['pickup'] },
     });
     await expect(stationOf('latte')).resolves.toBe('kitchen');
 

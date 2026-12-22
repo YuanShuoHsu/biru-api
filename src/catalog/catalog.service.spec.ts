@@ -28,7 +28,6 @@ import {
   menuItem,
   menuSection,
   modifier,
-  modifierGroup,
   offer,
 } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -262,51 +261,18 @@ describe('CatalogService', () => {
       );
     });
 
-    it('連同門市分類設定列一起刪，仍指向設定列的舊上架列與 offer 不受連帶', async () => {
-      await db.insert(menuSection).values([
-        { id: 'menu-coffee', menuId: 'menu', catalogSectionId: 'coffee' },
-        {
-          id: 'legacy-child',
-          menuId: 'menu',
-          parentSectionId: 'menu-coffee',
-          name: name('舊子分類'),
-        },
-      ]);
-      await db.insert(menuItem).values({
-        id: 'legacy-item',
+    it('連同門市分類設定列一起刪', async () => {
+      await db.insert(menuSection).values({
+        id: 'menu-coffee',
         menuId: 'menu',
-        menuSectionId: 'menu-coffee',
-        name: name('舊品項'),
-      });
-      await db.insert(offer).values({
-        id: 'legacy-offer',
-        menuItemId: 'legacy-item',
-        menuSectionId: 'menu-coffee',
+        catalogSectionId: 'coffee',
       });
 
       expect(await service.deleteSection('coffee')).toMatchObject({
         id: 'coffee',
       });
       expect(await parentOf('coffee')).toBeUndefined();
-      expect(
-        await db
-          .select({ id: menuSection.id })
-          .from(menuSection)
-          .where(inArray(menuSection.id, ['menu-coffee', 'legacy-child'])),
-      ).toEqual([{ id: 'legacy-child' }]);
-      expect(
-        await db
-          .select({
-            menuSectionId: menuItem.menuSectionId,
-            offerSectionId: offer.menuSectionId,
-          })
-          .from(menuItem)
-          .innerJoin(offer, eq(offer.menuItemId, menuItem.id))
-          .where(eq(menuItem.id, 'legacy-item')),
-      ).toEqual([{ menuSectionId: null, offerSectionId: null }]);
-
-      await db.delete(menuItem).where(eq(menuItem.id, 'legacy-item'));
-      await db.delete(menuSection).where(eq(menuSection.id, 'legacy-child'));
+      expect(await db.select().from(menuSection)).toEqual([]);
     });
 
     it('分類不存在時回找不到', async () => {
@@ -1694,13 +1660,11 @@ describe('CatalogService', () => {
             id: 'biru-latte',
             menuId: 'menu',
             catalogItemId: 'latte',
-            name: name('拿鐵'),
           },
           {
             id: 'other-latte',
             menuId: 'other-menu',
             catalogItemId: 'latte',
-            name: name('拿鐵'),
           },
         ]);
         await db.insert(offer).values({
@@ -1726,41 +1690,11 @@ describe('CatalogService', () => {
         ).toHaveLength(2);
       });
 
-      it('第一筆 offer 決定上架狀態，後面的 offer 下架不算', async () => {
-        await db.insert(menuItem).values({
-          id: 'biru-latte',
-          menuId: 'menu',
-          catalogItemId: 'latte',
-          name: name('拿鐵'),
-        });
-        await db.insert(offer).values([
-          {
-            id: 'biru-latte-offer',
-            menuItemId: 'biru-latte',
-            price: '120.00',
-            availability: 'InStock',
-            createdAt: new Date('2026-01-01'),
-          },
-          {
-            id: 'biru-latte-later',
-            menuItemId: 'biru-latte',
-            price: '130.00',
-            availability: 'Discontinued',
-            createdAt: new Date('2026-02-01'),
-          },
-        ]);
-
-        expect(await errorCode(service.deleteItem('latte'))).toBe(
-          'catalogItemListed',
-        );
-      });
-
       it('只剩已下架的上架列時一起刪除，食譜留下但失去綁定', async () => {
         await db.insert(menuItem).values({
           id: 'other-latte',
           menuId: 'other-menu',
           catalogItemId: 'latte',
-          name: name('拿鐵'),
         });
         await db.insert(offer).values({
           id: 'other-latte-offer',
@@ -1813,7 +1747,7 @@ describe('CatalogService', () => {
 
   describe('catalog modifier groups', () => {
     beforeEach(async () => {
-      await db.delete(modifierGroup);
+      await db.delete(modifier);
       await db.delete(catalogModifierGroup);
       await db.insert(catalogModifierGroup).values([
         {
@@ -1869,16 +1803,10 @@ describe('CatalogService', () => {
       catalogModifierId: string,
       menuId: string,
     ) => {
-      await db
-        .insert(modifierGroup)
-        .values({ id: `${menuId}-group`, menuId, displayName: name('甜度') })
-        .onConflictDoNothing();
       await db.insert(modifier).values({
         id: `${menuId}-${catalogModifierId}`,
-        modifierGroupId: `${menuId}-group`,
         menuId,
         catalogModifierId,
-        displayName: name('選項'),
       });
     };
 
@@ -2622,7 +2550,7 @@ describe('CatalogService', () => {
   });
   describe('promote', () => {
     beforeEach(async () => {
-      await db.delete(modifierGroup);
+      await db.delete(modifier);
       await db.delete(catalogModifierGroup);
       await db.insert(catalogModifierGroup).values([
         { id: 'sugar', displayName: name('甜度'), sortOrder: 0 },

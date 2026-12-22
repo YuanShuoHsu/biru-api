@@ -639,7 +639,8 @@ describe('IngredientImportService', () => {
     it('食譜對不到、重名或不能當來源時回報', async () => {
       await client.exec(
         `insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-         insert into menu_item (id, menu_id, name) values ('item', 'menu', '{"zh-TW":"拿鐵"}');
+         insert into catalog_item (id, name) values ('item', '{"zh-TW":"拿鐵"}');
+         insert into menu_item (id, menu_id, catalog_item_id) values ('item', 'menu', 'item');
          insert into catalog_modifier_group (id, display_name) values ('group', '{"zh-TW":"群組"}');
          insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('large', 'group', '{"zh-TW":"加大"}');
          insert into modifier (id, menu_id, catalog_modifier_id) values ('large', 'menu', 'large');

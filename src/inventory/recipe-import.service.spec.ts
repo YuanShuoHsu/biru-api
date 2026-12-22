@@ -3,7 +3,6 @@ import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import { auditLog } from '../db/schema/audit.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
@@ -485,8 +484,9 @@ describe('RecipeImportService', () => {
   it('綁定客製選項的食譜份量必須維持 1', async () => {
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-      insert into modifier_group (id, menu_id, display_name) values ('group', 'menu', '{"zh-TW":"加料"}');
-      insert into modifier (id, modifier_group_id, display_name) values ('shot', 'group', '{"zh-TW":"加濃"}');
+      insert into catalog_modifier_group (id, display_name) values ('group', '{"zh-TW":"加料"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('shot', 'group', '{"zh-TW":"加濃"}');
+      insert into modifier (id, menu_id, catalog_modifier_id) values ('shot', 'menu', 'shot');
     `);
     await db
       .update(recipe)
@@ -695,11 +695,13 @@ describe('RecipeImportService', () => {
   it('新增與更新的食譜都依名稱自動綁定品項', async () => {
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-      insert into menu_item (id, menu_id, name) values
-        ('latte-item', 'menu', '{"zh-TW":"抹茶拿鐵"}'),
-        ('pudding-item', 'menu', '{"zh-TW":"布丁"}');
+      insert into catalog_item (id, name) values
+        ('latte-item', '{"zh-TW":"抹茶拿鐵"}'),
+        ('pudding-item', '{"zh-TW":"布丁"}');
+      insert into menu_item (id, menu_id, catalog_item_id) values
+        ('latte-item', 'menu', 'latte-item'),
+        ('pudding-item', 'menu', 'pudding-item');
     `);
-    await migrateStore(db, 'menu', null, { apply: true, log: () => {} });
 
     await run(csv(['name.zh-TW'], ['抹茶拿鐵'], ['布丁']));
 

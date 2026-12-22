@@ -1,13 +1,23 @@
-import { ApiProperty, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
+  restrictedDietEnum,
+  servingTemperatureEnum,
+  servingTemperatureLevelEnum,
   spiceLevelEnum,
+  sweetnessEnum,
+  sweetnessLevelEnum,
   type LocalizedText,
+  type RestrictedDiet,
+  type ServingTemperature,
+  type ServingTemperatureLevel,
   type SpiceLevel,
+  type Sweetness,
+  type SweetnessLevel,
 } from '../../db/schema/enums.js';
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
-import { MenuItemResponseDto } from '../../menus/dto/menu-item-response.dto.js';
+import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
 
 export class CatalogItemAddOnResponseDto {
   @ApiProperty({ nullable: true, type: String })
@@ -17,20 +27,61 @@ export class CatalogItemAddOnResponseDto {
   catalogSectionId: string | null;
 }
 
-export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
-  'id',
-  'description',
-  'imageUrl',
-  'suitableForDiet',
-  'servingTemperatures',
-  'recommendedServingTemperatureLevel',
-  'sweetness',
-  'fixedSweetnessLevel',
-  'recommendedSweetnessLevel',
-  'nutrition',
-  'createdAt',
-  'updatedAt',
-]) {
+export class CatalogItemResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
+  description: LocalizedText | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
+
+  @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
+  suitableForDiet: RestrictedDiet[] | null;
+
+  @ApiProperty({
+    description: '可供應的飲品溫度；空陣列代表不適用',
+    enum: servingTemperatureEnum.enumValues,
+    enumName: 'ServingTemperature',
+    isArray: true,
+  })
+  servingTemperatures: ServingTemperature[];
+
+  @ApiPropertyOptional({
+    description: '推薦的溫度細項；未設定為 null',
+    enum: servingTemperatureLevelEnum.enumValues,
+    enumName: 'ServingTemperatureLevel',
+    nullable: true,
+  })
+  recommendedServingTemperatureLevel: ServingTemperatureLevel | null;
+
+  @ApiProperty({
+    description: '甜度：不適用、固定、可調',
+    enum: sweetnessEnum.enumValues,
+    enumName: 'Sweetness',
+  })
+  sweetness: Sweetness;
+
+  @ApiPropertyOptional({
+    description: '甜度固定時的等級；其他情況為 null',
+    enum: sweetnessLevelEnum.enumValues,
+    enumName: 'SweetnessLevel',
+    nullable: true,
+  })
+  fixedSweetnessLevel: SweetnessLevel | null;
+
+  @ApiPropertyOptional({
+    description: '推薦的甜度；僅甜度可調時可能有值',
+    enum: sweetnessLevelEnum.enumValues,
+    enumName: 'SweetnessLevel',
+    nullable: true,
+  })
+  recommendedSweetnessLevel: SweetnessLevel | null;
+
+  @ApiPropertyOptional({ type: NutritionInformationDto })
+  nutrition: NutritionInformationDto | null;
+
   @ApiProperty({ type: LocalizedTextDto })
   name: LocalizedText;
 
@@ -89,6 +140,12 @@ export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
 
   @ApiProperty()
   sortOrder: number;
+
+  @ApiProperty()
+  createdAt: Date;
+
+  @ApiProperty()
+  updatedAt: Date;
 }
 
 export class CatalogItemListResponseDto {

@@ -109,7 +109,6 @@ describe('StoreMenuController 的本店售價開關', () => {
       catalogModifierId: 'oat',
       priceAdjustment: null,
       availableModes: ['dineIn'],
-      imageUrl: null,
     });
   });
 });

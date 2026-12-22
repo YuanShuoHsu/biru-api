@@ -589,10 +589,14 @@ describe('EquipmentService', () => {
         insert into menu (id, organization_id, name) values
           ('biru-menu', 'biru', '{"zh-TW":"菜單"}'),
           ('cafe-menu', 'cafe', '{"zh-TW":"菜單"}');
-        insert into menu_item (id, menu_id, name) values
-          ('latte', 'biru-menu', '{"zh-TW":"拿鐵"}'),
-          ('cake', 'biru-menu', '{"zh-TW":"蛋糕"}'),
-          ('cafe-latte', 'cafe-menu', '{"zh-TW":"拿鐵"}');
+        insert into catalog_item (id, name) values
+          ('latte', '{"zh-TW":"拿鐵"}'),
+          ('cake', '{"zh-TW":"蛋糕"}'),
+          ('cafe-latte', '{"zh-TW":"拿鐵"}');
+        insert into menu_item (id, menu_id, catalog_item_id) values
+          ('latte', 'biru-menu', 'latte'),
+          ('cake', 'biru-menu', 'cake'),
+          ('cafe-latte', 'cafe-menu', 'cafe-latte');
       `);
     });
 
@@ -1077,7 +1081,8 @@ describe('EquipmentService', () => {
       const { machine, task } = await withHistory();
       await client.exec(`
         insert into menu (id, organization_id, name) values ('biru-menu', 'biru', '{"zh-TW":"菜單"}');
-        insert into menu_item (id, menu_id, name) values ('latte', 'biru-menu', '{"zh-TW":"拿鐵"}');
+        insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+        insert into menu_item (id, menu_id, catalog_item_id) values ('latte', 'biru-menu', 'latte');
       `);
       await service.updateTask('biru', machine.id, task.id, {
         menuItemIds: ['latte'],

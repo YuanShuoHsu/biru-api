@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { eq, inArray } from 'drizzle-orm';
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
+import { seedStoreMenu } from '../../test/store-menu.js';
 import { createPGlite } from '../../test/pglite.js';
 import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
 import {
@@ -14,16 +14,7 @@ import {
   catalogModifierRule,
 } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
-import {
-  menu,
-  menuItem,
-  menuItemAddOn,
-  menuItemModifierGroup,
-  menuSection,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
+import { menu, menuSection, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { withImageUrl } from '../images/image-url.js';
 import {
@@ -76,79 +67,82 @@ describe('PublicMenusService.findOrderMenu', () => {
       name: { 'zh-TW': '菜單' },
       image: MENU_IMAGE,
     });
-    await db.insert(menuSection).values([
-      {
-        id: 'drinks',
-        menuId: 'menu',
-        name: { 'zh-TW': '飲品' },
-        image: SECTION_IMAGE,
-        sortOrder: 1,
-      },
-      {
-        id: 'tea',
-        menuId: 'menu',
-        parentSectionId: 'drinks',
-        name: { 'zh-TW': '茶' },
-        sortOrder: 0,
-      },
-    ]);
-    await db.insert(menuItem).values([
-      {
-        id: 'latte',
-        menuId: 'menu',
-        menuSectionId: 'drinks',
-        name: { 'zh-TW': '拿鐵' },
-        image: LATTE_IMAGE,
-        sortOrder: 0,
-      },
-      {
-        id: 'oolong',
-        menuId: 'menu',
-        menuSectionId: 'tea',
-        name: { 'zh-TW': '烏龍茶' },
-        image: OOLONG_IMAGE,
-        sortOrder: 0,
-      },
-    ]);
-    await db.insert(menuItemAddOn).values([
-      { id: 'latte-tea', menuItemId: 'latte', addOnMenuItemId: 'oolong' },
-      { id: 'oolong-latte', menuItemId: 'oolong', addOnMenuItemId: 'latte' },
-      {
-        id: 'oolong-drinks',
-        menuItemId: 'oolong',
-        addOnMenuSectionId: 'drinks',
-        sortOrder: 1,
-      },
-    ]);
-    await db.insert(modifierGroup).values({
-      id: 'extras',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '加料' },
-    });
-    await db.insert(menuItemModifierGroup).values({
-      id: 'latte-extras',
-      menuItemId: 'latte',
-      modifierGroupId: 'extras',
-    });
-    await db.insert(modifier).values([
-      {
-        id: 'boba',
-        modifierGroupId: 'extras',
-        displayName: { 'zh-TW': '珍珠' },
-        image: BOBA_IMAGE,
-        sortOrder: 0,
-      },
-      {
-        id: 'jelly',
-        modifierGroupId: 'extras',
-        displayName: { 'zh-TW': '仙草' },
-        sortOrder: 1,
-      },
-    ]);
-    // 測試資料照舊菜單表寫，再用正式的搬移步驟複製到品牌目錄
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
+    await seedStoreMenu(db as unknown as DrizzleDB, {
+      sections: [
+        {
+          id: 'drinks',
+          menuId: 'menu',
+          name: { 'zh-TW': '飲品' },
+          image: SECTION_IMAGE,
+          sortOrder: 1,
+        },
+        {
+          id: 'tea',
+          menuId: 'menu',
+          parentCatalogSectionId: 'drinks',
+          name: { 'zh-TW': '茶' },
+          sortOrder: 0,
+        },
+      ],
+      items: [
+        {
+          id: 'latte',
+          menuId: 'menu',
+          catalogSectionId: 'drinks',
+          name: { 'zh-TW': '拿鐵' },
+          image: LATTE_IMAGE,
+        },
+        {
+          id: 'oolong',
+          menuId: 'menu',
+          catalogSectionId: 'tea',
+          name: { 'zh-TW': '烏龍茶' },
+          image: OOLONG_IMAGE,
+        },
+      ],
+      modifierGroups: [{ id: 'extras', displayName: { 'zh-TW': '加料' } }],
+      modifiers: [
+        {
+          id: 'boba',
+          menuId: 'menu',
+          catalogModifierGroupId: 'extras',
+          displayName: { 'zh-TW': '珍珠' },
+          image: BOBA_IMAGE,
+          sortOrder: 0,
+        },
+        {
+          id: 'jelly',
+          menuId: 'menu',
+          catalogModifierGroupId: 'extras',
+          displayName: { 'zh-TW': '仙草' },
+          sortOrder: 1,
+        },
+      ],
+      itemModifierGroups: [
+        {
+          id: 'latte-extras',
+          catalogItemId: 'latte',
+          catalogModifierGroupId: 'extras',
+        },
+      ],
+      addOns: [
+        {
+          id: 'latte-tea',
+          catalogItemId: 'latte',
+          addOnCatalogItemId: 'oolong',
+        },
+        {
+          id: 'oolong-latte',
+          catalogItemId: 'oolong',
+          addOnCatalogItemId: 'latte',
+        },
+        {
+          id: 'oolong-drinks',
+          catalogItemId: 'oolong',
+          addOnCatalogSectionId: 'drinks',
+          sortOrder: 1,
+        },
+      ],
     });
   });
 
@@ -780,7 +774,7 @@ describe('PublicMenusService.findOrderMenu', () => {
     }
   });
 
-  it('排序值與 offer 建立時間相同時，依 id 排出固定順序', async () => {
+  it('排序值相同時，依 id 排出固定順序', async () => {
     const db = drizzle(client, { schema });
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('tied', 'Tied', 'tied', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -788,53 +782,38 @@ describe('PublicMenusService.findOrderMenu', () => {
     await db
       .insert(menu)
       .values({ id: 'tied-menu', organizationId: 'tied', name: {} });
-    await db.insert(menuSection).values(
-      ['s-c', 's-a', 's-b'].map((id) => ({
+    await seedStoreMenu(db as unknown as DrizzleDB, {
+      sections: ['s-c', 's-a', 's-b'].map((id) => ({
         id,
         menuId: 'tied-menu',
         name: {},
       })),
-    );
-    await db.insert(menuItem).values(
-      [
+      items: [
         ['i-c', 's-a'],
         ['i-a', 's-a'],
         ['i-b', 's-a'],
         ['i-in-b', 's-b'],
         ['i-in-c', 's-c'],
-      ].map(([id, menuSectionId]) => ({
+      ].map(([id, catalogSectionId]) => ({
         id,
         menuId: 'tied-menu',
-        menuSectionId,
+        catalogSectionId,
         name: {},
       })),
-    );
-    const createdAt = new Date('2026-01-01T00:00:00Z');
-    await db.insert(offer).values(
-      ['o-c', 'o-a', 'o-b'].map((id) => ({
+      modifierGroups: [{ id: 'tied-group', displayName: {} }],
+      modifiers: ['m-c', 'm-a', 'm-b'].map((id) => ({
         id,
-        menuItemId: 'i-a',
-        createdAt,
-      })),
-    );
-    await db
-      .insert(modifierGroup)
-      .values({ id: 'tied-group', menuId: 'tied-menu', displayName: {} });
-    await db.insert(menuItemModifierGroup).values({
-      id: 'tied-link',
-      menuItemId: 'i-a',
-      modifierGroupId: 'tied-group',
-    });
-    await db.insert(modifier).values(
-      ['m-c', 'm-a', 'm-b'].map((id) => ({
-        id,
-        modifierGroupId: 'tied-group',
+        menuId: 'tied-menu',
+        catalogModifierGroupId: 'tied-group',
         displayName: {},
       })),
-    );
-    await migrateStore(db as unknown as DrizzleDB, 'tied-menu', 'tied', {
-      apply: true,
-      log: () => {},
+      itemModifierGroups: [
+        {
+          id: 'tied-link',
+          catalogItemId: 'i-a',
+          catalogModifierGroupId: 'tied-group',
+        },
+      ],
     });
 
     const orderMenu = await service.findOrderMenu('tied', 'zh-TW');
@@ -851,7 +830,6 @@ describe('PublicMenusService.findOrderMenu', () => {
       'i-b',
       'i-c',
     ]);
-    expect(item?.offers.map(({ id }) => id)).toEqual(['o-a', 'o-b', 'o-c']);
     expect(item?.modifierGroups[0].modifiers.map(({ id }) => id)).toEqual([
       'm-a',
       'm-b',

@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { plainToInstance, type ClassConstructor } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { auditLog, type AuditResource } from '../../db/schema/audit.js';
+import { auditLog, type AuditedResource } from '../../db/schema/audit.js';
 import type { Language, LocalizedText } from '../../db/schema/enums.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import type { AuditSubTable } from '../decorators/audit.decorator.js';
@@ -226,7 +226,7 @@ export const planImportRows = <T, E>(
 
 export const insertImportAudit = async (
   tx: Pick<DrizzleDB, 'select' | 'insert'>,
-  target: { resource: AuditResource; id: string; via?: AuditSubTable },
+  target: { resource: AuditedResource; id: string; via?: AuditSubTable },
   organizationId: string,
   actor: ImportActor,
   before: AuditRow | undefined,

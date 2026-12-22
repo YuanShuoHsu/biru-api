@@ -2661,6 +2661,13 @@
       "when": 1797949527512,
       "tag": "0379_ingredient_labels_confirmed",
       "breakpoints": true
+    },
+    {
+      "idx": 380,
+      "version": "7",
+      "when": 1797957066715,
+      "tag": "0380_catalog_contract",
+      "breakpoints": true
     }
   ]
 }

@@ -21,7 +21,6 @@ import {
   menuItem,
   menuSection,
   modifier,
-  modifierGroup,
   offer,
 } from '../db/schema/menus.js';
 import { orderModeEnum } from '../db/schema/orders.js';
@@ -120,25 +119,21 @@ describe('StoreCatalogService', () => {
         id: 'mi-latte',
         menuId: 'menu',
         catalogItemId: 'latte',
-        name: name('拿鐵'),
       },
       {
         id: 'mi-americano',
         menuId: 'menu',
         catalogItemId: 'americano',
-        name: name('美式'),
       },
       {
         id: 'mi-mocha',
         menuId: 'menu',
         catalogItemId: 'mocha',
-        name: name('摩卡'),
       },
       {
         id: 'other-mi-bagel',
         menuId: 'other-menu',
         catalogItemId: 'bagel',
-        name: name('貝果'),
       },
     ]);
     await db.insert(offer).values([
@@ -318,14 +313,12 @@ describe('StoreCatalogService', () => {
         id: 'ms-drinks',
         menuId: 'menu',
         catalogSectionId: 'drinks',
-        name: name('飲品'),
         hidden: true,
       },
       {
         id: 'other-ms-food',
         menuId: 'other-menu',
         catalogSectionId: 'food',
-        name: name('餐點'),
         hidden: true,
       },
     ]);
@@ -416,17 +409,11 @@ describe('StoreCatalogService', () => {
         displayName: name('珍珠'),
       },
     ]);
-    await db.insert(modifierGroup).values([
-      { id: 'mg', menuId: 'menu', displayName: name('換奶') },
-      { id: 'other-mg', menuId: 'other-menu', displayName: name('換奶') },
-    ]);
     await db.insert(modifier).values([
       {
         id: 'mo-oat',
-        modifierGroupId: 'mg',
         menuId: 'menu',
         catalogModifierId: 'oat',
-        displayName: name('燕麥奶'),
         availability: 'SoldOut',
         availableModes: ['pickup'],
         dailyLimit: 5,
@@ -434,10 +421,8 @@ describe('StoreCatalogService', () => {
       },
       {
         id: 'other-mo-soy',
-        modifierGroupId: 'other-mg',
         menuId: 'other-menu',
         catalogModifierId: 'soy',
-        displayName: name('豆漿'),
         availability: 'SoldOut',
       },
     ]);
@@ -481,7 +466,6 @@ describe('StoreCatalogService', () => {
         id: 'other-mi-latte',
         menuId: 'other-menu',
         catalogItemId: 'latte',
-        name: name('拿鐵'),
       });
 
       try {
