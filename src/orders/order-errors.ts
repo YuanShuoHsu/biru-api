@@ -10,7 +10,6 @@ import { paymentUnavailableReasons } from './payment-availability.js';
 
 export const orderErrorCodes = [
   ...paymentUnavailableReasons,
-  'cupAlreadyReceived',
   'eligibleQuantityExceeded',
   'embeddedPaymentAlreadyRequested',
   'embeddedPaymentUnavailable',
@@ -30,13 +29,11 @@ export const orderErrorCodes = [
   'modifierUnavailable',
   'modifierUnavailableForMode',
   'notAwaitingPayment',
-  'notOwnCupItem',
   'onlinePaymentNotRequired',
   'orderAlreadyPaid',
   'orderDetailNotPrintable',
   'orderExportTooLarge',
   'orderItemNotFound',
-  'orderItemRefunded',
   'orderNotDelivered',
   'orderNotFound',
   'orderQrSecretNeverRotated',
