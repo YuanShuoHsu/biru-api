@@ -35,7 +35,10 @@ import type { CreateMenuItemModifierGroupDto } from './dto/create-menu-item-modi
 import type { CreateMenuItemDto } from './dto/create-menu-item.dto.js';
 import type { UpdateModifierDto } from './dto/update-modifier.dto.js';
 import type { UpdateOfferDto } from './dto/update-offer.dto.js';
-import type { UpdateModifierAvailabilityDto } from './dto/update-offer-availability.dto.js';
+import type {
+  UpdateModifierAvailabilityDto,
+  UpdateOfferAvailabilityDto,
+} from './dto/update-offer-availability.dto.js';
 import { MenusService } from './menus.service.js';
 
 const defaultBusinessDay = businessDayOf(openingCalendar(null, []));
@@ -1061,17 +1064,22 @@ describe('MenusService localized text filters and sorting', () => {
       });
     });
 
-    it('沒有 menu:update 時，沒帶供應狀態也不能改已下架品項的剩餘數量', async () => {
+    it('沒有 menu:update 時，沒帶供應狀態仍不能改已下架品項的剩餘數量，其他不變則通過', async () => {
       await setOffer('Discontinued');
-
-      await expect(
+      const update = (data: UpdateOfferAvailabilityDto) =>
         service.updateOfferAvailability({
           where: { id: 'americano-offer' },
           organizationId: ORG,
-          data: { inventoryLevel: { value: 5 } },
+          data,
           canUpdateMenu: false,
-        }),
+        });
+
+      await expect(
+        update({ inventoryLevel: { value: 5 } }),
       ).rejects.toMatchObject(forbidden);
+      await expect(update({})).resolves.toMatchObject({
+        availability: 'Discontinued',
+      });
     });
 
     it('沒有 menu:update 時不能改每日限量，送出與目前相同的值則通過', async () => {
