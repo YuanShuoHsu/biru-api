@@ -116,7 +116,7 @@ export class SupplierImportService {
 
         await insertImportAudit(
           tx,
-          'supplier',
+          { resource: 'supplier', id: after.id },
           organizationId,
           options.actor,
           existing,
