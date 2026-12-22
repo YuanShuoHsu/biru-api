@@ -44,6 +44,7 @@ import {
   type ItemModifierGroupRow,
   type StoreModifierOverride,
 } from './store-catalog-reads.js';
+import { storePrice } from './store-price.js';
 
 export const localize = (
   text: LocalizedText | null | undefined,
@@ -281,10 +282,14 @@ export class PublicMenusService {
         excludedModifierIdsOf.get(catalogItemId) ?? [],
         modifierLabels,
       );
+    const now = new Date();
     const offersOf = ({ item, listing }: (typeof listedItems)[number]) =>
       listing.offers.map((row) => ({
         ...listedOffer(row, item),
         priceCurrency,
+        ...(!storePrice(row, item, now) && {
+          availability: 'SoldOut' as const,
+        }),
       }));
 
     const addOnsOf = (

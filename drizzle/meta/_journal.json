@@ -2609,8 +2609,15 @@
     {
       "idx": 372,
       "version": "7",
-      "when": 1797941955868,
-      "tag": "0372_catalog_legacy_section_links",
+      "when": 1797941549105,
+      "tag": "0372_drop_placeholder_store_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 373,
+      "version": "7",
+      "when": 1797943364130,
+      "tag": "0373_catalog_legacy_section_links",
       "breakpoints": true
     }
   ]

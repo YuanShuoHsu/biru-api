@@ -177,6 +177,9 @@ const parseMaterials = (
 const compactModifierLine = (line: string) =>
   line.replace(/\s*=\s*/g, '=').trim();
 
+const modifierLineOf = ({ groupName, name }: StoreModifierOption) =>
+  compactModifierLine(`${groupName['zh-TW']}=${name['zh-TW']}`);
+
 const matchModifier = (
   record: CsvRecord | undefined,
   options: StoreModifierOption[],
@@ -185,9 +188,7 @@ const matchModifier = (
   if (!line) return { option: undefined, errors: [] };
 
   const matches = options.filter(
-    ({ groupName, name }) =>
-      compactModifierLine(`${groupName['zh-TW']}=${name['zh-TW']}`) ===
-      compactModifierLine(line),
+    (option) => modifierLineOf(option) === compactModifierLine(line),
   );
 
   return matches.length === 1
@@ -483,17 +484,29 @@ export class RecipeImportService {
           ];
         },
       },
-    ).map((row) => ({
-      ...row,
-      catalogModifierId: matchModifier(row.record, modifierOptions).option
-        ?.catalogModifierId,
-      materials: planMaterials(
-        recipeIngredients.filter(
-          ({ recipeId }) => recipeId === row.existing?.id,
+    ).map((row) => {
+      const { option } = matchModifier(row.record, modifierOptions);
+      const bound = modifierOptions.find(
+        ({ recipeId }) => row.existing && recipeId === row.existing.id,
+      );
+
+      return {
+        ...row,
+        catalogModifierId: option?.catalogModifierId,
+        replacedModifier:
+          option &&
+          bound &&
+          option.catalogModifierId !== bound.catalogModifierId
+            ? modifierLineOf(bound)
+            : undefined,
+        materials: planMaterials(
+          recipeIngredients.filter(
+            ({ recipeId }) => recipeId === row.existing?.id,
+          ),
+          parseMaterials(row.record, ingredients).materials,
         ),
-        parseMaterials(row.record, ingredients).materials,
-      ),
-    }));
+      };
+    });
 
     if (
       (!options.canDelete &&
@@ -511,20 +524,24 @@ export class RecipeImportService {
       throw accessForbiddenError();
 
     const result = importResult(
-      planned.map(({ row, action, errors, materials }) => ({
-        row,
-        action,
-        errors,
-        ...(action === 'update' &&
-          materials.removed.length && {
-            removedIngredients: materials.removed.map(
-              ({ ingredientId }) =>
-                ingredients
-                  .find(({ id }) => id === ingredientId)
-                  ?.name['zh-TW']?.trim() ?? '',
-            ),
-          }),
-      })),
+      planned.map(
+        ({ row, action, errors, name, materials, replacedModifier }) => ({
+          row,
+          action,
+          errors,
+          name,
+          ...(action === 'update' && replacedModifier && { replacedModifier }),
+          ...(action === 'update' &&
+            materials.removed.length && {
+              removedIngredients: materials.removed.map(
+                ({ ingredientId }) =>
+                  ingredients
+                    .find(({ id }) => id === ingredientId)
+                    ?.name['zh-TW']?.trim() ?? '',
+              ),
+            }),
+        }),
+      ),
       options.dryRun,
     );
     if (options.dryRun) return result;

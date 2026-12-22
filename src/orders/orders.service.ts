@@ -83,6 +83,7 @@ import { accessForbiddenError } from '../common/utils/access-forbidden-error.js'
 import { toLanguage } from '../common/utils/language.js';
 import {
   buildFilterCondition,
+  buildPhoneFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
   localTimeText,
@@ -1089,6 +1090,11 @@ export class OrdersService {
             ORDER_DATE_FILTER_FIELDS,
             ORDER_ENUM_FILTER_FIELDS,
             ORDER_NUMBER_FILTER_FIELDS,
+            [],
+            [],
+            [],
+            [],
+            ['customerTelephone'],
           )
         : undefined,
       buildQuickFilterCondition({
@@ -1100,7 +1106,11 @@ export class OrdersService {
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
           ilike(sql`${order.confirmationNumber}`, `%${escapeLike(value)}%`),
           ilike(sql`${order.customer}->>'name'`, `%${escapeLike(value)}%`),
-          ilike(sql`${order.customer}->>'telephone'`, `%${escapeLike(value)}%`),
+          buildPhoneFilterCondition(
+            orderFieldMap.customerTelephone,
+            'contains',
+            value,
+          ),
           ilike(sql`${order.customer}->>'email'`, `%${escapeLike(value)}%`),
           ilike(sql`${order.tableNumber}::text`, `%${escapeLike(value)}%`),
           ilike(localTimeText(order.paymentDate), `%${escapeLike(value)}%`),
