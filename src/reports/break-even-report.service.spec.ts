@@ -31,6 +31,10 @@ describe('breakEvenRevenueOf', () => {
     expect(breakEvenRevenueOf(70000, 1.2, null)).toBeNull();
     expect(breakEvenRevenueOf(70000, 0.3, 0.7)).toBeNull();
   });
+
+  it('is null instead of already reached without fixed costs', () => {
+    expect(breakEvenRevenueOf(0, 0.3, null)).toBeNull();
+  });
 });
 
 describe('BreakEvenReportService', () => {

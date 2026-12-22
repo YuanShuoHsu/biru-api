@@ -66,7 +66,7 @@ export const breakEvenRevenueOf = (
   costOfGoodsSoldRate: number | null,
   paymentFeeRate: number | null,
 ): number | null => {
-  if (costOfGoodsSoldRate === null) return null;
+  if (fixedCost === 0 || costOfGoodsSoldRate === null) return null;
 
   const contributionPerRevenue = excludingTax(
     1 - costOfGoodsSoldRate - (paymentFeeRate ?? 0),
