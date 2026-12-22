@@ -64,7 +64,7 @@ const specialHoursColumns = {
 } as const;
 
 export const findSpecialHours = (
-  db: DrizzleDB,
+  db: Pick<DrizzleDB, 'query'>,
   organizationId: string,
   from: Date,
   through: Date,
