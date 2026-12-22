@@ -175,7 +175,7 @@ describe('WaitlistNotificationsService.onUpdated', () => {
     );
   });
 
-  it('取號、換號與改 email 一律寄確認信，不因已訂閱推播而略過', async () => {
+  it('候位中的號碼取號、換號與改 email 都寄確認信，不經推播', async () => {
     await service.onUpdated({
       organizationId: 'org',
       ticket: { id: 'guest', status: 'waiting' },
