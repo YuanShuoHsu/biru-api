@@ -14,8 +14,8 @@ describe('OrdersService.listPublicBoard', () => {
 
   const addOrder = (id: string, orderStatus: string, paymentMethod: string) =>
     client.query(
-      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at)
-       values ($1, '{"name":"客人"}', 'dineIn', '1', $2, $3, 'org', 100, now() - interval '1 hour')`,
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, fired_at)
+       values ($1, '{"name":"客人"}', 'dineIn', '1', $2, $3, 'org', 100, now() - interval '1 hour', now())`,
       [id, orderStatus, paymentMethod],
     );
 
@@ -46,9 +46,9 @@ describe('OrdersService.listPublicBoard', () => {
     await addOrder('processing-credit', 'OrderProcessing', 'Credit');
     await addOrder('ready-cash', 'OrderPickupAvailable', 'Cash');
     await client.exec(
-      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, pickup_time, created_at) values
-         ('slot-a', '{"name":"客人"}', 'pickup', '3', 'OrderProcessing', 'Credit', 'other', 100, now() + interval '1 hour', now() - interval '1 minute'),
-         ('slot-b', '{"name":"客人"}', 'pickup', '2', 'OrderProcessing', 'Credit', 'other', 100, now() + interval '1 hour', now() - interval '2 minutes');`,
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, pickup_time, created_at, fired_at) values
+         ('slot-a', '{"name":"客人"}', 'pickup', '3', 'OrderProcessing', 'Credit', 'other', 100, now() + interval '1 hour', now() - interval '1 minute', now()),
+         ('slot-b', '{"name":"客人"}', 'pickup', '2', 'OrderProcessing', 'Credit', 'other', 100, now() + interval '1 hour', now() - interval '2 minutes', now());`,
     );
   }, 60_000);
 
@@ -72,6 +72,24 @@ describe('OrdersService.listPublicBoard', () => {
     expect(board.map(({ orderId }) => orderId)).toEqual(['slot-b', 'slot-a']);
   });
 
+  it('預約單開始製作後才上看板，不看離取餐還有多久', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('scheduled', 'Scheduled', 'scheduled', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, pickup_time, fired_at) values
+         ('waiting', '{"name":"客人"}', 'pickup', '1', 'OrderProcessing', 'Credit', 'scheduled', 100, now() + interval '30 minutes', null),
+         ('fired-early', '{"name":"客人"}', 'pickup', '2', 'OrderProcessing', 'Credit', 'scheduled', 100, now() + interval '90 minutes', now()),
+         ('ready-early', '{"name":"客人"}', 'pickup', '3', 'OrderPickupAvailable', 'Credit', 'scheduled', 100, now() + interval '100 minutes', now());`,
+    );
+
+    const board = await service.listPublicBoard('scheduled');
+
+    expect(board.map(({ orderId }) => orderId)).toEqual([
+      'fired-early',
+      'ready-early',
+    ]);
+  });
+
   it('標出要把杯子交給店員的訂單，自備杯品項全部退款後不標', async () => {
     const ownCup = JSON.stringify([
       {
@@ -87,12 +105,12 @@ describe('OrdersService.listPublicBoard', () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('cups', 'Cups', 'cups', now(), 'TW', '桃園市', '大園區', '中正東路一段');
-       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at) values
-         ('own-cup', '{"name":"客人"}', 'counter', '1', 'OrderProcessing', 'Cash', 'cups', 95, now() - interval '5 minutes'),
-         ('own-cup-add-on', '{"name":"客人"}', 'counter', '2', 'OrderProcessing', 'Cash', 'cups', 95, now() - interval '4 minutes'),
-         ('store-cup', '{"name":"客人"}', 'counter', '3', 'OrderProcessing', 'Cash', 'cups', 100, now() - interval '3 minutes'),
-         ('refunded', '{"name":"客人"}', 'counter', '4', 'OrderProcessing', 'Cash', 'cups', 195, now() - interval '2 minutes'),
-         ('half-refunded', '{"name":"客人"}', 'counter', '5', 'OrderProcessing', 'Cash', 'cups', 190, now() - interval '1 minute');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, fired_at) values
+         ('own-cup', '{"name":"客人"}', 'counter', '1', 'OrderProcessing', 'Cash', 'cups', 95, now() - interval '5 minutes', now()),
+         ('own-cup-add-on', '{"name":"客人"}', 'counter', '2', 'OrderProcessing', 'Cash', 'cups', 95, now() - interval '4 minutes', now()),
+         ('store-cup', '{"name":"客人"}', 'counter', '3', 'OrderProcessing', 'Cash', 'cups', 100, now() - interval '3 minutes', now()),
+         ('refunded', '{"name":"客人"}', 'counter', '4', 'OrderProcessing', 'Cash', 'cups', 195, now() - interval '2 minutes', now()),
+         ('half-refunded', '{"name":"客人"}', 'counter', '5', 'OrderProcessing', 'Cash', 'cups', 190, now() - interval '1 minute', now());
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, add_ons) values
          ('i1', 'own-cup', 'm1', '拿鐵', 1, 95, '${ownCup}', null),
          ('i2', 'own-cup-add-on', 'm2', '蛋糕', 1, 95, null, '${addOns}'),

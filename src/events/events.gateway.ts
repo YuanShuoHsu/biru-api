@@ -23,6 +23,8 @@ import type { LowStockReachedEvent } from './low-stock-reached.event.js';
 import { LOW_STOCK_REACHED_EVENT } from './low-stock-reached.event.js';
 import type { MenuUpdatedEvent } from './menu-updated.event.js';
 import { MENU_UPDATED_EVENT } from './menu-updated.event.js';
+import type { OrderFiredEvent } from './order-fired.event.js';
+import { ORDER_FIRED_EVENT } from './order-fired.event.js';
 import type { OrderStatusUpdatedEvent } from './order-status-updated.event.js';
 import { ORDER_STATUS_UPDATED_EVENT } from './order-status-updated.event.js';
 import type { OrderUpdatedEvent } from './order-updated.event.js';
@@ -286,6 +288,13 @@ export class EventsGateway implements OnGatewayConnection {
     );
 
     if (prepEstimateChanged) this.refreshSubscribedPrepEstimate(organizationId);
+  }
+
+  @OnEvent(ORDER_FIRED_EVENT)
+  handleOrderFired({ organizationId }: OrderFiredEvent) {
+    this.server
+      .to(publicOrdersBoardRoom(organizationId))
+      .emit('orderBoardUpdated');
   }
 
   // in-memory adapter 只看得到本機的連線，API 水平擴充後要改用 fetchSockets() 或共用 adapter
