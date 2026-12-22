@@ -20,6 +20,7 @@ import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { localize } from '../menus/menus-public.service.js';
+import { storeModifiersSql } from '../menus/store-modifier-sql.js';
 
 import {
   INVENTORY_REPORT_ENUM_FILTER_FIELDS,
@@ -139,12 +140,14 @@ export class InventoryReportService {
         ) AS entry(menu_item_id, modifier_id)
         GROUP BY 1, 2
       ),
+      store_modifier AS (${storeModifiersSql(organizationId)}),
       theoretical AS (
         SELECT
           ${recipeIngredient.ingredientId} AS ingredient_id,
           SUM(${recipeIngredient.requiredQuantity} / ${recipe.recipeYield} * sold.servings) AS consumption
         FROM sold
-        JOIN ${recipe} ON ${recipe.menuItemId} = sold.menu_item_id OR ${recipe.modifierId} = sold.modifier_id
+        LEFT JOIN store_modifier ON store_modifier.catalog_modifier_id = sold.modifier_id
+        JOIN ${recipe} ON ${recipe.menuItemId} = sold.menu_item_id OR ${recipe.modifierId} = store_modifier.id
         JOIN ${recipeIngredient} ON ${recipeIngredient.recipeId} = ${recipe.id}
         WHERE ${eq(recipe.organizationId, organizationId)}
         GROUP BY 1

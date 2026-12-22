@@ -3,6 +3,7 @@ import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
+import { catalogItem } from '../db/schema/catalog.js';
 import type { LocalizedText } from '../db/schema/enums.js';
 import { ingredient, recipe } from '../db/schema/inventory.js';
 import { menu, menuItem } from '../db/schema/menus.js';
@@ -114,10 +115,11 @@ export const bindMenuItemByRecipeName = async (
     .select({ id: menuItem.id })
     .from(menuItem)
     .innerJoin(menu, eq(menu.id, menuItem.menuId))
+    .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
     .where(
       and(
         eq(menu.organizationId, params.organizationId),
-        sameName(menuItem.name, params.name),
+        sameName(catalogItem.name, params.name),
         sql`not exists (select 1 from ${recipe} where ${recipe.menuItemId} = ${menuItem.id})`,
         sql`not exists (select 1 from ${ingredient} where ${ingredient.recipeId} = ${params.recipeId})`,
       ),

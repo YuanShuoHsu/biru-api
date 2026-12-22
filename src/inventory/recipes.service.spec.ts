@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import {
@@ -52,8 +53,18 @@ describe('RecipesService', () => {
     );
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-      insert into menu_item (id, menu_id, name) values ('latte-item', 'menu', '{"zh-TW":"拿鐵"}');
+      insert into menu_item (id, menu_id, name) values
+        ('latte-item', 'menu', '{"zh-TW":"拿鐵"}'),
+        ('tea-item', 'menu', '{"zh-TW":"紅茶"}');
     `);
+    // 品項名稱讀品牌目錄
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
+    await client.exec(
+      `update catalog_item set name = '{"zh-TW":"錫蘭紅茶"}' where id = 'tea-item'`,
+    );
     await db.insert(recipe).values([
       {
         id: 'latte',
@@ -240,6 +251,21 @@ describe('RecipesService', () => {
     });
 
     expect(created.menuItemId).toBeNull();
+  });
+
+  it('依名稱綁定與回應的品項名稱都看目錄品項，不看上架列舊的名稱', async () => {
+    const byLegacyName = await service.create(ORG, {
+      name: { 'zh-TW': '紅茶' },
+    });
+    expect(byLegacyName.menuItemId).toBeNull();
+
+    const byCatalogName = await service.create(ORG, {
+      name: { 'zh-TW': '錫蘭紅茶' },
+    });
+    expect(byCatalogName).toMatchObject({
+      menuItemId: 'tea-item',
+      menuItemName: { 'zh-TW': '錫蘭紅茶' },
+    });
   });
 
   it('新增材料沒給排序時排在最後，給了就照給的；詳細資料帶出全部材料', async () => {

@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -62,6 +63,11 @@ describe('食材報價變動的成本影響', () => {
         ('tea-sugar', 'tea-recipe', 'sugar', 10),
         ('extra-milk-milk', 'extra-milk-recipe', 'milk', 50);
     `);
+    // 品項與選項名稱讀品牌目錄
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
   }, 60_000);
 
   afterAll(async () => {
@@ -149,6 +155,24 @@ describe('食材報價變動的成本影響', () => {
         costBefore: 40.8,
         costAfter: 44,
       }),
+    ]);
+  });
+
+  it('名稱取目錄品項與目錄選項，沒有連到目錄的上架列不列', async () => {
+    await client.exec(
+      `update catalog_item set name = '{"zh-TW":"經典拿鐵"}' where id = 'latte';
+       update catalog_modifier set display_name = '{"zh-TW":"多加牛奶"}' where id = 'extra-milk';
+       update menu_item set catalog_item_id = null where id = 'sweet';`,
+    );
+
+    expect(
+      (await history.impact('milk', 'milk-2')).items.map(({ id, name }) => [
+        id,
+        name,
+      ]),
+    ).toEqual([
+      ['latte', { 'zh-TW': '經典拿鐵' }],
+      ['extra-milk', { 'zh-TW': '多加牛奶' }],
     ]);
   });
 

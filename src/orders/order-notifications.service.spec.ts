@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { ingredient, inventoryLot, supplier } from '../db/schema/inventory.js';
@@ -27,6 +28,11 @@ const insertLatte = async (db: ReturnType<typeof drizzle<typeof schema>>) => {
     id: 'latte',
     menuId: 'menu',
     name: { 'zh-TW': '拿鐵', en: 'Latte' },
+  });
+  // 品名讀品牌目錄
+  await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+    apply: true,
+    log: () => {},
   });
 };
 

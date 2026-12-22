@@ -41,6 +41,7 @@ import {
   pgConstraint,
 } from '../common/utils/pg-errors.js';
 import { reorderSortOrders } from '../common/utils/sort-order.js';
+import { catalogItem } from '../db/schema/catalog.js';
 import type { Language, LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
@@ -1008,8 +1009,9 @@ export class RecipesService {
     if (!menuItemIds.length) return new Map();
 
     const rows = await this.db
-      .select({ id: menuItem.id, name: menuItem.name })
+      .select({ id: menuItem.id, name: catalogItem.name })
       .from(menuItem)
+      .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
       .where(inArray(menuItem.id, menuItemIds));
 
     return new Map(rows.map(({ id, name }) => [id, name]));
