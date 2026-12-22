@@ -4,6 +4,7 @@ import { EcpayOrderRefundController } from './ecpay-order-refund.controller.js';
 import { EcpayAttentionController } from './ecpay-attention.controller.js';
 import { EcpayMerchantsController } from './ecpay-merchants.controller.js';
 import { EcpayController } from './ecpay.controller.js';
+import { EcpayUnmatchedPaymentController } from './ecpay-unmatched-payment.controller.js';
 import { InvoicePrinterController } from './invoice-printer.controller.js';
 import { TaxRegistrationController } from './tax-registration.controller.js';
 
@@ -25,6 +26,7 @@ import { EcpayIssueInvoiceService } from './services/ecpay-issue-invoice.service
 import { EcpayOrderInvoiceService } from './services/ecpay-order-invoice.service.js';
 import { EcpayOrderRefundService } from './services/ecpay-order-refund.service.js';
 import { EcpayUnmatchedPaymentRefundService } from './services/ecpay-unmatched-payment-refund.service.js';
+import { EcpayUnmatchedPaymentService } from './services/ecpay-unmatched-payment.service.js';
 import { EcpayQueryCreditDetailService } from './services/ecpay-query-credit-detail.service.js';
 import { EcpayQueryTradeInfoService } from './services/ecpay-query-trade-info.service.js';
 import { EcpaySyncInvoiceWordSettingsService } from './services/ecpay-sync-invoice-word-settings.service.js';
@@ -34,9 +36,11 @@ import { InvoicePrinterService } from './services/invoice-printer.service.js';
 
 import { CouponsModule } from '../coupons/coupons.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { MailsModule } from '../mails/mails.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PointsModule } from '../points/points.module.js';
 import { PrintersModule } from '../printers/printers.module.js';
+import { NotificationsModule } from '../push/notifications.module.js';
 
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
@@ -48,6 +52,8 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     CouponsModule,
     InventoryModule,
     HttpModule.register({ timeout: ECPAY_HTTP_TIMEOUT_MS }),
+    MailsModule,
+    NotificationsModule,
     OrdersModule,
     PointsModule,
     PrintersModule,
@@ -59,6 +65,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayOrderInvoiceController,
     EcpayOrderPaymentNotificationController,
     EcpayOrderRefundController,
+    EcpayUnmatchedPaymentController,
     InvoicePrinterController,
     TaxRegistrationController,
   ],
@@ -74,6 +81,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayMerchantsService,
     EcpayOrderRefundService,
     EcpayUnmatchedPaymentRefundService,
+    EcpayUnmatchedPaymentService,
     EcpayQueryCreditDetailService,
     EcpayQueryTradeInfoService,
     EcpayUnpaidOrderReconcileService,

@@ -49,6 +49,8 @@ export const ecpayPaymentAttempt = pgTable(
     refundReason: ecpayAttemptRefundReasonEnum('refund_reason'),
     refundError: text('refund_error'),
     refundedAt: timestamp('refunded_at'),
+    refundOperatorId: text('refund_operator_id'),
+    refundAlertedAt: timestamp('refund_alerted_at'),
     ...timestamps,
   },
   (table) => [index('ecpayPaymentAttempt_orderId_idx').on(table.orderId)],

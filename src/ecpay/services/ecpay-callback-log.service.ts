@@ -6,6 +6,7 @@ import { ecpayCallbackLog } from '../../db/schema/ecpay-callback-logs.js';
 import { ecpayPaymentAttempt } from '../../db/schema/ecpay-payment-attempts.js';
 import { order } from '../../db/schema/orders.js';
 import { organization } from '../../db/schema/organizations.js';
+import { user } from '../../db/schema/users.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 
@@ -118,7 +119,10 @@ export class EcpayCallbackLogService {
           handled: ecpayCallbackLog.handled,
           macValid: ecpayCallbackLog.macValid,
           refundError: ecpayPaymentAttempt.refundError,
+          refundOperatorEmail: user.email,
+          refundOperatorName: user.name,
           refundStatus: ecpayPaymentAttempt.refundStatus,
+          refundedAt: ecpayPaymentAttempt.refundedAt,
         })
         .from(ecpayCallbackLog)
         // 驗簽失敗的通知不能濾掉：「通知有進來但驗簽沒過」正是金鑰設錯時唯一的線索，
@@ -130,6 +134,7 @@ export class EcpayCallbackLogService {
             ecpayCallbackLog.merchantTradeNo,
           ),
         )
+        .leftJoin(user, eq(user.id, ecpayPaymentAttempt.refundOperatorId))
         .where(eq(ecpayPaymentAttempt.orderId, found.id))
         .orderBy(desc(ecpayCallbackLog.createdAt))
     );

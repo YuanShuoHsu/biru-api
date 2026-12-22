@@ -179,3 +179,14 @@ describe('tax registration permissions', () => {
       );
   });
 });
+
+describe('payment refund confirmation', () => {
+  it.each([
+    ['owner', true],
+    ['admin', false],
+    ['member', false],
+    ['user', false],
+  ])('%s can confirm a manual payment refund: %s', (role, expected) => {
+    expect(isAuthorized(role, { paymentRefund: ['confirm'] })).toBe(expected);
+  });
+});

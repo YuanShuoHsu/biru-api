@@ -336,5 +336,33 @@
     "subject": "{productName} SMTP test",
     "text": "If you receive this email, your SMTP configuration is correct!"
   },
-  "unknown_device": "Unknown"
+  "unknown_device": "Unknown",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}: a payment for order {orderNumber} needs to be refunded",
+    "title": "A payment needs to be refunded",
+    "intro_manual": "Order {orderNumber} at {organizationName} received a payment that can't be applied to it, and the money has arrived. {paymentMethod} has no refund API, so please refund the full amount in {where} using the transaction number below, then close it with \"Refunded\" under Needs attention in the admin.",
+    "intro_failed": "Order {orderNumber} at {organizationName} received a payment that can't be applied to it, and ECPay rejected the automatic refund. Please refund the full amount in the ECPay merchant dashboard using the transaction number below, then close it with \"Refunded\" under Needs attention in the admin.",
+    "details": "Payment to refund",
+    "payment_method": "Payment method: {paymentMethod}",
+    "trade_no": "ECPay transaction number: {tradeNo}",
+    "merchant_trade_no": "Merchant transaction number: {merchantTradeNo}",
+    "amount": "Refund amount: {amount}",
+    "reason": "Reason: {reason}",
+    "error": "ECPay message: {error}",
+    "keep_hint": "Refund this payment only. Don't refund the payment the order already uses.",
+    "reasons": {
+      "duplicate": "The order was already paid, so this is a duplicate payment",
+      "cancelled": "The order had been cancelled when this payment arrived and couldn't be restored",
+      "amountMismatch": "The amount paid doesn't match the order total"
+    },
+    "where": {
+      "iPASS": "the iPASS MONEY merchant dashboard",
+      "Jkopay": "the JKOPAY merchant dashboard",
+      "TWQR": "the O'Pay merchant dashboard or app",
+      "WeiXin": "the O'Pay merchant dashboard or app"
+    },
+    "action": "View needs attention",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  }
 }

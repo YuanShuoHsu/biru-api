@@ -34,5 +34,10 @@
   "attendance_reviewed": {
     "title": "{organizationName}: {requestName} 신청 결과 - {result}",
     "body": "{reviewerName} 님이 {requestName} 신청({period})을 검토했습니다."
+  },
+  "staff_unmatched_payment": {
+    "title": "{organizationName}: 환불해야 할 결제가 있습니다",
+    "body_manual": "주문 {orderNumber}에 반영할 수 없는 {amount}({paymentMethod}) 결제가 들어왔습니다. 해당 결제 서비스에서 환불한 뒤 관리자 페이지에서 환불 완료로 표시해 주세요.",
+    "body_failed": "주문 {orderNumber}에 반영할 수 없는 {amount} 결제가 들어왔고, 자동 환불을 ECPay가 거절했습니다. ECPay에서 환불한 뒤 관리자 페이지에서 환불 완료로 표시해 주세요."
   }
 }

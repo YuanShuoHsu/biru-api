@@ -1206,6 +1206,51 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).not.toContain('門市說明');
   });
 
+  it('待退回款項的店長通知寫明退款平台、交易編號與金額，自動退刷失敗時附上綠界訊息', async () => {
+    const alert = {
+      amount: '120.00',
+      currency: 'TWD',
+      merchantTradeNo: 'PAY1',
+      orderNumber: 'A-001',
+      organizationName: 'Biru',
+      refundReason: 'duplicate' as const,
+      tradeNo: '2512220000001',
+    };
+
+    await service.sendUnmatchedPaymentRefund({
+      alert: {
+        ...alert,
+        paymentMethod: 'Jkopay',
+        refundError: null,
+        refundStatus: 'manual',
+      },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+    await service.sendUnmatchedPaymentRefund({
+      alert: {
+        ...alert,
+        paymentMethod: 'Credit',
+        refundError: '<b>已關帳</b>',
+        refundStatus: 'failed',
+      },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'en' },
+    });
+
+    expect(sent[0].subject).toBe('Biru：訂單 A-001 有一筆款項要退回給顧客');
+    expect(sent[0].html).toContain('街口支付商家後台');
+    expect(sent[0].html).toContain('綠界交易編號：2512220000001');
+    expect(sent[0].html).toContain('退款金額：$120');
+    expect(sent[0].html).toContain('同一張訂單已有付款，這筆是重複付款');
+    expect(sent[0].html).not.toContain('綠界訊息');
+    expect(sent[1].subject).toBe(
+      'Biru: a payment for order A-001 needs to be refunded',
+    );
+    expect(sent[1].html).toContain('ECPay merchant dashboard');
+    expect(sent[1].html).toContain('ECPay message: &lt;b&gt;已關帳&lt;/b&gt;');
+  });
+
   it('回饋回覆信用收件者的語系，附上跳脫後的回覆與訂單連結；沒有語系時用預設語系', async () => {
     const reply = {
       email: 'amy@example.com',

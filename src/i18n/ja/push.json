@@ -34,5 +34,10 @@
   "attendance_reviewed": {
     "title": "{organizationName}：{requestName}の申請が{result}",
     "body": "{reviewerName} さんがあなたの{requestName}申請（{period}）を審査しました。"
+  },
+  "staff_unmatched_payment": {
+    "title": "{organizationName}：返金が必要な入金があります",
+    "body_manual": "注文 {orderNumber} に充当できない {amount}（{paymentMethod}）の入金がありました。該当の決済サービスで返金し、管理画面で返金済みにしてください。",
+    "body_failed": "注文 {orderNumber} に充当できない {amount} の入金があり、自動返金を ECPay が拒否しました。ECPay で返金し、管理画面で返金済みにしてください。"
   }
 }
