@@ -7,13 +7,6 @@ export class StoreCatalogSectionSettingsDto {
   hidden: boolean;
 
   @ApiProperty({
-    description: '本店指定的工作單印表機；null 時沿用上層分類',
-    nullable: true,
-    type: String,
-  })
-  orderTicketPrinterId: string | null;
-
-  @ApiProperty({
     description: '本店指定的工作站；null 時沿用上層分類',
     nullable: true,
     type: String,

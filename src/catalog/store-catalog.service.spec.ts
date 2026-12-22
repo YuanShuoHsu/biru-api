@@ -333,18 +333,9 @@ describe('StoreCatalogService', () => {
     const sections = await service.sections(ORG);
 
     expect(sections.map(({ id, settings }) => [id, settings])).toEqual([
-      [
-        'drinks',
-        { hidden: true, kitchenStationId: null, orderTicketPrinterId: null },
-      ],
-      [
-        'food',
-        { hidden: false, kitchenStationId: null, orderTicketPrinterId: null },
-      ],
-      [
-        'local',
-        { hidden: false, kitchenStationId: null, orderTicketPrinterId: null },
-      ],
+      ['drinks', { hidden: true, kitchenStationId: null }],
+      ['food', { hidden: false, kitchenStationId: null }],
+      ['local', { hidden: false, kitchenStationId: null }],
     ]);
     expect(sections[0]).not.toHaveProperty('image');
   });

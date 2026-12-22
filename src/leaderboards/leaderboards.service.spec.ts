@@ -1,11 +1,13 @@
 import { PGlite } from '@electric-sql/pglite';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 
 import type { LeaderboardQueryDto } from './dto/leaderboard-query.dto.js';
 import { LeaderboardsService } from './leaderboards.service.js';
@@ -105,7 +107,12 @@ describe('LeaderboardsService', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     db = drizzle(client, { schema });
-    service = new LeaderboardsService(db as unknown as DrizzleDB);
+    service = new LeaderboardsService(
+      db as unknown as DrizzleDB,
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
+    );
   });
 
   afterEach(() => {
@@ -182,9 +189,24 @@ describe('LeaderboardsService', () => {
     expect(JSON.stringify(result)).not.toMatch(/amy|bob|cara|fay|example/);
   });
 
+  it('不公開會員自填的外部頭像網址', async () => {
+    await client.query(
+      `update "user" set leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://tracker.example.com/a.png' where id = 'amy'`,
+    );
+    try {
+      const { data } = await list({ organizationSlug: 'a' });
+
+      expect(data[0]).toMatchObject({ display: 'name', imageUrl: null });
+    } finally {
+      await client.query(
+        `update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending', image = null where id = 'amy'`,
+      );
+    }
+  });
+
   it('審核通過才公開名稱或暱稱，改回匿名不等排名快取就生效', async () => {
     await client.exec(
-      `update "user" set leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://example.com/amy.png' where id = 'amy';
+      `update "user" set leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://lh3.googleusercontent.com/a/amy' where id = 'amy';
        update "user" set leaderboard_display = 'nickname', leaderboard_nickname = '咖啡貓', leaderboard_nickname_moderation_status = 'passed', image = 'https://example.com/bob.png' where id = 'bob';
        update "user" set leaderboard_display = 'name', image = 'https://example.com/cara.png' where id = 'cara';
        update "user" set leaderboard_display = 'nickname', leaderboard_nickname = '拿鐵貓', leaderboard_nickname_member_avatar = true, leaderboard_nickname_moderation_status = 'passed', image = 'data:image/png;base64,AAAA' where id = 'fay';`,
@@ -199,7 +221,7 @@ describe('LeaderboardsService', () => {
         {
           display: 'name',
           name: 'a*y',
-          imageUrl: 'https://example.com/amy.png',
+          imageUrl: 'https://lh3.googleusercontent.com/a/amy',
         },
         { display: 'nickname', name: '咖啡貓', imageUrl: null },
         { display: 'anonymous', name: null, imageUrl: null },

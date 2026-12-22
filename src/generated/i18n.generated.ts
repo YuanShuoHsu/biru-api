@@ -249,6 +249,7 @@ export type I18nTranslations = {
             "catalogItemAddOnSelf": string;
             "catalogItemAddOnTargetNotFound": string;
             "catalogItemAddOnTargetRequired": string;
+            "catalogItemDiscontinued": string;
             "catalogItemExcludedModifierOwnerMismatch": string;
             "catalogItemFixedSpiceLevelAdjustable": string;
             "catalogItemListed": string;
@@ -514,7 +515,7 @@ export type I18nTranslations = {
             "eligibleQuantityExceedsDailyLimit": string;
             "fixedSweetnessLevelRequired": string;
             "kitchenStationNotFound": string;
-            "kitchenStationWithPrinter": string;
+            "menuItemListed": string;
             "menuItemModifierGroupNotFound": string;
             "menuItemNotFound": string;
             "menuMovedToCatalog": string;
@@ -573,7 +574,6 @@ export type I18nTranslations = {
                 "withOption": string;
             };
             "priceSetByBrand": string;
-            "printerNotFound": string;
             "promoDateRangeInvalid": string;
             "selectionCountInvalid": string;
         };
@@ -582,45 +582,11 @@ export type I18nTranslations = {
             "operatingCostNotFound": string;
             "personnelInputTax": string;
         };
-        "orderTickets": {
-            "cupSeals": {
-                "film": string;
-                "lid": string;
-            };
-            "modes": {
-                "counter": string;
-                "dineIn": string;
-                "driveThru": string;
-                "pickup": string;
-            };
-            "noPrinter": string;
-            "notReprintable": string;
-            "orderedAt": string;
-            "otherPrinters": string;
-            "participant": string;
-            "pickupTime": string;
-            "printJobResolved": string;
-            "printerBusy": string;
-            "printerNameTaken": string;
-            "refund": string;
-            "reprint": string;
-            "servingTemperatureLevels": {
-                "Hot": string;
-                "LessIce": string;
-                "LightIce": string;
-                "NoIce": string;
-                "RegularIce": string;
-                "Warm": string;
-            };
-            "sweetnessLevels": {
-                "FullSugar": string;
-                "HalfSugar": string;
-                "LessSugar": string;
-                "LightSugar": string;
-                "MinimalSugar": string;
-                "NoSugar": string;
-            };
-            "tableNumber": string;
+        "orderModes": {
+            "counter": string;
+            "dineIn": string;
+            "driveThru": string;
+            "pickup": string;
         };
         "orders": {
             "cashUnavailableForMode": string;
@@ -751,6 +717,7 @@ export type I18nTranslations = {
         "refunds": {
             "allowanceExceeded": string;
             "alreadyRefunded": string;
+            "autoCaptureInProgress": string;
             "cardRefundUnavailable": string;
             "invalidAmount": string;
             "itemNotInOrder": string;
@@ -1417,6 +1384,39 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "member_tier_changed": {
+            "upgraded": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "expired": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "refund": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "valid_until": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "member_tier_retention": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "marketing": {
+            "salutation": string;
+            "trouble_hint": string;
+            "unsubscribe_hint": string;
+            "unsubscribe": string;
+        };
         "invoice_filing_reminder": {
             "subject": string;
             "title": string;
@@ -1520,6 +1520,10 @@ export type I18nTranslations = {
             "body": string;
         };
         "staff_order_problem": {
+            "title": string;
+            "body": string;
+        };
+        "staff_ingredient_oversold": {
             "title": string;
             "body": string;
         };

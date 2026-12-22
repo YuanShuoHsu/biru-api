@@ -10,6 +10,7 @@ import {
   memberTierStatus,
   type MemberTier,
   type MemberTierChangeReason,
+  type MemberTierStatus,
 } from '../db/schema/member-tiers.js';
 import { pointTransaction } from '../db/schema/points.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -65,8 +66,8 @@ export class MemberTiersService {
   }
 
   async upgrade(tx: Tx, userId: string): Promise<void> {
-    const now = new Date();
     const status = await this.lockStatus(tx, userId);
+    const now = new Date();
     const current = status?.tier ?? 'starter';
     const qualified = tierForPoints(
       await this.qualifyingPoints(tx, userId, now),
@@ -132,7 +133,11 @@ export class MemberTiersService {
           else if (qualified === status.tier)
             await tx
               .update(memberTierStatus)
-              .set({ qualifiedAt: now, expiresAt: toExpiresAt(now) })
+              .set({
+                qualifiedAt: now,
+                expiresAt: toExpiresAt(now),
+                retentionRemindedAt: null,
+              })
               .where(eq(memberTierStatus.userId, userId));
           else {
             await this.change(
@@ -176,14 +181,20 @@ export class MemberTiersService {
       pointsToNextTier: nextTier
         ? Math.max(MEMBER_TIER_THRESHOLDS[nextTier] - qualifyingPoints, 0)
         : null,
-      pointsToRetain: status
-        ? Math.max(
-            MEMBER_TIER_THRESHOLDS[tier] -
-              (await this.qualifyingPoints(this.db, userId, status.expiresAt)),
-            0,
-          )
-        : null,
+      pointsToRetain: status ? await this.pointsToRetain(status) : null,
     };
+  }
+
+  async pointsToRetain({
+    expiresAt,
+    tier,
+    userId,
+  }: Pick<MemberTierStatus, 'expiresAt' | 'tier' | 'userId'>): Promise<number> {
+    return Math.max(
+      MEMBER_TIER_THRESHOLDS[tier] -
+        (await this.qualifyingPoints(this.db, userId, expiresAt)),
+      0,
+    );
   }
 
   private async lockStatus(tx: Tx, userId: string) {
@@ -211,7 +222,11 @@ export class MemberTiersService {
         .delete(memberTierStatus)
         .where(eq(memberTierStatus.userId, userId));
     else {
-      const period = { qualifiedAt: now, expiresAt: toExpiresAt(now) };
+      const period = {
+        qualifiedAt: now,
+        expiresAt: toExpiresAt(now),
+        retentionRemindedAt: null,
+      };
       await tx
         .insert(memberTierStatus)
         .values({ userId, tier: toTier, ...period })

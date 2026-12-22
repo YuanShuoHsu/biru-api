@@ -30,6 +30,7 @@ vi.hoisted(() => {
     ECPAY_INVOICE_MERCHANT_ID: 'e2e',
     ECPAY_OPERATION_MODE: 'Test',
     FALLBACK_LANGUAGE: 'zh-TW',
+    FIELD_ENCRYPTION_KEYS: `v2:${Buffer.alloc(32, 2).toString('base64')}`,
     GOOGLE_CLIENT_ID: 'e2e',
     GOOGLE_CLIENT_SECRET: 'e2e',
     MAIL_HOST: 'smtp.e2e.invalid',

@@ -43,23 +43,13 @@ describe('PrintersService（PGlite）', () => {
     await expect(lookup).rejects.toThrow('organizationNotFound');
   });
 
-  it('建立時間相同的出單機依 id 排出固定順序', async () => {
-    await client.exec(
-      `insert into printer (id, organization_id, purpose, username, digest_ha1, created_at) values ('c', 'org-1', 'orderTicket', 'tie-c', 'x', '2026-01-01'), ('a', 'org-1', 'orderTicket', 'tie-a', 'x', '2026-01-01'), ('b', 'org-1', 'orderTicket', 'tie-b', 'x', '2026-01-01')`,
-    );
-
-    const printers = await service.list('org-1', 'orderTicket');
-
-    expect(printers.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
-  });
-
   it('nc 超過 int4 範圍時拒絕而不是丟出 500', async () => {
     const [printer] = await drizzle(client, { schema })
       .insert(schema.printer)
       .values({
         id: 'printer-1',
         organizationId: 'org-1',
-        purpose: 'orderTicket',
+        purpose: 'invoice',
         username: 'biru-nc-overflow',
         digestHa1: 'ha1',
       })
@@ -77,17 +67,25 @@ describe('PrintersService（PGlite）', () => {
   it('只列出沒連過或超過輪詢間隔加 60 秒沒來的出單機', async () => {
     const secondsAgo = (seconds: number) =>
       new Date(Date.now() - seconds * 1000).toISOString();
+    // 一店只有一台發票印表機，每台各屬一間門市
+    await client.exec(
+      ['off-never', 'off-recent', 'off-stale', 'off-slow']
+        .map(
+          (id) =>
+            `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('${id}', '${id}', '${id}', now(), 'TW', '桃園市', '大園區', '中正東路一段');`,
+        )
+        .join(''),
+    );
     await client.query(
       `insert into printer (id, organization_id, purpose, username, digest_ha1, last_seen_at, poll_gaps_ms) values
-        ('off-never', 'org-1', 'orderTicket', 'offline-never', 'x', null, null),
-        ('off-recent', 'org-1', 'orderTicket', 'offline-recent', 'x', $1, null),
-        ('off-stale', 'org-1', 'orderTicket', 'offline-stale', 'x', $2, null),
-        ('off-slow', 'org-1', 'orderTicket', 'offline-slow', 'x', $2, '{30000}'),
-        ('off-invoice', 'org-1', 'invoice', 'offline-invoice', 'x', null, null)`,
+        ('off-never', 'off-never', 'invoice', 'offline-never', 'x', null, null),
+        ('off-recent', 'off-recent', 'invoice', 'offline-recent', 'x', $1, null),
+        ('off-stale', 'off-stale', 'invoice', 'offline-stale', 'x', $2, null),
+        ('off-slow', 'off-slow', 'invoice', 'offline-slow', 'x', $2, '{30000}')`,
       [secondsAgo(10), secondsAgo(70)],
     );
 
-    const offline = await service.listOffline('orderTicket');
+    const offline = await service.listOffline('invoice');
 
     expect(
       offline

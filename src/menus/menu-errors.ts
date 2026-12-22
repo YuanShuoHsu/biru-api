@@ -19,7 +19,7 @@ export const menuErrorCodes = [
   'eligibleQuantityExceedsDailyLimit',
   'fixedSweetnessLevelRequired',
   'kitchenStationNotFound',
-  'kitchenStationWithPrinter',
+  'menuItemListed',
   'menuItemModifierGroupNotFound',
   'menuItemNotFound',
   'menuMovedToCatalog',
@@ -36,7 +36,6 @@ export const menuErrorCodes = [
   'parentSectionNotFound',
   'parentSectionSelf',
   'priceSetByBrand',
-  'printerNotFound',
   'promoDateRangeInvalid',
   'selectionCountInvalid',
 ] as const;
@@ -57,8 +56,11 @@ export const badRequestError = (
 ) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
-export const conflictError = (code: MenuErrorCode) =>
-  new ConflictException({ error: 'Conflict', ...errorBody(code) });
+export const conflictError = (
+  code: MenuErrorCode,
+  details?: Record<string, unknown>,
+) =>
+  new ConflictException({ error: 'Conflict', ...details, ...errorBody(code) });
 
 export const forbiddenError = (code: MenuErrorCode) =>
   new ForbiddenException({ error: 'Forbidden', ...errorBody(code) });

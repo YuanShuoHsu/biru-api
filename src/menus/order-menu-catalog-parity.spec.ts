@@ -39,7 +39,6 @@ const LEGACY_ONLY_KEYS = new Set([
   'hidden',
   'kitchenStationId',
   'menuId',
-  'orderTicketPrinterId',
 ]);
 
 // 只比對新回應有的欄位，並記下舊回應多出來的欄位名稱。

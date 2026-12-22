@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { ImagesModule } from '../images/images.module.js';
 import { UsersModule } from '../users/users.module.js';
 
 import { LeaderboardProfileService } from './leaderboard-profile.service.js';
@@ -9,7 +10,7 @@ import { MyLeaderboardProfileController } from './my-leaderboard-profile.control
 import { MyLeaderboardsController } from './my-leaderboards.controller.js';
 
 @Module({
-  imports: [UsersModule],
+  imports: [ImagesModule, UsersModule],
   controllers: [
     LeaderboardsController,
     MyLeaderboardProfileController,

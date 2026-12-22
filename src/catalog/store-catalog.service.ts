@@ -106,10 +106,7 @@ export type CatalogItemListing = {
 };
 
 export type StoreCatalogSection = WithImageRef<CatalogSection> & {
-  settings: Pick<
-    MenuSection,
-    'hidden' | 'kitchenStationId' | 'orderTicketPrinterId'
-  >;
+  settings: Pick<MenuSection, 'hidden' | 'kitchenStationId'>;
 };
 
 export type StoreCatalogModifier = WithImageRef<CatalogModifier> & {
@@ -323,7 +320,6 @@ export class StoreCatalogService {
         ...withoutImage(getTableColumns(catalogSection)),
         hidden: menuSection.hidden,
         kitchenStationId: menuSection.kitchenStationId,
-        orderTicketPrinterId: menuSection.orderTicketPrinterId,
       })
       .from(catalogSection)
       .leftJoin(menu, eq(menu.organizationId, organizationId))
@@ -342,12 +338,11 @@ export class StoreCatalogService {
       );
 
     return (await withImageRefs(this.db, catalogSection, rows)).map(
-      ({ hidden, kitchenStationId, orderTicketPrinterId, ...row }) => ({
+      ({ hidden, kitchenStationId, ...row }) => ({
         ...row,
         settings: {
           hidden: hidden ?? false,
           kitchenStationId,
-          orderTicketPrinterId,
         },
       }),
     );
