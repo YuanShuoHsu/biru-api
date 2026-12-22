@@ -26,6 +26,7 @@ import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attemp
 import type { UnitCode } from '../db/schema/inventory.js';
 import type { MemberTier } from '../db/schema/member-tiers.js';
 import type { PaymentMethod } from '../db/schema/orders.js';
+import type { RefundScope } from '../db/schema/refunds.js';
 import {
   memberRoleEnum,
   organization,
@@ -38,6 +39,7 @@ import {
   servingsReached,
 } from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
+import { getRefundChannel } from '../orders/order-transitions.js';
 import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
 import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
@@ -2492,6 +2494,74 @@ export class MailsService {
           'mail.order_payment_refund.trouble_hint',
           options,
         ),
+        url,
+      },
+    });
+  }
+
+  public async sendOrderRefund({
+    amount,
+    currency,
+    email,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+    paymentMethod,
+    scope,
+  }: {
+    amount: string;
+    currency: string;
+    email: string;
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+    paymentMethod: PaymentMethod;
+    scope: RefundScope;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: {
+        amount: new Intl.NumberFormat(lang, {
+          currency,
+          style: 'currency',
+          trailingZeroDisplay: 'stripIfInteger',
+        }).format(Number(amount)),
+        orderNumber,
+        organizationName,
+        paymentMethod: this.i18n.t(
+          `common.reports.paymentMethods.${paymentMethod}`,
+          options,
+        ),
+        productName,
+      },
+      lang,
+    };
+    const channel =
+      paymentMethod === 'Cash' ? 'cash' : getRefundChannel(paymentMethod);
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.order_refund.subject', translate),
+      template: 'order-refund-notice',
+      context: {
+        action: this.i18n.t('mail.order_refund.action', options),
+        detail: this.i18n.t(`mail.order_refund.scopes.${scope}`, options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.order_refund.intro', translate),
+        productName,
+        refund_hint: this.i18n.t(
+          `mail.order_refund.channels.${channel}`,
+          translate,
+        ),
+        salutation: this.i18n.t('mail.order_refund.salutation', translate),
+        title: this.i18n.t('mail.order_refund.title', options),
+        trouble_hint: this.i18n.t('mail.order_refund.trouble_hint', options),
         url,
       },
     });

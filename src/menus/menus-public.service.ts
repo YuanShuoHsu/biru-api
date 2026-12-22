@@ -30,7 +30,12 @@ import type {
   OrderMenuComboGroupResponseDto,
   OrderMenuResponseDto,
 } from './dto/order-menu-response.dto.js';
-import { cheapestComboSurcharge, comboSurcharge } from './combo.js';
+import { discountedAddOnPrice, isAddOnTarget } from './add-on.js';
+import {
+  cheapestComboSurcharge,
+  comboChoiceOf,
+  comboSurcharge,
+} from './combo.js';
 import type { ModifierRules } from './modifier-rules.js';
 import {
   isSectionHidden,
@@ -48,7 +53,7 @@ import {
   type ItemModifierGroupRow,
   type StoreModifierOverride,
 } from './store-catalog-reads.js';
-import { storePrice } from './store-price.js';
+import { listPrice, storePrice } from './store-price.js';
 
 export const localize = (
   text: LocalizedText | null | undefined,
@@ -348,26 +353,10 @@ export class PublicMenusService {
       ({ item }) => !comboItemIds.has(item.id),
     );
 
-    const isAddOnTarget = (
-      link: (typeof addOnRows)[number],
-      item: ListedItem['item'],
-    ) =>
-      link.addOnCatalogItemId
-        ? item.id === link.addOnCatalogItemId
-        : item.catalogSectionId === link.addOnCatalogSectionId;
-    const addOnPriceOf = (
-      links: typeof addOnRows,
-      { item, listing }: ListedItem,
-    ): string | null => {
-      const regularPrice = storePrice(listing.offers[0], item, now);
-      const addOnPrices = links
-        .filter((link) => isAddOnTarget(link, item))
-        .flatMap(({ price }) => (price === null ? [] : [Number(price)]));
-      const addOnPrice = Math.min(...addOnPrices);
-      return regularPrice && addOnPrice < Number(regularPrice)
-        ? addOnPrice.toFixed(2)
-        : null;
-    };
+    const catalogOptionOf = ({
+      id: catalogItemId,
+      catalogSectionId,
+    }: ListedItem['item']) => ({ catalogItemId, catalogSectionId });
     const addOnsOf = (parent: ListedItem): OrderMenuAddOnResponseDto[] => {
       const links = addOnRows.filter(
         ({ catalogItemId }) => catalogItemId === parent.item.id,
@@ -389,11 +378,16 @@ export class PublicMenusService {
             menuItems: optionItems
               .filter(
                 ({ item }) =>
-                  item.id !== parent.item.id && isAddOnTarget(addOn, item),
+                  item.id !== parent.item.id &&
+                  isAddOnTarget(addOn, catalogOptionOf(item)),
               )
               .map((entry) => ({
                 ...optionItemOf(entry),
-                addOnPrice: addOnPriceOf(links, entry),
+                addOnPrice: discountedAddOnPrice(
+                  links,
+                  catalogOptionOf(entry.item),
+                  storePrice(entry.listing.offers[0], entry.item, now),
+                ),
               })),
           },
         ];
@@ -405,37 +399,30 @@ export class PublicMenusService {
     ): OrderMenuComboGroupResponseDto[] =>
       comboGroupRows
         .filter(({ catalogItemId }) => catalogItemId === parent.item.id)
-        .map((group) => {
-          const ownChoiceItemIds = new Set(
-            group.choices.map(({ choiceCatalogItemId }) => choiceCatalogItemId),
-          );
-          return {
-            id: group.id,
-            displayName: localize(group.displayName, lang) || '',
-            minSelectionCount: group.minSelectionCount,
-            maxSelectionCount: group.maxSelectionCount,
-            sortOrder: group.sortOrder,
-            menuItems: group.choices.flatMap((choice) =>
-              optionItems
-                .filter(({ item }) =>
-                  choice.choiceCatalogItemId
-                    ? item.id === choice.choiceCatalogItemId
-                    : item.catalogSectionId === choice.choiceCatalogSectionId &&
-                      !ownChoiceItemIds.has(item.id),
-                )
-                .map((entry) => {
-                  const listPrice =
-                    entry.listing.offers[0]?.price ?? entry.item.suggestedPrice;
-                  return {
-                    ...optionItemOf(entry, listPrice === null),
-                    surcharge: comboSurcharge(choice, group, listPrice),
-                  };
-                }),
-            ),
-            createdAt: group.createdAt,
-            updatedAt: group.updatedAt,
-          };
-        });
+        .map((group) => ({
+          id: group.id,
+          displayName: localize(group.displayName, lang) || '',
+          minSelectionCount: group.minSelectionCount,
+          maxSelectionCount: group.maxSelectionCount,
+          sortOrder: group.sortOrder,
+          menuItems: group.choices.flatMap((choice) =>
+            optionItems
+              .filter(
+                ({ item }) =>
+                  comboChoiceOf(group.choices, catalogOptionOf(item)) ===
+                  choice,
+              )
+              .map((entry) => {
+                const price = listPrice(entry.listing.offers[0], entry.item);
+                return {
+                  ...optionItemOf(entry, price === null),
+                  surcharge: comboSurcharge(choice, group, price),
+                };
+              }),
+          ),
+          createdAt: group.createdAt,
+          updatedAt: group.updatedAt,
+        }));
     const comboOf = (parent: ListedItem) => {
       const comboGroups = comboGroupsOf(parent);
       if (comboGroups.length === 0)

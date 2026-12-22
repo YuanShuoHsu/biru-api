@@ -137,6 +137,7 @@ export const sharedCartParticipant = pgTable(
 export type SharedCartParticipant = typeof sharedCartParticipant.$inferSelect;
 
 export interface SharedCartItemAddOn {
+  comboGroupId?: string | null;
   menuItemId: string;
   modifiers: Record<string, string[]>;
   servingTemperatureLevel?: ServingTemperatureLevel | null;

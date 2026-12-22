@@ -1304,6 +1304,23 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "order_refund": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "scopes": {
+                "full": string;
+                "partial": string;
+            };
+            "channels": {
+                "cash": string;
+                "ecpay": string;
+                "manual": string;
+            };
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "order_review_reply": {
             "subject": string;
             "title": string;
@@ -1559,6 +1576,11 @@ export type I18nTranslations = {
         "order_pickup_available": {
             "title": string;
             "body": string;
+        };
+        "order_refunded": {
+            "title": string;
+            "body_full": string;
+            "body_partial": string;
         };
         "waitlist_called": {
             "title": string;

@@ -12,13 +12,19 @@ import { I18nContext } from 'nestjs-i18n';
 import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
+import {
+  catalogItemComboChoice,
+  catalogItemComboGroup,
+} from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
+import { menuItem } from '../db/schema/menus.js';
 import {
   sharedCart,
   sharedCartItem,
   sharedCartParticipant,
 } from '../db/schema/shared-carts.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
 import { issueOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
@@ -1754,7 +1760,7 @@ describe('SharedCartsService', () => {
   });
 
   describe('items', () => {
-    const item = (menuItemId = 'latte', quantity = 1) => ({
+    const item = (menuItemId = 'latte', quantity = 1): CreateOrderItemDto => ({
       addOns: [],
       menuItemId,
       modifiers: {},
@@ -1840,6 +1846,59 @@ describe('SharedCartsService', () => {
         [true, 2],
         [true, 3],
       ]);
+    });
+
+    it('keeps the same item chosen in two combo groups and reprices the line', async () => {
+      const catalogIdOf = async (id: string) =>
+        (
+          await db
+            .select({ catalogItemId: menuItem.catalogItemId })
+            .from(menuItem)
+            .where(eq(menuItem.id, id))
+        )[0].catalogItemId!;
+      const groupIds = ['first-drink', 'second-drink'];
+      await db.insert(catalogItemComboGroup).values(
+        await Promise.all(
+          groupIds.map(async (id) => ({
+            id,
+            catalogItemId: await catalogIdOf('cake'),
+            displayName: {},
+            includedPrice: '90',
+          })),
+        ),
+      );
+      try {
+        await db.insert(catalogItemComboChoice).values(
+          await Promise.all(
+            groupIds.map(async (id) => ({
+              id,
+              catalogItemComboGroupId: id,
+              choiceCatalogItemId: await catalogIdOf('latte'),
+            })),
+          ),
+        );
+        const host = await startPickup();
+        const addOns = groupIds.map((comboGroupId) => ({
+          comboGroupId,
+          menuItemId: 'latte',
+          modifiers: {},
+        }));
+
+        const { cart } = await addItems(host, [{ ...item('cake'), addOns }]);
+        expect(cart.items).toMatchObject([{ addOns, unitPrice: '100.00' }]);
+
+        await db.update(catalogItemComboGroup).set({ includedPrice: '80' });
+        const repriced = await addItems(host, [item('latte')]);
+        expect(repriced.cart.items[0].unitPrice).toBe('120.00');
+
+        await expect(
+          addItems(host, [{ ...item('cake'), addOns: [addOns[0]] }]),
+        ).rejects.toMatchObject({
+          response: { code: 'menuItemOptionsInvalid' },
+        });
+      } finally {
+        await db.delete(catalogItemComboGroup);
+      }
     });
 
     const carryOver = (

@@ -38,6 +38,11 @@ type PricedRow = {
   priceSpecification: PriceSpecification | null;
 };
 
+export const listPrice = (
+  offerRow: Pick<PricedRow, 'price'> | undefined,
+  catalogRow: Pick<PricedRow, 'suggestedPrice'> | undefined,
+): string | null => offerRow?.price ?? catalogRow?.suggestedPrice ?? null;
+
 // 門市價格沒填時退回品牌建議價；促銷價各自優先於同一層的原價
 export const storePrice = (
   offerRow: PricedRow | undefined,
