@@ -34,6 +34,7 @@ import {
   modifierGroup,
   offer,
 } from '../db/schema/menus.js';
+import { prepaidPlan } from '../db/schema/prepaid-plans.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { ImageKind } from '../images/image-url.js';
 
@@ -1782,6 +1783,25 @@ describe('CatalogService', () => {
         expect(
           await db.select({ id: menuItem.id }).from(menuItem),
         ).toHaveLength(2);
+      });
+
+      it('有預購券方案時拒絕', async () => {
+        await db.insert(prepaidPlan).values({
+          id: 'latte-plan',
+          catalogItemId: 'latte',
+          name: name('拿鐵寄杯'),
+          paidQuantity: 10,
+          unitPrice: '100.00',
+        });
+
+        await expect(service.deleteItem('latte')).rejects.toMatchObject({
+          response: { code: 'catalogItemHasPrepaidPlan' },
+        });
+
+        await db.delete(prepaidPlan);
+        await expect(service.deleteItem('latte')).resolves.toMatchObject({
+          id: 'latte',
+        });
       });
 
       it('第一筆 offer 決定上架狀態，後面的 offer 下架不算', async () => {

@@ -1,0 +1,469 @@
+import type { PGlite } from '@electric-sql/pglite';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../test/pglite.js';
+import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { TicketOrder } from '../ecpay/services/ecpay-ticket.service.js';
+import { EcpayRejectedError } from '../ecpay/utils/ecpay.js';
+import { ORDER_FIRED_EVENT } from '../events/order-fired.event.js';
+import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
+import { OrdersService } from '../orders/orders.service.js';
+
+import { PrepaidPlansService } from './prepaid-plans.service.js';
+import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
+
+const MINUTE_MS = 60 * 1000;
+
+const dto = {
+  customer: { email: 'guest@example.com', name: '客人' },
+  invoice: { type: 'personal' as const },
+};
+
+const issued = (
+  count: number,
+  status: TicketOrder['tickets'][number]['status'] = 'unused',
+): TicketOrder => ({
+  status: 'issued',
+  remark: null,
+  escrowExpiredDate: '2028/01/31',
+  tickets: Array.from({ length: count }, (_, index) => ({
+    ticketNo: `T${index + 1}`,
+    writeOffNo: `W${index + 1}`,
+    itemName: '拿鐵商品兌換券',
+    price: 100,
+    status,
+  })),
+});
+
+const errorCode = (promise: Promise<unknown>) =>
+  promise.then(
+    () => undefined,
+    (error: { getResponse: () => { code: string } }) =>
+      error.getResponse().code,
+  );
+
+describe('預購券的方案、購買與發行', () => {
+  let client: PGlite;
+  let orders: OrdersService;
+  let plans: PrepaidPlansService;
+  let tickets: PrepaidTicketIssueService;
+
+  const events = new EventEmitter2();
+  const onFired = vi.fn();
+  const onPaid = vi.fn();
+  const consume = vi.fn();
+  const earnForOrder = vi.fn();
+  const schedule = vi.fn();
+  const ecpay = { isAvailable: true, issue: vi.fn(), findOrder: vi.fn() };
+
+  const plan = {
+    name: { 'zh-TW': '拿鐵寄杯 3 送 1' },
+    catalogItemId: 'latte',
+    paidQuantity: 3,
+    giftQuantity: 1,
+    unitPrice: 100,
+  };
+
+  const row = async <T>(query: string, params: unknown[] = []) =>
+    (await client.query<T>(query, params)).rows[0];
+
+  const purchaseOf = (orderId: string) =>
+    row<{
+      issue_error: string | null;
+      issue_requested_at: Date | null;
+      issued_at: Date | null;
+    }>(`select * from prepaid_purchase where order_id = $1`, [orderId]);
+
+  const ageRequest = (orderId: string, minutes: number) =>
+    client.query(
+      `update prepaid_purchase set issue_requested_at = issue_requested_at - make_interval(mins => $2) where order_id = $1`,
+      [orderId, minutes],
+    );
+
+  const buy = async (idempotencyKey: string | null = null) => {
+    const { id: planId } = await plans.create(plan);
+
+    return plans.purchase('biru', planId, dto, 'ann', 'zh-TW', idempotencyKey);
+  };
+
+  const pay = async (orderId: string, amount = 300) => {
+    const merchantTradeNo = `PAY${orderId.slice(0, 8)}`;
+    await client.query(
+      `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration) values ($1, $2, 'embedded')`,
+      [merchantTradeNo, orderId],
+    );
+
+    return orders.recordPaymentResult({
+      MerchantTradeNo: merchantTradeNo,
+      PaymentDate: '2026/12/22 12:00:00',
+      RtnCode: '1',
+      RtnMsg: '交易成功',
+      TradeAmt: String(amount),
+      TradeNo: `t-${merchantTradeNo}`,
+    });
+  };
+
+  const buyAndPay = async () => {
+    const { id } = await buy();
+    await pay(id);
+
+    return id;
+  };
+
+  beforeAll(async () => {
+    process.env.BETTER_AUTH_SECRET ??= 'test-secret-test-secret-test-secret';
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    const db = pglite as unknown as DrizzleDB;
+
+    orders = new OrdersService(
+      db,
+      {} as never,
+      { consume } as never,
+      {} as never,
+      {} as never,
+      events,
+      { refresh: vi.fn(), resetDailyLimits: vi.fn(async () => 0) } as never,
+      {} as never,
+      { earnForOrder, expectedPoints: async () => new Map() } as never,
+      { schedule } as never,
+    );
+    plans = new PrepaidPlansService(db, ecpay as never, orders);
+    tickets = new PrepaidTicketIssueService(db, ecpay as never);
+    events.on(ORDER_FIRED_EVENT, onFired);
+    events.on(ORDER_PAID_EVENT, onPaid);
+
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('empty', 'Empty', 'empty', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into "user" (id, name, first_name, email) values ('ann', 'Ann', 'Ann', 'ann@example.com'), ('bob', 'Bob', 'Bob', 'bob@example.com');
+       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('empty-menu', 'empty', '{"zh-TW":"菜單"}');
+       insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}'), ('set', '{"zh-TW":"早午餐套餐"}');
+       insert into catalog_item (id, name, owner_organization_id) values ('local', '{"zh-TW":"門市限定"}', 'org');
+       insert into catalog_item (id, name, discontinued) values ('old', '{"zh-TW":"舊品"}', true);
+       insert into catalog_item_combo_group (id, catalog_item_id, display_name) values ('drink', 'set', '{"zh-TW":"飲品"}');
+       insert into menu_item (id, menu_id, name, catalog_item_id) values ('latte-row', 'menu', '{"zh-TW":"拿鐵"}', 'latte');
+       insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte-row', 120, now());`,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    ecpay.isAvailable = true;
+    ecpay.issue.mockReset().mockResolvedValue(undefined);
+    ecpay.findOrder.mockReset();
+    schedule.mockImplementation((_tx: unknown, rows: unknown[]) =>
+      Promise.resolve(rows),
+    );
+    await client.exec(
+      `delete from prepaid_ticket; delete from prepaid_purchase; delete from "order"; delete from prepaid_plan;
+       update offer set availability = 'InStock';`,
+    );
+  });
+
+  describe('方案', () => {
+    it.each([
+      ['local', 'catalogItemNotFound'],
+      ['missing', 'catalogItemNotFound'],
+      ['old', 'catalogItemDiscontinued'],
+      ['set', 'comboUnsupported'],
+    ])('品項 %s 不能建立方案', async (catalogItemId, code) => {
+      expect(await errorCode(plans.create({ ...plan, catalogItemId }))).toBe(
+        code,
+      );
+    });
+
+    it('只列出開放中、這間門市還在賣的方案', async () => {
+      const { id } = await plans.create(plan);
+
+      expect((await plans.findForOrganization('biru')).data).toMatchObject([
+        { id, catalogItem: { id: 'latte' }, unitPrice: '100.00' },
+      ]);
+      expect((await plans.findForOrganization('empty')).data).toEqual([]);
+
+      await client.exec(`update offer set availability = 'Discontinued'`);
+      expect((await plans.findForOrganization('biru')).data).toEqual([]);
+
+      await client.exec(`update offer set availability = 'InStock'`);
+      await plans.update(id, { isActive: false });
+      expect((await plans.findForOrganization('biru')).data).toEqual([]);
+    });
+
+    it('沒有設定綠界票券金鑰時不能買', async () => {
+      const { id } = await plans.create(plan);
+      ecpay.isAvailable = false;
+
+      expect((await plans.findForOrganization('biru')).data).toEqual([]);
+      expect(
+        await errorCode(plans.purchase('biru', id, dto, 'ann', 'zh-TW', null)),
+      ).toBe('unavailable');
+    });
+
+    it('有人買過就不能刪除', async () => {
+      const { id } = await plans.create(plan);
+      const unsold = await plans.create(plan);
+      await plans.purchase('biru', id, dto, 'ann', 'zh-TW', null);
+
+      expect(await errorCode(plans.remove(id))).toBe('inUse');
+      await expect(plans.remove(unsold.id)).resolves.toBeUndefined();
+      expect(await errorCode(plans.remove(unsold.id))).toBe('notFound');
+    });
+  });
+
+  describe('購買', () => {
+    it('建立只含預購券、待信用卡付款的訂單，不動庫存', async () => {
+      const created = await buy();
+
+      expect(created).toMatchObject({
+        items: [
+          {
+            menuItemName: '拿鐵寄杯 3 送 1',
+            orderQuantity: 3,
+            unitPrice: expect.stringMatching(/^100(\.00)?$/),
+          },
+        ],
+        orderStatus: 'OrderPaymentDue',
+        paymentIntegration: 'embedded',
+        paymentMethod: 'Credit',
+        total: '300.00',
+      });
+      expect(created.prepaidPlanId).toBeTruthy();
+      expect(created.accessToken).toBeTruthy();
+      expect(created.invoice).toMatchObject({ type: 'personal' });
+      expect(consume).not.toHaveBeenCalled();
+      expect(await plans.findMine('ann')).toEqual([]);
+    });
+
+    it('同一把鍵重送回傳同一張訂單', async () => {
+      const { id: planId } = await plans.create(plan);
+      const purchase = () =>
+        plans.purchase('biru', planId, dto, 'ann', 'zh-TW', 'key');
+
+      expect((await purchase()).id).toBe((await purchase()).id);
+    });
+
+    it('沒有電子郵件也沒有電話時不能建立', async () => {
+      const { id } = await plans.create(plan);
+
+      expect(
+        await errorCode(
+          plans.purchase(
+            'biru',
+            id,
+            { ...dto, customer: { name: '客人' } },
+            'ann',
+            'zh-TW',
+            null,
+          ),
+        ),
+      ).toBe('paymentContactRequired');
+    });
+
+    it('付款後直接完成並入點，不排製作、不出現在看板', async () => {
+      const id = await buyAndPay();
+
+      expect(
+        await row(`select order_status, fired_at from "order" where id = $1`, [
+          id,
+        ]),
+      ).toEqual({ fired_at: null, order_status: 'OrderDelivered' });
+      expect(earnForOrder).toHaveBeenCalledWith(expect.anything(), id);
+      expect(schedule).not.toHaveBeenCalled();
+      expect(consume).not.toHaveBeenCalled();
+      expect(onFired).not.toHaveBeenCalled();
+      expect(onPaid).toHaveBeenCalledWith({ orderId: id });
+      expect(
+        (await orders.listAdminBoard('biru')).flatMap(
+          ({ orders: listed }) => listed,
+        ),
+      ).toEqual([]);
+    });
+
+    it('逾時取消後才付款成功時補回訂單', async () => {
+      const { id } = await buy();
+      await client.query(
+        `update "order" set order_status = 'OrderCancelled', payment_expired_at = now() where id = $1`,
+        [id],
+      );
+
+      expect(await pay(id)).toBe('handled');
+      expect(
+        await row(`select order_status from "order" where id = $1`, [id]),
+      ).toEqual({ order_status: 'OrderDelivered' });
+    });
+
+    it('付款金額不符時不發券，標記待退回', async () => {
+      const { id } = await buy();
+
+      expect(await pay(id, 200)).toBe('refundPending');
+      await tickets.sync(id);
+
+      expect(ecpay.issue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('發行', () => {
+    it('還沒付款的訂單不發行', async () => {
+      const { id } = await buy();
+      await tickets.sync(id);
+      await tickets.syncUnissued();
+
+      expect(ecpay.issue).not.toHaveBeenCalled();
+    });
+
+    it('付款後送出發行，查到結果才存付費的券與贈送的券', async () => {
+      const id = await buyAndPay();
+      await tickets.sync(id);
+
+      expect(ecpay.issue).toHaveBeenCalledExactlyOnceWith(
+        `PAY${id.slice(0, 8)}`,
+        [{ count: 3, name: '拿鐵', price: 100 }],
+      );
+      expect(await plans.findMine('ann')).toMatchObject([
+        { orderId: id, issuedAt: null, tickets: [] },
+      ]);
+
+      ecpay.findOrder.mockResolvedValueOnce({
+        ...issued(0),
+        status: 'processing',
+      });
+      await tickets.sync(id);
+      expect((await purchaseOf(id)).issued_at).toBeNull();
+
+      ecpay.findOrder.mockResolvedValue(issued(3));
+      await tickets.sync(id);
+      await tickets.sync(id);
+
+      const [mine] = await plans.findMine('ann');
+      expect(mine).toMatchObject({
+        escrowExpiresOn: '2028-01-31',
+        issuedAt: expect.any(Date),
+      });
+      expect(
+        mine.tickets.map(({ status, ticketNo, type }) => [
+          type,
+          status,
+          ticketNo,
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['paid', 'unused', 'T1'],
+          ['paid', 'unused', 'T2'],
+          ['paid', 'unused', 'T3'],
+          ['gift', 'unused', null],
+        ]),
+      );
+      expect(mine.tickets).toHaveLength(4);
+      expect(mine.tickets[0]).not.toHaveProperty('writeOffNo');
+      expect(ecpay.issue).toHaveBeenCalledOnce();
+      expect(await plans.findMine('bob')).toEqual([]);
+    });
+
+    it('同時觸發兩次只送出一次發行', async () => {
+      const id = await buyAndPay();
+      ecpay.findOrder.mockResolvedValue({ ...issued(0), status: 'processing' });
+      await Promise.all([tickets.sync(id), tickets.sync(id)]);
+
+      expect(ecpay.issue).toHaveBeenCalledOnce();
+    });
+
+    it('綠界明確拒絕時記下原因，30 分鐘後重送', async () => {
+      const id = await buyAndPay();
+      ecpay.issue.mockRejectedValueOnce(new EcpayRejectedError('訂單不存在'));
+      await tickets.sync(id);
+
+      expect(await purchaseOf(id)).toMatchObject({
+        issue_error: '訂單不存在',
+        issue_requested_at: null,
+      });
+
+      await tickets.syncUnissued();
+      expect(ecpay.issue).toHaveBeenCalledOnce();
+
+      await client.query(
+        `update prepaid_purchase set issue_checked_at = issue_checked_at - interval '31 minutes'`,
+      );
+      await tickets.syncUnissued();
+      expect(ecpay.issue).toHaveBeenCalledTimes(2);
+    });
+
+    it('連線中斷時不知道綠界收到了沒，先查詢，查不到滿 10 分鐘才重送', async () => {
+      const id = await buyAndPay();
+      ecpay.issue.mockRejectedValueOnce(new Error('timeout'));
+      await expect(tickets.sync(id)).rejects.toThrow('timeout');
+      expect((await purchaseOf(id)).issue_requested_at).not.toBeNull();
+
+      ecpay.findOrder.mockRejectedValue(new EcpayRejectedError('查無訂單'));
+      await tickets.sync(id);
+      expect((await purchaseOf(id)).issue_requested_at).not.toBeNull();
+      expect(ecpay.issue).toHaveBeenCalledOnce();
+
+      await ageRequest(id, 11);
+      await tickets.sync(id);
+      expect((await purchaseOf(id)).issue_requested_at).toBeNull();
+
+      await tickets.sync(id);
+      expect(ecpay.issue).toHaveBeenCalledTimes(2);
+    });
+
+    it('發行的張數不對時不存券', async () => {
+      const id = await buyAndPay();
+      await tickets.sync(id);
+      ecpay.findOrder.mockResolvedValue(issued(2));
+
+      await expect(tickets.sync(id)).rejects.toThrow('expected 3 tickets');
+      expect((await purchaseOf(id)).issued_at).toBeNull();
+    });
+
+    it('收到綠界通知時重新查詢並更新每張券的狀態', async () => {
+      const id = await buyAndPay();
+      await tickets.sync(id);
+      ecpay.findOrder.mockResolvedValueOnce(issued(3));
+      await tickets.sync(id);
+
+      const changed = issued(3);
+      changed.tickets[1].status = 'refunded';
+      ecpay.findOrder.mockResolvedValueOnce(changed);
+
+      expect(await tickets.syncByMerchantTradeNo(`PAY${id.slice(0, 8)}`)).toBe(
+        true,
+      );
+      const { rows: statuses } = await client.query(
+        `select ticket_no, status from prepaid_ticket where type = 'paid' order by ticket_no`,
+      );
+      expect(statuses).toEqual([
+        { status: 'unused', ticket_no: 'T1' },
+        { status: 'refunded', ticket_no: 'T2' },
+        { status: 'unused', ticket_no: 'T3' },
+      ]);
+      expect(await tickets.syncByMerchantTradeNo('PAYunknown')).toBe(false);
+    });
+
+    it('排程每次把付款後還沒發行的訂單往下推進', async () => {
+      const id = await buyAndPay();
+      await tickets.syncUnissued();
+      expect(ecpay.issue).toHaveBeenCalledOnce();
+
+      ecpay.findOrder.mockResolvedValue(issued(3));
+      vi.useFakeTimers({
+        now: Date.now() + MINUTE_MS,
+        toFake: ['Date'],
+      });
+      await tickets.syncUnissued();
+      await tickets.syncUnissued();
+      vi.useRealTimers();
+
+      expect((await purchaseOf(id)).issued_at).not.toBeNull();
+      expect(ecpay.findOrder).toHaveBeenCalledOnce();
+    });
+  });
+});

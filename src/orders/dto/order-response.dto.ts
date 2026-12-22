@@ -229,6 +229,10 @@ export class OrderResponseDto {
   })
   firedAt?: Date | null;
   @ApiPropertyOptional() tableNumber?: number | null;
+  @ApiPropertyOptional({
+    description: '購買預購券的訂單所買的方案；一般訂單為 null',
+  })
+  prepaidPlanId?: string | null;
   @ApiPropertyOptional() discount?: string | null;
   @ApiPropertyOptional() discountCode?: string | null;
   @ApiPropertyOptional() discountCurrency?: string | null;

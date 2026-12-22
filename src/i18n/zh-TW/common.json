@@ -161,6 +161,7 @@
     "catalogItemDiscontinued": "品牌已停止供應這個商品，無法上架",
     "catalogItemExcludedModifierOwnerMismatch": "品牌商品只能停用品牌選項；門市獨家商品也可停用同一門市的獨家群組的選項",
     "catalogItemFixedSpiceLevelAdjustable": "固定辣度的商品不能連結有辣度選項的群組；請移除辣度群組或改用推薦辣度",
+    "catalogItemHasPrepaidPlan": "這個商品有預購券方案，不能刪除，請改為停止供應",
     "catalogItemListed": "以下門市仍在販售此商品：{names}，請先在這些門市下架再刪除",
     "catalogItemModifierGroupOwnerMismatch": "品牌商品只能連結品牌選項群組；門市獨家商品也可連結同一門市的獨家群組",
     "catalogItemNotFound": "找不到商品，可能已被刪除",
@@ -608,6 +609,14 @@
     "perUserLimitReached": "您已兌換過此優惠券",
     "reportMonthNotStarted": "對帳月份尚未開始",
     "settingNotFound": "貓罐頭規則尚未設定"
+  },
+  "prepaidPlans": {
+    "catalogItemDiscontinued": "品牌已停止供應這個商品，不能建立預購券方案",
+    "catalogItemNotFound": "找不到這個品牌商品；單店獨家的商品不能建立預購券方案",
+    "comboUnsupported": "套餐還不能建立預購券方案",
+    "inUse": "已有人買過這個方案，不能刪除，請改為停止販售",
+    "notFound": "找不到這個預購券方案",
+    "unavailable": "這間門市目前不能購買這個預購券方案"
   },
   "qrCards": {
     "scanToJoinWaitlist": "掃描 QR code 取號候位",

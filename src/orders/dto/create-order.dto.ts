@@ -132,7 +132,7 @@ class IsCarrierNum implements ValidatorConstraintInterface {
   }
 }
 
-class CreateOrderInvoiceDto {
+export class CreateOrderInvoiceDto {
   @ApiProperty({ enum: ['personal', 'company', 'donate'] })
   @IsEnum(['personal', 'company', 'donate'])
   type: 'personal' | 'company' | 'donate';

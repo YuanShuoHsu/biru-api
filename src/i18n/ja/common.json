@@ -161,6 +161,7 @@
     "catalogItemDiscontinued": "ブランドがこの商品の提供を終了したため、掲載できません",
     "catalogItemExcludedModifierOwnerMismatch": "ブランド商品で無効にできるのはブランドのオプションのみ、店舗限定商品では同じ店舗の限定グループのオプションも無効にできます",
     "catalogItemFixedSpiceLevelAdjustable": "辛さが固定の商品には辛さのオプションがあるグループを紐づけられません。辛さのグループを外すか、おすすめの辛さを使ってください",
+    "catalogItemHasPrepaidPlan": "この商品には前売り券プランがあるため削除できません。提供終了にしてください",
     "catalogItemListed": "次の店舗でまだこの商品を販売しています：{names}。販売終了にしてから削除してください",
     "catalogItemModifierGroupOwnerMismatch": "ブランド商品にはブランドのオプショングループのみ、店舗限定商品には同じ店舗の限定グループも連結できます",
     "catalogItemNotFound": "商品が見つかりません。削除された可能性があります",
@@ -608,6 +609,14 @@
     "perUserLimitReached": "このクーポンは既に交換済みです",
     "reportMonthNotStarted": "レポートの月はまだ始まっていません",
     "settingNotFound": "ねこ缶のルールがまだ設定されていません"
+  },
+  "prepaidPlans": {
+    "catalogItemDiscontinued": "ブランドがこの商品の提供を終了したため、前売り券プランを作成できません",
+    "catalogItemNotFound": "このブランドカタログの商品が見つかりません。店舗限定の商品には前売り券プランを作成できません",
+    "comboUnsupported": "セットの前売り券プランはまだ作成できません",
+    "inUse": "このプランは購入済みのお客様がいるため削除できません。販売停止にしてください",
+    "notFound": "この前売り券プランが見つかりません",
+    "unavailable": "この店舗では現在この前売り券プランを購入できません"
   },
   "qrCards": {
     "scanToJoinWaitlist": "QRコードを読み取って順番待ちに登録",

@@ -66,6 +66,32 @@ describe('訂單狀態轉換規則表', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it.each([
+    ['OrderPaymentDue', ['OrderCancelled']],
+    ['OrderDelivered', []],
+  ] as const)(
+    '預購券訂單在 %s 時，店員只能取消未付款的',
+    (orderStatus, expected) => {
+      expect(
+        getAvailableTransitions({
+          orderStatus,
+          paymentMethod: 'Credit',
+          prepaidPlanId: 'plan',
+        }).map(({ toStatus }) => toStatus),
+      ).toEqual(expected);
+    },
+  );
+
+  it('預購券訂單不能走一般退款', () => {
+    const paid = {
+      orderStatus: 'OrderDelivered',
+      paymentDate: new Date(),
+    } as const;
+
+    expect(isRefundable(paid)).toBe(true);
+    expect(isRefundable({ ...paid, prepaidPlanId: 'plan' })).toBe(false);
+  });
+
   it('店員不能把線上付款的訂單手動標為已付款', () => {
     const rule = findTransition('admin', 'OrderPaymentDue', 'OrderProcessing');
 

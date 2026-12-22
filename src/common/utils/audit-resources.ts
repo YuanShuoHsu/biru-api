@@ -70,6 +70,7 @@ import {
   team,
 } from '../../db/schema/organizations.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
+import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
 import { printer } from '../../db/schema/printers.js';
 import { refund } from '../../db/schema/refunds.js';
 import { storeLayout } from '../../db/schema/store-layout.js';
@@ -136,6 +137,7 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
   kitchenStation,
   tablet: tabletDevice,
   catalogItemComboGroup,
+  prepaidPlan,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -253,6 +255,9 @@ const FK_LABEL_SOURCES: Partial<
       table: catalogModifierGroup,
       column: 'displayName',
     },
+  },
+  prepaidPlan: {
+    catalogItemId: { table: catalogItem, column: 'name' },
   },
   catalogItemExcludedModifier: {
     catalogItemId: { table: catalogItem, column: 'name' },

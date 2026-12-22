@@ -15,6 +15,7 @@ export const catalogErrorCodes = [
   'catalogItemDiscontinued',
   'catalogItemExcludedModifierOwnerMismatch',
   'catalogItemFixedSpiceLevelAdjustable',
+  'catalogItemHasPrepaidPlan',
   'catalogItemListed',
   'catalogItemModifierGroupOwnerMismatch',
   'catalogItemNotFound',
