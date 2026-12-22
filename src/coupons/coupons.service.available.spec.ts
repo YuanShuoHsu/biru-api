@@ -177,6 +177,82 @@ describe('CouponsService.getAvailable 每人限用次數', () => {
     expect(await availableIds(null)).toEqual(['anyone']);
   });
 
+  describe('指定品項的公開券', () => {
+    beforeEach(async () => {
+      await client.exec(
+        `truncate catalog_section cascade;
+         insert into menu (id, organization_id, name) values ('menu', 'org', '{}'), ('menu-other', 'other', '{}');
+         insert into catalog_section (id, parent_catalog_section_id, name) values
+           ('drinks', null, '{}'), ('coffee', 'drinks', '{}'), ('dessert', null, '{}');
+         insert into catalog_item (id, catalog_section_id, name) values
+           ('latte', 'coffee', '{}'), ('cake', 'dessert', '{}');
+         insert into menu_item (id, menu_id, catalog_item_id) values
+           ('org-latte', 'menu', 'latte'), ('other-cake', 'menu-other', 'cake');
+         insert into offer (id, menu_item_id, price, availability) values
+           ('offer-latte', 'org-latte', 100, 'InStock');`,
+      );
+      const itemCoupon = (
+        id: string,
+        targets: Partial<typeof coupon.$inferInsert>,
+      ) => ({
+        code: id,
+        discountType: 'fixed' as const,
+        discountValue: '50',
+        id,
+        isPublic: true,
+        scope: 'item' as const,
+        ...targets,
+      });
+      await db.insert(coupon).values([
+        itemCoupon('latte-only', { menuItemIds: ['latte'] }),
+        itemCoupon('any-drink', { menuSectionIds: ['drinks'] }),
+        itemCoupon('cake-only', { menuItemIds: ['cake'] }),
+        itemCoupon('latte-with-dessert', {
+          menuItemIds: ['latte'],
+          requiredMenuSectionIds: ['dessert'],
+        }),
+      ]);
+    });
+
+    it('只列出本店有賣的品項用得到的券', async () => {
+      expect(await availableIds(null)).toEqual([
+        'any-drink',
+        'anyone',
+        'latte-only',
+      ]);
+    });
+
+    it.each([
+      ['品項在本店下架', `update offer set availability = 'Discontinued'`],
+      ['品牌停售品項', `update catalog_item set discontinued = true`],
+      [
+        '上層分類在本店隱藏',
+        `insert into menu_section (id, menu_id, catalog_section_id, hidden) values ('s', 'menu', 'drinks', true)`,
+      ],
+    ])('%s時不列出', async (_, statement) => {
+      await client.exec(statement);
+
+      expect(await availableIds(null)).toEqual(['anyone']);
+    });
+
+    it('暫時售完時照常列出', async () => {
+      await client.exec(`update offer set availability = 'SoldOut'`);
+
+      expect(await availableIds(null)).toContain('latte-only');
+    });
+
+    it('錢包裡的券照常列出', async () => {
+      await db.insert(userCoupon).values({
+        couponId: 'cake-only',
+        id: 'voucher',
+        source: 'claimed',
+        userId: 'a',
+      });
+
+      expect(await availableIds('a')).toContain('cake-only');
+    });
+  });
+
   describe('錢包券的個人到期日', () => {
     const past = new Date(Date.now() - 60_000);
     const future = new Date(Date.now() + 60 * 60_000);
