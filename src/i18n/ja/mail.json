@@ -275,7 +275,7 @@
     "due_soon": "{days} 日以内に期限：{count} 件",
     "item": "{equipment}：{task}（期限 {date}）",
     "item_servings": "{equipment}：{task}（前回のメンテナンス後 {servings} 杯提供、周期 {interval} 杯）",
-    "action": "ダッシュボードを見る",
+    "action": "設備を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
