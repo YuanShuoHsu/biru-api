@@ -395,7 +395,7 @@ PR 5b 必須在 PR 5c 之前全環境部署，否則 PR 5c 新建的覆寫列會
 
 `menuUpdated` 只送到單一門市的房間（`src/events/events.gateway.ts:189-192`），來源有三個：平台管理員的目錄寫入、`MenuEventsInterceptor` 在每個非 GET 請求後以 `request.organizationId` 呼叫 `MenuStockService.refresh(organizationId, true)`（`menu-events.interceptor.ts:18-30`），以及還原菜單資料後（`deleted-records.service.ts:574-577`）。
 
-- 平台管理員的目錄端點沒有 `request.organizationId`，不掛攔截器，寫入後由 `CatalogMenuEventsService`（`src/catalog/catalog-menu-events.service.ts`）找出有上架受影響品項的門市（分類含子孫分類；分類、客製群組與選項的變更則找有上架其下任一品項的門市），逐一 `refresh(organizationId, true)`。加購只顯示門市自己有上架的目標品項，所以不另外查。不影響點餐菜單的端點（新建與刪除分類、品項、群組，升級品項與群組，群組排序）不推。
+- 平台管理員的目錄端點沒有 `request.organizationId`，不掛攔截器，寫入後由 `CatalogMenuEventsService`（`src/catalog/catalog-menu-events.service.ts`）找出有上架受影響品項的門市（分類含子孫分類；分類、客製群組與選項的變更則找有上架其下任一品項的門市），逐一 `refresh(organizationId, true)`。加購只顯示門市自己有上架的目標品項，所以不另外查。不影響點餐菜單的端點（刪除分類、品項、群組，新建品項與群組，升級品項與群組，群組排序）不推；新建分類只可能改變它和門市獨家分類的相對順序，也不推。
 - 門市獨家端點與上架端點照舊由攔截器處理。
 - 事件名稱與 payload 不變，前台不需要改。
 
