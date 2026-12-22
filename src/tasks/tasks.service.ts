@@ -21,7 +21,10 @@ import { MemberTierNotificationsService } from '../member-tiers/member-tier-noti
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import { OrdersService } from '../orders/orders.service.js';
-import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
+import {
+  PayrollRulesService,
+  type PayrollDataIssue,
+} from '../payroll/payroll-rules.service.js';
 import { PointsService } from '../points/points.service.js';
 import { PushService } from '../push/push.service.js';
 import { StaffNotificationsService } from '../push/staff-notifications.service.js';
@@ -330,11 +333,19 @@ export class TasksService {
       this.logger.error('清除孤兒圖片失敗', error);
     }
 
+    let payrollDataIssues: PayrollDataIssue[] = [];
+    try {
+      payrollDataIssues = await this.payrollRulesService.dataIssues();
+    } catch (error) {
+      this.logger.error('檢查薪資官方資料失敗', error);
+    }
+
     try {
       const notified =
         await this.orderNotificationsService.notifyPlatformDailyDigest(
           new Date(),
           sweptImages,
+          payrollDataIssues,
         );
 
       if (notified) this.logger.log(`寄出 ${notified} 封全平台每日總覽`);
