@@ -472,6 +472,7 @@
       "listSeparator": ", ",
       "option": "{name}: {values}",
       "porkOrigin": "돼지고기 원산지: {values}",
+      "priceFrom": "{price}부터",
       "separator": ", ",
       "spiceLegend": "고추 표시는 맵기 고정(변경 불가):",
       "spiceLevel": {

@@ -565,6 +565,7 @@ export type I18nTranslations = {
                 "listSeparator": string;
                 "option": string;
                 "porkOrigin": string;
+                "priceFrom": string;
                 "separator": string;
                 "spiceLegend": string;
                 "spiceLevel": {

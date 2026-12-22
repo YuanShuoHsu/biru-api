@@ -224,7 +224,7 @@ class OrderMenuModifierGroupResponseDto {
   updatedAt: Date;
 }
 
-class OrderMenuAddOnItemResponseDto {
+class OrderMenuOptionItemResponseDto {
   @ApiProperty()
   id: string;
 
@@ -315,6 +315,16 @@ class OrderMenuAddOnItemResponseDto {
   excludedModifierIds: string[];
 }
 
+class OrderMenuAddOnItemResponseDto extends OrderMenuOptionItemResponseDto {
+  @ApiProperty({
+    description:
+      '加購價；比單買（含進行中的促銷）便宜時才有值，null 代表照單買的價格計',
+    type: String,
+    nullable: true,
+  })
+  addOnPrice: string | null;
+}
+
 export class OrderMenuAddOnResponseDto {
   @ApiProperty()
   id: string;
@@ -336,6 +346,46 @@ export class OrderMenuAddOnResponseDto {
     description: '解析後的加購品項（指向品項為單筆；指向區塊為其所有品項）',
   })
   menuItems: OrderMenuAddOnItemResponseDto[];
+
+  @ApiProperty()
+  createdAt: Date;
+
+  @ApiProperty()
+  updatedAt: Date;
+}
+
+class OrderMenuComboChoiceResponseDto extends OrderMenuOptionItemResponseDto {
+  @ApiProperty({
+    description:
+      '選這個品項時套餐另加的金額，不含它自己客製選項的加價；offers 的售價只供對照，不另計',
+  })
+  surcharge: string;
+}
+
+export class OrderMenuComboGroupResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  displayName: string;
+
+  @ApiProperty({
+    description: '最少選擇數量；>= 1 代表必選。同一個品項在群組內只能選一次',
+  })
+  minSelectionCount: number;
+
+  @ApiProperty()
+  maxSelectionCount: number;
+
+  @ApiProperty()
+  sortOrder: number;
+
+  @ApiProperty({
+    type: [OrderMenuComboChoiceResponseDto],
+    description:
+      '可選的品項（以分類設定的已展開）；售完的仍會列出但不可選，是否可選另看點餐模式與供應時段',
+  })
+  menuItems: OrderMenuComboChoiceResponseDto[];
 
   @ApiProperty()
   createdAt: Date;
@@ -450,6 +500,21 @@ class OrderMenuItemResponseDto {
 
   @ApiProperty({ type: [OrderMenuAddOnResponseDto] })
   addOns: OrderMenuAddOnResponseDto[];
+
+  @ApiProperty({
+    type: [OrderMenuComboGroupResponseDto],
+    description:
+      '套餐群組；有值的品項就是套餐。每種點餐模式都有必選群組的可選品項不足時，offers 的 availability 為 SoldOut',
+  })
+  comboGroups: OrderMenuComboGroupResponseDto[];
+
+  @ApiProperty({
+    description:
+      '套餐各必選群組選最便宜的品項時的加價合計，加在售價或促銷價上就是起價；不是套餐，或必選群組列出的品項不足時為 null',
+    type: String,
+    nullable: true,
+  })
+  minComboSurcharge: string | null;
 
   @ApiProperty({ type: [OrderMenuModifierGroupResponseDto] })
   modifierGroups: OrderMenuModifierGroupResponseDto[];

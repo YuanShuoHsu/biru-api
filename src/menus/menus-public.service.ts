@@ -27,14 +27,17 @@ import {
 
 import type {
   OrderMenuAddOnResponseDto,
+  OrderMenuComboGroupResponseDto,
   OrderMenuResponseDto,
 } from './dto/order-menu-response.dto.js';
+import { cheapestComboSurcharge, comboSurcharge } from './combo.js';
 import type { ModifierRules } from './modifier-rules.js';
 import {
   isSectionHidden,
   later,
   listedOffer,
   loadAddOns,
+  loadComboGroups,
   loadExcludedModifierIds,
   loadItemModifierGroups,
   loadListings,
@@ -217,19 +220,25 @@ export class PublicMenusService {
     const catalogItemIds = listings.flatMap(({ catalogItemId }) =>
       catalogItemId ? [catalogItemId] : [],
     );
-    const [catalogItems, itemModifierGroups, addOnRows, excludedModifierIdsOf] =
-      await Promise.all([
-        catalogItemIds.length > 0
-          ? this.db.query.catalogItem.findMany({
-              ...imageRefQuery,
-              where: inArray(catalogItem.id, catalogItemIds),
-              orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
-            })
-          : Promise.resolve([]),
-        loadItemModifierGroups(this.db, catalogItemIds),
-        loadAddOns(this.db, catalogItemIds),
-        loadExcludedModifierIds(this.db, catalogItemIds),
-      ]);
+    const [
+      catalogItems,
+      itemModifierGroups,
+      addOnRows,
+      comboGroupRows,
+      excludedModifierIdsOf,
+    ] = await Promise.all([
+      catalogItemIds.length > 0
+        ? this.db.query.catalogItem.findMany({
+            ...imageRefQuery,
+            where: inArray(catalogItem.id, catalogItemIds),
+            orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
+          })
+        : Promise.resolve([]),
+      loadItemModifierGroups(this.db, catalogItemIds),
+      loadAddOns(this.db, catalogItemIds),
+      loadComboGroups(this.db, catalogItemIds),
+      loadExcludedModifierIds(this.db, catalogItemIds),
+    ]);
     const modifierRules = await loadModifierRules(this.db, [
       ...new Set(
         itemModifierGroups.flatMap(({ catalogModifierGroup }) =>
@@ -306,70 +315,159 @@ export class PublicMenusService {
         modifierLabels,
       );
     const now = new Date();
-    const offersOf = ({ item, listing }: (typeof listedItems)[number]) =>
+    type ListedItem = (typeof listedItems)[number];
+    const offersOf = ({ item, listing }: ListedItem, soldOut = false) =>
       listing.offers.map((row) => ({
         ...listedOffer(row, item, now),
         priceCurrency,
-        ...(!storePrice(row, item, now) && {
+        ...((soldOut || !storePrice(row, item, now)) && {
           availability: 'SoldOut' as const,
         }),
       }));
+    const optionItemOf = (entry: ListedItem, soldOut = false) => ({
+      id: entry.listing.id,
+      name: localize(entry.item.name, lang) || '',
+      imageUrl: withImageRefUrl('catalogItem', entry.item).imageUrl,
+      availableModes: entry.listing.availableModes,
+      servingTemperatures: entry.item.servingTemperatures,
+      recommendedServingTemperatureLevel:
+        entry.item.recommendedServingTemperatureLevel,
+      sweetness: entry.item.sweetness,
+      fixedSweetnessLevel: entry.item.fixedSweetnessLevel,
+      recommendedSweetnessLevel: entry.item.recommendedSweetnessLevel,
+      recommendedSpiceLevel: entry.item.recommendedSpiceLevel,
+      fixedSpiceLevel: entry.item.fixedSpiceLevel,
+      offers: offersOf(entry, soldOut),
+      labels: labelsOf(entry),
+      modifierGroups: modifierGroupsOf(entry.item.id),
+      excludedModifierIds: excludedModifierIdsOf.get(entry.item.id) ?? [],
+    });
 
-    const addOnsOf = (
-      parent: (typeof listedItems)[number],
-    ): OrderMenuAddOnResponseDto[] =>
-      addOnRows
-        .filter(({ catalogItemId }) => catalogItemId === parent.item.id)
-        .flatMap((addOn) => {
-          const target = addOn.addOnCatalogItemId
-            ? listedItems.find(
-                ({ item }) => item.id === addOn.addOnCatalogItemId,
-              )
-            : undefined;
-          if (addOn.addOnCatalogItemId && !target) return [];
-          const candidates = target
-            ? [target]
-            : visibleItems.filter(
+    const comboItemIds = new Set(
+      comboGroupRows.map(({ catalogItemId }) => catalogItemId),
+    );
+    // 套餐不能當加購，也不能當另一個套餐的選項
+    const optionItems = visibleItems.filter(
+      ({ item }) => !comboItemIds.has(item.id),
+    );
+
+    const isAddOnTarget = (
+      link: (typeof addOnRows)[number],
+      item: ListedItem['item'],
+    ) =>
+      link.addOnCatalogItemId
+        ? item.id === link.addOnCatalogItemId
+        : item.catalogSectionId === link.addOnCatalogSectionId;
+    const addOnPriceOf = (
+      links: typeof addOnRows,
+      { item, listing }: ListedItem,
+    ): string | null => {
+      const regularPrice = storePrice(listing.offers[0], item, now);
+      const addOnPrices = links
+        .filter((link) => isAddOnTarget(link, item))
+        .flatMap(({ price }) => (price === null ? [] : [Number(price)]));
+      const addOnPrice = Math.min(...addOnPrices);
+      return regularPrice && addOnPrice < Number(regularPrice)
+        ? addOnPrice.toFixed(2)
+        : null;
+    };
+    const addOnsOf = (parent: ListedItem): OrderMenuAddOnResponseDto[] => {
+      const links = addOnRows.filter(
+        ({ catalogItemId }) => catalogItemId === parent.item.id,
+      );
+      return links.flatMap((addOn) => {
+        const target = addOn.addOnCatalogItemId
+          ? listedItems.find(({ item }) => item.id === addOn.addOnCatalogItemId)
+          : undefined;
+        if (addOn.addOnCatalogItemId && !target) return [];
+        return [
+          {
+            id: addOn.id,
+            menuItemId: parent.listing.id,
+            addOnMenuItemId: target?.listing.id ?? null,
+            addOnMenuSectionId: addOn.addOnCatalogSectionId,
+            sortOrder: addOn.sortOrder,
+            createdAt: addOn.createdAt,
+            updatedAt: addOn.updatedAt,
+            menuItems: optionItems
+              .filter(
                 ({ item }) =>
-                  item.catalogSectionId === addOn.addOnCatalogSectionId,
-              );
-          return [
-            {
-              id: addOn.id,
-              menuItemId: parent.listing.id,
-              addOnMenuItemId: target?.listing.id ?? null,
-              addOnMenuSectionId: addOn.addOnCatalogSectionId,
-              sortOrder: addOn.sortOrder,
-              createdAt: addOn.createdAt,
-              updatedAt: addOn.updatedAt,
-              menuItems: candidates
-                .filter(
-                  (entry) =>
-                    entry.item.id !== parent.item.id && isVisible(entry),
+                  item.id !== parent.item.id && isAddOnTarget(addOn, item),
+              )
+              .map((entry) => ({
+                ...optionItemOf(entry),
+                addOnPrice: addOnPriceOf(links, entry),
+              })),
+          },
+        ];
+      });
+    };
+
+    const comboGroupsOf = (
+      parent: ListedItem,
+    ): OrderMenuComboGroupResponseDto[] =>
+      comboGroupRows
+        .filter(({ catalogItemId }) => catalogItemId === parent.item.id)
+        .map((group) => {
+          const ownChoiceItemIds = new Set(
+            group.choices.map(({ choiceCatalogItemId }) => choiceCatalogItemId),
+          );
+          return {
+            id: group.id,
+            displayName: localize(group.displayName, lang) || '',
+            minSelectionCount: group.minSelectionCount,
+            maxSelectionCount: group.maxSelectionCount,
+            sortOrder: group.sortOrder,
+            menuItems: group.choices.flatMap((choice) =>
+              optionItems
+                .filter(({ item }) =>
+                  choice.choiceCatalogItemId
+                    ? item.id === choice.choiceCatalogItemId
+                    : item.catalogSectionId === choice.choiceCatalogSectionId &&
+                      !ownChoiceItemIds.has(item.id),
                 )
-                .map((entry) => ({
-                  id: entry.listing.id,
-                  name: localize(entry.item.name, lang) || '',
-                  imageUrl: withImageRefUrl('catalogItem', entry.item).imageUrl,
-                  availableModes: entry.listing.availableModes,
-                  servingTemperatures: entry.item.servingTemperatures,
-                  recommendedServingTemperatureLevel:
-                    entry.item.recommendedServingTemperatureLevel,
-                  sweetness: entry.item.sweetness,
-                  fixedSweetnessLevel: entry.item.fixedSweetnessLevel,
-                  recommendedSweetnessLevel:
-                    entry.item.recommendedSweetnessLevel,
-                  recommendedSpiceLevel: entry.item.recommendedSpiceLevel,
-                  fixedSpiceLevel: entry.item.fixedSpiceLevel,
-                  offers: offersOf(entry),
-                  labels: labelsOf(entry),
-                  modifierGroups: modifierGroupsOf(entry.item.id),
-                  excludedModifierIds:
-                    excludedModifierIdsOf.get(entry.item.id) ?? [],
-                })),
-            },
-          ];
+                .map((entry) => {
+                  const listPrice =
+                    entry.listing.offers[0]?.price ?? entry.item.suggestedPrice;
+                  return {
+                    ...optionItemOf(entry, listPrice === null),
+                    surcharge: comboSurcharge(choice, group, listPrice),
+                  };
+                }),
+            ),
+            createdAt: group.createdAt,
+            updatedAt: group.updatedAt,
+          };
         });
+    const comboOf = (parent: ListedItem) => {
+      const comboGroups = comboGroupsOf(parent);
+      if (comboGroups.length === 0)
+        return {
+          comboGroups,
+          minComboSurcharge: null,
+          offers: offersOf(parent),
+        };
+
+      const orderableSurcharges = parent.listing.availableModes
+        .map((mode) =>
+          cheapestComboSurcharge(
+            comboGroups,
+            ({ availableModes, offers }) =>
+              availableModes.includes(mode) &&
+              offers[0]?.availability !== 'SoldOut',
+          ),
+        )
+        .filter((surcharge) => surcharge !== null);
+      const soldOut = orderableSurcharges.length === 0;
+      const minComboSurcharge = soldOut
+        ? cheapestComboSurcharge(comboGroups)
+        : Math.min(...orderableSurcharges);
+      return {
+        comboGroups,
+        minComboSurcharge: minComboSurcharge?.toFixed(2) ?? null,
+        offers: offersOf(parent, soldOut),
+      };
+    };
 
     const sections = sectionRows
       .map((section) => ({
@@ -404,7 +502,7 @@ export class PublicMenusService {
             nutrition: entry.item.nutrition,
             sortOrder: entry.item.sortOrder,
             sold: salesByMenuItemId.get(entry.listing.id) || 0,
-            offers: offersOf(entry),
+            ...comboOf(entry),
             addOns: addOnsOf(entry),
             modifierGroups: modifierGroupsOf(entry.item.id),
             excludedModifierIds: excludedModifierIdsOf.get(entry.item.id) ?? [],
