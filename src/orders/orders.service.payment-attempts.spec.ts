@@ -294,6 +294,37 @@ describe('OrdersService.createPaymentAttempt', () => {
     ).toEqual(['r2-open']);
   });
 
+  it('已取消的訂單在最後一次付款嘗試滿一天後列入對帳，排在待付款訂單之後', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at, payment_date, reconciled_at) values
+         ('x-old', '{"name":"客人"}', 'counter', '61', 'OrderCancelled', 'Credit', 'c61', 'org', 100, now() - interval '26 hours', null, null),
+         ('x-recent', '{"name":"客人"}', 'counter', '62', 'OrderCancelled', 'Credit', 'c62', 'org', 100, now() - interval '26 hours', null, null),
+         ('x-expired', '{"name":"客人"}', 'counter', '63', 'OrderCancelled', 'Credit', 'c63', 'org', 100, now() - interval '9 days', null, null),
+         ('x-checked', '{"name":"客人"}', 'counter', '64', 'OrderCancelled', 'Credit', 'c64', 'org', 100, now() - interval '26 hours', null, now()),
+         ('x-refunding', '{"name":"客人"}', 'counter', '65', 'OrderCancelled', 'Credit', 'c65', 'org', 100, now() - interval '26 hours', null, null),
+         ('x-unattempted', '{"name":"客人"}', 'counter', '66', 'OrderCancelled', 'Credit', 'c66', 'org', 100, now() - interval '26 hours', null, null),
+         ('x-due', '{"name":"客人"}', 'counter', '67', 'OrderPaymentDue', 'Credit', 'c67', 'org', 100, now() - interval '2 hours', null, null);
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, refund_status, refund_reason, created_at) values
+         ('x-old', 'x-old', 'aio', null, null, now() - interval '25 hours'),
+         ('x-recent-1', 'x-recent', 'aio', null, null, now() - interval '25 hours'),
+         ('x-recent-2', 'x-recent', 'aio', null, null, now() - interval '23 hours'),
+         ('x-expired', 'x-expired', 'aio', null, null, now() - interval '8 days'),
+         ('x-checked', 'x-checked', 'aio', null, null, now() - interval '25 hours'),
+         ('x-refunding', 'x-refunding', 'aio', 'pending', 'cancelled', now() - interval '25 hours'),
+         ('x-due', 'x-due', 'aio', null, null, now() - interval '2 hours');`,
+    );
+    const idsOf = async (limit: number) =>
+      (await service.findOrdersToReconcile(limit))
+        .map(({ id }) => id)
+        .filter((id) => id.startsWith('x-'));
+
+    expect(await idsOf(100)).toEqual(['x-due', 'x-old']);
+
+    await service.markReconciled(['x-old']);
+
+    expect(await idsOf(100)).toEqual(['x-due']);
+  });
+
   it('重新付款前只帶出可能已扣款、尚未標記待退回的付款嘗試，新到舊排列', async () => {
     await client.exec(
       `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values

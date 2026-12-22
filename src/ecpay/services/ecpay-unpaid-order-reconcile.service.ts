@@ -96,6 +96,7 @@ export class EcpayUnpaidOrderReconcileService {
     const pendingQuery: {
       attempts: ReconcilableAttempt[];
       cancellable: boolean;
+      cancelled: boolean;
       confirmationNumber: string;
       id: string;
       paymentDeadline: Date;
@@ -141,6 +142,7 @@ export class EcpayUnpaidOrderReconcileService {
       pendingQuery.push({
         attempts: queryable,
         cancellable,
+        cancelled: orderStatus === 'OrderCancelled',
         confirmationNumber,
         id,
         paymentDeadline,
@@ -150,6 +152,7 @@ export class EcpayUnpaidOrderReconcileService {
 
     pendingQuery.sort(
       (a, b) =>
+        Number(a.cancelled) - Number(b.cancelled) ||
         (this.failureCounts.get(a.id) ?? 0) -
           (this.failureCounts.get(b.id) ?? 0) ||
         (this.lastQueriedAt.get(a.id) ?? 0) -
