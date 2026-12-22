@@ -59,6 +59,12 @@ class UserResponseDto {
   emailSubscribed: boolean;
 
   @ApiProperty({
+    description: '電子郵件是否已驗證；未驗證時不能用密碼登入',
+    example: true,
+  })
+  emailVerified: boolean;
+
+  @ApiProperty({
     description: '名',
     example: 'Coffee',
   })
