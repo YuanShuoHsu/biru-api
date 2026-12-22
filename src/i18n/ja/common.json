@@ -277,11 +277,11 @@
     "importIngredientSourced": "この食材はレシピから作る自家製の半製品のため、インポートで更新できません",
     "importInstructionCountMismatch": "「{column}」の手順の数が繁体字中国語と異なります。どの言語も 1 行に 1 つの手順を対応させてください",
     "importInventoryLevelOnUpdate": "既存の食材の在庫はインポートで変更できません。この列を空にして、棚卸しで調整してください",
-    "importUnitCodeOnUpdate": "既存の食材の計量単位はインポートで変更できません。在庫とレシピの使用量は換算されないため、管理画面でその食材を編集してください",
     "importNameAmbiguous": "同じ名前のデータが複数あるため、どれを更新するか判断できません。先に管理画面で名前を変更してください",
     "importNameDuplicated": "ファイル内に同じ名前の行がほかにもあります",
     "importRowsInvalid": "一部の行にエラーがあるため、ファイル全体を保存しませんでした。修正してからもう一度インポートしてください",
     "importSupplierNotFound": "この名前の仕入先が見つかりません。先に仕入先を作成するか、名前を確認してください",
+    "importUnitCodeOnUpdate": "既存の食材の計量単位はインポートで変更できません。在庫とレシピの使用量は換算されないため、管理画面でその食材を編集してください",
     "importValueInvalid": "「{column}」列の値が無効です"
   },
   "inventory": {

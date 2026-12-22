@@ -277,11 +277,11 @@
     "importIngredientSourced": "这项食材是由食谱自制的半成品，不能通过导入更新",
     "importInstructionCountMismatch": "“{column}”的步骤数与繁体中文不同，请让每种语言一行对应一个步骤",
     "importInventoryLevelOnUpdate": "已有食材不能通过导入修改库存，请清空这一栏，改用盘点调整",
-    "importUnitCodeOnUpdate": "已有食材的计量单位不能通过导入修改，库存与食谱用量不会随之换算，请到后台编辑该食材",
     "importNameAmbiguous": "已有多条同名的数据，无法判断要更新哪一条，请先在后台改名",
     "importNameDuplicated": "文件中已有同名的行",
     "importRowsInvalid": "部分行有错误，整个文件都没有写入，请修正后再导入",
     "importSupplierNotFound": "找不到这个名称的供应商，请先建立供应商或确认名称",
+    "importUnitCodeOnUpdate": "已有食材的计量单位不能通过导入修改，库存与食谱用量不会随之换算，请到后台编辑该食材",
     "importValueInvalid": "“{column}”字段的值无效"
   },
   "inventory": {

@@ -370,11 +370,11 @@ export type I18nTranslations = {
             "importIngredientSourced": string;
             "importInstructionCountMismatch": string;
             "importInventoryLevelOnUpdate": string;
-            "importUnitCodeOnUpdate": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
             "importRowsInvalid": string;
             "importSupplierNotFound": string;
+            "importUnitCodeOnUpdate": string;
             "importValueInvalid": string;
         };
         "inventory": {
