@@ -1,10 +1,9 @@
-import type { ConfigService } from '@nestjs/config';
-
 import { PGlite } from '@electric-sql/pglite';
 import { asc } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import { auditLog } from '../db/schema/audit.js';
 import {
@@ -15,7 +14,6 @@ import {
 } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 
 import {
   CATALOG_IMPORT_KINDS,
@@ -59,9 +57,7 @@ describe('CatalogImportService', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     catalog = new CatalogService(
       db as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     service = new CatalogImportService(db as unknown as DrizzleDB, catalog, {
       push,
