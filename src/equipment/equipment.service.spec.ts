@@ -90,6 +90,28 @@ describe('EquipmentService', () => {
     ).resolves.toEqual({ data: [grinder], total: 2 });
   });
 
+  it('有項目逾期的設備排在最前面，換頁後順序一致', async () => {
+    for (const name of ['A', 'B', 'C']) await service.create('biru', { name });
+    const { data } = await service.findAll('biru');
+    const task = await service.createTask('biru', data[2].id, {
+      name: '更換濾心',
+      intervalDays: 30,
+    });
+    await service.createTask('biru', data[1].id, {
+      name: '清潔',
+      intervalDays: 30,
+    });
+    await client.exec(
+      `update equipment_maintenance_task set created_at = now() - interval '31 days' where id = '${task.id}'`,
+    );
+
+    const namesOf = async (offset: number) =>
+      (await service.findAll('biru', { limit: 2, offset })).data.map(
+        ({ name }) => name,
+      );
+    expect([await namesOf(0), await namesOf(2)]).toEqual([['C', 'A'], ['B']]);
+  });
+
   it('修改只動帶上的欄位，null 清空選填欄位', async () => {
     const created = await service.create('biru', {
       name: '咖啡機',
