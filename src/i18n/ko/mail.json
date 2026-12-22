@@ -252,6 +252,21 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "food_hygiene_digest": {
+    "subject": "{organizationName}: 건강검진 또는 위생 교육 처리가 필요한 직원 {count}명",
+    "title": "건강검진 및 위생 교육 알림",
+    "intro": "{organizationName}에 건강검진 또는 위생 교육을 완료하지 않았거나 {days}일 이내에 기한이 되는 직원이 {count}명 있습니다. 완료 후 직원 페이지에서 날짜를 등록해 주세요.",
+    "health_check_invalid": "건강검진 미등록 또는 만료: {count}명",
+    "health_check_expiring": "건강검진 {days}일 이내 만료: {count}명",
+    "hygiene_training_invalid": "위생 교육 시간 부족: {count}명",
+    "hygiene_training_expiring": "위생 교육 연도가 {days}일 이내 종료, 시간 미달: {count}명",
+    "missed_years": "시간이 부족했던 지난 연도",
+    "item": "{name} ({email})",
+    "missed_year": "{name} ({email}): {period}, {hours}시간",
+    "action": "직원 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "daily_sales_digest": {
     "subject": "{organizationName}: {date} 영업 요약",
     "title": "어제 영업 요약",

@@ -39,6 +39,8 @@
     "employmentWindowConflict": "在職期間外にシフトが登録されています。先にシフトを調整してください。",
     "foreignTaxIdentityRequired": "外国籍の従業員は居住国と納税者番号（ない場合は NOTIN）が必要です。",
     "futureCorrection": "修正する打刻時刻を未来にはできません。",
+    "futureRecordDate": "記録日を未来の日付にはできません。",
+    "healthCheckExists": "この従業員には同じ日の健康診断記録がすでにあります。",
     "healthInsuranceExemptionInvalid": "当店で健保に加入している場合は理由を選択できません。",
     "healthInsuranceRequired": "この従業員は週平均 12 時間以上勤務しているか、すべての営業日にシフトがあるため、健保への加入が必要です。給与条件を保存し直してください。例外に該当する場合は理由を選択してください。",
     "healthSupplementExemptionInvalid": "本店で健康保険に加入している場合、補充保険料の免除理由は選択できません。",

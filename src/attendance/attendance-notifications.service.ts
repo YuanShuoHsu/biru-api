@@ -1,10 +1,23 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { I18nService } from 'nestjs-i18n';
 import { randomUUID } from 'node:crypto';
 
+import { isAuthorized } from '../auth/permissions.js';
 import { DAY_MS, PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { notBanned } from '../common/utils/users.js';
 import {
@@ -13,9 +26,10 @@ import {
   attendanceEvent,
   attendanceRequest,
   attendanceShift,
+  type FoodHygieneStatus,
 } from '../db/schema/attendance.js';
 import type { Language } from '../db/schema/enums.js';
-import { organization } from '../db/schema/organizations.js';
+import { member, organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
@@ -31,6 +45,11 @@ import {
 import { punchLeewayMs } from './attendance-rules.js';
 import { AttendanceShiftsService } from './attendance-shifts.service.js';
 import { loadEmployeeHours, weeklyMinutesOf } from './employee-hours.js';
+import {
+  healthCheckStatusSql,
+  hygieneTrainingMissedYearsSql,
+  hygieneTrainingStatusSql,
+} from './food-hygiene-status.js';
 import { anniversary, annualLeaveLedger } from './leave-rules.js';
 import { reviewerUserIds } from './review-separation.js';
 import { unfinishedShift } from './shift-queries.js';
@@ -39,6 +58,8 @@ const REVIEW_PAGES = {
   parentalReturn: '/attendance/leave/parental-returns',
   default: '/attendance/schedule/reviews',
 } as const;
+
+const EMPLOYEES_PAGE = '/attendance/settings/employees';
 
 const MY_REQUESTS_PAGE = '/attendance/mine/requests';
 
@@ -421,5 +442,96 @@ export class AttendanceNotificationsService {
     } catch (error) {
       this.logger.error(error);
     }
+  }
+
+  async notifyFoodHygieneDigest(now = new Date()): Promise<number> {
+    const due: SQL[] = [healthCheckStatusSql, hygieneTrainingStatusSql];
+    const employees = await this.db
+      .select({
+        organizationId: attendanceEmployee.organizationId,
+        name: user.name,
+        email: user.email,
+        healthCheckStatus: healthCheckStatusSql,
+        hygieneTrainingStatus: hygieneTrainingStatusSql,
+        missedYears: hygieneTrainingMissedYearsSql,
+      })
+      .from(attendanceEmployee)
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .innerJoin(
+        member,
+        and(
+          eq(member.organizationId, attendanceEmployee.organizationId),
+          eq(member.userId, attendanceEmployee.userId),
+        ),
+      )
+      .innerJoin(
+        organization,
+        eq(organization.id, attendanceEmployee.organizationId),
+      )
+      .where(
+        and(
+          isNull(organization.closedAt),
+          or(...due.map((status) => inArray(status, ['expiring', 'invalid']))),
+        ),
+      )
+      .orderBy(asc(user.name), asc(attendanceEmployee.id));
+    if (!employees.length) return 0;
+
+    const members = await this.db
+      .select({
+        organizationId: member.organizationId,
+        role: member.role,
+        email: user.email,
+        lang: user.lang,
+        storeName: organization.name,
+        storeSlug: organization.slug,
+      })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .innerJoin(organization, eq(organization.id, member.organizationId))
+      .where(
+        and(
+          inArray(member.organizationId, [
+            ...new Set(employees.map(({ organizationId }) => organizationId)),
+          ]),
+          notBanned(now),
+        ),
+      );
+
+    let notified = 0;
+    for (const { role, storeName, storeSlug, ...recipient } of members) {
+      if (!isAuthorized(role, { employee: ['read'] })) continue;
+      const ofStore = employees.filter(
+        ({ organizationId }) => organizationId === recipient.organizationId,
+      );
+      const linesOf = (
+        field: 'healthCheckStatus' | 'hygieneTrainingStatus',
+        status: FoodHygieneStatus,
+      ) =>
+        ofStore
+          .filter((employee) => employee[field] === status)
+          .map(({ name, email }) => ({ name, email }));
+
+      try {
+        await this.mails.sendFoodHygieneDigest({
+          recipient,
+          organizationName: storeName,
+          path: `${EMPLOYEES_PAGE}?${new URLSearchParams({ organization: storeSlug })}`,
+          count: ofStore.length,
+          healthCheckInvalid: linesOf('healthCheckStatus', 'invalid'),
+          healthCheckExpiring: linesOf('healthCheckStatus', 'expiring'),
+          hygieneTrainingInvalid: linesOf('hygieneTrainingStatus', 'invalid'),
+          hygieneTrainingExpiring: linesOf('hygieneTrainingStatus', 'expiring'),
+          missedYears: ofStore.flatMap(({ name, email, missedYears }) =>
+            missedYears.map((year) => ({ name, email, ...year })),
+          ),
+        });
+        notified += 1;
+      } catch (error) {
+        this.logger.error(error);
+      }
+    }
+
+    return notified;
   }
 }

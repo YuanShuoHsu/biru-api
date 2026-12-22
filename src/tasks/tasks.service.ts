@@ -32,6 +32,9 @@ import { WaitlistService } from '../waitlist/waitlist.service.js';
 
 const ECPAY_CALLBACK_LOG_RETENTION_MONTHS = 6;
 const ATTENDANCE_AUDIT_RETENTION_MONTHS = 60;
+// 食品良好衛生規範準則 §11 至少保存五年；健康檢查是特種個資，期滿即刪除（個資法 §11）
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=11
+const HEALTH_CHECK_RETENTION_MONTHS = 60;
 
 @Injectable()
 export class TasksService {
@@ -280,6 +283,22 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封設備保養提醒`);
     } catch (error) {
       this.logger.error('寄送設備保養提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleFoodHygieneDigestCron() {
+    try {
+      const notified =
+        await this.attendanceNotificationsService.notifyFoodHygieneDigest();
+
+      if (notified)
+        this.logger.log(`寄出 ${notified} 封健康檢查與衛生訓練提醒`);
+    } catch (error) {
+      this.logger.error('寄送健康檢查與衛生訓練提醒失敗', error);
     }
   }
 
@@ -545,12 +564,25 @@ export class TasksService {
     );
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleHealthCheckRetentionCron() {
+    await this.purge(
+      '健康檢查紀錄',
+      schema.attendanceHealthCheck,
+      anniversary(new Date(), -HEALTH_CHECK_RETENTION_MONTHS),
+    );
+  }
+
   private async purge(
     label: string,
     table:
       | typeof schema.auditLog
       | typeof schema.ecpayCallbackLog
-      | typeof schema.attendanceAudit,
+      | typeof schema.attendanceAudit
+      | typeof schema.attendanceHealthCheck,
     cutoff: Date,
   ): Promise<void> {
     try {

@@ -124,4 +124,8 @@ export class AttendanceReviewCountsResponseDto {
   holidaySubstitutes: number;
   @ApiProperty({ description: '工作許可即將到期或已失效的員工' })
   workPermits: number;
+  @ApiProperty({ description: '健康檢查即將到期或無效的員工' })
+  healthChecks: number;
+  @ApiProperty({ description: '衛生教育訓練時數即將不足或不足的員工' })
+  hygieneTrainings: number;
 }

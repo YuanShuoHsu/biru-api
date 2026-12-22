@@ -39,6 +39,8 @@
     "employmentWindowConflict": "Shifts are scheduled outside the employment window. Adjust the schedule first.",
     "foreignTaxIdentityRequired": "Foreign employees need a country of residence and tax ID (NOTIN if none).",
     "futureCorrection": "Corrected times cannot be in the future.",
+    "futureRecordDate": "The record date cannot be in the future.",
+    "healthCheckExists": "This employee already has a health check recorded on that date.",
     "healthInsuranceExemptionInvalid": "A reason can't be selected when health insurance is covered here.",
     "healthInsuranceRequired": "This employee averages at least 12 hours a week or is scheduled on every business day and must be covered by health insurance. Save the payroll terms again. If an exception applies, select a reason.",
     "healthSupplementExemptionInvalid": "A supplementary premium exemption cannot be chosen while health insurance is enrolled at this store.",
