@@ -20,6 +20,7 @@ export const menuErrorCodes = [
   'fixedSweetnessLevelRequired',
   'kitchenStationNotFound',
   'kitchenStationWithPrinter',
+  'menuItemListed',
   'menuItemModifierGroupNotFound',
   'menuItemNotFound',
   'menuMovedToCatalog',
@@ -57,8 +58,11 @@ export const badRequestError = (
 ) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
-export const conflictError = (code: MenuErrorCode) =>
-  new ConflictException({ error: 'Conflict', ...errorBody(code) });
+export const conflictError = (
+  code: MenuErrorCode,
+  details?: Record<string, unknown>,
+) =>
+  new ConflictException({ error: 'Conflict', ...details, ...errorBody(code) });
 
 export const forbiddenError = (code: MenuErrorCode) =>
   new ForbiddenException({ error: 'Forbidden', ...errorBody(code) });

@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
 import {
+  menu,
   modifier,
   offer,
   type PriceSpecification,
@@ -13,9 +14,9 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import type { CreateOfferDto } from './dto/create-offer.dto.js';
 import { forbiddenError } from './menu-errors.js';
 
-type OfferPricing = Partial<
-  Pick<CreateOfferDto, 'price' | 'priceSpecification'>
->;
+type OfferPricing = Partial<Pick<CreateOfferDto, 'priceSpecification'>> & {
+  price?: string | null;
+};
 
 type CurrentOfferPricing = {
   price: string | null;
@@ -26,6 +27,12 @@ const sameAmount = (
   a: string | null | undefined,
   b: string | null | undefined,
 ) => Number(a ?? 0) === Number(b ?? 0);
+
+// 門市售價與選項加價的 null 代表跟隨品牌，和 0 不同
+const samePrice = (
+  a: string | null | undefined,
+  b: string | null | undefined,
+) => (a == null || b == null ? a == null && b == null : sameAmount(a, b));
 
 const sameSpecification = (
   a: OfferPricing['priceSpecification'],
@@ -42,10 +49,7 @@ export const offerPricingChanged = (
   current: CurrentOfferPricing | undefined,
 ): boolean =>
   !!next &&
-  ((next.price !== undefined &&
-    (!current ||
-      current.price === null ||
-      Number(next.price) !== Number(current.price))) ||
+  ((next.price !== undefined && !samePrice(next.price, current?.price)) ||
     (next.priceSpecification !== undefined &&
       !sameSpecification(
         next.priceSpecification,
@@ -91,17 +95,21 @@ export class LocalPricingService {
     organizationId: string,
     platformAdmin: boolean,
     priceAdjustment: string | null | undefined,
-    modifierId: string | null,
+    catalogModifierId: string,
   ): Promise<void> {
     if (platformAdmin || priceAdjustment === undefined) return;
 
-    const [row] = modifierId
-      ? await this.db
-          .select({ priceAdjustment: modifier.priceAdjustment })
-          .from(modifier)
-          .where(eq(modifier.id, modifierId))
-      : [];
-    if (sameAmount(priceAdjustment, row?.priceAdjustment)) return;
+    const [row] = await this.db
+      .select({ priceAdjustment: modifier.priceAdjustment })
+      .from(modifier)
+      .innerJoin(menu, eq(menu.id, modifier.menuId))
+      .where(
+        and(
+          eq(menu.organizationId, organizationId),
+          eq(modifier.catalogModifierId, catalogModifierId),
+        ),
+      );
+    if (samePrice(priceAdjustment, row?.priceAdjustment)) return;
     if (await this.allowsLocalPricing(organizationId)) return;
 
     throw forbiddenError('priceSetByBrand');
