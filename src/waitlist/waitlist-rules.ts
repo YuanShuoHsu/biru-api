@@ -6,10 +6,15 @@ import {
   type SpecialOpeningHours,
 } from '../common/utils/opening-hours.js';
 import type {
-  WaitlistGroup,
   WaitlistTicket,
   WaitlistTicketStatus,
 } from '../db/schema/waitlist.js';
+
+export interface WaitlistGroup {
+  maxPartySize: number;
+  minPartySize: number;
+  prefix: string;
+}
 
 export const WAITLIST_CUTOFF_MINUTES = 60;
 export const CALLED_HOLD_MINUTES = 10;

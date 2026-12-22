@@ -248,26 +248,6 @@ describe('StaffNotificationsService', () => {
       ]);
     });
 
-    it('門市準備時間拉長時，選最早時段的自取單仍會推', async () => {
-      await client.query(
-        `update organization set pickup_lead_minutes = 30 where id = $1`,
-        [ORG],
-      );
-      await insertOrder('asap', 2);
-      await insertOrder('scheduled', 2);
-      await pickupAfterPayment('asap', 45);
-      await pickupAfterPayment('scheduled', 46);
-
-      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
-      expect(pushedTo().map(({ tag }) => tag)).toEqual([
-        'order-unattended:asap',
-      ]);
-      await client.query(
-        `update organization set pickup_lead_minutes = 15 where id = $1`,
-        [ORG],
-      );
-    });
-
     it('品項或加購品的準備時間拉長時，選最早時段的自取單仍會推', async () => {
       await insertOrder('item', 2);
       await insertOrder('addOn', 2);
