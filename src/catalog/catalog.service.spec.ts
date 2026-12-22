@@ -2190,6 +2190,30 @@ describe('CatalogService', () => {
         });
       });
 
+      it('送出的圖片經過圖片儲存，沒送時保留原圖，null 才清除', async () => {
+        const image = 'data:image/webp;base64,UklGRg==';
+        const stored = 'data:image/png;base64,AAAA';
+        const store = vi
+          .spyOn(ImageStorageService.prototype, 'store')
+          .mockResolvedValueOnce(stored);
+        try {
+          expect(
+            await service.updateModifier('pearl', { image }),
+          ).toMatchObject({ image: stored });
+          expect(store).toHaveBeenCalledWith('catalogModifier', image);
+          expect(
+            await service.updateModifier('pearl', {
+              displayName: name('黑糖珍珠'),
+            }),
+          ).toMatchObject({ image: stored });
+          expect(
+            await service.updateModifier('pearl', { image: null }),
+          ).toMatchObject({ image: null });
+        } finally {
+          store.mockRestore();
+        }
+      });
+
       it('選項不存在時回找不到', async () => {
         expect(
           await errorCode(

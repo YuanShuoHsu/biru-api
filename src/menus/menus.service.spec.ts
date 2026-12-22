@@ -748,7 +748,13 @@ describe('MenusService localized text filters and sorting', () => {
       await expect(update({ unitText: null })).resolves.toMatchObject({
         inventoryLevel: null,
       });
+      await update({ unitText: '杯', value: 5 });
+      await expect(update(null)).resolves.toMatchObject({
+        inventoryLevel: null,
+      });
+    });
 
+    it('只改選項的剩餘數量時保留單位', async () => {
       await db
         .update(modifier)
         .set({ dailyLimit: null, inventoryLevel: { unitText: '份', value: 4 } })
