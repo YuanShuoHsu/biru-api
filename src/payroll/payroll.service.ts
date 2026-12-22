@@ -1907,7 +1907,7 @@ export class PayrollService {
   async draft(
     actor: AttendanceActor,
     dto: PayrollDraftDto,
-    { skipUnscheduled = false } = {},
+    { keepBlankReason = false, skipUnscheduled = false } = {},
   ) {
     const reason = dto.reason?.trim() ?? '';
     return this.db.transaction(async (tx) => {
@@ -1963,7 +1963,6 @@ export class PayrollService {
         status: 'draft' as const,
         snapshot,
         paidOn: snapshot.paidOn ?? null,
-        reason,
         createdBy: actor.userId,
         reviewedBy: null,
         reviewedAt: null,
@@ -1976,10 +1975,14 @@ export class PayrollService {
           employeeId: dto.employeeId,
           month: dto.month,
           ...calculation,
+          reason,
         })
         .onConflictDoUpdate({
           target: [payrollStatement.employeeId, payrollStatement.month],
-          set: calculation,
+          set:
+            keepBlankReason && !reason
+              ? calculation
+              : { ...calculation, reason },
         })
         .returning();
       await writeAudit(tx, actor, 'payroll.draft', row.id, {
@@ -2020,7 +2023,7 @@ export class PayrollService {
         this.draft(
           actor,
           { employeeId, idempotencyKey: randomUUID(), month, reason },
-          { skipUnscheduled: true },
+          { keepBlankReason: true, skipUnscheduled: true },
         ),
     );
   }
