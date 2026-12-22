@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
@@ -253,7 +255,7 @@ export class StaffNotificationsService {
             }).format(oversold.map(({ name }) => localize(name, lang) ?? '')),
           }),
           path: `/inventory/ingredients?${organizationQuery(store.slug)}`,
-          tag: `ingredient-oversold:${oversold[0].id}`,
+          tag: `ingredient-oversold:${randomUUID()}`,
           ttlSeconds: STAFF_PUSH_TTL_SECONDS,
         },
         { inventory: ['read'] },

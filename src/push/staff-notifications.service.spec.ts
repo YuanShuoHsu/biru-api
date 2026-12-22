@@ -453,7 +453,10 @@ describe('StaffNotificationsService', () => {
       });
 
       expect(pushedTo()).toEqual([
-        { tag: 'ingredient-oversold:milk', userIds: ['amy'] },
+        {
+          tag: expect.stringMatching(/^ingredient-oversold:/),
+          userIds: ['amy'],
+        },
       ]);
       const [, message] = pushToAdminUsers.mock.calls[0];
       expect(message.path).toBe('/inventory/ingredients?organization=biru');
@@ -479,8 +482,23 @@ describe('StaffNotificationsService', () => {
       });
 
       expect(pushedTo()).toEqual([
-        { tag: 'ingredient-oversold:milk', userIds: ['admin', 'owner'] },
+        {
+          tag: expect.stringMatching(/^ingredient-oversold:/),
+          userIds: ['admin', 'owner'],
+        },
       ]);
+    });
+
+    it('同一食材再次變負數時不取代前一則推播', async () => {
+      const event = {
+        organizationId: ORG,
+        ingredients: [{ ...milk, oversold: true }],
+      };
+      await service.onLowStockReached(event);
+      await service.onLowStockReached(event);
+
+      const [first, second] = pushedTo();
+      expect(first.tag).not.toBe(second.tag);
     });
 
     it('只是低於低庫存門檻時不推', async () => {
