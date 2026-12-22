@@ -75,6 +75,8 @@ import {
 } from '../events/waitlist-updated.event.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
 import type { PublicSpecialHoursDto } from '../organizations/dto/special-hours.dto.js';
+import { assertTabletFor } from '../tablets/assert-tablet-for.js';
+import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import type {
   CreateWaitlistTicketDto,
@@ -450,8 +452,10 @@ export class WaitlistService {
     idempotencyKey: string | null,
     byStaff: boolean,
     qrSessionValue?: unknown,
+    tablet: PairedTablet | null = null,
   ): Promise<WaitlistTicketResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
+    if (tablet) assertTabletFor(tablet, org.id, 'waitlist');
 
     const idempotencyFingerprint = idempotencyKey
       ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
@@ -498,6 +502,7 @@ export class WaitlistService {
     }
     if (
       !byStaff &&
+      !tablet &&
       !verifyWaitlistQrSession(
         org.id,
         await this.orderQrService.secretOf(org.id),

@@ -6,6 +6,7 @@ import { I18nContext } from 'nestjs-i18n';
 import type { SpecialOpeningHours } from '../common/utils/opening-hours.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
+import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import {
   issueWaitlistQrSession,
@@ -203,6 +204,45 @@ describe('WaitlistService.createTicket', () => {
         issueWaitlistQrSession('org', 'rotated-secret').value,
       ),
     ).rejects.toThrow('reached transaction');
+  });
+
+  it.each([
+    ['another store’s', { organizationId: 'other-org', purpose: 'waitlist' }],
+    ['an ordering', { organizationId: 'org', purpose: 'order' }],
+  ] as const)('rejects %s tablet even with a session', async (_, tablet) => {
+    const { db, service } = createService({});
+
+    await expect(
+      service.createTicket(
+        'slug',
+        dto,
+        null,
+        'zh-TW',
+        null,
+        false,
+        qrSession,
+        tablet as PairedTablet,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'tabletPurposeNotAllowed' },
+    });
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['takes a ticket without a session', ALWAYS_OPEN, 'reached transaction'],
+    ['still stops outside opening hours', NEVER_OPEN, 'waitlistClosed'],
+    ['still stops before closing', CLOSING_SOON, 'waitlistCutoff'],
+  ])('waitlist tablet %s', async (_, openingHours, message) => {
+    const { db, service } = createService({ openingHours });
+    db.transaction.mockRejectedValue(new Error('reached transaction'));
+
+    await expect(
+      service.createTicket('slug', dto, null, 'zh-TW', null, false, undefined, {
+        organizationId: 'org',
+        purpose: 'waitlist',
+      } as PairedTablet),
+    ).rejects.toThrow(message);
   });
 
   it('replays an existing ticket without a session', async () => {

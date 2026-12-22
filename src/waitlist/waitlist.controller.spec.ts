@@ -1,4 +1,9 @@
+import type { Request, Response } from 'express';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+
 import type { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
+import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
+import type { TabletsService } from '../tablets/tablets.service.js';
 
 import { WaitlistController } from './waitlist.controller.js';
 import type { WaitlistService } from './waitlist.service.js';
@@ -7,6 +12,7 @@ describe('WaitlistController.createTicketByStaff', () => {
   const createTicket = vi.fn().mockResolvedValue({});
   const controller = new WaitlistController(
     {} as QrCardPdfService,
+    {} as TabletsService,
     { createTicket } as unknown as WaitlistService,
   );
   const dto = { name: '王小明', partySize: 2, phoneNumber: '+886912345678' };
@@ -43,4 +49,51 @@ describe('WaitlistController.createTicketByStaff', () => {
       true,
     );
   });
+});
+
+describe('WaitlistController.createTicket', () => {
+  const tablet = { id: 'tablet' };
+  const createTicket = vi.fn().mockResolvedValue({});
+  const controller = new WaitlistController(
+    {} as QrCardPdfService,
+    {
+      findByCredential: vi.fn((credential: unknown) =>
+        Promise.resolve(credential === 'paired' ? tablet : null),
+      ),
+    } as unknown as TabletsService,
+    {
+      createTicket,
+      renewQrSession: vi.fn().mockResolvedValue(null),
+    } as unknown as WaitlistService,
+  );
+  const dto = { name: '王小明', partySize: 2, phoneNumber: '+886912345678' };
+
+  it.each([
+    ['paired', null, tablet],
+    ['revoked', 'user', null],
+  ])(
+    'tablet credential %s takes the ticket as user %s',
+    async (credential, userId, expectedTablet) => {
+      await controller.createTicket(
+        'biru',
+        dto,
+        null,
+        'zh-TW',
+        { user: { id: 'user' } } as UserSession,
+        { cookies: { [TABLET_DEVICE_COOKIE]: credential } } as Request,
+        {} as Response,
+      );
+
+      expect(createTicket).toHaveBeenLastCalledWith(
+        'biru',
+        dto,
+        userId,
+        'zh-TW',
+        null,
+        false,
+        undefined,
+        expectedTablet,
+      );
+    },
+  );
 });
