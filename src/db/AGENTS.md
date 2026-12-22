@@ -1,0 +1,44 @@
+# 資料庫 Schema（Database Schema）
+
+Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
+
+- `users.ts` — `user`、`session`、`account`、`verification`、`twoFactor`、`passkey`（由 better-auth 管理）
+- `organizations.ts` — `organization`、`organizationSlugHistory`、`organizationQrSecret`、`organizationOperatingType`、`organizationSpecialHours`、`team`、`teamMember`、`member`、`invitation`
+  — 不能公開的門市資料要放在以 `organization_id` 為 key 的獨立資料表，絕不放在 `organization` 上：匿名的門市列表與查詢（`GET /api/organizations`、`/api/organizations/:slug`）會回傳整列。`organizationOperatingType` 存直營／加盟分類，只有平台管理員能透過 API 讀取與設定（其變更仍會記進該門市自己的異動紀錄）；沒有這列資料的門市為 `unclassified`
+- `menus.ts` — `menu`、`menuSection`、`menuItem`、`offer`、`menuItemAddOn`、`modifierGroup`、`modifier`、`menuItemModifierGroup`
+- `catalog.ts` — `catalogSection`、`catalogItem`、`catalogItemAddOn`、`catalogModifierGroup`、`catalogModifier`、`catalogItemModifierGroup`、`catalogItemExcludedModifier`、`catalogModifierRule`（品牌目錄，`docs/menu-catalog.md`）
+- `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`；`unattended_notified_at`：沒人看單已推播；`fire_at`：付款時排定、之後不變的開始製作時間，預約單為取餐時間減去含排隊的預估製作分鐘數且至少提前自取前置時間，付款時已過就立即開火；`fired_at`：實際開始製作，由 `OrderFiringService` 每 30 秒與製作畫面讀取時寫入，`fire_at` 為 null 的製作中訂單視為已到時間，製作畫面只列已開始製作的訂單）、`orderItem`
+- `coupons.ts` — `coupon`、`userCoupon`
+- `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
+- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`；`retention_reminded_at`：這個資格期間已寄保級提醒，換級與續期時清回 null）、`memberTierHistory`（`notified_at`：已寄升降級通知；評定在付款與退款的 transaction 內，所以寄信一律由 `MemberTierNotificationsService` 在 commit 後讀這個欄位補寄，24 小時內寄不出就放棄）；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
+- `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、`attendanceAvailability`、`attendanceAvailabilityException`、設定與模板
+- `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
+- `banners.ts` — `banner`
+- `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`
+- `refunds.ts` — `refund`
+- `order-detail-prints.ts` — `orderDetailPrintJob`（客人要才印的消費明細，和發票共用發票印表機；排隊 5 分鐘沒印就取消）
+- `ecpay-merchants.ts` — `organizationInvoiceSetting`（統編、稅籍日期與發票特店）、`organizationPaymentMerchant`（門市自己的金流特店）：`HashKey`／`HashIV` 以 `encryptField(…, 'ecpayMerchant')` 加密，只有平台管理員能寫入，API 絕不回傳
+- `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
+- `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見 `src/reports/AGENTS.md`）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見 `src/inventory/AGENTS.md`）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見 `src/inventory/AGENTS.md`）
+- `waitlist.ts` — `waitlistTicket`；自取與候位的時間、人數分組規則是全品牌常數（`src/common/constants/pickup.ts`、`src/waitlist/waitlist-rules.ts`），不要加回門市欄位（#842）
+- `printers.ts` — `printer`（`purpose` 目前只有發票，`name`、`is_default`、`kitchen_station_id` 留給 #696 的標籤印表機；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
+- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
+- `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
+- `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
+- `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）
+- `operating-costs.ts` — `operatingCost`（`(organization_id, category, effective_from)` unique，`input_tax_deductible`；見 `src/reports/AGENTS.md`）
+- `checklists.ts` — `checklistTemplate`、`checklistTemplateItem`、`checklistRun`、`checklistRunItem`、`checklistSetting`
+- `store-layout.ts` — `storeLayout`
+- `tablets.ts` — `tabletDevice`（`credential_hash`：裝置憑證的 SHA-256，撤銷後為 null）、`tabletPairing`（綁定代碼與輪詢密鑰的 SHA-256，10 分鐘到期，不留存到 `deleted_record`）
+  — 自己發出的高熵隨機憑證只存 SHA-256，以雜湊直接查 unique 欄位（同 better-auth `one-time-token` 的 `storeToken: "hashed"`）；`isSameToken`（`src/orders/order-qr-token.ts`）只用於 HMAC 簽章與已取出那一列的密鑰。低熵代碼（綁定代碼、OTP）另需到期與限流
+- `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`；`donate-codes.ts` — `donateCode`（最後一次成功抓到的捐贈碼清單，開機時先載入）
+  — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
+- `quant.ts` — `quantBot` 與其他 `quant*` 資料表
+- `enums.ts` — 共用的 pgEnum（`genders`、`languages`、`restrictedDiet`、供應溫度、甜度、辣度、`cupSize` 與 `cupSeal`），以及 `LocalizedText`、`DEFAULT_LANGUAGE`
+- `columns.helpers.ts` — 共用的欄位 builder。其 `timestamps` 是**不帶**時區的 `timestamp`；出勤與薪資資料表改用 `withTimezone: true`，所以不要把它們換成這個 helper。
+
+Postgres `integer` 欄位的 DTO 上限，必須替會累加到儲存值上的程式碼留空間：新列會以最大 `sortOrder` + 1 附加在後，或以 0 插在最前並讓既有每一列 +1，而 `reorderSortOrders`（`src/common/utils/sort-order.ts`）會往上重新編號，所以這類欄位的上限要設在合理的範圍（例如 `@Max(9999)`），絕不設成 2147483647，否則溢位的 500 只會延到下一次新增。
+
+每個業務資料表都有 `record_deleted_row` BEFORE DELETE trigger，把該列複製到 `deleted_record`（連帶刪除的子列會落在同一個 `batch_id`，也就是同一個 transaction）。這個 trigger 是在 `0190` 掛到當時已存在的資料表上，所以**新資料表需要在建立它的 migration 裡自己寫 `CREATE TRIGGER`**，除非它屬於 `UNTRACKED_TABLES`（`src/deleted-records/deleted-record-tables.ts`，與 migration 保持一致）。app 啟動時會對缺少 trigger 的資料表記錄警告。這些列 30 天後清除；根資料表在 `RESTORABLE_TABLES` 中的 batch，可由平台管理員還原，或由角色擁有該資料表 `RESTORE_PERMISSIONS` 動作的門市成員還原（還原 owner 成員或邀請需要 `owner`）。排程的保存期限清除必須在其 transaction 內執行 `set_config('app.skip_deleted_record', 'on', true)`，讓過期不被當成刪除擷取（見 `TasksService.purge`）；絕不在連線池上用 session 層級的 `SET`。
+
+每張資料表都以 `pgTable(...).enableRLS()` 定義且不加 policy（#996）：後端以資料表擁有者直連，不受 RLS 限制；Supabase 的 `anon`、`authenticated`、`service_role` 在 `0356` 收回 `public` 的權限，之後建立的物件預設也不給。新資料表一律加 `.enableRLS()`，app 啟動時會對 `public` 中沒開 RLS 的資料表記錄警告（`RowLevelSecurityCheckService`）。不要用 `FORCE ROW LEVEL SECURITY`，也不要再 grant 給這三個角色。`public` 的函式要 `SET search_path = ''`，函式內的物件寫完整的 schema 名稱（`0357`）。
