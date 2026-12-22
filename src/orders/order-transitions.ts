@@ -8,6 +8,7 @@ import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
 import type { OrderResponseDto } from './dto/order-response.dto.js';
 import type { OrderTicketJobDto } from './dto/order-ticket.dto.js';
 
+import { COUNTED_ORDER_STATUSES } from './counted-orders.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 
 export const ORDER_TRANSITION_DIRECTIONS = [
@@ -43,6 +44,9 @@ const ORDER_TICKET_STATUSES: OrderStatus[] = [
   'OrderProcessing',
   'OrderPickupAvailable',
 ];
+
+export const isOrderDetailPrintable = (orderStatus: OrderStatus) =>
+  COUNTED_ORDER_STATUSES.some((status) => status === orderStatus);
 
 export const isOrderTicketPrintable = (orderStatus: OrderStatus) =>
   ORDER_TICKET_STATUSES.includes(orderStatus);
@@ -197,6 +201,7 @@ export const toAdminOrder = (
   },
 ): AdminOrderResponseDto => ({
   ...found,
+  detailPrintable: isOrderDetailPrintable(found.orderStatus),
   orderTicketJobs: found.orderTicketJobs ?? [],
   orderTicketPrinterIds: found.orderTicketPrinterIds ?? [],
   orderTicketReprintable: isOrderTicketPrintable(found.orderStatus),

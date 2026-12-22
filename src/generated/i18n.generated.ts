@@ -582,6 +582,33 @@ export type I18nTranslations = {
             "operatingCostNotFound": string;
             "personnelInputTax": string;
         };
+        "orderDetails": {
+            "discount": string;
+            "notInvoice": string;
+            "orderNumber": string;
+            "refunded": string;
+            "refundedQuantity": string;
+            "servingTemperatureLevels": {
+                "Hot": string;
+                "LessIce": string;
+                "LightIce": string;
+                "NoIce": string;
+                "RegularIce": string;
+                "Warm": string;
+            };
+            "sweetnessLevels": {
+                "FullSugar": string;
+                "HalfSugar": string;
+                "LessSugar": string;
+                "LightSugar": string;
+                "MinimalSugar": string;
+                "NoSugar": string;
+            };
+            "tableNumber": string;
+            "title": string;
+            "total": string;
+            "totalAfterRefund": string;
+        };
         "orderTickets": {
             "cupSeals": {
                 "film": string;
@@ -631,6 +658,8 @@ export type I18nTranslations = {
             "idempotencyConflict": string;
             "inStoreQrCodeRequired": string;
             "invalidTable": string;
+            "invoicePrinterNotConfigured": string;
+            "invoicePrinterOffline": string;
             "memberEligibleQuantityExceeded": string;
             "menuChanged": string;
             "menuItemInsufficientStock": string;
@@ -645,6 +674,7 @@ export type I18nTranslations = {
             "notOwnCupItem": string;
             "onlinePaymentNotRequired": string;
             "orderAlreadyPaid": string;
+            "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
             "orderItemRefunded": string;

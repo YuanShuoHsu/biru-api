@@ -13,7 +13,7 @@ import {
 } from './server-direct-print.js';
 import { digestHa1, nonceIssuedAt } from './utils/digest-auth.js';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
@@ -34,7 +34,8 @@ export type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
 export interface PrintJobSource {
   /** 回傳這次要交給印表機的工作，回傳前要已記為送出 */
   poll(printer: Printer): Promise<PrintEntry[]>;
-  report(printer: Printer, results: PrintResult[]): Promise<void>;
+  /** 回傳不屬於這個來源的結果，交給同一台印表機的下一個來源 */
+  report(printer: Printer, results: PrintResult[]): Promise<PrintResult[]>;
 }
 
 /** 印表機實際的輪詢間隔：取中位數，斷線後第一次來的超長間隔不會拉高門檻 */
@@ -54,8 +55,9 @@ export const isOnline = ({
 
 @Injectable()
 export class PrintersService {
+  private readonly logger = new Logger(PrintersService.name);
   private readonly serverDirectPrintUrl: string;
-  private readonly sources = new Map<PrinterPurpose, PrintJobSource>();
+  private readonly sources = new Map<PrinterPurpose, PrintJobSource[]>();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
@@ -68,7 +70,7 @@ export class PrintersService {
   }
 
   registerSource(purpose: PrinterPurpose, source: PrintJobSource): void {
-    this.sources.set(purpose, source);
+    this.sources.set(purpose, [...(this.sources.get(purpose) ?? []), source]);
   }
 
   toDto(printer: Printer): PrinterDto {
@@ -244,9 +246,29 @@ export class PrintersService {
       })
       .where(eq(printerTable.id, printer.id));
 
-    const source = this.sources.get(printer.purpose);
+    // 一個來源失敗時仍要送出其他來源的工作，它們已記為送出
+    const polled = await Promise.allSettled(
+      (this.sources.get(printer.purpose) ?? []).map((source) =>
+        source.poll(printer),
+      ),
+    );
+    const entries = polled.flatMap((result) =>
+      result.status === 'fulfilled' ? result.value : [],
+    );
 
-    return toPrintRequest(source ? await source.poll(printer) : []);
+    for (const result of polled) {
+      if (result.status === 'fulfilled') continue;
+      if (!entries.length) throw result.reason;
+
+      this.logger.error(
+        `印表機 ${printer.username} 的一個列印來源取工作失敗`,
+        result.reason instanceof Error
+          ? result.reason.stack
+          : String(result.reason),
+      );
+    }
+
+    return toPrintRequest(entries);
   }
 
   async report(printer: Printer, responseFile: string): Promise<void> {
@@ -255,8 +277,13 @@ export class PrintersService {
       .set({ lastSeenAt: new Date() })
       .where(eq(printerTable.id, printer.id));
 
-    await this.sources
-      .get(printer.purpose)
-      ?.report(printer, parsePrintResults(responseFile));
+    let results = parsePrintResults(responseFile);
+    for (const source of this.sources.get(printer.purpose) ?? [])
+      results = await source.report(printer, results);
+
+    for (const { code, printJobId, success } of results)
+      this.logger.warn(
+        `印表機 ${printer.username} 回報了不在途的列印工作 ${printJobId}（${success ? '成功' : code}）`,
+      );
   }
 }

@@ -24,7 +24,7 @@ import {
 import { isOrderTicketPrintable } from './order-transitions.js';
 import { awaitsCustomerCup } from './own-cup.js';
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 
@@ -185,7 +185,6 @@ type ItemsByPrinter = Map<string, string[]>;
 
 @Injectable()
 export class OrderTicketService implements PrintJobSource {
-  private readonly logger = new Logger(OrderTicketService.name);
   private readonly i18n: LiteralArgsI18n<I18nTranslations>;
 
   constructor(
@@ -1364,10 +1363,15 @@ export class OrderTicketService implements PrintJobSource {
     return entries.filter(({ id }) => sentIds.has(id));
   }
 
-  async report(printer: Printer, results: PrintResult[]): Promise<void> {
+  async report(
+    printer: Printer,
+    results: PrintResult[],
+  ): Promise<PrintResult[]> {
     const changed: string[] = [];
+    const unhandled: PrintResult[] = [];
 
-    for (const { code, printJobId, success } of results) {
+    for (const result of results) {
+      const { code, printJobId, success } = result;
       const job = await this.db.transaction(async (tx) => {
         await this.lockJobPrinter(tx, printJobId);
 
@@ -1398,12 +1402,11 @@ export class OrderTicketService implements PrintJobSource {
       });
 
       if (job) changed.push(job.orderId);
-      else
-        this.logger.warn(
-          `印表機 ${printer.username} 回報了不在途的工作單 ${printJobId}（${success ? '成功' : code}）`,
-        );
+      else unhandled.push(result);
     }
 
     this.emitOrdersUpdated(printer.organizationId, changed);
+
+    return unhandled;
   }
 }

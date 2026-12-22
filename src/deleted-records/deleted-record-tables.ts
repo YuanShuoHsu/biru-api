@@ -15,6 +15,7 @@ export const UNTRACKED_TABLES = [
   'printer',
   'order_ticket_job',
   'invoice_print_job',
+  'order_detail_print_job',
   'shared_cart',
   'shared_cart_participant',
   'shared_cart_item',

@@ -13,6 +13,7 @@ import { MenuItemSalesController } from './menu-item-sales.controller.js';
 import { MenuItemSalesService } from './menu-item-sales.service.js';
 import { OrderModesController } from './order-modes.controller.js';
 import { OrderCsvService } from './order-csv.service.js';
+import { OrderDetailPrintService } from './order-detail-print.service.js';
 import { OrderFiringService } from './order-firing.service.js';
 import { OrderNotificationsService } from './order-notifications.service.js';
 import { OrderPickupNotificationsService } from './order-pickup-notifications.service.js';
@@ -64,6 +65,7 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     FrequentItemsService,
     MenuItemSalesService,
     OrderCsvService,
+    OrderDetailPrintService,
     OrderFiringService,
     OrderNotificationsService,
     OrderPickupNotificationsService,
