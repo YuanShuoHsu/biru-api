@@ -852,6 +852,7 @@ export type I18nTranslations = {
                 "periodEndsAt": string;
                 "periodStartsAt": string;
                 "personnelCost": string;
+                "pickupNumber": string;
                 "pickupTime": string;
                 "quantity": string;
                 "quantityChange": string;

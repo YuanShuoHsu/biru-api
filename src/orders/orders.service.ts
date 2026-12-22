@@ -969,6 +969,7 @@ export class OrdersService {
       where,
       orderBy,
       columns: {
+        confirmationNumber: true,
         orderNumber: true,
         createdAt: true,
         mode: true,

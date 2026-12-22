@@ -759,6 +759,7 @@
       "periodEndsAt": "Period end",
       "periodStartsAt": "Period start",
       "personnelCost": "Personnel cost",
+      "pickupNumber": "Pickup number",
       "pickupTime": "Pickup time",
       "quantity": "Quantity",
       "quantityChange": "Change",

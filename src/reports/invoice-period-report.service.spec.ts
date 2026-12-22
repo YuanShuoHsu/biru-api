@@ -219,7 +219,8 @@ describe('InvoicePeriodReportService', () => {
       await client.exec(
         `update invoice set invoice_number = 'AB' || lpad(right(order_id, 8), 8, '0');
          update invoice set voided_at = '2026-11-12T02:00:00' where id = 'inv-voided';
-         update invoice set customer_identifier = '12345678' where id = 'inv-reissued';`,
+         update invoice set customer_identifier = '12345678' where id = 'inv-reissued';
+         update "order" set confirmation_number = 'ORD' || order_number;`,
       );
     });
 
@@ -227,9 +228,9 @@ describe('InvoicePeriodReportService', () => {
       const rows = await service.getInvoiceDetails('org', '2026-11');
 
       expect(
-        rows.map(({ kind, orderNumber, amount, tax, status }) => ({
+        rows.map(({ kind, confirmationNumber, amount, tax, status }) => ({
           kind,
-          orderNumber,
+          confirmationNumber,
           amount,
           tax,
           status,
@@ -237,56 +238,56 @@ describe('InvoicePeriodReportService', () => {
       ).toEqual([
         {
           kind: 'invoice',
-          orderNumber: '1',
+          confirmationNumber: 'ORD1',
           amount: 105,
           tax: null,
           status: 'issued',
         },
         {
           kind: 'invoice',
-          orderNumber: '2',
+          confirmationNumber: 'ORD2',
           amount: 210,
           tax: null,
           status: 'voided',
         },
         {
           kind: 'invoice',
-          orderNumber: '2',
+          confirmationNumber: 'ORD2',
           amount: 210,
           tax: 10,
           status: 'issued',
         },
         {
           kind: 'invoice',
-          orderNumber: '14',
+          confirmationNumber: 'ORD14',
           amount: 10,
           tax: null,
           status: 'issued',
         },
         {
           kind: 'invoice',
-          orderNumber: '15',
+          confirmationNumber: 'ORD15',
           amount: 10,
           tax: null,
           status: 'issued',
         },
         {
           kind: 'invoice',
-          orderNumber: '16',
+          confirmationNumber: 'ORD16',
           amount: 10,
           tax: null,
           status: 'issued',
         },
         {
           kind: 'invoice',
-          orderNumber: '3',
+          confirmationNumber: 'ORD3',
           amount: 1000,
           tax: null,
           status: 'issued',
         },
         {
           kind: 'allowance',
-          orderNumber: '3',
+          confirmationNumber: 'ORD3',
           amount: 300,
           tax: null,
           status: null,

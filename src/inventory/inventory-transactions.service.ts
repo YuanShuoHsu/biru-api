@@ -292,7 +292,9 @@ export class InventoryTransactionsService {
     ingredientId: string,
     query: InventoryTransactionExportQueryDto,
     canReadPurchasing: boolean,
-  ): Promise<InventoryTransactionResponseDto[]> {
+  ): Promise<
+    (InventoryTransactionResponseDto & { confirmationNumber: string | null })[]
+  > {
     const { rows } = this.ledgerQuery(ingredientId, query, canReadPurchasing);
     const found = await rows.limit(INVENTORY_TRANSACTION_EXPORT_MAX_ROWS + 1);
     if (found.length > INVENTORY_TRANSACTION_EXPORT_MAX_ROWS)
@@ -300,7 +302,11 @@ export class InventoryTransactionsService {
         max: INVENTORY_TRANSACTION_EXPORT_MAX_ROWS.toLocaleString('en'),
       });
 
-    return found.map(this.toLedgerRow(canReadPurchasing));
+    const toLedgerRow = this.toLedgerRow(canReadPurchasing);
+    return found.map((row) => ({
+      ...toLedgerRow(row),
+      confirmationNumber: row.confirmationNumber,
+    }));
   }
 
   private ledgerQuery(
@@ -412,6 +418,7 @@ export class InventoryTransactionsService {
       .select({
         inventoryTransaction,
         balance: ledger.balance,
+        confirmationNumber: order.confirmationNumber,
         orderNumber: order.orderNumber,
         reason,
       })
