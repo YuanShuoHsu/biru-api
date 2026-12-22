@@ -273,7 +273,8 @@ describe('CashDevicesService', () => {
 
       const lock = queries.findIndex(
         (query) =>
-          query.includes('from "cash_device"') && query.endsWith('for share'),
+          query.includes('from "cash_device"') &&
+          query.endsWith('for share of "cash_device"'),
       );
       const replay = queries.findIndex((query) =>
         query.includes('from "cash_device_event"'),
@@ -486,6 +487,32 @@ describe('CashDevicesService', () => {
         expect(response).toMatchObject({ code: 'cashDeviceInactive' });
       }
       await expect(refill(device.id)).resolves.toEqual(recorded);
+    });
+
+    it('停業門市的停用機台仍可收鈔，但不能補幣', async () => {
+      const device = await service.create('biru', { name: '櫃台' });
+      await service.update('biru', device.id, { status: 'inactive' });
+      await client.exec(
+        `update organization set closed_at = now() where id = 'biru'`,
+      );
+
+      try {
+        await expect(
+          service.collect('biru', device.id, 'staff', {
+            idempotencyKey: KEY,
+            reportedAmount: 100,
+            depositedAmount: 100,
+          }),
+        ).resolves.toMatchObject({ type: 'collection' });
+        const { response } = await codeOf(
+          refill(device.id, { '10': 1 }, OTHER_KEY),
+        );
+        expect(response).toMatchObject({ code: 'cashDeviceInactive' });
+      } finally {
+        await client.exec(
+          `update organization set closed_at = null where id = 'biru'`,
+        );
+      }
     });
 
     it('別店的機台當作不存在，不能補幣、收鈔或查紀錄', async () => {
