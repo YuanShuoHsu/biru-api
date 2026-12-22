@@ -506,7 +506,7 @@ export class AttendanceRequestsService {
         false,
         and(
           eq(attendanceRequest.kind, 'leave'),
-          eq(attendanceRequest.status, 'approved'),
+          inArray(attendanceRequest.status, countedRequestStatuses),
           gt(attendanceRequest.endsAt, new Date(from)),
           lt(attendanceRequest.startsAt, new Date(to)),
         ),
