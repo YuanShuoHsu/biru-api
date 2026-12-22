@@ -193,6 +193,7 @@ const toPointsCoupon = (found: Coupon): PointsCouponDto => ({
 });
 
 const POINT_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  confirmationNumber: 'last',
   orderNumber: 'last',
   expiresAt: 'last',
   note: 'last',
@@ -979,6 +980,7 @@ export class PointsService {
     const fieldMap: Record<string, Column | SQL> = {
       userEmail: user.email,
       userName: user.name,
+      confirmationNumber: order.confirmationNumber,
       orderNumber: order.orderNumber,
       note: pointTransaction.note,
       adjustedByEmail: adjuster.email,
@@ -1026,6 +1028,7 @@ export class PointsService {
           ilike(user.email, `%${escapeLike(value)}%`),
           ilike(user.name, `%${escapeLike(value)}%`),
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
+          ilike(order.confirmationNumber, `%${escapeLike(value)}%`),
           ilike(pointTransaction.note, `%${escapeLike(value)}%`),
           ilike(adjuster.email, `%${escapeLike(value)}%`),
           ilike(
@@ -1044,6 +1047,7 @@ export class PointsService {
           expiresAt: pointTransaction.expiresAt,
           orderId: pointTransaction.orderId,
           note: pointTransaction.note,
+          confirmationNumber: order.confirmationNumber,
           orderNumber: order.orderNumber,
           points: pointTransaction.points,
           remainingPoints: pointTransaction.remainingPoints,
@@ -1246,6 +1250,7 @@ export class PointsService {
       expiresAt: created.expiresAt,
       note: created.note,
       orderId: null,
+      confirmationNumber: null,
       orderNumber: null,
       points: created.points,
       remainingPoints: created.remainingPoints,

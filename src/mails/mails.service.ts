@@ -1662,12 +1662,12 @@ export class MailsService {
                   items: [
                     ...anomalies
                       .slice(0, INVOICE_ANOMALY_LINE_LIMIT)
-                      .map(({ orderNumber, kind }) =>
+                      .map(({ confirmationNumber, orderNumber, kind }) =>
                         this.i18n.t(
                           'mail.invoice_filing_reminder.anomaly_item',
                           {
                             args: {
-                              orderNumber,
+                              orderNumber: confirmationNumber ?? orderNumber,
                               kind: this.i18n.t(
                                 `mail.invoice_filing_reminder.anomaly_kinds.${kind}`,
                                 options,
