@@ -284,6 +284,12 @@ const FK_LABEL_SOURCES: Partial<
   order: {
     userId: { table: user, column: 'name' },
   },
+  coupon: {
+    applicableOrganizationIds: { table: organization, column: 'name' },
+    menuItemIds: { table: catalogItem, column: 'name' },
+    menuSectionIds: { table: catalogSection, column: 'name' },
+    requiredMenuSectionIds: { table: catalogSection, column: 'name' },
+  },
   userCoupon: {
     couponId: { table: coupon, column: 'code' },
     grantedBy: { table: user, column: 'name' },
@@ -339,6 +345,9 @@ const asLabel = (value: unknown): AuditResourceLabel | null =>
 
 const compact = (...values: (string | null)[]): string[] =>
   values.filter((value): value is string => !!value);
+
+const idsOf = (...values: unknown[]): string[] =>
+  compact(...values.flat().map(asId));
 
 const selectByIds = async (
   db: Pick<DrizzleDB, 'select'>,
@@ -734,7 +743,7 @@ export const resolveChangeLabels = async (
       if (!source) continue;
 
       const group = grouped.get(keyOf(source)) ?? { source, ids: new Set() };
-      for (const id of compact(asId(before), asId(after))) group.ids.add(id);
+      for (const id of idsOf(before, after)) group.ids.add(id);
       if (group.ids.size) grouped.set(keyOf(source), group);
     }
 
@@ -757,7 +766,7 @@ export const resolveChangeLabels = async (
       if (!source) continue;
 
       const names = labelsByKey.get(keyOf(source));
-      for (const id of compact(asId(before), asId(after))) {
+      for (const id of idsOf(before, after)) {
         const label = names?.get(id);
         if (label) labels[field] = { ...labels[field], [id]: label };
       }

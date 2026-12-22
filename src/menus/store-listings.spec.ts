@@ -410,6 +410,28 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
       });
     });
 
+    it('優惠券指定的門市、品項與分類清單逐項帶出名稱', async () => {
+      const [changeLabels] = await resolveChangeLabels(db, [
+        {
+          scope: 'coupon',
+          changes: {
+            applicableOrganizationIds: { before: null, after: ['org'] },
+            menuItemIds: { before: ['latte'], after: ['latte', 'mocha'] },
+            menuSectionIds: { before: null, after: ['drinks', 'deleted'] },
+          },
+        },
+      ]);
+
+      expect(changeLabels).toEqual({
+        applicableOrganizationIds: { org: 'Biru' },
+        menuItemIds: {
+          latte: { 'zh-TW': '拿鐵' },
+          mocha: { 'zh-TW': '摩卡' },
+        },
+        menuSectionIds: { drinks: { 'zh-TW': '飲品' } },
+      });
+    });
+
     it('刪除紀錄列出目錄名稱，目錄列也刪了就取它的刪除紀錄', async () => {
       const deletedRecords = new DeletedRecordsService(
         db as unknown as DrizzleDB,
