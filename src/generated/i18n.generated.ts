@@ -216,6 +216,7 @@ export type I18nTranslations = {
             "restDayDesignationConflict": string;
             "scheduledDailyHoursExceeded": string;
             "settingsRequired": string;
+            "shiftError": string;
             "shiftHasCorrection": string;
             "shiftHasRecords": string;
             "shiftRequired": string;
