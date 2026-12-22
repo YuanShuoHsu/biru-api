@@ -79,8 +79,8 @@ const isAccountLinkPath = (context: GenericEndpointContext | null) =>
     context.path === '/link-social' ||
     context.path === '/sign-in/social');
 
-// admin plugin 改 email 時不動 emailVerified，沒驗證過的信箱會算已驗證。不在這裡寄驗證信：
-// autoSignInAfterVerification 會讓打錯的信箱的主人點信就登入這個帳號；會員下次以密碼登入時前端會寄
+// admin plugin 改 email 時不動 emailVerified，沒驗證過的信箱會算已驗證
+// 不在這裡寄驗證信：autoSignInAfterVerification 會讓打錯的信箱的主人點信就登入這個帳號
 // https://better-auth.com/docs/plugins/admin#api-method-admin-update-user
 const withAdminEmailUnverified = async <T extends Record<string, unknown>>(
   data: T,
