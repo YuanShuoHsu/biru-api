@@ -632,6 +632,42 @@ describe('PublicMenusService.findOrderMenu', () => {
     }
   });
 
+  it('門市沒填售價而促銷不在期間內時帶進行中的品牌促銷，與下單計價相同', async () => {
+    const db = drizzle(client, { schema });
+    const storePromo = {
+      price: '120.00',
+      validFrom: '2026-01-01',
+      validThrough: '2099-12-31',
+    };
+    const brandPromo = { ...storePromo, price: '130.00' };
+    await db
+      .update(catalogItem)
+      .set({ suggestedPrice: '150.00', priceSpecification: brandPromo })
+      .where(eq(catalogItem.id, 'latte'));
+    await db.insert(offer).values({ id: 'latte-offer', menuItemId: 'latte' });
+    const promoWith = async (priceSpecification: typeof storePromo) => {
+      await db
+        .update(offer)
+        .set({ priceSpecification })
+        .where(eq(offer.id, 'latte-offer'));
+      return (await service.findOrderMenu(ORG, 'zh-TW'))?.sections.find(
+        ({ id }) => id === 'drinks',
+      )?.menuItems[0].offers[0].priceSpecification;
+    };
+
+    try {
+      expect(await promoWith(storePromo)).toEqual(storePromo);
+      expect(
+        await promoWith({ ...storePromo, validThrough: '2026-01-02' }),
+      ).toEqual(brandPromo);
+    } finally {
+      await db
+        .update(catalogItem)
+        .set({ suggestedPrice: null, priceSpecification: null });
+      await db.delete(offer).where(eq(offer.id, 'latte-offer'));
+    }
+  });
+
   it('門市與品牌都沒有有效的售價時回報售完，因為下單會被拒絕；有促銷價就照常供應', async () => {
     const db = drizzle(client, { schema });
     await db.insert(offer).values({ id: 'latte-offer', menuItemId: 'latte' });

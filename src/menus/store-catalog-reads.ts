@@ -27,6 +27,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { imageRefQuery, type WithImageRef } from '../images/image-url.js';
 
 import { toModifierRules, type ModifierRules } from './modifier-rules.js';
+import { activePromoPrice } from './store-price.js';
 
 type Db = Pick<DrizzleDB, 'query' | 'select'>;
 type Select = Pick<DrizzleDB, 'select'>;
@@ -82,13 +83,16 @@ type CatalogPrice = {
 export const listedOffer = <Row extends Offer>(
   row: Row,
   catalogRow: CatalogPrice,
+  at: Date,
 ): Row =>
   row.price === null
     ? {
         ...row,
         price: catalogRow.suggestedPrice,
         priceSpecification:
-          row.priceSpecification ?? catalogRow.priceSpecification,
+          activePromoPrice(row.priceSpecification, at) === null
+            ? (catalogRow.priceSpecification ?? row.priceSpecification)
+            : row.priceSpecification,
       }
     : row;
 
