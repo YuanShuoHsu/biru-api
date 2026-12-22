@@ -546,6 +546,7 @@
     "notAwaitingPayment": "支払期限を過ぎたか、状態が変更されたため、この注文はお支払いできません",
     "notOwnCupItem": "この商品はマイカップの注文ではありません",
     "onlinePaymentNotRequired": "この注文はオンライン決済の必要がありません",
+    "orderAlreadyPaid": "この注文は以前のお支払いがすでに完了しているため、再度お支払いいただく必要はありません",
     "orderExportTooLarge": "条件に一致する注文が {max} 件を超えています。絞り込み（作成日時など）を狭めてから再度エクスポートしてください",
     "orderItemNotFound": "この注文にその品目が見つかりません",
     "orderItemRefunded": "この品目は全数返金済みです",
