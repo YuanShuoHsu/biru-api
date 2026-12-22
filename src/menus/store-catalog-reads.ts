@@ -44,6 +44,13 @@ export type StoreModifierOverride = Pick<
   | 'updatedAt'
 >;
 
+// 巢狀查詢讀出的 numeric 經過 JSON，不補零（120、15）；扁平查詢補到兩位（120.00）。
+// 跟隨品牌時用目錄的值補上，寫法照被補的那一邊，回應才不會因為改成跟隨品牌而變
+const nestedNumeric = (value: string | null) =>
+  value === null ? null : String(Number(value));
+const flatNumeric = (value: string | null) =>
+  value === null ? null : Number(value).toFixed(2);
+
 export const later = (...dates: Date[]): Date =>
   dates.reduce((latest, date) => (date > latest ? date : latest));
 
@@ -63,7 +70,8 @@ export const storeModifier = <
   ...catalogRow,
   catalogModifierId: catalogRow.id,
   modifierGroupId: catalogRow.catalogModifierGroupId,
-  priceAdjustment: override?.priceAdjustment ?? catalogRow.priceAdjustment,
+  priceAdjustment:
+    override?.priceAdjustment ?? flatNumeric(catalogRow.priceAdjustment),
   availability: (override?.availability ?? 'InStock') as ItemAvailability,
   availableModes: override?.availableModes ?? [...orderModeEnum.enumValues],
   inventoryLevel: override?.inventoryLevel ?? null,
@@ -86,7 +94,7 @@ export const listedOffer = <Row extends Offer>(
   row.price === null
     ? {
         ...row,
-        price: catalogRow.suggestedPrice,
+        price: nestedNumeric(catalogRow.suggestedPrice),
         priceSpecification:
           row.priceSpecification ?? catalogRow.priceSpecification,
       }

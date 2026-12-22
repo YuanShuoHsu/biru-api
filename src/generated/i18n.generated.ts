@@ -272,7 +272,6 @@ export type I18nTranslations = {
             "catalogPromotionBlocked": string;
             "catalogSectionHasItems": string;
             "catalogSectionHasSubsections": string;
-            "catalogSectionInUse": string;
             "catalogSectionNotFound": string;
             "parentCatalogSectionDescendant": string;
             "parentCatalogSectionNotFound": string;

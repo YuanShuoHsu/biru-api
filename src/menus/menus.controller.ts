@@ -33,17 +33,8 @@ import { Roles } from './decorators/roles.decorator.js';
 import { AddOnPaginationQueryDto } from './dto/add-on-pagination-query.dto.js';
 import { MenuItemAddOnListResponseDto } from './dto/menu-item-add-on-response.dto.js';
 import { MenuItemModifierGroupListResponseDto } from './dto/menu-item-modifier-group-response.dto.js';
-import { MenuItemPaginationQueryDto } from './dto/menu-item-pagination-query.dto.js';
-import {
-  MenuItemListResponseDto,
-  MenuItemResponseDto,
-} from './dto/menu-item-response.dto.js';
+import { MenuItemResponseDto } from './dto/menu-item-response.dto.js';
 import { MenuResponseDto } from './dto/menu-response.dto.js';
-import { MenuSectionPaginationQueryDto } from './dto/menu-section-pagination-query.dto.js';
-import {
-  MenuSectionListResponseDto,
-  MenuSectionResponseDto,
-} from './dto/menu-section-response.dto.js';
 import { ModifierGroupPaginationQueryDto } from './dto/modifier-group-pagination-query.dto.js';
 import {
   ModifierGroupListResponseDto,
@@ -60,7 +51,6 @@ import {
   UpdateOfferAvailabilityDto,
 } from './dto/update-offer-availability.dto.js';
 import { UpdateMenuItemListingDto } from './dto/update-menu-item-listing.dto.js';
-import { UpdateMenuSectionSettingsDto } from './dto/update-menu-section-settings.dto.js';
 import { UpdateMenuDto } from './dto/update-menu.dto.js';
 import { UpdateOfferDto } from './dto/update-offer.dto.js';
 import { MenuEventsInterceptor } from './interceptors/menu-events.interceptor.js';
@@ -180,18 +170,10 @@ export class MenusController {
 
   @Get('menus/:menuId/menu-sections')
   @Roles({ menu: ['read'] }, 'menuId')
-  @ApiOperation({ summary: '取得菜單所有分類' })
-  @ApiOkResponse({ type: MenuSectionListResponseDto })
-  async findAllMenuSections(
-    @Param('menuId') menuId: string,
-    @Query() query: MenuSectionPaginationQueryDto,
-  ): Promise<MenuSectionListResponseDto> {
-    const { data, total } = await this.menusService.menuSections(menuId, query);
-
-    return {
-      data: data.map((row) => withImageRefUrl('menuSection', row)),
-      total,
-    };
+  @MovedToCatalog()
+  @ApiOperation({ summary: '取得菜單所有分類（已停用）', deprecated: true })
+  findAllMenuSections(): never {
+    throw movedToCatalogError();
   }
 
   @Patch('menus/:menuId/menu-sections/reorder')
@@ -204,33 +186,23 @@ export class MenusController {
 
   @Get('menu-sections/:sectionId')
   @Roles({ menu: ['read'] }, 'sectionId')
-  @ApiOperation({ summary: '取得菜單分類詳情' })
-  async findMenuSection(
-    @Param('sectionId') sectionId: string,
-  ): Promise<MenuSectionResponseDto> {
-    const result = await this.menusService.menuSection({ id: sectionId });
-    if (!result) throw notFoundError('menuSectionNotFound');
-
-    return withImageUrl('menuSection', result);
+  @MovedToCatalog()
+  @ApiOperation({ summary: '取得菜單分類詳情（已停用）', deprecated: true })
+  findMenuSection(): never {
+    throw movedToCatalogError();
   }
 
   @Patch('menu-sections/:sectionId')
   @Roles({ menu: ['update'] }, 'sectionId')
-  @Audit('menuSection', { param: 'sectionId' })
+  @MovedToCatalog()
   @ApiOperation({
-    summary: '更新本店分類的出單設定',
-    description: '分類內容改在品牌目錄編輯',
+    summary: '更新本店分類的出單設定（已停用）',
+    description:
+      '改用 PUT organizations/:organizationSlug/catalog-sections/:catalogSectionId/settings',
+    deprecated: true,
   })
-  async updateMenuSection(
-    @Body() updateMenuSectionDto: UpdateMenuSectionSettingsDto,
-    @Param('sectionId') sectionId: string,
-  ): Promise<MenuSectionResponseDto> {
-    const updated = await this.menusService.updateMenuSection({
-      where: { id: sectionId },
-      data: updateMenuSectionDto,
-    });
-
-    return withImageUrl('menuSection', updated);
+  updateMenuSection(): never {
+    throw movedToCatalogError();
   }
 
   @Delete('menus/:menuId/menu-sections')
@@ -259,25 +231,10 @@ export class MenusController {
 
   @Get('menu-sections/:sectionId/menu-items')
   @Roles({ menu: ['read'] }, 'sectionId')
-  @ApiOperation({ summary: '取得分類所有品項' })
-  @ApiOkResponse({ type: MenuItemListResponseDto })
-  async findAllMenuSectionItems(
-    @Param('sectionId') sectionId: string,
-    @Query() query: MenuItemPaginationQueryDto,
-    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
-    @OrganizationId() organizationId: string,
-  ): Promise<MenuItemListResponseDto> {
-    const { data, total } = await this.menusService.menuSectionItems(
-      sectionId,
-      organizationId,
-      query,
-      canReadPurchasing,
-    );
-
-    return {
-      data: data.map((row) => withImageRefUrl('menuItem', row)),
-      total,
-    };
+  @MovedToCatalog()
+  @ApiOperation({ summary: '取得分類所有品項（已停用）', deprecated: true })
+  findAllMenuSectionItems(): never {
+    throw movedToCatalogError();
   }
 
   @Patch('menu-sections/:sectionId/menu-items/reorder')
