@@ -34,6 +34,7 @@ import {
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 import { auditLog } from '../db/schema/audit.js';
+import { cashDevice } from '../db/schema/cash-devices.js';
 import type {
   EcpayAttemptRefundReason,
   EcpayIntegration,
@@ -650,12 +651,28 @@ export class OrdersService {
     organizationSlug: string,
     context: { isTablet: boolean; mode: OrderMode },
   ): Promise<PaymentAvailabilityResponseDto[]> {
-    await this.getOrgBySlug(organizationSlug);
+    const org = await this.getOrgBySlug(organizationSlug);
+    const hasCashDevice = await this.hasActiveCashDevice(org.id);
 
     return paymentMethodEnum.enumValues.map((paymentMethod) => ({
       paymentMethod,
-      unavailableReason: paymentUnavailableReason(paymentMethod, context),
+      unavailableReason: paymentUnavailableReason(paymentMethod, {
+        ...context,
+        hasCashDevice,
+      }),
     }));
+  }
+
+  private async hasActiveCashDevice(organizationId: string): Promise<boolean> {
+    const device = await this.db.query.cashDevice.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(cashDevice.organizationId, organizationId),
+        eq(cashDevice.status, 'active'),
+      ),
+    });
+
+    return !!device;
   }
 
   private async resolvePickupTime(
@@ -700,12 +717,6 @@ export class OrdersService {
     sharedCartCookies?: SharedCartCookies,
     isTablet = false,
   ): Promise<OrderReceiptResponseDto> {
-    const unavailableReason = paymentUnavailableReason(dto.payment, {
-      isTablet,
-      mode: dto.mode,
-    });
-    if (unavailableReason) throw badRequestError(unavailableReason);
-
     if (
       paymentIntegrationOf(dto.payment) === 'embedded' &&
       !hasConsumerContact(dto.customer)
@@ -751,6 +762,14 @@ export class OrdersService {
     if (replayed) return this.findOrderReceipt(org.id, replayed.id);
 
     if (org.closedAt) throw organizationClosedError();
+
+    const unavailableReason = paymentUnavailableReason(dto.payment, {
+      hasCashDevice:
+        dto.payment === 'Cash' && (await this.hasActiveCashDevice(org.id)),
+      isTablet,
+      mode: dto.mode,
+    });
+    if (unavailableReason) throw badRequestError(unavailableReason);
 
     const pickupTime = isPickup
       ? await this.resolvePickupTime(org, dto.pickupTime)

@@ -633,6 +633,7 @@ export type I18nTranslations = {
         "orders": {
             "cardUnavailableOnTablet": string;
             "cashUnavailableForMode": string;
+            "cashUnavailableForStore": string;
             "eligibleQuantityExceeded": string;
             "embeddedPaymentAlreadyRequested": string;
             "embeddedPaymentUnavailable": string;
