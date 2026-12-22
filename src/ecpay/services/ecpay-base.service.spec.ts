@@ -112,18 +112,6 @@ describe('EcpayBaseService.aioCheckOutAll', () => {
       '6FA5A0D81631228502C5475B6BB6856DD694501E9D5DF94A110C801546756EBE',
     ],
     [
-      'Credit',
-      'Credit',
-      undefined,
-      '09F54CCFCFDBA77FE9246BB7FCC25338FD7B19FD719E26011F5F064A5E35503E',
-    ],
-    [
-      'TWQR',
-      'TWQR',
-      undefined,
-      '665B5271394A1BDF06C63733533ED3723C92EA8A051F02A1282BF67AE2261714',
-    ],
-    [
       'WeiXin',
       'WeiXin',
       undefined,
@@ -175,5 +163,15 @@ describe('EcpayBaseService.aioCheckOutAll', () => {
       TotalAmount: '159',
       TradeDesc: '碧露 訂單',
     });
+  });
+
+  it.each(['Cash', 'Credit', 'TWQR'])('%s 不走全方位金流', (paymentMethod) => {
+    expect(() =>
+      service.aioCheckOutAll(
+        { items: [], paymentMethod } as never,
+        { TradeDesc: '碧露' } as never,
+        false,
+      ),
+    ).toThrow('is not an aio payment method');
   });
 });

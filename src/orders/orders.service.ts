@@ -109,10 +109,7 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
-import {
-  isEmbeddedPaymentMethod,
-  paymentIntegrationOf,
-} from '../ecpay/ecpay-payment-routes.js';
+import { paymentIntegrationOf } from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import {
   LOW_STOCK_REACHED_EVENT,
@@ -701,6 +698,12 @@ export class OrdersService {
       mode: dto.mode,
     });
     if (unavailableReason) throw badRequestError(unavailableReason);
+
+    if (
+      paymentIntegrationOf(dto.payment) === 'embedded' &&
+      !hasConsumerContact(dto.customer)
+    )
+      throw badRequestError('paymentContactRequired');
 
     const isDineIn = dto.mode === 'dineIn';
     const isPickup = dto.mode === 'pickup';
@@ -1778,12 +1781,14 @@ export class OrdersService {
     if (found.paymentMethod === 'Cash' || !confirmationNumber)
       throw badRequestError('onlinePaymentNotRequired');
 
-    if (integration === 'embedded') {
-      if (!isEmbeddedPaymentMethod(found.paymentMethod))
-        throw badRequestError('embeddedPaymentUnavailable');
-      if (!hasConsumerContact(found.customer))
-        throw badRequestError('paymentContactRequired');
-    }
+    if (paymentIntegrationOf(found.paymentMethod) !== integration)
+      throw badRequestError(
+        integration === 'embedded'
+          ? 'embeddedPaymentUnavailable'
+          : 'paymentPageOutdated',
+      );
+    if (integration === 'embedded' && !hasConsumerContact(found.customer))
+      throw badRequestError('paymentContactRequired');
 
     const deadline = paymentDeadlineOf(found.createdAt, found.pickupTime);
 

@@ -57,6 +57,7 @@ const menuOf = (sections: { name: string; items: number }[]) =>
         offers: [{ price: '140.00' }],
         excludedModifierIds: [],
         labels: UNDERIVABLE_LABELS,
+        comboGroups: [],
         modifierGroups: [
           {
             displayName: '辣度',
@@ -555,6 +556,104 @@ describe('MenuPdfService', () => {
       辣度: '不辣・大辣\u00a0+10',
       加購: '加麵\u00a0+20・加蛋\u00a0+15',
     });
+  });
+
+  const comboMenu = () => {
+    const menu = menuOf([{ name: '套餐', items: 1 }]);
+    const [combo] = menu.sections[0].menuItems;
+    const milk = {
+      ...UNDERIVABLE_LABELS,
+      allergens: ['Milk'],
+      complete: true,
+      derivable: true,
+    };
+    combo.modifierGroups = [];
+    combo.addOns = [
+      {
+        menuItems: [
+          {
+            id: 'cake',
+            name: '蛋糕',
+            addOnPrice: '60.00',
+            offers: [{ price: '90.00' }],
+          },
+        ],
+      },
+    ] as unknown as typeof combo.addOns;
+    combo.comboGroups = [
+      {
+        displayName: '主餐',
+        minSelectionCount: 1,
+        menuItems: [
+          {
+            id: 'pasta',
+            name: '培根麵',
+            surcharge: '220.00',
+            labels: { ...milk, animalOrigins: { pork: ['TW'] } },
+          },
+          {
+            id: 'steak',
+            name: '牛排',
+            surcharge: '420.00',
+            labels: UNDERIVABLE_LABELS,
+          },
+        ],
+      },
+      {
+        displayName: '甜點',
+        minSelectionCount: 0,
+        menuItems: [
+          {
+            id: 'pudding',
+            name: '布丁',
+            surcharge: '50.00',
+            labels: milk,
+          },
+        ],
+      },
+    ] as unknown as typeof combo.comboGroups;
+    return menu;
+  };
+
+  it('prints the starting price of a set meal and what each choice adds to it', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(comboMenu());
+    const { drawn } = recordText();
+
+    expect(await renderedOptions()).toEqual({
+      主餐: '培根麵・牛排\u00a0+200',
+      甜點: '布丁\u00a0+50',
+      加購: '蛋糕\u00a0+60',
+    });
+    expect(drawn.map(({ text }) => text)).toContain('360 起');
+  });
+
+  it('prints a fixed set meal price without marking it as a starting price', async () => {
+    const menu = comboMenu();
+    const [combo] = menu.sections[0].menuItems;
+    combo.comboGroups = [
+      {
+        ...combo.comboGroups[0],
+        menuItems: [combo.comboGroups[0].menuItems[0]],
+      },
+    ];
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+    const { drawn } = recordText();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    expect(drawn.map(({ text }) => text)).toContain('360');
+  });
+
+  it('labels a set meal without its own recipe by its choices, joining choices with the same labels', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(comboMenu());
+    const { drawn } = recordText();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    const text = drawn.map((run) => run.text).join('');
+    expect(text).toContain(
+      '過敏原：牛奶羊奶（培根麵、布丁）；標示資料不完整（牛排）豬肉產地：台灣（培根麵）',
+    );
   });
 
   it('leaves out options the item excludes or that miss their required options', async () => {

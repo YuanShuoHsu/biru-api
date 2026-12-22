@@ -301,7 +301,8 @@ export type I18nTranslations = {
             "grantInactive": string;
             "inUse": string;
             "issueMinSpendRequired": string;
-            "itemScopeSingleOrganization": string;
+            "itemScopeExclusiveTarget": string;
+            "itemScopeTargetNotFound": string;
             "itemScopeTargetsRequired": string;
             "memberNotFound": string;
             "memberOnly": string;
@@ -371,7 +372,7 @@ export type I18nTranslations = {
             "importIngredientDuplicated": string;
             "importIngredientLineInvalid": string;
             "importIngredientNotFound": string;
-            "importIngredientSourced": string;
+            "importIngredientPurchased": string;
             "importInstructionCountMismatch": string;
             "importInventoryLevelOnUpdate": string;
             "importModifierAmbiguous": string;
@@ -379,6 +380,7 @@ export type I18nTranslations = {
             "importModifierNotFound": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
+            "importRecipeNotFound": string;
             "importRowsInvalid": string;
             "importSupplierNotFound": string;
             "importUnitCodeOnUpdate": string;
@@ -563,6 +565,7 @@ export type I18nTranslations = {
                 "listSeparator": string;
                 "option": string;
                 "porkOrigin": string;
+                "priceFrom": string;
                 "separator": string;
                 "spiceLegend": string;
                 "spiceLevel": {
@@ -661,6 +664,7 @@ export type I18nTranslations = {
             "orderTotalTooLarge": string;
             "paymentAttemptsExhausted": string;
             "paymentContactRequired": string;
+            "paymentPageOutdated": string;
             "paymentRejected": string;
             "pickupOutsideOpeningHours": string;
             "pickupTimeInvalid": string;

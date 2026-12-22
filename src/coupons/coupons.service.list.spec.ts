@@ -532,19 +532,8 @@ describe('CouponsService 券列表的品項與分類名稱', () => {
     });
     await db.insert(schema.catalogItem).values({
       catalogSectionId: 'coffee',
-      id: 'catalog-latte',
-      name: { 'zh-TW': '拿鐵' },
-    });
-    await client.exec(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
-       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');`,
-    );
-    // 舊表的名稱已過時，名稱要從目錄讀
-    await db.insert(schema.menuItem).values({
-      catalogItemId: 'catalog-latte',
       id: 'latte',
-      menuId: 'menu',
-      name: { 'zh-TW': '舊名稱' },
+      name: { 'zh-TW': '拿鐵' },
     });
     await db.insert(coupon).values({
       code: 'LATTE',
@@ -561,7 +550,7 @@ describe('CouponsService 券列表的品項與分類名稱', () => {
     await client.close();
   });
 
-  it('品項名稱讀上架列對到的目錄品項，分類名稱讀目錄分類；找不到時顯示 id', async () => {
+  it('品項與分類名稱讀目錄；找不到時顯示 id', async () => {
     const { data } = await service.findAll({ lang: 'zh-TW' });
 
     expect(data).toMatchObject([
@@ -572,7 +561,7 @@ describe('CouponsService 券列表的品項與分類名稱', () => {
   it.each([
     ['拿鐵', 1],
     ['咖啡', 1],
-    ['舊名稱', 0],
+    ['紅茶', 0],
   ])('搜尋「%s」比對目錄名稱，找到 %i 張', async (quickFilterValue, total) => {
     const { data } = await service.findAll({
       lang: 'zh-TW',
@@ -585,8 +574,7 @@ describe('CouponsService 券列表的品項與分類名稱', () => {
   it('依目錄的品項與分類名稱排序', async () => {
     await client.exec(
       `insert into catalog_section (id, name) values ('dessert', '{"zh-TW":"A 甜點"}');
-       insert into catalog_item (id, catalog_section_id, name) values ('catalog-cake', 'dessert', '{"zh-TW":"A 蛋糕"}');
-       insert into menu_item (id, menu_id, catalog_item_id, name) values ('cake', 'menu', 'catalog-cake', '{"zh-TW":"舊蛋糕"}');
+       insert into catalog_item (id, catalog_section_id, name) values ('cake', 'dessert', '{"zh-TW":"A 蛋糕"}');
        insert into coupon (id, code, discount_type, discount_value, scope, menu_item_ids, menu_section_ids, created_at) values
          ('cake-coupon', 'CAKE', 'fixed', 10, 'item', array['cake'], array['dessert'], '2020-01-01');`,
     );

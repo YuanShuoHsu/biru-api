@@ -1175,6 +1175,16 @@ export class CatalogService {
     return rows.map(withItemLinks);
   }
 
+  async allItems(): Promise<WithItemLinks<WithImageRef<CatalogItem>>[]> {
+    const rows = await this.db.query.catalogItem.findMany({
+      ...imageRefQuery,
+      ...itemLinksQuery,
+      orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
+    });
+
+    return rows.map(withItemLinks);
+  }
+
   async item(id: string): Promise<WithItemLinks<CatalogItem>> {
     const found = await this.db.query.catalogItem.findFirst({
       ...itemLinksQuery,
@@ -1801,6 +1811,18 @@ export class CatalogService {
       ...imageRefQuery,
       ...modifierRulesQuery,
       where: eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
+      orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
+    });
+
+    return rows.map(withModifierRuleIds);
+  }
+
+  async allModifiers(): Promise<
+    (WithImageRef<CatalogModifier> & ModifierRuleIds)[]
+  > {
+    const rows = await this.db.query.catalogModifier.findMany({
+      ...imageRefQuery,
+      ...modifierRulesQuery,
       orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
     });
 

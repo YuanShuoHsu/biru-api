@@ -41,11 +41,7 @@ import {
   CreateRecipeDto,
   CreateRecipeIngredientDto,
 } from './dto/create-recipe.dto.js';
-import {
-  inventoryErrorMessage,
-  notFoundError,
-  type InventoryErrorCode,
-} from './inventory-errors.js';
+import { inventoryRowError, notFoundError } from './inventory-errors.js';
 import { bindMenuItemByRecipeName } from './recipe-menu-item-binding.js';
 import {
   isRecipeYieldUnpaired,
@@ -128,15 +124,6 @@ const linesOf = (cell: string | undefined) =>
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-
-const recipeRowError = (
-  code: InventoryErrorCode,
-  column: string,
-): ImportRowErrorDto => ({
-  column,
-  code,
-  message: inventoryErrorMessage(code),
-});
 
 const parseMaterials = (
   record: CsvRecord | undefined,
@@ -440,15 +427,15 @@ export class RecipeImportService {
                 ]
               : []),
             ...(option?.recipeId && option.recipeId !== existing?.id
-              ? [recipeRowError('recipeModifierTaken', 'modifier')]
+              ? [inventoryRowError('recipeModifierTaken', 'modifier')]
               : []),
             ...(option && existing?.menuItemId
-              ? [recipeRowError('recipeMenuItemAndModifier', 'modifier')]
+              ? [inventoryRowError('recipeMenuItemAndModifier', 'modifier')]
               : []),
             ...((option || existing?.modifierId) &&
             (data.recipeYield ?? existing?.recipeYield ?? 1) !== 1
               ? [
-                  recipeRowError(
+                  inventoryRowError(
                     'modifierRecipeYieldNotOne',
                     option ? 'modifier' : 'recipeYield',
                   ),
@@ -456,7 +443,7 @@ export class RecipeImportService {
               : []),
             ...(isRecipeYieldUnpaired(data)
               ? [
-                  recipeRowError(
+                  inventoryRowError(
                     'recipeYieldUnpaired',
                     data.recipeYieldQuantity == null
                       ? 'recipeYieldQuantity'
@@ -466,7 +453,7 @@ export class RecipeImportService {
               : []),
             ...(sourceErrorCode
               ? [
-                  recipeRowError(
+                  inventoryRowError(
                     sourceErrorCode,
                     sourceErrorCode === 'sourceRecipeHasModifier'
                       ? 'modifier'
@@ -477,7 +464,7 @@ export class RecipeImportService {
             ...errors,
             ...(sourcedUnitCodes.length &&
             materials.some(({ ingredientId }) => sourcedIds.has(ingredientId))
-              ? [recipeRowError('sourceRecipeNested', 'ingredients')]
+              ? [inventoryRowError('sourceRecipeNested', 'ingredients')]
               : []),
             ...mergeInstructions(record, existing?.recipeInstructions ?? [])
               .errors,

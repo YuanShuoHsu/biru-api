@@ -119,13 +119,20 @@ export class CreateCouponDto {
   @Max(9999)
   maxDiscountedQuantity?: number | null;
 
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    description: '指定的目錄品項 id；單店獨家的品項只能用在只適用該店家的券',
+    type: [String],
+  })
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @IsString({ each: true })
   menuItemIds?: string[];
 
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    description:
+      '指定的目錄分類 id，含下層分類；單店獨家的分類只能用在只適用該店家的券',
+    type: [String],
+  })
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @IsString({ each: true })

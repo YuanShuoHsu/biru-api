@@ -45,6 +45,7 @@ export const orderErrorCodes = [
   'orderTotalTooLarge',
   'paymentAttemptsExhausted',
   'paymentContactRequired',
+  'paymentPageOutdated',
   'paymentRejected',
   'pickupOutsideOpeningHours',
   'pickupTimeInvalid',

@@ -46,9 +46,9 @@ describe('OrdersService.createPaymentAttempt', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
-         ('o1', '{"name":"客人"}', 'counter', '1', 'OrderPaymentDue', 'Credit', 'c1', 'org', 100, now()),
-         ('o2', '{"name":"客人"}', 'counter', '2', 'OrderPaymentDue', 'Credit', 'c2', 'org', 100, now()),
-         ('o3', '{"name":"客人"}', 'counter', '3', 'OrderPaymentDue', 'Credit', 'c3', 'org', 100, now());`,
+         ('o1', '{"name":"客人"}', 'counter', '1', 'OrderPaymentDue', 'Jkopay', 'c1', 'org', 100, now()),
+         ('o2', '{"name":"客人"}', 'counter', '2', 'OrderPaymentDue', 'Jkopay', 'c2', 'org', 100, now()),
+         ('o3', '{"name":"客人"}', 'counter', '3', 'OrderPaymentDue', 'Jkopay', 'c3', 'org', 100, now());`,
     );
   }, 60_000);
 
@@ -137,13 +137,14 @@ describe('OrdersService.createPaymentAttempt', () => {
     });
 
     it.each([
-      ['付款方式不走站內付', 'e2', 'embeddedPaymentUnavailable'],
-      ['顧客沒有合格的信箱或手機', 'e3', 'paymentContactRequired'],
-    ])('%s時不建立付款嘗試', async (_, orderId, code) => {
+      ['付款方式不走站內付', 'e2', 'embedded', 'embeddedPaymentUnavailable'],
+      ['付款方式已改走站內付', 'e1', 'aio', 'paymentPageOutdated'],
+      ['顧客沒有合格的信箱或手機', 'e3', 'embedded', 'paymentContactRequired'],
+    ] as const)('%s時不建立付款嘗試', async (_, orderId, integration, code) => {
       const before = await attemptCount(orderId);
 
       await expect(
-        service.createPaymentAttempt(orderId, 'embedded', null),
+        service.createPaymentAttempt(orderId, integration, null),
       ).rejects.toMatchObject({ status: 400, response: { code } });
       expect(await attemptCount(orderId)).toBe(before);
     });
@@ -155,7 +156,7 @@ describe('OrdersService.createPaymentAttempt', () => {
         null,
       );
       const { merchantTradeNo: aioTradeNo } =
-        await service.createPaymentAttempt('e1', 'aio', null);
+        await service.createPaymentAttempt('e2', 'aio', null);
 
       const requestedAt = async () =>
         (

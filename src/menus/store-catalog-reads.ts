@@ -2,6 +2,8 @@ import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import {
   catalogItem,
   catalogItemAddOn,
+  catalogItemComboChoice,
+  catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifier,
@@ -231,6 +233,25 @@ export const loadAddOns = (db: Db, catalogItemIds: string[]) =>
     ? db.query.catalogItemAddOn.findMany({
         where: inArray(catalogItemAddOn.catalogItemId, catalogItemIds),
         orderBy: [asc(catalogItemAddOn.sortOrder), asc(catalogItemAddOn.id)],
+      })
+    : Promise.resolve([]);
+
+export const loadComboGroups = (db: Db, catalogItemIds: string[]) =>
+  catalogItemIds.length > 0
+    ? db.query.catalogItemComboGroup.findMany({
+        where: inArray(catalogItemComboGroup.catalogItemId, catalogItemIds),
+        orderBy: [
+          asc(catalogItemComboGroup.sortOrder),
+          asc(catalogItemComboGroup.id),
+        ],
+        with: {
+          choices: {
+            orderBy: [
+              asc(catalogItemComboChoice.sortOrder),
+              asc(catalogItemComboChoice.id),
+            ],
+          },
+        },
       })
     : Promise.resolve([]);
 

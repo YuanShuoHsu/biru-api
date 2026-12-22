@@ -38,7 +38,6 @@ import {
   type UserCoupon,
 } from '../db/schema/coupons.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
-import { menuItem } from '../db/schema/menus.js';
 import {
   ORDER_TERMINAL_STATUSES,
   order,
@@ -252,9 +251,9 @@ const isUsableInCurrency = (
 
 const isEligibleFor =
   (found: Pick<Coupon, 'menuItemIds' | 'menuSectionIds' | 'scope'>) =>
-  (item: { menuItemId: string; menuSectionIds: string[] }) =>
+  (item: { catalogItemId: string; menuSectionIds: string[] }) =>
     found.scope === 'order' ||
-    !!found.menuItemIds?.includes(item.menuItemId) ||
+    !!found.menuItemIds?.includes(item.catalogItemId) ||
     item.menuSectionIds.some((id) => found.menuSectionIds?.includes(id));
 
 const discountedQuantities = (
@@ -263,7 +262,7 @@ const discountedQuantities = (
     'maxDiscountedQuantity' | 'menuItemIds' | 'menuSectionIds' | 'scope'
   >,
   items: {
-    menuItemId: string;
+    catalogItemId: string;
     menuSectionIds: string[];
     orderQuantity: number;
     unitPrice: string;
@@ -285,6 +284,12 @@ const discountedQuantities = (
 
 const lineTotalsOf = (items: { unitPrice: string }[], quantities: number[]) =>
   items.map((item, index) => Number(item.unitPrice) * quantities[index]);
+
+type CouponTargets = {
+  menuItemIds?: string[] | null;
+  menuSectionIds?: string[] | null;
+  requiredMenuSectionIds?: string[] | null;
+};
 
 const hasRequiredSection = (
   { requiredMenuSectionIds }: Pick<Coupon, 'requiredMenuSectionIds'>,
@@ -408,18 +413,65 @@ export class CouponsService {
       throw badRequestError('issueMinSpendRequired');
   }
 
-  private assertScopeTargets(
+  private async assertScopeTargets(
     scope: Coupon['scope'],
-    menuItemIds: string[] | null | undefined,
-    menuSectionIds: string[] | null | undefined,
+    targets: CouponTargets,
     applicableOrganizationIds: string[] | null | undefined,
-  ): void {
+    saved?: CouponTargets,
+  ): Promise<void> {
     if (scope !== 'item') return;
 
-    if (!menuItemIds?.length && !menuSectionIds?.length)
+    if (!targets.menuItemIds?.length && !targets.menuSectionIds?.length)
       throw badRequestError('itemScopeTargetsRequired');
-    if (applicableOrganizationIds?.length !== 1)
-      throw badRequestError('itemScopeSingleOrganization');
+
+    const sectionIdsOf = (from?: CouponTargets) => [
+      ...(from?.menuSectionIds ?? []),
+      ...(from?.requiredMenuSectionIds ?? []),
+    ];
+    const itemIds = targets.menuItemIds ?? [];
+    const sectionIds = sectionIdsOf(targets);
+    const [items, sections] = await Promise.all([
+      this.db
+        .select({
+          id: catalogItem.id,
+          ownerId: catalogItem.ownerOrganizationId,
+        })
+        .from(catalogItem)
+        .where(inArray(catalogItem.id, itemIds)),
+      this.db
+        .select({
+          id: catalogSection.id,
+          ownerId: catalogSection.ownerOrganizationId,
+        })
+        .from(catalogSection)
+        .where(inArray(catalogSection.id, sectionIds)),
+    ]);
+
+    // 目錄刪掉的品項與分類仍留在券上，編輯其他欄位時不擋
+    const hasUnknown = (
+      ids: string[],
+      rows: { id: string }[],
+      savedIds: string[],
+    ) =>
+      ids.some(
+        (id) => !savedIds.includes(id) && !rows.some((row) => row.id === id),
+      );
+    if (
+      hasUnknown(itemIds, items, saved?.menuItemIds ?? []) ||
+      hasUnknown(sectionIds, sections, sectionIdsOf(saved))
+    )
+      throw badRequestError('itemScopeTargetNotFound');
+
+    const onlyOrganizationId =
+      applicableOrganizationIds?.length === 1
+        ? applicableOrganizationIds[0]
+        : null;
+    if (
+      [...items, ...sections].some(
+        ({ ownerId }) => ownerId !== null && ownerId !== onlyOrganizationId,
+      )
+    )
+      throw badRequestError('itemScopeExclusiveTarget');
   }
 
   private assertValidityWindow(
@@ -464,12 +516,7 @@ export class CouponsService {
         dto.applicableOrganizationIds,
       );
     const scope = dto.scope ?? 'order';
-    this.assertScopeTargets(
-      scope,
-      dto.menuItemIds,
-      dto.menuSectionIds,
-      applicableOrganizationIds,
-    );
+    await this.assertScopeTargets(scope, dto, applicableOrganizationIds);
     const validFrom = dto.validFrom ? new Date(dto.validFrom) : undefined;
     const validThrough = dto.validThrough
       ? new Date(dto.validThrough)
@@ -558,7 +605,7 @@ export class CouponsService {
 
     const applicableOrganizationNames = sql`COALESCE((SELECT string_agg(o.name, ', ' ORDER BY o.created_at, o.id) FROM organization o WHERE o.id = ANY(${coupon.applicableOrganizationIds})), '')`;
     const menuSectionNames = sql`(SELECT string_agg(${localizedTextSql(sql`cs.name`, lang)}, ', ' ORDER BY array_position(${coupon.menuSectionIds}, cs.id)) FROM catalog_section cs WHERE cs.id = ANY(${coupon.menuSectionIds}))`;
-    const menuItemNames = sql`(SELECT string_agg(${localizedTextSql(sql`ci.name`, lang)}, ', ' ORDER BY array_position(${coupon.menuItemIds}, mi.id)) FROM menu_item mi JOIN catalog_item ci ON ci.id = mi.catalog_item_id WHERE mi.id = ANY(${coupon.menuItemIds}))`;
+    const menuItemNames = sql`(SELECT string_agg(${localizedTextSql(sql`ci.name`, lang)}, ', ' ORDER BY array_position(${coupon.menuItemIds}, ci.id)) FROM catalog_item ci WHERE ci.id = ANY(${coupon.menuItemIds}))`;
     const orderBy: SQL[] =
       sortBy === 'distribution'
         ? [
@@ -668,10 +715,9 @@ export class CouponsService {
         : [],
       itemIds.length
         ? this.db
-            .select({ id: menuItem.id, name: catalogItem.name })
-            .from(menuItem)
-            .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
-            .where(inArray(menuItem.id, itemIds))
+            .select({ id: catalogItem.id, name: catalogItem.name })
+            .from(catalogItem)
+            .where(inArray(catalogItem.id, itemIds))
         : [],
       couponIds.length
         ? this.db
@@ -986,11 +1032,18 @@ export class CouponsService {
         ? found.applicableOrganizationIds
         : applicableOrganizationIds;
     const scope = dto.scope ?? found.scope;
-    this.assertScopeTargets(
+    await this.assertScopeTargets(
       scope,
-      dto.menuItemIds ?? found.menuItemIds,
-      dto.menuSectionIds ?? found.menuSectionIds,
+      {
+        menuItemIds: dto.menuItemIds ?? found.menuItemIds,
+        menuSectionIds: dto.menuSectionIds ?? found.menuSectionIds,
+        requiredMenuSectionIds:
+          dto.requiredMenuSectionIds === undefined
+            ? found.requiredMenuSectionIds
+            : dto.requiredMenuSectionIds,
+      },
       effectiveOrganizationIds,
+      found,
     );
 
     // null 表示清除期限，undefined 表示不變更
@@ -1875,8 +1928,8 @@ export class CouponsService {
     discount: string | null;
     discountCode: string | null;
     items: {
+      catalogItemId: string | null;
       discount: string | null;
-      menuItemId: string;
       orderQuantity: number;
       unitPrice: string;
     }[];
@@ -1896,41 +1949,42 @@ export class CouponsService {
     );
     if (!found || found.createdAt > placed.createdAt) return null;
 
-    const menuItemIds = placed.items.map((item) => item.menuItemId);
+    // 改讀目錄前的舊訂單沒有目錄品項 id，不推算
+    const placedItems = placed.items.flatMap(({ catalogItemId, ...item }) =>
+      catalogItemId ? [{ ...item, catalogItemId }] : [],
+    );
+    if (found.scope === 'item' && placedItems.length !== placed.items.length)
+      return null;
+
     const usesSections =
       found.scope === 'item' &&
       (!!found.menuSectionIds?.length ||
         !!found.requiredMenuSectionIds?.length);
     const sectionsOf = new Map<string, string[]>();
-    const catalogItemIds: string[] = [];
     if (usesSections) {
-      // 分類祖先與計價一樣讀目錄；搬移過的分類 id 與舊表相同
-      const [menuItems, parentSectionIdOf] = await Promise.all([
+      const catalogItemIds = placedItems.map((item) => item.catalogItemId);
+      const [catalogItems, parentSectionIdOf] = await Promise.all([
         this.db
           .select({
-            catalogItemId: catalogItem.id,
-            id: menuItem.id,
+            id: catalogItem.id,
             sectionId: catalogItem.catalogSectionId,
           })
-          .from(menuItem)
-          .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
-          .where(inArray(menuItem.id, menuItemIds)),
+          .from(catalogItem)
+          .where(inArray(catalogItem.id, catalogItemIds)),
         loadSectionParents(this.db, placed.sellerId),
       ]);
-      for (const item of menuItems) {
+      for (const item of catalogItems)
         sectionsOf.set(
           item.id,
           sectionAncestry(parentSectionIdOf, item.sectionId),
         );
-        catalogItemIds.push(item.catalogItemId);
-      }
-      if (menuItemIds.some((id) => !sectionsOf.has(id))) return null;
+      if (catalogItemIds.some((id) => !sectionsOf.has(id))) return null;
     }
 
     const auditRow = (condition: SQL | undefined) =>
       sql<boolean>`exists (select 1 from ${auditLog} where ${condition})`;
     const auditedResources = usesSections
-      ? (['coupon', 'menuItem', 'menuSection'] as const)
+      ? (['coupon', 'catalogItem', 'catalogSection'] as const)
       : (['coupon'] as const);
     const changedSince = gte(
       auditLog.createdAt,
@@ -1966,27 +2020,8 @@ export class CouponsService {
             ? [
                 auditRow(
                   and(
-                    eq(auditLog.resource, 'menuItem'),
-                    inArray(auditLog.resourceId, [...sectionsOf.keys()]),
-                    changedSince,
-                    sql`${auditLog.changes} ? ${'menuSectionId'}`,
-                  ),
-                ),
-                auditRow(
-                  and(
-                    eq(auditLog.resource, 'menuSection'),
-                    inArray(auditLog.resourceId, [
-                      ...new Set([...sectionsOf.values()].flat()),
-                    ]),
-                    changedSince,
-                    sql`${auditLog.changes} ? ${'parentSectionId'}`,
-                  ),
-                ),
-                // 分類樹改讀目錄後，在目錄搬動品項或分類也算異動
-                auditRow(
-                  and(
                     eq(auditLog.resource, 'catalogItem'),
-                    inArray(auditLog.resourceId, catalogItemIds),
+                    inArray(auditLog.resourceId, [...sectionsOf.keys()]),
                     changedSince,
                     sql`${auditLog.changes} ? ${'catalogSectionId'}`,
                   ),
@@ -2009,7 +2044,8 @@ export class CouponsService {
 
     const items = placed.items.map((item) => ({
       ...item,
-      menuSectionIds: sectionsOf.get(item.menuItemId) ?? [],
+      catalogItemId: item.catalogItemId ?? '',
+      menuSectionIds: sectionsOf.get(item.catalogItemId ?? '') ?? [],
     }));
     const quantities = discountedQuantities(found, items);
     if (!hasRequiredSection(found, items, quantities)) return null;

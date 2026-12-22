@@ -1,17 +1,19 @@
 import type { EcpayIntegration } from '../db/schema/ecpay-payment-attempts.js';
 import type { PaymentMethod } from '../db/schema/orders.js';
 
-type AioChoosePayment =
-  'ApplePay' | 'Credit' | 'DigitalPayment' | 'TWQR' | 'WeiXin';
+type AioChoosePayment = 'ApplePay' | 'DigitalPayment' | 'WeiXin';
 
 // https://developers.ecpay.com.tw/9040/
 type EmbeddedChoosePaymentList = '1' | '7' | '11';
 
 type EcpayPaymentRoute =
-  | { integration: 'aio'; choosePayment: AioChoosePayment }
   | {
-      integration: EcpayIntegration;
+      integration: 'aio';
       choosePayment: AioChoosePayment;
+      choosePaymentList?: EmbeddedChoosePaymentList;
+    }
+  | {
+      integration: 'embedded';
       choosePaymentList: EmbeddedChoosePaymentList;
     };
 
@@ -23,18 +25,10 @@ export const ECPAY_PAYMENT_ROUTES = {
     choosePaymentList: '7',
   },
   Cash: null,
-  Credit: {
-    integration: 'aio',
-    choosePayment: 'Credit',
-    choosePaymentList: '1',
-  },
+  Credit: { integration: 'embedded', choosePaymentList: '1' },
   iPASS: { integration: 'aio', choosePayment: 'DigitalPayment' },
   Jkopay: { integration: 'aio', choosePayment: 'DigitalPayment' },
-  TWQR: {
-    integration: 'aio',
-    choosePayment: 'TWQR',
-    choosePaymentList: '11',
-  },
+  TWQR: { integration: 'embedded', choosePaymentList: '11' },
   WeiXin: { integration: 'aio', choosePayment: 'WeiXin' },
 } as const satisfies Record<PaymentMethod, EcpayPaymentRoute | null>;
 

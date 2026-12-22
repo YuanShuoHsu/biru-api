@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PickType } from '@nestjs/swagger';
+import { IsBoolean, ValidateIf } from 'class-validator';
 import { randomUUID } from 'crypto';
 import { eq, sql } from 'drizzle-orm';
 
@@ -18,7 +19,13 @@ import {
   type CsvRecord,
   type ImportActor,
 } from '../common/utils/csv-import.js';
-import { ingredient, supplier } from '../db/schema/inventory.js';
+import {
+  ingredient,
+  recipe,
+  recipeIngredient,
+  supplier,
+  type UnitCode,
+} from '../db/schema/inventory.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { toCsv } from '../reports/report-csv.service.js';
 
@@ -27,8 +34,10 @@ import {
   IsCountryCodes,
 } from './dto/create-ingredient.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
-import { notFoundError } from './inventory-errors.js';
+import { sourcedIngredientFieldErrors } from './ingredient-rules.js';
+import { inventoryRowError, notFoundError } from './inventory-errors.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
+import { sourceRecipeErrorCode } from './recipe-rules.js';
 
 const LABEL_FLAGS = [
   'geneticallyModified',
@@ -63,6 +72,19 @@ class IngredientImportDto extends PickType(CreateIngredientDto, [
 
   @IsCountryCodes()
   beefOrigins?: string[];
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  sourced?: boolean;
+
+  @ValidateIf(({ sourced }: IngredientImportDto) => sourced !== true)
+  price?: string;
+
+  @ValidateIf(({ sourced }: IngredientImportDto) => sourced !== true)
+  eligibleQuantity?: string;
+
+  @ValidateIf(({ sourced }: IngredientImportDto) => sourced !== true)
+  eligibleQuantityUnitCode?: UnitCode;
 }
 
 const NAME_PREFIX = 'name.';
@@ -73,6 +95,7 @@ export const INGREDIENT_IMPORT_COLUMNS = [
   ...csvLocalizedColumns(NAME_PREFIX),
   'brand',
   'supplier',
+  'recipe',
   'unitCode',
   'price',
   'eligibleQuantity',
@@ -93,9 +116,10 @@ const listOf = (cell: string) => cell.split(/[\s,、;；]+/).filter(Boolean);
 
 const LABEL_COLUMNS = new Set<string>([...LABEL_LISTS, ...LABEL_FLAGS]);
 
-const toPlain = (csvRecord: CsvRecord) => {
+const toPlain = (csvRecord: CsvRecord, sourced: boolean) => {
   const {
-    supplier: _,
+    recipe: _,
+    supplier: __,
     shelfLifeDays,
     openedShelfLifeDays,
     unlimitedStock,
@@ -104,6 +128,7 @@ const toPlain = (csvRecord: CsvRecord) => {
   const name = csvLocalizedText(record, NAME_PREFIX);
 
   return {
+    ...(sourced && { sourced }),
     ...Object.fromEntries(
       Object.entries(record)
         .filter(
@@ -135,6 +160,17 @@ const toPlain = (csvRecord: CsvRecord) => {
 const supplierNameOf = (record: CsvRecord | undefined) =>
   record?.supplier?.trim() || null;
 
+const recipeNameOf = (record: CsvRecord | undefined) =>
+  record?.recipe?.trim() || null;
+
+const animalOriginsOf = ({ beefOrigins, porkOrigins }: IngredientImportDto) =>
+  porkOrigins || beefOrigins
+    ? {
+        ...(porkOrigins && { pork: porkOrigins }),
+        ...(beefOrigins && { beef: beefOrigins }),
+      }
+    : null;
+
 @Injectable()
 export class IngredientImportService {
   constructor(
@@ -154,6 +190,7 @@ export class IngredientImportService {
         '抹茶粉',
         '森半宇治抹茶粉 PCT-2 茗（無糖）',
         '全國食材廣場',
+        '',
         'GRM',
         '950.00',
         '100',
@@ -175,6 +212,36 @@ export class IngredientImportService {
         'false',
         'false',
       ],
+      [
+        '抹茶奶酪',
+        'Matcha Panna Cotta',
+        '抹茶パンナコッタ',
+        '말차 판나코타',
+        '抹茶奶酪',
+        '',
+        '',
+        '抹茶奶酪',
+        'GRM',
+        '',
+        '',
+        '',
+        '300',
+        '',
+        '',
+        'false',
+        '',
+        '公克',
+        '',
+        '自製',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+      ],
     ]);
   }
 
@@ -188,8 +255,7 @@ export class IngredientImportService {
       actor: ImportActor;
     },
   ): Promise<ImportResultDto> {
-    const [rows, ingredients, suppliers] = await Promise.all([
-      validateCsvRows(file, IngredientImportDto, toPlain),
+    const [ingredients, suppliers, recipes, recipeLines] = await Promise.all([
       this.db
         .select()
         .from(ingredient)
@@ -198,9 +264,62 @@ export class IngredientImportService {
         .select({ id: supplier.id, name: supplier.name })
         .from(supplier)
         .where(eq(supplier.organizationId, organizationId)),
+      this.db
+        .select()
+        .from(recipe)
+        .where(eq(recipe.organizationId, organizationId)),
+      this.db
+        .select({
+          ingredientId: recipeIngredient.ingredientId,
+          recipeId: recipeIngredient.recipeId,
+        })
+        .from(recipeIngredient)
+        .innerJoin(recipe, eq(recipe.id, recipeIngredient.recipeId))
+        .where(eq(recipe.organizationId, organizationId)),
     ]);
     const suppliersNamed = (name: string) =>
       suppliers.filter((found) => found.name.trim() === name);
+    const recipesNamed = (name: string | null) =>
+      name
+        ? recipes.filter((found) => found.name['zh-TW']?.trim() === name)
+        : [];
+    const ingredientsOf = (record: CsvRecord | undefined) =>
+      ingredients.filter(
+        ({ name }) =>
+          name['zh-TW']?.trim() === record?.[MATCHED_NAME_COLUMN]?.trim(),
+      );
+
+    const rows = await validateCsvRows(file, IngredientImportDto, (record) =>
+      toPlain(
+        record,
+        Boolean(recipeNameOf(record)) ||
+          ingredientsOf(record).some(({ recipeId }) => recipeId),
+      ),
+    );
+
+    const linked = rows.flatMap(({ record }) =>
+      recipesNamed(recipeNameOf(record))
+        .slice(0, 1)
+        .map(({ id }) => ({
+          ingredientId: ingredientsOf(record)[0]?.id,
+          recipeId: id,
+        })),
+    );
+    const linkedIds = new Set(linked.map(({ ingredientId }) => ingredientId));
+    const kept = ingredients.filter(
+      ({ id, recipeId }) => recipeId && !linkedIds.has(id),
+    );
+    const sourcedIds = new Set([...linkedIds, ...kept.map(({ id }) => id)]);
+    const sourceRecipeIds = new Set(
+      [...linked, ...kept].map(({ recipeId }) => recipeId),
+    );
+    const isNested = (recipeId: string, ingredientId: string | undefined) =>
+      recipeLines.some(
+        (line) =>
+          (line.recipeId === recipeId && sourcedIds.has(line.ingredientId)) ||
+          (line.ingredientId === ingredientId &&
+            sourceRecipeIds.has(line.recipeId)),
+      );
 
     const planned = planImportRows(
       rows,
@@ -217,11 +336,50 @@ export class IngredientImportService {
           const supplierMatches = supplierName
             ? suppliersNamed(supplierName).length
             : 1;
+          const recipeName = recipeNameOf(record);
+          const [source, ...sameNamed] = recipesNamed(recipeName);
+          const sourceErrorCode =
+            source &&
+            (sourceRecipeErrorCode(source, data.unitCode) ??
+              (isNested(source.id, existing?.id)
+                ? 'sourceRecipeNested'
+                : null));
           const { eligibleQuantityUnitCode, inventoryLevel, unitCode } = data;
 
           return [
-            ...(existing?.recipeId
-              ? [importRowError('importIngredientSourced', MATCHED_NAME_COLUMN)]
+            ...(recipeName && (!source || sameNamed.length)
+              ? [
+                  importRowError(
+                    source ? 'importNameAmbiguous' : 'importRecipeNotFound',
+                    'recipe',
+                  ),
+                ]
+              : sourceErrorCode
+                ? [inventoryRowError(sourceErrorCode, 'recipe')]
+                : []),
+            ...(recipeName &&
+            existing &&
+            !existing.recipeId &&
+            sourcedIngredientFieldErrors(existing).length
+              ? [importRowError('importIngredientPurchased', 'recipe')]
+              : []),
+            ...(data.sourced
+              ? sourcedIngredientFieldErrors({
+                  ...data,
+                  animalOrigins: animalOriginsOf(data),
+                  supplierId: supplierName,
+                }).map(({ code, field }) =>
+                  inventoryRowError(
+                    code,
+                    field === 'supplierId'
+                      ? 'supplier'
+                      : field !== 'animalOrigins'
+                        ? field
+                        : data.porkOrigins
+                          ? 'porkOrigins'
+                          : 'beefOrigins',
+                  ),
+                )
               : []),
             ...(existing && inventoryLevel != null
               ? [
@@ -234,7 +392,7 @@ export class IngredientImportService {
             ...(existing && existing.unitCode !== unitCode
               ? [importRowError('importUnitCodeOnUpdate', 'unitCode')]
               : []),
-            ...(supplierMatches === 1
+            ...(data.sourced || supplierMatches === 1
               ? []
               : [
                   importRowError(
@@ -244,7 +402,8 @@ export class IngredientImportService {
                     'supplier',
                   ),
                 ]),
-            ...(eligibleQuantityUnitCode &&
+            ...(!data.sourced &&
+            eligibleQuantityUnitCode &&
             !COMPATIBLE_UNIT_CODES[unitCode].includes(eligibleQuantityUnitCode)
               ? [
                   importRowError(
@@ -280,17 +439,23 @@ export class IngredientImportService {
       for (const planRow of planned) {
         const { record, data, existing } = planRow;
         if (!data) continue;
-        const { beefOrigins, inventoryLevel, porkOrigins, ...fields } = data;
+        const {
+          beefOrigins,
+          inventoryLevel,
+          porkOrigins,
+          sourced: _,
+          ...fields
+        } = data;
         const supplierName = supplierNameOf(record);
         const values = {
           ...fields,
           ...((porkOrigins || beefOrigins) && {
             animalOrigins: {
               ...existing?.animalOrigins,
-              ...(porkOrigins && { pork: porkOrigins }),
-              ...(beefOrigins && { beef: beefOrigins }),
+              ...animalOriginsOf(data),
             },
           }),
+          recipeId: recipesNamed(recipeNameOf(record))[0]?.id,
           supplierId: supplierName ? suppliersNamed(supplierName)[0].id : null,
         };
 
