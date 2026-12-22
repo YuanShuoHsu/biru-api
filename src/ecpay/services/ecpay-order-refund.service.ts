@@ -396,6 +396,8 @@ export class EcpayOrderRefundService {
           .where(eq(order.id, claimed.orderId));
       }
 
+      await this.couponsService.revokeUnearnedSpendCoupons(tx, claimed.orderId);
+
       await tx
         .update(refund)
         .set({ status: 'settled' })

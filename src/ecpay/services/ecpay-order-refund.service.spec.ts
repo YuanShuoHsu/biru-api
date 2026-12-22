@@ -1,12 +1,14 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { I18nService } from 'nestjs-i18n';
 
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
+import { order } from '../../db/schema/orders.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { REFUND_SETTLED_EVENT } from '../../events/refund-settled.event.js';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
@@ -24,6 +26,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
   const invalidInvoice = vi.fn();
   const getIssue = vi.fn();
   const inferItemDiscounts = vi.fn();
+  const revokeUnearnedSpendCoupons = vi.fn();
 
   beforeAll(async () => {
     client = createPGlite();
@@ -36,7 +39,11 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
       {} as never,
       {} as never,
       { getIssue } as never,
-      { inferItemDiscounts, restore: vi.fn() } as never,
+      {
+        inferItemDiscounts,
+        restore: vi.fn(),
+        revokeUnearnedSpendCoupons,
+      } as never,
       { restoreAll: vi.fn() } as never,
       { revokeForOrder: vi.fn() } as never,
       new EventEmitter2(),
@@ -51,6 +58,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
 
   beforeEach(async () => {
     inferItemDiscounts.mockReset().mockResolvedValue(null);
+    revokeUnearnedSpendCoupons.mockReset();
     await client.exec(
       'truncate refund, order_item, "order", organization cascade',
     );
@@ -84,6 +92,24 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
     expect(
       (await client.query('select channel, status, amount from refund')).rows,
     ).toEqual([{ channel: 'manual', status: 'settled', amount: '100.00' }]);
+  });
+
+  it('全額退款把訂單轉為已退款後，才收回這筆消費發出的滿額券', async () => {
+    const statuses: unknown[] = [];
+    revokeUnearnedSpendCoupons.mockImplementation(
+      async (tx: DrizzleDB, orderId: string) => {
+        statuses.push(
+          ...(await tx
+            .select({ orderStatus: order.orderStatus })
+            .from(order)
+            .where(eq(order.id, orderId))),
+        );
+      },
+    );
+
+    await refundOf('cash');
+
+    expect(statuses).toEqual([{ orderStatus: 'OrderReturned' }]);
   });
 
   it('門市或訂單不存在時回 404 並帶錯誤代碼', async () => {
@@ -554,7 +580,11 @@ describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', (
       {} as never,
       { isAvailable: true, queryCreditDetail } as never,
       { getIssue } as never,
-      { inferItemDiscounts: vi.fn(), restore: vi.fn() } as never,
+      {
+        inferItemDiscounts: vi.fn(),
+        restore: vi.fn(),
+        revokeUnearnedSpendCoupons: vi.fn(),
+      } as never,
       { restoreAll: vi.fn() } as never,
       { revokeForOrder } as never,
       eventEmitter,

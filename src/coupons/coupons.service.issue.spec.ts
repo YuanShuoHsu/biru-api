@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -179,6 +181,7 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
       createdAt: new Date('2026-02-10T00:00:00Z'),
       id: 'issued-before',
       source: 'spend',
+      sourceOrderId: 'old',
       userId: 'may',
     });
 
@@ -474,5 +477,230 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
       service.issueBirthdayCoupons(new Date('2026-05-01T00:00:00Z')),
     ).resolves.toBe(0);
     await expect(wallet()).resolves.toEqual([]);
+  });
+
+  describe('滿額券的來源訂單', () => {
+    beforeEach(async () => {
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+           values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+      );
+      await db.insert(coupon).values({
+        code: 'SPEND',
+        createdAt: new Date('2026-03-01T00:00:00Z'),
+        discountType: 'fixed',
+        discountValue: '30',
+        id: 'spend',
+        issueMinSpend: '200',
+        issueTrigger: 'spend',
+      });
+      await paidOrder('a', '2026-03-05T00:00:00Z');
+    });
+
+    const openWallet = () => service['issueEligibleCoupons']('org', 'may');
+
+    const revoke = (orderId = 'a') =>
+      service.revokeUnearnedSpendCoupons(db as unknown as DrizzleDB, orderId);
+
+    const sourceOrders = async () =>
+      (
+        await db
+          .select({ sourceOrderId: userCoupon.sourceOrderId })
+          .from(userCoupon)
+          .where(eq(userCoupon.couponId, 'spend'))
+          .orderBy(userCoupon.sourceOrderId)
+      ).map(({ sourceOrderId }) => sourceOrderId);
+
+    const refundOrder = (amount: number, status = 'settled') =>
+      client.query(
+        `insert into refund (id, order_id, amount, scope, channel, status) values (gen_random_uuid(), 'a', $1, 'partial', 'manual', $2)`,
+        [amount, status],
+      );
+
+    const setStatus = (status: string) =>
+      client.query(`update "order" set order_status = $1 where id = 'a'`, [
+        status,
+      ]);
+
+    it('每筆達標訂單發一張並記下訂單', async () => {
+      await paidOrder('b', '2026-03-06T00:00:00Z');
+
+      await openWallet();
+      await openWallet();
+
+      await expect(sourceOrders()).resolves.toEqual(['a', 'b']);
+    });
+
+    it('依序鎖會員、訂單、券，與退款先鎖訂單再更新券的順序一致', async () => {
+      await db
+        .update(coupon)
+        .set({ totalLimit: 5 })
+        .where(eq(coupon.id, 'spend'));
+      const locks: string[] = [];
+      const logged = drizzle(client, {
+        logger: {
+          logQuery: (query) => {
+            const [, table, strength] =
+              / from "(\w+)".* for (no key update|share|update)$/.exec(query) ??
+              [];
+            if (strength) locks.push(`${table}:${strength}`);
+          },
+        },
+        schema,
+      });
+
+      await new CouponsService(
+        logged as unknown as DrizzleDB,
+        {} as OrderPricingService,
+      )['issueEligibleCoupons']('org', 'may');
+
+      expect(locks).toEqual([
+        'user:no key update',
+        'order:share',
+        'coupon:update',
+      ]);
+      await expect(sourceOrders()).resolves.toEqual(['a']);
+    });
+
+    it('全額退款後收回未使用的券，不影響其他訂單的券，也不會再補發', async () => {
+      await paidOrder('b', '2026-03-06T00:00:00Z');
+      await openWallet();
+      await setStatus('OrderReturned');
+
+      await revoke();
+      await openWallet();
+
+      await expect(sourceOrders()).resolves.toEqual(['b']);
+    });
+
+    it('退款後不追回已使用的券，之後達標的訂單照常發券', async () => {
+      await openWallet();
+      await db
+        .update(userCoupon)
+        .set({ usedAt: new Date() })
+        .where(eq(userCoupon.sourceOrderId, 'a'));
+      await setStatus('OrderReturned');
+
+      await revoke();
+      await paidOrder('b', '2026-03-06T00:00:00Z');
+      await openWallet();
+
+      await expect(sourceOrders()).resolves.toEqual(['a', 'b']);
+    });
+
+    it('部分退款後實付仍達門檻就保留，低於門檻才收回且不再補發', async () => {
+      await openWallet();
+
+      await refundOrder(100);
+      await revoke();
+      await expect(sourceOrders()).resolves.toEqual(['a']);
+
+      await refundOrder(1);
+      await revoke();
+      await openWallet();
+      await expect(sourceOrders()).resolves.toEqual([]);
+    });
+
+    it('退刷結果未明的退款還不收回', async () => {
+      await openWallet();
+      await refundOrder(200, 'pending');
+
+      await revoke();
+
+      await expect(sourceOrders()).resolves.toEqual(['a']);
+    });
+
+    it('發券後才調高門檻，不會因小額退款收回', async () => {
+      await openWallet();
+      await db
+        .update(coupon)
+        .set({ issueMinSpend: '500' })
+        .where(eq(coupon.id, 'spend'));
+      await refundOrder(1);
+
+      await revoke();
+
+      await expect(sourceOrders()).resolves.toEqual(['a']);
+    });
+
+    it('打開錢包前就退到低於門檻的訂單不發券', async () => {
+      await refundOrder(150);
+
+      await openWallet();
+
+      await expect(sourceOrders()).resolves.toEqual([]);
+    });
+
+    it('現金單退回待付款時收回，重新收款後再發一張', async () => {
+      await openWallet();
+      await client.query(
+        `update "order" set order_status = 'OrderPaymentDue', payment_date = null where id = 'a'`,
+      );
+      await revoke();
+      await expect(sourceOrders()).resolves.toEqual([]);
+
+      await client.query(
+        `update "order" set order_status = 'OrderProcessing', payment_date = '2026-03-07' where id = 'a'`,
+      );
+      await openWallet();
+      await expect(sourceOrders()).resolves.toEqual(['a']);
+    });
+
+    it('還券時來源訂單已退款就一併收回', async () => {
+      await openWallet();
+      await paidOrder('b', '2026-02-06T00:00:00Z');
+      await db
+        .update(userCoupon)
+        .set({ orderId: 'b', usedAt: new Date() })
+        .where(eq(userCoupon.sourceOrderId, 'a'));
+      await setStatus('OrderReturned');
+      await revoke();
+      await expect(sourceOrders()).resolves.toEqual(['a']);
+
+      await service.restore(db as unknown as DrizzleDB, {
+        code: 'SPEND',
+        orderId: 'b',
+      });
+
+      await expect(sourceOrders()).resolves.toEqual([]);
+    });
+
+    it('0367 依付款與發券先後把既有的滿額券對回訂單', async () => {
+      await paidOrder('b', '2026-03-06T00:00:00Z');
+      await paidOrder('before-start', '2026-02-01T00:00:00Z');
+      await db.insert(userCoupon).values(
+        ['first', 'second', 'extra'].map((id, index) => ({
+          couponId: 'spend',
+          createdAt: new Date(Date.UTC(2026, 2, 10 + index)),
+          id,
+          source: 'spend' as const,
+          userId: 'may',
+        })),
+      );
+      const backfill = readFileSync(
+        './drizzle/0367_user_coupon_source_order.sql',
+        'utf8',
+      )
+        .split('--> statement-breakpoint')
+        .at(-1)!;
+
+      await client.exec(backfill);
+      await openWallet();
+
+      await expect(
+        db
+          .select({
+            id: userCoupon.id,
+            sourceOrderId: userCoupon.sourceOrderId,
+          })
+          .from(userCoupon)
+          .where(eq(userCoupon.couponId, 'spend'))
+          .orderBy(userCoupon.createdAt),
+      ).resolves.toEqual([
+        { id: 'first', sourceOrderId: 'a' },
+        { id: 'second', sourceOrderId: 'b' },
+        { id: 'extra', sourceOrderId: null },
+      ]);
+    });
   });
 });

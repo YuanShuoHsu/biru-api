@@ -2570,6 +2570,13 @@
       "when": 1797929181407,
       "tag": "0366_member_tier_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 367,
+      "version": "7",
+      "when": 1797931563716,
+      "tag": "0367_user_coupon_source_order",
+      "breakpoints": true
     }
   ]
 }
