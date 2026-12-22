@@ -353,27 +353,29 @@ describe('StoreCatalogService', () => {
       name: name('紅茶'),
     });
 
-    const sections = await service.sections(ORG);
-    const { data } = await service.items(ORG, { limit: 100 });
+    try {
+      const sections = await service.sections(ORG);
+      const { data } = await service.items(ORG, { limit: 100 });
 
-    expect(
-      sections.flatMap(({ id, hiddenByParent }) =>
-        hiddenByParent ? [id] : [],
-      ),
-    ).toEqual(['tea']);
-    expect(
-      data.flatMap(({ id, catalogSectionHidden }) =>
-        catalogSectionHidden ? [id] : [],
-      ),
-    ).toEqual(['americano', 'latte', 'mocha', 'black-tea']);
-    expect(
-      (await service.sections(OTHER_ORG)).some(
-        ({ hiddenByParent }) => hiddenByParent,
-      ),
-    ).toBe(false);
-
-    await db.delete(catalogItem).where(eq(catalogItem.id, 'black-tea'));
-    await db.delete(catalogSection).where(eq(catalogSection.id, 'tea'));
+      expect(
+        sections.flatMap(({ id, hiddenByParent }) =>
+          hiddenByParent ? [id] : [],
+        ),
+      ).toEqual(['tea']);
+      expect(
+        data.flatMap(({ id, catalogSectionHidden }) =>
+          catalogSectionHidden ? [id] : [],
+        ),
+      ).toEqual(['americano', 'latte', 'mocha', 'black-tea']);
+      expect(
+        (await service.sections(OTHER_ORG)).some(
+          ({ hiddenByParent }) => hiddenByParent,
+        ),
+      ).toBe(false);
+    } finally {
+      await db.delete(catalogItem).where(eq(catalogItem.id, 'black-tea'));
+      await db.delete(catalogSection).where(eq(catalogSection.id, 'tea'));
+    }
   });
 
   it('lists brand and own modifiers with the store’s settings, defaults when it has none', async () => {
