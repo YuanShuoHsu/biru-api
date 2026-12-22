@@ -12,6 +12,8 @@ import { cashDevice, cashDeviceEvent } from '../../db/schema/cash-devices.js';
 import {
   catalogItem,
   catalogItemAddOn,
+  catalogItemComboChoice,
+  catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifier,
@@ -133,10 +135,12 @@ export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
   purchaseOrder,
   kitchenStation,
   tablet: tabletDevice,
+  catalogItemComboGroup,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   catalogItemAddOn,
+  catalogItemComboChoice,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifierRule,
@@ -265,6 +269,17 @@ const FK_LABEL_SOURCES: Partial<
     addOnCatalogItemId: { table: catalogItem, column: 'name' },
     addOnCatalogSectionId: { table: catalogSection, column: 'name' },
     catalogItemId: { table: catalogItem, column: 'name' },
+  },
+  catalogItemComboGroup: {
+    catalogItemId: { table: catalogItem, column: 'name' },
+  },
+  catalogItemComboChoice: {
+    catalogItemComboGroupId: {
+      table: catalogItemComboGroup,
+      column: 'displayName',
+    },
+    choiceCatalogItemId: { table: catalogItem, column: 'name' },
+    choiceCatalogSectionId: { table: catalogSection, column: 'name' },
   },
   order: {
     userId: { table: user, column: 'name' },

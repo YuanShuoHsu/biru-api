@@ -79,6 +79,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   cashDevice: null,
   catalogItem: null,
   catalogItemAddOn: null,
+  catalogItemComboGroup: null,
   catalogItemModifierGroup: null,
   catalogModifier: null,
   catalogModifierGroup: null,
