@@ -2577,6 +2577,13 @@
       "when": 1797930712204,
       "tag": "0367_catalog_store_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 368,
+      "version": "7",
+      "when": 1797933376068,
+      "tag": "0368_user_coupon_source_order",
+      "breakpoints": true
     }
   ]
 }

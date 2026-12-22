@@ -665,20 +665,25 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
       await expect(sourceOrders()).resolves.toEqual([]);
     });
 
-    it('0367 依付款與發券先後把既有的滿額券對回訂單', async () => {
+    it('0368 依付款與發券先後把既有的滿額券對回訂單，開始前發的不對', async () => {
       await paidOrder('b', '2026-03-06T00:00:00Z');
       await paidOrder('before-start', '2026-02-01T00:00:00Z');
       await db.insert(userCoupon).values(
-        ['first', 'second', 'extra'].map((id, index) => ({
+        [
+          ['earlier', '2026-02-10'],
+          ['first', '2026-03-10'],
+          ['second', '2026-03-11'],
+          ['extra', '2026-03-12'],
+        ].map(([id, createdAt]) => ({
           couponId: 'spend',
-          createdAt: new Date(Date.UTC(2026, 2, 10 + index)),
+          createdAt: new Date(createdAt),
           id,
           source: 'spend' as const,
           userId: 'may',
         })),
       );
       const backfill = readFileSync(
-        './drizzle/0367_user_coupon_source_order.sql',
+        './drizzle/0368_user_coupon_source_order.sql',
         'utf8',
       )
         .split('--> statement-breakpoint')
@@ -697,6 +702,7 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
           .where(eq(userCoupon.couponId, 'spend'))
           .orderBy(userCoupon.createdAt),
       ).resolves.toEqual([
+        { id: 'earlier', sourceOrderId: null },
         { id: 'first', sourceOrderId: 'a' },
         { id: 'second', sourceOrderId: 'b' },
         { id: 'extra', sourceOrderId: null },

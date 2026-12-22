@@ -1576,10 +1576,11 @@ export class OrdersService {
     for (const { discountCode, id, sellerId } of updated) {
       if (rule.recordsPayment) await this.pointsService.earnForOrder(tx, id);
 
-      if (rule.withdrawsPoints) {
+      if (rule.withdrawsPoints)
         await this.pointsService.withdrawUnusedEarn(tx, id);
+
+      if (rule.revokesSpendCoupons)
         await this.couponsService.revokeUnearnedSpendCoupons(tx, id);
-      }
 
       if (rule.revokesPoints)
         await this.pointsService.revokeForCancelledOrder(tx, id);

@@ -32,6 +32,7 @@ export interface OrderTransitionRule {
   restoresCoupon?: boolean;
   restoresInventory?: boolean;
   revokesPoints?: boolean;
+  revokesSpendCoupons?: boolean;
   toStatus: OrderStatus;
   triggers: readonly OrderTransitionTrigger[];
   where?: () => SQL;
@@ -93,6 +94,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     fromStatus: 'OrderProcessing',
     toStatus: 'OrderPaymentDue',
     triggers: ['admin'],
+    revokesSpendCoupons: true,
     withdrawsPoints: true,
   },
   {
