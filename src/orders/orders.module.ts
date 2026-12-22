@@ -5,6 +5,7 @@ import { InventoryModule } from '../inventory/inventory.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 import { PointsModule } from '../points/points.module.js';
 import { NotificationsModule } from '../push/notifications.module.js';
+import { TabletsModule } from '../tablets/tablets.module.js';
 
 import { DineInTablesController } from './dine-in-tables.controller.js';
 import { FrequentItemsService } from './frequent-items.service.js';
@@ -41,6 +42,7 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     NotificationsModule,
     OrderPricingModule,
     PointsModule,
+    TabletsModule,
   ],
   controllers: [
     DineInTablesController,

@@ -32,11 +32,26 @@ import { localizedTextSql } from '../common/utils/localized-text.js';
 import { getOrganizationCurrency } from '../common/utils/organizations.js';
 import {
   catalogItem,
+  catalogModifier,
+  catalogModifierGroup,
   catalogSection,
   type CatalogItem,
+  type CatalogModifier,
+  type CatalogSection,
 } from '../db/schema/catalog.js';
 import type { LocalizedText } from '../db/schema/enums.js';
-import { menu, menuItem, offer, type Offer } from '../db/schema/menus.js';
+import {
+  menu,
+  menuItem,
+  menuSection,
+  modifier,
+  offer,
+  type ItemAvailability,
+  type MenuSection,
+  type Modifier,
+  type Offer,
+} from '../db/schema/menus.js';
+import { orderModeEnum } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
@@ -44,6 +59,12 @@ import {
   withoutImage,
   type WithImageRef,
 } from '../images/image-url.js';
+import {
+  recipeLabelsOf,
+  UNDERIVABLE_LABELS,
+  type RecipeLabels,
+} from '../inventory/recipe-labels.js';
+import { ownedByStore } from '../menus/store-catalog-reads.js';
 
 import { notFoundError } from './catalog-errors.js';
 import {
@@ -70,6 +91,7 @@ export type StoreCatalogItem = WithImageRef<CatalogItem> & {
     menuItemId: string;
     listed: boolean;
     offer: (Offer & { priceCurrency: string }) | null;
+    labels: RecipeLabels;
   } | null;
 };
 
@@ -81,6 +103,25 @@ export type CatalogItemListing = {
   menuItemId: string;
   listed: boolean;
   offer: (Offer & { priceCurrency: string }) | null;
+};
+
+export type StoreCatalogSection = WithImageRef<CatalogSection> & {
+  settings: Pick<MenuSection, 'hidden' | 'kitchenStationId'>;
+};
+
+export type StoreCatalogModifier = WithImageRef<CatalogModifier> & {
+  catalogModifierGroupName: LocalizedText;
+  ownerOrganizationId: string | null;
+  priceCurrency: string;
+  settings: Pick<
+    Modifier,
+    | 'autoSoldOut'
+    | 'availableModes'
+    | 'dailyLimit'
+    | 'eligibleQuantity'
+    | 'inventoryLevel'
+    | 'priceAdjustment'
+  > & { availability: ItemAvailability };
 };
 
 @Injectable()
@@ -247,9 +288,10 @@ export class StoreCatalogService {
     const menuItemIds = rows.flatMap(({ menuItemId }) =>
       menuItemId ? [menuItemId] : [],
     );
-    const [data, offerByMenuItemId] = await Promise.all([
+    const [data, offerByMenuItemId, labels] = await Promise.all([
       withImageRefs(this.db, catalogItem, rows),
       this.firstOffers(menuItemIds),
+      recipeLabelsOf(this.db, organizationId, menuItemIds),
     ]);
 
     return {
@@ -263,12 +305,116 @@ export class StoreCatalogService {
                 menuItemId,
                 listed: found?.availability !== 'Discontinued',
                 offer: found ? { ...found, priceCurrency } : null,
+                labels: labels.menuItems.get(menuItemId) ?? UNDERIVABLE_LABELS,
               }
             : null,
         };
       }),
       total,
     };
+  }
+
+  async sections(organizationId: string): Promise<StoreCatalogSection[]> {
+    const rows = await this.db
+      .select({
+        ...withoutImage(getTableColumns(catalogSection)),
+        hidden: menuSection.hidden,
+        kitchenStationId: menuSection.kitchenStationId,
+      })
+      .from(catalogSection)
+      .leftJoin(menu, eq(menu.organizationId, organizationId))
+      .leftJoin(
+        menuSection,
+        and(
+          eq(menuSection.menuId, menu.id),
+          eq(menuSection.catalogSectionId, catalogSection.id),
+        ),
+      )
+      .where(ownedByStore(catalogSection.ownerOrganizationId, organizationId))
+      .orderBy(
+        orderByDirection(catalogSection.ownerOrganizationId, 'asc', 'lowest'),
+        asc(catalogSection.sortOrder),
+        asc(catalogSection.id),
+      );
+
+    return (await withImageRefs(this.db, catalogSection, rows)).map(
+      ({ hidden, kitchenStationId, ...row }) => ({
+        ...row,
+        settings: {
+          hidden: hidden ?? false,
+          kitchenStationId,
+        },
+      }),
+    );
+  }
+
+  async modifiers(organizationId: string): Promise<StoreCatalogModifier[]> {
+    const [rows, priceCurrency] = await Promise.all([
+      this.db
+        .select({
+          ...withoutImage(getTableColumns(catalogModifier)),
+          catalogModifierGroupName: catalogModifierGroup.displayName,
+          ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
+          override: {
+            autoSoldOut: modifier.autoSoldOut,
+            availability: modifier.availability,
+            availableModes: modifier.availableModes,
+            dailyLimit: modifier.dailyLimit,
+            eligibleQuantity: modifier.eligibleQuantity,
+            inventoryLevel: modifier.inventoryLevel,
+            priceAdjustment: modifier.priceAdjustment,
+          },
+        })
+        .from(catalogModifier)
+        .innerJoin(
+          catalogModifierGroup,
+          eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+        )
+        .leftJoin(menu, eq(menu.organizationId, organizationId))
+        .leftJoin(
+          modifier,
+          and(
+            eq(modifier.menuId, menu.id),
+            eq(modifier.catalogModifierId, catalogModifier.id),
+          ),
+        )
+        .where(
+          ownedByStore(
+            catalogModifierGroup.ownerOrganizationId,
+            organizationId,
+          ),
+        )
+        .orderBy(
+          orderByDirection(
+            catalogModifierGroup.ownerOrganizationId,
+            'asc',
+            'lowest',
+          ),
+          asc(catalogModifierGroup.sortOrder),
+          asc(catalogModifierGroup.id),
+          asc(catalogModifier.sortOrder),
+          asc(catalogModifier.id),
+        ),
+      getOrganizationCurrency(this.db, organizationId),
+    ]);
+
+    return (await withImageRefs(this.db, catalogModifier, rows)).map(
+      ({ override, ...row }) => ({
+        ...row,
+        priceCurrency,
+        settings: {
+          autoSoldOut: override?.autoSoldOut ?? false,
+          availability: override?.availability ?? 'InStock',
+          availableModes: override?.availableModes ?? [
+            ...orderModeEnum.enumValues,
+          ],
+          dailyLimit: override?.dailyLimit ?? null,
+          eligibleQuantity: override?.eligibleQuantity ?? null,
+          inventoryLevel: override?.inventoryLevel ?? null,
+          priceAdjustment: override?.priceAdjustment ?? null,
+        },
+      }),
+    );
   }
 
   async listings(catalogItemId: string): Promise<CatalogItemListing[]> {

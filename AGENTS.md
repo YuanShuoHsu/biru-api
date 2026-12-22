@@ -96,7 +96,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | PayrollModule         | `src/payroll/`          | 薪資條件、薪資單，以及官方規則集的匯入                                                         |
 | TasksModule           | `src/tasks/`            | 排程工作：保存期限清除、通知、資料匯入                                                         |
 | InventoryModule       | `src/inventory/`        | 供應商、食材、配方、庫存異動、低庫存提醒                                                       |
-| WaitlistModule        | `src/waitlist/`         | 候位設定與號碼牌                                                                               |
+| WaitlistModule        | `src/waitlist/`         | 候位狀態與號碼牌                                                                               |
 | PrintersModule        | `src/printers/`         | 發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態                                   |
 | StoreLayoutModule     | `src/store-layout/`     | 各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）                                       |
 | AuditModule           | `src/audit/`            | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
@@ -135,7 +135,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `ecpay-merchants.ts` — `organizationInvoiceSetting`（統編、稅籍日期與發票特店）、`organizationPaymentMerchant`（門市自己的金流特店）：`HashKey`／`HashIV` 以 `encryptField(…, 'ecpayMerchant')` 加密，只有平台管理員能寫入，API 絕不回傳
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見「Ingredient Stock」）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
-- `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
+- `waitlist.ts` — `waitlistTicket`；自取與候位的時間、人數分組規則是全品牌常數（`src/common/constants/pickup.ts`、`src/waitlist/waitlist-rules.ts`），不要加回門市欄位（#842）
 - `printers.ts` — `printer`（`purpose` 目前只有發票，`name`、`is_default`、`kitchen_station_id` 留給 #696 的標籤印表機；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
 - `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
@@ -214,7 +214,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 `pnpm tsx scripts/migrate-images-to-storage.ts` 會計算這些資料表、`user.image` 與 `organization.logo` 中剩下的 data URL，以及 `deleted_record` 留存的這些欄位中的 data URL；加 `--apply` 會把可儲存的（`isStorableImageDataUrl`，與 DTO 和下方 hook 接受的格式相同）搬到儲存空間。不可儲存的（格式限制加上前存入的 svg、gif 等，或超過長度上限的）原樣保留，腳本逐列列出並以 exit 1 結束：業務資料表的要從前台或後台重新上傳，`deleted_record` 的等 30 天清除。還原 `deleted_record` 時，留存的可儲存 data URL 圖片也會先轉存到儲存空間再寫回，不可儲存的原樣寫回，之後同樣由腳本列出。要先在讀取該資料庫的每個前端部署設定與本 API 相同的 `S3_PUBLIC_URL`，否則 next/image 會拒絕搬移後的 URL。
 
-會員頭像（`user.image`）與門市 logo（`organization.logo`）的 data URL 也以同樣方式上傳，由 `src/auth/index.ts` 的 better-auth hook 負責，key 為 `user/` 與 `organization/`。hook 只接受空字串、任何標準形式（`URL.href`）的 https URL（例如 Google 的頭像），或符合 `IMAGE_DATA_URL_PATTERN`（`src/common/constants/image.ts`）的 data URL，且長度不超過 `IMAGE_DATA_URL_MAX_LENGTH`；其他字串一律以 `INVALID_IMAGE` 拒絕。它們不是 `IMAGE_KINDS`，所以 `/api/images/:kind` 不提供它們；孤兒清理也會列出它們的前綴。
+會員頭像（`user.image`）與門市 logo（`organization.logo`）的 data URL 也以同樣方式上傳，由 `src/auth/index.ts` 的 better-auth hook 負責，key 為 `user/` 與 `organization/`。hook 只接受 null、空字串、該種類在儲存空間的網址（頭像另收 Google 頭像主機 `lh<數字>.googleusercontent.com`，見 `ImageStorageService.isAllowedUrl`），或符合 `IMAGE_DATA_URL_PATTERN`（`src/common/constants/image.ts`）的 data URL，且長度不超過 `IMAGE_DATA_URL_MAX_LENGTH`；其他字串一律以 `INVALID_IMAGE` 拒絕。Google 登入或連結帶來其他主機的頭像時只略過頭像並記 warning，不擋登入。它們不是 `IMAGE_KINDS`，所以 `/api/images/:kind` 不提供它們；孤兒清理也會列出它們的前綴。
 
 取代或刪除時都不會刪除已儲存的物件；`POST /api/images/orphans/sweep`（平台管理員，除非 `apply: true` 否則只是試跑）會移除每個 kind 前綴下超過 7 天且沒有被參照的物件；全平台每日總覽的 cron 也會在寄出前以 apply 執行它，並在總覽列出刪除數量（key 寫進 log）。它只看執行它的環境的資料庫，所以一個 bucket 只能由一個資料庫的圖片參照，否則另一個環境的圖片會被當成孤兒刪掉。參照包括各資料表的 `image` 欄位（以及 `user.image`、`organization.logo`）、這些資料表在 `deleted_record` 列中的同一欄位，以及最近 7 天內這些資源的 `audit_log` 列中的 `before`，所以被取代的圖片在替換後還會保留 7 天。新的寫入 `image` 的路徑必須帶 `@Audit`（且 `image` 必須不在 `AUDIT_IGNORED_COLUMNS` 裡），寫入 `user.image` 或 `organization.logo` 的路徑必須像 `/update-user`（只記 `image` 的變更）與 `afterUpdateOrganization` 一樣寫 `audit_log`，否則舊圖片一被取代就可能被清掉。連結 Google（`updateUserInfoOnLink`）會在 OAuth callback 中取代頭像，那裡不會執行 after hook，所以由 `databaseHooks.account.create.before` 保留使用者列、`user.update.after` 記錄 `image` 的變更；重新連結已連結的 Google 帳號（`updateAccount`）則不會，所以它取代掉的頭像沒有 7 天的寬限期。
 

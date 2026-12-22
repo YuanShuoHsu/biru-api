@@ -23,7 +23,17 @@ import {
 
 // https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html
 const DELETE_BATCH_SIZE = 1000;
-const GOOGLE_AVATAR_URL = /^https:\/\/lh\d+\.googleusercontent\.com\//;
+const GOOGLE_AVATAR_HOST = /^lh\d+\.googleusercontent\.com$/;
+
+const isGoogleAvatarUrl = (value: string) => {
+  const url = URL.parse(value);
+
+  return (
+    url?.protocol === 'https:' &&
+    url.href === value &&
+    GOOGLE_AVATAR_HOST.test(url.host)
+  );
+};
 
 @Injectable()
 export class ImageStorageService {
@@ -67,12 +77,7 @@ export class ImageStorageService {
     image: T,
   ): Promise<T | string> {
     const parsed = image ? parseImageDataUrl(image) : null;
-    if (
-      image?.startsWith('https://') &&
-      kind !== 'user' &&
-      kind !== 'organization' &&
-      !this.isStoredUrl(kind, image)
-    )
+    if (image?.startsWith('https://') && !this.isAllowedUrl(kind, image))
       throw badRequestError('imageUrlNotAllowed');
     if (!this.storage || !image || !parsed) return image;
 
@@ -104,15 +109,21 @@ export class ImageStorageService {
     );
   }
 
-  // 會員能自填任意 https 網址，原樣公開會讓瀏覽者的瀏覽器連到會員指定的主機
-  publicMemberImage(image: string | null): string | null {
-    return image &&
-      (this.isStoredUrl('user', image) || GOOGLE_AVATAR_URL.test(image))
-      ? image
-      : null;
+  // 收任意 https 網址會讓瀏覽者的瀏覽器連到上傳者指定的主機
+  isAllowedUrl(
+    kind: ImageKind | 'user' | 'organization',
+    url: string,
+  ): boolean {
+    return (
+      this.isStoredUrl(kind, url) || (kind === 'user' && isGoogleAvatarUrl(url))
+    );
   }
 
-  private isStoredUrl(kind: ImageKind | 'user', url: string) {
+  publicMemberImage(image: string | null): string | null {
+    return image && this.isAllowedUrl('user', image) ? image : null;
+  }
+
+  private isStoredUrl(kind: ImageKind | 'user' | 'organization', url: string) {
     if (!this.storage) return false;
 
     const key = url.slice(this.storage.publicUrl.length);
