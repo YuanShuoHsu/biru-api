@@ -94,10 +94,10 @@ describe('IngredientImportService', () => {
       organizationId: ORG,
       name: { 'zh-TW': '牛奶', ...NAME },
       brand: '光泉',
-      unitCode: 'MLT',
+      unitCode: 'GRM',
       price: '90.00',
       eligibleQuantity: '936.000',
-      eligibleQuantityUnitCode: 'MLT',
+      eligibleQuantityUnitCode: 'GRM',
       inventoryLevel: '1000.000',
       lowStockThreshold: '500.000',
     });
@@ -113,7 +113,7 @@ describe('IngredientImportService', () => {
     const result = await run(
       csv(
         HEADER + ',inventoryLevel',
-        `${NAMES('牛奶')},MLT,95,936,MLT,`,
+        `${NAMES('牛奶')},GRM,95,936,GRM,`,
         `${NAMES('抹茶粉')},GRM,950,100,GRM,500`,
       ),
       { dryRun: true },
@@ -197,7 +197,7 @@ describe('IngredientImportService', () => {
     const { rows } = await run(
       csv(
         `${HEADER},brand,supplier,inventoryLevel`,
-        `${NAMES('牛奶')},MLT,95,936,MLT,,宇治,`,
+        `${NAMES('牛奶')},GRM,95,936,GRM,,宇治,`,
       ),
     );
 
@@ -235,14 +235,14 @@ describe('IngredientImportService', () => {
       .where(eq(ingredient.id, 'milk'));
 
     await expect(
-      run(csv(HEADER, `${NAMES('牛奶')},MLT,90,936,MLT`), { dryRun: true }),
+      run(csv(HEADER, `${NAMES('牛奶')},GRM,90,936,GRM`), { dryRun: true }),
     ).resolves.toEqual({ rows: [{ row: 2, action: 'update', errors: [] }] });
   });
 
   it('既有食材的列帶庫存時拒絕，期初庫存只用在新增', async () => {
     const file = csv(
       `${HEADER},inventoryLevel`,
-      `${NAMES('牛奶')},MLT,95,936,MLT,400`,
+      `${NAMES('牛奶')},GRM,95,936,GRM,400`,
     );
 
     expect((await run(file, { dryRun: true })).rows).toEqual([
@@ -267,13 +267,41 @@ describe('IngredientImportService', () => {
     expect(await db.select().from(inventoryTransaction)).toEqual([]);
   });
 
+  it('既有食材的計量單位與檔案不同時拒絕，庫存與食譜用量不會換算', async () => {
+    await db
+      .update(ingredient)
+      .set({ unitCode: 'MLT' })
+      .where(eq(ingredient.id, 'milk'));
+    const file = csv(HEADER, `${NAMES('牛奶')},GRM,95,936,GRM`);
+
+    expect((await run(file, { dryRun: true })).rows).toEqual([
+      {
+        row: 2,
+        action: 'error',
+        errors: [
+          {
+            column: 'unitCode',
+            code: 'importUnitCodeOnUpdate',
+            message: 'importUnitCodeOnUpdate',
+          },
+        ],
+      },
+    ]);
+    await expect(run(file)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'importRowsInvalid' }),
+    });
+    expect(await ingredients()).toMatchObject([
+      { id: 'milk', unitCode: 'MLT', price: '90.00' },
+    ]);
+  });
+
   it('新增的食材依 CSV 順序排在最前面，沒有變更的更新列不記異動', async () => {
     const { rows } = await run(
       csv(
         `${HEADER},brand`,
         `${NAMES('甲')},GRM,1,1,GRM,`,
         `${NAMES('乙')},GRM,1,1,GRM,`,
-        `${NAMES('牛奶')},MLT,90,936,MLT,光泉`,
+        `${NAMES('牛奶')},GRM,90,936,GRM,光泉`,
       ),
     );
 
@@ -310,7 +338,7 @@ describe('IngredientImportService', () => {
       id: 'syrup',
       organizationId: ORG,
       name: { 'zh-TW': '糖漿' },
-      unitCode: 'MLT',
+      unitCode: 'GRM',
       recipeId: 'syrup-recipe',
     });
 
@@ -318,7 +346,7 @@ describe('IngredientImportService', () => {
       `${HEADER},supplier`,
       `${NAMES('抹茶粉')},GRM,950,100,GRM,`,
       `${NAMES('可可粉')},GRM,950,100,MLT,不存在`,
-      `${NAMES('糖漿')},MLT,1,1,MLT,`,
+      `${NAMES('糖漿')},GRM,1,1,GRM,`,
       `可可,,,,,GRM,950,100,GRM,`,
     );
 
@@ -398,7 +426,7 @@ describe('IngredientImportService', () => {
       id: 'milk-2',
       organizationId: ORG,
       name: { 'zh-TW': '牛奶' },
-      unitCode: 'MLT',
+      unitCode: 'GRM',
     });
     await db
       .insert(supplier)
@@ -409,7 +437,7 @@ describe('IngredientImportService', () => {
         `${HEADER},supplier`,
         `${NAMES('甲')},GRM,1,1,GRM,`,
         `${NAMES('甲')},GRM,1,1,GRM,`,
-        `${NAMES('牛奶')},MLT,1,1,MLT,`,
+        `${NAMES('牛奶')},GRM,1,1,GRM,`,
         `${NAMES('乙')},GRM,1,1,GRM,宇治`,
       ),
       { dryRun: true },
@@ -433,7 +461,7 @@ describe('IngredientImportService', () => {
         csv(
           `${HEADER},note,inventoryLevel`,
           `${NAMES('甲')},GRM,1,1,GRM,ok,10`,
-          `${NAMES('牛奶')},MLT,1,1,MLT,ok,`,
+          `${NAMES('牛奶')},GRM,1,1,GRM,ok,`,
           `${NAMES('乙')},GRM,1,1,GRM,"\u0000",`,
         ),
       ),
@@ -454,13 +482,13 @@ describe('IngredientImportService', () => {
       }),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
-      run(csv(HEADER, `${NAMES('牛奶')},MLT,1,1,MLT`), {
+      run(csv(HEADER, `${NAMES('牛奶')},GRM,1,1,GRM`), {
         dryRun: true,
         canUpdate: false,
       }),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
-      run(csv(HEADER, `${NAMES('牛奶')},MLT,1,1,MLT`), {
+      run(csv(HEADER, `${NAMES('牛奶')},GRM,1,1,GRM`), {
         dryRun: true,
         canCreate: false,
       }),

@@ -78,7 +78,9 @@ import {
   notFoundError,
 } from './organization-errors.js';
 
-const withPickupRules = <T extends Organization>(row: T): T => ({
+type OrganizationWithPickupRules = Organization & typeof PICKUP_RULES;
+
+const withPickupRules = <T extends Organization>(row: T) => ({
   ...row,
   ...PICKUP_RULES,
 });
@@ -296,7 +298,7 @@ export class OrganizationsService {
   async setClosed(
     organizationId: string,
     closed: boolean,
-  ): Promise<Organization> {
+  ): Promise<OrganizationWithPickupRules> {
     if (closed) {
       const current = await this.db.query.organization.findFirst({
         where: eq(organization.id, organizationId),
@@ -367,7 +369,7 @@ export class OrganizationsService {
   async setMenuSettings(
     organizationId: string,
     settings: UpdateOrganizationMenuSettingsDto,
-  ): Promise<Organization> {
+  ): Promise<OrganizationWithPickupRules> {
     const [updated] = Object.values(settings).some(
       (value) => value !== undefined,
     )
@@ -388,7 +390,7 @@ export class OrganizationsService {
   async setReviewSettings(
     organizationId: string,
     { googleReviewUrl }: UpdateOrganizationReviewSettingsDto,
-  ): Promise<Organization> {
+  ): Promise<OrganizationWithPickupRules> {
     const [updated] = await this.db
       .update(organization)
       .set({ googleReviewUrl })
@@ -486,7 +488,9 @@ export class OrganizationsService {
     }));
   }
 
-  async organizationBySlug(slug: string): Promise<Organization | null> {
+  async organizationBySlug(
+    slug: string,
+  ): Promise<OrganizationWithPickupRules | null> {
     const current = await this.db.query.organization.findFirst({
       where: eq(organization.slug, slug),
     });

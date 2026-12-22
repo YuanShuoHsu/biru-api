@@ -135,14 +135,27 @@ describe('ImageStorageService', () => {
     ).rejects.toMatchObject({ response: { code: 'imageUrlNotAllowed' } });
   });
 
-  it.each(['user', 'organization'] as const)(
-    '%s 的 https 網址照舊原樣回傳',
-    async (kind) => {
-      const avatar = 'https://lh3.googleusercontent.com/a/photo';
+  it.each([
+    ['user', 'https://lh3.googleusercontent.com/a/photo'],
+    ['user', 'https://images.example.com/user/0123456789abcdef.webp'],
+    [
+      'organization',
+      'https://images.example.com/organization/0123456789abcdef.webp',
+    ],
+  ] as const)('%s 收 %s', async (kind, image) => {
+    expect(await createService(S3_ENV).store(kind, image)).toBe(image);
+  });
 
-      expect(await createService(S3_ENV).store(kind, avatar)).toBe(avatar);
-    },
-  );
+  it.each([
+    ['user', 'https://tracker.example.com/a.png'],
+    ['user', 'https://images.example.com/organization/0123456789abcdef.webp'],
+    ['organization', 'https://lh3.googleusercontent.com/a/photo'],
+    ['organization', 'https://images.example.com/user/0123456789abcdef.webp'],
+  ] as const)('%s 拒絕 %s', async (kind, image) => {
+    await expect(
+      createService(S3_ENV).store(kind, image),
+    ).rejects.toMatchObject({ response: { code: 'imageUrlNotAllowed' } });
+  });
 
   it.each([
     'https://images.example.com/user/0123456789abcdef.webp',
@@ -156,6 +169,8 @@ describe('ImageStorageService', () => {
     'https://images.example.com/banner/0123456789abcdef.webp',
     'https://images.example.com.evil.com/user/0123456789abcdef.webp',
     'https://lh3.googleusercontent.com.evil.com/a/avatar',
+    'https://lh3.googleusercontent.com:8443/a/avatar',
+    'https://lh3.googleusercontent.com/a/avatar\n',
     'https://evil.com/?https://lh3.googleusercontent.com/a',
     null,
   ])('不公開其他來源的會員頭像 %s', (image) => {

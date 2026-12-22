@@ -1,11 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean,
   check,
   date,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -17,24 +15,6 @@ import { timestamps } from './columns.helpers.js';
 import { cancelReasonEnum, languagesEnum } from './enums.js';
 import { organization } from './organizations.js';
 import { user } from './users.js';
-
-export interface WaitlistGroup {
-  maxPartySize: number;
-  minPartySize: number;
-  prefix: string;
-}
-
-export const waitlistSetting = pgTable('waitlist_setting', {
-  organizationId: text('organization_id')
-    .primaryKey()
-    .references(() => organization.id, { onDelete: 'cascade' }),
-  enabled: boolean('enabled').notNull().default(false),
-  cutoffMinutes: integer('cutoff_minutes').notNull().default(60),
-  groups: jsonb('groups').$type<WaitlistGroup[]>().notNull().default([]),
-  ...timestamps,
-}).enableRLS();
-
-export type WaitlistSetting = typeof waitlistSetting.$inferSelect;
 
 export const WAITLIST_ACTIVE_STATUSES = ['waiting', 'called'] as const;
 export const WAITLIST_ENDED_STATUSES = [

@@ -13,22 +13,18 @@ import { localize } from '../menus/menus-public.service.js';
 import {
   BLUE_GREY,
   BOLD,
-  type Cmyk,
-  createFontText,
-  createPdfDocument,
   INK,
   mm,
   MUTED,
   px,
   REGULAR,
-  type TextStyle,
 } from '../menus/menu-pdf-layout.js';
 
 import type {
   RecipeIngredientResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
-import { badRequestError } from './inventory-errors.js';
+import { createTablePdf, MARGIN_X, ROW_GAP } from './table-pdf.js';
 
 type PdfLabel = keyof I18nTranslations['common']['inventory']['recipePdf'];
 
@@ -40,10 +36,6 @@ const SECTIONS = ['menuItems', 'modifiers', 'intermediates'] as const;
 const sectionOf = ({ menuItemId, modifierId }: PdfRecipe) =>
   menuItemId ? 'menuItems' : modifierId ? 'modifiers' : 'intermediates';
 
-const MARGIN_X = mm(20);
-const MARGIN_Y = mm(16);
-const CELL_GAP = mm(4);
-const ROW_GAP = mm(2.5);
 const STEP_NUMBER_WIDTH = mm(8);
 const QUANTITY_COLUMN_WIDTH = mm(30);
 const PRICE_COLUMN_WIDTHS = [mm(30), mm(26)];
@@ -96,107 +88,50 @@ export class RecipePdfService {
         collator.compare(nameOf(a), nameOf(b)),
     );
 
-    const { doc, output } = createPdfDocument('A4', t('title'), lang);
-    const { width: pageWidth, height: pageHeight } = doc.page;
-    const width = pageWidth - MARGIN_X * 2;
-    const { style, layout, draw } = createFontText(doc, lang, (text) =>
-      badRequestError('recipePdfUnsupportedCharacter', undefined, { text }),
-    );
-
-    let y = MARGIN_Y;
-    const ensure = (height: number, onNewPage?: () => void) => {
-      if (y + height <= pageHeight - MARGIN_Y) return;
-      doc.addPage();
-      y = MARGIN_Y;
-      onNewPage?.();
-    };
-    const paragraph = (
-      text: string,
-      weight: string,
-      size: number,
-      color: Cmyk,
-      textStyle: TextStyle = { width },
-    ) => {
-      style(weight, size, color);
-      const { lines, height } = layout(text, textStyle);
-      ensure(height);
-      draw(lines, MARGIN_X, y, textStyle);
-      y += height;
-    };
-
-    const fixedWidths = canReadPurchasing
-      ? [QUANTITY_COLUMN_WIDTH, ...PRICE_COLUMN_WIDTHS]
-      : [QUANTITY_COLUMN_WIDTH];
-    const widths = [
-      width -
-        fixedWidths.reduce((sum, column) => sum + column, 0) -
-        CELL_GAP * fixedWidths.length,
-      ...fixedWidths,
-    ];
-    const xs = widths.map((_, index) =>
-      widths
-        .slice(0, index)
-        .reduce((x, column) => x + column + CELL_GAP, MARGIN_X),
-    );
-    const row = (cells: string[], weight: string, color: Cmyk) => {
-      style(weight, px(12), color);
-      const laid = cells.map((text, index) =>
-        layout(text, { width: widths[index] }),
-      );
-      const height = Math.max(...laid.map((cell) => cell.height));
-      const drawRow = () => {
-        style(weight, px(12), color);
-        laid.forEach((cell, index) =>
-          draw(cell.lines, xs[index], y, {
-            width: widths[index],
-            align: index === 0 ? 'left' : 'right',
-          }),
-        );
-        y += height;
-      };
-      return { height, drawRow };
-    };
-    const rule = () => {
-      y += ROW_GAP;
-      doc
-        .strokeColor(MUTED)
-        .lineWidth(px(0.75))
-        .moveTo(MARGIN_X, y)
-        .lineTo(MARGIN_X + width, y)
-        .stroke();
-      y += ROW_GAP;
-    };
-    const header = () => {
-      row(
-        (canReadPurchasing
-          ? (['ingredient', 'quantity', 'unitPrice', 'subtotal'] as const)
-          : (['ingredient', 'quantity'] as const)
-        ).map((key) => t(key)),
-        BOLD,
-        MUTED,
-      ).drawRow();
-      rule();
-    };
+    const {
+      cursor,
+      doc,
+      draw,
+      ensure,
+      header,
+      layout,
+      newPage,
+      output,
+      paragraph,
+      style,
+      tableRow,
+      width,
+    } = createTablePdf({
+      headers: [
+        t('ingredient'),
+        t('quantity'),
+        ...(canReadPurchasing ? [t('unitPrice'), t('subtotal')] : []),
+      ],
+      lang,
+      numberColumnWidths: [
+        QUANTITY_COLUMN_WIDTH,
+        ...(canReadPurchasing ? PRICE_COLUMN_WIDTHS : []),
+      ],
+      title: t('title'),
+      unsupportedCharacterError: 'recipePdfUnsupportedCharacter',
+    });
 
     if (sorted.length === 0) {
       paragraph(store.name, BOLD, px(24), BLUE_GREY);
-      y += px(4);
+      cursor.y += px(4);
       paragraph(t('title'), BOLD, px(18), INK);
-      y += mm(4);
+      cursor.y += mm(4);
       paragraph(t('empty'), REGULAR, px(12), INK);
     }
 
     sorted.forEach((entry, index) => {
-      if (index > 0) {
-        doc.addPage();
-        y = MARGIN_Y;
-      }
+      if (index > 0) newPage();
 
       paragraph(store.name, BOLD, px(14), BLUE_GREY);
       paragraph(t(sectionOf(entry)), REGULAR, px(12), MUTED);
-      y += px(4);
+      cursor.y += px(4);
       paragraph(nameOf(entry), BOLD, px(22), INK);
-      y += mm(4);
+      cursor.y += mm(4);
 
       const servingCost =
         entry.cost == null ? null : entry.cost / entry.recipeYield;
@@ -237,30 +172,23 @@ export class RecipePdfService {
         px(12),
         INK,
       );
-      y += mm(6);
+      cursor.y += mm(6);
 
       header();
       for (const material of entry.recipeIngredients) {
         const unit = unitOf(material.unitCode);
-        const { height, drawRow } = row(
-          [
-            localize(material.ingredientName, lang) ?? '',
-            `${quantity.format(Number(material.requiredQuantity))} ${unit}`,
-            ...(canReadPurchasing
-              ? [
-                  material.unitPrice == null
-                    ? '—'
-                    : `${unitMoney.format(material.unitPrice)}/${unit}`,
-                  price(material.cost),
-                ]
-              : []),
-          ],
-          REGULAR,
-          INK,
-        );
-        ensure(height, header);
-        drawRow();
-        y += ROW_GAP;
+        tableRow([
+          localize(material.ingredientName, lang) ?? '',
+          `${quantity.format(Number(material.requiredQuantity))} ${unit}`,
+          ...(canReadPurchasing
+            ? [
+                material.unitPrice == null
+                  ? '—'
+                  : `${unitMoney.format(material.unitPrice)}/${unit}`,
+                price(material.cost),
+              ]
+            : []),
+        ]);
       }
 
       const steps = (entry.recipeInstructions ?? []).flatMap(
@@ -268,9 +196,9 @@ export class RecipePdfService {
       );
       if (steps.length === 0) return;
 
-      y += mm(4);
+      cursor.y += mm(4);
       paragraph(t('instructions'), BOLD, px(14), INK);
-      y += ROW_GAP;
+      cursor.y += ROW_GAP;
       steps.forEach((step, stepIndex) => {
         style(REGULAR, px(12), INK);
         const number = layout(`${stepIndex + 1}.`, {
@@ -279,9 +207,9 @@ export class RecipePdfService {
         const textStyle = { width: width - STEP_NUMBER_WIDTH };
         const text = layout(step, textStyle);
         ensure(text.height);
-        draw(number.lines, MARGIN_X, y, { width: STEP_NUMBER_WIDTH });
-        draw(text.lines, MARGIN_X + STEP_NUMBER_WIDTH, y, textStyle);
-        y += text.height + ROW_GAP;
+        draw(number.lines, MARGIN_X, cursor.y, { width: STEP_NUMBER_WIDTH });
+        draw(text.lines, MARGIN_X + STEP_NUMBER_WIDTH, cursor.y, textStyle);
+        cursor.y += text.height + ROW_GAP;
       });
     });
 

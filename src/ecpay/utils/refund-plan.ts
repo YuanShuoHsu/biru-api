@@ -17,7 +17,6 @@ export interface RefundPlan {
   amount: number;
   isFull: boolean;
   items: RefundItemSnapshot[];
-  ratio: number;
 }
 
 export interface RefundableOrder {
@@ -147,7 +146,6 @@ export const buildRefundPlan = (
     amount,
     isFull,
     items,
-    ratio: salesAmount ? Math.min(amount / salesAmount, 1) : 0,
   };
 };
 

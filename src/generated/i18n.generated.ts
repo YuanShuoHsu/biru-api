@@ -371,10 +371,14 @@ export type I18nTranslations = {
             "importIngredientSourced": string;
             "importInstructionCountMismatch": string;
             "importInventoryLevelOnUpdate": string;
+            "importModifierAmbiguous": string;
+            "importModifierDuplicated": string;
+            "importModifierNotFound": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
             "importRowsInvalid": string;
             "importSupplierNotFound": string;
+            "importUnitCodeOnUpdate": string;
             "importValueInvalid": string;
         };
         "inventory": {
@@ -589,6 +593,7 @@ export type I18nTranslations = {
             "pickup": string;
         };
         "orders": {
+            "cardUnavailableOnTablet": string;
             "cashUnavailableForMode": string;
             "eligibleQuantityExceeded": string;
             "embeddedPaymentAlreadyRequested": string;

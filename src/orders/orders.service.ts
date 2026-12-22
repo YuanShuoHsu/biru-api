@@ -41,8 +41,17 @@ import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import type { Language } from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
-import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
-import { ORDER_FLOW_STATUSES, order, orderItem } from '../db/schema/orders.js';
+import type {
+  OrderMode,
+  OrderStatus,
+  PaymentMethod,
+} from '../db/schema/orders.js';
+import {
+  ORDER_FLOW_STATUSES,
+  order,
+  orderItem,
+  paymentMethodEnum,
+} from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
@@ -171,6 +180,7 @@ import type {
   ReturnedPaymentDto,
   UserOrderResponseDto,
 } from './dto/order-response.dto.js';
+import type { PaymentAvailabilityResponseDto } from './dto/payment-availability.dto.js';
 import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-query.dto.js';
 
 import { isValidOrderAccessToken } from './order-access-token.js';
@@ -191,6 +201,7 @@ import {
 } from './order-transitions.js';
 import { ownCupItemSql } from './own-cup.js';
 import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
+import { paymentUnavailableReason } from './payment-availability.js';
 import { pickupHoursError } from './pickup-hours.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import { orderPrepMinutes } from './prep-estimate.js';
@@ -595,6 +606,18 @@ export class OrdersService {
     };
   }
 
+  async findPaymentMethods(
+    organizationSlug: string,
+    context: { isTablet: boolean; mode: OrderMode },
+  ): Promise<PaymentAvailabilityResponseDto[]> {
+    await this.getOrgBySlug(organizationSlug);
+
+    return paymentMethodEnum.enumValues.map((paymentMethod) => ({
+      paymentMethod,
+      unavailableReason: paymentUnavailableReason(paymentMethod, context),
+    }));
+  }
+
   private async resolvePickupTime(
     org: Organization,
     value?: string,
@@ -635,9 +658,13 @@ export class OrdersService {
     idempotencyKey: string | null,
     qrSessionValue?: string,
     sharedCartCookies?: SharedCartCookies,
+    isTablet = false,
   ): Promise<OrderReceiptResponseDto> {
-    if (dto.mode === 'pickup' && dto.payment === 'Cash')
-      throw badRequestError('cashUnavailableForMode');
+    const unavailableReason = paymentUnavailableReason(dto.payment, {
+      isTablet,
+      mode: dto.mode,
+    });
+    if (unavailableReason) throw badRequestError(unavailableReason);
 
     const isDineIn = dto.mode === 'dineIn';
     const isPickup = dto.mode === 'pickup';
