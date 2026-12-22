@@ -2616,8 +2616,15 @@
     {
       "idx": 373,
       "version": "7",
-      "when": 1797943364130,
-      "tag": "0373_catalog_legacy_section_links",
+      "when": 1797943193009,
+      "tag": "0373_user_coupon_source_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 374,
+      "version": "7",
+      "when": 1797945166941,
+      "tag": "0374_catalog_legacy_section_links",
       "breakpoints": true
     }
   ]
