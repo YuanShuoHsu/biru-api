@@ -552,7 +552,7 @@ describe('PointsService.findAllForOrganization', () => {
     await service.revokeForOrder(db as unknown as DrizzleDB, {
       orderBecomesTerminal: false,
       orderId: 'o1',
-      ratio: 1,
+      refundedRatio: 1,
     });
 
     expect(await db.select().from(pointTransaction)).toEqual([
@@ -561,11 +561,11 @@ describe('PointsService.findAllForOrganization', () => {
   });
 
   describe('多次退款累計收回', () => {
-    const refund = (ratio: number, orderBecomesTerminal = false) =>
+    const refund = (refundedRatio: number, orderBecomesTerminal = false) =>
       service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal,
         orderId: 'o1',
-        ratio,
+        refundedRatio,
       });
 
     const totalRevoked = async () =>
@@ -581,7 +581,7 @@ describe('PointsService.findAllForOrganization', () => {
       await syncOrganization();
 
       await refund(0.5);
-      await refund(0.5);
+      await refund(1);
 
       expect(await totalRevoked()).toBe(1);
     });
@@ -591,18 +591,33 @@ describe('PointsService.findAllForOrganization', () => {
       await syncOrganization();
 
       await refund(0.3);
-      await refund(0.3);
-      await refund(0.4);
+      await refund(0.6);
+      await refund(1);
 
       expect(await totalRevoked()).toBe(5);
     });
+
+    it.each([
+      ['少收', [0.04, 0.08, 0.12, 0.16, 0.2], 2],
+      ['多收', [0.16, 0.32, 0.48], 5],
+    ])(
+      '10 點的訂單分多次小額退款，不因逐次四捨五入而%s',
+      async (_, refundedRatios, expected) => {
+        await addPaidOrder('o1', ORG, 'amy', { unitPrice: '100' });
+        await syncOrganization();
+
+        for (const refundedRatio of refundedRatios) await refund(refundedRatio);
+
+        expect(await totalRevoked()).toBe(expected);
+      },
+    );
 
     it('部分退款後再全額退款，收回剩下全部點數', async () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '50' });
       await syncOrganization();
 
       await refund(0.5);
-      await refund(0.5, true);
+      await refund(1, true);
 
       expect(await totalRevoked()).toBe(5);
     });
@@ -611,7 +626,7 @@ describe('PointsService.findAllForOrganization', () => {
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '10' });
 
       await refund(0.5);
-      await refund(0.5);
+      await refund(1);
 
       expect(await totalRevoked()).toBe(1);
     });
@@ -959,7 +974,7 @@ describe('PointsService.findAllForOrganization', () => {
         service.revokeForOrder(tx as unknown as DrizzleDB, {
           orderBecomesTerminal: true,
           orderId: 'o1',
-          ratio: 1,
+          refundedRatio: 1,
         }),
       );
 
@@ -970,12 +985,12 @@ describe('PointsService.findAllForOrganization', () => {
       ]);
     });
 
-    const partialRefund = (orderId: string, ratio: number) =>
+    const partialRefund = (orderId: string, refundedRatio: number) =>
       db.transaction((tx) =>
         service.revokeForOrder(tx as unknown as DrizzleDB, {
           orderBecomesTerminal: false,
           orderId,
-          ratio,
+          refundedRatio,
         }),
       );
 
@@ -1388,7 +1403,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
 
       expect(await balanceAt('2027-03-01T00:00:00Z')).toBe(-100);
@@ -1512,7 +1527,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: false,
         orderId: 'o1',
-        ratio: 0.5,
+        refundedRatio: 0.5,
       });
 
       const rows = await db
@@ -1578,7 +1593,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
 
       expect((await service.getAllMine('amy')).balance).toBe(30);
@@ -1709,7 +1724,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: false,
         orderId: 'o1',
-        ratio: 0.5,
+        refundedRatio: 0.5,
       });
 
       expect(await allocations()).toEqual([
@@ -1737,7 +1752,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
 
       const [o1, o2, revoked] = [
@@ -1822,7 +1837,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
 
       const created = await service.adjustForOrganization(
@@ -1910,7 +1925,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: false,
         orderId: 'o1',
-        ratio: 0.5,
+        refundedRatio: 0.5,
       });
       expect((await lotOf('o2')).remainingPoints).toBe(50);
 
@@ -1920,7 +1935,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
 
       expect(await revokeOf('o1')).toBeUndefined();
@@ -1934,18 +1949,18 @@ describe('PointsService.findAllForOrganization', () => {
       await addPaidOrder('o2', OTHER_ORG, 'amy', { unitPrice: '1000' });
       await syncOrganizations();
       await addPaidOrder('o1', ORG, 'amy', { unitPrice: '1000' });
-      for (const ratio of [0.3, 0.3])
+      for (const refundedRatio of [0.3, 0.6])
         await service.revokeForOrder(db as unknown as DrizzleDB, {
           orderBecomesTerminal: false,
           orderId: 'o1',
-          ratio,
+          refundedRatio,
         });
       expect((await lotOf('o2')).remainingPoints).toBe(40);
 
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
 
       expect((await lotOf('o2')).remainingPoints).toBe(100);
@@ -1973,7 +1988,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
 
       expect(await revokeOf('o1')).toBeUndefined();
@@ -1988,7 +2003,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: false,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
       await db.insert(pointTransaction).values({
         id: 'debt',
@@ -2005,7 +2020,7 @@ describe('PointsService.findAllForOrganization', () => {
       await service.revokeForOrder(db as unknown as DrizzleDB, {
         orderBecomesTerminal: true,
         orderId: 'o1',
-        ratio: 1,
+        refundedRatio: 1,
       });
 
       expect((await lotOf('o2')).remainingPoints).toBe(70);

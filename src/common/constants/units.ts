@@ -8,7 +8,8 @@ export const UNIT_FACTORS: Record<UnitCode, number> = {
   H87: 1,
 };
 
-export const BASE_UNIT_CODES = ['GRM', 'MLT', 'H87'] as const;
+// 既有食材可能仍以 MLT 為基準單位，讀取端不能假設只有這兩種
+export const BASE_UNIT_CODES = ['GRM', 'H87'] as const;
 export type BaseUnitCode = (typeof BASE_UNIT_CODES)[number];
 
 export const COMPATIBLE_UNIT_CODES: Record<UnitCode, UnitCode[]> = {

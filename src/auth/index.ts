@@ -69,6 +69,7 @@ import type { NameModerationService } from '../users/name-moderation.service.js'
 
 const logger = new Logger('OrganizationAudit');
 const signupCouponLogger = new Logger('SignupCoupons');
+const providerAvatarLogger = new Logger('ProviderAvatar');
 const userAuditLogger = new Logger('UserAudit');
 
 const isAccountLinkPath = (context: GenericEndpointContext | null) =>
@@ -171,12 +172,6 @@ const assertSlugAvailable = async (slug: unknown, organizationId?: string) => {
 
 const IMAGE_FIELDS = { user: 'image', organization: 'logo' } as const;
 
-const isCanonicalHttpsUrl = (value: string) => {
-  const url = URL.parse(value);
-
-  return url?.protocol === 'https:' && url.href === value;
-};
-
 const withStoredImage = async <T extends Record<string, unknown>>(
   imageStorage: ImageStorageService,
   kind: keyof typeof IMAGE_FIELDS,
@@ -189,14 +184,37 @@ const withStoredImage = async <T extends Record<string, unknown>>(
   if (
     image !== '' &&
     (image.length > IMAGE_DATA_URL_MAX_LENGTH ||
-      !(isCanonicalHttpsUrl(image) || IMAGE_DATA_URL_PATTERN.test(image)))
+      !(
+        imageStorage.isAllowedUrl(kind, image) ||
+        IMAGE_DATA_URL_PATTERN.test(image)
+      ))
   )
     throw new APIError('BAD_REQUEST', {
       code: 'INVALID_IMAGE',
-      message: `${field} must be a canonical https URL or a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters`,
+      message: `${field} must be the URL of an uploaded image or a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters`,
     });
 
   return { ...data, [field]: await imageStorage.store(kind, image) };
+};
+
+// 登入服務換了頭像主機時只少一張頭像，不能擋下登入與註冊
+const withoutForeignAvatar = <T extends Record<string, unknown>>(
+  imageStorage: ImageStorageService,
+  data: T,
+  context: GenericEndpointContext | null,
+): T => {
+  if (
+    !isAccountLinkPath(context) ||
+    typeof data.image !== 'string' ||
+    imageStorage.isAllowedUrl('user', data.image)
+  )
+    return data;
+
+  providerAvatarLogger.warn(
+    `Ignored provider avatar from ${URL.parse(data.image)?.host}`,
+  );
+
+  return { ...data, image: undefined };
 };
 
 const AUTH_RATE_LIMIT = { window: 10, max: 100 };
@@ -309,7 +327,14 @@ export const createAuth = (
               data: await withStoredImage(
                 imageStorage,
                 'user',
-                normalizeUserFields(lang ? { ...user, lang } : user, 'create'),
+                withoutForeignAvatar(
+                  imageStorage,
+                  normalizeUserFields(
+                    lang ? { ...user, lang } : user,
+                    'create',
+                  ),
+                  context,
+                ),
               ),
             };
           },
@@ -339,9 +364,9 @@ export const createAuth = (
               userAuditLogger.error('Failed to write audit log', error);
             }
           },
-          before: async (input) => {
+          before: async (input, context) => {
             // UPDATE 的 SET 以更新前的列求值，所以比對的是資料庫裡目前的名稱；重新連結 Google 每次都會帶 name
-            const user = normalizeUserFields(
+            const normalized = normalizeUserFields(
               input.name === undefined
                 ? input
                 : {
@@ -351,6 +376,11 @@ export const createAuth = (
                       sql`CASE WHEN ${schema.user.name} IS DISTINCT FROM ${input.name} THEN 'pending'::moderation_status ELSE ${schema.user.nameModerationStatus} END`,
                   },
               'update',
+            );
+            const user = withoutForeignAvatar(
+              imageStorage,
+              normalized,
+              context,
             );
             if (user.phoneNumber === undefined)
               return {

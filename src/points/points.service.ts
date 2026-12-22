@@ -284,7 +284,7 @@ export class PointsService {
       kind: 'cancel',
       orderBecomesTerminal: true,
       orderId,
-      ratio: 1,
+      refundedRatio: 1,
     });
   }
 
@@ -460,7 +460,7 @@ export class PointsService {
           kind: 'cancel',
           orderBecomesTerminal: true,
           orderId,
-          ratio: 1,
+          refundedRatio: 1,
         }),
       );
   }
@@ -617,7 +617,7 @@ export class PointsService {
       kind?: 'cancel' | 'revoke';
       orderBecomesTerminal: boolean;
       orderId: string;
-      ratio: number;
+      refundedRatio: number;
     },
   ): Promise<void> {
     const changes = await this.revokeOrderPoints(tx, options);
@@ -638,12 +638,12 @@ export class PointsService {
       kind = 'revoke',
       orderBecomesTerminal,
       orderId,
-      ratio,
+      refundedRatio,
     }: {
       kind?: 'cancel' | 'revoke';
       orderBecomesTerminal: boolean;
       orderId: string;
-      ratio: number;
+      refundedRatio: number;
     },
   ): Promise<QualifyingPointsChange[]> {
     const [buyer] = await tx
@@ -730,10 +730,9 @@ export class PointsService {
       const pending = await this.calculatePendingEarn(tx, orderId);
       if (!pending || pending.points <= 0) return [];
 
-      const revoking = Math.min(
-        Math.round(pending.points * ratio),
-        pending.points - (await this.revokedForOrder(tx, orderId)),
-      );
+      const revoking =
+        Math.round(pending.points * refundedRatio) -
+        (await this.revokedForOrder(tx, orderId));
       if (revoking <= 0) return [];
 
       await tx.insert(pointTransaction).values({
@@ -758,10 +757,11 @@ export class PointsService {
     )
       changes.push({ expiresAt: earned.expiresAt, points: -earned.points });
 
-    const unrevoked = earned.points - (await this.revokedForOrder(tx, orderId));
-    const revoking = orderBecomesTerminal
-      ? unrevoked
-      : Math.min(Math.round(earned.points * ratio), unrevoked);
+    const revoking =
+      (orderBecomesTerminal
+        ? earned.points
+        : Math.round(earned.points * refundedRatio)) -
+      (await this.revokedForOrder(tx, orderId));
     if (revoking <= 0) return changes;
 
     const deductible = Math.max(earned.remainingPoints, 0);

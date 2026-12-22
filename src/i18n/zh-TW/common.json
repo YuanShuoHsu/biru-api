@@ -277,10 +277,14 @@
     "importIngredientSourced": "這項食材是由食譜自製的半成品，不能以匯入更新",
     "importInstructionCountMismatch": "「{column}」的步驟數與繁體中文不同，請讓每個語言一行對應一個步驟",
     "importInventoryLevelOnUpdate": "既有食材不能用匯入改庫存，請清空這一欄，改用盤點調整",
+    "importModifierAmbiguous": "「{line}」有多個同名的選項，無法判斷要用哪一個，請先在後台改名",
+    "importModifierDuplicated": "「{line}」在檔案中已有另一列綁定，一個選項只能有一份食譜",
+    "importModifierNotFound": "找不到「{line}」這個選項，請寫成「群組名稱=選項名稱」，並確認繁體中文名稱與後台相同",
     "importNameAmbiguous": "已有多筆同名的資料，無法判斷要更新哪一筆，請先在後台改名",
     "importNameDuplicated": "檔案中已有同名的列",
     "importRowsInvalid": "部分列有錯誤，整個檔案都沒有寫入，請修正後再匯入",
     "importSupplierNotFound": "找不到這個名稱的供應商，請先建立供應商或確認名稱",
+    "importUnitCodeOnUpdate": "既有食材的計量單位不能用匯入修改，庫存與食譜用量不會跟著換算，請到後台編輯該食材",
     "importValueInvalid": "「{column}」欄位的值無效"
   },
   "inventory": {
@@ -495,6 +499,7 @@
     "pickup": "線上自取"
   },
   "orders": {
+    "cardUnavailableOnTablet": "店內平板無法使用信用卡與 Apple Pay，請改用其他付款方式",
     "cashUnavailableForMode": "此點餐方式無法使用現金付款",
     "cupAlreadyReceived": "這杯已經收過杯了",
     "eligibleQuantityExceeded": "「{name}」每筆訂單限購 {maxValue} 份",
