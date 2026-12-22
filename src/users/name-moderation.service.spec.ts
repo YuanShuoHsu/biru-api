@@ -325,6 +325,36 @@ describe('NameModerationService', () => {
       ).toHaveLength(ids.length);
     });
 
+    it('單筆被 API 以 400 拒絕時略過該筆，繼續審核後面的人', async () => {
+      await insertUser('amy', '許元碩', null);
+      await insertUser('bob', '王小明', null);
+      fetchMock
+        .mockResolvedValueOnce(
+          respond({ error: { code: 400, status: 'INVALID_ARGUMENT' } }, 400),
+        )
+        .mockResolvedValueOnce(respond(categories()));
+
+      await expect(withKey().moderatePending()).resolves.toBe(1);
+      expect(await statuses()).toMatchObject([
+        { id: 'amy', name_moderation_status: 'pending' },
+        { id: 'bob', name_moderation_status: 'passed' },
+      ]);
+    });
+
+    it('金鑰無效也是 400，停止本次補審', async () => {
+      await insertUser('amy', '許元碩', null);
+      await insertUser('bob', '王小明', null);
+      fetchMock.mockResolvedValue(
+        respond(
+          { error: { code: 400, details: [{ reason: 'API_KEY_INVALID' }] } },
+          400,
+        ),
+      );
+
+      await expect(withKey().moderatePending()).resolves.toBe(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('呼叫失敗就停止本次補審', async () => {
       await insertUser('amy', '許元碩', '咖啡貓');
       await insertUser('bob', '王小明', '拿鐵貓');
