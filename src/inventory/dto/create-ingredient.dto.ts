@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
@@ -61,6 +62,16 @@ export const LABEL_FIELDS = [
   'geneticallyModified',
 ] as const;
 
+export const IsCountryCodes = () =>
+  applyDecorators(
+    IsOptional(),
+    IsArray(),
+    ArrayNotEmpty(),
+    ArrayUnique(),
+    Matches(/^[A-Z]{2}$/, { each: true }),
+    IsISO31661Alpha2({ each: true }),
+  );
+
 const countryCodes = (animal: string) =>
   ApiPropertyOptional({
     type: [String],
@@ -72,21 +83,11 @@ const countryCodes = (animal: string) =>
 // https://www.mohw.gov.tw/cp-2704-24112-1.html
 export class AnimalOriginsDto {
   @countryCodes('豬肉')
-  @IsOptional()
-  @IsArray()
-  @ArrayNotEmpty()
-  @ArrayUnique()
-  @Matches(/^[A-Z]{2}$/, { each: true })
-  @IsISO31661Alpha2({ each: true })
+  @IsCountryCodes()
   pork?: string[];
 
   @countryCodes('牛肉')
-  @IsOptional()
-  @IsArray()
-  @ArrayNotEmpty()
-  @ArrayUnique()
-  @Matches(/^[A-Z]{2}$/, { each: true })
-  @IsISO31661Alpha2({ each: true })
+  @IsCountryCodes()
   beef?: string[];
 }
 

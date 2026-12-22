@@ -44,6 +44,7 @@ type PdfLabel =
   | 'beefOrigin'
   | 'currency'
   | 'geneticallyModified'
+  | 'incomplete'
   | 'labelSeparator'
   | 'listSeparator'
   | 'option'
@@ -487,7 +488,7 @@ export class MenuPdfService {
         pick: (labels: Item['labels']) => T[],
         format: (value: T) => string,
       ) => {
-        const baseValues = item.labels.derivable ? pick(item.labels) : [];
+        const baseValues = pick(item.labels);
         return [
           ...(baseValues.length ? [list(baseValues.map(format))] : []),
           ...modifierSources.flatMap(({ labels, name }) => {
@@ -518,9 +519,11 @@ export class MenuPdfService {
         (labels) => labels.allergens,
         (allergen) => tl(`allergen.${allergen}`),
       );
-      const vegetarianCategory = item.labels.derivable
-        ? item.labels.vegetarianCategory
-        : null;
+      const incomplete = describe(
+        (labels) => (labels.complete ? [] : ['incomplete']),
+        () => tl('incomplete'),
+      );
+      const { vegetarianCategory } = item.labels;
 
       return {
         legal: [
@@ -533,6 +536,7 @@ export class MenuPdfService {
           ...(vegetarianCategory
             ? [tl(`vegetarian.${vegetarianCategory}`)]
             : []),
+          ...(incomplete ? [incomplete] : []),
         ].join(tl('labelSeparator')),
       };
     };

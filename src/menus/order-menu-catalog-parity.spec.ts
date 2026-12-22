@@ -153,7 +153,7 @@ describe('點餐菜單改讀品牌目錄後與舊實作一致', () => {
         recommendedServingTemperatureLevel: 'LessIce',
         sweetness: 'Adjustable',
         recommendedSweetnessLevel: 'HalfSugar',
-        suitableForDiet: ['VegetarianDiet'],
+        suitableForDiet: ['LowFatDiet'],
         availableModes: ['counter', 'dineIn'],
         sortOrder: 0,
       },

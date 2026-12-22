@@ -464,6 +464,7 @@
       "beefOrigin": "Beef origin: {values}",
       "currency": "Prices in {currency}",
       "geneticallyModified": "Contains GMO",
+      "incomplete": "Label information incomplete",
       "labelSeparator": "; ",
       "listSeparator": ", ",
       "option": "{name}: {values}",

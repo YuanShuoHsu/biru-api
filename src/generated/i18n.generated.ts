@@ -557,6 +557,7 @@ export type I18nTranslations = {
                 "beefOrigin": string;
                 "currency": string;
                 "geneticallyModified": string;
+                "incomplete": string;
                 "labelSeparator": string;
                 "listSeparator": string;
                 "option": string;

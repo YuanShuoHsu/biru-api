@@ -197,6 +197,56 @@ describe('IngredientImportService', () => {
     ]);
   });
 
+  it('標示欄位可用換行或頓號列多個值，更新時留白的欄位不改', async () => {
+    const header = `${HEADER},porkOrigins,beefOrigins,allergens,geneticallyModified,containsMeat,containsEgg,containsMilk,containsFivePungent`;
+    await run(
+      csv(
+        header,
+        `${NAMES('培根')},GRM,300,1000,GRM,"US\nCA",,Soybean、Gluten,FALSE,TRUE,,,`,
+        `${NAMES('牛奶')},GRM,95,936,GRM,,,Milk,,,,true,`,
+      ),
+    );
+
+    const labelsOf = async (name: string) =>
+      (await ingredients()).find((row) => row.name['zh-TW'] === name);
+    expect(await labelsOf('培根')).toMatchObject({
+      animalOrigins: { pork: ['US', 'CA'] },
+      allergens: ['Soybean', 'Gluten'],
+      geneticallyModified: false,
+      containsMeat: true,
+      containsMilk: false,
+    });
+    expect(await labelsOf('牛奶')).toMatchObject({
+      animalOrigins: null,
+      allergens: ['Milk'],
+      containsMilk: true,
+    });
+
+    await run(csv(header, `${NAMES('培根')},GRM,300,1000,GRM,,AU,,true,,,,`));
+
+    expect(await labelsOf('培根')).toMatchObject({
+      animalOrigins: { pork: ['US', 'CA'], beef: ['AU'] },
+      allergens: ['Soybean', 'Gluten'],
+      geneticallyModified: true,
+      containsMeat: true,
+    });
+  });
+
+  it('標示欄位的值不合法時回報該欄', async () => {
+    const { rows } = await run(
+      csv(
+        `${HEADER},porkOrigins,allergens,containsMilk`,
+        `${NAMES('培根')},GRM,300,1000,GRM,台灣,Nuts,是`,
+      ),
+      { dryRun: true },
+    );
+
+    expect(rows[0].action).toBe('error');
+    expect(new Set(rows[0].errors.map(({ column }) => column))).toEqual(
+      new Set(['allergens', 'containsMilk', 'porkOrigins']),
+    );
+  });
+
   it('同名的食材就更新、留白的欄位不改', async () => {
     const { rows } = await run(
       csv(

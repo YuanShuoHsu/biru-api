@@ -401,6 +401,7 @@ describe('MenusService localized text filters and sorting', () => {
           allergens: [],
           vegetarianCategory: null,
           derivable: true,
+          complete: true,
         });
         expect(labelsOf('americano')).toEqual(UNDERIVABLE_LABELS);
         expect(labelsOf('mocha')).toEqual(UNDERIVABLE_LABELS);

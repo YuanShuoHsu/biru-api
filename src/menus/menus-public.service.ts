@@ -7,6 +7,7 @@ import {
   DEFAULT_LANGUAGE,
   type Language,
   type LocalizedText,
+  type RestrictedDiet,
 } from '../db/schema/enums.js';
 import { menu, menuSection } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -59,6 +60,28 @@ export const localize = (
     null
   );
 };
+
+// 手動勾選的飲食類型也是宣稱；原料標示沒填完前，由成分決定的類型都不顯示
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=L0040001&flno=28
+const DIETS_REQUIRING_LABELS: RestrictedDiet[] = [
+  'GlutenFreeDiet',
+  'HalalDiet',
+  'HinduDiet',
+  'KosherDiet',
+  'LowLactoseDiet',
+  'VeganDiet',
+  'VegetarianDiet',
+];
+
+const listedDiets = (
+  { suitableForDiet }: { suitableForDiet: RestrictedDiet[] | null },
+  { complete }: RecipeLabels,
+) =>
+  complete
+    ? suitableForDiet
+    : (suitableForDiet?.filter(
+        (diet) => !DIETS_REQUIRING_LABELS.includes(diet),
+      ) ?? null);
 
 const mapModifierGroups = (
   modifierGroups: ItemModifierGroupRow[],
@@ -368,7 +391,7 @@ export class PublicMenusService {
             name: localize(entry.item.name, lang) || '',
             description: localize(entry.item.description, lang),
             imageUrl: withImageRefUrl('catalogItem', entry.item).imageUrl,
-            suitableForDiet: entry.item.suitableForDiet,
+            suitableForDiet: listedDiets(entry.item, labelsOf(entry)),
             servingTemperatures: entry.item.servingTemperatures,
             recommendedServingTemperatureLevel:
               entry.item.recommendedServingTemperatureLevel,

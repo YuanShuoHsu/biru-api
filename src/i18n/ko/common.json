@@ -464,6 +464,7 @@
       "beefOrigin": "쇠고기 원산지: {values}",
       "currency": "가격은 {currency} 기준입니다",
       "geneticallyModified": "유전자변형 포함",
+      "incomplete": "표시 정보가 완전하지 않습니다",
       "labelSeparator": "; ",
       "listSeparator": ", ",
       "option": "{name}: {values}",
