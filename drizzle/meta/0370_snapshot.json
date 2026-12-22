@@ -1,5 +1,5 @@
 {
-  "id": "61d7c9c2-b44d-426d-bbcf-b0ede6f5edd9",
+  "id": "252c4fb0-29f7-4762-98c7-0bcc177c3f5c",
   "prevId": "9b39c9aa-33c4-4989-a3f4-738d40901475",
   "version": "7",
   "dialect": "postgresql",
@@ -1016,126 +1016,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.attendance_health_check": {
-      "name": "attendance_health_check",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "employee_id": {
-          "name": "employee_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "checked_on": {
-          "name": "checked_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "voided_at": {
-          "name": "voided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "attendance_health_check_employee_uidx": {
-          "name": "attendance_health_check_employee_uidx",
-          "columns": [
-            {
-              "expression": "employee_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "checked_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"attendance_health_check\".\"voided_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "attendance_health_check_org_idx": {
-          "name": "attendance_health_check_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "attendance_health_check_organization_id_organization_id_fk": {
-          "name": "attendance_health_check_organization_id_organization_id_fk",
-          "tableFrom": "attendance_health_check",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "attendance_health_check_employee_id_attendance_employee_id_fk": {
-          "name": "attendance_health_check_employee_id_attendance_employee_id_fk",
-          "tableFrom": "attendance_health_check",
-          "tableTo": "attendance_employee",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "attendance_health_check_date": {
-          "name": "attendance_health_check_date",
-          "value": "\"attendance_health_check\".\"checked_on\" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.attendance_holiday_substitute": {
       "name": "attendance_holiday_substitute",
       "schema": "",
@@ -1267,157 +1147,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.attendance_hygiene_training": {
-      "name": "attendance_hygiene_training",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "employee_id": {
-          "name": "employee_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "trained_on": {
-          "name": "trained_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "minutes": {
-          "name": "minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "course": {
-          "name": "course",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "voided_at": {
-          "name": "voided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "attendance_hygiene_training_employee_idx": {
-          "name": "attendance_hygiene_training_employee_idx",
-          "columns": [
-            {
-              "expression": "employee_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "trained_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "attendance_hygiene_training_org_idx": {
-          "name": "attendance_hygiene_training_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "attendance_hygiene_training_organization_id_organization_id_fk": {
-          "name": "attendance_hygiene_training_organization_id_organization_id_fk",
-          "tableFrom": "attendance_hygiene_training",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "attendance_hygiene_training_employee_id_attendance_employee_id_fk": {
-          "name": "attendance_hygiene_training_employee_id_attendance_employee_id_fk",
-          "tableFrom": "attendance_hygiene_training",
-          "tableTo": "attendance_employee",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "attendance_hygiene_training_date": {
-          "name": "attendance_hygiene_training_date",
-          "value": "\"attendance_hygiene_training\".\"trained_on\" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"
-        },
-        "attendance_hygiene_training_minutes": {
-          "name": "attendance_hygiene_training_minutes",
-          "value": "\"attendance_hygiene_training\".\"minutes\" > 0 AND \"attendance_hygiene_training\".\"minutes\" % 30 = 0"
-        },
-        "attendance_hygiene_training_category": {
-          "name": "attendance_hygiene_training_category",
-          "value": "\"attendance_hygiene_training\".\"category\" IN ('newHire', 'annual')"
-        }
-      },
       "isRLSEnabled": true
     },
     "public.attendance_leave_balance": {
@@ -10905,6 +10634,142 @@
           "value": "\"operating_cost\".\"monthly_amount\" >= 0"
         }
       },
+      "isRLSEnabled": true
+    },
+    "public.order_detail_print_job": {
+      "name": "order_detail_print_job",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "print_job_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "orderDetailPrintJob_organizationId_status_idx": {
+          "name": "orderDetailPrintJob_organizationId_status_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "orderDetailPrintJob_inFlight_idx": {
+          "name": "orderDetailPrintJob_inFlight_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"order_detail_print_job\".\"status\" in ('queued', 'sent')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "order_detail_print_job_order_id_order_id_fk": {
+          "name": "order_detail_print_job_order_id_order_id_fk",
+          "tableFrom": "order_detail_print_job",
+          "tableTo": "order",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "order_detail_print_job_organization_id_organization_id_fk": {
+          "name": "order_detail_print_job_organization_id_organization_id_fk",
+          "tableFrom": "order_detail_print_job",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.order_review": {
