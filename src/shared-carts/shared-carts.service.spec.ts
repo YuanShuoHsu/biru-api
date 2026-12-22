@@ -947,7 +947,7 @@ describe('SharedCartsService', () => {
       ).toEqual([expect.objectContaining({ nickname: '小華' })]);
     });
 
-    it('answers another mode or table exactly like an unknown code', async () => {
+    it('answers another mode exactly like an unknown code', async () => {
       const host = await service.create(
         SLUG,
         { mode: 'dineIn' },
@@ -981,14 +981,32 @@ describe('SharedCartsService', () => {
         status: 404,
       });
       expect(await responseOf(host.cart.code!, 'pickup')).toEqual(unknown);
-      expect(
-        await responseOf(host.cart.code!, 'dineIn', tableSession(4)),
-      ).toEqual(unknown);
       expect(await db.select().from(sharedCartParticipant)).toHaveLength(1);
 
       expect(await responseOf(host.cart.code!, 'dineIn', tableSession(3))).toBe(
         'joined',
       );
+    });
+
+    it('lets a guest at another table ask to join a dine-in cart', async () => {
+      const host = await service.create(
+        SLUG,
+        { mode: 'dineIn' },
+        null,
+        tableSession(3),
+        undefined,
+      );
+      const join = (qrSession: string) =>
+        service.join(
+          SLUG,
+          { code: host.cart.code!, mode: 'dineIn' },
+          null,
+          qrSession,
+          undefined,
+        );
+
+      expect((await join(tableSession(8))).cart.me.status).toBe('pending');
+      await expect(join(tableSession(11))).rejects.toThrow('invalidTable');
     });
 
     it('asks for the QR session of the caller’s own mode first', async () => {
