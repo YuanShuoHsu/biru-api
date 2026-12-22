@@ -190,7 +190,7 @@ export class OrganizationsService {
         bio,
         firstName,
         id,
-        image: this.imageStorageService.withoutExternalUrl(image),
+        image: this.imageStorageService.publicMemberImage(image),
         lastName,
         role,
         teams,

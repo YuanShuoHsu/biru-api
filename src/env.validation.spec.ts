@@ -24,9 +24,6 @@ const REQUIRED = {
   MAIL_HOST: 'smtp.example.com',
   MAIL_USER: 'mailer@example.com',
   MAIL_PASS: 'mail-password',
-};
-
-const S3 = {
   S3_ENDPOINT: 'https://ref.supabase.co/storage/v1/s3',
   S3_REGION: 'ap-northeast-1',
   S3_ACCESS_KEY_ID: 's3-access-key',
@@ -47,7 +44,6 @@ const TICKET = {
 
 const FULL = {
   ...REQUIRED,
-  ...S3,
   ...VAPID,
   ...TICKET,
   ECPAY_CREDIT_CHECK_CODE: '59997889',
@@ -103,21 +99,18 @@ describe('envSchema', () => {
     ]);
   });
 
-  it('fails each missing S3 variable when only some are set', () => {
-    const { S3_BUCKET: _bucket, S3_PUBLIC_URL: _publicUrl, ...partial } = S3;
-    expect(failing({ ...REQUIRED, ...partial })).toEqual([
-      'S3_BUCKET',
-      'S3_PUBLIC_URL',
-    ]);
-    expect(failing({ ...REQUIRED, ...S3, S3_REGION: '' })).toEqual([
-      'S3_REGION',
-    ]);
-  });
+  it.each(['S3_ENDPOINT', 'S3_PUBLIC_URL'])(
+    'accepts an http %s except in production',
+    (name) => {
+      const env = { ...REQUIRED, [name]: 'http://127.0.0.1:54321/storage' };
 
-  it('treats empty S3 variables as unset', () => {
-    const empty = Object.fromEntries(Object.keys(S3).map((key) => [key, '']));
-    expect(failing({ ...REQUIRED, ...empty })).toEqual([]);
-  });
+      expect(failing(env)).toEqual([]);
+      expect(failing({ ...env, NODE_ENV: 'production' })).toEqual([name]);
+      expect(
+        failing({ ...REQUIRED, [name]: undefined, NODE_ENV: 'production' }),
+      ).toEqual([name]);
+    },
+  );
 
   it('fails each missing VAPID variable when only some are set, and treats empty ones as unset', () => {
     expect(
@@ -219,7 +212,6 @@ describe('ConfigModule with envSchema', () => {
   it('refuses to start, naming every failing variable without its value', async () => {
     const error = await boot({
       ...REQUIRED,
-      ...S3,
       DATABASE_URL: undefined,
       ECPAY_INVOICE_HASH_KEY: undefined,
       NEXT_URL: 'secret-looking-next-url',
@@ -244,7 +236,7 @@ describe('ConfigModule with envSchema', () => {
       'secret-port',
       'secret-field-key',
       REQUIRED.ECPAY_BASE_HASH_KEY,
-      S3.S3_SECRET_ACCESS_KEY,
+      REQUIRED.S3_SECRET_ACCESS_KEY,
     ])
       expect(message).not.toContain(value);
   });

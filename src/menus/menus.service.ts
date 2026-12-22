@@ -58,12 +58,6 @@ import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
-import {
-  imageRefQuery,
-  withImageRefs,
-  withoutImage,
-  type WithImageRef,
-} from '../images/image-url.js';
 import { bindRecipeByMenuItemName } from '../inventory/recipe-menu-item-binding.js';
 import { keepAutoSoldOut } from '../inventory/menu-stock.service.js';
 import {
@@ -269,9 +263,8 @@ export class MenusService {
 
   // ── Menu ──────────────────────────────────────────────────────────
 
-  async menus(organizationId: string): Promise<WithImageRef<Menu>[]> {
+  async menus(organizationId: string): Promise<Menu[]> {
     return this.db.query.menu.findMany({
-      ...imageRefQuery,
       where: eq(menu.organizationId, organizationId),
     });
   }
@@ -292,7 +285,7 @@ export class MenusService {
       .update(menu)
       .set({
         ...params.data,
-        image: await this.imageStorage.store('menu', params.data.image),
+        image: this.imageStorage.requireUploaded('menu', params.data.image),
         updatedAt: new Date(),
       })
       .where(eq(menu.id, params.where.id))
@@ -369,7 +362,7 @@ export class MenusService {
       (field) => itemData[field] !== undefined,
     );
 
-    const image = await this.imageStorage.store('menuItem', itemData.image);
+    const image = this.imageStorage.requireUploaded('menuItem', itemData.image);
 
     const result = await this.db.transaction(async (tx) => {
       if (itemData.kitchenStationId) {
@@ -980,7 +973,7 @@ export class MenusService {
     modifierGroupId: string,
     organizationId: string,
     query: ModifierPaginationQueryDto = {},
-  ): Promise<{ data: WithImageRef<ModifierWithCurrency>[]; total: number }> {
+  ): Promise<{ data: ModifierWithCurrency[]; total: number }> {
     const {
       limit = 10,
       offset = 0,
@@ -1076,7 +1069,7 @@ export class MenusService {
 
     const [data, [{ total }], priceCurrency] = await Promise.all([
       this.db
-        .select(withoutImage(getTableColumns(modifier)))
+        .select(getTableColumns(modifier))
         .from(modifier)
         .where(where)
         .orderBy(...orderBy)
@@ -1087,7 +1080,7 @@ export class MenusService {
     ]);
 
     return {
-      data: (await withImageRefs(this.db, modifier, data)).map((row) => ({
+      data: data.map((row) => ({
         ...row,
         priceCurrency,
       })),

@@ -1,12 +1,10 @@
 import { PGlite } from '@electric-sql/pglite';
-import { NotFoundException } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { imageVersion } from '../images/image-url.js';
 
 import { UsersService } from './users.service.js';
 
@@ -248,7 +246,7 @@ describe('UsersService 頭像', () => {
     await client.close();
   });
 
-  it('列表不回 image，改回頭像端點或原本的 https 網址', async () => {
+  it('列表不回 image，imageUrl 是欄位的值，漏網的 data URL 不會讓列表失敗', async () => {
     const { data } = await service.listUsers({
       limit: 10,
       sortBy: 'email',
@@ -258,7 +256,7 @@ describe('UsersService 頭像', () => {
     expect(data).toEqual([
       expect.objectContaining({
         id: 'data',
-        imageUrl: `/api/users/data/image/${imageVersion(image)}.webp`,
+        imageUrl: image,
         lang: 'en',
       }),
       expect.objectContaining({ id: 'https', imageUrl: url, lang: 'zh-TW' }),
@@ -285,36 +283,6 @@ describe('UsersService 頭像', () => {
       'role',
     ]);
   });
-
-  it.each([
-    [imageVersion(image), 'webp', true],
-    ['0123456789abcdef', 'webp', false],
-    [imageVersion(image), 'png', false],
-  ])(
-    '版本 %s、副檔名 %s 時回目前的頭像，current 為 %s',
-    async (version, extension, current) => {
-      expect(
-        await service.findImage({ id: 'data', version, extension }),
-      ).toEqual({
-        current,
-        mimeType: 'image/webp',
-        data: Buffer.from('UklGRg==', 'base64'),
-      });
-    },
-  );
-
-  it.each(['https', 'none', 'missing'])(
-    '%s 沒有存在資料庫的頭像時回 404',
-    async (id) => {
-      await expect(
-        service.findImage({
-          id,
-          version: imageVersion(image),
-          extension: 'webp',
-        }),
-      ).rejects.toBeInstanceOf(NotFoundException);
-    },
-  );
 });
 
 describe('UsersService.getStats', () => {

@@ -1,11 +1,10 @@
-import type { ConfigService } from '@nestjs/config';
-
 import { PGlite } from '@electric-sql/pglite';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItem,
@@ -18,7 +17,6 @@ import {
 import * as schema from '../db/schema/index.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { CatalogService } from './catalog.service.js';
 import { StoreExclusiveCatalogController } from './store-exclusive-catalog.controller.js';
@@ -46,9 +44,7 @@ describe('StoreExclusiveCatalogController', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     catalogService = new CatalogService(
       db as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     controller = new StoreExclusiveCatalogController(catalogService);
     for (const [id, slug] of [
@@ -734,9 +730,7 @@ describe('CatalogService 門市獨家品項與選項群組的擁有者比對', (
       {
         transaction: (run: (t: typeof tx) => unknown) => run(tx),
       } as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
 
     return { calls, service };

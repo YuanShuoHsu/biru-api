@@ -15,11 +15,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-import {
-  IMAGE_ALT_MAX_LENGTH,
-  IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_INPUT_PATTERN,
-} from '../../common/constants/image.js';
+import { IMAGE_ALT_MAX_LENGTH } from '../../common/constants/image.js';
 import {
   IsLocalizedText,
   MaxLocalizedTextLength,
@@ -34,10 +30,8 @@ const BANNER_URL_PATTERN = new RegExp(
 );
 
 export class CreateBannerDto {
-  @ApiProperty({ description: '圖片來源（data URL）' })
+  @ApiProperty({ description: '上傳端點回傳的圖片網址' })
   @IsString()
-  @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_INPUT_PATTERN)
   image: string;
 
   @ApiPropertyOptional({

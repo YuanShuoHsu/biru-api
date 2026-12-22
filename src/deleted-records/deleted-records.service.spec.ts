@@ -17,7 +17,7 @@ describe('DeletedRecordsService.restore', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: DeletedRecordsService;
-  const store = vi.fn();
+  const storeDataUrl = vi.fn();
 
   beforeAll(async () => {
     client = createPGlite();
@@ -30,7 +30,7 @@ describe('DeletedRecordsService.restore', () => {
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
-      { store } as never,
+      { storeDataUrl } as never,
       {} as never,
     );
   }, 60_000);
@@ -40,13 +40,13 @@ describe('DeletedRecordsService.restore', () => {
   });
 
   beforeEach(() => {
-    store.mockReset();
+    storeDataUrl.mockReset();
   });
 
   it('還原時把留存的 data URL 圖片轉存到儲存空間', async () => {
     const dataUrl = 'data:image/png;base64,iVBORw0KGgo=';
     const stored = 'https://images.example.com/banner/abc.png';
-    store.mockResolvedValue(stored);
+    storeDataUrl.mockResolvedValue(stored);
     await db.insert(banner).values([
       { id: 'b-data', image: dataUrl },
       { id: 'b-url', image: 'https://images.example.com/banner/old.png' },
@@ -65,8 +65,8 @@ describe('DeletedRecordsService.restore', () => {
       email: 'admin@example.com',
     });
 
-    expect(store).toHaveBeenCalledTimes(1);
-    expect(store).toHaveBeenCalledWith('banner', dataUrl);
+    expect(storeDataUrl).toHaveBeenCalledTimes(1);
+    expect(storeDataUrl).toHaveBeenCalledWith('banner', dataUrl);
     expect(
       await db
         .select({ id: banner.id, image: banner.image })

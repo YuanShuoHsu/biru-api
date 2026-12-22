@@ -88,7 +88,7 @@ class UserResponseDto {
   @ApiProperty({
     description: '頭像網址',
     example:
-      '/api/users/123e4567-e89b-12d3-a456-426614174000/image/0123456789abcdef.webp',
+      'https://ref.supabase.co/storage/v1/object/public/images/user/0123456789abcdef.webp',
     nullable: true,
     type: String,
   })

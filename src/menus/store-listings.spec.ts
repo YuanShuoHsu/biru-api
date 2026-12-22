@@ -4,12 +4,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   resolveAuditLabels,
@@ -19,7 +19,6 @@ import * as schema from '../db/schema/index.js';
 import { menuItem } from '../db/schema/menus.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import { menuItemPriceSql } from '../inventory/pricing.js';
 import type { RecipePdfService } from '../inventory/recipe-pdf.service.js';
@@ -51,9 +50,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
     menus = new MenusService(
       db as unknown as DrizzleDB,
       recipes,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     publicMenus = new PublicMenusService(
       db as unknown as DrizzleDB,

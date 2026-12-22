@@ -1,13 +1,12 @@
 import type { PGlite } from '@electric-sql/pglite';
-import type { ConfigService } from '@nestjs/config';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 import type { RecipesService } from '../inventory/recipes.service.js';
 
 import { LocalPricingService } from './local-pricing.service.js';
@@ -39,9 +38,7 @@ describe('StoreMenuController 的本店售價開關', () => {
       new MenusService(
         db as unknown as DrizzleDB,
         {} as unknown as RecipesService,
-        new ImageStorageService({
-          get: () => undefined,
-        } as unknown as ConfigService),
+        new FakeImageStorageService(),
       ),
       new LocalPricingService(db as unknown as DrizzleDB),
     );

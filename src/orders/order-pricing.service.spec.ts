@@ -131,7 +131,7 @@ const createService = (
       cupSize: full.catalogModifier?.cupSize ?? null,
       customerProvidedCup: full.catalogModifier?.customerProvidedCup ?? false,
       servingTemperatures: full.catalogModifier?.servingTemperatures ?? null,
-      imageRef: null,
+      image: null,
       sortOrder: index,
       createdAt: EPOCH,
       updatedAt: EPOCH,

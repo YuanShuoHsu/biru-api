@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { readFileSync } from 'node:fs';
 
+import { TEST_S3_ENV } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import { passTwoFactor } from '../../test/two-factor-session.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
@@ -19,15 +20,6 @@ import { createAuthI18n } from './i18n.js';
 import { authDatabase, createAuth } from './index.js';
 
 const BASE_URL = 'http://localhost:3001';
-
-const S3_ENV: Record<string, string> = {
-  S3_ENDPOINT: 'https://project.storage.supabase.co/storage/v1/s3',
-  S3_REGION: 'ap-northeast-1',
-  S3_ACCESS_KEY_ID: 'key',
-  S3_SECRET_ACCESS_KEY: 'secret',
-  S3_BUCKET: 'biru-images',
-  S3_PUBLIC_URL: 'https://images.example.com',
-};
 
 const ADDRESS = {
   addressCountry: 'TW',
@@ -76,11 +68,7 @@ const MAX_LENGTH_IMAGE = `data:image/png;base64,${'A'.repeat(600_000 - 'data:ima
 const storedUrl = (kind: string, image: string, extension: string) =>
   `https://images.example.com/${kind}/${imageVersion(image)}.${extension}`;
 
-describe.each([
-  ['設定 S3 時', S3_ENV],
-  ['沒設 S3 時', {}],
-])('%s，會員頭像與門市 logo 寫入前上傳', (_label, env) => {
-  const s3 = Object.keys(env).length > 0;
+describe('會員頭像與門市 logo 只存儲存空間或 Google 的網址', () => {
   let client: PGlite;
   let db: Transaction;
   let auth: ReturnType<typeof betterAuth>;
@@ -130,7 +118,7 @@ describe.each([
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
       code: 'INVALID_IMAGE',
-      message: `${field} must be the URL of an uploaded image or a png, jpeg or webp data URL of at most 600000 characters`,
+      message: `${field} must be the URL of an uploaded image${field === 'image' ? ' or a png, jpeg or webp data URL of at most 600000 characters' : ''}`,
     });
     expect(send).not.toHaveBeenCalled();
   };
@@ -151,7 +139,9 @@ describe.each([
         t: (_key: string, { lang }: { lang: string }) =>
           lang === 'zh-TW' ? zhTW : {},
       } as never),
-      new ImageStorageService({ get: (key: string) => env[key] } as never),
+      new ImageStorageService({
+        getOrThrow: (key: string) => TEST_S3_ENV[key],
+      } as never),
       { moderate: async () => 'pending' },
     );
     auth = betterAuth({
@@ -213,9 +203,9 @@ describe.each([
 
     expect(response.status).toBe(200);
     expect(await userImage('ann@example.com')).toBe(
-      s3 ? storedUrl('user', IMAGE, 'png') : IMAGE,
+      storedUrl('user', IMAGE, 'png'),
     );
-    expect(send).toHaveBeenCalledTimes(s3 ? 1 : 0);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('沒帶頭像時不動原本的頭像', async () => {
@@ -244,7 +234,7 @@ describe.each([
     const before = await userImage('ann@example.com');
     const existing = (await userAudits()).length;
 
-    const after = s3 ? storedUrl('user', OTHER_IMAGE, 'webp') : OTHER_IMAGE;
+    const after = storedUrl('user', OTHER_IMAGE, 'webp');
 
     await request('/update-user', { image: OTHER_IMAGE, bio: 'changed' });
     await request('/update-user', { bio: 'changed again' });
@@ -281,7 +271,7 @@ describe.each([
 
     expect(response.status).toBe(200);
     expect(await userImage('bo@example.com')).toBe(
-      s3 ? storedUrl('user', OTHER_IMAGE, 'webp') : OTHER_IMAGE,
+      storedUrl('user', OTHER_IMAGE, 'webp'),
     );
   });
 
@@ -296,16 +286,17 @@ describe.each([
 
     expect(response.status).toBe(200);
     expect(await userImage('cy@example.com')).toBe(
-      s3 ? storedUrl('user', IMAGE, 'png') : IMAGE,
+      storedUrl('user', IMAGE, 'png'),
     );
   });
 
-  it('建立門市時帶的 logo', async () => {
+  it('建立門市時帶上傳得到的 logo', async () => {
+    const uploaded = storedUrl('organization', IMAGE, 'png');
     const response = await request('/organization/create', {
       name: 'Logo',
       slug: `logo-${slugIndex++}`,
       ...ADDRESS,
-      logo: IMAGE,
+      logo: uploaded,
     });
 
     expect(response.status).toBe(200);
@@ -313,22 +304,30 @@ describe.each([
       id: string;
       logo: string;
     };
-    const expected = s3 ? storedUrl('organization', IMAGE, 'png') : IMAGE;
-    expect(logo).toBe(expected);
-    expect(await organizationLogo(id)).toBe(expected);
+    expect(logo).toBe(uploaded);
+    expect(await organizationLogo(id)).toBe(uploaded);
   });
 
-  it('更新門市 logo 的 data URL', async () => {
-    const response = await request('/organization/update', {
-      organizationId,
-      data: { logo: OTHER_IMAGE },
-    });
+  it('logo 不收 data URL，建立與更新都拒絕', async () => {
+    const before = await organizationLogo(organizationId);
 
-    expect(response.status).toBe(200);
-    expect(await organizationLogo(organizationId)).toBe(
-      s3 ? storedUrl('organization', OTHER_IMAGE, 'webp') : OTHER_IMAGE,
+    await expectRejected(
+      await request('/organization/create', {
+        name: 'Logo',
+        slug: `logo-${slugIndex++}`,
+        ...ADDRESS,
+        logo: IMAGE,
+      }),
+      'logo',
     );
-    expect(send).toHaveBeenCalledTimes(s3 ? 1 : 0);
+    await expectRejected(
+      await request('/organization/update', {
+        organizationId,
+        data: { logo: IMAGE },
+      }),
+      'logo',
+    );
+    expect(await organizationLogo(organizationId)).toBe(before);
   });
 
   it('沒帶 logo 時不動原本的 logo', async () => {
@@ -344,7 +343,7 @@ describe.each([
     expect(send).not.toHaveBeenCalled();
   });
 
-  it.runIf(s3)('頭像與 logo 收自己種類的儲存網址', async () => {
+  it('頭像與 logo 收自己種類的儲存網址', async () => {
     const avatar = storedUrl('user', IMAGE, 'png');
     const logo = storedUrl('organization', IMAGE, 'png');
 
@@ -563,11 +562,11 @@ describe.each([
 
     expect(response.status).toBe(200);
     expect(await userImage('ann@example.com')).toBe(
-      s3 ? storedUrl('user', MAX_LENGTH_IMAGE, 'png') : MAX_LENGTH_IMAGE,
+      storedUrl('user', MAX_LENGTH_IMAGE, 'png'),
     );
   });
 
-  it.runIf(s3)('註冊時上傳失敗不建立會員', async () => {
+  it('註冊時上傳失敗不建立會員', async () => {
     send.mockRejectedValue(new Error('storage unavailable'));
 
     const response = await request('/sign-up/email', {

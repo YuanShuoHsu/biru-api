@@ -1,13 +1,12 @@
 import { PGlite } from '@electric-sql/pglite';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 
 import type { LeaderboardQueryDto } from './dto/leaderboard-query.dto.js';
 import { LeaderboardsService } from './leaderboards.service.js';
@@ -109,9 +108,7 @@ describe('LeaderboardsService', () => {
     db = drizzle(client, { schema });
     service = new LeaderboardsService(
       db as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   });
 

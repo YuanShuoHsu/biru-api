@@ -71,7 +71,6 @@ export class StoreMenuController {
     );
 
     return withImageUrl(
-      'menuItem',
       await this.menusService.createListing(organizationId, dto),
     );
   }
@@ -92,7 +91,6 @@ export class StoreMenuController {
     @Body() dto: UpdateCatalogSectionSettingsDto,
   ): Promise<MenuSectionResponseDto> {
     return withImageUrl(
-      'menuSection',
       await this.menusService.updateSectionSettings(
         organizationId,
         catalogSectionId,
@@ -125,7 +123,6 @@ export class StoreMenuController {
     );
 
     return withImageUrl(
-      'modifier',
       await this.menusService.updateModifierSettings(
         organizationId,
         catalogModifierId,
@@ -148,7 +145,6 @@ export class StoreMenuController {
     @Body() dto: UpdateModifierAvailabilityDto,
   ): Promise<ModifierResponseDto> {
     return withImageUrl(
-      'modifier',
       await this.menusService.updateCatalogModifierAvailability({
         organizationId,
         catalogModifierId,

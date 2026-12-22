@@ -1,5 +1,4 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,6 +9,10 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   PICKUP_ADVANCE_DAYS,
@@ -19,13 +22,10 @@ import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import { resolveAuditLabels } from '../common/utils/audit-resources.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { OrganizationsService } from './organizations.service.js';
 
-const imageStorageService = new ImageStorageService({
-  get: () => undefined,
-} as unknown as ConfigService);
+const imageStorageService = new FakeImageStorageService();
 
 describe('OrganizationsService 團隊介紹', () => {
   let client: PGlite;
@@ -125,7 +125,7 @@ describe('OrganizationsService 團隊介紹', () => {
     }
   });
 
-  it('團隊介紹不帶會員自填的外部頭像網址', async () => {
+  it('團隊介紹只帶自家儲存空間與 Google 的頭像', async () => {
     await service.setMemberShowcase('biru', 'm-amy', true, owner);
     const imageOf = async (image: string) => {
       await client.query(`update "user" set image = $1 where id = 'amy'`, [
@@ -135,9 +135,13 @@ describe('OrganizationsService 團隊介紹', () => {
     };
 
     try {
-      expect(await imageOf('https://example.com/amy.png')).toBeNull();
       for (const image of [
+        'https://example.com/amy.png',
         'data:image/png;base64,AAAA',
+      ])
+        expect(await imageOf(image)).toBeNull();
+      for (const image of [
+        storedImageUrl('user'),
         'https://lh3.googleusercontent.com/a/amy',
       ])
         expect(await imageOf(image)).toBe(image);
