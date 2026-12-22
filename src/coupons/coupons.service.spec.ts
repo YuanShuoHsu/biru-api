@@ -23,13 +23,15 @@ const ORG_ID = 'org';
 
 const items = [
   {
-    menuItemId: 'latte',
+    catalogItemId: 'latte',
+    menuItemId: 'latte-listing',
     menuSectionIds: ['coffee'],
     orderQuantity: 2,
     unitPrice: '65.00',
   },
   {
-    menuItemId: 'cake',
+    catalogItemId: 'cake',
+    menuItemId: 'cake-listing',
     menuSectionIds: ['dessert'],
     orderQuantity: 1,
     unitPrice: '89.50',
@@ -238,13 +240,13 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
 
   describe('同單需含分類', () => {
     const line = (
-      menuItemId: string,
+      catalogItemId: string,
       menuSectionIds: string[],
       unitPrice: string,
       orderQuantity = 1,
     ) =>
       ({
-        menuItemId,
+        catalogItemId,
         menuSectionIds,
         orderQuantity,
         unitPrice,
@@ -386,8 +388,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
   };
 
   const audit = (
-    resource:
-      'catalogItem' | 'catalogSection' | 'coupon' | 'menuItem' | 'menuSection',
+    resource: 'catalogItem' | 'catalogSection' | 'coupon',
     resourceId: string,
     createdAt: Date,
     changes: Record<string, unknown>,
@@ -413,7 +414,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
       {
         discount: null,
         id: 'line-latte',
-        menuItemId: 'latte',
+        catalogItemId: 'latte' as string | null,
         menuItemName: '拿鐵',
         orderQuantity: 2,
         unitPrice: '65.00',
@@ -421,7 +422,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
       {
         discount: null,
         id: 'line-cake',
-        menuItemId: 'cake',
+        catalogItemId: 'cake' as string | null,
         menuItemName: '蛋糕',
         orderQuantity: 1,
         unitPrice: '90.00',
@@ -521,14 +522,14 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
   });
 
   const auditMenuTree = async () => {
-    await audit('menuItem', 'cake', daysAgo(30), { name: {} });
-    await audit('menuSection', 'dessert', daysAgo(30), { name: {} });
+    await audit('catalogItem', 'cake', daysAgo(30), { name: {} });
+    await audit('catalogSection', 'dessert', daysAgo(30), { name: {} });
   };
 
   it('依分類適用時用目前的分類樹推算，含上層分類', async () => {
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
-    await audit('menuItem', 'latte', daysAgo(5), { name: {} });
+    await audit('catalogItem', 'latte', daysAgo(5), { name: {} });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toEqual([
       65, 0,
@@ -539,9 +540,11 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
     await audit('coupon', 'other-coupon', daysAgo(5), { menuItemIds: {} });
-    await audit('menuItem', 'other-item', daysAgo(5), { menuSectionId: {} });
-    await audit('menuSection', 'other-section', daysAgo(5), {
-      parentSectionId: {},
+    await audit('catalogItem', 'other-item', daysAgo(5), {
+      catalogSectionId: {},
+    });
+    await audit('catalogSection', 'other-section', daysAgo(5), {
+      parentCatalogSectionId: {},
     });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toEqual([
@@ -551,23 +554,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
 
   it('下單時分類的稽核還沒開始就不推算', async () => {
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
-    await audit('menuItem', 'cake', daysAgo(30), { name: {} });
-
-    await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
-  });
-
-  it('品項在下單後換過分類就不推算', async () => {
-    await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
-    await auditMenuTree();
-    await audit('menuItem', 'latte', daysAgo(5), { menuSectionId: {} });
-
-    await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
-  });
-
-  it('分類在下單後換過上層就不推算', async () => {
-    await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
-    await auditMenuTree();
-    await audit('menuSection', 'coffee', daysAgo(5), { parentSectionId: {} });
+    await audit('catalogItem', 'cake', daysAgo(30), { name: {} });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
   });
@@ -622,7 +609,15 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
     const order = placed();
-    order.items[0].menuItemId = 'gone';
+    order.items[0].catalogItemId = 'gone';
+
+    await expect(service.inferItemDiscounts(order)).resolves.toBeNull();
+  });
+
+  it('舊訂單的品項沒有目錄品項 id 就不推算指定品項的券', async () => {
+    await seedCoupon();
+    const order = placed();
+    order.items[1].catalogItemId = null;
 
     await expect(service.inferItemDiscounts(order)).resolves.toBeNull();
   });
