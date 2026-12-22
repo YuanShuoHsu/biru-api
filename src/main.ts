@@ -13,7 +13,6 @@ import { join } from 'node:path';
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { rateLimitEnabled, trustedProxies } from './common/trusted-proxy.js';
-import { fieldEncryptionKeys } from './common/utils/field-encryption.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -23,11 +22,6 @@ async function bootstrap() {
   app.useStaticAssets(join(import.meta.dirname, '..', 'public'));
 
   app.set('trust proxy', trustedProxies());
-
-  if (!fieldEncryptionKeys())
-    new Logger('FieldEncryption').warn(
-      'FIELD_ENCRYPTION_KEYS 未設定，欄位加密沿用 BETTER_AUTH_SECRET 推導的金鑰',
-    );
 
   if (process.env.NODE_ENV === 'production' && !rateLimitEnabled())
     new Logger('RateLimit').warn(
