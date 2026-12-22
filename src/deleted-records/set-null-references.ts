@@ -22,11 +22,12 @@ export const SET_NULL_REFERENCES: Record<
   supplier: {
     column: 'supplier_id',
     organizationIdByTable: {
+      // 點收先鎖採購單再鎖食材，這裡的順序要一致才不會死結
+      purchase_order: organizationId,
       // 由來源食譜製成的食材不能有供應商
       ingredient: sql`CASE WHEN r.recipe_id IS NULL THEN r.organization_id END`,
       ingredient_price_history: sql`(SELECT organization_id FROM ingredient WHERE id = r.ingredient_id)`,
       inventory_receipt: organizationId,
-      purchase_order: organizationId,
     },
   },
 };
@@ -53,6 +54,7 @@ export const deleteRetainingReferences = async <T>(
     const { rows } = await tx.execute<{ id: string }>(sql`
       SELECT id FROM ${sql.identifier(child)}
       WHERE ${sql.identifier(column)} = ${id}
+      ORDER BY id
       FOR NO KEY UPDATE
     `);
     references[child] = rows.map((row) => row.id);
@@ -92,7 +94,12 @@ export const relinkReferences = async (
       UPDATE ${sql.identifier(child)} r
       SET ${sql.identifier(column)} = ${parent.recordId}
       WHERE r.id IN (
-          SELECT jsonb_array_elements_text(${JSON.stringify(references)}::jsonb -> ${child}::text)
+          SELECT id FROM ${sql.identifier(child)}
+          WHERE id IN (
+            SELECT jsonb_array_elements_text(${JSON.stringify(references)}::jsonb -> ${child}::text)
+          )
+          ORDER BY id
+          FOR NO KEY UPDATE
         )
         AND r.${sql.identifier(column)} IS NULL
         AND ${childOrganizationId} = ${parent.data.organization_id}
