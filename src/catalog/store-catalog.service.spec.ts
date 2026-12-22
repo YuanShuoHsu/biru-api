@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -12,6 +12,11 @@ import {
 } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
 import {
+  ingredient,
+  recipe,
+  recipeIngredient,
+} from '../db/schema/inventory.js';
+import {
   menu,
   menuItem,
   menuSection,
@@ -21,6 +26,7 @@ import {
 } from '../db/schema/menus.js';
 import { orderModeEnum } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { UNDERIVABLE_LABELS } from '../inventory/recipe-labels.js';
 
 import { StoreCatalogService } from './store-catalog.service.js';
 
@@ -202,9 +208,55 @@ describe('StoreCatalogService', () => {
       menuItemId: 'mi-mocha',
       listed: true,
       offer: null,
+      labels: UNDERIVABLE_LABELS,
     });
     expect(byId.get('bagel')?.listing).toBeNull();
     expect(byId.get('local-tea')?.listing).toBeNull();
+  });
+
+  it('derives the menu labels of a listing from the store’s recipe', async () => {
+    const [listing] = await db
+      .select({ id: menuItem.id })
+      .from(menuItem)
+      .innerJoin(menu, eq(menu.id, menuItem.menuId))
+      .where(
+        and(eq(menuItem.catalogItemId, 'latte'), eq(menu.organizationId, ORG)),
+      );
+    await db.insert(ingredient).values({
+      id: 'milk',
+      organizationId: ORG,
+      name: name('鮮奶'),
+      unitCode: 'GRM',
+      allergens: ['Milk'],
+    });
+    await db.insert(recipe).values({
+      id: 'latte-recipe',
+      organizationId: ORG,
+      menuItemId: listing.id,
+      name: name('拿鐵'),
+    });
+    await db.insert(recipeIngredient).values({
+      id: 'latte-milk',
+      recipeId: 'latte-recipe',
+      ingredientId: 'milk',
+      requiredQuantity: '200',
+    });
+
+    try {
+      const { data } = await service.items(ORG);
+      const byId = new Map(data.map((row) => [row.id, row]));
+
+      expect(byId.get('latte')?.listing?.labels).toMatchObject({
+        allergens: ['Milk'],
+        derivable: true,
+      });
+      expect(byId.get('americano')?.listing?.labels).toEqual(
+        UNDERIVABLE_LABELS,
+      );
+    } finally {
+      await db.delete(recipe).where(eq(recipe.id, 'latte-recipe'));
+      await db.delete(ingredient).where(eq(ingredient.id, 'milk'));
+    }
   });
 
   it('pages and counts every matching item', async () => {

@@ -59,6 +59,11 @@ import {
   withoutImage,
   type WithImageRef,
 } from '../images/image-url.js';
+import {
+  recipeLabelsOf,
+  UNDERIVABLE_LABELS,
+  type RecipeLabels,
+} from '../inventory/recipe-labels.js';
 import { ownedByStore } from '../menus/store-catalog-reads.js';
 
 import { notFoundError } from './catalog-errors.js';
@@ -86,6 +91,7 @@ export type StoreCatalogItem = WithImageRef<CatalogItem> & {
     menuItemId: string;
     listed: boolean;
     offer: (Offer & { priceCurrency: string }) | null;
+    labels: RecipeLabels;
   } | null;
 };
 
@@ -285,9 +291,10 @@ export class StoreCatalogService {
     const menuItemIds = rows.flatMap(({ menuItemId }) =>
       menuItemId ? [menuItemId] : [],
     );
-    const [data, offerByMenuItemId] = await Promise.all([
+    const [data, offerByMenuItemId, labels] = await Promise.all([
       withImageRefs(this.db, catalogItem, rows),
       this.firstOffers(menuItemIds),
+      recipeLabelsOf(this.db, organizationId, menuItemIds),
     ]);
 
     return {
@@ -301,6 +308,7 @@ export class StoreCatalogService {
                 menuItemId,
                 listed: found?.availability !== 'Discontinued',
                 offer: found ? { ...found, priceCurrency } : null,
+                labels: labels.menuItems.get(menuItemId) ?? UNDERIVABLE_LABELS,
               }
             : null,
         };
