@@ -432,7 +432,6 @@ const refundedQuantitiesOf = (
   return refundedQuantities;
 };
 
-const PUBLIC_BOARD_LEAD_MS = 60 * 60 * 1000;
 const ADMIN_BOARD_LEAD_MS = 24 * 60 * 60 * 1000;
 
 export const ORDER_EXPORT_MAX_ROWS = 10_000;
@@ -1447,11 +1446,11 @@ export class OrdersService {
         and(
           eq(order.sellerId, organizationId),
           gte(BOARD_AT, utcTimestampParam(new Date(now - BOARD_WINDOW_MS))),
-          or(
-            isNull(order.pickupTime),
-            lt(order.pickupTime, new Date(now + PUBLIC_BOARD_LEAD_MS)),
-          ),
           inArray(order.orderStatus, [...ORDER_BOARD_STATUSES]),
+          or(
+            ne(order.orderStatus, 'OrderProcessing'),
+            isNotNull(order.firedAt),
+          ),
           or(
             ne(order.orderStatus, 'OrderPaymentDue'),
             eq(order.paymentMethod, 'Cash'),
