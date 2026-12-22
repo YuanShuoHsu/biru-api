@@ -52,7 +52,7 @@ import {
   conflictError,
   notFoundError,
 } from './inventory-errors.js';
-import { lowStockSql } from './low-stock.js';
+import { inOpenStore, lowStockSql } from './low-stock.js';
 import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
 import { baseQuantityOf } from './pricing.js';
 import {
@@ -423,6 +423,7 @@ export class PurchaseOrdersService {
       .where(
         and(
           lowStockSql,
+          inOpenStore(this.db),
           isNull(ingredient.recipeId),
           isNotNull(ingredient.eligibleQuantity),
           isNotNull(ingredient.eligibleQuantityUnitCode),

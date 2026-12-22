@@ -704,6 +704,23 @@ describe('採購單', () => {
       ]);
     });
 
+    it('已停業的門市不開草稿', async () => {
+      await lowStock('milk', 500, 1000);
+      await lowStock('other-milk', 500, 1000);
+      await client.exec(
+        `update organization set closed_at = now() where id = '${OTHER_ORG}'`,
+      );
+
+      try {
+        expect(await service.generateDrafts()).toBe(1);
+        expect(await draftsOf(OTHER_ORG)).toEqual([]);
+      } finally {
+        await client.exec(
+          `update organization set closed_at = null where id = '${OTHER_ORG}'`,
+        );
+      }
+    });
+
     it('補進同供應商既有的草稿，已在未結案採購單上的食材不再叫貨', async () => {
       const manual = await draft();
       await lowStock('milk', 500, 1000);

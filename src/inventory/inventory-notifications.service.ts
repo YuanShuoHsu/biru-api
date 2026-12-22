@@ -24,7 +24,7 @@ import {
   unitPriceChangeRate,
   unitPriceOfQuote,
 } from './ingredient-price-history.service.js';
-import { lowStockSql } from './low-stock.js';
+import { inOpenStore, lowStockSql } from './low-stock.js';
 
 const INGREDIENTS_PAGE = '/inventory/ingredients';
 
@@ -66,7 +66,7 @@ export class InventoryNotificationsService {
         })
         .from(ingredient)
         .leftJoin(supplier, eq(supplier.id, ingredient.supplierId))
-        .where(lowStockSql)
+        .where(and(lowStockSql, inOpenStore(this.db)))
         .orderBy(asc(supplier.name), asc(ingredient.sortOrder)),
       findExpiringIngredients(this.db, now),
     ]);
