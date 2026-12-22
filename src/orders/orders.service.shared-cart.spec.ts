@@ -28,6 +28,7 @@ import { OrderQrService } from './order-qr.service.js';
 import { OrdersService } from './orders.service.js';
 
 const ORG = 'org';
+const QR_SECRET = 'qr-secret';
 const SLUG = 'biru';
 const AMY = {
   id: 'amy',
@@ -66,7 +67,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
   const eventEmitter = new EventEmitter2();
 
   const counterSession = () =>
-    issueOrderQrSession(ORG, null, 'counter', null).value;
+    issueOrderQrSession(ORG, QR_SECRET, 'counter', null).value;
 
   const submit = (
     participant: SharedCartResult | null,
@@ -157,6 +158,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now());
@@ -305,7 +307,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
         null,
         'zh-TW',
         null,
-        issueOrderQrSession(ORG, null, 'driveThru', null).value,
+        issueOrderQrSession(ORG, QR_SECRET, 'driveThru', null).value,
         cookiesOf(host.issued),
       ),
     ).rejects.toMatchObject({

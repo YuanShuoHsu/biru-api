@@ -6,11 +6,15 @@ import { dineInTableToken } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 
 const ORG_ID = 'org-1';
+const QR_SECRET = 'qr-secret';
 
 const createService = (dineInTableCount: number | null = 12) => {
-  const rows = [{ dineInTableCount, id: ORG_ID, secret: null, slug: 'shop' }];
+  const rows = [
+    { dineInTableCount, id: ORG_ID, secret: QR_SECRET, slug: 'shop' },
+  ];
   const query = {
     from: () => query,
+    innerJoin: () => query,
     leftJoin: () => query,
     limit: () => Promise.resolve(rows),
     where: () => Object.assign(Promise.resolve(rows), query),
@@ -20,20 +24,12 @@ const createService = (dineInTableCount: number | null = 12) => {
 };
 
 describe('OrderQrService', () => {
-  beforeEach(() => {
-    vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   describe('getDineInTableToken', () => {
     it.each([1, 12])('signs table %i', async (tableNumber) => {
       await expect(
         createService().getDineInTableToken('shop', tableNumber),
       ).resolves.toEqual({
-        token: dineInTableToken(ORG_ID, null, tableNumber),
+        token: dineInTableToken(ORG_ID, QR_SECRET, tableNumber),
       });
     });
 
@@ -58,7 +54,7 @@ describe('OrderQrService', () => {
       createService(dineInTableCount).scan('shop', {
         mode: 'dineIn',
         tableNumber,
-        tableToken: dineInTableToken(ORG_ID, null, tableNumber),
+        tableToken: dineInTableToken(ORG_ID, QR_SECRET, tableNumber),
       });
 
     it('issues a session for an open table', async () => {

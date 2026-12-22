@@ -14,6 +14,7 @@ import {
 } from './waitlist-qr-token.js';
 import { WaitlistService } from './waitlist.service.js';
 
+const QR_SECRET = 'qr-secret';
 const ALWAYS_OPEN = null;
 const NEVER_OPEN = 'Mo 00:00-00:01';
 // 假時鐘是週二 12:00（台北），距打烊 30 分鐘
@@ -22,13 +23,13 @@ const CLOSING_SOON = 'Tu 09:00-12:30';
 const createService = ({
   dineInTableCount = 10,
   openingHours = ALWAYS_OPEN,
-  qrSecret = null,
+  qrSecret = QR_SECRET,
   specialHours = [],
   ticket,
 }: {
   dineInTableCount?: number | null;
   openingHours?: string | null;
-  qrSecret?: string | null;
+  qrSecret?: string;
   specialHours?: SpecialOpeningHours[];
   ticket?: Record<string, unknown>;
 }) => {
@@ -40,9 +41,7 @@ const createService = ({
           .mockResolvedValue({ dineInTableCount, id: 'org', openingHours }),
       },
       organizationQrSecret: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValue(qrSecret ? { secret: qrSecret } : undefined),
+        findFirst: vi.fn().mockResolvedValue({ secret: qrSecret }),
       },
       organizationSpecialHours: {
         findMany: vi.fn().mockResolvedValue(specialHours),
@@ -71,7 +70,7 @@ describe('WaitlistService.createTicket', () => {
   beforeAll(() => {
     vi.useFakeTimers({ now: new Date('2026-10-06T04:00:00Z') });
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
-    qrSession = issueWaitlistQrSession('org', null).value;
+    qrSession = issueWaitlistQrSession('org', QR_SECRET).value;
   });
 
   afterAll(() => {
@@ -152,19 +151,23 @@ describe('WaitlistService.createTicket', () => {
   });
 
   it.each([
-    ['no session', null, () => undefined],
-    ['a tampered session', null, () => `${qrSession.split('.')[0]}.forged`],
+    ['no session', undefined, () => undefined],
+    [
+      'a tampered session',
+      undefined,
+      () => `${qrSession.split('.')[0]}.forged`,
+    ],
     [
       "another organization's session",
-      null,
-      () => issueWaitlistQrSession('other-org', null).value,
+      undefined,
+      () => issueWaitlistQrSession('other-org', QR_SECRET).value,
     ],
     [
       'an expired session',
-      null,
+      undefined,
       () => {
         vi.setSystemTime(new Date('2026-10-06T01:59:00Z'));
-        const value = issueWaitlistQrSession('org', null).value;
+        const value = issueWaitlistQrSession('org', QR_SECRET).value;
         vi.setSystemTime(new Date('2026-10-06T04:00:00Z'));
         return value;
       },
@@ -901,6 +904,7 @@ describe('WaitlistService.scanQr', () => {
     const { db, service } = createService({});
     const query = {
       from: () => query,
+      innerJoin: () => query,
       leftJoin: () => query,
       limit: () => Promise.resolve(rows),
       where: () => query,
@@ -910,16 +914,18 @@ describe('WaitlistService.scanQr', () => {
   };
 
   it('issues a session and redirects an old slug to the current one', async () => {
-    const service = withOrgRows([{ id: 'org', secret: null, slug: 'shop' }]);
+    const service = withOrgRows([
+      { id: 'org', secret: QR_SECRET, slug: 'shop' },
+    ]);
 
     const scanned = await service.scanQr(
       'old-shop',
-      waitlistQrToken('org', null),
+      waitlistQrToken('org', QR_SECRET),
     );
 
     expect(scanned?.slug).toBe('shop');
     expect(
-      verifyWaitlistQrSession('org', null, scanned?.issued?.value),
+      verifyWaitlistQrSession('org', QR_SECRET, scanned?.issued?.value),
     ).not.toBeNull();
   });
 
@@ -929,12 +935,14 @@ describe('WaitlistService.scanQr', () => {
     ]);
 
     await expect(
-      service.scanQr('shop', waitlistQrToken('org', null)),
+      service.scanQr('shop', waitlistQrToken('org', QR_SECRET)),
     ).resolves.toEqual({ issued: null, slug: 'shop' });
   });
 
   it('redirects without a session when the token is missing', async () => {
-    const service = withOrgRows([{ id: 'org', secret: null, slug: 'shop' }]);
+    const service = withOrgRows([
+      { id: 'org', secret: QR_SECRET, slug: 'shop' },
+    ]);
 
     await expect(service.scanQr('shop', undefined)).resolves.toEqual({
       issued: null,

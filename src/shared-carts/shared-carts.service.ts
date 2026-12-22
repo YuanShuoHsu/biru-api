@@ -111,7 +111,7 @@ type Org = {
   currency: string;
   dineInTableCount: number | null;
   id: string;
-  qrSecret: string | null;
+  qrSecret: string;
 };
 type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
 type DeviceRow = {
@@ -369,7 +369,7 @@ type SharedCartOrder = {
 export const sharedCartOrderOf = async (
   db: DrizzleDB,
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   cookies: SharedCartCookies,
   { mode, tableNumber }: { mode: OrderMode; tableNumber?: number },
 ): Promise<SharedCartOrder> => {
