@@ -74,7 +74,7 @@ import { storeLayout } from '../../db/schema/store-layout.js';
 import { storePhoto } from '../../db/schema/store-photos.js';
 import { tabletDevice } from '../../db/schema/tablets.js';
 import { user } from '../../db/schema/users.js';
-import { waitlistSetting, waitlistTicket } from '../../db/schema/waitlist.js';
+import { waitlistTicket } from '../../db/schema/waitlist.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
 import { formatTicketNumber } from '../../waitlist/waitlist-rules.js';
@@ -156,7 +156,6 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   refund,
   specialHours: organizationSpecialHours,
   storeLayout,
-  waitlistSetting,
 };
 
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
@@ -166,7 +165,6 @@ export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
   organizationWifi: 'organizationId',
   paymentMerchant: 'organizationId',
   storeLayout: 'organizationId',
-  waitlistSetting: 'organizationId',
 };
 
 export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =

@@ -55,11 +55,6 @@ export const organization = pgTable(
 
     currency: text('currency').notNull().default('TWD'),
 
-    pickupLeadMinutes: integer('pickup_lead_minutes').notNull().default(15),
-    pickupMaxAdvanceDays: integer('pickup_max_advance_days')
-      .notNull()
-      .default(7),
-    pickupCutoffMinutes: integer('pickup_cutoff_minutes').notNull().default(15),
     dineInTableCount: integer('dine_in_table_count'),
     closedAt: timestamp('closed_at'),
     allowLocalMenuItems: boolean('allow_local_menu_items')

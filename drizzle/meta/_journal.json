@@ -2588,8 +2588,15 @@
     {
       "idx": 369,
       "version": "7",
-      "when": 1797934687203,
-      "tag": "0369_attendance_food_hygiene",
+      "when": 1797933959486,
+      "tag": "0369_drop_store_pickup_waitlist_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 370,
+      "version": "7",
+      "when": 1797938698303,
+      "tag": "0370_attendance_food_hygiene",
       "breakpoints": true
     }
   ]
