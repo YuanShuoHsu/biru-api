@@ -607,6 +607,7 @@
     "insufficient": "貓罐頭不足",
     "notRedeemable": "此優惠券無法用貓罐頭兌換",
     "perUserLimitReached": "您已兌換過此優惠券",
+    "pointsCostChanged": "這張優惠券現在需要 {pointsCost} 個貓罐頭，請確認後再兌換",
     "reportMonthNotStarted": "對帳月份尚未開始",
     "settingNotFound": "貓罐頭規則尚未設定"
   },

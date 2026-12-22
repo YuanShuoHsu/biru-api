@@ -607,6 +607,7 @@
     "insufficient": "ねこ缶が不足しています",
     "notRedeemable": "このクーポンはねこ缶と交換できません",
     "perUserLimitReached": "このクーポンは既に交換済みです",
+    "pointsCostChanged": "このクーポンに必要なねこ缶は {pointsCost} 個に変わりました。確認してからもう一度交換してください",
     "reportMonthNotStarted": "レポートの月はまだ始まっていません",
     "settingNotFound": "ねこ缶のルールがまだ設定されていません"
   },

@@ -607,6 +607,7 @@
     "insufficient": "고양이 캔이 부족합니다",
     "notRedeemable": "이 쿠폰은 고양이 캔으로 교환할 수 없습니다",
     "perUserLimitReached": "이미 교환한 쿠폰입니다",
+    "pointsCostChanged": "이 쿠폰에 필요한 고양이 캔이 {pointsCost}개로 변경되었습니다. 확인한 후 다시 교환해 주세요",
     "reportMonthNotStarted": "보고서 월이 아직 시작되지 않았습니다",
     "settingNotFound": "고양이 캔 규칙이 아직 설정되지 않았습니다"
   },

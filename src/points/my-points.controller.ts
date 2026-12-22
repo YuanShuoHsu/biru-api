@@ -29,6 +29,10 @@ export class MyPointsController {
     @Session() session: UserSession,
     @Body() dto: RedeemPointsDto,
   ): Promise<UserCouponResponseDto> {
-    return this.pointsService.redeem(session.user.id, dto.couponId);
+    return this.pointsService.redeem(
+      session.user.id,
+      dto.couponId,
+      dto.pointsCost,
+    );
   }
 }

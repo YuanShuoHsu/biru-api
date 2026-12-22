@@ -2622,6 +2622,22 @@ describe('PointsService.redeem', () => {
     expect(earn.remainingPoints).toBe(15);
   });
 
+  it('確認後價格變了就拒絕兌換並回報新價格，不扣點也不發券', async () => {
+    await expect(service.redeem(USER, 'c1', 4)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'pointsCostChanged' },
+    });
+    expect(await db.select().from(schema.userCoupon)).toHaveLength(0);
+    const [earn] = await db
+      .select()
+      .from(pointTransaction)
+      .where(eq(pointTransaction.id, 'earn'));
+    expect(earn.remainingPoints).toBe(20);
+
+    await service.redeem(USER, 'c1', 5);
+    expect(await db.select().from(schema.userCoupon)).toHaveLength(1);
+  });
+
   it('點數商店不列出已達每人兌換上限的優惠券', async () => {
     await client.exec(
       `insert into coupon (id, code, discount_type, discount_value, points_cost) values ('c2', 'MOCHA', 'fixed', 10, 6)`,
