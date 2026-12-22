@@ -58,6 +58,7 @@ import {
   applicableToOrganization,
   isCouponDeleted,
   notPointsRedeem,
+  usableAtOpenStore,
   usableInCurrency,
   walletCouponUnexpired,
   withinCapacity,
@@ -1604,6 +1605,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         eq(coupon.isClaimable, true),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
       );
     const found = await this.db.query.coupon.findFirst({ where: claimable() });
@@ -1768,6 +1770,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         eq(coupon.isClaimable, true),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
         withinCapacity(),
       ),
