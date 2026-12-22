@@ -179,7 +179,10 @@ export class NameModerationService {
         for (const row of rows) {
           const result = await this.requestModeration(row.value!);
           if (result === 'unavailable') return moderated;
-          if (result === 'unprocessable') continue;
+          if (result === 'unprocessable') {
+            this.logger.warn(`略過無法審核的 ${field}：會員 ${row.id}`);
+            continue;
+          }
           await this.saveStatus(row.id, field, row.value!, result);
           moderated++;
         }
