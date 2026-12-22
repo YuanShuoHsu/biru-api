@@ -256,13 +256,13 @@ export class IngredientPriceHistoryService {
       ${before ? sql`, before_cost AS (${recipeCostSql(current.organizationId, before)})` : sql``}
       SELECT
         CASE WHEN after_cost.menu_item_id IS NOT NULL THEN 'menuItem' ELSE 'modifier' END AS type,
-        COALESCE(after_cost.menu_item_id, after_cost.modifier_id) AS id,
+        COALESCE(after_cost.menu_item_id, ${modifier.catalogModifierId}, after_cost.modifier_id) AS id,
         COALESCE(${catalogItem.name}, ${catalogModifier.displayName}) AS name,
         ${menu.id} AS "menuId",
         ${menu.name} AS "menuName",
         (CASE WHEN after_cost.menu_item_id IS NOT NULL
           THEN ${menuItemPriceSql(menuItem.id)}
-          ELSE ${modifier.priceAdjustment}
+          ELSE COALESCE(${modifier.priceAdjustment}, ${catalogModifier.priceAdjustment})
         END)::text AS price,
         ${before ? sql`before_cost.cost::text` : sql`NULL`} AS "costBefore",
         after_cost.cost::text AS "costAfter"

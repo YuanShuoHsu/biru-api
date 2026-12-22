@@ -2563,6 +2563,13 @@
       "when": 1797926148836,
       "tag": "0365_ecpay_attempt_refund_customer_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 366,
+      "version": "7",
+      "when": 1797929426555,
+      "tag": "0366_catalog_store_rows",
+      "breakpoints": true
     }
   ]
 }

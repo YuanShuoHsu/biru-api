@@ -74,7 +74,7 @@ export const menuSection = pgTable(
       (): AnyPgColumn => menuSection.id,
       { onDelete: 'cascade' },
     ),
-    name: jsonb('name').notNull().$type<LocalizedText>(),
+    name: jsonb('name').$type<LocalizedText>(),
     description: jsonb('description').$type<LocalizedText>(),
     image: text('image'),
     // null 時沿用上層分類，最上層也沒設就印到預設工作單印表機
@@ -136,7 +136,7 @@ export const menuItem = pgTable(
     menuSectionId: text('menu_section_id').references(() => menuSection.id, {
       onDelete: 'cascade',
     }),
-    name: jsonb('name').notNull().$type<LocalizedText>(),
+    name: jsonb('name').$type<LocalizedText>(),
     description: jsonb('description').$type<LocalizedText>(),
     image: text('image'),
     suitableForDiet: restrictedDietEnum('suitable_for_diet').array(),
@@ -305,10 +305,11 @@ export const modifier = pgTable(
   'modifier',
   {
     id: text('id').primaryKey(),
-    modifierGroupId: text('modifier_group_id')
-      .notNull()
-      .references(() => modifierGroup.id, { onDelete: 'cascade' }),
-    displayName: jsonb('display_name').notNull().$type<LocalizedText>(),
+    modifierGroupId: text('modifier_group_id').references(
+      () => modifierGroup.id,
+      { onDelete: 'cascade' },
+    ),
+    displayName: jsonb('display_name').$type<LocalizedText>(),
     image: text('image'),
     priceAdjustment: numeric('price_adjustment', { precision: 10, scale: 2 }),
     availability: itemAvailabilityEnum('availability').default('InStock'),
