@@ -34,9 +34,10 @@ import {
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
+import { catalogItem } from '../db/schema/catalog.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
-import { menuItem, menuSection } from '../db/schema/menus.js';
+import { menuItem } from '../db/schema/menus.js';
 import type {
   Order,
   OrderItem,
@@ -78,6 +79,11 @@ import {
   type PrintResult,
 } from '../printers/server-direct-print.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
+import {
+  loadSectionParents,
+  loadSectionSettings,
+  sectionSetting,
+} from '../menus/store-catalog-reads.js';
 import {
   badRequestError,
   conflictError,
@@ -615,7 +621,7 @@ export class OrderTicketService implements PrintJobSource {
     );
   }
 
-  /** 品項自己的設定 → 最近一層有設定的上層分類 → 預設印表機 */
+  /** 上架列自己的設定 → 目錄分類鏈上最近一層本店有設定的分類 → 預設印表機 */
   private async routeItems(
     tx: Pick<DrizzleDB, 'select'>,
     organizationId: string,
@@ -640,53 +646,40 @@ export class OrderTicketService implements PrintJobSource {
 
     const printerIds = new Set(printers.map(({ id }) => id));
 
-    const menuItems = await tx
-      .select({
-        id: menuItem.id,
-        menuId: menuItem.menuId,
-        menuSectionId: menuItem.menuSectionId,
-        orderTicketPrinterId: menuItem.orderTicketPrinterId,
-      })
-      .from(menuItem)
-      .where(
-        inArray(menuItem.id, [
-          ...new Set(items.map(({ menuItemId }) => menuItemId)),
-        ]),
-      );
+    const [listings, sectionSettings, parentSectionIdOf] = await Promise.all([
+      tx
+        .select({
+          catalogSectionId: catalogItem.catalogSectionId,
+          id: menuItem.id,
+          orderTicketPrinterId: menuItem.orderTicketPrinterId,
+        })
+        .from(menuItem)
+        .leftJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
+        .where(
+          inArray(menuItem.id, [
+            ...new Set(items.map(({ menuItemId }) => menuItemId)),
+          ]),
+        ),
+      loadSectionSettings(tx, organizationId),
+      loadSectionParents(tx, organizationId),
+    ]);
 
-    const menuIds = [...new Set(menuItems.map(({ menuId }) => menuId))];
-    const sections = menuIds.length
-      ? await tx
-          .select({
-            id: menuSection.id,
-            orderTicketPrinterId: menuSection.orderTicketPrinterId,
-            parentSectionId: menuSection.parentSectionId,
-          })
-          .from(menuSection)
-          .where(inArray(menuSection.menuId, menuIds))
-      : [];
-
-    const menuItemsById = new Map(menuItems.map((found) => [found.id, found]));
-    const sectionsById = new Map(sections.map((found) => [found.id, found]));
+    const listingsById = new Map(listings.map((found) => [found.id, found]));
+    const isPrinter = (printerId: string | null): printerId is string =>
+      !!printerId && printerIds.has(printerId);
 
     const resolve = (menuItemId: string): string => {
-      const found = menuItemsById.get(menuItemId);
-      const candidates = [found?.orderTicketPrinterId];
-
-      const visited = new Set<string>();
-      for (
-        let sectionId = found?.menuSectionId;
-        sectionId && !visited.has(sectionId);
-        sectionId = sectionsById.get(sectionId)?.parentSectionId
-      ) {
-        visited.add(sectionId);
-        candidates.push(sectionsById.get(sectionId)?.orderTicketPrinterId);
-      }
+      const found = listingsById.get(menuItemId);
+      const own = found?.orderTicketPrinterId ?? null;
+      if (isPrinter(own)) return own;
 
       return (
-        candidates.find(
-          (printerId): printerId is string =>
-            !!printerId && printerIds.has(printerId),
+        sectionSetting(
+          parentSectionIdOf,
+          (sectionId) =>
+            sectionSettings.get(sectionId)?.orderTicketPrinterId ?? null,
+          found?.catalogSectionId ?? null,
+          isPrinter,
         ) ?? fallback
       );
     };

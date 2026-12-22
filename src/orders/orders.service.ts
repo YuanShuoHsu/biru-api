@@ -52,13 +52,8 @@ import { orderTicketJob, printer } from '../db/schema/printers.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
-import {
-  menu,
-  menuItem,
-  menuSection,
-  modifier,
-  offer,
-} from '../db/schema/menus.js';
+import { catalogItem, catalogModifier } from '../db/schema/catalog.js';
+import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -134,6 +129,12 @@ import {
 } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import { localize } from '../menus/menus-public.service.js';
+import {
+  loadSectionParents,
+  loadSectionSettings,
+  loadStoreModifierIds,
+  sectionSetting,
+} from '../menus/store-catalog-reads.js';
 import { PointsService } from '../points/points.service.js';
 import {
   claimSharedCartOrder,
@@ -480,13 +481,14 @@ export class OrdersService {
     const [found] =
       'menuItemId' in source
         ? await this.db
-            .select({ name: menuItem.name })
+            .select({ name: catalogItem.name })
             .from(menuItem)
+            .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
             .where(eq(menuItem.id, source.menuItemId))
         : await this.db
-            .select({ name: modifier.displayName })
-            .from(modifier)
-            .where(eq(modifier.id, source.modifierId));
+            .select({ name: catalogModifier.displayName })
+            .from(catalogModifier)
+            .where(eq(catalogModifier.id, source.modifierId));
 
     return badRequestError(
       'menuItemId' in source
@@ -1330,42 +1332,29 @@ export class OrdersService {
     organizationId: string,
     kitchenStationId: string,
   ): Promise<SQL> {
-    const [items, sections] = await Promise.all([
+    const [items, sectionSettings, parentSectionIdOf] = await Promise.all([
       this.db
         .select({
+          catalogSectionId: catalogItem.catalogSectionId,
           id: menuItem.id,
           kitchenStationId: menuItem.kitchenStationId,
-          menuSectionId: menuItem.menuSectionId,
         })
         .from(menuItem)
         .innerJoin(menu, eq(menu.id, menuItem.menuId))
+        .leftJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
         .where(eq(menu.organizationId, organizationId)),
-      this.db
-        .select({
-          id: menuSection.id,
-          kitchenStationId: menuSection.kitchenStationId,
-          parentSectionId: menuSection.parentSectionId,
-        })
-        .from(menuSection)
-        .innerJoin(menu, eq(menu.id, menuSection.menuId))
-        .where(eq(menu.organizationId, organizationId)),
+      loadSectionSettings(this.db, organizationId),
+      loadSectionParents(this.db, organizationId),
     ]);
 
-    const sectionsById = new Map(sections.map((found) => [found.id, found]));
-    const stationOf = (item: (typeof items)[number]) => {
-      if (item.kitchenStationId) return item.kitchenStationId;
-
-      const visited = new Set<string>();
-      for (
-        let sectionId = item.menuSectionId;
-        sectionId && !visited.has(sectionId);
-        sectionId = sectionsById.get(sectionId)?.parentSectionId ?? null
-      ) {
-        visited.add(sectionId);
-        const station = sectionsById.get(sectionId)?.kitchenStationId;
-        if (station) return station;
-      }
-    };
+    // 上架列自己的設定 → 目錄分類鏈上最近一層本店有設定的分類
+    const stationOf = (item: (typeof items)[number]) =>
+      item.kitchenStationId ??
+      sectionSetting(
+        parentSectionIdOf,
+        (sectionId) => sectionSettings.get(sectionId)?.kitchenStationId,
+        item.catalogSectionId,
+      );
 
     // 對不到工作站（或品項已刪除）的品項每個工作站都列，否則會從分站畫面消失
     const routed = items.flatMap((item) => {
@@ -2057,12 +2046,18 @@ export class OrdersService {
 
     if (!modifierIds.length) return true;
 
+    // 快照的選項 id 是目錄 id，供應狀態在本店覆寫列上；沒有覆寫列的目錄選項沒有供應狀態可查
+    const storeModifierIds = [
+      ...(await loadStoreModifierIds(tx, found.sellerId, modifierIds)).values(),
+    ];
+    if (!storeModifierIds.length) return true;
+
     const [unavailableModifier] = await tx
       .select({ id: modifier.id })
       .from(modifier)
       .where(
         and(
-          inArray(modifier.id, modifierIds),
+          inArray(modifier.id, storeModifierIds),
           inArray(modifier.availability, [...unavailable]),
         ),
       )

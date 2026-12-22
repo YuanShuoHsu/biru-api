@@ -94,7 +94,11 @@ describe('OrdersService 取消後才付款', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}');
-       insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now());`,
+       insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now());
+       insert into modifier_group (id, menu_id, display_name) values ('milk', 'menu', '{"zh-TW":"奶類"}');
+       insert into catalog_modifier_group (id, display_name) values ('milk', '{"zh-TW":"奶類"}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('oat', 'milk', '{"zh-TW":"燕麥奶"}');
+       insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name) values ('oat-row', 'milk', 'menu', 'oat', '{"zh-TW":"燕麥奶"}');`,
     );
   }, 60_000);
 
@@ -109,7 +113,8 @@ describe('OrdersService 取消後才付款', () => {
     });
     earnForOrder.mockReset();
     await client.exec(
-      `update offer set availability = 'InStock' where id = 'latte-offer'`,
+      `update offer set availability = 'InStock' where id = 'latte-offer';
+       update modifier set availability = 'InStock' where id = 'oat-row';`,
     );
   });
 
@@ -159,6 +164,19 @@ describe('OrdersService 取消後才付款', () => {
     await expect(service.recordPaymentResult(paid('sold-out'))).resolves.toBe(
       'refundPending',
     );
+    expect(consume).not.toHaveBeenCalled();
+  });
+
+  it('選項已售完不恢復：快照的目錄選項 id 經本店覆寫列查供應狀態', async () => {
+    await insertCancelled('modifier-sold-out');
+    await client.exec(
+      `update order_item set modifiers = '[{"modifierId":"oat"}]' where id = 'modifier-sold-out';
+       update modifier set availability = 'SoldOut' where id = 'oat-row';`,
+    );
+
+    await expect(
+      service.recordPaymentResult(paid('modifier-sold-out')),
+    ).resolves.toBe('refundPending');
     expect(consume).not.toHaveBeenCalled();
   });
 

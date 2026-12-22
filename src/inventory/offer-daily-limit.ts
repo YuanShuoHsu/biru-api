@@ -27,7 +27,6 @@ import {
   menu,
   menuItem,
   modifier,
-  modifierGroup,
   offer,
   type EligibleQuantity,
   type Offer,
@@ -355,8 +354,7 @@ const dueModifiers = (
   db
     .select({ id: modifier.id })
     .from(modifier)
-    .innerJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
-    .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+    .innerJoin(menu, eq(menu.id, modifier.menuId))
     .where(
       and(
         eq(menu.organizationId, organizationId),

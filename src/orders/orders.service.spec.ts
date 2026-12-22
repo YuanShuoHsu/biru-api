@@ -70,6 +70,7 @@ const fingerprintOf = (dto: CreateOrderDto) =>
 const selectChain = (rows: unknown[]) => {
   const chain = {
     from: () => chain,
+    innerJoin: () => chain,
     where: () =>
       Object.assign(Promise.resolve(rows), { for: () => Promise.resolve([]) }),
   };

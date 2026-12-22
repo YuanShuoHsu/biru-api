@@ -2,13 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
-import {
-  menu,
-  menuItem,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
+import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -65,14 +59,15 @@ export class PurchasedTodayService {
       this.db,
       organizationSlug,
     );
+    // 訂單快照記的是目錄選項 id，限購設定在本店覆寫列上
     const limited = await this.db
-      .select({ id: modifier.id })
+      .select({ catalogModifierId: modifier.catalogModifierId })
       .from(modifier)
-      .innerJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
-      .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+      .innerJoin(menu, eq(menu.id, modifier.menuId))
       .where(
         and(
           eq(menu.organizationId, organizationId),
+          isNotNull(modifier.catalogModifierId),
           isNotNull(modifier.eligibleQuantity),
         ),
       );
@@ -80,7 +75,7 @@ export class PurchasedTodayService {
       this.db,
       organizationId,
       userId,
-      limited.map(({ id }) => id),
+      limited.flatMap(({ catalogModifierId }) => catalogModifierId ?? []),
     );
 
     return [...purchased].map(([modifierId, quantity]) => ({

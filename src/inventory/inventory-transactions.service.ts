@@ -35,6 +35,7 @@ import {
   type NullsAs,
   orderByDirection,
 } from '../common/utils/data-grid-sort.js';
+import { catalogModifier, catalogModifierGroup } from '../db/schema/catalog.js';
 import type {
   CupSeal,
   CupSize,
@@ -55,13 +56,7 @@ import {
   type InventoryTransaction,
   type WasteReason,
 } from '../db/schema/inventory.js';
-import {
-  menu,
-  menuItem,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
+import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import {
   order,
   orderItem,
@@ -74,6 +69,10 @@ import {
   type LowStockReachedEvent,
 } from '../events/low-stock-reached.event.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
+import {
+  loadStoreModifierIds,
+  ownedByStore,
+} from '../menus/store-catalog-reads.js';
 import { servingsByModifierId as modifierServings } from '../orders/eligible-quantity.js';
 
 import {
@@ -1034,28 +1033,41 @@ export class InventoryTransactionsService {
           );
         if (!item) throw menuNotFoundError('menuItemNotFound');
 
-        if (modifierIds.length) {
-          const modifiers = await tx
-            .select({ id: modifier.id })
-            .from(modifier)
+        // 選項 id 是目錄 id（與點餐菜單相同），食譜掛在本店覆寫列上；
+        // 沒有覆寫列的目錄選項沒有食譜，不展開
+        const storeModifierIdOf = await loadStoreModifierIds(
+          tx,
+          organizationId,
+          modifierIds,
+        );
+        const unlisted = modifierIds.filter((id) => !storeModifierIdOf.has(id));
+        if (unlisted.length) {
+          const found = await tx
+            .select({ id: catalogModifier.id })
+            .from(catalogModifier)
             .innerJoin(
-              modifierGroup,
-              eq(modifierGroup.id, modifier.modifierGroupId),
+              catalogModifierGroup,
+              eq(
+                catalogModifierGroup.id,
+                catalogModifier.catalogModifierGroupId,
+              ),
             )
-            .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
             .where(
               and(
-                inArray(modifier.id, modifierIds),
-                eq(menu.organizationId, organizationId),
+                inArray(catalogModifier.id, unlisted),
+                ownedByStore(
+                  catalogModifierGroup.ownerOrganizationId,
+                  organizationId,
+                ),
               ),
             );
-          if (modifiers.length !== modifierIds.length)
+          if (found.length !== unlisted.length)
             throw menuNotFoundError('modifierNotFound');
         }
 
         const { quantities } = await this.ingredientUsage(
           new Map([[menuItemId, servings]]),
-          new Map(modifierIds.map((id) => [id, servings])),
+          new Map([...storeModifierIdOf.values()].map((id) => [id, servings])),
           tx,
         );
         if (!quantities.size) throw badRequestError('wasteRecipeMissing');
@@ -1855,7 +1867,19 @@ export class InventoryTransactionsService {
       .where(eq(orderItem.orderId, orderId));
 
     const servingsByMenuItemId = new Map<string, number>();
-    const servingsByModifierId = modifierServings(items);
+    // 快照的選項 id 是目錄 id；庫存與食譜掛在本店覆寫列上，先換成覆寫列 id
+    const servingsByCatalogModifierId = modifierServings(items);
+    const storeModifierIdOf = await loadStoreModifierIds(
+      tx,
+      placed.sellerId,
+      servingsByCatalogModifierId.keys(),
+    );
+    const servingsByModifierId = new Map(
+      [...storeModifierIdOf].map(([catalogModifierId, modifierId]) => [
+        modifierId,
+        servingsByCatalogModifierId.get(catalogModifierId) ?? 0,
+      ]),
+    );
     const servingsByPackagingKey = new Map<string, number>();
     for (const {
       addOns,
@@ -1902,9 +1926,12 @@ export class InventoryTransactionsService {
       (await this.holdStock(
         orderId,
         new Map(
-          [...servingsByModifierId].map(([modifierId, servings]) => [
+          [...storeModifierIdOf].map(([catalogModifierId, modifierId]) => [
             modifierId,
-            { servings, source: { modifierId } },
+            {
+              servings: servingsByCatalogModifierId.get(catalogModifierId) ?? 0,
+              source: { modifierId: catalogModifierId },
+            },
           ]),
         ),
         enforceStock,

@@ -356,6 +356,8 @@ describe('RolesGuard 由路由參數找門市', () => {
     await pglite.insert(modifier).values({
       id: 'large',
       modifierGroupId: 'sizes',
+      // 覆寫列以自己的 menu_id 找門市
+      menuId: 'menu',
       displayName: { 'zh-TW': '大杯' },
     });
     await pglite.insert(catalogSection).values([

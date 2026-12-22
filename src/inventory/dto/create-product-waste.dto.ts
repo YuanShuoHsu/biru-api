@@ -31,7 +31,8 @@ export class CreateProductWasteDto {
 
   @ApiPropertyOptional({
     type: [String],
-    description: '這幾份加上的客製選項，有食譜的選項每份各展開一次',
+    description:
+      '這幾份加上的客製選項（目錄選項 id，與點餐菜單相同），有食譜的選項每份各展開一次',
   })
   @IsOptional()
   @IsArray()

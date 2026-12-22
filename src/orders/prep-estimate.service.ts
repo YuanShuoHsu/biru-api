@@ -15,6 +15,7 @@ import {
 
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
+import { catalogItem } from '../db/schema/catalog.js';
 import { menu, menuItem, offer } from '../db/schema/menus.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
@@ -125,9 +126,10 @@ export class PrepEstimateService {
 
     const [items, ready] = await Promise.all([
       this.db
-        .select({ menuItemId: menuItem.id, name: menuItem.name })
+        .select({ menuItemId: menuItem.id, name: catalogItem.name })
         .from(menuItem)
         .innerJoin(menu, eq(menuItem.menuId, menu.id))
+        .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
         .where(eq(menu.organizationId, org.id))
         .orderBy(asc(menuItem.createdAt), asc(menuItem.id)),
       this.db.query.order.findMany({

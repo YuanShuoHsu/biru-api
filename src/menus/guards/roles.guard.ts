@@ -248,19 +248,15 @@ export class RolesGuard implements CanActivate {
         return row?.menu?.organizationId;
       }
 
+      // 門市覆寫列以自己的 menu_id 找門市：PR 5c 起新建的覆寫列沒有 modifier_group_id
       case 'modifierId': {
-        const row = await this.db.query.modifier.findFirst({
-          columns: {},
-          where: eq(modifier.id, params.modifierId),
-          with: {
-            modifierGroup: {
-              columns: {},
-              with: { menu: { columns: { organizationId: true } } },
-            },
-          },
-        });
+        const [row] = await this.db
+          .select({ organizationId: menu.organizationId })
+          .from(modifier)
+          .innerJoin(menu, eq(menu.id, modifier.menuId))
+          .where(eq(modifier.id, params.modifierId));
 
-        return row?.modifierGroup?.menu?.organizationId;
+        return row?.organizationId;
       }
 
       case 'catalogSectionId': {

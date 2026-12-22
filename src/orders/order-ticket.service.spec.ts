@@ -10,6 +10,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nModule, I18nService } from 'nestjs-i18n';
 import { join } from 'node:path';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { KITCHEN_STATION_ROUTING_MISMATCHES } from '../../test/kitchen-station-routing.js';
 import { createPGlite } from '../../test/pglite.js';
 
@@ -457,6 +458,111 @@ describe('OrderTicketService 出單機（PGlite）', () => {
       });
 
       expect(await enqueuedItemIds()).toEqual(['own-cup']);
+    });
+  });
+
+  describe('工作單依上架列與目錄分類鏈上的本店分類設定排給出單機', () => {
+    const printerOf = async () =>
+      Object.fromEntries(
+        (
+          await db
+            .select({
+              orderItemIds: orderTicketJob.orderItemIds,
+              printerId: orderTicketJob.printerId,
+            })
+            .from(orderTicketJob)
+            .where(eq(orderTicketJob.orderId, 'o1'))
+        ).flatMap(({ orderItemIds, printerId }) =>
+          orderItemIds.map((id) => [id, printerId]),
+        ),
+      );
+
+    beforeEach(async () => {
+      await client.exec(
+        `insert into printer (id, organization_id, purpose, name, username, digest_ha1, is_default) values
+           ('counter', '${ORG}', 'orderTicket', '櫃台', 'counter', 'ha1', true),
+           ('bar', '${ORG}', 'orderTicket', '吧台', 'bar', 'ha1', false),
+           ('kitchen', '${ORG}', 'orderTicket', '廚房', 'kitchen', 'ha1', false);
+         insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
+         insert into menu_section (id, menu_id, name, order_ticket_printer_id) values
+           ('drinks', 'menu', '{"zh-TW":"飲品"}', 'bar'),
+           ('food', 'menu', '{"zh-TW":"餐點"}', null);
+         insert into menu_section (id, menu_id, name, parent_section_id, order_ticket_printer_id) values
+           ('tea', 'menu', '{"zh-TW":"茶"}', 'drinks', null),
+           ('pastry', 'menu', '{"zh-TW":"甜點"}', 'food', null);
+         insert into menu_item (id, menu_id, menu_section_id, name, order_ticket_printer_id) values
+           ('latte', 'menu', 'drinks', '{"zh-TW":"拿鐵"}', null),
+           ('oolong', 'menu', 'tea', '{"zh-TW":"烏龍"}', null),
+           ('soda', 'menu', 'drinks', '{"zh-TW":"汽水"}', 'kitchen'),
+           ('scone', 'menu', 'pastry', '{"zh-TW":"司康"}', null);`,
+      );
+      await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+        apply: true,
+        log: () => {},
+      });
+      await client.query(
+        `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
+         values ('o1', '{"name":"王小明"}', 'counter', '1', 'Cash', $1, 300, 'OrderProcessing')`,
+        [ORG],
+      );
+    });
+
+    const insertItems = async (menuItemIds: string[]) => {
+      for (const menuItemId of menuItemIds)
+        await client.query(
+          `insert into order_item (id, order_id, menu_item_id, menu_item_name, unit_price, order_quantity)
+           values ($1, 'o1', $1, '{}', 100, 1)`,
+          [menuItemId],
+        );
+      await db.transaction((tx) =>
+        service.enqueueOrder(tx as unknown as DrizzleDB, 'o1', ORG),
+      );
+    };
+
+    it('搬移後照舊：品項自己的設定，否則最近一層有設定的上層分類，否則預設', async () => {
+      await insertItems(['latte', 'oolong', 'soda', 'scone']);
+
+      expect(await printerOf()).toEqual({
+        latte: 'bar',
+        oolong: 'bar',
+        soda: 'kitchen',
+        scone: 'counter',
+      });
+    });
+
+    it('只在目錄的品項（上架列沒有舊分類）沿目錄分類鏈找本店的分類設定', async () => {
+      await client.exec(
+        `insert into catalog_section (id, name) values ('coffee', '{"zh-TW":"咖啡"}');
+         update catalog_section set parent_catalog_section_id = 'drinks' where id = 'coffee';
+         insert into catalog_item (id, catalog_section_id, name) values
+           ('mocha', 'coffee', '{"zh-TW":"摩卡"}'),
+           ('cookie', 'food', '{"zh-TW":"餅乾"}');
+         insert into menu_item (id, menu_id, catalog_item_id, name) values
+           ('mocha-listing', 'menu', 'mocha', '{"zh-TW":"摩卡"}'),
+           ('cookie-listing', 'menu', 'cookie', '{"zh-TW":"餅乾"}');
+         update menu_section set order_ticket_printer_id = 'kitchen' where id = 'pastry';`,
+      );
+
+      await insertItems(['mocha-listing', 'cookie-listing', 'scone']);
+
+      expect(await printerOf()).toEqual({
+        'mocha-listing': 'bar',
+        'cookie-listing': 'counter',
+        scone: 'kitchen',
+      });
+    });
+
+    it('分類設定的出單機不是本店的出單機時往上一層找', async () => {
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+         insert into printer (id, organization_id, purpose, name, username, digest_ha1) values
+           ('elsewhere', 'other', 'orderTicket', '吧台', 'elsewhere', 'ha1');
+         update menu_section set order_ticket_printer_id = 'elsewhere' where id = 'tea';`,
+      );
+
+      await insertItems(['oolong']);
+
+      expect(await printerOf()).toEqual({ oolong: 'bar' });
     });
   });
 

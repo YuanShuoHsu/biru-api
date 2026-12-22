@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import { ADMIN_BOARD_COLUMN_LIMIT } from '../common/constants/board.js';
 import * as schema from '../db/schema/index.js';
@@ -113,6 +114,11 @@ describe('OrdersService kitchen lists', () => {
          ('m7', 'menu', 'pastry', '{"zh-TW":"司康"}', null),
          ('m8', 'menu', 'misc', '{"zh-TW":"水"}', null);`,
     );
+    // 分類與品項搬到品牌目錄，工作站改由上架列與目錄分類鏈上的本店分類設定決定
+    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
+      apply: true,
+      log: () => {},
+    });
 
     await addOrder('paid-late', { paymentDate: '2026-11-12 03:00:00' });
     await addOrder('paid-early', { paymentDate: '2026-11-12 02:00:00' });

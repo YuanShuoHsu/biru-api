@@ -5,12 +5,14 @@ import {
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifier,
+  catalogModifierGroup,
   catalogModifierRule,
   catalogSection,
   type CatalogModifier,
   type CatalogModifierGroup,
 } from '../db/schema/catalog.js';
 import {
+  menu,
   menuItem,
   menuSection,
   modifier,
@@ -27,6 +29,7 @@ import { imageRefQuery, type WithImageRef } from '../images/image-url.js';
 import { toModifierRules, type ModifierRules } from './modifier-rules.js';
 
 type Db = Pick<DrizzleDB, 'query' | 'select'>;
+type Select = Pick<DrizzleDB, 'select'>;
 
 export type StoreModifierOverride = Pick<
   Modifier,
@@ -149,7 +152,7 @@ export const isSectionHidden = (
 };
 
 export const loadSectionParents = async (
-  db: Db,
+  db: Select,
   organizationId: string,
 ): Promise<Map<string, string | null>> => {
   const rows = await db
@@ -263,9 +266,86 @@ export const loadModifierRules = async (
       : [],
   );
 
+// 本店分類設定列（出單機、工作站）以目錄分類 id 為鍵
+export const loadSectionSettings = async (
+  db: Select,
+  organizationId: string,
+) => {
+  const rows = await db
+    .select({
+      catalogSectionId: menuSection.catalogSectionId,
+      kitchenStationId: menuSection.kitchenStationId,
+      orderTicketPrinterId: menuSection.orderTicketPrinterId,
+    })
+    .from(menuSection)
+    .innerJoin(menu, eq(menu.id, menuSection.menuId))
+    .where(
+      and(
+        eq(menu.organizationId, organizationId),
+        isNotNull(menuSection.catalogSectionId),
+      ),
+    );
+  return new Map(
+    rows.flatMap(({ catalogSectionId, ...settings }) =>
+      catalogSectionId ? [[catalogSectionId, settings] as const] : [],
+    ),
+  );
+};
+
+// 從目錄分類往上找第一個有值的本店設定（品項自己的設定由呼叫端先看）
+export const sectionSetting = <Setting>(
+  parentSectionIdOf: Map<string, string | null>,
+  settingOf: (catalogSectionId: string) => Setting | null | undefined,
+  sectionId: string | null,
+  accept: (setting: Setting) => boolean = () => true,
+): Setting | undefined => {
+  const seen = new Set<string>();
+  for (
+    let id = sectionId;
+    id && !seen.has(id);
+    id = parentSectionIdOf.get(id) ?? null
+  ) {
+    seen.add(id);
+    const setting = settingOf(id);
+    if (setting !== null && setting !== undefined && accept(setting))
+      return setting;
+  }
+  return undefined;
+};
+
+// 訂單快照與點餐菜單的選項 id 是目錄 id；供應狀態、庫存與食譜掛在本店覆寫列上，
+// 以 (本店 menu_id, catalog_modifier_id) 換成覆寫列 id。沒有覆寫列的目錄選項不在結果裡
+export const loadStoreModifierIds = async (
+  db: Select,
+  organizationId: string,
+  catalogModifierIds: Iterable<string>,
+): Promise<Map<string, string>> => {
+  const ids = [...new Set(catalogModifierIds)];
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({
+      catalogModifierId: modifier.catalogModifierId,
+      id: modifier.id,
+    })
+    .from(modifier)
+    .innerJoin(menu, eq(menu.id, modifier.menuId))
+    .where(
+      and(
+        eq(menu.organizationId, organizationId),
+        inArray(modifier.catalogModifierId, ids),
+      ),
+    );
+  return new Map(
+    rows.flatMap(({ catalogModifierId, id }) =>
+      catalogModifierId ? [[catalogModifierId, id] as const] : [],
+    ),
+  );
+};
+
 export const ownedByStore = (
   column:
     | typeof catalogSection.ownerOrganizationId
-    | typeof catalogItem.ownerOrganizationId,
+    | typeof catalogItem.ownerOrganizationId
+    | typeof catalogModifierGroup.ownerOrganizationId,
   organizationId: string,
 ) => or(isNull(column), eq(column, organizationId));
