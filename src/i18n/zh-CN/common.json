@@ -175,6 +175,7 @@
     "catalogModifierReferencedByRules": "以下选项的条件仍指向要删除的选项：{names}，请先移除这些条件",
     "catalogModifierRuleInvalid": "选项的条件不能指向自己、同时需要又排除同一个选项，或与对方选项已设置的条件重复",
     "catalogModifierRuleOwnerMismatch": "品牌选项只能对品牌选项设置条件；门店独家选项也可对同一门店的独家群组的选项设置条件",
+    "catalogModifierSpiceLevelRecommended": "以下商品推荐的辣度是这个选项：{names}，请先改掉这些商品的推荐辣度",
     "catalogModifierSpiceLevelTaken": "此群组已有相同辣度的选项",
     "catalogPromotionBlocked": "请先把以下独家项目升级为品牌项目：{names}",
     "catalogSectionHasItems": "此分类下还有商品，请先移动或删除",

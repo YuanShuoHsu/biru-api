@@ -31,6 +31,7 @@ export const catalogErrorCodes = [
   'catalogModifierReferencedByRules',
   'catalogModifierRuleInvalid',
   'catalogModifierRuleOwnerMismatch',
+  'catalogModifierSpiceLevelRecommended',
   'catalogModifierSpiceLevelTaken',
   'catalogPromotionBlocked',
   'catalogSectionHasItems',

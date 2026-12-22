@@ -442,11 +442,13 @@ const lockOwnedModifier = async (
   }
 
   const [locked] = await tx
-    .select({ id: catalogModifier.id })
+    .select()
     .from(catalogModifier)
     .where(eq(catalogModifier.id, id))
     .for('update');
   if (!locked) throw notFoundError('catalogModifierNotFound');
+
+  return locked;
 };
 
 const ownedByOther = (
@@ -701,7 +703,7 @@ const listingStillSold = sql`(
 
 const notExcluded = (
   catalogItemId: AnyColumn | string,
-  catalogModifierId: AnyColumn | string,
+  catalogModifierId: AnyColumn | SQL | string,
 ) =>
   sql`NOT EXISTS (
     SELECT 1 FROM ${catalogItemExcludedModifier}
@@ -773,6 +775,51 @@ const assertGroupAllowsSpiceLevel = async (
     )
     .limit(1);
   if (fixed) throw badRequestError('catalogModifierGroupHasFixedSpiceItem');
+};
+
+const assertSpiceLevelNotRecommended = async (
+  tx: Transaction,
+  { id, catalogModifierGroupId, spiceLevel }: CatalogModifier,
+) => {
+  if (!spiceLevel) return;
+
+  assertNoReferences(
+    'catalogModifierSpiceLevelRecommended',
+    'catalogItems',
+    await tx
+      .select({
+        id: catalogItem.id,
+        name: localizedTextSql(
+          catalogItem.name,
+          toLanguage(I18nContext.current()?.lang),
+        ).mapWith(String),
+      })
+      .from(catalogItemModifierGroup)
+      .innerJoin(
+        catalogItem,
+        eq(catalogItem.id, catalogItemModifierGroup.catalogItemId),
+      )
+      .where(
+        and(
+          eq(
+            catalogItemModifierGroup.catalogModifierGroupId,
+            catalogModifierGroupId,
+          ),
+          eq(catalogItem.recommendedSpiceLevel, spiceLevel),
+          notExcluded(catalogItem.id, id),
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${catalogItemModifierGroup} linked
+            JOIN ${catalogModifier} offered
+              ON offered.catalog_modifier_group_id = linked.catalog_modifier_group_id
+            WHERE linked.catalog_item_id = ${catalogItem.id}
+              AND offered.id <> ${id}
+              AND offered.spice_level = ${spiceLevel}
+              AND ${notExcluded(catalogItem.id, sql`offered.id`)}
+          )`,
+        ),
+      )
+      .orderBy(asc(catalogItem.sortOrder), asc(catalogItem.id)),
+  );
 };
 
 const rethrowSpiceLevelConstraint = (error: unknown): never => {
@@ -1742,8 +1789,12 @@ export class CatalogService {
 
     return this.db
       .transaction(async (tx) => {
-        if (ownerOrganizationId !== undefined)
-          await lockOwnedModifier(tx, id, ownerOrganizationId);
+        const current = await lockOwnedModifier(tx, id, ownerOrganizationId);
+        if (
+          data.spiceLevel !== undefined &&
+          data.spiceLevel !== current.spiceLevel
+        )
+          await assertSpiceLevelNotRecommended(tx, current);
 
         const [updated] = await tx
           .update(catalogModifier)
@@ -1784,7 +1835,7 @@ export class CatalogService {
     ownerOrganizationId?: string,
   ): Promise<CatalogModifier & ModifierRuleIds> {
     return this.db.transaction(async (tx) => {
-      await lockOwnedModifier(tx, id, ownerOrganizationId);
+      const current = await lockOwnedModifier(tx, id, ownerOrganizationId);
       // 鎖住門市覆寫列，避免判斷完到刪除之間有門市替它建食譜
       await tx
         .select({ id: modifier.id })
@@ -1809,6 +1860,7 @@ export class CatalogService {
           eq(catalogModifierRule.otherCatalogModifierId, id),
         ),
       );
+      await assertSpiceLevelNotRecommended(tx, current);
       const ruleIds = await selectModifierRuleIds(tx, id);
 
       // 沒有食譜的覆寫列只是門市的價格與供應狀態，隨目錄選項一起刪
