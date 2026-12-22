@@ -15,7 +15,7 @@ export const applicableToOrganization = (organizationId: string) =>
 export const usableAtOpenStore = () =>
   or(
     isNull(coupon.applicableOrganizationIds),
-    // 別名寫死的原因同 withinCapacity
+    // RQB 會改寫 sql fragment 內的 Column，跨表欄位須寫死別名
     sql`EXISTS (SELECT 1 FROM ${organization} AS "org" WHERE "org"."id" = ANY(${coupon.applicableOrganizationIds}) AND "org"."closed_at" IS NULL)`,
   );
 

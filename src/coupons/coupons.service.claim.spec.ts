@@ -91,6 +91,13 @@ describe('CouponsService 領券、發券與優惠券異動同時發生', () => {
       response: { code: 'notFound' },
     });
 
+    await expect(service.getClaimable('closed', null)).resolves.toEqual([]);
+    await db.update(coupon).set({ applicableOrganizationIds: null });
+    await changedAfterLookup({ applicableOrganizationIds: ['closed'] });
+    await expect(service.claim('summer', 'member')).rejects.toMatchObject({
+      response: { code: 'notFound' },
+    });
+
     await db
       .update(coupon)
       .set({ applicableOrganizationIds: ['closed', 'open'] });
