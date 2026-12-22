@@ -160,6 +160,10 @@ describe('THROTTLERS', () => {
         await expectLimit(method, path, 100);
       },
     );
+
+    it('購物車計價每分鐘 300 次，讓共用店內網路的客人不會互相擋到', async () => {
+      await expectLimit('post', '/organizations/shop/orders/quote', 300);
+    });
   });
 
   describe('只設 CLIENT_IP_HEADER 時', () => {

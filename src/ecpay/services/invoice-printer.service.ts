@@ -227,7 +227,9 @@ export class InvoicePrinterService implements PrintJobSource {
       .select(
         db
           .select({
-            id: sql<string>`replace(gen_random_uuid()::text, '-', '')`.as('id'),
+            id: sql<string>`left(replace(gen_random_uuid()::text, '-', ''), 30)`.as(
+              'id',
+            ),
             invoiceId: invoice.id,
             organizationId: sql<string>`${order.sellerId}`.as(
               'organization_id',
@@ -705,11 +707,16 @@ export class InvoicePrinterService implements PrintJobSource {
     return entries.filter(({ id }) => sentIds.has(id));
   }
 
-  async report(printer: Printer, results: PrintResult[]): Promise<void> {
+  async report(
+    printer: Printer,
+    results: PrintResult[],
+  ): Promise<PrintResult[]> {
     const { organizationId } = printer;
     const changed: string[] = [];
+    const unhandled: PrintResult[] = [];
 
-    for (const { code, printJobId, success } of results) {
+    for (const result of results) {
+      const { code, printJobId, success } = result;
       const job = await this.db.transaction(async (tx) => {
         if (success)
           return this.markPrinted(tx, printJobId, { organizationId }, [
@@ -738,12 +745,11 @@ export class InvoicePrinterService implements PrintJobSource {
       });
 
       if (job) changed.push(job.invoiceId);
-      else
-        this.logger.warn(
-          `印表機 ${printer.username} 回報了不在途的列印工作 ${printJobId}（${success ? '成功' : code}）`,
-        );
+      else unhandled.push(result);
     }
 
     await this.emitOrdersUpdated(organizationId, changed);
+
+    return unhandled;
   }
 }

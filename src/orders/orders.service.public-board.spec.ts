@@ -32,7 +32,7 @@ describe('OrdersService.listPublicBoard', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
+      { expectedPoints: () => Promise.resolve(new Map()) } as never,
       {} as never,
     );
 
@@ -70,5 +70,62 @@ describe('OrdersService.listPublicBoard', () => {
     const board = await service.listPublicBoard('other');
 
     expect(board.map(({ orderId }) => orderId)).toEqual(['slot-b', 'slot-a']);
+  });
+
+  it('標出要把杯子交給店員的訂單，自備杯品項全部退款後不標', async () => {
+    const ownCup = JSON.stringify([
+      {
+        customerProvidedCup: true,
+        modifierGroupId: 'seal',
+        modifierGroupName: '封口方式',
+        modifierId: 'own-cup',
+        modifierName: '自備環保杯',
+        priceAdjustment: '-5.00',
+      },
+    ]);
+    const addOns = `[{"menuItemId":"m1","menuItemName":"拿鐵","unitPrice":"95","modifiers":${ownCup}}]`;
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('cups', 'Cups', 'cups', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at) values
+         ('own-cup', '{"name":"客人"}', 'counter', '1', 'OrderProcessing', 'Cash', 'cups', 95, now() - interval '5 minutes'),
+         ('own-cup-add-on', '{"name":"客人"}', 'counter', '2', 'OrderProcessing', 'Cash', 'cups', 95, now() - interval '4 minutes'),
+         ('store-cup', '{"name":"客人"}', 'counter', '3', 'OrderProcessing', 'Cash', 'cups', 100, now() - interval '3 minutes'),
+         ('refunded', '{"name":"客人"}', 'counter', '4', 'OrderProcessing', 'Cash', 'cups', 195, now() - interval '2 minutes'),
+         ('half-refunded', '{"name":"客人"}', 'counter', '5', 'OrderProcessing', 'Cash', 'cups', 190, now() - interval '1 minute');
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, add_ons) values
+         ('i1', 'own-cup', 'm1', '拿鐵', 1, 95, '${ownCup}', null),
+         ('i2', 'own-cup-add-on', 'm2', '蛋糕', 1, 95, null, '${addOns}'),
+         ('i3', 'store-cup', 'm1', '拿鐵', 1, 100, null, null),
+         ('i4', 'refunded', 'm1', '拿鐵', 1, 95, '${ownCup}', null),
+         ('i5', 'refunded', 'm1', '拿鐵', 1, 100, null, null),
+         ('i6', 'half-refunded', 'm1', '拿鐵', 2, 95, '${ownCup}', null);
+       insert into refund (id, order_id, amount, scope, channel, items, status) values
+         ('r1', 'refunded', 95, 'partial', 'manual', '[{"orderItemId":"i4","quantity":1,"amount":"95","menuItemName":"拿鐵","unitPrice":"95"}]', 'refunded'),
+         ('r2', 'half-refunded', 95, 'partial', 'manual', '[{"orderItemId":"i6","quantity":1,"amount":"95","menuItemName":"拿鐵","unitPrice":"95"}]', 'refunded');`,
+    );
+
+    const board = await service.listPublicBoard('cups');
+
+    expect(
+      board.map(({ customerProvidedCup, orderId }) => [
+        orderId,
+        customerProvidedCup,
+      ]),
+    ).toEqual([
+      ['own-cup', true],
+      ['own-cup-add-on', true],
+      ['store-cup', false],
+      ['refunded', false],
+      ['half-refunded', true],
+    ]);
+
+    const admin = { id: 'admin', role: 'admin' };
+    await expect(
+      service.getOrder('cups', 'own-cup', admin, null),
+    ).resolves.toMatchObject({ customerProvidedCup: true });
+    await expect(
+      service.getOrder('cups', 'refunded', admin, null),
+    ).resolves.toMatchObject({ customerProvidedCup: false });
   });
 });

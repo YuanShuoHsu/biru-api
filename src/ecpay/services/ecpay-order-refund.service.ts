@@ -165,7 +165,6 @@ interface RefundSettlement {
   amount: number;
   isFull: boolean;
   items: RefundItemSnapshot[];
-  ratio: number;
 }
 
 @Injectable()
@@ -438,8 +437,8 @@ export class EcpayOrderRefundService {
 
     let offerStockChanged = false;
     const settled = await this.db.transaction(async (tx) => {
-      await tx
-        .select({ orderStatus: order.orderStatus })
+      const [{ orderStatus, total }] = await tx
+        .select({ orderStatus: order.orderStatus, total: order.total })
         .from(order)
         .where(eq(order.id, claimed.orderId))
         .for('update');
@@ -451,10 +450,27 @@ export class EcpayOrderRefundService {
         .for('update');
       if (current?.status !== 'settling') return false;
 
+      const [{ refunded }] = await tx
+        .select({
+          refunded: sql<number>`COALESCE(SUM(${refund.amount}), 0)`.mapWith(
+            Number,
+          ),
+        })
+        .from(refund)
+        .where(
+          and(
+            eq(refund.orderId, claimed.orderId),
+            eq(refund.status, 'settled'),
+          ),
+        );
+      const salesAmount = Math.round(Number(total));
+
       await this.pointsService.revokeForOrder(tx, {
-        orderBecomesTerminal: plan.isFull,
+        orderBecomesTerminal: plan.isFull || orderStatus === 'OrderReturned',
         orderId: claimed.orderId,
-        ratio: plan.ratio,
+        refundedRatio: salesAmount
+          ? Math.min((refunded + plan.amount) / salesAmount, 1)
+          : 0,
       });
 
       if (plan.isFull && found.discountCode)
@@ -533,13 +549,9 @@ export class EcpayOrderRefundService {
     return claimed;
   }
 
-  private toSettlement(
-    created: Refund,
-    found: { total: string },
-  ): RefundSettlement {
+  private toSettlement(created: Refund): RefundSettlement {
     const items = created.items ?? [];
     const amount = Number(created.amount);
-    const salesAmount = Math.round(Number(found.total));
 
     return {
       allocatedDiscount:
@@ -547,7 +559,6 @@ export class EcpayOrderRefundService {
       amount,
       isFull: created.scope === 'full',
       items,
-      ratio: salesAmount ? Math.min(amount / salesAmount, 1) : 0,
     };
   }
 
@@ -710,7 +721,7 @@ export class EcpayOrderRefundService {
 
     const result = await this.settleInvoiceReconciled(
       found,
-      this.toSettlement(claimed, found),
+      this.toSettlement(claimed),
       {
         operatorId: claimed.operatorId ?? undefined,
         reason: claimed.reason ?? undefined,
@@ -844,7 +855,7 @@ export class EcpayOrderRefundService {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       try {
-        await this.settle(created, found, this.toSettlement(created, found));
+        await this.settle(created, found, this.toSettlement(created));
 
         this.logger.warn(`退款 ${created.id} 的後續處理先前中斷，已補正`);
       } catch (error) {
@@ -952,7 +963,7 @@ export class EcpayOrderRefundService {
         .from(refund)
         .where(eq(refund.id, row.id));
 
-      await this.settle(reclaimed, found, this.toSettlement(reclaimed, found));
+      await this.settle(reclaimed, found, this.toSettlement(reclaimed));
 
       return true;
     }

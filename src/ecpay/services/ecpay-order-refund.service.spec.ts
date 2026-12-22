@@ -755,6 +755,72 @@ describe('EcpayOrderRefundService 綠界退款', () => {
     );
   });
 
+  it('多次部分退款以累計退款比例收回點數', async () => {
+    await client.exec(
+      `update order_item set order_quantity = 4, unit_price = 25`,
+    );
+
+    for (let count = 0; count < 3; count += 1)
+      await service.refundOrder('biru', 'card', {
+        items: [{ orderItemId: 'card-1', quantity: 1 }],
+        reasonCode: 'wrongItem',
+      });
+
+    expect(
+      revokeForOrder.mock.calls.map(
+        ([, options]: unknown[]) =>
+          (options as { refundedRatio: number }).refundedRatio,
+      ),
+    ).toEqual([0.25, 0.5, 0.75]);
+  });
+
+  it('先送出的退款較晚確認時，只累計已完成的退款', async () => {
+    await client.exec(
+      `update order_item set order_quantity = 4, unit_price = 25`,
+    );
+    const refundOne = () =>
+      service.refundOrder('biru', 'card', {
+        items: [{ orderItemId: 'card-1', quantity: 1 }],
+        reasonCode: 'wrongItem',
+      });
+    execute.mockRejectedValueOnce(
+      new EcpayResultUnknownError(new Error('timeout')),
+    );
+    await expect(refundOne()).rejects.toThrow();
+    await client.exec(`
+      insert into refund (id, order_id, amount, scope, channel, status, reason_code, items, updated_at)
+      values ('later', 'card', 25, 'partial', 'ecpay', 'refunded', 'wrongItem', '[]', now() - interval '16 minutes');
+    `);
+    await expireAmbiguousWindow();
+    queryCreditDetail.mockResolvedValue(detail('已關帳', '50'));
+
+    await service.repairInterruptedRefunds();
+
+    expect(
+      revokeForOrder.mock.calls
+        .map(
+          ([, options]: unknown[]) =>
+            (options as { refundedRatio: number }).refundedRatio,
+        )
+        .sort(),
+    ).toEqual([0.25, 0.5]);
+  });
+
+  it('全額退款後才完成的部分退款，視為整張訂單已退', async () => {
+    await client.exec(`
+      update "order" set order_status = 'OrderReturned' where id = 'card';
+      insert into refund (id, order_id, amount, scope, channel, status, reason_code, items, updated_at)
+      values ('late', 'card', 25, 'partial', 'ecpay', 'refunded', 'wrongItem', '[]', now() - interval '16 minutes');
+    `);
+
+    await service.repairInterruptedRefunds();
+
+    expect(revokeForOrder).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ orderBecomesTerminal: true }),
+    );
+  });
+
   it('綠界自動關帳時段不送出也不留下退款紀錄', async () => {
     vi.mocked(isAutoCaptureWindow).mockReturnValue(true);
 

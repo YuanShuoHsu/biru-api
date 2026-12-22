@@ -86,7 +86,7 @@ type Body = Record<string, unknown>;
 const asString = (value: unknown) =>
   typeof value === 'string' ? value : undefined;
 
-const asCoercedId = (value: unknown): string | undefined =>
+export const asCoercedId = (value: unknown): string | undefined =>
   typeof value === 'string'
     ? value
     : typeof value === 'number' ||

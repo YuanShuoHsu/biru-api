@@ -683,7 +683,7 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
         })),
       );
       const backfill = readFileSync(
-        './drizzle/0370_user_coupon_source_order.sql',
+        './drizzle/0372_user_coupon_source_order.sql',
         'utf8',
       )
         .split('--> statement-breakpoint')

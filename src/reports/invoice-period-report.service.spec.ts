@@ -174,6 +174,32 @@ describe('InvoicePeriodReportService', () => {
     ]);
   });
 
+  it('全額退款已作廢發票、訂單還沒轉為已退貨時，不列為未開立', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, payment_date) values
+         ('settling', '{"name":"客人"}', 'counter', '17', 'OrderDelivered', 'Cash', 'org', 70, '2026-11-27T02:00:00', '2026-11-27T02:00:00');
+       insert into invoice (id, order_id, type, status, invoice_date) values
+         ('inv-settling', 'settling', 'personal', 'voided', '2026-11-27T02:00:00');
+       insert into refund (id, order_id, amount, scope, channel, status, invoice_action, created_at) values
+         ('refund-settling', 'settling', 70, 'full', 'manual', 'settling', 'voided', '2026-11-28T02:00:00');`,
+    );
+
+    try {
+      const { anomalies } = await service.getInvoicePeriodReport(
+        'org',
+        '2026-11',
+      );
+
+      expect(anomalies.map(({ orderId }) => orderId)).not.toContain('settling');
+    } finally {
+      await client.exec(
+        `delete from refund where id = 'refund-settling';
+         delete from invoice where id = 'inv-settling';
+         delete from "order" where id = 'settling';`,
+      );
+    }
+  });
+
   it('只算該門市的發票、折讓與訂單', async () => {
     const report = await service.getInvoicePeriodReport('other', '2026-11');
 

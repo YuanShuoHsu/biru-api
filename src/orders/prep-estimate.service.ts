@@ -27,7 +27,6 @@ import type {
   PrepTimeResponseDto,
 } from './dto/prep-estimate-response.dto.js';
 import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
-import { awaitsCustomerCup } from './own-cup.js';
 import {
   type ObservedPace,
   type QueuedOrder,
@@ -258,23 +257,14 @@ export class PrepEstimateService {
       ),
       with: {
         items: {
-          columns: {
-            addOns: true,
-            cupReceivedAt: true,
-            menuItemId: true,
-            modifiers: true,
-          },
+          columns: { addOns: true, menuItemId: true },
         },
       },
-    });
-    const making = processing.flatMap((found) => {
-      const items = found.items.filter((item) => !awaitsCustomerCup(item));
-      return found.items.length && !items.length ? [] : [{ ...found, items }];
     });
 
     const menuItemIds = [
       ...new Set(
-        making.flatMap(({ items }) =>
+        processing.flatMap(({ items }) =>
           items.flatMap((item) => [
             item.menuItemId,
             ...(item.addOns ?? []).map((addOn) => addOn.menuItemId),
@@ -284,7 +274,7 @@ export class PrepEstimateService {
     ];
     const leadTimeOf = await this.leadTimesOf(db, menuItemIds);
 
-    return making.map(({ items, pickupTime }) => ({
+    return processing.map(({ items, pickupTime }) => ({
       pickupTime,
       prepMinutes: orderPrepMinutes(
         items.map((item) =>

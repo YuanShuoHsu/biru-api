@@ -2595,8 +2595,22 @@
     {
       "idx": 370,
       "version": "7",
-      "when": 1797937465392,
-      "tag": "0370_user_coupon_source_order",
+      "when": 1797936905255,
+      "tag": "0370_order_detail_print_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 371,
+      "version": "7",
+      "when": 1797939888952,
+      "tag": "0371_organization_qr_secret_required",
+      "breakpoints": true
+    },
+    {
+      "idx": 372,
+      "version": "7",
+      "when": 1797941961085,
+      "tag": "0372_user_coupon_source_order",
       "breakpoints": true
     }
   ]

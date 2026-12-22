@@ -184,6 +184,9 @@ export class IngredientImportService {
                   ),
                 ]
               : []),
+            ...(existing && existing.unitCode !== unitCode
+              ? [importRowError('importUnitCodeOnUpdate', 'unitCode')]
+              : []),
             ...(supplierMatches === 1
               ? []
               : [
