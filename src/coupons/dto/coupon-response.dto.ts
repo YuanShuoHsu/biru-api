@@ -150,6 +150,10 @@ export class MyClaimableCouponDto extends CustomerCouponDto {
   applicableOrganizationSlugs?: string[] | null;
 }
 
+const COUPON_RECIPIENT_STATUSES = ['used', 'unused', 'expired'] as const;
+
+export type CouponRecipientStatus = (typeof COUPON_RECIPIENT_STATUSES)[number];
+
 class CouponRecipientResponseDto {
   @ApiProperty() id: string;
   @ApiPropertyOptional({ nullable: true }) grantedByName?: string | null;
@@ -163,6 +167,13 @@ class CouponRecipientResponseDto {
     enumName: 'UserCouponSource',
   })
   source: UserCouponSource;
+  @ApiProperty({
+    description:
+      '未使用的券過了自己的到期日，或優惠券已過使用期限時為 expired；以 usedAt 欄位篩選時也用這三個值',
+    enum: COUPON_RECIPIENT_STATUSES,
+    enumName: 'CouponRecipientStatus',
+  })
+  status: CouponRecipientStatus;
   @ApiProperty() userEmail: string;
   @ApiPropertyOptional({ nullable: true }) usedAt?: Date | null;
   @ApiProperty() createdAt: Date;
