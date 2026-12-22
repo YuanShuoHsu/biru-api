@@ -278,6 +278,21 @@ describe('CouponsService.getAvailable 每人限用次數', () => {
       ).resolves.toMatchObject({ discount: 50, userCouponId: 'future-bday' });
     });
 
+    it('同一張券有多張可用的錢包券時先用最早到期的，沒有期限的最後用', async () => {
+      await addVoucher('no-expiry', 'bday', null);
+      await addVoucher(
+        'later',
+        'bday',
+        new Date(future.getTime() + 86_400_000),
+        new Date(Date.now() - 2000),
+      );
+      await addVoucher('soonest', 'bday', future, new Date(Date.now() - 1000));
+
+      await expect(
+        service.getApplicableCoupon('org', 'BDAY', items, 'a'),
+      ).resolves.toMatchObject({ userCouponId: 'soonest' });
+    });
+
     it('自動發放且未公開的券，沒有錢包券時不能只輸入代碼使用', async () => {
       await db
         .update(coupon)

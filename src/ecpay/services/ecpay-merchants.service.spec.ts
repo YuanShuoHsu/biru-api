@@ -35,7 +35,10 @@ describe('EcpayMerchantsService（PGlite）', () => {
 
   beforeAll(async () => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
-    vi.stubEnv('FIELD_ENCRYPTION_KEYS', '');
+    vi.stubEnv(
+      'FIELD_ENCRYPTION_KEYS',
+      `v2:${Buffer.alloc(32, 2).toString('base64')}`,
+    );
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });

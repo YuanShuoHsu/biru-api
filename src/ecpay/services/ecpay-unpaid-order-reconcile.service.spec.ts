@@ -417,4 +417,33 @@ describe('EcpayUnpaidOrderReconcileService', () => {
     expect(cancelled(0)).toEqual([]);
     expect(ordersService.markReconciled).toHaveBeenCalledWith([]);
   });
+
+  it('已取消的訂單在待付款訂單之後查，查完沒付款就結案、不再取消一次', async () => {
+    const { cancelled, ordersService, queryTradeInfo, service } = setup([]);
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      { ...candidateOf('x', 1), orderStatus: 'OrderCancelled' },
+      candidateOf('a', 1),
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual(['a-0', 'x-0']);
+    expect(cancelled(0)).toEqual(['a']);
+    expect(ordersService.markReconciled).toHaveBeenCalledWith(['x']);
+  });
+
+  it('已取消的訂單查到已付款時交給認列，標記待退回後不結案', async () => {
+    const { ordersService, service } = setup([], ['x-0']);
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      { ...candidateOf('x', 1), orderStatus: 'OrderCancelled' },
+    ]);
+    ordersService.recordPaymentResult.mockResolvedValue('refundPending');
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(ordersService.recordPaymentResult).toHaveBeenCalledWith(
+      expect.objectContaining({ MerchantTradeNo: 'x-0', RtnCode: '1' }),
+    );
+    expect(ordersService.markReconciled).toHaveBeenCalledWith([]);
+  });
 });
