@@ -1,14 +1,13 @@
 import { Injectable } from '@nestjs/common';
 
-import { I18nContext, I18nService } from 'nestjs-i18n';
+import { I18nService } from 'nestjs-i18n';
 
 import { platformDateString } from '../common/constants/timezone.js';
-import { toLanguage } from '../common/utils/language.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import {
+  csvTranslator,
   platformTime,
   toCsv,
-  type CsvColumn,
 } from '../reports/report-csv.service.js';
 
 import type { AttendanceActor } from './attendance-actor.js';
@@ -32,9 +31,7 @@ export class AttendanceLeaveCaseCsvService {
       actor,
       query,
     );
-    const lang = toLanguage(I18nContext.current()?.lang);
-    const t = (key: CsvColumn) =>
-      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const { lang, t } = csvTranslator(this.i18n);
 
     return toCsv([
       [
