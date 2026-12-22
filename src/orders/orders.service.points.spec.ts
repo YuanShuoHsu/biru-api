@@ -32,7 +32,7 @@ describe('OrdersService 轉換時的點數', () => {
     );
     service = new OrdersService(
       db as unknown as DrizzleDB,
-      {} as never,
+      { revokeUnearnedSpendCoupons: vi.fn() } as never,
       {
         lockHeldStock: vi.fn(),
         restoreAll: vi.fn().mockResolvedValue(false),

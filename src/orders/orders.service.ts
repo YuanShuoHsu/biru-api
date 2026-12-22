@@ -1618,6 +1618,9 @@ export class OrdersService {
       if (rule.withdrawsPoints)
         await this.pointsService.withdrawUnusedEarn(tx, id);
 
+      if (rule.revokesSpendCoupons)
+        await this.couponsService.revokeUnearnedSpendCoupons(tx, id);
+
       if (rule.revokesPoints)
         await this.pointsService.revokeForCancelledOrder(tx, id);
 
