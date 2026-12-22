@@ -599,6 +599,50 @@ describe('PublicMenusService.findOrderMenu', () => {
     }
   });
 
+  it('門市與品牌都沒有有效的售價時回報售完，因為下單會被拒絕；有促銷價就照常供應', async () => {
+    const db = drizzle(client, { schema });
+    await db.insert(offer).values({ id: 'latte-offer', menuItemId: 'latte' });
+    const offerOf = async () =>
+      (await service.findOrderMenu(ORG, 'zh-TW'))?.sections.find(
+        ({ id }) => id === 'drinks',
+      )?.menuItems[0].offers[0];
+    const setPromo = (validThrough: string) =>
+      db
+        .update(catalogItem)
+        .set({
+          priceSpecification: {
+            price: '130.00',
+            validFrom: '2026-01-01',
+            validThrough,
+          },
+        })
+        .where(eq(catalogItem.id, 'latte'));
+
+    try {
+      expect(await offerOf()).toMatchObject({
+        price: null,
+        availability: 'SoldOut',
+      });
+
+      await setPromo('2026-01-02');
+      expect(await offerOf()).toMatchObject({ availability: 'SoldOut' });
+
+      await setPromo('2099-12-31');
+      expect((await offerOf())?.availability).not.toBe('SoldOut');
+
+      await db
+        .update(catalogItem)
+        .set({ priceSpecification: null, suggestedPrice: '0.00' })
+        .where(eq(catalogItem.id, 'latte'));
+      expect((await offerOf())?.availability).not.toBe('SoldOut');
+    } finally {
+      await db
+        .update(catalogItem)
+        .set({ suggestedPrice: null, priceSpecification: null });
+      await db.delete(offer).where(eq(offer.id, 'latte-offer'));
+    }
+  });
+
   it('排序值與 offer 建立時間相同時，依 id 排出固定順序', async () => {
     const db = drizzle(client, { schema });
     await client.query(

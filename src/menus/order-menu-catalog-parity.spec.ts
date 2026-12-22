@@ -239,7 +239,7 @@ describe('點餐菜單改讀品牌目錄後與舊實作一致', () => {
         price: '70.00',
         createdAt: new Date('2026-02-01T00:00:00Z'),
       },
-      { id: 'cookie-offer', menuItemId: 'cookie', createdAt },
+      { id: 'cookie-offer', menuItemId: 'cookie', price: '45.00', createdAt },
     ]);
     await db.insert(menuItemAddOn).values([
       { id: 'latte-cookie', menuItemId: 'latte', addOnMenuItemId: 'cookie' },
