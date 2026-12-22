@@ -649,6 +649,7 @@ export type I18nTranslations = {
             "menuItemUnavailable": string;
             "menuItemUnavailableAtTime": string;
             "menuItemUnavailableForMode": string;
+            "modeUnavailableOnTablet": string;
             "modifierInsufficientStock": string;
             "modifierUnavailable": string;
             "modifierUnavailableForMode": string;

@@ -555,6 +555,7 @@
     "menuItemUnavailable": "「{name}」目前无法供应",
     "menuItemUnavailableAtTime": "「{name}」在所选取餐时间不供应",
     "menuItemUnavailableForMode": "「{name}」不适用此点餐方式",
+    "modeUnavailableOnTablet": "店内平板只能点堂食或外带",
     "modifierInsufficientStock": "「{name}」剩余数量不足，请减少数量或改选其他选项",
     "modifierUnavailable": "「{name}」目前无法供应",
     "modifierUnavailableForMode": "「{name}」不适用此点餐方式",

@@ -27,6 +27,7 @@ import {
 import { invoice } from './invoices.js';
 import { organization } from './organizations.js';
 import type { SharedCartAvatar } from './shared-carts.js';
+import { tabletDevice } from './tablets.js';
 import { user } from './users.js';
 
 // counter＝現場外帶、pickup＝線上外帶；kiosk 是收現金的機台不是點餐模式，故不在此列
@@ -163,6 +164,9 @@ export const order = pgTable(
     unattendedNotifiedAt: timestamp('unattended_notified_at'),
     // 不設外鍵：共享單閒置兩小時就刪除，之後仍要靠這個 id 認出同一群組的各輪訂單
     sharedCartId: text('shared_cart_id'),
+    tabletDeviceId: text('tablet_device_id').references(() => tabletDevice.id, {
+      onDelete: 'restrict',
+    }),
     // https://schema.org/customer
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',
@@ -185,6 +189,7 @@ export const order = pgTable(
     ),
     index('order_sellerId_readyAt_idx').on(table.sellerId, table.readyAt),
     index('order_sharedCartId_idx').on(table.sharedCartId),
+    index('order_tabletDeviceId_idx').on(table.tabletDeviceId),
     index('order_sellerId_pointsUnsettled_idx')
       .on(table.sellerId)
       .where(

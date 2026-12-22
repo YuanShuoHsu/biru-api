@@ -25,6 +25,7 @@ export const orderErrorCodes = [
   'menuItemUnavailable',
   'menuItemUnavailableAtTime',
   'menuItemUnavailableForMode',
+  'modeUnavailableOnTablet',
   'modifierInsufficientStock',
   'modifierUnavailable',
   'modifierUnavailableForMode',

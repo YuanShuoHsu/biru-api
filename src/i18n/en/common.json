@@ -555,6 +555,7 @@
     "menuItemUnavailable": "\"{name}\" is currently unavailable",
     "menuItemUnavailableAtTime": "\"{name}\" isn't available at the selected pickup time",
     "menuItemUnavailableForMode": "\"{name}\" isn't available for this ordering method",
+    "modeUnavailableOnTablet": "The in-store tablet only takes dine-in and takeout orders.",
     "modifierInsufficientStock": "Not enough \"{name}\" left. Please order fewer or choose another option",
     "modifierUnavailable": "\"{name}\" is currently unavailable",
     "modifierUnavailableForMode": "\"{name}\" isn't available for this ordering method",
