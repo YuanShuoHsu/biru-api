@@ -39,6 +39,11 @@ export class ImportRowResultDto {
   @ApiProperty({ enum: IMPORT_ROW_ACTIONS })
   action: ImportRowAction;
   errors: ImportRowErrorDto[];
+  @ApiPropertyOptional({
+    description:
+      '匯入食譜時，會因不在檔案裡而從既有食譜刪除的食材（繁體中文名稱）',
+  })
+  removedIngredients?: string[];
 }
 
 export class ImportResultDto {
