@@ -32,6 +32,16 @@ export class EcpayUnmatchedPaymentDto {
   @ApiProperty({ description: '實付金額', nullable: true })
   amount: string | null;
 
+  @ApiProperty({ description: '金額的幣別' })
+  currency: string;
+
+  @ApiProperty({
+    description:
+      '訂單已認列的那筆付款的綠界交易編號，不能退；訂單沒有認列任何付款時為 null',
+    nullable: true,
+  })
+  recognizedTradeNo: string | null;
+
   @ApiProperty({ enum: paymentMethodEnum.enumValues })
   paymentMethod: PaymentMethod;
 

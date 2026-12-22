@@ -98,8 +98,8 @@ describe('EcpayAttentionService 已收款未認列', () => {
       ['o2', 'other', 'Credit'],
     ])
       await client.query(
-        `insert into "order" (id, customer, mode, order_number, confirmation_number, payment_method, seller_id, subtotal, payment_date, order_status, reconciled_at)
-         values ($1, '{"name":"客人"}', 'pickup', $1, $1, $3, $2, 100, now(), 'OrderProcessing', now())`,
+        `insert into "order" (id, customer, mode, order_number, confirmation_number, payment_method, seller_id, subtotal, payment_date, trade_no, order_status, reconciled_at)
+         values ($1, '{"name":"客人"}', 'pickup', $1, $1, $3, $2, 100, now(), 't-recognized', 'OrderProcessing', now())`,
         [id, sellerId, paymentMethod],
       );
     await client.query(
@@ -141,12 +141,26 @@ describe('EcpayAttentionService 已收款未認列', () => {
       type: 'unmatchedPayment',
       unmatchedPayment: {
         amount: '100.00',
+        currency: 'TWD',
         merchantTradeNo: 'failed',
         paymentMethod: 'Jkopay',
+        recognizedTradeNo: 't-recognized',
         refundReason: 'cancelled',
         refundStatus: 'failed',
         tradeNo: 't-failed',
       },
     });
+  });
+
+  it('訂單沒有認列任何付款時不帶已認列的交易編號', async () => {
+    await client.query(
+      `update "order" set payment_date = null, order_status = 'OrderCancelled'`,
+    );
+
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items.map(({ unmatchedPayment }) => unmatchedPayment?.recognizedTradeNo),
+    ).toEqual([null, null, null]);
   });
 });

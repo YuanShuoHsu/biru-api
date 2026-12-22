@@ -364,5 +364,27 @@
     "action": "查看待處理",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}：訂單 {orderNumber} 的一筆付款正在退回",
+      "title": "這筆付款正在退回",
+      "intro": "我們收到您為 {organizationName} 的訂單 {orderNumber} 支付的 {amount}，但這筆付款無法計入訂單，正在透過{paymentMethod}全額退回，您不需要另外申請。",
+      "hint": "退回完成後會再寄信通知您。"
+    },
+    "refunded": {
+      "subject": "{organizationName}：訂單 {orderNumber} 的一筆付款已退回",
+      "title": "這筆付款已退回",
+      "intro": "您為 {organizationName} 的訂單 {orderNumber} 支付的 {amount} 無法計入訂單，已透過{paymentMethod}全額退回。",
+      "hint": "入帳時間依發卡銀行或付款平台的作業而定。"
+    },
+    "reasons": {
+      "duplicate": "原因：這張訂單先前已付款成功，這筆是重複付款。原本的訂單不受影響。",
+      "cancelled": "原因：付款完成時訂單已取消，店家不會製作這張訂單。如需餐點，請重新下單。",
+      "amountMismatch": "原因：付款金額與訂單金額不符。"
+    },
+    "action": "查看訂單",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   }
 }
