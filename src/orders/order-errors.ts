@@ -38,6 +38,7 @@ export const orderErrorCodes = [
   'orderNotFound',
   'orderQrSecretNeverRotated',
   'orderQrSessionNotFound',
+  'orderRefunded',
   'orderReviewLocked',
   'orderReviewNotFound',
   'orderReviewReplyExpired',

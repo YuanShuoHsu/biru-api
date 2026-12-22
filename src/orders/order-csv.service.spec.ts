@@ -47,7 +47,8 @@ describe('OrderCsvService', () => {
   it('passes the filters and actor on, translates headers and enums and writes Taiwan time', async () => {
     ordersService.exportOrders.mockResolvedValue([
       {
-        orderNumber: 'A001',
+        confirmationNumber: 'ORD20261119A1B2C3D4',
+        orderNumber: '1',
         createdAt: new Date('2026-11-18T16:30:05Z'),
         mode: 'dineIn',
         tableNumber: 3,
@@ -71,8 +72,8 @@ describe('OrderCsvService', () => {
       actor,
     );
     expect(csv.split('\r\n')).toEqual([
-      '﻿訂單編號,建立時間,點餐方式,桌號,訂單狀態,付款方式,付款時間,取餐時間,小計,折扣,合計,顧客姓名,顧客電話,顧客電子信箱',
-      'A001,2026-11-19 00:30:05,內用,3,已送達,現金,2026-11-19 00:31:00,,150.00,20.00,130.00,\'=Amy,"=""0912345678""",',
+      '﻿訂單編號,取餐號碼,建立時間,點餐方式,桌號,訂單狀態,付款方式,付款時間,取餐時間,小計,折扣,合計,顧客姓名,顧客電話,顧客電子信箱',
+      'ORD20261119A1B2C3D4,1,2026-11-19 00:30:05,內用,3,已送達,現金,2026-11-19 00:31:00,,150.00,20.00,130.00,\'=Amy,"=""0912345678""",',
       '',
     ]);
   });

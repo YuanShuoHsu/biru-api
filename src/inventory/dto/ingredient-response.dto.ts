@@ -71,6 +71,11 @@ export class IngredientResponseDto {
   @ApiProperty() containsEgg: boolean;
   @ApiProperty() containsMilk: boolean;
   @ApiProperty() containsFivePungent: boolean;
+  @ApiProperty({
+    description:
+      '標示欄位都還是預設值，分不出沒填或都不含；自製半成品由來源食譜推算，恆為 false',
+  })
+  labelsMissing: boolean;
   @ApiPropertyOptional({ description: '每基準單位價格' })
   unitPrice?: number | null;
   @ApiPropertyOptional({ description: '包裝量，與 eligibleQuantity 相同' })

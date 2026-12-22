@@ -103,6 +103,14 @@ import {
   weeklyMinutesAt,
 } from './employee-hours.js';
 import { findEmployee } from './employee-lookup.js';
+import {
+  healthCheckExpiresOnSql,
+  healthCheckOrderSql,
+  healthCheckStatusSql,
+  hygieneTrainingMissedYearsSql,
+  hygieneTrainingOrderSql,
+  hygieneTrainingStatusSql,
+} from './food-hygiene-status.js';
 import { holidayDatesAmong } from './holiday-substitutes.js';
 import { anniversary } from './leave-rules.js';
 import { shiftStartDate } from './shift-queries.js';
@@ -127,6 +135,15 @@ const EMPLOYEE_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   employmentType: 'last',
   legalStatus: 'last',
   workPermitStatus: 'last',
+  healthCheckStatus: 'last',
+  hygieneTrainingStatus: 'last',
+};
+
+const EMPLOYEE_SORT_COLUMNS: Partial<Record<string, SQL>> = {
+  status: employeeStatusOrderSql,
+  workPermitStatus: workPermitOrderSql,
+  healthCheckStatus: healthCheckOrderSql,
+  hygieneTrainingStatus: hygieneTrainingOrderSql,
 };
 
 // 這兩個欄位對使用者是日期，存成非午夜的時刻會讓同一天的班次前後段套到不同工時
@@ -150,6 +167,8 @@ const employeeDeletableSql = sql<boolean>`${attendanceEmployee.id} IS NOT NULL A
   UNION ALL SELECT 1 FROM attendance_annual_leave_deferral WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM attendance_annual_leave_notice WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM attendance_parental_child WHERE employee_id = ${attendanceEmployee.id}
+  UNION ALL SELECT 1 FROM attendance_health_check WHERE employee_id = ${attendanceEmployee.id}
+  UNION ALL SELECT 1 FROM attendance_hygiene_training WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM payroll_terms WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM payroll_earning WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM payroll_tax_identity WHERE employee_id = ${attendanceEmployee.id}
@@ -245,6 +264,8 @@ export class AttendanceEmployeesService {
       employmentType: employmentTypeSql,
       legalStatus: attendanceEmployee.legalStatus,
       workPermitStatus: workPermitStatusSql,
+      healthCheckStatus: healthCheckStatusSql,
+      hygieneTrainingStatus: hygieneTrainingStatusSql,
     };
     const where = and(
       organizationScope,
@@ -280,11 +301,9 @@ export class AttendanceEmployeesService {
       }),
     );
     const sortColumn =
-      sortBy === 'status'
-        ? employeeStatusOrderSql
-        : sortBy === 'workPermitStatus'
-          ? workPermitOrderSql
-          : (fieldMap[sortBy ?? ''] ?? user.name);
+      EMPLOYEE_SORT_COLUMNS[sortBy ?? ''] ??
+      fieldMap[sortBy ?? ''] ??
+      user.name;
     return {
       limit,
       offset,
@@ -315,6 +334,9 @@ export class AttendanceEmployeesService {
           legalStatus: attendanceEmployee.legalStatus,
           regularLeaveWeekday: attendanceEmployee.regularLeaveWeekday,
           status: employeeStatusSql,
+          healthCheckStatus: healthCheckStatusSql,
+          healthCheckExpiresOn: healthCheckExpiresOnSql,
+          hygieneTrainingStatus: hygieneTrainingStatusSql,
         })
         .from(attendanceEmployee)
         .innerJoin(user, eq(user.id, attendanceEmployee.userId))
@@ -417,6 +439,10 @@ export class AttendanceEmployeesService {
           status: employeeStatusSql,
           workPermitStatus: workPermitStatusSql,
           workPermitDaysLeft: workPermitDaysLeftSql,
+          healthCheckStatus: healthCheckStatusSql,
+          healthCheckExpiresOn: healthCheckExpiresOnSql,
+          hygieneTrainingStatus: hygieneTrainingStatusSql,
+          hygieneTrainingMissedYears: hygieneTrainingMissedYearsSql,
         })
         .from(member)
         .innerJoin(user, eq(user.id, member.userId))
@@ -450,7 +476,11 @@ export class AttendanceEmployeesService {
           deletable,
           email,
           employmentType,
+          healthCheckExpiresOn,
+          healthCheckStatus,
           hiredAt,
+          hygieneTrainingMissedYears,
+          hygieneTrainingStatus,
           id,
           jobTitle,
           joinedAt,
@@ -465,6 +495,10 @@ export class AttendanceEmployeesService {
         }) => ({
           deletable,
           email,
+          healthCheckExpiresOn,
+          healthCheckStatus,
+          hygieneTrainingMissedYears,
+          hygieneTrainingStatus,
           joinedAt,
           name,
           status,

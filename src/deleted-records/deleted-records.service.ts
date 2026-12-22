@@ -68,7 +68,7 @@ import {
 import { SWEPT_IMAGE_COLUMNS } from '../images/image-orphans.service.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { isStorableImageDataUrl } from '../images/image-url.js';
-import { CLOSED_WRITABLE_RESOURCES } from '../menus/guards/roles.guard.js';
+import { isClosedWritable } from '../menus/guards/roles.guard.js';
 import { PayrollEarningsService } from '../payroll/payroll-earnings.service.js';
 import {
   asBoolean,
@@ -155,12 +155,7 @@ const restoreBlockedBy = (
 
   if (!isAuthorized(scope.role, action)) return 'forbidden';
 
-  return scope.closed &&
-    !Object.keys(action).every((resource) =>
-      CLOSED_WRITABLE_RESOURCES.has(resource),
-    )
-    ? 'closed'
-    : null;
+  return scope.closed && !isClosedWritable(action) ? 'closed' : null;
 };
 
 const grantsRevokedPlatformAdmin = (row: string) => sql`(

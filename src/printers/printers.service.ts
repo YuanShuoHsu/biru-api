@@ -26,7 +26,7 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 export const PRINTER_OFFLINE_AFTER_MS = 60_000;
 
 const POLL_GAP_SAMPLES = 5;
-const DIGEST_NC_MAX = 2 ** 31 - 1;
+const INT4_MAX = 2 ** 31 - 1;
 
 export type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
 
@@ -120,7 +120,7 @@ export class PrintersService {
     nonce: string,
     nc: number,
   ): Promise<boolean> {
-    if (nc > DIGEST_NC_MAX) return false;
+    if (nc > INT4_MAX) return false;
 
     const accepted = await this.db
       .update(printerTable)
@@ -194,7 +194,7 @@ export class PrintersService {
         pollGapsMs: printer.lastSeenAt
           ? [
               ...(printer.pollGapsMs ?? []),
-              now.getTime() - printer.lastSeenAt.getTime(),
+              Math.min(now.getTime() - printer.lastSeenAt.getTime(), INT4_MAX),
             ].slice(-POLL_GAP_SAMPLES)
           : printer.pollGapsMs,
       })

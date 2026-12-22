@@ -31,6 +31,7 @@ import {
   type CashDeviceEvent,
   type CashDeviceEventType,
 } from '../db/schema/cash-devices.js';
+import { organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -408,15 +409,21 @@ export class CashDevicesService {
   ): Promise<CashDeviceEventResponseDto> {
     return this.db.transaction(async (tx) => {
       const [device] = await tx
-        .select({ status: cashDevice.status })
+        .select({
+          closedAt: organization.closedAt,
+          status: cashDevice.status,
+        })
         .from(cashDevice)
+        .innerJoin(organization, eq(organization.id, cashDevice.organizationId))
         .where(this.ownDevice(organizationId, deviceId))
-        .for('share');
+        .for('share', { of: cashDevice });
       if (!device) throw notFoundError('cashDeviceNotFound');
 
       const replay = await this.findReplay(tx, deviceId, input);
       if (replay) return replay;
-      if (device.status === 'inactive')
+      // 停業門市不能把機台改回啟用，仍要能記錄最後一次收鈔
+      const isFinalCollection = input.type === 'collection' && device.closedAt;
+      if (device.status === 'inactive' && !isFinalCollection)
         throw conflictError('cashDeviceInactive');
 
       await tx

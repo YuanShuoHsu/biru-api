@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
+import { HygieneTrainingMissedYearDto } from './attendance-food-hygiene.dto.js';
 import { DatePeriodDto } from './save-attendance-employee.dto.js';
 
 import {
@@ -8,11 +9,13 @@ import {
   ATTENDANCE_LEGAL_STATUSES,
   ATTENDANCE_TERMINATION_REASONS,
   ATTENDANCE_WORK_PERMIT_STATUSES,
+  FOOD_HYGIENE_STATUSES,
   type AttendanceEmployeeStatus,
   type AttendanceEmploymentType,
   type AttendanceLegalStatus,
   type AttendanceTerminationReason,
   type AttendanceWorkPermitStatus,
+  type FoodHygieneStatus,
 } from '../../db/schema/attendance.js';
 
 class AttendanceEmploymentResponseDto {
@@ -92,7 +95,29 @@ class AttendanceEmployeeSummaryResponseDto extends PickType(
     'pensionApplicable',
     'status',
   ] as const,
-) {}
+) {
+  @ApiProperty({
+    enum: FOOD_HYGIENE_STATUSES,
+    enumName: 'FoodHygieneStatus',
+    nullable: true,
+    description: '沒有合格紀錄或已超過一年為 invalid，已離職為 null',
+  })
+  healthCheckStatus: FoodHygieneStatus | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '最近一次合格日加一年（YYYY-MM-DD），當天仍有效',
+  })
+  healthCheckExpiresOn: string | null;
+  @ApiProperty({
+    enum: FOOD_HYGIENE_STATUSES,
+    enumName: 'FoodHygieneStatus',
+    nullable: true,
+    description:
+      '新進訓練未滿 3 小時，或上一年度未滿且目前年度還沒補滿為 invalid，已離職為 null',
+  })
+  hygieneTrainingStatus: FoodHygieneStatus | null;
+}
 
 export class AttendanceEmployeesResponseDto {
   @ApiProperty({ isArray: true, type: AttendanceEmployeeSummaryResponseDto })
@@ -138,6 +163,33 @@ class AttendanceMemberResponseDto {
   workPermitStatus: AttendanceWorkPermitStatus | null;
   @ApiProperty({ type: Number, nullable: true })
   workPermitDaysLeft: number | null;
+  @ApiProperty({
+    enum: FOOD_HYGIENE_STATUSES,
+    enumName: 'FoodHygieneStatus',
+    nullable: true,
+    description: '沒有合格紀錄或已超過一年為 invalid，未設定或已離職為 null',
+  })
+  healthCheckStatus: FoodHygieneStatus | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '最近一次合格日加一年（YYYY-MM-DD），當天仍有效',
+  })
+  healthCheckExpiresOn: string | null;
+  @ApiProperty({
+    enum: FOOD_HYGIENE_STATUSES,
+    enumName: 'FoodHygieneStatus',
+    nullable: true,
+    description:
+      '新進訓練未滿 3 小時，或上一年度未滿且目前年度還沒補滿為 invalid，未設定或已離職為 null',
+  })
+  hygieneTrainingStatus: FoodHygieneStatus | null;
+  @ApiProperty({
+    isArray: true,
+    type: HygieneTrainingMissedYearDto,
+    description: '到職日起算、已結束且訓練未滿 3 小時的年度，補訓後仍保留',
+  })
+  hygieneTrainingMissedYears: HygieneTrainingMissedYearDto[];
   @ApiPropertyOptional({
     nullable: true,
     type: AttendanceMemberEmploymentResponseDto,

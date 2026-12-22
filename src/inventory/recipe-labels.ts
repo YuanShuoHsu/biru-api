@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { alias, type PgColumn } from 'drizzle-orm/pg-core';
 
-import type { Allergen } from '../db/schema/enums.js';
+import { allergenEnum, type Allergen } from '../db/schema/enums.js';
 import {
   LABELED_ANIMALS,
   ingredient,
@@ -10,6 +10,8 @@ import {
   type AnimalOrigins,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import type { LABEL_FIELDS } from './dto/create-ingredient.dto.js';
 
 // https://www.bsmi.gov.tw/wSite/public/Data/f1247018671891.pdf （包裝食品宣稱為素食之標示規定，衛署食字第0970402575號）
 export const VEGETARIAN_CATEGORIES = [
@@ -27,6 +29,7 @@ export interface RecipeLabels {
   allergens: Allergen[];
   vegetarianCategory: VegetarianCategory | null;
   derivable: boolean;
+  complete: boolean;
 }
 
 export const UNDERIVABLE_LABELS: RecipeLabels = {
@@ -35,6 +38,7 @@ export const UNDERIVABLE_LABELS: RecipeLabels = {
   allergens: [],
   vegetarianCategory: null,
   derivable: false,
+  complete: false,
 };
 
 export const vegetarianCategoryOf = ({
@@ -56,16 +60,33 @@ export const vegetarianCategoryOf = ({
   return 'Vegan';
 };
 
+// 標示欄位都有預設值，全為預設值時分不出「沒填」與「都不含」，一律當成沒填
+export const hasLabelsSql = (
+  table: Record<(typeof LABEL_FIELDS)[number], PgColumn>,
+): SQL<boolean> =>
+  sql<boolean>`coalesce(${sql.join(
+    [
+      sql`${table.animalOrigins} is not null`,
+      sql`cardinality(${table.allergens}) > 0`,
+      table.containsEgg,
+      table.containsFivePungent,
+      table.containsMeat,
+      table.containsMilk,
+      table.geneticallyModified,
+    ],
+    sql` or `,
+  )}, false)`;
+
 const line = alias(recipeIngredient, 'label_line');
 const used = alias(ingredient, 'label_used');
 const sourceLine = alias(recipeIngredient, 'label_source_line');
 const material = alias(ingredient, 'label_material');
 
-// 自製半成品（ingredient.recipe_id）不存標示，改用它來源食譜的原料；來源食譜不能再含自製半成品（sourceRecipeNested），所以只展開一層，與 recipeCostSql 相同
+// 自製半成品（ingredient.recipe_id）不存標示，改用它來源食譜的原料；來源食譜不能再含自製半成品（sourceRecipeNested），所以只展開一層，與 recipeCostSql 相同。來源食譜沒有材料時 material 為 null，留著才算得出標示不完整
 const materialsSql = sql`from ${recipeIngredient} as ${line}
     inner join ${ingredient} as ${used} on ${used.id} = ${line.ingredientId}
     left join ${recipeIngredient} as ${sourceLine} on ${sourceLine.recipeId} = ${used.recipeId}
-    inner join ${ingredient} as ${material} on ${material.id} = case when ${used.recipeId} is null then ${used.id} else ${sourceLine.ingredientId} end
+    left join ${ingredient} as ${material} on ${material.id} = case when ${used.recipeId} is null then ${used.id} else ${sourceLine.ingredientId} end
     where ${line.recipeId} = ${recipe.id}`;
 
 const anyMaterial = (column: PgColumn) =>
@@ -80,6 +101,7 @@ export const recipeLabelsSql = (
     ${recipe.menuItemId} AS menu_item_id,
     ${recipe.modifierId} AS modifier_id,
     exists(select 1 from ${recipeIngredient} as ${line} where ${line.recipeId} = ${recipe.id}) AS derivable,
+    coalesce((select bool_and(${hasLabelsSql(material)}) ${materialsSql}), false) AS complete,
     ${sql.join(
       LABELED_ANIMALS.map(
         (animal) =>
@@ -106,6 +128,7 @@ interface RecipeLabelRow extends Record<string, unknown> {
   menu_item_id: string | null;
   modifier_id: string | null;
   derivable: boolean;
+  complete: boolean;
   pork_origins: string[];
   beef_origins: string[];
   allergens: Allergen[];
@@ -119,6 +142,16 @@ interface RecipeLabelRow extends Record<string, unknown> {
 const labelsOf = (row: RecipeLabelRow): RecipeLabels => {
   if (!row.derivable) return UNDERIVABLE_LABELS;
   const origins = { pork: row.pork_origins, beef: row.beef_origins };
+  const has = (...allergens: Allergen[]) =>
+    allergens.some((allergen) => row.allergens.includes(allergen));
+  // 過敏原與素食旗標分開填，只填一邊時以含有的那邊為準
+  // https://www.mohw.gov.tw/fp-3797-43376-1.html
+  const containsEgg = row.contains_egg || has('Egg');
+  const containsMilk = row.contains_milk || has('Milk');
+  const containsMeat =
+    row.contains_meat ||
+    has('Crustacean', 'Fish') ||
+    LABELED_ANIMALS.some((animal) => origins[animal].length > 0);
 
   return {
     animalOrigins: Object.fromEntries(
@@ -127,14 +160,22 @@ const labelsOf = (row: RecipeLabelRow): RecipeLabels => {
       ),
     ),
     geneticallyModified: row.genetically_modified,
-    allergens: row.allergens,
-    vegetarianCategory: vegetarianCategoryOf({
-      containsMeat: row.contains_meat,
-      containsEgg: row.contains_egg,
-      containsMilk: row.contains_milk,
-      containsFivePungent: row.contains_five_pungent,
-    }),
+    allergens: allergenEnum.enumValues.filter(
+      (allergen) =>
+        has(allergen) ||
+        (allergen === 'Egg' && containsEgg) ||
+        (allergen === 'Milk' && containsMilk),
+    ),
+    vegetarianCategory: row.complete
+      ? vegetarianCategoryOf({
+          containsMeat,
+          containsEgg,
+          containsMilk,
+          containsFivePungent: row.contains_five_pungent,
+        })
+      : null,
     derivable: true,
+    complete: row.complete,
   };
 };
 

@@ -230,7 +230,7 @@ describe('ReportCsvService', () => {
         allowanceNumber: null,
         type: 'personal',
         customerIdentifier: null,
-        orderNumber: '2',
+        confirmationNumber: 'ORD2',
         amount: 210,
         tax: null,
         status: 'voided',
@@ -243,7 +243,7 @@ describe('ReportCsvService', () => {
         allowanceNumber: 'A1',
         type: 'company',
         customerIdentifier: '04595257',
-        orderNumber: '3',
+        confirmationNumber: 'ORD3',
         amount: 300,
         tax: 14,
         status: null,
@@ -259,8 +259,8 @@ describe('ReportCsvService', () => {
 
     await expect(service.invoices('org', '2026-11')).resolves.toBe(
       '\uFEFF單據,開立時間,發票號碼,折讓單號,發票類型,買方統一編號,訂單編號,含稅金額,稅額,狀態,作廢時間\r\n' +
-        '發票,2026-11-10 10:00:00,AB00000001,,個人,,2,210,,已作廢,2026-11-12 10:00:00\r\n' +
-        '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,"=""04595257""",3,300,14,,\r\n' +
+        '發票,2026-11-10 10:00:00,AB00000001,,個人,,ORD2,210,,已作廢,2026-11-12 10:00:00\r\n' +
+        '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,"=""04595257""",ORD3,300,14,,\r\n' +
         '開立合計,,,,,,,1260,60,,\r\n' +
         '其中作廢合計,,,,,,,210,10,,\r\n' +
         '折讓合計,,,,,,,300,14,,\r\n' +

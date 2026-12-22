@@ -363,14 +363,16 @@ describe('MenuPdfService', () => {
     const texts = (column: number) => lines(column).map(({ text }) => text);
     const pastaLines = texts(0);
     const heading = pastaLines.indexOf('義大利麵');
-    expect(pastaLines.slice(heading, heading + 8)).toEqual([
+    expect(pastaLines.slice(heading, heading + 10)).toEqual([
       '義大利麵',
       '義大利麵 1140',
       '冷萃麥茶加氣泡水，上層鋪咖啡奶蓋。',
       '加購：加麵\u00a0+20',
+      '標示資料不完整',
       '義大利麵 2140',
       '冷萃麥茶加氣泡水，上層鋪咖啡奶蓋。',
       '加購：加蛋\u00a0+15',
+      '標示資料不完整',
       '辣度：不辣・大辣\u00a0+10',
     ]);
     const dessertLines = texts(1);
@@ -626,6 +628,7 @@ describe('MenuPdfService', () => {
       allergens: ['Egg'],
       vegetarianCategory: null,
       derivable: true,
+      complete: true,
     };
     pasta.modifierGroups = [
       {
@@ -641,6 +644,7 @@ describe('MenuPdfService', () => {
               allergens: ['Soybean'],
               vegetarianCategory: null,
               derivable: true,
+              complete: true,
             },
           },
           {
@@ -712,7 +716,29 @@ describe('MenuPdfService', () => {
     );
   });
 
-  it('prints no labels for items and options without a recipe', async () => {
+  it('says the labels are incomplete for items and options whose ingredients are not all labeled', async () => {
+    const menu = labeledMenu('加培根');
+    const [pasta] = menu.sections[0].menuItems;
+    pasta.labels.complete = false;
+    const incompleteOption = labeledMenu('加培根');
+    incompleteOption.sections[0].menuItems[0].modifierGroups[0].modifiers[0].labels.complete = false;
+    const { drawn } = recordText();
+
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+    await service.orderMenu('org-1', 'zh-TW');
+    publicMenusService.findOrderMenu.mockResolvedValue(incompleteOption);
+    await service.orderMenu('org-1', 'zh-TW');
+
+    const text = drawn.map((run) => run.text).join('');
+    expect(text).toContain(
+      '過敏原：蛋；大豆（加培根）；標示資料不完整豬肉產地',
+    );
+    expect(text).toContain(
+      '過敏原：蛋；大豆（加培根）；標示資料不完整（加培根）',
+    );
+  });
+
+  it('prints only that the labels are incomplete for items without a recipe', async () => {
     publicMenusService.findOrderMenu.mockResolvedValue(
       menuOf([{ name: '甜點', items: 1 }]),
     );
@@ -721,12 +747,16 @@ describe('MenuPdfService', () => {
     await service.orderMenu('org-1', 'zh-TW');
 
     expect(
-      translate.mock.calls
-        .map(([key]) => key)
-        .filter((key) =>
-          /Origin|allergenList|geneticallyModified|vegetarian/.test(key),
-        ),
-    ).toEqual([]);
+      new Set(
+        translate.mock.calls
+          .map(([key]) => key)
+          .filter((key) =>
+            /Origin|allergenList|geneticallyModified|incomplete|vegetarian/.test(
+              key,
+            ),
+          ),
+      ),
+    ).toEqual(new Set(['common.menus.pdf.incomplete']));
   });
 
   const recordChilies = () => {

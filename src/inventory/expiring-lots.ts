@@ -11,6 +11,8 @@ import {
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { inOpenStore } from './low-stock.js';
+
 export type ExpiringIngredient = {
   organizationId: string;
   name: LocalizedText;
@@ -72,6 +74,7 @@ export const findExpiringIngredients = async (
           expiresOn,
           sql`${inventoryLot.remaining} > 0`,
           eq(ingredient.unlimitedStock, false),
+          inOpenStore(db),
         ),
       )
       .groupBy(ingredient.id)
@@ -100,6 +103,7 @@ export const findExpiringIngredients = async (
           ),
           lt(inventoryTransaction.createdAt, utcTimestampParam(now)),
           eq(ingredient.unlimitedStock, false),
+          inOpenStore(db),
         ),
       )
       .groupBy(ingredient.id)

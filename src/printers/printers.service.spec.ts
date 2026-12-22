@@ -94,4 +94,21 @@ describe('PrintersService（PGlite）', () => {
         .toSorted(),
     ).toEqual(['off-never', 'off-stale']);
   });
+
+  it('停用很久再開機時照樣連得上，間隔以 int4 上限記錄', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('back', 'back', 'back', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into printer (id, organization_id, purpose, username, digest_ha1, last_seen_at, poll_gaps_ms) values ('back', 'back', 'invoice', 'back-after-month', 'x', now() - interval '30 days', '{5000,5000,5000}');`,
+    );
+    const stored = await service.findByUsername('back-after-month');
+
+    await service.poll(stored!);
+
+    const updated = (await service.findByUsername('back-after-month'))!;
+    expect(updated.pollGapsMs).toEqual([5000, 5000, 5000, 0x7fffffff]);
+    expect(service.toDto(updated)).toMatchObject({
+      online: true,
+      pollIntervalMs: 5000,
+    });
+  });
 });

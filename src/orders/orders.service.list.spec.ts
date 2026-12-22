@@ -126,6 +126,22 @@ describe('OrdersService.listOrders', () => {
     ]);
   });
 
+  it('會員訂單帶出付款的串接方式，現金為 null', async () => {
+    await client.exec(
+      `update "order" set payment_method = case id when 'a' then 'Credit' else 'Cash' end::order_payment_method`,
+    );
+
+    const { data } = await service.listUserOrders('member', {});
+
+    expect(
+      data.map(({ id, paymentIntegration }) => ({ id, paymentIntegration })),
+    ).toEqual([
+      { id: 'c', paymentIntegration: null },
+      { id: 'b', paymentIntegration: null },
+      { id: 'a', paymentIntegration: 'aio' },
+    ]);
+  });
+
   it('會員訂單帶出無法計入而退回的付款，已認列的付款不列出', async () => {
     await client.exec(
       `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, paid_amount, paid_at, refund_status, refund_reason, refunded_at) values
