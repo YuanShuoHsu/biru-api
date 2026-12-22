@@ -958,7 +958,7 @@
     "sharedCartItemsFull": "共享点餐单最多只能放 {max} 个品项",
     "sharedCartLimitReached": "目前共享点餐单太多，请稍后再发起",
     "sharedCartMemberAvatarSignInRequired": "登录会员才能使用会员头像",
-    "sharedCartModeMismatch": "送出的点餐模式或桌号与共享点餐单不同",
+    "sharedCartModeMismatch": "送出的点餐模式与共享点餐单不同",
     "sharedCartNotFound": "找不到这张共享点餐单，或单号已失效",
     "sharedCartParticipantNotFound": "这个人已不在共享点餐单中",
     "sharedCartPending": "请等单内的人允许你加入",
