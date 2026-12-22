@@ -202,7 +202,7 @@ const buildEnumFilterCondition = (
     case 'is':
       return eq(colSql, value);
     case 'not':
-      return ne(colSql, value);
+      return or(isNull(colSql), ne(colSql, value));
     case 'isAnyOf': {
       const values = value.split(',').filter(Boolean);
       if (values.length === 0) return undefined;

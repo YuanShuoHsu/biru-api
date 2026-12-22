@@ -201,14 +201,15 @@ describe('buildStringFilterCondition 的 LIKE 比對', () => {
   });
 
   it.each([
-    ['doesNotContain', ['a_b', 'axb', 'c:\\d', 'c:d', null]],
-    ['doesNotEqual', ['1000', 'a_b', 'axb', 'c:\\d', 'c:d', null]],
-    ['contains', ['100%', '1000']],
-  ])('%s 沒有值的列', async (operator, expected) => {
-    expect(
-      await matches(operator, operator === 'doesNotEqual' ? '100%' : '100'),
-    ).toEqual(expected);
-  });
+    ['doesNotContain', '100', ['a_b', 'axb', 'c:\\d', 'c:d', null]],
+    ['doesNotEqual', '100%', ['1000', 'a_b', 'axb', 'c:\\d', 'c:d', null]],
+    ['contains', '100', ['100%', '1000']],
+  ])(
+    '%s %s 只有否定條件會保留沒有值的列',
+    async (operator, value, expected) => {
+      expect(await matches(operator, value)).toEqual(expected);
+    },
+  );
 });
 
 describe('enum 欄位的篩選', () => {
@@ -225,7 +226,7 @@ describe('enum 欄位的篩選', () => {
       ['status'],
     );
     const { sql: where, params } = new PgDialect().sqlToQuery(condition!);
-    const { rows } = await client.query<{ status: string }>(
+    const { rows } = await client.query<{ status: string | null }>(
       `select status from enum_filter_test where ${where} order by status`,
       params,
     );
@@ -236,8 +237,8 @@ describe('enum 欄位的篩選', () => {
     client = createPGlite();
     await client.exec(`
       create type enum_filter_status as enum ('active', 'inactive');
-      create table enum_filter_test (status enum_filter_status not null);
-      insert into enum_filter_test values ('active'), ('inactive');
+      create table enum_filter_test (status enum_filter_status);
+      insert into enum_filter_test values ('active'), ('inactive'), (null);
     `);
   });
 
@@ -247,10 +248,10 @@ describe('enum 欄位的篩選', () => {
 
   it.each([
     ['is', 'active', ['active']],
-    ['not', 'active', ['inactive']],
+    ['not', 'active', ['inactive', null]],
     ['isAnyOf', 'active,inactive', ['active', 'inactive']],
     ['is', 'unknown', []],
-    ['not', 'unknown', ['active', 'inactive']],
+    ['not', 'unknown', ['active', 'inactive', null]],
     ['isAnyOf', 'active,unknown', ['active']],
     ['isAnyOf', 'unknown,other', []],
   ])('%s %s 不因 enum 沒有的值而失敗', async (operator, value, expected) => {
