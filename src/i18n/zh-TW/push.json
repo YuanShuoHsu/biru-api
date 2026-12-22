@@ -37,6 +37,24 @@
     "body": "訂單 {orderNumber} 的發票送出後沒有收到綠界的結果，系統每 10 分鐘會向綠界查證。目前共有 {unissued} 張未開立。",
     "body_rejected": "訂單 {orderNumber} 的發票被綠界拒絕：{rejection}。系統每 10 分鐘會再試一次，目前共有 {unissued} 張未開立。"
   },
+  "staff_invoice_numbers": {
+    "exhausted": {
+      "title": "發票字軌沒有可用的號碼",
+      "body": "{period} 沒有可用的發票號碼，發票會開不出來。請到財政部平台增加取號。"
+    },
+    "low": {
+      "title": "發票號碼快用完了",
+      "body": "{period} 的發票號碼只剩 {remaining} 張，用完會開不出發票。請到財政部平台增加取號。"
+    },
+    "nextTermMissing": {
+      "title": "下一期的發票字軌還沒準備好",
+      "body": "{period} 還沒有啟用的發票字軌，換期後會開不出發票。請到財政部平台確認取號。"
+    },
+    "syncFailed": {
+      "title": "發票字軌同步失敗",
+      "body": "連續同步失敗，無法確認 {period} 的發票號碼是否夠用。系統每小時會再試一次。"
+    }
+  },
   "staff_order_problem": {
     "title": "{organizationName}：付款異常",
     "body": "{orderNumber} 號訂單付款異常，請查看。"
