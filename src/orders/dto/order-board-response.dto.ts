@@ -20,6 +20,10 @@ export class OrderBoardItemDto {
   @ApiProperty({ enum: ORDER_BOARD_STATUSES, enumName: 'OrderBoardStatus' })
   orderStatus: OrderBoardStatus;
   @ApiProperty({ enum: orderModeEnum.enumValues }) mode: OrderMode;
+  @ApiProperty({
+    description: '有還沒全部退款的自備杯飲品，客人要把杯子交給店員',
+  })
+  customerProvidedCup: boolean;
   @ApiPropertyOptional() pickupTime?: Date | null;
   @ApiPropertyOptional() tableNumber?: number | null;
 }

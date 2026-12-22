@@ -1,4 +1,9 @@
-import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import {
+  createHmac,
+  hkdfSync,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 
 import type { Response } from 'express';
 
@@ -6,6 +11,7 @@ import { setSiteCookie, siteCookieName } from '../common/utils/cookies.js';
 import type { OrderMode } from '../db/schema/orders.js';
 
 const KEY_BYTES = 32;
+const QR_SECRET_BYTES = 32;
 const DINE_IN_TABLE_PURPOSE = 'biru-dine-in-table-v1';
 const ORDER_MODE_PURPOSE = 'biru-order-mode-v1';
 const ORDER_QR_SESSION_PURPOSE = 'biru-order-qr-session-v1';
@@ -36,16 +42,13 @@ type OrderQrSession = {
   tableNumber: number | null;
 };
 
-// qrSecret 為 NULL 時 salt 必須維持 purpose，已印出的 QR code 才會繼續有效
-export const sign = (
-  purpose: string,
-  qrSecret: string | null,
-  message: string,
-) => {
-  const secret = process.env.BETTER_AUTH_SECRET;
-  if (!secret) throw new Error('BETTER_AUTH_SECRET is required');
+export const newQrSecret = () =>
+  randomBytes(QR_SECRET_BYTES).toString('base64url');
+
+// 門市的 QR code 只能用該門市的 qrSecret 簽：混入 BETTER_AUTH_SECRET 的話，更換它會讓所有已印出的 QR code 失效
+export const sign = (purpose: string, secret: string, message: string) => {
   const key = Buffer.from(
-    hkdfSync('sha256', secret, qrSecret ?? purpose, purpose, KEY_BYTES),
+    hkdfSync('sha256', secret, purpose, purpose, KEY_BYTES),
   );
   return createHmac('sha256', key).update(message).digest('base64url');
 };
@@ -61,7 +64,7 @@ export const isSameToken = (expected: string, token: string) => {
 
 export const dineInTableToken = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   tableNumber: number,
 ) => sign(DINE_IN_TABLE_PURPOSE, qrSecret, `${organizationId}:${tableNumber}`);
 
@@ -73,13 +76,13 @@ export const isOpenDineInTable = (
 
 export const orderModeToken = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   mode: ModeTokenOrderMode,
 ) => sign(ORDER_MODE_PURPOSE, qrSecret, `${organizationId}:${mode}`);
 
 export const isValidQrToken = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   mode: QrOrderMode,
   tableNumber: number | undefined,
   token: string,
@@ -97,7 +100,7 @@ type IssuedOrderQrSession = { session: OrderQrSession; value: string };
 
 export const issueOrderQrSession = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   mode: QrOrderMode,
   tableNumber: number | null,
 ): IssuedOrderQrSession => {
@@ -114,7 +117,7 @@ export const issueOrderQrSession = (
 
 export const verifyOrderQrSession = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   value: string | undefined,
 ): OrderQrSession | null => {
   const [payload, signature] = value?.split('.') ?? [];

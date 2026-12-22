@@ -344,7 +344,7 @@ export class EquipmentService {
     { limit = 10, offset = 0 }: EquipmentQueryDto = {},
   ): Promise<EquipmentMaintenanceLogListResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
-    await this.findTask(equipmentId, taskId);
+    await this.assertTask(equipmentId, taskId);
 
     const where = eq(equipmentMaintenanceLog.taskId, taskId);
 
@@ -374,7 +374,7 @@ export class EquipmentService {
     { performedAt, note }: CreateEquipmentMaintenanceLogDto,
   ): Promise<EquipmentMaintenanceLogResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
-    await this.findTask(equipmentId, taskId);
+    await this.assertTask(equipmentId, taskId);
 
     const now = new Date();
     const performed = performedAt ? new Date(performedAt) : now;
@@ -403,6 +403,27 @@ export class EquipmentService {
     );
 
     return row;
+  }
+
+  async removeLog(
+    organizationId: string,
+    equipmentId: string,
+    taskId: string,
+    id: string,
+  ): Promise<void> {
+    await this.findEquipment(organizationId, equipmentId);
+    await this.assertTask(equipmentId, taskId);
+
+    const deleted = await this.db
+      .delete(equipmentMaintenanceLog)
+      .where(
+        and(
+          eq(equipmentMaintenanceLog.taskId, taskId),
+          eq(equipmentMaintenanceLog.id, id),
+        ),
+      )
+      .returning({ id: equipmentMaintenanceLog.id });
+    if (!deleted.length) throw notFoundError('equipmentMaintenanceLogNotFound');
   }
 
   private assertIntervals({
@@ -488,6 +509,14 @@ export class EquipmentService {
     if (!row) throw notFoundError('equipmentMaintenanceTaskNotFound');
 
     return row;
+  }
+
+  private async assertTask(equipmentId: string, taskId: string) {
+    const [row] = await this.db
+      .select({ id: equipmentMaintenanceTask.id })
+      .from(equipmentMaintenanceTask)
+      .where(this.ownTask(equipmentId, taskId));
+    if (!row) throw notFoundError('equipmentMaintenanceTaskNotFound');
   }
 
   private async selectTasks(

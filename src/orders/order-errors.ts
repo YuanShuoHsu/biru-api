@@ -10,13 +10,14 @@ import { paymentUnavailableReasons } from './payment-availability.js';
 
 export const orderErrorCodes = [
   ...paymentUnavailableReasons,
-  'cupAlreadyReceived',
   'eligibleQuantityExceeded',
   'embeddedPaymentAlreadyRequested',
   'embeddedPaymentUnavailable',
   'idempotencyConflict',
   'inStoreQrCodeRequired',
   'invalidTable',
+  'invoicePrinterNotConfigured',
+  'invoicePrinterOffline',
   'memberEligibleQuantityExceeded',
   'menuChanged',
   'menuItemInsufficientStock',
@@ -28,12 +29,11 @@ export const orderErrorCodes = [
   'modifierUnavailable',
   'modifierUnavailableForMode',
   'notAwaitingPayment',
-  'notOwnCupItem',
   'onlinePaymentNotRequired',
   'orderAlreadyPaid',
+  'orderDetailNotPrintable',
   'orderExportTooLarge',
   'orderItemNotFound',
-  'orderItemRefunded',
   'orderNotDelivered',
   'orderNotFound',
   'orderQrSecretNeverRotated',
@@ -57,7 +57,7 @@ export const orderErrorCodes = [
   'tableNumberOutOfRange',
 ] as const;
 
-type OrderErrorCode = (typeof orderErrorCodes)[number];
+export type OrderErrorCode = (typeof orderErrorCodes)[number];
 
 const errorBody = (code: OrderErrorCode, args?: Record<string, unknown>) => ({
   code,

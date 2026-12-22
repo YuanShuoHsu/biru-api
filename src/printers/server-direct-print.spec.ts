@@ -1,6 +1,16 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
-import { escapeXml, toPrintRequest } from './server-direct-print.js';
+import {
+  escapeXml,
+  newPrintJobId,
+  toPrintRequest,
+} from './server-direct-print.js';
+
+describe('newPrintJobId', () => {
+  it('符合 Epson 的 printjobid 規格（1–30 個英數字）', () => {
+    expect(newPrintJobId()).toMatch(/^[0-9a-f]{30}$/);
+  });
+});
 
 describe('escapeXml', () => {
   it('跳脫 XML 預設實體', () => {

@@ -30,6 +30,7 @@ import { assertOrganizationDeletable } from './deletion-guards.js';
 import { cancelExpiredInvitations } from './expired-invitations.js';
 import { exportUserData } from './export-user-data.js';
 import {
+  asCoercedId,
   authHookState,
   createAuthHooks,
   passedNameStatus,
@@ -62,6 +63,7 @@ import { isValidOpeningHours } from '../common/utils/opening-hours.js';
 import { db } from '../db/index.js';
 import * as schema from '../db/schema/index.js';
 import { eraseOrderPersonalData } from '../orders/guest-personal-data.js';
+import { newQrSecret } from '../orders/order-qr-token.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { MailsService } from '../mails/mails.service.js';
@@ -77,6 +79,35 @@ const isAccountLinkPath = (context: GenericEndpointContext | null) =>
   (context.path.startsWith('/callback/') ||
     context.path === '/link-social' ||
     context.path === '/sign-in/social');
+
+// admin plugin 改 email 時不動 emailVerified，沒驗證過的信箱會算已驗證
+// 不在這裡寄驗證信：autoSignInAfterVerification 會讓打錯的信箱的主人點信就登入這個帳號
+// https://better-auth.com/docs/plugins/admin#api-method-admin-update-user
+const withAdminEmailUnverified = async <T extends Record<string, unknown>>(
+  data: T,
+  context: GenericEndpointContext | null,
+): Promise<T> => {
+  if (
+    context?.path !== '/admin/update-user' ||
+    typeof data.email !== 'string' ||
+    data.emailVerified !== undefined
+  )
+    return data;
+
+  const userId = asCoercedId(
+    (context.body as { userId?: unknown } | undefined)?.userId,
+  );
+  const current = userId
+    ? await authDb().query.user.findFirst({
+        where: eq(schema.user.id, userId),
+        columns: { email: true },
+      })
+    : undefined;
+
+  return !current || current.email === data.email
+    ? data
+    : { ...data, emailVerified: false };
+};
 
 const getInitialOrganization = async (userId: string) => {
   const membership = await authDb().query.member.findFirst({
@@ -377,9 +408,8 @@ export const createAuth = (
                   },
               'update',
             );
-            const user = withoutForeignAvatar(
-              imageStorage,
-              normalized,
+            const user = await withAdminEmailUnverified(
+              withoutForeignAvatar(imageStorage, normalized, context),
               context,
             );
             if (user.phoneNumber === undefined)
@@ -476,6 +506,13 @@ export const createAuth = (
                         organization.name,
                       ]),
                     ),
+                  })
+                  .onConflictDoNothing();
+                await tx
+                  .insert(schema.organizationQrSecret)
+                  .values({
+                    organizationId: organization.id,
+                    secret: newQrSecret(),
                   })
                   .onConflictDoNothing();
                 await tx

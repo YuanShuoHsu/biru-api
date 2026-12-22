@@ -28,7 +28,7 @@ export type IssuedSharedCartParticipant = {
 
 export const issueSharedCartParticipant = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   deviceKey: string,
 ): IssuedSharedCartParticipant => {
   const payload = Buffer.from(
@@ -44,7 +44,7 @@ export const issueSharedCartParticipant = (
 
 export const verifySharedCartParticipant = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   value: unknown,
 ): string | null => {
   if (typeof value !== 'string') return null;
@@ -67,7 +67,7 @@ export const verifySharedCartParticipant = (
 
 export const issueSharedCartSocketToken = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   deviceKey: string,
   ttlMs: number,
 ) => {
@@ -79,7 +79,7 @@ export const issueSharedCartSocketToken = (
 
 export const verifySharedCartSocketToken = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   value: string,
 ): string | null => {
   const [payload, signature, ...rest] = value.split('.');
