@@ -8,7 +8,6 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const orderErrorCodes = [
   'cashUnavailableForMode',
-  'cupAlreadyReceived',
   'eligibleQuantityExceeded',
   'embeddedPaymentAlreadyRequested',
   'embeddedPaymentUnavailable',
@@ -26,12 +25,10 @@ export const orderErrorCodes = [
   'modifierUnavailable',
   'modifierUnavailableForMode',
   'notAwaitingPayment',
-  'notOwnCupItem',
   'onlinePaymentNotRequired',
   'orderAlreadyPaid',
   'orderExportTooLarge',
   'orderItemNotFound',
-  'orderItemRefunded',
   'orderNotDelivered',
   'orderNotFound',
   'orderQrSecretNeverRotated',

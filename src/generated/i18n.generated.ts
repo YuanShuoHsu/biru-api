@@ -590,7 +590,6 @@ export type I18nTranslations = {
         };
         "orders": {
             "cashUnavailableForMode": string;
-            "cupAlreadyReceived": string;
             "eligibleQuantityExceeded": string;
             "embeddedPaymentAlreadyRequested": string;
             "embeddedPaymentUnavailable": string;
@@ -608,12 +607,10 @@ export type I18nTranslations = {
             "modifierUnavailable": string;
             "modifierUnavailableForMode": string;
             "notAwaitingPayment": string;
-            "notOwnCupItem": string;
             "onlinePaymentNotRequired": string;
             "orderAlreadyPaid": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
-            "orderItemRefunded": string;
             "orderNotDelivered": string;
             "orderNotFound": string;
             "orderQrSecretNeverRotated": string;
