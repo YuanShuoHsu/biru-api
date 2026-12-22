@@ -74,6 +74,7 @@ const selectChain = (rows: unknown[]) => {
     where: () =>
       Object.assign(Promise.resolve(rows), {
         for: () => Promise.resolve([]),
+        groupBy: () => Promise.resolve(rows),
         orderBy: () => Promise.resolve(rows),
       }),
   };

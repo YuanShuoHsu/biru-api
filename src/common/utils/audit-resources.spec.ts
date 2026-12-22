@@ -60,7 +60,7 @@ describe('resolveAuditLabels recipe', () => {
     await client.close();
   });
 
-  it('nests a recipe under its menu item and section', async () => {
+  it('nests a recipe under its menu item', async () => {
     const labels = await resolveAuditLabels(
       db,
       'recipe',
@@ -72,7 +72,7 @@ describe('resolveAuditLabels recipe', () => {
 
     expect(labels.get('house-latte')).toEqual({
       resourceLabel: { 'zh-TW': '招牌拿鐵' },
-      ancestorIds: ['drinks', 'latte'],
+      ancestorIds: ['latte'],
     });
     expect(labels.get('draft')).toEqual({
       resourceLabel: { 'zh-TW': '草稿' },
@@ -94,9 +94,36 @@ describe('resolveAuditLabels recipe', () => {
 
     expect(labels.get('gone')).toEqual({
       resourceLabel: { 'zh-TW': '已刪除' },
-      ancestorIds: ['drinks', 'latte'],
+      ancestorIds: ['latte'],
     });
   });
+});
+
+describe('resolveAuditLabels store catalog rows', () => {
+  it.each([
+    [
+      'menuSection',
+      { catalogSectionId: 'coffee', name: { 'zh-TW': '咖啡' } },
+      ['coffee'],
+    ],
+    [
+      'modifier',
+      { catalogModifierId: 'oat', displayName: { 'zh-TW': '燕麥奶' } },
+      ['oat'],
+    ],
+    ['menuItem', { menuSectionId: null, name: { 'zh-TW': '拿鐵' } }, []],
+  ] as const)(
+    'nests a %s under the catalog row it is keyed by',
+    async (resource, row, ancestorIds) => {
+      const labels = await resolveAuditLabels(
+        {} as DrizzleDB,
+        resource,
+        new Map([['row', { id: 'row', ...row }]]),
+      );
+
+      expect(labels.get('row')?.ancestorIds).toEqual(ancestorIds);
+    },
+  );
 });
 
 describe('resolveAuditLabels banner', () => {

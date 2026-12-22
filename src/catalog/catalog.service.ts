@@ -97,6 +97,25 @@ const assertItemSection = (
     throw badRequestError('catalogItemSectionOwnerMismatch');
 };
 
+const lockItemSection = async (
+  tx: Transaction,
+  catalogSectionId: string,
+  ownerOrganizationId: string | null,
+) => {
+  const [section] = await tx
+    .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
+    .from(catalogSection)
+    .where(eq(catalogSection.id, catalogSectionId))
+    .for('key share');
+  assertItemSection(section, ownerOrganizationId);
+};
+
+const shiftItemsDown = (tx: Transaction, catalogSectionId: string) =>
+  tx
+    .update(catalogItem)
+    .set({ sortOrder: sql`${catalogItem.sortOrder} + 1` })
+    .where(eq(catalogItem.catalogSectionId, catalogSectionId));
+
 const assertNoReferences = (
   code: CatalogErrorCode,
   key: string,
@@ -1060,8 +1079,21 @@ export class CatalogService {
         )
       )
         throw conflictError('catalogSectionHasSubsections');
-      if (await tx.$count(menuSection, eq(menuSection.catalogSectionId, id)))
-        throw conflictError('catalogSectionInUse');
+      // 本店分類設定列隨目錄分類刪除。舊分類外鍵是 cascade，先清掉仍指向這些列的
+      // （例如從刪除紀錄還原的舊上架列），免得連帶刪掉上架列與 offer
+      const settings = tx
+        .select({ id: menuSection.id })
+        .from(menuSection)
+        .where(eq(menuSection.catalogSectionId, id));
+      for (const [table, column] of [
+        [menuItem, menuItem.menuSectionId],
+        [offer, offer.menuSectionId],
+        [menuSection, menuSection.parentSectionId],
+      ] as const)
+        await tx.execute(
+          sql`UPDATE ${table} SET ${sql.identifier(column.name)} = NULL WHERE ${inArray(column, settings)}`,
+        );
+      await tx.delete(menuSection).where(eq(menuSection.catalogSectionId, id));
 
       const [deleted] = await tx
         .delete(catalogSection)
@@ -1094,17 +1126,8 @@ export class CatalogService {
 
     return this.db
       .transaction(async (tx) => {
-        const [section] = await tx
-          .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
-          .from(catalogSection)
-          .where(eq(catalogSection.id, catalogSectionId))
-          .for('key share');
-        assertItemSection(section, ownerOrganizationId);
-
-        await tx
-          .update(catalogItem)
-          .set({ sortOrder: sql`${catalogItem.sortOrder} + 1` })
-          .where(eq(catalogItem.catalogSectionId, catalogSectionId));
+        await lockItemSection(tx, catalogSectionId, ownerOrganizationId);
+        await shiftItemsDown(tx, catalogSectionId);
 
         const [created] = await tx
           .insert(catalogItem)
@@ -1168,6 +1191,7 @@ export class CatalogService {
       modifierGroupIds,
       excludedModifierIds,
       addOns,
+      catalogSectionId,
       ...data
     }: UpdateCatalogItemDto,
     ownerOrganizationId?: string,
@@ -1181,10 +1205,13 @@ export class CatalogService {
     return this.db
       .transaction(async (tx) => {
         const [current] =
-          touchesDrinkOptions || ownerOrganizationId !== undefined
+          touchesDrinkOptions ||
+          catalogSectionId !== undefined ||
+          ownerOrganizationId !== undefined
             ? await tx
                 .select({
                   ownerOrganizationId: catalogItem.ownerOrganizationId,
+                  catalogSectionId: catalogItem.catalogSectionId,
                   servingTemperatures: catalogItem.servingTemperatures,
                   recommendedServingTemperatureLevel:
                     catalogItem.recommendedServingTemperatureLevel,
@@ -1202,6 +1229,18 @@ export class CatalogService {
           current?.ownerOrganizationId !== ownerOrganizationId
         )
           throw notFoundError('catalogItemNotFound');
+        const movesSection =
+          current &&
+          catalogSectionId !== undefined &&
+          current.catalogSectionId !== catalogSectionId;
+        if (movesSection) {
+          await lockItemSection(
+            tx,
+            catalogSectionId,
+            current.ownerOrganizationId,
+          );
+          await shiftItemsDown(tx, catalogSectionId);
+        }
 
         const [updated] = await tx
           .update(catalogItem)
@@ -1211,6 +1250,7 @@ export class CatalogService {
             ...(touchesDrinkOptions &&
               current &&
               resolveDrinkOptions(current, data)),
+            ...(movesSection && { catalogSectionId, sortOrder: 0 }),
             updatedAt: new Date(),
           })
           .where(eq(catalogItem.id, id))

@@ -137,7 +137,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
           id: latteListingId,
           name: '拿鐵',
           menuSectionId: 'drinks',
-          offers: [expect.objectContaining({ price: '120.00' })],
+          offers: [expect.objectContaining({ price: '120' })],
         }),
       ]);
     });

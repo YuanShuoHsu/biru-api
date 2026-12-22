@@ -262,24 +262,51 @@ describe('CatalogService', () => {
       );
     });
 
-    it('門市還有分類設定列時拒絕', async () => {
-      await db.insert(menuSection).values({
-        id: 'menu-coffee',
+    it('連同門市分類設定列一起刪，仍指向設定列的舊上架列與 offer 不受連帶', async () => {
+      await db.insert(menuSection).values([
+        { id: 'menu-coffee', menuId: 'menu', catalogSectionId: 'coffee' },
+        {
+          id: 'legacy-child',
+          menuId: 'menu',
+          parentSectionId: 'menu-coffee',
+          name: name('舊子分類'),
+        },
+      ]);
+      await db.insert(menuItem).values({
+        id: 'legacy-item',
         menuId: 'menu',
-        catalogSectionId: 'coffee',
-        name: name('咖啡'),
+        menuSectionId: 'menu-coffee',
+        name: name('舊品項'),
+      });
+      await db.insert(offer).values({
+        id: 'legacy-offer',
+        menuItemId: 'legacy-item',
+        menuSectionId: 'menu-coffee',
       });
 
-      expect(await errorCode(service.deleteSection('coffee'))).toBe(
-        'catalogSectionInUse',
-      );
-    });
-
-    it('沒有品項、子分類與門市設定時刪除並回傳該列', async () => {
       expect(await service.deleteSection('coffee')).toMatchObject({
         id: 'coffee',
       });
       expect(await parentOf('coffee')).toBeUndefined();
+      expect(
+        await db
+          .select({ id: menuSection.id })
+          .from(menuSection)
+          .where(inArray(menuSection.id, ['menu-coffee', 'legacy-child'])),
+      ).toEqual([{ id: 'legacy-child' }]);
+      expect(
+        await db
+          .select({
+            menuSectionId: menuItem.menuSectionId,
+            offerSectionId: offer.menuSectionId,
+          })
+          .from(menuItem)
+          .innerJoin(offer, eq(offer.menuItemId, menuItem.id))
+          .where(eq(menuItem.id, 'legacy-item')),
+      ).toEqual([{ menuSectionId: null, offerSectionId: null }]);
+
+      await db.delete(menuItem).where(eq(menuItem.id, 'legacy-item'));
+      await db.delete(menuSection).where(eq(menuSection.id, 'legacy-child'));
     });
 
     it('分類不存在時回找不到', async () => {
@@ -711,6 +738,63 @@ describe('CatalogService', () => {
         expect(
           await errorCode(service.updateItem('missing', { name: name('x') })),
         ).toBe('catalogItemNotFound');
+      });
+
+      it('換分類時排在新分類最前面，其他欄位與原分類不變', async () => {
+        expect(
+          await service.updateItem('mocha', { catalogSectionId: 'drinks' }),
+        ).toMatchObject({
+          catalogSectionId: 'drinks',
+          fixedSweetnessLevel: 'HalfSugar',
+          sortOrder: 0,
+        });
+        expect(await sortOrdersOf('drinks')).toEqual([
+          ['mocha', 0],
+          ['tea', 1],
+        ]);
+        expect(await sortOrdersOf('coffee')).toEqual([['latte', 0]]);
+      });
+
+      it('送出原本的分類時不改排序', async () => {
+        await service.updateItem('mocha', { catalogSectionId: 'coffee' });
+
+        expect(await sortOrdersOf('coffee')).toEqual([
+          ['latte', 0],
+          ['mocha', 1],
+        ]);
+      });
+
+      it('品牌品項不能移到獨家分類，分類不存在時回找不到', async () => {
+        expect(
+          await errorCode(
+            service.updateItem('latte', { catalogSectionId: 'local' }),
+          ),
+        ).toBe('catalogItemSectionOwnerMismatch');
+        expect(
+          await errorCode(
+            service.updateItem('latte', { catalogSectionId: 'missing' }),
+          ),
+        ).toBe('catalogSectionNotFound');
+      });
+
+      it('獨家品項可移到品牌分類或本店獨家分類，不能移到別店的', async () => {
+        const { id } = await service.createItem(
+          'local',
+          { name: name('限定') },
+          ORG,
+        );
+
+        expect(
+          await service.updateItem(id, { catalogSectionId: 'coffee' }, ORG),
+        ).toMatchObject({ catalogSectionId: 'coffee' });
+        expect(
+          await service.updateItem(id, { catalogSectionId: 'local' }),
+        ).toMatchObject({ catalogSectionId: 'local' });
+        expect(
+          await errorCode(
+            service.updateItem(id, { catalogSectionId: 'other-local' }, ORG),
+          ),
+        ).toBe('catalogItemSectionOwnerMismatch');
       });
     });
 
