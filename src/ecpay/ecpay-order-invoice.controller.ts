@@ -115,7 +115,8 @@ export class EcpayOrderInvoiceController {
   @Audit('invoice', { column: 'orderId', param: 'orderId' })
   @ApiCreatedResponse({ type: PrintJobDto })
   @ApiOperation({
-    summary: '確認列印結果不明的工作：有印出就結案，沒印出就重新排入佇列',
+    summary:
+      '確認列印結果不明的工作：有印出就結案；沒印出就重新排入佇列，沒有印表機或印表機離線時只作廢',
   })
   resolvePrintJob(
     @Param('organizationSlug') organizationSlug: string,
