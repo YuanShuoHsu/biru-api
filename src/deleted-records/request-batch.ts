@@ -33,7 +33,7 @@ const CATALOG_PRE_DELETED_CHILDREN = {
 
 const PRE_DELETED_CHILD_PAIRS = [
   ...Object.entries(PRE_DELETED_CHILDREN).flatMap(([parent, children]) =>
-    children.map(({ table }) => ({ parent, child: table as string })),
+    children.map(({ table }) => ({ parent, child: table })),
   ),
   ...Object.entries(CATALOG_PRE_DELETED_CHILDREN).flatMap(
     ([parent, children]) => children.map((child) => ({ parent, child })),
