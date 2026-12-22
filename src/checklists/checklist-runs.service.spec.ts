@@ -70,7 +70,7 @@ describe('ChecklistRunsService', () => {
       )
     ).rows[0].count;
 
-  it('第一次讀取時只建立一次三份預設範本，刪光後也不會重建', async () => {
+  it('第一次讀取時只建立一次兩份預設範本，刪光後也不會重建', async () => {
     await client.exec('truncate checklist_setting');
 
     await Promise.all([
@@ -83,16 +83,31 @@ describe('ChecklistRunsService', () => {
     expect(created.map(({ name, timing }) => [name, timing])).toEqual([
       ['開店', 'opening'],
       ['打烊', 'closing'],
-      ['冷藏冷凍溫度', 'anytime'],
-    ]);
-    expect(created[2].items).toMatchObject([
-      { type: 'number', unit: '°C', minValue: 0, maxValue: 7 },
-      { type: 'number', unit: '°C', minValue: null, maxValue: -18 },
     ]);
 
     for (const { id } of created) await templates.remove('biru', id);
     await expect(service.today('biru')).resolves.toEqual([]);
     await expect(templates.findAll('cafe')).resolves.toEqual([]);
+  });
+
+  it('預設的炸油總極性化合物達 25% 時必須填處置說明', async () => {
+    await client.exec('truncate checklist_setting');
+    const templateList = await templates.findAllWithDefaults('biru');
+    const closing = templateList.find(({ timing }) => timing === 'closing')!;
+    const oil = closing.items.find(({ unit }) => unit === '%')!;
+    const fill = (value: number, actionNote?: string) =>
+      service
+        .fill('biru', closing.id, oil.id, { value, actionNote }, amy)
+        .then(({ items }) => items.find(({ id }) => id === oil.id));
+
+    await expect(fill(24.9)).resolves.toMatchObject({ outOfRange: false });
+    await expect(fill(25)).rejects.toMatchObject({
+      response: { code: 'checklistActionNoteRequired' },
+    });
+    await expect(fill(25, '已整鍋換新油')).resolves.toMatchObject({
+      outOfRange: true,
+      actionNote: '已整鍋換新油',
+    });
   });
 
   it('先自行新增範本的門市之後不會被加上預設範本', async () => {
