@@ -311,6 +311,39 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "member_tier_changed": {
+    "upgraded": {
+      "subject": "You've been upgraded to {toTier}",
+      "title": "Congratulations on your upgrade!",
+      "intro": "Your member tier has been upgraded from {fromTier} to {toTier}."
+    },
+    "expired": {
+      "subject": "Your member tier is now {toTier}",
+      "title": "Your member tier has changed",
+      "intro": "Your {fromTier} status has expired. The Cat Treats you earned in the past 12 months didn't reach the amount needed to keep it, so your member tier is now {toTier}."
+    },
+    "refund": {
+      "subject": "Your member tier is now {toTier}",
+      "title": "Your member tier has changed",
+      "intro": "Cat Treats were taken back because an order was refunded or canceled, so your member tier has changed from {fromTier} to {toTier}."
+    },
+    "valid_until": "Your {toTier} status is valid until {date}.",
+    "action": "View my member tier",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "member_tier_retention": {
+    "subject": "Cat Treats needed to keep your {tier} status: {points}",
+    "title": "Your member tier is about to expire",
+    "intro": "Your {tier} status expires on {date}. Cat Treats you still need to earn by then to keep it: {points} (about {amount} in purchases).",
+    "action": "View my member tier"
+  },
+  "marketing": {
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser.",
+    "unsubscribe_hint": "You're receiving this email because you subscribed to our emails. To stop receiving them, unsubscribe in your profile settings:",
+    "unsubscribe": "Unsubscribe"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}: invoice filing reminder for {period}, file by {deadline}",
     "title": "Invoice filing reminder",

@@ -311,6 +311,39 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "member_tier_changed": {
+    "upgraded": {
+      "subject": "您已升级为{toTier}",
+      "title": "恭喜升级！",
+      "intro": "您的会员等级已从{fromTier}升级为{toTier}。"
+    },
+    "expired": {
+      "subject": "您的会员等级已调整为{toTier}",
+      "title": "会员等级已调整",
+      "intro": "您的{fromTier}资格已到期，过去 12 个月获得的猫罐头未达保级门槛，会员等级调整为{toTier}。"
+    },
+    "refund": {
+      "subject": "您的会员等级已调整为{toTier}",
+      "title": "会员等级已调整",
+      "intro": "因订单退款或取消而收回猫罐头，您的会员等级已从{fromTier}调整为{toTier}。"
+    },
+    "valid_until": "{toTier}资格有效至 {date}。",
+    "action": "查看我的会员等级",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "member_tier_retention": {
+    "subject": "再获得 {points} 个猫罐头，即可保留{tier}资格",
+    "title": "您的会员等级即将到期",
+    "intro": "您的{tier}资格将于 {date} 到期。在那之前再获得 {points} 个猫罐头（约消费 {amount}），即可保留{tier}资格。",
+    "action": "查看我的会员等级"
+  },
+  "marketing": {
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。",
+    "unsubscribe_hint": "您收到这封邮件，是因为您订阅了我们的 Email 消息。如果不想再收到，可在个人资料设置中取消订阅：",
+    "unsubscribe": "取消订阅"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}：{period} 发票申报提醒，请于 {deadline} 前完成申报",
     "title": "发票申报提醒",

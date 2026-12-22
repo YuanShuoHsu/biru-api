@@ -28,6 +28,7 @@ export const memberTierStatus = pgTable(
     tier: memberTierEnum('tier').notNull(),
     qualifiedAt: timestamp('qualified_at').notNull(),
     expiresAt: timestamp('expires_at').notNull(),
+    retentionRemindedAt: timestamp('retention_reminded_at'),
     ...timestamps,
   },
   (table) => [index('memberTierStatus_expiresAt_idx').on(table.expiresAt)],
@@ -46,6 +47,7 @@ export const memberTierHistory = pgTable(
     toTier: memberTierEnum('to_tier').notNull(),
     reason: memberTierChangeReasonEnum('reason').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
+    notifiedAt: timestamp('notified_at'),
   },
   (table) => [
     index('memberTierHistory_userId_createdAt_idx').on(

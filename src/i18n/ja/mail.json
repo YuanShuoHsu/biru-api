@@ -311,6 +311,39 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "member_tier_changed": {
+    "upgraded": {
+      "subject": "「{toTier}」にランクアップしました",
+      "title": "ランクアップおめでとうございます！",
+      "intro": "会員ランクが「{fromTier}」から「{toTier}」にアップしました。"
+    },
+    "expired": {
+      "subject": "会員ランクが「{toTier}」に変更されました",
+      "title": "会員ランクが変更されました",
+      "intro": "「{fromTier}」の有効期限が切れました。過去 12 か月に獲得したねこ缶がランク維持の条件に届かなかったため、会員ランクは「{toTier}」に変更されました。"
+    },
+    "refund": {
+      "subject": "会員ランクが「{toTier}」に変更されました",
+      "title": "会員ランクが変更されました",
+      "intro": "注文の返金またはキャンセルによりねこ缶が取り消されたため、会員ランクが「{fromTier}」から「{toTier}」に変更されました。"
+    },
+    "valid_until": "「{toTier}」の有効期限は {date} です。",
+    "action": "自分の会員ランクを見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "member_tier_retention": {
+    "subject": "あとねこ缶 {points} 個で「{tier}」を維持できます",
+    "title": "会員ランクの有効期限が近づいています",
+    "intro": "「{tier}」の有効期限は {date} です。それまでにねこ缶をあと {points} 個（約 {amount} のご利用）獲得すると、「{tier}」を維持できます。",
+    "action": "自分の会員ランクを見る"
+  },
+  "marketing": {
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。",
+    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はプロフィール設定から行えます：",
+    "unsubscribe": "配信を停止する"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}：{period} のインボイス申告のお知らせ（{deadline} までに申告してください）",
     "title": "インボイス申告のお知らせ",

@@ -17,6 +17,7 @@ import { InventoryNotificationsService } from '../inventory/inventory-notificati
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import { PurchaseOrdersService } from '../inventory/purchase-orders.service.js';
+import { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import { OrdersService } from '../orders/orders.service.js';
@@ -58,6 +59,7 @@ export class TasksService {
     private readonly invoiceNotificationsService: InvoiceNotificationsService,
     private readonly nameModerationService: NameModerationService,
     private readonly staffNotificationsService: StaffNotificationsService,
+    private readonly memberTierNotificationsService: MemberTierNotificationsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -131,6 +133,38 @@ export class TasksService {
       if (failed) this.logger.error(`${failed} 位會員的到期等級評定失敗`);
     } catch (error) {
       this.logger.error('評定到期的會員等級失敗', error);
+    }
+
+    await this.handleMemberTierChangesCron();
+  }
+
+  @Cron(CronExpression.EVERY_HOUR, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
+  async handleMemberTierChangesCron() {
+    try {
+      const notified =
+        await this.memberTierNotificationsService.notifyPending();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封會員等級變更通知`);
+    } catch (error) {
+      this.logger.error('寄送會員等級變更通知失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_10AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleMemberTierRetentionReminderCron() {
+    try {
+      const notified =
+        await this.memberTierNotificationsService.remindRetention();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封會員保級提醒`);
+    } catch (error) {
+      this.logger.error('寄送會員保級提醒失敗', error);
     }
   }
 

@@ -311,6 +311,39 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "member_tier_changed": {
+    "upgraded": {
+      "subject": "회원 등급이 {toTier}(으)로 올랐습니다",
+      "title": "등급 상승을 축하합니다!",
+      "intro": "회원 등급이 {fromTier}에서 {toTier}(으)로 올랐습니다."
+    },
+    "expired": {
+      "subject": "회원 등급이 {toTier}(으)로 변경되었습니다",
+      "title": "회원 등급이 변경되었습니다",
+      "intro": "{fromTier} 등급의 유효 기간이 만료되었습니다. 지난 12개월 동안 받은 고양이 캔이 등급 유지 기준에 미치지 못해 회원 등급이 {toTier}(으)로 변경되었습니다."
+    },
+    "refund": {
+      "subject": "회원 등급이 {toTier}(으)로 변경되었습니다",
+      "title": "회원 등급이 변경되었습니다",
+      "intro": "주문 환불 또는 취소로 고양이 캔이 회수되어 회원 등급이 {fromTier}에서 {toTier}(으)로 변경되었습니다."
+    },
+    "valid_until": "{toTier} 등급은 {date}까지 유효합니다.",
+    "action": "내 회원 등급 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "member_tier_retention": {
+    "subject": "고양이 캔 {points}개를 더 받으면 {tier} 등급을 유지할 수 있습니다",
+    "title": "회원 등급이 곧 만료됩니다",
+    "intro": "{tier} 등급이 {date}에 만료됩니다. 그때까지 고양이 캔 {points}개(약 {amount} 구매)를 더 받으면 {tier} 등급을 유지할 수 있습니다.",
+    "action": "내 회원 등급 보기"
+  },
+  "marketing": {
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요.",
+    "unsubscribe_hint": "이 이메일은 이메일 수신에 동의하신 분께 발송됩니다. 더 이상 받지 않으려면 프로필 설정에서 수신을 거부할 수 있습니다:",
+    "unsubscribe": "수신 거부"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}: {period} 세금계산서 신고 알림, {deadline}까지 신고해 주세요",
     "title": "세금계산서 신고 알림",
