@@ -47,7 +47,9 @@ describe('ChecklistRunsService', () => {
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
         ('cafe', 'Cafe', 'cafe', now(), 'TW', '桃園市', '大園區', '中正東路一段');
-      insert into "user" (id, name, email, first_name) values ('amy', 'Amy', 'amy@example.com', 'Amy')
+      insert into "user" (id, name, email, first_name) values
+        ('amy', 'Amy', 'amy@example.com', 'Amy'),
+        ('bob', 'Bob', 'bob@example.com', 'Bob')
         on conflict (id) do nothing;
       insert into checklist_setting (organization_id, default_templates_created_at) values
         ('biru', now()), ('cafe', now());
@@ -294,6 +296,23 @@ describe('ChecklistRunsService', () => {
       'select filled_by from checklist_run_item',
     );
     expect(rows).toEqual([{ filled_by: 'amy' }, { filled_by: 'amy' }]);
+  });
+
+  it('過期畫面重送同一個勾選狀態時，保留原本的填寫人與時間；狀態改變才換人', async () => {
+    const template = await createTemplate();
+    const [light] = template.items;
+    const check = (checked: boolean, user: typeof amy) =>
+      service
+        .fill('biru', template.id, light.id, { checked }, user)
+        .then(({ items }) => items[0]);
+    const bob = { id: 'bob', name: 'Bob', email: 'bob@example.com' };
+
+    const first = await check(true, amy);
+    await expect(check(true, bob)).resolves.toEqual(first);
+    await expect(check(false, bob)).resolves.toMatchObject({
+      checked: false,
+      filledByName: 'Bob',
+    });
   });
 
   it('超出範圍時必須填處置說明，否則不寫入；邊界值不算超出', async () => {

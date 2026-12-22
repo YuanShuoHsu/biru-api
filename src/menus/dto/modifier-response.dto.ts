@@ -17,11 +17,25 @@ export class ModifierResponseDto {
   @ApiProperty()
   id: string;
 
-  @ApiProperty()
-  modifierGroupId: string;
+  @ApiProperty({ nullable: true, type: String })
+  menuId: string | null;
 
-  @ApiProperty({ type: LocalizedTextDto })
-  displayName: LocalizedText;
+  @ApiProperty({ nullable: true, type: String })
+  catalogModifierId: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: '本店覆寫列沒有群組，群組在 catalogModifierId 的目錄選項',
+  })
+  modifierGroupId: string | null;
+
+  @ApiProperty({
+    type: LocalizedTextDto,
+    nullable: true,
+    description: '本店覆寫列沒有名稱，名稱在 catalogModifierId 的目錄選項',
+  })
+  displayName: LocalizedText | null;
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;

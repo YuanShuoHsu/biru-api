@@ -19,6 +19,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { I18nContext } from 'nestjs-i18n';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
+import {
+  conflictError as catalogConflictError,
+  notFoundError as catalogNotFoundError,
+} from '../catalog/catalog-errors.js';
 import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
@@ -29,6 +33,7 @@ import {
 import { getOrganizationCurrency } from '../common/utils/organizations.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import type { LocalizedText } from '../db/schema/enums.js';
+import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import { recipe } from '../db/schema/inventory.js';
 import type {
   ItemAvailability,
@@ -105,6 +110,7 @@ import type { CreateMenuSectionDto } from './dto/create-menu-section.dto.js';
 import type { CreateModifierGroupDto } from './dto/create-modifier-group.dto.js';
 import type { CreateModifierDto } from './dto/create-modifier.dto.js';
 import type {
+  CreateListingOfferDto,
   CreateOfferDto,
   PriceSpecificationDto,
 } from './dto/create-offer.dto.js';
@@ -149,11 +155,18 @@ import type {
   UpdateOfferAvailabilityDto,
 } from './dto/update-offer-availability.dto.js';
 import type { UpdateOfferDto } from './dto/update-offer.dto.js';
+import type {
+  CreateMenuItemListingDto,
+  UpdateCatalogModifierSettingsDto,
+  UpdateCatalogSectionSettingsDto,
+} from './dto/store-listing.dto.js';
 import {
   badRequestError,
   conflictError,
   notFoundError,
 } from './menu-errors.js';
+import { ownedByStore } from './store-catalog-reads.js';
+import { ensureStoreModifier } from './store-modifier-override.js';
 
 const assertKeepsListing = (
   current: ItemAvailability | null,
@@ -729,7 +742,7 @@ export class MenusService {
       const boundRecipe = section.menu
         ? await bindRecipeByMenuItemName(tx, {
             menuItemId: created.id,
-            name: created.name,
+            name: itemData.name,
             organizationId: section.menu.organizationId,
           })
         : null;
@@ -1012,7 +1025,9 @@ export class MenusService {
   async updateMenuItem(params: {
     where: { id: string };
     organizationId: string;
-    data: UpdateMenuItemDto;
+    data: Omit<UpdateMenuItemDto, 'offer'> & {
+      offer?: CreateListingOfferDto;
+    };
   }): Promise<MenuItemWithRecipe> {
     const { offer: offerData, ...itemData } = params.data;
     assertPromoDateRange(offerData?.priceSpecification);
@@ -1085,15 +1100,14 @@ export class MenusService {
       ]);
       if (!updated) throw notFoundError('menuItemNotFound');
 
+      const { name } = itemData;
       const renamed =
-        !!itemData.name &&
-        !!previous &&
-        !isSameLocalizedText(previous.name, updated.name);
+        !!name && !!previous?.name && !isSameLocalizedText(previous.name, name);
 
       if (renamed) {
         await tx
           .update(recipe)
-          .set({ name: updated.name, updatedAt: new Date() })
+          .set({ name, updatedAt: new Date() })
           .where(eq(recipe.menuItemId, updated.id));
 
         if (updated.menuId) {
@@ -1105,7 +1119,7 @@ export class MenusService {
           if (row)
             await bindRecipeByMenuItemName(tx, {
               menuItemId: updated.id,
-              name: updated.name,
+              name,
               organizationId: row.organizationId,
             });
         }
@@ -2406,5 +2420,229 @@ export class MenusService {
           throw notFoundError('menuItemModifierGroupNotFound');
       }
     });
+  }
+
+  // ── Store listings ────────────────────────────────────────────────
+
+  private async storeMenuId(
+    tx: Pick<DrizzleDB, 'select'>,
+    organizationId: string,
+  ): Promise<string> {
+    const [found] = await tx
+      .select({ id: menu.id })
+      .from(menu)
+      .where(eq(menu.organizationId, organizationId));
+    if (!found) throw notFoundError('menuNotFound');
+
+    return found.id;
+  }
+
+  async createListing(
+    organizationId: string,
+    {
+      catalogItemId,
+      offer: offerData = {},
+      ...listing
+    }: CreateMenuItemListingDto,
+  ): Promise<MenuItemWithRecipe> {
+    assertPromoDateRange(offerData.priceSpecification);
+
+    const result = await this.db.transaction(async (tx) => {
+      const menuId = await this.storeMenuId(tx, organizationId);
+      const [item] = await tx
+        .select({
+          name: catalogItem.name,
+          discontinued: catalogItem.discontinued,
+        })
+        .from(catalogItem)
+        .where(
+          and(
+            eq(catalogItem.id, catalogItemId),
+            ownedByStore(catalogItem.ownerOrganizationId, organizationId),
+          ),
+        )
+        .for('key share');
+      if (!item) throw catalogNotFoundError('catalogItemNotFound');
+      if (item.discontinued)
+        throw catalogConflictError('catalogItemDiscontinued');
+      const station = await this.kitchenStationOf(tx, menuId, listing);
+
+      const [created] = await tx
+        .insert(menuItem)
+        .values({ id: uuidv4(), menuId, catalogItemId, ...listing, ...station })
+        .onConflictDoNothing({
+          target: [menuItem.menuId, menuItem.catalogItemId],
+        })
+        .returning();
+      if (!created) {
+        const [listed] = await tx
+          .select({ id: menuItem.id })
+          .from(menuItem)
+          .where(
+            and(
+              eq(menuItem.menuId, menuId),
+              eq(menuItem.catalogItemId, catalogItemId),
+            ),
+          );
+        throw conflictError('menuItemListed', { menuItemId: listed?.id });
+      }
+
+      const [createdOffer] = await tx
+        .insert(offer)
+        .values({
+          id: uuidv4(),
+          menuItemId: created.id,
+          ...offerData,
+          ...(await stockChanges(tx, organizationId, undefined, offerData)),
+        })
+        .returning();
+      const boundRecipe = await bindRecipeByMenuItemName(tx, {
+        menuItemId: created.id,
+        name: item.name,
+        organizationId,
+      });
+
+      return { ...created, offer: createdOffer, recipe: boundRecipe };
+    });
+
+    const [priceCurrency, recipeResult] = await Promise.all([
+      getOrganizationCurrency(this.db, organizationId),
+      this.recipeWithCost(result.recipe),
+    ]);
+
+    return {
+      ...result,
+      offer: withCurrency(result.offer, priceCurrency),
+      recipe: recipeResult,
+    };
+  }
+
+  async updateSectionSettings(
+    organizationId: string,
+    catalogSectionId: string,
+    { hidden, ...printer }: UpdateCatalogSectionSettingsDto,
+  ): Promise<MenuSection> {
+    return this.db.transaction(async (tx) => {
+      const menuId = await this.storeMenuId(tx, organizationId);
+      const [section] = await tx
+        .select({ id: catalogSection.id })
+        .from(catalogSection)
+        .where(
+          and(
+            eq(catalogSection.id, catalogSectionId),
+            ownedByStore(catalogSection.ownerOrganizationId, organizationId),
+          ),
+        )
+        .for('key share');
+      if (!section) throw catalogNotFoundError('catalogSectionNotFound');
+
+      const [current] = await tx
+        .select({
+          id: menuSection.id,
+          orderTicketPrinterId: menuSection.orderTicketPrinterId,
+        })
+        .from(menuSection)
+        .where(
+          and(
+            eq(menuSection.menuId, menuId),
+            eq(menuSection.catalogSectionId, catalogSectionId),
+          ),
+        )
+        .for('update');
+      const changes = {
+        ...printer,
+        ...(await this.kitchenStationOf(
+          tx,
+          menuId,
+          printer,
+          current?.orderTicketPrinterId,
+        )),
+        ...(hidden !== undefined && { hidden }),
+      };
+
+      const [saved] = current
+        ? await tx
+            .update(menuSection)
+            .set({ ...changes, updatedAt: new Date() })
+            .where(eq(menuSection.id, current.id))
+            .returning()
+        : await tx
+            .insert(menuSection)
+            .values({ id: uuidv4(), menuId, catalogSectionId, ...changes })
+            .onConflictDoUpdate({
+              target: [menuSection.menuId, menuSection.catalogSectionId],
+              set: { ...changes, updatedAt: new Date() },
+            })
+            .returning();
+
+      return saved;
+    });
+  }
+
+  async updateModifierSettings(
+    organizationId: string,
+    catalogModifierId: string,
+    data: UpdateCatalogModifierSettingsDto,
+  ): Promise<ModifierWithCurrency> {
+    const updated = await this.db.transaction(async (tx) => {
+      const id = await ensureStoreModifier(
+        tx,
+        organizationId,
+        catalogModifierId,
+      );
+      if (!id) throw catalogNotFoundError('catalogModifierNotFound');
+
+      const [row] = await tx
+        .update(modifier)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(modifier.id, id))
+        .returning();
+
+      return row;
+    });
+
+    return {
+      ...updated,
+      priceCurrency: await getOrganizationCurrency(this.db, organizationId),
+    };
+  }
+
+  async updateCatalogModifierAvailability(params: {
+    organizationId: string;
+    catalogModifierId: string;
+    data: UpdateModifierAvailabilityDto;
+    canUpdateMenu: boolean;
+  }): Promise<ModifierWithCurrency> {
+    const updated = await this.db.transaction(async (tx) => {
+      const id = await ensureStoreModifier(
+        tx,
+        params.organizationId,
+        params.catalogModifierId,
+      );
+      if (!id) throw catalogNotFoundError('catalogModifierNotFound');
+
+      const [row] = await tx
+        .update(modifier)
+        .set(
+          await this.stockAvailabilityChanges(tx, 'modifier', {
+            where: { id },
+            organizationId: params.organizationId,
+            data: params.data,
+            canUpdateMenu: params.canUpdateMenu,
+          }),
+        )
+        .where(eq(modifier.id, id))
+        .returning();
+
+      return row;
+    });
+
+    return {
+      ...updated,
+      priceCurrency: await getOrganizationCurrency(
+        this.db,
+        params.organizationId,
+      ),
+    };
   }
 }

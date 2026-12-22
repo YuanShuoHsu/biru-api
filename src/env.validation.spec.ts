@@ -12,6 +12,7 @@ const REQUIRED = {
   FALLBACK_LANGUAGE: 'zh-TW',
   GOOGLE_CLIENT_ID: 'google-client-id',
   GOOGLE_CLIENT_SECRET: 'google-client-secret',
+  FIELD_ENCRYPTION_KEYS: `v2:${Buffer.alloc(32, 2).toString('base64')}`,
   ECPAY_OPERATION_MODE: 'Test',
   ECPAY_BASE_MERCHANT_ID: '3002607',
   ECPAY_BASE_HASH_KEY: 'base-hash-key',
@@ -49,7 +50,6 @@ const FULL = {
   TRUSTED_PROXIES: '10.0.0.0/8',
   CLIENT_IP_HEADER: 'CF-Connecting-IP',
   CLIENT_IP_FORWARD_SECRET: 'x'.repeat(32),
-  FIELD_ENCRYPTION_KEYS: 'legacy',
   PORT: '3001',
   NODE_ENV: 'production',
   CLAUDE_BIN: '/usr/local/bin/claude',
@@ -158,6 +158,9 @@ describe('envSchema', () => {
     ['CLIENT_IP_FORWARD_SECRET', 'x'.repeat(31)],
     ['CRON_ENABLED', 'yes'],
     ['COOKIE_PREFIX', 'biru.stage'],
+    ['FIELD_ENCRYPTION_KEYS', 'legacy'],
+    ['FIELD_ENCRYPTION_KEYS', `${REQUIRED.FIELD_ENCRYPTION_KEYS},legacy`],
+    ['FIELD_ENCRYPTION_KEYS', 'v2:c2hvcnQ='],
   ])('fails when %s is %j', (name, value) => {
     expect(failing({ ...FULL, [name]: value })).toEqual([name]);
   });
@@ -201,6 +204,7 @@ describe('ConfigModule with envSchema', () => {
       ECPAY_INVOICE_HASH_KEY: undefined,
       NEXT_URL: 'secret-looking-next-url',
       S3_BUCKET: undefined,
+      FIELD_ENCRYPTION_KEYS: 'v2:secret-field-key',
       PORT: 'secret-port',
     }).catch((caught: unknown) => caught);
 
@@ -211,12 +215,14 @@ describe('ConfigModule with envSchema', () => {
       'ECPAY_INVOICE_HASH_KEY',
       'NEXT_URL',
       'S3_BUCKET',
+      'FIELD_ENCRYPTION_KEYS',
       'PORT',
     ])
       expect(message).toContain(`${name}: `);
     for (const value of [
       'secret-looking-next-url',
       'secret-port',
+      'secret-field-key',
       REQUIRED.ECPAY_BASE_HASH_KEY,
       S3.S3_SECRET_ACCESS_KEY,
     ])

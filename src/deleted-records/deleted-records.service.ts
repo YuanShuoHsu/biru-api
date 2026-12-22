@@ -290,6 +290,24 @@ const getLabel = (data: Row['data']): string | LocalizedText | null => {
   return null;
 };
 
+// 本店的上架列、分類設定列與選項覆寫列沒有自己的名稱，取它們連到的目錄列（目錄列也刪了就取它的刪除紀錄）
+const catalogNameOf = (catalogTable: string, column: string, id: SQL) => sql`
+  COALESCE(
+    (SELECT ${sql.identifier(column)} FROM ${sql.identifier(catalogTable)} WHERE id = ${id}),
+    (
+      SELECT data -> ${column} FROM deleted_record
+      WHERE table_name = ${catalogTable} AND record_id = ${id}
+      ORDER BY id DESC LIMIT 1
+    )
+  )`;
+
+const catalogLabelOf = (tableName: SQL, data: SQL) => sql`
+  CASE ${tableName}
+    WHEN 'menu_item' THEN ${catalogNameOf('catalog_item', 'name', sql`${data} ->> 'catalog_item_id'`)}
+    WHEN 'menu_section' THEN ${catalogNameOf('catalog_section', 'name', sql`${data} ->> 'catalog_section_id'`)}
+    WHEN 'modifier' THEN ${catalogNameOf('catalog_modifier', 'display_name', sql`${data} ->> 'catalog_modifier_id'`)}
+  END`;
+
 const organizationIdOf = (tableName: SQL, recordId: SQL, data: SQL) => sql`
   COALESCE(
     CASE WHEN ${tableName} = 'organization' THEN ${recordId} END,
@@ -443,6 +461,11 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
               ELSE ${ilike(sql`l.data ->> ${column}`, `%${escapeLike(value)}%`)}
             END`,
           ),
+          buildLocalizedTextFilterCondition(
+            sql`l.catalog_label`,
+            'contains',
+            value,
+          ),
           ilike(sql`l.user_name`, `%${escapeLike(value)}%`),
           ilike(sql`l.deleter ->> 'name'`, `%${escapeLike(value)}%`),
           ilike(sql`l.deleter ->> 'email'`, `%${escapeLike(value)}%`),
@@ -483,6 +506,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             CASE WHEN r.table_name = 'organization' THEN r.data ->> 'name' END
           ) AS organization_name,
           u.name AS user_name,
+          ${catalogLabelOf(sql`r.table_name`, sql`r.data`)} AS catalog_label,
           (
             SELECT jsonb_build_object('name', name, 'email', email) FROM (
               (
@@ -536,6 +560,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
         related_count: number;
         organization_name: string | null;
         user_name: string | null;
+        catalog_label: LocalizedText | null;
         deleter: { name: string; email: string } | null;
         tables: string[];
         restores_owner: boolean;
@@ -559,7 +584,11 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                 deletedAt: row.deleted_at,
                 tableName: row.table_name,
                 recordId: row.record_id,
-                label: getLabel(row.data) ?? row.user_name,
+                label:
+                  getLabel(row.data) ??
+                  (isLocalizedText(row.catalog_label)
+                    ? row.catalog_label
+                    : row.user_name),
                 organizationName: row.organization_name,
                 relatedCount: row.related_count,
                 deletedBy: row.deleter?.name ?? null,

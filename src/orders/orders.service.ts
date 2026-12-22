@@ -247,6 +247,9 @@ const MIN_PAYMENT_WINDOW_MS = 10 * 60 * 1000;
 
 export const MAX_PAYMENT_ATTEMPTS_PER_ORDER = 10;
 
+const CANCELLED_RECHECK_DELAY_MS = DAY_MS;
+const CANCELLED_RECHECK_WINDOW_MS = 7 * DAY_MS;
+
 // 金額欄位是 numeric(10,2)，超過會在寫入時變成 500
 const MAX_ORDER_AMOUNT = 99_999_999.99;
 
@@ -1950,7 +1953,12 @@ export class OrdersService {
         current && findTransition('payment', current.orderStatus, toStatus);
       if (
         rule &&
-        (!rule.enforcesStock || (await this.isRevivable(tx, current.id)))
+        (!rule.enforcesStock ||
+          (await this.isRevivable(
+            tx,
+            current.id,
+            toPaymentDate(body.PaymentDate),
+          )))
       ) {
         const transition = (db: typeof tx) =>
           this.runTransition(db, rule, [current.id], {
@@ -2025,8 +2033,9 @@ export class OrdersService {
 
   // 取消後才付款：比照下單時的檢查，確定現在還能照原單製作才補回
   private async isRevivable(
-    tx: Pick<DrizzleDB, 'select'>,
+    tx: Pick<DrizzleDB, 'query' | 'select'>,
     orderId: string,
+    paidAt: Date | undefined,
   ): Promise<boolean> {
     const [found] = await tx
       .select({
@@ -2045,8 +2054,12 @@ export class OrdersService {
     if (found.mode === 'pickup') {
       if (!found.pickupTime || found.pickupTime <= now) return false;
     } else {
+      // 沒有取餐時間的訂單要當場做，付款太久才得知時顧客已經離開
+      if (paidAt && paidAt.getTime() < now.getTime() - PAYMENT_WINDOW_MS)
+        return false;
+
       const specialHours = await findSpecialHours(
-        this.db,
+        tx,
         found.sellerId,
         new Date(now.getTime() - DAY_MS),
         new Date(now.getTime() + DAY_MS),
@@ -2183,15 +2196,16 @@ export class OrdersService {
     }[]
   > {
     const now = Date.now();
+    const columns = {
+      confirmationNumber: order.confirmationNumber,
+      id: order.id,
+      orderStatus: order.orderStatus,
+      paymentDeadline: PAYMENT_DEADLINE,
+      paymentMethod: order.paymentMethod,
+    };
 
-    const candidates = await this.db
-      .select({
-        confirmationNumber: order.confirmationNumber,
-        id: order.id,
-        orderStatus: order.orderStatus,
-        paymentDeadline: PAYMENT_DEADLINE,
-        paymentMethod: order.paymentMethod,
-      })
+    const open = await this.db
+      .select(columns)
       .from(order)
       .where(
         or(
@@ -2204,6 +2218,48 @@ export class OrdersService {
       )
       .orderBy(asc(order.createdAt))
       .limit(limit);
+
+    const lastAttemptAt = sql`max(${ecpayPaymentAttempt.createdAt})`;
+    const cancelled =
+      open.length < limit
+        ? await this.db
+            .select(columns)
+            .from(order)
+            .where(
+              and(
+                eq(order.orderStatus, 'OrderCancelled'),
+                isNull(order.paymentDate),
+                isNull(order.reconciledAt),
+                inArray(
+                  order.id,
+                  this.db
+                    .select({ orderId: ecpayPaymentAttempt.orderId })
+                    .from(ecpayPaymentAttempt)
+                    .where(
+                      and(
+                        isNull(ecpayPaymentAttempt.refundStatus),
+                        gte(
+                          ecpayPaymentAttempt.createdAt,
+                          new Date(now - CANCELLED_RECHECK_WINDOW_MS),
+                        ),
+                      ),
+                    )
+                    .groupBy(ecpayPaymentAttempt.orderId)
+                    .having(
+                      lt(
+                        lastAttemptAt,
+                        utcTimestampParam(
+                          new Date(now - CANCELLED_RECHECK_DELAY_MS),
+                        ),
+                      ),
+                    ),
+                ),
+              ),
+            )
+            .orderBy(asc(order.createdAt))
+            .limit(limit - open.length)
+        : [];
+    const candidates = [...open, ...cancelled];
 
     const attempts = candidates.length
       ? await this.db

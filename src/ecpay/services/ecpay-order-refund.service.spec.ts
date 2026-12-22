@@ -13,10 +13,21 @@ import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { REFUND_SETTLED_EVENT } from '../../events/refund-settled.event.js';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
 
+import { isAutoCaptureWindow } from '../utils/full-card-refund.js';
 import { buildRefundPlan } from '../utils/refund-plan.js';
 
 import { EcpayResultUnknownError } from './ecpay-do-action.service.js';
 import { EcpayOrderRefundService } from './ecpay-order-refund.service.js';
+
+vi.mock('../utils/ecpay.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/ecpay.js')>()),
+  sleep: () => Promise.resolve(),
+}));
+
+vi.mock('../utils/full-card-refund.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/full-card-refund.js')>()),
+  isAutoCaptureWindow: vi.fn(() => false),
+}));
 
 const ORG = 'org';
 
@@ -558,11 +569,11 @@ describe('EcpayOrderRefundService 折讓品項', () => {
   });
 });
 
-describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', () => {
+describe('EcpayOrderRefundService 綠界退款', () => {
   let client: PGlite;
   let service: EcpayOrderRefundService;
   const settled = vi.fn();
-  const doActionRefund = vi.fn();
+  const execute = vi.fn();
   const queryCreditDetail = vi.fn();
   const getIssue = vi.fn();
   const revokeForOrder = vi.fn();
@@ -575,7 +586,7 @@ describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', (
     eventEmitter.on(REFUND_SETTLED_EVENT, settled);
     service = new EcpayOrderRefundService(
       db as unknown as DrizzleDB,
-      { refund: doActionRefund } as never,
+      { isAvailable: true, execute } as never,
       {} as never,
       {} as never,
       { isAvailable: true, queryCreditDetail } as never,
@@ -603,8 +614,9 @@ describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', (
 
   beforeEach(async () => {
     settled.mockReset();
-    doActionRefund.mockReset();
-    queryCreditDetail.mockReset();
+    vi.mocked(isAutoCaptureWindow).mockReturnValue(false);
+    execute.mockReset().mockResolvedValue({ RtnCode: '1', RtnMsg: '成功' });
+    queryCreditDetail.mockReset().mockResolvedValue(detail('已關帳', '100'));
     getIssue.mockReset();
     revokeForOrder.mockReset();
     await client.exec('truncate refund, order_item, "order" cascade');
@@ -622,13 +634,26 @@ describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', (
   const refundCard = () =>
     service.refundOrder('biru', 'card', { reasonCode: 'storeClosed' });
 
+  const detail = (
+    status: string,
+    clsamt: string,
+    closeData: { amount: string; status: string }[] | null = null,
+  ) => ({
+    RtnValue: { amount: '100', close_data: closeData, clsamt, status },
+  });
+
+  const actions = () => execute.mock.calls.map(([action]: unknown[]) => action);
+
+  const refundStatuses = async () =>
+    (await client.query<{ status: string }>('select status from refund')).rows;
+
   const expireAmbiguousWindow = () =>
     client.exec(
       `update refund set created_at = now() - interval '31 minutes', updated_at = now() - interval '31 minutes'`,
     );
 
   it('綠界回覆中斷的退款，待補正確認退刷後才發出一次，再補正也不重發', async () => {
-    doActionRefund.mockRejectedValue(
+    execute.mockRejectedValue(
       new EcpayResultUnknownError(new Error('timeout')),
     );
 
@@ -638,9 +663,7 @@ describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', (
     expect(settled).not.toHaveBeenCalled();
 
     await expireAmbiguousWindow();
-    queryCreditDetail.mockResolvedValue({
-      RtnValue: { amount: '100', clsamt: '0', status: '已關帳' },
-    });
+    queryCreditDetail.mockResolvedValue(detail('已關帳', '0'));
 
     await service.repairInterruptedRefunds();
     await service.repairInterruptedRefunds();
@@ -657,22 +680,134 @@ describe('EcpayOrderRefundService 綠界退款完成時發出 refund.settled', (
   });
 
   it('綠界拒絕或對帳確認未退刷的退款不發出', async () => {
-    doActionRefund.mockRejectedValueOnce(new Error('declined'));
+    execute.mockRejectedValueOnce(new Error('declined'));
     await expect(refundCard()).rejects.toThrow();
 
-    doActionRefund.mockRejectedValueOnce(
+    execute.mockRejectedValueOnce(
       new EcpayResultUnknownError(new Error('timeout')),
     );
     await expect(refundCard()).rejects.toThrow();
     await expireAmbiguousWindow();
-    queryCreditDetail.mockResolvedValue({
-      RtnValue: { amount: '100', clsamt: '100', status: '已關帳' },
-    });
-
     await service.repairInterruptedRefunds();
 
     expect(settled).not.toHaveBeenCalled();
     expect((await client.query(`select id from refund`)).rows).toEqual([]);
+  });
+
+  it.each([
+    ['已關帳', '100', ['R']],
+    ['已授權', '0', ['N']],
+    ['要關帳', '100', ['E', 'N']],
+  ])('全額退款在%s時照綠界狀態送出', async (status, clsamt, expected) => {
+    queryCreditDetail.mockResolvedValue(detail(status, clsamt));
+
+    await expect(refundCard()).resolves.toMatchObject({ status: 'settled' });
+
+    expect(actions()).toEqual(expected);
+    expect(execute).toHaveBeenLastCalledWith(expected.at(-1), {
+      amount: 100,
+      merchantTradeNo: 'm1',
+      tradeNo: 't1',
+    });
+    expect(settled).toHaveBeenCalledOnce();
+  });
+
+  it('已在綠界後台退刷的訂單直接完成退款，不再送出', async () => {
+    queryCreditDetail.mockResolvedValue(detail('已取消', '0'));
+
+    await expect(refundCard()).resolves.toMatchObject({ status: 'settled' });
+
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      '查詢失敗',
+      () => queryCreditDetail.mockRejectedValue(new Error('timeout')),
+    ],
+    ['查無明細', () => queryCreditDetail.mockResolvedValue({ RtnValue: null })],
+    [
+      '沒有授權單號',
+      () => client.exec(`update "order" set authorization_no = null`),
+    ],
+  ])('%s時照舊以退刷送出', async (_, arrange) => {
+    await arrange();
+
+    await refundCard();
+
+    expect(actions()).toEqual(['R']);
+  });
+
+  it('部分退款不查狀態，直接退刷', async () => {
+    await client.exec(
+      `update order_item set order_quantity = 2, unit_price = 50`,
+    );
+
+    await service.refundOrder('biru', 'card', {
+      items: [{ orderItemId: 'card-1', quantity: 1 }],
+      reasonCode: 'wrongItem',
+    });
+
+    expect(queryCreditDetail).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      'R',
+      expect.objectContaining({ amount: 50 }),
+    );
+  });
+
+  it('綠界自動關帳時段不送出也不留下退款紀錄', async () => {
+    vi.mocked(isAutoCaptureWindow).mockReturnValue(true);
+
+    await expect(refundCard()).rejects.toMatchObject({
+      response: { code: 'autoCaptureInProgress' },
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(await refundStatuses()).toEqual([]);
+  });
+
+  it('取消關帳後放棄失敗時保留待對帳，由排程接著放棄', async () => {
+    queryCreditDetail.mockResolvedValue(detail('要關帳', '100'));
+    execute
+      .mockResolvedValueOnce({ RtnCode: '1', RtnMsg: '成功' })
+      .mockRejectedValueOnce(new Error('declined'));
+
+    await expect(refundCard()).rejects.toMatchObject({
+      response: { code: 'resultUnknown' },
+    });
+    expect(await refundStatuses()).toEqual([{ status: 'pending' }]);
+
+    await expireAmbiguousWindow();
+    queryCreditDetail.mockResolvedValue(
+      detail('已授權', '0', [{ amount: '100', status: '操作取消' }]),
+    );
+    vi.mocked(isAutoCaptureWindow).mockReturnValue(true);
+    await service.repairInterruptedRefunds();
+    expect(actions()).toEqual(['E', 'N']);
+
+    vi.mocked(isAutoCaptureWindow).mockReturnValue(false);
+    await service.repairInterruptedRefunds();
+
+    expect(actions()).toEqual(['E', 'N', 'N']);
+    expect(await refundStatuses()).toEqual([{ status: 'settled' }]);
+    expect(settled).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['已授權', '0'],
+    ['要關帳', '100'],
+  ])('對帳時仍是%s代表沒退成，移除紀錄讓店員重退', async (status, clsamt) => {
+    execute.mockRejectedValueOnce(
+      new EcpayResultUnknownError(new Error('timeout')),
+    );
+    await expect(refundCard()).rejects.toThrow();
+    await expireAmbiguousWindow();
+    queryCreditDetail.mockResolvedValue(detail(status, clsamt));
+
+    await service.repairInterruptedRefunds();
+
+    expect(await refundStatuses()).toEqual([]);
+    expect(actions()).toHaveLength(1);
   });
 
   it('租約被補正接手並完成的退款，原本那次不再完成也不再發出', async () => {

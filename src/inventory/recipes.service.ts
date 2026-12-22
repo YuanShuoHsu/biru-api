@@ -7,6 +7,7 @@ import {
   count,
   eq,
   exists,
+  getTableColumns,
   ilike,
   inArray,
   isNotNull,
@@ -50,17 +51,12 @@ import {
   type Recipe,
   type RecipeIngredient,
 } from '../db/schema/inventory.js';
-import {
-  menu,
-  menuItem,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
+import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
 import { localize } from '../menus/menus-public.service.js';
+import { ensureStoreModifier } from '../menus/store-modifier-override.js';
 
 import {
   CreateRecipeDto,
@@ -118,6 +114,20 @@ const rethrowBindingConflict = (error: unknown): never => {
   )
     throw conflictError('recipeMenuItemAndModifier');
   throw error;
+};
+
+// 食譜收、回傳的選項 id 是目錄 id，存的是本店覆寫列 id
+const storeModifierIdOf = async (
+  tx: Pick<DrizzleDB, 'insert' | 'select'>,
+  organizationId: string,
+  catalogModifierId: string | null | undefined,
+): Promise<string | null | undefined> => {
+  if (!catalogModifierId) return catalogModifierId;
+
+  const id = await ensureStoreModifier(tx, organizationId, catalogModifierId);
+  if (!id) throw menuNotFoundError('modifierNotFound');
+
+  return id;
 };
 
 const RECIPE_INGREDIENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
@@ -332,6 +342,26 @@ export class RecipesService {
     return found ? this.detailOf(found, canReadPurchasing) : null;
   }
 
+  async findOneByCatalogModifier(
+    organizationId: string,
+    catalogModifierId: string,
+    canReadPurchasing = true,
+  ): Promise<RecipeResponseDto | null> {
+    const [found] = await this.db
+      .select(getTableColumns(recipe))
+      .from(recipe)
+      .innerJoin(modifier, eq(modifier.id, recipe.modifierId))
+      .innerJoin(menu, eq(menu.id, modifier.menuId))
+      .where(
+        and(
+          eq(menu.organizationId, organizationId),
+          eq(modifier.catalogModifierId, catalogModifierId),
+        ),
+      );
+
+    return found ? this.detailOf(found, canReadPurchasing) : null;
+  }
+
   async create(
     organizationId: string,
     { menuItemId, modifierId, ...dto }: CreateRecipeDto,
@@ -343,7 +373,6 @@ export class RecipesService {
     if (modifierId && (dto.recipeYield ?? 1) !== 1)
       throw badRequestError('modifierRecipeYieldNotOne');
     await this.assertMenuItemInOrganization(organizationId, menuItemId);
-    await this.assertModifierInOrganization(organizationId, modifierId);
 
     const created = await this.db.transaction(async (tx) => {
       const [row] = await tx
@@ -352,7 +381,7 @@ export class RecipesService {
           ...dto,
           id: randomUUID(),
           menuItemId,
-          modifierId,
+          modifierId: await storeModifierIdOf(tx, organizationId, modifierId),
           organizationId,
         })
         .returning()
@@ -416,15 +445,18 @@ export class RecipesService {
       current.organizationId,
       dto.menuItemId,
     );
-    await this.assertModifierInOrganization(
-      current.organizationId,
-      dto.modifierId,
-    );
 
     const updated = await this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(recipe)
-        .set(dto)
+        .set({
+          ...dto,
+          modifierId: await storeModifierIdOf(
+            tx,
+            current.organizationId,
+            dto.modifierId,
+          ),
+        })
         .where(eq(recipe.id, recipeId))
         .returning()
         .catch(rethrowBindingConflict);
@@ -614,26 +646,6 @@ export class RecipesService {
         ),
       );
     if (!found) throw menuNotFoundError('menuItemNotFound');
-  }
-
-  private async assertModifierInOrganization(
-    organizationId: string,
-    modifierId: string | null | undefined,
-  ): Promise<void> {
-    if (!modifierId) return;
-
-    const [found] = await this.db
-      .select({ id: modifier.id })
-      .from(modifier)
-      .innerJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
-      .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
-      .where(
-        and(
-          eq(modifier.id, modifierId),
-          eq(menu.organizationId, organizationId),
-        ),
-      );
-    if (!found) throw menuNotFoundError('modifierNotFound');
   }
 
   private async assertSourceRecipeUpdate(
@@ -879,9 +891,15 @@ export class RecipesService {
     const menuItemNames = await this.menuItemNamesOf(
       recipes.flatMap(({ menuItemId }) => menuItemId ?? []),
     );
+    const catalogModifierIds = await this.catalogModifierIdsOf(
+      recipes.flatMap(({ modifierId }) => modifierId ?? []),
+    );
 
     return recipes.map((row) => ({
       ...row,
+      modifierId: row.modifierId
+        ? (catalogModifierIds.get(row.modifierId) ?? row.modifierId)
+        : null,
       ...(canReadPurchasing && {
         cost: totalCostOf(materials.get(row.id) ?? []),
       }),
@@ -971,8 +989,15 @@ export class RecipesService {
     if (!menuItemIds.length) return new Map();
 
     const offers = await this.db
-      .select()
+      .select({
+        menuItemId: offer.menuItemId,
+        price: sql<
+          string | null
+        >`coalesce(${offer.price}, ${catalogItem.suggestedPrice})`,
+      })
       .from(offer)
+      .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+      .leftJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
       .where(inArray(offer.menuItemId, menuItemIds))
       .orderBy(asc(offer.createdAt), asc(offer.id));
 
@@ -983,6 +1008,26 @@ export class RecipesService {
     }
 
     return prices;
+  }
+
+  private async catalogModifierIdsOf(
+    modifierIds: string[],
+  ): Promise<Map<string, string>> {
+    if (!modifierIds.length) return new Map();
+
+    const rows = await this.db
+      .select({
+        id: modifier.id,
+        catalogModifierId: modifier.catalogModifierId,
+      })
+      .from(modifier)
+      .where(inArray(modifier.id, modifierIds));
+
+    return new Map(
+      rows.flatMap(({ id, catalogModifierId }) =>
+        catalogModifierId ? [[id, catalogModifierId] as const] : [],
+      ),
+    );
   }
 
   private async menuItemNamesOf(

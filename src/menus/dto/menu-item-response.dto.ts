@@ -45,8 +45,15 @@ export class MenuItemResponseDto {
   })
   kitchenStationId: string | null;
 
-  @ApiProperty({ type: LocalizedTextDto })
-  name: LocalizedText;
+  @ApiProperty({ nullable: true, type: String })
+  catalogItemId: string | null;
+
+  @ApiProperty({
+    type: LocalizedTextDto,
+    nullable: true,
+    description: '本店上架列沒有名稱，名稱在 catalogItemId 的目錄品項',
+  })
+  name: LocalizedText | null;
 
   @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
   description: LocalizedText | null;

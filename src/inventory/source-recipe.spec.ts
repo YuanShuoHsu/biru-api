@@ -166,14 +166,19 @@ describe('來源食譜', () => {
       [id, JSON.stringify({ 'zh-TW': name })],
     );
 
+  // 搬移過的選項：目錄選項與本店覆寫列同 id；別店菜單的選項是那間店的獨家選項
   const addModifier = async (id: string, name: string, menuId = 'menu') => {
     await client.query(
-      `insert into modifier_group (id, menu_id, display_name) values ($1, $2, '{"zh-TW":"群組"}') on conflict do nothing`,
-      [`${menuId}-group`, menuId],
+      `insert into catalog_modifier_group (id, owner_organization_id, display_name) values ($1, $2, '{"zh-TW":"群組"}') on conflict do nothing`,
+      [`${menuId}-group`, menuId === 'menu' ? null : OTHER_ORG],
     );
     await client.query(
-      `insert into modifier (id, modifier_group_id, display_name) values ($1, $2, $3)`,
+      `insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ($1, $2, $3)`,
       [id, `${menuId}-group`, JSON.stringify({ 'zh-TW': name })],
+    );
+    await client.query(
+      `insert into modifier (id, menu_id, catalog_modifier_id) values ($1, $2, $1)`,
+      [id, menuId],
     );
   };
 

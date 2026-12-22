@@ -1,6 +1,11 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 
-import { spiceLevelEnum, type SpiceLevel } from '../../db/schema/enums.js';
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
+import {
+  spiceLevelEnum,
+  type LocalizedText,
+  type SpiceLevel,
+} from '../../db/schema/enums.js';
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { MenuItemResponseDto } from '../../menus/dto/menu-item-response.dto.js';
 
@@ -14,7 +19,6 @@ export class CatalogItemAddOnResponseDto {
 
 export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
   'id',
-  'name',
   'description',
   'imageUrl',
   'suitableForDiet',
@@ -27,6 +31,9 @@ export class CatalogItemResponseDto extends PickType(MenuItemResponseDto, [
   'createdAt',
   'updatedAt',
 ]) {
+  @ApiProperty({ type: LocalizedTextDto })
+  name: LocalizedText;
+
   @ApiProperty({
     description: '推薦的辣度；只在點餐時標示',
     enum: spiceLevelEnum.enumValues,
