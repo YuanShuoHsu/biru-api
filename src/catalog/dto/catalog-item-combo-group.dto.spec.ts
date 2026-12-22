@@ -45,7 +45,7 @@ describe('catalog item combo group', () => {
         ['minSelectionCount', -1],
         ['maxSelectionCount', null],
         ['maxSelectionCount', 0],
-        ['maxSelectionCount', 100],
+        ['maxSelectionCount', 21],
         ['includedPrice', '-1'],
         ['choices', null],
         ['choices', []],

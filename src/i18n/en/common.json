@@ -239,6 +239,7 @@
     "walletOnly": "This coupon can only be used from My coupons"
   },
   "deletedRecords": {
+    "restoreCatalogOptionsInvalid": "Can't restore: a set meal would become an add-on or a choice in another set meal, or a brand item would use a store-exclusive one. Change the add-ons and set meal groups of the related items first, then restore.",
     "restoreConflict": "Can't restore: matching data already exists (for example, a duplicate store slug, coupon code, or email, or the member is already in the store).",
     "restoreMissingReference": "Can't restore: the record it belongs to no longer exists. Restore that record first.",
     "restoreInvalid": "Can't restore: the record no longer meets the current required-field rules (for example, a store without an address). Create it again instead.",

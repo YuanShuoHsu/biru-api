@@ -1,4 +1,5 @@
 import {
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -31,6 +32,7 @@ import { AttendanceParentalService } from '../attendance/attendance-parental.ser
 import { AttendanceShiftTypesService } from '../attendance/attendance-shift-types.service.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { organizationIdsListing } from '../catalog/catalog-menu-events.service.js';
+import { assertRestoredOptions } from '../catalog/catalog.service.js';
 import { platformDateString } from '../common/constants/timezone.js';
 import type { AuditSubTable } from '../common/decorators/audit.decorator.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
@@ -680,6 +682,10 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             ),
           );
         }
+        await this.assertCatalogOptions(
+          tx,
+          batches.flatMap(({ restored }) => restored),
+        );
       });
     } catch (error) {
       throw this.toRestoreError(error);
@@ -707,6 +713,30 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
         }),
     );
+  }
+
+  private async assertCatalogOptions(tx: Transaction, rows: Row[]) {
+    const idsOf = (tables: string[], column: string) =>
+      rows.flatMap(({ tableName, data }) =>
+        tables.includes(tableName) ? (asString(data[column]) ?? []) : [],
+      );
+    const itemIds = idsOf(
+      ['catalog_item_add_on', 'catalog_item_combo_group'],
+      'catalog_item_id',
+    );
+    const comboGroupIds = idsOf(
+      ['catalog_item_combo_choice'],
+      'catalog_item_combo_group_id',
+    );
+    if (!itemIds.length && !comboGroupIds.length) return;
+
+    try {
+      await assertRestoredOptions(tx, itemIds, comboGroupIds);
+    } catch (error) {
+      throw error instanceof HttpException
+        ? conflictError('restoreCatalogOptionsInvalid')
+        : error;
+    }
   }
 
   private async relink(tx: Transaction, root: Row, actor: Actor) {

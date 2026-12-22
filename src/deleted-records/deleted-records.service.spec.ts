@@ -1076,6 +1076,143 @@ describe('DeletedRecordsService 目錄資料', () => {
       .where(inArray(schema.catalogItem.id, ['set', 'americano']));
   });
 
+  describe('還原加購與套餐時檢查套餐與擁有者規則', () => {
+    const displayName = { 'zh-TW': '飲品' };
+    const addGroup = (
+      catalogItemId: string,
+      target:
+        { choiceCatalogItemId: string } | { choiceCatalogSectionId: string },
+    ) =>
+      db.transaction(async (tx) => {
+        const id = `${catalogItemId}-group`;
+        await tx
+          .insert(schema.catalogItemComboGroup)
+          .values({ id, catalogItemId, displayName });
+        await tx.insert(schema.catalogItemComboChoice).values({
+          id: `${catalogItemId}-choice`,
+          catalogItemComboGroupId: id,
+          ...target,
+        });
+      });
+    const addAddOn = (addOnCatalogItemId: string) =>
+      db.insert(schema.catalogItemAddOn).values({
+        id: 'rule-add-on',
+        catalogItemId: 'rule-host',
+        addOnCatalogItemId,
+      });
+    const removeGroup = (catalogItemId: string) =>
+      db
+        .delete(schema.catalogItemComboGroup)
+        .where(eq(schema.catalogItemComboGroup.catalogItemId, catalogItemId));
+    const removeItem = (id: string) =>
+      db.delete(schema.catalogItem).where(eq(schema.catalogItem.id, id));
+    const restore = async (recordId: string) => {
+      const [{ batchId }] = await db
+        .select({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.recordId, recordId));
+      await service.restore([batchId], admin);
+    };
+    const rejected = {
+      status: 409,
+      response: { code: 'restoreCatalogOptionsInvalid' },
+    };
+
+    beforeEach(async () => {
+      await db.insert(schema.catalogItem).values(
+        ['rule-set', 'rule-host', 'rule-tea', 'rule-cake'].map((id) => ({
+          id,
+          name: { 'zh-TW': id },
+        })),
+      );
+    });
+
+    afterEach(async () => {
+      await db
+        .delete(schema.catalogItem)
+        .where(sql`${schema.catalogItem.id} like 'rule-%'`);
+      await db.delete(schema.catalogSection);
+      await db.delete(deletedRecord);
+    });
+
+    it('品項已被直接列為加購時，不能還原它的套餐群組，也不留下任何變更', async () => {
+      await addGroup('rule-set', { choiceCatalogItemId: 'rule-tea' });
+      await removeGroup('rule-set');
+      await addAddOn('rule-set');
+
+      await expect(restore('rule-set-group')).rejects.toMatchObject(rejected);
+      expect(await db.select().from(schema.catalogItemComboGroup)).toEqual([]);
+
+      await db.delete(schema.catalogItemAddOn);
+      await restore('rule-set-group');
+      expect(
+        await db.select().from(schema.catalogItemComboChoice),
+      ).toHaveLength(1);
+    });
+
+    it('品項已被別的套餐直接列為選項時，不能還原它的套餐群組', async () => {
+      await addGroup('rule-set', { choiceCatalogItemId: 'rule-tea' });
+      await removeGroup('rule-set');
+      await addGroup('rule-host', { choiceCatalogItemId: 'rule-set' });
+
+      await expect(restore('rule-set-group')).rejects.toMatchObject(rejected);
+    });
+
+    it('加購或選項的目標已變成套餐時不能還原', async () => {
+      await addAddOn('rule-tea');
+      await db.delete(schema.catalogItemAddOn);
+      await addGroup('rule-set', { choiceCatalogItemId: 'rule-tea' });
+      await removeGroup('rule-set');
+      await addGroup('rule-tea', { choiceCatalogItemId: 'rule-cake' });
+
+      await expect(restore('rule-add-on')).rejects.toMatchObject(rejected);
+      await expect(restore('rule-set-group')).rejects.toMatchObject(rejected);
+    });
+
+    it('品牌品項的加購或選項不能還原成引用獨家品項或分類', async () => {
+      await db.insert(schema.catalogSection).values({
+        id: 'rule-section',
+        name: displayName,
+      });
+      await addAddOn('rule-tea');
+      await db.delete(schema.catalogItemAddOn);
+      await addGroup('rule-set', { choiceCatalogSectionId: 'rule-section' });
+      await removeGroup('rule-set');
+      await db
+        .update(schema.catalogItem)
+        .set({ ownerOrganizationId: 'org1' })
+        .where(eq(schema.catalogItem.id, 'rule-tea'));
+      await db
+        .update(schema.catalogSection)
+        .set({ ownerOrganizationId: 'org1' });
+
+      await expect(restore('rule-add-on')).rejects.toMatchObject(rejected);
+      await expect(restore('rule-set-group')).rejects.toMatchObject(rejected);
+    });
+
+    it('還原品項時連帶檢查隨它還原、屬於別的套餐的選項', async () => {
+      await addGroup('rule-set', { choiceCatalogItemId: 'rule-tea' });
+      await removeItem('rule-tea');
+      await restore('rule-tea');
+      expect(
+        await db.select().from(schema.catalogItemComboChoice),
+      ).toHaveLength(1);
+
+      await db.delete(deletedRecord);
+      await db
+        .update(schema.catalogItem)
+        .set({ ownerOrganizationId: 'org1' })
+        .where(inArray(schema.catalogItem.id, ['rule-set', 'rule-tea']));
+      await removeItem('rule-tea');
+      await db
+        .update(schema.catalogItem)
+        .set({ ownerOrganizationId: null })
+        .where(eq(schema.catalogItem.id, 'rule-set'));
+
+      await expect(restore('rule-tea')).rejects.toMatchObject(rejected);
+    });
+  });
+
   it('連同門市上架列與覆寫列一起刪的目錄資料，仍以目錄資料列出並可還原', async () => {
     await db.insert(schema.menu).values({
       id: 'menu',

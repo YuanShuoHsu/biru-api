@@ -332,6 +332,7 @@ export type I18nTranslations = {
             "walletOnly": string;
         };
         "deletedRecords": {
+            "restoreCatalogOptionsInvalid": string;
             "restoreConflict": string;
             "restoreMissingReference": string;
             "restoreInvalid": string;

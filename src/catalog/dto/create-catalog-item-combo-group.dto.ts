@@ -18,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { MAX_ORDER_ITEM_OPTIONS } from '../../common/constants/order-item.js';
 import { CreateModifierGroupDto } from '../../menus/dto/create-modifier-group.dto.js';
 
 export class CatalogItemComboChoiceDto {
@@ -55,19 +56,19 @@ export class CreateCatalogItemComboGroupDto extends PickType(
 ) {
   @ApiPropertyOptional({
     default: 1,
-    description: '最少選擇數量；0 代表可不選',
+    description: `最少選擇數量；0 代表可不選。一份套餐各群組選的品項加上加購最多 ${MAX_ORDER_ITEM_OPTIONS} 個，超過就無法下單`,
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   @Min(0)
-  @Max(99)
+  @Max(MAX_ORDER_ITEM_OPTIONS)
   minSelectionCount?: number;
 
   @ApiPropertyOptional({ default: 1, description: '最多選擇數量' })
   @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   @Min(1)
-  @Max(99)
+  @Max(MAX_ORDER_ITEM_OPTIONS)
   maxSelectionCount?: number;
 
   @ApiPropertyOptional({
