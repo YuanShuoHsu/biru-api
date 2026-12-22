@@ -1101,6 +1101,70 @@ export class MailsService {
     });
   }
 
+  public async sendInvoiceIssueFailed({
+    alert,
+    path,
+    recipient: { email, lang: recipientLang },
+  }: {
+    alert: {
+      orderNumber: string;
+      organizationName: string;
+      rejection: string | null;
+      unissued: number;
+    };
+    path: string;
+    recipient: { email: string; lang: Language | null };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const translate = {
+      args: {
+        orderNumber: alert.orderNumber,
+        organizationName: alert.organizationName,
+        productName,
+        rejection: alert.rejection ?? '',
+        unissued: alert.unissued,
+      },
+      lang,
+    };
+    const text = (
+      key: keyof I18nTranslations['mail']['invoice_issue_failed'],
+    ) => this.i18n.t(`mail.invoice_issue_failed.${key}`, translate);
+
+    await this.sendOrThrow({
+      to: email,
+      subject: text('subject'),
+      template: 'digest',
+      context: {
+        action: text('action'),
+        groups: [
+          {
+            heading: text('details'),
+            items: [
+              text('unissued'),
+              text(alert.rejection ? 'rejection' : 'no_response'),
+            ],
+          },
+          {
+            heading: text('check'),
+            items: alert.rejection
+              ? [text('check_words'), text('check_buyer'), text('keep_hint')]
+              : [text('check_ecpay')],
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: text('intro'),
+        productName,
+        salutation: text('salutation'),
+        title: text('title'),
+        trouble_hint: text('trouble_hint'),
+        url,
+      },
+    });
+  }
+
   public async sendLowStockDigest({
     recipient: { email, lang },
     organizationName,

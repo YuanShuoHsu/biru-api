@@ -32,6 +32,11 @@
     "title": "{organizationName}：レシートプリンターがオフラインです",
     "body": "レシートプリンターが応答しません。電源とネットワークを確認してください。"
   },
+  "staff_invoice_failed": {
+    "title": "{organizationName}：インボイスが発行されていません",
+    "body": "注文 {orderNumber} のインボイスについて ECPay から結果が返ってきていません。システムが 10 分ごとに照会します。現在の未発行は {unissued} 件です。",
+    "body_rejected": "注文 {orderNumber} のインボイスを ECPay が拒否しました：{rejection}。システムが 10 分ごとに再試行します。現在の未発行は {unissued} 件です。"
+  },
   "staff_order_problem": {
     "title": "{organizationName}：決済に問題があります",
     "body": "{orderNumber} 番の注文の決済に問題があります。確認してください。"

@@ -411,6 +411,23 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}：订单 {orderNumber} 的发票没有开出来",
+    "title": "发票没有开出来",
+    "intro": "{organizationName} 的订单 {orderNumber} 已收款，但发票没有开出来。问题解决前，每天早上 9 点后会再提醒一次。",
+    "details": "目前状况",
+    "unissued": "未开立的发票：共 {unissued} 张",
+    "rejection": "绿界信息：{rejection}",
+    "no_response": "绿界没有回复开立结果。系统每 10 分钟会查证，但不会自动重开这张发票。",
+    "check": "要检查的项目",
+    "check_words": "到绿界厂商后台的字轨与配号设定，确认本期字轨已新增、已启用，而且号码还没用完。",
+    "check_buyer": "只有这张订单失败时，请核对客人的统一编号、载具或捐赠码。",
+    "check_ecpay": "请到绿界厂商后台，用收款时间与金额查询这张发票有没有开立。",
+    "keep_hint": "系统每 10 分钟会自动重开，请先不要到绿界后台另外开立，以免同一笔交易重复开发票。",
+    "action": "查看待处理",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
+  },
   "smtp_test": {
     "subject": "{productName} SMTP 测试",
     "text": "如果您收到这封邮件，说明 SMTP 设置正确。"

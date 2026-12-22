@@ -32,6 +32,11 @@
     "title": "{organizationName}: 영수증 프린터 오프라인",
     "body": "영수증 프린터가 응답하지 않습니다. 전원과 네트워크를 확인해 주세요."
   },
+  "staff_invoice_failed": {
+    "title": "{organizationName}: 세금계산서가 발행되지 않았습니다",
+    "body": "주문 {orderNumber}의 세금계산서에 대해 ECPay에서 결과를 받지 못했습니다. 시스템이 10분마다 ECPay에 확인합니다. 현재 미발행은 {unissued}건입니다.",
+    "body_rejected": "ECPay가 주문 {orderNumber}의 세금계산서를 거절했습니다: {rejection}. 시스템이 10분마다 다시 시도합니다. 현재 미발행은 {unissued}건입니다."
+  },
   "staff_order_problem": {
     "title": "{organizationName}: 결제 문제",
     "body": "{orderNumber}번 주문의 결제에 문제가 있습니다. 확인해 주세요."

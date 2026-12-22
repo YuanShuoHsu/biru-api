@@ -411,6 +411,23 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}: the invoice for order {orderNumber} wasn't issued",
+    "title": "An invoice wasn't issued",
+    "intro": "Order {orderNumber} at {organizationName} has been paid, but its invoice wasn't issued. Until this is resolved, you'll get a reminder each day after 9 AM.",
+    "details": "Current status",
+    "unissued": "Invoices not issued: {unissued}",
+    "rejection": "ECPay message: {rejection}",
+    "no_response": "ECPay didn't return a result. The system checks every 10 minutes but won't issue this invoice again by itself.",
+    "check": "What to check",
+    "check_words": "In the ECPay merchant dashboard, open the invoice number settings (字軌與配號設定) and make sure this period's numbers have been added, are enabled and haven't run out.",
+    "check_buyer": "If only this order failed, check the customer's business number, carrier or donation code.",
+    "check_ecpay": "In the ECPay merchant dashboard, search by payment time and amount to see whether this invoice was issued.",
+    "keep_hint": "The system tries again every 10 minutes, so don't issue the invoice separately in the ECPay dashboard. That could create a duplicate for the same sale.",
+    "action": "View items needing attention",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "smtp_test": {
     "subject": "{productName} SMTP test",
     "text": "If you receive this email, your SMTP configuration is correct!"

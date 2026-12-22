@@ -1526,6 +1526,23 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "invoice_issue_failed": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "details": string;
+            "unissued": string;
+            "rejection": string;
+            "no_response": string;
+            "check": string;
+            "check_words": string;
+            "check_buyer": string;
+            "check_ecpay": string;
+            "keep_hint": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "smtp_test": {
             "subject": string;
             "text": string;
@@ -1615,6 +1632,11 @@ export type I18nTranslations = {
         "staff_printer_offline": {
             "title": string;
             "body": string;
+        };
+        "staff_invoice_failed": {
+            "title": string;
+            "body": string;
+            "body_rejected": string;
         };
         "staff_order_problem": {
             "title": string;

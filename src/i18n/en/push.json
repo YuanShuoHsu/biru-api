@@ -32,6 +32,11 @@
     "title": "{organizationName}: invoice printer offline",
     "body": "The invoice printer isn't responding. Check its power and network."
   },
+  "staff_invoice_failed": {
+    "title": "{organizationName}: invoice not issued",
+    "body": "ECPay didn't return a result for the invoice of order {orderNumber}. The system checks with ECPay every 10 minutes. Invoices not issued: {unissued}.",
+    "body_rejected": "ECPay rejected the invoice for order {orderNumber}: {rejection}. The system tries again every 10 minutes. Invoices not issued: {unissued}."
+  },
   "staff_order_problem": {
     "title": "{organizationName}: payment problem",
     "body": "Order {orderNumber} has a payment problem. Please check it."

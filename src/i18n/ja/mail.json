@@ -411,6 +411,23 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}：注文 {orderNumber} のインボイスが発行されていません",
+    "title": "インボイスが発行されていません",
+    "intro": "{organizationName} の注文 {orderNumber} は支払済みですが、インボイスが発行されていません。解決するまで、毎日午前 9 時以降に再度お知らせします。",
+    "details": "現在の状況",
+    "unissued": "未発行のインボイス：{unissued} 件",
+    "rejection": "ECPay のメッセージ：{rejection}",
+    "no_response": "ECPay から発行結果が返ってきていません。システムは 10 分ごとに照会しますが、このインボイスを自動で再発行することはありません。",
+    "check": "確認事項",
+    "check_words": "ECPay の加盟店管理画面の番号設定（字軌與配號設定）で、今期の番号が追加済みで有効になっており、使い切っていないことを確認してください。",
+    "check_buyer": "この注文だけが失敗している場合は、お客様の統一編号、キャリア、寄付コードを確認してください。",
+    "check_ecpay": "ECPay の加盟店管理画面で、支払日時と金額からこのインボイスが発行済みかどうかを確認してください。",
+    "keep_hint": "システムが 10 分ごとに自動で再発行を試みます。同じ取引で二重に発行されるおそれがあるため、ECPay の管理画面で別途発行しないでください。",
+    "action": "要対応を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "smtp_test": {
     "subject": "{productName} SMTP テスト",
     "text": "このメールが届いていれば、SMTP の設定は正しく行われています。"
