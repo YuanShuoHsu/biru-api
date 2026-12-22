@@ -496,6 +496,7 @@
     "pickup": "온라인 픽업"
   },
   "orders": {
+    "cardUnavailableOnTablet": "매장 태블릿에서는 신용카드와 Apple Pay를 사용할 수 없습니다. 다른 결제 방법을 선택하세요",
     "cashUnavailableForMode": "이 주문 방식에서는 현금 결제를 사용할 수 없습니다",
     "cupAlreadyReceived": "이 품목의 컵은 이미 받았습니다",
     "eligibleQuantityExceeded": "'{name}'은(는) 주문당 {maxValue}개까지 구매할 수 있습니다",

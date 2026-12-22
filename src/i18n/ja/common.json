@@ -496,6 +496,7 @@
     "pickup": "オンライン受取"
   },
   "orders": {
+    "cardUnavailableOnTablet": "店内タブレットではクレジットカードと Apple Pay をご利用いただけません。別のお支払い方法をお選びください",
     "cashUnavailableForMode": "この注文方法では現金でお支払いいただけません",
     "cupAlreadyReceived": "この商品のカップはすでに受け取り済みです",
     "eligibleQuantityExceeded": "「{name}」は1回のご注文につき {maxValue} 個までです",
