@@ -378,7 +378,7 @@ const insuranceDeclaredMonth = (month: string, termsEffectiveFrom: Date) => {
 const declarationReferenceMonths = (effectiveMonth: string) =>
   precedingMonths(precedingMonths(effectiveMonth, 1)[0], 3);
 
-// 約定月薪調整過時，參考月份的約定部分換成調整後的金額，只有加班費等變動部分取平均
+// 固定薪資以約定調整後的工資申報，不固定的部分以三個月平均申報
 // https://www.bli.gov.tw/0108787.html
 const declarationReferenceWage = (
   wages: Awaited<ReturnType<typeof insurableWages>>,

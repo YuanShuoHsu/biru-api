@@ -164,6 +164,16 @@ describe('投保級距的推導與試算檢查', () => {
     expect(await save('2026-09', 36000)).toMatchObject({ pensionBasis: 36300 });
   });
 
+  it('月薪調高後，加班費平均加在調整後的約定月薪上', async () => {
+    await save('2026-01', 30000);
+    await publish({ '2026-06': 34000, '2026-07': 34000, '2026-08': 34000 });
+
+    expect(await save('2026-10', 36000)).toMatchObject({ pensionBasis: 40100 });
+    expect(await blockersOf('2026-10')).not.toContain(
+      'insuranceBasisUnderDeclared',
+    );
+  });
+
   it('月薪調降時以調整後的約定月薪申報，加班費仍取三個月平均', async () => {
     await save('2026-01', 40000);
     await publish({ '2026-06': 40000, '2026-07': 40000, '2026-08': 40000 });
