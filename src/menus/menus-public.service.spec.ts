@@ -660,6 +660,16 @@ describe('PublicMenusService.findOrderMenu', () => {
       expect(
         await promoWith({ ...storePromo, validThrough: '2026-01-02' }),
       ).toEqual(brandPromo);
+      const upcoming = { ...storePromo, validFrom: '2099-12-01' };
+      expect(await promoWith(upcoming)).toEqual(brandPromo);
+
+      await db
+        .update(catalogItem)
+        .set({
+          priceSpecification: { ...brandPromo, validThrough: '2026-01-02' },
+        })
+        .where(eq(catalogItem.id, 'latte'));
+      expect(await promoWith(upcoming)).toEqual(upcoming);
     } finally {
       await db
         .update(catalogItem)

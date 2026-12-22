@@ -90,9 +90,10 @@ export const listedOffer = <Row extends Offer>(
         ...row,
         price: catalogRow.suggestedPrice,
         priceSpecification:
-          activePromoPrice(row.priceSpecification, at) === null
-            ? (catalogRow.priceSpecification ?? row.priceSpecification)
-            : row.priceSpecification,
+          activePromoPrice(row.priceSpecification, at) === null &&
+          activePromoPrice(catalogRow.priceSpecification, at) !== null
+            ? catalogRow.priceSpecification
+            : (row.priceSpecification ?? catalogRow.priceSpecification),
       }
     : row;
 
