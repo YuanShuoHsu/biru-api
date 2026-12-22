@@ -373,10 +373,10 @@ describe('IngredientsService unlimitedStock', () => {
 
   const dto = {
     eligibleQuantity: '1000',
-    eligibleQuantityUnitCode: 'LTR' as const,
+    eligibleQuantityUnitCode: 'KGM' as const,
     name: { 'zh-TW': '水' },
     price: '12.08',
-    unitCode: 'MLT' as const,
+    unitCode: 'GRM' as const,
   };
 
   beforeAll(async () => {
@@ -545,7 +545,7 @@ describe('IngredientsService image', () => {
     S3_BUCKET: 'biru-images',
     S3_PUBLIC_URL: PUBLIC_URL,
   };
-  const dto = { name: { 'zh-TW': '牛奶' }, unitCode: 'MLT' as const };
+  const dto = { name: { 'zh-TW': '牛奶' }, unitCode: 'GRM' as const };
 
   const serviceWith = (env: Record<string, string> = {}) =>
     new IngredientsService(

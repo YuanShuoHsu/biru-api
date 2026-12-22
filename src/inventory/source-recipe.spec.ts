@@ -691,7 +691,7 @@ describe('來源食譜', () => {
     });
 
     it('產量單位與庫存單位不同維度時拒絕', async () => {
-      expect(await codeOf(createSauce('sauceRecipe', 'MLT'))).toBe(
+      expect(await codeOf(createSauce('sauceRecipe', 'H87'))).toBe(
         'sourceRecipeUnitIncompatible',
       );
     });
@@ -746,7 +746,7 @@ describe('來源食譜', () => {
       const sauce = await createSauce();
 
       expect(
-        await codeOf(ingredients.update(sauce.id, { unitCode: 'MLT' })),
+        await codeOf(ingredients.update(sauce.id, { unitCode: 'H87' })),
       ).toBe('sourceRecipeUnitIncompatible');
     });
   });
