@@ -16,8 +16,7 @@ import {
   type OrderUpdatedEvent,
 } from '../../events/order-updated.event.js';
 import { MailsService } from '../../mails/mails.service.js';
-import { orderAccessToken } from '../../orders/order-access-token.js';
-import { ORDER_PAGE_MODES } from '../../orders/order-page-modes.js';
+import { orderCompletePath } from '../../orders/order-complete-path.js';
 
 type NoticeKind = 'refunded' | 'refunding';
 
@@ -133,10 +132,6 @@ export class EcpayPaymentRefundNotificationsService {
 
       if (!customer.email || !amount || !reason) continue;
 
-      const search = new URLSearchParams({
-        orderId,
-        accessToken: orderAccessToken(orderId),
-      });
       try {
         await this.mails.sendOrderPaymentRefund({
           ...notice,
@@ -144,7 +139,7 @@ export class EcpayPaymentRefundNotificationsService {
           email: customer.email,
           kind,
           lang: userLang ?? locale,
-          path: `/order/${ORDER_PAGE_MODES[mode]}/${encodeURIComponent(organizationSlug)}/complete?${search}`,
+          path: orderCompletePath({ mode, orderId, organizationSlug }),
           reason,
         });
       } catch (error) {

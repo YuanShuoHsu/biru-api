@@ -3,6 +3,11 @@
     "title": "{organizationName}: your order is ready",
     "body": "Order {orderNumber} is ready. Please collect it at the pickup point."
   },
+  "order_refunded": {
+    "title": "{organizationName}: order refund",
+    "body_full": "Order {orderNumber} has been fully refunded. This refund: {amount} ({paymentMethod}). If you have not picked it up yet, there is no need to come in.",
+    "body_partial": "Part of order {orderNumber} has been refunded: {amount} ({paymentMethod}). The other items are not affected."
+  },
   "waitlist_called": {
     "title": "{organizationName}: it's your turn",
     "body": "Now calling {ticketNumber}. Please check in at the counter."

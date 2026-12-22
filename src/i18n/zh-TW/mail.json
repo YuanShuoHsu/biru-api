@@ -189,6 +189,23 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "order_refund": {
+    "subject": "{organizationName}：訂單 {orderNumber} 退款 {amount}",
+    "title": "訂單退款通知",
+    "intro": "{organizationName} 已為您的訂單 {orderNumber} 辦理退款，這次的退款金額是 {amount}。",
+    "scopes": {
+      "full": "這張訂單的品項已全部退款，訂單已結束。如果您還沒取餐，請不用前往。",
+      "partial": "這次只退部分品項，訂單的其他品項不受影響。"
+    },
+    "channels": {
+      "cash": "款項由門市以現金退還，如果您還沒收到，請洽門市。",
+      "ecpay": "款項已退回您付款的卡片（{paymentMethod}），入帳時間依發卡銀行的作業而定。",
+      "manual": "款項由門市透過{paymentMethod}退回，入帳時間依付款平台的作業而定。"
+    },
+    "action": "查看訂單",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "order_review_reply": {
     "subject": "{organizationName} 回覆了您對訂單 {orderNumber} 的回饋",
     "title": "店家已回覆您的回饋",
