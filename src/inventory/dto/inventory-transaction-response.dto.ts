@@ -71,13 +71,13 @@ export class InventoryTransactionResponseDto {
   })
   createdBy: string | null;
   @ApiPropertyOptional({
-    description: '只有食材的庫存進出會回傳；帳號已刪除時為 null',
+    description: '只有食材的庫存進出會回傳；沒有操作者或帳號已刪除時為 null',
     nullable: true,
     type: String,
   })
   createdByName?: string | null;
   @ApiPropertyOptional({
-    description: '只有食材的庫存進出會回傳；帳號已刪除時為 null',
+    description: '只有食材的庫存進出會回傳；沒有操作者或帳號已刪除時為 null',
     nullable: true,
     type: String,
   })
