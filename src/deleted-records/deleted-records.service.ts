@@ -492,6 +492,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                     OR a.resource_id IN (
                       r.data ->> 'team_id',
                       r.data ->> 'menu_item_id',
+                      r.data ->> 'catalog_item_id',
                       r.data ->> 'recipe_id'
                     )
                   )

@@ -1009,4 +1009,170 @@ describe('DeletedRecordsService 目錄資料', () => {
         .where(eq(schema.catalogItem.id, 'brand')),
     ).toEqual([{ id: 'brand' }]);
   });
+
+  it('連同門市上架列與覆寫列一起刪的目錄資料，仍以目錄資料列出並可還原', async () => {
+    await db.insert(schema.menu).values({
+      id: 'menu',
+      organizationId: 'org1',
+      name: { 'zh-TW': '菜單' },
+    });
+    await db.insert(schema.catalogItem).values([
+      { id: 'mocha', name: { 'zh-TW': '摩卡' } },
+      { id: 'scone', name: { 'zh-TW': '司康' } },
+    ]);
+    await db.insert(schema.catalogItemAddOn).values({
+      id: 'link',
+      catalogItemId: 'scone',
+      addOnCatalogItemId: 'mocha',
+    });
+    await db.insert(schema.catalogModifierGroup).values({
+      id: 'ice',
+      displayName: { 'zh-TW': '冰塊' },
+    });
+    await db.insert(schema.catalogModifier).values(
+      ['less', 'none'].map((id) => ({
+        id,
+        catalogModifierGroupId: 'ice',
+        displayName: { 'zh-TW': id },
+      })),
+    );
+    await db.insert(schema.menuItem).values({
+      id: 'listing',
+      menuId: 'menu',
+      catalogItemId: 'mocha',
+      name: { 'zh-TW': '摩卡' },
+    });
+    await db.insert(schema.offer).values({
+      id: 'listing-offer',
+      menuItemId: 'listing',
+      price: '100',
+    });
+    await db.insert(schema.modifierGroup).values({
+      id: 'store-ice',
+      menuId: 'menu',
+      displayName: { 'zh-TW': '冰塊' },
+    });
+    await db.insert(schema.modifier).values(
+      ['less', 'none'].map((id) => ({
+        id: `${id}-override`,
+        menuId: 'menu',
+        modifierGroupId: 'store-ice',
+        catalogModifierId: id,
+        displayName: { 'zh-TW': id },
+      })),
+    );
+    await db.insert(schema.auditLog).values([
+      ...['mocha', 'less', 'ice'].map((resourceId) => ({
+        id: `audit-${resourceId}`,
+        actorId: admin.id,
+        actorName: admin.name,
+        actorEmail: admin.email,
+        resource: 'catalogItem' as const,
+        resourceId,
+        action: 'delete' as const,
+        changes: {},
+      })),
+      {
+        id: 'audit-scone',
+        actorId: admin.id,
+        actorName: admin.name,
+        actorEmail: admin.email,
+        resource: 'catalogItem',
+        resourceId: 'scone',
+        action: 'update',
+        changes: {},
+      },
+    ]);
+
+    await db
+      .delete(schema.catalogItemAddOn)
+      .where(eq(schema.catalogItemAddOn.id, 'link'));
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(schema.menuItem)
+        .where(eq(schema.menuItem.catalogItemId, 'mocha'));
+      await tx
+        .delete(schema.catalogItem)
+        .where(eq(schema.catalogItem.id, 'mocha'));
+    });
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(schema.modifier)
+        .where(eq(schema.modifier.catalogModifierId, 'less'));
+      await tx
+        .delete(schema.catalogModifier)
+        .where(eq(schema.catalogModifier.id, 'less'));
+    });
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(schema.modifier)
+        .where(eq(schema.modifier.catalogModifierId, 'none'));
+      await tx
+        .delete(schema.catalogModifierGroup)
+        .where(eq(schema.catalogModifierGroup.id, 'ice'));
+    });
+
+    const { data } = await service.list({
+      sortBy: 'deletedAt',
+      sortDirection: 'desc',
+    });
+    expect(
+      Object.fromEntries(
+        data
+          .slice(0, 4)
+          .map(({ recordId, tableName, organizationName, deletedByEmail }) => [
+            recordId,
+            { tableName, organizationName, deletedByEmail },
+          ]),
+      ),
+    ).toEqual({
+      link: {
+        tableName: 'catalog_item_add_on',
+        organizationName: null,
+        deletedByEmail: admin.email,
+      },
+      mocha: {
+        tableName: 'catalog_item',
+        organizationName: null,
+        deletedByEmail: admin.email,
+      },
+      less: {
+        tableName: 'catalog_modifier',
+        organizationName: null,
+        deletedByEmail: admin.email,
+      },
+      ice: {
+        tableName: 'catalog_modifier_group',
+        organizationName: null,
+        deletedByEmail: admin.email,
+      },
+    });
+
+    await service.restore(
+      [data.find(({ recordId }) => recordId === 'mocha')!.batchId],
+      admin,
+    );
+
+    expect(
+      await db
+        .select({
+          id: schema.offer.id,
+          catalogItemId: schema.menuItem.catalogItemId,
+        })
+        .from(schema.offer)
+        .innerJoin(
+          schema.menuItem,
+          eq(schema.menuItem.id, schema.offer.menuItemId),
+        ),
+    ).toEqual([{ id: 'listing-offer', catalogItemId: 'mocha' }]);
+    expect(
+      await db
+        .select({
+          resource: schema.auditLog.resource,
+          resourceId: schema.auditLog.resourceId,
+        })
+        .from(schema.auditLog)
+        .where(eq(schema.auditLog.action, 'create')),
+    ).toContainEqual({ resource: 'catalogItem', resourceId: 'mocha' });
+  });
 });
