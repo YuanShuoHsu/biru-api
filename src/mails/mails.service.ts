@@ -11,6 +11,7 @@ import { and, eq } from 'drizzle-orm';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import type { NodemailerError } from 'nodemailer';
 import type { AttendanceNotificationKind } from '../attendance/attendance-notification.events.js';
+import { FOOD_HYGIENE_NOTICE_DAYS } from '../attendance/food-hygiene-status.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import {
@@ -19,6 +20,7 @@ import {
 } from '../common/utils/i18n-literal-args.js';
 import { isLanguage, pickLanguage } from '../common/utils/language.js';
 import { notBanned } from '../common/utils/users.js';
+import type { HygieneTrainingMissedYear } from '../db/schema/attendance.js';
 import { type Language } from '../db/schema/enums.js';
 import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attempts.js';
 import type { UnitCode } from '../db/schema/inventory.js';
@@ -177,6 +179,8 @@ type MaintenanceDueLine = {
   intervalServings: number | null;
   servingsSinceLast: number | null;
 };
+
+type FoodHygieneLine = { name: string; email: string };
 
 type AccountMailRecipient = Pick<User, 'email' | 'name'> &
   Partial<Pick<User, 'lang'>>;
@@ -1441,6 +1445,121 @@ export class MailsService {
         title: this.i18n.t('mail.maintenance_digest.title', options),
         trouble_hint: this.i18n.t(
           'mail.maintenance_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendFoodHygieneDigest({
+    recipient: { email, lang },
+    organizationName,
+    path,
+    count,
+    missedYears,
+    ...due
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    path: string;
+    count: number;
+    healthCheckInvalid: FoodHygieneLine[];
+    healthCheckExpiring: FoodHygieneLine[];
+    hygieneTrainingInvalid: FoodHygieneLine[];
+    hygieneTrainingExpiring: FoodHygieneLine[];
+    missedYears: (FoodHygieneLine & HygieneTrainingMissedYear)[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: {
+        count,
+        days: FOOD_HYGIENE_NOTICE_DAYS,
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: 'UTC',
+    });
+    const groups = (
+      [
+        [
+          'mail.food_hygiene_digest.health_check_invalid',
+          due.healthCheckInvalid,
+        ],
+        [
+          'mail.food_hygiene_digest.health_check_expiring',
+          due.healthCheckExpiring,
+        ],
+        [
+          'mail.food_hygiene_digest.hygiene_training_invalid',
+          due.hygieneTrainingInvalid,
+        ],
+        [
+          'mail.food_hygiene_digest.hygiene_training_expiring',
+          due.hygieneTrainingExpiring,
+        ],
+      ] as const
+    ).flatMap(([heading, lines]) =>
+      lines.length
+        ? [
+            {
+              heading: this.i18n.t(heading, {
+                args: { count: lines.length, days: FOOD_HYGIENE_NOTICE_DAYS },
+                lang,
+              }),
+              items: lines.map((line) =>
+                this.i18n.t('mail.food_hygiene_digest.item', {
+                  args: { name: line.name, email: line.email },
+                  lang,
+                }),
+              ),
+            },
+          ]
+        : [],
+    );
+    if (missedYears.length)
+      groups.push({
+        heading: this.i18n.t('mail.food_hygiene_digest.missed_years', options),
+        items: missedYears.map((line) =>
+          this.i18n.t('mail.food_hygiene_digest.missed_year', {
+            args: {
+              name: line.name,
+              email: line.email,
+              period: dateFormat.formatRange(
+                new Date(line.from),
+                new Date(line.to),
+              ),
+              hours: line.minutes / 60,
+            },
+            lang,
+          }),
+        ),
+      });
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.food_hygiene_digest.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.food_hygiene_digest.action', options),
+        groups,
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.food_hygiene_digest.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.food_hygiene_digest.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.food_hygiene_digest.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.food_hygiene_digest.trouble_hint',
           options,
         ),
         url,

@@ -252,6 +252,21 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "food_hygiene_digest": {
+    "subject": "{organizationName}：{count} 位员工的健康检查或卫生培训需要处理",
+    "title": "健康检查与卫生培训提醒",
+    "intro": "{organizationName} 有 {count} 位员工的健康检查或卫生教育培训未完成，或将在 {days} 天内到期。完成后请到员工页登记日期。",
+    "health_check_invalid": "健康检查未登记或已过期：{count} 位",
+    "health_check_expiring": "健康检查 {days} 天内到期：{count} 位",
+    "hygiene_training_invalid": "卫生培训时数不足：{count} 位",
+    "hygiene_training_expiring": "卫生培训年度 {days} 天内结束，时数未满：{count} 位",
+    "missed_years": "过去时数未满的年度",
+    "item": "{name}（{email}）",
+    "missed_year": "{name}（{email}）：{period}，{hours} 小时",
+    "action": "查看员工",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "daily_sales_digest": {
     "subject": "{organizationName}：{date} 营业摘要",
     "title": "昨日营业摘要",

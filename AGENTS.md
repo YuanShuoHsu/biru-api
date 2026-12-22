@@ -127,7 +127,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
 - `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`；`retention_reminded_at`：這個資格期間已寄保級提醒，換級與續期時清回 null）、`memberTierHistory`（`notified_at`：已寄升降級通知；評定在付款與退款的 transaction 內，所以寄信一律由 `MemberTierNotificationsService` 在 commit 後讀這個欄位補寄，24 小時內寄不出就放棄）；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
-- `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、`attendanceAvailability`、`attendanceAvailabilityException`、設定與模板
+- `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、`attendanceAvailability`、`attendanceAvailabilityException`、`attendanceHealthCheck`、`attendanceHygieneTraining`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
 - `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`
@@ -192,7 +192,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 兩個資料表一起顯示在異動紀錄頁：`AuditService` 把它們做聯集，透過 `ATTENDANCE_AUDIT_ACTIONS` 把每個 `attendance_audit.action` 對應到資源與動詞。新的出勤動作必須加在那裡（`writeAudit` 的簽名會強制要求），新的資源需要在 `READ_PERMISSIONS`（`src/audit/attendance-audit-entries.ts`）加一筆，讓沒有該資料讀取權限的成員永遠看不到它的歷史。
 
-出勤與薪資的紀錄資料表（員工、班表、事件、申請、請假案與餘額、育嬰紀錄、薪資條件、薪資單、收入項目、稅籍資料、證明申請）以 `ON DELETE restrict` 參照 `organization`（和 `order` 一樣），所以持有這些資料的組織無法刪除；不要改回 cascade。各門市的設定與查找資料表（`attendance_settings`、`attendance_shift_type`、`attendance_leave_type`、`payroll_earning_type`、`payroll_withholding_unit`）與 `attendance_audit` 會隨組織 cascade：只有在沒有任何 restrict 紀錄時才刪得掉，而 cascade 刪除的列也會像其他刪除一樣擷取到 `deleted_record`。
+出勤與薪資的紀錄資料表（員工、班表、事件、申請、請假案與餘額、育嬰紀錄、健康檢查與衛生訓練紀錄、薪資條件、薪資單、收入項目、稅籍資料、證明申請）以 `ON DELETE restrict` 參照 `organization`（和 `order` 一樣），所以持有這些資料的組織無法刪除；不要改回 cascade。各門市的設定與查找資料表（`attendance_settings`、`attendance_shift_type`、`attendance_leave_type`、`payroll_earning_type`、`payroll_withholding_unit`）與 `attendance_audit` 會隨組織 cascade：只有在沒有任何 restrict 紀錄時才刪得掉，而 cascade 刪除的列也會像其他刪除一樣擷取到 `deleted_record`。
 
 ### 每週工時（Weekly Hours）
 

@@ -252,6 +252,21 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "food_hygiene_digest": {
+    "subject": "{organizationName}: health checks or hygiene training need attention for {count} employees",
+    "title": "Health check and hygiene training reminder",
+    "intro": "{organizationName} has {count} employees whose health check or food hygiene training is incomplete or due within {days} days. Once done, record the date on the employees page.",
+    "health_check_invalid": "Health check missing or expired: {count}",
+    "health_check_expiring": "Health check due within {days} days: {count}",
+    "hygiene_training_invalid": "Not enough hygiene training hours: {count}",
+    "hygiene_training_expiring": "Hygiene training year ends within {days} days, hours incomplete: {count}",
+    "missed_years": "Past years with incomplete hours",
+    "item": "{name} ({email})",
+    "missed_year": "{name} ({email}): {period}, {hours} hours",
+    "action": "View employees",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "daily_sales_digest": {
     "subject": "{organizationName}: {date} sales summary",
     "title": "Yesterday's sales summary",

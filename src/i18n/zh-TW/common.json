@@ -39,6 +39,8 @@
     "employmentWindowConflict": "任職期間之外已排定班次，請先調整班表。",
     "foreignTaxIdentityRequired": "外籍員工須填寫居住地國與稅務識別碼（無則填 NOTIN）。",
     "futureCorrection": "補卡時間不能晚於現在。",
+    "futureRecordDate": "紀錄日期不能晚於今天。",
+    "healthCheckExists": "此員工在同一天已有健康檢查紀錄。",
     "healthInsuranceExemptionInvalid": "已在本店投保健保時，不可選擇健保未投保原因。",
     "healthInsuranceRequired": "此員工平均每週工時達 12 小時或每個營業日都有排班，依法應投保健保，請重新儲存薪資條件；若屬例外情形，請選擇健保未在本店投保原因。",
     "healthSupplementExemptionInvalid": "已在本店投保健保時，不可選擇補充保費免扣原因。",

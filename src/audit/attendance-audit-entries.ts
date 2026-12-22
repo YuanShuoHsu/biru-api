@@ -23,7 +23,9 @@ const READ_PERMISSIONS: Record<
   attendanceSetting: { attendanceSetting: ['read'] },
   earningType: { payrollTerm: ['read'] },
   employee: { employee: ['read'] },
+  healthCheck: { employee: ['read'] },
   holidaySubstitute: { shift: ['read'] },
+  hygieneTraining: { employee: ['read'] },
   leaveBalance: { leaveBalance: ['read'] },
   leaveCase: { leaveCase: ['read'] },
   leaveDeferral: { leaveBalance: ['read'] },
@@ -41,7 +43,9 @@ const READ_PERMISSIONS: Record<
 
 const EMPLOYEE_TABLES: Partial<Record<AttendanceAuditResource, string>> = {
   attendanceRequest: 'attendance_request',
+  healthCheck: 'attendance_health_check',
   holidaySubstitute: 'attendance_holiday_substitute',
+  hygieneTraining: 'attendance_hygiene_training',
   leaveBalance: 'attendance_leave_balance',
   leaveCase: 'attendance_leave_case',
   leaveDeferral: 'attendance_annual_leave_deferral',
