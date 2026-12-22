@@ -82,6 +82,7 @@ async function snapshot(
     [],
     [
       {
+        effectiveFrom: new Date('2026-01-01T00:00:00+08:00'),
         terms: {
           insurance: {
             laborCoverage: 'both',
