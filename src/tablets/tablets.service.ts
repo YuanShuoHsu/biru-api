@@ -290,7 +290,9 @@ export class TabletsService {
     } satisfies TabletRevokedEvent);
   }
 
-  async findByCredential(credential: string): Promise<PairedTablet | null> {
+  async findByCredential(credential: unknown): Promise<PairedTablet | null> {
+    if (typeof credential !== 'string' || !credential) return null;
+
     const [device] = await this.db
       .select({
         id: tabletDevice.id,

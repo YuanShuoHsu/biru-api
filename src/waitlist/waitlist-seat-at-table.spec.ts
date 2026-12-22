@@ -74,9 +74,14 @@ describe('WaitlistService.seatAtTable', () => {
     id: string,
     status: WaitlistTicketStatus,
     {
+      endedAt = null,
       organizationId = 'store',
       userId = null,
-    }: { organizationId?: string; userId?: string | null } = {},
+    }: {
+      endedAt?: Date | null;
+      organizationId?: string;
+      userId?: string | null;
+    } = {},
   ) => {
     await db.insert(schema.waitlistTicket).values({
       id,
@@ -88,6 +93,7 @@ describe('WaitlistService.seatAtTable', () => {
       locale: 'zh-TW',
       status,
       calledAt: status === 'waiting' ? null : new Date(),
+      endedAt,
       userId,
     });
   };
@@ -138,7 +144,7 @@ describe('WaitlistService.seatAtTable', () => {
     expect(tickets.map(({ id }) => id)).toEqual(['mine']);
   });
 
-  it.each<WaitlistTicketStatus>(['waiting', 'noShow', 'cancelled', 'seated'])(
+  it.each<WaitlistTicketStatus>(['waiting', 'cancelled', 'seated'])(
     'leaves a %s ticket as it is',
     async (status) => {
       await seedTicket('held', status);
@@ -154,6 +160,110 @@ describe('WaitlistService.seatAtTable', () => {
       expect(await statusOf('held')).toBe(status);
     },
   );
+
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+
+  it('seats a ticket skipped within the last 30 minutes', async () => {
+    await seedTicket('skipped', 'noShow', { endedAt: minutesAgo(29) });
+
+    const { tickets } = await service.seatAtTable(
+      'biru',
+      tableSession(),
+      ['skipped'],
+      null,
+    );
+
+    expect(tickets).toEqual([
+      expect.objectContaining({ id: 'skipped', status: 'seated' }),
+    ]);
+    expect(await statusOf('skipped')).toBe('seated');
+  });
+
+  it('leaves a ticket skipped more than 30 minutes ago as it is', async () => {
+    await seedTicket('skipped', 'noShow', { endedAt: minutesAgo(31) });
+
+    await expect(
+      service.seatAtTable('biru', tableSession(), ['skipped'], null),
+    ).resolves.toEqual({ tickets: [] });
+    expect(await statusOf('skipped')).toBe('noShow');
+  });
+
+  it('seats only the called ticket when an earlier one was skipped', async () => {
+    await seedTicket('skipped', 'noShow', { endedAt: minutesAgo(10) });
+    await seedTicket('called', 'called');
+
+    const { tickets } = await service.seatAtTable(
+      'biru',
+      tableSession(),
+      ['skipped', 'called'],
+      null,
+    );
+
+    expect(tickets.map(({ id }) => id)).toEqual(['called']);
+    expect(await statusOf('skipped')).toBe('noShow');
+
+    await expect(
+      service.seatAtTable('biru', tableSession(), ['skipped', 'called'], null),
+    ).resolves.toEqual({ tickets: [] });
+    expect(await statusOf('skipped')).toBe('noShow');
+  });
+
+  it('leaves a later skipped ticket as it is after an earlier one was seated', async () => {
+    await seedTicket('called', 'called');
+    await seedTicket('skipped', 'noShow', { endedAt: minutesAgo(10) });
+    const held = ['called', 'skipped'];
+
+    const { tickets } = await service.seatAtTable(
+      'biru',
+      tableSession(),
+      held,
+      null,
+    );
+
+    expect(tickets.map(({ id }) => id)).toEqual(['called']);
+    await expect(
+      service.seatAtTable('biru', tableSession(), held, null),
+    ).resolves.toEqual({ tickets: [] });
+    expect(await statusOf('skipped')).toBe('noShow');
+  });
+
+  it('leaves a skipped ticket as it is after its guests took a new one', async () => {
+    await seedTicket('skipped', 'noShow', { endedAt: minutesAgo(10) });
+    await seedTicket('retaken', 'waiting');
+
+    await expect(
+      service.seatAtTable('biru', tableSession(), ['skipped', 'retaken'], null),
+    ).resolves.toEqual({ tickets: [] });
+    expect(await statusOf('skipped')).toBe('noShow');
+  });
+
+  it('seats only the latest of the skipped tickets of the signed-in member', async () => {
+    await seedTicket('earlier', 'noShow', {
+      endedAt: minutesAgo(20),
+      userId: 'member',
+    });
+    await seedTicket('later', 'noShow', {
+      endedAt: minutesAgo(5),
+      userId: 'member',
+    });
+    await seedTicket('stranger', 'noShow', { endedAt: minutesAgo(1) });
+
+    const { tickets } = await service.seatAtTable(
+      'biru',
+      tableSession(),
+      [],
+      'member',
+    );
+
+    expect(tickets.map(({ id }) => id)).toEqual(['later']);
+    expect(await statusOf('earlier')).toBe('noShow');
+    expect(await statusOf('stranger')).toBe('noShow');
+
+    await expect(
+      service.seatAtTable('biru', tableSession(), [], 'member'),
+    ).resolves.toEqual({ tickets: [] });
+  });
 
   it('leaves tickets of another store and of other members alone', async () => {
     await seedTicket('elsewhere', 'called', { organizationId: 'other' });

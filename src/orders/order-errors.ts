@@ -6,8 +6,10 @@ import {
 
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
+import { paymentUnavailableReasons } from './payment-availability.js';
+
 export const orderErrorCodes = [
-  'cashUnavailableForMode',
+  ...paymentUnavailableReasons,
   'cupAlreadyReceived',
   'eligibleQuantityExceeded',
   'embeddedPaymentAlreadyRequested',
@@ -15,6 +17,8 @@ export const orderErrorCodes = [
   'idempotencyConflict',
   'inStoreQrCodeRequired',
   'invalidTable',
+  'invoicePrinterNotConfigured',
+  'invoicePrinterOffline',
   'memberEligibleQuantityExceeded',
   'menuChanged',
   'menuItemInsufficientStock',
@@ -29,6 +33,7 @@ export const orderErrorCodes = [
   'notOwnCupItem',
   'onlinePaymentNotRequired',
   'orderAlreadyPaid',
+  'orderDetailNotPrintable',
   'orderExportTooLarge',
   'orderItemNotFound',
   'orderItemRefunded',

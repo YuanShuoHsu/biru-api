@@ -278,10 +278,14 @@
     "importIngredientSourced": "這項食材是由食譜自製的半成品，不能以匯入更新",
     "importInstructionCountMismatch": "「{column}」的步驟數與繁體中文不同，請讓每個語言一行對應一個步驟",
     "importInventoryLevelOnUpdate": "既有食材不能用匯入改庫存，請清空這一欄，改用盤點調整",
+    "importModifierAmbiguous": "「{line}」有多個同名的選項，無法判斷要用哪一個，請先在後台改名",
+    "importModifierDuplicated": "「{line}」在檔案中已有另一列綁定，一個選項只能有一份食譜",
+    "importModifierNotFound": "找不到「{line}」這個選項，請寫成「群組名稱=選項名稱」，並確認繁體中文名稱與後台相同",
     "importNameAmbiguous": "已有多筆同名的資料，無法判斷要更新哪一筆，請先在後台改名",
     "importNameDuplicated": "檔案中已有同名的列",
     "importRowsInvalid": "部分列有錯誤，整個檔案都沒有寫入，請修正後再匯入",
     "importSupplierNotFound": "找不到這個名稱的供應商，請先建立供應商或確認名稱",
+    "importUnitCodeOnUpdate": "既有食材的計量單位不能用匯入修改，庫存與食譜用量不會跟著換算，請到後台編輯該食材",
     "importValueInvalid": "「{column}」欄位的值無效"
   },
   "inventory": {
@@ -489,6 +493,33 @@
     "operatingCostNotFound": "找不到這筆固定成本，可能已被刪除",
     "personnelInputTax": "人事成本沒有統一發票，不能設為進項稅可扣抵"
   },
+  "orderDetails": {
+    "discount": "折扣",
+    "notInvoice": "非統一發票，不能兌獎",
+    "orderNumber": "訂單 {orderNumber}",
+    "refunded": "已退款",
+    "refundedQuantity": "已退 {quantity} 份",
+    "servingTemperatureLevels": {
+      "Hot": "熱",
+      "LessIce": "少冰",
+      "LightIce": "微冰",
+      "NoIce": "去冰",
+      "RegularIce": "正常冰",
+      "Warm": "溫"
+    },
+    "sweetnessLevels": {
+      "FullSugar": "全糖",
+      "HalfSugar": "半糖",
+      "LessSugar": "少糖",
+      "LightSugar": "微糖",
+      "MinimalSugar": "一分糖",
+      "NoSugar": "無糖"
+    },
+    "tableNumber": "桌號 {tableNumber}",
+    "title": "消費明細",
+    "total": "總計",
+    "totalAfterRefund": "退款後金額"
+  },
   "orderModes": {
     "counter": "現場外帶",
     "dineIn": "內用",
@@ -496,6 +527,7 @@
     "pickup": "線上自取"
   },
   "orders": {
+    "cardUnavailableOnTablet": "店內平板無法使用信用卡與 Apple Pay，請改用其他付款方式",
     "cashUnavailableForMode": "此點餐方式無法使用現金付款",
     "cupAlreadyReceived": "這杯已經收過杯了",
     "eligibleQuantityExceeded": "「{name}」每筆訂單限購 {maxValue} 份",
@@ -504,6 +536,8 @@
     "idempotencyConflict": "訂單內容已變更，請再送出一次。",
     "inStoreQrCodeRequired": "請掃描店內的 QR code 點餐",
     "invalidTable": "桌號 QR code 無效，請重新掃描桌上的 QR code",
+    "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印明細",
+    "invoicePrinterOffline": "發票印表機離線，請確認電源與網路後再試一次",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限購 {maxValue} 份，你今天已買 {purchased} 份，還可以買 {remaining} 份",
     "menuChanged": "菜單已更新，請重新確認購物車內容",
     "menuItemInsufficientStock": "「{name}」剩餘數量不足，請減少數量或改點其他品項",
@@ -518,6 +552,7 @@
     "notOwnCupItem": "這個品項不是自備杯",
     "onlinePaymentNotRequired": "這筆訂單不需要線上付款",
     "orderAlreadyPaid": "這張訂單先前的付款已完成，不需要再付一次",
+    "orderDetailNotPrintable": "付款完成的訂單才能列印明細",
     "orderExportTooLarge": "符合條件的訂單超過 {max} 筆，請縮小篩選範圍（例如建立時間）後再匯出",
     "orderItemNotFound": "這筆訂單裡找不到這個品項",
     "orderItemRefunded": "這個品項已全數退款",

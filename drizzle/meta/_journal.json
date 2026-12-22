@@ -2595,8 +2595,15 @@
     {
       "idx": 370,
       "version": "7",
-      "when": 1797937191359,
-      "tag": "0370_organization_qr_secret_required",
+      "when": 1797936905255,
+      "tag": "0370_order_detail_print_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 371,
+      "version": "7",
+      "when": 1797939888952,
+      "tag": "0371_organization_qr_secret_required",
       "breakpoints": true
     }
   ]

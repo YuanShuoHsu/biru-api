@@ -118,6 +118,7 @@ import {
   isOverdue,
   isRevert,
   NEAR_TURN_AHEAD_COUNT,
+  NO_SHOW_RETURN_MINUTES,
   type StaffTransitionStatus,
   WAITLIST_CUTOFF_MINUTES,
   WAITLIST_GROUPS,
@@ -767,22 +768,40 @@ export class WaitlistService {
       return { tickets: [] };
 
     const org = await this.getOrgBySlug(organizationSlug);
-    const seated = await this.db
-      .update(waitlistTicket)
-      .set({ endedAt: new Date(), status: 'seated' })
-      .where(
-        and(
-          eq(waitlistTicket.organizationId, org.id),
-          eq(waitlistTicket.status, 'called'),
-          or(
-            ticketIds.length
-              ? inArray(waitlistTicket.id, ticketIds)
-              : undefined,
-            userId ? eq(waitlistTicket.userId, userId) : undefined,
+    const now = new Date();
+    const held = and(
+      eq(waitlistTicket.organizationId, org.id),
+      or(
+        ticketIds.length ? inArray(waitlistTicket.id, ticketIds) : undefined,
+        userId ? eq(waitlistTicket.userId, userId) : undefined,
+      ),
+    );
+    const seat = (where: SQL | undefined) =>
+      this.db
+        .update(waitlistTicket)
+        .set({ endedAt: now, status: 'seated' })
+        .where(where)
+        .returning();
+
+    let seated = await seat(and(held, eq(waitlistTicket.status, 'called')));
+    if (!seated.length) {
+      const latest = await this.db.query.waitlistTicket.findFirst({
+        where: held,
+        orderBy: sql`${waitlistTicket.endedAt} desc nulls first`,
+        columns: { id: true },
+      });
+      if (latest)
+        seated = await seat(
+          and(
+            eq(waitlistTicket.id, latest.id),
+            eq(waitlistTicket.status, 'noShow'),
+            gte(
+              waitlistTicket.endedAt,
+              new Date(now.getTime() - NO_SHOW_RETURN_MINUTES * 60_000),
+            ),
           ),
-        ),
-      )
-      .returning();
+        );
+    }
 
     for (const ticket of seated)
       this.emitUpdated(org.id, { id: ticket.id, status: ticket.status });

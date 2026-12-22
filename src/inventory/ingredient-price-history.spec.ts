@@ -101,7 +101,7 @@ describe('食材報價歷史', () => {
   it('沒有報價的食材不記', async () => {
     const created = await ingredients.create(
       ORG,
-      { name: { 'zh-TW': '水' }, unitCode: 'MLT' },
+      { name: { 'zh-TW': '水' }, unitCode: 'GRM' },
       'amy',
     );
 
@@ -114,12 +114,12 @@ describe('食材報價歷史', () => {
       name: { 'zh-TW': '糖漿' },
       organizationId: ORG,
       recipeYieldQuantity: '1000',
-      recipeYieldUnitCode: 'MLT',
+      recipeYieldUnitCode: 'GRM',
     });
 
     const created = await ingredients.create(
       ORG,
-      { name: { 'zh-TW': '糖漿' }, unitCode: 'MLT', recipeId: 'syrup' },
+      { name: { 'zh-TW': '糖漿' }, unitCode: 'GRM', recipeId: 'syrup' },
       'amy',
     );
 

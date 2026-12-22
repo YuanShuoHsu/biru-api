@@ -239,7 +239,11 @@ describe('InvoicePrinterService（PGlite）', () => {
 
     expect(credentials.queuedCount).toBe(2);
     expect(await jobsOf('1')).toEqual([
-      expect.objectContaining({ copy: 'original', status: 'queued' }),
+      expect.objectContaining({
+        copy: 'original',
+        id: expect.stringMatching(/^[0-9a-f]{30}$/),
+        status: 'queued',
+      }),
     ]);
 
     await expect(service.registerPrinter('biru')).resolves.toMatchObject({
