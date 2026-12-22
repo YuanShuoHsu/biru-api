@@ -205,6 +205,36 @@ describe('turning holiday shifts back into workdays', () => {
     });
   });
 
+  it('designates another shift once the shift a 補休 was on is cancelled, and restoring that shift makes it a workday', async () => {
+    await client.exec(
+      `insert into statutory_holiday (date, name) values ('2026-02-27', '補假');
+       update attendance_employee set regular_leave_weekday = 0, rest_day_weekday = 5 where id = 'emp';
+       insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind) values
+         ('next', '${ORG}', 'emp', '2026-03-24T09:00:00+08:00', '2026-03-24T13:00:00+08:00', 'workday');`,
+    );
+    await shifts.cancelShift(actor, 'substitute-only', { reason: '店休' });
+
+    const { id } = await leaves.createHolidaySubstitute(actor, {
+      employeeId: 'emp',
+      holidayDate: '2026-02-27',
+      shiftId: 'next',
+    });
+    await shifts.restoreShift(actor, 'substitute-only');
+
+    const substitutes = await client.query(
+      `select id, shift_id from attendance_holiday_substitute where holiday_date = '2026-02-27'`,
+    );
+    expect(substitutes.rows).toEqual([{ id, shift_id: 'next' }]);
+    expect(await dayKinds()).toMatchObject({
+      next: 'holiday',
+      'substitute-only': 'workday',
+    });
+    const audits = await client.query(
+      `select action from attendance_audit where resource_id = 'sub-plain'`,
+    );
+    expect(audits.rows).toEqual([{ action: 'holidaySubstitute.delete' }]);
+  });
+
   const addSameDayShift = (id: string, date: string) =>
     client.exec(
       `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind)

@@ -1851,6 +1851,12 @@ export class AttendanceLeavesService {
         employee.id,
         shift.startsAt,
       );
+      await this.deleteCancelledHolidaySubstitute(
+        tx,
+        actor,
+        employee.id,
+        dto.holidayDate,
+      );
       const [row] = await tx
         .insert(attendanceHolidaySubstitute)
         .values({
@@ -1887,6 +1893,41 @@ export class AttendanceLeavesService {
       );
       await restored?.finalize(tx);
       return { id: row.id };
+    });
+  }
+
+  private async deleteCancelledHolidaySubstitute(
+    tx: Transaction,
+    actor: AttendanceActor,
+    employeeId: string,
+    holidayDate: string,
+  ) {
+    const [substitute] = await tx
+      .select({
+        id: attendanceHolidaySubstitute.id,
+        shiftId: attendanceHolidaySubstitute.shiftId,
+      })
+      .from(attendanceHolidaySubstitute)
+      .innerJoin(
+        attendanceShift,
+        eq(attendanceShift.id, attendanceHolidaySubstitute.shiftId),
+      )
+      .where(
+        and(
+          eq(attendanceHolidaySubstitute.employeeId, employeeId),
+          eq(attendanceHolidaySubstitute.holidayDate, holidayDate),
+          eq(attendanceShift.status, 'cancelled'),
+        ),
+      );
+    if (!substitute) return;
+    await startDeletedRecordBatch(tx);
+    await tx
+      .delete(attendanceHolidaySubstitute)
+      .where(eq(attendanceHolidaySubstitute.id, substitute.id));
+    await writeAudit(tx, actor, 'holidaySubstitute.delete', substitute.id, {
+      employeeId,
+      holidayDate,
+      shiftId: substitute.shiftId,
     });
   }
 
