@@ -622,6 +622,18 @@ describe('IngredientImportService', () => {
       });
     });
 
+    it('原本的食譜沒有繁體中文名稱時，回傳其他語言的名稱', async () => {
+      await seedSyrup();
+      await db.update(recipe).set({ name: { en: 'Syrup' } });
+      await seedRecipe('brown-recipe', '黑糖漿');
+
+      const { rows } = await run(
+        csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`),
+      );
+
+      expect(rows[0]).toMatchObject({ replacedRecipe: 'Syrup' });
+    });
+
     it('採購欄位、保存天數與標示有填時回報每一欄', async () => {
       await seedRecipe('syrup-recipe', '糖漿');
 

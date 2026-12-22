@@ -58,7 +58,8 @@ export class ImportRowResultDto {
   })
   replacedModifier?: string;
   @ApiPropertyOptional({
-    description: '匯入食材改綁來源食譜時，原本綁定的食譜（繁體中文名稱）',
+    description:
+      '匯入食材改綁來源食譜時，原本綁定的食譜（繁體中文名稱，沒有時用其他語言的名稱）',
   })
   replacedRecipe?: string;
 }
