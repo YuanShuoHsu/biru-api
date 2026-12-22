@@ -739,6 +739,63 @@ describe('CatalogService', () => {
           await errorCode(service.updateItem('missing', { name: name('x') })),
         ).toBe('catalogItemNotFound');
       });
+
+      it('換分類時排在新分類最前面，其他欄位與原分類不變', async () => {
+        expect(
+          await service.updateItem('mocha', { catalogSectionId: 'drinks' }),
+        ).toMatchObject({
+          catalogSectionId: 'drinks',
+          fixedSweetnessLevel: 'HalfSugar',
+          sortOrder: 0,
+        });
+        expect(await sortOrdersOf('drinks')).toEqual([
+          ['mocha', 0],
+          ['tea', 1],
+        ]);
+        expect(await sortOrdersOf('coffee')).toEqual([['latte', 0]]);
+      });
+
+      it('送出原本的分類時不改排序', async () => {
+        await service.updateItem('mocha', { catalogSectionId: 'coffee' });
+
+        expect(await sortOrdersOf('coffee')).toEqual([
+          ['latte', 0],
+          ['mocha', 1],
+        ]);
+      });
+
+      it('品牌品項不能移到獨家分類，分類不存在時回找不到', async () => {
+        expect(
+          await errorCode(
+            service.updateItem('latte', { catalogSectionId: 'local' }),
+          ),
+        ).toBe('catalogItemSectionOwnerMismatch');
+        expect(
+          await errorCode(
+            service.updateItem('latte', { catalogSectionId: 'missing' }),
+          ),
+        ).toBe('catalogSectionNotFound');
+      });
+
+      it('獨家品項可移到品牌分類或本店獨家分類，不能移到別店的', async () => {
+        const { id } = await service.createItem(
+          'local',
+          { name: name('限定') },
+          ORG,
+        );
+
+        expect(
+          await service.updateItem(id, { catalogSectionId: 'coffee' }, ORG),
+        ).toMatchObject({ catalogSectionId: 'coffee' });
+        expect(
+          await service.updateItem(id, { catalogSectionId: 'local' }),
+        ).toMatchObject({ catalogSectionId: 'local' });
+        expect(
+          await errorCode(
+            service.updateItem(id, { catalogSectionId: 'other-local' }, ORG),
+          ),
+        ).toBe('catalogItemSectionOwnerMismatch');
+      });
     });
 
     it('reorderItems 只重排該分類的品項', async () => {
