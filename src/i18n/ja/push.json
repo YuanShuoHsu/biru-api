@@ -27,6 +27,10 @@
     "title": "{organizationName}：決済に問題があります",
     "body": "{orderNumber} 番の注文の決済に問題があります。確認してください。"
   },
+  "staff_ingredient_oversold": {
+    "title": "{organizationName}：食材の在庫がマイナスです",
+    "body": "{ingredients}の帳簿在庫がマイナスになりました。入荷の登録漏れか分量の誤差が考えられます。入荷を登録するか、棚卸をしてください。"
+  },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申請の承認待ち",
     "body": "{employeeName} さんが{requestName}申請を送信しました（期間：{period}）。"

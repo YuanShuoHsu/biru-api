@@ -27,6 +27,10 @@
     "title": "{organizationName}：付款異常",
     "body": "{orderNumber} 號訂單付款異常，請查看。"
   },
+  "staff_ingredient_oversold": {
+    "title": "{organizationName}：食材庫存變負數",
+    "body": "{ingredients}帳上已為負數，可能漏登進貨或份量有誤，請補登進貨或盤點。"
+  },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申請待審核",
     "body": "{employeeName} 送出了{requestName}申請，期間 {period}。"

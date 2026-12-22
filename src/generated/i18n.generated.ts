@@ -1466,6 +1466,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "staff_ingredient_oversold": {
+            "title": string;
+            "body": string;
+        };
         "attendance_submitted": {
             "title": string;
             "body": string;

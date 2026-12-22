@@ -27,6 +27,10 @@
     "title": "{organizationName}: payment problem",
     "body": "Order {orderNumber} has a payment problem. Please check it."
   },
+  "staff_ingredient_oversold": {
+    "title": "{organizationName}: ingredient stock below zero",
+    "body": "{ingredients} went below zero on record. A receipt may be missing or portions may be off. Please log the receipt or count the stock."
+  },
   "attendance_submitted": {
     "title": "{organizationName}: {requestName} request to review",
     "body": "{employeeName} submitted a {requestName} request for {period}."

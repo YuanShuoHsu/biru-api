@@ -14,7 +14,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import { isAuthorized } from '../auth/permissions.js';
+import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
 import { PICKUP_MINUTES_STEP } from '../common/constants/pickup.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
@@ -38,9 +38,14 @@ import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import {
+  LOW_STOCK_REACHED_EVENT,
+  type LowStockReachedEvent,
+} from '../events/low-stock-reached.event.js';
+import {
   ORDER_STATUS_UPDATED_EVENT,
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
+import { localize } from '../menus/menus-public.service.js';
 import { PrintersService } from '../printers/printers.service.js';
 
 import {
@@ -221,9 +226,47 @@ export class StaffNotificationsService {
     }
   }
 
+  @OnEvent(LOW_STOCK_REACHED_EVENT, { async: true })
+  async onLowStockReached({
+    ingredients,
+    organizationId,
+  }: LowStockReachedEvent) {
+    const oversold = ingredients.filter((ingredient) => ingredient.oversold);
+    if (!oversold.length) return;
+
+    try {
+      const store = (await this.organizationsById([organizationId])).get(
+        organizationId,
+      );
+      if (!store) return;
+
+      await this.push(
+        organizationId,
+        'onShift',
+        {
+          title: 'push.staff_ingredient_oversold.title',
+          body: 'push.staff_ingredient_oversold.body',
+          args: { organizationName: store.name },
+          localizedArgs: (lang) => ({
+            ingredients: new Intl.ListFormat(lang, {
+              type: 'conjunction',
+            }).format(oversold.map(({ name }) => localize(name, lang) ?? '')),
+          }),
+          path: `/inventory/ingredients?${organizationQuery(store.slug)}`,
+          tag: `ingredient-oversold:${oversold[0].id}`,
+          ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+        },
+        { inventory: ['read'] },
+      );
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
   private async recipients(
     organizationId: string,
     audience: Audience,
+    permission: PermissionRequest,
     now = new Date(),
   ): Promise<string[]> {
     const members = await this.db
@@ -235,7 +278,7 @@ export class StaffNotificationsService {
       .filter(({ role }) => MANAGER_ROLES.includes(role))
       .map(({ userId }) => userId);
     const readers = members
-      .filter(({ role }) => isAuthorized(role, { order: ['read'] }))
+      .filter(({ role }) => isAuthorized(role, permission))
       .map(({ userId }) => userId);
     if (audience === 'managers' || !readers.length) return managers;
 
@@ -293,9 +336,10 @@ export class StaffNotificationsService {
     organizationId: string,
     audience: Audience,
     message: PushMessage,
+    permission: PermissionRequest = { order: ['read'] },
   ): Promise<void> {
     await this.notifications.pushToAdminUsers(
-      await this.recipients(organizationId, audience),
+      await this.recipients(organizationId, audience, permission),
       message,
     );
   }
