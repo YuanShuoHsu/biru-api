@@ -164,6 +164,7 @@ describe('EcpayBaseService.aioCheckOutAll', () => {
       TradeDesc: '碧露 訂單',
     });
   });
+
   it.each(['Cash', 'Credit', 'TWQR'])('%s 不走全方位金流', (paymentMethod) => {
     expect(() =>
       service.aioCheckOutAll(
