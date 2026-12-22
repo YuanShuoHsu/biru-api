@@ -184,6 +184,7 @@ describe('EcpayController 站內付取得 Token', () => {
     ).resolves.toEqual({
       expiresAt: new Date('2025-01-01T04:30:00Z'),
       merchantTradeNo: MERCHANT_TRADE_NO,
+      serverType: 'Stage',
       token: 'token',
     });
     expect(ordersService.canReadOrderById).toHaveBeenCalledWith(

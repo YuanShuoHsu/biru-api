@@ -323,6 +323,7 @@ export class EcpayController {
     return {
       expiresAt: fromEcpayDateTime(TokenExpireDate),
       merchantTradeNo: order.merchantTradeNo,
+      serverType: this.ecpayEmbeddedService.serverType,
       token: Token,
     };
   }

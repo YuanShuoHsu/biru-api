@@ -107,7 +107,10 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
-import { isEmbeddedPaymentMethod } from '../ecpay/ecpay-payment-routes.js';
+import {
+  isEmbeddedPaymentMethod,
+  paymentIntegrationOf,
+} from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import {
   LOW_STOCK_REACHED_EVENT,
@@ -545,6 +548,7 @@ export class OrdersService {
       ...toActiveInvoice(found),
       customerProvidedCup: ownCupOrderIds.has(found.id),
       expectedPoints: expectedPoints.get(found.id) ?? null,
+      paymentIntegration: paymentIntegrationOf(found.paymentMethod),
       returnedPayments: returnedPayments.get(found.id) ?? [],
     };
   }
@@ -1159,6 +1163,7 @@ export class OrdersService {
         ...toActiveInvoice(found),
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
+        paymentIntegration: paymentIntegrationOf(found.paymentMethod),
         returnedPayments: returnedPayments.get(found.id) ?? [],
       })),
       total,
