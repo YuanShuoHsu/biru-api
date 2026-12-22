@@ -64,7 +64,12 @@ import {
   UNDERIVABLE_LABELS,
   type RecipeLabels,
 } from '../inventory/recipe-labels.js';
-import { ownedByStore } from '../menus/store-catalog-reads.js';
+import {
+  isSectionHidden,
+  loadHiddenSectionIds,
+  loadSectionParents,
+  ownedByStore,
+} from '../menus/store-catalog-reads.js';
 
 import { notFoundError } from './catalog-errors.js';
 import {
@@ -87,6 +92,7 @@ const SORT_NULLS: Partial<Record<StoreCatalogItemField, NullsAs>> = {
 
 export type StoreCatalogItem = WithImageRef<CatalogItem> & {
   catalogSectionName: LocalizedText | null;
+  catalogSectionHidden: boolean;
   listing: {
     menuItemId: string;
     listed: boolean;
@@ -106,6 +112,7 @@ export type CatalogItemListing = {
 };
 
 export type StoreCatalogSection = WithImageRef<CatalogSection> & {
+  hiddenByParent: boolean;
   settings: Pick<MenuSection, 'hidden' | 'kitchenStationId'>;
 };
 
@@ -127,6 +134,17 @@ export type StoreCatalogModifier = WithImageRef<CatalogModifier> & {
 @Injectable()
 export class StoreCatalogService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+
+  private async hiddenSectionIds(organizationId: string) {
+    const [storeMenu] = await this.db
+      .select({ id: menu.id })
+      .from(menu)
+      .where(eq(menu.organizationId, organizationId));
+
+    return storeMenu
+      ? loadHiddenSectionIds(this.db, storeMenu.id)
+      : new Set<string>();
+  }
 
   private async firstOffers(
     menuItemIds: string[],
@@ -288,8 +306,16 @@ export class StoreCatalogService {
     const menuItemIds = rows.flatMap(({ menuItemId }) =>
       menuItemId ? [menuItemId] : [],
     );
-    const [data, offerByMenuItemId, labels] = await Promise.all([
+    const [
+      data,
+      parentSectionIdOf,
+      hiddenSectionIds,
+      offerByMenuItemId,
+      labels,
+    ] = await Promise.all([
       withImageRefs(this.db, catalogItem, rows),
+      loadSectionParents(this.db, organizationId),
+      this.hiddenSectionIds(organizationId),
       this.firstOffers(menuItemIds),
       recipeLabelsOf(this.db, organizationId, menuItemIds),
     ]);
@@ -300,6 +326,11 @@ export class StoreCatalogService {
 
         return {
           ...row,
+          catalogSectionHidden: isSectionHidden(
+            parentSectionIdOf,
+            hiddenSectionIds,
+            row.catalogSectionId,
+          ),
           listing: menuItemId
             ? {
                 menuItemId,
@@ -337,9 +368,24 @@ export class StoreCatalogService {
         asc(catalogSection.id),
       );
 
+    const parentSectionIdOf = new Map(
+      rows.map(({ id, parentCatalogSectionId }) => [
+        id,
+        parentCatalogSectionId,
+      ]),
+    );
+    const hiddenSectionIds = new Set(
+      rows.flatMap(({ id, hidden }) => (hidden ? [id] : [])),
+    );
+
     return (await withImageRefs(this.db, catalogSection, rows)).map(
       ({ hidden, kitchenStationId, ...row }) => ({
         ...row,
+        hiddenByParent: isSectionHidden(
+          parentSectionIdOf,
+          hiddenSectionIds,
+          row.parentCatalogSectionId,
+        ),
         settings: {
           hidden: hidden ?? false,
           kitchenStationId,
