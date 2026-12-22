@@ -559,6 +559,7 @@
     "orderNotFound": "找不到這筆訂單",
     "orderQrSecretNeverRotated": "QR code 尚未更換過，沒有可還原的舊版",
     "orderQrSessionNotFound": "點餐連線已失效，請重新掃描 QR code",
+    "orderRefunded": "這筆訂單已有退款，無法退回待付款",
     "orderReviewLocked": "回饋只能在首次送出後 7 天內修改",
     "orderReviewNotFound": "找不到這則回饋",
     "orderReviewReplyExpired": "這筆訪客訂單已超過個資保存期限，回覆會被清除，無法再回覆",

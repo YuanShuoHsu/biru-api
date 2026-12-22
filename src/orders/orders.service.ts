@@ -1538,7 +1538,13 @@ export class OrdersService {
           offerStockChanged,
           updated: [updated],
         } = await this.runTransition(tx, rule, [current.id]);
-        if (!updated) throw badRequestError('statusChanged');
+        if (!updated)
+          throw badRequestError(
+            toStatus === 'OrderPaymentDue' &&
+              (await tx.$count(refund, eq(refund.orderId, current.id)))
+              ? 'orderRefunded'
+              : 'statusChanged',
+          );
 
         if (offerStockChanged.size) changedOfferStock.add(current.id);
         for (const id of fired) firedOrders.add(id);

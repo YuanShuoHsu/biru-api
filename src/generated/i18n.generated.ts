@@ -652,6 +652,7 @@ export type I18nTranslations = {
             "orderNotFound": string;
             "orderQrSecretNeverRotated": string;
             "orderQrSessionNotFound": string;
+            "orderRefunded": string;
             "orderReviewLocked": string;
             "orderReviewNotFound": string;
             "orderReviewReplyExpired": string;
