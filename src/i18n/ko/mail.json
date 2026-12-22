@@ -369,5 +369,33 @@
     "subject": "{productName} SMTP 테스트",
     "text": "이 이메일을 받으셨다면 SMTP 설정이 올바르게 되어 있습니다."
   },
-  "unknown_device": "미확인"
+  "unknown_device": "미확인",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}: 주문 {orderNumber}의 결제 한 건을 환불해야 합니다",
+    "title": "환불해야 할 결제가 있습니다",
+    "intro_manual": "{organizationName}의 주문 {orderNumber}에 주문에 반영할 수 없는 결제가 들어왔고, 입금이 확인되었습니다. {paymentMethod}에는 환불 API가 없으므로 {where}에서 아래 거래 번호로 전액 환불한 뒤, 관리자 페이지의 처리 필요 항목에서 \"환불 완료\"를 눌러 주세요.",
+    "intro_failed": "{organizationName}의 주문 {orderNumber}에 주문에 반영할 수 없는 결제가 들어왔고, 자동 환불을 ECPay가 거절했습니다. ECPay 가맹점 관리자에서 아래 거래 번호로 전액 환불한 뒤, 관리자 페이지의 처리 필요 항목에서 \"환불 완료\"를 눌러 주세요.",
+    "details": "환불할 결제",
+    "payment_method": "결제 수단: {paymentMethod}",
+    "trade_no": "ECPay 거래 번호: {tradeNo}",
+    "merchant_trade_no": "가맹점 거래 번호: {merchantTradeNo}",
+    "amount": "환불 금액: {amount}",
+    "reason": "사유: {reason}",
+    "error": "ECPay 메시지: {error}",
+    "keep_hint": "이 결제만 환불하세요. 주문에 이미 반영된 결제는 환불하지 마세요.",
+    "reasons": {
+      "duplicate": "주문이 이미 결제되어 이 결제는 중복 결제입니다",
+      "cancelled": "결제 시점에 주문이 이미 취소되어 복구할 수 없었습니다",
+      "amountMismatch": "결제 금액이 주문 금액과 다릅니다"
+    },
+    "where": {
+      "iPASS": "iPASS MONEY 가맹점 관리자",
+      "Jkopay": "JKOPAY 가맹점 관리자",
+      "TWQR": "O'Pay 가맹점 관리자 또는 앱",
+      "WeiXin": "O'Pay 가맹점 관리자 또는 앱"
+    },
+    "action": "처리 필요 항목 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼이 작동하지 않으면 아래 URL을 복사해 브라우저에 붙여 넣으세요."
+  }
 }

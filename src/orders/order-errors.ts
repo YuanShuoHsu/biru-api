@@ -28,6 +28,7 @@ export const orderErrorCodes = [
   'notAwaitingPayment',
   'notOwnCupItem',
   'onlinePaymentNotRequired',
+  'orderAlreadyPaid',
   'orderExportTooLarge',
   'orderItemNotFound',
   'orderItemRefunded',

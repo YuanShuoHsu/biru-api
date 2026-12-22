@@ -15,6 +15,7 @@ export const refundErrorCodes = [
   'notPaid',
   'notRefundable',
   'nothingToRefund',
+  'paymentNotAwaitingRefund',
   'quantityExceeded',
   'resultUnknown',
 ] as const;

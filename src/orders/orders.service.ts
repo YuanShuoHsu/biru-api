@@ -2197,6 +2197,31 @@ export class OrdersService {
     }));
   }
 
+  async findPaymentAttemptsToRecheck(
+    orderId: string,
+  ): Promise<ReconcilableAttempt[]> {
+    return this.db
+      .select({
+        integration: ecpayPaymentAttempt.integration,
+        merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
+        paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
+      })
+      .from(ecpayPaymentAttempt)
+      .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
+      .where(
+        and(
+          eq(ecpayPaymentAttempt.orderId, orderId),
+          eq(order.orderStatus, 'OrderPaymentDue'),
+          isNull(ecpayPaymentAttempt.refundStatus),
+          or(
+            eq(ecpayPaymentAttempt.integration, 'aio'),
+            isNotNull(ecpayPaymentAttempt.paymentRequestedAt),
+          ),
+        ),
+      )
+      .orderBy(desc(ecpayPaymentAttempt.createdAt));
+  }
+
   async markReconciled(orderIds: string[]): Promise<void> {
     if (!orderIds.length) return;
 

@@ -75,6 +75,21 @@ export const toGetIssueQuery = (data: {
   };
 };
 
+export const toPaidResult = (result: {
+  MerchantTradeNo: string;
+  PaymentDate: string;
+  PaymentTypeChargeFee: string;
+  TradeAmt: string;
+  TradeNo: string;
+}): Record<string, string> => ({
+  MerchantTradeNo: result.MerchantTradeNo,
+  PaymentDate: result.PaymentDate,
+  PaymentTypeChargeFee: result.PaymentTypeChargeFee,
+  RtnCode: '1',
+  TradeAmt: result.TradeAmt,
+  TradeNo: result.TradeNo,
+});
+
 export const QUERY_INTERVAL_MS = 300;
 
 export const sleep = (ms: number): Promise<void> =>

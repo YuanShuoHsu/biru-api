@@ -38,11 +38,16 @@ const ordersService = {
   recordPaymentResult: vi.fn(),
 };
 
+const previousPayment = {
+  recoverPreviousPayment: vi.fn(),
+};
+
 const controller = new EcpayController(
   {} as never,
   callbackLog as never,
   {} as never,
   embeddedService,
+  previousPayment as never,
   {} as never,
   ordersService as never,
   configService,
@@ -82,6 +87,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   callbackLog.record.mockResolvedValue('log');
   ordersService.isEmbeddedPaymentAttempt.mockResolvedValue(true);
+  previousPayment.recoverPreviousPayment.mockResolvedValue(false);
 });
 
 describe('EcpayController 站內付取得 Token', () => {
@@ -139,6 +145,20 @@ describe('EcpayController 站內付取得 Token', () => {
       'embeddedPaymentUnavailable',
     );
     expect(getToken).not.toHaveBeenCalled();
+  });
+
+  it('前一筆付款查到已付款時不再建立付款嘗試', async () => {
+    ordersService.canReadOrderById.mockResolvedValue(true);
+    previousPayment.recoverPreviousPayment.mockResolvedValue(true);
+
+    await expect(
+      controller.createEmbeddedToken(dto, null),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'orderAlreadyPaid' },
+    });
+    expect(previousPayment.recoverPreviousPayment).toHaveBeenCalledWith('o1');
+    expect(ordersService.createPaymentAttempt).not.toHaveBeenCalled();
   });
 
   it('以站內付建立付款嘗試並回傳 Token', async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "2e0bf70f-89d6-472a-b8c5-1d246f555627",
+  "id": "df2cb941-e758-40fd-a0b9-06080fe70238",
   "prevId": "f40f39e4-1713-4f41-ad82-c8bd8b3be62d",
   "version": "7",
   "dialect": "postgresql",
@@ -9038,12 +9038,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "notified_at": {
-          "name": "notified_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -9118,12 +9112,6 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": true
-        },
-        "retention_reminded_at": {
-          "name": "retention_reminded_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",

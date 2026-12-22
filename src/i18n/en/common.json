@@ -546,6 +546,7 @@
     "notAwaitingPayment": "This order can no longer be paid. The payment deadline may have passed or its status has changed.",
     "notOwnCupItem": "This item is not served in the customer's own cup",
     "onlinePaymentNotRequired": "This order does not need to be paid online.",
+    "orderAlreadyPaid": "An earlier payment for this order has already gone through, so there is no need to pay again.",
     "orderExportTooLarge": "More than {max} orders match. Narrow the filters (for example, by created time) and export again.",
     "orderItemNotFound": "This item could not be found in the order.",
     "orderItemRefunded": "This item has been fully refunded.",
@@ -659,6 +660,7 @@
     "notPaid": "This order has not been paid and cannot be refunded",
     "notRefundable": "This order cannot be refunded in its current status",
     "nothingToRefund": "There is nothing left to refund",
+    "paymentNotAwaitingRefund": "This payment isn't waiting for a manual refund. Someone may have closed it already.",
     "quantityExceeded": "Only {remaining} of \"{name}\" can still be refunded",
     "resultUnknown": "The refund was submitted but ECPay has not confirmed the result. Do not retry — the system will reconcile it automatically and update this refund once confirmed."
   },

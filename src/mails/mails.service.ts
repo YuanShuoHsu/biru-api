@@ -20,8 +20,10 @@ import {
 import { isLanguage, pickLanguage } from '../common/utils/language.js';
 import { notBanned } from '../common/utils/users.js';
 import { type Language } from '../db/schema/enums.js';
+import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attempts.js';
 import type { UnitCode } from '../db/schema/inventory.js';
 import type { MemberTier } from '../db/schema/member-tiers.js';
+import type { PaymentMethod } from '../db/schema/orders.js';
 import {
   memberRoleEnum,
   organization,
@@ -952,6 +954,139 @@ export class MailsService {
         title: this.i18n.t('mail.missing_clock_out.title', translate),
         trouble_hint: this.i18n.t(
           'mail.attendance_notification.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendUnmatchedPaymentRefund({
+    alert,
+    path,
+    recipient: { email, lang: recipientLang },
+  }: {
+    alert: {
+      amount: string | null;
+      currency: string;
+      merchantTradeNo: string;
+      orderNumber: string;
+      organizationName: string;
+      paymentMethod: PaymentMethod;
+      refundError: string | null;
+      refundReason: EcpayAttemptRefundReason | null;
+      refundStatus: 'failed' | 'manual';
+      tradeNo: string | null;
+    };
+    path: string;
+    recipient: { email: string; lang: Language | null };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const paymentMethod = this.i18n.t(
+      `common.reports.paymentMethods.${alert.paymentMethod}`,
+      options,
+    );
+    const manualPlatform =
+      alert.refundStatus === 'manual' &&
+      (alert.paymentMethod === 'iPASS' ||
+        alert.paymentMethod === 'Jkopay' ||
+        alert.paymentMethod === 'TWQR' ||
+        alert.paymentMethod === 'WeiXin')
+        ? alert.paymentMethod
+        : null;
+    const translate = {
+      args: {
+        orderNumber: alert.orderNumber,
+        organizationName: alert.organizationName,
+        paymentMethod,
+        productName,
+        where: manualPlatform
+          ? this.i18n.t(
+              `mail.unmatched_payment_refund.where.${manualPlatform}`,
+              options,
+            )
+          : '',
+      },
+      lang,
+    };
+    const line = (
+      key:
+        | 'amount'
+        | 'error'
+        | 'merchant_trade_no'
+        | 'payment_method'
+        | 'reason'
+        | 'trade_no',
+      args: Record<string, string>,
+    ) => this.i18n.t(`mail.unmatched_payment_refund.${key}`, { args, lang });
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.unmatched_payment_refund.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.unmatched_payment_refund.action', options),
+        groups: [
+          {
+            heading: this.i18n.t(
+              'mail.unmatched_payment_refund.details',
+              options,
+            ),
+            items: [
+              line('payment_method', { paymentMethod }),
+              ...(alert.tradeNo
+                ? [line('trade_no', { tradeNo: alert.tradeNo })]
+                : []),
+              line('merchant_trade_no', {
+                merchantTradeNo: alert.merchantTradeNo,
+              }),
+              ...(alert.amount
+                ? [
+                    line('amount', {
+                      amount: new Intl.NumberFormat(lang, {
+                        currency: alert.currency,
+                        style: 'currency',
+                        trailingZeroDisplay: 'stripIfInteger',
+                      }).format(Number(alert.amount)),
+                    }),
+                  ]
+                : []),
+              ...(alert.refundReason
+                ? [
+                    line('reason', {
+                      reason: this.i18n.t(
+                        `mail.unmatched_payment_refund.reasons.${alert.refundReason}`,
+                        options,
+                      ),
+                    }),
+                  ]
+                : []),
+              ...(alert.refundStatus === 'failed' && alert.refundError
+                ? [line('error', { error: alert.refundError })]
+                : []),
+              this.i18n.t('mail.unmatched_payment_refund.keep_hint', options),
+            ],
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: manualPlatform
+          ? this.i18n.t('mail.unmatched_payment_refund.intro_manual', translate)
+          : this.i18n.t(
+              'mail.unmatched_payment_refund.intro_failed',
+              translate,
+            ),
+        productName,
+        salutation: this.i18n.t(
+          'mail.unmatched_payment_refund.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.unmatched_payment_refund.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.unmatched_payment_refund.trouble_hint',
           options,
         ),
         url,

@@ -126,7 +126,7 @@ export class MemberTierNotificationsService {
     );
   }
 
-  // 先 commit 認領再寄信：在 transaction 內等 SMTP 會占住連線，也會讓要更新狀態列的付款一起等
+  // 先 commit 認領再寄信：在 transaction 內等 SMTP 會占住連線
   private async notifyChange(
     member: Pick<User, 'email' | 'id' | 'lang'>,
     now: Date,
@@ -202,6 +202,7 @@ export class MemberTierNotificationsService {
     return true;
   }
 
+  // 先 commit 認領再寄信：在 transaction 內等 SMTP，要更新狀態列的付款會一起等
   private async remind(status: MemberTierStatus): Promise<boolean> {
     const { expiresAt, tier, userId } = status;
     const points = await this.memberTiers.pointsToRetain(status);

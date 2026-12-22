@@ -546,6 +546,7 @@
     "notAwaitingPayment": "支払期限を過ぎたか、状態が変更されたため、この注文はお支払いできません",
     "notOwnCupItem": "この商品はマイカップの注文ではありません",
     "onlinePaymentNotRequired": "この注文はオンライン決済の必要がありません",
+    "orderAlreadyPaid": "この注文は以前のお支払いがすでに完了しているため、再度お支払いいただく必要はありません",
     "orderExportTooLarge": "条件に一致する注文が {max} 件を超えています。絞り込み（作成日時など）を狭めてから再度エクスポートしてください",
     "orderItemNotFound": "この注文にその品目が見つかりません",
     "orderItemRefunded": "この品目は全数返金済みです",
@@ -659,6 +660,7 @@
     "notPaid": "この注文は未払いのため返金できません",
     "notRefundable": "現在のステータスでは返金できません",
     "nothingToRefund": "返金できる商品がありません",
+    "paymentNotAwaitingRefund": "この入金は手動返金待ちではありません。すでに誰かが完了済みにした可能性があります",
     "quantityExceeded": "「{name}」は残り {remaining} 点のみ返金できます",
     "resultUnknown": "返金を送信しましたが、ECPay からの結果がまだ届いていません。再操作はしないでください。システムが自動的に照合し、確認後にこの返金の状態を更新します。"
   },

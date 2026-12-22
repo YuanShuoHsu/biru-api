@@ -369,5 +369,33 @@
     "subject": "{productName} SMTP 測試",
     "text": "如果您收到這封郵件，代表 SMTP 設定正確。"
   },
-  "unknown_device": "未知"
+  "unknown_device": "未知",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}：訂單 {orderNumber} 有一筆款項要退回給顧客",
+    "title": "有一筆款項要退回",
+    "intro_manual": "{organizationName} 的訂單 {orderNumber} 收到一筆不能認列的付款，款項已入帳。{paymentMethod}沒有退款 API，請到{where}依下方交易編號全額退款，退完後到後台待處理按「已退款」結案。",
+    "intro_failed": "{organizationName} 的訂單 {orderNumber} 收到一筆不能認列的付款，系統自動退刷時綠界拒絕。請到綠界廠商後台依下方交易編號全額退刷，退完後到後台待處理按「已退款」結案。",
+    "details": "要退回的付款",
+    "payment_method": "付款方式：{paymentMethod}",
+    "trade_no": "綠界交易編號：{tradeNo}",
+    "merchant_trade_no": "特店交易編號：{merchantTradeNo}",
+    "amount": "退款金額：{amount}",
+    "reason": "原因：{reason}",
+    "error": "綠界訊息：{error}",
+    "keep_hint": "只退這一筆。訂單已認列的付款不要退。",
+    "reasons": {
+      "duplicate": "同一張訂單已有付款，這筆是重複付款",
+      "cancelled": "付款時訂單已取消，且無法恢復",
+      "amountMismatch": "付款金額與訂單金額不符"
+    },
+    "where": {
+      "iPASS": "iPASS MONEY 商家後台",
+      "Jkopay": "街口支付商家後台",
+      "TWQR": "歐付寶商家後台或 App",
+      "WeiXin": "歐付寶商家後台或 App"
+    },
+    "action": "查看待處理",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  }
 }

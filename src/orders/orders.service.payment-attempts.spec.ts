@@ -294,6 +294,30 @@ describe('OrdersService.createPaymentAttempt', () => {
     ).toEqual(['r2-open']);
   });
 
+  it('重新付款前只帶出可能已扣款、尚未標記待退回的付款嘗試，新到舊排列', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
+         ('p1', '{"name":"客人"}', 'counter', '41', 'OrderPaymentDue', 'Credit', 'c41', 'org', 100, now()),
+         ('p2', '{"name":"客人"}', 'counter', '42', 'OrderProcessing', 'Credit', 'c42', 'org', 100, now());
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, payment_requested_at, refund_status, refund_reason, created_at) values
+         ('p1-aio', 'p1', 'aio', null, null, null, now() - interval '9 minutes'),
+         ('p1-token-only', 'p1', 'embedded', null, null, null, now() - interval '8 minutes'),
+         ('p1-refunding', 'p1', 'aio', null, 'pending', 'duplicate', now() - interval '7 minutes'),
+         ('p1-embedded', 'p1', 'embedded', now() - interval '6 minutes', null, null, now() - interval '6 minutes'),
+         ('p2-aio', 'p2', 'aio', null, null, null, now());`,
+    );
+
+    await expect(
+      service.findPaymentAttemptsToRecheck('p1'),
+    ).resolves.toMatchObject([
+      { integration: 'embedded', merchantTradeNo: 'p1-embedded' },
+      { integration: 'aio', merchantTradeNo: 'p1-aio' },
+    ]);
+    await expect(service.findPaymentAttemptsToRecheck('p2')).resolves.toEqual(
+      [],
+    );
+  });
+
   describe('收到款但訂單不能認列', () => {
     const paid = (merchantTradeNo: string, tradeNo: string) => ({
       MerchantTradeNo: merchantTradeNo,
