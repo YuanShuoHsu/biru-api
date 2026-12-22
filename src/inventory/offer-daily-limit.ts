@@ -449,7 +449,6 @@ export const stockChanges = async (
     eligibleQuantity?: EligibleQuantity | null;
     inventoryLevel?: QuantitativeValuePatch | null;
   },
-  kind: keyof typeof DAILY_LIMITED = 'offer',
 ): Promise<
   Partial<Pick<Offer, 'dailyLimit' | 'dailyLimitResetOn'>> & {
     inventoryLevel: QuantitativeValue | null | undefined;
@@ -457,13 +456,12 @@ export const stockChanges = async (
 > => {
   let inventoryLevel: QuantitativeValue | null | undefined;
   if (patch !== undefined) {
-    const { table } = DAILY_LIMITED[kind];
     const [current] =
       id && patch
         ? await tx
-            .select({ inventoryLevel: table.inventoryLevel })
-            .from(table)
-            .where(eq(table.id, id))
+            .select({ inventoryLevel: offer.inventoryLevel })
+            .from(offer)
+            .where(eq(offer.id, id))
             .for('update')
         : [];
     inventoryLevel = mergeInventoryLevel(current?.inventoryLevel, patch);
@@ -471,13 +469,11 @@ export const stockChanges = async (
 
   return {
     inventoryLevel,
-    ...(await dailyLimitChanges(
-      tx,
-      organizationId,
-      id,
-      { dailyLimit, eligibleQuantity, inventoryLevel },
-      kind,
-    )),
+    ...(await dailyLimitChanges(tx, organizationId, id, {
+      dailyLimit,
+      eligibleQuantity,
+      inventoryLevel,
+    })),
   };
 };
 

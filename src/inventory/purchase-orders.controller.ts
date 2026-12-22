@@ -59,7 +59,7 @@ export class PurchaseOrdersController {
   @Get()
   @Roles({ purchasing: ['read'] }, 'organizationSlug')
   @ApiOkResponse({ type: PurchaseOrderListResponseDto })
-  @ApiOperation({ summary: '查詢採購單列表，新的在前' })
+  @ApiOperation({ summary: '查詢採購單列表，預設新的在前' })
   findAll(
     @OrganizationId() organizationId: string,
     @Query() query: PurchaseOrderQueryDto,

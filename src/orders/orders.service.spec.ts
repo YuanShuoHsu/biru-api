@@ -47,7 +47,7 @@ const resolvedItems = [
 
 const dtoOf = (overrides: Partial<CreateOrderDto> = {}) =>
   ({
-    customer: { name: '王小明' },
+    customer: { name: '王小明', telephone: '+886912345678' },
     invoice: { type: 'B2C' },
     items: [],
     mode: 'counter',
@@ -244,6 +244,26 @@ describe('OrdersService.createOrder', () => {
       ).rejects.toThrow('cashUnavailableForMode');
       expect(db.query.organization.findFirst).not.toHaveBeenCalled();
     });
+
+    it.each([undefined, '+886223456789'])(
+      '走站內付的付款方式沒有合格的信箱或手機時不建單（%s）',
+      async (telephone) => {
+        const { db, service } = createService();
+
+        await expect(
+          service.createOrder(
+            'slug',
+            dtoOf({ customer: { name: '王小明', telephone } }),
+            null,
+            'zh-TW',
+            null,
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'paymentContactRequired' },
+        });
+        expect(db.query.organization.findFirst).not.toHaveBeenCalled();
+      },
+    );
 
     it.each(['ApplePay', 'Credit'] as const)(
       '店內平板送出 %s 會被擋',

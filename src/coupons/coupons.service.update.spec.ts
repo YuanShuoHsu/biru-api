@@ -29,7 +29,9 @@ describe('CouponsService.update', () => {
   });
 
   beforeEach(async () => {
-    await client.exec('truncate coupon, organization cascade');
+    await client.exec(
+      'truncate coupon, organization, catalog_item, catalog_section cascade',
+    );
   });
 
   it('送 null 會清除最低消費、總量上限、每人上限與效期', async () => {
@@ -223,10 +225,99 @@ describe('CouponsService.update', () => {
     ).resolves.toMatchObject({ isActive: false });
   });
 
+  const seedCatalog = () =>
+    client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('org', 'org', 'org', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+        ('other', 'other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into catalog_section (id, owner_organization_id, name) values
+        ('coffee', null, '{"zh-TW":"咖啡"}'),
+        ('dessert', null, '{"zh-TW":"甜點"}'),
+        ('drinks', null, '{"zh-TW":"飲品"}'),
+        ('org-section', 'org', '{"zh-TW":"本店限定"}');
+      insert into catalog_item (id, owner_organization_id, catalog_section_id, name) values
+        ('latte', null, 'coffee', '{"zh-TW":"拿鐵"}'),
+        ('org-item', 'org', 'coffee', '{"zh-TW":"本店拿鐵"}');
+    `);
+
+  const itemCoupon = {
+    code: 'ITEM',
+    discountType: 'fixed' as const,
+    discountValue: 20,
+    menuItemIds: ['latte'],
+    scope: 'item' as const,
+  };
+
+  it.each([
+    ['全部店家', null],
+    ['多間店家', ['org', 'other']],
+  ])('指定品牌品項的券可以適用%s', async (_, applicableOrganizationIds) => {
+    await seedCatalog();
+
+    await expect(
+      service.create({
+        ...itemCoupon,
+        applicableOrganizationIds,
+        menuSectionIds: ['coffee'],
+      }),
+    ).resolves.toMatchObject({
+      applicableOrganizationIds,
+      menuItemIds: ['latte'],
+      menuSectionIds: ['coffee'],
+    });
+  });
+
+  it.each([
+    ['品項', { menuItemIds: ['org-item'] }],
+    ['分類', { menuSectionIds: ['org-section'] }],
+    ['需同點的分類', { requiredMenuSectionIds: ['org-section'] }],
+  ])('指定單店獨家的%s時只能適用該店', async (_, targets) => {
+    await seedCatalog();
+    const exclusive = { response: { code: 'itemScopeExclusiveTarget' } };
+
+    for (const applicableOrganizationIds of [null, ['other'], ['org', 'other']])
+      await expect(
+        service.create({
+          ...itemCoupon,
+          ...targets,
+          applicableOrganizationIds,
+        }),
+      ).rejects.toMatchObject(exclusive);
+
+    const { id } = await service.create({
+      ...itemCoupon,
+      ...targets,
+      applicableOrganizationIds: ['org'],
+    });
+    await expect(
+      service.update(id, { applicableOrganizationIds: null }),
+    ).rejects.toMatchObject(exclusive);
+  });
+
+  it('指定的品項或分類不在目錄時拒絕；券上原有、後來被刪的不擋', async () => {
+    await seedCatalog();
+    const notFound = { response: { code: 'itemScopeTargetNotFound' } };
+
+    await expect(
+      service.create({ ...itemCoupon, menuItemIds: ['latte', 'gone'] }),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      service.create({ ...itemCoupon, menuSectionIds: ['gone'] }),
+    ).rejects.toMatchObject(notFound);
+
+    const { id } = await service.create(itemCoupon);
+    await client.exec(`delete from catalog_item where id = 'latte'`);
+
+    await expect(
+      service.update(id, { discountValue: 30, menuItemIds: ['latte'] }),
+    ).resolves.toMatchObject({ menuItemIds: ['latte'] });
+    await expect(
+      service.update(id, { menuItemIds: ['latte', 'gone'] }),
+    ).rejects.toMatchObject(notFound);
+  });
+
   it('改回整單券時清除原本指定的品項、分類、最多折幾份與需同點的分類', async () => {
-    await client.exec(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'org', 'org', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
-    );
+    await seedCatalog();
     const { id, requiredMenuSectionIds } = await service.create({
       applicableOrganizationIds: ['org'],
       code: 'ITEM',

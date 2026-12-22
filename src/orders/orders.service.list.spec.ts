@@ -138,7 +138,7 @@ describe('OrdersService.listOrders', () => {
     ).toEqual([
       { id: 'c', paymentIntegration: null },
       { id: 'b', paymentIntegration: null },
-      { id: 'a', paymentIntegration: 'aio' },
+      { id: 'a', paymentIntegration: 'embedded' },
     ]);
   });
 
