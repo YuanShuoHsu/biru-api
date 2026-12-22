@@ -20,7 +20,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { ecpayCallbackLog } from '../../db/schema/ecpay-callback-logs.js';
 import { ecpayPaymentAttempt } from '../../db/schema/ecpay-payment-attempts.js';
-import { invoice } from '../../db/schema/invoices.js';
+import { invoice, invoicePrintJob } from '../../db/schema/invoices.js';
 import { order } from '../../db/schema/orders.js';
 import { organization } from '../../db/schema/organizations.js';
 import { refund } from '../../db/schema/refunds.js';
@@ -58,7 +58,7 @@ export class EcpayAttentionService {
     const settleStale = new Date(now - SETTLE_GRACE_MS);
     const issueStale = new Date(now - ISSUE_GRACE_MS);
 
-    const [refunds, invoices, problems, callbacks, unmatched] =
+    const [refunds, invoices, unknownPrints, problems, callbacks, unmatched] =
       await Promise.all([
         this.db
           .select({
@@ -108,6 +108,27 @@ export class EcpayAttentionService {
             ),
           )
           .orderBy(desc(invoice.createdAt))
+          .limit(LIMIT_PER_TYPE),
+
+        this.db
+          .select({
+            confirmationNumber: order.confirmationNumber,
+            occurredAt: invoicePrintJob.updatedAt,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+          })
+          .from(invoicePrintJob)
+          .innerJoin(invoice, eq(invoice.id, invoicePrintJob.invoiceId))
+          .innerJoin(order, eq(order.id, invoice.orderId))
+          .where(
+            and(
+              eq(invoicePrintJob.organizationId, organizationId),
+              eq(invoicePrintJob.status, 'unknown'),
+              eq(invoice.status, 'issued'),
+              lt(invoicePrintJob.updatedAt, settleStale),
+            ),
+          )
+          .orderBy(desc(invoicePrintJob.updatedAt))
           .limit(LIMIT_PER_TYPE),
 
         this.db
@@ -229,6 +250,11 @@ export class EcpayAttentionService {
           status === 'issuing'
             ? ('invoiceStuck' as const)
             : ('invoiceOverdue' as const),
+      })),
+      ...unknownPrints.map((row) => ({
+        ...row,
+        detail: null,
+        type: 'invoicePrintUnknown' as const,
       })),
       ...problems.map((row) => ({
         ...row,
