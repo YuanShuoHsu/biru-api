@@ -11,6 +11,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -19,6 +20,8 @@ import {
   sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { UAParser } from 'ua-parser-js';
+
 import {
   buildDateFilterCondition,
   buildFilterCondition,
@@ -207,6 +210,13 @@ const USER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   role: 'last',
 };
 
+// 要與 biru-admin 的 formatUserAgent 相同，否則搜尋與畫面對不上
+const deviceNameOf = (userAgent: string) => {
+  const { browser, os } = new UAParser(userAgent).getResult();
+
+  return [browser.name, os.name].filter(Boolean).join(' · ') || null;
+};
+
 const USER_SESSION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   userAgent: 'last',
   ipAddress: 'last',
@@ -335,8 +345,22 @@ export class UsersService {
     const { session } = schema;
     const impersonator = alias(user, 'impersonator');
 
+    const userAgents = await this.db
+      .selectDistinct({ userAgent: session.userAgent })
+      .from(session)
+      .where(and(eq(session.userId, userId), isNotNull(session.userAgent)));
+    const deviceName = userAgents.length
+      ? sql`CASE ${session.userAgent} ${sql.join(
+          userAgents.map(
+            ({ userAgent }) =>
+              sql`WHEN ${userAgent} THEN ${deviceNameOf(userAgent!)}::text`,
+          ),
+          sql` `,
+        )} END`
+      : sql`NULL::text`;
+
     const fieldMap = {
-      userAgent: session.userAgent,
+      userAgent: deviceName,
       ipAddress: session.ipAddress,
       createdAt: session.createdAt,
       expiresAt: session.expiresAt,
@@ -359,7 +383,7 @@ export class UsersService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(session.userAgent, `%${escapeLike(value)}%`),
+          ilike(deviceName, `%${escapeLike(value)}%`),
           ilike(session.ipAddress, `%${escapeLike(value)}%`),
           ilike(localTimeText(session.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(session.expiresAt), `%${escapeLike(value)}%`),

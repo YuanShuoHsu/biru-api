@@ -238,6 +238,7 @@
   "equipment": {
     "equipmentMaintenanceInFuture": "保守の完了日時に未来の日時は指定できません。",
     "equipmentMaintenanceIntervalRequired": "メンテナンスの周期を日数、提供数、またはその両方で設定してください。",
+    "equipmentMaintenanceLogNotFound": "この保守記録が見つかりません。削除された可能性があります。",
     "equipmentMaintenanceMenuItemsRequired": "提供数を数えるメニュー品目を選択してください。",
     "equipmentMaintenanceTaskNotFound": "この保守項目が見つかりません。削除された可能性があります。",
     "equipmentMenuItemNotFound": "選択したメニュー品目の一部が見つかりません。削除されたか、この店舗の品目ではない可能性があります。",
@@ -493,6 +494,33 @@
     "operatingCostNotFound": "この固定費が見つかりません。削除された可能性があります",
     "personnelInputTax": "人件費には統一発票がないため、仕入税額控除の対象にできません"
   },
+  "orderDetails": {
+    "discount": "割引",
+    "notInvoice": "統一発票ではありません（抽選対象外）",
+    "orderNumber": "注文 {orderNumber}",
+    "refunded": "返金済み",
+    "refundedQuantity": "{quantity} 点返金済み",
+    "servingTemperatureLevels": {
+      "Hot": "ホット",
+      "LessIce": "氷少なめ",
+      "LightIce": "氷ごく少なめ",
+      "NoIce": "氷なし",
+      "RegularIce": "氷普通",
+      "Warm": "ぬるめ"
+    },
+    "sweetnessLevels": {
+      "FullSugar": "砂糖普通",
+      "HalfSugar": "砂糖半分",
+      "LessSugar": "砂糖少なめ",
+      "LightSugar": "砂糖控えめ",
+      "MinimalSugar": "砂糖ごく少なめ",
+      "NoSugar": "無糖"
+    },
+    "tableNumber": "テーブル {tableNumber}",
+    "title": "ご利用明細",
+    "total": "合計",
+    "totalAfterRefund": "返金後の金額"
+  },
   "orderModes": {
     "counter": "店頭お持ち帰り",
     "dineIn": "店内",
@@ -502,13 +530,14 @@
   "orders": {
     "cardUnavailableOnTablet": "店内タブレットではクレジットカードと Apple Pay をご利用いただけません。別のお支払い方法をお選びください",
     "cashUnavailableForMode": "この注文方法では現金でお支払いいただけません",
-    "cupAlreadyReceived": "この商品のカップはすでに受け取り済みです",
     "eligibleQuantityExceeded": "「{name}」は1回のご注文につき {maxValue} 個までです",
     "embeddedPaymentAlreadyRequested": "このお支払いはすでに送信されています。ページを更新して結果をご確認いただくか、お支払いを最初からやり直してください",
     "embeddedPaymentUnavailable": "このお支払い方法はこのページではご利用いただけません。別のお支払い方法をお選びください",
     "idempotencyConflict": "注文内容が変更されました。もう一度送信してください。",
     "inStoreQrCodeRequired": "店内の QR コードを読み取ってご注文ください",
     "invalidTable": "テーブルの QR コードが無効です。テーブルの QR コードを読み取り直してください",
+    "invoicePrinterNotConfigured": "インボイスプリンターが設定されていないため、明細を印刷できません",
+    "invoicePrinterOffline": "インボイスプリンターがオフラインです。電源とネットワークを確認してからもう一度お試しください",
     "memberEligibleQuantityExceeded": "「{name}」はお一人様1日 {maxValue} 個までです。本日はすでに {purchased} 個ご購入済みのため、あと {remaining} 個ご購入いただけます",
     "menuChanged": "メニューが更新されました。カートの内容をご確認ください",
     "menuItemInsufficientStock": "「{name}」の残りが足りません。数量を減らすか、別の品目をお選びください",
@@ -520,12 +549,11 @@
     "modifierUnavailable": "「{name}」は現在ご提供できません",
     "modifierUnavailableForMode": "「{name}」はこの注文方法ではご利用いただけません",
     "notAwaitingPayment": "支払期限を過ぎたか、状態が変更されたため、この注文はお支払いできません",
-    "notOwnCupItem": "この商品はマイカップの注文ではありません",
     "onlinePaymentNotRequired": "この注文はオンライン決済の必要がありません",
     "orderAlreadyPaid": "この注文は以前のお支払いがすでに完了しているため、再度お支払いいただく必要はありません",
+    "orderDetailNotPrintable": "明細を印刷できるのは支払い済みの注文のみです",
     "orderExportTooLarge": "条件に一致する注文が {max} 件を超えています。絞り込み（作成日時など）を狭めてから再度エクスポートしてください",
     "orderItemNotFound": "この注文にその品目が見つかりません",
-    "orderItemRefunded": "この品目は全数返金済みです",
     "orderNotDelivered": "フィードバックは注文の完了後にのみ送信できます",
     "orderNotFound": "この注文が見つかりません",
     "orderQrSecretNeverRotated": "QR コードはまだ再発行されていないため、元に戻せる以前のバージョンはありません",

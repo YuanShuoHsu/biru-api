@@ -26,8 +26,6 @@ import {
   isNull,
   lt,
   ne,
-  not,
-  notExists,
   notInArray,
   or,
   sql,
@@ -161,6 +159,10 @@ import type {
   ExpectedPointsResponseDto,
 } from './dto/expected-points.dto.js';
 import type {
+  OrderQuoteDto,
+  OrderQuoteResponseDto,
+} from './dto/order-quote.dto.js';
+import type {
   KitchenOrderResponseDto,
   KitchenOrdersQueryDto,
 } from './dto/kitchen-orders.dto.js';
@@ -178,7 +180,6 @@ import {
   type OrderPaginationQueryDto,
 } from './dto/order-pagination-query.dto.js';
 import type {
-  OrderItemResponseDto,
   OrderReceiptResponseDto,
   OrderResponseDto,
   ReturnedPaymentDto,
@@ -203,11 +204,7 @@ import {
   type OrderTransitionRule,
   toAdminOrder,
 } from './order-transitions.js';
-import {
-  awaitsCustomerCup,
-  awaitsCustomerCupSql,
-  isOwnCupItem,
-} from './own-cup.js';
+import { ownCupItemSql } from './own-cup.js';
 import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
 import { paymentUnavailableReason } from './payment-availability.js';
 import { pickupHoursError } from './pickup-hours.js';
@@ -538,13 +535,16 @@ export class OrdersService {
     });
     if (!found) throw notFoundError('orderNotFound');
 
-    const [expectedPoints, returnedPayments] = await Promise.all([
-      this.pointsService.expectedPoints([found.id]),
-      this.findReturnedPayments([found.id]),
-    ]);
+    const [expectedPoints, ownCupOrderIds, returnedPayments] =
+      await Promise.all([
+        this.pointsService.expectedPoints([found.id]),
+        this.ownCupOrderIdsOf([found.id]),
+        this.findReturnedPayments([found.id]),
+      ]);
 
     return {
       ...toActiveInvoice(found),
+      customerProvidedCup: ownCupOrderIds.has(found.id),
       expectedPoints: expectedPoints.get(found.id) ?? null,
       returnedPayments: returnedPayments.get(found.id) ?? [],
     };
@@ -580,6 +580,14 @@ export class OrdersService {
         ]);
 
     return returned;
+  }
+
+  async quote(
+    organizationSlug: string,
+    { items, mode }: OrderQuoteDto,
+  ): Promise<OrderQuoteResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+    return this.orderPricingService.quoteOrderItems(org.id, items, mode);
   }
 
   async estimatePoints(
@@ -1149,14 +1157,17 @@ export class OrdersService {
     ]);
 
     const orderIds = data.map(({ id }) => id);
-    const [expectedPoints, returnedPayments] = await Promise.all([
-      this.pointsService.expectedPoints(orderIds),
-      this.findReturnedPayments(orderIds),
-    ]);
+    const [expectedPoints, ownCupOrderIds, returnedPayments] =
+      await Promise.all([
+        this.pointsService.expectedPoints(orderIds),
+        this.ownCupOrderIdsOf(orderIds),
+        this.findReturnedPayments(orderIds),
+      ]);
 
     return {
       data: data.map((found) => ({
         ...toActiveInvoice(found),
+        customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
         returnedPayments: returnedPayments.get(found.id) ?? [],
       })),
@@ -1293,31 +1304,9 @@ export class OrdersService {
               this.db
                 .select({ id: orderItem.id })
                 .from(orderItem)
-                .where(
-                  and(
-                    eq(orderItem.orderId, order.id),
-                    stationItem,
-                    not(awaitsCustomerCupSql),
-                  ),
-                ),
+                .where(and(eq(orderItem.orderId, order.id), stationItem)),
             )
           : undefined,
-        or(
-          notExists(
-            this.db
-              .select({ id: orderItem.id })
-              .from(orderItem)
-              .where(eq(orderItem.orderId, order.id)),
-          ),
-          exists(
-            this.db
-              .select({ id: orderItem.id })
-              .from(orderItem)
-              .where(
-                and(eq(orderItem.orderId, order.id), not(awaitsCustomerCupSql)),
-              ),
-          ),
-        ),
       ),
       orderBy: [
         asc(sql`COALESCE(${order.fireAt}, ${order.firedAt})`),
@@ -1365,11 +1354,7 @@ export class OrdersService {
 
     return found.flatMap((current) => {
       const items = current.items
-        .filter(
-          (item) =>
-            (!stationItems || stationItems.has(item.id)) &&
-            !awaitsCustomerCup(item),
-        )
+        .filter((item) => !stationItems || stationItems.has(item.id))
         .map((item) => ({
           ...item,
           refundedQuantity: refundedQuantities.get(item.id) ?? 0,
@@ -1437,12 +1422,12 @@ export class OrdersService {
     return this.listPublicBoardByOrganizationId(org.id);
   }
 
-  listPublicBoardByOrganizationId(
+  async listPublicBoardByOrganizationId(
     organizationId: string,
   ): Promise<OrderBoardItemDto[]> {
     const now = Date.now();
 
-    return this.db
+    const found = await this.db
       .select({
         orderId: order.id,
         orderNumber: order.orderNumber,
@@ -1468,6 +1453,50 @@ export class OrdersService {
         ),
       )
       .orderBy(asc(BOARD_AT), asc(order.createdAt), asc(order.id));
+
+    const ownCupOrderIds = await this.ownCupOrderIdsOf(
+      found.map(({ orderId }) => orderId),
+    );
+
+    return found.map((item) => ({
+      ...item,
+      customerProvidedCup: ownCupOrderIds.has(item.orderId),
+    }));
+  }
+
+  private async ownCupOrderIdsOf(orderIds: string[]): Promise<Set<string>> {
+    if (!orderIds.length) return new Set();
+
+    const items = await this.db
+      .select({
+        id: orderItem.id,
+        orderId: orderItem.orderId,
+        orderQuantity: orderItem.orderQuantity,
+      })
+      .from(orderItem)
+      .where(and(inArray(orderItem.orderId, orderIds), ownCupItemSql));
+    if (!items.length) return new Set();
+
+    const refundedQuantities = refundedQuantitiesOf(
+      await this.db
+        .select({ items: refund.items })
+        .from(refund)
+        .where(
+          inArray(
+            refund.orderId,
+            items.map(({ orderId }) => orderId),
+          ),
+        ),
+    );
+
+    return new Set(
+      items
+        .filter(
+          ({ id, orderQuantity }) =>
+            (refundedQuantities.get(id) ?? 0) < orderQuantity,
+        )
+        .map(({ orderId }) => orderId),
+    );
   }
 
   async applyTransitions(
@@ -1694,63 +1723,6 @@ export class OrdersService {
     } satisfies OrderUpdatedEvent);
 
     return { ...found, ...updated };
-  }
-
-  async receiveOrderItemCup(
-    organizationSlug: string,
-    orderId: string,
-    orderItemId: string,
-  ): Promise<OrderItemResponseDto> {
-    const org = await this.getOrgBySlug(organizationSlug);
-
-    const received = await this.db.transaction(async (tx) => {
-      const [found] = await tx
-        .select({ orderStatus: order.orderStatus })
-        .from(order)
-        .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
-        .for('update');
-      if (!found) throw notFoundError('orderNotFound');
-      if (found.orderStatus !== 'OrderProcessing')
-        throw badRequestError('statusChanged');
-
-      const [item] = await tx
-        .select()
-        .from(orderItem)
-        .where(
-          and(eq(orderItem.id, orderItemId), eq(orderItem.orderId, orderId)),
-        );
-      if (!item) throw notFoundError('orderItemNotFound');
-      if (!isOwnCupItem(item)) throw badRequestError('notOwnCupItem');
-
-      if (
-        (refundedQuantitiesOf(
-          await tx
-            .select({ items: refund.items })
-            .from(refund)
-            .where(eq(refund.orderId, orderId)),
-        ).get(item.id) ?? 0) >= item.orderQuantity
-      )
-        throw badRequestError('orderItemRefunded');
-
-      const [updated] = await tx
-        .update(orderItem)
-        .set({ cupReceivedAt: new Date() })
-        .where(
-          and(eq(orderItem.id, orderItemId), isNull(orderItem.cupReceivedAt)),
-        )
-        .returning();
-      if (!updated) throw conflictError('cupAlreadyReceived');
-
-      return updated;
-    });
-
-    this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
-      orderId,
-      organizationId: org.id,
-      prepEstimateChanged: true,
-    } satisfies OrderUpdatedEvent);
-
-    return received;
   }
 
   async createPaymentAttempt(

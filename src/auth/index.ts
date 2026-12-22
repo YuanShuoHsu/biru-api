@@ -62,6 +62,7 @@ import { isValidOpeningHours } from '../common/utils/opening-hours.js';
 import { db } from '../db/index.js';
 import * as schema from '../db/schema/index.js';
 import { eraseOrderPersonalData } from '../orders/guest-personal-data.js';
+import { newQrSecret } from '../orders/order-qr-token.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { MailsService } from '../mails/mails.service.js';
@@ -476,6 +477,13 @@ export const createAuth = (
                         organization.name,
                       ]),
                     ),
+                  })
+                  .onConflictDoNothing();
+                await tx
+                  .insert(schema.organizationQrSecret)
+                  .values({
+                    organizationId: organization.id,
+                    secret: newQrSecret(),
                   })
                   .onConflictDoNothing();
                 await tx
