@@ -1210,6 +1210,103 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
   });
 });
 
+describe('OrderPricingService.quoteOrderItems', () => {
+  it('每列回傳單價與小計，點不了的列回傳原因且不計入合計', async () => {
+    const service = createService([latte], [], { price: '100.25' });
+
+    await expect(
+      service.quoteOrderItems(
+        'org',
+        [
+          cartItemOf({ quantity: 2 }),
+          cartItemOf({ menuItemId: 'deleted' }),
+          cartItemOf(),
+        ],
+        'counter',
+      ),
+    ).resolves.toEqual({
+      items: [
+        { amount: '200.50', unavailable: null, unitPrice: '100.25' },
+        {
+          amount: null,
+          unavailable: {
+            code: 'menuChanged',
+            message: 'common.orders.menuChanged',
+          },
+          unitPrice: null,
+        },
+        { amount: '100.25', unavailable: null, unitPrice: '100.25' },
+      ],
+      subtotal: '301.00',
+    });
+  });
+
+  it('自備杯折抵算進單價，與送單的單價相同', async () => {
+    const service = createService(
+      [latte],
+      [],
+      null,
+      [
+        {
+          menuItemId: latte.id,
+          modifierGroup: {
+            id: 'sealing',
+            maxSelectionCount: 1,
+            minSelectionCount: 0,
+            modifiers: [],
+          },
+        },
+      ],
+      [
+        {
+          availability: 'InStock',
+          availableModes: ['counter'],
+          catalogModifier: { customerProvidedCup: true },
+          displayName: { 'zh-TW': '自備杯' },
+          id: 'own-cup',
+          modifierGroup: {
+            displayName: { 'zh-TW': '封口方式' },
+            menuId: MENU_ID,
+          },
+          modifierGroupId: 'sealing',
+          priceAdjustment: null,
+        },
+      ],
+    );
+    const items = [
+      cartItemOf({ modifiers: { sealing: ['own-cup'] }, quantity: 3 }),
+    ];
+
+    const [ordered] = await service.resolveOrderItems('org', items, 'counter');
+    const quote = await service.quoteOrderItems('org', items, 'counter');
+
+    expect(quote).toEqual({
+      items: [
+        { amount: '285.00', unavailable: null, unitPrice: ordered.unitPrice },
+      ],
+      subtotal: '285.00',
+    });
+  });
+
+  it('沒有品項時不載入菜單，合計為 0', async () => {
+    const findTakeawayPackaging = vi.fn();
+    const service = createService(
+      [latte],
+      [],
+      null,
+      [],
+      [],
+      [],
+      findTakeawayPackaging,
+    );
+
+    await expect(
+      service.quoteOrderItems('org', [], 'counter'),
+    ).resolves.toEqual({ items: [], subtotal: '0.00' });
+    expect(findTakeawayPackaging).not.toHaveBeenCalled();
+  });
+});
+
 describe('選項限購以選了它的品項與加購份數合計，登入會員另加今日已買', () => {
   const oat = {
     availability: 'InStock',

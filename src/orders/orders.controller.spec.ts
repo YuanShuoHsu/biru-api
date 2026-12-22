@@ -13,6 +13,7 @@ describe('OrdersController 店內平板', () => {
   const findPaymentMethods = vi.fn().mockResolvedValue([]);
   const controller = new OrdersController(
     {} as never,
+    {} as never,
     {
       renewSession: vi.fn().mockResolvedValue(null),
     } as unknown as OrderQrService,

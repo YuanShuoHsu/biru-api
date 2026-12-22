@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
 import { XMLParser } from 'fast-xml-parser';
 
@@ -23,7 +23,9 @@ export type PrintResult = {
 
 export type PrintEntry = { id: string; receipt: string };
 
-export const newPrintJobId = () => randomUUID().replace(/-/g, '');
+// printjobid 限 1–30 字元
+// https://download4.epson.biz/sec_pubs/pos/reference_en/epos_device/ref_epos_device_xml_en_printermessages_typeprinttype.html
+export const newPrintJobId = () => randomBytes(15).toString('hex');
 
 const xmlParser = new XMLParser({
   attributeNamePrefix: '',

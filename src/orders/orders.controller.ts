@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseEnumPipe,
   Patch,
@@ -14,6 +15,7 @@ import {
 import {
   ApiCreatedResponse,
   ApiHeader,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
@@ -55,6 +57,7 @@ import {
   ExpectedPointsDto,
   ExpectedPointsResponseDto,
 } from './dto/expected-points.dto.js';
+import { OrderQuoteDto, OrderQuoteResponseDto } from './dto/order-quote.dto.js';
 import {
   KitchenOrderResponseDto,
   KitchenOrdersQueryDto,
@@ -81,6 +84,7 @@ import {
 } from './dto/order-response.dto.js';
 import { orderAccessToken } from './order-access-token.js';
 import { OrderCsvService } from './order-csv.service.js';
+import { OrderDetailPrintService } from './order-detail-print.service.js';
 import {
   ORDER_QR_SESSION_COOKIE,
   setOrderQrSessionCookie,
@@ -95,6 +99,7 @@ import { PrepEstimateService } from './prep-estimate.service.js';
 export class OrdersController {
   constructor(
     private readonly orderCsvService: OrderCsvService,
+    private readonly orderDetailPrintService: OrderDetailPrintService,
     private readonly orderQrService: OrderQrService,
     private readonly ordersService: OrdersService,
     private readonly prepEstimateService: PrepEstimateService,
@@ -157,6 +162,16 @@ export class OrdersController {
       dto,
       session?.user.id || null,
     );
+  }
+
+  @Post('quote')
+  @Throttle({ default: { limit: 300, ttl: minutes(1) } })
+  @ApiOperation({ summary: '計算購物車金額，不建立訂單' })
+  quote(
+    @Param('organizationSlug') organizationSlug: string,
+    @Body() dto: OrderQuoteDto,
+  ): Promise<OrderQuoteResponseDto> {
+    return this.ordersService.quote(organizationSlug, dto);
   }
 
   @Get()
@@ -287,6 +302,20 @@ export class OrdersController {
       orderId,
       dto,
     );
+  }
+
+  @Post(':orderId/detail/print')
+  @HttpCode(204)
+  @Roles({ order: ['update'] }, 'organizationSlug')
+  @ApiNoContentResponse()
+  @ApiOperation({
+    summary: '列印給客人的消費明細（送到發票印表機；付款後的訂單才可）',
+  })
+  printDetail(
+    @Param('organizationSlug') organizationSlug: string,
+    @Param('orderId') orderId: string,
+  ): Promise<void> {
+    return this.orderDetailPrintService.enqueue(organizationSlug, orderId);
   }
 
   @Post(':orderId/items/:orderItemId/cup-received')

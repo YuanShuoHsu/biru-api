@@ -238,6 +238,7 @@
   "equipment": {
     "equipmentMaintenanceInFuture": "The maintenance completion time can't be later than now.",
     "equipmentMaintenanceIntervalRequired": "Set a maintenance interval in days, servings, or both.",
+    "equipmentMaintenanceLogNotFound": "This maintenance record couldn't be found. It may have been deleted.",
     "equipmentMaintenanceMenuItemsRequired": "Choose the menu items whose servings count toward this maintenance.",
     "equipmentMaintenanceTaskNotFound": "This maintenance task couldn't be found. It may have been deleted.",
     "equipmentMenuItemNotFound": "Some of the selected menu items couldn't be found in this store. They may have been deleted.",
@@ -493,6 +494,33 @@
     "operatingCostNotFound": "This fixed cost could not be found. It may have been deleted.",
     "personnelInputTax": "Personnel costs have no tax invoice, so their input tax can't be deductible."
   },
+  "orderDetails": {
+    "discount": "Discount",
+    "notInvoice": "Not a uniform invoice; not valid for the invoice lottery",
+    "orderNumber": "Order {orderNumber}",
+    "refunded": "Refunded",
+    "refundedQuantity": "{quantity} refunded",
+    "servingTemperatureLevels": {
+      "Hot": "Hot",
+      "LessIce": "Less ice",
+      "LightIce": "Light ice",
+      "NoIce": "No ice",
+      "RegularIce": "Regular ice",
+      "Warm": "Warm"
+    },
+    "sweetnessLevels": {
+      "FullSugar": "Full sugar",
+      "HalfSugar": "Half sugar",
+      "LessSugar": "Less sugar",
+      "LightSugar": "Light sugar",
+      "MinimalSugar": "Minimal sugar",
+      "NoSugar": "No sugar"
+    },
+    "tableNumber": "Table {tableNumber}",
+    "title": "Order details",
+    "total": "Total",
+    "totalAfterRefund": "Total after refund"
+  },
   "orderModes": {
     "counter": "In-store takeout",
     "dineIn": "Dine-in",
@@ -509,6 +537,8 @@
     "idempotencyConflict": "Your order details have changed. Please submit again.",
     "inStoreQrCodeRequired": "Please order by scanning the QR code in store.",
     "invalidTable": "This table QR code is invalid. Please scan the QR code on your table again.",
+    "invoicePrinterNotConfigured": "No invoice printer is set up, so the order details can't be printed",
+    "invoicePrinterOffline": "The invoice printer is offline. Check its power and network, then try again",
     "memberEligibleQuantityExceeded": "\"{name}\" is limited to {maxValue} per member per day. You've bought {purchased} today and can buy {remaining} more",
     "menuChanged": "The menu has changed. Please review your cart",
     "menuItemInsufficientStock": "Not enough \"{name}\" left. Please order fewer or choose another item",
@@ -523,6 +553,7 @@
     "notOwnCupItem": "This item is not served in the customer's own cup",
     "onlinePaymentNotRequired": "This order does not need to be paid online.",
     "orderAlreadyPaid": "An earlier payment for this order has already gone through, so there is no need to pay again.",
+    "orderDetailNotPrintable": "Only paid orders can have their details printed",
     "orderExportTooLarge": "More than {max} orders match. Narrow the filters (for example, by created time) and export again.",
     "orderItemNotFound": "This item could not be found in the order.",
     "orderItemRefunded": "This item has been fully refunded.",
