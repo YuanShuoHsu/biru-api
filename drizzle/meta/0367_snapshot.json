@@ -1,5 +1,5 @@
 {
-  "id": "289ccfe1-0158-4e45-86f6-a77fbf528830",
+  "id": "a8c6f730-87b0-4d8f-9af0-f8ad5cc67a05",
   "prevId": "7d6bbe85-517f-4098-8926-c0042b35e0cb",
   "version": "7",
   "dialect": "postgresql",
@@ -9307,7 +9307,7 @@
           "name": "name",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "description": {
           "name": "description",
@@ -9897,7 +9897,7 @@
           "name": "name",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "description": {
           "name": "description",
@@ -10128,13 +10128,13 @@
           "name": "modifier_group_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "display_name": {
           "name": "display_name",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "image": {
           "name": "image",
@@ -12321,7 +12321,7 @@
           "name": "secret",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "previous_secret": {
           "name": "previous_secret",
@@ -12333,7 +12333,8 @@
           "name": "rotated_at",
           "type": "timestamp",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},

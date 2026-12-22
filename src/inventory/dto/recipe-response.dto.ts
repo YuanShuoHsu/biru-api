@@ -30,7 +30,8 @@ export class RecipeResponseDto {
   @ApiPropertyOptional() menuItemId: string | null;
   @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
   menuItemName: LocalizedText | null;
-  @ApiPropertyOptional() modifierId: string | null;
+  @ApiPropertyOptional({ description: '對應的目錄選項 id' })
+  modifierId: string | null;
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
   @ApiProperty() recipeYield: number;
   @ApiPropertyOptional() recipeYieldQuantity: string | null;

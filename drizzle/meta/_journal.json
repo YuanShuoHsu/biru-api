@@ -2574,8 +2574,15 @@
     {
       "idx": 367,
       "version": "7",
-      "when": 1797931702798,
-      "tag": "0367_organization_qr_secret_required",
+      "when": 1797930712204,
+      "tag": "0367_catalog_store_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 368,
+      "version": "7",
+      "when": 1797932667837,
+      "tag": "0368_organization_qr_secret_required",
       "breakpoints": true
     }
   ]
