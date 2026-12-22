@@ -75,6 +75,10 @@ import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 
 import {
+  INVOICE_ISSUE_FAILED_EVENT,
+  type InvoiceIssueFailedEvent,
+} from '../../events/invoice-issue-failed.event.js';
+import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
 } from '../../events/order-updated.event.js';
@@ -131,6 +135,12 @@ const toAddressText = (seller: SellerAddress): string | undefined =>
     .filter(Boolean)
     .join('') || undefined;
 
+const isNotIssued = (
+  error: unknown,
+): error is BadGatewayException | EcpayInvoiceNotIssuedError =>
+  error instanceof BadGatewayException ||
+  error instanceof EcpayInvoiceNotIssuedError;
+
 const RETRY_DELAY_MS = 10 * 60 * 1000;
 
 const RETRY_BATCH_SIZE = 20;
@@ -156,6 +166,18 @@ export class EcpayOrderInvoiceService {
     } satisfies OrderUpdatedEvent);
   }
 
+  private emitIssueFailed(
+    orderId: string,
+    previousAttemptAt: Date | null,
+    error: unknown,
+  ) {
+    this.eventEmitter.emit(INVOICE_ISSUE_FAILED_EVENT, {
+      orderId,
+      previousAttemptAt,
+      rejection: isNotIssued(error) ? error.message : null,
+    } satisfies InvoiceIssueFailedEvent);
+  }
+
   @OnEvent(ORDER_PAID_EVENT, { async: true })
   async handleOrderPaid({ orderId }: OrderPaidEvent): Promise<void> {
     await this.issueQuietly(orderId);
@@ -168,7 +190,11 @@ export class EcpayOrderInvoiceService {
     await this.reconcileIssuingInvoices(staleBefore);
 
     const candidates = await this.db
-      .select({ orderId: invoice.orderId })
+      .select({
+        orderId: invoice.orderId,
+        relateNumber: invoice.relateNumber,
+        updatedAt: invoice.updatedAt,
+      })
       .from(invoice)
       .innerJoin(order, eq(order.id, invoice.orderId))
       .where(
@@ -183,10 +209,13 @@ export class EcpayOrderInvoiceService {
       .orderBy(asc(invoice.updatedAt))
       .limit(RETRY_BATCH_SIZE);
 
-    for (const [index, { orderId }] of candidates.entries()) {
+    for (const [
+      index,
+      { orderId, relateNumber, updatedAt },
+    ] of candidates.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
-      await this.issueQuietly(orderId);
+      await this.issueQuietly(orderId, relateNumber ? updatedAt : null);
     }
   }
 
@@ -197,6 +226,7 @@ export class EcpayOrderInvoiceService {
         orderId: invoice.orderId,
         organizationId: order.sellerId,
         relateNumber: invoice.relateNumber,
+        updatedAt: invoice.updatedAt,
       })
       .from(invoice)
       .innerJoin(order, eq(order.id, invoice.orderId))
@@ -212,7 +242,7 @@ export class EcpayOrderInvoiceService {
 
     for (const [
       index,
-      { id, orderId, organizationId, relateNumber },
+      { id, orderId, organizationId, relateNumber, updatedAt },
     ] of stuck.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
@@ -250,6 +280,8 @@ export class EcpayOrderInvoiceService {
           .update(invoice)
           .set({ updatedAt: new Date() })
           .where(and(eq(invoice.id, id), eq(invoice.status, 'issuing')));
+
+        this.emitIssueFailed(orderId, updatedAt, error);
       }
     }
   }
@@ -266,7 +298,10 @@ export class EcpayOrderInvoiceService {
     return this.issue(orderId, organizationId);
   }
 
-  private async issueQuietly(orderId: string): Promise<Invoice | undefined> {
+  private async issueQuietly(
+    orderId: string,
+    previousAttemptAt: Date | null = null,
+  ): Promise<Invoice | undefined> {
     try {
       return await this.issue(orderId);
     } catch (error) {
@@ -276,6 +311,7 @@ export class EcpayOrderInvoiceService {
         `Failed to issue invoice for order ${orderId}`,
         error instanceof Error ? error.stack : String(error),
       );
+      this.emitIssueFailed(orderId, previousAttemptAt, error);
     }
   }
 
@@ -377,10 +413,7 @@ export class EcpayOrderInvoiceService {
 
       return result;
     } catch (error) {
-      if (
-        error instanceof BadGatewayException ||
-        error instanceof EcpayInvoiceNotIssuedError
-      )
+      if (isNotIssued(error))
         await this.db
           .update(invoice)
           .set({ status: 'pending' })

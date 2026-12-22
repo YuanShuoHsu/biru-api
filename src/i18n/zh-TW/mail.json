@@ -401,6 +401,23 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}：訂單 {orderNumber} 的發票沒有開出來",
+    "title": "發票沒有開出來",
+    "intro": "{organizationName} 的訂單 {orderNumber} 已收款，但發票沒有開出來。問題解決前，每天早上 9 點後會再提醒一次。",
+    "details": "目前狀況",
+    "unissued": "未開立的發票：共 {unissued} 張",
+    "rejection": "綠界訊息：{rejection}",
+    "no_response": "綠界沒有回覆開立結果。系統每 10 分鐘會查證，但不會自動重開這張發票。",
+    "check": "要檢查的項目",
+    "check_words": "到綠界廠商後台的字軌與配號設定，確認本期字軌已新增、已啟用，而且號碼還沒用完。",
+    "check_buyer": "只有這張訂單失敗時，請核對客人的統一編號、載具或捐贈碼。",
+    "check_ecpay": "請到綠界廠商後台，用收款時間與金額查詢這張發票有沒有開立。",
+    "keep_hint": "系統每 10 分鐘會自動重開，請先不要到綠界後台另外開立，以免同一筆交易重複開發票。",
+    "action": "查看待處理",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "smtp_test": {
     "subject": "{productName} SMTP 測試",
     "text": "如果您收到這封郵件，代表 SMTP 設定正確。"

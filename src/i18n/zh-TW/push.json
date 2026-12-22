@@ -28,6 +28,11 @@
     "title": "{organizationName}：發票機離線",
     "body": "發票機沒有回應，請檢查電源與網路。"
   },
+  "staff_invoice_failed": {
+    "title": "{organizationName}：發票沒有開出來",
+    "body": "訂單 {orderNumber} 的發票送出後沒有收到綠界的結果，系統每 10 分鐘會向綠界查證。目前共有 {unissued} 張未開立。",
+    "body_rejected": "訂單 {orderNumber} 的發票被綠界拒絕：{rejection}。系統每 10 分鐘會再試一次，目前共有 {unissued} 張未開立。"
+  },
   "staff_order_problem": {
     "title": "{organizationName}：付款異常",
     "body": "{orderNumber} 號訂單付款異常，請查看。"
