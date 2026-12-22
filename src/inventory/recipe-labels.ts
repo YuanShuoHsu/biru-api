@@ -11,8 +11,6 @@ import {
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
-import type { LABEL_FIELDS } from './dto/create-ingredient.dto.js';
-
 // https://www.bsmi.gov.tw/wSite/public/Data/f1247018671891.pdf （包裝食品宣稱為素食之標示規定，衛署食字第0970402575號）
 export const VEGETARIAN_CATEGORIES = [
   'Vegan',
@@ -60,23 +58,6 @@ export const vegetarianCategoryOf = ({
   return 'Vegan';
 };
 
-// 標示欄位都有預設值，全為預設值時分不出「沒填」與「都不含」，一律當成沒填
-export const hasLabelsSql = (
-  table: Record<(typeof LABEL_FIELDS)[number], PgColumn>,
-): SQL<boolean> =>
-  sql<boolean>`coalesce(${sql.join(
-    [
-      sql`${table.animalOrigins} is not null`,
-      sql`cardinality(${table.allergens}) > 0`,
-      table.containsEgg,
-      table.containsFivePungent,
-      table.containsMeat,
-      table.containsMilk,
-      table.geneticallyModified,
-    ],
-    sql` or `,
-  )}, false)`;
-
 const line = alias(recipeIngredient, 'label_line');
 const used = alias(ingredient, 'label_used');
 const sourceLine = alias(recipeIngredient, 'label_source_line');
@@ -101,7 +82,7 @@ export const recipeLabelsSql = (
     ${recipe.menuItemId} AS menu_item_id,
     ${recipe.modifierId} AS modifier_id,
     exists(select 1 from ${recipeIngredient} as ${line} where ${line.recipeId} = ${recipe.id}) AS derivable,
-    coalesce((select bool_and(${hasLabelsSql(material)}) ${materialsSql}), false) AS complete,
+    coalesce((select bool_and(coalesce(${material.labelsConfirmed}, false)) ${materialsSql}), false) AS complete,
     ${sql.join(
       LABELED_ANIMALS.map(
         (animal) =>

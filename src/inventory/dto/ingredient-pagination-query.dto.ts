@@ -67,7 +67,7 @@ export class IngredientPaginationQueryDto extends PaginationQueryDto {
   lowStock?: 'true';
 
   @ApiPropertyOptional({
-    description: '只列出還沒填標示的食材',
+    description: '只列出還沒確認標示的食材',
     enum: ['true'],
   })
   @IsOptional()

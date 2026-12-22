@@ -383,6 +383,7 @@ describe('MenusService localized text filters and sorting', () => {
         unitCode: 'GRM',
         containsMeat: true,
         animalOrigins: { beef: ['US', 'AU', 'US'] },
+        labelsConfirmed: true,
       });
       await db.insert(recipeIngredient).values({
         id: 'latte-beef',

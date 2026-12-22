@@ -36,6 +36,7 @@ const LABEL_FLAGS = [
   'containsEgg',
   'containsMilk',
   'containsFivePungent',
+  'labelsConfirmed',
 ] as const;
 
 const LABEL_LISTS = ['porkOrigins', 'beefOrigins', 'allergens'] as const;
@@ -169,6 +170,7 @@ export class IngredientImportService {
         '',
         '',
         '',
+        'false',
         'false',
         'false',
         'false',

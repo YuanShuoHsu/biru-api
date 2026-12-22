@@ -546,6 +546,7 @@ describe('來源食譜', () => {
         { allergens: ['Egg' as const] },
         { geneticallyModified: true },
         { containsFivePungent: true },
+        { labelsConfirmed: true },
       ]) {
         expect(await codeOf(ingredients.update(sauce.id, labels))).toBe(
           'labelsOnSourcedIngredient',
@@ -579,6 +580,7 @@ describe('來源食譜', () => {
         eligibleQuantity: '1',
         eligibleQuantityUnitCode: 'KGM',
         geneticallyModified: true,
+        labelsConfirmed: true,
         name: { 'zh-TW': '培根' },
         organizationId: ORG,
         price: '320',
@@ -592,6 +594,7 @@ describe('來源食譜', () => {
         animalOrigins: null,
         containsMeat: false,
         geneticallyModified: false,
+        labelsConfirmed: false,
       });
     });
 

@@ -1,0 +1,1 @@
+ALTER TABLE "ingredient" ADD COLUMN "labels_confirmed" boolean DEFAULT false NOT NULL;

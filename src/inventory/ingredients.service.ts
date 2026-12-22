@@ -9,7 +9,6 @@ import {
   ilike,
   isNotNull,
   isNull,
-  not,
   or,
   sql,
   type Column,
@@ -82,7 +81,6 @@ import {
   unitPriceOf,
   unitPriceSql,
 } from './pricing.js';
-import { hasLabelsSql } from './recipe-labels.js';
 
 const trackedOnly = (column: Column) =>
   sql`case when ${ingredient.unlimitedStock} then null else ${column} end`;
@@ -128,6 +126,7 @@ const UNLABELED = {
   containsMeat: false,
   containsMilk: false,
   geneticallyModified: false,
+  labelsConfirmed: false,
 } satisfies Partial<Ingredient>;
 
 const animalOriginsOf = (
@@ -153,10 +152,12 @@ const setsLabels = (
     labels.containsFivePungent ||
     labels.containsMeat ||
     labels.containsMilk ||
-    labels.geneticallyModified,
+    labels.geneticallyModified ||
+    labels.labelsConfirmed,
   );
 
-const isMissingLabels = (row: Ingredient) => !row.recipeId && !setsLabels(row);
+const isMissingLabels = (row: Ingredient) =>
+  !row.recipeId && !row.labelsConfirmed;
 
 @Injectable()
 export class IngredientsService {
@@ -234,7 +235,10 @@ export class IngredientsService {
       eq(ingredient.organizationId, organizationId),
       lowStock ? lowStockSql : undefined,
       labelsMissing
-        ? and(isNull(ingredient.recipeId), not(hasLabelsSql(ingredient)))
+        ? and(
+            isNull(ingredient.recipeId),
+            eq(ingredient.labelsConfirmed, false),
+          )
         : undefined,
       filterField === 'name' && filterOperator
         ? buildLocalizedTextFilterCondition(

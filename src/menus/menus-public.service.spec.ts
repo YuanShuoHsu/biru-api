@@ -245,6 +245,7 @@ describe('PublicMenusService.findOrderMenu', () => {
         unitCode: 'MLT',
         containsMilk: true,
         allergens: ['Milk'],
+        labelsConfirmed: true,
       },
       {
         id: 'tapioca',
@@ -351,7 +352,7 @@ describe('PublicMenusService.findOrderMenu', () => {
 
       await db
         .update(ingredient)
-        .set({ containsMilk: true })
+        .set({ containsMilk: true, labelsConfirmed: true })
         .where(eq(ingredient.id, 'milk'));
 
       expect(await dietsOf()).toEqual([
