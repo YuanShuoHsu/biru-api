@@ -168,6 +168,7 @@ const createService = ({
   };
   const orderPricingService = {
     assertMemberEligibleQuantities: vi.fn(),
+    quoteOrderItems: vi.fn(),
     resolveOrderItems: vi.fn().mockResolvedValue(resolvedItems),
   };
   const eventEmitter = new EventEmitter2();
@@ -1114,6 +1115,23 @@ describe('OrdersService.createOrder', () => {
         carrierType: null,
       });
     });
+  });
+});
+
+describe('OrdersService.quote', () => {
+  it('以網址上的門市計價', async () => {
+    const { orderPricingService, service } = createService();
+    const quote = { items: [], subtotal: '0.00' };
+    orderPricingService.quoteOrderItems.mockResolvedValue(quote);
+
+    await expect(
+      service.quote('slug', { items: [], mode: 'pickup' }),
+    ).resolves.toEqual(quote);
+    expect(orderPricingService.quoteOrderItems).toHaveBeenCalledWith(
+      ORG_ID,
+      [],
+      'pickup',
+    );
   });
 });
 
