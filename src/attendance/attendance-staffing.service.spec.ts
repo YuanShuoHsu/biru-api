@@ -266,7 +266,7 @@ describe('AttendanceStaffingService', () => {
     });
   });
 
-  it('已排人數只算本店這一週未取消的班，扣掉休息並依團隊分開，沒有團隊的班只計入總數', async () => {
+  it('已排人數只算本店這一週未取消的班，扣掉休息與已核准的請假並依團隊分開，沒有團隊的班只計入總數', async () => {
     const insert = (
       id: string,
       {
@@ -317,6 +317,22 @@ describe('AttendanceStaffingService', () => {
       teamId: null,
     });
 
+    for (const [id, employeeId, status] of [
+      ['approved', 'emp-amy', 'approved'],
+      ['pending', 'emp-ben', 'pending'],
+    ])
+      await client.query(
+        `insert into attendance_request (id, organization_id, employee_id, kind, status, starts_at, ends_at, reason)
+         values ($1, 'org', $2, 'leave', $3, $4, $5, '')`,
+        [
+          `week-${id}`,
+          employeeId,
+          status,
+          new Date(MONDAY_NINE - 60 * MINUTE_MS).toISOString(),
+          new Date(MONDAY_NINE + 30 * MINUTE_MS).toISOString(),
+        ],
+      );
+
     try {
       const { days } = await service.forecast(actorOf('org'), {
         week: '2026-12-21',
@@ -331,9 +347,9 @@ describe('AttendanceStaffingService', () => {
 
       expect(days[0].hours.map(scheduledOf)).toEqual([
         {
-          scheduledStaff: 2,
+          scheduledStaff: 1.5,
           teams: [
-            ['Bar', 1],
+            ['Bar', 0.5],
             ['Empty', 0],
             ['Kitchen', 0],
           ],
@@ -357,7 +373,8 @@ describe('AttendanceStaffingService', () => {
       ]);
     } finally {
       await client.exec(
-        `delete from attendance_shift where id like 'week-%';
+        `delete from attendance_request where id like 'week-%';
+         delete from attendance_shift where id like 'week-%';
          delete from attendance_employee where id = 'emp-fresh'`,
       );
     }
