@@ -1,3 +1,4 @@
+import type { EcpayIntegration } from '../db/schema/ecpay-payment-attempts.js';
 import type { PaymentMethod } from '../db/schema/orders.js';
 
 type AioChoosePayment =
@@ -9,27 +10,28 @@ type EmbeddedChoosePaymentList = '1' | '7' | '11';
 type EcpayPaymentRoute =
   | { integration: 'aio'; choosePayment: AioChoosePayment }
   | {
-      integration: 'embedded';
+      integration: EcpayIntegration;
       choosePayment: AioChoosePayment;
       choosePaymentList: EmbeddedChoosePaymentList;
     };
 
+// integration 是目前實際使用的串接；有 choosePaymentList 的付款方式才能改成 embedded
 export const ECPAY_PAYMENT_ROUTES = {
   ApplePay: {
-    integration: 'embedded',
+    integration: 'aio',
     choosePayment: 'ApplePay',
     choosePaymentList: '7',
   },
   Cash: null,
   Credit: {
-    integration: 'embedded',
+    integration: 'aio',
     choosePayment: 'Credit',
     choosePaymentList: '1',
   },
   iPASS: { integration: 'aio', choosePayment: 'DigitalPayment' },
   Jkopay: { integration: 'aio', choosePayment: 'DigitalPayment' },
   TWQR: {
-    integration: 'embedded',
+    integration: 'aio',
     choosePayment: 'TWQR',
     choosePaymentList: '11',
   },
@@ -38,7 +40,7 @@ export const ECPAY_PAYMENT_ROUTES = {
 
 export type EmbeddedPaymentMethod = {
   [K in PaymentMethod]: (typeof ECPAY_PAYMENT_ROUTES)[K] extends {
-    integration: 'embedded';
+    choosePaymentList: EmbeddedChoosePaymentList;
   }
     ? K
     : never;
@@ -46,5 +48,13 @@ export type EmbeddedPaymentMethod = {
 
 export const isEmbeddedPaymentMethod = (
   paymentMethod: PaymentMethod,
-): paymentMethod is EmbeddedPaymentMethod =>
-  ECPAY_PAYMENT_ROUTES[paymentMethod]?.integration === 'embedded';
+): paymentMethod is EmbeddedPaymentMethod => {
+  const route = ECPAY_PAYMENT_ROUTES[paymentMethod];
+
+  return !!route && 'choosePaymentList' in route;
+};
+
+export const paymentIntegrationOf = (
+  paymentMethod: PaymentMethod,
+): EcpayIntegration | null =>
+  ECPAY_PAYMENT_ROUTES[paymentMethod]?.integration ?? null;

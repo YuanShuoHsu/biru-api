@@ -11,6 +11,7 @@ import {
   isEmbeddedPaymentMethod,
 } from '../ecpay-payment-routes.js';
 
+import type { EmbeddedServerType } from '../dto/embedded-ecpay.dto.js';
 import { EcpayMode } from '../types/ecpay.types.js';
 
 import {
@@ -155,6 +156,7 @@ const toTradeFields = ({ CardInfo, OrderInfo }: EmbeddedPaymentNotice) =>
 
 @Injectable()
 export class EcpayEmbeddedService {
+  readonly serverType: EmbeddedServerType;
   private readonly merchantId: string;
   private readonly hashKey: string;
   private readonly hashIV: string;
@@ -171,6 +173,7 @@ export class EcpayEmbeddedService {
     this.hashKey = configService.getOrThrow('ECPAY_BASE_HASH_KEY');
     this.hashIV = configService.getOrThrow('ECPAY_BASE_HASH_IV');
 
+    this.serverType = getEcpayMode(configService) === 'Test' ? 'Stage' : 'Prod';
     this.apiUrl = getEcpayEmbeddedApiUrl(getEcpayMode(configService));
     this.cashierUrl = getEcpayEmbeddedCashierUrl(getEcpayMode(configService));
 
