@@ -25,6 +25,7 @@ import { UAParser } from 'ua-parser-js';
 import {
   buildDateFilterCondition,
   buildFilterCondition,
+  buildPhoneFilterCondition,
   buildQuickFilterCondition,
   buildStringFilterCondition,
   escapeLike,
@@ -165,7 +166,12 @@ const buildColumnFilterCondition = (
     if (!filterValue && !NO_VALUE_OPERATORS.includes(filterOperator))
       return undefined;
 
-    return buildStringFilterCondition(
+    const buildTextCondition =
+      filterField === 'phoneNumber'
+        ? buildPhoneFilterCondition
+        : buildStringFilterCondition;
+
+    return buildTextCondition(
       user[filterField as StringFilterField],
       filterOperator as TextFilterOperator,
       filterValue ?? '',
@@ -197,6 +203,11 @@ const buildColumnFilterCondition = (
       filterValue,
     );
   }
+};
+
+const USER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  phoneNumber: 'last',
+  role: 'last',
 };
 
 // 要與 biru-admin 的 formatUserAgent 相同，否則搜尋與畫面對不上
@@ -242,6 +253,7 @@ export class UsersService {
         ilike(user.name, `%${escapeLike(value)}%`),
         ilike(user.bio, `%${escapeLike(value)}%`),
         ilike(user.email, `%${escapeLike(value)}%`),
+        buildPhoneFilterCondition(user.phoneNumber, 'contains', value),
         ilike(localTimeText(user.createdAt), `%${escapeLike(value)}%`),
       ],
     });
@@ -257,7 +269,7 @@ export class UsersService {
     const orderBy = orderByDirection(
       sortColumn,
       sortDirection,
-      sortBy === 'role' ? 'last' : undefined,
+      USER_SORT_NULLS[sortBy],
     );
 
     const [data, [{ total }]] = await Promise.all([
@@ -276,6 +288,7 @@ export class UsersService {
           firstName: user.firstName,
           lang: user.lang,
           lastName: user.lastName,
+          phoneNumber: user.phoneNumber,
         })
         .from(user)
         .where(where)
