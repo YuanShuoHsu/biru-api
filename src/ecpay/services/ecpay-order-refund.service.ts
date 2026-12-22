@@ -14,12 +14,17 @@ import {
 } from 'drizzle-orm';
 
 import type { AllowanceInvoiceEcpayItemDto } from '../dto/allowance-invoice-ecpay.dto.js';
+import {
+  type DoActionEcpayResponseDto,
+  ECPAY_DO_ACTION,
+} from '../dto/do-action-ecpay.dto.js';
 import type {
   CreateOrderRefundDto,
   OrderRefundDto,
   OrderRefundPreviewDto,
   PreviewOrderRefundDto,
 } from '../dto/order-refund.dto.js';
+import type { QueryCreditDetailEcpayValueDto } from '../dto/query-credit-detail-ecpay.dto.js';
 
 import {
   EcpayRejectedError,
@@ -31,6 +36,12 @@ import {
   toInvoiceDateText,
 } from '../utils/ecpay.js';
 import {
+  type EcpayDoAction,
+  isAutoCaptureWindow,
+  isCaptureCancelled,
+  planFullCardRefund,
+} from '../utils/full-card-refund.js';
+import {
   buildRefundPlan,
   earliestVoidableInvoiceDate,
 } from '../utils/refund-plan.js';
@@ -38,6 +49,7 @@ import { conflictError, serviceUnavailableError } from '../refund-errors.js';
 
 import { EcpayAllowanceInvoiceService } from './ecpay-allowance-invoice.service.js';
 import {
+  type DoActionParams,
   EcpayDoActionService,
   EcpayResultUnknownError,
 } from './ecpay-do-action.service.js';
@@ -266,6 +278,13 @@ export class EcpayOrderRefundService {
 
       const channel =
         plan.amount > 0 ? getRefundChannel(found.paymentMethod) : 'manual';
+      if (
+        channel === 'ecpay' &&
+        this.ecpayDoActionService.isAvailable &&
+        isAutoCaptureWindow(new Date())
+      )
+        throw serviceUnavailableError('autoCaptureInProgress');
+
       const [created] = await tx
         .insert(refund)
         .values({
@@ -295,17 +314,19 @@ export class EcpayOrderRefundService {
       }
 
       try {
-        const result = await this.ecpayDoActionService.refund({
+        const params = {
           amount: plan.amount,
           merchantTradeNo: found.merchantTradeNo,
           tradeNo: found.tradeNo,
-        });
+        };
+        const actions = await this.planCardRefund(found, plan.amount);
+        const result = await this.executeCardRefund(actions, params);
 
         [refunded] = await this.db
           .update(refund)
           .set({
-            ecpayRtnCode: result.RtnCode,
-            ecpayRtnMsg: result.RtnMsg,
+            ecpayRtnCode: result?.RtnCode,
+            ecpayRtnMsg: result?.RtnMsg,
             status: 'refunded',
           })
           .where(eq(refund.id, created.id))
@@ -333,6 +354,64 @@ export class EcpayOrderRefundService {
     const [final] = await this.selectRefunds(eq(refund.id, created.id));
 
     return final;
+  }
+
+  private async planCardRefund(
+    found: { authorizationNo: string | null; id: string; total: string },
+    amount: number,
+  ): Promise<EcpayDoAction[]> {
+    if (
+      !found.authorizationNo ||
+      amount !== Math.round(Number(found.total)) ||
+      !this.ecpayQueryCreditDetailService.isAvailable ||
+      Date.now() < this.rateLimitedUntil
+    )
+      return [ECPAY_DO_ACTION.Refund];
+
+    try {
+      const { RtnValue: value } =
+        await this.ecpayQueryCreditDetailService.queryCreditDetail({
+          amount,
+          authorizationNo: found.authorizationNo,
+        });
+      const plan = value ? planFullCardRefund(value, amount) : 'unclear';
+      if (plan === 'refunded') {
+        this.logger.warn(`訂單 ${found.id} 在綠界已退刷，直接完成退款`);
+
+        return [];
+      }
+
+      return plan === 'unclear' ? [ECPAY_DO_ACTION.Refund] : plan;
+    } catch (error) {
+      if (error instanceof EcpayRateLimitedError)
+        this.rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+
+      this.logger.warn(
+        `訂單 ${found.id} 退款前查不到綠界關帳狀態，改以退刷送出：${error instanceof Error ? error.message : String(error)}`,
+      );
+
+      return [ECPAY_DO_ACTION.Refund];
+    }
+  }
+
+  private async executeCardRefund(
+    actions: EcpayDoAction[],
+    params: DoActionParams,
+  ): Promise<DoActionEcpayResponseDto | undefined> {
+    let result: DoActionEcpayResponseDto | undefined;
+
+    for (const [index, action] of actions.entries()) {
+      if (index > 0) await sleep(QUERY_INTERVAL_MS);
+
+      try {
+        result = await this.ecpayDoActionService.execute(action, params);
+      } catch (error) {
+        // 關帳已取消但還沒放棄授權，保留待對帳，由補正排程接著放棄
+        throw index > 0 ? new EcpayResultUnknownError(error) : error;
+      }
+    }
+
+    return result;
   }
 
   private async settle(
@@ -851,15 +930,14 @@ export class EcpayOrderRefundService {
     });
 
     const value = result.RtnValue;
-    if (!value || !CLOSED_TRADE_STATUSES.includes(value.status)) return false;
+    if (!value) return false;
 
-    const refundedAtEcpay = Number(value.amount) - Number(value.clsamt);
-    if (!Number.isFinite(refundedAtEcpay)) return false;
+    const refunded =
+      Number(row.amount) === Math.round(Number(found.total))
+        ? await this.finishFullRefund(found, value)
+        : await this.isPartialRefundDone(row, value);
 
-    const confirmed = await this.sumConfirmedRefunds(row.orderId);
-    const amount = Number(row.amount);
-
-    if (refundedAtEcpay >= confirmed + amount) {
+    if (refunded) {
       await this.db
         .update(refund)
         .set({ status: 'refunded' })
@@ -877,7 +955,7 @@ export class EcpayOrderRefundService {
       return true;
     }
 
-    if (refundedAtEcpay <= confirmed) {
+    if (refunded === false) {
       await this.db
         .delete(refund)
         .where(and(eq(refund.id, row.id), eq(refund.status, 'pending')));
@@ -888,6 +966,51 @@ export class EcpayOrderRefundService {
     }
 
     return false;
+  }
+
+  private async finishFullRefund(
+    found: {
+      merchantTradeNo: string | null;
+      total: string;
+      tradeNo: string | null;
+    },
+    value: QueryCreditDetailEcpayValueDto,
+  ): Promise<boolean | undefined> {
+    const amount = Math.round(Number(found.total));
+    const plan = planFullCardRefund(value, amount);
+    if (plan === 'unclear') return undefined;
+    if (plan === 'refunded') return true;
+    if (!isCaptureCancelled(value)) return false;
+
+    if (
+      !found.merchantTradeNo ||
+      !found.tradeNo ||
+      isAutoCaptureWindow(new Date())
+    )
+      return undefined;
+
+    await this.executeCardRefund(plan, {
+      amount,
+      merchantTradeNo: found.merchantTradeNo,
+      tradeNo: found.tradeNo,
+    });
+
+    return true;
+  }
+
+  private async isPartialRefundDone(
+    row: { amount: string; orderId: string },
+    value: QueryCreditDetailEcpayValueDto,
+  ): Promise<boolean | undefined> {
+    if (!CLOSED_TRADE_STATUSES.includes(value.status)) return undefined;
+
+    const refundedAtEcpay = Number(value.amount) - Number(value.clsamt);
+    if (!Number.isFinite(refundedAtEcpay)) return undefined;
+
+    const confirmed = await this.sumConfirmedRefunds(row.orderId);
+    if (refundedAtEcpay >= confirmed + Number(row.amount)) return true;
+
+    return refundedAtEcpay <= confirmed ? false : undefined;
   }
 
   private async sumConfirmedRefunds(orderId: string): Promise<number> {
