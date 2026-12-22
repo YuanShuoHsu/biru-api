@@ -129,10 +129,6 @@ export class OrderItemResponseDto {
     description: '從共享點餐單送單時，點這個品項的參與者送單當下顯示的暱稱',
   })
   participantNickname?: string | null;
-  @ApiPropertyOptional({
-    description: '店員收到這杯自備杯的時間；未收或不是自備杯為 null',
-  })
-  cupReceivedAt?: Date | null;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
 }
@@ -248,6 +244,11 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
   'sellerId',
   'userId',
 ] as const) {
+  @ApiProperty({
+    description: '有還沒全部退款的自備杯飲品，客人要把杯子交給店員',
+  })
+  customerProvidedCup: boolean;
+
   @ApiProperty({
     description:
       '這張單可得的點數，與實際入點同一算法；未付款訂單依每 50 元 1 點、已付款訂單依付款時的快照計算。訪客訂單、終止狀態（取消／異常／退貨）或點數啟用前付款的訂單為 null',

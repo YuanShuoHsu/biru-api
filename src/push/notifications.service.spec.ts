@@ -379,23 +379,6 @@ describe('NotificationsService.notify', () => {
     expect(email).toHaveBeenCalledOnce();
   });
 
-  it('without a push message sends nothing to a subscribed ticket and emails an unsubscribed one', async () => {
-    await subscribe('a');
-
-    await serviceWith(VAPID).notify(
-      { waitlistTicketId: 't1' },
-      { push: null, email },
-    );
-    expect(email).not.toHaveBeenCalled();
-
-    await serviceWith(VAPID).notify(
-      { waitlistTicketId: 't2' },
-      { push: null, email },
-    );
-    expect(email).toHaveBeenCalledOnce();
-    expect(sendNotification).not.toHaveBeenCalled();
-  });
-
   it('pushes to an endpoint bound to both a ticket and an order for either', async () => {
     await client.exec(
       `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal) values ('o2', '{"name":"王小明"}', 'pickup', '2', 'Cash', 'org', 100);`,

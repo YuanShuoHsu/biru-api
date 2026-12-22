@@ -5,6 +5,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { ImageStorageService } from '../images/image-storage.service.js';
 
 import { OrganizationsService } from './organizations.service.js';
 
@@ -20,7 +21,10 @@ describe('OrganizationsService.myOrganizations', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      {} as ImageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),

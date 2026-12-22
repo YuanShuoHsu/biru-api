@@ -237,6 +237,21 @@ describe('BreakEvenReportService', () => {
     ]);
   });
 
+  it('does not count a card order brought down to zero as missing its payment fee', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, discount, order_date) values
+         ('free', '{"name":"客人"}', 'counter', '99', 'OrderDelivered', 'Credit', 'org', 105, 105, '2026-10-09T02:00:00Z'::timestamptz at time zone 'UTC')`,
+    );
+
+    try {
+      const report = await service.getBreakEvenReport('org', october, now);
+
+      expect(report).toMatchObject({ paymentFees: 3.15, unknownFeeOrders: 1 });
+    } finally {
+      await client.exec(`delete from "order" where id = 'free'`);
+    }
+  });
+
   it('takes the cost and fee rates from the 90 days of sales up to now and the after-tax target', async () => {
     const report = await service.getBreakEvenReport(
       'org',

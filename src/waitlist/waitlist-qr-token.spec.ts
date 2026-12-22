@@ -6,12 +6,7 @@ import {
 } from './waitlist-qr-token.js';
 
 describe('waitlist QR token', () => {
-  beforeEach(() => {
-    vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
-  });
-
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -32,12 +27,12 @@ describe('waitlist QR token', () => {
 
   it('verifies an issued session until it expires', () => {
     vi.useFakeTimers({ now: new Date('2026-10-06T04:00:00Z') });
-    const { session, value } = issueWaitlistQrSession('org', null);
+    const { session, value } = issueWaitlistQrSession('org', 'secret');
 
-    expect(verifyWaitlistQrSession('org', null, value)).toEqual(session);
+    expect(verifyWaitlistQrSession('org', 'secret', value)).toEqual(session);
 
     vi.setSystemTime(session.expiresAt);
-    expect(verifyWaitlistQrSession('org', null, value)).toBeNull();
+    expect(verifyWaitlistQrSession('org', 'secret', value)).toBeNull();
   });
 
   it.each([
@@ -47,6 +42,6 @@ describe('waitlist QR token', () => {
     ['an unsigned payload', `${Buffer.from('{').toString('base64url')}.sig`],
     ['extra segments', 'a.b.c'],
   ])('returns null for %s', (_, value) => {
-    expect(verifyWaitlistQrSession('org', null, value)).toBeNull();
+    expect(verifyWaitlistQrSession('org', 'secret', value)).toBeNull();
   });
 });

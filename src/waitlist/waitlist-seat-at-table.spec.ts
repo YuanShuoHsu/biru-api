@@ -46,6 +46,10 @@ describe('WaitlistService.seatAtTable', () => {
       { ...store, id: 'store', name: 'Biru', slug: 'biru' },
       { ...store, id: 'other', name: 'Other', slug: 'other' },
     ]);
+    await db.insert(schema.organizationQrSecret).values([
+      { organizationId: 'store', secret: 'qr-secret' },
+      { organizationId: 'other', secret: 'qr-secret' },
+    ]);
     await db.insert(schema.user).values({
       id: 'member',
       name: 'Guest',
@@ -102,7 +106,7 @@ describe('WaitlistService.seatAtTable', () => {
     )?.status;
 
   const tableSession = (organizationId = 'store') =>
-    issueOrderQrSession(organizationId, null, 'dineIn', 2).value;
+    issueOrderQrSession(organizationId, 'qr-secret', 'dineIn', 2).value;
 
   it('seats the called tickets this phone holds', async () => {
     await seedTicket('called', 'called');
@@ -295,7 +299,7 @@ describe('WaitlistService.seatAtTable', () => {
     await expect(
       service.seatAtTable(
         'biru',
-        issueOrderQrSession('store', null, 'counter', null).value,
+        issueOrderQrSession('store', 'qr-secret', 'counter', null).value,
         ['called'],
         null,
       ),

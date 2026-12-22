@@ -286,7 +286,7 @@ describe('PrepEstimateService', () => {
     );
   });
 
-  it('還沒收杯的自備杯品項不計入等候時間，整張都在等杯的訂單不排隊', async () => {
+  it('自備杯品項照常計入等候時間，整張都是自備杯的訂單也排隊', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('cups', 'Cups', 'cups', now(), 'TW', '桃園市', '大園區', '中正東路一段');
@@ -299,13 +299,7 @@ describe('PrepEstimateService', () => {
          ('mixed-latte', 'cup-mixed', 'latte', 'latte', 1, 100, null);`,
     );
 
-    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(45);
-
-    await client.query(
-      `update order_item set cup_received_at = now() where id = 'waiting-cake'`,
-    );
-
-    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(65);
+    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(70);
   });
 
   it('找不到門市時回 404', async () => {

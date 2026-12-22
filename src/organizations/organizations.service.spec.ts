@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,8 +19,13 @@ import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import { resolveAuditLabels } from '../common/utils/audit-resources.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { OrganizationsService } from './organizations.service.js';
+
+const imageStorageService = new ImageStorageService({
+  get: () => undefined,
+} as unknown as ConfigService);
 
 describe('OrganizationsService 團隊介紹', () => {
   let client: PGlite;
@@ -35,7 +41,7 @@ describe('OrganizationsService 團隊介紹', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new OrganizationsService(db);
+    service = new OrganizationsService(db, imageStorageService);
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -116,6 +122,27 @@ describe('OrganizationsService 團隊介紹', () => {
         update "user" set banned = false where id = 'bob';
         update organization set closed_at = null where id = 'biru';
       `);
+    }
+  });
+
+  it('團隊介紹不帶會員自填的外部頭像網址', async () => {
+    await service.setMemberShowcase('biru', 'm-amy', true, owner);
+    const imageOf = async (image: string) => {
+      await client.query(`update "user" set image = $1 where id = 'amy'`, [
+        image,
+      ]);
+      return (await service.organizationTeam('biru'))[0].image;
+    };
+
+    try {
+      expect(await imageOf('https://example.com/amy.png')).toBeNull();
+      for (const image of [
+        'data:image/png;base64,AAAA',
+        'https://lh3.googleusercontent.com/a/amy',
+      ])
+        expect(await imageOf(image)).toBe(image);
+    } finally {
+      await client.exec(`update "user" set image = null where id = 'amy'`);
     }
   });
 
@@ -344,7 +371,10 @@ describe('OrganizationsService 轉為真正店主', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -506,7 +536,10 @@ describe('OrganizationsService.setClosed', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -604,7 +637,7 @@ describe('OrganizationsService.upcomingSpecialHours', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new OrganizationsService(db);
+    service = new OrganizationsService(db, imageStorageService);
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', '2026-01-01', 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -760,7 +793,10 @@ describe('OrganizationsService 經營型態', () => {
     await insertOrganization('existing');
     await migrate(pglite, { migrationsFolder: './drizzle' });
     await insertOrganization('created');
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
   }, 120_000);
 
   afterAll(async () => {
@@ -818,7 +854,10 @@ describe('OrganizationsService Wi-Fi', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -880,7 +919,10 @@ describe('OrganizationsService 目錄開關', () => {
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
         ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
     `);
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -939,7 +981,10 @@ describe('OrganizationsService Google 評論連結', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),

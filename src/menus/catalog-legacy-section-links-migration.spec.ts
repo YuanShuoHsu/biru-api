@@ -14,7 +14,7 @@ import type { MenuItemSalesService } from '../orders/menu-item-sales.service.js'
 
 import { PublicMenusService } from './menus-public.service.js';
 
-const MIGRATION = '0371_catalog_legacy_section_links';
+const MIGRATION = '0372_catalog_legacy_section_links';
 
 const PROMO =
   '{"price":"120","validFrom":"2026-01-01","validThrough":"2099-12-31"}';

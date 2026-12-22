@@ -476,7 +476,7 @@ export class BreakEvenReportService {
       WHERE ${ecpayPaymentAttempt.orderId} = ${order.id}
     )`;
     const isCash = sql`${order.paymentMethod} = 'Cash'`;
-    const known = sql`(${isCash} OR ${paidAttemptFee} IS NOT NULL)`;
+    const known = sql`(${isCash} OR ${order.total} <= 0 OR ${paidAttemptFee} IS NOT NULL)`;
 
     const [row] = await this.db
       .select({
