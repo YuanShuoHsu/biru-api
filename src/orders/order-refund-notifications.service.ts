@@ -18,6 +18,7 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { MailsService } from '../mails/mails.service.js';
 import { NotificationsService } from '../push/notifications.service.js';
 
+import { OrderCancelNotificationsService } from './order-cancel-notifications.service.js';
 import { orderCompletePath } from './order-complete-path.js';
 
 const REFUND_PUSH_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -29,6 +30,7 @@ export class OrderRefundNotificationsService {
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly cancelNotifications: OrderCancelNotificationsService,
     private readonly mails: MailsService,
     private readonly notifications: NotificationsService,
     i18n: I18nService<I18nTranslations>,
@@ -62,7 +64,7 @@ export class OrderRefundNotificationsService {
           },
         },
       });
-      if (!settled || !Number(settled.amount)) return;
+      if (!settled) return;
 
       const { amount, order, scope } = settled;
       const { customer, id, locale, mode, orderNumber, paymentMethod } = order;
@@ -70,6 +72,12 @@ export class OrderRefundNotificationsService {
       const { email } = customer;
       // 有 email 的公休退款由 SpecialHoursNotificationsService 寄專屬的信
       if (reasonCode === 'storeClosed' && email) return;
+
+      if (!Number(amount)) {
+        if (scope === 'full')
+          await this.cancelNotifications.notifyCancelled(id);
+        return;
+      }
 
       const path = orderCompletePath({
         mode,

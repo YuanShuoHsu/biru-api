@@ -189,6 +189,16 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "order_cancelled": {
+    "subject": "{organizationName}：订单 {orderNumber} 已取消",
+    "title": "订单已取消",
+    "intro": "{organizationName} 已取消您的订单 {orderNumber}，店家不会制作这张订单，请不用前往取餐。",
+    "payment_hint": "这张订单取消时还没有付款。如果您刚好完成了线上支付，款项会全额退回，并另外发邮件通知您。",
+    "reorder_hint": "如需餐点，请重新下单。",
+    "action": "查看订单",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "order_refund": {
     "subject": "{organizationName}：订单 {orderNumber} 退款 {amount}",
     "title": "订单退款通知",

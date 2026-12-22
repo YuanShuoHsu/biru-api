@@ -2416,6 +2416,52 @@ export class MailsService {
     });
   }
 
+  public async sendOrderCancelled({
+    awaitingOnlinePayment,
+    email,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+  }: {
+    awaitingOnlinePayment: boolean;
+    email: string;
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: { orderNumber, organizationName, productName },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.order_cancelled.subject', translate),
+      template: 'order-refund-notice',
+      context: {
+        action: this.i18n.t('mail.order_cancelled.action', options),
+        detail:
+          awaitingOnlinePayment &&
+          this.i18n.t('mail.order_cancelled.payment_hint', options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.order_cancelled.intro', translate),
+        productName,
+        refund_hint: this.i18n.t('mail.order_cancelled.reorder_hint', options),
+        salutation: this.i18n.t('mail.order_cancelled.salutation', translate),
+        title: this.i18n.t('mail.order_cancelled.title', options),
+        trouble_hint: this.i18n.t('mail.order_cancelled.trouble_hint', options),
+        url,
+      },
+    });
+  }
+
   public async sendOrderPaymentRefund({
     amount,
     currency,

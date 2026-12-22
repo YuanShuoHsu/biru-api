@@ -189,6 +189,16 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "order_cancelled": {
+    "subject": "{organizationName}：訂單 {orderNumber} 已取消",
+    "title": "訂單已取消",
+    "intro": "{organizationName} 已取消您的訂單 {orderNumber}，店家不會製作這張訂單，請不用前往取餐。",
+    "payment_hint": "這張訂單取消時還沒有付款。如果您剛好完成了線上付款，款項會全額退回，並另外寄信通知您。",
+    "reorder_hint": "如需餐點，請重新下單。",
+    "action": "查看訂單",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "order_refund": {
     "subject": "{organizationName}：訂單 {orderNumber} 退款 {amount}",
     "title": "訂單退款通知",
