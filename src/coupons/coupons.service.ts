@@ -1557,7 +1557,11 @@ export class CouponsService {
               hasRequiredSection(
                 c,
                 items,
-                items.map(() => 0),
+                items.map((item) =>
+                  c.maxDiscountedQuantity === null && isEligibleFor(c)(item)
+                    ? item.orderQuantity
+                    : 0,
+                ),
               )),
         )
         .map((c) => ({

@@ -222,6 +222,37 @@ describe('CouponsService.getAvailable 每人限用次數', () => {
       ]);
     });
 
+    it('需同時點購的分類本店也有賣時才列出', async () => {
+      await db.insert(coupon).values({
+        code: 'latte-with-drink',
+        discountType: 'fixed',
+        discountValue: '50',
+        id: 'latte-with-drink',
+        isPublic: true,
+        menuItemIds: ['latte'],
+        requiredMenuSectionIds: ['drinks'],
+        scope: 'item',
+      });
+      expect(await availableIds(null)).not.toContain('latte-with-drink');
+
+      await client.exec(
+        `insert into catalog_item (id, catalog_section_id, name) values ('tea', 'drinks', '{}');
+         insert into menu_item (id, menu_id, catalog_item_id) values
+           ('org-tea', 'menu', 'tea'), ('org-cake', 'menu', 'cake');`,
+      );
+      expect(await availableIds(null)).toEqual(
+        expect.arrayContaining(['latte-with-dessert', 'latte-with-drink']),
+      );
+    });
+
+    it('最多折一份時，多點一份就算點了需同時點購的分類', async () => {
+      await client.exec(
+        `update coupon set required_menu_section_ids = '{drinks}', max_discounted_quantity = 1 where id = 'latte-only'`,
+      );
+
+      expect(await availableIds(null)).toContain('latte-only');
+    });
+
     it.each([
       ['品項在本店下架', `update offer set availability = 'Discontinued'`],
       ['品牌停售品項', `update catalog_item set discontinued = true`],
