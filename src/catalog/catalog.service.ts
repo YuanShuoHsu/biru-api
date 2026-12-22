@@ -1060,8 +1060,21 @@ export class CatalogService {
         )
       )
         throw conflictError('catalogSectionHasSubsections');
-      if (await tx.$count(menuSection, eq(menuSection.catalogSectionId, id)))
-        throw conflictError('catalogSectionInUse');
+      // 本店分類設定列隨目錄分類刪除。舊分類外鍵是 cascade，先清掉仍指向這些列的
+      // （例如從刪除紀錄還原的舊上架列），免得連帶刪掉上架列與 offer
+      const settings = tx
+        .select({ id: menuSection.id })
+        .from(menuSection)
+        .where(eq(menuSection.catalogSectionId, id));
+      for (const [table, column] of [
+        [menuItem, menuItem.menuSectionId],
+        [offer, offer.menuSectionId],
+        [menuSection, menuSection.parentSectionId],
+      ] as const)
+        await tx.execute(
+          sql`UPDATE ${table} SET ${sql.identifier(column.name)} = NULL WHERE ${inArray(column, settings)}`,
+        );
+      await tx.delete(menuSection).where(eq(menuSection.catalogSectionId, id));
 
       const [deleted] = await tx
         .delete(catalogSection)

@@ -182,7 +182,6 @@
     "catalogPromotionBlocked": "先に次の店舗限定項目をブランド項目に昇格してください：{names}",
     "catalogSectionHasItems": "このカテゴリにはまだ商品があります。先に移動または削除してください",
     "catalogSectionHasSubsections": "このカテゴリにはまだサブカテゴリがあります。先に移動または削除してください",
-    "catalogSectionInUse": "店舗にこのカテゴリの設定が残っているため、まだ削除できません",
     "catalogSectionNotFound": "カテゴリが見つかりません。削除された可能性があります",
     "parentCatalogSectionDescendant": "カテゴリを自身のサブカテゴリの下に移動できません",
     "parentCatalogSectionNotFound": "親カテゴリが見つかりません。削除された可能性があります",

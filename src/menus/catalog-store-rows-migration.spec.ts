@@ -16,6 +16,7 @@ describe(`${MIGRATION}：放寬門市列的內容欄位`, () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let before: string;
+  let after: string;
 
   const nullable = async () =>
     (
@@ -31,6 +32,7 @@ describe(`${MIGRATION}：放寬門市列的內容欄位`, () => {
 
   beforeAll(async () => {
     before = migrationsBefore(MIGRATION);
+    after = migrationsBefore('0375_catalog_legacy_section_links');
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: before });
@@ -50,12 +52,13 @@ describe(`${MIGRATION}：放寬門市列的內容欄位`, () => {
 
   afterAll(async () => {
     await client.close();
-    rmSync(before, { recursive: true, force: true });
+    for (const folder of [before, after])
+      rmSync(folder, { recursive: true, force: true });
   });
 
   it('舊菜單還沒搬到品牌目錄時拒絕執行並列出門市，欄位維持 not null', async () => {
     await expect(
-      migrate(db, { migrationsFolder: './drizzle' }),
+      migrate(db, { migrationsFolder: after }),
     ).rejects.toMatchObject({
       cause: {
         message: expect.stringMatching(
@@ -78,7 +81,7 @@ describe(`${MIGRATION}：放寬門市列的內容欄位`, () => {
       log: () => {},
     });
 
-    await migrate(db, { migrationsFolder: './drizzle' });
+    await migrate(db, { migrationsFolder: after });
 
     await expect(nullable()).resolves.toEqual([
       { column: 'menu_item.name', is_nullable: 'YES' },
