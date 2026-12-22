@@ -170,4 +170,24 @@ describe('OrdersService.listOrders', () => {
       },
     ]);
   });
+
+  it('會員訂單帶出已確認退款的總額，結果未明的退款不算', async () => {
+    await client.exec(
+      `insert into refund (id, order_id, amount, scope, channel, status) values
+         ('r1', 'a', 30, 'partial', 'manual', 'refunded'),
+         ('r2', 'a', 20.5, 'partial', 'manual', 'settled'),
+         ('r3', 'a', 10, 'partial', 'ecpay', 'pending'),
+         ('r4', 'b', 10, 'partial', 'ecpay', 'pending');`,
+    );
+
+    const { data } = await service.listUserOrders('member', {});
+
+    expect(
+      data.map(({ id, refundedAmount }) => ({ id, refundedAmount })),
+    ).toEqual([
+      { id: 'c', refundedAmount: '0.00' },
+      { id: 'b', refundedAmount: '0.00' },
+      { id: 'a', refundedAmount: '50.50' },
+    ]);
+  });
 });

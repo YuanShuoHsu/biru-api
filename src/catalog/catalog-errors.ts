@@ -36,7 +36,6 @@ export const catalogErrorCodes = [
   'catalogPromotionBlocked',
   'catalogSectionHasItems',
   'catalogSectionHasSubsections',
-  'catalogSectionInUse',
   'catalogSectionNotFound',
   'parentCatalogSectionDescendant',
   'parentCatalogSectionNotFound',

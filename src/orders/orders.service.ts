@@ -29,6 +29,7 @@ import {
   notInArray,
   or,
   sql,
+  sum,
 } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
@@ -191,6 +192,7 @@ import type {
 import type { PaymentAvailabilityResponseDto } from './dto/payment-availability.dto.js';
 import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-query.dto.js';
 
+import { isConfirmedRefund } from './counted-orders.js';
 import { isValidOrderAccessToken } from './order-access-token.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import {
@@ -537,10 +539,11 @@ export class OrdersService {
     });
     if (!found) throw notFoundError('orderNotFound');
 
-    const [expectedPoints, ownCupOrderIds, returnedPayments] =
+    const [expectedPoints, ownCupOrderIds, refundedAmounts, returnedPayments] =
       await Promise.all([
         this.pointsService.expectedPoints([found.id]),
         this.ownCupOrderIdsOf([found.id]),
+        this.findRefundedAmounts([found.id]),
         this.findReturnedPayments([found.id]),
       ]);
 
@@ -549,8 +552,25 @@ export class OrdersService {
       customerProvidedCup: ownCupOrderIds.has(found.id),
       expectedPoints: expectedPoints.get(found.id) ?? null,
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
+      refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
       returnedPayments: returnedPayments.get(found.id) ?? [],
     };
+  }
+
+  private async findRefundedAmounts(
+    orderIds: string[],
+  ): Promise<Map<string, string>> {
+    if (!orderIds.length) return new Map();
+
+    const rows = await this.db
+      .select({ amount: sum(refund.amount), orderId: refund.orderId })
+      .from(refund)
+      .where(and(inArray(refund.orderId, orderIds), isConfirmedRefund))
+      .groupBy(refund.orderId);
+
+    return new Map(
+      rows.map(({ amount, orderId }) => [orderId, amount ?? '0.00']),
+    );
   }
 
   private async findReturnedPayments(
@@ -1161,10 +1181,11 @@ export class OrdersService {
     ]);
 
     const orderIds = data.map(({ id }) => id);
-    const [expectedPoints, ownCupOrderIds, returnedPayments] =
+    const [expectedPoints, ownCupOrderIds, refundedAmounts, returnedPayments] =
       await Promise.all([
         this.pointsService.expectedPoints(orderIds),
         this.ownCupOrderIdsOf(orderIds),
+        this.findRefundedAmounts(orderIds),
         this.findReturnedPayments(orderIds),
       ]);
 
@@ -1174,6 +1195,7 @@ export class OrdersService {
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
         paymentIntegration: paymentIntegrationOf(found.paymentMethod),
+        refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
         returnedPayments: returnedPayments.get(found.id) ?? [],
       })),
       total,
