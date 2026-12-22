@@ -692,6 +692,28 @@ describe('InvoicePrinterService（PGlite）', () => {
     await expect(service.cancelQueued(sent.id, '2')).resolves.toBeUndefined();
   });
 
+  it('重設帳密只補排從沒排過的正本，店員取消過的不再排入；移除後重新設定才全部重排', async () => {
+    const { service } = createService();
+    await addInvoice('1');
+    await register(service);
+    const [queued] = await jobsOf('1');
+    await service.cancelQueued(queued.id, '1');
+    await addInvoice('2');
+
+    await expect(service.registerPrinter('biru')).resolves.toMatchObject({
+      queuedCount: 1,
+    });
+    expect((await jobsOf('1')).map(({ status }) => status)).toEqual([
+      'cancelled',
+    ]);
+    expect((await jobsOf('2')).map(({ status }) => status)).toEqual(['queued']);
+
+    await service.deletePrinter('biru');
+    await expect(service.registerPrinter('biru')).resolves.toMatchObject({
+      queuedCount: 2,
+    });
+  });
+
   it('別家店的印表機回報不會動到這家店的工作', async () => {
     const { printers, service } = createService();
     await addInvoice('1');
