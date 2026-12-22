@@ -80,10 +80,14 @@ import {
   unitPriceSql,
 } from './pricing.js';
 
+const trackedOnly = (column: Column) =>
+  sql`case when ${ingredient.unlimitedStock} then null else ${column} end`;
+
 const INGREDIENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   brand: 'last',
   supplierName: 'last',
   note: 'last',
+  inventoryLevel: 'highest',
   lowStockThreshold: 'last',
   price: 'last',
   eligibleQuantity: 'last',
@@ -193,8 +197,8 @@ export class IngredientsService {
       supplierName,
       note: ingredient.note,
       unitCode: sql`${ingredient.unitCode}::text`,
-      inventoryLevel: ingredient.inventoryLevel,
-      lowStockThreshold: ingredient.lowStockThreshold,
+      inventoryLevel: trackedOnly(ingredient.inventoryLevel),
+      lowStockThreshold: trackedOnly(ingredient.lowStockThreshold),
       createdAt: ingredient.createdAt,
       updatedAt: ingredient.updatedAt,
       price: ingredient.price,
@@ -254,11 +258,11 @@ export class IngredientsService {
             : []),
           ilike(ingredient.note, `%${escapeLike(value)}%`),
           ilike(
-            sql`${ingredient.inventoryLevel}::text`,
+            sql`(${trackedOnly(ingredient.inventoryLevel)})::text`,
             `%${escapeLike(value)}%`,
           ),
           ilike(
-            sql`${ingredient.lowStockThreshold}::text`,
+            sql`(${trackedOnly(ingredient.lowStockThreshold)})::text`,
             `%${escapeLike(value)}%`,
           ),
           ilike(localTimeText(ingredient.createdAt), `%${escapeLike(value)}%`),
