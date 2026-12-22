@@ -1,10 +1,4 @@
-import {
-  boolean,
-  integer,
-  pgTable,
-  text,
-  uniqueIndex,
-} from 'drizzle-orm/pg-core';
+import { integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
 import { organization } from './organizations.js';
@@ -18,7 +12,6 @@ export const kitchenStation = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
-    isExpediter: boolean('is_expediter').notNull().default(false),
     ...timestamps,
   },
   (table) => [

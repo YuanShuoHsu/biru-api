@@ -156,6 +156,7 @@
     "catalogItemAddOnSelf": "追加購入商品に商品自身は指定できません",
     "catalogItemAddOnTargetNotFound": "追加購入の商品またはカテゴリが見つかりません。削除された可能性があります",
     "catalogItemAddOnTargetRequired": "追加購入には商品かカテゴリをどちらか一つだけ指定してください",
+    "catalogItemDiscontinued": "ブランドがこの商品の提供を終了したため、掲載できません",
     "catalogItemExcludedModifierOwnerMismatch": "ブランド商品で無効にできるのはブランドのオプションのみ、店舗限定商品では同じ店舗の限定グループのオプションも無効にできます",
     "catalogItemFixedSpiceLevelAdjustable": "辛さが固定の商品には辛さのオプションがあるグループを紐づけられません。辛さのグループを外すか、おすすめの辛さを使ってください",
     "catalogItemListed": "次の店舗でまだこの商品を販売しています：{names}。販売終了にしてから削除してください",
@@ -422,7 +423,7 @@
     "eligibleQuantityExceedsDailyLimit": "購入制限は1日の限定数がある商品またはオプションにのみ設定でき、1日の限定数を超えることはできません",
     "fixedSweetnessLevelRequired": "甘さを固定にする場合は、固定の甘さを選択してください",
     "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります",
-    "kitchenStationWithPrinter": "オーダー伝票プリンターと調理ステーションはどちらか一方のみ指定できます",
+    "menuItemListed": "この店舗ではすでにこの商品を掲載しています。提供状況を変更してください",
     "menuItemModifierGroupNotFound": "このオプショングループはこの商品に紐付けられていません。外された可能性があります",
     "menuItemNotFound": "品目が見つかりません。削除された可能性があります",
     "menuMovedToCatalog": "メニューの内容はブランドカタログで編集するようになりました。ページを再読み込みしてカタログで変更してください",
@@ -481,7 +482,6 @@
       "withOption": "{values}（{name}）"
     },
     "priceSetByBrand": "この店舗の価格はブランドが設定しています。変更はプラットフォーム管理者にお問い合わせください",
-    "printerNotFound": "プリンターが見つかりません。削除された可能性があります",
     "promoDateRangeInvalid": "プロモーションの終了日は開始日より前にできません",
     "selectionCountInvalid": "最大選択数は最小選択数以上にしてください"
   },
@@ -490,45 +490,11 @@
     "operatingCostNotFound": "この固定費が見つかりません。削除された可能性があります",
     "personnelInputTax": "人件費には統一発票がないため、仕入税額控除の対象にできません"
   },
-  "orderTickets": {
-    "cupSeals": {
-      "film": "フィルム",
-      "lid": "フタ"
-    },
-    "modes": {
-      "counter": "店頭お持ち帰り",
-      "dineIn": "店内",
-      "driveThru": "ニャンスルー",
-      "pickup": "オンライン受取"
-    },
-    "noPrinter": "オーダー伝票プリンターが設定されていません",
-    "notReprintable": "伝票を再印刷できるのは調理中または受取可能な注文のみです",
-    "orderedAt": "注文 {time}",
-    "otherPrinters": "他の担当：{printers}",
-    "participant": "注文者：{nickname}",
-    "pickupTime": "受取 {time}",
-    "printJobResolved": "この伝票は確認済みです。再読み込みしてからもう一度お試しください",
-    "printerBusy": "削除中にこのプリンターへ新しい伝票が送られました。もう一度お試しください",
-    "printerNameTaken": "この店舗には同じ名前のオーダー伝票プリンターがすでにあります。別の名前にしてください",
-    "refund": "返品",
-    "reprint": "再印刷",
-    "servingTemperatureLevels": {
-      "Hot": "ホット",
-      "LessIce": "氷少なめ",
-      "LightIce": "氷ごく少なめ",
-      "NoIce": "氷なし",
-      "RegularIce": "氷普通",
-      "Warm": "ぬるめ"
-    },
-    "sweetnessLevels": {
-      "FullSugar": "砂糖普通",
-      "HalfSugar": "砂糖半分",
-      "LessSugar": "砂糖少なめ",
-      "LightSugar": "砂糖控えめ",
-      "MinimalSugar": "砂糖ごく少なめ",
-      "NoSugar": "無糖"
-    },
-    "tableNumber": "テーブル {tableNumber}"
+  "orderModes": {
+    "counter": "店頭お持ち帰り",
+    "dineIn": "店内",
+    "driveThru": "ニャンスルー",
+    "pickup": "オンライン受取"
   },
   "orders": {
     "cashUnavailableForMode": "この注文方法では現金でお支払いいただけません",
@@ -659,6 +625,7 @@
   "refunds": {
     "allowanceExceeded": "返品値引金額 {amount} が、この領収書の残り値引可能額 {remaining} を超えています。ECPay管理画面で値引履歴をご確認ください",
     "alreadyRefunded": "この注文はすでに全額返金済みです",
+    "autoCaptureInProgress": "ECPay は毎日 20:15〜20:30（台北時間）に自動で売上確定を行うため、この間は返金できません。20:30 以降にもう一度お試しください。",
     "cardRefundUnavailable": "ECPay のクレジットカード返金にはテスト環境がないため、本番環境でのみ返金できます",
     "invalidAmount": "返金額を算出できません。注文金額をご確認ください",
     "itemNotInOrder": "返金対象の商品はこの注文に含まれていません",

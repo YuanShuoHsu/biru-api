@@ -157,6 +157,39 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     ).resolves.toEqual([{ couponId: 'spend', source: 'spend', userId: 'may' }]);
   });
 
+  it('滿額券改了開始時間後，開始前發的券不抵掉之後的達標訂單', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+         values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await db.insert(coupon).values({
+      code: 'SPEND',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      discountType: 'fixed',
+      discountValue: '30',
+      id: 'spend',
+      issueMinSpend: '200',
+      issueTrigger: 'spend',
+      validFrom: new Date('2026-03-01T00:00:00Z'),
+    });
+    await paidOrder('old', '2026-02-10T00:00:00Z');
+    await paidOrder('new', '2026-03-05T00:00:00Z');
+    await db.insert(userCoupon).values({
+      couponId: 'spend',
+      createdAt: new Date('2026-02-10T00:00:00Z'),
+      id: 'issued-before',
+      source: 'spend',
+      userId: 'may',
+    });
+
+    await service['issueEligibleCoupons']('org', 'may');
+    await service['issueEligibleCoupons']('org', 'may');
+
+    await expect(
+      wallet().then((rows) => rows.filter((row) => row.source === 'spend')),
+    ).resolves.toHaveLength(2);
+  });
+
   it('打開跨店錢包時發放已達門檻的門市滿額券，重複打開不會多發', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)

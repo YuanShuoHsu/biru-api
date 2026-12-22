@@ -22,6 +22,7 @@ import { notBanned } from '../common/utils/users.js';
 import { type Language } from '../db/schema/enums.js';
 import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attempts.js';
 import type { UnitCode } from '../db/schema/inventory.js';
+import type { MemberTier } from '../db/schema/member-tiers.js';
 import type { PaymentMethod } from '../db/schema/orders.js';
 import {
   memberRoleEnum,
@@ -35,6 +36,7 @@ import {
   servingsReached,
 } from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
+import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
 import { UAParser } from 'ua-parser-js';
 
@@ -322,6 +324,158 @@ export class MailsService {
           options,
         ),
         url,
+      },
+    });
+
+    return true;
+  }
+
+  public async sendMemberTierChanged(
+    member: Pick<User, 'email' | 'lang'>,
+    {
+      expiresAt,
+      fromTier,
+      kind,
+      toTier,
+    }: {
+      expiresAt: Date;
+      fromTier: MemberTier;
+      kind: 'expired' | 'refund' | 'upgraded';
+      toTier: MemberTier;
+    },
+  ): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(member.lang);
+    const baseUrl = this.configService.get<string>('NEXT_URL');
+    const options = { lang };
+    const translate = {
+      args: {
+        date: new Intl.DateTimeFormat(lang, {
+          dateStyle: 'medium',
+          timeZone: PLATFORM_TIMEZONE,
+        }).format(expiresAt),
+        fromTier: this.i18n.t(`common.memberTiers.${fromTier}`, options),
+        productName,
+        toTier: this.i18n.t(`common.memberTiers.${toTier}`, options),
+      },
+      lang,
+    };
+
+    await this.sendOrThrow({
+      to: member.email,
+      subject: this.i18n.t(
+        `mail.member_tier_changed.${kind}.subject`,
+        translate,
+      ),
+      template: 'member-tier-changed',
+      context: {
+        action: this.i18n.t('mail.member_tier_changed.action', options),
+        home_url: `${baseUrl}/${lang}`,
+        i18nLang: lang,
+        intro: this.i18n.t(`mail.member_tier_changed.${kind}.intro`, translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.member_tier_changed.salutation',
+          translate,
+        ),
+        title: this.i18n.t(`mail.member_tier_changed.${kind}.title`, options),
+        trouble_hint: this.i18n.t(
+          'mail.member_tier_changed.trouble_hint',
+          options,
+        ),
+        url: `${baseUrl}/${lang}/auth/points/transactions`,
+        valid_until:
+          toTier === 'starter'
+            ? null
+            : this.i18n.t('mail.member_tier_changed.valid_until', translate),
+      },
+    });
+  }
+
+  public async sendMemberTierRetentionReminder({
+    expiresAt,
+    points,
+    tier,
+    userId,
+  }: {
+    expiresAt: Date;
+    points: number;
+    tier: MemberTier;
+    userId: string;
+  }): Promise<boolean> {
+    return this.sendMarketingMail(userId, (lang) => {
+      const translate = {
+        args: {
+          amount: new Intl.NumberFormat(lang, {
+            style: 'currency',
+            currency: 'TWD',
+            maximumFractionDigits: 0,
+          }).format(points * AMOUNT_PER_POINT),
+          date: new Intl.DateTimeFormat(lang, {
+            dateStyle: 'medium',
+            timeZone: PLATFORM_TIMEZONE,
+          }).format(expiresAt),
+          points: new Intl.NumberFormat(lang).format(points),
+          tier: this.i18n.t(`common.memberTiers.${tier}`, { lang }),
+        },
+        lang,
+      };
+
+      return {
+        action: this.i18n.t('mail.member_tier_retention.action', translate),
+        intro: this.i18n.t('mail.member_tier_retention.intro', translate),
+        path: '/auth/points/transactions',
+        subject: this.i18n.t('mail.member_tier_retention.subject', translate),
+        title: this.i18n.t('mail.member_tier_retention.title', translate),
+      };
+    });
+  }
+
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20
+  private async sendMarketingMail(
+    userId: string,
+    contentFor: (
+      lang: Language,
+    ) => Record<'action' | 'intro' | 'path' | 'subject' | 'title', string>,
+  ): Promise<boolean> {
+    const member = await this.db.query.user.findFirst({
+      columns: { email: true, lang: true },
+      where: and(
+        eq(user.id, userId),
+        eq(user.emailSubscribed, true),
+        eq(user.emailVerified, true),
+        notBanned(new Date()),
+      ),
+    });
+    if (!member) return false;
+
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(member.lang);
+    const home_url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
+    const options = { lang };
+    const { path, subject, ...content } = contentFor(lang);
+
+    await this.sendOrThrow({
+      to: member.email,
+      subject,
+      template: 'marketing',
+      context: {
+        ...content,
+        home_url,
+        i18nLang: lang,
+        productName,
+        salutation: this.i18n.t('mail.marketing.salutation', {
+          args: { productName },
+          lang,
+        }),
+        trouble_hint: this.i18n.t('mail.marketing.trouble_hint', options),
+        unsubscribe: this.i18n.t('mail.marketing.unsubscribe', options),
+        unsubscribe_hint: this.i18n.t(
+          'mail.marketing.unsubscribe_hint',
+          options,
+        ),
+        unsubscribe_url: `${home_url}/auth/settings`,
+        url: `${home_url}${path}`,
       },
     });
 

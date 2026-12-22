@@ -82,7 +82,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | SharedCartsModule     | `src/shared-carts/`     | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule         | `src/coupons/`          | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule          | `src/points/`           | 會員點數交易、兌換、全品牌點數規則                                                             |
-| MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、每日到期評定、`users/me/member-tier`                      |
+| MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`          |
 | LeaderboardsModule    | `src/leaderboards/`     | 會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`             |
 | BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
 | StorePhotosModule     | `src/store-photos/`     | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
@@ -97,7 +97,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | TasksModule           | `src/tasks/`            | 排程工作：保存期限清除、通知、資料匯入                                                         |
 | InventoryModule       | `src/inventory/`        | 供應商、食材、配方、庫存異動、低庫存提醒                                                       |
 | WaitlistModule        | `src/waitlist/`         | 候位設定與號碼牌                                                                               |
-| PrintersModule        | `src/printers/`         | 出單機與訂單出單工作（由 OrdersModule 與 EcpayModule import，不是 AppModule）                  |
+| PrintersModule        | `src/printers/`         | 發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態                                   |
 | StoreLayoutModule     | `src/store-layout/`     | 各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）                                       |
 | AuditModule           | `src/audit/`            | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
 | DeletedRecordsModule  | `src/deleted-records/`  | `deleted_record` 的擷取、列表與還原                                                            |
@@ -126,7 +126,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`；`unattended_notified_at`：沒人看單已推播；`fire_at`：付款時排定、之後不變的開始製作時間，預約單為取餐時間減去含排隊的預估製作分鐘數且至少提前自取前置時間，付款時已過就立即開火；`fired_at`：實際開始製作，由 `OrderFiringService` 每 30 秒與製作畫面讀取時寫入，`fire_at` 為 null 的製作中訂單視為已到時間，製作畫面只列已開始製作的訂單）、`orderItem`
 - `coupons.ts` — `coupon`、`userCoupon`
 - `points.ts` — `pointTransaction`、`pointSetting`（全品牌唯一一列，只有每點會計價值可設定；比例固定為 `AMOUNT_PER_POINT`（每 50 元 1 點），在付款時快照到 `order.amount_per_point`，它的 `amount_per_point`／`points_enabled_at` 只用於沒有快照的舊訂單判斷是否入點與比例）、`pointAllocation`（每次扣減某批點數的 `remainingPoints` 就一列：該批點數、發放門市與消耗它的交易）
-- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`）、`memberTierHistory`；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
+- `member-tiers.ts` — `memberTierStatus`（沒有列即 `starter`；`retention_reminded_at`：這個資格期間已寄保級提醒，換級與續期時清回 null）、`memberTierHistory`（`notified_at`：已寄升降級通知；評定在付款與退款的 transaction 內，所以寄信一律由 `MemberTierNotificationsService` 在 commit 後讀這個欄位補寄，24 小時內寄不出就放棄）；等級與門檻寫死在 `src/member-tiers/member-tiers.ts`，以最近 12 個月賺到的點數（`earn` 加 `revoke`）評定
 - `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、`attendanceAvailability`、`attendanceAvailabilityException`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
@@ -136,8 +136,8 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見「Break-Even」）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見「Ingredient Stock」）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見「Ingredient Stock」）
 - `waitlist.ts` — `waitlistSetting`、`waitlistTicket`
-- `printers.ts` — `printer`（`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）、`orderTicketJob`
-- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item`／`printer` 的 `kitchen_station_id` 指向它）：由 `KitchenStationsModule` 獨立新增、改名與刪除（刪除時，指向它的工作單印表機比照舊端點移除：`OrderTicketService.removePrinter` 連同工作站一起刪除），分類與品項可直接寫入 `kitchenStationId`（同時寫入該工作站的印表機，沒有則為 null）；舊的工作單印表機端點仍會隨印表機建立、改名與刪除同 id 的工作站（`OrderTicketService`），寫入 `orderTicketPrinterId` 時也一併寫入該印表機的工作站，所以兩個欄位維持一致；訂單不再排工作單，重印仍以 `order_ticket_printer_id` 為準（#695）
+- `printers.ts` — `printer`（`purpose` 目前只有發票，`name`、`is_default`、`kitchen_station_id` 留給 #696 的標籤印表機；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
+- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
 - `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）
@@ -224,7 +224,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### 食材庫存（Ingredient Stock）
 
-`ingredient.inventory_level` 是依配方推算的理論值，訂單扣料、批次製作與報廢都不檢查它夠不夠：不足時照樣扣成負數，`record` 會在低庫存通知裡把該食材標為 `oversold`，批次製作與報廢的回應以 `shortfalls` 列出這次帳上不夠扣的量。下單的 `enforceStock` 只檢查品項與選項的份數（`offer`、門市 `modifier` 的 `inventory_level`），`MenuStockService.sync` 也只依份數自動售完（#954）。盤點與期初庫存在 DTO 中驗證為非負。負數代表漏登進貨或份量有誤、員工必須補登或盤點；不要把它當成拒絕訂單或售完的理由，也不要接受負數的盤點。每個食材的 `inventory_lot.remaining` 總和恆等於 `max(0, inventory_level)`：增量建一批，減量依 `expires_on`（空值最後）先到期先出扣批次並寫 `inventory_lot_allocation`，同一天到期時先扣已開封批，超賣超出批次的部分不分配，`restoreAll` 先退回原批次，開封（`openPackage`）把一個包裝拆成已開封批並縮短到期日、不改剩餘總和；所以 `inventory_level` 只能經 `record`／`recordCount` 改變，它們會呼叫 `syncLots`。扣量全部由有進價的批次承擔時，`syncLots` 把該異動的 `unit_cost` 改寫成扣到的批次加權進價（個別辨認法，[所得稅法 §44](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340003&flno=44)），否則維持呼叫端傳入的值。
+`ingredient.inventory_level` 是依配方推算的理論值，訂單扣料、批次製作與報廢都不檢查它夠不夠：不足時照樣扣成負數，`record` 會在低庫存通知裡把該食材標為 `oversold` 並推播給在班員工，批次製作與報廢的回應以 `shortfalls` 列出這次帳上不夠扣的量。下單的 `enforceStock` 只檢查品項與選項的份數（`offer`、門市 `modifier` 的 `inventory_level`），`MenuStockService.sync` 也只依份數自動售完（#954）。盤點與期初庫存在 DTO 中驗證為非負。負數代表漏登進貨或份量有誤、員工必須補登或盤點；不要把它當成拒絕訂單或售完的理由，也不要接受負數的盤點。每個食材的 `inventory_lot.remaining` 總和恆等於 `max(0, inventory_level)`：增量建一批，減量依 `expires_on`（空值最後）先到期先出扣批次並寫 `inventory_lot_allocation`，同一天到期時先扣已開封批，超賣超出批次的部分不分配，`restoreAll` 先退回原批次，開封（`openPackage`）把一個包裝拆成已開封批並縮短到期日、不改剩餘總和；所以 `inventory_level` 只能經 `record`／`recordCount` 改變，它們會呼叫 `syncLots`。扣量全部由有進價的批次承擔時，`syncLots` 把該異動的 `unit_cost` 改寫成扣到的批次加權進價（個別辨認法，[所得稅法 §44](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340003&flno=44)），否則維持呼叫端傳入的值。
 
 訂單消耗也會扣除外帶包材：每個存有封口方式的品項與加購，依其供應溫度（`SERVING_TEMPERATURE_OF_LEVEL`）、其客製選項 snapshot 帶的 `cupSize`（下單時從 `catalog_modifier` 複製；預設 `12oz`）與該封口方式找到對應的 `takeaway_packaging` 列，得到一個每份消耗一次的配方，和其他配方一樣。封口方式只在下單時決定一次（`OrderPricingService`），存在 `order_item.cup_seal` 與加購 snapshot 的 `cupSeal`：取 `cupSeal` 客製選項，否則取全品牌預設（`DEFAULT_CUP_SEAL`：封膜，依供應溫度的包材列，熱飲為紙膜、冰飲為塑膠膜），所以顧客只有在例外時才選封口方式（杯蓋，或自備杯）。沒有 `takeaway_packaging` 列的門市沒有預設，只用客製選項帶的封口方式（每張訂單查一次）。內用訂單、沒有供應溫度的品項與 `customerProvidedCup` 品項沒有封口方式。消耗與訂單回應都讀儲存的封口方式，絕不重新計算，所以沒有封口方式的品項（包括儲存它之前下的每張訂單）不扣任何東西；找不到對應列時也一樣。
 
@@ -251,7 +251,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### Email 訂閱（Email Opt-in）
 
-`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。目前沒有任何信件檢查它；每一種信件是否遵守它，各自決定。關於會員自己帳號的通知（例如點數到期提醒）不遵守它。遵守它的信件類型必須跳過 `emailSubscribed = false` 的會員，並連結到個人資料設定頁讓會員取消訂閱（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)），而且要走同一條同時做到這兩件事的 `MailsService` 路徑，絕不在每個呼叫端各自檢查。
+`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附個人資料設定頁的取消訂閱連結（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
 
 ### 依賴注入模式（Dependency Injection Pattern）
 
@@ -326,7 +326,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 - `TRUSTED_PROXIES` — 以逗號分隔的 proxy 位址／CIDR 或 proxy-addr preset。未設定代表 `trust proxy: false`，打卡 IP 白名單會 fail closed；若 `CLIENT_IP_HEADER` 也未設定，所有 Nest throttler 都會關閉，better-auth 只保留較嚴格的內建限制，且全平台共用（`NODE_ENV=production` 時會在開機時記錄）
 - `CLIENT_IP_HEADER` — 存放 client IP 的 header，例如 `CF-Connecting-IP`；優先於 `req.ip`。只有在每個請求都經過 Cloudflare 到達 API 時（onrender.com 已停用）才設定，否則這個 header 可以被偽造
 - `CLIENT_IP_FORWARD_SECRET` — 與 biru 前台的伺服器共用（那邊同名，絕不加 `NEXT_PUBLIC_`）；至少 32 bytes 的隨機值。未設定代表忽略轉送的 client IP
-- `FIELD_ENCRYPTION_KEYS` — `src/common/utils/field-encryption.ts` 用的 `v3:<base64 32 bytes>,v2:<...>,legacy` 金鑰；第一把用來加密，其餘只用來解密。`legacy`（沒有金鑰）是從 `BETTER_AUTH_SECRET` 推導出的金鑰，寫出不帶前綴的 `iv.tag.ciphertext` 格式；它與 purpose info 字串裡的 `-v1` 無關。未設定的行為等同只有 `legacy`（開機時記錄）；格式錯誤的值會讓 app 在開機時停止。local 與 stage 共用一個資料庫，所以只有在共用它的每個環境都能解密某把金鑰後，它才能排第一：(1) 每個環境都設為 `legacy,v2:…`；(2) 全部部署完後，改成 `v2:…,legacy`。輪替也一樣：先在每個環境把新金鑰加在第二位，再移到第一位。一旦有帶前綴的密文存在，就絕不能退回不支援它的 build。不帶前綴的密文在重新加密前仍需要 `BETTER_AUTH_SECRET`：新金鑰在每個環境都排第一後，用該環境的 `FIELD_ENCRYPTION_KEYS`、`BETTER_AUTH_SECRET` 與 `BETTER_AUTH_URL` 執行 `pnpm tsx scripts/reencrypt-fields.ts`，它會依金鑰版本計算每個加密欄位的值，以及解密失敗的列數（exit 1）；`--apply` 會用第一把金鑰重新加密，略過期間被改動的列，可以安全地重跑。量化交易的列是各環境獨立的，舊的薪資列只能用寫入它的環境的 secret 解密（在其他環境會算成失敗，直到該環境跑過 `--apply`），所以每個環境都要跑；只有在每個環境都回報沒有需要重新加密的資料後，才能拿掉 `legacy` 或舊金鑰
+- `FIELD_ENCRYPTION_KEYS` — 必填；`src/common/utils/field-encryption.ts` 用的 `v3:<base64 32 bytes>,v2:<...>` 金鑰（`openssl rand -base64 32`），第一把用來加密，其餘只用來解密，與 `BETTER_AUTH_SECRET` 無關。密文是 `v3.iv.tag.ciphertext`，前綴就是金鑰版本。local 與 stage 共用一個資料庫，所以兩邊的值要相同。輪替：(1) 每個環境都把新金鑰加在第二位；(2) 全部部署完後，移到第一位；(3) 用該環境的 `FIELD_ENCRYPTION_KEYS` 與 `BETTER_AUTH_URL` 執行 `pnpm tsx scripts/reencrypt-fields.ts`，它會依金鑰版本計算每個加密欄位的值，以及解密失敗的列數（exit 1），`--apply` 會用第一把金鑰重新加密，略過期間被改動的列，可以安全地重跑；(4) 每個環境都回報沒有需要重新加密的資料後（量化交易的列依環境分開，所以每個環境都要跑），才拿掉舊金鑰。不帶前綴的 `iv.tag.ciphertext` 是 #117 之前的格式，已不能解密：還原到含有它的備份時，先用 #117 最後一支 PR 之前的 commit 跑該腳本的 `--apply`，再部署
 - `S3_ENDPOINT`／`S3_REGION`／`S3_ACCESS_KEY_ID`／`S3_SECRET_ACCESS_KEY`／`S3_BUCKET` — S3 相容 bucket（Supabase Storage，path-style），存放菜單、banner 與門市照片圖片、會員頭像與門市 logo；六個 S3 變數要全設或全不設：全不設時新圖片仍以 base64 data URL 存在 Postgres，只設一部分會讓 app 在開機時停止
 - `S3_PUBLIC_URL` — 該 bucket 的公開 URL 前綴（`https://<project_ref>.supabase.co/storage/v1/object/public/<bucket>`）；上傳後的圖片 URL 是它加上 key
 - `SENTRY_DSN` — Sentry 專案 DSN，由 `src/instrument.ts` 在 Nest 開機前直接讀取；未設定代表 Sentry 關閉。照[官方 NestJS 設定](https://docs.sentry.io/platforms/javascript/guides/nestjs/)：`AppModule` 先載入 `SentryModule.forRoot()`，`AllExceptionsFilter`／`AllWsExceptionsFilter` 的 `catch` 掛 `@SentryExceptionCaptured()` 送出非 `HttpException` 的錯誤，5xx 的 `HttpException` 由 filter 自己 `captureException`；絕不送 4xx，資料庫拒收的使用者輸入（filter 回 400 的那些）由 `beforeSend`（`src/common/utils/sentry-events.ts`）丟掉。不含 cookie、body、IP、URL query string 或 SQL 參數，只含 `SentryUserInterceptor` 設的 user id

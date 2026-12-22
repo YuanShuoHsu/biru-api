@@ -27,6 +27,10 @@
     "title": "{organizationName}: 결제 문제",
     "body": "{orderNumber}번 주문의 결제에 문제가 있습니다. 확인해 주세요."
   },
+  "staff_ingredient_oversold": {
+    "title": "{organizationName}: 식재료 재고가 마이너스입니다",
+    "body": "장부 재고가 마이너스가 되었습니다: {ingredients}. 입고 등록이 누락되었거나 분량이 다를 수 있습니다. 입고를 등록하거나 재고를 실사해 주세요."
+  },
   "attendance_submitted": {
     "title": "{organizationName}: {requestName} 신청 검토 대기",
     "body": "{employeeName} 님이 {requestName} 신청을 제출했습니다. 기간: {period}."

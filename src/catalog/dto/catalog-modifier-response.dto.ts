@@ -1,5 +1,6 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
   cupSealEnum,
   cupSizeEnum,
@@ -7,6 +8,7 @@ import {
   spiceLevelEnum,
   type CupSeal,
   type CupSize,
+  type LocalizedText,
   type ServingTemperature,
   type SpiceLevel,
 } from '../../db/schema/enums.js';
@@ -14,12 +16,14 @@ import { ModifierResponseDto } from '../../menus/dto/modifier-response.dto.js';
 
 export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
   'id',
-  'displayName',
   'imageUrl',
   'sortOrder',
   'createdAt',
   'updatedAt',
 ]) {
+  @ApiProperty({ type: LocalizedTextDto })
+  displayName: LocalizedText;
+
   @ApiProperty()
   catalogModifierGroupId: string;
 

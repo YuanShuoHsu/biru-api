@@ -144,6 +144,24 @@ describe('ImageStorageService', () => {
     },
   );
 
+  it.each([
+    'https://images.example.com/user/0123456789abcdef.webp',
+    'https://lh3.googleusercontent.com/a/avatar=s96-c',
+  ])('公開自家儲存空間與 Google 的會員頭像 %s', (image) => {
+    expect(createService(S3_ENV).publicMemberImage(image)).toBe(image);
+  });
+
+  it.each([
+    'https://tracker.example.com/a.png',
+    'https://images.example.com/banner/0123456789abcdef.webp',
+    'https://images.example.com.evil.com/user/0123456789abcdef.webp',
+    'https://lh3.googleusercontent.com.evil.com/a/avatar',
+    'https://evil.com/?https://lh3.googleusercontent.com/a',
+    null,
+  ])('不公開其他來源的會員頭像 %s', (image) => {
+    expect(createService(S3_ENV).publicMemberImage(image)).toBeNull();
+  });
+
   it('上傳的檔案以內容的類型存到該種類底下', async () => {
     const buffer = Buffer.from('iVBORw0KGgo=', 'base64');
 

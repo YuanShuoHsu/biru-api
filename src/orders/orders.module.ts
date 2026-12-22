@@ -4,7 +4,6 @@ import { CouponsModule } from '../coupons/coupons.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 import { PointsModule } from '../points/points.module.js';
-import { PrintersModule } from '../printers/printers.module.js';
 import { NotificationsModule } from '../push/notifications.module.js';
 
 import { DineInTablesController } from './dine-in-tables.controller.js';
@@ -25,8 +24,6 @@ import { OrderReviewsController } from './order-reviews.controller.js';
 import { OrderReviewsService } from './order-reviews.service.js';
 import { OrderStatsController } from './order-stats.controller.js';
 import { OrderStatsService } from './order-stats.service.js';
-import { OrderTicketPrintersController } from './order-ticket-printers.controller.js';
-import { OrderTicketService } from './order-ticket.service.js';
 import { OrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
@@ -44,7 +41,6 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     NotificationsModule,
     OrderPricingModule,
     PointsModule,
-    PrintersModule,
   ],
   controllers: [
     DineInTablesController,
@@ -54,7 +50,6 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     OrderReviewRepliesController,
     OrderReviewsController,
     OrderStatsController,
-    OrderTicketPrintersController,
     OrdersController,
     UserFrequentItemsController,
     UserOrdersController,
@@ -71,7 +66,6 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     OrderQrService,
     OrderReviewsService,
     OrderStatsService,
-    OrderTicketService,
     OrdersService,
     PrepEstimateService,
     PurchasedTodayService,
@@ -81,7 +75,6 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     MenuItemSalesService,
     OrderNotificationsService,
     OrderQrService,
-    OrderTicketService,
     OrdersService,
     PrepEstimateService,
     QrCardPdfService,

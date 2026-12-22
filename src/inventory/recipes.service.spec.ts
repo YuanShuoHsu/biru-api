@@ -253,6 +253,22 @@ describe('RecipesService', () => {
     expect(created.menuItemId).toBeNull();
   });
 
+  it('更新食譜時只有帶名稱才依名稱綁定，只改步驟不會綁到同名品項', async () => {
+    const name = { 'zh-TW': '錫蘭紅茶' };
+    const { id } = await service.create(ORG, { menuItemId: null, name });
+    const recipeInstructions = [{ 'zh-TW': '沖泡 3 分鐘' }];
+
+    expect(await service.update(id, { recipeInstructions })).toMatchObject({
+      menuItemId: null,
+      recipeInstructions,
+    });
+    expect(await service.update(id, { name })).toMatchObject({
+      menuItemId: 'tea-item',
+    });
+
+    await service.remove(id);
+  });
+
   it('依名稱綁定與回應的品項名稱都看目錄品項，不看上架列舊的名稱', async () => {
     const byLegacyName = await service.create(ORG, {
       name: { 'zh-TW': '紅茶' },

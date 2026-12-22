@@ -23,7 +23,6 @@ import { CreateModifierDto } from '../menus/dto/create-modifier.dto.js';
 import { UpdateModifierGroupDto } from '../menus/dto/update-modifier-group.dto.js';
 import { UpdateModifierDto } from '../menus/dto/update-modifier.dto.js';
 import { CreateOrderCustomerDto } from '../orders/dto/create-order.dto.js';
-import { CreateOrderTicketPrinterDto } from '../orders/dto/order-ticket.dto.js';
 import { CreateSpecialHoursDto } from '../organizations/dto/special-hours.dto.js';
 import { ConfirmRuleSetDto } from '../payroll/dto/confirm-rule-set.dto.js';
 import { RenamePayrollEarningTypeDto } from '../payroll/dto/payroll-earning.dto.js';
@@ -52,7 +51,6 @@ const textFields: [Dto, string][] = [
   [CreateCouponDto, 'code'],
   [CreateSupplierDto, 'name'],
   [CreateOrderCustomerDto, 'name'],
-  [CreateOrderTicketPrinterDto, 'name'],
   [ConfirmRuleSetDto, 'sourceLabel'],
   [RenamePayrollEarningTypeDto, 'name'],
   [PayrollWithholdingUnitDto, 'name'],
