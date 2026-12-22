@@ -2584,6 +2584,13 @@
       "when": 1797932681810,
       "tag": "0368_drop_order_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 369,
+      "version": "7",
+      "when": 1797934802559,
+      "tag": "0369_user_coupon_source_order",
+      "breakpoints": true
     }
   ]
 }

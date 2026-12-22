@@ -665,7 +665,7 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
       await expect(sourceOrders()).resolves.toEqual([]);
     });
 
-    it('0368 依付款與發券先後把既有的滿額券對回訂單，開始前發的不對', async () => {
+    it('0369 依付款與發券先後把既有的滿額券對回訂單，開始前發的不對', async () => {
       await paidOrder('b', '2026-03-06T00:00:00Z');
       await paidOrder('before-start', '2026-02-01T00:00:00Z');
       await db.insert(userCoupon).values(
@@ -683,7 +683,7 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
         })),
       );
       const backfill = readFileSync(
-        './drizzle/0368_user_coupon_source_order.sql',
+        './drizzle/0369_user_coupon_source_order.sql',
         'utf8',
       )
         .split('--> statement-breakpoint')
