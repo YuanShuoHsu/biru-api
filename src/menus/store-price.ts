@@ -11,7 +11,7 @@ const platformDateOf = (value: string): string | null => {
   return Number.isNaN(date.getTime()) ? null : platformDateString(date);
 };
 
-const activePromoPrice = (
+export const activePromoPrice = (
   priceSpecification: PriceSpecification | null | undefined,
   at: Date,
 ): string | null => {

@@ -585,27 +585,6 @@ export const resolveAuditLabels = async (
     );
   }
 
-  if (resource === 'recipe') {
-    const menuItems = await selectByIds(
-      db,
-      menuItem,
-      [...resolved.values()].map(({ menuItemId }) => asId(menuItemId)),
-    );
-
-    return new Map(
-      [...resolved].map(([resourceId, row]) => [
-        resourceId,
-        {
-          resourceLabel: asLabel(row.name),
-          ancestorIds: compact(
-            asId(menuItems.get(asId(row.menuItemId) ?? '')?.menuSectionId),
-            asId(row.menuItemId),
-          ),
-        },
-      ]),
-    );
-  }
-
   const catalogLabels = await catalogLabelsOf(
     db,
     AUDIT_TABLES[resource],
@@ -621,7 +600,7 @@ export const resolveAuditLabels = async (
             {
               resourceLabel:
                 asLabel(row.name) ?? catalogLabels.get(resourceId) ?? null,
-              ancestorIds: compact(asId(row.menuSectionId)),
+              ancestorIds: [],
             },
           ];
         case 'menuSection':
@@ -630,7 +609,7 @@ export const resolveAuditLabels = async (
             {
               resourceLabel:
                 asLabel(row.name) ?? catalogLabels.get(resourceId) ?? null,
-              ancestorIds: [],
+              ancestorIds: compact(asId(row.catalogSectionId)),
             },
           ];
         case 'modifier':
@@ -641,7 +620,15 @@ export const resolveAuditLabels = async (
                 asLabel(row.displayName) ??
                 catalogLabels.get(resourceId) ??
                 null,
-              ancestorIds: compact(asId(row.modifierGroupId)),
+              ancestorIds: compact(asId(row.catalogModifierId)),
+            },
+          ];
+        case 'recipe':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.name),
+              ancestorIds: compact(asId(row.menuItemId)),
             },
           ];
         case 'catalogItem':

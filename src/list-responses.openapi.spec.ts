@@ -104,16 +104,6 @@ const LIST_ENDPOINTS: [string, string, string][] = [
     'AdminOrderResponseDto',
   ],
   [
-    '/menus/{menuId}/menu-sections',
-    'MenuSectionListResponseDto',
-    'MenuSectionResponseDto',
-  ],
-  [
-    '/menu-sections/{sectionId}/menu-items',
-    'MenuItemListResponseDto',
-    'MenuItemResponseDto',
-  ],
-  [
     '/menu-items/{menuItemId}/add-ons',
     'MenuItemAddOnListResponseDto',
     'MenuItemAddOnResponseDto',

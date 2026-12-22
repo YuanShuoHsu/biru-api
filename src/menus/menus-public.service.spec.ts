@@ -657,7 +657,7 @@ describe('PublicMenusService.findOrderMenu', () => {
         ?.menuItems[0];
 
       expect(latte?.offers).toMatchObject([
-        { id: 'latte-offer', price: '150.00', priceSpecification: promo },
+        { id: 'latte-offer', price: '150', priceSpecification: promo },
       ]);
 
       await db
@@ -685,6 +685,52 @@ describe('PublicMenusService.findOrderMenu', () => {
         suggestedPrice: null,
         priceSpecification: null,
       });
+      await db.delete(offer).where(eq(offer.id, 'latte-offer'));
+    }
+  });
+
+  it('門市沒填售價而促銷不在期間內時帶進行中的品牌促銷，與下單計價相同', async () => {
+    const db = drizzle(client, { schema });
+    const storePromo = {
+      price: '120.00',
+      validFrom: '2026-01-01',
+      validThrough: '2099-12-31',
+    };
+    const brandPromo = { ...storePromo, price: '130.00' };
+    await db
+      .update(catalogItem)
+      .set({ suggestedPrice: '150.00', priceSpecification: brandPromo })
+      .where(eq(catalogItem.id, 'latte'));
+    await db.insert(offer).values({ id: 'latte-offer', menuItemId: 'latte' });
+    const promoWith = async (priceSpecification: typeof storePromo) => {
+      await db
+        .update(offer)
+        .set({ priceSpecification })
+        .where(eq(offer.id, 'latte-offer'));
+      return (await service.findOrderMenu(ORG, 'zh-TW'))?.sections.find(
+        ({ id }) => id === 'drinks',
+      )?.menuItems[0].offers[0].priceSpecification;
+    };
+
+    try {
+      expect(await promoWith(storePromo)).toEqual(storePromo);
+      expect(
+        await promoWith({ ...storePromo, validThrough: '2026-01-02' }),
+      ).toEqual(brandPromo);
+      const upcoming = { ...storePromo, validFrom: '2099-12-01' };
+      expect(await promoWith(upcoming)).toEqual(brandPromo);
+
+      await db
+        .update(catalogItem)
+        .set({
+          priceSpecification: { ...brandPromo, validThrough: '2026-01-02' },
+        })
+        .where(eq(catalogItem.id, 'latte'));
+      expect(await promoWith(upcoming)).toEqual(upcoming);
+    } finally {
+      await db
+        .update(catalogItem)
+        .set({ suggestedPrice: null, priceSpecification: null });
       await db.delete(offer).where(eq(offer.id, 'latte-offer'));
     }
   });
