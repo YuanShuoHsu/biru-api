@@ -363,7 +363,12 @@ export type I18nTranslations = {
             "importFileInvalid": string;
             "importFileMalformed": string;
             "importFileNotUtf8": string;
+            "importIngredientAmbiguous": string;
+            "importIngredientDuplicated": string;
+            "importIngredientLineInvalid": string;
+            "importIngredientNotFound": string;
             "importIngredientSourced": string;
+            "importInstructionCountMismatch": string;
             "importInventoryLevelOnUpdate": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
@@ -1494,6 +1499,28 @@ export type I18nTranslations = {
                 "Jkopay": string;
                 "TWQR": string;
                 "WeiXin": string;
+            };
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "order_payment_refund": {
+            "refunding": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "hint": string;
+            };
+            "refunded": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "hint": string;
+            };
+            "reasons": {
+                "duplicate": string;
+                "cancelled": string;
+                "amountMismatch": string;
             };
             "action": string;
             "salutation": string;

@@ -72,7 +72,10 @@ const selectChain = (rows: unknown[]) => {
     from: () => chain,
     innerJoin: () => chain,
     where: () =>
-      Object.assign(Promise.resolve(rows), { for: () => Promise.resolve([]) }),
+      Object.assign(Promise.resolve(rows), {
+        for: () => Promise.resolve([]),
+        orderBy: () => Promise.resolve(rows),
+      }),
   };
   return chain;
 };

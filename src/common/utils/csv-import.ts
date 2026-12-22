@@ -4,7 +4,9 @@ import { plainToInstance, type ClassConstructor } from 'class-transformer';
 import { validate } from 'class-validator';
 
 import { auditLog, type AuditResource } from '../../db/schema/audit.js';
+import type { Language, LocalizedText } from '../../db/schema/enums.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
+import type { AuditSubTable } from '../decorators/audit.decorator.js';
 import type {
   ImportRowErrorDto,
   ImportRowResultDto,
@@ -37,10 +39,11 @@ export type ValidatedCsvRow<T> = {
 export const importRowError = (
   code: ImportErrorCode,
   column?: string,
+  args?: Record<string, unknown>,
 ): ImportRowErrorDto => ({
   column,
   code,
-  message: importMessage(code, { column }),
+  message: importMessage(code, { column, ...args }),
 });
 
 // https://encoding.spec.whatwg.org/#interface-textdecoder
@@ -120,6 +123,34 @@ export const csvBoolean = (value: string) =>
     ? value.toLowerCase() === 'true'
     : value;
 
+export const CSV_LANGUAGES = [
+  'zh-TW',
+  'en',
+  'ja',
+  'ko',
+  'zh-CN',
+] as const satisfies Language[];
+
+export const csvLocalizedColumns = (prefix: string) =>
+  CSV_LANGUAGES.map((language) => `${prefix}${language}`);
+
+export const csvLocalizedText = (
+  record: CsvRecord,
+  prefix: string,
+): LocalizedText | undefined => {
+  const entries = Object.entries(record).filter(([key]) =>
+    key.startsWith(prefix),
+  );
+
+  return entries.length
+    ? Object.fromEntries(
+        entries
+          .filter(([, value]) => value.trim())
+          .map(([key, value]) => [key.slice(prefix.length), value.trim()]),
+      )
+    : undefined;
+};
+
 export type ImportActor = { id: string; name: string; email: string };
 
 export type PlannedImportRow<T, E> = ValidatedCsvRow<T> &
@@ -191,22 +222,20 @@ export const planImportRows = <T, E>(
 
 export const insertImportAudit = async (
   tx: Pick<DrizzleDB, 'select' | 'insert'>,
-  resource: AuditResource,
+  target: { resource: AuditResource; id: string; via?: AuditSubTable },
   organizationId: string,
   actor: ImportActor,
-  existing: AuditRow | undefined,
-  after: AuditRow & { id: string },
+  before: AuditRow | undefined,
+  after: AuditRow | undefined,
 ) => {
-  const changes = diffAuditRows(
-    existing,
-    after,
-    AUDIT_IGNORED_COLUMNS[resource],
-  );
+  const { resource, id, via } = target;
+  const scope = via ?? resource;
+  const changes = diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS[scope]);
   if (!Object.keys(changes).length) return;
 
   const [labels, [changeLabels]] = await Promise.all([
-    resolveAuditLabels(tx, resource, new Map([[after.id, after]])),
-    resolveChangeLabels(tx, [{ scope: resource, changes }]),
+    resolveAuditLabels(tx, resource, new Map([[id, via ? undefined : after]])),
+    resolveChangeLabels(tx, [{ scope, changes }]),
   ]);
 
   await tx.insert(auditLog).values({
@@ -216,9 +245,9 @@ export const insertImportAudit = async (
     actorEmail: actor.email,
     organizationId,
     resource,
-    resourceId: after.id,
-    ...labels.get(after.id),
-    action: existing ? 'update' : 'create',
+    resourceId: id,
+    ...labels.get(id),
+    action: via || before ? 'update' : 'create',
     changes,
     changeLabels,
   });

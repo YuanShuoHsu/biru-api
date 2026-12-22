@@ -397,5 +397,27 @@
     "action": "要対応を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}：ご注文 {orderNumber} のお支払い 1 件を返金しています",
+      "title": "お支払いを返金しています",
+      "intro": "{organizationName} のご注文 {orderNumber} に対する {amount} のお支払いを受け取りましたが、ご注文に反映できませんでした。{paymentMethod}を通じて全額返金しています。お客様によるお手続きは不要です。",
+      "hint": "返金が完了しましたら、改めてメールでお知らせします。"
+    },
+    "refunded": {
+      "subject": "{organizationName}：ご注文 {orderNumber} のお支払い 1 件を返金しました",
+      "title": "お支払いを返金しました",
+      "intro": "{organizationName} のご注文 {orderNumber} に対する {amount} のお支払いは、ご注文に反映できなかったため、{paymentMethod}を通じて全額返金しました。",
+      "hint": "返金が反映される時期は、カード会社または決済サービスの処理によって異なります。"
+    },
+    "reasons": {
+      "duplicate": "理由：このご注文はすでにお支払い済みのため、二重のお支払いとなりました。元のご注文に影響はありません。",
+      "cancelled": "理由：お支払い完了時にご注文がすでにキャンセルされていたため、店舗ではお作りしません。ご希望の場合は、改めてご注文ください。",
+      "amountMismatch": "理由：お支払い金額がご注文金額と一致しませんでした。"
+    },
+    "action": "注文を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   }
 }

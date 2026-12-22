@@ -19,7 +19,6 @@ import {
 import { I18nContext } from 'nestjs-i18n';
 
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
-import { COMPATIBLE_UNIT_CODES } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import {
   buildFilterCondition,
@@ -93,6 +92,10 @@ import {
 import { unitPriceSql } from './pricing.js';
 import { RecipePdfService } from './recipe-pdf.service.js';
 import { bindMenuItemByRecipeName } from './recipe-menu-item-binding.js';
+import {
+  isRecipeYieldUnpaired,
+  sourceRecipeUpdateErrorCode,
+} from './recipe-rules.js';
 
 const totalCostOf = (
   materials: RecipeIngredientResponseDto[],
@@ -333,7 +336,7 @@ export class RecipesService {
     organizationId: string,
     { menuItemId, modifierId, ...dto }: CreateRecipeDto,
   ): Promise<RecipeResponseDto> {
-    if ((dto.recipeYieldQuantity == null) !== (dto.recipeYieldUnitCode == null))
+    if (isRecipeYieldUnpaired(dto))
       throw badRequestError('recipeYieldUnpaired');
     if (menuItemId && modifierId)
       throw badRequestError('recipeMenuItemAndModifier');
@@ -386,7 +389,7 @@ export class RecipesService {
       return response;
     }
 
-    if ((dto.recipeYieldQuantity == null) !== (dto.recipeYieldUnitCode == null))
+    if (isRecipeYieldUnpaired(dto))
       throw badRequestError('recipeYieldUnpaired');
     await this.assertSourceRecipeUpdate(recipeId, dto);
 
@@ -634,39 +637,17 @@ export class RecipesService {
 
   private async assertSourceRecipeUpdate(
     recipeId: string,
-    {
-      menuItemId,
-      modifierId,
-      recipeYieldQuantity,
-      recipeYieldUnitCode,
-    }: UpdateRecipeDto,
+    dto: UpdateRecipeDto,
   ): Promise<void> {
-    if (
-      !menuItemId &&
-      !modifierId &&
-      recipeYieldQuantity === undefined &&
-      recipeYieldUnitCode === undefined
-    )
-      return;
-
     const sourced = await this.db
       .select({ unitCode: ingredient.unitCode })
       .from(ingredient)
       .where(eq(ingredient.recipeId, recipeId));
-    if (!sourced.length) return;
-
-    if (menuItemId) throw badRequestError('sourceRecipeHasMenuItem');
-    if (modifierId) throw badRequestError('sourceRecipeHasModifier');
-    if (recipeYieldQuantity === null || recipeYieldUnitCode === null)
-      throw badRequestError('sourceRecipeYieldMissing');
-    if (
-      recipeYieldUnitCode &&
-      sourced.some(
-        ({ unitCode }) =>
-          !COMPATIBLE_UNIT_CODES[unitCode].includes(recipeYieldUnitCode),
-      )
-    )
-      throw badRequestError('sourceRecipeUnitIncompatible');
+    const code = sourceRecipeUpdateErrorCode(
+      sourced.map(({ unitCode }) => unitCode),
+      dto,
+    );
+    if (code) throw badRequestError(code);
   }
 
   private async assertMaterialNotSourced(

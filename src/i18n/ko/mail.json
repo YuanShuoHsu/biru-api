@@ -397,5 +397,27 @@
     "action": "처리 필요 항목 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼이 작동하지 않으면 아래 URL을 복사해 브라우저에 붙여 넣으세요."
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}: 주문 {orderNumber}의 결제 1건을 환불하고 있습니다",
+      "title": "결제 금액을 환불하고 있습니다",
+      "intro": "{organizationName}의 주문 {orderNumber}에 대한 {amount} 결제를 받았지만 주문에 반영할 수 없어 {paymentMethod}을(를) 통해 전액 환불하고 있습니다. 따로 신청하실 필요는 없습니다.",
+      "hint": "환불이 완료되면 이메일로 다시 알려 드리겠습니다."
+    },
+    "refunded": {
+      "subject": "{organizationName}: 주문 {orderNumber}의 결제 1건이 환불되었습니다",
+      "title": "결제 금액이 환불되었습니다",
+      "intro": "{organizationName}의 주문 {orderNumber}에 대한 {amount} 결제는 주문에 반영할 수 없어 {paymentMethod}을(를) 통해 전액 환불되었습니다.",
+      "hint": "환불 금액이 반영되는 시점은 카드사 또는 결제 서비스의 처리에 따라 다릅니다."
+    },
+    "reasons": {
+      "duplicate": "사유: 이미 결제가 완료된 주문이라 중복 결제되었습니다. 기존 주문에는 영향이 없습니다.",
+      "cancelled": "사유: 결제가 완료되었을 때 주문이 이미 취소된 상태여서 매장에서 준비하지 않습니다. 원하시면 다시 주문해 주세요.",
+      "amountMismatch": "사유: 결제 금액이 주문 금액과 일치하지 않습니다."
+    },
+    "action": "주문 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   }
 }

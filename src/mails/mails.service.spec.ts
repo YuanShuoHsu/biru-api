@@ -1346,6 +1346,40 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).toContain('ECPay message: &lt;b&gt;已關帳&lt;/b&gt;');
   });
 
+  it('付款退回通知寫明金額、付款方式與原因，並分成退回中與已退回', async () => {
+    const notice = {
+      amount: '120.00',
+      currency: 'TWD',
+      email: 'amy@example.com',
+      orderNumber: 'A-001',
+      organizationName: '<b>Biru</b>',
+      path: '/order/pickup/biru/complete?orderId=1&accessToken=t',
+      paymentMethod: 'Jkopay' as const,
+    };
+
+    await service.sendOrderPaymentRefund({
+      ...notice,
+      kind: 'refunding',
+      lang: 'zh-TW',
+      reason: 'duplicate',
+    });
+    await service.sendOrderPaymentRefund({
+      ...notice,
+      kind: 'refunded',
+      lang: 'en',
+      reason: 'cancelled',
+    });
+
+    expect(sent[0].subject).toBe('<b>Biru</b>：訂單 A-001 的一筆付款正在退回');
+    expect(sent[0].html).toContain('支付的 $120');
+    expect(sent[0].html).toContain('透過街口支付全額退回');
+    expect(sent[0].html).toContain('重複付款');
+    expect(sent[0].html).toContain('&lt;b&gt;Biru&lt;/b&gt;');
+    expect(sent[0].html).toContain('/zh-TW/order/pickup/biru/complete?orderId');
+    expect(sent[1].html).toContain('refunded in full through JKO Pay');
+    expect(sent[1].html).toContain('already been cancelled');
+  });
+
   it('回饋回覆信用收件者的語系，附上跳脫後的回覆與訂單連結；沒有語系時用預設語系', async () => {
     const reply = {
       email: 'amy@example.com',

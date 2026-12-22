@@ -63,18 +63,17 @@ export const inventoryErrorCodes = [
   'wasteRecipeMissing',
 ] as const;
 
-type InventoryErrorCode = (typeof inventoryErrorCodes)[number];
+export type InventoryErrorCode = (typeof inventoryErrorCodes)[number];
+
+export const inventoryErrorMessage = (
+  code: InventoryErrorCode,
+  args?: Record<string, unknown>,
+) => currentI18n()?.t(`common.inventory.${code}`, { args }) ?? code;
 
 const errorBody = (
   code: InventoryErrorCode,
   args?: Record<string, unknown>,
-) => ({
-  code,
-  message:
-    currentI18n()?.t(`common.inventory.${code}`, {
-      args,
-    }) ?? code,
-});
+) => ({ code, message: inventoryErrorMessage(code, args) });
 
 export const badRequestError = (
   code: InventoryErrorCode,

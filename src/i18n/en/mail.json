@@ -397,5 +397,27 @@
     "action": "View needs attention",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}: a payment for order {orderNumber} is being refunded",
+      "title": "This payment is being refunded",
+      "intro": "We received your payment of {amount} for order {orderNumber} at {organizationName}, but it could not be applied to the order. We are refunding it in full through {paymentMethod}, and you do not need to request it.",
+      "hint": "We will email you again once the refund is done."
+    },
+    "refunded": {
+      "subject": "{organizationName}: a payment for order {orderNumber} has been refunded",
+      "title": "This payment has been refunded",
+      "intro": "Your payment of {amount} for order {orderNumber} at {organizationName} could not be applied to the order. It has been refunded in full through {paymentMethod}.",
+      "hint": "When it shows on your account depends on your card issuer or payment provider."
+    },
+    "reasons": {
+      "duplicate": "Reason: this order had already been paid, so this was a second payment. Your original order is not affected.",
+      "cancelled": "Reason: the order had already been cancelled when the payment went through, so the store will not prepare it. If you would still like to order, please place a new one.",
+      "amountMismatch": "Reason: the amount paid did not match the order total."
+    },
+    "action": "View order",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   }
 }

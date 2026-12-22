@@ -8,6 +8,8 @@ import type { ImportResultDto } from '../common/dto/csv-import.dto.js';
 import {
   csvBoolean,
   csvInteger,
+  csvLocalizedColumns,
+  csvLocalizedText,
   importResult,
   importRowError,
   insertImportAudit,
@@ -16,7 +18,6 @@ import {
   type CsvRecord,
   type ImportActor,
 } from '../common/utils/csv-import.js';
-import type { Language } from '../db/schema/enums.js';
 import { ingredient, supplier } from '../db/schema/inventory.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { toCsv } from '../reports/report-csv.service.js';
@@ -47,16 +48,8 @@ const NAME_PREFIX = 'name.';
 
 const MATCHED_NAME_COLUMN = `${NAME_PREFIX}zh-TW`;
 
-const NAME_LANGUAGES = [
-  'zh-TW',
-  'en',
-  'ja',
-  'ko',
-  'zh-CN',
-] as const satisfies Language[];
-
 export const INGREDIENT_IMPORT_COLUMNS = [
-  ...NAME_LANGUAGES.map((language) => `${NAME_PREFIX}${language}`),
+  ...csvLocalizedColumns(NAME_PREFIX),
   'brand',
   'supplier',
   'unitCode',
@@ -81,22 +74,15 @@ const toPlain = (csvRecord: CsvRecord) => {
     unlimitedStock,
     ...record
   } = csvRecord;
-  const entries = Object.entries(record);
-  const names = entries.filter(([key]) => key.startsWith(NAME_PREFIX));
+  const name = csvLocalizedText(record, NAME_PREFIX);
 
   return {
     ...Object.fromEntries(
-      entries
+      Object.entries(record)
         .filter(([key]) => !key.startsWith(NAME_PREFIX))
         .map(([key, value]) => [key, value || null]),
     ),
-    ...(names.length > 0 && {
-      name: Object.fromEntries(
-        names
-          .filter(([, value]) => value.trim())
-          .map(([key, value]) => [key.slice(NAME_PREFIX.length), value.trim()]),
-      ),
-    }),
+    ...(name && { name }),
     ...(shelfLifeDays !== undefined && {
       shelfLifeDays: csvInteger(shelfLifeDays),
     }),
@@ -285,7 +271,7 @@ export class IngredientImportService {
 
         await insertImportAudit(
           tx,
-          'ingredient',
+          { resource: 'ingredient', id: row.id },
           organizationId,
           options.actor,
           existing && {

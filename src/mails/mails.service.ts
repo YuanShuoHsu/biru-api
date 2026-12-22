@@ -2207,7 +2207,7 @@ export class MailsService {
     pickupTime: Date;
   }): Promise<void> {
     const productName = PRODUCT_NAME;
-    const template = 'order-store-closed';
+    const template = 'order-refund-notice';
     const lang = this.languageFor(recipientLang ?? undefined);
     const url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
     const options = { lang };
@@ -2254,6 +2254,89 @@ export class MailsService {
         title: this.i18n.t('mail.order_store_closed.title', options),
         trouble_hint: this.i18n.t(
           'mail.order_store_closed.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendOrderPaymentRefund({
+    amount,
+    currency,
+    email,
+    kind,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+    paymentMethod,
+    reason,
+  }: {
+    amount: string;
+    currency: string;
+    email: string;
+    kind: 'refunded' | 'refunding';
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+    paymentMethod: PaymentMethod;
+    reason: EcpayAttemptRefundReason;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: {
+        amount: new Intl.NumberFormat(lang, {
+          currency,
+          style: 'currency',
+          trailingZeroDisplay: 'stripIfInteger',
+        }).format(Number(amount)),
+        orderNumber,
+        organizationName,
+        paymentMethod: this.i18n.t(
+          `common.reports.paymentMethods.${paymentMethod}`,
+          options,
+        ),
+        productName,
+      },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t(
+        `mail.order_payment_refund.${kind}.subject`,
+        translate,
+      ),
+      template: 'order-refund-notice',
+      context: {
+        action: this.i18n.t('mail.order_payment_refund.action', options),
+        detail: this.i18n.t(
+          `mail.order_payment_refund.reasons.${reason}`,
+          options,
+        ),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t(
+          `mail.order_payment_refund.${kind}.intro`,
+          translate,
+        ),
+        productName,
+        refund_hint: this.i18n.t(
+          `mail.order_payment_refund.${kind}.hint`,
+          options,
+        ),
+        salutation: this.i18n.t(
+          'mail.order_payment_refund.salutation',
+          translate,
+        ),
+        title: this.i18n.t(`mail.order_payment_refund.${kind}.title`, options),
+        trouble_hint: this.i18n.t(
+          'mail.order_payment_refund.trouble_hint',
           options,
         ),
         url,

@@ -31,6 +31,10 @@ import {
   type PaymentMethod,
 } from '../../db/schema/orders.js';
 import {
+  ecpayAttemptRefundReasonEnum,
+  type EcpayAttemptRefundReason,
+} from '../../db/schema/ecpay-payment-attempts.js';
+import {
   sharedCartAvatarEnum,
   type SharedCartAvatar,
 } from '../../db/schema/shared-carts.js';
@@ -224,6 +228,21 @@ export class OrderResponseDto {
   @ApiProperty() updatedAt: Date;
 }
 
+export class ReturnedPaymentDto {
+  @ApiProperty() amount: string;
+  @ApiProperty({
+    description:
+      'duplicate：同一張訂單重複付款；cancelled：付款時訂單已取消；amountMismatch：付款金額與訂單不符',
+    enum: ecpayAttemptRefundReasonEnum.enumValues,
+    enumName: 'EcpayAttemptRefundReason',
+  })
+  reason: EcpayAttemptRefundReason;
+  @ApiPropertyOptional({
+    description: '退回完成的時間；還在退回時為 null',
+  })
+  refundedAt?: Date | null;
+}
+
 export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
   'customer',
   'sellerId',
@@ -236,6 +255,12 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
     type: Number,
   })
   expectedPoints: number | null;
+
+  @ApiProperty({
+    description: '收到但無法計入這張訂單、正在退回或已退回的付款',
+    type: [ReturnedPaymentDto],
+  })
+  returnedPayments: ReturnedPaymentDto[];
 }
 
 export class CreateOrderResponseDto extends OrderReceiptResponseDto {

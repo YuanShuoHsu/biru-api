@@ -18,6 +18,7 @@ import { OrganizationInventoryController } from './organization-inventory.contro
 import { PurchaseOrderPdfService } from './purchase-order-pdf.service.js';
 import { PurchaseOrdersController } from './purchase-orders.controller.js';
 import { PurchaseOrdersService } from './purchase-orders.service.js';
+import { RecipeImportService } from './recipe-import.service.js';
 import { RecipePdfService } from './recipe-pdf.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
@@ -47,6 +48,7 @@ import { SuppliersService } from './suppliers.service.js';
     MenuStockService,
     PurchaseOrderPdfService,
     PurchaseOrdersService,
+    RecipeImportService,
     RecipePdfService,
     RecipesService,
     SupplierImportService,

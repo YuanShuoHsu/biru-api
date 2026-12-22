@@ -125,4 +125,33 @@ describe('OrdersService.listOrders', () => {
       { fireAt: new Date('2026-01-02T09:40:00Z'), firedAt: null, id: 'a' },
     ]);
   });
+
+  it('會員訂單帶出無法計入而退回的付款，已認列的付款不列出', async () => {
+    await client.exec(
+      `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, paid_amount, paid_at, refund_status, refund_reason, refunded_at) values
+         ('recognized', 'a', 'aio', 100, '2026-01-01 00:00:00', null, null, null),
+         ('second', 'a', 'aio', 100, '2026-01-01 00:02:00', 'failed', 'duplicate', null),
+         ('first', 'a', 'aio', 120, '2026-01-01 00:01:00', 'refunded', 'amountMismatch', '2026-01-01 01:00:00');`,
+    );
+
+    const { data } = await service.listUserOrders('member', {});
+
+    expect(
+      data.map(({ id, returnedPayments }) => ({ id, returnedPayments })),
+    ).toEqual([
+      { id: 'c', returnedPayments: [] },
+      { id: 'b', returnedPayments: [] },
+      {
+        id: 'a',
+        returnedPayments: [
+          {
+            amount: '120.00',
+            reason: 'amountMismatch',
+            refundedAt: new Date('2026-01-01T01:00:00Z'),
+          },
+          { amount: '100.00', reason: 'duplicate', refundedAt: null },
+        ],
+      },
+    ]);
+  });
 });
