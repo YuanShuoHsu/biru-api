@@ -13,8 +13,8 @@ describe('ECPAY_PAYMENT_ROUTES', () => {
 
   it.each([
     ['ApplePay', 'aio', '7'],
-    ['Credit', 'aio', '1'],
-    ['TWQR', 'aio', '11'],
+    ['Credit', 'embedded', '1'],
+    ['TWQR', 'embedded', '11'],
     ['iPASS', 'aio', undefined],
     ['Jkopay', 'aio', undefined],
     ['WeiXin', 'aio', undefined],

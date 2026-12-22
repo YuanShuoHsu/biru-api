@@ -1,5 +1,5 @@
 {
-  "id": "43c24124-df4a-4603-8c8d-69e6790f2eed",
+  "id": "e1c175b1-bb8b-455c-9ec4-d38e10638ea4",
   "prevId": "f7548fc9-669c-4e49-a257-764a79993d6c",
   "version": "7",
   "dialect": "postgresql",
@@ -6672,13 +6672,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "labels_confirmed": {
-          "name": "labels_confirmed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "low_stock_threshold": {
           "name": "low_stock_threshold",

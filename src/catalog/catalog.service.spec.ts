@@ -706,6 +706,30 @@ describe('CatalogService', () => {
       });
     });
 
+    it('allItems 一次列出所有分類的品項，分類內的順序與 items 相同', async () => {
+      await db
+        .update(catalogItem)
+        .set({ sortOrder: 2 })
+        .where(eq(catalogItem.id, 'latte'));
+      const sections = await db.query.catalogSection.findMany({
+        columns: { id: true },
+      });
+
+      const items = await service.allItems();
+
+      expect(
+        items
+          .filter(({ catalogSectionId }) => catalogSectionId === 'coffee')
+          .map(({ id }) => id),
+      ).toEqual(['mocha', 'latte']);
+      for (const { id } of sections)
+        expect(
+          items.filter(({ catalogSectionId }) => catalogSectionId === id),
+        ).toEqual(await service.items(id));
+      expect(new Set(items.map((item) => item.catalogSectionId)).size).toBe(2);
+      expect(items[0]).not.toHaveProperty('image');
+    });
+
     describe('updateItem', () => {
       it('甜度改為可調時清掉固定甜度', async () => {
         expect(
@@ -2146,6 +2170,24 @@ describe('CatalogService', () => {
           'catalogModifierGroupNotFound',
         );
       });
+
+      it('allModifiers 一次列出所有群組的選項，群組內的順序與 modifiers 相同', async () => {
+        await db
+          .update(catalogModifier)
+          .set({ sortOrder: 2 })
+          .where(eq(catalogModifier.id, 'half'));
+
+        const modifiers = await service.allModifiers();
+        const ofGroup = (groupId: string) =>
+          modifiers.filter(
+            ({ catalogModifierGroupId }) => catalogModifierGroupId === groupId,
+          );
+
+        expect(ofGroup('sugar').map(({ id }) => id)).toEqual(['none', 'half']);
+        for (const groupId of ['sugar', 'toppings'])
+          expect(ofGroup(groupId)).toEqual(await service.modifiers(groupId));
+        expect(modifiers[0]).not.toHaveProperty('image');
+      });
     });
 
     describe('updateModifier', () => {
@@ -2188,6 +2230,30 @@ describe('CatalogService', () => {
           cupSize: '16oz',
           cupSeal: 'lid',
         });
+      });
+
+      it('送出的圖片經過圖片儲存，沒送時保留原圖，null 才清除', async () => {
+        const image = 'data:image/webp;base64,UklGRg==';
+        const stored = 'data:image/png;base64,AAAA';
+        const store = vi
+          .spyOn(ImageStorageService.prototype, 'store')
+          .mockResolvedValueOnce(stored);
+        try {
+          expect(
+            await service.updateModifier('pearl', { image }),
+          ).toMatchObject({ image: stored });
+          expect(store).toHaveBeenCalledWith('catalogModifier', image);
+          expect(
+            await service.updateModifier('pearl', {
+              displayName: name('黑糖珍珠'),
+            }),
+          ).toMatchObject({ image: stored });
+          expect(
+            await service.updateModifier('pearl', { image: null }),
+          ).toMatchObject({ image: null });
+        } finally {
+          store.mockRestore();
+        }
       });
 
       it('選項不存在時回找不到', async () => {

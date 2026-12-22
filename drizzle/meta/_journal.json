@@ -2651,8 +2651,15 @@
     {
       "idx": 378,
       "version": "7",
-      "when": 1797947708883,
-      "tag": "0378_ingredient_labels_confirmed",
+      "when": 1797949527511,
+      "tag": "0378_coupon_catalog_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 379,
+      "version": "7",
+      "when": 1797949527512,
+      "tag": "0379_ingredient_labels_confirmed",
       "breakpoints": true
     }
   ]
