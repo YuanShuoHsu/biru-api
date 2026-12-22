@@ -536,6 +536,7 @@
   "orders": {
     "cardUnavailableOnTablet": "店内平板无法使用信用卡与 Apple Pay，请改用其他付款方式",
     "cashUnavailableForMode": "此点餐方式无法使用现金付款",
+    "cashUnavailableForStore": "门店目前不收现金，请改用其他付款方式",
     "eligibleQuantityExceeded": "「{name}」每笔订单限购 {maxValue} 份",
     "embeddedPaymentAlreadyRequested": "这笔付款已送出，请刷新页面查看结果，或重新开始付款",
     "embeddedPaymentUnavailable": "此付款方式无法在本页付款，请选择其他付款方式",

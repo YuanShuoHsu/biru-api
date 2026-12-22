@@ -536,6 +536,7 @@
   "orders": {
     "cardUnavailableOnTablet": "店内タブレットではクレジットカードと Apple Pay をご利用いただけません。別のお支払い方法をお選びください",
     "cashUnavailableForMode": "この注文方法では現金でお支払いいただけません",
+    "cashUnavailableForStore": "この店舗では現在、現金でお支払いいただけません。別のお支払い方法をお選びください",
     "eligibleQuantityExceeded": "「{name}」は1回のご注文につき {maxValue} 個までです",
     "embeddedPaymentAlreadyRequested": "このお支払いはすでに送信されています。ページを更新して結果をご確認いただくか、お支払いを最初からやり直してください",
     "embeddedPaymentUnavailable": "このお支払い方法はこのページではご利用いただけません。別のお支払い方法をお選びください",
