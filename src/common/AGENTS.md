@@ -24,7 +24,7 @@
 
 沒有 `.env.example`。`ConfigModule.forRoot` 在開機時用 `src/env.validation.ts` 的 Zod schema 驗證環境變數，所以缺少或格式錯誤的變數會讓 app 停止，並列出每個失敗的名稱（絕不列出它的值）。新變數必須加進該 schema，並寫上程式碼實際需要的規則。`.env` 必填：
 
-- `DATABASE_URL` — PostgreSQL 連線字串（在 `src/db/index.ts` 直接透過 `process.env` 讀取）
+- `DATABASE_URL` — PostgreSQL 連線字串（由 `src/db/database-url.ts` 直接透過 `process.env` 讀取，app、腳本與 drizzle-kit 共用）。主機是 Supabase 時一律以 `verify-full` 加密連線，連線字串裡的 `sslmode` 關不掉；根憑證 `certs/supabase-prod-ca-2021.crt` 是後台 Database Settings → SSL Configuration 下載的那一份，2031-04-26 到期。其他主機（本機 Postgres、備份驗證）維持連線字串的設定
 - `BETTER_AUTH_SECRET`／`BETTER_AUTH_URL` — 由 better-auth 隱含讀取
 - `GOOGLE_CLIENT_ID`／`GOOGLE_CLIENT_SECRET` — Google OAuth
 - `GOOGLE_CLOUD_API_KEY` — 選填；Cloud Natural Language `moderateText` 的 API 金鑰（`src/users/name-moderation.service.ts`）。未設定時會員名稱與排行榜暱稱一律維持待審，排行榜上不公開
