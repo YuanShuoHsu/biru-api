@@ -1196,3 +1196,202 @@ describe('DeletedRecordsService 目錄資料', () => {
     ]);
   });
 });
+
+describe('DeletedRecordsService 沒有自己名稱的資料', () => {
+  let client: PGlite;
+  let service: DeletedRecordsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new DeletedRecordsService(
+      db as unknown as DrizzleDB,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as EventEmitter2,
+      {} as never,
+      {} as never,
+    );
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org1', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await db.insert(schema.catalogSection).values({
+      id: 'desserts',
+      name: { 'zh-TW': '甜點' },
+    });
+    await db.insert(schema.catalogItem).values([
+      { id: 'latte', name: { 'zh-TW': '拿鐵' } },
+      { id: 'scone', name: { 'zh-TW': '司康' } },
+      { id: 'cookie', name: { 'zh-TW': '餅乾' } },
+    ]);
+    await db.insert(schema.catalogItemAddOn).values([
+      {
+        id: 'catalog-add-item',
+        catalogItemId: 'latte',
+        addOnCatalogItemId: 'scone',
+      },
+      {
+        id: 'catalog-add-section',
+        catalogItemId: 'latte',
+        addOnCatalogSectionId: 'desserts',
+      },
+    ]);
+    await db.insert(schema.catalogModifierGroup).values({
+      id: 'catalog-ice',
+      displayName: { 'zh-TW': '冰塊' },
+    });
+    await db.insert(schema.catalogItemModifierGroup).values({
+      id: 'catalog-group-link',
+      catalogItemId: 'latte',
+      catalogModifierGroupId: 'catalog-ice',
+    });
+    await db.insert(schema.menu).values({
+      id: 'menu',
+      organizationId: 'org1',
+      name: { 'zh-TW': '菜單' },
+    });
+    await db.insert(schema.menuSection).values({
+      id: 'store-desserts',
+      menuId: 'menu',
+      catalogSectionId: 'desserts',
+    });
+    await db.insert(schema.menuItem).values([
+      { id: 'store-latte', menuId: 'menu', catalogItemId: 'latte' },
+      { id: 'store-scone', menuId: 'menu', catalogItemId: 'scone' },
+      { id: 'store-cookie', menuId: 'menu', catalogItemId: 'cookie' },
+      { id: 'store-tea', menuId: 'menu', name: { 'zh-TW': '紅茶' } },
+    ]);
+    await db.insert(schema.menuItemAddOn).values([
+      {
+        id: 'add-item',
+        menuItemId: 'store-latte',
+        addOnMenuItemId: 'store-scone',
+      },
+      {
+        id: 'add-deleted-item',
+        menuItemId: 'store-latte',
+        addOnMenuItemId: 'store-cookie',
+      },
+      {
+        id: 'add-named-item',
+        menuItemId: 'store-latte',
+        addOnMenuItemId: 'store-tea',
+      },
+      {
+        id: 'add-section',
+        menuItemId: 'store-latte',
+        addOnMenuSectionId: 'store-desserts',
+      },
+    ]);
+    await db.insert(schema.modifierGroup).values({
+      id: 'store-sweetness',
+      menuId: 'menu',
+      displayName: { 'zh-TW': '甜度' },
+    });
+    await db.insert(schema.menuItemModifierGroup).values({
+      id: 'group-link',
+      menuItemId: 'store-latte',
+      modifierGroupId: 'store-sweetness',
+    });
+    await db.insert(schema.ingredient).values(
+      ['鮮奶', '可可粉'].map((name) => ({
+        id: name,
+        name: { 'zh-TW': name },
+        organizationId: 'org1',
+        unitCode: 'GRM' as const,
+      })),
+    );
+    await db.insert(schema.recipe).values({
+      id: 'recipe',
+      organizationId: 'org1',
+      name: { 'zh-TW': '配方' },
+    });
+    await db.insert(schema.recipeIngredient).values(
+      ['鮮奶', '可可粉'].map((name) => ({
+        id: `use-${name}`,
+        recipeId: 'recipe',
+        ingredientId: name,
+        requiredQuantity: '1',
+      })),
+    );
+    await db.insert(banner).values([
+      { id: 'banner-url', image: 'x', url: 'https://example.com/summer' },
+      {
+        id: 'banner-alt',
+        image: 'x',
+        alt: { 'zh-TW': '夏季' },
+        url: 'https://example.com/alt',
+      },
+      { id: 'banner-none', image: 'x' },
+    ]);
+
+    for (const statement of [
+      `delete from catalog_item_add_on where id = 'catalog-add-item'`,
+      `delete from catalog_item_add_on where id = 'catalog-add-section'`,
+      `delete from catalog_item_modifier_group`,
+      `delete from menu_item_add_on where id = 'add-item'`,
+      `delete from menu_item_add_on where id = 'add-deleted-item'`,
+      `delete from menu_item_add_on where id = 'add-named-item'`,
+      `delete from menu_item_add_on where id = 'add-section'`,
+      `delete from menu_item_modifier_group`,
+      `delete from recipe_ingredient where id = 'use-鮮奶'`,
+      `delete from recipe_ingredient where id = 'use-可可粉'`,
+      `delete from banner where id = 'banner-url'`,
+      `delete from banner where id = 'banner-alt'`,
+      `delete from banner where id = 'banner-none'`,
+      `delete from menu_item where id = 'store-cookie'`,
+      `delete from catalog_item where id = 'cookie'`,
+      `delete from modifier_group where id = 'store-sweetness'`,
+      `delete from ingredient where id = '可可粉'`,
+    ])
+      await client.exec(statement);
+    await db.insert(deletedRecord).values({
+      batchId: -1,
+      tableName: 'recipe_ingredient',
+      recordId: 'use-gone',
+      data: { recipe_id: 'recipe', ingredient_id: 'gone' },
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  const labels = async (quickFilterValue?: string) =>
+    Object.fromEntries(
+      (await service.list({ limit: 50, quickFilterValue })).data.map(
+        ({ recordId, label }) => [recordId, label],
+      ),
+    );
+
+  it('取連到的列的名稱，那一列也刪了就取它的刪除紀錄，都找不到時為 null', async () => {
+    expect(await labels()).toMatchObject({
+      'catalog-add-item': { 'zh-TW': '司康' },
+      'catalog-add-section': { 'zh-TW': '甜點' },
+      'catalog-group-link': { 'zh-TW': '冰塊' },
+      'add-item': { 'zh-TW': '司康' },
+      'add-deleted-item': { 'zh-TW': '餅乾' },
+      'add-named-item': { 'zh-TW': '紅茶' },
+      'add-section': { 'zh-TW': '甜點' },
+      'group-link': { 'zh-TW': '甜度' },
+      'use-鮮奶': { 'zh-TW': '鮮奶' },
+      'use-可可粉': { 'zh-TW': '可可粉' },
+      'use-gone': null,
+      'banner-url': 'https://example.com/summer',
+      'banner-alt': { 'zh-TW': '夏季' },
+      'banner-none': null,
+    });
+  });
+
+  it('快速搜尋比對連到的名稱與 banner 網址', async () => {
+    expect(Object.keys(await labels('司康')).toSorted()).toEqual([
+      'add-item',
+      'catalog-add-item',
+    ]);
+    expect(Object.keys(await labels('鮮奶'))).toEqual(['use-鮮奶']);
+    expect(Object.keys(await labels('summer'))).toEqual(['banner-url']);
+  });
+});
