@@ -65,6 +65,11 @@ const INVALID_IMAGES = [
   ['前後空白的 https', ' https://a.example/avatar.png\n'],
   ['反斜線的 https', 'https:\\\\evil.example'],
   ['省略斜線的 https', 'https:a.com'],
+  ['外部主機的 https', 'https://tracker.example.com/avatar.png'],
+  [
+    '其他種類的儲存網址',
+    'https://images.example.com/banner/0123456789abcdef.png',
+  ],
 ];
 const MAX_LENGTH_IMAGE = `data:image/png;base64,${'A'.repeat(600_000 - 'data:image/png;base64,'.length)}`;
 
@@ -119,6 +124,15 @@ describe.each([
     );
 
     return rows[0].logo;
+  };
+
+  const expectRejected = async (response: Response, field: string) => {
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: 'INVALID_IMAGE',
+      message: `${field} must be the URL of an uploaded image or a png, jpeg or webp data URL of at most 600000 characters`,
+    });
+    expect(send).not.toHaveBeenCalled();
   };
 
   beforeAll(async () => {
@@ -330,7 +344,34 @@ describe.each([
     expect(send).not.toHaveBeenCalled();
   });
 
-  it.each([[HTTPS_IMAGE], [null], ['']])('logo %j 原樣寫入', async (logo) => {
+  it.runIf(s3)('頭像與 logo 收自己種類的儲存網址', async () => {
+    const avatar = storedUrl('user', IMAGE, 'png');
+    const logo = storedUrl('organization', IMAGE, 'png');
+
+    expect((await request('/update-user', { image: avatar })).status).toBe(200);
+    expect(await userImage('ann@example.com')).toBe(avatar);
+    expect(
+      (
+        await request('/organization/update', {
+          organizationId,
+          data: { logo },
+        })
+      ).status,
+    ).toBe(200);
+    expect(await organizationLogo(organizationId)).toBe(logo);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('logo 不收 Google 頭像網址', async () => {
+    const response = await request('/organization/update', {
+      organizationId,
+      data: { logo: GOOGLE_IMAGE },
+    });
+
+    await expectRejected(response, 'logo');
+  });
+
+  it.each([[null], ['']])('logo %j 原樣寫入', async (logo) => {
     const response = await request('/organization/update', {
       organizationId,
       data: { logo },
@@ -340,15 +381,6 @@ describe.each([
     expect(await organizationLogo(organizationId)).toBe(logo);
     expect(send).not.toHaveBeenCalled();
   });
-
-  const expectRejected = async (response: Response, field: string) => {
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({
-      code: 'INVALID_IMAGE',
-      message: `${field} must be a canonical https URL or a png, jpeg or webp data URL of at most 600000 characters`,
-    });
-    expect(send).not.toHaveBeenCalled();
-  };
 
   describe.each(INVALID_IMAGES)('%s 的 data URL', (_kind, image) => {
     it('註冊時拒絕且不建立會員', async () => {
