@@ -9,6 +9,7 @@ import {
   notFoundError,
 } from '../attendance/attendance-errors.js';
 import {
+  DAY_MS,
   platformDateString,
   platformMonthStart,
 } from '../common/constants/timezone.js';
@@ -116,6 +117,15 @@ const staleRuleSet = (
     (!checkedAt || checkedAt < platformMonthStart(year, monthNumber - 1))
   );
 };
+
+const UNCHECKED_ALERT_MS = 3 * DAY_MS;
+
+const NEXT_YEAR_HOLIDAYS_ALERT_MONTH = 11;
+
+export type PayrollDataIssue =
+  | { kind: 'rulesUnchecked' }
+  | { kind: 'minimumWageUnconfirmed'; periods: string[] }
+  | { kind: 'holidaysMissing'; years: string[] };
 
 const platformMonth = () => platformDateString(new Date()).slice(0, 7);
 
@@ -606,6 +616,39 @@ export class PayrollRulesService {
     }
 
     return { written };
+  }
+
+  async dataIssues(now = new Date()): Promise<PayrollDataIssue[]> {
+    const [year, month] = platformDateString(now).split('-').map(Number);
+    const ruleSets = await this.db
+      .select({
+        effectiveFrom: payrollRuleSet.effectiveFrom,
+        checkedAt: payrollRuleSet.checkedAt,
+        unconfirmed: payrollRuleSet.unconfirmed,
+      })
+      .from(payrollRuleSet)
+      .where(eq(payrollRuleSet.jurisdiction, JURISDICTION))
+      .orderBy(asc(payrollRuleSet.effectiveFrom));
+    const checkedAt = ruleSets.at(-1)?.checkedAt;
+    const periods = ruleSets.flatMap(({ effectiveFrom, unconfirmed }) =>
+      unconfirmed.length ? [effectiveFrom] : [],
+    );
+    const years: string[] = [];
+    for (const required of month >= NEXT_YEAR_HOLIDAYS_ALERT_MONTH
+      ? [year, year + 1]
+      : [year])
+      if (!(await this.hasHolidays(this.db, required)))
+        years.push(String(required));
+
+    return [
+      ...(!checkedAt || now.getTime() - checkedAt.getTime() > UNCHECKED_ALERT_MS
+        ? [{ kind: 'rulesUnchecked' as const }]
+        : []),
+      ...(periods.length
+        ? [{ kind: 'minimumWageUnconfirmed' as const, periods }]
+        : []),
+      ...(years.length ? [{ kind: 'holidaysMissing' as const, years }] : []),
+    ];
   }
 
   private async hasHolidays(db: DrizzleDB | Transaction, year: number) {

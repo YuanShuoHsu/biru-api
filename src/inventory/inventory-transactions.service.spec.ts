@@ -471,6 +471,45 @@ describe('庫存扣除、還原與自動售完', () => {
       expect(hidden).toMatchObject({ balance: '1000.000', reason: 'count' });
     });
 
+    it('異動列表回傳訂單編號與取餐號碼，兩者都能快速搜尋且總數一致', async () => {
+      await addItem('latte');
+      await addIngredient('milk', '1000.000');
+      await addRecipe('latte', { milk: '200' });
+      for (const [id, orderNumber, confirmationNumber] of [
+        ['o1', '71', 'BIRUAAA'],
+        ['o2', '82', 'BIRUBBB'],
+      ]) {
+        await addOrder(id, [{ menuItemId: 'latte', quantity: 1 }]);
+        await client.query(
+          `update "order" set order_number = $2, confirmation_number = $3 where id = $1`,
+          [id, orderNumber, confirmationNumber],
+        );
+        await consume(id);
+      }
+      await service.create('milk', { inventoryLevel: '500' });
+
+      const all = await service.findAll('milk');
+      expect(all.total).toBe(3);
+      expect(all.data).toContainEqual(
+        expect.objectContaining({
+          reason: 'count',
+          confirmationNumber: null,
+          orderNumber: null,
+        }),
+      );
+      for (const quickFilterValue of ['biruaaa', '71'])
+        expect(await service.findAll('milk', { quickFilterValue })).toEqual({
+          data: [
+            expect.objectContaining({
+              orderId: 'o1',
+              confirmationNumber: 'BIRUAAA',
+              orderNumber: '71',
+            }),
+          ],
+          total: 1,
+        });
+    });
+
     it('只回傳這次從高於門檻跌到門檻以下的食材', async () => {
       await addItem('latte');
       await addIngredient('crossed', '10.200', '10');

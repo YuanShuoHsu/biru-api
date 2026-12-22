@@ -292,9 +292,7 @@ export class InventoryTransactionsService {
     ingredientId: string,
     query: InventoryTransactionExportQueryDto,
     canReadPurchasing: boolean,
-  ): Promise<
-    (InventoryTransactionResponseDto & { confirmationNumber: string | null })[]
-  > {
+  ): Promise<InventoryTransactionResponseDto[]> {
     const { rows } = this.ledgerQuery(ingredientId, query, canReadPurchasing);
     const found = await rows.limit(INVENTORY_TRANSACTION_EXPORT_MAX_ROWS + 1);
     if (found.length > INVENTORY_TRANSACTION_EXPORT_MAX_ROWS)
@@ -302,11 +300,7 @@ export class InventoryTransactionsService {
         max: INVENTORY_TRANSACTION_EXPORT_MAX_ROWS.toLocaleString('en'),
       });
 
-    const toLedgerRow = this.toLedgerRow(canReadPurchasing);
-    return found.map((row) => ({
-      ...toLedgerRow(row),
-      confirmationNumber: row.confirmationNumber,
-    }));
+    return found.map(this.toLedgerRow(canReadPurchasing));
   }
 
   private ledgerQuery(
@@ -406,6 +400,7 @@ export class InventoryTransactionsService {
             : []),
           ilike(inventoryTransaction.note, `%${escapeLike(value)}%`),
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
+          ilike(order.confirmationNumber, `%${escapeLike(value)}%`),
           ilike(
             localTimeText(inventoryTransaction.createdAt),
             `%${escapeLike(value)}%`,
@@ -436,17 +431,20 @@ export class InventoryTransactionsService {
     ({
       inventoryTransaction: { unitCost, ...row },
       balance,
+      confirmationNumber,
       orderNumber,
       reason,
     }: {
       inventoryTransaction: InventoryTransaction;
       balance: string;
+      confirmationNumber: string | null;
       orderNumber: string | null;
       reason: InventoryTransactionReason;
     }): InventoryTransactionResponseDto => ({
       ...row,
       ...(canReadPurchasing && { unitCost }),
       balance,
+      confirmationNumber,
       orderNumber,
       reason,
     });
@@ -524,6 +522,7 @@ export class InventoryTransactionsService {
         ...created,
         ...lotCost,
         balance,
+        confirmationNumber: null,
         orderNumber: null,
         reason: 'count',
       },
@@ -712,6 +711,7 @@ export class InventoryTransactionsService {
       ...rest,
       ...(canReadPurchasing && { unitCost }),
       balance,
+      confirmationNumber: null,
       orderNumber: null,
       reason: 'batch',
       shortfalls,
@@ -796,6 +796,7 @@ export class InventoryTransactionsService {
       ...rest,
       ...(canReadPurchasing && { unitCost }),
       balance,
+      confirmationNumber: null,
       orderNumber: null,
       reason: 'waste',
       shortfalls,
@@ -1137,6 +1138,7 @@ export class InventoryTransactionsService {
         ...rest,
         ...(canReadPurchasing && { unitCost }),
         balance: balances.find(({ id }) => id === rest.ingredientId)!.balance,
+        confirmationNumber: null,
         orderNumber: null,
         reason: 'waste',
         shortfalls:
@@ -1836,6 +1838,7 @@ export class InventoryTransactionsService {
         ({ ingredientName, unitCode, subtotal, ...row }) => ({
           ...this.toLedgerRow(canReadPurchasing)({
             ...row,
+            confirmationNumber: null,
             orderNumber: null,
             reason: 'receive',
           }),

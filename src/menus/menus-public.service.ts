@@ -308,7 +308,7 @@ export class PublicMenusService {
     const now = new Date();
     const offersOf = ({ item, listing }: (typeof listedItems)[number]) =>
       listing.offers.map((row) => ({
-        ...listedOffer(row, item),
+        ...listedOffer(row, item, now),
         priceCurrency,
         ...(!storePrice(row, item, now) && {
           availability: 'SoldOut' as const,

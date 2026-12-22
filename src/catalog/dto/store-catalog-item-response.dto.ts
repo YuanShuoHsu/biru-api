@@ -51,6 +51,12 @@ export class StoreCatalogItemResponseDto extends PickType(
   catalogSectionName: LocalizedText | null;
 
   @ApiProperty({
+    description:
+      '品項的分類或其任一上層分類在本店隱藏，上架中也不會出現在點餐菜單',
+  })
+  catalogSectionHidden: boolean;
+
+  @ApiProperty({
     description: '本店的上架列；null 代表本店沒有上架列',
     type: StoreCatalogItemListingResponseDto,
     nullable: true,

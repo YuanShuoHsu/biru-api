@@ -24,6 +24,7 @@ import {
 import { inOpenStore, lowStockSql } from '../inventory/low-stock.js';
 import { MailsService } from '../mails/mails.service.js';
 import { localize } from '../menus/menus-public.service.js';
+import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
 
 import { COUNTED_AT, isCountedOrder } from './counted-orders.js';
 import { MenuItemSalesService } from './menu-item-sales.service.js';
@@ -31,6 +32,7 @@ import { OrderStatsService } from './order-stats.service.js';
 
 const DASHBOARD_PAGE = '/dashboard';
 const ORGANIZATIONS_PAGE = '/organizations';
+const PAYROLL_RULE_SETS_PAGE = '/payroll-rule-sets';
 const REVIEWS_PAGE = '/orders/reviews';
 const LOW_REVIEW_MAX_RATING = 2;
 const TOP_ITEM_LIMIT = 5;
@@ -226,6 +228,7 @@ export class OrderNotificationsService {
   async notifyPlatformDailyDigest(
     now = new Date(),
     sweptImages = 0,
+    payrollDataIssues: PayrollDataIssue[] = [],
   ): Promise<number> {
     const admins = await this.db
       .select({ email: user.email, lang: user.lang })
@@ -333,7 +336,7 @@ export class OrderNotificationsService {
         expired: expired.filter(({ organizationId }) => organizationId === id),
       });
     }
-    if (!sections.length && !sweptImages) return 0;
+    if (!sections.length && !sweptImages && !payrollDataIssues.length) return 0;
 
     let notified = 0;
     for (const recipient of admins) {
@@ -343,6 +346,10 @@ export class OrderNotificationsService {
           date: since,
           path: ORGANIZATIONS_PAGE,
           sweptImages,
+          payrollData: {
+            issues: payrollDataIssues,
+            path: PAYROLL_RULE_SETS_PAGE,
+          },
           stores: sections.map((section) => ({
             ...section,
             sales: section.sales && {
