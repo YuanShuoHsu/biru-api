@@ -154,6 +154,43 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
       expect(recipe).toMatchObject({ menuItemId: latteListingId, price: 120 });
     });
 
+    it('優惠價結束日早於開始日時回 400，不建立上架列', async () => {
+      await expect(
+        menus.createListing('org', {
+          catalogItemId: 'mocha',
+          offer: {
+            price: '150',
+            priceSpecification: {
+              price: '120',
+              validFrom: '2025-06-02',
+              validThrough: '2025-06-01',
+            },
+          },
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'promoDateRangeInvalid' },
+      });
+      await expect(
+        row('menu_item', `catalog_item_id = 'mocha'`),
+      ).resolves.toBeUndefined();
+    });
+
+    it('工作站屬於別的門市時回 404，不建立上架列', async () => {
+      await expect(
+        menus.createListing('org', {
+          catalogItemId: 'mocha',
+          kitchenStationId: 'other-station',
+        }),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'kitchenStationNotFound' },
+      });
+      await expect(
+        row('menu_item', `catalog_item_id = 'mocha'`),
+      ).resolves.toBeUndefined();
+    });
+
     it('可以帶本店售價上架', async () => {
       const listed = await menus.createListing('org', {
         catalogItemId: 'mocha',

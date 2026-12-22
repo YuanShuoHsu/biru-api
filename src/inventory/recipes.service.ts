@@ -910,13 +910,8 @@ export class RecipesService {
     }));
   }
 
-  async costsOf(
-    recipeIds: string[],
-    canReadPurchasing = true,
-  ): Promise<Map<string, number | null>> {
-    if (!canReadPurchasing) return new Map();
-
-    const materials = await this.materialsOf(recipeIds, canReadPurchasing);
+  async costsOf(recipeIds: string[]): Promise<Map<string, number | null>> {
+    const materials = await this.materialsOf(recipeIds, true);
 
     return new Map(
       recipeIds.map((recipeId) => [
