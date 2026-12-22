@@ -410,6 +410,25 @@ describe('StaffNotificationsService', () => {
       );
     });
 
+    it('連結用訂單編號查，不用每天重編的取餐號碼', async () => {
+      await insertOrder('o1', 2);
+      await client.exec(
+        `update "order" set confirmation_number = 'ORD123' where id = 'o1'`,
+      );
+
+      await service.onStatusUpdated({
+        orderId: 'o1',
+        orderStatus: 'OrderProblem',
+        organizationId: ORG,
+        direction: 'cancel',
+      });
+
+      expect(pushToAdminUsers.mock.calls[0][1]).toMatchObject({
+        args: { orderNumber: 'o1' },
+        path: '/orders/list?organization=biru&quickFilterValue=ORD123',
+      });
+    });
+
     it('其他狀態不推', async () => {
       await insertOrder('o1', 2);
 

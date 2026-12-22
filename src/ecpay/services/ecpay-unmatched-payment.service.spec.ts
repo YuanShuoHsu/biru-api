@@ -140,6 +140,23 @@ describe('EcpayUnmatchedPaymentService', () => {
       });
     });
 
+    it('訂單有訂單編號時，文案與連結都用它，不用每天重編的取餐號碼', async () => {
+      await insertAttempt('7', 'Jkopay', 'manual');
+      await client.exec(
+        `update "order" set confirmation_number = 'ORD123' where id = '7'`,
+      );
+
+      await service().alertOwners();
+
+      expect(pushToAdminUsers).toHaveBeenCalledWith(
+        ['owner'],
+        expect.objectContaining({
+          args: { orderNumber: 'ORD123', organizationName: 'Biru' },
+          path: '/orders/list?organization=biru&quickFilterValue=ORD123',
+        }),
+      );
+    });
+
     it('還在自動退刷或已退回的款項不通知', async () => {
       await insertAttempt('pending', 'Credit', 'pending');
       await insertAttempt('done', 'Credit', 'refunded');
