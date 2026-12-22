@@ -269,7 +269,7 @@ export class BreakEvenReportResponseDto {
 
   @ApiProperty({
     description:
-      '損益平衡點（含稅營業額）：固定成本 ÷ 每元含稅營業額的邊際貢獻（(1 − 變動成本率 − 手續費率) ÷ 1.05）；變動成本率未知或沒有邊際貢獻時為 null',
+      '損益平衡點（含稅營業額）：固定成本 ÷ 每元含稅營業額的邊際貢獻（(1 − 變動成本率 − 手續費率) ÷ 1.05）；還沒有固定成本、變動成本率未知或沒有邊際貢獻時為 null',
     nullable: true,
     type: Number,
   })
