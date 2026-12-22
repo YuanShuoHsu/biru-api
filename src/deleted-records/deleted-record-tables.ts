@@ -54,6 +54,7 @@ export const RESTORABLE_TABLES = [
   'catalog_section',
   'catalog_item',
   'catalog_item_add_on',
+  'catalog_item_combo_group',
   'catalog_modifier_group',
   'catalog_modifier',
   'catalog_item_modifier_group',

@@ -1418,6 +1418,10 @@ export type I18nTranslations = {
             "sales_unavailable": string;
             "image_storage": string;
             "swept_images": string;
+            "payroll_data": string;
+            "payroll_rules_unchecked": string;
+            "minimum_wage_unconfirmed": string;
+            "holidays_missing": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;

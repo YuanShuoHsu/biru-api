@@ -959,7 +959,7 @@
     "sharedCartItemsFull": "A shared order holds up to {max} items",
     "sharedCartLimitReached": "Too many shared orders are open right now. Please start one later",
     "sharedCartMemberAvatarSignInRequired": "Sign in to use your member avatar",
-    "sharedCartModeMismatch": "The order mode or table does not match the shared order",
+    "sharedCartModeMismatch": "The order mode does not match the shared order",
     "sharedCartNotFound": "Shared order not found, or the code has expired",
     "sharedCartParticipantNotFound": "This person is no longer in the shared order",
     "sharedCartPending": "Wait until someone in the shared order lets you in",

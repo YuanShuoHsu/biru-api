@@ -959,7 +959,7 @@
     "sharedCartItemsFull": "共有注文に入れられる商品は {max} 点までです",
     "sharedCartLimitReached": "現在、共有注文が多すぎます。しばらくしてから作成してください",
     "sharedCartMemberAvatarSignInRequired": "会員アイコンを使うにはログインしてください",
-    "sharedCartModeMismatch": "注文方法またはテーブル番号が共有注文と異なります",
+    "sharedCartModeMismatch": "注文方法が共有注文と異なります",
     "sharedCartNotFound": "共有注文が見つからないか、番号の有効期限が切れています",
     "sharedCartParticipantNotFound": "この人はもう共有注文に参加していません",
     "sharedCartPending": "共有注文のメンバーが参加を許可するまでお待ちください",

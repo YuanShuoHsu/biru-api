@@ -157,6 +157,7 @@ export class InvoicePeriodReportService {
 
     const anomalyColumns = {
       orderId: order.id,
+      confirmationNumber: order.confirmationNumber,
       orderNumber: order.orderNumber,
       total: order.total,
       countedAt: sql<Date>`${COUNTED_AT}`.mapWith(order.orderDate),

@@ -372,7 +372,7 @@ export const sharedCartOrderOf = async (
   organizationId: string,
   qrSecret: string,
   cookies: SharedCartCookies,
-  { mode, tableNumber }: { mode: OrderMode; tableNumber?: number },
+  mode: OrderMode,
 ): Promise<SharedCartOrder> => {
   const deviceKey = verifySharedCartParticipant(
     organizationId,
@@ -385,17 +385,7 @@ export const sharedCartOrderOf = async (
     throw pending
       ? forbiddenError('sharedCartPending')
       : notFoundError('sharedCartNotFound');
-
-  const [cart] = await db
-    .select({ tableNumber: sharedCart.tableNumber })
-    .from(sharedCart)
-    .where(eq(sharedCart.id, active.sharedCartId));
-  if (!cart) throw notFoundError('sharedCartNotFound');
-  if (
-    active.mode !== mode ||
-    (mode === 'dineIn' && cart.tableNumber !== tableNumber)
-  )
-    throw badRequestError('sharedCartModeMismatch');
+  if (active.mode !== mode) throw badRequestError('sharedCartModeMismatch');
 
   const rows = await orderItemsOf(db, active.sharedCartId);
   if (!rows.length) throw badRequestError('sharedCartEmpty');
@@ -945,7 +935,7 @@ export class SharedCartsService {
   ) {
     const org = await this.getOrg(organizationSlug);
     if (org.closedAt) throw organizationClosedError();
-    const tableNumber = this.qrTableNumber(org, qrSessionValue, dto.mode);
+    this.qrTableNumber(org, qrSessionValue, dto.mode);
     const profile = this.profile(member, dto);
     const deviceKey =
       this.deviceKeyOf(org, cookies) ?? newSharedCartDeviceKey();
@@ -959,9 +949,6 @@ export class SharedCartsService {
             eq(sharedCart.code, dto.code),
             eq(sharedCart.organizationId, org.id),
             eq(sharedCart.mode, dto.mode),
-            tableNumber === null
-              ? isNull(sharedCart.tableNumber)
-              : eq(sharedCart.tableNumber, tableNumber),
             gt(sharedCart.lastActivityAt, activeSince()),
           ),
         );

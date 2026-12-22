@@ -1,0 +1,1 @@
+ALTER TABLE "order_item" DROP COLUMN "cup_received_at";

@@ -66,6 +66,7 @@ describe('InvoicePeriodReportService', () => {
          ('small-3', '{"name":"客人"}', 'counter', '16', 'OrderDelivered', 'Cash', 'org', 10, '2026-11-26T02:00:00', '2026-11-26T02:00:00'),
          ('other-issued', '{"name":"客人"}', 'counter', '11', 'OrderDelivered', 'Cash', 'other', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
          ('other-missing', '{"name":"客人"}', 'counter', '12', 'OrderDelivered', 'Cash', 'other', 105, '2026-11-05T02:00:00', '2026-11-05T02:00:00');
+       update "order" set confirmation_number = 'BIRU-' || order_number where id <> 'unpaid';
        insert into invoice (id, order_id, type, status, invoice_date, created_at) values
          ('inv-issued', 'issued', 'personal', 'issued', '2026-11-05T02:00:00', '2026-11-05T02:00:00'),
          ('inv-voided', 'reissued', 'personal', 'voided', '2026-11-10T02:00:00', '2026-11-10T02:00:00'),
@@ -113,6 +114,7 @@ describe('InvoicePeriodReportService', () => {
     expect(report.anomalies).toEqual([
       {
         orderId: 'before',
+        confirmationNumber: 'BIRU-4',
         orderNumber: '4',
         total: 105,
         countedAt: new Date('2026-10-31T15:59:59Z'),
@@ -123,6 +125,7 @@ describe('InvoicePeriodReportService', () => {
       },
       {
         orderId: 'missing',
+        confirmationNumber: 'BIRU-7',
         orderNumber: '7',
         total: 80,
         countedAt: new Date('2026-10-31T16:00:00Z'),
@@ -133,6 +136,7 @@ describe('InvoicePeriodReportService', () => {
       },
       {
         orderId: 'issued',
+        confirmationNumber: 'BIRU-1',
         orderNumber: '1',
         total: 105,
         countedAt: new Date('2026-11-05T02:00:00Z'),
@@ -143,6 +147,7 @@ describe('InvoicePeriodReportService', () => {
       },
       {
         orderId: 'reissued',
+        confirmationNumber: 'BIRU-2',
         orderNumber: '2',
         total: 210,
         countedAt: new Date('2026-11-10T02:00:00Z'),
@@ -153,6 +158,7 @@ describe('InvoicePeriodReportService', () => {
       },
       {
         orderId: 'pending',
+        confirmationNumber: 'BIRU-6',
         orderNumber: '6',
         total: 50,
         countedAt: new Date('2026-11-20T02:00:00Z'),
@@ -163,6 +169,7 @@ describe('InvoicePeriodReportService', () => {
       },
       {
         orderId: 'unpaid',
+        confirmationNumber: null,
         orderNumber: '13',
         total: 60,
         countedAt: new Date('2026-11-25T02:00:00Z'),

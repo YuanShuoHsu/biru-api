@@ -8,7 +8,7 @@ import { migrationsBefore } from '../../test/migrations-before.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 
-const MIGRATION = '0376_coupon_catalog_items';
+const MIGRATION = '0378_coupon_catalog_items';
 
 describe(`${MIGRATION}：優惠券的指定品項換成目錄品項 id`, () => {
   let client: PGlite;
