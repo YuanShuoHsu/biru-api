@@ -272,6 +272,7 @@
     "imageStorageUnavailable": "圖片儲存空間暫時無法使用，請稍後再試"
   },
   "imports": {
+    "importCatalogSectionNotFound": "找不到這個名稱的品牌分類，請先建立分類或確認名稱",
     "importColumnCountMismatch": "這一列的欄位數與標題列不同",
     "importFileInvalid": "請上傳 1 MB 以內的 CSV 檔",
     "importFileMalformed": "CSV 格式不正確：請確認標題列沒有空白或重複的欄位名稱，且引號都有成對",
@@ -285,6 +286,8 @@
     "importInventoryLevelOnUpdate": "既有食材不能用匯入改庫存，請清空這一欄，改用盤點調整",
     "importModifierAmbiguous": "「{line}」有多個同名的選項，無法判斷要用哪一個，請先在後台改名",
     "importModifierDuplicated": "「{line}」在檔案中已有另一列綁定，一個選項只能有一份食譜",
+    "importModifierGroupAmbiguous": "「{line}」有多個同名的選項群組，無法判斷要用哪一個，請先在後台改名",
+    "importModifierGroupNotFound": "找不到「{line}」這個選項群組，請先建立群組或確認名稱",
     "importModifierNotFound": "找不到「{line}」這個選項，請寫成「群組名稱=選項名稱」，並確認繁體中文名稱與後台相同",
     "importNameAmbiguous": "已有多筆同名的資料，無法判斷要更新哪一筆，請先在後台改名",
     "importNameDuplicated": "檔案中已有同名的列",

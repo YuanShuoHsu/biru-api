@@ -49,6 +49,11 @@ export class ImportRowResultDto {
   })
   removedIngredients?: string[];
   @ApiPropertyOptional({
+    description:
+      '匯入品牌品項時，會因不在檔案裡而從既有品項移除的選項群組（繁體中文名稱）',
+  })
+  removedModifierGroups?: string[];
+  @ApiPropertyOptional({
     description: '匯入食譜改綁客製選項時，原本綁定的選項（群組名稱=選項名稱）',
   })
   replacedModifier?: string;

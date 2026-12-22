@@ -272,6 +272,7 @@
     "imageStorageUnavailable": "图片存储暂时无法使用，请稍后再试"
   },
   "imports": {
+    "importCatalogSectionNotFound": "找不到这个名称的品牌分类，请先建立分类或确认名称",
     "importColumnCountMismatch": "这一行的字段数与标题行不同",
     "importFileInvalid": "请上传不超过 1 MB 的 CSV 文件",
     "importFileMalformed": "CSV 格式不正确：请确认标题行没有空白或重复的字段名称，且引号都成对",
@@ -285,6 +286,8 @@
     "importInventoryLevelOnUpdate": "已有食材不能通过导入修改库存，请清空这一栏，改用盘点调整",
     "importModifierAmbiguous": "“{line}”有多个同名的选项，无法判断要用哪一个，请先在后台改名",
     "importModifierDuplicated": "“{line}”在文件中已有另一行绑定，一个选项只能有一份食谱",
+    "importModifierGroupAmbiguous": "“{line}”有多个同名的选项组，无法判断要用哪一个，请先在后台改名",
+    "importModifierGroupNotFound": "找不到“{line}”这个选项组，请先建立选项组或确认名称",
     "importModifierNotFound": "找不到“{line}”这个选项，请写成“选项组名称=选项名称”，并确认繁体中文名称与后台相同",
     "importNameAmbiguous": "已有多条同名的数据，无法判断要更新哪一条，请先在后台改名",
     "importNameDuplicated": "文件中已有同名的行",
