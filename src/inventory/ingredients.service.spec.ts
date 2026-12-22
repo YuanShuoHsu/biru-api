@@ -479,6 +479,39 @@ describe('IngredientsService unlimitedStock', () => {
 
     expect(data.map((row) => row.id)).not.toContain(id);
   });
+
+  it('不限量的食材依庫存排序時視為最大，篩選與搜尋不比對留存的庫存與警示量', async () => {
+    const brand = '排序';
+    const create = (unlimitedStock: boolean, lowStockThreshold: string) =>
+      service.create(ORG, { ...dto, brand, lowStockThreshold, unlimitedStock });
+    const unlimited = await create(true, '4567');
+    const tracked = await create(false, '10');
+    const ids = [unlimited.id, tracked.id];
+    const idsOf = async (
+      query: Parameters<IngredientsService['findAll']>[1],
+    ) => {
+      const { data } = await service.findAll(ORG, { limit: 100, ...query });
+      return data.map(({ id }) => id).filter((id) => ids.includes(id));
+    };
+
+    expect(
+      await idsOf({ sortBy: 'inventoryLevel', sortDirection: 'asc' }),
+    ).toEqual([tracked.id, unlimited.id]);
+    expect(
+      await idsOf({ sortBy: 'inventoryLevel', sortDirection: 'desc' }),
+    ).toEqual([unlimited.id, tracked.id]);
+    expect(
+      await idsOf({ sortBy: 'lowStockThreshold', sortDirection: 'desc' }),
+    ).toEqual([tracked.id, unlimited.id]);
+    expect(
+      await idsOf({
+        filterField: 'inventoryLevel',
+        filterOperator: '<=',
+        filterValue: '0',
+      }),
+    ).toEqual([tracked.id]);
+    expect(await idsOf({ quickFilterValue: '4567' })).toEqual([]);
+  });
 });
 
 describe('IngredientsService labels', () => {
