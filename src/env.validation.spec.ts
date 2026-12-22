@@ -40,10 +40,16 @@ const VAPID = {
   VAPID_PRIVATE_KEY: Buffer.alloc(32, 7).toString('base64url'),
 };
 
+const TICKET = {
+  ECPAY_TICKET_HASH_KEY: 'k'.repeat(16),
+  ECPAY_TICKET_HASH_IV: 'v'.repeat(16),
+};
+
 const FULL = {
   ...REQUIRED,
   ...S3,
   ...VAPID,
+  ...TICKET,
   ECPAY_CREDIT_CHECK_CODE: '59997889',
   CRON_ENABLED: 'true',
   COOKIE_PREFIX: 'biru-stage',
@@ -126,6 +132,19 @@ describe('envSchema', () => {
     ).toEqual([]);
   });
 
+  it('fails the missing ECPay ticket key when only one is set, and treats empty ones as unset', () => {
+    expect(
+      failing({ ...REQUIRED, ...TICKET, ECPAY_TICKET_HASH_IV: undefined }),
+    ).toEqual(['ECPAY_TICKET_HASH_IV']);
+    expect(
+      failing({
+        ...REQUIRED,
+        ECPAY_TICKET_HASH_KEY: '',
+        ECPAY_TICKET_HASH_IV: '',
+      }),
+    ).toEqual([]);
+  });
+
   it('needs MAIL_USER to be an email address only when VAPID is set', () => {
     expect(failing({ ...FULL, MAIL_USER: 'mailer' })).toEqual(['MAIL_USER']);
     expect(
@@ -151,6 +170,7 @@ describe('envSchema', () => {
     ['S3_PUBLIC_URL', 'storage/v1/object/public/images'],
     ['FALLBACK_LANGUAGE', 'zh-HK'],
     ['ECPAY_OPERATION_MODE', 'production'],
+    ['ECPAY_TICKET_HASH_KEY', 'too-short'],
     ['PORT', 'abc'],
     ['PORT', '65536'],
     ['PORT', '0'],
