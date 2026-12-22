@@ -299,6 +299,29 @@ describe('StoreCatalogService', () => {
     expect(await ids({ quickFilterValue: '烏龍' })).toEqual(['local-tea']);
   });
 
+  it('finds items by price and by the listed, exclusive and discontinued labels in the quick search', async () => {
+    expect(await ids({ quickFilterValue: '130' })).toEqual(['latte']);
+    expect(await ids({ quickFilterValue: '140' })).toEqual(['mocha']);
+    expect(
+      await ids({
+        quickFilterEnums: ['listed:false'],
+        quickFilterValue: '未上架',
+      }),
+    ).toEqual(['americano', 'bagel', 'local-tea']);
+    expect(
+      await ids({
+        quickFilterEnums: ['exclusive:true'],
+        quickFilterValue: '門市獨家',
+      }),
+    ).toEqual(['local-tea']);
+    expect(
+      await ids({
+        quickFilterEnums: ['discontinued:true'],
+        quickFilterValue: '停止供應',
+      }),
+    ).toEqual(['bagel']);
+  });
+
   it('sorts by the chosen field with empty values last', async () => {
     expect(
       await ids({ sortBy: 'suggestedPrice', sortDirection: 'desc' }),

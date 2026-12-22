@@ -250,7 +250,10 @@ export class StoreCatalogService {
             )
           : undefined,
       buildQuickFilterCondition({
-        enumFields: STORE_CATALOG_ITEM_ENUM_FILTER_FIELDS,
+        enumFields: [
+          ...STORE_CATALOG_ITEM_ENUM_FILTER_FIELDS,
+          ...STORE_CATALOG_ITEM_BOOLEAN_FILTER_FIELDS,
+        ],
         fieldMap,
         quickFilterEnums,
         quickFilterValue,
@@ -261,6 +264,9 @@ export class StoreCatalogService {
               'contains',
               value,
             ),
+          ),
+          ...STORE_CATALOG_ITEM_NUMBER_FILTER_FIELDS.map((field) =>
+            ilike(sql`${fieldMap[field]}::text`, `%${escapeLike(value)}%`),
           ),
           ilike(localTimeText(catalogItem.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(catalogItem.updatedAt), `%${escapeLike(value)}%`),
