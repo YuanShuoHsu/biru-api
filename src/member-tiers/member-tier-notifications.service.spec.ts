@@ -130,10 +130,10 @@ describe('MemberTierNotificationsService', () => {
   const upgrade = () =>
     db.transaction((tx) => tiers.upgrade(tx as unknown as DrizzleDB, 'amy'));
 
-  it('0365 把既有歷程回填為已通知，不補寄', async () => {
+  it('0366 把既有歷程回填為已通知，不補寄', async () => {
     await addChange('starter', 'bronze', 'qualified');
     const backfill = readFileSync(
-      './drizzle/0365_member_tier_notifications.sql',
+      './drizzle/0366_member_tier_notifications.sql',
       'utf8',
     )
       .split('--> statement-breakpoint')
