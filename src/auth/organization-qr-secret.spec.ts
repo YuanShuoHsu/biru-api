@@ -20,7 +20,7 @@ import { authDatabase, createAuth } from './index.js';
 const BASE_URL = 'http://localhost:3001';
 
 const migration = readFileSync(
-  './drizzle/0369_organization_qr_secret_required.sql',
+  './drizzle/0370_organization_qr_secret_required.sql',
   'utf8',
 );
 

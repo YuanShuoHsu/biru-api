@@ -1,5 +1,5 @@
 {
-  "id": "52c7910e-4aee-4198-88b0-9a0c992890cc",
+  "id": "9b39c9aa-33c4-4989-a3f4-738d40901475",
   "prevId": "a23a7867-dda6-4421-865c-5f2b50e28c79",
   "version": "7",
   "dialect": "postgresql",
@@ -12099,27 +12099,6 @@
           "notNull": true,
           "default": "'TWD'"
         },
-        "pickup_lead_minutes": {
-          "name": "pickup_lead_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 15
-        },
-        "pickup_max_advance_days": {
-          "name": "pickup_max_advance_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 7
-        },
-        "pickup_cutoff_minutes": {
-          "name": "pickup_cutoff_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 15
-        },
         "dine_in_table_count": {
           "name": "dine_in_table_count",
           "type": "integer",
@@ -12246,7 +12225,7 @@
           "name": "secret",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "previous_secret": {
           "name": "previous_secret",
@@ -12258,7 +12237,8 @@
           "name": "rotated_at",
           "type": "timestamp",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},
@@ -17814,74 +17794,6 @@
         }
       },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.waitlist_setting": {
-      "name": "waitlist_setting",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "cutoff_minutes": {
-          "name": "cutoff_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 60
-        },
-        "groups": {
-          "name": "groups",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "waitlist_setting_organization_id_organization_id_fk": {
-          "name": "waitlist_setting_organization_id_organization_id_fk",
-          "tableFrom": "waitlist_setting",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
