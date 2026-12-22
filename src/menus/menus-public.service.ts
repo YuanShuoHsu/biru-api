@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { asc, eq, inArray } from 'drizzle-orm';
+import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
 import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import {
   DEFAULT_LANGUAGE,
@@ -115,6 +116,7 @@ const mapModifierGroups = (
           displayName: localize(mod.displayName, lang) || '',
           imageUrl: withImageRefUrl('catalogModifier', mod).imageUrl,
           priceAdjustment: mod.priceAdjustment,
+          ownCupDiscount: mod.customerProvidedCup ? OWN_CUP_DISCOUNT : null,
           priceCurrency,
           availability: mod.availability,
           inventoryLevel: mod.inventoryLevel,

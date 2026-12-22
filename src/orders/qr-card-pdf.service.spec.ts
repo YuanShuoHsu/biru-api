@@ -92,7 +92,7 @@ const recordText = () => {
 
 describe('QrCardPdfService', () => {
   const where = vi.fn();
-  const join = { leftJoin: () => join, where };
+  const join = { innerJoin: () => join, leftJoin: () => join, where };
   const db = {
     select: () => ({ from: () => join }),
   } as unknown as DrizzleDB;

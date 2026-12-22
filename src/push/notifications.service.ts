@@ -70,10 +70,7 @@ export class NotificationsService {
 
   async notify(
     recipient: PushRecipient,
-    {
-      push,
-      email,
-    }: { push: PushMessage | null; email: (() => Promise<void>) | null },
+    { push, email }: { push: PushMessage; email: (() => Promise<void>) | null },
   ): Promise<void> {
     if (this.vapidDetails) {
       const subscriptions = await this.db
@@ -96,7 +93,7 @@ export class NotificationsService {
         );
       if (
         subscriptions.length &&
-        (!push || (await this.pushAll(subscriptions, push, this.vapidDetails)))
+        (await this.pushAll(subscriptions, push, this.vapidDetails))
       )
         return;
     }

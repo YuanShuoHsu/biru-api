@@ -9,6 +9,7 @@ import {
 export const equipmentErrorCodes = [
   'equipmentMaintenanceInFuture',
   'equipmentMaintenanceIntervalRequired',
+  'equipmentMaintenanceLogNotFound',
   'equipmentMaintenanceMenuItemsRequired',
   'equipmentMaintenanceTaskNotFound',
   'equipmentMenuItemNotFound',

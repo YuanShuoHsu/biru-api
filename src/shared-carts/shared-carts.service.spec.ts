@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 
 import type { NotFoundException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import type { PGlite } from '@electric-sql/pglite';
@@ -18,6 +19,7 @@ import {
   sharedCartParticipant,
 } from '../db/schema/shared-carts.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
 import { issueOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
@@ -47,6 +49,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 });
 
 const ORG = 'org';
+const QR_SECRET = 'qr-secret';
 const SLUG = 'biru';
 const AMY = {
   id: 'amy',
@@ -74,9 +77,9 @@ describe('SharedCartsService', () => {
   const eventEmitter = new EventEmitter2();
 
   const counterSession = () =>
-    issueOrderQrSession(ORG, null, 'counter', null).value;
+    issueOrderQrSession(ORG, QR_SECRET, 'counter', null).value;
   const tableSession = (table: number) =>
-    issueOrderQrSession(ORG, null, 'dineIn', table).value;
+    issueOrderQrSession(ORG, QR_SECRET, 'dineIn', table).value;
 
   const startPickup = (cookies?: Record<string, string>) =>
     service.create(
@@ -135,6 +138,9 @@ describe('SharedCartsService', () => {
       new OrderQrService(db as unknown as DrizzleDB),
       new OrderPricingService(db as unknown as DrizzleDB),
       eventEmitter,
+      new ImageStorageService({
+        get: () => undefined,
+      } as unknown as ConfigService),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ($1, 'Biru', $2, now(), 'TW', '桃園市', '大園區', '中正東路一段', 10)`,
@@ -142,6 +148,7 @@ describe('SharedCartsService', () => {
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('elsewhere', 'Elsewhere', 'elsewhere', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('elsewhere-menu', 'elsewhere', '{"zh-TW":"菜單"}');
        insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}'), ('foreign', 'elsewhere-menu', '{"zh-TW":"別家"}');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now()), ('foreign-offer', 'foreign', 50, now());
@@ -161,7 +168,7 @@ describe('SharedCartsService', () => {
 
   beforeEach(async () => {
     await client.query(
-      `insert into "user" (id, name, first_name, email, lang, image) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW', 'https://example.com/amy.png') on conflict (id) do nothing`,
+      `insert into "user" (id, name, first_name, email, lang, image) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW', 'https://lh3.googleusercontent.com/a/amy') on conflict (id) do nothing`,
     );
     await client.query(
       `insert into session (id, expires_at, token, updated_at, user_id) values ('amy-session', now() + interval '1 day', 'amy-token', now(), 'amy') on conflict (id) do update set expires_at = excluded.expires_at`,
@@ -198,7 +205,7 @@ describe('SharedCartsService', () => {
         new Date(row.lastActivityAt.getTime() + SHARED_CART_TTL_MS),
       );
       expect(issued.name).toBe(sharedCartParticipantCookie(ORG));
-      expect(verifySharedCartParticipant(ORG, null, issued.value)).toBe(
+      expect(verifySharedCartParticipant(ORG, QR_SECRET, issued.value)).toBe(
         issued.deviceKey,
       );
     });
@@ -240,11 +247,34 @@ describe('SharedCartsService', () => {
         {
           avatar: 'member',
           id: expect.any(String),
-          image: 'https://example.com/amy.png',
+          image: 'https://lh3.googleusercontent.com/a/amy',
           isMe: true,
           nickname: 'Amy',
         },
       ]);
+    });
+
+    it('does not hand out an external member image url', async () => {
+      await client.exec(
+        `update "user" set image = 'https://example.com/amy.png' where id = 'amy'`,
+      );
+      try {
+        const { cart } = await service.create(
+          SLUG,
+          { mode: 'pickup' },
+          AMY,
+          undefined,
+          undefined,
+        );
+
+        expect(cart.participants).toEqual([
+          expect.objectContaining({ avatar: 'member', image: null }),
+        ]);
+      } finally {
+        await client.exec(
+          `update "user" set image = 'https://lh3.googleusercontent.com/a/amy' where id = 'amy'`,
+        );
+      }
     });
 
     it('cuts a member name by characters and drops control characters', async () => {
@@ -382,6 +412,10 @@ describe('SharedCartsService', () => {
       await client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'Biru B', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段') on conflict do nothing`,
       );
+      await client.query(
+        `insert into organization_qr_secret (organization_id, secret) values ('org-b', $1) on conflict do nothing`,
+        [QR_SECRET],
+      );
       const here = await startPickup();
       vi.mocked(randomInt)
         .mockReturnValueOnce(Number(here.cart.code) as never)
@@ -404,6 +438,10 @@ describe('SharedCartsService', () => {
     it('rotates a code only against this store', async () => {
       await client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'Biru B', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段') on conflict do nothing`,
+      );
+      await client.query(
+        `insert into organization_qr_secret (organization_id, secret) values ('org-b', $1) on conflict do nothing`,
+        [QR_SECRET],
       );
       const there = await service.create(
         'biru-b',
@@ -1291,7 +1329,7 @@ describe('SharedCartsService', () => {
       )[0];
     const amyAsMember = {
       avatar: 'member',
-      image: 'https://example.com/amy.png',
+      image: 'https://lh3.googleusercontent.com/a/amy',
       nickname: 'Amy',
     };
     const anonymous = (id: string) => {
@@ -1528,7 +1566,7 @@ describe('SharedCartsService', () => {
       );
       expect(back.cart.me).toMatchObject({
         avatar: 'member',
-        image: 'https://example.com/amy.png',
+        image: 'https://lh3.googleusercontent.com/a/amy',
         nickname: '小明',
       });
       expect(await linkOf(host.cart.me.id)).toEqual({
@@ -1606,7 +1644,7 @@ describe('SharedCartsService', () => {
       expect(cart.participants).toEqual([
         expect.objectContaining({
           avatar: 'member',
-          image: 'https://example.com/amy.png',
+          image: 'https://lh3.googleusercontent.com/a/amy',
           nickname: '阿美',
         }),
       ]);

@@ -152,7 +152,7 @@
       "subject": "{organizationName}: your waitlist number is {ticketNumber}",
       "title": "You're on the waitlist",
       "intro": "You've joined the waitlist at {organizationName}. Your number is {ticketNumber} (party of {partySize}).",
-      "detail": "We'll email you again when it's your turn. You can check your place in line any time with the button below.",
+      "detail": "We'll let you know when it's your turn. You can check your place in line any time with the button below.",
       "action": "Check your place in line"
     },
     "asked": {

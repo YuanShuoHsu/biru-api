@@ -99,6 +99,14 @@ class OrderMenuModifierResponseDto {
   @ApiPropertyOptional({ description: '加價金額；null 代表不影響價格' })
   priceAdjustment: string | null;
 
+  @ApiProperty({
+    description:
+      '選了這個自備杯選項時每杯折的金額，最多折到這杯 0 元；同一杯選了多個自備杯選項也只折一次。不是自備杯選項時為 null',
+    nullable: true,
+    type: Number,
+  })
+  ownCupDiscount: number | null;
+
   @ApiProperty({ description: 'priceAdjustment 的幣別；來自店家設定' })
   priceCurrency: string;
 

@@ -333,6 +333,7 @@ export type I18nTranslations = {
         "equipment": {
             "equipmentMaintenanceInFuture": string;
             "equipmentMaintenanceIntervalRequired": string;
+            "equipmentMaintenanceLogNotFound": string;
             "equipmentMaintenanceMenuItemsRequired": string;
             "equipmentMaintenanceTaskNotFound": string;
             "equipmentMenuItemNotFound": string;
@@ -624,7 +625,6 @@ export type I18nTranslations = {
         "orders": {
             "cardUnavailableOnTablet": string;
             "cashUnavailableForMode": string;
-            "cupAlreadyReceived": string;
             "eligibleQuantityExceeded": string;
             "embeddedPaymentAlreadyRequested": string;
             "embeddedPaymentUnavailable": string;
@@ -644,13 +644,11 @@ export type I18nTranslations = {
             "modifierUnavailable": string;
             "modifierUnavailableForMode": string;
             "notAwaitingPayment": string;
-            "notOwnCupItem": string;
             "onlinePaymentNotRequired": string;
             "orderAlreadyPaid": string;
             "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
-            "orderItemRefunded": string;
             "orderNotDelivered": string;
             "orderNotFound": string;
             "orderQrSecretNeverRotated": string;

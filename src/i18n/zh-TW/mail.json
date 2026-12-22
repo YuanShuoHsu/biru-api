@@ -152,7 +152,7 @@
       "subject": "{organizationName}：您的候位號碼 {ticketNumber}",
       "title": "候位成功",
       "intro": "您已在 {organizationName} 完成候位，號碼為 {ticketNumber}（{partySize} 位）。",
-      "detail": "輪到您時我們會再寄信通知，也可以隨時點下方按鈕查看目前進度。",
+      "detail": "輪到您時我們會再通知您，也可以隨時點下方按鈕查看目前進度。",
       "action": "查看候位進度"
     },
     "asked": {

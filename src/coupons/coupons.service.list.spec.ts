@@ -568,4 +568,37 @@ describe('CouponsService 券列表的品項與分類名稱', () => {
       { menuItemNames: ['拿鐵', 'gone'], menuSectionNames: ['咖啡'] },
     ]);
   });
+
+  it.each([
+    ['拿鐵', 1],
+    ['咖啡', 1],
+    ['舊名稱', 0],
+  ])('搜尋「%s」比對目錄名稱，找到 %i 張', async (quickFilterValue, total) => {
+    const { data } = await service.findAll({
+      lang: 'zh-TW',
+      quickFilterValue,
+    });
+
+    expect(data).toHaveLength(total);
+  });
+
+  it('依目錄的品項與分類名稱排序', async () => {
+    await client.exec(
+      `insert into catalog_section (id, name) values ('dessert', '{"zh-TW":"A 甜點"}');
+       insert into catalog_item (id, catalog_section_id, name) values ('catalog-cake', 'dessert', '{"zh-TW":"A 蛋糕"}');
+       insert into menu_item (id, menu_id, catalog_item_id, name) values ('cake', 'menu', 'catalog-cake', '{"zh-TW":"舊蛋糕"}');
+       insert into coupon (id, code, discount_type, discount_value, scope, menu_item_ids, menu_section_ids, created_at) values
+         ('cake-coupon', 'CAKE', 'fixed', 10, 'item', array['cake'], array['dessert'], '2020-01-01');`,
+    );
+
+    for (const sortBy of ['menuItemIds', 'menuSectionIds'] as const) {
+      const { data } = await service.findAll({
+        lang: 'zh-TW',
+        sortBy,
+        sortDirection: 'asc',
+      });
+
+      expect(data.map(({ id }) => id)).toEqual(['cake-coupon', 'latte-coupon']);
+    }
+  });
 });

@@ -18,20 +18,18 @@ type IssuedWaitlistQrSession = {
   value: string;
 };
 
-export const waitlistQrToken = (
-  organizationId: string,
-  qrSecret: string | null,
-) => sign(WAITLIST_PURPOSE, qrSecret, organizationId);
+export const waitlistQrToken = (organizationId: string, qrSecret: string) =>
+  sign(WAITLIST_PURPOSE, qrSecret, organizationId);
 
 export const isValidWaitlistQrToken = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   token: string,
 ) => isSameToken(waitlistQrToken(organizationId, qrSecret), token);
 
 export const issueWaitlistQrSession = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
 ): IssuedWaitlistQrSession => {
   const expiresAt = new Date(Date.now() + WAITLIST_QR_SESSION_TTL_MS);
   const payload = Buffer.from(
@@ -46,7 +44,7 @@ export const issueWaitlistQrSession = (
 
 export const verifyWaitlistQrSession = (
   organizationId: string,
-  qrSecret: string | null,
+  qrSecret: string,
   value: unknown,
 ): WaitlistQrSession | null => {
   if (typeof value !== 'string') return null;

@@ -54,6 +54,7 @@ import {
   getStatsWindow,
   utcTimestampParam,
 } from '../common/utils/stats-buckets.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 
 import type { OperatingTypeResponseDto } from './dto/operating-type.dto.js';
@@ -96,7 +97,10 @@ const upcomingSpecialHoursWindow = () => {
 
 @Injectable()
 export class OrganizationsService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly imageStorageService: ImageStorageService,
+  ) {}
 
   async organizations(
     includeClosed?: boolean,
@@ -186,7 +190,7 @@ export class OrganizationsService {
         bio,
         firstName,
         id,
-        image,
+        image: this.imageStorageService.withoutExternalUrl(image),
         lastName,
         role,
         teams,

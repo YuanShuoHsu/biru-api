@@ -42,8 +42,11 @@ export const setTabletDeviceCookie = (res: Response, credential: string) =>
     new Date(Date.now() + CREDENTIAL_TTL_MS),
   );
 
-export const tabletSocketToken = (tabletId: string) =>
-  sign(SOCKET_TOKEN_PURPOSE, null, tabletId);
+export const tabletSocketToken = (tabletId: string) => {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) throw new Error('BETTER_AUTH_SECRET is required');
+  return sign(SOCKET_TOKEN_PURPOSE, secret, tabletId);
+};
 
 export const isValidTabletSocketToken = (tabletId: string, token: string) =>
   isSameToken(tabletSocketToken(tabletId), token);

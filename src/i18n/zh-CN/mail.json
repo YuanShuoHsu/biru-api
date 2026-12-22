@@ -152,7 +152,7 @@
       "subject": "{organizationName}：您的排队号码 {ticketNumber}",
       "title": "排队成功",
       "intro": "您已在 {organizationName} 完成排队，号码为 {ticketNumber}（{partySize} 位）。",
-      "detail": "轮到您时我们会再发邮件通知，也可以随时点击下方按钮查看当前进度。",
+      "detail": "轮到您时我们会再通知您，也可以随时点击下方按钮查看当前进度。",
       "action": "查看排队进度"
     },
     "asked": {

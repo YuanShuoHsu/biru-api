@@ -248,6 +248,7 @@ describe('OrdersService kitchen lists', () => {
       'paid-early',
       'scheduled',
       'paid-late',
+      'cup-only',
       'tie-a',
       'tie-b',
       'window-edge',
@@ -302,7 +303,8 @@ describe('OrdersService kitchen lists', () => {
     ]);
     await expect(itemIdsOf({ stationId: 'kitchen-station' })).resolves.toEqual([
       ['paid-early', ['cake']],
-      ['paid-late', ['own-cup-received', 'tea']],
+      ['paid-late', ['own-cup-received', 'own-cup-waiting', 'tea']],
+      ['cup-only', ['add-on-cup-waiting']],
       ['tie-a', ['scone']],
       ['tie-b', ['removed', 'water']],
     ]);
@@ -337,14 +339,20 @@ describe('OrdersService kitchen lists', () => {
     ).resolves.toEqual([]);
   });
 
-  it('還沒收杯的自備杯品項不列，品項全在等杯的訂單也不列', async () => {
+  it('自備杯品項照常列出，整張都是自備杯的訂單也列', async () => {
     const orders = await service.listKitchenOrders('biru', {});
+    const itemIdsOf = (orderId: string) =>
+      orders
+        .find(({ id }) => id === orderId)
+        ?.items.map(({ id }) => id)
+        .sort();
 
-    expect(orders.map(({ id }) => id)).not.toContain('cup-only');
-    expect(
-      orders.find(({ id }) => id === 'paid-late')?.items.map(({ id }) => id),
-    ).toEqual(expect.arrayContaining(['tea', 'own-cup-received']));
-    expect(orders.find(({ id }) => id === 'paid-late')?.items).toHaveLength(2);
+    expect(itemIdsOf('cup-only')).toEqual(['add-on-cup-waiting']);
+    expect(itemIdsOf('paid-late')).toEqual([
+      'own-cup-received',
+      'own-cup-waiting',
+      'tea',
+    ]);
   });
 
   it('最多回 ADMIN_BOARD_COLUMN_LIMIT 筆，取最早的', async () => {
