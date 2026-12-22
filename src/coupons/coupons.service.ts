@@ -38,6 +38,7 @@ import {
   type UserCoupon,
 } from '../db/schema/coupons.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
+import { menu } from '../db/schema/menus.js';
 import {
   ORDER_TERMINAL_STATUSES,
   order,
@@ -85,7 +86,12 @@ import {
 } from '../common/utils/organizations.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { localize } from '../menus/menus-public.service.js';
-import { loadSectionParents } from '../menus/store-catalog-reads.js';
+import {
+  isSectionHidden,
+  loadHiddenSectionIds,
+  loadListings,
+  loadSectionParents,
+} from '../menus/store-catalog-reads.js';
 
 import { isConfirmedRefund } from '../orders/counted-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
@@ -1541,6 +1547,9 @@ export class CouponsService {
       ),
       orderBy: [desc(coupon.createdAt)],
     });
+    const items = publicCoupons.some((c) => c.scope === 'item')
+      ? await this.orderableItems(org.id)
+      : [];
 
     return [
       ...vouchers.map((v) => ({
@@ -1548,12 +1557,74 @@ export class CouponsService {
         userCouponId: v.id,
         expiresAt: v.expiresAt,
       })),
-      ...publicCoupons.map((c) => ({
-        ...toCustomerCoupon(c),
-        userCouponId: null,
-        expiresAt: null,
-      })),
+      ...publicCoupons
+        .filter(
+          (c) =>
+            c.scope === 'order' ||
+            (items.some(isEligibleFor(c)) &&
+              hasRequiredSection(
+                c,
+                items,
+                items.map((item) =>
+                  c.maxDiscountedQuantity === null && isEligibleFor(c)(item)
+                    ? item.orderQuantity
+                    : 0,
+                ),
+              )),
+        )
+        .map((c) => ({
+          ...toCustomerCoupon(c),
+          userCouponId: null,
+          expiresAt: null,
+        })),
     ];
+  }
+
+  private async orderableItems(organizationId: string) {
+    const orderMenu = await this.db.query.menu.findFirst({
+      columns: { id: true },
+      where: eq(menu.organizationId, organizationId),
+    });
+    if (!orderMenu) return [];
+
+    const [listings, hiddenSectionIds, parentSectionIdOf] = await Promise.all([
+      loadListings(this.db, orderMenu.id),
+      loadHiddenSectionIds(this.db, orderMenu.id),
+      loadSectionParents(this.db, organizationId),
+    ]);
+    const listedIds = listings.flatMap(({ catalogItemId, offers }) =>
+      catalogItemId && offers[0]?.availability !== 'Discontinued'
+        ? [catalogItemId]
+        : [],
+    );
+    if (!listedIds.length) return [];
+
+    const rows = await this.db
+      .select({
+        id: catalogItem.id,
+        catalogSectionId: catalogItem.catalogSectionId,
+      })
+      .from(catalogItem)
+      .where(
+        and(
+          inArray(catalogItem.id, listedIds),
+          eq(catalogItem.discontinued, false),
+        ),
+      );
+    return rows
+      .filter(
+        ({ catalogSectionId }) =>
+          !isSectionHidden(
+            parentSectionIdOf,
+            hiddenSectionIds,
+            catalogSectionId,
+          ),
+      )
+      .map(({ id, catalogSectionId }) => ({
+        catalogItemId: id,
+        menuSectionIds: sectionAncestry(parentSectionIdOf, catalogSectionId),
+        orderQuantity: 1,
+      }));
   }
 
   async getClaimable(
