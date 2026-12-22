@@ -110,6 +110,7 @@ import type {
   AvailableCouponDto,
   ClaimableCouponDto,
   CouponListResponseDto,
+  CouponRecipientStatus,
   CouponRecipientListResponseDto,
   CouponResponseDto,
   CustomerCouponDto,
@@ -879,27 +880,6 @@ export class CouponsService {
     }
   }
 
-  private buildRecipientUsedAtCondition(
-    operator: string,
-    value?: string,
-  ): SQL | undefined {
-    const values =
-      operator === 'isAnyOf'
-        ? (value?.split(',').filter(Boolean) ?? [])
-        : value
-          ? [value]
-          : [];
-
-    const hasUsed = values.includes('used');
-    const hasUnused = values.includes('unused');
-    if (!hasUsed && !hasUnused) return undefined;
-    if (hasUsed && hasUnused) return sql`TRUE`;
-
-    const wantsUsed = operator === 'not' ? hasUnused : hasUsed;
-
-    return wantsUsed ? isNotNull(userCoupon.usedAt) : isNull(userCoupon.usedAt);
-  }
-
   async findRecipients(
     couponId: string,
     query: CouponRecipientQueryDto = {},
@@ -926,6 +906,15 @@ export class CouponsService {
       usedAt: userCoupon.usedAt,
     };
 
+    const now = new Date();
+    const status = sql<CouponRecipientStatus>`case
+      when ${isNotNull(userCoupon.usedAt)} then 'used'
+      when ${walletCouponUnexpired(now)} and ${or(isNull(coupon.validThrough), gte(coupon.validThrough, now))} then 'unused'
+      else 'expired'
+    end`;
+    const filterFieldMap = { ...recipientFieldMap, usedAt: status };
+    const enumFields = [...COUPON_RECIPIENT_ENUM_FILTER_FIELDS, 'usedAt'];
+
     const orderBy: SQL[] = sortBy
       ? [
           orderByDirection(
@@ -938,11 +927,8 @@ export class CouponsService {
       : [desc(userCoupon.createdAt)];
 
     const quickFilterCondition = buildQuickFilterCondition({
-      customConditions: {
-        usedAt: (value) => this.buildRecipientUsedAtCondition('isAnyOf', value),
-      },
-      enumFields: COUPON_RECIPIENT_ENUM_FILTER_FIELDS,
-      fieldMap: recipientFieldMap,
+      enumFields,
+      fieldMap: filterFieldMap,
       quickFilterEnums,
       quickFilterValue,
       textConditions: (value) => [
@@ -956,17 +942,15 @@ export class CouponsService {
     const where = and(
       eq(userCoupon.couponId, couponId),
       filterField && filterOperator
-        ? filterField === 'usedAt'
-          ? this.buildRecipientUsedAtCondition(filterOperator, filterValue)
-          : buildFilterCondition(
-              filterField,
-              filterOperator,
-              filterValue,
-              recipientFieldMap,
-              COUPON_RECIPIENT_STRING_FILTER_FIELDS,
-              COUPON_RECIPIENT_DATE_FILTER_FIELDS,
-              COUPON_RECIPIENT_ENUM_FILTER_FIELDS,
-            )
+        ? buildFilterCondition(
+            filterField,
+            filterOperator,
+            filterValue,
+            filterFieldMap,
+            COUPON_RECIPIENT_STRING_FILTER_FIELDS,
+            COUPON_RECIPIENT_DATE_FILTER_FIELDS,
+            enumFields,
+          )
         : undefined,
       quickFilterCondition,
     );
@@ -979,11 +963,13 @@ export class CouponsService {
           grantedByEmail: granter.email,
           grantedByDeleted: sql<boolean>`${userCoupon.grantedBy} IS NOT NULL AND ${granter.id} IS NULL`,
           source: userCoupon.source,
+          status,
           userEmail: user.email,
           usedAt: userCoupon.usedAt,
           createdAt: userCoupon.createdAt,
         })
         .from(userCoupon)
+        .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
         .innerJoin(user, eq(user.id, userCoupon.userId))
         .leftJoin(granter, eq(granter.id, userCoupon.grantedBy))
         .where(where)
@@ -993,6 +979,7 @@ export class CouponsService {
       this.db
         .select({ total: count() })
         .from(userCoupon)
+        .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
         .innerJoin(user, eq(user.id, userCoupon.userId))
         .leftJoin(granter, eq(granter.id, userCoupon.grantedBy))
         .where(where),
