@@ -2609,8 +2609,22 @@
     {
       "idx": 372,
       "version": "7",
-      "when": 1797941624640,
-      "tag": "0372_attendance_food_hygiene",
+      "when": 1797941549105,
+      "tag": "0372_drop_placeholder_store_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 373,
+      "version": "7",
+      "when": 1797943193009,
+      "tag": "0373_user_coupon_source_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 374,
+      "version": "7",
+      "when": 1797945561867,
+      "tag": "0374_attendance_food_hygiene",
       "breakpoints": true
     }
   ]

@@ -131,6 +131,7 @@ const POINT_TRANSACTION_COLUMNS = {
 const USER_COUPON_COLUMNS = {
   id: true,
   source: true,
+  sourceOrderId: true,
   orderId: true,
   usedAt: true,
   expiresAt: true,

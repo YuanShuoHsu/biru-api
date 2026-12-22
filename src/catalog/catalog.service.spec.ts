@@ -467,6 +467,57 @@ describe('CatalogService', () => {
       expect(created.spiceLevel).toBe('MediumSpicy');
     });
 
+    it('還有品項推薦這個辣度時，選項不能刪除或改掉辣度，其他欄位照常更新', async () => {
+      const pasta = await service.createItem('drinks', {
+        name: name('辣味義大利麵'),
+        modifierGroupIds: ['spice', 'sauce'],
+        recommendedSpiceLevel: 'MediumSpicy',
+      });
+      const blocked = {
+        response: {
+          code: 'catalogModifierSpiceLevelRecommended',
+          catalogItems: [{ id: pasta.id, name: '辣味義大利麵' }],
+        },
+      };
+
+      await expect(service.deleteModifier('medium')).rejects.toMatchObject(
+        blocked,
+      );
+      for (const spiceLevel of [null, 'ExtraSpicy'] as const)
+        await expect(
+          service.updateModifier('medium', { spiceLevel }),
+        ).rejects.toMatchObject(blocked);
+      await service.updateModifier('medium', {
+        displayName: name('中辣（微麻）'),
+        spiceLevel: 'MediumSpicy',
+      });
+      await service.updateModifier('not-spicy', { spiceLevel: null });
+
+      await service.updateModifier('tomato', { spiceLevel: 'MediumSpicy' });
+      await service.updateModifier('medium', { spiceLevel: null });
+      expect(
+        await errorCode(service.updateModifier('tomato', { spiceLevel: null })),
+      ).toBe('catalogModifierSpiceLevelRecommended');
+
+      await service.updateItem(pasta.id, { recommendedSpiceLevel: null });
+      await service.deleteModifier('tomato');
+    });
+
+    it('停用這個選項的品項不擋，另一個群組的同辣度選項被停用時不算可選', async () => {
+      const pasta = await service.createItem('drinks', {
+        name: name('辣味義大利麵'),
+        modifierGroupIds: ['spice', 'sauce'],
+        recommendedSpiceLevel: 'MediumSpicy',
+      });
+      await service.updateModifier('tomato', { spiceLevel: 'MediumSpicy' });
+      await service.updateItem(pasta.id, { excludedModifierIds: ['tomato'] });
+
+      expect(await errorCode(service.deleteModifier('medium'))).toBe(
+        'catalogModifierSpiceLevelRecommended',
+      );
+      await service.deleteModifier('tomato');
+    });
+
     it('群組連結到固定辣度的品項時，選項不能設定辣度', async () => {
       const fixed = await service.createItem('drinks', {
         name: name('麻辣鍋'),

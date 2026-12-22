@@ -270,6 +270,7 @@ export type I18nTranslations = {
             "catalogModifierReferencedByRules": string;
             "catalogModifierRuleInvalid": string;
             "catalogModifierRuleOwnerMismatch": string;
+            "catalogModifierSpiceLevelRecommended": string;
             "catalogModifierSpiceLevelTaken": string;
             "catalogPromotionBlocked": string;
             "catalogSectionHasItems": string;

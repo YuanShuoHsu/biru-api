@@ -154,7 +154,7 @@ export class StaffNotificationsService {
       .where(gt(printer.lastSeenAt, printer.offlineNotifiedAt));
 
     const offline = (await this.printersService.listOffline('invoice')).filter(
-      ({ offlineNotifiedAt }) => !offlineNotifiedAt,
+      ({ lastSeenAt, offlineNotifiedAt }) => lastSeenAt && !offlineNotifiedAt,
     );
     if (!offline.length) return 0;
 

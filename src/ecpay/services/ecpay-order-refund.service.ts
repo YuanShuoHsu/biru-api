@@ -479,17 +479,19 @@ export class EcpayOrderRefundService {
           orderId: claimed.orderId,
         });
 
-      if (plan.isFull) {
-        offerStockChanged = await this.inventoryTransactionsService.restoreAll(
-          claimed.orderId,
-          tx,
-        );
-
+      if (plan.isFull)
         await tx
           .update(order)
           .set({ orderStatus: 'OrderReturned' })
           .where(eq(order.id, claimed.orderId));
-      }
+
+      await this.couponsService.revokeUnearnedSpendCoupons(tx, claimed.orderId);
+
+      if (plan.isFull)
+        offerStockChanged = await this.inventoryTransactionsService.restoreAll(
+          claimed.orderId,
+          tx,
+        );
 
       await tx
         .update(refund)
