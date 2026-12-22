@@ -426,6 +426,7 @@ const lockOwnedModifier = async (
   tx: Transaction,
   id: string,
   ownerOrganizationId?: string,
+  strength: 'no key update' | 'update' = 'update',
 ) => {
   if (ownerOrganizationId !== undefined) {
     const [current] = await tx
@@ -445,7 +446,7 @@ const lockOwnedModifier = async (
     .select()
     .from(catalogModifier)
     .where(eq(catalogModifier.id, id))
-    .for('update');
+    .for(strength);
   if (!locked) throw notFoundError('catalogModifierNotFound');
 
   return locked;
@@ -1789,7 +1790,12 @@ export class CatalogService {
 
     return this.db
       .transaction(async (tx) => {
-        const current = await lockOwnedModifier(tx, id, ownerOrganizationId);
+        const current = await lockOwnedModifier(
+          tx,
+          id,
+          ownerOrganizationId,
+          'no key update',
+        );
         if (
           data.spiceLevel !== undefined &&
           data.spiceLevel !== current.spiceLevel
