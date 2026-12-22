@@ -75,17 +75,23 @@ describe('WaitlistService.expireStaleTickets', () => {
     await insertTicket('d1', 'day', '2026-12-21T20:30');
     await insertTicket('d2', 'day', '2026-12-21T20:40', 'called');
     await insertTicket('d3', 'day', '2026-12-21T20:50', 'seated');
+    await insertTicket('n1', 'night', '2026-12-21T01:30');
 
     await expect(
       service.expireStaleTickets(taipei('2026-12-21T22:00')),
-    ).resolves.toBe(0);
+    ).resolves.toBe(1);
+    await insertTicket('n2', 'night', '2026-12-22T01:30');
+    emit.mockReset();
     await expect(
-      service.expireStaleTickets(taipei('2026-12-22T09:00')),
-    ).resolves.toBe(2);
-    expect(await expiredIds()).toEqual(['d1', 'd2']);
-    expect(emit.mock.calls).toEqual([
-      ['waitlist.updated', { organizationId: 'day', ticket: null }],
-    ]);
+      service.expireStaleTickets(taipei('2026-12-22T11:00')),
+    ).resolves.toBe(3);
+    expect(await expiredIds()).toEqual(['d1', 'd2', 'n1', 'n2']);
+    expect(emit).toHaveBeenCalledTimes(2);
+    for (const organizationId of ['day', 'night'])
+      expect(emit).toHaveBeenCalledWith('waitlist.updated', {
+        organizationId,
+        ticket: null,
+      });
   });
 
   it('跨午夜營業的門市，營業中不作廢午夜前取的號碼牌，打烊後才作廢', async () => {

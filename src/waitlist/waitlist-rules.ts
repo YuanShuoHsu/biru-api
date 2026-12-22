@@ -26,6 +26,8 @@ export const NEAR_TURN_AHEAD_COUNT = 2;
 export const NEAR_TURN_ASK_TTL_MINUTES = 30;
 export const NO_SHOW_RETURN_MINUTES = 30;
 const CONFIRMED_HOLD_MINUTES = 20;
+const STALE_TICKET_MIN_AGE_MS = 3 * 60 * 60 * 1000;
+const STALE_TICKET_MAX_AGE_MS = DAY_MS;
 
 export const WAITLIST_GROUPS: WaitlistGroup[] = [
   { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
@@ -118,7 +120,12 @@ export const staleTicketCutoff = (
     .map((day) => calendar.businessDayStart(day))
     .find((start) => start <= now.getTime());
 
-  return new Date(Math.max(reopenedAt ?? 0, now.getTime() - DAY_MS));
+  return new Date(
+    Math.min(
+      Math.max(reopenedAt ?? 0, now.getTime() - STALE_TICKET_MAX_AGE_MS),
+      now.getTime() - STALE_TICKET_MIN_AGE_MS,
+    ),
+  );
 };
 
 export const isOverdue = (
