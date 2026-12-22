@@ -307,7 +307,7 @@
     "image_storage": "이미지 저장소",
     "swept_images": "7일 넘게 어떤 데이터에서도 사용되지 않은 이미지를 삭제했습니다: {count}개",
     "payroll_data": "급여 공식 데이터",
-    "payroll_rules_unchecked": "급여 규칙 세트가 최근 3일 동안 정부 데이터와 대조되지 않았습니다. 다음 달까지 계속되면 해당 월의 급여 초안이 차단됩니다.",
+    "payroll_rules_unchecked": "최신 급여 규칙 세트가 아직 정부 데이터와 대조되지 않았습니다. 완료될 때까지 대조되지 않은 달의 급여 초안은 게시할 수 없습니다.",
     "minimum_wage_unconfirmed": "{periods}부터 적용되는 시간당 최저임금이 아직 확인되지 않았습니다. 노동부 공고에 따라 입력해 주세요.",
     "holidays_missing": "{years}년 공휴일 데이터가 아직 없어 해당 연도의 근무표 작성과 급여 계산을 할 수 없습니다.",
     "action": "전체 매장 보기",

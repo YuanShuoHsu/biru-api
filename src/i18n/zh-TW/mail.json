@@ -307,7 +307,7 @@
     "image_storage": "圖片儲存空間",
     "swept_images": "已刪除超過 7 天沒有任何資料使用的圖片：{count} 張",
     "payroll_data": "薪資官方資料",
-    "payroll_rules_unchecked": "薪資規則集最近 3 天沒有完成與政府資料的核對。若持續到下個月，該月的薪資草稿會被擋下。",
+    "payroll_rules_unchecked": "薪資規則集最新一期尚未完成與政府資料的核對。完成前，還沒核對過的月份無法產生可發布的薪資草稿。",
     "minimum_wage_unconfirmed": "{periods} 起的每小時最低工資尚未確認，請依勞動部公告填入。",
     "holidays_missing": "還沒有 {years} 年的國定假日資料，該年無法排班與計薪。",
     "action": "查看所有門市",

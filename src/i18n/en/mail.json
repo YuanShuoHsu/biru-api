@@ -307,7 +307,7 @@
     "image_storage": "Image storage",
     "swept_images": "Images unused by any record for over 7 days deleted: {count}",
     "payroll_data": "Official payroll data",
-    "payroll_rules_unchecked": "The payroll rule sets have not been verified against government data in the last 3 days. If this continues into next month, that month's payroll drafts will be blocked.",
+    "payroll_rules_unchecked": "The latest payroll rule set has not been verified against government data. Until it is, payroll drafts for months not yet verified cannot be published.",
     "minimum_wage_unconfirmed": "The hourly minimum wage effective from {periods} is not confirmed yet. Please enter it from the Ministry of Labor announcement.",
     "holidays_missing": "National holidays for {years} are missing, so shifts and payroll cannot be prepared for those dates.",
     "action": "View all stores",
