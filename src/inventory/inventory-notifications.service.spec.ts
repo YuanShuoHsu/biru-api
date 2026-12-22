@@ -149,6 +149,25 @@ describe('InventoryNotificationsService.notifyLowStockDigest', () => {
     expect(sendLowStockDigest).not.toHaveBeenCalled();
   });
 
+  it('已停業的門市不寄，低庫存與到期都一樣', async () => {
+    await db.insert(inventoryLot).values({
+      id: 'closed-lot',
+      expiresOn: '2000-01-01',
+      ingredientId: 'otherBeans',
+      organizationId: 'other',
+      quantity: '100',
+      remaining: '100',
+    });
+    await client.exec(
+      `update organization set closed_at = now() where id = 'other'`,
+    );
+
+    await expect(service.notifyLowStockDigest()).resolves.toBe(2);
+    expect(
+      sendLowStockDigest.mock.calls.map(([{ recipient }]) => recipient.email),
+    ).not.toContain('otherOwner@example.com');
+  });
+
   it('只寄給有低庫存食材門市的 owner／admin，內容只含該門市跌到門檻以下的食材', async () => {
     const notified = await service.notifyLowStockDigest();
 

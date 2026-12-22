@@ -2619,6 +2619,13 @@
       "when": 1797943193009,
       "tag": "0373_user_coupon_source_order",
       "breakpoints": true
+    },
+    {
+      "idx": 374,
+      "version": "7",
+      "when": 1797945561867,
+      "tag": "0374_attendance_food_hygiene",
+      "breakpoints": true
     }
   ]
 }

@@ -132,6 +132,8 @@ export type I18nTranslations = {
             "employmentWindowConflict": string;
             "foreignTaxIdentityRequired": string;
             "futureCorrection": string;
+            "futureRecordDate": string;
+            "healthCheckExists": string;
             "healthInsuranceExemptionInvalid": string;
             "healthInsuranceRequired": string;
             "healthSupplementExemptionInvalid": string;
@@ -557,6 +559,7 @@ export type I18nTranslations = {
                 "beefOrigin": string;
                 "currency": string;
                 "geneticallyModified": string;
+                "incomplete": string;
                 "labelSeparator": string;
                 "listSeparator": string;
                 "option": string;
@@ -652,6 +655,7 @@ export type I18nTranslations = {
             "orderNotFound": string;
             "orderQrSecretNeverRotated": string;
             "orderQrSessionNotFound": string;
+            "orderRefunded": string;
             "orderReviewLocked": string;
             "orderReviewNotFound": string;
             "orderReviewReplyExpired": string;
@@ -853,6 +857,7 @@ export type I18nTranslations = {
                 "periodEndsAt": string;
                 "periodStartsAt": string;
                 "personnelCost": string;
+                "pickupNumber": string;
                 "pickupTime": string;
                 "quantity": string;
                 "quantityChange": string;
@@ -1355,6 +1360,21 @@ export type I18nTranslations = {
             "due_soon": string;
             "item": string;
             "item_servings": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "food_hygiene_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "health_check_invalid": string;
+            "health_check_expiring": string;
+            "hygiene_training_invalid": string;
+            "hygiene_training_expiring": string;
+            "missed_years": string;
+            "item": string;
+            "missed_year": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;

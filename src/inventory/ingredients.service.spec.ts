@@ -479,6 +479,39 @@ describe('IngredientsService unlimitedStock', () => {
 
     expect(data.map((row) => row.id)).not.toContain(id);
   });
+
+  it('不限量的食材依庫存排序時視為最大，篩選與搜尋不比對留存的庫存與警示量', async () => {
+    const brand = '排序';
+    const create = (unlimitedStock: boolean, lowStockThreshold: string) =>
+      service.create(ORG, { ...dto, brand, lowStockThreshold, unlimitedStock });
+    const unlimited = await create(true, '4567');
+    const tracked = await create(false, '10');
+    const ids = [unlimited.id, tracked.id];
+    const idsOf = async (
+      query: Parameters<IngredientsService['findAll']>[1],
+    ) => {
+      const { data } = await service.findAll(ORG, { limit: 100, ...query });
+      return data.map(({ id }) => id).filter((id) => ids.includes(id));
+    };
+
+    expect(
+      await idsOf({ sortBy: 'inventoryLevel', sortDirection: 'asc' }),
+    ).toEqual([tracked.id, unlimited.id]);
+    expect(
+      await idsOf({ sortBy: 'inventoryLevel', sortDirection: 'desc' }),
+    ).toEqual([unlimited.id, tracked.id]);
+    expect(
+      await idsOf({ sortBy: 'lowStockThreshold', sortDirection: 'desc' }),
+    ).toEqual([tracked.id, unlimited.id]);
+    expect(
+      await idsOf({
+        filterField: 'inventoryLevel',
+        filterOperator: '<=',
+        filterValue: '0',
+      }),
+    ).toEqual([tracked.id]);
+    expect(await idsOf({ quickFilterValue: '4567' })).toEqual([]);
+  });
 });
 
 describe('IngredientsService labels', () => {
@@ -566,6 +599,47 @@ describe('IngredientsService labels', () => {
     expect(await service.update(id, { animalOrigins: {} })).toMatchObject({
       animalOrigins: null,
     });
+  });
+
+  it('標示全是預設值的列為沒填，填了任一項就不是；自製半成品不列', async () => {
+    const missing = await service.create(ORG, dto);
+    expect(missing.labelsMissing).toBe(true);
+    const filled = await Promise.all(
+      [
+        { allergens: ['Milk' as const] },
+        { animalOrigins: { beef: ['AU'] } },
+        { containsEgg: true },
+        { containsFivePungent: true },
+        { containsMeat: true },
+        { containsMilk: true },
+        { geneticallyModified: true },
+      ].map((labels) => service.create(ORG, { ...dto, ...labels })),
+    );
+    await client.query(
+      `insert into recipe (id, organization_id, name, recipe_yield_quantity, recipe_yield_unit_code) values ('sauce', $1, '{"zh-TW":"紅醬"}', 100, 'GRM')`,
+      [ORG],
+    );
+    const sourced = await service.create(ORG, {
+      name: { 'zh-TW': '紅醬' },
+      unitCode: 'GRM',
+      recipeId: 'sauce',
+    });
+
+    const listed = await service.findAll(ORG, {
+      labelsMissing: 'true',
+      limit: 100,
+    });
+    const ids = listed.data.map(({ id }) => id);
+    expect(listed.data.every((row) => row.labelsMissing)).toBe(true);
+    expect(ids).toContain(missing.id);
+    for (const row of [...filled, sourced]) {
+      expect(row.labelsMissing).toBe(false);
+      expect(ids).not.toContain(row.id);
+    }
+
+    const updated = await service.update(missing.id, { containsMilk: true });
+    expect(updated.labelsMissing).toBe(false);
+    expect((await service.findOne(missing.id)).labelsMissing).toBe(false);
   });
 });
 

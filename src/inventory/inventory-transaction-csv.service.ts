@@ -56,7 +56,7 @@ export class InventoryTransactionCsvService {
         row.quantity,
         row.balance,
         ...(canReadPurchasing ? [row.unitCost] : []),
-        row.orderNumber,
+        row.confirmationNumber,
         row.note,
         toPlatformTime(row.createdAt)
           .toISOString()

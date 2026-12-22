@@ -735,6 +735,22 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
     });
   });
 
+  it('已停業門市的低庫存與到期食材不列入', async () => {
+    await client.exec(
+      `insert into inventory_lot (id, ingredient_id, organization_id, quantity, remaining, expires_on) values ('closed-lot', 'milk', 'other', 100, 100, '2000-01-01');
+       update organization set closed_at = now() where id = 'other'`,
+    );
+
+    await service.notifyPlatformDailyDigest(NOW);
+
+    expect(
+      sendPlatformDailyDigest.mock.calls[0][0].stores.map(
+        ({ organizationName }: { organizationName: string }) =>
+          organizationName,
+      ),
+    ).toEqual(['biru']);
+  });
+
   it('單一門市統計失敗時，其他門市的營業統計照常列入', async () => {
     const getStats = orderStats.getStats.bind(orderStats);
     vi.spyOn(orderStats, 'getStats').mockImplementation((slug, ...rest) =>

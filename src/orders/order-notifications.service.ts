@@ -21,6 +21,7 @@ import {
   type ExpiringIngredient,
   findExpiringIngredients,
 } from '../inventory/expiring-lots.js';
+import { inOpenStore, lowStockSql } from '../inventory/low-stock.js';
 import { MailsService } from '../mails/mails.service.js';
 import { localize } from '../menus/menus-public.service.js';
 
@@ -255,15 +256,7 @@ export class OrderNotificationsService {
               this.db
                 .select({ id: ingredient.organizationId })
                 .from(ingredient)
-                .where(
-                  and(
-                    eq(ingredient.unlimitedStock, false),
-                    lte(
-                      ingredient.inventoryLevel,
-                      ingredient.lowStockThreshold,
-                    ),
-                  ),
-                ),
+                .where(and(lowStockSql, inOpenStore(this.db))),
             ),
             inArray(organization.id, [
               ...new Set(
@@ -288,12 +281,7 @@ export class OrderNotificationsService {
         })
         .from(ingredient)
         .leftJoin(supplier, eq(supplier.id, ingredient.supplierId))
-        .where(
-          and(
-            eq(ingredient.unlimitedStock, false),
-            lte(ingredient.inventoryLevel, ingredient.lowStockThreshold),
-          ),
-        )
+        .where(and(lowStockSql, inOpenStore(this.db)))
         .orderBy(asc(supplier.name), asc(ingredient.sortOrder)),
     ]);
 

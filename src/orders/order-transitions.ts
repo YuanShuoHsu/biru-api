@@ -1,8 +1,8 @@
-import { type SQL, and, isNotNull, isNull } from 'drizzle-orm';
+import { type SQL, and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
 import { ORDER_FLOW_STATUSES, order } from '../db/schema/orders.js';
-import type { RefundChannel } from '../db/schema/refunds.js';
+import { refund, type RefundChannel } from '../db/schema/refunds.js';
 
 import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
 import type { OrderResponseDto } from './dto/order-response.dto.js';
@@ -89,6 +89,9 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     toStatus: 'OrderPaymentDue',
     triggers: ['admin'],
     revokesSpendCoupons: true,
+    // 取消後訂單不計入營收，但已退的金額仍會從營收扣除
+    where: () =>
+      sql`NOT EXISTS (SELECT 1 FROM ${refund} WHERE ${eq(refund.orderId, order.id)})`,
     withdrawsPoints: true,
   },
   {

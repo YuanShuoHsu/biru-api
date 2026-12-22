@@ -46,6 +46,7 @@ import {
   attendanceRequest,
   attendanceShift,
 } from '../db/schema/attendance.js';
+import { member } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -136,6 +137,10 @@ import {
   overtimeLimitViolation,
   plannedWorkDays,
 } from './overtime-limit.js';
+import {
+  healthCheckStatusSql,
+  hygieneTrainingStatusSql,
+} from './food-hygiene-status.js';
 import { parseInterval } from './shift-intervals.js';
 import {
   AttendanceShiftsService,
@@ -207,7 +212,9 @@ export class AttendanceRequestsService {
       [parentalReturns],
       extraWork,
       holidaySubstitutes,
-      [workPermits],
+      workPermits,
+      healthChecks,
+      hygieneTrainings,
     ] = await Promise.all([
       isAuthorized(actor.role, { attendanceRequest: ['update'] })
         ? this.db
@@ -262,25 +269,41 @@ export class AttendanceRequestsService {
       isAuthorized(actor.role, { shift: ['update'] })
         ? this.leaves.unresolvedHolidaySubstitutes(actor)
         : 0,
-      isAuthorized(actor.role, { employee: ['update'] })
-        ? this.db
-            .select({ count: count() })
-            .from(attendanceEmployee)
-            .where(
-              and(
-                eq(attendanceEmployee.organizationId, actor.organizationId),
-                inArray(workPermitStatusSql, ['expiring', 'invalid']),
-              ),
-            )
-        : [{ count: 0 }],
+      this.countEmployeesDue(actor, workPermitStatusSql),
+      this.countEmployeesDue(actor, healthCheckStatusSql),
+      this.countEmployeesDue(actor, hygieneTrainingStatusSql),
     ]);
     return {
       requests: requests.count,
       parentalReturns: parentalReturns.count,
       extraWork: extraWork.length,
       holidaySubstitutes,
-      workPermits: workPermits.count,
+      workPermits,
+      healthChecks,
+      hygieneTrainings,
     };
+  }
+
+  private async countEmployeesDue(actor: AttendanceActor, status: SQL) {
+    if (!isAuthorized(actor.role, { employee: ['update'] })) return 0;
+    const [{ total }] = await this.db
+      .select({ total: count() })
+      .from(attendanceEmployee)
+      // 員工頁只列出現有成員，已移除的成員無從補登，不計入
+      .innerJoin(
+        member,
+        and(
+          eq(member.organizationId, attendanceEmployee.organizationId),
+          eq(member.userId, attendanceEmployee.userId),
+        ),
+      )
+      .where(
+        and(
+          eq(attendanceEmployee.organizationId, actor.organizationId),
+          inArray(status, ['expiring', 'invalid']),
+        ),
+      );
+    return total;
   }
 
   async requests(

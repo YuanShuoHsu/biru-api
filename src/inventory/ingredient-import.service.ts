@@ -22,10 +22,23 @@ import { ingredient, supplier } from '../db/schema/inventory.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { toCsv } from '../reports/report-csv.service.js';
 
-import { CreateIngredientDto } from './dto/create-ingredient.dto.js';
+import {
+  CreateIngredientDto,
+  IsCountryCodes,
+} from './dto/create-ingredient.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { notFoundError } from './inventory-errors.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
+
+const LABEL_FLAGS = [
+  'geneticallyModified',
+  'containsMeat',
+  'containsEgg',
+  'containsMilk',
+  'containsFivePungent',
+] as const;
+
+const LABEL_LISTS = ['porkOrigins', 'beefOrigins', 'allergens'] as const;
 
 class IngredientImportDto extends PickType(CreateIngredientDto, [
   'name',
@@ -42,7 +55,15 @@ class IngredientImportDto extends PickType(CreateIngredientDto, [
   'inventoryLevelUnitText',
   'url',
   'note',
-] as const) {}
+  'allergens',
+  ...LABEL_FLAGS,
+] as const) {
+  @IsCountryCodes()
+  porkOrigins?: string[];
+
+  @IsCountryCodes()
+  beefOrigins?: string[];
+}
 
 const NAME_PREFIX = 'name.';
 
@@ -64,7 +85,13 @@ export const INGREDIENT_IMPORT_COLUMNS = [
   'inventoryLevelUnitText',
   'url',
   'note',
+  ...LABEL_LISTS,
+  ...LABEL_FLAGS,
 ];
+
+const listOf = (cell: string) => cell.split(/[\s,、;；]+/).filter(Boolean);
+
+const LABEL_COLUMNS = new Set<string>([...LABEL_LISTS, ...LABEL_FLAGS]);
 
 const toPlain = (csvRecord: CsvRecord) => {
   const {
@@ -79,9 +106,21 @@ const toPlain = (csvRecord: CsvRecord) => {
   return {
     ...Object.fromEntries(
       Object.entries(record)
-        .filter(([key]) => !key.startsWith(NAME_PREFIX))
+        .filter(
+          ([key]) => !key.startsWith(NAME_PREFIX) && !LABEL_COLUMNS.has(key),
+        )
         .map(([key, value]) => [key, value || null]),
     ),
+    ...Object.fromEntries([
+      ...LABEL_LISTS.flatMap((key) =>
+        record[key]?.trim() ? [[key, listOf(record[key])] as const] : [],
+      ),
+      ...LABEL_FLAGS.flatMap((key) =>
+        record[key]?.trim()
+          ? [[key, csvBoolean(record[key].trim())] as const]
+          : [],
+      ),
+    ]),
     ...(name && { name }),
     ...(shelfLifeDays !== undefined && {
       shelfLifeDays: csvInteger(shelfLifeDays),
@@ -127,6 +166,14 @@ export class IngredientImportService {
         '公克',
         'https://www.cross-country.com.tw',
         '開封後冷藏',
+        '',
+        '',
+        '',
+        'false',
+        'false',
+        'false',
+        'false',
+        'false',
       ],
     ]);
   }
@@ -233,10 +280,17 @@ export class IngredientImportService {
       for (const planRow of planned) {
         const { record, data, existing } = planRow;
         if (!data) continue;
-        const { inventoryLevel, ...fields } = data;
+        const { beefOrigins, inventoryLevel, porkOrigins, ...fields } = data;
         const supplierName = supplierNameOf(record);
         const values = {
           ...fields,
+          ...((porkOrigins || beefOrigins) && {
+            animalOrigins: {
+              ...existing?.animalOrigins,
+              ...(porkOrigins && { pork: porkOrigins }),
+              ...(beefOrigins && { beef: beefOrigins }),
+            },
+          }),
           supplierId: supplierName ? suppliersNamed(supplierName)[0].id : null,
         };
 

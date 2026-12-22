@@ -20,6 +20,8 @@ export const ATTENDANCE_EMPLOYEE_ENUM_FILTER_FIELDS = [
   'legalStatus',
   'status',
   'workPermitStatus',
+  'healthCheckStatus',
+  'hygieneTrainingStatus',
 ] as const;
 
 const ATTENDANCE_EMPLOYEE_FILTER_FIELDS = [

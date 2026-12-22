@@ -77,13 +77,17 @@ export class UpdatePurchaseOrderDto extends PartialType(
   @ApiPropertyOptional({
     format: 'date-time',
     description:
-      '編輯時讀到的 updatedAt；採購單之後被改過（例如每日排程補進品項）就回 409 purchaseOrderModified',
+      '畫面讀到的 updatedAt；採購單之後被改過（例如每日排程補進品項）就回 409 purchaseOrderModified',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsRFC3339()
   @IsISO8601({ strict: true })
   expectedUpdatedAt?: string;
 }
+
+export class SubmitPurchaseOrderDto extends PickType(UpdatePurchaseOrderDto, [
+  'expectedUpdatedAt',
+] as const) {}
 
 export class PurchaseOrderQueryDto extends PickType(PaginationQueryDto, [
   'limit',

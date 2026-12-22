@@ -237,6 +237,16 @@ describe('POST /export-user-data', () => {
       [ann],
     );
     await client.query(
+      `insert into attendance_health_check (id, organization_id, employee_id, checked_on) values
+         ('ann-health-check', 'biru', 'ann-employee', '2025-12-30'),
+         ('bo-health-check', 'biru', 'bo-employee', '2025-12-30')`,
+    );
+    await client.query(
+      `insert into attendance_hygiene_training (id, organization_id, employee_id, trained_on, minutes, category, course, provider) values
+         ('ann-training', 'biru', 'ann-employee', '2026-01-01', 180, 'newHire', 'GHP', 'Bo'),
+         ('bo-training', 'biru', 'bo-employee', '2026-01-01', 180, 'newHire', 'GHP', 'Bo')`,
+    );
+    await client.query(
       `insert into payroll_tax_identity (employee_id, organization_id, encrypted_tax_id, encrypted_address, residence_country_code, encrypted_foreign_tax_id) values
          ('ann-employee', 'biru', $1, $2, 'JP', $3),
          ('bo-employee', 'biru', $4, $5, null, null)`,
@@ -347,6 +357,8 @@ describe('POST /export-user-data', () => {
         events: [],
         requests: [],
         leaveCases: [],
+        healthChecks: [{ id: 'ann-health-check', checkedOn: '2025-12-30' }],
+        hygieneTrainings: [{ id: 'ann-training', minutes: 180 }],
         payslips: [{ id: 'ann-published-payslip' }],
         taxIdentities: [
           {

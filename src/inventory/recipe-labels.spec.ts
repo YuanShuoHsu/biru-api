@@ -111,6 +111,11 @@ describe('recipeLabelsOf', () => {
         'latte',
         'scallion-pancake',
         'plain-water',
+        'panna-cotta',
+        'custard',
+        'sauced-rice',
+        'cheese-toast',
+        'fish-soup',
         'unlabeled',
       ]
         .map((id) => ({ id, menuId: 'menu', name: { 'zh-TW': id } }))
@@ -165,6 +170,10 @@ describe('recipeLabelsOf', () => {
     await addIngredient('scallion', { containsFivePungent: true });
     await addIngredient('flour', { allergens: ['Gluten'] });
     await addIngredient('water');
+    await addIngredient('gelatin');
+    await addIngredient('cheese', { allergens: ['Milk'] });
+    await addIngredient('egg-tofu', { containsEgg: true });
+    await addIngredient('fish-stock', { allergens: ['Fish'] });
     await addIngredient(
       'foreign-pork',
       {
@@ -198,6 +207,33 @@ describe('recipeLabelsOf', () => {
     await addRecipe('plain-water-recipe', { menuItemId: 'plain-water' }, [
       'water',
     ]);
+    await addRecipe('panna-cotta-recipe', { menuItemId: 'panna-cotta' }, [
+      'milk',
+      'bacon',
+      'gelatin',
+    ]);
+    await addRecipe('unlabeled-sauce-recipe', {}, ['egg', 'gelatin']);
+    await addIngredient('unlabeled-sauce', {
+      recipeId: 'unlabeled-sauce-recipe',
+    });
+    await addRecipe('custard-recipe', { menuItemId: 'custard' }, [
+      'flour',
+      'unlabeled-sauce',
+    ]);
+    await addRecipe('empty-sauce-recipe', {}, []);
+    await addIngredient('empty-sauce', { recipeId: 'empty-sauce-recipe' });
+    await addRecipe('sauced-rice-recipe', { menuItemId: 'sauced-rice' }, [
+      'flour',
+      'empty-sauce',
+    ]);
+    await addRecipe('cheese-toast-recipe', { menuItemId: 'cheese-toast' }, [
+      'flour',
+      'cheese',
+      'egg-tofu',
+    ]);
+    await addRecipe('fish-soup-recipe', { menuItemId: 'fish-soup' }, [
+      'fish-stock',
+    ]);
     await addRecipe('unlabeled-recipe', { menuItemId: 'unlabeled' }, []);
     await addRecipe('add-bacon-recipe', { modifierId: 'add-bacon' }, ['bacon']);
     await addRecipe('oat-milk-recipe', { modifierId: 'oat-milk' }, ['oats']);
@@ -222,6 +258,7 @@ describe('recipeLabelsOf', () => {
       allergens: ['Milk', 'Egg', 'Gluten', 'Soybean'],
       vegetarianCategory: null,
       derivable: true,
+      complete: true,
     });
   });
 
@@ -242,12 +279,65 @@ describe('recipeLabelsOf', () => {
     expect(categoryOf('omelette')).toBe('Ovo');
     expect(categoryOf('latte')).toBe('Lacto');
     expect(categoryOf('scallion-pancake')).toBe('FivePungent');
+    expect(menuItems.get('latte')).toMatchObject({
+      animalOrigins: {},
+      complete: true,
+    });
+  });
+
+  it('原料的標示欄位全是預設值時當成沒填，不判定為全素', async () => {
+    const { menuItems } = await recipeLabelsOf(db, ORG);
+
     expect(menuItems.get('plain-water')).toEqual({
       animalOrigins: {},
       geneticallyModified: false,
       allergens: [],
-      vegetarianCategory: 'Vegan',
+      vegetarianCategory: null,
       derivable: true,
+      complete: false,
+    });
+  });
+
+  it('只要一項原料沒填就不完整，已填的產地與過敏原照列', async () => {
+    const { menuItems } = await recipeLabelsOf(db, ORG);
+
+    expect(menuItems.get('panna-cotta')).toEqual({
+      animalOrigins: { pork: ['CA', 'US'] },
+      geneticallyModified: false,
+      allergens: ['Milk', 'Soybean'],
+      vegetarianCategory: null,
+      derivable: true,
+      complete: false,
+    });
+  });
+
+  it('自製半成品的來源食譜有原料沒填，或來源食譜沒有原料時都不完整', async () => {
+    const { menuItems } = await recipeLabelsOf(db, ORG);
+
+    expect(menuItems.get('custard')).toMatchObject({
+      allergens: ['Egg', 'Gluten'],
+      vegetarianCategory: null,
+      complete: false,
+    });
+    expect(menuItems.get('sauced-rice')).toMatchObject({
+      allergens: ['Gluten'],
+      vegetarianCategory: null,
+      complete: false,
+    });
+  });
+
+  it('過敏原與素食旗標只填一邊時，以含有的那邊為準', async () => {
+    const { menuItems } = await recipeLabelsOf(db, ORG);
+
+    expect(menuItems.get('cheese-toast')).toMatchObject({
+      allergens: ['Milk', 'Egg', 'Gluten'],
+      vegetarianCategory: 'OvoLacto',
+      complete: true,
+    });
+    expect(menuItems.get('fish-soup')).toMatchObject({
+      allergens: ['Fish'],
+      vegetarianCategory: null,
+      complete: true,
     });
   });
 
@@ -264,6 +354,7 @@ describe('recipeLabelsOf', () => {
       allergens: ['Gluten'],
       vegetarianCategory: 'Vegan',
       derivable: true,
+      complete: true,
     });
   });
 

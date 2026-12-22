@@ -6,6 +6,8 @@ import { NotificationsModule } from '../push/notifications.module.js';
 import { AttendanceAnnualLeaveNoticeCsvService } from './attendance-annual-leave-notice-csv.service.js';
 import { AttendanceAvailabilityController } from './attendance-availability.controller.js';
 import { AttendanceAvailabilityService } from './attendance-availability.service.js';
+import { AttendanceFoodHygieneController } from './attendance-food-hygiene.controller.js';
+import { AttendanceFoodHygieneService } from './attendance-food-hygiene.service.js';
 import { AttendanceHolidaySubstituteCsvService } from './attendance-holiday-substitute-csv.service.js';
 import { AttendanceEmployeeCsvService } from './attendance-employee-csv.service.js';
 import { AttendanceEmployeesController } from './attendance-employees.controller.js';
@@ -32,6 +34,7 @@ import { StaffBenefitsService } from './staff-benefits.service.js';
   imports: [MailsModule, NotificationsModule],
   controllers: [
     AttendanceEmployeesController,
+    AttendanceFoodHygieneController,
     AttendanceShiftTypesController,
     AttendanceShiftsController,
     AttendanceAvailabilityController,
@@ -42,6 +45,7 @@ import { StaffBenefitsService } from './staff-benefits.service.js';
   providers: [
     AttendanceEmployeesService,
     AttendanceEmployeeCsvService,
+    AttendanceFoodHygieneService,
     AttendanceShiftTypesService,
     AttendanceShiftsService,
     AttendanceShiftCsvService,

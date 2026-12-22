@@ -47,6 +47,8 @@ export const attendanceErrorCodes = [
   'employmentInsuranceRequired',
   'employmentWindowConflict',
   'futureCorrection',
+  'futureRecordDate',
+  'healthCheckExists',
   'healthInsuranceExemptionInvalid',
   'healthInsuranceRequired',
   'healthSupplementExemptionInvalid',

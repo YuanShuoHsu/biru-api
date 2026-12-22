@@ -31,7 +31,7 @@ export class MenuLabelsDto {
     enumName: 'VegetarianCategory',
     nullable: true,
     type: String,
-    description: '臺灣素食五類；含肉類或海鮮、或 derivable 為 false 時為 null',
+    description: '臺灣素食五類；含肉類或海鮮、或 complete 為 false 時為 null',
   })
   vegetarianCategory: VegetarianCategory | null;
 
@@ -40,4 +40,10 @@ export class MenuLabelsDto {
       '有食譜且食譜有原料；false 時無法推算，其他欄位為空值，不代表不含這些成分',
   })
   derivable: boolean;
+
+  @ApiProperty({
+    description:
+      '有食譜，且每項原料（含自製半成品的原料）都填了標示；false 時其他欄位只是已知的部分，不代表不含沒列出的成分',
+  })
+  complete: boolean;
 }
