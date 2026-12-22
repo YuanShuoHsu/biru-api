@@ -55,7 +55,7 @@ export const findCouponTargetNames = async (
 };
 
 const namesOf = (names: NameMap, ids: string[] | null) =>
-  ids?.flatMap((id) => names.get(id) || []) ?? null;
+  ids?.length ? ids.flatMap((id) => names.get(id) || []) : null;
 
 export const customerCouponMapper = async (
   db: Pick<DrizzleDB, 'select'>,

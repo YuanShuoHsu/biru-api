@@ -66,6 +66,15 @@ describe('CouponsService 顧客看到的品項券限制', () => {
         code: 'GONE',
         id: 'gone',
         menuItemIds: ['deleted-item'],
+        requiredMenuSectionIds: ['deleted-section'],
+        scope: 'item',
+      },
+      {
+        ...base,
+        code: 'EMPTY',
+        id: 'empty',
+        menuItemIds: ['latte'],
+        requiredMenuSectionIds: [],
         scope: 'item',
       },
       { ...base, code: 'ORDER', id: 'order', menuItemIds: ['latte'] },
@@ -91,6 +100,13 @@ describe('CouponsService 顧客看到的品項券限制', () => {
       maxDiscountedQuantity: null,
       menuItemNames: [],
       menuSectionNames: null,
+      requiredMenuSectionNames: [],
+    });
+  });
+
+  it('需同時點購的分類存成空陣列代表沒有條件，回 null', async () => {
+    expect((await claimableById()).get('empty')).toMatchObject({
+      menuItemNames: ['拿鐵'],
       requiredMenuSectionNames: null,
     });
   });
