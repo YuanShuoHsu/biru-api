@@ -180,6 +180,18 @@ export class AdminCatalogController {
     await this.catalogMenuEvents.push({ itemIds: ids });
   }
 
+  @Get('items')
+  @ApiOperation({ summary: '取得所有分類的目錄品項' })
+  @ApiOkResponse({ type: CatalogItemListResponseDto })
+  async findEveryItem(): Promise<CatalogItemListResponseDto> {
+    const data = await this.catalogService.allItems();
+
+    return {
+      data: data.map((row) => withImageRefUrl('catalogItem', row)),
+      total: data.length,
+    };
+  }
+
   @Get('items/:catalogItemId')
   @ApiOperation({ summary: '取得目錄品項詳情' })
   async findItem(
@@ -353,6 +365,18 @@ export class AdminCatalogController {
     await this.catalogMenuEvents.push({
       modifierGroupIds: [catalogModifierGroupId],
     });
+  }
+
+  @Get('modifiers')
+  @ApiOperation({ summary: '取得所有群組的目錄選項' })
+  @ApiOkResponse({ type: CatalogModifierListResponseDto })
+  async findEveryModifier(): Promise<CatalogModifierListResponseDto> {
+    const data = await this.catalogService.allModifiers();
+
+    return {
+      data: data.map((row) => withImageRefUrl('catalogModifier', row)),
+      total: data.length,
+    };
   }
 
   @Get('modifiers/:catalogModifierId')

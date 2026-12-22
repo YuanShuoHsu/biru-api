@@ -706,6 +706,30 @@ describe('CatalogService', () => {
       });
     });
 
+    it('allItems 一次列出所有分類的品項，分類內的順序與 items 相同', async () => {
+      await db
+        .update(catalogItem)
+        .set({ sortOrder: 2 })
+        .where(eq(catalogItem.id, 'latte'));
+      const sections = await db.query.catalogSection.findMany({
+        columns: { id: true },
+      });
+
+      const items = await service.allItems();
+
+      expect(
+        items
+          .filter(({ catalogSectionId }) => catalogSectionId === 'coffee')
+          .map(({ id }) => id),
+      ).toEqual(['mocha', 'latte']);
+      for (const { id } of sections)
+        expect(
+          items.filter(({ catalogSectionId }) => catalogSectionId === id),
+        ).toEqual(await service.items(id));
+      expect(new Set(items.map((item) => item.catalogSectionId)).size).toBe(2);
+      expect(items[0]).not.toHaveProperty('image');
+    });
+
     describe('updateItem', () => {
       it('甜度改為可調時清掉固定甜度', async () => {
         expect(
@@ -2145,6 +2169,24 @@ describe('CatalogService', () => {
         expect(await errorCode(service.modifiers('missing'))).toBe(
           'catalogModifierGroupNotFound',
         );
+      });
+
+      it('allModifiers 一次列出所有群組的選項，群組內的順序與 modifiers 相同', async () => {
+        await db
+          .update(catalogModifier)
+          .set({ sortOrder: 2 })
+          .where(eq(catalogModifier.id, 'half'));
+
+        const modifiers = await service.allModifiers();
+        const ofGroup = (groupId: string) =>
+          modifiers.filter(
+            ({ catalogModifierGroupId }) => catalogModifierGroupId === groupId,
+          );
+
+        expect(ofGroup('sugar').map(({ id }) => id)).toEqual(['none', 'half']);
+        for (const groupId of ['sugar', 'toppings'])
+          expect(ofGroup(groupId)).toEqual(await service.modifiers(groupId));
+        expect(modifiers[0]).not.toHaveProperty('image');
       });
     });
 
