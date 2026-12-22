@@ -1,7 +1,18 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notInArray,
+  sql,
+} from 'drizzle-orm';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import { notBanned } from '../common/utils/users.js';
@@ -115,33 +126,51 @@ export class MemberTierNotificationsService {
     );
   }
 
-  private notifyChange(
+  // 先 commit 認領再寄信：在 transaction 內等 SMTP 會占住連線，也會讓要更新狀態列的付款一起等
+  private async notifyChange(
     member: Pick<User, 'email' | 'id' | 'lang'>,
     now: Date,
   ): Promise<boolean> {
-    return this.db.transaction(async (tx) => {
-      const changes = (
-        await tx
-          .update(memberTierHistory)
-          .set({ notifiedAt: now })
-          .where(
-            and(
-              eq(memberTierHistory.userId, member.id),
-              this.pendingChange(now),
-            ),
-          )
-          .returning()
-      ).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-      const last = changes.at(-1);
-      if (!last) return false;
+    const notifiedAt = new Date();
+    const claimed = await this.db
+      .update(memberTierHistory)
+      .set({ notifiedAt })
+      .where(
+        and(eq(memberTierHistory.userId, member.id), this.pendingChange(now)),
+      )
+      .returning();
+    if (!claimed.length) return false;
 
-      const { fromTier } = changes[0];
-      const { createdAt, toTier } = last;
-      if (fromTier === toTier) return false;
+    const [latestNotified] = await this.db
+      .select({ createdAt: memberTierHistory.createdAt })
+      .from(memberTierHistory)
+      .where(
+        and(
+          eq(memberTierHistory.userId, member.id),
+          isNotNull(memberTierHistory.notifiedAt),
+          notInArray(
+            memberTierHistory.id,
+            claimed.map(({ id }) => id),
+          ),
+        ),
+      )
+      .orderBy(desc(memberTierHistory.createdAt))
+      .limit(1);
+    const changes = claimed
+      .filter(
+        ({ createdAt }) =>
+          !latestNotified || createdAt >= latestNotified.createdAt,
+      )
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const last = changes.at(-1);
+    if (!last) return false;
 
-      const downgrade = changes.findLast(
-        ({ reason }) => reason !== 'qualified',
-      );
+    const { fromTier } = changes[0];
+    const { createdAt, toTier } = last;
+    if (fromTier === toTier) return false;
+
+    const downgrade = changes.findLast(({ reason }) => reason !== 'qualified');
+    try {
       await this.mails.sendMemberTierChanged(member, {
         expiresAt: toExpiresAt(createdAt),
         fromTier,
@@ -153,12 +182,26 @@ export class MemberTierNotificationsService {
               : 'expired',
         toTier,
       });
+    } catch (error) {
+      this.logger.error(error);
+      await this.db
+        .update(memberTierHistory)
+        .set({ notifiedAt: null })
+        .where(
+          and(
+            inArray(
+              memberTierHistory.id,
+              changes.map(({ id }) => id),
+            ),
+            eq(memberTierHistory.notifiedAt, notifiedAt),
+          ),
+        );
+      return false;
+    }
 
-      return true;
-    });
+    return true;
   }
 
-  // 寄信期間不能鎖著狀態列：付款的 transaction 也要更新它，會一起等 SMTP
   private async remind(status: MemberTierStatus): Promise<boolean> {
     const { expiresAt, tier, userId } = status;
     const points = await this.memberTiers.pointsToRetain(status);

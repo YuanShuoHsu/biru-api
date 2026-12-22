@@ -222,6 +222,70 @@ describe('MemberTierNotificationsService', () => {
       expect(await unnotified()).toBe(0);
     });
 
+    it('寄信時已 commit 認領，不占用 transaction', async () => {
+      await addChange('starter', 'bronze', 'qualified');
+      const transaction = vi.spyOn(db, 'transaction');
+      sendChanged.mockImplementationOnce(async () => {
+        expect(await unnotified()).toBe(0);
+      });
+
+      await expect(service.notifyPending()).resolves.toBe(1);
+
+      expect(transaction).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+      transaction.mockRestore();
+    });
+
+    it('寄信失敗期間新增的變更，重試時與清回的歷程合併成一封', async () => {
+      await addChange('starter', 'bronze', 'qualified');
+      sendChanged.mockImplementationOnce(async () => {
+        await addChange('bronze', 'silver', 'qualified', {
+          createdAt: new Date(NOW.getTime() + 1000),
+        });
+        throw new Error('smtp down');
+      });
+      await expect(service.notifyPending()).resolves.toBe(0);
+      expect(await unnotified()).toBe(2);
+
+      vi.setSystemTime(NOW.getTime() + HOUR_MS);
+      await expect(service.notifyPending()).resolves.toBe(1);
+
+      expect(sendChanged).toHaveBeenCalledTimes(2);
+      expect(sendChanged.mock.calls[1][1]).toMatchObject({
+        fromTier: 'starter',
+        toTier: 'silver',
+      });
+      expect(await unnotified()).toBe(0);
+    });
+
+    it('較新的變更已先寄出時，清回的舊變更不再寄，也不併入之後的信', async () => {
+      await addChange('starter', 'bronze', 'qualified');
+      sendChanged.mockImplementationOnce(async () => {
+        await addChange('bronze', 'silver', 'qualified', {
+          createdAt: new Date(NOW.getTime() + 1000),
+        });
+        await service.notifyPending('amy');
+        throw new Error('smtp down');
+      });
+      await service.notifyPending();
+      expect(sendChanged).toHaveBeenCalledTimes(2);
+      expect(await unnotified()).toBe(1);
+
+      await addChange('silver', 'gold', 'qualified', {
+        createdAt: new Date(NOW.getTime() + 2000),
+      });
+      vi.setSystemTime(NOW.getTime() + HOUR_MS);
+      await expect(service.notifyPending()).resolves.toBe(1);
+      await expect(service.notifyPending()).resolves.toBe(0);
+
+      expect(sendChanged).toHaveBeenCalledTimes(3);
+      expect(sendChanged.mock.calls[2][1]).toMatchObject({
+        fromTier: 'silver',
+        toTier: 'gold',
+      });
+      expect(await unnotified()).toBe(0);
+    });
+
     it('通知前升級又因退款降回原等級時不寄信', async () => {
       await addPoints(40);
       await upgrade();
