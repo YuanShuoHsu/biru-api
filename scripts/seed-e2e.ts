@@ -78,6 +78,9 @@ async function main() {
         .insert(schema.organizationQrSecret)
         .values({ organizationId, secret: newQrSecret() });
       await tx
+        .insert(schema.cashDevice)
+        .values({ id: randomUUID(), organizationId, name: 'E2E cash device' });
+      await tx
         .insert(schema.attendanceLeaveType)
         .values(statutoryLeaveTypeSeeds(organizationId));
 

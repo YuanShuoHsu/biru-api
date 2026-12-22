@@ -1165,6 +1165,84 @@ export class MailsService {
     });
   }
 
+  public async sendInvoiceNumberRangeAlert({
+    issue,
+    path,
+    recipient: { email, lang: recipientLang },
+  }: {
+    issue: {
+      kind: 'exhausted' | 'low' | 'nextTermMissing' | 'syncFailed';
+      period: string;
+      reason: string | null;
+      remaining: number;
+    };
+    path: string;
+    recipient: { email: string; lang: Language | null };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const translate = {
+      args: {
+        period: issue.period,
+        productName,
+        reason: issue.reason ?? '',
+        remaining: issue.remaining,
+      },
+      lang,
+    };
+    const text = (
+      key: Exclude<
+        keyof I18nTranslations['mail']['invoice_numbers'],
+        typeof issue.kind
+      >,
+    ) => this.i18n.t(`mail.invoice_numbers.${key}`, translate);
+    const title = this.i18n.t(
+      `mail.invoice_numbers.${issue.kind}.title`,
+      translate,
+    );
+
+    await this.sendOrThrow({
+      to: email,
+      subject: title,
+      template: 'digest',
+      context: {
+        action: text('action'),
+        groups: [
+          {
+            heading: text('steps'),
+            items:
+              issue.kind === 'syncFailed'
+                ? [
+                    ...(issue.reason ? [text('reason')] : []),
+                    text('step_check'),
+                    text('step_retry'),
+                  ]
+                : [
+                    text(
+                      issue.kind === 'nextTermMissing'
+                        ? 'step_next'
+                        : 'step_more',
+                    ),
+                    text('step_authorize'),
+                  ],
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t(
+          `mail.invoice_numbers.${issue.kind}.intro`,
+          translate,
+        ),
+        productName,
+        salutation: text('salutation'),
+        title,
+        trouble_hint: text('trouble_hint'),
+        url,
+      },
+    });
+  }
+
   public async sendLowStockDigest({
     recipient: { email, lang },
     organizationName,

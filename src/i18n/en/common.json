@@ -526,6 +526,7 @@
   "orders": {
     "cardUnavailableOnTablet": "Credit cards and Apple Pay aren't available on the in-store tablet. Please choose another payment method.",
     "cashUnavailableForMode": "Cash payment isn't available for this ordering method.",
+    "cashUnavailableForStore": "This store isn't accepting cash right now. Please choose another payment method.",
     "eligibleQuantityExceeded": "\"{name}\" is limited to {maxValue} per order",
     "embeddedPaymentAlreadyRequested": "This payment has already been submitted. Refresh the page to see the result, or start the payment again.",
     "embeddedPaymentUnavailable": "This payment method can't be paid on this page. Please choose another payment method.",

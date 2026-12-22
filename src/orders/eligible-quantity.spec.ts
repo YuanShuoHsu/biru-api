@@ -201,7 +201,7 @@ describe('限購的會員今日已買', () => {
     ): ResolvedOrderItem => ({
       addOns: [],
       catalogItemId: menuItemId,
-      comboMenuSectionIds: [],
+      comboMenuSectionIds: null,
       cupSeal: null,
       id: menuItemId,
       leadTimeMinutes: 0,
@@ -272,7 +272,7 @@ describe('限購的會員今日已買', () => {
     const line = (orderQuantity: number): ResolvedOrderItem => ({
       addOns: [],
       catalogItemId: 'tea',
-      comboMenuSectionIds: [],
+      comboMenuSectionIds: null,
       cupSeal: null,
       id: 'tea',
       leadTimeMinutes: 0,
