@@ -3,24 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import {
-  and,
-  desc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNull,
-  lte,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 
 import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
-import {
-  PICKUP_MIN_LEAD_MINUTES,
-  PICKUP_MINUTES_STEP,
-} from '../common/constants/pickup.js';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
@@ -31,8 +16,7 @@ import {
   attendanceEvent,
   attendanceShift,
 } from '../db/schema/attendance.js';
-import { offer } from '../db/schema/menus.js';
-import { order, orderItem } from '../db/schema/orders.js';
+import { order } from '../db/schema/orders.js';
 import {
   member,
   type MemberRole,
@@ -90,18 +74,8 @@ export class StaffNotificationsService {
         and(
           eq(order.orderStatus, 'OrderProcessing'),
           isNull(order.unattendedNotifiedAt),
-          or(
-            isNull(order.pickupTime),
-            lte(
-              order.pickupTime,
-              sql`${order.paymentDate} + make_interval(mins => greatest(${PICKUP_MIN_LEAD_MINUTES}, ${this.itemLeadMinutes()}) + ${PICKUP_MINUTES_STEP})`,
-            ),
-          ),
-          gte(
-            order.paymentDate,
-            new Date(now.getTime() - UNATTENDED_LOOKBACK_MS),
-          ),
-          lte(order.paymentDate, new Date(now.getTime() - UNATTENDED_AFTER_MS)),
+          gte(order.firedAt, new Date(now.getTime() - UNATTENDED_LOOKBACK_MS)),
+          lte(order.firedAt, new Date(now.getTime() - UNATTENDED_AFTER_MS)),
         ),
       );
     const unwatched = due.filter(
@@ -324,19 +298,6 @@ export class StaffNotificationsService {
       .map(({ userId }) => userId);
 
     return onShift.length ? onShift : managers;
-  }
-
-  private itemLeadMinutes() {
-    return sql`coalesce((
-      select max(${offer.deliveryLeadTimeMinutes})
-      from ${orderItem}
-      join ${offer} on ${offer.menuItemId} = ${orderItem.menuItemId}
-        or ${offer.menuItemId} in (
-          select add_on->>'menuItemId'
-          from jsonb_array_elements(coalesce(${orderItem.addOns}, '[]'::jsonb)) as add_on
-        )
-      where ${orderItem.orderId} = ${order.id}
-    ), 0)`;
   }
 
   private async push(
