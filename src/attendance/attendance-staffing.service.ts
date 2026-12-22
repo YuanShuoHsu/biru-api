@@ -47,6 +47,7 @@ import {
 } from './attendance-rules.js';
 import type { AttendanceStaffingForecastQueryDto } from './dto/attendance-staffing-forecast.dto.js';
 import {
+  oneDecimal,
   sameWeekdayHours,
   staffCapacity,
   staffingDemand,
@@ -82,7 +83,7 @@ const staffHours = (shifts: (ScheduledShift & { teamId: string | null })[]) => {
 export class AttendanceStaffingService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  private shifts(from: number, to: number) {
+  private shifts(from: number, to: number, organizationId?: string) {
     return this.db
       .select({
         organizationId: attendanceShift.organizationId,
@@ -96,6 +97,9 @@ export class AttendanceStaffingService {
       .where(
         and(
           ne(attendanceShift.status, 'cancelled'),
+          organizationId
+            ? eq(attendanceShift.organizationId, organizationId)
+            : undefined,
           gt(attendanceShift.endsAt, new Date(from)),
           lt(attendanceShift.startsAt, new Date(to)),
         ),
@@ -188,7 +192,7 @@ export class AttendanceStaffingService {
     const isOpen = (hour: number) =>
       calendar.isOpenAt(new Date(middleOf(hour)));
 
-    const [storeRows, shifts, teams] = await Promise.all([
+    const [storeRows, shifts, weekShifts, teams] = await Promise.all([
       loadHourlyOrders(this.db, organizationId, fromDay, toDay, {
         at: order.readyAt,
         where: isCountedOrder,
@@ -197,6 +201,7 @@ export class AttendanceStaffingService {
         Math.min(hourStart(fromHour), capacityFrom),
         Math.max(hourStart(toHour), now),
       ),
+      this.shifts(hourStart(candidates[0]), weekTo + DAY_MS, organizationId),
       this.teams(organizationId, hourStart(firstDay * 24), weekTo),
     ]);
     const shiftsByStore = new Map<string, typeof shifts>();
@@ -216,6 +221,7 @@ export class AttendanceStaffingService {
     const storeOrders = new Map(storeRows.map((row) => [row.hour, row]));
     const brandOrders = new Map(brandRows.map((row) => [row.hour, row]));
     const storeStaff = staffHours(shiftsByStore.get(organizationId) ?? []);
+    const scheduled = staffHours(weekShifts);
 
     const pacesOf = async (stores: string[]) => {
       if (!stores.length) return [];
@@ -262,32 +268,40 @@ export class AttendanceStaffingService {
 
     const forecastAt = (hour: number) => {
       const samples = sameWeekdayHours(hour, nowHour);
+      const demand = staffingDemand(
+        {
+          storeOrders: samples
+            .filter(
+              (sample) =>
+                Math.floor(sample / 24) >= firstOrderDay && isOpen(sample),
+            )
+            .map((sample) => storeOrders.get(sample)?.orders ?? 0),
+          brandOrdersPerStore: samples.flatMap((sample) => {
+            const row = brandOrders.get(sample);
+            return row ? [row.orders / row.stores!] : [];
+          }),
+        },
+        capacity,
+        teams.map((supply) => ({
+          ...supply,
+          scheduledHours: samples.reduce(
+            (total, sample) =>
+              total +
+              (storeStaff.byTeam.get(`${supply.teamId}:${sample}`) ?? 0),
+            0,
+          ),
+        })),
+      );
       return {
         startsAt: new Date(hourStart(hour)),
-        ...staffingDemand(
-          {
-            storeOrders: samples
-              .filter(
-                (sample) =>
-                  Math.floor(sample / 24) >= firstOrderDay && isOpen(sample),
-              )
-              .map((sample) => storeOrders.get(sample)?.orders ?? 0),
-            brandOrdersPerStore: samples.flatMap((sample) => {
-              const row = brandOrders.get(sample);
-              return row ? [row.orders / row.stores!] : [];
-            }),
-          },
-          capacity,
-          teams.map((supply) => ({
-            ...supply,
-            scheduledHours: samples.reduce(
-              (total, sample) =>
-                total +
-                (storeStaff.byTeam.get(`${supply.teamId}:${sample}`) ?? 0),
-              0,
-            ),
-          })),
-        ),
+        ...demand,
+        scheduledStaff: oneDecimal(scheduled.total.get(hour) ?? 0),
+        teams: demand.teams.map((demandedTeam) => ({
+          ...demandedTeam,
+          scheduledStaff: oneDecimal(
+            scheduled.byTeam.get(`${demandedTeam.teamId}:${hour}`) ?? 0,
+          ),
+        })),
       };
     };
 
