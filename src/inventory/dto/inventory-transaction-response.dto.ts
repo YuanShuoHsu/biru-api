@@ -51,7 +51,14 @@ export class InventoryTransactionResponseDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   receiptId: string | null;
   @ApiPropertyOptional() orderId: string | null;
-  @ApiPropertyOptional() orderNumber: string | null;
+  @ApiPropertyOptional({
+    description: '訂單編號',
+    nullable: true,
+    type: String,
+  })
+  confirmationNumber?: string | null;
+  @ApiPropertyOptional({ description: '取餐號碼，每天從 1 重編' })
+  orderNumber: string | null;
   @ApiPropertyOptional() note: string | null;
   @ApiProperty({
     description: '新增食材時填的期初庫存；庫存報表把它算進期初，不算調整',

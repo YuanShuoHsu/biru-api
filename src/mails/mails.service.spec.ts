@@ -1023,7 +1023,7 @@ describe('MailsService 語系', () => {
     ]);
   });
 
-  it('發票申報提醒列出上一期的摘要與最多 10 筆異常，主旨帶期別與台灣時間的申報期限', async () => {
+  it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {
     await service.sendInvoiceFilingReminder({
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
@@ -1040,6 +1040,7 @@ describe('MailsService 語系', () => {
         net: { amount: 1045, tax: 50 },
         anomalies: Array.from({ length: 12 }, (_, index) => ({
           orderId: `order-${index}`,
+          confirmationNumber: index === 1 ? null : `BIRU${index + 1}`,
           orderNumber: String(index + 1),
           total: 100,
           countedAt: new Date('2026-11-05T02:00:00Z'),
@@ -1068,10 +1069,11 @@ describe('MailsService 語系', () => {
       '其中作廢：1 張，$210',
       '折讓：1 張，$300',
       '淨額：$1,045（稅額 $50）',
-      '訂單 1：退款發票處理失敗',
+      '訂單 BIRU1：退款發票處理失敗',
+      '訂單 2：未開立發票',
       ...Array.from(
-        { length: 9 },
-        (_, index) => `訂單 ${index + 2}：未開立發票`,
+        { length: 8 },
+        (_, index) => `訂單 BIRU${index + 3}：未開立發票`,
       ),
       '另有 2 筆',
     ]);
@@ -1134,6 +1136,7 @@ describe('MailsService 語系', () => {
         anomalies: [
           {
             orderId: 'order-1',
+            confirmationNumber: 'BIRU1',
             orderNumber: '1',
             total: 80,
             countedAt: new Date('2026-12-05T02:00:00Z'),
@@ -1146,7 +1149,7 @@ describe('MailsService 語系', () => {
       },
     });
 
-    expect(sent[0].html).toContain('訂單 1：未開立發票');
+    expect(sent[0].html).toContain('訂單 BIRU1：未開立發票');
     expect(sent[0].html).not.toContain('零申報');
   });
 
