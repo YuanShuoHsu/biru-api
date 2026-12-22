@@ -168,7 +168,7 @@ PR 9 以前舊的分類外鍵都還在，而且都是 cascade：`menu_item.menu_
 `deleted-records.service.ts` 要一起改：
 
 - 資源對照表（`:199-230`）加入六張目錄表對應的異動資源。
-- `MENU_TABLES`（`:232-240`）加入目錄表，還原後送出 `menuUpdated`；目錄列的門市為 null，要改成推給有上架受影響品項的門市（見「即時推播」）。
+- 還原目錄列後送出 `menuUpdated`；目錄列的門市為 null，所以推給有上架受影響品項的門市（`menuOrganizationIds`，見「即時推播」）。
 - `organizationIdOf`（`:258-283`）目前只認 `organization_id`、`seller_id` 與沿 `menu_id` 往上找；要加入 `owner_organization_id`，以及 `catalog_item_id`、`catalog_modifier_group_id` 往上找擁有者。不加的話門市獨家品項的刪除紀錄會被當成平台層級，平台列表顯示不出所屬門市，還原時的異動紀錄也記不到門市。門市成員依問題 10 不能還原目錄列，而門市範圍的列表只列出該角色能還原的批次（`deleted-records.service.ts` 的 `list`），所以門市看不到這些紀錄，要還原請平台管理員處理。
 
 ## 既有資料搬移（PR 2）
@@ -393,9 +393,9 @@ PR 5b 必須在 PR 5c 之前全環境部署，否則 PR 5c 新建的覆寫列會
 
 ## 即時推播與自動售完
 
-現在 `menuUpdated` 只送到單一門市的房間（`src/events/events.gateway.ts:189-192`），來源有兩個：`MenuEventsInterceptor` 在每個非 GET 請求後以 `request.organizationId` 呼叫 `MenuStockService.refresh(organizationId, true)`（`menu-events.interceptor.ts:18-30`），以及還原菜單資料後（`deleted-records.service.ts:574-577`）。
+`menuUpdated` 只送到單一門市的房間（`src/events/events.gateway.ts:189-192`），來源有三個：平台管理員的目錄寫入、`MenuEventsInterceptor` 在每個非 GET 請求後以 `request.organizationId` 呼叫 `MenuStockService.refresh(organizationId, true)`（`menu-events.interceptor.ts:18-30`），以及還原菜單資料後（`deleted-records.service.ts:574-577`）。
 
-- 平台管理員的目錄端點沒有 `request.organizationId`，攔截器會直接略過。目錄寫入要改成：找出有上架受影響品項的門市（分類、客製群組的變更則找有上架其下任一品項的門市），逐一 `refresh(organizationId, true)`。
+- 平台管理員的目錄端點沒有 `request.organizationId`，不掛攔截器，寫入後由 `CatalogMenuEventsService`（`src/catalog/catalog-menu-events.service.ts`）找出有上架受影響品項的門市（分類含子孫分類；分類、客製群組與選項的變更則找有上架其下任一品項的門市），逐一 `refresh(organizationId, true)`。加購只顯示門市自己有上架的目標品項，所以不另外查。不影響點餐菜單的端點（新建與刪除分類、品項、群組，升級品項與群組，群組排序）不推。
 - 門市獨家端點與上架端點照舊由攔截器處理。
 - 事件名稱與 payload 不變，前台不需要改。
 

@@ -1195,4 +1195,75 @@ describe('DeletedRecordsService 目錄資料', () => {
       ['menu.updated', { organizationId: 'org1' }],
     ]);
   });
+
+  it('還原品牌目錄的選項與連結後，只推給有上架受影響品項的門市', async () => {
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('tea-store', 'Tea', 'tea', now(), 'TW', '桃園市', '大園區', '中正東路一段'), ('cake-store', 'Cake', 'cake', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await db.insert(schema.menu).values(
+      ['tea-store', 'cake-store'].map((organizationId) => ({
+        id: `${organizationId}-menu`,
+        organizationId,
+        name: { 'zh-TW': '菜單' },
+      })),
+    );
+    await db.insert(schema.catalogItem).values(
+      ['tea', 'cake'].map((id) => ({
+        id,
+        name: { 'zh-TW': id },
+      })),
+    );
+    await db.insert(schema.menuItem).values([
+      {
+        id: 'tea-listing',
+        menuId: 'tea-store-menu',
+        catalogItemId: 'tea',
+        name: { 'zh-TW': '茶' },
+      },
+      {
+        id: 'cake-listing',
+        menuId: 'cake-store-menu',
+        catalogItemId: 'cake',
+        name: { 'zh-TW': '蛋糕' },
+      },
+    ]);
+    await db.insert(schema.catalogModifierGroup).values({
+      id: 'topping',
+      displayName: { 'zh-TW': '配料' },
+    });
+    await db.insert(schema.catalogModifier).values({
+      id: 'pearl',
+      catalogModifierGroupId: 'topping',
+      displayName: { 'zh-TW': '珍珠' },
+    });
+    await db.insert(schema.catalogItemModifierGroup).values({
+      id: 'tea-topping',
+      catalogItemId: 'tea',
+      catalogModifierGroupId: 'topping',
+    });
+
+    const restoreDeleted = async (recordId: string) => {
+      const [{ batchId }] = await db
+        .select({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.recordId, recordId));
+      emit.mockClear();
+      await service.restore([batchId], admin);
+
+      return emit.mock.calls;
+    };
+    const pushedToTeaStore = [
+      ['menu.updated', { organizationId: 'tea-store' }],
+    ];
+
+    await db
+      .delete(schema.catalogModifier)
+      .where(eq(schema.catalogModifier.id, 'pearl'));
+    expect(await restoreDeleted('pearl')).toEqual(pushedToTeaStore);
+
+    await db
+      .delete(schema.catalogItemModifierGroup)
+      .where(eq(schema.catalogItemModifierGroup.id, 'tea-topping'));
+    expect(await restoreDeleted('tea-topping')).toEqual(pushedToTeaStore);
+  });
 });
