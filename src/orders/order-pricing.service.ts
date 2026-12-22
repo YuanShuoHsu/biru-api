@@ -11,6 +11,7 @@ import {
 import { platformDateString } from '../common/constants/timezone.js';
 import { toLanguage } from '../common/utils/language.js';
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
+import { sumOrderItems } from '../common/utils/order-items.js';
 
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
@@ -61,6 +62,7 @@ import type {
   CreateOrderItemDto,
 } from './dto/create-order.dto.js';
 import type { FrequentItemDto } from './dto/frequent-items.dto.js';
+import type { OrderItemPriceDto } from './dto/order-quote.dto.js';
 import {
   assertEligibleQuantities,
   modifiersPurchasedToday,
@@ -69,7 +71,11 @@ import {
   servingsByModifierId,
   type EligibleQuantityLimit,
 } from './eligible-quantity.js';
-import { badRequestError, notFoundError } from './order-errors.js';
+import {
+  badRequestError,
+  notFoundError,
+  type OrderErrorCode,
+} from './order-errors.js';
 import { itemLeadTimeMinutes } from './prep-estimate.js';
 
 export const sectionAncestry = (
@@ -332,6 +338,17 @@ export interface ResolvedOrderItem {
   sweetnessLevel: SweetnessLevel | null;
   unitPrice: string;
 }
+
+export const availableAtFor = (mode: OrderMode) =>
+  mode === 'pickup' ? null : new Date();
+
+export const unavailableReasonOf = (error: HttpException) => {
+  const { code, message } = error.getResponse() as {
+    code: OrderErrorCode;
+    message: string;
+  };
+  return { code, message };
+};
 
 @Injectable()
 export class OrderPricingService {
@@ -606,6 +623,44 @@ export class OrderPricingService {
         throw error;
       }
     });
+  }
+
+  async quoteOrderItems(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+  ): Promise<{ items: OrderItemPriceDto[]; subtotal: string }> {
+    const resolved = items.length
+      ? await this.resolveEachOrderItem(
+          organizationId,
+          items,
+          mode,
+          availableAtFor(mode),
+        )
+      : [];
+    return {
+      items: resolved.map((item) =>
+        item instanceof HttpException
+          ? {
+              amount: null,
+              unavailable: unavailableReasonOf(item),
+              unitPrice: null,
+            }
+          : {
+              amount: sumOrderItems([item]).toFixed(2),
+              unavailable: null,
+              unitPrice: item.unitPrice,
+            },
+      ),
+      subtotal: Math.round(
+        sumOrderItems(
+          resolved.filter(
+            (item): item is ResolvedOrderItem =>
+              !(item instanceof HttpException),
+          ),
+        ),
+      ).toFixed(2),
+    };
   }
 
   private async itemPricer(

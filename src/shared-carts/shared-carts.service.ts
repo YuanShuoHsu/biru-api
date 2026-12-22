@@ -21,7 +21,6 @@ import {
 } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
-import { sumOrderItems } from '../common/utils/order-items.js';
 import { organizationClosedError } from '../common/utils/organization-closure.js';
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import {
@@ -50,8 +49,9 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { badRequestError as orderBadRequestError } from '../orders/order-errors.js';
 import {
+  availableAtFor,
   OrderPricingService,
-  type ResolvedOrderItem,
+  unavailableReasonOf,
 } from '../orders/order-pricing.service.js';
 import {
   isOpenDineInTable,
@@ -70,7 +70,6 @@ import {
 } from './dto/shared-cart.dto.js';
 import type {
   SharedCartAddItemsResponseDto,
-  SharedCartItemUnavailableCode,
   SharedCartResponseDto,
 } from './dto/shared-cart-response.dto.js';
 import {
@@ -140,17 +139,6 @@ export type SharedCartAddItemsResult = {
 
 export const sharedCartCode = () =>
   randomInt(0, 10_000).toString().padStart(4, '0');
-
-const availableAtFor = (mode: OrderMode) =>
-  mode === 'pickup' ? null : new Date();
-
-const unavailableReasonOf = (error: HttpException) => {
-  const { code, message } = error.getResponse() as {
-    code: SharedCartItemUnavailableCode;
-    message: string;
-  };
-  return { code, message };
-};
 
 const randomAnimal = () =>
   SHARED_CART_ANIMAL_AVATARS[randomInt(SHARED_CART_ANIMAL_AVATARS.length)];
@@ -749,20 +737,6 @@ export class SharedCartsService {
     );
   }
 
-  private async priceItems(
-    organizationId: string,
-    items: CreateOrderItemDto[],
-    mode: OrderMode,
-  ): Promise<(ResolvedOrderItem | HttpException)[]> {
-    if (!items.length) return [];
-    return this.orderPricingService.resolveEachOrderItem(
-      organizationId,
-      items,
-      mode,
-      availableAtFor(mode),
-    );
-  }
-
   private async view(
     org: Org,
     deviceKey: string,
@@ -837,7 +811,11 @@ export class SharedCartsService {
           .where(eq(sharedCartItem.sharedCartId, cart.id))
           .orderBy(asc(sharedCartItem.createdAt), asc(sharedCartItem.id))
       : [];
-    const prices = await this.priceItems(org.id, items, cart.mode);
+    const quote = await this.orderPricingService.quoteOrderItems(
+      org.id,
+      items,
+      cart.mode,
+    );
 
     const profileOf = (person: (typeof people)[number]) => {
       const shown = shownProfile(person);
@@ -856,22 +834,7 @@ export class SharedCartsService {
         expiresAt: isActive
           ? new Date(cart.lastActivityAt.getTime() + SHARED_CART_TTL_MS)
           : new Date(me.requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS),
-        items: items.map((item, index) => {
-          const price = prices[index];
-          if (price instanceof HttpException)
-            return {
-              ...item,
-              amount: null,
-              unavailable: unavailableReasonOf(price),
-              unitPrice: null,
-            };
-          return {
-            ...item,
-            amount: sumOrderItems([price]).toFixed(2),
-            unavailable: null,
-            unitPrice: price.unitPrice,
-          };
-        }),
+        items: items.map((item, index) => ({ ...item, ...quote.items[index] })),
         me: {
           ...profileOf(me),
           carriedOverAt: me.carriedOverAt,
@@ -900,14 +863,7 @@ export class SharedCartsService {
             ...profileOf(person),
             requestedAt: person.requestedAt,
           })),
-        subtotal: Math.round(
-          sumOrderItems(
-            prices.filter(
-              (price): price is ResolvedOrderItem =>
-                !(price instanceof HttpException),
-            ),
-          ),
-        ).toFixed(2),
+        subtotal: quote.subtotal,
         socketToken: issueSharedCartSocketToken(
           org.id,
           org.qrSecret,

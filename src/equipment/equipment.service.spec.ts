@@ -274,6 +274,74 @@ describe('EquipmentService', () => {
       ).resolves.toEqual({ data: [latest], total: 2 });
     });
 
+    it('刪除登記錯的紀錄後，下次保養回到依前一次計算', async () => {
+      const { machine, task } = await setup();
+      const earlier = await service.createLog(
+        'biru',
+        machine.id,
+        task.id,
+        'staff',
+        { performedAt: '2026-11-01T09:00:00+08:00' },
+      );
+      const mistaken = await service.createLog(
+        'biru',
+        machine.id,
+        task.id,
+        'staff',
+        {},
+      );
+
+      await service.removeLog('biru', machine.id, task.id, mistaken.id);
+
+      await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+        tasks: [
+          {
+            lastPerformedAt: earlier.performedAt,
+            dueAt: new Date('2026-11-02T01:00:00Z'),
+          },
+        ],
+      });
+      await expect(
+        service.findLogs('biru', machine.id, task.id),
+      ).resolves.toEqual({ data: [earlier], total: 1 });
+    });
+
+    it('別店、別的項目或已刪除的紀錄不能刪', async () => {
+      const { machine, task } = await setup();
+      const other = await service.createTask('biru', machine.id, {
+        name: '除垢',
+        intervalDays: 30,
+      });
+      const log = await service.createLog(
+        'biru',
+        machine.id,
+        task.id,
+        'staff',
+        {},
+      );
+
+      const cases = [
+        [
+          service.removeLog('cafe', machine.id, task.id, log.id),
+          'equipmentNotFound',
+        ],
+        [
+          service.removeLog('biru', machine.id, other.id, log.id),
+          'equipmentMaintenanceLogNotFound',
+        ],
+        [
+          service.removeLog('biru', machine.id, task.id, 'missing'),
+          'equipmentMaintenanceLogNotFound',
+        ],
+      ] as const;
+      for (const [promise, code] of cases)
+        expect((await codeOf(promise)).response).toMatchObject({ code });
+
+      await expect(
+        service.findLogs('biru', machine.id, task.id),
+      ).resolves.toMatchObject({ total: 1 });
+    });
+
     it('每個項目各自帶自己的最近完成時間，沒有紀錄的為 null', async () => {
       const { machine, task } = await setup();
       const descale = await service.createTask('biru', machine.id, {

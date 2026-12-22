@@ -17,6 +17,8 @@ export const orderErrorCodes = [
   'idempotencyConflict',
   'inStoreQrCodeRequired',
   'invalidTable',
+  'invoicePrinterNotConfigured',
+  'invoicePrinterOffline',
   'memberEligibleQuantityExceeded',
   'menuChanged',
   'menuItemInsufficientStock',
@@ -31,6 +33,7 @@ export const orderErrorCodes = [
   'notOwnCupItem',
   'onlinePaymentNotRequired',
   'orderAlreadyPaid',
+  'orderDetailNotPrintable',
   'orderExportTooLarge',
   'orderItemNotFound',
   'orderItemRefunded',
@@ -57,7 +60,7 @@ export const orderErrorCodes = [
   'tableNumberOutOfRange',
 ] as const;
 
-type OrderErrorCode = (typeof orderErrorCodes)[number];
+export type OrderErrorCode = (typeof orderErrorCodes)[number];
 
 const errorBody = (code: OrderErrorCode, args?: Record<string, unknown>) => ({
   code,
