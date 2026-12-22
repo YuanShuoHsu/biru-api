@@ -16,6 +16,11 @@ export class StoreCatalogSectionSettingsDto {
 
 export class StoreCatalogSectionResponseDto extends CatalogSectionResponseDto {
   @ApiProperty({
+    description: '任一上層分類在本店隱藏，所以這個分類也不會出現在點餐菜單',
+  })
+  hiddenByParent: boolean;
+
+  @ApiProperty({
     description: '本店設定；還沒設定過時是預設值',
     type: StoreCatalogSectionSettingsDto,
   })
