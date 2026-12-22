@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { toPlatformTime } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { InsufficientStockError } from '../inventory/inventory-transactions.service.js';
@@ -154,6 +155,34 @@ describe('OrdersService 取消後才付款', () => {
       refund_status: 'pending',
     });
   });
+
+  it.each([
+    ['剛付款', 5, 'handled'],
+    ['付款超過一小時才得知', 61, 'refundPending'],
+  ] as const)(
+    '沒有取餐時間的訂單%s（%i 分鐘前）：%s',
+    async (_, minutesAgo, outcome) => {
+      const id = `counter-${minutesAgo}`;
+      await insertCancelled(id);
+      await client.exec(
+        `update "order" set mode = 'counter', pickup_time = null where id = '${id}';
+         update organization set opening_hours = '24/7' where id = 'org';`,
+      );
+
+      await expect(
+        service.recordPaymentResult({
+          ...paid(id),
+          PaymentDate: toPlatformTime(
+            new Date(Date.now() - minutesAgo * 60_000),
+          )
+            .toISOString()
+            .slice(0, 19)
+            .replace('T', ' ')
+            .replaceAll('-', '/'),
+        }),
+      ).resolves.toBe(outcome);
+    },
+  );
 
   it('品項已售完不恢復，標記待退回', async () => {
     await insertCancelled('sold-out');

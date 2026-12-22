@@ -156,6 +156,7 @@
     "catalogItemAddOnSelf": "An add-on can't be the item itself",
     "catalogItemAddOnTargetNotFound": "Add-on item or category not found. It may have been deleted",
     "catalogItemAddOnTargetRequired": "An add-on needs exactly one item or one category",
+    "catalogItemDiscontinued": "The brand has stopped supplying this item, so it can't be listed",
     "catalogItemExcludedModifierOwnerMismatch": "Brand items can only disable brand options; store-exclusive items can also disable options in the same store's exclusive groups",
     "catalogItemFixedSpiceLevelAdjustable": "An item with a fixed spice level can't link a group with spice level options; remove the spice group or use a recommended spice level instead",
     "catalogItemListed": "These stores still sell this item: {names}. Discontinue it there before deleting it",
@@ -422,6 +423,7 @@
     "fixedSweetnessLevelRequired": "Please choose a fixed sweetness level when sweetness is fixed",
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted",
     "kitchenStationWithPrinter": "Specify either an order ticket printer or a kitchen station, not both",
+    "menuItemListed": "This store already lists this item. Change its availability instead",
     "menuItemModifierGroupNotFound": "This option group isn't attached to the item. It may have been removed",
     "menuItemNotFound": "The item wasn't found. It may have been deleted",
     "menuMovedToCatalog": "Menu content is now edited in the brand catalog. Refresh the page and make the change there",
@@ -688,6 +690,7 @@
   "refunds": {
     "allowanceExceeded": "The allowance amount {amount} exceeds the invoice's remaining allowance of {remaining}. Check the existing allowances in the ECPay portal.",
     "alreadyRefunded": "This order has already been fully refunded",
+    "autoCaptureInProgress": "ECPay captures card payments automatically from 20:15 to 20:30 (Taipei time) every day and can't refund during that time. Try again after 20:30.",
     "cardRefundUnavailable": "ECPay card refunds have no test environment and can only be issued in production",
     "invalidAmount": "The refund amount could not be calculated; please check the order total",
     "itemNotInOrder": "The item to refund does not belong to this order",

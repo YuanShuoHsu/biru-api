@@ -8,6 +8,9 @@ import {
 } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 
+import { CatalogItemResponseDto } from '../../catalog/dto/catalog-item-response.dto.js';
+import { CatalogModifierResponseDto } from '../../catalog/dto/catalog-modifier-response.dto.js';
+
 import { CreateOfferDto } from './create-offer.dto.js';
 import { UpdateMenuItemDto } from './update-menu-item.dto.js';
 import { UpdateMenuSectionDto } from './update-menu-section.dto.js';
@@ -22,6 +25,8 @@ const errorsOf = async (cls: new () => object, fields: object) =>
 
 @Controller()
 @ApiExtraModels(
+  CatalogItemResponseDto,
+  CatalogModifierResponseDto,
   CreateModifierDto,
   CreateOfferDto,
   UpdateMenuDto,
@@ -105,5 +110,12 @@ describe('menu DTO fields cleared with null', () => {
     [UpdateModifierDto, 'image'],
   ] as const)('%o.%s is documented as nullable', (cls, property) => {
     expect(schemas[cls.name].properties[property].nullable).toBe(true);
+  });
+
+  it.each([
+    [CatalogItemResponseDto, 'name'],
+    [CatalogModifierResponseDto, 'displayName'],
+  ] as const)('%o.%s is not documented as nullable', (cls, property) => {
+    expect(schemas[cls.name].properties[property].nullable).toBeFalsy();
   });
 });

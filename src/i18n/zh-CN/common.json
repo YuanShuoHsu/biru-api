@@ -156,6 +156,7 @@
     "catalogItemAddOnSelf": "加购品项不能是品项本身",
     "catalogItemAddOnTargetNotFound": "找不到加购的商品或分类，可能已被删除",
     "catalogItemAddOnTargetRequired": "加购要指定一个品项或一个分类，只能择一",
+    "catalogItemDiscontinued": "品牌已停止供应这个商品，无法上架",
     "catalogItemExcludedModifierOwnerMismatch": "品牌商品只能停用品牌选项；门店独家商品也可停用同一门店的独家群组的选项",
     "catalogItemFixedSpiceLevelAdjustable": "固定辣度的商品不能关联有辣度选项的群组；请移除辣度群组或改用推荐辣度",
     "catalogItemListed": "以下门店仍在销售此商品：{names}，请先在这些门店下架再删除",
@@ -422,6 +423,7 @@
     "fixedSweetnessLevelRequired": "甜度设为固定时，请选择固定甜度",
     "kitchenStationNotFound": "找不到这个工作站，可能已被删除",
     "kitchenStationWithPrinter": "工作单打印机与工作站只能二选一",
+    "menuItemListed": "本店已上架这个商品，请改为调整供应状态",
     "menuItemModifierGroupNotFound": "这个选项群组没有挂载到这个品项，可能已被移除",
     "menuItemNotFound": "找不到这个品项，可能已被删除",
     "menuMovedToCatalog": "菜单内容已改在品牌目录编辑，请重新整理页面后到品牌目录修改",
@@ -688,6 +690,7 @@
   "refunds": {
     "allowanceExceeded": "折让金额 {amount} 超过此发票剩余可折让金额 {remaining}，请至绿界后台确认折让记录",
     "alreadyRefunded": "此订单已全额退款",
+    "autoCaptureInProgress": "绿界每天 20:15 到 20:30 自动关账，这段时间不能退款，请 20:30 后再试",
     "cardRefundUnavailable": "绿界信用卡退刷没有测试环境，只能在正式环境退款",
     "invalidAmount": "退款金额计算异常，请确认订单金额",
     "itemNotInOrder": "退款品项不属于此订单",

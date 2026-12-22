@@ -249,6 +249,7 @@ export type I18nTranslations = {
             "catalogItemAddOnSelf": string;
             "catalogItemAddOnTargetNotFound": string;
             "catalogItemAddOnTargetRequired": string;
+            "catalogItemDiscontinued": string;
             "catalogItemExcludedModifierOwnerMismatch": string;
             "catalogItemFixedSpiceLevelAdjustable": string;
             "catalogItemListed": string;
@@ -515,6 +516,7 @@ export type I18nTranslations = {
             "fixedSweetnessLevelRequired": string;
             "kitchenStationNotFound": string;
             "kitchenStationWithPrinter": string;
+            "menuItemListed": string;
             "menuItemModifierGroupNotFound": string;
             "menuItemNotFound": string;
             "menuMovedToCatalog": string;
@@ -781,6 +783,7 @@ export type I18nTranslations = {
         "refunds": {
             "allowanceExceeded": string;
             "alreadyRefunded": string;
+            "autoCaptureInProgress": string;
             "cardRefundUnavailable": string;
             "invalidAmount": string;
             "itemNotInOrder": string;

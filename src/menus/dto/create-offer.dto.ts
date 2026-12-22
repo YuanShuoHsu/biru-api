@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+  OmitType,
+} from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
 import {
@@ -175,3 +180,21 @@ export class CreateOfferDto {
   @ValidateNested()
   priceSpecification?: PriceSpecificationDto | null;
 }
+
+export class StorePriceDto {
+  @ApiPropertyOptional({
+    example: '150.00',
+    nullable: true,
+    type: String,
+    description: '本店售價；null 代表跟隨目錄品項的建議售價與品牌促銷價',
+  })
+  @IsOptional()
+  @Matches(/^\d{1,8}(\.\d{1,2})?$/)
+  @IsNumberString()
+  price?: string | null;
+}
+
+export class CreateListingOfferDto extends IntersectionType(
+  OmitType(CreateOfferDto, ['price'] as const),
+  StorePriceDto,
+) {}
