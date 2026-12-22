@@ -753,6 +753,7 @@ export type I18nTranslations = {
             "notPaid": string;
             "notRefundable": string;
             "nothingToRefund": string;
+            "paymentNotAwaitingRefund": string;
             "quantityExceeded": string;
             "resultUnknown": string;
         };
@@ -1437,6 +1438,34 @@ export type I18nTranslations = {
             "text": string;
         };
         "unknown_device": string;
+        "unmatched_payment_refund": {
+            "subject": string;
+            "title": string;
+            "intro_manual": string;
+            "intro_failed": string;
+            "details": string;
+            "payment_method": string;
+            "trade_no": string;
+            "merchant_trade_no": string;
+            "amount": string;
+            "reason": string;
+            "error": string;
+            "keep_hint": string;
+            "reasons": {
+                "duplicate": string;
+                "cancelled": string;
+                "amountMismatch": string;
+            };
+            "where": {
+                "iPASS": string;
+                "Jkopay": string;
+                "TWQR": string;
+                "WeiXin": string;
+            };
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
     };
     "push": {
         "order_pickup_available": {
@@ -1474,6 +1503,11 @@ export type I18nTranslations = {
         "attendance_reviewed": {
             "title": string;
             "body": string;
+        };
+        "staff_unmatched_payment": {
+            "title": string;
+            "body_manual": string;
+            "body_failed": string;
         };
     };
     "validation": {
