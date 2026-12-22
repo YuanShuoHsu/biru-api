@@ -90,8 +90,11 @@ export class EcpayBaseService {
     base: Pick<CheckoutEcpayDto, 'Language' | 'TradeDesc'>,
     hasReturnUrl: boolean,
   ): CheckoutEcpayResponseDto {
-    const choosePayment =
-      ECPAY_PAYMENT_ROUTES[order.paymentMethod]?.choosePayment;
+    const route = ECPAY_PAYMENT_ROUTES[order.paymentMethod];
+    if (route?.integration !== 'aio')
+      throw new Error(`${order.paymentMethod} is not an aio payment method`);
+
+    const { choosePayment } = route;
 
     const raw = {
       ...base,

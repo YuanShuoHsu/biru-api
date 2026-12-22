@@ -51,7 +51,7 @@ const item = (menuItemId: string, quantity = 1) => ({
 
 const dtoOf = (overrides: Partial<CreateOrderDto> = {}) =>
   ({
-    customer: { name: 'Amy' },
+    customer: { email: 'amy@example.com', name: 'Amy' },
     invoice: { type: 'personal' },
     mode: 'counter',
     payment: 'Credit',

@@ -661,6 +661,7 @@ export type I18nTranslations = {
             "orderTotalTooLarge": string;
             "paymentAttemptsExhausted": string;
             "paymentContactRequired": string;
+            "paymentPageOutdated": string;
             "paymentRejected": string;
             "pickupOutsideOpeningHours": string;
             "pickupTimeInvalid": string;
