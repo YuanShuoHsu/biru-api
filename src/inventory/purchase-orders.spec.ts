@@ -22,6 +22,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { MailsService } from '../mails/mails.service.js';
 
+import type { PurchaseOrderQueryDto } from './dto/purchase-order.dto.js';
 import { PurchaseOrderPdfService } from './purchase-order-pdf.service.js';
 import { PurchaseOrdersController } from './purchase-orders.controller.js';
 import {
@@ -542,6 +543,116 @@ describe('採購單', () => {
     expect(drafts.total).toBe(2);
     expect(drafts.data.map(({ status }) => status)).toEqual(['draft', 'draft']);
     expect((await service.findAll(OTHER_ORG)).total).toBe(0);
+  });
+
+  describe('列表的搜尋、排序與欄位篩選', () => {
+    beforeEach(async () => {
+      await client.exec(
+        `insert into "user" (id, name, first_name, email, lang) values ('boss', 'Boss', 'Boss', 'boss@biru.test', 'zh-TW');
+         insert into purchase_order (id, organization_id, supplier_id, created_by, source, status, note, submitted_at, created_at) values
+           ('a', '${ORG}', '${ORG}-farm', 'staff', 'manual', 'submitted', '週五前送達', '2026-12-03 01:00', '2026-12-01 01:00'),
+           ('b', '${ORG}', 'mill', 'boss', 'manual', 'received', null, '2026-12-02 01:00', '2026-12-02 01:00'),
+           ('c', '${ORG}', null, null, 'auto', 'draft', '100%', null, '2026-12-03 01:00'),
+           ('d', '${ORG}', '${ORG}-farm', 'staff', 'manual', 'draft', null, null, '2026-12-03 01:00'),
+           ('other', '${OTHER_ORG}', '${OTHER_ORG}-farm', 'staff', 'manual', 'draft', '週五前送達', null, '2026-12-01 01:00');
+         insert into purchase_order_item (id, purchase_order_id, ingredient_id, quantity, eligible_quantity, eligible_quantity_unit_code, unit_price) values
+           ('a-milk', 'a', 'milk', 1, 2, 'LTR', 900),
+           ('b-flour', 'b', 'flour', 20, 1, 'KGM', 50),
+           ('b-milk', 'b', 'milk', 1, 2, 'LTR', 200),
+           ('d-milk', 'd', 'milk', 1, 2, 'LTR', 200),
+           ('d-cream', 'd', 'cream', 1, 1, 'LTR', null),
+           ('d-flour', 'd', 'flour', 1, 1, 'KGM', 50);`,
+      );
+    });
+
+    const list = async (query: PurchaseOrderQueryDto) => {
+      const { data, total } = await service.findAll(ORG, query);
+
+      return { ids: data.map(({ id }) => id).join(''), total };
+    };
+
+    it.each([
+      [{}, 'dcba'],
+      [{ quickFilterValue: '牧場' }, 'da'],
+      [{ quickFilterValue: '週五' }, 'a'],
+      [{ quickFilterValue: 'boss' }, 'b'],
+      [{ quickFilterValue: 'STAFF@example' }, 'da'],
+      [{ quickFilterValue: '%' }, 'c'],
+      [{ quickFilterValue: '2026/12/02 09:00' }, 'b'],
+      [{ quickFilterValue: '2026/12/03 09:00' }, 'dca'],
+      [{ quickFilterValue: '2026/12/01 09:00' }, 'a'],
+      [{ quickFilterValue: '草稿', quickFilterEnums: ['status:draft'] }, 'dc'],
+      [
+        {
+          quickFilterValue: '麵粉',
+          quickFilterEnums: ['status:submitted'],
+        },
+        'ba',
+      ],
+      [{ status: 'draft', supplierId: `${ORG}-farm` }, 'd'],
+      [{ status: 'draft', quickFilterValue: '牧場' }, 'd'],
+    ] satisfies [PurchaseOrderQueryDto, string][])(
+      '搜尋 %o',
+      async (query, ids) => {
+        expect(await list(query)).toEqual({ ids, total: ids.length });
+      },
+    );
+
+    it.each([
+      ['status', 'cdab', 'badc'],
+      ['supplierName', 'adbc', 'bdac'],
+      ['itemCount', 'cabd', 'dbac'],
+      ['totalPrice', 'abcd', 'badc'],
+      ['submittedAt', 'bacd', 'abdc'],
+      ['createdByEmail', 'badc', 'dabc'],
+      ['note', 'cabd', 'acdb'],
+      ['createdAt', 'abcd', 'dcba'],
+    ] satisfies [PurchaseOrderQueryDto['sortBy'], string, string][])(
+      '依 %s 排序，null 不論方向都在最後，同值再依建立時間與 id',
+      async (sortBy, asc, desc) => {
+        expect(await list({ sortBy, sortDirection: 'asc' })).toEqual({
+          ids: asc,
+          total: 4,
+        });
+        expect(await list({ sortBy, sortDirection: 'desc' })).toEqual({
+          ids: desc,
+          total: 4,
+        });
+      },
+    );
+
+    it.each([
+      ['status', 'is', 'draft', 'dc'],
+      ['status', 'not', 'draft', 'ba'],
+      ['status', 'isAnyOf', 'submitted,received', 'ba'],
+      ['supplierName', 'contains', '牧', 'da'],
+      ['supplierName', 'isEmpty', undefined, 'c'],
+      ['createdByEmail', 'startsWith', 'staff', 'da'],
+      ['note', 'isNotEmpty', undefined, 'ca'],
+      ['itemCount', '>=', '2', 'db'],
+      ['totalPrice', '>', '900', 'b'],
+      ['totalPrice', 'isEmpty', undefined, 'dc'],
+      ['submittedAt', 'is', '2026-12-02', 'b'],
+      ['createdAt', 'onOrAfter', '2026-12-03', 'dc'],
+    ] satisfies [
+      PurchaseOrderQueryDto['filterField'],
+      PurchaseOrderQueryDto['filterOperator'],
+      string | undefined,
+      string,
+    ][])(
+      '篩選 %s %s %s',
+      async (filterField, filterOperator, filterValue, ids) => {
+        expect(
+          await list({ filterField, filterOperator, filterValue }),
+        ).toEqual({ ids, total: ids.length });
+      },
+    );
+
+    it('分頁時 total 仍是篩選後的總數', async () => {
+      expect(
+        await list({ limit: 1, offset: 1, quickFilterValue: '牧場' }),
+      ).toEqual({ ids: 'a', total: 2 });
+    });
   });
 
   it('修改草稿記在採購單的異動紀錄，明細的增刪改一併記錄', async () => {

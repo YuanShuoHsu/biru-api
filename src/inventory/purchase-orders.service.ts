@@ -2,12 +2,14 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import {
+  type Column,
   and,
   asc,
   count,
   desc,
   eq,
   gte,
+  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -21,6 +23,16 @@ import {
 import { I18nContext } from 'nestjs-i18n';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import {
+  buildFilterCondition,
+  buildQuickFilterCondition,
+  escapeLike,
+  localTimeText,
+} from '../common/utils/data-grid-filters.js';
+import {
+  type NullsAs,
+  orderByDirection,
+} from '../common/utils/data-grid-sort.js';
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -41,6 +53,10 @@ import { MailsService } from '../mails/mails.service.js';
 
 import {
   CreatePurchaseOrderDto,
+  PURCHASE_ORDER_DATE_FILTER_FIELDS,
+  PURCHASE_ORDER_ENUM_FILTER_FIELDS,
+  PURCHASE_ORDER_NUMBER_FILTER_FIELDS,
+  PURCHASE_ORDER_STRING_FILTER_FIELDS,
   PurchaseOrderListResponseDto,
   PurchaseOrderQueryDto,
   PurchaseOrderResponseDto,
@@ -102,6 +118,14 @@ const PURCHASE_ORDER_COLUMNS = {
   createdByEmail: user.email,
   createdAt: purchaseOrder.createdAt,
   updatedAt: purchaseOrder.updatedAt,
+};
+
+const PURCHASE_ORDER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  supplierName: 'last',
+  createdByEmail: 'last',
+  note: 'last',
+  totalPrice: 'last',
+  submittedAt: 'last',
 };
 
 const DRAFT_USAGE_DAYS = 28;
@@ -167,25 +191,97 @@ export class PurchaseOrdersService {
 
   async findAll(
     organizationId: string,
-    { limit = 10, offset = 0, status, supplierId }: PurchaseOrderQueryDto = {},
+    query: PurchaseOrderQueryDto = {},
   ): Promise<PurchaseOrderListResponseDto> {
+    const {
+      limit = 10,
+      offset = 0,
+      filterField,
+      filterOperator,
+      filterValue,
+      quickFilterEnums,
+      quickFilterValue,
+      sortBy,
+      sortDirection = 'desc',
+      status,
+      supplierId,
+    } = query;
+
+    const itemCount =
+      sql<number>`(select count(*) from ${purchaseOrderItem} where ${inOrder})`.mapWith(
+        Number,
+      );
+
+    const fieldMap: Record<string, Column | SQL> = {
+      supplierName: supplier.name,
+      createdByEmail: user.email,
+      note: purchaseOrder.note,
+      itemCount,
+      totalPrice: PURCHASE_ORDER_COLUMNS.totalPrice,
+      submittedAt: purchaseOrder.submittedAt,
+      createdAt: purchaseOrder.createdAt,
+      status: purchaseOrder.status,
+    };
+
+    const tiebreakers = [
+      orderByDirection(purchaseOrder.createdAt, sortDirection),
+      orderByDirection(purchaseOrder.id, sortDirection),
+    ];
+    const orderBy = sortBy
+      ? [
+          orderByDirection(
+            fieldMap[sortBy],
+            sortDirection,
+            PURCHASE_ORDER_SORT_NULLS[sortBy],
+          ),
+          ...tiebreakers,
+        ]
+      : tiebreakers;
+
     const where = and(
       eq(purchaseOrder.organizationId, organizationId),
       supplierId ? eq(purchaseOrder.supplierId, supplierId) : undefined,
       status ? eq(purchaseOrder.status, status) : undefined,
+      filterField && filterOperator
+        ? buildFilterCondition(
+            filterField,
+            filterOperator,
+            filterValue,
+            fieldMap,
+            PURCHASE_ORDER_STRING_FILTER_FIELDS,
+            PURCHASE_ORDER_DATE_FILTER_FIELDS,
+            PURCHASE_ORDER_ENUM_FILTER_FIELDS,
+            PURCHASE_ORDER_NUMBER_FILTER_FIELDS,
+          )
+        : undefined,
+      buildQuickFilterCondition({
+        enumFields: PURCHASE_ORDER_ENUM_FILTER_FIELDS,
+        fieldMap,
+        quickFilterEnums,
+        quickFilterValue,
+        textConditions: (value) =>
+          [
+            supplier.name,
+            purchaseOrder.note,
+            user.name,
+            user.email,
+            localTimeText(purchaseOrder.submittedAt),
+            localTimeText(purchaseOrder.createdAt),
+          ].map((column) => ilike(column, `%${escapeLike(value)}%`)),
+      }),
     );
 
     const [data, [{ total }]] = await Promise.all([
-      this.selectOrders(where, {
-        itemCount:
-          sql<number>`(select count(*) from ${purchaseOrderItem} where ${inOrder})`.mapWith(
-            Number,
-          ),
-      })
-        .orderBy(desc(purchaseOrder.createdAt), desc(purchaseOrder.id))
+      this.selectOrders(where, { itemCount })
+        .orderBy(...orderBy)
         .limit(limit)
         .offset(offset),
-      this.db.select({ total: count() }).from(purchaseOrder).where(where),
+      this.db
+        .select({ total: count() })
+        .from(purchaseOrder)
+        .leftJoin(supplier, eq(supplier.id, purchaseOrder.supplierId))
+        .leftJoin(user, eq(user.id, purchaseOrder.createdBy))
+        .where(where),
     ]);
 
     return { data, total };

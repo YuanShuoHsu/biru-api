@@ -36,6 +36,34 @@ import {
   type UnitCode,
 } from '../../db/schema/inventory.js';
 
+export const PURCHASE_ORDER_STRING_FILTER_FIELDS = [
+  'supplierName',
+  'createdByEmail',
+  'note',
+] as const;
+export const PURCHASE_ORDER_NUMBER_FILTER_FIELDS = [
+  'itemCount',
+  'totalPrice',
+] as const;
+export const PURCHASE_ORDER_DATE_FILTER_FIELDS = [
+  'submittedAt',
+  'createdAt',
+] as const;
+export const PURCHASE_ORDER_ENUM_FILTER_FIELDS = ['status'] as const;
+const PURCHASE_ORDER_ALL_FILTER_FIELDS = [
+  ...PURCHASE_ORDER_STRING_FILTER_FIELDS,
+  ...PURCHASE_ORDER_NUMBER_FILTER_FIELDS,
+  ...PURCHASE_ORDER_DATE_FILTER_FIELDS,
+  ...PURCHASE_ORDER_ENUM_FILTER_FIELDS,
+] as const;
+
+type PurchaseOrderFilterField =
+  (typeof PURCHASE_ORDER_ALL_FILTER_FIELDS)[number];
+
+const PURCHASE_ORDER_SORT_FIELDS = PURCHASE_ORDER_ALL_FILTER_FIELDS;
+
+type PurchaseOrderSortField = (typeof PURCHASE_ORDER_SORT_FIELDS)[number];
+
 class PurchaseOrderItemInputDto {
   @ApiProperty()
   @IsString()
@@ -89,10 +117,23 @@ export class SubmitPurchaseOrderDto extends PickType(UpdatePurchaseOrderDto, [
   'expectedUpdatedAt',
 ] as const) {}
 
-export class PurchaseOrderQueryDto extends PickType(PaginationQueryDto, [
-  'limit',
-  'offset',
-] as const) {
+export class PurchaseOrderQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({
+    enum: PURCHASE_ORDER_ALL_FILTER_FIELDS,
+    enumName: 'PurchaseOrderFilterField',
+  })
+  @IsOptional()
+  @IsIn(PURCHASE_ORDER_ALL_FILTER_FIELDS)
+  filterField?: PurchaseOrderFilterField;
+
+  @ApiPropertyOptional({
+    enum: PURCHASE_ORDER_SORT_FIELDS,
+    enumName: 'PurchaseOrderSortField',
+  })
+  @IsOptional()
+  @IsIn(PURCHASE_ORDER_SORT_FIELDS)
+  sortBy?: PurchaseOrderSortField;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
