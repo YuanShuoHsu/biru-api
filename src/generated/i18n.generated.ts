@@ -1533,6 +1533,34 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "invoice_numbers": {
+            "exhausted": {
+                "title": string;
+                "intro": string;
+            };
+            "low": {
+                "title": string;
+                "intro": string;
+            };
+            "nextTermMissing": {
+                "title": string;
+                "intro": string;
+            };
+            "syncFailed": {
+                "title": string;
+                "intro": string;
+            };
+            "steps": string;
+            "reason": string;
+            "step_more": string;
+            "step_next": string;
+            "step_authorize": string;
+            "step_check": string;
+            "step_retry": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "smtp_test": {
             "subject": string;
             "text": string;
@@ -1623,6 +1651,24 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
             "body_rejected": string;
+        };
+        "staff_invoice_numbers": {
+            "exhausted": {
+                "title": string;
+                "body": string;
+            };
+            "low": {
+                "title": string;
+                "body": string;
+            };
+            "nextTermMissing": {
+                "title": string;
+                "body": string;
+            };
+            "syncFailed": {
+                "title": string;
+                "body": string;
+            };
         };
         "staff_order_problem": {
             "title": string;

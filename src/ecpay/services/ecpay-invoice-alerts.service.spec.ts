@@ -19,6 +19,7 @@ describe('EcpayInvoiceAlertsService', () => {
   let service: EcpayInvoiceAlertsService;
   const pushToAdminUsers = vi.fn<NotificationsService['pushToAdminUsers']>();
   const sendInvoiceIssueFailed = vi.fn();
+  const sendInvoiceNumberRangeAlert = vi.fn();
 
   const insertInvoice = async (
     id: string,
@@ -91,9 +92,13 @@ describe('EcpayInvoiceAlertsService', () => {
     await client.exec('truncate "order" cascade');
     pushToAdminUsers.mockReset().mockResolvedValue(true);
     sendInvoiceIssueFailed.mockReset().mockResolvedValue(undefined);
+    sendInvoiceNumberRangeAlert.mockReset().mockResolvedValue(undefined);
     service = new EcpayInvoiceAlertsService(
       db,
-      { sendInvoiceIssueFailed } as unknown as MailsService,
+      {
+        sendInvoiceIssueFailed,
+        sendInvoiceNumberRangeAlert,
+      } as unknown as MailsService,
       { pushToAdminUsers } as unknown as NotificationsService,
     );
   });
@@ -217,5 +222,62 @@ describe('EcpayInvoiceAlertsService', () => {
     await fail('missing');
 
     expect(pushToAdminUsers).not.toHaveBeenCalled();
+  });
+
+  describe('字軌異常', () => {
+    const issue = {
+      kind: 'low',
+      period: '2026/11-12',
+      reason: null,
+      remaining: 120,
+    } as const;
+
+    it('只通知平台管理員，同一種情況每天一次，不同情況各自通知', async () => {
+      await service.alertNumberRange(issue, NOON);
+      await service.alertNumberRange(issue, NOON);
+      expect(pushToAdminUsers.mock.calls.map(([ids]) => ids)).toEqual([
+        ['platform'],
+      ]);
+
+      await service.alertNumberRange({ ...issue, kind: 'exhausted' }, NOON);
+      await service.alertNumberRange(
+        issue,
+        new Date(NOON.getTime() + 24 * 60 * MINUTE_MS),
+      );
+      expect(pushToAdminUsers.mock.calls.map(([, { tag }]) => tag)).toEqual([
+        'invoice-numbers:low',
+        'invoice-numbers:exhausted',
+        'invoice-numbers:low',
+      ]);
+    });
+
+    it('早上 9 點前不通知，沒有推播訂閱時改寄 email', async () => {
+      pushToAdminUsers.mockResolvedValue(false);
+
+      await service.alertNumberRange(issue, new Date('2026-12-22T00:59:00Z'));
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+
+      await service.alertNumberRange(issue, new Date('2026-12-22T01:00:00Z'));
+      expect(sendInvoiceNumberRangeAlert).toHaveBeenCalledWith({
+        issue,
+        path: '/organizations',
+        recipient: {
+          email: 'platform@example.com',
+          id: 'platform',
+          lang: 'en',
+        },
+      });
+    });
+
+    it('沒有營業中的門市時不通知', async () => {
+      await client.exec('update organization set closed_at = now()');
+      try {
+        await service.alertNumberRange(issue, NOON);
+      } finally {
+        await client.exec('update organization set closed_at = null');
+      }
+
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+    });
   });
 });

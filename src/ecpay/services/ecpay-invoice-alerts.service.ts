@@ -1,9 +1,22 @@
-import { and, count, eq, inArray, isNotNull, lt, ne, or } from 'drizzle-orm';
+import {
+  and,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+} from 'drizzle-orm';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import { platformDayNumber } from '../../common/constants/timezone.js';
+import {
+  platformDayNumber,
+  toPlatformTime,
+} from '../../common/constants/timezone.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { order } from '../../db/schema/orders.js';
 import { organization } from '../../db/schema/organizations.js';
@@ -20,6 +33,7 @@ import { NotificationsService } from '../../push/notifications.service.js';
 import {
   type AlertRecipient,
   findAlertRecipients,
+  findPlatformRecipients,
 } from '../utils/alert-recipients.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -38,11 +52,24 @@ export type InvoiceIssueAlert = {
   unissued: number;
 };
 
+export type InvoiceNumberRangeIssue = {
+  kind: 'exhausted' | 'low' | 'nextTermMissing' | 'syncFailed';
+  period: string;
+  reason: string | null;
+  remaining: number;
+};
+
+const ORGANIZATIONS_PAGE = '/organizations';
+
 @Injectable()
 export class EcpayInvoiceAlertsService {
   private readonly logger = new Logger(EcpayInvoiceAlertsService.name);
 
   private readonly lastAlertedAt = new Map<string, number>();
+  private readonly numberRangeAlertedOn = new Map<
+    InvoiceNumberRangeIssue['kind'],
+    number
+  >();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
@@ -56,6 +83,32 @@ export class EcpayInvoiceAlertsService {
       await this.alertIssueFailed(event, new Date());
     } catch (error) {
       this.logger.error(`通知訂單 ${event.orderId} 的發票未開立失敗`, error);
+    }
+  }
+
+  async alertNumberRange(
+    issue: InvoiceNumberRangeIssue,
+    now: Date,
+  ): Promise<void> {
+    const today = platformDayNumber(now.getTime());
+    if (toPlatformTime(now).getUTCHours() < REMINDER_HOUR) return;
+    if (this.numberRangeAlertedOn.get(issue.kind) === today) return;
+
+    try {
+      const [store] = await this.db
+        .select({ id: organization.id })
+        .from(organization)
+        .where(isNull(organization.closedAt))
+        .limit(1);
+      if (!store) return;
+
+      this.numberRangeAlertedOn.set(issue.kind, today);
+      await this.notifyEach(
+        await findPlatformRecipients(this.db, now),
+        (recipient) => this.notifyNumberRange(issue, recipient),
+      );
+    } catch (error) {
+      this.logger.error(`通知發票字軌異常（${issue.kind}）失敗`, error);
     }
   }
 
@@ -166,6 +219,27 @@ export class EcpayInvoiceAlertsService {
     if (pushed) return;
 
     await this.mails.sendInvoiceIssueFailed({ alert, path, recipient });
+  }
+
+  private async notifyNumberRange(
+    issue: InvoiceNumberRangeIssue,
+    recipient: AlertRecipient,
+  ): Promise<void> {
+    const pushed = await this.notifications.pushToAdminUsers([recipient.id], {
+      title: `push.staff_invoice_numbers.${issue.kind}.title`,
+      body: `push.staff_invoice_numbers.${issue.kind}.body`,
+      args: { period: issue.period, remaining: String(issue.remaining) },
+      path: ORGANIZATIONS_PAGE,
+      tag: `invoice-numbers:${issue.kind}`,
+      ttlSeconds: ALERT_PUSH_TTL_SECONDS,
+    });
+    if (pushed) return;
+
+    await this.mails.sendInvoiceNumberRangeAlert({
+      issue,
+      path: ORGANIZATIONS_PAGE,
+      recipient,
+    });
   }
 
   private async notifyEach(

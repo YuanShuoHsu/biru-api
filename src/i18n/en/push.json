@@ -33,6 +33,24 @@
     "body": "ECPay didn't return a result for the invoice of order {orderNumber}. The system checks with ECPay every 10 minutes. Invoices not issued: {unissued}.",
     "body_rejected": "ECPay rejected the invoice for order {orderNumber}: {rejection}. The system tries again every 10 minutes. Invoices not issued: {unissued}."
   },
+  "staff_invoice_numbers": {
+    "exhausted": {
+      "title": "No invoice numbers available",
+      "body": "There are no usable invoice numbers for {period}, so invoices can't be issued. Get more numbers on the Ministry of Finance platform."
+    },
+    "low": {
+      "title": "Invoice numbers are running low",
+      "body": "Only {remaining} invoice numbers are left for {period}. Invoices can't be issued once they run out. Get more numbers on the Ministry of Finance platform."
+    },
+    "nextTermMissing": {
+      "title": "Next period's invoice numbers aren't ready",
+      "body": "No invoice numbers are enabled for {period} yet, so invoices can't be issued once that period starts. Check the Ministry of Finance platform."
+    },
+    "syncFailed": {
+      "title": "Invoice number sync failed",
+      "body": "The sync failed repeatedly, so the system can't confirm that {period} has enough invoice numbers. It tries again every hour."
+    }
+  },
   "staff_order_problem": {
     "title": "{organizationName}: payment problem",
     "body": "Order {orderNumber} has a payment problem. Please check it."

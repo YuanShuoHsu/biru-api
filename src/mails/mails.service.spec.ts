@@ -1445,6 +1445,34 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).toContain('search by payment time and amount');
   });
 
+  it('字軌通知依情況寫明期別、剩餘張數與處理方式', async () => {
+    const recipient = { email: 'platform@example.com', lang: 'zh-TW' as const };
+    const issue = { period: '2026/11-12', reason: null, remaining: 0 };
+
+    await service.sendInvoiceNumberRangeAlert({
+      issue: { ...issue, kind: 'low', remaining: 120 },
+      path: '/organizations',
+      recipient,
+    });
+    await service.sendInvoiceNumberRangeAlert({
+      issue: { ...issue, kind: 'nextTermMissing', period: '2027/01-02' },
+      path: '/organizations',
+      recipient,
+    });
+    await service.sendInvoiceNumberRangeAlert({
+      issue: { ...issue, kind: 'syncFailed', reason: '<b>500</b>' },
+      path: '/organizations',
+      recipient,
+    });
+
+    expect(sent[0].subject).toBe('發票號碼快用完了');
+    expect(sent[0].html).toContain('2026/11-12 的發票號碼只剩 120 張');
+    expect(sent[0].html).toContain('增加本數');
+    expect(sent[1].html).toContain('2027/01-02 還沒有啟用的字軌');
+    expect(sent[1].html).toContain('雙月 18 日');
+    expect(sent[2].html).toContain('錯誤訊息：&lt;b&gt;500&lt;/b&gt;');
+  });
+
   it('付款退回通知寫明金額、付款方式與原因，並分成退回中與已退回', async () => {
     const notice = {
       amount: '120.00',

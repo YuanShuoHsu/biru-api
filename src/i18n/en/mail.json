@@ -418,6 +418,34 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "invoice_numbers": {
+    "exhausted": {
+      "title": "No invoice numbers available",
+      "intro": "ECPay has no invoice numbers in use for {period}, or they have run out. No store can issue invoices until more numbers are added."
+    },
+    "low": {
+      "title": "Invoice numbers are running low",
+      "intro": "Only {remaining} invoice numbers are left for {period}. Once they run out, no store can issue invoices."
+    },
+    "nextTermMissing": {
+      "title": "Next period's invoice numbers aren't ready",
+      "intro": "No invoice numbers are enabled for {period} yet. If they aren't added before the period starts, no store can issue invoices from its first day."
+    },
+    "syncFailed": {
+      "title": "Invoice number sync failed",
+      "intro": "The system failed at least twice in a row to get invoice numbers from ECPay, so it can't confirm that {period} has enough."
+    },
+    "steps": "What to do",
+    "reason": "Error message: {reason}",
+    "step_more": "On the number request page of the Ministry of Finance E-Invoice Platform, request more numbers with \"增加本數\" (additional books).",
+    "step_next": "The Ministry of Finance allocates the next period's numbers on the 18th of each even month. Check on its E-Invoice Platform that you have received them.",
+    "step_authorize": "If the numbers are authorized to ECPay, the system adds and enables them automatically every hour. Otherwise, add and enable them yourself in the invoice number settings (字軌與配號設定) of the ECPay merchant dashboard.",
+    "step_check": "In the invoice number settings (字軌與配號設定) of the ECPay merchant dashboard, make sure this period has numbers in use and enough of them left.",
+    "step_retry": "The system tries again every hour. You won't get this notice twice in one day, and it stops once the sync succeeds.",
+    "action": "Open the admin",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "smtp_test": {
     "subject": "{productName} SMTP test",
     "text": "If you receive this email, your SMTP configuration is correct!"
