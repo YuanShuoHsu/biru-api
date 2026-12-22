@@ -14,7 +14,7 @@ import { Logger } from '@nestjs/common';
 import { passkey } from '@better-auth/passkey';
 import type { GenericEndpointContext } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, sendVerificationEmailFn } from 'better-auth/api';
+import { APIError } from 'better-auth/api';
 import { betterAuth } from 'better-auth/minimal';
 import {
   admin as adminPlugin,
@@ -79,18 +79,15 @@ const isAccountLinkPath = (context: GenericEndpointContext | null) =>
     context.path === '/link-social' ||
     context.path === '/sign-in/social');
 
-const isAdminUpdateUser = (
-  context: GenericEndpointContext | null,
-): context is GenericEndpointContext => context?.path === '/admin/update-user';
-
-// /admin/update-user 改 email 時不動 emailVerified，會讓沒驗證過的信箱算已驗證；比照 change-email 重設並寄驗證信
-// https://better-auth.com/docs/concepts/users-accounts#change-email
+// admin plugin 改 email 時不動 emailVerified，沒驗證過的信箱會算已驗證。不在這裡寄驗證信：
+// autoSignInAfterVerification 會讓打錯的信箱的主人點信就登入這個帳號；會員下次以密碼登入時前端會寄
+// https://better-auth.com/docs/plugins/admin#api-method-admin-update-user
 const withAdminEmailUnverified = async <T extends Record<string, unknown>>(
   data: T,
   context: GenericEndpointContext | null,
 ): Promise<T> => {
   if (
-    !isAdminUpdateUser(context) ||
+    context?.path !== '/admin/update-user' ||
     typeof data.email !== 'string' ||
     data.emailVerified !== undefined
   )
@@ -105,10 +102,10 @@ const withAdminEmailUnverified = async <T extends Record<string, unknown>>(
         columns: { email: true },
       })
     : undefined;
-  if (!current || current.email === data.email) return data;
 
-  authHookState().unverifiedEmail = data.email;
-  return { ...data, emailVerified: false };
+  return !current || current.email === data.email
+    ? data
+    : { ...data, emailVerified: false };
 };
 
 const getInitialOrganization = async (userId: string) => {
@@ -378,16 +375,6 @@ export const createAuth = (
         },
         update: {
           after: async (user, context) => {
-            if (
-              isAdminUpdateUser(context) &&
-              authHookState().unverifiedEmail === user.email
-            ) {
-              authHookState().unverifiedEmail = undefined;
-              await context.context.runInBackgroundOrAwait(
-                sendVerificationEmailFn(context, user),
-              );
-            }
-
             if (!isAccountLinkPath(context)) return;
 
             try {

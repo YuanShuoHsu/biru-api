@@ -21,28 +21,21 @@ describe('管理員改會員 email', () => {
   let auth: ReturnType<typeof betterAuth>;
   let cookie = '';
   let boId: string;
-  const sendVerificationEmail =
-    vi.fn<(mail: { user: { email: string }; url: string }) => Promise<void>>();
+  const sendVerificationEmail = vi.fn();
 
-  const request = (
-    path: string,
-    { body, method = 'POST' }: { body?: unknown; method?: string },
-  ) =>
+  const request = (path: string, { body }: { body: unknown }) =>
     runWithAuthHookState(() =>
       runInAuthTransaction(db, () =>
         auth.handler(
-          new Request(
-            path.startsWith('http') ? path : `${BASE_URL}/api/auth${path}`,
-            {
-              method,
-              headers: {
-                'content-type': 'application/json',
-                cookie,
-                origin: BASE_URL,
-              },
-              body: body ? JSON.stringify(body) : undefined,
+          new Request(`${BASE_URL}/api/auth${path}`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              cookie,
+              origin: BASE_URL,
             },
-          ),
+            body: JSON.stringify(body),
+          }),
         ),
       ),
     );
@@ -68,7 +61,7 @@ describe('管理員改會員 email', () => {
     db = pglite as unknown as Transaction;
 
     const { options } = createAuth(
-      { afterEmailVerification: vi.fn(), sendVerificationEmail } as never,
+      { sendVerificationEmail } as never,
       { issueSignupCoupons: vi.fn() } as never,
       createAuthI18n({ t: () => ({}) } as never),
       {} as never,
@@ -122,35 +115,28 @@ describe('管理員改會員 email', () => {
     await client.close();
   });
 
-  it('改成新的 email 時重設驗證，並寄驗證信到新信箱', async () => {
+  it('改成新的 email 時重設驗證，不寄可直接登入的驗證信', async () => {
     await updateBo({ email: 'Bo.New@example.com' });
 
     expect(await bo()).toEqual({
       email: 'bo.new@example.com',
       email_verified: false,
     });
-    await vi.waitFor(() =>
-      expect(sendVerificationEmail).toHaveBeenCalledOnce(),
-    );
-    expect(sendVerificationEmail.mock.calls[0][0].user.email).toBe(
-      'bo.new@example.com',
-    );
+    expect(sendVerificationEmail).not.toHaveBeenCalled();
   });
 
-  it('點驗證信後新信箱算已驗證', async () => {
+  it('重設後以密碼登入回 EMAIL_NOT_VERIFIED，讓前端寄驗證信', async () => {
     await updateBo({ email: 'bo.new@example.com' });
-    await vi.waitFor(() => expect(sendVerificationEmail).toHaveBeenCalled());
-    const adminCookie = cookie;
-    cookie = '';
-    await request(sendVerificationEmail.mock.calls[0][0].url, {
-      method: 'GET',
-    });
-    cookie = adminCookie;
 
-    expect((await bo()).email_verified).toBe(true);
+    const response = await request('/sign-in/email', {
+      body: { email: 'bo.new@example.com', password: 'password-1234' },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: 'EMAIL_NOT_VERIFIED' });
   });
 
-  it('送出相同的 email 或只改其他欄位時，不動驗證也不寄信', async () => {
+  it('送出相同的 email 或只改其他欄位時，不動驗證', async () => {
     await updateBo({ email: 'BO@example.com', firstName: 'Bob' });
     await updateBo({ firstName: 'Bo' });
 
@@ -158,13 +144,11 @@ describe('管理員改會員 email', () => {
       email: 'bo@example.com',
       email_verified: true,
     });
-    expect(sendVerificationEmail).not.toHaveBeenCalled();
   });
 
   it('明確指定 emailVerified 時照指定的值', async () => {
     await updateBo({ email: 'bo.new@example.com', emailVerified: true });
 
     expect((await bo()).email_verified).toBe(true);
-    expect(sendVerificationEmail).not.toHaveBeenCalled();
   });
 });

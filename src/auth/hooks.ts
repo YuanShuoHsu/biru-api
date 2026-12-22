@@ -549,7 +549,6 @@ type AuthHookState = {
   selfDeletedUserId?: string;
   deletion?: { parent: DeletionParent; sinceId: string };
   passedName?: string;
-  unverifiedEmail?: string;
 };
 
 const hookStates = new AsyncLocalStorage<{ state: AuthHookState }>();
