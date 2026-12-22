@@ -755,7 +755,7 @@ export class OrdersService {
           org.id,
           qrSecret,
           sharedCartCookies,
-          dto,
+          dto.mode,
         )
       : null;
 
