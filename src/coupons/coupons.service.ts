@@ -1289,6 +1289,7 @@ export class CouponsService {
           }
 
           if (c.issueTrigger === 'spend') {
+            const startsAt = c.validFrom ?? c.createdAt;
             const [qualified, [{ value: issued }]] = await Promise.all([
               tx
                 .select({ id: order.id })
@@ -1302,7 +1303,7 @@ export class CouponsService {
                       ? [inArray(order.sellerId, c.applicableOrganizationIds)]
                       : []),
                     eq(order.userId, userId),
-                    gte(order.paymentDate, c.validFrom ?? c.createdAt),
+                    gte(order.paymentDate, startsAt),
                     notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
                   ),
                 )
@@ -1318,6 +1319,7 @@ export class CouponsService {
                     eq(userCoupon.couponId, c.id),
                     eq(userCoupon.userId, userId),
                     eq(userCoupon.source, 'spend'),
+                    gte(userCoupon.createdAt, startsAt),
                   ),
                 ),
             ]);
@@ -1744,7 +1746,7 @@ export class CouponsService {
               isNull(userCoupon.usedAt),
               where,
             ),
-            orderBy: [desc(userCoupon.createdAt)],
+            orderBy: [asc(userCoupon.expiresAt), asc(userCoupon.createdAt)],
           })
         : undefined;
     const voucher = await unusedVoucher(walletCouponUnexpired(now));
