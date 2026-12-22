@@ -189,6 +189,33 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "order_cancelled": {
+    "subject": "{organizationName}：ご注文 {orderNumber} はキャンセルされました",
+    "title": "ご注文がキャンセルされました",
+    "intro": "{organizationName} がご注文 {orderNumber} をキャンセルしました。店舗ではお作りしませんので、受け取りのためのご来店は不要です。",
+    "payment_hint": "キャンセル時点で、このご注文のお支払いは完了していませんでした。ちょうどオンライン決済を完了されていた場合は全額返金し、別途メールでお知らせします。",
+    "reorder_hint": "ご希望の場合は、改めてご注文ください。",
+    "action": "注文を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "order_refund": {
+    "subject": "{organizationName}：ご注文 {orderNumber} の返金 {amount}",
+    "title": "ご注文の返金のお知らせ",
+    "intro": "{organizationName} がご注文 {orderNumber} の返金手続きを行いました。今回の返金額は {amount} です。",
+    "scopes": {
+      "full": "このご注文の商品はすべて返金済みとなり、ご注文は終了しました。まだお受け取りでない場合、ご来店の必要はありません。",
+      "partial": "今回は一部の商品のみの返金です。ご注文のその他の商品に影響はありません。"
+    },
+    "channels": {
+      "cash": "返金は店舗にて現金でお渡しします。まだお受け取りでない場合は、店舗までお問い合わせください。",
+      "ecpay": "お支払いに使用されたカード（{paymentMethod}）へ返金しました。返金が反映される時期は、カード発行会社の処理によって異なります。",
+      "manual": "返金は店舗が{paymentMethod}を通じて行います。返金が反映される時期は、決済サービスの処理によって異なります。"
+    },
+    "action": "注文を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "order_review_reply": {
     "subject": "{organizationName} が注文 {orderNumber} へのご意見に返信しました",
     "title": "店舗からの返信",
@@ -248,7 +275,7 @@
     "due_soon": "{days} 日以内に期限：{count} 件",
     "item": "{equipment}：{task}（期限 {date}）",
     "item_servings": "{equipment}：{task}（前回のメンテナンス後 {servings} 杯提供、周期 {interval} 杯）",
-    "action": "ダッシュボードを見る",
+    "action": "設備を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
@@ -383,6 +410,23 @@
     "action": "インボイスレポートを見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}：注文 {orderNumber} のインボイスが発行されていません",
+    "title": "インボイスが発行されていません",
+    "intro": "{organizationName} の注文 {orderNumber} は支払済みですが、インボイスが発行されていません。解決するまで、毎日午前 9 時以降に再度お知らせします。",
+    "details": "現在の状況",
+    "unissued": "未発行のインボイス：{unissued} 件",
+    "rejection": "ECPay のメッセージ：{rejection}",
+    "no_response": "ECPay から発行結果が返ってきていません。システムは 10 分ごとに照会しますが、このインボイスを自動で再発行することはありません。",
+    "check": "確認事項",
+    "check_words": "ECPay の加盟店管理画面の番号設定（字軌與配號設定）で、今期の番号が追加済みで有効になっており、使い切っていないことを確認してください。",
+    "check_buyer": "この注文だけが失敗している場合は、お客様の統一編号、キャリア、寄付コードを確認してください。",
+    "check_ecpay": "ECPay の加盟店管理画面で、支払日時と金額からこのインボイスが発行済みかどうかを確認してください。",
+    "keep_hint": "システムが 10 分ごとに自動で再発行を試みます。同じ取引で二重に発行されるおそれがあるため、ECPay の管理画面で別途発行しないでください。",
+    "action": "要対応を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
   },
   "smtp_test": {
     "subject": "{productName} SMTP テスト",

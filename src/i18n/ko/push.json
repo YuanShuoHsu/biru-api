@@ -3,6 +3,15 @@
     "title": "{organizationName}: 주문이 준비되었습니다",
     "body": "{orderNumber}번 주문이 준비되었습니다. 픽업 장소에서 받아 가세요."
   },
+  "order_cancelled": {
+    "title": "{organizationName}: 주문이 취소되었습니다",
+    "body": "매장에서 {orderNumber}번 주문을 취소했습니다. 픽업하러 방문하지 않으셔도 됩니다. 원하시면 다시 주문해 주세요."
+  },
+  "order_refunded": {
+    "title": "{organizationName}: 주문 환불 안내",
+    "body_full": "{orderNumber}번 주문이 모두 환불되었습니다. 이번 환불 금액: {amount}({paymentMethod}). 아직 픽업하지 않으셨다면 방문하지 않으셔도 됩니다.",
+    "body_partial": "{orderNumber}번 주문이 일부 환불되었습니다: {amount}({paymentMethod}). 다른 상품에는 영향이 없습니다."
+  },
   "waitlist_called": {
     "title": "{organizationName}: 고객님 차례입니다",
     "body": "{ticketNumber}번을 호출하고 있습니다. 카운터로 와 주세요."
@@ -22,6 +31,11 @@
   "staff_printer_offline": {
     "title": "{organizationName}: 영수증 프린터 오프라인",
     "body": "영수증 프린터가 응답하지 않습니다. 전원과 네트워크를 확인해 주세요."
+  },
+  "staff_invoice_failed": {
+    "title": "{organizationName}: 세금계산서가 발행되지 않았습니다",
+    "body": "주문 {orderNumber}의 세금계산서에 대해 ECPay에서 결과를 받지 못했습니다. 시스템이 10분마다 ECPay에 확인합니다. 현재 미발행은 {unissued}건입니다.",
+    "body_rejected": "ECPay가 주문 {orderNumber}의 세금계산서를 거절했습니다: {rejection}. 시스템이 10분마다 다시 시도합니다. 현재 미발행은 {unissued}건입니다."
   },
   "staff_order_problem": {
     "title": "{organizationName}: 결제 문제",

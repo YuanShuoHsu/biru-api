@@ -37,7 +37,6 @@ import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
-import { imageRefQuery, type WithImageRef } from '../images/image-url.js';
 import { bindRecipeByMenuItemName } from '../inventory/recipe-menu-item-binding.js';
 import { keepAutoSoldOut } from '../inventory/menu-stock.service.js';
 import {
@@ -203,9 +202,8 @@ export class MenusService {
 
   // ── Menu ──────────────────────────────────────────────────────────
 
-  async menus(organizationId: string): Promise<WithImageRef<Menu>[]> {
+  async menus(organizationId: string): Promise<Menu[]> {
     return this.db.query.menu.findMany({
-      ...imageRefQuery,
       where: eq(menu.organizationId, organizationId),
     });
   }
@@ -226,7 +224,7 @@ export class MenusService {
       .update(menu)
       .set({
         ...params.data,
-        image: await this.imageStorage.store('menu', params.data.image),
+        image: this.imageStorage.requireUploaded('menu', params.data.image),
         updatedAt: new Date(),
       })
       .where(eq(menu.id, params.where.id))

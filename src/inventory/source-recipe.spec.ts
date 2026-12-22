@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { I18nContext } from 'nestjs-i18n';
 
@@ -8,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import type { BaseUnitCode } from '../common/constants/units.js';
 import * as schema from '../db/schema/index.js';
@@ -17,7 +17,6 @@ import {
   recipeIngredient,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -64,9 +63,7 @@ describe('來源食譜', () => {
       db,
       transactions,
       new IngredientPriceHistoryService(db),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     recipes = new RecipesService(db, {} as RecipePdfService);
   }, 60_000);

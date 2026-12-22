@@ -4,6 +4,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { eq, inArray } from 'drizzle-orm';
 import { seedStoreMenu } from '../../test/store-menu.js';
+import { storedImageUrl } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
 import {
@@ -16,7 +17,6 @@ import {
 import * as schema from '../db/schema/index.js';
 import { menu, menuSection, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { withImageUrl } from '../images/image-url.js';
 import {
   ingredient,
   recipe,
@@ -32,22 +32,20 @@ const ORG = 'org';
 
 const resetDailyLimits = vi.fn(() => Promise.resolve(0));
 
-const MENU_IMAGE = 'data:image/png;base64,iVBORw0KGgo=';
-const SECTION_IMAGE = 'data:image/jpeg;base64,/9j/4AAQ';
-const LATTE_IMAGE = 'data:image/webp;base64,UklGRg==';
+const MENU_IMAGE = storedImageUrl('menu', 'menu');
+const SECTION_IMAGE = storedImageUrl('catalogSection', 'section');
+const LATTE_IMAGE = storedImageUrl('catalogItem', 'latte');
 const OOLONG_IMAGE = 'data:image/bmp;base64,Qk0=';
-const BOBA_IMAGE = 'data:image/png;base64,Qm9iYQ==';
+const BOBA_IMAGE = storedImageUrl('catalogModifier', 'boba');
 
 describe('PublicMenusService.findOrderMenu', () => {
   let client: PGlite;
   let service: PublicMenusService;
-  const queries: string[] = [];
 
   beforeAll(async () => {
     client = createPGlite();
     const db = drizzle(client, {
       schema,
-      logger: { logQuery: (query) => queries.push(query) },
     });
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new PublicMenusService(
@@ -172,42 +170,23 @@ describe('PublicMenusService.findOrderMenu', () => {
     ]);
   });
 
-  it('builds the same image urls as hashing the image in node, without loading it', async () => {
+  it('returns the stored image urls as they are', async () => {
     const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
     const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
     const latte = sections.get('drinks')?.menuItems[0];
     const oolong = sections.get('tea')?.menuItems[0];
 
-    expect(orderMenu?.imageUrl).toBe(
-      withImageUrl('menu', { id: 'menu', image: MENU_IMAGE }).imageUrl,
-    );
-    expect(sections.get('drinks')?.imageUrl).toBe(
-      withImageUrl('catalogSection', { id: 'drinks', image: SECTION_IMAGE })
-        .imageUrl,
-    );
-    expect(latte?.imageUrl).toBe(
-      withImageUrl('catalogItem', { id: 'latte', image: LATTE_IMAGE }).imageUrl,
-    );
-    expect(oolong?.imageUrl).toBeNull();
+    expect(orderMenu?.imageUrl).toBe(MENU_IMAGE);
+    expect(sections.get('drinks')?.imageUrl).toBe(SECTION_IMAGE);
+    expect(latte?.imageUrl).toBe(LATTE_IMAGE);
+    expect(oolong?.imageUrl).toBe(OOLONG_IMAGE);
     expect(sections.get('tea')?.imageUrl).toBeNull();
     expect(oolong?.addOns[0].menuItems[0].imageUrl).toBe(latte?.imageUrl);
     expect(oolong?.addOns[1].menuItems.map(({ imageUrl }) => imageUrl)).toEqual(
       [latte?.imageUrl],
     );
-    expect(latte?.addOns[0].menuItems[0].imageUrl).toBeNull();
+    expect(latte?.addOns[0].menuItems[0].imageUrl).toBe(OOLONG_IMAGE);
     expect(latte).not.toHaveProperty('image');
-    expect(latte).not.toHaveProperty('imageRef');
-  });
-
-  it('只在資料庫算圖片版本，不把圖片本身讀出來', async () => {
-    queries.length = 0;
-    await service.findOrderMenu(ORG, 'zh-TW');
-
-    const sql = queries.join('\n');
-    expect(sql).toMatch(/starts_with\("[a-zA-Z_]*"\."image"/);
-    expect(sql.replace(/CASE WHEN starts_with\(.*? END/g, '')).not.toMatch(
-      /"image"/,
-    );
   });
 
   it('returns modifier image urls instead of the image, also under add-on items', async () => {
@@ -216,13 +195,9 @@ describe('PublicMenusService.findOrderMenu', () => {
     const [boba, jelly] =
       sections.get('drinks')?.menuItems[0].modifierGroups[0].modifiers ?? [];
 
-    expect(boba.imageUrl).toBe(
-      withImageUrl('catalogModifier', { id: 'boba', image: BOBA_IMAGE })
-        .imageUrl,
-    );
+    expect(boba.imageUrl).toBe(BOBA_IMAGE);
     expect(jelly.imageUrl).toBeNull();
     expect(boba).not.toHaveProperty('image');
-    expect(boba).not.toHaveProperty('imageRef');
     expect(
       sections.get('tea')?.menuItems[0].addOns[0].menuItems[0].modifierGroups[0]
         .modifiers[0].imageUrl,

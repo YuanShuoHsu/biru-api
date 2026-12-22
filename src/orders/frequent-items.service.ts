@@ -92,6 +92,7 @@ export class FrequentItemsService {
         menuItemId,
         modifiers: toSelections(latest.modifiers),
         addOns: (latest.addOns ?? []).map((addOn) => ({
+          comboGroupId: addOn.comboGroupId,
           menuItemId: addOn.menuItemId,
           modifiers: toSelections(addOn.modifiers),
           servingTemperatureLevel: addOn.servingTemperatureLevel,

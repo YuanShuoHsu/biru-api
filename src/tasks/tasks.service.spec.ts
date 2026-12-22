@@ -60,6 +60,23 @@ describe('TasksService.handleOfferDailyLimitResetCron', () => {
   });
 });
 
+describe('TasksService.handleInvoiceFilingReminderCron', () => {
+  it('單數月 1 日到申報期限 15 日，台灣時間每天 9 點執行', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleInvoiceFilingReminderCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({
+      cronTime: '0 9 1-15 1,3,5,7,9,11 *',
+      timeZone: 'Asia/Taipei',
+    });
+  });
+});
+
 describe('TasksService.handleExpiredLotsCron', () => {
   const wasteExpiredLots =
     vi.fn<InventoryTransactionsService['wasteExpiredLots']>();

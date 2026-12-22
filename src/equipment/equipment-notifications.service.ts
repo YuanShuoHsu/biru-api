@@ -1,6 +1,17 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -19,7 +30,7 @@ import {
   servingsSinceLastSql,
 } from './maintenance-due.js';
 
-const DASHBOARD_PAGE = '/dashboard';
+const EQUIPMENT_PAGE = '/equipment';
 
 @Injectable()
 export class EquipmentNotificationsService {
@@ -53,7 +64,18 @@ export class EquipmentNotificationsService {
       .where(
         and(
           isNull(organization.closedAt),
-          or(lt(dueAtSql(), utcTimestampParam(until)), servingsReachedSql()),
+          or(
+            lt(dueAtSql(), utcTimestampParam(endOfToday)),
+            // 週期不超過提醒天數的項目，做完隔天又會落在提醒範圍內，信會天天寄
+            and(
+              lt(dueAtSql(), utcTimestampParam(until)),
+              gt(
+                equipmentMaintenanceTask.intervalDays,
+                MAINTENANCE_REMINDER_DAYS,
+              ),
+            ),
+            servingsReachedSql(),
+          ),
         ),
       )
       .orderBy(
@@ -110,7 +132,7 @@ export class EquipmentNotificationsService {
         await this.mails.sendMaintenanceDigest({
           recipient,
           organizationName: recipient.storeName,
-          path: `${DASHBOARD_PAGE}?${new URLSearchParams({ organization: recipient.storeSlug })}`,
+          path: `${EQUIPMENT_PAGE}?${new URLSearchParams({ organization: recipient.storeSlug })}`,
           overdue: ofStore.filter((line) => isOverdue(line, now)),
           dueToday: pending.filter(({ dueAt }) => dueAt! < endOfToday),
           dueSoon: pending.filter(({ dueAt }) => dueAt! >= endOfToday),

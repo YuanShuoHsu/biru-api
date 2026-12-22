@@ -54,8 +54,7 @@ export class CatalogImageUploadParamsDto {
 
 export class ImageUploadResponseDto {
   @ApiProperty({
-    description:
-      '寫入 image／logo 欄位的網址；未設定儲存空間時是圖片的 data URL',
+    description: '寫入 image／logo 欄位的網址',
   })
   url: string;
 }

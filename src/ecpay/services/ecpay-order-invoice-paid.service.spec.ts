@@ -8,6 +8,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
+import { INVOICE_ISSUE_FAILED_EVENT } from '../../events/invoice-issue-failed.event.js';
 
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 
@@ -17,19 +18,22 @@ describe('EcpayOrderInvoiceService 只替已付款的訂單開發票', () => {
   let client: PGlite;
   let service: EcpayOrderInvoiceService;
   const issueInvoice = vi.fn();
+  const issueFailed = vi.fn();
 
   beforeAll(async () => {
     client = createPGlite();
     const db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
+    const eventEmitter = new EventEmitter2();
+    eventEmitter.on(INVOICE_ISSUE_FAILED_EVENT, issueFailed);
     service = new EcpayOrderInvoiceService(
       db as unknown as DrizzleDB,
       { issueInvoice } as never,
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
-      new EventEmitter2(),
+      { enqueueIssued: () => Promise.resolve() } as never,
+      eventEmitter,
     );
   }, 60_000);
 
@@ -38,6 +42,7 @@ describe('EcpayOrderInvoiceService 只替已付款的訂單開發票', () => {
   });
 
   beforeEach(async () => {
+    issueFailed.mockReset();
     issueInvoice.mockReset().mockRejectedValue(new BadGatewayException('x'));
     await client.exec(
       'truncate invoice, order_item, "order", organization cascade',
@@ -89,5 +94,40 @@ describe('EcpayOrderInvoiceService 只替已付款的訂單開發票', () => {
         )
       ).rows,
     ).toEqual([{ order_id: 'paid' }]);
+  });
+
+  it('第一次開立失敗與之後的重試失敗都發出事件，重試時帶上次嘗試的時間', async () => {
+    await service.retryPendingInvoices();
+    expect(issueFailed).toHaveBeenLastCalledWith({
+      orderId: 'paid',
+      previousAttemptAt: null,
+      rejection: 'x',
+    });
+
+    const previousAttemptAt = new Date(Date.now() - 20 * 60_000);
+    await client.query(`update invoice set updated_at = $1 where id = 'paid'`, [
+      previousAttemptAt.toISOString().replace('Z', ''),
+    ]);
+    issueInvoice.mockRejectedValue(new Error('timeout'));
+    await service.retryPendingInvoices();
+    expect(issueFailed).toHaveBeenLastCalledWith({
+      orderId: 'paid',
+      previousAttemptAt,
+      rejection: null,
+    });
+    expect(issueFailed).toHaveBeenCalledTimes(2);
+  });
+
+  it('付款完成後開立成功不發出失敗事件', async () => {
+    issueInvoice.mockResolvedValue({
+      InvoiceDate: '2026-12-22 12:00:00',
+      InvoiceNo: 'AB12345678',
+      RandomNumber: '1234',
+      RtnCode: 1,
+    });
+
+    await service.handleOrderPaid({ orderId: 'paid' });
+
+    expect(issueFailed).not.toHaveBeenCalled();
   });
 });

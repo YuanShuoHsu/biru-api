@@ -30,6 +30,23 @@ export async function findEmployee(
   return employee;
 }
 
+export async function findEmployeeById(
+  actor: AttendanceActor,
+  db: DrizzleDB | Transaction,
+  employeeId: string,
+) {
+  const [employee] = await db
+    .select()
+    .from(attendanceEmployee)
+    .where(
+      and(
+        eq(attendanceEmployee.id, employeeId),
+        eq(attendanceEmployee.organizationId, actor.organizationId),
+      ),
+    );
+  return employee;
+}
+
 export async function requireEmployee(
   actor: AttendanceActor,
   db: DrizzleDB | Transaction,

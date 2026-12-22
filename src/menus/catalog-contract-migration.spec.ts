@@ -7,7 +7,7 @@ import { migrationsBefore } from '../../test/migrations-before.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 
-const MIGRATION = '0380_catalog_contract';
+const MIGRATION = '0381_catalog_contract';
 
 const STORE = `
   insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values

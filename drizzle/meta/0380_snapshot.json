@@ -1,5 +1,5 @@
 {
-  "id": "5841c720-4141-48bd-b1de-5d4dd7f9c1e5",
+  "id": "b557bb1b-01ea-4215-939f-4f386d265cbe",
   "prevId": "43c24124-df4a-4603-8c8d-69e6790f2eed",
   "version": "7",
   "dialect": "postgresql",
@@ -9619,6 +9619,74 @@
           "primaryKey": false,
           "notNull": true
         },
+        "menu_section_id": {
+          "name": "menu_section_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "suitable_for_diet": {
+          "name": "suitable_for_diet",
+          "type": "restricted_diet[]",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "serving_temperatures": {
+          "name": "serving_temperatures",
+          "type": "serving_temperature[]",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "recommended_serving_temperature_level": {
+          "name": "recommended_serving_temperature_level",
+          "type": "serving_temperature_level",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sweetness": {
+          "name": "sweetness",
+          "type": "sweetness",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'NotApplicable'"
+        },
+        "fixed_sweetness_level": {
+          "name": "fixed_sweetness_level",
+          "type": "sweetness_level",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recommended_sweetness_level": {
+          "name": "recommended_sweetness_level",
+          "type": "sweetness_level",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "available_modes": {
           "name": "available_modes",
           "type": "order_mode[]",
@@ -9627,17 +9695,30 @@
           "notNull": true,
           "default": "'{\"counter\",\"dineIn\",\"driveThru\",\"pickup\"}'"
         },
+        "nutrition": {
+          "name": "nutrition",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "kitchen_station_id": {
           "name": "kitchen_station_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "catalog_item_id": {
           "name": "catalog_item_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -9691,6 +9772,21 @@
           "method": "btree",
           "with": {}
         },
+        "menuItem_menuSectionId_idx": {
+          "name": "menuItem_menuSectionId_idx",
+          "columns": [
+            {
+              "expression": "menu_section_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "menuItem_kitchenStationId_idx": {
           "name": "menuItem_kitchenStationId_idx",
           "columns": [
@@ -9714,6 +9810,19 @@
           "tableTo": "menu",
           "columnsFrom": [
             "menu_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "menu_item_menu_section_id_menu_section_id_fk": {
+          "name": "menu_item_menu_section_id_menu_section_id_fk",
+          "tableFrom": "menu_item",
+          "tableTo": "menu_section",
+          "columnsFrom": [
+            "menu_section_id"
           ],
           "columnsTo": [
             "id"
@@ -9751,6 +9860,302 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
+      "checkConstraints": {
+        "menuItem_fixed_sweetness_level": {
+          "name": "menuItem_fixed_sweetness_level",
+          "value": "(\"menu_item\".\"sweetness\" = 'Fixed') = (\"menu_item\".\"fixed_sweetness_level\" IS NOT NULL)"
+        },
+        "menuItem_recommended_sweetness_level": {
+          "name": "menuItem_recommended_sweetness_level",
+          "value": "\"menu_item\".\"recommended_sweetness_level\" IS NULL OR \"menu_item\".\"sweetness\" = 'Adjustable'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.menu_item_add_on": {
+      "name": "menu_item_add_on",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "menu_item_id": {
+          "name": "menu_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "add_on_menu_item_id": {
+          "name": "add_on_menu_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "add_on_menu_section_id": {
+          "name": "add_on_menu_section_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "menuItemAddOn_addOnMenuItemId_idx": {
+          "name": "menuItemAddOn_addOnMenuItemId_idx",
+          "columns": [
+            {
+              "expression": "add_on_menu_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "menuItemAddOn_addOnMenuSectionId_idx": {
+          "name": "menuItemAddOn_addOnMenuSectionId_idx",
+          "columns": [
+            {
+              "expression": "add_on_menu_section_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "menuItemAddOn_menuItemId_addOnMenuItemId_uidx": {
+          "name": "menuItemAddOn_menuItemId_addOnMenuItemId_uidx",
+          "columns": [
+            {
+              "expression": "menu_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "add_on_menu_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "menuItemAddOn_menuItemId_addOnMenuSectionId_uidx": {
+          "name": "menuItemAddOn_menuItemId_addOnMenuSectionId_uidx",
+          "columns": [
+            {
+              "expression": "menu_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "add_on_menu_section_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "menu_item_add_on_menu_item_id_menu_item_id_fk": {
+          "name": "menu_item_add_on_menu_item_id_menu_item_id_fk",
+          "tableFrom": "menu_item_add_on",
+          "tableTo": "menu_item",
+          "columnsFrom": [
+            "menu_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "menu_item_add_on_add_on_menu_item_id_menu_item_id_fk": {
+          "name": "menu_item_add_on_add_on_menu_item_id_menu_item_id_fk",
+          "tableFrom": "menu_item_add_on",
+          "tableTo": "menu_item",
+          "columnsFrom": [
+            "add_on_menu_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "menu_item_add_on_add_on_menu_section_id_menu_section_id_fk": {
+          "name": "menu_item_add_on_add_on_menu_section_id_menu_section_id_fk",
+          "tableFrom": "menu_item_add_on",
+          "tableTo": "menu_section",
+          "columnsFrom": [
+            "add_on_menu_section_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.menu_item_modifier_group": {
+      "name": "menu_item_modifier_group",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "menu_item_id": {
+          "name": "menu_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "modifier_group_id": {
+          "name": "modifier_group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "menuItemModifierGroup_modifierGroupId_idx": {
+          "name": "menuItemModifierGroup_modifierGroupId_idx",
+          "columns": [
+            {
+              "expression": "modifier_group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "menuItemModifierGroup_menuItemId_modifierGroupId_uidx": {
+          "name": "menuItemModifierGroup_menuItemId_modifierGroupId_uidx",
+          "columns": [
+            {
+              "expression": "menu_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "modifier_group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "menu_item_modifier_group_menu_item_id_menu_item_id_fk": {
+          "name": "menu_item_modifier_group_menu_item_id_menu_item_id_fk",
+          "tableFrom": "menu_item_modifier_group",
+          "tableTo": "menu_item",
+          "columnsFrom": [
+            "menu_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "menu_item_modifier_group_modifier_group_id_modifier_group_id_fk": {
+          "name": "menu_item_modifier_group_modifier_group_id_modifier_group_id_fk",
+          "tableFrom": "menu_item_modifier_group",
+          "tableTo": "modifier_group",
+          "columnsFrom": [
+            "modifier_group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
     },
@@ -9770,17 +10175,48 @@
           "primaryKey": false,
           "notNull": true
         },
+        "parent_section_id": {
+          "name": "parent_section_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "kitchen_station_id": {
           "name": "kitchen_station_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "catalog_section_id": {
           "name": "catalog_section_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "hidden": {
           "name": "hidden",
@@ -9841,6 +10277,21 @@
           "method": "btree",
           "with": {}
         },
+        "menuSection_parentSectionId_idx": {
+          "name": "menuSection_parentSectionId_idx",
+          "columns": [
+            {
+              "expression": "parent_section_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "menuSection_kitchenStationId_idx": {
           "name": "menuSection_kitchenStationId_idx",
           "columns": [
@@ -9864,6 +10315,19 @@
           "tableTo": "menu",
           "columnsFrom": [
             "menu_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "menu_section_parent_section_id_menu_section_id_fk": {
+          "name": "menu_section_parent_section_id_menu_section_id_fk",
+          "tableFrom": "menu_section",
+          "tableTo": "menu_section",
+          "columnsFrom": [
+            "parent_section_id"
           ],
           "columnsTo": [
             "id"
@@ -9913,6 +10377,24 @@
           "type": "text",
           "primaryKey": true,
           "notNull": true
+        },
+        "modifier_group_id": {
+          "name": "modifier_group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "price_adjustment": {
           "name": "price_adjustment",
@@ -9967,17 +10449,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "menu_id": {
           "name": "menu_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "catalog_modifier_id": {
           "name": "catalog_modifier_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -9995,6 +10484,21 @@
         }
       },
       "indexes": {
+        "modifier_modifierGroupId_idx": {
+          "name": "modifier_modifierGroupId_idx",
+          "columns": [
+            {
+              "expression": "modifier_group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "modifier_catalogModifierId_idx": {
           "name": "modifier_catalogModifierId_idx",
           "columns": [
@@ -10033,6 +10537,19 @@
         }
       },
       "foreignKeys": {
+        "modifier_modifier_group_id_modifier_group_id_fk": {
+          "name": "modifier_modifier_group_id_modifier_group_id_fk",
+          "tableFrom": "modifier",
+          "tableTo": "modifier_group",
+          "columnsFrom": [
+            "modifier_group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "modifier_menu_id_menu_id_fk": {
           "name": "modifier_menu_id_menu_id_fk",
           "tableFrom": "modifier",
@@ -10066,6 +10583,101 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
+    "public.modifier_group": {
+      "name": "modifier_group",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "menu_id": {
+          "name": "menu_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_selection_count": {
+          "name": "min_selection_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "max_selection_count": {
+          "name": "max_selection_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "modifierGroup_menuId_idx": {
+          "name": "modifierGroup_menuId_idx",
+          "columns": [
+            {
+              "expression": "menu_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "modifier_group_menu_id_menu_id_fk": {
+          "name": "modifier_group_menu_id_menu_id_fk",
+          "tableFrom": "modifier_group",
+          "tableTo": "menu",
+          "columnsFrom": [
+            "menu_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
     "public.offer": {
       "name": "offer",
       "schema": "",
@@ -10080,7 +10692,13 @@
           "name": "menu_item_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "menu_section_id": {
+          "name": "menu_section_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "price": {
           "name": "price",
@@ -10161,8 +10779,8 @@
         }
       },
       "indexes": {
-        "offer_menuItemId_uidx": {
-          "name": "offer_menuItemId_uidx",
+        "offer_menuItemId_idx": {
+          "name": "offer_menuItemId_idx",
           "columns": [
             {
               "expression": "menu_item_id",
@@ -10171,7 +10789,22 @@
               "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "offer_menuSectionId_idx": {
+          "name": "offer_menuSectionId_idx",
+          "columns": [
+            {
+              "expression": "menu_section_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -10184,6 +10817,19 @@
           "tableTo": "menu_item",
           "columnsFrom": [
             "menu_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "offer_menu_section_id_menu_section_id_fk": {
+          "name": "offer_menu_section_id_menu_section_id_fk",
+          "tableFrom": "offer",
+          "tableTo": "menu_section",
+          "columnsFrom": [
+            "menu_section_id"
           ],
           "columnsTo": [
             "id"
@@ -18246,6 +18892,120 @@
           "value": "\"catalog_item_combo_group\".\"included_price\" >= 0"
         }
       },
+      "isRLSEnabled": true
+    },
+    "public.invoice_filing_reminder": {
+      "name": "invoice_filing_reminder",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period": {
+          "name": "period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "invoice_filing_reminder_recipient_uidx": {
+          "name": "invoice_filing_reminder_recipient_uidx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "period",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invoice_filing_reminder_userId_idx": {
+          "name": "invoice_filing_reminder_userId_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invoice_filing_reminder_organization_id_organization_id_fk": {
+          "name": "invoice_filing_reminder_organization_id_organization_id_fk",
+          "tableFrom": "invoice_filing_reminder",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "invoice_filing_reminder_user_id_user_id_fk": {
+          "name": "invoice_filing_reminder_user_id_user_id_fk",
+          "tableFrom": "invoice_filing_reminder",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": true
     }
   },

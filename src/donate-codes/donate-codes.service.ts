@@ -30,7 +30,9 @@ export class DonateCodesService implements OnModuleInit {
 
   async onModuleInit() {
     await this.loadSaved();
-    await this.refresh();
+    // 有存下的清單就不等電子發票平台，它沒回應時會拖住整個 API 的啟動
+    const refreshed = this.refresh();
+    if (!this.donateCodes.length) await refreshed;
   }
 
   // 先用上次存下的清單，電子發票平台維護或擋連線時重新部署也不會變成 503

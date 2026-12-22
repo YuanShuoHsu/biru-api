@@ -1,5 +1,4 @@
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 
 import { PGlite } from '@electric-sql/pglite';
@@ -8,6 +7,10 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { from, lastValueFrom } from 'rxjs';
 
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
 import { auditLog } from '../db/schema/audit.js';
@@ -31,7 +34,7 @@ import {
   offer,
 } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
+import type { ImageKind } from '../images/image-url.js';
 
 import { AdminCatalogController } from './admin-catalog.controller.js';
 import { CatalogService } from './catalog.service.js';
@@ -52,9 +55,7 @@ describe('CatalogService', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new CatalogService(
       db as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     for (const [id, slug] of [
       [ORG, 'biru'],
@@ -308,16 +309,75 @@ describe('CatalogService', () => {
     ]);
   });
 
-  it('sections 不回傳圖片本體', async () => {
+  it('sections 原樣回傳漏網的 data URL', async () => {
     await db
       .update(catalogSection)
       .set({ image: 'data:image/png;base64,AAAA' })
       .where(eq(catalogSection.id, 'drinks'));
 
     const drinks = (await service.sections()).find(({ id }) => id === 'drinks');
+    expect(drinks?.image).toBe('data:image/png;base64,AAAA');
+  });
 
-    expect(drinks).not.toHaveProperty('image');
-    expect(drinks?.imageRef).toMatch(/^image\/png [0-9a-f]{16}$/);
+  describe('圖片只收自家網址', () => {
+    beforeEach(async () => {
+      await db.insert(catalogItem).values({
+        id: 'pictured',
+        catalogSectionId: 'drinks',
+        name: name('拿鐵'),
+      });
+      await db
+        .insert(catalogModifierGroup)
+        .values({ id: 'pictured-group', displayName: name('加料') });
+    });
+
+    afterEach(async () => {
+      await db
+        .delete(catalogModifierGroup)
+        .where(eq(catalogModifierGroup.id, 'pictured-group'));
+    });
+
+    it.each<[string, ImageKind, (image: string) => Promise<unknown>]>([
+      [
+        '新增分類',
+        'catalogSection',
+        (image) => service.createSection({ name: name('甜點'), image }),
+      ],
+      [
+        '更新分類',
+        'catalogSection',
+        (image) => service.updateSection('drinks', { image }),
+      ],
+      [
+        '新增品項',
+        'catalogItem',
+        (image) => service.createItem('drinks', { name: name('摩卡'), image }),
+      ],
+      [
+        '更新品項',
+        'catalogItem',
+        (image) => service.updateItem('pictured', { image }),
+      ],
+      [
+        '新增選項',
+        'catalogModifier',
+        (image) =>
+          service.createModifier('pictured-group', {
+            displayName: name('珍珠'),
+            image,
+          }),
+      ],
+    ])('%s只收 %s 的上傳網址', async (_label, kind, write) => {
+      for (const rejected of [
+        storedImageUrl('menu'),
+        'https://example.com/a.png',
+        'data:image/webp;base64,UklGRg==',
+      ])
+        expect(await errorCode(write(rejected))).toBe('imageUrlNotAllowed');
+
+      const image = storedImageUrl(kind);
+      expect(await write(image)).toMatchObject({ image });
+    });
   });
 
   describe('spice levels', () => {
@@ -652,7 +712,7 @@ describe('CatalogService', () => {
     });
 
     describe('items', () => {
-      it('依排序列出分類的品項，不回傳圖片本體', async () => {
+      it('依排序列出分類的品項，原樣回傳漏網的 data URL', async () => {
         await db
           .update(catalogItem)
           .set({ image: 'data:image/png;base64,AAAA' })
@@ -661,8 +721,7 @@ describe('CatalogService', () => {
         const items = await service.items('coffee');
 
         expect(items.map(({ id }) => id)).toEqual(['latte', 'mocha']);
-        expect(items[0]).not.toHaveProperty('image');
-        expect(items[0].imageRef).toMatch(/^image\/png [0-9a-f]{16}$/);
+        expect(items[0].image).toBe('data:image/png;base64,AAAA');
       });
 
       it('分類不存在時回找不到', async () => {
@@ -693,7 +752,6 @@ describe('CatalogService', () => {
           items.filter(({ catalogSectionId }) => catalogSectionId === id),
         ).toEqual(await service.items(id));
       expect(new Set(items.map((item) => item.catalogSectionId)).size).toBe(2);
-      expect(items[0]).not.toHaveProperty('image');
     });
 
     describe('updateItem', () => {
@@ -2080,7 +2138,7 @@ describe('CatalogService', () => {
     });
 
     describe('modifiers', () => {
-      it('依排序列出群組的選項，不回傳圖片本體', async () => {
+      it('依排序列出群組的選項，原樣回傳漏網的 data URL', async () => {
         await db
           .update(catalogModifier)
           .set({ image: 'data:image/png;base64,AAAA' })
@@ -2089,8 +2147,7 @@ describe('CatalogService', () => {
         const modifiers = await service.modifiers('sugar');
 
         expect(modifiers.map(({ id }) => id)).toEqual(['half', 'none']);
-        expect(modifiers[0]).not.toHaveProperty('image');
-        expect(modifiers[0].imageRef).toMatch(/^image\/png [0-9a-f]{16}$/);
+        expect(modifiers[0].image).toBe('data:image/png;base64,AAAA');
       });
 
       it('群組不存在時回找不到', async () => {
@@ -2114,7 +2171,6 @@ describe('CatalogService', () => {
         expect(ofGroup('sugar').map(({ id }) => id)).toEqual(['none', 'half']);
         for (const groupId of ['sugar', 'toppings'])
           expect(ofGroup(groupId)).toEqual(await service.modifiers(groupId));
-        expect(modifiers[0]).not.toHaveProperty('image');
       });
     });
 
@@ -2160,28 +2216,29 @@ describe('CatalogService', () => {
         });
       });
 
-      it('送出的圖片經過圖片儲存，沒送時保留原圖，null 才清除', async () => {
-        const image = 'data:image/webp;base64,UklGRg==';
-        const stored = 'data:image/png;base64,AAAA';
-        const store = vi
-          .spyOn(ImageStorageService.prototype, 'store')
-          .mockResolvedValueOnce(stored);
-        try {
+      it('只收 catalogModifier 的上傳網址，沒送時保留原圖，null 才清除', async () => {
+        const image = storedImageUrl('catalogModifier');
+
+        expect(await service.updateModifier('pearl', { image })).toMatchObject({
+          image,
+        });
+        for (const rejected of [
+          storedImageUrl('modifier'),
+          'data:image/webp;base64,UklGRg==',
+        ])
           expect(
-            await service.updateModifier('pearl', { image }),
-          ).toMatchObject({ image: stored });
-          expect(store).toHaveBeenCalledWith('catalogModifier', image);
-          expect(
-            await service.updateModifier('pearl', {
-              displayName: name('黑糖珍珠'),
-            }),
-          ).toMatchObject({ image: stored });
-          expect(
-            await service.updateModifier('pearl', { image: null }),
-          ).toMatchObject({ image: null });
-        } finally {
-          store.mockRestore();
-        }
+            await errorCode(
+              service.updateModifier('pearl', { image: rejected }),
+            ),
+          ).toBe('imageUrlNotAllowed');
+        expect(
+          await service.updateModifier('pearl', {
+            displayName: name('黑糖珍珠'),
+          }),
+        ).toMatchObject({ image });
+        expect(
+          await service.updateModifier('pearl', { image: null }),
+        ).toMatchObject({ image: null });
       });
 
       it('選項不存在時回找不到', async () => {
@@ -3034,9 +3091,7 @@ describe('CatalogService.updateSection 鎖定', () => {
     };
     const service = new CatalogService(
       db as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
 
     await service.updateSection('drinks', { name: name('飲品') });

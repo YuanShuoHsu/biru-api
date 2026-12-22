@@ -1,10 +1,12 @@
-import type { ConfigService } from '@nestjs/config';
-
 import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import { seedStoreMenu } from '../../test/store-menu.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
@@ -12,8 +14,6 @@ import * as schema from '../db/schema/index.js';
 import { catalogItem } from '../db/schema/catalog.js';
 import { menu, modifier, offer } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
-import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
 import { businessDayOf } from '../inventory/offer-daily-limit.js';
 import type { RecipesService } from '../inventory/recipes.service.js';
 
@@ -48,9 +48,7 @@ describe('MenusService', () => {
       {
         costsOf: () => Promise.resolve(new Map()),
       } as unknown as RecipesService,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -630,7 +628,8 @@ describe('MenusService', () => {
 describe('MenusService 列表的圖片網址', () => {
   let client: PGlite;
   let service: MenusService;
-  const MENU_IMAGE = 'data:image/png;base64,iVBORw0KGgo=';
+  const MENU_IMAGE = storedImageUrl('menu');
+  const CATALOG_IMAGE = storedImageUrl('catalogItem');
 
   beforeAll(async () => {
     client = createPGlite();
@@ -641,9 +640,7 @@ describe('MenusService 列表的圖片網址', () => {
       {
         costsOf: () => Promise.resolve(new Map()),
       } as unknown as RecipesService,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -661,12 +658,17 @@ describe('MenusService 列表的圖片網址', () => {
     await client.close();
   });
 
-  it('菜單列表不載入圖片，網址和 withImageUrl 相同', async () => {
+  it('菜單列表回傳欄位存的圖片網址', async () => {
     const [menuRow] = await service.menus(ORG);
 
-    expect(menuRow).not.toHaveProperty('image');
-    expect(withImageRefUrl('menu', menuRow).imageUrl).toBe(
-      withImageUrl('menu', { id: 'menu', image: MENU_IMAGE }).imageUrl,
-    );
+    expect(menuRow.image).toBe(MENU_IMAGE);
+  });
+
+  it('更新菜單只收 menu 的上傳網址，原圖不變', async () => {
+    for (const image of [CATALOG_IMAGE, 'data:image/png;base64,iVBORw0KGgo='])
+      await expect(
+        service.updateMenu({ where: { id: 'menu' }, data: { image } }),
+      ).rejects.toMatchObject({ response: { code: 'imageUrlNotAllowed' } });
+    expect((await service.menu({ id: 'menu' }))?.image).toBe(MENU_IMAGE);
   });
 });

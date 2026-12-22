@@ -1430,17 +1430,24 @@ export class OrdersService {
       return station ? [{ id: item.id, station }] : [];
     });
 
+    const routedIds = routed.map(({ id }) => id);
+    const stationItemIds = routed
+      .filter(({ station }) => station === kitchenStationId)
+      .map(({ id }) => id);
+    const comboOptions = sql`jsonb_path_query(coalesce(${orderItem.addOns}, '[]'), '$[*] ? (exists(@.comboGroupId))') as option`;
+    const optionId = sql<string>`option ->> 'menuItemId'`;
+
+    // 套餐本身沒設工作站時只看選到的品項，否則每份套餐都會出現在每個工作站
     return or(
-      inArray(
-        orderItem.menuItemId,
-        routed
-          .filter(({ station }) => station === kitchenStationId)
-          .map(({ id }) => id),
+      inArray(orderItem.menuItemId, stationItemIds),
+      and(
+        notInArray(orderItem.menuItemId, routedIds),
+        sql`not exists (select 1 from ${comboOptions})`,
       ),
-      notInArray(
-        orderItem.menuItemId,
-        routed.map(({ id }) => id),
-      ),
+      sql`exists (select 1 from ${comboOptions} where ${or(
+        inArray(optionId, stationItemIds),
+        notInArray(optionId, routedIds),
+      )})`,
     )!;
   }
 

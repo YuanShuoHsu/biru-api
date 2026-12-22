@@ -26,6 +26,7 @@ import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attemp
 import type { UnitCode } from '../db/schema/inventory.js';
 import type { MemberTier } from '../db/schema/member-tiers.js';
 import type { PaymentMethod } from '../db/schema/orders.js';
+import type { RefundScope } from '../db/schema/refunds.js';
 import {
   memberRoleEnum,
   organization,
@@ -38,6 +39,7 @@ import {
   servingsReached,
 } from '../equipment/maintenance-due.js';
 import { I18nTranslations } from '../generated/i18n.generated.js';
+import { getRefundChannel } from '../orders/order-transitions.js';
 import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
 import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
@@ -1094,6 +1096,70 @@ export class MailsService {
           'mail.unmatched_payment_refund.trouble_hint',
           options,
         ),
+        url,
+      },
+    });
+  }
+
+  public async sendInvoiceIssueFailed({
+    alert,
+    path,
+    recipient: { email, lang: recipientLang },
+  }: {
+    alert: {
+      orderNumber: string;
+      organizationName: string;
+      rejection: string | null;
+      unissued: number;
+    };
+    path: string;
+    recipient: { email: string; lang: Language | null };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const translate = {
+      args: {
+        orderNumber: alert.orderNumber,
+        organizationName: alert.organizationName,
+        productName,
+        rejection: alert.rejection ?? '',
+        unissued: alert.unissued,
+      },
+      lang,
+    };
+    const text = (
+      key: keyof I18nTranslations['mail']['invoice_issue_failed'],
+    ) => this.i18n.t(`mail.invoice_issue_failed.${key}`, translate);
+
+    await this.sendOrThrow({
+      to: email,
+      subject: text('subject'),
+      template: 'digest',
+      context: {
+        action: text('action'),
+        groups: [
+          {
+            heading: text('details'),
+            items: [
+              text('unissued'),
+              text(alert.rejection ? 'rejection' : 'no_response'),
+            ],
+          },
+          {
+            heading: text('check'),
+            items: alert.rejection
+              ? [text('check_words'), text('check_buyer'), text('keep_hint')]
+              : [text('check_ecpay')],
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: text('intro'),
+        productName,
+        salutation: text('salutation'),
+        title: text('title'),
+        trouble_hint: text('trouble_hint'),
         url,
       },
     });
@@ -2414,6 +2480,52 @@ export class MailsService {
     });
   }
 
+  public async sendOrderCancelled({
+    awaitingOnlinePayment,
+    email,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+  }: {
+    awaitingOnlinePayment: boolean;
+    email: string;
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: { orderNumber, organizationName, productName },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.order_cancelled.subject', translate),
+      template: 'order-refund-notice',
+      context: {
+        action: this.i18n.t('mail.order_cancelled.action', options),
+        detail:
+          awaitingOnlinePayment &&
+          this.i18n.t('mail.order_cancelled.payment_hint', options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.order_cancelled.intro', translate),
+        productName,
+        refund_hint: this.i18n.t('mail.order_cancelled.reorder_hint', options),
+        salutation: this.i18n.t('mail.order_cancelled.salutation', translate),
+        title: this.i18n.t('mail.order_cancelled.title', options),
+        trouble_hint: this.i18n.t('mail.order_cancelled.trouble_hint', options),
+        url,
+      },
+    });
+  }
+
   public async sendOrderPaymentRefund({
     amount,
     currency,
@@ -2492,6 +2604,74 @@ export class MailsService {
           'mail.order_payment_refund.trouble_hint',
           options,
         ),
+        url,
+      },
+    });
+  }
+
+  public async sendOrderRefund({
+    amount,
+    currency,
+    email,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+    paymentMethod,
+    scope,
+  }: {
+    amount: string;
+    currency: string;
+    email: string;
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+    paymentMethod: PaymentMethod;
+    scope: RefundScope;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: {
+        amount: new Intl.NumberFormat(lang, {
+          currency,
+          style: 'currency',
+          trailingZeroDisplay: 'stripIfInteger',
+        }).format(Number(amount)),
+        orderNumber,
+        organizationName,
+        paymentMethod: this.i18n.t(
+          `common.reports.paymentMethods.${paymentMethod}`,
+          options,
+        ),
+        productName,
+      },
+      lang,
+    };
+    const channel =
+      paymentMethod === 'Cash' ? 'cash' : getRefundChannel(paymentMethod);
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.order_refund.subject', translate),
+      template: 'order-refund-notice',
+      context: {
+        action: this.i18n.t('mail.order_refund.action', options),
+        detail: this.i18n.t(`mail.order_refund.scopes.${scope}`, options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.order_refund.intro', translate),
+        productName,
+        refund_hint: this.i18n.t(
+          `mail.order_refund.channels.${channel}`,
+          translate,
+        ),
+        salutation: this.i18n.t('mail.order_refund.salutation', translate),
+        title: this.i18n.t('mail.order_refund.title', options),
+        trouble_hint: this.i18n.t('mail.order_refund.trouble_hint', options),
         url,
       },
     });

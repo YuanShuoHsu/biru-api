@@ -2625,6 +2625,34 @@ describe('PointsService.redeem', () => {
     onTestFinished(() => findFirst.mockRestore());
   };
 
+  it('只適用已停業門市的券不列出也不能兌換，不扣點', async () => {
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, closed_at) values
+        ('closed', '已停業', 'closed', now(), 'TW', '桃園市', '大園區', '中正東路二段', now())
+    `);
+    onTestFinished(async () => {
+      await client.exec(`delete from organization where id = 'closed'`);
+    });
+    await db
+      .update(schema.coupon)
+      .set({ applicableOrganizationIds: ['closed'] });
+
+    expect((await service.getAllMine(USER)).redeemableCoupons).toEqual([]);
+    await expect(service.redeem(USER, 'c1')).rejects.toMatchObject({
+      response: { code: 'notRedeemable' },
+    });
+    await staleRead();
+    await expect(service.redeem(USER, 'c1')).rejects.toMatchObject({
+      response: { code: 'notRedeemable' },
+    });
+    expect(await db.select().from(schema.userCoupon)).toHaveLength(0);
+    const [earn] = await db
+      .select()
+      .from(pointTransaction)
+      .where(eq(pointTransaction.id, 'earn'));
+    expect(earn.remainingPoints).toBe(20);
+  });
+
   it('兌換時優惠券剛被停用回 notRedeemable，不扣點也不發券', async () => {
     await staleRead();
     await db.update(schema.coupon).set({ isActive: false });

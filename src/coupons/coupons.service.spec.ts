@@ -290,6 +290,20 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
       ).rejects.toMatchObject({ response: { code: 'requiredSectionMissing' } });
     });
 
+    it('套餐裡的飲品算有點飲品，套餐裡的甜點不折', async () => {
+      const combo = {
+        ...line('combo', ['combos'], '300.00'),
+        comboMenuSectionIds: ['coffee', 'drinks', 'dessert'],
+      };
+
+      await expect(
+        applicableOf(birthdayGift, 'TWD', [combo, tart]),
+      ).resolves.toMatchObject({ discount: 70, itemDiscounts: [0, 70] });
+      await expect(
+        applicableOf(birthdayGift, 'TWD', [combo]),
+      ).rejects.toMatchObject({ response: { code: 'notApplicable' } });
+    });
+
     it('同一行沒折到的份也算', async () => {
       await expect(
         applicableOf(

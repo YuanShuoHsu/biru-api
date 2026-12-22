@@ -5,8 +5,17 @@ import { and, getTableName, gte, inArray, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { auditLog } from '../db/schema/audit.js';
+import { banner } from '../db/schema/banners.js';
+import {
+  catalogItem,
+  catalogModifier,
+  catalogSection,
+} from '../db/schema/catalog.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
+import { ingredient } from '../db/schema/inventory.js';
+import { menu } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
+import { storePhoto } from '../db/schema/store-photos.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -15,12 +24,22 @@ import { ImageStorageService } from './image-storage.service.js';
 import {
   IMAGE_KINDS,
   SWEPT_IMAGE_KINDS,
+  type ImageKind,
   type RetiredImageKind,
   type SweptImageKind,
 } from './image-url.js';
-import { IMAGE_TABLES } from './images.service.js';
 
 const GRACE_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const IMAGE_TABLES = {
+  menu,
+  banner,
+  storePhoto,
+  catalogSection,
+  catalogItem,
+  catalogModifier,
+  ingredient,
+} satisfies Record<ImageKind, unknown>;
 
 export const SWEPT_IMAGE_COLUMNS: {
   kind: Exclude<SweptImageKind, RetiredImageKind>;
@@ -49,7 +68,6 @@ export class ImageOrphansService {
     const listings: { kind: SweptImageKind; objects: _Object[] }[] = [];
     for (const kind of SWEPT_IMAGE_KINDS) {
       const objects = await this.imageStorageService.list(`${kind}/`);
-      if (!objects) return { applied: apply, kinds: [] };
       listings.push({ kind, objects });
     }
 
@@ -117,7 +135,7 @@ export class ImageOrphansService {
         this.db
           .select({ image: sql<string>`${column}` })
           .from(column.table)
-          .where(sql`starts_with(${column}, 'https://')`),
+          .where(sql`${column} ~ '^https?://'`),
       ),
       this.db
         .select({ image: deletedImage })
@@ -130,7 +148,7 @@ export class ImageOrphansService {
                 getTableName(column.table),
               ),
             ),
-            sql`starts_with(${deletedImage}, 'https://')`,
+            sql`${deletedImage} ~ '^https?://'`,
           ),
         ),
       this.db
@@ -143,7 +161,7 @@ export class ImageOrphansService {
               auditLog.resource,
               SWEPT_IMAGE_COLUMNS.map(({ kind }) => kind),
             ),
-            sql`starts_with(${replacedImage}, 'https://')`,
+            sql`${replacedImage} ~ '^https?://'`,
           ),
         ),
     ]);

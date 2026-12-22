@@ -189,6 +189,33 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "order_cancelled": {
+    "subject": "{organizationName}：订单 {orderNumber} 已取消",
+    "title": "订单已取消",
+    "intro": "{organizationName} 已取消您的订单 {orderNumber}，店家不会制作这张订单，请不用前往取餐。",
+    "payment_hint": "这张订单取消时还没有付款。如果您刚好完成了线上支付，款项会全额退回，并另外发邮件通知您。",
+    "reorder_hint": "如需餐点，请重新下单。",
+    "action": "查看订单",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "order_refund": {
+    "subject": "{organizationName}：订单 {orderNumber} 退款 {amount}",
+    "title": "订单退款通知",
+    "intro": "{organizationName} 已为您的订单 {orderNumber} 办理退款，这次的退款金额是 {amount}。",
+    "scopes": {
+      "full": "这张订单的商品已全部退款，订单已结束。如果您还没取餐，请不用前往。",
+      "partial": "这次只退部分商品，订单的其他商品不受影响。"
+    },
+    "channels": {
+      "cash": "款项由门店以现金退还，如果您还没收到，请联系门店。",
+      "ecpay": "款项已退回您付款的卡片（{paymentMethod}），到账时间依发卡银行的处理而定。",
+      "manual": "款项由门店通过{paymentMethod}退回，到账时间依支付平台的处理而定。"
+    },
+    "action": "查看订单",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "order_review_reply": {
     "subject": "{organizationName} 回复了您对订单 {orderNumber} 的反馈",
     "title": "店家已回复您的反馈",
@@ -248,7 +275,7 @@
     "due_soon": "{days} 天内到期：{count} 项",
     "item": "{equipment}：{task}（到期日 {date}）",
     "item_servings": "{equipment}：{task}（上次保养后已出餐 {servings} 份，周期 {interval} 份）",
-    "action": "查看仪表板",
+    "action": "查看设备",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -383,6 +410,23 @@
     "action": "查看发票报表",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}：订单 {orderNumber} 的发票没有开出来",
+    "title": "发票没有开出来",
+    "intro": "{organizationName} 的订单 {orderNumber} 已收款，但发票没有开出来。问题解决前，每天早上 9 点后会再提醒一次。",
+    "details": "目前状况",
+    "unissued": "未开立的发票：共 {unissued} 张",
+    "rejection": "绿界信息：{rejection}",
+    "no_response": "绿界没有回复开立结果。系统每 10 分钟会查证，但不会自动重开这张发票。",
+    "check": "要检查的项目",
+    "check_words": "到绿界厂商后台的字轨与配号设定，确认本期字轨已新增、已启用，而且号码还没用完。",
+    "check_buyer": "只有这张订单失败时，请核对客人的统一编号、载具或捐赠码。",
+    "check_ecpay": "请到绿界厂商后台，用收款时间与金额查询这张发票有没有开立。",
+    "keep_hint": "系统每 10 分钟会自动重开，请先不要到绿界后台另外开立，以免同一笔交易重复开发票。",
+    "action": "查看待处理",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
   },
   "smtp_test": {
     "subject": "{productName} SMTP 测试",

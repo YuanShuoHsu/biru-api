@@ -21,6 +21,7 @@ import { EcpayGetGovInvoiceWordSettingService } from './services/ecpay-get-gov-i
 import { EcpayGetInvoiceWordSettingService } from './services/ecpay-get-invoice-word-setting.service.js';
 import { EcpayGetIssueInvoiceService } from './services/ecpay-get-issue-invoice.service.js';
 import { EcpayInvalidInvoiceService } from './services/ecpay-invalid-invoice.service.js';
+import { EcpayInvoiceAlertsService } from './services/ecpay-invoice-alerts.service.js';
 import { EcpayInvoicePrintService } from './services/ecpay-invoice-print.service.js';
 import { EcpayIssueInvoiceService } from './services/ecpay-issue-invoice.service.js';
 import { EcpayOrderInvoiceService } from './services/ecpay-order-invoice.service.js';
@@ -32,6 +33,7 @@ import { EcpayUnmatchedPaymentService } from './services/ecpay-unmatched-payment
 import { EcpayQueryCreditDetailService } from './services/ecpay-query-credit-detail.service.js';
 import { EcpayQueryTradeInfoService } from './services/ecpay-query-trade-info.service.js';
 import { EcpaySyncInvoiceWordSettingsService } from './services/ecpay-sync-invoice-word-settings.service.js';
+import { EcpayTicketService } from './services/ecpay-ticket.service.js';
 import { EcpayUnpaidOrderReconcileService } from './services/ecpay-unpaid-order-reconcile.service.js';
 import { EcpayUpdateInvoiceWordStatusService } from './services/ecpay-update-invoice-word-status.service.js';
 import { InvoicePrinterService } from './services/invoice-printer.service.js';
@@ -88,12 +90,14 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayUnmatchedPaymentService,
     EcpayQueryCreditDetailService,
     EcpayQueryTradeInfoService,
+    EcpayTicketService,
     EcpayUnpaidOrderReconcileService,
     EcpayGetGovInvoiceWordSettingService,
     EcpayGetIssueInvoiceService,
     EcpayGetInvoiceWordSettingService,
     EcpayAddInvoiceWordSettingService,
     EcpayUpdateInvoiceWordStatusService,
+    EcpayInvoiceAlertsService,
     EcpayInvoicePrintService,
     EcpayIssueInvoiceService,
     EcpayOrderInvoiceService,

@@ -34,9 +34,9 @@ const PAGE_SIZE = 2;
 const OLD = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
 const RECENT = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
 
-const storageWith = (env: Record<string, string | undefined>) =>
+const storageWith = (env: Record<string, string>) =>
   new ImageStorageService({
-    get: (key: string) => env[key],
+    getOrThrow: (key: string) => env[key],
   } as unknown as ConfigService);
 
 describe('ImageOrphansService', () => {
@@ -146,7 +146,7 @@ describe('ImageOrphansService', () => {
     vi.restoreAllMocks();
   });
 
-  const createService = (env: Record<string, string | undefined> = S3_ENV) =>
+  const createService = (env: Record<string, string> = S3_ENV) =>
     new ImageOrphansService(db, storageWith(env));
 
   const kindOf = (
@@ -556,13 +556,42 @@ describe('ImageOrphansService', () => {
     warned.mockRestore();
   });
 
-  it('沒設定儲存空間時回傳空結果且不呼叫 S3', async () => {
-    const result = await createService({
-      ...S3_ENV,
-      S3_BUCKET: undefined,
-    }).sweep(true);
+  it('http 的 S3_PUBLIC_URL（本機儲存空間）：欄位、deleted_record 與異動紀錄的參照都不刪', async () => {
+    const httpUrl = 'http://127.0.0.1:54321/storage/v1/object/public/biru';
+    const httpService = new ImageOrphansService(
+      db,
+      storageWith({ ...S3_ENV, S3_PUBLIC_URL: httpUrl }),
+    );
+    await db.insert(schema.storePhoto).values({
+      id: 'http-photo',
+      alt: {},
+      image: `${httpUrl}/storePhoto/column.png`,
+    });
+    await db.insert(schema.deletedRecord).values({
+      batchId: 9,
+      tableName: 'store_photo',
+      recordId: 'http-deleted',
+      data: { id: 'http-deleted', image: `${httpUrl}/storePhoto/deleted.png` },
+    });
+    await db.insert(schema.auditLog).values({
+      id: 'http-audit',
+      actorName: 'admin',
+      actorEmail: 'admin@example.com',
+      action: 'update',
+      resource: 'storePhoto',
+      resourceId: 'http-photo',
+      changes: {
+        image: { before: `${httpUrl}/storePhoto/replaced.png`, after: null },
+      },
+    });
+    objects = {
+      'storePhoto/': ['column', 'deleted', 'replaced', 'orphan'].map(
+        (name) => ({ Key: `storePhoto/${name}.png`, LastModified: OLD }),
+      ),
+    };
 
-    expect(result).toEqual({ applied: true, kinds: [] });
-    expect(send).not.toHaveBeenCalled();
+    await httpService.sweep(true);
+
+    expect(deletedKeys()).toEqual(['storePhoto/orphan.png']);
   });
 });

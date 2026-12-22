@@ -131,7 +131,7 @@ const createService = (
       cupSize: full.catalogModifier?.cupSize ?? null,
       customerProvidedCup: full.catalogModifier?.customerProvidedCup ?? false,
       servingTemperatures: full.catalogModifier?.servingTemperatures ?? null,
-      imageRef: null,
+      image: null,
       sortOrder: index,
       createdAt: EPOCH,
       updatedAt: EPOCH,
@@ -255,12 +255,14 @@ const createService = (
               addOnMenuSectionId?: string | null;
             }[]
           ).map(({ menuItemId, addOnMenuItemId, addOnMenuSectionId }) => ({
+            price: null,
             catalogItemId: catalogIdOf(menuItemId),
             addOnCatalogItemId: catalogIdOf(addOnMenuItemId),
             addOnCatalogSectionId: addOnMenuSectionId ?? null,
           })),
         ),
       },
+      catalogItemComboGroup: { findMany: vi.fn().mockResolvedValue([]) },
       takeawayPackaging: { findFirst: findTakeawayPackaging },
       offer: {
         findMany: vi.fn().mockResolvedValue(

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -9,15 +9,13 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../../common/utils/i18n-literal-args.js';
-import { notBanned } from '../../common/utils/users.js';
 import {
   ecpayPaymentAttempt,
   type EcpayAttemptRefundReason,
   type EcpayAttemptRefundStatus,
 } from '../../db/schema/ecpay-payment-attempts.js';
 import { order, type PaymentMethod } from '../../db/schema/orders.js';
-import { member, organization } from '../../db/schema/organizations.js';
-import { user } from '../../db/schema/users.js';
+import { organization } from '../../db/schema/organizations.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 import type { Language } from '../../db/schema/enums.js';
@@ -27,6 +25,10 @@ import { notFoundError } from '../../orders/order-errors.js';
 import { NotificationsService } from '../../push/notifications.service.js';
 
 import { conflictError } from '../refund-errors.js';
+import {
+  type AlertRecipient,
+  findAlertRecipients,
+} from '../utils/alert-recipients.js';
 
 const ALERT_PUSH_TTL_SECONDS = 24 * 60 * 60;
 
@@ -170,7 +172,7 @@ export class EcpayUnmatchedPaymentService {
             orderNumber: confirmationNumber ?? orderNumber,
             refundStatus: alert.refundStatus,
           },
-          await this.recipients(alert.organizationId, now),
+          await findAlertRecipients(this.db, alert.organizationId, now),
         );
       } catch (error) {
         this.logger.error(
@@ -181,30 +183,9 @@ export class EcpayUnmatchedPaymentService {
     }
   }
 
-  // 只通知店長（owner）與平台管理員：退款牽涉金流，店員不參與
-  private async recipients(organizationId: string, now: Date) {
-    return this.db
-      .selectDistinct({ email: user.email, id: user.id, lang: user.lang })
-      .from(user)
-      .leftJoin(
-        member,
-        and(
-          eq(member.userId, user.id),
-          eq(member.organizationId, organizationId),
-          eq(member.role, 'owner'),
-        ),
-      )
-      .where(
-        and(
-          or(eq(user.role, 'admin'), eq(member.role, 'owner')),
-          notBanned(now),
-        ),
-      );
-  }
-
   private async notify(
     alert: UnmatchedPaymentAlert,
-    recipients: Awaited<ReturnType<typeof this.recipients>>,
+    recipients: AlertRecipient[],
   ): Promise<void> {
     const path = ordersPath(alert.organizationSlug, alert.orderNumber);
 

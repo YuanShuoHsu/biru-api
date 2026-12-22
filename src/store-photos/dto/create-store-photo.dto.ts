@@ -4,18 +4,12 @@ import {
   IsBoolean,
   IsInt,
   IsString,
-  Matches,
   Max,
-  MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
 
-import {
-  IMAGE_ALT_MAX_LENGTH,
-  IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_INPUT_PATTERN,
-} from '../../common/constants/image.js';
+import { IMAGE_ALT_MAX_LENGTH } from '../../common/constants/image.js';
 import {
   IsCompleteLocalizedText,
   IsLocalizedText,
@@ -25,10 +19,8 @@ import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
 
 export class CreateStorePhotoDto {
-  @ApiProperty({ description: '圖片來源（data URL）' })
+  @ApiProperty({ description: '上傳端點回傳的圖片網址' })
   @IsString()
-  @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_INPUT_PATTERN)
   image: string;
 
   @ApiProperty({

@@ -3,6 +3,15 @@
     "title": "{organizationName}: your order is ready",
     "body": "Order {orderNumber} is ready. Please collect it at the pickup point."
   },
+  "order_cancelled": {
+    "title": "{organizationName}: your order has been cancelled",
+    "body": "The store has cancelled order {orderNumber}, so there is no need to come in for pickup. If you would still like to order, please place a new one."
+  },
+  "order_refunded": {
+    "title": "{organizationName}: order refund",
+    "body_full": "Order {orderNumber} has been fully refunded. This refund: {amount} ({paymentMethod}). If you have not picked it up yet, there is no need to come in.",
+    "body_partial": "Part of order {orderNumber} has been refunded: {amount} ({paymentMethod}). The other items are not affected."
+  },
   "waitlist_called": {
     "title": "{organizationName}: it's your turn",
     "body": "Now calling {ticketNumber}. Please check in at the counter."
@@ -22,6 +31,11 @@
   "staff_printer_offline": {
     "title": "{organizationName}: invoice printer offline",
     "body": "The invoice printer isn't responding. Check its power and network."
+  },
+  "staff_invoice_failed": {
+    "title": "{organizationName}: invoice not issued",
+    "body": "ECPay didn't return a result for the invoice of order {orderNumber}. The system checks with ECPay every 10 minutes. Invoices not issued: {unissued}.",
+    "body_rejected": "ECPay rejected the invoice for order {orderNumber}: {rejection}. The system tries again every 10 minutes. Invoices not issued: {unissued}."
   },
   "staff_order_problem": {
     "title": "{organizationName}: payment problem",

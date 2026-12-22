@@ -34,6 +34,46 @@ describe('CreateOrderItemDto modifiers', () => {
   });
 });
 
+describe('CreateOrderItemDto addOns', () => {
+  const addOnErrorsOf = (...addOns: object[]) =>
+    validate(
+      plainToInstance(CreateOrderItemDto, {
+        addOns: addOns.map((addOn) => ({ modifiers: {}, ...addOn })),
+        menuItemId: 'combo',
+        modifiers: {},
+        quantity: 1,
+      }),
+    );
+
+  it('accepts the same item in different combo groups and as an add-on', async () => {
+    expect(
+      await addOnErrorsOf(
+        { comboGroupId: 'first', menuItemId: 'latte' },
+        { comboGroupId: 'second', menuItemId: 'latte' },
+        { menuItemId: 'latte' },
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['the same combo group', 'first', 'first'],
+    ['add-ons', undefined, null],
+  ])('rejects the same item twice in %s', async (_name, first, second) => {
+    expect(
+      await addOnErrorsOf(
+        { comboGroupId: first, menuItemId: 'latte' },
+        { comboGroupId: second, menuItemId: 'latte' },
+      ),
+    ).toMatchObject([{ constraints: { arrayUnique: expect.any(String) } }]);
+  });
+
+  it.each(['', 1])('rejects comboGroupId %j', async (comboGroupId) => {
+    expect(
+      await addOnErrorsOf({ comboGroupId, menuItemId: 'latte' }),
+    ).toHaveLength(1);
+  });
+});
+
 describe('CreateOrderDto customer', () => {
   const customerErrorsOf = async (customer: unknown) =>
     (

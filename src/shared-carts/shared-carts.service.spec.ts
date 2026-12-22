@@ -1,7 +1,6 @@
 import { randomInt } from 'node:crypto';
 
 import type { NotFoundException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import type { PGlite } from '@electric-sql/pglite';
@@ -10,15 +9,21 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
+import {
+  catalogItemComboChoice,
+  catalogItemComboGroup,
+} from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
+import { menuItem } from '../db/schema/menus.js';
 import {
   sharedCart,
   sharedCartItem,
   sharedCartParticipant,
 } from '../db/schema/shared-carts.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
+import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
 import { issueOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
@@ -137,9 +142,7 @@ describe('SharedCartsService', () => {
       new OrderQrService(db as unknown as DrizzleDB),
       new OrderPricingService(db as unknown as DrizzleDB),
       eventEmitter,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ($1, 'Biru', $2, now(), 'TW', '桃園市', '大園區', '中正東路一段', 10)`,
@@ -1756,7 +1759,7 @@ describe('SharedCartsService', () => {
   });
 
   describe('items', () => {
-    const item = (menuItemId = 'latte', quantity = 1) => ({
+    const item = (menuItemId = 'latte', quantity = 1): CreateOrderItemDto => ({
       addOns: [],
       menuItemId,
       modifiers: {},
@@ -1842,6 +1845,59 @@ describe('SharedCartsService', () => {
         [true, 2],
         [true, 3],
       ]);
+    });
+
+    it('keeps the same item chosen in two combo groups and reprices the line', async () => {
+      const catalogIdOf = async (id: string) =>
+        (
+          await db
+            .select({ catalogItemId: menuItem.catalogItemId })
+            .from(menuItem)
+            .where(eq(menuItem.id, id))
+        )[0].catalogItemId!;
+      const groupIds = ['first-drink', 'second-drink'];
+      await db.insert(catalogItemComboGroup).values(
+        await Promise.all(
+          groupIds.map(async (id) => ({
+            id,
+            catalogItemId: await catalogIdOf('cake'),
+            displayName: {},
+            includedPrice: '90',
+          })),
+        ),
+      );
+      try {
+        await db.insert(catalogItemComboChoice).values(
+          await Promise.all(
+            groupIds.map(async (id) => ({
+              id,
+              catalogItemComboGroupId: id,
+              choiceCatalogItemId: await catalogIdOf('latte'),
+            })),
+          ),
+        );
+        const host = await startPickup();
+        const addOns = groupIds.map((comboGroupId) => ({
+          comboGroupId,
+          menuItemId: 'latte',
+          modifiers: {},
+        }));
+
+        const { cart } = await addItems(host, [{ ...item('cake'), addOns }]);
+        expect(cart.items).toMatchObject([{ addOns, unitPrice: '100.00' }]);
+
+        await db.update(catalogItemComboGroup).set({ includedPrice: '80' });
+        const repriced = await addItems(host, [item('latte')]);
+        expect(repriced.cart.items[0].unitPrice).toBe('120.00');
+
+        await expect(
+          addItems(host, [{ ...item('cake'), addOns: [addOns[0]] }]),
+        ).rejects.toMatchObject({
+          response: { code: 'menuItemOptionsInvalid' },
+        });
+      } finally {
+        await db.delete(catalogItemComboGroup);
+      }
     });
 
     const carryOver = (

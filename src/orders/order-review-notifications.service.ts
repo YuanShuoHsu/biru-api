@@ -11,8 +11,7 @@ import {
 } from '../events/order-review-replied.event.js';
 import { MailsService } from '../mails/mails.service.js';
 
-import { orderAccessToken } from './order-access-token.js';
-import { ORDER_PAGE_MODES } from './order-page-modes.js';
+import { orderCompletePath } from './order-complete-path.js';
 
 @Injectable()
 export class OrderReviewNotificationsService {
@@ -49,16 +48,16 @@ export class OrderReviewNotificationsService {
       if (!email || !review.reply) return;
 
       const { id, locale, mode, orderNumber, seller, user } = review.order;
-      const search = new URLSearchParams({
-        orderId: id,
-        accessToken: orderAccessToken(id),
-      });
       await this.mails.sendOrderReviewReply({
         email,
         lang: user?.lang ?? locale,
         orderNumber,
         organizationName: seller.name,
-        path: `/order/${ORDER_PAGE_MODES[mode]}/${encodeURIComponent(seller.slug)}/complete?${search}`,
+        path: orderCompletePath({
+          mode,
+          orderId: id,
+          organizationSlug: seller.slug,
+        }),
         reply: review.reply,
       });
     } catch (error) {

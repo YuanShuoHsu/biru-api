@@ -354,7 +354,7 @@ export class TasksService {
     }
   }
 
-  @Cron('0 9 1 1,3,5,7,9,11 *', {
+  @Cron('0 9 1-15 1,3,5,7,9,11 *', {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
   })

@@ -167,6 +167,50 @@ describe('OrderDetailPrintService（PGlite）', () => {
     expect(entry.receipt).not.toContain('<image');
   });
 
+  it('套餐選項只印加價、客製另外印價格，沒加價的不印 0 元', async () => {
+    const printer = await addPrinter();
+    await addOrder();
+    const optionOf = (
+      menuItemName: string,
+      unitPrice: string,
+      modifiers: object[],
+    ) => ({
+      comboGroupId: menuItemName,
+      listPrice: '120.00',
+      menuItemId: menuItemName,
+      menuItemName,
+      modifiers,
+      unitPrice,
+    });
+    await client.query(
+      `insert into order_item (id, order_id, menu_item_id, menu_item_name, unit_price, order_quantity, add_ons)
+       values ('set', 'o1', 'set', '套餐', 345, 1, $1)`,
+      [
+        JSON.stringify([
+          optionOf('義大利麵', '0.00', []),
+          optionOf('拿鐵', '45.00', [
+            { modifierName: '大杯', priceAdjustment: '20.00' },
+            { modifierName: '自備杯', priceAdjustment: '-5.00' },
+          ]),
+          optionOf('美式', '-5.00', [
+            { modifierName: '自備杯', priceAdjustment: '-5.00' },
+          ]),
+        ]),
+      ],
+    );
+
+    await service.enqueue('biru', 'o1');
+    const [entry] = await service.poll(printer);
+
+    expect(linesOf(entry.receipt)).toEqual(
+      expect.arrayContaining([
+        '  + 義大利麵',
+        '  + 拿鐵 +30 / 大杯 +20 / 自備杯 -5',
+        '  + 美式 / 自備杯 -5',
+      ]),
+    );
+  });
+
   it('退款後列出退了幾份、已退款與退款後金額，還沒確認的退款不列', async () => {
     const printer = await addPrinter();
     await addOrder();

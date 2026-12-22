@@ -50,7 +50,6 @@ import {
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
-import { withImageUrl } from '../images/image-url.js';
 
 import {
   AnimalOriginsDto,
@@ -114,9 +113,9 @@ const omitPurchasing = (dto: IngredientResponseDto): IngredientResponseDto =>
     url: undefined,
   });
 
-const withIngredientImageUrl = <T extends { id: string; image: string | null }>(
+const withIngredientImageUrl = <T extends { image: string | null }>(
   row: T,
-) => ({ ...row, imageUrl: withImageUrl('ingredient', row).imageUrl });
+) => ({ ...row, imageUrl: row.image });
 
 // 自製半成品的標示由來源食譜推算，所以只存預設值
 const UNLABELED = {
@@ -396,8 +395,7 @@ export class IngredientsService {
     await this.assertSupplierInOrganization(dto.supplierId, organizationId);
     if (dto.recipeId)
       await this.assertSourceRecipe(organizationId, dto.recipeId, dto.unitCode);
-    if (dto.image)
-      dto.image = await this.imageStorage.store('ingredient', dto.image);
+    this.imageStorage.requireUploaded('ingredient', dto.image);
 
     const created = await this.db.transaction(async (tx) => {
       await tx
@@ -489,8 +487,7 @@ export class IngredientsService {
         dto.unitCode ?? existing.unitCode,
         ingredientId,
       );
-    if (dto.image)
-      dto.image = await this.imageStorage.store('ingredient', dto.image);
+    this.imageStorage.requireUploaded('ingredient', dto.image);
 
     const counted = await this.db.transaction(async (tx) => {
       const [row] = Object.keys(dto).length

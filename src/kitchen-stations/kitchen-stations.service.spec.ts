@@ -35,6 +35,7 @@ describe('KitchenStationsService（PGlite）', () => {
       { emit: vi.fn() } as unknown as EventEmitter2,
       {} as never,
       {} as never,
+      {} as never,
     );
   }, 60_000);
 
@@ -168,5 +169,54 @@ describe('KitchenStationsService（PGlite）', () => {
     await expect(service.findAll('org')).resolves.toMatchObject([
       { id: station.id, name: '甜點' },
     ]);
+  });
+
+  it('還原時接回仍未指定工作站的分類與品項，不蓋掉後來改選的，異動紀錄不含引用', async () => {
+    const station = await service.create('org', '甜點');
+    const bar = await service.create('org', '吧台');
+    await client.exec(`
+      insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
+      insert into menu_section (id, menu_id, name, kitchen_station_id) values ('food', 'menu', '{"zh-TW":"餐點"}', '${station.id}');
+      insert into menu_item (id, menu_id, menu_section_id, name, kitchen_station_id) values
+        ('cake', 'menu', 'food', '{"zh-TW":"蛋糕"}', '${station.id}'),
+        ('cookie', 'menu', 'food', '{"zh-TW":"餅乾"}', '${station.id}'),
+        ('gone', 'menu', 'food', '{"zh-TW":"布丁"}', '${station.id}'),
+        ('unassigned', 'menu', 'food', '{"zh-TW":"麵包"}', null);
+    `);
+
+    await service.remove('org', station.id);
+    await client.exec(`
+      update menu_item set kitchen_station_id = '${bar.id}' where id = 'cookie';
+      delete from menu_item where id = 'gone';
+    `);
+    const {
+      rows: [{ batch_id: batchId }],
+    } = await client.query<{ batch_id: number }>(
+      `select batch_id from deleted_record where record_id = $1`,
+      [station.id],
+    );
+    await deletedRecords.restore([batchId], {
+      id: 'admin',
+      name: 'admin',
+      email: 'admin@example.com',
+    });
+
+    const linked = await client.query(
+      `select id, kitchen_station_id from menu_section union all select id, kitchen_station_id from menu_item order by id`,
+    );
+    expect(linked.rows).toEqual([
+      { id: 'cake', kitchen_station_id: station.id },
+      { id: 'cookie', kitchen_station_id: bar.id },
+      { id: 'food', kitchen_station_id: station.id },
+      { id: 'unassigned', kitchen_station_id: null },
+    ]);
+    const {
+      rows: [{ changes }],
+    } = await client.query<{ changes: Record<string, unknown> }>(
+      `select changes from audit_log where resource_id = $1`,
+      [station.id],
+    );
+    expect(changes).toHaveProperty('name');
+    expect(JSON.stringify(changes)).not.toMatch(/references|cake/i);
   });
 });

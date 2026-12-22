@@ -180,9 +180,8 @@ describe('StoreCatalogService', () => {
     expect(total).toBe(5);
     expect(data[0]).toMatchObject({
       catalogSectionName: name('飲品'),
-      imageRef: null,
+      image: null,
     });
-    expect(data[0]).not.toHaveProperty('image');
   });
 
   it('attaches the store’s listing and its first offer', async () => {
@@ -294,6 +293,29 @@ describe('StoreCatalogService', () => {
     expect(await ids({ quickFilterValue: '烏龍' })).toEqual(['local-tea']);
   });
 
+  it('finds items by price and by the listed, exclusive and discontinued labels in the quick search', async () => {
+    expect(await ids({ quickFilterValue: '130' })).toEqual(['latte']);
+    expect(await ids({ quickFilterValue: '140' })).toEqual(['mocha']);
+    expect(
+      await ids({
+        quickFilterEnums: ['listed:false'],
+        quickFilterValue: '未上架',
+      }),
+    ).toEqual(['americano', 'bagel', 'local-tea']);
+    expect(
+      await ids({
+        quickFilterEnums: ['exclusive:true'],
+        quickFilterValue: '門市獨家',
+      }),
+    ).toEqual(['local-tea']);
+    expect(
+      await ids({
+        quickFilterEnums: ['discontinued:true'],
+        quickFilterValue: '停止供應',
+      }),
+    ).toEqual(['bagel']);
+  });
+
   it('sorts by the chosen field with empty values last', async () => {
     expect(
       await ids({ sortBy: 'suggestedPrice', sortDirection: 'desc' }),
@@ -330,7 +352,7 @@ describe('StoreCatalogService', () => {
       ['food', { hidden: false, kitchenStationId: null }],
       ['local', { hidden: false, kitchenStationId: null }],
     ]);
-    expect(sections[0]).not.toHaveProperty('image');
+    expect(sections[0].image).toBeNull();
   });
 
   it('marks sections and items the customer cannot see because a parent section is hidden', async () => {

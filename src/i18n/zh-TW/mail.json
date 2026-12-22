@@ -189,6 +189,33 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "order_cancelled": {
+    "subject": "{organizationName}：訂單 {orderNumber} 已取消",
+    "title": "訂單已取消",
+    "intro": "{organizationName} 已取消您的訂單 {orderNumber}，店家不會製作這張訂單，請不用前往取餐。",
+    "payment_hint": "這張訂單取消時還沒有付款。如果您剛好完成了線上付款，款項會全額退回，並另外寄信通知您。",
+    "reorder_hint": "如需餐點，請重新下單。",
+    "action": "查看訂單",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "order_refund": {
+    "subject": "{organizationName}：訂單 {orderNumber} 退款 {amount}",
+    "title": "訂單退款通知",
+    "intro": "{organizationName} 已為您的訂單 {orderNumber} 辦理退款，這次的退款金額是 {amount}。",
+    "scopes": {
+      "full": "這張訂單的品項已全部退款，訂單已結束。如果您還沒取餐，請不用前往。",
+      "partial": "這次只退部分品項，訂單的其他品項不受影響。"
+    },
+    "channels": {
+      "cash": "款項由門市以現金退還，如果您還沒收到，請洽門市。",
+      "ecpay": "款項已退回您付款的卡片（{paymentMethod}），入帳時間依發卡銀行的作業而定。",
+      "manual": "款項由門市透過{paymentMethod}退回，入帳時間依付款平台的作業而定。"
+    },
+    "action": "查看訂單",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "order_review_reply": {
     "subject": "{organizationName} 回覆了您對訂單 {orderNumber} 的回饋",
     "title": "店家已回覆您的回饋",
@@ -248,7 +275,7 @@
     "due_soon": "{days} 天內到期：{count} 項",
     "item": "{equipment}：{task}（到期日 {date}）",
     "item_servings": "{equipment}：{task}（上次保養後已出餐 {servings} 份，週期 {interval} 份）",
-    "action": "查看儀表板",
+    "action": "查看設備",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
@@ -381,6 +408,23 @@
     },
     "more": "另有 {count} 筆",
     "action": "查看發票報表",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}：訂單 {orderNumber} 的發票沒有開出來",
+    "title": "發票沒有開出來",
+    "intro": "{organizationName} 的訂單 {orderNumber} 已收款，但發票沒有開出來。問題解決前，每天早上 9 點後會再提醒一次。",
+    "details": "目前狀況",
+    "unissued": "未開立的發票：共 {unissued} 張",
+    "rejection": "綠界訊息：{rejection}",
+    "no_response": "綠界沒有回覆開立結果。系統每 10 分鐘會查證，但不會自動重開這張發票。",
+    "check": "要檢查的項目",
+    "check_words": "到綠界廠商後台的字軌與配號設定，確認本期字軌已新增、已啟用，而且號碼還沒用完。",
+    "check_buyer": "只有這張訂單失敗時，請核對客人的統一編號、載具或捐贈碼。",
+    "check_ecpay": "請到綠界廠商後台，用收款時間與金額查詢這張發票有沒有開立。",
+    "keep_hint": "系統每 10 分鐘會自動重開，請先不要到綠界後台另外開立，以免同一筆交易重複開發票。",
+    "action": "查看待處理",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },

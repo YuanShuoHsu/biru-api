@@ -24,9 +24,6 @@ const REQUIRED = {
   MAIL_HOST: 'smtp.example.com',
   MAIL_USER: 'mailer@example.com',
   MAIL_PASS: 'mail-password',
-};
-
-const S3 = {
   S3_ENDPOINT: 'https://ref.supabase.co/storage/v1/s3',
   S3_REGION: 'ap-northeast-1',
   S3_ACCESS_KEY_ID: 's3-access-key',
@@ -40,10 +37,15 @@ const VAPID = {
   VAPID_PRIVATE_KEY: Buffer.alloc(32, 7).toString('base64url'),
 };
 
+const TICKET = {
+  ECPAY_TICKET_HASH_KEY: 'k'.repeat(16),
+  ECPAY_TICKET_HASH_IV: 'v'.repeat(16),
+};
+
 const FULL = {
   ...REQUIRED,
-  ...S3,
   ...VAPID,
+  ...TICKET,
   ECPAY_CREDIT_CHECK_CODE: '59997889',
   CRON_ENABLED: 'true',
   COOKIE_PREFIX: 'biru-stage',
@@ -97,21 +99,18 @@ describe('envSchema', () => {
     ]);
   });
 
-  it('fails each missing S3 variable when only some are set', () => {
-    const { S3_BUCKET: _bucket, S3_PUBLIC_URL: _publicUrl, ...partial } = S3;
-    expect(failing({ ...REQUIRED, ...partial })).toEqual([
-      'S3_BUCKET',
-      'S3_PUBLIC_URL',
-    ]);
-    expect(failing({ ...REQUIRED, ...S3, S3_REGION: '' })).toEqual([
-      'S3_REGION',
-    ]);
-  });
+  it.each(['S3_ENDPOINT', 'S3_PUBLIC_URL'])(
+    'accepts an http %s except in production',
+    (name) => {
+      const env = { ...REQUIRED, [name]: 'http://127.0.0.1:54321/storage' };
 
-  it('treats empty S3 variables as unset', () => {
-    const empty = Object.fromEntries(Object.keys(S3).map((key) => [key, '']));
-    expect(failing({ ...REQUIRED, ...empty })).toEqual([]);
-  });
+      expect(failing(env)).toEqual([]);
+      expect(failing({ ...env, NODE_ENV: 'production' })).toEqual([name]);
+      expect(
+        failing({ ...REQUIRED, [name]: undefined, NODE_ENV: 'production' }),
+      ).toEqual([name]);
+    },
+  );
 
   it('fails each missing VAPID variable when only some are set, and treats empty ones as unset', () => {
     expect(
@@ -122,6 +121,19 @@ describe('envSchema', () => {
         ...REQUIRED,
         NEXT_PUBLIC_VAPID_PUBLIC_KEY: '',
         VAPID_PRIVATE_KEY: '',
+      }),
+    ).toEqual([]);
+  });
+
+  it('fails the missing ECPay ticket key when only one is set, and treats empty ones as unset', () => {
+    expect(
+      failing({ ...REQUIRED, ...TICKET, ECPAY_TICKET_HASH_IV: undefined }),
+    ).toEqual(['ECPAY_TICKET_HASH_IV']);
+    expect(
+      failing({
+        ...REQUIRED,
+        ECPAY_TICKET_HASH_KEY: '',
+        ECPAY_TICKET_HASH_IV: '',
       }),
     ).toEqual([]);
   });
@@ -151,6 +163,7 @@ describe('envSchema', () => {
     ['S3_PUBLIC_URL', 'storage/v1/object/public/images'],
     ['FALLBACK_LANGUAGE', 'zh-HK'],
     ['ECPAY_OPERATION_MODE', 'production'],
+    ['ECPAY_TICKET_HASH_KEY', 'too-short'],
     ['PORT', 'abc'],
     ['PORT', '65536'],
     ['PORT', '0'],
@@ -199,7 +212,6 @@ describe('ConfigModule with envSchema', () => {
   it('refuses to start, naming every failing variable without its value', async () => {
     const error = await boot({
       ...REQUIRED,
-      ...S3,
       DATABASE_URL: undefined,
       ECPAY_INVOICE_HASH_KEY: undefined,
       NEXT_URL: 'secret-looking-next-url',
@@ -224,7 +236,7 @@ describe('ConfigModule with envSchema', () => {
       'secret-port',
       'secret-field-key',
       REQUIRED.ECPAY_BASE_HASH_KEY,
-      S3.S3_SECRET_ACCESS_KEY,
+      REQUIRED.S3_SECRET_ACCESS_KEY,
     ])
       expect(message).not.toContain(value);
   });

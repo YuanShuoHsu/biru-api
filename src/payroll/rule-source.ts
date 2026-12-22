@@ -7,6 +7,11 @@ export const HOLIDAY_CALENDAR_DATASET = '14718';
 export const PENSION_GRADE_DATASET = '6274';
 export const MINIMUM_WAGE_DATASET = '6281';
 export const OCCUPATIONAL_RATE_DATASET = '6262';
+export const OUTDATABLE_GRADES = [
+  'laborGrades',
+  'occupationalGrades',
+  'healthGrades',
+] as const;
 
 export interface DataGovResource {
   description: string;

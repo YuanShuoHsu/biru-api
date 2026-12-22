@@ -932,6 +932,53 @@ describe('SalesReportService', () => {
     ]);
   });
 
+  it('套餐列只留份數，營收扣掉加購後依單點價加客製的比例分給選到的品項', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('combo', 'Combo', 'combo', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await addOrder('combo-order', { sellerId: 'combo', subtotal: 330 });
+    await addOrderItem('combo-line', 'combo-order', 'set', '套餐', 1, 330, [
+      {
+        comboGroupId: 'main',
+        listPrice: '220.00',
+        menuItemId: 'pasta',
+        menuItemName: '義大利麵',
+        modifiers: [],
+        unitPrice: '0.00',
+      },
+      {
+        comboGroupId: 'drink',
+        listPrice: '120.00',
+        menuItemId: 'mocha',
+        menuItemName: '摩卡',
+        modifiers: [{ priceAdjustment: '20.00' }],
+        unitPrice: '50.00',
+      },
+      {
+        menuItemId: 'cookie',
+        menuItemName: '餅乾',
+        modifiers: [{ priceAdjustment: '5.00' }],
+        unitPrice: '25.00',
+      },
+    ]);
+
+    const { rows, totals } = await service.getSalesReport('combo', {
+      ...range,
+      groupBy: 'menuItem',
+    });
+
+    expect(
+      rows.map(({ key, quantity, revenue }) => [key, quantity, revenue]),
+    ).toEqual([
+      ['pasta', 1, 183.33],
+      ['mocha', 1, 116.67],
+      ['cookie', 1, 30],
+      ['set', 1, 0],
+    ]);
+    expect(totals.revenue).toBe(330);
+  });
+
   it('每行都有記錄折扣的訂單依各行折扣歸屬，有任一行沒記錄的訂單仍依小計分攤', async () => {
     const { rows, totals } = await service.getSalesReport('lines', {
       ...range,

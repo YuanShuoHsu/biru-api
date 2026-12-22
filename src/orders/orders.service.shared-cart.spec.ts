@@ -138,7 +138,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
       orderPricing,
       eventEmitter,
       {
-        withoutExternalUrl: (image: string | null) => image,
+        publicMemberImage: (image: string | null) => image,
       } as ImageStorageService,
     );
     orders = new OrdersService(

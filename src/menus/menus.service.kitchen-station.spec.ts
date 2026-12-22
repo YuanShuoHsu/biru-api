@@ -1,12 +1,11 @@
 import type { PGlite } from '@electric-sql/pglite';
-import type { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 import type { RecipesService } from '../inventory/recipes.service.js';
 
 import { MenusService } from './menus.service.js';
@@ -32,9 +31,7 @@ describe('MenusService 指定品項的工作站', () => {
       {
         costsOf: () => Promise.resolve(new Map()),
       } as unknown as RecipesService,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
 
     await client.exec(`

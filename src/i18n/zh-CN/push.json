@@ -3,6 +3,15 @@
     "title": "{organizationName}：餐点好了",
     "body": "{orderNumber} 号餐点好了，请到取餐处取餐。"
   },
+  "order_cancelled": {
+    "title": "{organizationName}：订单已取消",
+    "body": "{orderNumber} 号订单已由店家取消，请不用前往取餐。如需餐点，请重新下单。"
+  },
+  "order_refunded": {
+    "title": "{organizationName}：订单退款通知",
+    "body_full": "{orderNumber} 号订单已全部退款，这次退 {amount}（{paymentMethod}）。如果还没取餐，请不用前往。",
+    "body_partial": "{orderNumber} 号订单部分退款 {amount}（{paymentMethod}），其他商品不受影响。"
+  },
   "waitlist_called": {
     "title": "{organizationName}：轮到您了",
     "body": "现在叫号 {ticketNumber}，请至柜台报到。"
@@ -22,6 +31,11 @@
   "staff_printer_offline": {
     "title": "{organizationName}：发票机离线",
     "body": "发票机没有响应，请检查电源与网络。"
+  },
+  "staff_invoice_failed": {
+    "title": "{organizationName}：发票没有开出来",
+    "body": "订单 {orderNumber} 的发票送出后没有收到绿界的结果，系统每 10 分钟会向绿界查证。目前共有 {unissued} 张未开立。",
+    "body_rejected": "订单 {orderNumber} 的发票被绿界拒绝：{rejection}。系统每 10 分钟会再试一次，目前共有 {unissued} 张未开立。"
   },
   "staff_order_problem": {
     "title": "{organizationName}：付款异常",

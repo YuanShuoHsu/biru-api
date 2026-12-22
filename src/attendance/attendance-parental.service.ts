@@ -78,7 +78,7 @@ import {
   ReviewAttendanceRequestDto,
   reviewReasonOf,
 } from './dto/review-attendance-request.dto.js';
-import { requireEmployee } from './employee-lookup.js';
+import { findEmployeeById, requireEmployee } from './employee-lookup.js';
 import { anniversary, calendarLeaveMinutes } from './leave-rules.js';
 import { parentalLeaveErrors } from './parental-leave.js';
 import {
@@ -205,15 +205,7 @@ export class AttendanceParentalService {
   ) {
     return (restored?.tx ?? this.db).transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       if (!employee) throw notFoundError();
       await assertIndependentReview(tx, actor, 'parentalChild', [
         employee.userId,

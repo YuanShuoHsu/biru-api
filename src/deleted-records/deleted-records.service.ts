@@ -57,6 +57,7 @@ import {
 import { auditLog, type AuditedResource } from '../db/schema/audit.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
 import type { LocalizedText } from '../db/schema/enums.js';
+import { ingredient } from '../db/schema/inventory.js';
 import { menu } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { PAYROLL_EARNING_CATEGORIES } from '../db/schema/payroll.js';
@@ -68,6 +69,7 @@ import {
 import { SWEPT_IMAGE_COLUMNS } from '../images/image-orphans.service.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { isStorableImageDataUrl } from '../images/image-url.js';
+import { IngredientPriceHistoryService } from '../inventory/ingredient-price-history.service.js';
 import { isClosedWritable } from '../menus/guards/roles.guard.js';
 import { PayrollEarningsService } from '../payroll/payroll-earnings.service.js';
 import {
@@ -100,6 +102,7 @@ import {
   isPreDeletedChild,
   preDeletedChildCondition,
 } from './request-batch.js';
+import { relinkReferences } from './set-null-references.js';
 
 const RETENTION_DAYS = 30;
 
@@ -355,6 +358,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     private readonly eventEmitter: EventEmitter2,
     private readonly imageStorage: ImageStorageService,
     private readonly payrollEarnings: PayrollEarningsService,
+    private readonly ingredientPriceHistory: IngredientPriceHistoryService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -640,6 +644,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
 
           await this.insertRows(tx, restored);
+          await this.relink(tx, root, actor);
           await tx.delete(deletedRecord).where(
             inArray(
               deletedRecord.id,
@@ -674,6 +679,18 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
         }),
     );
+  }
+
+  private async relink(tx: Transaction, root: Row, actor: Actor) {
+    const { ingredient: ingredientIds = [] } = await relinkReferences(tx, root);
+    if (!ingredientIds.length) return;
+
+    const ingredients = await tx
+      .select()
+      .from(ingredient)
+      .where(inArray(ingredient.id, ingredientIds));
+    for (const row of ingredients)
+      await this.ingredientPriceHistory.record(tx, row, actor.id);
   }
 
   private async menuOrganizationIds(
@@ -723,7 +740,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
               ...row,
               data: {
                 ...row.data,
-                [target.column.name]: await this.imageStorage.store(
+                [target.column.name]: await this.imageStorage.storeDataUrl(
                   target.kind,
                   image,
                 ),

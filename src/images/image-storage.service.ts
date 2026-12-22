@@ -17,12 +17,17 @@ import {
 } from './image-errors.js';
 import {
   imageVersion,
-  parseImageDataUrl,
   type ImageKind,
+  type SweptImageKind,
 } from './image-url.js';
 
 // https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html
 const DELETE_BATCH_SIZE = 1000;
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
 const GOOGLE_AVATAR_HOST = /^lh\d+\.googleusercontent\.com$/;
 
 const isGoogleAvatarUrl = (value: string) => {
@@ -37,58 +42,49 @@ const isGoogleAvatarUrl = (value: string) => {
 
 @Injectable()
 export class ImageStorageService {
-  private readonly storage: {
-    client: S3Client;
-    bucket: string;
-    publicUrl: string;
-  } | null;
+  private readonly client: S3Client;
+  private readonly bucket: string;
+  private readonly publicUrl: string;
 
   constructor(configService: ConfigService) {
-    const endpoint = configService.get<string>('S3_ENDPOINT');
-    const region = configService.get<string>('S3_REGION');
-    const accessKeyId = configService.get<string>('S3_ACCESS_KEY_ID');
-    const secretAccessKey = configService.get<string>('S3_SECRET_ACCESS_KEY');
-    const bucket = configService.get<string>('S3_BUCKET');
-    const publicUrl = configService.get<string>('S3_PUBLIC_URL');
-
     // https://supabase.com/docs/guides/storage/s3/authentication
-    this.storage =
-      endpoint &&
-      region &&
-      accessKeyId &&
-      secretAccessKey &&
-      bucket &&
-      publicUrl
-        ? {
-            client: new S3Client({
-              forcePathStyle: true,
-              region,
-              endpoint,
-              credentials: { accessKeyId, secretAccessKey },
-            }),
-            bucket,
-            publicUrl: publicUrl.replace(/\/+$/, ''),
-          }
-        : null;
+    this.client = new S3Client({
+      forcePathStyle: true,
+      region: configService.getOrThrow<string>('S3_REGION'),
+      endpoint: configService.getOrThrow<string>('S3_ENDPOINT'),
+      credentials: {
+        accessKeyId: configService.getOrThrow<string>('S3_ACCESS_KEY_ID'),
+        secretAccessKey: configService.getOrThrow<string>(
+          'S3_SECRET_ACCESS_KEY',
+        ),
+      },
+    });
+    this.bucket = configService.getOrThrow<string>('S3_BUCKET');
+    this.publicUrl = configService
+      .getOrThrow<string>('S3_PUBLIC_URL')
+      .replace(/\/+$/, '');
   }
 
-  async store<T extends string | null | undefined>(
-    kind: ImageKind | 'user' | 'organization',
+  requireUploaded<T extends string | null | undefined>(
+    kind: ImageKind,
     image: T,
-  ): Promise<T | string> {
-    const parsed = image ? parseImageDataUrl(image) : null;
-    if (image?.startsWith('https://') && !this.isAllowedUrl(kind, image))
+  ): T {
+    if (typeof image === 'string' && !this.isAllowedUrl(kind, image))
       throw badRequestError('imageUrlNotAllowed');
-    if (!this.storage || !image || !parsed) return image;
 
-    const key = `${kind}/${imageVersion(image)}.${parsed.extension}`;
+    return image;
+  }
+
+  async storeDataUrl(kind: SweptImageKind, dataUrl: string): Promise<string> {
+    const [, mimeType, base64] = dataUrl.split(/^data:|;base64,/);
+    const key = `${kind}/${imageVersion(dataUrl)}.${IMAGE_EXTENSIONS[mimeType]}`;
     try {
-      await this.storage.client.send(
+      await this.client.send(
         new PutObjectCommand({
-          Bucket: this.storage.bucket,
+          Bucket: this.bucket,
           Key: key,
-          Body: Buffer.from(parsed.base64, 'base64'),
-          ContentType: parsed.mimeType,
+          Body: Buffer.from(base64, 'base64'),
+          ContentType: mimeType,
           CacheControl: 'public, max-age=31536000, immutable',
         }),
       );
@@ -96,24 +92,21 @@ export class ImageStorageService {
       throw imageStorageUnavailableError(error);
     }
 
-    return `${this.storage.publicUrl}/${key}`;
+    return `${this.publicUrl}/${key}`;
   }
 
   upload(
-    kind: ImageKind | 'user' | 'organization',
+    kind: SweptImageKind,
     { buffer, mimetype }: Express.Multer.File,
   ): Promise<string> {
-    return this.store(
+    return this.storeDataUrl(
       kind,
       `data:${mimetype};base64,${buffer.toString('base64')}`,
     );
   }
 
   // 收任意 https 網址會讓瀏覽者的瀏覽器連到上傳者指定的主機
-  isAllowedUrl(
-    kind: ImageKind | 'user' | 'organization',
-    url: string,
-  ): boolean {
+  isAllowedUrl(kind: SweptImageKind, url: string): boolean {
     return (
       this.isStoredUrl(kind, url) || (kind === 'user' && isGoogleAvatarUrl(url))
     );
@@ -123,32 +116,22 @@ export class ImageStorageService {
     return image && this.isAllowedUrl('user', image) ? image : null;
   }
 
-  withoutExternalUrl(image: string | null): string | null {
-    return image && parseImageDataUrl(image)
-      ? image
-      : this.publicMemberImage(image);
-  }
-
-  private isStoredUrl(kind: ImageKind | 'user' | 'organization', url: string) {
-    if (!this.storage) return false;
-
-    const key = url.slice(this.storage.publicUrl.length);
+  private isStoredUrl(kind: SweptImageKind, url: string) {
+    const key = url.slice(this.publicUrl.length);
 
     return (
-      url.startsWith(this.storage.publicUrl) &&
+      url.startsWith(this.publicUrl) &&
       new RegExp(`^/${kind}/[0-9a-f]{16}\\.(?:png|jpg|webp)$`).test(key)
     );
   }
 
-  async list(prefix: string): Promise<_Object[] | null> {
-    if (!this.storage) return null;
-
+  async list(prefix: string): Promise<_Object[]> {
     const objects: _Object[] = [];
     let continuationToken: string | undefined;
     do {
-      const page = await this.storage.client.send(
+      const page = await this.client.send(
         new ListObjectsV2Command({
-          Bucket: this.storage.bucket,
+          Bucket: this.bucket,
           Prefix: prefix,
           ContinuationToken: continuationToken,
         }),
@@ -161,15 +144,13 @@ export class ImageStorageService {
   }
 
   async delete(keys: string[]): Promise<_Error[]> {
-    if (!this.storage) return [];
-
     const errors: _Error[] = [];
     for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
       const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
       try {
-        const { Errors = [] } = await this.storage.client.send(
+        const { Errors = [] } = await this.client.send(
           new DeleteObjectsCommand({
-            Bucket: this.storage.bucket,
+            Bucket: this.bucket,
             Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
           }),
         );
