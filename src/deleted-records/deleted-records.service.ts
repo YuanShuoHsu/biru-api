@@ -224,6 +224,7 @@ const AUDIT_TARGETS: Partial<
   operating_cost: { resource: 'operatingCost' },
   catalog_item: { resource: 'catalogItem' },
   catalog_item_add_on: { resource: 'catalogItemAddOn' },
+  catalog_item_combo_group: { resource: 'catalogItemComboGroup' },
   catalog_item_modifier_group: { resource: 'catalogItemModifierGroup' },
   catalog_modifier: { resource: 'catalogModifier' },
   catalog_modifier_group: { resource: 'catalogModifierGroup' },

@@ -306,6 +306,10 @@
     "sales_unavailable": "この店舗の売上データを取得できませんでした。ダッシュボードで確認してください。",
     "image_storage": "画像ストレージ",
     "swept_images": "7 日以上どのデータにも使われていない画像を削除しました：{count} 枚",
+    "payroll_data": "給与の公的データ",
+    "payroll_rules_unchecked": "最新の給与ルールセットは、政府データとの照合が完了していません。完了するまで、未照合の月の給与の下書きは公開できません。",
+    "minimum_wage_unconfirmed": "{periods} からの時間額最低賃金がまだ確認されていません。労働部の公告に従って入力してください。",
+    "holidays_missing": "{years} 年の祝日データがまだないため、その年のシフト作成と給与計算ができません。",
     "action": "すべての店舗を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
