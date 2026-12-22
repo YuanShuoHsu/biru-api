@@ -293,14 +293,20 @@ type CouponTargets = {
 
 const hasRequiredSection = (
   { requiredMenuSectionIds }: Pick<Coupon, 'requiredMenuSectionIds'>,
-  items: { menuSectionIds: string[]; orderQuantity: number }[],
+  items: {
+    comboMenuSectionIds?: string[];
+    menuSectionIds: string[];
+    orderQuantity: number;
+  }[],
   discounted: number[],
 ) =>
   !requiredMenuSectionIds?.length ||
   items.some(
     (item, index) =>
       item.orderQuantity > discounted[index] &&
-      item.menuSectionIds.some((id) => requiredMenuSectionIds.includes(id)),
+      [...item.menuSectionIds, ...(item.comboMenuSectionIds ?? [])].some((id) =>
+        requiredMenuSectionIds.includes(id),
+      ),
   );
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);

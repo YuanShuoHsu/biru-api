@@ -103,6 +103,10 @@ export interface OrderItemAddOnSnapshot {
   servingTemperatureLevel?: ServingTemperatureLevel | null;
   sweetnessLevel?: SweetnessLevel | null;
   cupSeal?: CupSeal;
+  // 套餐選項才有以下三欄；unitPrice 是加價加上 modifiers 的實收金額，不能再加一次 modifiers
+  comboGroupId?: string;
+  comboGroupName?: string;
+  listPrice?: string;
 }
 
 // https://schema.org/Order
