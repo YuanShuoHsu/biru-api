@@ -247,7 +247,7 @@ export class WaitlistNotificationsService {
             })
         : null;
 
-      if (kind === 'cancelled') {
+      if (kind !== 'called') {
         await sendMail?.();
         return;
       }
@@ -255,21 +255,15 @@ export class WaitlistNotificationsService {
       await this.notifications.notify(
         { waitlistTicketId: found.id },
         {
-          push:
-            kind === 'called'
-              ? {
-                  title: 'push.waitlist_called.title',
-                  body: 'push.waitlist_called.body',
-                  args: {
-                    organizationName: found.organizationName,
-                    ticketNumber,
-                  },
-                  path,
-                  tag: `${found.id}:${found.calledAt?.toISOString()}`,
-                  ttlSeconds: CALLED_HOLD_MINUTES * 60,
-                  actions: ticketActions(path),
-                }
-              : null,
+          push: {
+            title: 'push.waitlist_called.title',
+            body: 'push.waitlist_called.body',
+            args: { organizationName: found.organizationName, ticketNumber },
+            path,
+            tag: `${found.id}:${found.calledAt?.toISOString()}`,
+            ttlSeconds: CALLED_HOLD_MINUTES * 60,
+            actions: ticketActions(path),
+          },
           email: sendMail,
         },
       );

@@ -175,15 +175,15 @@ describe('WaitlistNotificationsService.onUpdated', () => {
     );
   });
 
-  it('取號只在沒有訂閱時寄確認信，不推播', async () => {
+  it('取號、換號與改 email 一律寄確認信，不因已訂閱推播而略過', async () => {
     await service.onUpdated({
       organizationId: 'org',
       ticket: { id: 'guest', status: 'waiting' },
     });
 
-    expect(notify).toHaveBeenCalledExactlyOnceWith(
-      { waitlistTicketId: 'guest' },
-      { push: null, email: expect.any(Function) },
+    expect(notify).not.toHaveBeenCalled();
+    expect(sendWaitlistNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ email: 'guest@example.com', kind: 'joined' }),
     );
   });
 
