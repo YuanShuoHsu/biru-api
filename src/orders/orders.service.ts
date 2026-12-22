@@ -173,6 +173,7 @@ import type {
   OrderItemResponseDto,
   OrderReceiptResponseDto,
   OrderResponseDto,
+  ReturnedPaymentDto,
   UserOrderResponseDto,
 } from './dto/order-response.dto.js';
 import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-query.dto.js';
@@ -543,12 +544,48 @@ export class OrdersService {
     });
     if (!found) throw notFoundError('orderNotFound');
 
-    const expectedPoints = await this.pointsService.expectedPoints([found.id]);
+    const [expectedPoints, returnedPayments] = await Promise.all([
+      this.pointsService.expectedPoints([found.id]),
+      this.findReturnedPayments([found.id]),
+    ]);
 
     return {
       ...toActiveInvoice(found),
       expectedPoints: expectedPoints.get(found.id) ?? null,
+      returnedPayments: returnedPayments.get(found.id) ?? [],
     };
+  }
+
+  private async findReturnedPayments(
+    orderIds: string[],
+  ): Promise<Map<string, ReturnedPaymentDto[]>> {
+    if (!orderIds.length) return new Map();
+
+    const rows = await this.db
+      .select({
+        amount: ecpayPaymentAttempt.paidAmount,
+        orderId: ecpayPaymentAttempt.orderId,
+        reason: ecpayPaymentAttempt.refundReason,
+        refundedAt: ecpayPaymentAttempt.refundedAt,
+      })
+      .from(ecpayPaymentAttempt)
+      .where(
+        and(
+          inArray(ecpayPaymentAttempt.orderId, orderIds),
+          isNotNull(ecpayPaymentAttempt.refundStatus),
+        ),
+      )
+      .orderBy(asc(ecpayPaymentAttempt.paidAt));
+
+    const returned = new Map<string, ReturnedPaymentDto[]>();
+    for (const { amount, orderId, reason, refundedAt } of rows)
+      if (amount && reason)
+        returned.set(orderId, [
+          ...(returned.get(orderId) ?? []),
+          { amount, reason, refundedAt },
+        ]);
+
+    return returned;
   }
 
   async estimatePoints(
@@ -1092,14 +1129,17 @@ export class OrdersService {
       this.db.select({ total: count() }).from(order).where(where),
     ]);
 
-    const expectedPoints = await this.pointsService.expectedPoints(
-      data.map(({ id }) => id),
-    );
+    const orderIds = data.map(({ id }) => id);
+    const [expectedPoints, returnedPayments] = await Promise.all([
+      this.pointsService.expectedPoints(orderIds),
+      this.findReturnedPayments(orderIds),
+    ]);
 
     return {
       data: data.map((found) => ({
         ...toActiveInvoice(found),
         expectedPoints: expectedPoints.get(found.id) ?? null,
+        returnedPayments: returnedPayments.get(found.id) ?? [],
       })),
       total,
     };

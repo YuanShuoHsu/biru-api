@@ -1466,6 +1466,28 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "order_payment_refund": {
+            "refunding": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "hint": string;
+            };
+            "refunded": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "hint": string;
+            };
+            "reasons": {
+                "duplicate": string;
+                "cancelled": string;
+                "amountMismatch": string;
+            };
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
     };
     "push": {
         "order_pickup_available": {

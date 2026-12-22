@@ -364,5 +364,27 @@
     "action": "查看待处理",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}：订单 {orderNumber} 的一笔付款正在退回",
+      "title": "这笔付款正在退回",
+      "intro": "我们收到您为 {organizationName} 的订单 {orderNumber} 支付的 {amount}，但这笔付款无法计入订单，正在通过{paymentMethod}全额退回，您无需另外申请。",
+      "hint": "退回完成后会再发邮件通知您。"
+    },
+    "refunded": {
+      "subject": "{organizationName}：订单 {orderNumber} 的一笔付款已退回",
+      "title": "这笔付款已退回",
+      "intro": "您为 {organizationName} 的订单 {orderNumber} 支付的 {amount} 无法计入订单，已通过{paymentMethod}全额退回。",
+      "hint": "到账时间依发卡银行或支付平台的处理而定。"
+    },
+    "reasons": {
+      "duplicate": "原因：这张订单先前已付款成功，这笔是重复付款。原本的订单不受影响。",
+      "cancelled": "原因：付款完成时订单已取消，店家不会制作这张订单。如需餐点，请重新下单。",
+      "amountMismatch": "原因：付款金额与订单金额不符。"
+    },
+    "action": "查看订单",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   }
 }
