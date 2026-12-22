@@ -97,6 +97,25 @@ const assertItemSection = (
     throw badRequestError('catalogItemSectionOwnerMismatch');
 };
 
+const lockItemSection = async (
+  tx: Transaction,
+  catalogSectionId: string,
+  ownerOrganizationId: string | null,
+) => {
+  const [section] = await tx
+    .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
+    .from(catalogSection)
+    .where(eq(catalogSection.id, catalogSectionId))
+    .for('key share');
+  assertItemSection(section, ownerOrganizationId);
+};
+
+const shiftItemsDown = (tx: Transaction, catalogSectionId: string) =>
+  tx
+    .update(catalogItem)
+    .set({ sortOrder: sql`${catalogItem.sortOrder} + 1` })
+    .where(eq(catalogItem.catalogSectionId, catalogSectionId));
+
 const assertNoReferences = (
   code: CatalogErrorCode,
   key: string,
@@ -1094,17 +1113,8 @@ export class CatalogService {
 
     return this.db
       .transaction(async (tx) => {
-        const [section] = await tx
-          .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
-          .from(catalogSection)
-          .where(eq(catalogSection.id, catalogSectionId))
-          .for('key share');
-        assertItemSection(section, ownerOrganizationId);
-
-        await tx
-          .update(catalogItem)
-          .set({ sortOrder: sql`${catalogItem.sortOrder} + 1` })
-          .where(eq(catalogItem.catalogSectionId, catalogSectionId));
+        await lockItemSection(tx, catalogSectionId, ownerOrganizationId);
+        await shiftItemsDown(tx, catalogSectionId);
 
         const [created] = await tx
           .insert(catalogItem)
@@ -1168,6 +1178,7 @@ export class CatalogService {
       modifierGroupIds,
       excludedModifierIds,
       addOns,
+      catalogSectionId,
       ...data
     }: UpdateCatalogItemDto,
     ownerOrganizationId?: string,
@@ -1181,10 +1192,13 @@ export class CatalogService {
     return this.db
       .transaction(async (tx) => {
         const [current] =
-          touchesDrinkOptions || ownerOrganizationId !== undefined
+          touchesDrinkOptions ||
+          catalogSectionId !== undefined ||
+          ownerOrganizationId !== undefined
             ? await tx
                 .select({
                   ownerOrganizationId: catalogItem.ownerOrganizationId,
+                  catalogSectionId: catalogItem.catalogSectionId,
                   servingTemperatures: catalogItem.servingTemperatures,
                   recommendedServingTemperatureLevel:
                     catalogItem.recommendedServingTemperatureLevel,
@@ -1202,6 +1216,18 @@ export class CatalogService {
           current?.ownerOrganizationId !== ownerOrganizationId
         )
           throw notFoundError('catalogItemNotFound');
+        const movesSection =
+          current &&
+          catalogSectionId !== undefined &&
+          current.catalogSectionId !== catalogSectionId;
+        if (movesSection) {
+          await lockItemSection(
+            tx,
+            catalogSectionId,
+            current.ownerOrganizationId,
+          );
+          await shiftItemsDown(tx, catalogSectionId);
+        }
 
         const [updated] = await tx
           .update(catalogItem)
@@ -1211,6 +1237,7 @@ export class CatalogService {
             ...(touchesDrinkOptions &&
               current &&
               resolveDrinkOptions(current, data)),
+            ...(movesSection && { catalogSectionId, sortOrder: 0 }),
             updatedAt: new Date(),
           })
           .where(eq(catalogItem.id, id))
