@@ -420,13 +420,32 @@ export class IngredientImportService {
       },
     );
 
+    const replacedRecipeOf = ({
+      record,
+      existing,
+    }: (typeof planned)[number]) => {
+      const [source] = recipesNamed(recipeNameOf(record));
+
+      return source && existing?.recipeId && existing.recipeId !== source.id
+        ? recipes
+            .find(({ id }) => id === existing.recipeId)
+            ?.name['zh-TW']?.trim()
+        : undefined;
+    };
+
     const result = importResult(
-      planned.map(({ row, action, errors, name }) => ({
-        row,
-        action,
-        errors,
-        name,
-      })),
+      planned.map((planRow) => {
+        const { row, action, errors, name } = planRow;
+        const replacedRecipe = action === 'update' && replacedRecipeOf(planRow);
+
+        return {
+          row,
+          action,
+          errors,
+          name,
+          ...(replacedRecipe && { replacedRecipe }),
+        };
+      }),
       options.dryRun,
     );
     if (options.dryRun) return result;

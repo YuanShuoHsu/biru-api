@@ -593,12 +593,28 @@ describe('IngredientImportService', () => {
       },
     );
 
-    it('填別的食譜就改綁', async () => {
+    it('填別的食譜就改綁，並回傳原本綁定的食譜', async () => {
       await seedSyrup();
       await seedRecipe('brown-recipe', '黑糖漿');
 
-      await run(csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`));
+      const same = csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,糖漿`);
+      expect((await run(same, { dryRun: true })).rows[0]).not.toHaveProperty(
+        'replacedRecipe',
+      );
 
+      const { rows } = await run(
+        csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`),
+      );
+
+      expect(rows).toEqual([
+        {
+          row: 2,
+          action: 'update',
+          errors: [],
+          name: '糖漿',
+          replacedRecipe: '糖漿',
+        },
+      ]);
       expect(await ingredientNamed('糖漿')).toMatchObject({
         id: 'syrup',
         note: '冷藏',
