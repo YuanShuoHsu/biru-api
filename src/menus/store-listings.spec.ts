@@ -417,6 +417,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
         { emit: vi.fn() } as unknown as EventEmitter2,
         {} as never,
         {} as never,
+        {} as never,
       );
       for (const statement of [
         `delete from menu_item where catalog_item_id = 'mocha'`,

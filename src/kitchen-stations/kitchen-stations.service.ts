@@ -5,6 +5,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
+import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type { KitchenStationResponseDto } from './dto/kitchen-station.dto.js';
@@ -85,15 +86,19 @@ export class KitchenStationsService {
   }
 
   async remove(organizationId: string, id: string): Promise<void> {
-    const [deleted] = await this.db
-      .delete(kitchenStation)
-      .where(
-        and(
-          eq(kitchenStation.id, id),
-          eq(kitchenStation.organizationId, organizationId),
-        ),
-      )
-      .returning({ id: kitchenStation.id });
+    const [deleted] = await this.db.transaction((tx) =>
+      deleteRetainingReferences(tx, 'kitchen_station', id, () =>
+        tx
+          .delete(kitchenStation)
+          .where(
+            and(
+              eq(kitchenStation.id, id),
+              eq(kitchenStation.organizationId, organizationId),
+            ),
+          )
+          .returning({ id: kitchenStation.id }),
+      ),
+    );
     if (!deleted) throw notFoundError('kitchenStationNotFound');
   }
 }
