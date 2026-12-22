@@ -259,6 +259,31 @@ describe('採購單', () => {
     });
   });
 
+  it('明細另外帶食材目前的供應商、包裝規格與報價，供點收使用', async () => {
+    const order = await draft();
+    await client.exec(
+      `update ingredient set supplier_id = 'mill', eligible_quantity = 1, eligible_quantity_unit_code = 'MLT', price = 999 where id = 'milk';
+       update ingredient set eligible_quantity = null, eligible_quantity_unit_code = null where id = 'cream';`,
+    );
+
+    const { items } = await service.findOne(ORG, order.id);
+    const itemOf = (id: string) =>
+      items.find(({ ingredientId }) => ingredientId === id);
+
+    expect(itemOf('milk')).toMatchObject({
+      ingredientSupplierId: 'mill',
+      ingredientPrice: '999.00',
+      ingredientPackageQuantity: '1.000',
+      ingredientPackageUnitCode: 'MLT',
+    });
+    expect(itemOf('cream')).toMatchObject({
+      ingredientSupplierId: `${ORG}-farm`,
+      ingredientPrice: null,
+      ingredientPackageQuantity: null,
+      ingredientPackageUnitCode: null,
+    });
+  });
+
   it('供應商已刪除的草稿不能送出', async () => {
     const order = await draft();
     await client.exec(`delete from supplier where id = '${ORG}-farm'`);

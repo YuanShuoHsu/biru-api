@@ -155,6 +155,31 @@ class PurchaseOrderItemResponseDto {
   @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
   unitCode: UnitCode;
   @ApiProperty({
+    description: '食材目前的供應商',
+    nullable: true,
+    type: String,
+  })
+  ingredientSupplierId: string | null;
+  @ApiProperty({
+    description: '食材目前一個包裝的報價',
+    nullable: true,
+    type: String,
+  })
+  ingredientPrice: string | null;
+  @ApiProperty({
+    description: '食材目前一個包裝的量；點收以包裝數入庫時依它換算',
+    nullable: true,
+    type: String,
+  })
+  ingredientPackageQuantity: string | null;
+  @ApiProperty({
+    enum: Object.keys(UNIT_FACTORS),
+    enumName: 'UnitCode',
+    description: 'ingredientPackageQuantity 的單位',
+    nullable: true,
+  })
+  ingredientPackageUnitCode: UnitCode | null;
+  @ApiProperty({
     description: '一個包裝的量，取自建立或修改草稿當時的食材規格',
   })
   packageQuantity: string;
