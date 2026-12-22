@@ -1,4 +1,8 @@
-import { platformDateString } from '../common/constants/timezone.js';
+import {
+  DAY_MS,
+  platformDateString,
+  platformDayNumber,
+} from '../common/constants/timezone.js';
 import {
   openingCalendar,
   specialHoursOn,
@@ -100,6 +104,22 @@ export const isClosedTodayBySpecialHours = (
 ): boolean =>
   specialHoursOn(specialHours, platformDateString(now)).length > 0 &&
   openingCalendar(openingHours, specialHours).isClosedForRestOfDay(now);
+
+export const staleTicketCutoff = (
+  openingHours: string | null,
+  specialHours: SpecialOpeningHours[],
+  now: Date,
+): Date => {
+  const calendar = openingCalendar(openingHours, specialHours);
+  const today = platformDayNumber(now.getTime());
+  const reopenedAt = [today + 1, today, today - 1]
+    // 臨時公休日不算新的一天，否則會搶在店員通知客人取消之前先作廢當天的號碼牌
+    .filter((day) => calendar.isOpenOn(day) && calendar.hasClosingGap(day))
+    .map((day) => calendar.businessDayStart(day))
+    .find((start) => start <= now.getTime());
+
+  return new Date(Math.max(reopenedAt ?? 0, now.getTime() - DAY_MS));
+};
 
 export const isOverdue = (
   ticket: Pick<WaitlistTicket, 'calledAt' | 'confirmedAt' | 'status'>,

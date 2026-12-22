@@ -51,6 +51,7 @@ import {
 import { organizationClosedError } from '../common/utils/organization-closure.js';
 import {
   findSpecialHours,
+  findSpecialHoursByOrganization,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -121,11 +122,11 @@ import {
   NEAR_TURN_AHEAD_COUNT,
   NO_SHOW_RETURN_MINUTES,
   type StaffTransitionStatus,
+  staleTicketCutoff,
   WAITLIST_CUTOFF_MINUTES,
   WAITLIST_GROUPS,
 } from './waitlist-rules.js';
 
-const STALE_TICKET_MS = 24 * 60 * 60 * 1000;
 const PUBLIC_CALLED_TICKET_LIMIT = 5;
 
 const inTodayQueue = (organizationId: string, now = new Date()) =>
@@ -878,7 +879,7 @@ export class WaitlistService {
           partySize: dto.partySize,
           phoneNumber: dto.phoneNumber,
           ...(dto.lang && { locale: dto.lang }),
-          // 排隊順序與 24 小時作廢都以 createdAt 計，換組要當成重新取號
+          // 排隊順序與逾時作廢都以 createdAt 計，換組要當成重新取號
           ...(regrouped && {
             askedAt: await this.askedAtOnJoin(
               tx,
@@ -1203,14 +1204,50 @@ export class WaitlistService {
     };
   }
 
-  async expireStaleTickets(): Promise<number> {
+  async expireStaleTickets(now = new Date()): Promise<number> {
+    const isActiveTicket = inArray(waitlistTicket.status, [
+      ...WAITLIST_ACTIVE_STATUSES,
+    ]);
+    const organizations = await this.db
+      .selectDistinct({
+        id: organization.id,
+        openingHours: organization.openingHours,
+      })
+      .from(organization)
+      .innerJoin(
+        waitlistTicket,
+        eq(waitlistTicket.organizationId, organization.id),
+      )
+      .where(isActiveTicket);
+    if (!organizations.length) return 0;
+
+    const specialHours = await findSpecialHoursByOrganization(
+      this.db,
+      organizations.map(({ id }) => id),
+      new Date(now.getTime() - 2 * DAY_MS),
+      new Date(now.getTime() + DAY_MS),
+    );
     const expired = await this.db
       .update(waitlistTicket)
-      .set({ endedAt: new Date(), status: 'expired' })
+      .set({ endedAt: now, status: 'expired' })
       .where(
         and(
-          inArray(waitlistTicket.status, [...WAITLIST_ACTIVE_STATUSES]),
-          lt(waitlistTicket.createdAt, new Date(Date.now() - STALE_TICKET_MS)),
+          isActiveTicket,
+          or(
+            ...organizations.map(({ id, openingHours }) =>
+              and(
+                eq(waitlistTicket.organizationId, id),
+                lt(
+                  waitlistTicket.createdAt,
+                  staleTicketCutoff(
+                    openingHours,
+                    specialHours.get(id) ?? [],
+                    now,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       )
       .returning({ organizationId: waitlistTicket.organizationId });
