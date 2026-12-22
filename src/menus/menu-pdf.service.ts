@@ -17,6 +17,7 @@ import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { VegetarianCategory } from '../inventory/recipe-labels.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
+import { cheapestComboSurcharge } from './combo.js';
 import { badRequestError, notFoundError } from './menu-errors.js';
 import {
   BLUE_GREY,
@@ -49,6 +50,7 @@ type PdfLabel =
   | 'listSeparator'
   | 'option'
   | 'porkOrigin'
+  | 'priceFrom'
   | 'separator'
   | 'spiceLegend'
   | 'withOption'
@@ -90,6 +92,24 @@ const CHILI_ASPECT = 14 / 16;
 const isListedOn = (item: Item) => (modifier: Modifier) =>
   !modifier.requiredModifiersMissing &&
   !item.excludedModifierIds.includes(modifier.id);
+
+type ComboGroup = Item['comboGroups'][number];
+
+// 起價已含必選群組最便宜的一項，選項只印比它多出的金額；選填的群組不含，印全額
+const cheapestOf = ({
+  menuItems,
+  minSelectionCount,
+}: Pick<ComboGroup, 'menuItems' | 'minSelectionCount'>) =>
+  minSelectionCount > 0
+    ? Math.min(...menuItems.map(({ surcharge }) => Number(surcharge)))
+    : 0;
+
+const isPriceVariable = ({ comboGroups }: Item) =>
+  comboGroups.some((group) =>
+    group.menuItems.some(
+      ({ surcharge }) => Number(surcharge) > cheapestOf(group),
+    ),
+  );
 
 type FontText = ReturnType<typeof createFontText>;
 
@@ -166,17 +186,20 @@ export class MenuPdfService {
             organizationId,
             LEGAL_LANGUAGE,
           );
-    const legalModifierNames = new Map(
+    const legalOptionNames = new Map(
       (legalMenu?.sections ?? []).flatMap(({ menuItems }) =>
-        menuItems.flatMap(({ modifierGroups }) =>
-          modifierGroups.flatMap(({ modifiers }) =>
+        menuItems.flatMap(({ comboGroups, modifierGroups }) => [
+          ...modifierGroups.flatMap(({ modifiers }) =>
             modifiers.map(({ displayName, id }) => [id, displayName] as const),
           ),
-        ),
+          ...comboGroups.flatMap((group) =>
+            group.menuItems.map(({ id, name }) => [id, name] as const),
+          ),
+        ]),
       ),
     );
 
-    return this.render(store.name, menu, lang, legalModifierNames);
+    return this.render(store.name, menu, lang, legalOptionNames);
   }
 
   async diningRules(organizationId: string, lang: Language): Promise<Buffer> {
@@ -267,7 +290,7 @@ export class MenuPdfService {
     storeName: string,
     menu: OrderMenuResponseDto,
     lang: Language,
-    legalModifierNames: Map<string, string>,
+    legalOptionNames: Map<string, string>,
   ): Promise<Buffer> {
     const translator =
       (language: Language) => (key: PdfLabel, args?: Record<string, string>) =>
@@ -441,6 +464,19 @@ export class MenuPdfService {
         ).values(),
       ];
       return [
+        ...item.comboGroups
+          .filter(({ menuItems }) => menuItems.length > 0)
+          .map((group) =>
+            option(
+              group.displayName,
+              group.menuItems.map(({ name, surcharge }) =>
+                withSurcharge(
+                  name,
+                  (Number(surcharge) - cheapestOf(group)).toFixed(2),
+                ),
+              ),
+            ),
+          ),
         ...item.modifierGroups
           .map(({ displayName, modifiers }) => ({
             displayName,
@@ -460,7 +496,10 @@ export class MenuPdfService {
               option(
                 t('addOns'),
                 addOnItems.map((addOn) =>
-                  withSurcharge(addOn.name, addOn.offers[0]?.price ?? null),
+                  withSurcharge(
+                    addOn.name,
+                    addOn.addOnPrice ?? addOn.offers[0]?.price ?? null,
+                  ),
                 ),
               ),
             ]
@@ -472,33 +511,44 @@ export class MenuPdfService {
       const tl = translator(language);
       const regionNames = new Intl.DisplayNames([language], { type: 'region' });
       const list = (values: string[]) => values.join(tl('listSeparator'));
-      const modifierSources = item.modifierGroups
-        .flatMap(({ modifiers }) => modifiers)
-        .filter(isListedOn(item))
-        .filter(({ labels }) => labels.derivable)
-        .map(({ displayName, id, labels }) => ({
-          labels,
-          name:
-            language === lang
-              ? displayName
-              : (legalModifierNames.get(id) ?? displayName),
-        }));
+      const optionSources = [
+        ...item.modifierGroups
+          .flatMap(({ modifiers }) => modifiers)
+          .filter(isListedOn(item))
+          .filter(({ labels }) => labels.derivable)
+          .map(({ displayName, id, labels }) => ({
+            id,
+            labels,
+            name: displayName,
+          })),
+        ...item.comboGroups.flatMap(({ menuItems }) => menuItems),
+      ].map(({ id, labels, name }) => ({
+        labels,
+        name: language === lang ? name : (legalOptionNames.get(id) ?? name),
+      }));
+      // 套餐本身沒有食譜時，標示由選到的品項決定
+      const hasOwnLabels =
+        item.comboGroups.length === 0 || item.labels.derivable;
       // 品項本身的標示照列，選項才有的部分加註選項名稱
       const describe = <T extends string>(
         pick: (labels: Item['labels']) => T[],
         format: (value: T) => string,
       ) => {
-        const baseValues = pick(item.labels);
+        const baseValues = hasOwnLabels ? pick(item.labels) : [];
+        const namesOf = new Map<string, Set<string>>();
+        for (const { labels, name } of optionSources) {
+          const extra = pick(labels).filter(
+            (value) => !baseValues.includes(value),
+          );
+          if (!extra.length) continue;
+          const values = list(extra.map(format));
+          namesOf.set(values, (namesOf.get(values) ?? new Set()).add(name));
+        }
         return [
           ...(baseValues.length ? [list(baseValues.map(format))] : []),
-          ...modifierSources.flatMap(({ labels, name }) => {
-            const extra = pick(labels).filter(
-              (value) => !baseValues.includes(value),
-            );
-            return extra.length
-              ? [tl('withOption', { values: list(extra.map(format)), name })]
-              : [];
-          }),
+          ...[...namesOf].map(([values, names]) =>
+            tl('withOption', { values, name: list([...names]) }),
+          ),
         ].join(tl('labelSeparator'));
       };
       const country = (code: string) => regionNames.of(code) ?? code;
@@ -583,7 +633,14 @@ export class MenuPdfService {
       for (const [index, item] of section.menuItems.entries()) {
         y += ITEM_GAP;
         const listPrice = item.offers[0]?.price;
-        const priceText = listPrice ? price.format(Number(listPrice)) : '';
+        const startingPrice = price.format(
+          Number(listPrice) + (cheapestComboSurcharge(item.comboGroups) ?? 0),
+        );
+        const priceText = !listPrice
+          ? ''
+          : isPriceVariable(item)
+            ? t('priceFrom', { price: startingPrice })
+            : startingPrice;
         style(REGULAR, px(16), INK);
         const priceStyle: TextStyle = { width: columnWidth, align: 'right' };
         const priceLayout = layout(priceText, priceStyle);

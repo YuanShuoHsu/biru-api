@@ -470,6 +470,7 @@
       "listSeparator": "、",
       "option": "{name}：{values}",
       "porkOrigin": "豚肉の原産地：{values}",
+      "priceFrom": "{price}から",
       "separator": "・",
       "spiceLegend": "唐辛子マークは辛さ固定（変更不可）：",
       "spiceLevel": {

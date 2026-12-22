@@ -470,6 +470,7 @@
       "listSeparator": ", ",
       "option": "{name}: {values}",
       "porkOrigin": "Pork origin: {values}",
+      "priceFrom": "from {price}",
       "separator": ", ",
       "spiceLegend": "Chili icons mark a fixed spice level that can't be changed:",
       "spiceLevel": {

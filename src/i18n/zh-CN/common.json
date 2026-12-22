@@ -470,6 +470,7 @@
       "listSeparator": "、",
       "option": "{name}：{values}",
       "porkOrigin": "猪肉产地：{values}",
+      "priceFrom": "{price} 起",
       "separator": "・",
       "spiceLegend": "辣椒图示为固定辣度，不能调整：",
       "spiceLevel": {
