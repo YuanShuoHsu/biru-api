@@ -76,7 +76,7 @@ describe('AttendanceShiftsService.createShifts 整批排班失敗', () => {
     ).toEqual([{ id: 'booked' }]);
   });
 
-  it('整週的檢查說明是哪位員工', async () => {
+  it('跨班次的檢查說明是哪位員工的哪一天', async () => {
     await expect(
       service.createShifts(actor, [
         shiftOf('emp-ben', '2026-03-17T10:00', '2026-03-17T14:00'),
@@ -87,7 +87,7 @@ describe('AttendanceShiftsService.createShifts 整批排班失敗', () => {
       status: 400,
       response: {
         code: 'shiftRestTooShort',
-        message: 'Amy: shiftRestTooShort',
+        message: 'Amy 2026-03-17: shiftRestTooShort',
       },
     });
   });
@@ -99,5 +99,44 @@ describe('AttendanceShiftsService.createShifts 整批排班失敗', () => {
       status: 409,
       response: { code: 'overlappingShift', message: 'overlappingShift' },
     });
+  });
+
+  it('每週的檢查說明是哪位員工的哪一週', async () => {
+    await expect(
+      service.createShifts(
+        actor,
+        ['23', '24', '25', '26', '27', '28'].map((day) =>
+          shiftOf('emp-amy', `2026-03-${day}T10:00`, `2026-03-${day}T14:00`),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: {
+        code: 'weeklyRestRequired',
+        message: 'Amy 2026-03-23–2026-03-29: weeklyRestRequired',
+      },
+    });
+  });
+
+  it('複製整週時說明是哪位員工的哪一天，整批都不寫入', async () => {
+    await client.exec(
+      `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind) values
+         ('early', 'org', 'emp-amy', '2026-03-11T06:00:00+08:00', '2026-03-11T10:00:00+08:00', 'workday'),
+         ('late', 'org', 'emp-amy', '2026-03-17T14:00:00+08:00', '2026-03-17T22:00:00+08:00', 'workday')`,
+    );
+
+    await expect(
+      service.copyWeek(actor, { from: '2026-03-09', weeks: 1 }),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: {
+        code: 'shiftRestTooShort',
+        message: 'Amy 2026-03-18: shiftRestTooShort',
+      },
+    });
+
+    expect(
+      (await client.query('select id from attendance_shift order by id')).rows,
+    ).toEqual([{ id: 'booked' }, { id: 'early' }, { id: 'late' }]);
   });
 });
