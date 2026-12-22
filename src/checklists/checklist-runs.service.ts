@@ -180,6 +180,20 @@ export class ChecklistRunsService {
       );
       if (!item) throw notFoundError('checklistItemNotFound');
 
+      if (item.type === 'number' && dto.previousFilledAt !== undefined) {
+        const current = await tx.query.checklistRunItem.findFirst({
+          where: and(
+            eq(checklistRunItem.runId, locked.id),
+            eq(checklistRunItem.itemId, itemId),
+          ),
+          columns: { filledAt: true },
+        });
+        const previousFilledAt =
+          dto.previousFilledAt && Date.parse(dto.previousFilledAt);
+        if ((current?.filledAt.getTime() ?? null) !== previousFilledAt)
+          throw conflictError('checklistItemAlreadyFilled');
+      }
+
       const filled = {
         ...this.filledValues(item, dto),
         filledBy: user.id,

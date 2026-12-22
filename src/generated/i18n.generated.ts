@@ -284,6 +284,7 @@ export type I18nTranslations = {
         "checklists": {
             "checklistActionNoteRequired": string;
             "checklistBusinessDateChanged": string;
+            "checklistItemAlreadyFilled": string;
             "checklistItemInvalidRange": string;
             "checklistItemNotFound": string;
             "checklistItemValueRequired": string;

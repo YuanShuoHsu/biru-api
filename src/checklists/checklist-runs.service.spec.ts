@@ -370,6 +370,60 @@ describe('ChecklistRunsService', () => {
     });
   });
 
+  it('數值項目在畫面讀取後已被別人填寫時回 409，不蓋掉原本的數值與處置說明', async () => {
+    const template = await createTemplate();
+    const fridge = template.items[1];
+    const fillFridge = (
+      dto: Parameters<ChecklistRunsService['fill']>[3],
+      user = amy,
+    ) => service.fill('biru', template.id, fridge.id, dto, user);
+    const bob = { id: 'bob', name: 'Bob', email: 'bob@example.com' };
+
+    const first = await fillFridge({
+      value: 12,
+      actionNote: '已移出食材',
+      previousFilledAt: null,
+    });
+    await expect(
+      fillFridge({ value: 5, previousFilledAt: null }, bob),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'checklistItemAlreadyFilled' },
+    });
+    const [unchanged] = await service.today('biru');
+    expect(unchanged.items[1]).toMatchObject({
+      value: 12,
+      outOfRange: true,
+      actionNote: '已移出食材',
+      filledByName: 'Amy',
+    });
+
+    const corrected = await fillFridge(
+      {
+        value: 5,
+        previousFilledAt: first.items[1].filledAt!.toISOString(),
+      },
+      bob,
+    );
+    expect(corrected.items[1]).toMatchObject({ value: 5, filledByName: 'Bob' });
+  });
+
+  it('勾選項目不看 previousFilledAt', async () => {
+    const template = await createTemplate();
+    const fillDoor = (checked: boolean) =>
+      service.fill(
+        'biru',
+        template.id,
+        template.items[0].id,
+        { checked, previousFilledAt: null },
+        amy,
+      );
+
+    await fillDoor(true);
+    const undone = await fillDoor(false);
+    expect(undone.items[0].checked).toBe(false);
+  });
+
   it.each([
     [0, { value: 1 }],
     [0, {}],
