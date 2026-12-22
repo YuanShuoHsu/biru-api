@@ -22,6 +22,7 @@ import {
   CREATED_CATALOG_ITEM_AUDIT,
   CREATED_CATALOG_MODIFIER_AUDIT,
 } from './catalog-audit.js';
+import { CatalogMenuEventsService } from './catalog-menu-events.service.js';
 import { CatalogService } from './catalog.service.js';
 import {
   CatalogItemListResponseDto,
@@ -56,6 +57,7 @@ import { StoreCatalogService } from './store-catalog.service.js';
 export class AdminCatalogController {
   constructor(
     private readonly catalogService: CatalogService,
+    private readonly catalogMenuEvents: CatalogMenuEventsService,
     private readonly storeCatalogService: StoreCatalogService,
   ) {}
 
@@ -86,8 +88,9 @@ export class AdminCatalogController {
   @Patch('sections/reorder')
   @Audit('catalogSection', { body: 'ids' })
   @ApiOperation({ summary: '重新排序目錄分類' })
-  reorderSections(@Body() { ids }: ReorderDto): Promise<void> {
-    return this.catalogService.reorderSections(ids);
+  async reorderSections(@Body() { ids }: ReorderDto): Promise<void> {
+    await this.catalogService.reorderSections(ids);
+    await this.catalogMenuEvents.push({ sectionIds: ids });
   }
 
   @Get('sections/:catalogSectionId')
@@ -108,10 +111,10 @@ export class AdminCatalogController {
     @Param('catalogSectionId') catalogSectionId: string,
     @Body() dto: UpdateCatalogSectionDto,
   ): Promise<CatalogSectionResponseDto> {
-    return withImageUrl(
-      'catalogSection',
-      await this.catalogService.updateSection(catalogSectionId, dto),
-    );
+    const row = await this.catalogService.updateSection(catalogSectionId, dto);
+    await this.catalogMenuEvents.push({ sectionIds: [catalogSectionId] });
+
+    return withImageUrl('catalogSection', row);
   }
 
   @Post('sections/:catalogSectionId/promote')
@@ -121,10 +124,10 @@ export class AdminCatalogController {
   async promoteSection(
     @Param('catalogSectionId') catalogSectionId: string,
   ): Promise<CatalogSectionResponseDto> {
-    return withImageUrl(
-      'catalogSection',
-      await this.catalogService.promoteSection(catalogSectionId),
-    );
+    const row = await this.catalogService.promoteSection(catalogSectionId);
+    await this.catalogMenuEvents.push({ sectionIds: [catalogSectionId] });
+
+    return withImageUrl('catalogSection', row);
   }
 
   @Delete('sections/:catalogSectionId')
@@ -169,11 +172,12 @@ export class AdminCatalogController {
   @Patch('sections/:catalogSectionId/items/reorder')
   @Audit('catalogItem', { body: 'ids' })
   @ApiOperation({ summary: '重新排序目錄分類內的品項' })
-  reorderItems(
+  async reorderItems(
     @Param('catalogSectionId') catalogSectionId: string,
     @Body() { ids }: ReorderDto,
   ): Promise<void> {
-    return this.catalogService.reorderItems(catalogSectionId, ids);
+    await this.catalogService.reorderItems(catalogSectionId, ids);
+    await this.catalogMenuEvents.push({ itemIds: ids });
   }
 
   @Get('items/:catalogItemId')
@@ -205,10 +209,10 @@ export class AdminCatalogController {
     @Param('catalogItemId') catalogItemId: string,
     @Body() dto: UpdateCatalogItemDto,
   ): Promise<CatalogItemResponseDto> {
-    return withImageUrl(
-      'catalogItem',
-      await this.catalogService.updateItem(catalogItemId, dto),
-    );
+    const row = await this.catalogService.updateItem(catalogItemId, dto);
+    await this.catalogMenuEvents.push({ itemIds: [catalogItemId] });
+
+    return withImageUrl('catalogItem', row);
   }
 
   @Post('items/:catalogItemId/promote')
@@ -272,11 +276,19 @@ export class AdminCatalogController {
   @Patch('modifier-groups/:catalogModifierGroupId')
   @Audit('catalogModifierGroup', { param: 'catalogModifierGroupId' })
   @ApiOperation({ summary: '更新目錄選項群組' })
-  updateModifierGroup(
+  async updateModifierGroup(
     @Param('catalogModifierGroupId') catalogModifierGroupId: string,
     @Body() dto: UpdateCatalogModifierGroupDto,
   ): Promise<CatalogModifierGroupResponseDto> {
-    return this.catalogService.updateModifierGroup(catalogModifierGroupId, dto);
+    const row = await this.catalogService.updateModifierGroup(
+      catalogModifierGroupId,
+      dto,
+    );
+    await this.catalogMenuEvents.push({
+      modifierGroupIds: [catalogModifierGroupId],
+    });
+
+    return row;
   }
 
   @Post('modifier-groups/:catalogModifierGroupId/promote')
@@ -305,10 +317,15 @@ export class AdminCatalogController {
     @Param('catalogModifierGroupId') catalogModifierGroupId: string,
     @Body() dto: CreateCatalogModifierDto,
   ): Promise<CatalogModifierResponseDto> {
-    return withImageUrl(
-      'catalogModifier',
-      await this.catalogService.createModifier(catalogModifierGroupId, dto),
+    const row = await this.catalogService.createModifier(
+      catalogModifierGroupId,
+      dto,
     );
+    await this.catalogMenuEvents.push({
+      modifierGroupIds: [catalogModifierGroupId],
+    });
+
+    return withImageUrl('catalogModifier', row);
   }
 
   @Get('modifier-groups/:catalogModifierGroupId/modifiers')
@@ -328,11 +345,14 @@ export class AdminCatalogController {
   @Patch('modifier-groups/:catalogModifierGroupId/modifiers/reorder')
   @Audit('catalogModifier', { body: 'ids' })
   @ApiOperation({ summary: '重新排序目錄選項群組內的選項' })
-  reorderModifiers(
+  async reorderModifiers(
     @Param('catalogModifierGroupId') catalogModifierGroupId: string,
     @Body() { ids }: ReorderDto,
   ): Promise<void> {
-    return this.catalogService.reorderModifiers(catalogModifierGroupId, ids);
+    await this.catalogService.reorderModifiers(catalogModifierGroupId, ids);
+    await this.catalogMenuEvents.push({
+      modifierGroupIds: [catalogModifierGroupId],
+    });
   }
 
   @Get('modifiers/:catalogModifierId')
@@ -353,10 +373,15 @@ export class AdminCatalogController {
     @Param('catalogModifierId') catalogModifierId: string,
     @Body() dto: UpdateCatalogModifierDto,
   ): Promise<CatalogModifierResponseDto> {
-    return withImageUrl(
-      'catalogModifier',
-      await this.catalogService.updateModifier(catalogModifierId, dto),
+    const row = await this.catalogService.updateModifier(
+      catalogModifierId,
+      dto,
     );
+    await this.catalogMenuEvents.push({
+      modifierGroupIds: [row.catalogModifierGroupId],
+    });
+
+    return withImageUrl('catalogModifier', row);
   }
 
   @Delete('modifiers/:catalogModifierId')
@@ -365,9 +390,11 @@ export class AdminCatalogController {
   async deleteModifier(
     @Param('catalogModifierId') catalogModifierId: string,
   ): Promise<CatalogModifierResponseDto> {
-    return withImageUrl(
-      'catalogModifier',
-      await this.catalogService.deleteModifier(catalogModifierId),
-    );
+    const row = await this.catalogService.deleteModifier(catalogModifierId);
+    await this.catalogMenuEvents.push({
+      modifierGroupIds: [row.catalogModifierGroupId],
+    });
+
+    return withImageUrl('catalogModifier', row);
   }
 }
