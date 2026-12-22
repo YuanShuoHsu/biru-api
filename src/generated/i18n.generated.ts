@@ -639,6 +639,7 @@ export type I18nTranslations = {
             "notAwaitingPayment": string;
             "notOwnCupItem": string;
             "onlinePaymentNotRequired": string;
+            "orderAlreadyPaid": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
             "orderItemRefunded": string;

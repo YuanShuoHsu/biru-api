@@ -1,7 +1,7 @@
 import type { EcpayIntegration } from '../../db/schema/ecpay-payment-attempts.js';
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
-import { QUERY_INTERVAL_MS, sleep } from '../utils/ecpay.js';
+import { QUERY_INTERVAL_MS, sleep, toPaidResult } from '../utils/ecpay.js';
 
 import {
   OrdersService,
@@ -316,14 +316,9 @@ export class EcpayUnpaidOrderReconcileService {
     TradeAmt: string;
     TradeNo: string;
   }): Promise<PaymentResultOutcome> {
-    const outcome = await this.ordersService.recordPaymentResult({
-      MerchantTradeNo: result.MerchantTradeNo,
-      PaymentDate: result.PaymentDate,
-      PaymentTypeChargeFee: result.PaymentTypeChargeFee,
-      RtnCode: '1',
-      TradeAmt: result.TradeAmt,
-      TradeNo: result.TradeNo,
-    });
+    const outcome = await this.ordersService.recordPaymentResult(
+      toPaidResult(result),
+    );
 
     if (outcome === 'handled')
       this.logger.warn(
