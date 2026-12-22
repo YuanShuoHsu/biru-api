@@ -182,7 +182,7 @@ describe('CouponsService.getAvailable 每人限用次數', () => {
     const future = new Date(Date.now() + 60 * 60_000);
     const items = [
       {
-        menuItemId: 'cake',
+        catalogItemId: 'cake',
         menuSectionIds: ['dessert'],
         orderQuantity: 1,
         unitPrice: '100.00',

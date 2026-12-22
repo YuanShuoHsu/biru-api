@@ -2647,6 +2647,13 @@
       "when": 1797947214748,
       "tag": "0377_catalog_item_combo",
       "breakpoints": true
+    },
+    {
+      "idx": 378,
+      "version": "7",
+      "when": 1797949527511,
+      "tag": "0378_coupon_catalog_items",
+      "breakpoints": true
     }
   ]
 }

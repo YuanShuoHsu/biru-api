@@ -301,7 +301,8 @@ export type I18nTranslations = {
             "grantInactive": string;
             "inUse": string;
             "issueMinSpendRequired": string;
-            "itemScopeSingleOrganization": string;
+            "itemScopeExclusiveTarget": string;
+            "itemScopeTargetNotFound": string;
             "itemScopeTargetsRequired": string;
             "memberNotFound": string;
             "memberOnly": string;
