@@ -711,14 +711,8 @@ describe('採購單', () => {
         `update organization set closed_at = now() where id = '${OTHER_ORG}'`,
       );
 
-      try {
-        expect(await service.generateDrafts()).toBe(1);
-        expect(await draftsOf(OTHER_ORG)).toEqual([]);
-      } finally {
-        await client.exec(
-          `update organization set closed_at = null where id = '${OTHER_ORG}'`,
-        );
-      }
+      expect(await service.generateDrafts()).toBe(1);
+      expect(await draftsOf(OTHER_ORG)).toEqual([]);
     });
 
     it('補進同供應商既有的草稿，已在未結案採購單上的食材不再叫貨', async () => {
