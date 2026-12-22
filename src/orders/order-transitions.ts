@@ -7,6 +7,7 @@ import type { RefundChannel } from '../db/schema/refunds.js';
 import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
 import type { OrderResponseDto } from './dto/order-response.dto.js';
 
+import { COUNTED_ORDER_STATUSES } from './counted-orders.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 
 export const ORDER_TRANSITION_DIRECTIONS = [
@@ -36,6 +37,9 @@ export interface OrderTransitionRule {
   where?: () => SQL;
   withdrawsPoints?: boolean;
 }
+
+export const isOrderDetailPrintable = (orderStatus: OrderStatus) =>
+  COUNTED_ORDER_STATUSES.some((status) => status === orderStatus);
 
 export const CANCEL_UNPAID_ORDER: OrderTransitionRule = {
   direction: 'cancel',
@@ -184,6 +188,7 @@ export const toAdminOrder = (
   found: OrderResponseDto,
 ): AdminOrderResponseDto => ({
   ...found,
+  detailPrintable: isOrderDetailPrintable(found.orderStatus),
   refundable: isRefundable(found),
   refundChannel: getRefundChannel(found.paymentMethod),
   availableTransitions: getAvailableTransitions(found).map(

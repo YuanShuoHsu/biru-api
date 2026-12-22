@@ -493,6 +493,33 @@
     "operatingCostNotFound": "找不到这笔固定成本，可能已被删除",
     "personnelInputTax": "人事成本没有统一发票，不能设为进项税可抵扣"
   },
+  "orderDetails": {
+    "discount": "折扣",
+    "notInvoice": "非统一发票，不能兑奖",
+    "orderNumber": "订单 {orderNumber}",
+    "refunded": "已退款",
+    "refundedQuantity": "已退 {quantity} 份",
+    "servingTemperatureLevels": {
+      "Hot": "热",
+      "LessIce": "少冰",
+      "LightIce": "微冰",
+      "NoIce": "去冰",
+      "RegularIce": "正常冰",
+      "Warm": "温"
+    },
+    "sweetnessLevels": {
+      "FullSugar": "全糖",
+      "HalfSugar": "半糖",
+      "LessSugar": "少糖",
+      "LightSugar": "微糖",
+      "MinimalSugar": "一分糖",
+      "NoSugar": "无糖"
+    },
+    "tableNumber": "桌号 {tableNumber}",
+    "title": "消费明细",
+    "total": "总计",
+    "totalAfterRefund": "退款后金额"
+  },
   "orderModes": {
     "counter": "现场外带",
     "dineIn": "堂食",
@@ -509,6 +536,8 @@
     "idempotencyConflict": "订单内容已变更，请重新提交。",
     "inStoreQrCodeRequired": "请扫描店内的二维码点餐",
     "invalidTable": "桌号二维码无效，请重新扫描桌上的二维码",
+    "invoicePrinterNotConfigured": "尚未设置发票打印机，无法打印明细",
+    "invoicePrinterOffline": "发票打印机离线，请确认电源与网络后再试一次",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限购 {maxValue} 份，你今天已买 {purchased} 份，还可以买 {remaining} 份",
     "menuChanged": "菜单已更新，请重新确认购物车内容",
     "menuItemInsufficientStock": "「{name}」剩余数量不足，请减少数量或改点其他品项",
@@ -523,6 +552,7 @@
     "notOwnCupItem": "这个品项不是自备杯",
     "onlinePaymentNotRequired": "这笔订单不需要在线付款",
     "orderAlreadyPaid": "这张订单先前的付款已完成，不需要再付一次",
+    "orderDetailNotPrintable": "付款完成的订单才能打印明细",
     "orderExportTooLarge": "符合条件的订单超过 {max} 笔，请缩小筛选范围（例如创建时间）后再导出",
     "orderItemNotFound": "这笔订单里找不到这个品项",
     "orderItemRefunded": "这个品项已全数退款",

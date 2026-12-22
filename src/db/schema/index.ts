@@ -18,6 +18,7 @@ export * from './kitchen-stations.js';
 export * from './member-tiers.js';
 export * from './menus.js';
 export * from './operating-costs.js';
+export * from './order-detail-prints.js';
 export * from './order-reviews.js';
 export * from './orders.js';
 export * from './organizations.js';
