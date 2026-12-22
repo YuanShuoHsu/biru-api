@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { I18nContext } from 'nestjs-i18n';
 import { Logger } from '@nestjs/common';
 import { and, eq, gt, inArray, isNotNull, lt } from 'drizzle-orm';
 
@@ -1126,6 +1127,42 @@ describe('PointsService.findAllForOrganization', () => {
     );
   });
 
+  it('部分退款收回的點數從訂單可得點數扣掉，全數收回時為 0', async () => {
+    await addPaidOrder('partial', ORG, 'amy', { unitPrice: '500' });
+    await addPaidOrder('unsettled', ORG, 'amy', { unitPrice: '500' });
+    await addPaidOrder('full', ORG, 'amy', { unitPrice: '500' });
+    await service.earnForOrder(db as unknown as DrizzleDB, 'partial');
+    await service.earnForOrder(db as unknown as DrizzleDB, 'full');
+    const before = await service.expectedPoints([
+      'partial',
+      'unsettled',
+      'full',
+    ]);
+    const revoke = (orderId: string, refundedRatio: number) =>
+      service.revokeForOrder(db as unknown as DrizzleDB, {
+        orderBecomesTerminal: false,
+        orderId,
+        refundedRatio,
+      });
+
+    await revoke('partial', 0.2);
+    await revoke('partial', 0.5);
+    await revoke('unsettled', 0.5);
+    await revoke('full', 1);
+
+    const half = before.get('partial')! / 2;
+    expect(half).toBeGreaterThan(0);
+    expect(
+      await service.expectedPoints(['partial', 'unsettled', 'full']),
+    ).toEqual(
+      new Map([
+        ['partial', half],
+        ['unsettled', half],
+        ['full', 0],
+      ]),
+    );
+  });
+
   it('下單前預估點數與未付款訂單的預估一致', async () => {
     await addPaidOrder('unpaid', ORG, 'amy', {
       discount: '3',
@@ -2237,11 +2274,15 @@ describe('PointsService.findAllForOrganization', () => {
     ]);
   });
 
-  it('扣點超過本店剩餘點數時拒絕，不動任何明細', async () => {
+  it('扣點超過本店剩餘點數時拒絕並說明最多能扣多少，不動任何明細', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', OTHER_ORG, 'amy');
 
     await syncOrganizations();
+    const t = vi.fn((key: string) => key);
+    const current = vi
+      .spyOn(I18nContext, 'current')
+      .mockReturnValue({ t } as unknown as I18nContext);
     await expect(
       service.adjustForOrganization(
         'biru',
@@ -2249,7 +2290,11 @@ describe('PointsService.findAllForOrganization', () => {
         'bob',
         'admin',
       ),
-    ).rejects.toMatchObject({ response: { code: 'insufficient' } });
+    ).rejects.toMatchObject({ response: { code: 'adjustInsufficient' } });
+    current.mockRestore();
+    expect(t).toHaveBeenCalledWith('common.points.adjustInsufficient', {
+      args: { available: 10 },
+    });
     expect(
       (await db.select().from(pointTransaction)).map(
         ({ remainingPoints, type }) => ({ remainingPoints, type }),

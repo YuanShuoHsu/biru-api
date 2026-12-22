@@ -353,6 +353,22 @@ describe('InvoicePrinterService（PGlite）', () => {
     ]);
   });
 
+  it('印表機離線時判斷沒印出，只作廢不排給印表機', async () => {
+    const { printers, service } = createService();
+    await addInvoice('1');
+    const { printer } = await register(service);
+    await printers.poll(printer);
+    await sweepOffline(service);
+    const [lost] = await jobsOf('1');
+
+    await expect(
+      service.resolveUnknown(lost.id, '1', false),
+    ).resolves.toMatchObject({ job: { status: 'cancelled' }, reprint: null });
+    expect((await jobsOf('1')).map(({ status }) => status)).toEqual([
+      'cancelled',
+    ]);
+  });
+
   it('店員判斷有印出就結案並記為已印；已結案的不能再確認', async () => {
     const { service } = createService();
     await addInvoice('1');
@@ -383,6 +399,23 @@ describe('InvoicePrinterService（PGlite）', () => {
 
     await service.confirmBrowserPrint(browser!.id, '1');
     expect(await printedAtOf('1')).not.toBeNull();
+  });
+
+  it('瀏覽器補印接手排隊中的補印聯，不動排隊中的正本', async () => {
+    const { service } = createService();
+    await addInvoice('1');
+    await register(service);
+    await service.enqueue('1', ORG, 'reprint');
+
+    await service.startBrowserPrint('1', ORG, 'reprint');
+
+    expect(
+      (await jobsOf('1')).map(({ copy, status }) => ({ copy, status })),
+    ).toEqual([
+      { copy: 'original', status: 'queued' },
+      { copy: 'reprint', status: 'cancelled' },
+      { copy: 'reprint', status: 'unknown' },
+    ]);
   });
 
   it('補印聯不受正本在途限制，也不改正本的列印狀態', async () => {

@@ -95,6 +95,7 @@ import {
 } from '../common/utils/data-grid-sort.js';
 import {
   IN_FLIGHT_PRINT_JOB_STATUSES,
+  INVOICE_VOIDED_AT_ECPAY,
   toActiveInvoice,
   toInvoiceBuyer,
   withPrintJob,
@@ -387,14 +388,20 @@ const ORDER_RECEIPT_INVOICE_COLUMNS = {
   updatedAt: true,
 } as const;
 
+const PRINT_JOB_ORDER = [
+  asc(eq(invoicePrintJob.status, 'cancelled')),
+  desc(invoicePrintJob.createdAt),
+];
+
 const ADMIN_ORDER_RELATIONS = {
   invoices: {
     with: {
       printJobs: {
-        where: inArray(invoicePrintJob.status, [
-          ...IN_FLIGHT_PRINT_JOB_STATUSES,
-        ]),
-        orderBy: desc(invoicePrintJob.createdAt),
+        where: or(
+          inArray(invoicePrintJob.status, [...IN_FLIGHT_PRINT_JOB_STATUSES]),
+          eq(invoicePrintJob.errorCode, INVOICE_VOIDED_AT_ECPAY),
+        ),
+        orderBy: PRINT_JOB_ORDER,
         limit: 1,
       },
     },

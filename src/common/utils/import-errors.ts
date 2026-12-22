@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import { currentI18n } from './i18n-literal-args.js';
 
 export const importErrorCodes = [
+  'importCatalogSectionNotFound',
   'importColumnCountMismatch',
   'importFileInvalid',
   'importFileMalformed',
@@ -16,6 +17,8 @@ export const importErrorCodes = [
   'importInventoryLevelOnUpdate',
   'importModifierAmbiguous',
   'importModifierDuplicated',
+  'importModifierGroupAmbiguous',
+  'importModifierGroupNotFound',
   'importModifierNotFound',
   'importNameAmbiguous',
   'importNameDuplicated',

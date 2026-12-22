@@ -365,6 +365,7 @@ export type I18nTranslations = {
             "imageStorageUnavailable": string;
         };
         "imports": {
+            "importCatalogSectionNotFound": string;
             "importColumnCountMismatch": string;
             "importFileInvalid": string;
             "importFileMalformed": string;
@@ -378,6 +379,8 @@ export type I18nTranslations = {
             "importInventoryLevelOnUpdate": string;
             "importModifierAmbiguous": string;
             "importModifierDuplicated": string;
+            "importModifierGroupAmbiguous": string;
+            "importModifierGroupNotFound": string;
             "importModifierNotFound": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
@@ -676,6 +679,7 @@ export type I18nTranslations = {
             "specialHoursTooLong": string;
         };
         "points": {
+            "adjustInsufficient": string;
             "adjustOwnerOnly": string;
             "adjustSelf": string;
             "insufficient": string;

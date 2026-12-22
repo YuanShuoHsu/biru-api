@@ -190,4 +190,43 @@ describe('OrdersService.listOrders', () => {
       { id: 'a', refundedAmount: '50.50' },
     ]);
   });
+
+  it('綠界端已作廢而取消的列印工作帶出原因，其他已取消的不帶；有未結案的工作時以它為準', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('print-org', 'Biru Print', 'biru-print', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, updated_at) values
+         ('voided', '{}', 'pickup', '1', 'OrderDelivered', 'Cash', 'print-org', 100, now(), now()),
+         ('cancelled', '{}', 'pickup', '2', 'OrderDelivered', 'Cash', 'print-org', 100, now(), now()),
+         ('retried', '{}', 'pickup', '3', 'OrderDelivered', 'Cash', 'print-org', 100, now(), now()),
+         ('unresolved', '{}', 'pickup', '4', 'OrderDelivered', 'Cash', 'print-org', 100, now(), now());
+       insert into invoice (id, order_id, type, status) values
+         ('voided', 'voided', 'personal', 'issued'),
+         ('cancelled', 'cancelled', 'personal', 'issued'),
+         ('retried', 'retried', 'personal', 'issued'),
+         ('unresolved', 'unresolved', 'personal', 'issued');
+       insert into invoice_print_job (id, invoice_id, organization_id, copy, status, error_code, created_at) values
+         ('p1', 'voided', 'print-org', 'original', 'cancelled', 'INVOICE_VOIDED_AT_ECPAY', '2026-01-01 00:00:00'),
+         ('p2', 'cancelled', 'print-org', 'original', 'cancelled', 'ECPAY_UNAVAILABLE', '2026-01-01 00:00:00'),
+         ('p3', 'retried', 'print-org', 'original', 'cancelled', 'INVOICE_VOIDED_AT_ECPAY', '2026-01-01 00:00:00'),
+         ('p4', 'retried', 'print-org', 'original', 'queued', null, '2026-01-01 00:01:00'),
+         ('p5', 'unresolved', 'print-org', 'reprint', 'unknown', null, '2026-01-01 00:00:00'),
+         ('p6', 'unresolved', 'print-org', 'original', 'cancelled', 'INVOICE_VOIDED_AT_ECPAY', '2026-01-01 00:01:00');`,
+    );
+
+    const { data } = await service.listOrders('biru-print', {
+      sortBy: 'orderNumber',
+      sortDirection: 'asc',
+    });
+
+    expect(data.map(({ invoice }) => invoice?.printJob ?? null)).toEqual([
+      expect.objectContaining({
+        errorCode: 'INVOICE_VOIDED_AT_ECPAY',
+        status: 'cancelled',
+      }),
+      null,
+      expect.objectContaining({ errorCode: null, status: 'queued' }),
+      expect.objectContaining({ errorCode: null, status: 'unknown' }),
+    ]);
+  });
 });
