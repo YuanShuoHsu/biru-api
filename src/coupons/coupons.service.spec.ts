@@ -304,6 +304,28 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
       ).rejects.toMatchObject({ response: { code: 'notApplicable' } });
     });
 
+    it('放在同分類的套餐不當成免費的那份，指定套餐本身時照折', async () => {
+      const combo = {
+        ...line('combo', ['dessert'], '260.00'),
+        comboMenuSectionIds: [],
+      };
+
+      await expect(
+        applicableOf(birthdayGift, 'TWD', [latte, cake, combo]),
+      ).resolves.toMatchObject({ discount: 90, itemDiscounts: [0, 90, 0] });
+      await expect(
+        applicableOf({ ...birthdayGift, menuItemIds: ['combo'] }, 'TWD', [
+          latte,
+          combo,
+        ]),
+      ).resolves.toMatchObject({ discount: 260 });
+      await expect(
+        applicableOf({ ...birthdayGift, requiredMenuSectionIds: null }, 'TWD', [
+          combo,
+        ]),
+      ).resolves.toMatchObject({ discount: 260 });
+    });
+
     it('同一行沒折到的份也算', async () => {
       await expect(
         applicableOf(

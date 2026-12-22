@@ -140,7 +140,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 在全新的資料庫上 `drizzle-kit migrate` 會失敗（exit 1、沒有訊息）：它把所有待執行的 migration 放在同一個 transaction 套用，而 `0098`／`0105` 用到 `0084`／`0103` 新增的 enum 值，Postgres 在它們 commit 前會拒絕。改用 `pnpm tsx scripts/migrate-fresh-db.ts` 建立空資料庫：它讓每個 migration 各自在自己的 transaction 中套用，並像 `drizzle-kit migrate` 一樣記錄到 `drizzle.__drizzle_migrations`，所以之後的 migration 仍走 `drizzle-kit migrate`。它需要環境變數中的 `DATABASE_URL`，且會拒絕已經有資料表的資料庫。
 
-接著用 `pnpm tsx scripts/seed-e2e.ts` 為端對端測試填入資料：一間門市（`e2e-store`，經營類型 `direct`，每天全天營業，允許門市自訂售價），含菜單、客製選項、一個加購與食材，以及五個已驗證的帳號：平台管理員、門市 `owner`、`admin`、`member`，以及不屬於任何門市的顧客；前四個已啟用 TOTP，secret 由密碼推導，與 biru-admin `e2e/auth.ts` 一致。它需要環境變數中的 `DATABASE_URL`（絕不使用 `.env`）、與 API 相同的 `BETTER_AUTH_SECRET` 與 `E2E_{PLATFORM_ADMIN,OWNER,ADMIN,MEMBER,CUSTOMER}_{EMAIL,PASSWORD}`，且資料庫一有任何 organization 就拒絕執行，所以它永遠不會寫進共用資料庫。
+接著用 `pnpm tsx scripts/seed-e2e.ts` 為端對端測試填入資料：一間門市（`e2e-store`，經營類型 `direct`，每天全天營業，允許門市自訂售價），含菜單、客製選項、一個加購、食材與一台啟用中的現金機台（沒有它就不能選現金付款），以及五個已驗證的帳號：平台管理員、門市 `owner`、`admin`、`member`，以及不屬於任何門市的顧客；前四個已啟用 TOTP，secret 由密碼推導，與 biru-admin `e2e/auth.ts` 一致。它需要環境變數中的 `DATABASE_URL`（絕不使用 `.env`）、與 API 相同的 `BETTER_AUTH_SECRET` 與 `E2E_{PLATFORM_ADMIN,OWNER,ADMIN,MEMBER,CUSTOMER}_{EMAIL,PASSWORD}`，且資料庫一有任何 organization 就拒絕執行，所以它永遠不會寫進共用資料庫。
 
 ### 多語系欄位（Localized Fields）
 
