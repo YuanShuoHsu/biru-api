@@ -123,6 +123,12 @@ export class ImageStorageService {
     return image && this.isAllowedUrl('user', image) ? image : null;
   }
 
+  withoutExternalUrl(image: string | null): string | null {
+    return image && parseImageDataUrl(image)
+      ? image
+      : this.publicMemberImage(image);
+  }
+
   private isStoredUrl(kind: ImageKind | 'user' | 'organization', url: string) {
     if (!this.storage) return false;
 

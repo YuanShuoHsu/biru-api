@@ -14,6 +14,7 @@ import {
   sharedCartParticipant,
 } from '../db/schema/shared-carts.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { IssuedSharedCartParticipant } from '../shared-carts/shared-cart-participant-token.js';
 import {
   SHARED_CART_CHECKOUT_LOCK_MS,
@@ -136,6 +137,9 @@ describe('OrdersService.createOrder from a shared cart', () => {
       orderQr,
       orderPricing,
       eventEmitter,
+      {
+        withoutExternalUrl: (image: string | null) => image,
+      } as ImageStorageService,
     );
     orders = new OrdersService(
       db as unknown as DrizzleDB,
