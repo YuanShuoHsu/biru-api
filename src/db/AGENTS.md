@@ -42,3 +42,14 @@ Postgres `integer` 欄位的 DTO 上限，必須替會累加到儲存值上的�
 每個業務資料表都有 `record_deleted_row` BEFORE DELETE trigger，把該列複製到 `deleted_record`（連帶刪除的子列會落在同一個 `batch_id`，也就是同一個 transaction）。這個 trigger 是在 `0190` 掛到當時已存在的資料表上，所以**新資料表需要在建立它的 migration 裡自己寫 `CREATE TRIGGER`**，除非它屬於 `UNTRACKED_TABLES`（`src/deleted-records/deleted-record-tables.ts`，與 migration 保持一致）。app 啟動時會對缺少 trigger 的資料表記錄警告。這些列 30 天後清除；根資料表在 `RESTORABLE_TABLES` 中的 batch，可由平台管理員還原，或由角色擁有該資料表 `RESTORE_PERMISSIONS` 動作的門市成員還原（還原 owner 成員或邀請需要 `owner`）。排程的保存期限清除必須在其 transaction 內執行 `set_config('app.skip_deleted_record', 'on', true)`，讓過期不被當成刪除擷取（見 `TasksService.purge`）；絕不在連線池上用 session 層級的 `SET`。
 
 每張資料表都以 `pgTable(...).enableRLS()` 定義且不加 policy（#996）：後端以資料表擁有者直連，不受 RLS 限制；Supabase 的 `anon`、`authenticated`、`service_role` 在 `0356` 收回 `public` 的權限，之後建立的物件預設也不給。新資料表一律加 `.enableRLS()`，app 啟動時會對 `public` 中沒開 RLS 的資料表記錄警告（`RowLevelSecurityCheckService`）。不要用 `FORCE ROW LEVEL SECURITY`，也不要再 grant 給這三個角色。`public` 的函式要 `SET search_path = ''`，函式內的物件寫完整的 schema 名稱（`0357`）。
+
+## Migration 撞號（Renumbering Migrations）
+
+兩支 PR 都帶 migration 時，先 merge 的不用動，另一支在自己的分支執行：
+
+```bash
+git fetch origin develop && git merge --no-commit origin/develop
+node scripts/renumber-migrations.ts
+```
+
+腳本把本分支的 migration 接到 develop 最後一個之後（檔名、`_journal.json`、snapshot，以及本分支檔案引用的檔名），SQL 與 develop 既有的 migration 都不動。接著解掉它列出的其他衝突、跑檢查後 commit，並更新 PR 描述裡的編號。兩邊改到同一個欄位或索引時，它會停下來而不改檔案：這時 `drizzle/` 採 develop 的版本，重新 `drizzle-kit generate`，再補回手寫的 SQL。不要只改檔名：`when` 不比前一個大的 migration，會被 `drizzle-kit migrate` 跳過而沒有任何訊息。
