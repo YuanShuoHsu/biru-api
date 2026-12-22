@@ -235,7 +235,7 @@ describe('CreateIngredientDto labels', () => {
     },
   );
 
-  it.each(['geneticallyModified', 'containsFivePungent'])(
+  it.each(['geneticallyModified', 'containsFivePungent', 'labelsConfirmed'])(
     'rejects null %s',
     async (field) => {
       expect(await errorsOf({ [field]: null })).toEqual([field]);

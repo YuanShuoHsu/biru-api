@@ -45,6 +45,7 @@ const LABEL_FLAGS = [
   'containsEgg',
   'containsMilk',
   'containsFivePungent',
+  'labelsConfirmed',
 ] as const;
 
 const LABEL_LISTS = ['porkOrigins', 'beefOrigins', 'allergens'] as const;
@@ -211,6 +212,7 @@ export class IngredientImportService {
         'false',
         'false',
         'false',
+        'false',
       ],
       [
         '抹茶奶酪',
@@ -233,6 +235,7 @@ export class IngredientImportService {
         '公克',
         '',
         '自製',
+        '',
         '',
         '',
         '',

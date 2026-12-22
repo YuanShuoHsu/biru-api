@@ -126,6 +126,8 @@ export const ingredient = pgTable(
       .notNull()
       .default('0'),
     inventoryLevelUnitText: text('inventory_level_unit_text'),
+    // 標示欄位的預設值與「都不含」相同，沒確認過就不能據以標示素食或不含過敏原
+    labelsConfirmed: boolean('labels_confirmed').notNull().default(false),
     lowStockThreshold: numeric('low_stock_threshold', {
       precision: 12,
       scale: 3,

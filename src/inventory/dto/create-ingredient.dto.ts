@@ -60,6 +60,7 @@ export const LABEL_FIELDS = [
   'containsMeat',
   'containsMilk',
   'geneticallyModified',
+  'labelsConfirmed',
 ] as const;
 
 export const IsCountryCodes = () =>
@@ -298,6 +299,15 @@ export class CreateIngredientDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   containsFivePungent?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      '已依包裝或供應商標示核對完標示欄位；都不含的原料（例如水、鹽）也要確認，用到它的品項才會標示素食類別。帶 recipeId 時不能設定',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  labelsConfirmed?: boolean;
 }
 
 export class UpdateIngredientDto extends PartialType(CreateIngredientDto, {

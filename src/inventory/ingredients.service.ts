@@ -9,7 +9,6 @@ import {
   ilike,
   isNotNull,
   isNull,
-  not,
   or,
   sql,
   type Column,
@@ -68,10 +67,7 @@ import {
 } from './dto/ingredient-pagination-query.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
-import {
-  setsLabels,
-  sourcedIngredientFieldErrors,
-} from './ingredient-rules.js';
+import { sourcedIngredientFieldErrors } from './ingredient-rules.js';
 import {
   badRequestError,
   conflictError,
@@ -85,7 +81,6 @@ import {
   unitPriceOf,
   unitPriceSql,
 } from './pricing.js';
-import { hasLabelsSql } from './recipe-labels.js';
 import { sourceRecipeErrorCode } from './recipe-rules.js';
 
 const trackedOnly = (column: Column) =>
@@ -132,6 +127,7 @@ const UNLABELED = {
   containsMeat: false,
   containsMilk: false,
   geneticallyModified: false,
+  labelsConfirmed: false,
 } satisfies Partial<Ingredient>;
 
 const animalOriginsOf = (
@@ -147,7 +143,8 @@ const animalOriginsOf = (
   return entries.length ? Object.fromEntries(entries) : null;
 };
 
-const isMissingLabels = (row: Ingredient) => !row.recipeId && !setsLabels(row);
+const isMissingLabels = (row: Ingredient) =>
+  !row.recipeId && !row.labelsConfirmed;
 
 @Injectable()
 export class IngredientsService {
@@ -225,7 +222,10 @@ export class IngredientsService {
       eq(ingredient.organizationId, organizationId),
       lowStock ? lowStockSql : undefined,
       labelsMissing
-        ? and(isNull(ingredient.recipeId), not(hasLabelsSql(ingredient)))
+        ? and(
+            isNull(ingredient.recipeId),
+            eq(ingredient.labelsConfirmed, false),
+          )
         : undefined,
       filterField === 'name' && filterOperator
         ? buildLocalizedTextFilterCondition(
