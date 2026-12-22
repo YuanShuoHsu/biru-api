@@ -99,7 +99,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | TasksModule           | `src/tasks/`            | 排程工作：保存期限清除、通知、資料匯入                                                         |
 | InventoryModule       | `src/inventory/`        | 供應商、食材、配方、庫存異動、低庫存提醒                                                       |
 | WaitlistModule        | `src/waitlist/`         | 候位設定與號碼牌                                                                               |
-| PrintersModule        | `src/printers/`         | 出單機與訂單出單工作（由 OrdersModule 與 EcpayModule import，不是 AppModule）                  |
+| PrintersModule        | `src/printers/`         | 發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態                                   |
 | StoreLayoutModule     | `src/store-layout/`     | 各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）                                       |
 | AuditModule           | `src/audit/`            | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
 | DeletedRecordsModule  | `src/deleted-records/`  | `deleted_record` 的擷取、列表與還原                                                            |

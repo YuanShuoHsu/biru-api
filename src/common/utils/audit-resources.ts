@@ -204,7 +204,6 @@ const FK_LABEL_SOURCES: Partial<
     catalogSectionId: { table: catalogSection, column: 'name' },
     kitchenStationId: { table: kitchenStation, column: 'name' },
     menuId: { table: menu, column: 'name' },
-    orderTicketPrinterId: { table: printer, column: 'name' },
     parentSectionId: { table: menuSection, column: 'name' },
   },
   menuItem: {
@@ -212,7 +211,6 @@ const FK_LABEL_SOURCES: Partial<
     kitchenStationId: { table: kitchenStation, column: 'name' },
     menuId: { table: menu, column: 'name' },
     menuSectionId: { table: menuSection, column: 'name' },
-    orderTicketPrinterId: { table: printer, column: 'name' },
   },
   offer: {
     menuItemId: { table: menuItem, column: 'name' },

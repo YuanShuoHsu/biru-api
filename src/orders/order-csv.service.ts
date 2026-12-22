@@ -54,7 +54,7 @@ export class OrderCsvService {
       ...rows.map((row) => [
         row.orderNumber,
         platformTime(row.createdAt),
-        this.i18n.t(`common.orderTickets.modes.${row.mode}`, { lang }),
+        this.i18n.t(`common.orderModes.${row.mode}`, { lang }),
         row.tableNumber,
         this.i18n.t(`common.reports.orderStatuses.${row.orderStatus}`, {
           lang,

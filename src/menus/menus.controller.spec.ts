@@ -144,7 +144,7 @@ describe('MenusController 改在品牌目錄編輯的舊內容端點', () => {
     });
   });
 
-  it('分類只能改本店的出單設定', async () => {
+  it('分類只能改本店的工作站', async () => {
     await request(app.getHttpServer())
       .patch('/menu-sections/section-1')
       .send({ name: { 'zh-TW': '飲品' } })
@@ -153,11 +153,11 @@ describe('MenusController 改在品牌目錄編輯的舊內容端點', () => {
 
     await request(app.getHttpServer())
       .patch('/menu-sections/section-1')
-      .send({ orderTicketPrinterId: 'printer-1' })
+      .send({ kitchenStationId: 'station-1' })
       .expect(200);
     expect(updateMenuSection).toHaveBeenCalledWith({
       where: { id: 'section-1' },
-      data: { orderTicketPrinterId: 'printer-1' },
+      data: { kitchenStationId: 'station-1' },
     });
   });
 

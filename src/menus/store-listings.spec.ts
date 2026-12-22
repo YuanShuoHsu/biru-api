@@ -72,9 +72,9 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
       insert into menu (id, organization_id, name) values
         ('menu', 'org', '{"zh-TW":"菜單"}'),
         ('other-menu', 'other', '{"zh-TW":"菜單"}');
-      insert into kitchen_station (id, organization_id, name, sort_order) values ('bar', 'org', '吧台', 0);
-      insert into printer (id, organization_id, purpose, name, username, digest_ha1, is_default, kitchen_station_id) values
-        ('bar', 'org', 'orderTicket', '吧台', 'biru-bar', 'ha1', true, 'bar');
+      insert into kitchen_station (id, organization_id, name, sort_order) values
+        ('bar', 'org', '吧台', 0),
+        ('other-station', 'other', '別店吧台', 0);
       insert into catalog_section (id, owner_organization_id, name) values
         ('drinks', null, '{"zh-TW":"飲品"}'),
         ('other-only', 'other', '{"zh-TW":"別店"}');
@@ -108,7 +108,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
     it('建立沒有內容欄位的上架列與跟隨品牌售價的 offer，並以目錄名稱綁定食譜', async () => {
       const listed = await menus.createListing('org', {
         catalogItemId: 'latte',
-        orderTicketPrinterId: 'bar',
+        kitchenStationId: 'bar',
       });
       latteListingId = listed.id;
 
@@ -117,7 +117,6 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
         catalogItemId: 'latte',
         name: null,
         menuSectionId: null,
-        orderTicketPrinterId: 'bar',
         kitchenStationId: 'bar',
         offer: { price: null, availability: 'InStock', priceCurrency: 'TWD' },
         recipe: { id: 'latte-recipe' },
@@ -199,18 +198,23 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
         catalogSectionId: 'drinks',
         name: null,
         hidden: true,
-        orderTicketPrinterId: null,
+        kitchenStationId: null,
       });
 
       const updated = await menus.updateSectionSettings('org', 'drinks', {
-        orderTicketPrinterId: 'bar',
+        kitchenStationId: 'bar',
       });
       expect(updated).toMatchObject({
         id: created.id,
         hidden: true,
-        orderTicketPrinterId: 'bar',
         kitchenStationId: 'bar',
       });
+
+      await expect(
+        menus.updateSectionSettings('org', 'drinks', {
+          kitchenStationId: 'other-station',
+        }),
+      ).rejects.toBeInstanceOf(NotFoundException);
 
       const orderMenu = (await publicMenus.findOrderMenu('org', 'zh-TW'))!;
       expect(orderMenu.sections).toEqual([]);

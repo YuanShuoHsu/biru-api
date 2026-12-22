@@ -32,13 +32,6 @@ export class MenuItemResponseDto {
   menuSectionId: string | null;
 
   @ApiProperty({
-    description: '工作單印表機；null 時沿用所屬分類',
-    nullable: true,
-    type: String,
-  })
-  orderTicketPrinterId: string | null;
-
-  @ApiProperty({
     description: '工作站；null 時沿用所屬分類',
     nullable: true,
     type: String,

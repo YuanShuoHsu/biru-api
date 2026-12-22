@@ -34,7 +34,6 @@ import {
 import { kitchenStation } from './kitchen-stations.js';
 import { orderModeEnum } from './orders.js';
 import { organization } from './organizations.js';
-import { printer } from './printers.js';
 
 // https://schema.org/ItemAvailability
 export const itemAvailabilityEnum = pgEnum('item_availability', [
@@ -77,11 +76,6 @@ export const menuSection = pgTable(
     name: jsonb('name').$type<LocalizedText>(),
     description: jsonb('description').$type<LocalizedText>(),
     image: text('image'),
-    // null 時沿用上層分類，最上層也沒設就印到預設工作單印表機
-    orderTicketPrinterId: text('order_ticket_printer_id').references(
-      (): AnyPgColumn => printer.id,
-      { onDelete: 'set null' },
-    ),
     kitchenStationId: text('kitchen_station_id').references(
       () => kitchenStation.id,
       { onDelete: 'set null' },
@@ -100,9 +94,6 @@ export const menuSection = pgTable(
       table.catalogSectionId,
     ),
     index('menuSection_parentSectionId_idx').on(table.parentSectionId),
-    index('menuSection_orderTicketPrinterId_idx').on(
-      table.orderTicketPrinterId,
-    ),
     index('menuSection_kitchenStationId_idx').on(table.kitchenStationId),
   ],
 ).enableRLS();
@@ -162,10 +153,6 @@ export const menuItem = pgTable(
       .default(orderModeEnum.enumValues),
     nutrition: jsonb('nutrition').$type<NutritionInformation>(),
     // null 時沿用所屬分類
-    orderTicketPrinterId: text('order_ticket_printer_id').references(
-      (): AnyPgColumn => printer.id,
-      { onDelete: 'set null' },
-    ),
     kitchenStationId: text('kitchen_station_id').references(
       () => kitchenStation.id,
       { onDelete: 'set null' },
@@ -181,7 +168,6 @@ export const menuItem = pgTable(
       table.catalogItemId,
     ),
     index('menuItem_menuSectionId_idx').on(table.menuSectionId),
-    index('menuItem_orderTicketPrinterId_idx').on(table.orderTicketPrinterId),
     index('menuItem_kitchenStationId_idx').on(table.kitchenStationId),
     check(
       'menuItem_fixed_sweetness_level',

@@ -126,7 +126,7 @@ export class QrCardPdfService {
       store.name,
       lang,
       tables.map((table) => ({
-        title: this.t('orderTickets.modes.dineIn', lang),
+        title: this.t('orderModes.dineIn', lang),
         subtitle: this.t('qrCards.table', lang, { tableNumber: String(table) }),
         url: this.orderUrl(store.slug, ORDER_PAGE_MODES.dineIn, {
           tableNumber: String(table),
@@ -146,7 +146,7 @@ export class QrCardPdfService {
     const store = await this.storeOf(organizationId);
     return this.render(store.name, lang, [
       {
-        title: this.t(`orderTickets.modes.${mode}`, lang),
+        title: this.t(`orderModes.${mode}`, lang),
         url: this.orderUrl(store.slug, ORDER_PAGE_MODES[mode], {
           modeToken: orderModeToken(store.id, store.secret, mode),
         }),
@@ -168,7 +168,7 @@ export class QrCardPdfService {
 
   private t(
     key:
-      | `orderTickets.modes.${'counter' | 'dineIn' | 'driveThru'}`
+      | `orderModes.${'counter' | 'dineIn' | 'driveThru'}`
       | `qrCards.${keyof I18nTranslations['common']['qrCards']}`,
     lang: Language,
     args?: Record<string, string>,
