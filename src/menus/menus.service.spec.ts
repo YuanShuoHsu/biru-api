@@ -1032,6 +1032,48 @@ describe('MenusService localized text filters and sorting', () => {
       ).rejects.toMatchObject(forbidden);
     });
 
+    it('只改剩餘數量時，保留別人剛標的售完', async () => {
+      await setOffer('SoldOut');
+      await setModifier('SoldOut');
+      const data = { inventoryLevel: { value: 5 } };
+
+      await expect(
+        service.updateOfferAvailability({
+          where: { id: 'americano-offer' },
+          organizationId: ORG,
+          data,
+          canUpdateMenu: false,
+        }),
+      ).resolves.toMatchObject({
+        availability: 'SoldOut',
+        inventoryLevel: { value: 5 },
+      });
+      await expect(
+        service.updateModifierAvailability({
+          where: { id: 'jelly' },
+          organizationId: ORG,
+          data,
+          canUpdateMenu: true,
+        }),
+      ).resolves.toMatchObject({
+        availability: 'SoldOut',
+        inventoryLevel: { value: 5 },
+      });
+    });
+
+    it('沒有 menu:update 時，沒帶供應狀態也不能改已下架品項的剩餘數量', async () => {
+      await setOffer('Discontinued');
+
+      await expect(
+        service.updateOfferAvailability({
+          where: { id: 'americano-offer' },
+          organizationId: ORG,
+          data: { inventoryLevel: { value: 5 } },
+          canUpdateMenu: false,
+        }),
+      ).rejects.toMatchObject(forbidden);
+    });
+
     it('沒有 menu:update 時不能改每日限量，送出與目前相同的值則通過', async () => {
       await setOffer('InStock');
       const updateDailyLimit = (dailyLimit: number | null) =>

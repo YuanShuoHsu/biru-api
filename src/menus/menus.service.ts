@@ -168,9 +168,10 @@ import { ensureStoreModifier } from './store-modifier-override.js';
 
 const assertKeepsListing = (
   current: ItemAvailability | null,
-  next: ItemAvailability,
+  next: ItemAvailability | undefined,
 ) => {
   if (
+    next !== undefined &&
     current !== next &&
     (current === 'Discontinued' || next === 'Discontinued')
   )
