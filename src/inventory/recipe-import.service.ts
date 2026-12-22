@@ -359,7 +359,10 @@ export class RecipeImportService {
 
     if (
       (!options.canDelete &&
-        planned.some(({ materials }) => materials.removed.length)) ||
+        planned.some(
+          ({ action, materials }) =>
+            action === 'update' && materials.removed.length,
+        )) ||
       (!options.canCreate &&
         planned.some(
           ({ action, materials }) =>
@@ -370,7 +373,20 @@ export class RecipeImportService {
       throw accessForbiddenError();
 
     const result = importResult(
-      planned.map(({ row, action, errors }) => ({ row, action, errors })),
+      planned.map(({ row, action, errors, materials }) => ({
+        row,
+        action,
+        errors,
+        ...(action === 'update' &&
+          materials.removed.length && {
+            removedIngredients: materials.removed.map(
+              ({ ingredientId }) =>
+                ingredients.find(({ id }) => id === ingredientId)?.name[
+                  'zh-TW'
+                ] ?? '',
+            ),
+          }),
+      })),
       options.dryRun,
     );
     if (options.dryRun) return result;

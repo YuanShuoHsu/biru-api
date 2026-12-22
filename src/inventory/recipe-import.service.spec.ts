@@ -158,7 +158,12 @@ describe('RecipeImportService', () => {
     );
 
     expect(rows).toEqual([
-      { row: 2, action: 'update', errors: [] },
+      {
+        row: 2,
+        action: 'update',
+        errors: [],
+        removedIngredients: ['全脂牛奶'],
+      },
       { row: 3, action: 'create', errors: [] },
     ]);
     expect(await db.select().from(recipe)).toMatchObject([
@@ -268,9 +273,14 @@ describe('RecipeImportService', () => {
   });
 
   it('材料以檔案為準整份取代，刪除、更新與新增都記錄在食譜的異動', async () => {
-    await run(
-      csv(['name.zh-TW', 'ingredients'], ['抹茶拿鐵', '抹茶粉=5\n糖=10']),
+    const file = csv(
+      ['name.zh-TW', 'ingredients'],
+      ['抹茶拿鐵', '抹茶粉=5\n糖=10'],
     );
+    expect((await run(file, { dryRun: true })).rows).toMatchObject([
+      { action: 'update', removedIngredients: ['全脂牛奶'] },
+    ]);
+    await run(file);
 
     const [matcha, sugar] = await materialsOf('latte');
     expect(matcha).toEqual({

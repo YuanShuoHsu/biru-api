@@ -164,7 +164,7 @@ export class InventoryImportsController {
   @CsvUpload()
   @ApiOperation({
     summary:
-      '以 CSV 匯入食譜：以繁體中文名稱比對，同名更新、沒有就新增，材料以檔案為準整份取代；任一列有錯就全部不寫入',
+      '以 CSV 匯入食譜：以繁體中文名稱比對，同名更新、沒有就新增，材料有填時整份取代、留白不改；任一列有錯就全部不寫入',
   })
   importRecipes(
     @OrganizationId() organizationId: string,
