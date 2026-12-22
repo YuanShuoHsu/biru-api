@@ -21,6 +21,9 @@ const TIMEOUT_MS = 3000;
 
 export const NAME_MODERATION_BATCH_SIZE = 100;
 
+type ModerationResult =
+  Exclude<ModerationStatus, 'pending'> | 'unprocessable' | 'unavailable';
+
 type ModerationCategory = { name: string; confidence: number };
 
 const isCategory = (value: unknown): value is ModerationCategory =>
@@ -49,6 +52,10 @@ const MODERATED_FIELDS = {
   },
 } as const;
 
+// https://cloud.google.com/apis/design/errors#error_info
+const isInvalidApiKey = (body: unknown) =>
+  JSON.stringify(body ?? null).includes('"API_KEY_INVALID"');
+
 type ModeratedField = keyof typeof MODERATED_FIELDS;
 
 @Injectable()
@@ -70,7 +77,12 @@ export class NameModerationService {
   }
 
   async moderate(content: string): Promise<ModerationStatus> {
-    if (!this.apiKey) return 'pending';
+    const result = await this.requestModeration(content);
+    return result === 'passed' || result === 'rejected' ? result : 'pending';
+  }
+
+  private async requestModeration(content: string): Promise<ModerationResult> {
+    if (!this.apiKey) return 'unavailable';
 
     try {
       const res = await fetch(MODERATE_TEXT_URL, {
@@ -85,7 +97,9 @@ export class NameModerationService {
       });
       if (!res.ok) {
         this.logger.warn(`名稱審核失敗：HTTP ${res.status}`);
-        return 'pending';
+        return res.status === 400 && !isInvalidApiKey(await res.json())
+          ? 'unprocessable'
+          : 'unavailable';
       }
 
       const { moderationCategories } = (await res.json()) as {
@@ -96,7 +110,7 @@ export class NameModerationService {
         !moderationCategories.every(isCategory)
       ) {
         this.logger.warn('名稱審核失敗：回應格式不符');
-        return 'pending';
+        return 'unavailable';
       }
 
       const confidences = REJECTED_CATEGORIES.map(
@@ -106,7 +120,7 @@ export class NameModerationService {
       );
       if (confidences.some((confidence) => confidence === undefined)) {
         this.logger.warn('名稱審核失敗：回應缺少審核類別');
-        return 'pending';
+        return 'unavailable';
       }
 
       return confidences.some(
@@ -116,14 +130,23 @@ export class NameModerationService {
         : 'passed';
     } catch (error) {
       this.logger.warn('名稱審核失敗', error);
-      return 'pending';
+      return 'unavailable';
     }
   }
 
   async moderateField(userId: string, field: ModeratedField, value: string) {
     const status = await this.moderate(value);
-    if (status === 'pending') return status;
+    if (status !== 'pending')
+      await this.saveStatus(userId, field, value, status);
+    return status;
+  }
 
+  private async saveStatus(
+    userId: string,
+    field: ModeratedField,
+    value: string,
+    status: ModerationStatus,
+  ) {
     const {
       value: column,
       status: statusColumn,
@@ -135,7 +158,6 @@ export class NameModerationService {
       .where(
         and(eq(user.id, userId), eq(column, value), ne(statusColumn, status)),
       );
-    return status;
   }
 
   async moderatePending() {
@@ -155,10 +177,10 @@ export class NameModerationService {
           .limit(NAME_MODERATION_BATCH_SIZE);
 
         for (const row of rows) {
-          if (
-            (await this.moderateField(row.id, field, row.value!)) === 'pending'
-          )
-            return moderated;
+          const result = await this.requestModeration(row.value!);
+          if (result === 'unavailable') return moderated;
+          if (result === 'unprocessable') continue;
+          await this.saveStatus(row.id, field, row.value!, result);
           moderated++;
         }
 
