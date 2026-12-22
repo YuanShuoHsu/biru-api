@@ -305,6 +305,8 @@ const linkedValueOf = (table: string, column: string, id: SQL) => sql`
     (
       SELECT NULLIF(data -> ${column}, 'null'::jsonb) FROM deleted_record
       WHERE table_name = ${table} AND record_id = ${id}
+        AND ${id} IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM ${sql.identifier(table)} live WHERE live.id = ${id})
       ORDER BY id DESC LIMIT 1
     )
   )`;
@@ -322,7 +324,8 @@ const menuNameOf = (
 // 沒有自己名稱的列（本店的上架列、分類設定列、選項覆寫列與各種連結列）取它們連到的列的名稱（那一列也刪了就取它的刪除紀錄）
 const linkedLabelOf = (tableName: SQL, data: SQL) => sql`
   CASE ${tableName}
-    WHEN 'banner' THEN ${data} -> 'url'
+    WHEN 'banner' THEN
+      CASE WHEN NULLIF(${data} -> 'alt', 'null'::jsonb) IS NULL THEN ${data} -> 'url' END
     WHEN 'catalog_item_add_on' THEN COALESCE(
       ${linkedValueOf('catalog_item', 'name', sql`${data} ->> 'add_on_catalog_item_id'`)},
       ${linkedValueOf('catalog_section', 'name', sql`${data} ->> 'add_on_catalog_section_id'`)}

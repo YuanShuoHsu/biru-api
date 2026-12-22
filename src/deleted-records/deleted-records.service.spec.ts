@@ -1392,6 +1392,6 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
       'catalog-add-item',
     ]);
     expect(Object.keys(await labels('鮮奶'))).toEqual(['use-鮮奶']);
-    expect(Object.keys(await labels('summer'))).toEqual(['banner-url']);
+    expect(Object.keys(await labels('example.com'))).toEqual(['banner-url']);
   });
 });
