@@ -27,7 +27,11 @@ import { BUSINESS_TAX_RATE } from '../common/constants/business-tax.js';
 import { platformMonthStart } from '../common/constants/timezone.js';
 import { roundMoney } from '../common/utils/money.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
-import { COUNTED_AT, isCountedOrder } from '../orders/counted-orders.js';
+import {
+  COUNTED_AT,
+  isCountedOrder,
+  isNotFullyRefunded,
+} from '../orders/counted-orders.js';
 
 import type {
   InvoiceAnomalyDto,
@@ -200,6 +204,7 @@ export class InvoicePeriodReportService {
               inPeriod(COUNTED_AT),
               isCountedOrder,
               ne(order.orderStatus, 'OrderReturned'),
+              isNotFullyRefunded,
               gt(order.total, '0'),
               notExists(
                 this.db

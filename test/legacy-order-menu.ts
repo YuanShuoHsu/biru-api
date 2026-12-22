@@ -159,6 +159,7 @@ const mapModifierGroups = (
           servingTemperatures: servingTemperaturesOf.get(mod.id) ?? null,
           ...ruleIdsOf(mod.catalogModifierId),
           spiceLevel: null,
+          ownCupDiscount: null,
           labels: modifierLabels.get(mod.id) ?? UNDERIVABLE_LABELS,
         })),
       createdAt: group.createdAt,
