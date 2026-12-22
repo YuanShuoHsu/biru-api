@@ -50,7 +50,7 @@ export type StoreModifierOverride = Pick<
 // 跟隨品牌時用目錄的值補上，寫法照被補的那一邊，回應才不會因為改成跟隨品牌而變
 const nestedNumeric = (value: string | null) =>
   value === null ? null : String(Number(value));
-const flatNumeric = (value: string | null) =>
+export const flatNumeric = (value: string | null) =>
   value === null ? null : Number(value).toFixed(2);
 
 export const later = (...dates: Date[]): Date =>

@@ -108,6 +108,8 @@
 
 有套餐群組的目錄品項就是套餐，沒有另外的旗標。群組與選項是品牌內容，放在目錄；套餐的售價、供應時段與上架沿用門市層級的上架列與 `offer`。
 
+群組由平台管理員在 `catalog/items/:catalogItemId/combo-groups` 與 `catalog/combo-groups/:catalogItemComboGroupId` 管理，獨家套餐由門市在 `catalog-items/...`、`catalog-combo-groups/...` 管理。加購價隨品項的 `addOns` 寫入，沒帶 `price` 時保留原本的加購價，帶 null 才清除。
+
 **`catalog_item_combo_group`**：`id`、`catalog_item_id`（cascade，套餐本身）、`display_name`、`min_selection_count`、`max_selection_count`（預設都是 1，check `0 <= min <= max` 且 `max >= 1`）、`included_price`（可空，不得為負）、`sort_order`。
 
 **`catalog_item_combo_choice`**：`id`、`catalog_item_combo_group_id`（cascade）、`choice_catalog_item_id`（cascade，可空）、`choice_catalog_section_id`（cascade，可空，兩者恰填一個）、`price_adjustment`（可空，不得為負）、`sort_order`，唯一 `(catalog_item_combo_group_id, choice_catalog_item_id)` 與 `(catalog_item_combo_group_id, choice_catalog_section_id)`。

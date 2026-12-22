@@ -10,6 +10,7 @@ import { createPGlite } from '../../../test/pglite.js';
 import type { Auth } from '../../auth/index.js';
 import {
   catalogItem,
+  catalogItemComboGroup,
   catalogModifier,
   catalogModifierGroup,
   catalogSection,
@@ -414,6 +415,18 @@ describe('RolesGuard 由路由參數找門市', () => {
         name: { 'zh-TW': '季節拿鐵' },
       },
     ]);
+    await pglite.insert(catalogItemComboGroup).values([
+      {
+        id: 'brand-combo',
+        catalogItemId: 'brand-item',
+        displayName: { 'zh-TW': '飲品' },
+      },
+      {
+        id: 'biru-combo',
+        catalogItemId: 'biru-item',
+        displayName: { 'zh-TW': '飲品' },
+      },
+    ]);
     await pglite.insert(catalogModifierGroup).values([
       { id: 'brand-group', displayName: { 'zh-TW': '甜度' } },
       {
@@ -457,6 +470,7 @@ describe('RolesGuard 由路由參數找門市', () => {
     ['modifierId', 'large'],
     ['catalogSectionId', 'biru-section'],
     ['catalogItemId', 'biru-item'],
+    ['catalogItemComboGroupId', 'biru-combo'],
     ['catalogModifierGroupId', 'biru-group'],
     ['catalogModifierId', 'biru-modifier'],
   ])('%s %s 沿著菜單找到門市', async (organizationParam, value) => {
@@ -500,6 +514,22 @@ describe('RolesGuard 由路由參數找門市', () => {
 
   it('品牌品項沒有門市，連平台管理員也回 403', async () => {
     const { context } = paramContext('catalogItemId', 'brand-item');
+
+    await expect(
+      guardAs('amy', 'admin').canActivate(context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('別家門市的成員不能動本店獨家套餐群組', async () => {
+    const { context } = paramContext('catalogItemComboGroupId', 'biru-combo');
+
+    await expect(guardAs('bob').canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('品牌套餐群組沒有門市，連平台管理員也回 403', async () => {
+    const { context } = paramContext('catalogItemComboGroupId', 'brand-combo');
 
     await expect(
       guardAs('amy', 'admin').canActivate(context),

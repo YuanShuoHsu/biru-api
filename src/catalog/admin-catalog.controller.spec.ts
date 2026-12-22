@@ -6,6 +6,8 @@ import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItem,
+  catalogItemComboChoice,
+  catalogItemComboGroup,
   catalogItemModifierGroup,
   catalogModifier,
   catalogModifierGroup,
@@ -42,7 +44,12 @@ describe('AdminCatalogController 的 menuUpdated 推播', () => {
       ),
       new StoreCatalogService(drizzleDb),
     );
-    for (const id of ['latte-store', 'scone-store', 'empty-store']) {
+    for (const id of [
+      'latte-store',
+      'scone-store',
+      'set-store',
+      'empty-store',
+    ]) {
       await client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $1, $1, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
         [id],
@@ -89,6 +96,24 @@ describe('AdminCatalogController 的 menuUpdated 推播', () => {
       catalogItemId: 'latte',
       catalogModifierGroupId: 'milk',
     });
+    await db.insert(catalogItem).values([
+      { id: 'set', catalogSectionId: 'food', name: name('套餐') },
+      { id: 'tea', catalogSectionId: 'food', name: name('紅茶') },
+    ]);
+    await db.insert(catalogItemComboGroup).values([
+      { id: 'set-drinks', catalogItemId: 'set', displayName: name('飲品') },
+      {
+        id: 'set-mains',
+        catalogItemId: 'set',
+        displayName: name('主餐'),
+        sortOrder: 1,
+      },
+    ]);
+    await db.insert(catalogItemComboChoice).values({
+      id: 'set-drinks-tea',
+      catalogItemComboGroupId: 'set-drinks',
+      choiceCatalogItemId: 'tea',
+    });
     await db.insert(menuItem).values(
       ['latte', 'scone'].map((catalogItemId) => ({
         id: `${catalogItemId}-listing`,
@@ -97,7 +122,50 @@ describe('AdminCatalogController 的 menuUpdated 推播', () => {
         name: name(catalogItemId),
       })),
     );
+    await db.insert(menuItem).values({
+      id: 'set-listing',
+      menuId: 'set-store-menu',
+      catalogItemId: 'set',
+      name: name('套餐'),
+    });
     emit.mockReset();
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      '建立',
+      () =>
+        controller.createComboGroup('set', {
+          displayName: name('點心'),
+          choices: [{ catalogItemId: 'scone' }],
+        }),
+    ],
+    [
+      '更新',
+      () => controller.updateComboGroup('set-drinks', { includedPrice: '90' }),
+    ],
+    [
+      '重新排序',
+      () =>
+        controller.reorderComboGroups('set', {
+          ids: ['set-mains', 'set-drinks'],
+        }),
+    ],
+    ['刪除', () => controller.deleteComboGroup('set-drinks')],
+  ])('%s套餐群組只推給有上架套餐的門市', async (_, change) => {
+    await change();
+
+    expect(emit.mock.calls).toEqual([
+      ['menu.updated', { organizationId: 'set-store' }],
+    ]);
+  });
+
+  it('列出套餐群組不推播', async () => {
+    const { data, total } = await controller.findAllComboGroups('set');
+
+    expect(data.map(({ id }) => id)).toEqual(['set-drinks', 'set-mains']);
+    expect(total).toBe(2);
+    expect(emit).not.toHaveBeenCalled();
   });
 
   it.each<[string, () => Promise<unknown>]>([

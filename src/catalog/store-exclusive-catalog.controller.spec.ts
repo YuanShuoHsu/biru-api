@@ -8,6 +8,7 @@ import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItem,
+  catalogItemComboGroup,
   catalogItemModifierGroup,
   catalogModifier,
   catalogModifierGroup,
@@ -334,7 +335,13 @@ describe('StoreExclusiveCatalogController', () => {
         ).toMatchObject({
           id: 'local-latte',
           name: name('本店新品'),
-          addOns: [{ catalogItemId: 'brand-latte', catalogSectionId: null }],
+          addOns: [
+            {
+              catalogItemId: 'brand-latte',
+              catalogSectionId: null,
+              price: null,
+            },
+          ],
         });
         expect(
           await controller.deleteItem('local-latte', ORG, OWNER),
@@ -367,6 +374,104 @@ describe('StoreExclusiveCatalogController', () => {
         expect(
           await errorCode(controller.deleteItem('local-mocha', ORG, OWNER)),
         ).toBe('catalogItemNotFound');
+      });
+    });
+  });
+
+  describe('獨家套餐群組', () => {
+    beforeEach(async () => {
+      await db.insert(catalogItem).values([
+        { id: 'brand-set', catalogSectionId: 'drinks', name: name('套餐') },
+        { id: 'brand-latte', catalogSectionId: 'drinks', name: name('拿鐵') },
+        {
+          id: 'local-set',
+          ownerOrganizationId: ORG,
+          catalogSectionId: 'local',
+          name: name('本店套餐'),
+        },
+        {
+          id: 'other-set',
+          ownerOrganizationId: OTHER_ORG,
+          catalogSectionId: 'other-local',
+          name: name('他店套餐'),
+        },
+      ]);
+      await db.insert(catalogItemComboGroup).values(
+        ['brand-set', 'local-set', 'other-set'].map((catalogItemId) => ({
+          id: `${catalogItemId}-drinks`,
+          catalogItemId,
+          displayName: name('飲品'),
+        })),
+      );
+    });
+
+    const dto = {
+      displayName: name('點心'),
+      choices: [{ catalogItemId: 'brand-latte' }],
+    };
+    const writes = (itemId: string) => [
+      controller.createComboGroup(itemId, ORG, OWNER, dto),
+      controller.reorderComboGroups(itemId, ORG, OWNER, { ids: [] }),
+      controller.updateComboGroup(`${itemId}-drinks`, ORG, OWNER, dto),
+      controller.deleteComboGroup(`${itemId}-drinks`, ORG, OWNER),
+    ];
+
+    it('門市未開放時拒絕門市角色新增、排序、修改與刪除', async () => {
+      expect(await Promise.all(writes('local-set').map(errorCode))).toEqual(
+        Array(4).fill('catalogLocalItemsDisabled'),
+      );
+    });
+
+    it('門市未開放時平台管理員仍可新增', async () => {
+      expect(
+        await controller.createComboGroup(
+          'local-set',
+          ORG,
+          PLATFORM_ADMIN,
+          dto,
+        ),
+      ).toMatchObject({ catalogItemId: 'local-set', sortOrder: 0 });
+    });
+
+    describe('門市已開放', () => {
+      beforeEach(allowLocalMenuItems);
+
+      it('管理自己的獨家套餐群組', async () => {
+        const created = await controller.createComboGroup(
+          'local-set',
+          ORG,
+          OWNER,
+          dto,
+        );
+        await controller.reorderComboGroups('local-set', ORG, OWNER, {
+          ids: ['local-set-drinks', created.id],
+        });
+        expect(
+          (await controller.findAllComboGroups('local-set')).data.map(
+            ({ id }) => id,
+          ),
+        ).toEqual(['local-set-drinks', created.id]);
+        expect(
+          await controller.updateComboGroup(created.id, ORG, OWNER, {
+            includedPrice: '90',
+          }),
+        ).toMatchObject({ includedPrice: '90.00' });
+        await controller.deleteComboGroup(created.id, ORG, OWNER);
+        expect(await controller.findAllComboGroups('local-set')).toMatchObject({
+          total: 1,
+        });
+      });
+
+      it('品牌與他店的套餐與群組視為找不到，不寫入任何變更', async () => {
+        const before = await db.select().from(catalogItemComboGroup);
+        for (const id of ['brand-set', 'other-set'])
+          expect(await Promise.all(writes(id).map(errorCode))).toEqual([
+            'catalogItemNotFound',
+            'catalogItemNotFound',
+            'catalogItemComboGroupNotFound',
+            'catalogItemComboGroupNotFound',
+          ]);
+        expect(await db.select().from(catalogItemComboGroup)).toEqual(before);
       });
     });
   });
