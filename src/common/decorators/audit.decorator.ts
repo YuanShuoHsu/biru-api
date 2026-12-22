@@ -17,6 +17,7 @@ export type AuditIdSource =
 
 export type AuditSubTable =
   | 'catalogItemAddOn'
+  | 'catalogItemComboChoice'
   | 'catalogItemExcludedModifier'
   | 'catalogItemModifierGroup'
   | 'catalogModifierRule'

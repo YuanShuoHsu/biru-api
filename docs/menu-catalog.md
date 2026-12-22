@@ -104,6 +104,21 @@
 **`catalog_item_add_on`**：`id`、`catalog_item_id`（cascade）、`add_on_catalog_item_id`（cascade，可空）、`add_on_catalog_section_id`（cascade，可空）、`sort_order`，唯一 `(catalog_item_id, add_on_catalog_item_id)` 與 `(catalog_item_id, add_on_catalog_section_id)`，比照 `menus.ts:236-266`。
 加購的品項在某間門市實際出現，條件是該門市有上架那個品項；同樣不允許品牌品項加購獨家品項或獨家分類。
 
+### 套餐（#584）
+
+有套餐群組的目錄品項就是套餐，沒有另外的旗標。群組與選項是品牌內容，放在目錄；套餐的售價、供應時段與上架沿用門市層級的上架列與 `offer`。
+
+**`catalog_item_combo_group`**：`id`、`catalog_item_id`（cascade，套餐本身）、`display_name`、`min_selection_count`、`max_selection_count`（預設都是 1，check `0 <= min <= max` 且 `max >= 1`）、`included_price`（可空，不得為負）、`sort_order`。
+
+**`catalog_item_combo_choice`**：`id`、`catalog_item_combo_group_id`（cascade）、`choice_catalog_item_id`（cascade，可空）、`choice_catalog_section_id`（cascade，可空，兩者恰填一個）、`price_adjustment`（可空，不得為負）、`sort_order`，唯一 `(catalog_item_combo_group_id, choice_catalog_item_id)` 與 `(catalog_item_combo_group_id, choice_catalog_section_id)`。
+
+**`catalog_item_add_on.price`**：加購價，可空，null 為原價；以分類為加購目標時套用到分類裡每個品項，不高於該品項的原價。
+
+- 選項的加價＝`price_adjustment ?? (included_price 有值 ? max(0, 單點價 − included_price) : 0)`。單點價是 `offer.price ?? suggested_price`，不含促銷價：套餐價已是品項層級的優惠。`included_price` 設 0 時選項照單點價計，套餐品項的售價就是升級套餐的金額。
+- 選項在某間門市能不能選，看該店有沒有上架、供應狀態與點餐模式，沒有門市層級的套餐設定。必選群組可選的品項少於 `min_selection_count` 時，套餐顯示售完，只在讀取時推算。
+- 擁有者規則同加購：品牌套餐不能引用獨家品項或獨家分類。套餐不能當套餐的選項，也不能當加購。
+- 選到的品項存進 `order_item.add_ons` 與 `shared_cart_item.add_ons`，不另開欄位：扣料、包材、備餐時間、限量與限購等讀加購的程式因此不必各改一次。
+
 ### 門市層級（既有表演變）
 
 | 表             | PR 1 新增欄位（先可為空）                                                                                      | 唯一鍵（PR 1 建立）                | 外鍵 on delete                      | PR 5c 放寬為可空                    | PR 9 移除的欄位                                                                                                  |

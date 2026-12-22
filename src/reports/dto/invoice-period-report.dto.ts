@@ -38,7 +38,10 @@ export class InvoicePeriodTotalsDto extends InvoicePeriodAmountDto {
 export class InvoiceAnomalyDto {
   @ApiProperty() orderId: string;
 
-  @ApiProperty() orderNumber: string;
+  @ApiProperty({ description: '訂單編號', nullable: true, type: String })
+  confirmationNumber: string | null;
+
+  @ApiProperty({ description: '取餐號碼，每天從 1 重編' }) orderNumber: string;
 
   @ApiProperty() total: number;
 

@@ -306,6 +306,10 @@
     "sales_unavailable": "这家门店的营业统计暂时无法取得，请到仪表板查看。",
     "image_storage": "图片存储空间",
     "swept_images": "已删除超过 7 天没有任何数据使用的图片：{count} 张",
+    "payroll_data": "薪资官方数据",
+    "payroll_rules_unchecked": "薪资规则集最新一期尚未完成与政府数据的核对。完成前，还没核对过的月份无法生成可发布的薪资草稿。",
+    "minimum_wage_unconfirmed": "{periods} 起的每小时最低工资尚未确认，请依劳动部公告填入。",
+    "holidays_missing": "还没有 {years} 年的国定假日数据，该年无法排班与计薪。",
     "action": "查看所有门店",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"

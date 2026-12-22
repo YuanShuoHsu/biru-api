@@ -358,14 +358,55 @@ const agreedMonthlyWage = (
     Number(recurringAllowanceCents(terms))) /
   100;
 
-const adjustmentReferenceMonths = (month: string) => {
+const latestAdjustmentMonth = (month: string) => {
   const [year, number] = month.split('-').map(Number);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  if (number >= 3 && number <= 8)
-    return [`${year - 1}-11`, `${year - 1}-12`, `${year}-01`];
-  const summerYear = number >= 9 ? year : year - 1;
+  if (number < 3) return `${year - 1}-09`;
 
-  return [5, 6, 7].map((value) => `${summerYear}-${pad(value)}`);
+  return number < 9 ? `${year}-03` : `${year}-09`;
+};
+
+const insuranceDeclaredMonth = (month: string, termsEffectiveFrom: Date) => {
+  const adjustmentMonth = latestAdjustmentMonth(month);
+  const termsMonth = platformDateString(termsEffectiveFrom).slice(0, 7);
+
+  return termsMonth > adjustmentMonth ? termsMonth : adjustmentMonth;
+};
+
+// 申報自次月 1 日生效，所以是生效月前一個月的前三個月：2 月申報、3 月生效用 11 月至 1 月
+// https://www.mol.gov.tw/1607/1632/1640/78147/post
+// https://www.bli.gov.tw/0108787.html
+const declarationReferenceMonths = (effectiveMonth: string) =>
+  precedingMonths(precedingMonths(effectiveMonth, 1)[0], 3);
+
+// 固定薪資以約定調整後的工資申報，不固定的部分以三個月平均申報
+// https://www.bli.gov.tw/0108787.html
+const declarationReferenceWage = (
+  wages: Awaited<ReturnType<typeof insurableWages>>,
+  terms: Parameters<typeof agreedMonthlyWage>[0],
+  history: Pick<typeof payrollTerms.$inferSelect, 'effectiveFrom' | 'terms'>[],
+) => {
+  if (wages.length !== 3) return null;
+
+  const monthTerms = wages.map(({ month }) => {
+    const { start } = payrollPeriod(month);
+
+    return (
+      history.find(({ effectiveFrom }) => effectiveFrom <= start)?.terms ??
+      terms
+    );
+  });
+  if (monthTerms.some(({ salaryType }) => salaryType !== terms.salaryType))
+    return null;
+  if (terms.salaryType === 'hourly') return averageMonthlyWage(wages);
+
+  const agreedCents = (row: typeof terms) =>
+    BigInt(row.salaryCents) + recurringAllowanceCents(row);
+
+  return averageMonthlyWage(
+    wages.map(({ cents }, index) => ({
+      cents: cents + agreedCents(terms) - agreedCents(monthTerms[index]),
+    })),
+  );
 };
 
 @Injectable()
@@ -445,17 +486,36 @@ export class PayrollService {
           ),
         ),
       };
-      const recentWages =
-        terms.salaryType === 'hourly'
-          ? await insurableWages(tx, employeeId, precedingMonths(month, 3))
-          : [];
+      const agreedWage = agreedMonthlyWage(terms, context.weeklyMinutes);
+      const averageWage =
+        declarationReferenceWage(
+          await insurableWages(
+            tx,
+            employeeId,
+            declarationReferenceMonths(month),
+          ),
+          terms,
+          await tx
+            .select()
+            .from(payrollTerms)
+            .where(
+              and(
+                eq(payrollTerms.employeeId, employeeId),
+                lt(payrollTerms.effectiveFrom, date),
+              ),
+            )
+            .orderBy(
+              desc(payrollTerms.effectiveFrom),
+              desc(payrollTerms.version),
+            ),
+        ) ?? agreedWage;
       const insurance = deriveInsurance(ruleSet.rules, terms.insurance, {
         ...context,
         fullTime: knownFullTime(hours, date),
         referenceWage:
-          recentWages.length === 3
-            ? averageMonthlyWage(recentWages)
-            : agreedMonthlyWage(terms, context.weeklyMinutes),
+          terms.salaryType === 'hourly'
+            ? averageWage
+            : Math.max(agreedWage, averageWage),
       });
       const [violation] = insuranceViolations(insurance, context);
       if (violation) throw badRequestError(violation);
@@ -908,22 +968,35 @@ export class PayrollService {
       !!insurance &&
       (await laborInsuranceMandatory(tx, actor.organizationId, month));
     const declaredWages = insurance
-      ? await insurableWages(tx, employeeId, adjustmentReferenceMonths(month))
+      ? await insurableWages(
+          tx,
+          employeeId,
+          declarationReferenceMonths(
+            insuranceDeclaredMonth(month, profile.effectiveFrom),
+          ),
+        )
       : [];
-    if (insurance && declaredWages.length === 3) {
-      const wage = averageMonthlyWage(declaredWages);
+    const declarationWage = declarationReferenceWage(
+      declaredWages,
+      profile.terms,
+      termsHistory,
+    );
+    if (insurance && declarationWage !== null) {
       if (
         (insurance.laborCoverage !== 'none' &&
           insurance.laborBasis <
-            insuranceGrade(wage, laborGradesFor(ruleSet.rules, insurance))) ||
+            insuranceGrade(
+              declarationWage,
+              laborGradesFor(ruleSet.rules, insurance),
+            )) ||
         insurance.occupationalBasis <
-          insuranceGrade(wage, ruleSet.rules.occupationalGrades) ||
+          insuranceGrade(declarationWage, ruleSet.rules.occupationalGrades) ||
         (insurance.healthBasis > 0 &&
           insurance.healthBasis <
-            insuranceGrade(wage, ruleSet.rules.healthGrades)) ||
+            insuranceGrade(declarationWage, ruleSet.rules.healthGrades)) ||
         (insurance.pensionBasis > 0 &&
           insurance.pensionBasis <
-            insuranceGrade(wage, ruleSet.rules.pensionGrades))
+            insuranceGrade(declarationWage, ruleSet.rules.pensionGrades))
       )
         blockers.push('insuranceBasisUnderDeclared');
     }

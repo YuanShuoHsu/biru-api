@@ -2056,6 +2056,55 @@ describe('PointsService.findAllForOrganization', () => {
     expect(result.total).toBe(1);
   });
 
+  it('可依訂單編號篩選、快速搜尋與排序，沒有訂單的補點排在最後', async () => {
+    await addPaidOrder('o1', ORG, 'amy');
+    await addPaidOrder('o2', ORG, 'bob');
+    await client.exec(
+      `update "order" set confirmation_number = case id when 'o1' then 'BIRUBBB' else 'BIRUAAA' end`,
+    );
+    await syncOrganization();
+    const adjusted = await service.adjustForOrganization(
+      'biru',
+      { email: 'amy@example.com', note: '客訴補償', points: 5 },
+      'bob',
+      'admin',
+    );
+    expect(adjusted.confirmationNumber).toBeNull();
+
+    const o1 = {
+      data: [
+        expect.objectContaining({
+          confirmationNumber: 'BIRUBBB',
+          orderNumber: 'o1',
+        }),
+      ],
+      total: 1,
+    };
+    expect(
+      await service.findAllForOrganization('biru', {
+        filterField: 'confirmationNumber',
+        filterOperator: 'equals',
+        filterValue: 'BIRUBBB',
+      }),
+    ).toEqual(o1);
+    expect(
+      await service.findAllForOrganization('biru', {
+        quickFilterValue: 'birubbb',
+      }),
+    ).toEqual(o1);
+
+    for (const [sortDirection, expected] of [
+      ['asc', ['BIRUAAA', 'BIRUBBB', null]],
+      ['desc', ['BIRUBBB', 'BIRUAAA', null]],
+    ] as const) {
+      const { data } = await service.findAllForOrganization('biru', {
+        sortBy: 'confirmationNumber',
+        sortDirection,
+      });
+      expect(data.map((row) => row.confirmationNumber)).toEqual(expected);
+    }
+  });
+
   it('補點記下原因與操作者，列入本店明細與會員餘額', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await syncOrganizations();

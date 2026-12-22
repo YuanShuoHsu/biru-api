@@ -340,6 +340,44 @@ describe('StoreCatalogService', () => {
     expect(sections[0]).not.toHaveProperty('image');
   });
 
+  it('marks sections and items the customer cannot see because a parent section is hidden', async () => {
+    await db.insert(catalogSection).values({
+      id: 'tea',
+      name: name('茶'),
+      parentCatalogSectionId: 'drinks',
+      sortOrder: 2,
+    });
+    await db.insert(catalogItem).values({
+      id: 'black-tea',
+      catalogSectionId: 'tea',
+      name: name('紅茶'),
+    });
+
+    try {
+      const sections = await service.sections(ORG);
+      const { data } = await service.items(ORG, { limit: 100 });
+
+      expect(
+        sections.flatMap(({ id, hiddenByParent }) =>
+          hiddenByParent ? [id] : [],
+        ),
+      ).toEqual(['tea']);
+      expect(
+        data.flatMap(({ id, catalogSectionHidden }) =>
+          catalogSectionHidden ? [id] : [],
+        ),
+      ).toEqual(['americano', 'latte', 'mocha', 'black-tea']);
+      expect(
+        (await service.sections(OTHER_ORG)).some(
+          ({ hiddenByParent }) => hiddenByParent,
+        ),
+      ).toBe(false);
+    } finally {
+      await db.delete(catalogItem).where(eq(catalogItem.id, 'black-tea'));
+      await db.delete(catalogSection).where(eq(catalogSection.id, 'tea'));
+    }
+  });
+
   it('lists brand and own modifiers with the store’s settings, defaults when it has none', async () => {
     await db.insert(catalogModifierGroup).values([
       { id: 'milk', displayName: name('換奶') },

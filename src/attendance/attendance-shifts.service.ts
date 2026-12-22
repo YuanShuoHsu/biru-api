@@ -73,6 +73,7 @@ import {
   forbiddenError,
   notFoundError,
   attendanceErrorCodeOf,
+  runBatch,
 } from './attendance-errors.js';
 import {
   ADULT_WORKING_AGE,
@@ -1618,6 +1619,10 @@ export class AttendanceShiftsService {
       });
       return { id };
     });
+  }
+
+  cancelShifts(actor: AttendanceActor, ids: string[]) {
+    return runBatch(ids, (id) => this.cancelShift(actor, id, {}));
   }
 
   private async setOtherSameDayShiftsKind(

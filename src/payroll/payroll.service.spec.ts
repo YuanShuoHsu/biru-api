@@ -236,6 +236,7 @@ describe('Payroll terms validation', () => {
       [],
       [{ hiredAt: new Date('2020-01-01T00:00:00+08:00'), terminatedAt: null }],
       [],
+      [],
       [{ effectiveFrom: new Date('2026-06-01T00:00:00+08:00') }],
       [{ id: 'statement' }],
     ]);
