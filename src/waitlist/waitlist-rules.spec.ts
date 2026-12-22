@@ -8,6 +8,7 @@ import {
   isOverdue,
   isRevert,
   WAITLIST_GROUPS,
+  staleTicketCutoff,
 } from './waitlist-rules.js';
 
 const groups = WAITLIST_GROUPS;
@@ -124,5 +125,40 @@ describe('waitlist rules', () => {
       cutoff: false,
       open: false,
     });
+  });
+});
+
+describe('staleTicketCutoff', () => {
+  it.each([
+    [
+      '週間公休的隔天',
+      'Tu-Su 10:00-21:00',
+      '2026-12-22T12:00',
+      '2026-12-22T05:00',
+    ],
+    ['公休當天', 'Tu-Su 10:00-21:00', '2026-12-21T12:00', '2026-12-20T12:00'],
+    [
+      '午休分段',
+      'Mo-Su 10:00-14:00,17:00-21:00',
+      '2026-12-22T16:00',
+      '2026-12-22T03:30',
+    ],
+    [
+      '跨午夜營業中',
+      'Mo-Su 18:00-02:00',
+      '2026-12-22T01:00',
+      '2026-12-21T10:00',
+    ],
+    [
+      '打烊間隔只有一分鐘',
+      'Mo-Su 00:00-23:59',
+      '2026-12-22T00:00',
+      '2026-12-21T21:00',
+    ],
+    ['沒填營業時間', null, '2026-12-22T12:00', '2026-12-21T12:00'],
+  ])('%s', (_, openingHours, now, cutoff) => {
+    expect(
+      staleTicketCutoff(openingHours, [], new Date(`${now}:00+08:00`)),
+    ).toEqual(new Date(`${cutoff}:00+08:00`));
   });
 });
