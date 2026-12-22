@@ -271,6 +271,11 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
   paymentIntegration: EcpayIntegration | null;
 
   @ApiProperty({
+    description: '已確認退出的退款總額；不含結果未明的退款與 returnedPayments',
+  })
+  refundedAmount: string;
+
+  @ApiProperty({
     description: '收到但無法計入這張訂單、正在退回或已退回的付款',
     type: [ReturnedPaymentDto],
   })
