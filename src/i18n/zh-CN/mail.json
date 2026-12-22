@@ -189,6 +189,23 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "order_refund": {
+    "subject": "{organizationName}：订单 {orderNumber} 退款 {amount}",
+    "title": "订单退款通知",
+    "intro": "{organizationName} 已为您的订单 {orderNumber} 办理退款，这次的退款金额是 {amount}。",
+    "scopes": {
+      "full": "这张订单的商品已全部退款，订单已结束。如果您还没取餐，请不用前往。",
+      "partial": "这次只退部分商品，订单的其他商品不受影响。"
+    },
+    "channels": {
+      "cash": "款项由门店以现金退还，如果您还没收到，请联系门店。",
+      "ecpay": "款项已退回您付款的卡片（{paymentMethod}），到账时间依发卡银行的处理而定。",
+      "manual": "款项由门店通过{paymentMethod}退回，到账时间依支付平台的处理而定。"
+    },
+    "action": "查看订单",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "order_review_reply": {
     "subject": "{organizationName} 回复了您对订单 {orderNumber} 的反馈",
     "title": "店家已回复您的反馈",

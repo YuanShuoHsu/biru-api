@@ -3,6 +3,11 @@
     "title": "{organizationName}：餐点好了",
     "body": "{orderNumber} 号餐点好了，请到取餐处取餐。"
   },
+  "order_refunded": {
+    "title": "{organizationName}：订单退款通知",
+    "body_full": "{orderNumber} 号订单已全部退款，这次退 {amount}（{paymentMethod}）。如果还没取餐，请不用前往。",
+    "body_partial": "{orderNumber} 号订单部分退款 {amount}（{paymentMethod}），其他商品不受影响。"
+  },
   "waitlist_called": {
     "title": "{organizationName}：轮到您了",
     "body": "现在叫号 {ticketNumber}，请至柜台报到。"

@@ -189,6 +189,23 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "order_refund": {
+    "subject": "{organizationName}：ご注文 {orderNumber} の返金 {amount}",
+    "title": "ご注文の返金のお知らせ",
+    "intro": "{organizationName} がご注文 {orderNumber} の返金手続きを行いました。今回の返金額は {amount} です。",
+    "scopes": {
+      "full": "このご注文の商品はすべて返金済みとなり、ご注文は終了しました。まだお受け取りでない場合、ご来店の必要はありません。",
+      "partial": "今回は一部の商品のみの返金です。ご注文のその他の商品に影響はありません。"
+    },
+    "channels": {
+      "cash": "返金は店舗にて現金でお渡しします。まだお受け取りでない場合は、店舗までお問い合わせください。",
+      "ecpay": "お支払いに使用されたカード（{paymentMethod}）へ返金しました。返金が反映される時期は、カード発行会社の処理によって異なります。",
+      "manual": "返金は店舗が{paymentMethod}を通じて行います。返金が反映される時期は、決済サービスの処理によって異なります。"
+    },
+    "action": "注文を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "order_review_reply": {
     "subject": "{organizationName} が注文 {orderNumber} へのご意見に返信しました",
     "title": "店舗からの返信",

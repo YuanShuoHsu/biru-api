@@ -189,6 +189,23 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "order_refund": {
+    "subject": "{organizationName}: {amount} refund for order {orderNumber}",
+    "title": "Your order refund",
+    "intro": "{organizationName} has issued a refund for your order {orderNumber}. The amount of this refund is {amount}.",
+    "scopes": {
+      "full": "Everything on this order has now been refunded and the order is closed. If you have not picked it up yet, there is no need to come in.",
+      "partial": "This refund covers only some of the items. The rest of your order is not affected."
+    },
+    "channels": {
+      "cash": "The store refunds this amount in cash. If you have not received it yet, please contact the store.",
+      "ecpay": "The refund has been sent to the card you paid with ({paymentMethod}). When it shows on your statement depends on your card issuer.",
+      "manual": "The store refunds this amount through {paymentMethod}. When it shows on your account depends on the payment provider."
+    },
+    "action": "View order",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "order_review_reply": {
     "subject": "{organizationName} replied to your feedback on order {orderNumber}",
     "title": "The store replied to your feedback",
