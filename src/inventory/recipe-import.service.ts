@@ -3,7 +3,7 @@ import { PickType } from '@nestjs/swagger';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { randomUUID } from 'crypto';
-import { asc, eq, getTableColumns } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns } from 'drizzle-orm';
 
 import type {
   ImportResultDto,
@@ -23,6 +23,7 @@ import {
   type CsvRecord,
   type ImportActor,
 } from '../common/utils/csv-import.js';
+import { catalogModifier, catalogModifierGroup } from '../db/schema/catalog.js';
 import type { LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
@@ -30,8 +31,10 @@ import {
   recipeIngredient,
   type RecipeIngredient,
 } from '../db/schema/inventory.js';
+import { menu, modifier } from '../db/schema/menus.js';
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ownedByStore } from '../menus/store-catalog-reads.js';
 import { toCsv } from '../reports/report-csv.service.js';
 
 import {
@@ -48,6 +51,10 @@ import {
   isRecipeYieldUnpaired,
   sourceRecipeUpdateErrorCode,
 } from './recipe-rules.js';
+import {
+  rethrowBindingConflict,
+  storeModifierIdOf,
+} from './recipes.service.js';
 
 class RecipeImportDto extends PickType(CreateRecipeDto, [
   'name',
@@ -63,6 +70,13 @@ class MaterialQuantityDto extends PickType(CreateRecipeIngredientDto, [
 
 type Material = { ingredientId: string; requiredQuantity: string };
 
+type StoreModifierOption = {
+  catalogModifierId: string;
+  groupName: LocalizedText;
+  name: LocalizedText;
+  recipeId: string | null;
+};
+
 const NAME_PREFIX = 'name.';
 
 const MATCHED_NAME_COLUMN = `${NAME_PREFIX}zh-TW`;
@@ -77,12 +91,19 @@ export const RECIPE_IMPORT_COLUMNS = [
   'recipeYieldQuantity',
   'recipeYieldUnitCode',
   'shelfLifeDays',
+  'modifier',
   'ingredients',
   ...INSTRUCTION_COLUMNS,
 ];
 
 const toPlain = (csvRecord: CsvRecord) => {
-  const { ingredients: _, recipeYield, shelfLifeDays, ...record } = csvRecord;
+  const {
+    ingredients: _,
+    modifier: __,
+    recipeYield,
+    shelfLifeDays,
+    ...record
+  } = csvRecord;
   const name = csvLocalizedText(record, NAME_PREFIX);
 
   return {
@@ -151,6 +172,38 @@ const parseMaterials = (
   }
 
   return { materials, errors };
+};
+
+const compactModifierLine = (line: string) =>
+  line.replace(/\s*=\s*/g, '=').trim();
+
+const matchModifier = (
+  record: CsvRecord | undefined,
+  options: StoreModifierOption[],
+) => {
+  const line = record?.modifier?.trim();
+  if (!line) return { option: undefined, errors: [] };
+
+  const matches = options.filter(
+    ({ groupName, name }) =>
+      compactModifierLine(`${groupName['zh-TW']}=${name['zh-TW']}`) ===
+      compactModifierLine(line),
+  );
+
+  return matches.length === 1
+    ? { option: matches[0], errors: [] }
+    : {
+        option: undefined,
+        errors: [
+          importRowError(
+            matches.length
+              ? 'importModifierAmbiguous'
+              : 'importModifierNotFound',
+            'modifier',
+            { line },
+          ),
+        ],
+      };
 };
 
 const mergeInstructions = (
@@ -245,12 +298,31 @@ export class RecipeImportService {
         '600',
         'GRM',
         3,
+        '',
         '全脂牛奶=500\n抹茶粉=12.5',
         '牛奶加熱到 60°C。\n加入抹茶粉拌勻，冷藏 4 小時。',
         'Heat the milk to 60°C.\nWhisk in the matcha and chill for 4 hours.',
         '牛乳を60°Cまで温める。\n抹茶を加えて混ぜ、4時間冷蔵する。',
         '우유를 60°C까지 데운다.\n말차를 넣고 섞어 4시간 냉장한다.',
         '牛奶加热到 60°C。\n加入抹茶粉拌匀，冷藏 4 小时。',
+      ],
+      [
+        '加濃縮',
+        'Extra Shot',
+        'エスプレッソ追加',
+        '샷 추가',
+        '加浓缩',
+        1,
+        '',
+        '',
+        '',
+        '加料=濃縮',
+        '咖啡豆=9',
+        '',
+        '',
+        '',
+        '',
+        '',
       ],
     ]);
   }
@@ -266,35 +338,65 @@ export class RecipeImportService {
       actor: ImportActor;
     },
   ): Promise<ImportResultDto> {
-    const [rows, recipes, ingredients, recipeIngredients] = await Promise.all([
-      validateCsvRows(file, RecipeImportDto, toPlain),
-      this.db
-        .select()
-        .from(recipe)
-        .where(eq(recipe.organizationId, organizationId)),
-      this.db
-        .select({
-          id: ingredient.id,
-          name: ingredient.name,
-          recipeId: ingredient.recipeId,
-          unitCode: ingredient.unitCode,
-        })
-        .from(ingredient)
-        .where(eq(ingredient.organizationId, organizationId)),
-      this.db
-        .select(getTableColumns(recipeIngredient))
-        .from(recipeIngredient)
-        .innerJoin(recipe, eq(recipe.id, recipeIngredient.recipeId))
-        .where(eq(recipe.organizationId, organizationId))
-        .orderBy(
-          asc(recipeIngredient.sortOrder),
-          asc(recipeIngredient.createdAt),
-          asc(recipeIngredient.id),
-        ),
-    ]);
+    const [rows, recipes, ingredients, recipeIngredients, modifierOptions] =
+      await Promise.all([
+        validateCsvRows(file, RecipeImportDto, toPlain),
+        this.db
+          .select()
+          .from(recipe)
+          .where(eq(recipe.organizationId, organizationId)),
+        this.db
+          .select({
+            id: ingredient.id,
+            name: ingredient.name,
+            recipeId: ingredient.recipeId,
+            unitCode: ingredient.unitCode,
+          })
+          .from(ingredient)
+          .where(eq(ingredient.organizationId, organizationId)),
+        this.db
+          .select(getTableColumns(recipeIngredient))
+          .from(recipeIngredient)
+          .innerJoin(recipe, eq(recipe.id, recipeIngredient.recipeId))
+          .where(eq(recipe.organizationId, organizationId))
+          .orderBy(
+            asc(recipeIngredient.sortOrder),
+            asc(recipeIngredient.createdAt),
+            asc(recipeIngredient.id),
+          ),
+        this.db
+          .select({
+            catalogModifierId: catalogModifier.id,
+            groupName: catalogModifierGroup.displayName,
+            name: catalogModifier.displayName,
+            recipeId: recipe.id,
+          })
+          .from(catalogModifier)
+          .innerJoin(
+            catalogModifierGroup,
+            eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+          )
+          .innerJoin(menu, eq(menu.organizationId, organizationId))
+          .leftJoin(
+            modifier,
+            and(
+              eq(modifier.menuId, menu.id),
+              eq(modifier.catalogModifierId, catalogModifier.id),
+            ),
+          )
+          .leftJoin(recipe, eq(recipe.modifierId, modifier.id))
+          .where(
+            ownedByStore(
+              catalogModifierGroup.ownerOrganizationId,
+              organizationId,
+            ),
+          ),
+      ]);
     const sourcedIds = new Set(
       ingredients.filter(({ recipeId }) => recipeId).map(({ id }) => id),
     );
+
+    const claimedModifierIds = new Set<string>();
 
     const planned = planImportRows(
       rows,
@@ -308,21 +410,48 @@ export class RecipeImportService {
         ...options,
         rowErrors: ({ record, data }, existing) => {
           const { materials, errors } = parseMaterials(record, ingredients);
+          const { option, errors: modifierErrors } = matchModifier(
+            record,
+            modifierOptions,
+          );
+          const duplicated =
+            option && claimedModifierIds.has(option.catalogModifierId);
+          if (option) claimedModifierIds.add(option.catalogModifierId);
           const sourcedUnitCodes = ingredients
             .filter(({ recipeId }) => existing && recipeId === existing.id)
             .map(({ unitCode }) => unitCode);
           const sourceErrorCode = sourceRecipeUpdateErrorCode(
             sourcedUnitCodes,
             {
+              modifierId: option?.catalogModifierId,
               recipeYieldQuantity: data.recipeYieldQuantity ?? undefined,
               recipeYieldUnitCode: data.recipeYieldUnitCode ?? undefined,
             },
           );
 
           return [
-            ...(existing?.modifierId &&
-            (data.recipeYield ?? existing.recipeYield) !== 1
-              ? [recipeRowError('modifierRecipeYieldNotOne', 'recipeYield')]
+            ...modifierErrors,
+            ...(duplicated
+              ? [
+                  importRowError('importModifierDuplicated', 'modifier', {
+                    line: record?.modifier.trim(),
+                  }),
+                ]
+              : []),
+            ...(option?.recipeId && option.recipeId !== existing?.id
+              ? [recipeRowError('recipeModifierTaken', 'modifier')]
+              : []),
+            ...(option && existing?.menuItemId
+              ? [recipeRowError('recipeMenuItemAndModifier', 'modifier')]
+              : []),
+            ...((option || existing?.modifierId) &&
+            (data.recipeYield ?? existing?.recipeYield ?? 1) !== 1
+              ? [
+                  recipeRowError(
+                    'modifierRecipeYieldNotOne',
+                    option ? 'modifier' : 'recipeYield',
+                  ),
+                ]
               : []),
             ...(isRecipeYieldUnpaired(data)
               ? [
@@ -335,7 +464,14 @@ export class RecipeImportService {
                 ]
               : []),
             ...(sourceErrorCode
-              ? [recipeRowError(sourceErrorCode, 'recipeYieldUnitCode')]
+              ? [
+                  recipeRowError(
+                    sourceErrorCode,
+                    sourceErrorCode === 'sourceRecipeHasModifier'
+                      ? 'modifier'
+                      : 'recipeYieldUnitCode',
+                  ),
+                ]
               : []),
             ...errors,
             ...(sourcedUnitCodes.length &&
@@ -349,6 +485,8 @@ export class RecipeImportService {
       },
     ).map((row) => ({
       ...row,
+      catalogModifierId: matchModifier(row.record, modifierOptions).option
+        ?.catalogModifierId,
       materials: planMaterials(
         recipeIngredients.filter(
           ({ recipeId }) => recipeId === row.existing?.id,
@@ -392,11 +530,22 @@ export class RecipeImportService {
     if (options.dryRun) return result;
 
     await this.db.transaction(async (tx) => {
-      for (const { record, data, existing, materials } of planned) {
+      for (const {
+        record,
+        data,
+        existing,
+        catalogModifierId,
+        materials,
+      } of planned) {
         if (!data) continue;
         const values = {
           ...data,
           name: { ...existing?.name, ...data.name },
+          modifierId: await storeModifierIdOf(
+            tx,
+            organizationId,
+            catalogModifierId,
+          ),
           recipeInstructions: mergeInstructions(
             record,
             existing?.recipeInstructions ?? [],
@@ -413,10 +562,12 @@ export class RecipeImportService {
               )
               .where(eq(recipe.id, existing.id))
               .returning()
+              .catch(rethrowBindingConflict)
           : await tx
               .insert(recipe)
               .values({ ...values, id: randomUUID(), organizationId })
-              .returning();
+              .returning()
+              .catch(rethrowBindingConflict);
         if (!row) throw notFoundError('recipeNotFound');
 
         const menuItemId =
