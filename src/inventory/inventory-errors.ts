@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import type { ImportRowErrorDto } from '../common/dto/csv-import.dto.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const inventoryErrorCodes = [
@@ -69,6 +70,15 @@ export const inventoryErrorMessage = (
   code: InventoryErrorCode,
   args?: Record<string, unknown>,
 ) => currentI18n()?.t(`common.inventory.${code}`, { args }) ?? code;
+
+export const inventoryRowError = (
+  code: InventoryErrorCode,
+  column: string,
+): ImportRowErrorDto => ({
+  column,
+  code,
+  message: inventoryErrorMessage(code),
+});
 
 const errorBody = (
   code: InventoryErrorCode,
