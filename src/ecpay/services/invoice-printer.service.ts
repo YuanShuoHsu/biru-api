@@ -197,7 +197,7 @@ export class InvoicePrinterService implements PrintJobSource {
 
     const { password, printer, queued } = await this.db.transaction(
       async (tx) => ({
-        ...(await this.printersService.register(tx, organizationId, 'invoice')),
+        ...(await this.printersService.register(tx, organizationId)),
         queued: await this.enqueueOriginals(
           tx,
           eq(order.sellerId, organizationId),

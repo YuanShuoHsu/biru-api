@@ -1,6 +1,7 @@
 // https://docs.nestjs.com/techniques/configuration#schema-validation
 import { z } from 'zod';
 
+import { fieldEncryptionKeys } from './common/utils/field-encryption.js';
 import { languagesEnum } from './db/schema/enums.js';
 
 const S3_VARIABLES = [
@@ -21,6 +22,15 @@ const VAPID_VARIABLES = [
 
 const isHttpUrl = (value: string) =>
   z.url({ protocol: /^https?$/ }).safeParse(value).success;
+
+const isFieldEncryptionKeys = (value: string) => {
+  try {
+    fieldEncryptionKeys(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const requiredOr =
   (invalid: string) =>
@@ -108,7 +118,10 @@ export const envSchema = z
         'must be at least 32 bytes',
       )
       .optional(),
-    FIELD_ENCRYPTION_KEYS: z.string().optional(),
+    FIELD_ENCRYPTION_KEYS: required.refine(
+      isFieldEncryptionKeys,
+      'must be comma-separated v<number>:<base64 32 bytes> keys with unique versions',
+    ),
     SENTRY_DSN: optionalUrl,
     SENTRY_ENVIRONMENT: z.string().optional(),
     PORT: z

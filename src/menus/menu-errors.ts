@@ -19,7 +19,6 @@ export const menuErrorCodes = [
   'eligibleQuantityExceedsDailyLimit',
   'fixedSweetnessLevelRequired',
   'kitchenStationNotFound',
-  'kitchenStationWithPrinter',
   'menuItemListed',
   'menuItemModifierGroupNotFound',
   'menuItemNotFound',
@@ -37,7 +36,6 @@ export const menuErrorCodes = [
   'parentSectionNotFound',
   'parentSectionSelf',
   'priceSetByBrand',
-  'printerNotFound',
   'promoDateRangeInvalid',
   'selectionCountInvalid',
 ] as const;

@@ -26,7 +26,6 @@ import {
 } from './enums.js';
 import { invoice } from './invoices.js';
 import { organization } from './organizations.js';
-import { orderTicketJob } from './printers.js';
 import type { SharedCartAvatar } from './shared-carts.js';
 import { user } from './users.js';
 
@@ -259,7 +258,6 @@ export const orderRelations = relations(order, ({ one, many }) => ({
   }),
   invoices: many(invoice),
   items: many(orderItem),
-  orderTicketJobs: many(orderTicketJob),
 }));
 
 export const orderItemRelations = relations(orderItem, ({ one }) => ({

@@ -2581,8 +2581,15 @@
     {
       "idx": 368,
       "version": "7",
-      "when": 1797932667837,
-      "tag": "0368_organization_qr_secret_required",
+      "when": 1797932681810,
+      "tag": "0368_drop_order_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 369,
+      "version": "7",
+      "when": 1797934147539,
+      "tag": "0369_organization_qr_secret_required",
       "breakpoints": true
     }
   ]

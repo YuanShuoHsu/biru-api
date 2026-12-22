@@ -266,7 +266,7 @@ export const loadModifierRules = async (
       : [],
   );
 
-// 本店分類設定列（出單機、工作站）以目錄分類 id 為鍵
+// 本店分類設定列（工作站）以目錄分類 id 為鍵
 export const loadSectionSettings = async (
   db: Select,
   organizationId: string,
@@ -275,7 +275,6 @@ export const loadSectionSettings = async (
     .select({
       catalogSectionId: menuSection.catalogSectionId,
       kitchenStationId: menuSection.kitchenStationId,
-      orderTicketPrinterId: menuSection.orderTicketPrinterId,
     })
     .from(menuSection)
     .innerJoin(menu, eq(menu.id, menuSection.menuId))
