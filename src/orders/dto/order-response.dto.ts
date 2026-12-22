@@ -267,7 +267,7 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
 
   @ApiProperty({
     description:
-      '這張單可得的點數，與實際入點同一算法；未付款訂單依每 50 元 1 點、已付款訂單依付款時的快照計算。訪客訂單、終止狀態（取消／異常／退貨）或點數啟用前付款的訂單為 null',
+      '這張單可得的點數，與實際入點同一算法；未付款訂單依每 50 元 1 點、已付款訂單依付款時的快照計算，並扣掉退款已收回的點數。訪客訂單、終止狀態（取消／異常／退貨）或點數啟用前付款的訂單為 null',
     nullable: true,
     type: Number,
   })
