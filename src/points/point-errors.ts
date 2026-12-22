@@ -7,6 +7,7 @@ import {
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const pointErrorCodes = [
+  'adjustInsufficient',
   'adjustOwnerOnly',
   'adjustSelf',
   'insufficient',
@@ -26,8 +27,11 @@ const errorBody = (code: PointErrorCode, args?: Record<string, unknown>) => ({
     }) ?? code,
 });
 
-export const badRequestError = (code: PointErrorCode) =>
-  new BadRequestException({ error: 'Bad Request', ...errorBody(code) });
+export const badRequestError = (
+  code: PointErrorCode,
+  args?: Record<string, unknown>,
+) =>
+  new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
 export const forbiddenError = (
   code: PointErrorCode,

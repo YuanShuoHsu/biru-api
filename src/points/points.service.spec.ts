@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { I18nContext } from 'nestjs-i18n';
 import { Logger } from '@nestjs/common';
 import { and, eq, gt, inArray, isNotNull, lt } from 'drizzle-orm';
 
@@ -2273,11 +2274,15 @@ describe('PointsService.findAllForOrganization', () => {
     ]);
   });
 
-  it('扣點超過本店剩餘點數時拒絕，不動任何明細', async () => {
+  it('扣點超過本店剩餘點數時拒絕並說明最多能扣多少，不動任何明細', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', OTHER_ORG, 'amy');
 
     await syncOrganizations();
+    const t = vi.fn((key: string) => key);
+    const current = vi
+      .spyOn(I18nContext, 'current')
+      .mockReturnValue({ t } as unknown as I18nContext);
     await expect(
       service.adjustForOrganization(
         'biru',
@@ -2285,7 +2290,11 @@ describe('PointsService.findAllForOrganization', () => {
         'bob',
         'admin',
       ),
-    ).rejects.toMatchObject({ response: { code: 'insufficient' } });
+    ).rejects.toMatchObject({ response: { code: 'adjustInsufficient' } });
+    current.mockRestore();
+    expect(t).toHaveBeenCalledWith('common.points.adjustInsufficient', {
+      args: { available: 10 },
+    });
     expect(
       (await db.select().from(pointTransaction)).map(
         ({ remainingPoints, type }) => ({ remainingPoints, type }),
