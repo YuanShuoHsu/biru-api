@@ -196,13 +196,29 @@ export class InvoicePrinterService implements PrintJobSource {
       await this.printersService.findOrganizationId(organizationSlug);
 
     const { password, printer, queued } = await this.db.transaction(
-      async (tx) => ({
-        ...(await this.printersService.register(tx, organizationId)),
-        queued: await this.enqueueOriginals(
-          tx,
-          eq(order.sellerId, organizationId),
-        ),
-      }),
+      async (tx) => {
+        const [existing] = await tx
+          .select({ id: printerTable.id })
+          .from(printerTable)
+          .where(
+            and(
+              eq(printerTable.organizationId, organizationId),
+              eq(printerTable.purpose, 'invoice'),
+            ),
+          );
+
+        return {
+          ...(await this.printersService.register(tx, organizationId)),
+          // 重設帳密時，店員取消過的正本不能又自動排入
+          queued: await this.enqueueOriginals(
+            tx,
+            and(
+              eq(order.sellerId, organizationId),
+              existing && this.neverEnqueued(),
+            )!,
+          ),
+        };
+      },
     );
 
     await this.emitOrdersUpdated(
@@ -264,6 +280,20 @@ export class InvoicePrinterService implements PrintJobSource {
       });
   }
 
+  private neverEnqueued(): SQL {
+    return notExists(
+      this.db
+        .select({ id: invoicePrintJob.id })
+        .from(invoicePrintJob)
+        .where(
+          and(
+            eq(invoicePrintJob.invoiceId, invoice.id),
+            eq(invoicePrintJob.copy, 'original'),
+          ),
+        ),
+    );
+  }
+
   private async enqueueFirstOriginals(scope: SQL): Promise<void> {
     const queued = await this.enqueueOriginals(
       this.db,
@@ -280,17 +310,7 @@ export class InvoicePrinterService implements PrintJobSource {
               ),
             ),
         ),
-        notExists(
-          this.db
-            .select({ id: invoicePrintJob.id })
-            .from(invoicePrintJob)
-            .where(
-              and(
-                eq(invoicePrintJob.invoiceId, invoice.id),
-                eq(invoicePrintJob.copy, 'original'),
-              ),
-            ),
-        ),
+        this.neverEnqueued(),
       )!,
     );
 
