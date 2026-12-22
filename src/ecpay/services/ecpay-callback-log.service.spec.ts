@@ -28,13 +28,18 @@ describe('EcpayCallbackLogService.findByOrder', () => {
         [id],
       );
     await client.query(
-      `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, refund_status, refund_error) values
-       ('recognized', 'o1', 'aio', null, null),
-       ('duplicate', 'o1', 'aio', 'failed', '已關帳無法退刷'),
-       ('other', 'o2', 'aio', null, null)`,
+      `insert into "user" (id, name, first_name, email, lang) values ('owner', '店長', '店長', 'owner@example.com', 'zh-TW')`,
+    );
+    await client.query(
+      `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, refund_status, refund_error, refunded_at, refund_operator_id) values
+       ('recognized', 'o1', 'aio', null, null, null, null),
+       ('duplicate', 'o1', 'aio', 'failed', '已關帳無法退刷', null, null),
+       ('closed', 'o1', 'aio', 'refunded', null, '2026-12-22 08:00:00', 'owner'),
+       ('other', 'o2', 'aio', null, null, null, null)`,
     );
     await client.query(
       `insert into ecpay_callback_log (id, endpoint, merchant_trade_no, raw_body, mac_valid, handled, created_at) values
+       ('l0', 'return', 'closed', '{}', true, true, now() - interval '3 minutes'),
        ('l1', 'return', 'recognized', '{}', true, true, now() - interval '2 minutes'),
        ('l2', 'return', 'duplicate', '{}', true, true, now() - interval '1 minute'),
        ('l3', 'return', 'other', '{}', true, true, now())`,
@@ -55,7 +60,16 @@ describe('EcpayCallbackLogService.findByOrder', () => {
       expect.objectContaining({
         id: 'l1',
         refundError: null,
+        refundOperatorName: null,
         refundStatus: null,
+        refundedAt: null,
+      }),
+      expect.objectContaining({
+        id: 'l0',
+        refundOperatorEmail: 'owner@example.com',
+        refundOperatorName: '店長',
+        refundStatus: 'refunded',
+        refundedAt: new Date('2026-12-22T08:00:00Z'),
       }),
     ]);
   });

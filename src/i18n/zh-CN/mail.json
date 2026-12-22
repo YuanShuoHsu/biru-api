@@ -336,5 +336,33 @@
     "subject": "{productName} SMTP 测试",
     "text": "如果您收到这封邮件，说明 SMTP 设置正确。"
   },
-  "unknown_device": "未知"
+  "unknown_device": "未知",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}：订单 {orderNumber} 有一笔款项要退回给顾客",
+    "title": "有一笔款项要退回",
+    "intro_manual": "{organizationName} 的订单 {orderNumber} 收到一笔不能认列的付款，款项已入账。{paymentMethod}没有退款 API，请到{where}按下方交易编号全额退款，退完后到后台待处理按“已退款”结案。",
+    "intro_failed": "{organizationName} 的订单 {orderNumber} 收到一笔不能认列的付款，系统自动退刷时绿界拒绝。请到绿界厂商后台按下方交易编号全额退刷，退完后到后台待处理按“已退款”结案。",
+    "details": "要退回的付款",
+    "payment_method": "付款方式：{paymentMethod}",
+    "trade_no": "绿界交易编号：{tradeNo}",
+    "merchant_trade_no": "商户交易编号：{merchantTradeNo}",
+    "amount": "退款金额：{amount}",
+    "reason": "原因：{reason}",
+    "error": "绿界信息：{error}",
+    "keep_hint": "只退这一笔。订单已认列的付款不要退。",
+    "reasons": {
+      "duplicate": "同一张订单已有付款，这笔是重复付款",
+      "cancelled": "付款时订单已取消，且无法恢复",
+      "amountMismatch": "付款金额与订单金额不符"
+    },
+    "where": {
+      "iPASS": "iPASS MONEY 商户后台",
+      "Jkopay": "街口支付商户后台",
+      "TWQR": "欧付宝商户后台或 App",
+      "WeiXin": "欧付宝商户后台或 App"
+    },
+    "action": "查看待处理",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
+  }
 }

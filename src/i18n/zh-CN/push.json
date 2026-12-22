@@ -34,5 +34,10 @@
   "attendance_reviewed": {
     "title": "{organizationName}：您的{requestName}申请{result}",
     "body": "{reviewerName} 已审核您的{requestName}申请（{period}）。"
+  },
+  "staff_unmatched_payment": {
+    "title": "{organizationName}：有一笔款项要退回",
+    "body_manual": "订单 {orderNumber} 收到不能认列的 {amount}（{paymentMethod}），请到该平台退款后在后台按已退款。",
+    "body_failed": "订单 {orderNumber} 收到不能认列的 {amount}，自动退刷被绿界拒绝，请到绿界后台退刷后在后台按已退款。"
   }
 }

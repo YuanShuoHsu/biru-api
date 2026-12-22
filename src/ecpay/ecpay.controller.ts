@@ -17,13 +17,14 @@ import {
 import { ReturnEcpayDto } from './dto/return-ecpay.dto.js';
 import { SyncInvoiceWordSettingResultDto } from './dto/sync-invoice-word-setting-result.dto.js';
 
-import { badRequestError } from '../orders/order-errors.js';
+import { badRequestError, conflictError } from '../orders/order-errors.js';
 import { OrdersService } from '../orders/orders.service.js';
 
 import { EcpayBaseService } from './services/ecpay-base.service.js';
 import { EcpayCallbackLogService } from './services/ecpay-callback-log.service.js';
 import { EcpayCheckBarcodeService } from './services/ecpay-check-barcode.service.js';
 import { EcpayEmbeddedService } from './services/ecpay-embedded.service.js';
+import { EcpayPreviousPaymentService } from './services/ecpay-previous-payment.service.js';
 import { EcpaySyncInvoiceWordSettingsService } from './services/ecpay-sync-invoice-word-settings.service.js';
 
 import {
@@ -82,6 +83,7 @@ export class EcpayController {
     private readonly ecpayCallbackLogService: EcpayCallbackLogService,
     private readonly ecpayCheckBarcodeService: EcpayCheckBarcodeService,
     private readonly ecpayEmbeddedService: EcpayEmbeddedService,
+    private readonly ecpayPreviousPaymentService: EcpayPreviousPaymentService,
     private readonly ecpaySyncInvoiceWordSettingsService: EcpaySyncInvoiceWordSettingsService,
     private readonly ordersService: OrdersService,
     configService: ConfigService,
@@ -269,6 +271,9 @@ export class EcpayController {
     )
       throw accessForbiddenError();
 
+    if (await this.ecpayPreviousPaymentService.recoverPreviousPayment(orderId))
+      throw conflictError('orderAlreadyPaid');
+
     const order = await this.ordersService.createPaymentAttempt(
       orderId,
       'aio',
@@ -300,6 +305,9 @@ export class EcpayController {
       ))
     )
       throw accessForbiddenError();
+
+    if (await this.ecpayPreviousPaymentService.recoverPreviousPayment(orderId))
+      throw conflictError('orderAlreadyPaid');
 
     const order = await this.ordersService.createPaymentAttempt(
       orderId,

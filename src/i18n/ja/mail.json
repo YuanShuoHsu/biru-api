@@ -336,5 +336,33 @@
     "subject": "{productName} SMTP テスト",
     "text": "このメールが届いていれば、SMTP の設定は正しく行われています。"
   },
-  "unknown_device": "不明"
+  "unknown_device": "不明",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}：注文 {orderNumber} の入金を返金してください",
+    "title": "返金が必要な入金があります",
+    "intro_manual": "{organizationName} の注文 {orderNumber} に、注文に充当できない入金があり、入金は確認済みです。{paymentMethod}には返金 API がないため、{where}で下記の取引番号を全額返金し、完了後に管理画面の要対応で「返金済み」を押してください。",
+    "intro_failed": "{organizationName} の注文 {orderNumber} に、注文に充当できない入金があり、自動返金を ECPay が拒否しました。ECPay の加盟店管理画面で下記の取引番号を全額返金し、完了後に管理画面の要対応で「返金済み」を押してください。",
+    "details": "返金する入金",
+    "payment_method": "支払方法：{paymentMethod}",
+    "trade_no": "ECPay 取引番号：{tradeNo}",
+    "merchant_trade_no": "加盟店取引番号：{merchantTradeNo}",
+    "amount": "返金額：{amount}",
+    "reason": "理由：{reason}",
+    "error": "ECPay のメッセージ：{error}",
+    "keep_hint": "この入金だけを返金してください。注文に充当済みの入金は返金しないでください。",
+    "reasons": {
+      "duplicate": "注文はすでに支払済みで、この入金は二重払いです",
+      "cancelled": "入金時に注文はキャンセル済みで、復元できませんでした",
+      "amountMismatch": "入金額が注文金額と一致しません"
+    },
+    "where": {
+      "iPASS": "iPASS MONEY の加盟店管理画面",
+      "Jkopay": "街口支付（JKOPAY）の加盟店管理画面",
+      "TWQR": "O'Pay の加盟店管理画面またはアプリ",
+      "WeiXin": "O'Pay の加盟店管理画面またはアプリ"
+    },
+    "action": "要対応を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
+  }
 }

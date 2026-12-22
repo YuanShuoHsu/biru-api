@@ -2542,6 +2542,20 @@
       "when": 1797878874572,
       "tag": "0362_order_payment_expired_at",
       "breakpoints": true
+    },
+    {
+      "idx": 363,
+      "version": "7",
+      "when": 1797924000000,
+      "tag": "0363_payroll_rules_2027",
+      "breakpoints": true
+    },
+    {
+      "idx": 364,
+      "version": "7",
+      "when": 1797925412798,
+      "tag": "0364_ecpay_attempt_refund_alert",
+      "breakpoints": true
     }
   ]
 }
