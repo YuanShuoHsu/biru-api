@@ -6,7 +6,6 @@ import {
   ParseEnumPipe,
   Patch,
   Post,
-  Put,
   Query,
   Redirect,
   Req,
@@ -14,7 +13,6 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import {
-  ApiBody,
   ApiExtraModels,
   ApiHeader,
   ApiOkResponse,
@@ -73,10 +71,7 @@ import {
   WaitlistQrTokenResponseDto,
 } from './dto/waitlist-qr.dto.js';
 import { WaitlistTicketPaginationQueryDto } from './dto/waitlist-ticket-pagination-query.dto.js';
-import {
-  UpdateWaitlistSettingsDto,
-  WaitlistSettingsResponseDto,
-} from './dto/waitlist-settings.dto.js';
+import { WaitlistSettingsResponseDto } from './dto/waitlist-settings.dto.js';
 import {
   STAFF_TRANSITION_STATUSES,
   type StaffTransitionStatus,
@@ -355,19 +350,6 @@ export class WaitlistController {
   @Roles({ waitlistSetting: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '候位設定' })
   settings(
-    @Param('organizationSlug') organizationSlug: string,
-  ): Promise<WaitlistSettingsResponseDto> {
-    return this.waitlistService.getSettingsBySlug(organizationSlug);
-  }
-
-  @Put('settings')
-  @Roles({ waitlistSetting: ['update'] }, 'organizationSlug')
-  @ApiOperation({
-    deprecated: true,
-    summary: '已停用：候位設定改為全品牌規則，送出的值會被忽略，回傳目前的設定',
-  })
-  @ApiBody({ type: UpdateWaitlistSettingsDto })
-  updateSettings(
     @Param('organizationSlug') organizationSlug: string,
   ): Promise<WaitlistSettingsResponseDto> {
     return this.waitlistService.getSettingsBySlug(organizationSlug);

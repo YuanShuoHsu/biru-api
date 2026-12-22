@@ -35,8 +35,7 @@ export type AuditSubTable =
   | 'recipeIngredient'
   | 'refund'
   | 'specialHours'
-  | 'storeLayout'
-  | 'waitlistSetting';
+  | 'storeLayout';
 
 export type AuditVia = { table: AuditSubTable; ownerColumn: string };
 

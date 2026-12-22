@@ -51,7 +51,6 @@ import {
   IMAGE_DATA_URL_MAX_LENGTH,
   IMAGE_DATA_URL_PATTERN,
 } from '../common/constants/image.js';
-import { PICKUP_RULES } from '../common/constants/pickup.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import {
   AUTH_CLIENT_IP_HEADER,
@@ -87,19 +86,6 @@ const getInitialOrganization = async (userId: string) => {
 
   return membership?.organization;
 };
-
-// 只送自取欄位的更新若改成 undefined，drizzle 會因沒有欄位可 set 而 500，所以更新時沿用目前的值
-const ignorePickupRules = <T extends Record<string, unknown>>(
-  data: T,
-  current?: Partial<Record<keyof typeof PICKUP_RULES, number>>,
-): T => ({
-  ...data,
-  ...Object.fromEntries(
-    Object.keys(PICKUP_RULES)
-      .filter((key) => Object.hasOwn(data, key))
-      .map((key) => [key, current?.[key as keyof typeof PICKUP_RULES]]),
-  ),
-});
 
 const REQUIRED_TEXT_FIELDS = [
   'name',
@@ -500,11 +486,7 @@ export const createAuth = (
             await assertSlugAvailable(data.slug);
 
             return {
-              data: await withStoredImage(
-                imageStorage,
-                'organization',
-                ignorePickupRules(data),
-              ),
+              data: await withStoredImage(imageStorage, 'organization', data),
             };
           },
           beforeUpdateOrganization: async ({ organization: data, member }) => {
@@ -533,11 +515,7 @@ export const createAuth = (
             }
 
             return {
-              data: await withStoredImage(
-                imageStorage,
-                'organization',
-                ignorePickupRules(data, current),
-              ),
+              data: await withStoredImage(imageStorage, 'organization', data),
             };
           },
           afterUpdateOrganization: async ({
@@ -648,18 +626,6 @@ export const createAuth = (
                 type: 'date',
                 required: false,
                 input: false,
-              },
-              pickupLeadMinutes: {
-                type: 'number',
-                required: false,
-              },
-              pickupMaxAdvanceDays: {
-                type: 'number',
-                required: false,
-              },
-              pickupCutoffMinutes: {
-                type: 'number',
-                required: false,
               },
               dineInTableCount: {
                 type: 'number',

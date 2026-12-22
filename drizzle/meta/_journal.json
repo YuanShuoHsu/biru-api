@@ -2584,6 +2584,13 @@
       "when": 1797932681810,
       "tag": "0368_drop_order_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 369,
+      "version": "7",
+      "when": 1797933959486,
+      "tag": "0369_drop_store_pickup_waitlist_settings",
+      "breakpoints": true
     }
   ]
 }

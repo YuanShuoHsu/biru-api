@@ -170,26 +170,16 @@ describe('OrganizationsService 團隊介紹', () => {
     }
   });
 
-  it('回應的自取規則一律是全品牌常數，不讀門市欄位', async () => {
-    await client.exec(
-      `update organization set pickup_lead_minutes = 60, pickup_max_advance_days = 30, pickup_cutoff_minutes = 90 where id = 'biru'`,
+  it('回應的自取規則一律是全品牌常數', async () => {
+    expect(await service.organizationBySlug('biru')).toMatchObject(
+      PICKUP_RULES,
     );
-
-    try {
-      expect(await service.organizationBySlug('biru')).toMatchObject(
-        PICKUP_RULES,
-      );
-      expect(
-        (await service.organizations()).find(({ id }) => id === 'biru'),
-      ).toMatchObject(PICKUP_RULES);
-      expect(await service.setMenuSettings('biru', {})).toMatchObject(
-        PICKUP_RULES,
-      );
-    } finally {
-      await client.exec(
-        `update organization set pickup_lead_minutes = 15, pickup_max_advance_days = 7, pickup_cutoff_minutes = 15 where id = 'biru'`,
-      );
-    }
+    expect(
+      (await service.organizations()).find(({ id }) => id === 'biru'),
+    ).toMatchObject(PICKUP_RULES);
+    expect(await service.setMenuSettings('biru', {})).toMatchObject(
+      PICKUP_RULES,
+    );
   });
 
   it('門市列表預設不含停業門市，includeClosed 時全部列出，依建立時間排序', async () => {
