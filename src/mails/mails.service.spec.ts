@@ -1549,6 +1549,32 @@ describe('MailsService 語系', () => {
     );
   });
 
+  it('訂單取消通知只在還沒線上付款時說明剛好付款會退回', async () => {
+    const notice = {
+      email: 'amy@example.com',
+      lang: 'zh-TW' as const,
+      orderNumber: 'A-001',
+      organizationName: '<b>Biru</b>',
+      path: '/order/pickup/biru/complete?orderId=1&accessToken=t',
+    };
+
+    await service.sendOrderCancelled({
+      ...notice,
+      awaitingOnlinePayment: true,
+    });
+    await service.sendOrderCancelled({
+      ...notice,
+      awaitingOnlinePayment: false,
+    });
+
+    expect(sent[0].subject).toBe('<b>Biru</b>：訂單 A-001 已取消');
+    expect(sent[0].html).toContain('&lt;b&gt;Biru&lt;/b&gt;');
+    expect(sent[0].html).toContain('款項會全額退回');
+    expect(sent[0].html).toContain('/zh-TW/order/pickup/biru/complete?orderId');
+    expect(sent[1].html).not.toContain('款項會全額退回');
+    expect(sent[1].html).toContain('請重新下單');
+  });
+
   it('回饋回覆信用收件者的語系，附上跳脫後的回覆與訂單連結；沒有語系時用預設語系', async () => {
     const reply = {
       email: 'amy@example.com',

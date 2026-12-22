@@ -25,7 +25,7 @@ import { I18nLang } from 'nestjs-i18n';
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { toLanguage } from '../common/utils/language.js';
 import { languagesEnum } from '../db/schema/enums.js';
-import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
+import { withImageUrl } from '../images/image-url.js';
 
 import { OrganizationId } from './decorators/organization-id.decorator.js';
 import { HasPermission } from './decorators/permission.decorator.js';
@@ -79,7 +79,7 @@ export class MenusController {
   ): Promise<MenuResponseDto[]> {
     const menus = await this.menusService.menus(organizationId);
 
-    return menus.map((row) => withImageRefUrl('menu', row));
+    return menus.map((row) => withImageUrl(row));
   }
 
   @Get('organizations/:organizationId/order-menu/pdf')
@@ -141,7 +141,7 @@ export class MenusController {
     const result = await this.menusService.menu({ id: menuId });
     if (!result) throw notFoundError('menuNotFound');
 
-    return withImageUrl('menu', result);
+    return withImageUrl(result);
   }
 
   @Patch('menus/:menuId')
@@ -157,7 +157,7 @@ export class MenusController {
       data: updateMenuDto,
     });
 
-    return withImageUrl('menu', updated);
+    return withImageUrl(updated);
   }
 
   @Post('menus/:menuId/menu-sections')
@@ -260,7 +260,7 @@ export class MenusController {
     );
     if (!result) throw notFoundError('menuItemNotFound');
 
-    return withImageUrl('menuItem', result);
+    return withImageUrl(result);
   }
 
   @Patch('menu-items/:menuItemId')
@@ -296,7 +296,7 @@ export class MenusController {
       data: updateMenuItemDto,
     });
 
-    return withImageUrl('menuItem', updated);
+    return withImageUrl(updated);
   }
 
   @Delete('menu-sections/:sectionId/menu-items')
@@ -319,7 +319,7 @@ export class MenusController {
   ): Promise<MenuItemResponseDto> {
     const deleted = await this.menusService.deleteMenuItem({ id: menuItemId });
 
-    return withImageUrl('menuItem', deleted);
+    return withImageUrl(deleted);
   }
 
   @Post('menu-items/:menuItemId/offers')
@@ -536,7 +536,7 @@ export class MenusController {
     );
 
     return {
-      data: data.map((row) => withImageRefUrl('modifier', row)),
+      data: data.map((row) => withImageUrl(row)),
       total,
     };
   }
@@ -561,7 +561,7 @@ export class MenusController {
       organizationId,
     );
 
-    return withImageUrl('modifier', result);
+    return withImageUrl(result);
   }
 
   @Patch('modifiers/:modifierId')
@@ -589,7 +589,7 @@ export class MenusController {
       canUpdateMenu,
     });
 
-    return withImageUrl('modifier', updated);
+    return withImageUrl(updated);
   }
 
   @Delete('modifier-groups/:groupId/modifiers')

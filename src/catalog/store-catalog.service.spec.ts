@@ -185,9 +185,8 @@ describe('StoreCatalogService', () => {
     expect(total).toBe(5);
     expect(data[0]).toMatchObject({
       catalogSectionName: name('飲品'),
-      imageRef: null,
+      image: null,
     });
-    expect(data[0]).not.toHaveProperty('image');
   });
 
   it('attaches the store’s listing and its first offer', async () => {
@@ -337,7 +336,7 @@ describe('StoreCatalogService', () => {
       ['food', { hidden: false, kitchenStationId: null }],
       ['local', { hidden: false, kitchenStationId: null }],
     ]);
-    expect(sections[0]).not.toHaveProperty('image');
+    expect(sections[0].image).toBeNull();
   });
 
   it('marks sections and items the customer cannot see because a parent section is hidden', async () => {

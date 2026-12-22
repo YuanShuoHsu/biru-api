@@ -16,7 +16,7 @@ const errorsOf = async (
     ({ property }) => property,
   );
 
-const image = 'data:image/png;base64,iVBORw0KGgo=';
+const image = 'https://images.example.com/storePhoto/0123456789abcdef.png';
 
 const fullAlt = Object.fromEntries(
   languagesEnum.enumValues.map((language) => [language, '門市外觀']),
@@ -67,15 +67,6 @@ describe('CreateStorePhotoDto', () => {
 
     expect(await photoOf(9999)).toEqual([]);
     expect(await photoOf(10000)).toEqual(['sortOrder']);
-  });
-
-  it('rejects an svg image', async () => {
-    expect(
-      await errorsOf(CreateStorePhotoDto, {
-        image: 'data:image/svg+xml;base64,PHN2Zz4=',
-        alt: fullAlt,
-      }),
-    ).toEqual(['image']);
   });
 });
 

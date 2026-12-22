@@ -1,16 +1,17 @@
 import { BadRequestException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
-import { withImageUrl } from '../images/image-url.js';
 
 import { BannersService } from './banners.service.js';
 
@@ -26,9 +27,7 @@ describe('BannersService', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new BannersService(
       db as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -51,7 +50,15 @@ describe('BannersService', () => {
       ['ended', { endsAt: at(-DAY_MS) }],
       ['inactive', { isActive: false }],
     ] as const)
-      ids.set(label, (await service.create({ image: label, ...fields })).id);
+      ids.set(
+        label,
+        (
+          await service.create({
+            image: storedImageUrl('banner', label),
+            ...fields,
+          })
+        ).id,
+      );
 
     expect((await service.findAllActive('zh-TW')).map(({ id }) => id)).toEqual([
       ids.get('always'),
@@ -59,26 +66,28 @@ describe('BannersService', () => {
     ]);
   });
 
-  it('列表在資料庫組出和儲存時相同的圖片網址', async () => {
-    const image = 'data:image/webp;base64,UklGRg==';
+  it('列表與新增都回傳欄位存的圖片網址，不回 image', async () => {
+    const image = storedImageUrl('banner');
     const created = await service.create({ image });
 
     expect((await service.findAllActive('zh-TW'))[0].imageUrl).toBe(
       created.imageUrl,
     );
     expect((await service.findAll()).data[0].imageUrl).toBe(created.imageUrl);
-    expect(created.imageUrl).toBe(
-      withImageUrl('banner', { id: created.id, image }).imageUrl,
-    );
+    expect(created.imageUrl).toBe(image);
+    expect(created).not.toHaveProperty('image');
+    expect((await service.findAll()).data[0]).not.toHaveProperty('image');
   });
 
   it('前台只回傳公開欄位，替代文字依語言取出，缺該語言時退回預設語言', async () => {
     const { id, imageUrl } = await service.create({
-      image: 'banner',
+      image: storedImageUrl('banner', 'banner'),
       alt: { 'zh-TW': '秋季新品', en: 'Autumn specials' },
       url: '/order',
     });
-    const { id: plainId } = await service.create({ image: 'plain' });
+    const { id: plainId } = await service.create({
+      image: storedImageUrl('banner', 'plain'),
+    });
 
     expect(await service.findAllActive('en')).toEqual([
       { id, imageUrl, alt: 'Autumn specials', url: '/order' },
@@ -89,7 +98,7 @@ describe('BannersService', () => {
 
   it('更新時可以設定與清除替代文字、連結與上下架時間', async () => {
     const { id } = await service.create({
-      image: 'banner',
+      image: storedImageUrl('banner', 'banner'),
       alt: { 'zh-TW': '秋季新品' },
       url: '/order',
       startsAt: '2026-10-01T00:00:00Z',
@@ -124,7 +133,7 @@ describe('BannersService', () => {
     for (const endsAt of ['2026-10-01T00:00:00Z', '2026-09-01T00:00:00Z'])
       await expect(
         service.create({
-          image: 'banner',
+          image: storedImageUrl('banner', 'banner'),
           startsAt: '2026-10-01T00:00:00Z',
           endsAt,
         }),
@@ -140,7 +149,9 @@ describe('BannersService', () => {
   });
 
   it('同時更新兩個時間且順序相反時，回 400 scheduleInvalid', async () => {
-    const { id } = await service.create({ image: 'banner' });
+    const { id } = await service.create({
+      image: storedImageUrl('banner', 'banner'),
+    });
 
     await expect(
       service.update(id, {
@@ -155,7 +166,7 @@ describe('BannersService', () => {
 
   it('只更新其中一個時間時，仍與既有的時間比對先後', async () => {
     const { id } = await service.create({
-      image: 'banner',
+      image: storedImageUrl('banner', 'banner'),
       startsAt: '2026-10-01T00:00:00Z',
     });
 
@@ -179,19 +190,31 @@ describe('BannersService', () => {
     vi.restoreAllMocks();
   });
 
-  it('更新不存在的橫幅並帶新圖片時，先回 404，不上傳圖片', async () => {
-    const store = vi.spyOn(ImageStorageService.prototype, 'store');
-
+  it('更新不存在的橫幅並帶新圖片時回 404', async () => {
     await expect(
-      service.update('missing', { image: 'data:image/webp;base64,UklGRg==' }),
+      service.update('missing', { image: storedImageUrl('banner') }),
     ).rejects.toMatchObject({ status: 404 });
-    expect(store).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
+  });
+
+  it.each([
+    'data:image/webp;base64,UklGRg==',
+    'https://example.com/banner/0123456789abcdef.png',
+    storedImageUrl('menu'),
+    '',
+  ])('新增與更新都拒絕不是上傳得到的圖片 %j', async (image) => {
+    const { id } = await service.create({ image: storedImageUrl('banner') });
+    const rejected = { response: { code: 'imageUrlNotAllowed' } };
+
+    await expect(service.create({ image })).rejects.toMatchObject(rejected);
+    await expect(service.update(id, { image })).rejects.toMatchObject(rejected);
+    expect((await service.findAll()).data).toEqual([
+      expect.objectContaining({ id, imageUrl: storedImageUrl('banner') }),
+    ]);
   });
 
   it('空的更新不寫入，回傳現有資料；找不到時回 404', async () => {
     const { id, updatedAt } = await service.create({
-      image: 'banner',
+      image: storedImageUrl('banner', 'banner'),
       url: '/order',
     });
 
@@ -243,7 +266,12 @@ describe('BannersService', () => {
     ] as const)
       byStatus.set(
         label,
-        (await service.create({ image: label, ...fields })).id,
+        (
+          await service.create({
+            image: storedImageUrl('banner', label),
+            ...fields,
+          })
+        ).id,
       );
     const ids = async (query: Parameters<BannersService['findAll']>[0]) =>
       (await service.findAll(query)).data.map(({ id }) => id);
@@ -365,7 +393,10 @@ describe('BannersService', () => {
     it('刪除留下空號後調整第 2 頁，只在該頁原本的排序值之間互換', async () => {
       const ids: string[] = [];
       for (let i = 0; i < 14; i++)
-        ids.push((await service.create({ image: `banner-${i}` })).id);
+        ids.push(
+          (await service.create({ image: storedImageUrl('banner', String(i)) }))
+            .id,
+        );
       await service.removeMany([ids[2], ids[5]]);
       const firstPage = (await sortOrders()).slice(0, 10);
 
@@ -382,7 +413,10 @@ describe('BannersService', () => {
     it('排序值重複時仍依新順序排成遞增', async () => {
       const ids: string[] = [];
       for (let i = 0; i < 3; i++)
-        ids.push((await service.create({ image: `banner-${i}` })).id);
+        ids.push(
+          (await service.create({ image: storedImageUrl('banner', String(i)) }))
+            .id,
+        );
       await client.exec('update banner set sort_order = 4');
 
       await service.reorder([ids[2], ids[0], ids[1]]);
@@ -395,7 +429,9 @@ describe('BannersService', () => {
     });
 
     it('略過不存在的 id', async () => {
-      const { id } = await service.create({ image: 'banner' });
+      const { id } = await service.create({
+        image: storedImageUrl('banner', 'banner'),
+      });
 
       await service.reorder([crypto.randomUUID(), id]);
 

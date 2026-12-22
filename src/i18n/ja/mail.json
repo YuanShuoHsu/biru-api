@@ -189,6 +189,16 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "order_cancelled": {
+    "subject": "{organizationName}：ご注文 {orderNumber} はキャンセルされました",
+    "title": "ご注文がキャンセルされました",
+    "intro": "{organizationName} がご注文 {orderNumber} をキャンセルしました。店舗ではお作りしませんので、受け取りのためのご来店は不要です。",
+    "payment_hint": "キャンセル時点で、このご注文のお支払いは完了していませんでした。ちょうどオンライン決済を完了されていた場合は全額返金し、別途メールでお知らせします。",
+    "reorder_hint": "ご希望の場合は、改めてご注文ください。",
+    "action": "注文を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "order_refund": {
     "subject": "{organizationName}：ご注文 {orderNumber} の返金 {amount}",
     "title": "ご注文の返金のお知らせ",

@@ -3,6 +3,10 @@
     "title": "{organizationName}: your order is ready",
     "body": "Order {orderNumber} is ready. Please collect it at the pickup point."
   },
+  "order_cancelled": {
+    "title": "{organizationName}: your order has been cancelled",
+    "body": "The store has cancelled order {orderNumber}, so there is no need to come in for pickup. If you would still like to order, please place a new one."
+  },
   "order_refunded": {
     "title": "{organizationName}: order refund",
     "body_full": "Order {orderNumber} has been fully refunded. This refund: {amount} ({paymentMethod}). If you have not picked it up yet, there is no need to come in.",

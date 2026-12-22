@@ -3,6 +3,10 @@
     "title": "{organizationName}：餐點好了",
     "body": "{orderNumber} 號餐點好了，請至取餐處取餐。"
   },
+  "order_cancelled": {
+    "title": "{organizationName}：訂單已取消",
+    "body": "{orderNumber} 號訂單已由店家取消，請不用前往取餐。如需餐點，請重新下單。"
+  },
   "order_refunded": {
     "title": "{organizationName}：訂單退款通知",
     "body_full": "{orderNumber} 號訂單已全部退款，這次退 {amount}（{paymentMethod}）。如果還沒取餐，請不用前往。",

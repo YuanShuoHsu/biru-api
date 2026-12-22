@@ -55,11 +55,6 @@ import { orderModeEnum } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
-  withImageRefs,
-  withoutImage,
-  type WithImageRef,
-} from '../images/image-url.js';
-import {
   recipeLabelsOf,
   UNDERIVABLE_LABELS,
   type RecipeLabels,
@@ -90,7 +85,7 @@ const SORT_NULLS: Partial<Record<StoreCatalogItemField, NullsAs>> = {
   availability: 'last',
 };
 
-export type StoreCatalogItem = WithImageRef<CatalogItem> & {
+export type StoreCatalogItem = CatalogItem & {
   catalogSectionName: LocalizedText | null;
   catalogSectionHidden: boolean;
   listing: {
@@ -111,12 +106,12 @@ export type CatalogItemListing = {
   offer: (Offer & { priceCurrency: string }) | null;
 };
 
-export type StoreCatalogSection = WithImageRef<CatalogSection> & {
+export type StoreCatalogSection = CatalogSection & {
   hiddenByParent: boolean;
   settings: Pick<MenuSection, 'hidden' | 'kitchenStationId'>;
 };
 
-export type StoreCatalogModifier = WithImageRef<CatalogModifier> & {
+export type StoreCatalogModifier = CatalogModifier & {
   catalogModifierGroupName: LocalizedText;
   ownerOrganizationId: string | null;
   priceCurrency: string;
@@ -283,7 +278,7 @@ export class StoreCatalogService {
     const [rows, [{ total }], priceCurrency] = await Promise.all([
       this.db
         .select({
-          ...withoutImage(getTableColumns(catalogItem)),
+          ...getTableColumns(catalogItem),
           catalogSectionName: catalogSection.name,
           menuItemId: menuItem.id,
         })
@@ -306,22 +301,16 @@ export class StoreCatalogService {
     const menuItemIds = rows.flatMap(({ menuItemId }) =>
       menuItemId ? [menuItemId] : [],
     );
-    const [
-      data,
-      parentSectionIdOf,
-      hiddenSectionIds,
-      offerByMenuItemId,
-      labels,
-    ] = await Promise.all([
-      withImageRefs(this.db, catalogItem, rows),
-      loadSectionParents(this.db, organizationId),
-      this.hiddenSectionIds(organizationId),
-      this.firstOffers(menuItemIds),
-      recipeLabelsOf(this.db, organizationId, menuItemIds),
-    ]);
+    const [parentSectionIdOf, hiddenSectionIds, offerByMenuItemId, labels] =
+      await Promise.all([
+        loadSectionParents(this.db, organizationId),
+        this.hiddenSectionIds(organizationId),
+        this.firstOffers(menuItemIds),
+        recipeLabelsOf(this.db, organizationId, menuItemIds),
+      ]);
 
     return {
-      data: data.map(({ menuItemId, ...row }) => {
+      data: rows.map(({ menuItemId, ...row }) => {
         const found = menuItemId ? offerByMenuItemId.get(menuItemId) : null;
 
         return {
@@ -348,7 +337,7 @@ export class StoreCatalogService {
   async sections(organizationId: string): Promise<StoreCatalogSection[]> {
     const rows = await this.db
       .select({
-        ...withoutImage(getTableColumns(catalogSection)),
+        ...getTableColumns(catalogSection),
         hidden: menuSection.hidden,
         kitchenStationId: menuSection.kitchenStationId,
       })
@@ -378,27 +367,25 @@ export class StoreCatalogService {
       rows.flatMap(({ id, hidden }) => (hidden ? [id] : [])),
     );
 
-    return (await withImageRefs(this.db, catalogSection, rows)).map(
-      ({ hidden, kitchenStationId, ...row }) => ({
-        ...row,
-        hiddenByParent: isSectionHidden(
-          parentSectionIdOf,
-          hiddenSectionIds,
-          row.parentCatalogSectionId,
-        ),
-        settings: {
-          hidden: hidden ?? false,
-          kitchenStationId,
-        },
-      }),
-    );
+    return rows.map(({ hidden, kitchenStationId, ...row }) => ({
+      ...row,
+      hiddenByParent: isSectionHidden(
+        parentSectionIdOf,
+        hiddenSectionIds,
+        row.parentCatalogSectionId,
+      ),
+      settings: {
+        hidden: hidden ?? false,
+        kitchenStationId,
+      },
+    }));
   }
 
   async modifiers(organizationId: string): Promise<StoreCatalogModifier[]> {
     const [rows, priceCurrency] = await Promise.all([
       this.db
         .select({
-          ...withoutImage(getTableColumns(catalogModifier)),
+          ...getTableColumns(catalogModifier),
           catalogModifierGroupName: catalogModifierGroup.displayName,
           ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
           override: {
@@ -444,23 +431,21 @@ export class StoreCatalogService {
       getOrganizationCurrency(this.db, organizationId),
     ]);
 
-    return (await withImageRefs(this.db, catalogModifier, rows)).map(
-      ({ override, ...row }) => ({
-        ...row,
-        priceCurrency,
-        settings: {
-          autoSoldOut: override?.autoSoldOut ?? false,
-          availability: override?.availability ?? 'InStock',
-          availableModes: override?.availableModes ?? [
-            ...orderModeEnum.enumValues,
-          ],
-          dailyLimit: override?.dailyLimit ?? null,
-          eligibleQuantity: override?.eligibleQuantity ?? null,
-          inventoryLevel: override?.inventoryLevel ?? null,
-          priceAdjustment: override?.priceAdjustment ?? null,
-        },
-      }),
-    );
+    return rows.map(({ override, ...row }) => ({
+      ...row,
+      priceCurrency,
+      settings: {
+        autoSoldOut: override?.autoSoldOut ?? false,
+        availability: override?.availability ?? 'InStock',
+        availableModes: override?.availableModes ?? [
+          ...orderModeEnum.enumValues,
+        ],
+        dailyLimit: override?.dailyLimit ?? null,
+        eligibleQuantity: override?.eligibleQuantity ?? null,
+        inventoryLevel: override?.inventoryLevel ?? null,
+        priceAdjustment: override?.priceAdjustment ?? null,
+      },
+    }));
   }
 
   async listings(catalogItemId: string): Promise<CatalogItemListing[]> {

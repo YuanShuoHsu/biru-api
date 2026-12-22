@@ -23,12 +23,7 @@ import { storePhoto } from '../db/schema/store-photos.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
-import {
-  imageRefQuery,
-  withImageRefs,
-  withImageRefUrl,
-  withImageUrl,
-} from '../images/image-url.js';
+import { withImageUrl } from '../images/image-url.js';
 import { localize } from '../menus/menus-public.service.js';
 
 import {
@@ -64,8 +59,7 @@ export class StorePhotosService {
 
   async findAllActive(lang: Language): Promise<PublicStorePhotoResponseDto[]> {
     const rows = await this.db.query.storePhoto.findMany({
-      columns: { id: true, alt: true },
-      extras: imageRefQuery.extras,
+      columns: { id: true, alt: true, image: true },
       where: eq(storePhoto.isActive, true),
       orderBy: [
         asc(storePhoto.sortOrder),
@@ -76,7 +70,7 @@ export class StorePhotosService {
 
     return rows.map(({ alt, ...row }) => ({
       id: row.id,
-      imageUrl: withImageRefUrl('storePhoto', row).imageUrl,
+      imageUrl: row.image,
       alt: localize(alt, lang) ?? '',
     }));
   }
@@ -155,7 +149,6 @@ export class StorePhotosService {
 
     const [data, [{ total }]] = await Promise.all([
       this.db.query.storePhoto.findMany({
-        columns: { image: false },
         where,
         orderBy,
         limit,
@@ -165,9 +158,7 @@ export class StorePhotosService {
     ]);
 
     return {
-      data: (await withImageRefs(this.db, storePhoto, data)).map((row) =>
-        withImageRefUrl('storePhoto', row),
-      ),
+      data: data.map(withImageUrl),
       total,
     };
   }
@@ -181,14 +172,14 @@ export class StorePhotosService {
       .insert(storePhoto)
       .values({
         id: randomUUID(),
-        image: await this.imageStorage.store('storePhoto', dto.image),
+        image: this.imageStorage.requireUploaded('storePhoto', dto.image),
         alt: dto.alt,
         isActive: dto.isActive ?? true,
         sortOrder: dto.sortOrder ?? (maxSortOrder ?? -1) + 1,
       })
       .returning();
 
-    return withImageUrl('storePhoto', created);
+    return withImageUrl(created);
   }
 
   async update(
@@ -201,7 +192,7 @@ export class StorePhotosService {
       });
       if (!current) throw notFoundError('storePhotoNotFound');
 
-      return withImageUrl('storePhoto', current);
+      return withImageUrl(current);
     }
 
     const { image, ...fields } = dto;
@@ -217,13 +208,13 @@ export class StorePhotosService {
       .update(storePhoto)
       .set({
         ...fields,
-        image: await this.imageStorage.store('storePhoto', image),
+        image: this.imageStorage.requireUploaded('storePhoto', image),
       })
       .where(eq(storePhoto.id, storePhotoId))
       .returning();
     if (!updated) throw notFoundError('storePhotoNotFound');
 
-    return withImageUrl('storePhoto', updated);
+    return withImageUrl(updated);
   }
 
   async remove(storePhotoId: string): Promise<void> {

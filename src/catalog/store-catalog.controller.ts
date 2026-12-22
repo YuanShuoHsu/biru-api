@@ -6,7 +6,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
-import { withImageRefUrl } from '../images/image-url.js';
+import { withImageUrl } from '../images/image-url.js';
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 
@@ -36,7 +36,7 @@ export class StoreCatalogController {
     );
 
     return {
-      data: data.map((row) => withImageRefUrl('catalogItem', row)),
+      data: data.map((row) => withImageUrl(row)),
       total,
     };
   }
@@ -51,7 +51,7 @@ export class StoreCatalogController {
     const data = await this.storeCatalogService.sections(organizationId);
 
     return {
-      data: data.map((row) => withImageRefUrl('catalogSection', row)),
+      data: data.map((row) => withImageUrl(row)),
       total: data.length,
     };
   }
@@ -66,7 +66,7 @@ export class StoreCatalogController {
     const data = await this.storeCatalogService.modifiers(organizationId);
 
     return {
-      data: data.map((row) => withImageRefUrl('catalogModifier', row)),
+      data: data.map((row) => withImageUrl(row)),
       total: data.length,
     };
   }

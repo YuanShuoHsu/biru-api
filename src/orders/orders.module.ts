@@ -13,6 +13,7 @@ import { FrequentItemsService } from './frequent-items.service.js';
 import { MenuItemSalesController } from './menu-item-sales.controller.js';
 import { MenuItemSalesService } from './menu-item-sales.service.js';
 import { OrderModesController } from './order-modes.controller.js';
+import { OrderCancelNotificationsService } from './order-cancel-notifications.service.js';
 import { OrderCsvService } from './order-csv.service.js';
 import { OrderDetailPrintService } from './order-detail-print.service.js';
 import { OrderFiringService } from './order-firing.service.js';
@@ -64,6 +65,7 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
   providers: [
     FrequentItemsService,
     MenuItemSalesService,
+    OrderCancelNotificationsService,
     OrderCsvService,
     OrderDetailPrintService,
     OrderFiringService,

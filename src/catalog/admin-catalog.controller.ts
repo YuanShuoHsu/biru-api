@@ -13,7 +13,7 @@ import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
-import { withImageRefUrl, withImageUrl } from '../images/image-url.js';
+import { withImageUrl } from '../images/image-url.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
 import {
@@ -67,10 +67,7 @@ export class AdminCatalogController {
   async createSection(
     @Body() dto: CreateCatalogSectionDto,
   ): Promise<CatalogSectionResponseDto> {
-    return withImageUrl(
-      'catalogSection',
-      await this.catalogService.createSection(dto),
-    );
+    return withImageUrl(await this.catalogService.createSection(dto));
   }
 
   @Get('sections')
@@ -80,7 +77,7 @@ export class AdminCatalogController {
     const data = await this.catalogService.sections();
 
     return {
-      data: data.map((row) => withImageRefUrl('catalogSection', row)),
+      data: data.map((row) => withImageUrl(row)),
       total: data.length,
     };
   }
@@ -98,10 +95,7 @@ export class AdminCatalogController {
   async findSection(
     @Param('catalogSectionId') catalogSectionId: string,
   ): Promise<CatalogSectionResponseDto> {
-    return withImageUrl(
-      'catalogSection',
-      await this.catalogService.section(catalogSectionId),
-    );
+    return withImageUrl(await this.catalogService.section(catalogSectionId));
   }
 
   @Patch('sections/:catalogSectionId')
@@ -114,7 +108,7 @@ export class AdminCatalogController {
     const row = await this.catalogService.updateSection(catalogSectionId, dto);
     await this.catalogMenuEvents.push({ sectionIds: [catalogSectionId] });
 
-    return withImageUrl('catalogSection', row);
+    return withImageUrl(row);
   }
 
   @Post('sections/:catalogSectionId/promote')
@@ -127,7 +121,7 @@ export class AdminCatalogController {
     const row = await this.catalogService.promoteSection(catalogSectionId);
     await this.catalogMenuEvents.push({ sectionIds: [catalogSectionId] });
 
-    return withImageUrl('catalogSection', row);
+    return withImageUrl(row);
   }
 
   @Delete('sections/:catalogSectionId')
@@ -137,7 +131,6 @@ export class AdminCatalogController {
     @Param('catalogSectionId') catalogSectionId: string,
   ): Promise<CatalogSectionResponseDto> {
     return withImageUrl(
-      'catalogSection',
       await this.catalogService.deleteSection(catalogSectionId),
     );
   }
@@ -150,7 +143,6 @@ export class AdminCatalogController {
     @Body() dto: CreateCatalogItemDto,
   ): Promise<CatalogItemResponseDto> {
     return withImageUrl(
-      'catalogItem',
       await this.catalogService.createItem(catalogSectionId, dto),
     );
   }
@@ -164,7 +156,7 @@ export class AdminCatalogController {
     const data = await this.catalogService.items(catalogSectionId);
 
     return {
-      data: data.map((row) => withImageRefUrl('catalogItem', row)),
+      data: data.map((row) => withImageUrl(row)),
       total: data.length,
     };
   }
@@ -187,7 +179,7 @@ export class AdminCatalogController {
     const data = await this.catalogService.allItems();
 
     return {
-      data: data.map((row) => withImageRefUrl('catalogItem', row)),
+      data: data.map((row) => withImageUrl(row)),
       total: data.length,
     };
   }
@@ -197,10 +189,7 @@ export class AdminCatalogController {
   async findItem(
     @Param('catalogItemId') catalogItemId: string,
   ): Promise<CatalogItemResponseDto> {
-    return withImageUrl(
-      'catalogItem',
-      await this.catalogService.item(catalogItemId),
-    );
+    return withImageUrl(await this.catalogService.item(catalogItemId));
   }
 
   @Get('items/:catalogItemId/listings')
@@ -224,7 +213,7 @@ export class AdminCatalogController {
     const row = await this.catalogService.updateItem(catalogItemId, dto);
     await this.catalogMenuEvents.push({ itemIds: [catalogItemId] });
 
-    return withImageUrl('catalogItem', row);
+    return withImageUrl(row);
   }
 
   @Post('items/:catalogItemId/promote')
@@ -234,10 +223,7 @@ export class AdminCatalogController {
   async promoteItem(
     @Param('catalogItemId') catalogItemId: string,
   ): Promise<CatalogItemResponseDto> {
-    return withImageUrl(
-      'catalogItem',
-      await this.catalogService.promoteItem(catalogItemId),
-    );
+    return withImageUrl(await this.catalogService.promoteItem(catalogItemId));
   }
 
   @Delete('items/:catalogItemId')
@@ -246,10 +232,7 @@ export class AdminCatalogController {
   async deleteItem(
     @Param('catalogItemId') catalogItemId: string,
   ): Promise<CatalogItemResponseDto> {
-    return withImageUrl(
-      'catalogItem',
-      await this.catalogService.deleteItem(catalogItemId),
-    );
+    return withImageUrl(await this.catalogService.deleteItem(catalogItemId));
   }
 
   @Post('modifier-groups')
@@ -337,7 +320,7 @@ export class AdminCatalogController {
       modifierGroupIds: [catalogModifierGroupId],
     });
 
-    return withImageUrl('catalogModifier', row);
+    return withImageUrl(row);
   }
 
   @Get('modifier-groups/:catalogModifierGroupId/modifiers')
@@ -349,7 +332,7 @@ export class AdminCatalogController {
     const data = await this.catalogService.modifiers(catalogModifierGroupId);
 
     return {
-      data: data.map((row) => withImageRefUrl('catalogModifier', row)),
+      data: data.map((row) => withImageUrl(row)),
       total: data.length,
     };
   }
@@ -374,7 +357,7 @@ export class AdminCatalogController {
     const data = await this.catalogService.allModifiers();
 
     return {
-      data: data.map((row) => withImageRefUrl('catalogModifier', row)),
+      data: data.map((row) => withImageUrl(row)),
       total: data.length,
     };
   }
@@ -384,10 +367,7 @@ export class AdminCatalogController {
   async findModifier(
     @Param('catalogModifierId') catalogModifierId: string,
   ): Promise<CatalogModifierResponseDto> {
-    return withImageUrl(
-      'catalogModifier',
-      await this.catalogService.modifier(catalogModifierId),
-    );
+    return withImageUrl(await this.catalogService.modifier(catalogModifierId));
   }
 
   @Patch('modifiers/:catalogModifierId')
@@ -405,7 +385,7 @@ export class AdminCatalogController {
       modifierGroupIds: [row.catalogModifierGroupId],
     });
 
-    return withImageUrl('catalogModifier', row);
+    return withImageUrl(row);
   }
 
   @Delete('modifiers/:catalogModifierId')
@@ -419,6 +399,6 @@ export class AdminCatalogController {
       modifierGroupIds: [row.catalogModifierGroupId],
     });
 
-    return withImageUrl('catalogModifier', row);
+    return withImageUrl(row);
   }
 }
