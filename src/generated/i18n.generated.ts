@@ -284,6 +284,7 @@ export type I18nTranslations = {
         "checklists": {
             "checklistActionNoteRequired": string;
             "checklistBusinessDateChanged": string;
+            "checklistItemAlreadyFilled": string;
             "checklistItemInvalidRange": string;
             "checklistItemNotFound": string;
             "checklistItemValueRequired": string;
@@ -1304,6 +1305,16 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "order_cancelled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "payment_hint": string;
+            "reorder_hint": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "order_refund": {
             "subject": string;
             "title": string;
@@ -1516,6 +1527,23 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "invoice_issue_failed": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "details": string;
+            "unissued": string;
+            "rejection": string;
+            "no_response": string;
+            "check": string;
+            "check_words": string;
+            "check_buyer": string;
+            "check_ecpay": string;
+            "keep_hint": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "smtp_test": {
             "subject": string;
             "text": string;
@@ -1577,6 +1605,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "order_cancelled": {
+            "title": string;
+            "body": string;
+        };
         "order_refunded": {
             "title": string;
             "body_full": string;
@@ -1601,6 +1633,11 @@ export type I18nTranslations = {
         "staff_printer_offline": {
             "title": string;
             "body": string;
+        };
+        "staff_invoice_failed": {
+            "title": string;
+            "body": string;
+            "body_rejected": string;
         };
         "staff_order_problem": {
             "title": string;

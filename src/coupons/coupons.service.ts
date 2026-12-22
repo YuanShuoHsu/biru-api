@@ -38,6 +38,7 @@ import {
   type UserCoupon,
 } from '../db/schema/coupons.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
+import { menu } from '../db/schema/menus.js';
 import {
   ORDER_TERMINAL_STATUSES,
   order,
@@ -58,6 +59,7 @@ import {
   applicableToOrganization,
   isCouponDeleted,
   notPointsRedeem,
+  usableAtOpenStore,
   usableInCurrency,
   walletCouponUnexpired,
   withinCapacity,
@@ -83,7 +85,12 @@ import {
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
-import { loadSectionParents } from '../menus/store-catalog-reads.js';
+import {
+  isSectionHidden,
+  loadHiddenSectionIds,
+  loadListings,
+  loadSectionParents,
+} from '../menus/store-catalog-reads.js';
 
 import { isConfirmedRefund } from '../orders/counted-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
@@ -1142,6 +1149,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         isNotNull(coupon.issueTrigger),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
       ),
     });
@@ -1509,6 +1517,9 @@ export class CouponsService {
       ),
       orderBy: [desc(coupon.createdAt)],
     });
+    const items = publicCoupons.some((c) => c.scope === 'item')
+      ? await this.orderableItems(org.id)
+      : [];
 
     const toCustomerCoupon = await customerCouponMapper(this.db, [
       ...vouchers.map((v) => v.coupon),
@@ -1521,12 +1532,74 @@ export class CouponsService {
         userCouponId: v.id,
         expiresAt: v.expiresAt,
       })),
-      ...publicCoupons.map((c) => ({
-        ...toCustomerCoupon(c),
-        userCouponId: null,
-        expiresAt: null,
-      })),
+      ...publicCoupons
+        .filter(
+          (c) =>
+            c.scope === 'order' ||
+            (items.some(isEligibleFor(c)) &&
+              hasRequiredSection(
+                c,
+                items,
+                items.map((item) =>
+                  c.maxDiscountedQuantity === null && isEligibleFor(c)(item)
+                    ? item.orderQuantity
+                    : 0,
+                ),
+              )),
+        )
+        .map((c) => ({
+          ...toCustomerCoupon(c),
+          userCouponId: null,
+          expiresAt: null,
+        })),
     ];
+  }
+
+  private async orderableItems(organizationId: string) {
+    const orderMenu = await this.db.query.menu.findFirst({
+      columns: { id: true },
+      where: eq(menu.organizationId, organizationId),
+    });
+    if (!orderMenu) return [];
+
+    const [listings, hiddenSectionIds, parentSectionIdOf] = await Promise.all([
+      loadListings(this.db, orderMenu.id),
+      loadHiddenSectionIds(this.db, orderMenu.id),
+      loadSectionParents(this.db, organizationId),
+    ]);
+    const listedIds = listings.flatMap(({ catalogItemId, offers }) =>
+      catalogItemId && offers[0]?.availability !== 'Discontinued'
+        ? [catalogItemId]
+        : [],
+    );
+    if (!listedIds.length) return [];
+
+    const rows = await this.db
+      .select({
+        id: catalogItem.id,
+        catalogSectionId: catalogItem.catalogSectionId,
+      })
+      .from(catalogItem)
+      .where(
+        and(
+          inArray(catalogItem.id, listedIds),
+          eq(catalogItem.discontinued, false),
+        ),
+      );
+    return rows
+      .filter(
+        ({ catalogSectionId }) =>
+          !isSectionHidden(
+            parentSectionIdOf,
+            hiddenSectionIds,
+            catalogSectionId,
+          ),
+      )
+      .map(({ id, catalogSectionId }) => ({
+        catalogItemId: id,
+        menuSectionIds: sectionAncestry(parentSectionIdOf, catalogSectionId),
+        orderQuantity: 1,
+      }));
   }
 
   async getClaimable(
@@ -1545,11 +1618,11 @@ export class CouponsService {
         withinValidity(),
         userId
           ? or(
-              withinCapacity(),
+              and(withinCapacity(), usableAtOpenStore()),
               // RQB 會改寫 sql fragment 內的 Column，跨表欄位須寫死別名
               sql`EXISTS (SELECT 1 FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'claimed')`,
             )
-          : withinCapacity(),
+          : and(withinCapacity(), usableAtOpenStore()),
       ),
       orderBy: [desc(coupon.createdAt)],
     });
@@ -1587,6 +1660,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         eq(coupon.isClaimable, true),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
       );
     const found = await this.db.query.coupon.findFirst({ where: claimable() });
@@ -1762,6 +1836,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         eq(coupon.isClaimable, true),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
         withinCapacity(),
       ),

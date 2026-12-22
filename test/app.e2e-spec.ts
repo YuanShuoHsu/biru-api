@@ -11,10 +11,16 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { siteCookieName } from '../src/common/utils/cookies.js';
 import { db } from '../src/db/index.js';
+import { ImageStorageService } from '../src/images/image-storage.service.js';
 import {
   issueOrderQrSession,
   ORDER_QR_SESSION_COOKIE,
 } from '../src/orders/order-qr-token.js';
+
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from './fake-image-storage.js';
 
 vi.hoisted(() => {
   Object.assign(process.env, {
@@ -38,6 +44,12 @@ vi.hoisted(() => {
     MAIL_USER: 'e2e@e2e.invalid',
     NEXT_ADMIN_URL: 'http://localhost:3002',
     NEXT_URL: 'http://localhost:3000',
+    S3_ACCESS_KEY_ID: 'e2e',
+    S3_BUCKET: 'e2e',
+    S3_ENDPOINT: 'https://s3.e2e.invalid',
+    S3_PUBLIC_URL: 'https://images.e2e.invalid',
+    S3_REGION: 'e2e',
+    S3_SECRET_ACCESS_KEY: 'e2e',
   });
 });
 
@@ -62,7 +74,10 @@ describe('App (e2e)', () => {
 
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(ImageStorageService)
+      .useClass(FakeImageStorageService)
+      .compile();
 
     app = moduleFixture.createNestApplication({ bodyParser: false });
     app.setGlobalPrefix('api');
@@ -87,12 +102,33 @@ describe('App (e2e)', () => {
     ['get', '/api/users/user-1'],
     ['patch', '/api/users/user-1'],
     ['delete', '/api/users/user-1'],
+    ['get', '/api/users/user-1/image/0123456789abcdef.png'],
+    ['get', '/api/images/banner/banner-1/0123456789abcdef.png'],
   ] as const)('已移除的 %s %s 回 404', async (method, path) => {
     await request(app.getHttpServer())[method](path).expect(404);
   });
 
   it('已移除的 /api/hello 回 404', () =>
     request(app.getHttpServer()).get('/api/hello').expect(404));
+
+  it('註冊時帶的頭像經替身的儲存空間轉存成網址', async () => {
+    const image = 'data:image/png;base64,iVBORw0KGgo=';
+    const { body } = await request(app.getHttpServer())
+      .post('/api/auth/sign-up/email')
+      .set('origin', 'http://localhost:3000')
+      .send({
+        email: 'avatar@e2e.invalid',
+        firstName: 'Ann',
+        image,
+        name: 'Ann',
+        password: 'password-1234',
+      })
+      .expect(200);
+
+    expect(body).toMatchObject({
+      user: { image: storedImageUrl('user', image) },
+    });
+  });
 
   it('匿名可讀取健康檢查', () =>
     request(app.getHttpServer()).get('/api/health').expect(200));

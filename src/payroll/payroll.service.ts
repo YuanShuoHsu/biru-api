@@ -79,6 +79,7 @@ import {
   weeklyMinutesOf,
   type EmployeeHours,
 } from '../attendance/employee-hours.js';
+import { findEmployeeById } from '../attendance/employee-lookup.js';
 import {
   loadAgreedHolidays,
   loadHolidaySubstitutes,
@@ -427,15 +428,7 @@ export class PayrollService {
   async saveTerms(actor: AttendanceActor, dto: PayrollTermsDto) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       if (!employee) throw notFoundError();
       const { employeeId, effectiveFrom, ...terms } = dto;
       const date = new Date(`${effectiveFrom}T00:00:00${STORE_UTC_OFFSET}`);

@@ -27,12 +27,7 @@ import type { Language } from '../db/schema/enums.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
-import {
-  imageRefQuery,
-  withImageRefs,
-  withImageRefUrl,
-  withImageUrl,
-} from '../images/image-url.js';
+import { withImageUrl } from '../images/image-url.js';
 import { localize } from '../menus/menus-public.service.js';
 
 import {
@@ -107,8 +102,7 @@ export class BannersService {
     const now = new Date();
 
     const rows = await this.db.query.banner.findMany({
-      columns: { id: true, alt: true, url: true },
-      extras: imageRefQuery.extras,
+      columns: { id: true, alt: true, image: true, url: true },
       where: and(
         eq(banner.isActive, true),
         or(isNull(banner.startsAt), lte(banner.startsAt, now)),
@@ -119,7 +113,7 @@ export class BannersService {
 
     return rows.map(({ alt, url, ...row }) => ({
       id: row.id,
-      imageUrl: withImageRefUrl('banner', row).imageUrl,
+      imageUrl: row.image,
       alt: localize(alt, lang) ?? '',
       url,
     }));
@@ -205,7 +199,6 @@ export class BannersService {
 
     const [data, [{ total }]] = await Promise.all([
       this.db.query.banner.findMany({
-        columns: { image: false },
         where,
         orderBy,
         limit,
@@ -215,9 +208,7 @@ export class BannersService {
     ]);
 
     return {
-      data: (await withImageRefs(this.db, banner, data)).map((row) =>
-        withImageRefUrl('banner', row),
-      ),
+      data: data.map(withImageUrl),
       total,
     };
   }
@@ -235,7 +226,7 @@ export class BannersService {
       .insert(banner)
       .values({
         id: randomUUID(),
-        image: await this.imageStorage.store('banner', dto.image),
+        image: this.imageStorage.requireUploaded('banner', dto.image),
         alt: dto.alt,
         url: dto.url,
         isActive: dto.isActive ?? true,
@@ -245,7 +236,7 @@ export class BannersService {
       })
       .returning();
 
-    return withImageUrl('banner', created);
+    return withImageUrl(created);
   }
 
   async update(
@@ -258,7 +249,7 @@ export class BannersService {
       });
       if (!current) throw notFoundError('bannerNotFound');
 
-      return withImageUrl('banner', current);
+      return withImageUrl(current);
     }
 
     const { startsAt, endsAt, ...fields } = dto;
@@ -279,7 +270,7 @@ export class BannersService {
       .update(banner)
       .set({
         ...fields,
-        image: await this.imageStorage.store('banner', fields.image),
+        image: this.imageStorage.requireUploaded('banner', fields.image),
         startsAt: toTimestamp(startsAt),
         endsAt: toTimestamp(endsAt),
       })
@@ -287,7 +278,7 @@ export class BannersService {
       .returning();
     if (!updated) throw notFoundError('bannerNotFound');
 
-    return withImageUrl('banner', updated);
+    return withImageUrl(updated);
   }
 
   async remove(bannerId: string): Promise<void> {

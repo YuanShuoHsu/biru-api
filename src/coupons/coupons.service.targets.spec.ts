@@ -48,7 +48,12 @@ describe('CouponsService 顧客看到的品項券限制', () => {
     await db.insert(catalogItem).values([
       { id: 'latte', name: { 'zh-TW': '拿鐵', en: 'Latte' } },
       { id: 'americano', name: { 'zh-TW': '美式' } },
+      { id: 'sandwich', catalogSectionId: 'food', name: { 'zh-TW': '三明治' } },
     ]);
+    await client.exec(
+      `insert into menu (id, organization_id, name) values ('menu', 'org', '{}');
+       insert into menu_item (id, menu_id, catalog_item_id) values ('org-latte', 'menu', 'latte'), ('org-sandwich', 'menu', 'sandwich')`,
+    );
     await db.insert(coupon).values([
       {
         ...base,

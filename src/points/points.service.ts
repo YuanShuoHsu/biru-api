@@ -53,6 +53,7 @@ import {
   platformMidnight,
 } from '../common/constants/timezone.js';
 import {
+  usableAtOpenStore,
   walletCouponUnexpired,
   withinCapacity,
   withinValidity,
@@ -1292,6 +1293,7 @@ export class PointsService {
         where: and(
           eq(coupon.isActive, true),
           isNotNull(coupon.pointsCost),
+          usableAtOpenStore(),
           withinCapacity(),
           withinValidity(),
           or(
@@ -1452,6 +1454,7 @@ export class PointsService {
         eq(coupon.id, couponId),
         eq(coupon.isActive, true),
         isNotNull(coupon.pointsCost),
+        usableAtOpenStore(),
         withinValidity(),
       ),
     });
@@ -1483,6 +1486,7 @@ export class PointsService {
             eq(coupon.id, found.id),
             eq(coupon.isActive, true),
             isNotNull(coupon.pointsCost),
+            usableAtOpenStore(),
             withinValidity(),
           ),
         )

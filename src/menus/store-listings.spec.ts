@@ -4,12 +4,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   resolveAuditLabels,
@@ -19,7 +19,6 @@ import * as schema from '../db/schema/index.js';
 import { menuItem } from '../db/schema/menus.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import { menuItemPriceSql } from '../inventory/pricing.js';
 import type { RecipePdfService } from '../inventory/recipe-pdf.service.js';
@@ -51,9 +50,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
     menus = new MenusService(
       db as unknown as DrizzleDB,
       recipes,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     publicMenus = new PublicMenusService(
       db as unknown as DrizzleDB,
@@ -410,6 +407,28 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
       });
     });
 
+    it('優惠券指定的門市、品項與分類清單逐項帶出名稱', async () => {
+      const [changeLabels] = await resolveChangeLabels(db, [
+        {
+          scope: 'coupon',
+          changes: {
+            applicableOrganizationIds: { before: null, after: ['org'] },
+            menuItemIds: { before: ['latte'], after: ['latte', 'mocha'] },
+            menuSectionIds: { before: null, after: ['drinks', 'deleted'] },
+          },
+        },
+      ]);
+
+      expect(changeLabels).toEqual({
+        applicableOrganizationIds: { org: 'Biru' },
+        menuItemIds: {
+          latte: { 'zh-TW': '拿鐵' },
+          mocha: { 'zh-TW': '摩卡' },
+        },
+        menuSectionIds: { drinks: { 'zh-TW': '飲品' } },
+      });
+    });
+
     it('刪除紀錄列出目錄名稱，目錄列也刪了就取它的刪除紀錄', async () => {
       const deletedRecords = new DeletedRecordsService(
         db as unknown as DrizzleDB,
@@ -418,6 +437,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
         {} as never,
         {} as never,
         { emit: vi.fn() } as unknown as EventEmitter2,
+        {} as never,
         {} as never,
         {} as never,
       );

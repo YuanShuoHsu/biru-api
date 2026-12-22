@@ -57,7 +57,11 @@ type FilterOperator = (typeof ALL_FILTER_OPERATORS)[number];
 
 export const STRING_FILTER_FIELDS = ['name', 'email', 'phoneNumber'] as const;
 export const ENUM_FILTER_FIELDS = ['role'] as const;
-export const BOOLEAN_FILTER_FIELDS = ['banned', 'emailSubscribed'] as const;
+export const BOOLEAN_FILTER_FIELDS = [
+  'banned',
+  'emailSubscribed',
+  'emailVerified',
+] as const;
 export const DATE_FILTER_FIELDS = ['createdAt'] as const;
 const ALL_FILTER_FIELDS = [
   ...STRING_FILTER_FIELDS,
@@ -79,6 +83,7 @@ const SORT_FIELDS = [
   'role',
   'banned',
   'emailSubscribed',
+  'emailVerified',
   'createdAt',
 ] as const;
 type SortField = (typeof SORT_FIELDS)[number];

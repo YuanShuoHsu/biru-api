@@ -1,9 +1,8 @@
-import type { ConfigService } from '@nestjs/config';
-
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItem,
@@ -15,7 +14,6 @@ import {
 import * as schema from '../db/schema/index.js';
 import { menu, menuItem } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 
 import { AdminCatalogController } from './admin-catalog.controller.js';
@@ -37,12 +35,7 @@ describe('AdminCatalogController 的 menuUpdated 推播', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     const drizzleDb = db as unknown as DrizzleDB;
     controller = new AdminCatalogController(
-      new CatalogService(
-        drizzleDb,
-        new ImageStorageService({
-          get: () => undefined,
-        } as unknown as ConfigService),
-      ),
+      new CatalogService(drizzleDb, new FakeImageStorageService()),
       new CatalogMenuEventsService(
         drizzleDb,
         new MenuStockService(drizzleDb, { emit } as never),

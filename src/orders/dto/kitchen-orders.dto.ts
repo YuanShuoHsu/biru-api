@@ -8,7 +8,7 @@ import { OrderItemResponseDto } from './order-response.dto.js';
 export class KitchenOrdersQueryDto {
   @ApiPropertyOptional({
     description:
-      '只列這個工作站負責的品項（品項的工作站，沒有則沿上層分類找；都沒有或品項已刪除時每個工作站都列），沒有品項的訂單不列',
+      '只列這個工作站負責的品項（品項的工作站，沒有則沿上層分類找；都沒有或品項已刪除時每個工作站都列；套餐看選到的每個品項，套餐本身有設工作站時也列在那一站），沒有品項的訂單不列',
   })
   @IsOptional()
   @IsString()

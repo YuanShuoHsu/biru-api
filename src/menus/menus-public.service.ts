@@ -12,7 +12,7 @@ import {
 import { menu, menuSection } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import { imageRefQuery, withImageRefUrl } from '../images/image-url.js';
+import { withImageUrl } from '../images/image-url.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import {
   UNDERIVABLE_LABELS,
@@ -146,7 +146,7 @@ const mapModifierGroups = (
           id: mod.id,
           modifierGroupId: mod.modifierGroupId,
           displayName: localize(mod.displayName, lang) || '',
-          imageUrl: withImageRefUrl('catalogModifier', mod).imageUrl,
+          imageUrl: mod.image,
           priceAdjustment: mod.priceAdjustment,
           ownCupDiscount: mod.customerProvidedCup ? OWN_CUP_DISCOUNT : null,
           priceCurrency,
@@ -188,7 +188,6 @@ export class PublicMenusService {
 
     const [orderMenu, salesByMenuItemId] = await Promise.all([
       this.db.query.menu.findFirst({
-        ...imageRefQuery,
         where: eq(menu.organizationId, organizationId),
         with: { organization: { columns: { currency: true } } },
       }),
@@ -203,7 +202,6 @@ export class PublicMenusService {
       await Promise.all([
         loadListings(this.db, orderMenu.id),
         this.db.query.catalogSection.findMany({
-          ...imageRefQuery,
           where: ownedByStore(
             catalogSection.ownerOrganizationId,
             organizationId,
@@ -234,7 +232,6 @@ export class PublicMenusService {
     ] = await Promise.all([
       catalogItemIds.length > 0
         ? this.db.query.catalogItem.findMany({
-            ...imageRefQuery,
             where: inArray(catalogItem.id, catalogItemIds),
             orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
           })
@@ -332,7 +329,7 @@ export class PublicMenusService {
     const optionItemOf = (entry: ListedItem, soldOut = false) => ({
       id: entry.listing.id,
       name: localize(entry.item.name, lang) || '',
-      imageUrl: withImageRefUrl('catalogItem', entry.item).imageUrl,
+      imageUrl: entry.item.image,
       availableModes: entry.listing.availableModes,
       servingTemperatures: entry.item.servingTemperatures,
       recommendedServingTemperatureLevel:
@@ -458,7 +455,7 @@ export class PublicMenusService {
 
     const sections = sectionRows
       .map((section) => ({
-        ...withImageRefUrl('catalogSection', section),
+        ...withImageUrl(section),
         menuId: orderMenu.id,
         parentSectionId: section.parentCatalogSectionId,
         name: localize(section.name, lang) || '',
@@ -475,7 +472,7 @@ export class PublicMenusService {
             menuSectionId: entry.item.catalogSectionId,
             name: localize(entry.item.name, lang) || '',
             description: localize(entry.item.description, lang),
-            imageUrl: withImageRefUrl('catalogItem', entry.item).imageUrl,
+            imageUrl: entry.item.image,
             suitableForDiet: listedDiets(entry.item, labelsOf(entry)),
             servingTemperatures: entry.item.servingTemperatures,
             recommendedServingTemperatureLevel:
@@ -529,7 +526,7 @@ export class PublicMenusService {
       id: orderMenu.id,
       name: localize(orderMenu.name, lang) || '',
       description: localize(orderMenu.description, lang),
-      imageUrl: withImageRefUrl('menu', orderMenu).imageUrl,
+      imageUrl: orderMenu.image,
       currency: priceCurrency,
       sections,
       createdAt: orderMenu.createdAt,

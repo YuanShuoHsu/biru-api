@@ -57,7 +57,6 @@ import {
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
-import { imageRefQuery, type WithImageRef } from '../images/image-url.js';
 import {
   assertPromoDateRange,
   DRINK_OPTION_FIELDS,
@@ -923,7 +922,10 @@ export class CatalogService {
     data: CreateCatalogSectionDto,
     ownerOrganizationId: string | null = null,
   ): Promise<CatalogSection> {
-    const image = await this.imageStorage.store('catalogSection', data.image);
+    const image = this.imageStorage.requireUploaded(
+      'catalogSection',
+      data.image,
+    );
 
     return this.db.transaction(async (tx) => {
       await this.validateParentSection(
@@ -956,9 +958,8 @@ export class CatalogService {
     });
   }
 
-  sections(): Promise<WithImageRef<CatalogSection>[]> {
+  sections(): Promise<CatalogSection[]> {
     return this.db.query.catalogSection.findMany({
-      ...imageRefQuery,
       orderBy: [
         orderByDirection(catalogSection.ownerOrganizationId, 'asc', 'lowest'),
         asc(catalogSection.sortOrder),
@@ -981,7 +982,10 @@ export class CatalogService {
     data: UpdateCatalogSectionDto,
     ownerOrganizationId?: string,
   ): Promise<CatalogSection> {
-    const image = await this.imageStorage.store('catalogSection', data.image);
+    const image = this.imageStorage.requireUploaded(
+      'catalogSection',
+      data.image,
+    );
 
     return this.db.transaction(async (tx) => {
       const [current] = await tx
@@ -1122,7 +1126,7 @@ export class CatalogService {
       }),
       ownerOrganizationId,
     );
-    const image = await this.imageStorage.store('catalogItem', data.image);
+    const image = this.imageStorage.requireUploaded('catalogItem', data.image);
 
     return this.db
       .transaction(async (tx) => {
@@ -1156,9 +1160,7 @@ export class CatalogService {
       .catch(rethrowSpiceLevelConstraint);
   }
 
-  async items(
-    catalogSectionId: string,
-  ): Promise<WithItemLinks<WithImageRef<CatalogItem>>[]> {
+  async items(catalogSectionId: string): Promise<WithItemLinks<CatalogItem>[]> {
     const found = await this.db.query.catalogSection.findFirst({
       where: eq(catalogSection.id, catalogSectionId),
       columns: { id: true },
@@ -1166,7 +1168,6 @@ export class CatalogService {
     if (!found) throw notFoundError('catalogSectionNotFound');
 
     const rows = await this.db.query.catalogItem.findMany({
-      ...imageRefQuery,
       ...itemLinksQuery,
       where: eq(catalogItem.catalogSectionId, catalogSectionId),
       orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
@@ -1175,9 +1176,8 @@ export class CatalogService {
     return rows.map(withItemLinks);
   }
 
-  async allItems(): Promise<WithItemLinks<WithImageRef<CatalogItem>>[]> {
+  async allItems(): Promise<WithItemLinks<CatalogItem>[]> {
     const rows = await this.db.query.catalogItem.findMany({
-      ...imageRefQuery,
       ...itemLinksQuery,
       orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
     });
@@ -1210,7 +1210,7 @@ export class CatalogService {
     const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
       (field) => data[field] !== undefined,
     );
-    const image = await this.imageStorage.store('catalogItem', data.image);
+    const image = this.imageStorage.requireUploaded('catalogItem', data.image);
 
     return this.db
       .transaction(async (tx) => {
@@ -1751,7 +1751,10 @@ export class CatalogService {
       found.ownerOrganizationId !== ownerOrganizationId
     )
       throw notFoundError('catalogModifierGroupNotFound');
-    const image = await this.imageStorage.store('catalogModifier', data.image);
+    const image = this.imageStorage.requireUploaded(
+      'catalogModifier',
+      data.image,
+    );
 
     return this.db
       .transaction(async (tx) => {
@@ -1804,11 +1807,10 @@ export class CatalogService {
 
   async modifiers(
     catalogModifierGroupId: string,
-  ): Promise<(WithImageRef<CatalogModifier> & ModifierRuleIds)[]> {
+  ): Promise<(CatalogModifier & ModifierRuleIds)[]> {
     await this.modifierGroup(catalogModifierGroupId);
 
     const rows = await this.db.query.catalogModifier.findMany({
-      ...imageRefQuery,
       ...modifierRulesQuery,
       where: eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
       orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
@@ -1817,11 +1819,8 @@ export class CatalogService {
     return rows.map(withModifierRuleIds);
   }
 
-  async allModifiers(): Promise<
-    (WithImageRef<CatalogModifier> & ModifierRuleIds)[]
-  > {
+  async allModifiers(): Promise<(CatalogModifier & ModifierRuleIds)[]> {
     const rows = await this.db.query.catalogModifier.findMany({
-      ...imageRefQuery,
       ...modifierRulesQuery,
       orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
     });
@@ -1848,7 +1847,10 @@ export class CatalogService {
     }: UpdateCatalogModifierDto,
     ownerOrganizationId?: string,
   ): Promise<CatalogModifier & ModifierRuleIds> {
-    const image = await this.imageStorage.store('catalogModifier', data.image);
+    const image = this.imageStorage.requireUploaded(
+      'catalogModifier',
+      data.image,
+    );
 
     return this.db
       .transaction(async (tx) => {

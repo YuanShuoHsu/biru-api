@@ -1419,6 +1419,32 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).toContain('ECPay message: &lt;b&gt;已關帳&lt;/b&gt;');
   });
 
+  it('發票未開立的店長通知附上綠界訊息與張數，沒有回覆時改請店長到綠界查詢', async () => {
+    const alert = {
+      orderNumber: 'A-001',
+      organizationName: 'Biru',
+      unissued: 3,
+    };
+
+    await service.sendInvoiceIssueFailed({
+      alert: { ...alert, rejection: '5070350 <b>字軌</b>' },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+    await service.sendInvoiceIssueFailed({
+      alert: { ...alert, rejection: null },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'en' },
+    });
+
+    expect(sent[0].subject).toBe('Biru：訂單 A-001 的發票沒有開出來');
+    expect(sent[0].html).toContain('未開立的發票：共 3 張');
+    expect(sent[0].html).toContain('綠界訊息：5070350 &lt;b&gt;字軌&lt;/b&gt;');
+    expect(sent[0].html).toContain('請先不要到綠界後台另外開立');
+    expect(sent[1].html).not.toContain('ECPay message');
+    expect(sent[1].html).toContain('search by payment time and amount');
+  });
+
   it('付款退回通知寫明金額、付款方式與原因，並分成退回中與已退回', async () => {
     const notice = {
       amount: '120.00',
@@ -1493,6 +1519,32 @@ describe('MailsService 語系', () => {
     expect(sent[2].html).toContain(
       'refunds this amount through Mobile Payment',
     );
+  });
+
+  it('訂單取消通知只在還沒線上付款時說明剛好付款會退回', async () => {
+    const notice = {
+      email: 'amy@example.com',
+      lang: 'zh-TW' as const,
+      orderNumber: 'A-001',
+      organizationName: '<b>Biru</b>',
+      path: '/order/pickup/biru/complete?orderId=1&accessToken=t',
+    };
+
+    await service.sendOrderCancelled({
+      ...notice,
+      awaitingOnlinePayment: true,
+    });
+    await service.sendOrderCancelled({
+      ...notice,
+      awaitingOnlinePayment: false,
+    });
+
+    expect(sent[0].subject).toBe('<b>Biru</b>：訂單 A-001 已取消');
+    expect(sent[0].html).toContain('&lt;b&gt;Biru&lt;/b&gt;');
+    expect(sent[0].html).toContain('款項會全額退回');
+    expect(sent[0].html).toContain('/zh-TW/order/pickup/biru/complete?orderId');
+    expect(sent[1].html).not.toContain('款項會全額退回');
+    expect(sent[1].html).toContain('請重新下單');
   });
 
   it('回饋回覆信用收件者的語系，附上跳脫後的回覆與訂單連結；沒有語系時用預設語系', async () => {

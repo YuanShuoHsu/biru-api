@@ -4,10 +4,10 @@ import type { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 import type { MailsService } from '../mails/mails.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
 
@@ -23,9 +23,7 @@ describe('LeaderboardProfileService', () => {
   const serviceWith = (env: Record<string, string>) =>
     new LeaderboardProfileService(
       db,
-      new ImageStorageService({
-        get: (name: string) => env[name],
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
       new NameModerationService(
         db,
         {

@@ -7,9 +7,11 @@ import {
   count,
   desc,
   eq,
+  exists,
   getTableColumns,
   inArray,
   lt,
+  lte,
   notInArray,
   or,
   sql,
@@ -89,15 +91,27 @@ export class EquipmentService {
   async findAll(
     organizationId: string,
     { limit = 10, offset = 0 }: EquipmentQueryDto = {},
+    now = new Date(),
   ): Promise<EquipmentListResponseDto> {
     const where = eq(equipment.organizationId, organizationId);
+    const hasOverdueTask = exists(
+      this.db
+        .select({ id: equipmentMaintenanceTask.id })
+        .from(equipmentMaintenanceTask)
+        .where(
+          and(
+            eq(equipmentMaintenanceTask.equipmentId, equipment.id),
+            or(lte(dueAtSql(), utcTimestampParam(now)), servingsReachedSql()),
+          ),
+        ),
+    );
 
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select()
         .from(equipment)
         .where(where)
-        .orderBy(asc(equipment.name), asc(equipment.id))
+        .orderBy(desc(hasOverdueTask), asc(equipment.name), asc(equipment.id))
         .limit(limit)
         .offset(offset),
       this.db.select({ total: count() }).from(equipment).where(where),

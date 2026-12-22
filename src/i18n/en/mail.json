@@ -189,6 +189,16 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "order_cancelled": {
+    "subject": "{organizationName}: order {orderNumber} has been cancelled",
+    "title": "Your order has been cancelled",
+    "intro": "{organizationName} has cancelled your order {orderNumber}. The store will not prepare it, so there is no need to come in for pickup.",
+    "payment_hint": "The order had not been paid for when it was cancelled. If you completed an online payment at that moment, it will be refunded in full and we will email you separately.",
+    "reorder_hint": "If you would still like to order, please place a new one.",
+    "action": "View order",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "order_refund": {
     "subject": "{organizationName}: {amount} refund for order {orderNumber}",
     "title": "Your order refund",
@@ -265,7 +275,7 @@
     "due_soon": "Due within {days} days: {count}",
     "item": "{equipment}: {task} (due {date})",
     "item_servings": "{equipment}: {task} ({servings} of {interval} servings since last maintenance)",
-    "action": "View dashboard",
+    "action": "View equipment",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
@@ -398,6 +408,23 @@
     },
     "more": "{count} more",
     "action": "View invoice report",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}: the invoice for order {orderNumber} wasn't issued",
+    "title": "An invoice wasn't issued",
+    "intro": "Order {orderNumber} at {organizationName} has been paid, but its invoice wasn't issued. Until this is resolved, you'll get a reminder each day after 9 AM.",
+    "details": "Current status",
+    "unissued": "Invoices not issued: {unissued}",
+    "rejection": "ECPay message: {rejection}",
+    "no_response": "ECPay didn't return a result. The system checks every 10 minutes but won't issue this invoice again by itself.",
+    "check": "What to check",
+    "check_words": "In the ECPay merchant dashboard, open the invoice number settings (字軌與配號設定) and make sure this period's numbers have been added, are enabled and haven't run out.",
+    "check_buyer": "If only this order failed, check the customer's business number, carrier or donation code.",
+    "check_ecpay": "In the ECPay merchant dashboard, search by payment time and amount to see whether this invoice was issued.",
+    "keep_hint": "The system tries again every 10 minutes, so don't issue the invoice separately in the ECPay dashboard. That could create a duplicate for the same sale.",
+    "action": "View items needing attention",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },

@@ -53,6 +53,12 @@ export const platformTime = (date: Date | null) =>
 export const toCsv = (rows: CsvCell[][]): string =>
   `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 
+export const csvTranslator = (i18n: I18nService<I18nTranslations>) => {
+  const lang = toLanguage(I18nContext.current()?.lang);
+  const t = (key: CsvColumn) => i18n.t(`common.reports.csv.${key}`, { lang });
+  return { lang, t };
+};
+
 @Injectable()
 export class ReportCsvService {
   constructor(
@@ -72,9 +78,7 @@ export class ReportCsvService {
   ): Promise<string> {
     const { groupBy, rows, totals } =
       await this.salesReportService.getSalesReport(organizationId, query);
-    const lang = toLanguage(I18nContext.current()?.lang);
-    const t = (key: CsvColumn) =>
-      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const { lang, t } = csvTranslator(this.i18n);
     const isItem = isItemGroupBy(groupBy);
 
     const label = (key: string, name: Parameters<typeof localize>[0]) => {
@@ -145,9 +149,7 @@ export class ReportCsvService {
       query,
       canReadPurchasing,
     );
-    const lang = toLanguage(I18nContext.current()?.lang);
-    const t = (key: CsvColumn) =>
-      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const { lang, t } = csvTranslator(this.i18n);
     const columns = [
       'opening',
       'received',
@@ -179,9 +181,7 @@ export class ReportCsvService {
         period,
       ),
     ]);
-    const lang = toLanguage(I18nContext.current()?.lang);
-    const t = (key: CsvColumn) =>
-      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const { lang, t } = csvTranslator(this.i18n);
 
     return toCsv([
       [
@@ -240,9 +240,7 @@ export class ReportCsvService {
         organizationId,
         { month },
       );
-    const lang = toLanguage(I18nContext.current()?.lang);
-    const t = (key: CsvColumn) =>
-      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const { t } = csvTranslator(this.i18n);
     const amounts = (row: typeof totals) => [
       row.headcount,
       dollars(row.grossCents),
@@ -280,9 +278,7 @@ export class ReportCsvService {
       end,
     );
     const costOfGoodsSold = costOfGoodsSoldOf(items);
-    const lang = toLanguage(I18nContext.current()?.lang);
-    const t = (key: CsvColumn) =>
-      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const { t } = csvTranslator(this.i18n);
     const sum = (values: number[]) =>
       roundMoney(values.reduce((total, value) => total + value, 0));
 
@@ -323,9 +319,7 @@ export class ReportCsvService {
         organizationId,
         query,
       );
-    const lang = toLanguage(I18nContext.current()?.lang);
-    const t = (key: CsvColumn) =>
-      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const { lang, t } = csvTranslator(this.i18n);
     const label = ({ category, cost, quantity }: MenuEngineeringRowDto) => {
       if (category)
         return this.i18n.t(
@@ -371,9 +365,7 @@ export class ReportCsvService {
       organizationId,
       query,
     );
-    const lang = toLanguage(I18nContext.current()?.lang);
-    const t = (key: CsvColumn) =>
-      this.i18n.t(`common.reports.csv.${key}`, { lang });
+    const { t } = csvTranslator(this.i18n);
     const columns = [
       'spending',
       'spendingRank',

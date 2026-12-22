@@ -341,6 +341,26 @@ describe('CouponsService 註冊禮、生日券與滿額券發放', () => {
     ]);
   });
 
+  it('只適用已停業門市的券不自動發放，復業後打開錢包會補發', async () => {
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, closed_at) values ('closed', '已停業', 'closed', now(), 'TW', '桃園市', '大園區', '中正東路二段', now())`,
+    );
+    await db
+      .update(coupon)
+      .set({ applicableOrganizationIds: ['closed'] })
+      .where(eq(coupon.id, 'signup'));
+    await signUp('new', '2026-03-01T00:00:00Z');
+
+    await service.issueSignupCoupons('new');
+    expect(await wallet()).toEqual([]);
+
+    await client.exec('update organization set closed_at = null');
+    await service.getAllMine('new');
+    expect(await wallet()).toEqual([
+      { couponId: 'signup', source: 'signup', userId: 'new' },
+    ]);
+  });
+
   it('註冊禮沒有個人到期日', async () => {
     await service.issueSignupCoupons('none');
 

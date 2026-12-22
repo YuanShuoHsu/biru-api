@@ -189,6 +189,16 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "order_cancelled": {
+    "subject": "{organizationName}: 주문 {orderNumber}이(가) 취소되었습니다",
+    "title": "주문이 취소되었습니다",
+    "intro": "{organizationName}에서 주문 {orderNumber}을(를) 취소했습니다. 매장에서 준비하지 않으니 픽업하러 방문하지 않으셔도 됩니다.",
+    "payment_hint": "취소 시점에 이 주문은 아직 결제되지 않은 상태였습니다. 마침 온라인 결제를 완료하셨다면 전액 환불되며 이메일로 따로 알려 드리겠습니다.",
+    "reorder_hint": "원하시면 다시 주문해 주세요.",
+    "action": "주문 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "order_refund": {
     "subject": "{organizationName}: 주문 {orderNumber} 환불 {amount}",
     "title": "주문 환불 안내",
@@ -265,7 +275,7 @@
     "due_soon": "{days}일 이내 기한: {count}건",
     "item": "{equipment}: {task} (기한 {date})",
     "item_servings": "{equipment}: {task} (지난 점검 후 {servings}잔 제공, 주기 {interval}잔)",
-    "action": "대시보드 보기",
+    "action": "설비 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
@@ -400,6 +410,23 @@
     "action": "세금계산서 보고서 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}: 주문 {orderNumber}의 세금계산서가 발행되지 않았습니다",
+    "title": "세금계산서가 발행되지 않았습니다",
+    "intro": "{organizationName}의 주문 {orderNumber}은(는) 결제되었지만 세금계산서가 발행되지 않았습니다. 해결될 때까지 매일 오전 9시 이후에 다시 알려 드립니다.",
+    "details": "현재 상황",
+    "unissued": "미발행 세금계산서: {unissued}건",
+    "rejection": "ECPay 메시지: {rejection}",
+    "no_response": "ECPay에서 발행 결과를 받지 못했습니다. 시스템이 10분마다 확인하지만 이 세금계산서를 자동으로 다시 발행하지는 않습니다.",
+    "check": "확인할 항목",
+    "check_words": "ECPay 가맹점 관리자의 번호 설정(字軌與配號設定)에서 이번 기간의 번호가 추가되고 활성화되어 있으며 남아 있는지 확인해 주세요.",
+    "check_buyer": "이 주문만 실패했다면 고객의 사업자 번호, 캐리어 또는 기부 코드를 확인해 주세요.",
+    "check_ecpay": "ECPay 가맹점 관리자에서 결제 시각과 금액으로 이 세금계산서가 발행되었는지 조회해 주세요.",
+    "keep_hint": "시스템이 10분마다 자동으로 다시 시도하므로 ECPay 관리자에서 따로 발행하지 마세요. 같은 거래의 세금계산서가 중복 발행될 수 있습니다.",
+    "action": "처리 필요 항목 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼이 작동하지 않으면 아래 URL을 복사해 브라우저에 붙여 넣으세요."
   },
   "smtp_test": {
     "subject": "{productName} SMTP 테스트",

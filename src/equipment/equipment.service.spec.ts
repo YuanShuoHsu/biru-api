@@ -90,6 +90,28 @@ describe('EquipmentService', () => {
     ).resolves.toEqual({ data: [grinder], total: 2 });
   });
 
+  it('有項目逾期的設備排在最前面，換頁後順序一致', async () => {
+    for (const name of ['A', 'B', 'C']) await service.create('biru', { name });
+    const { data } = await service.findAll('biru');
+    const task = await service.createTask('biru', data[2].id, {
+      name: '更換濾心',
+      intervalDays: 30,
+    });
+    await service.createTask('biru', data[1].id, {
+      name: '清潔',
+      intervalDays: 30,
+    });
+    await client.exec(
+      `update equipment_maintenance_task set created_at = now() - interval '31 days' where id = '${task.id}'`,
+    );
+
+    const namesOf = async (offset: number) =>
+      (await service.findAll('biru', { limit: 2, offset })).data.map(
+        ({ name }) => name,
+      );
+    expect([await namesOf(0), await namesOf(2)]).toEqual([['C', 'A'], ['B']]);
+  });
+
   it('修改只動帶上的欄位，null 清空選填欄位', async () => {
     const created = await service.create('biru', {
       name: '咖啡機',
@@ -751,6 +773,29 @@ describe('EquipmentService', () => {
       });
     });
 
+    it('只設份數週期、已達份數的設備在列表排最前面', async () => {
+      await service.create('biru', { name: 'A' });
+      const machine = await service.create('biru', { name: 'B' });
+      const filter = await service.createTask('biru', machine.id, {
+        name: '換濾心',
+        intervalServings: 3,
+        menuItemIds: ['latte'],
+      });
+      await createdAt(filter.id, '2026-12-01 00:00:00');
+      const names = async () =>
+        (await service.findAll('biru')).data.map(({ name }) => name);
+
+      await serve('OrderDelivered', '2026-12-02 01:00:00', [
+        { menuItemId: 'latte', quantity: 2 },
+      ]);
+      expect(await names()).toEqual(['A', 'B']);
+
+      await serve('OrderDelivered', '2026-12-02 02:00:00', [
+        { menuItemId: 'latte', quantity: 1 },
+      ]);
+      expect(await names()).toEqual(['B', 'A']);
+    });
+
     it('已確認的部分退款扣回退掉的份數，主品項與加購一致，未確認的不扣', async () => {
       const machine = await service.create('biru', { name: '咖啡機' });
       const filter = await service.createTask('biru', machine.id, {
@@ -1038,6 +1083,7 @@ describe('EquipmentService', () => {
         {} as never,
         {} as never,
         { emit: vi.fn() } as unknown as EventEmitter2,
+        {} as never,
         {} as never,
         {} as never,
       );

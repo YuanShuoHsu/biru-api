@@ -8,15 +8,9 @@ import {
   IsObject,
   IsOptional,
   IsString,
-  Matches,
-  MaxLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import {
-  IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_INPUT_PATTERN,
-} from '../../common/constants/image.js';
 import {
   IsLocalizedText,
   IsCompleteLocalizedText,
@@ -81,8 +75,6 @@ export class CreateMenuItemDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   @IsOptional()
   @IsString()
-  @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_INPUT_PATTERN)
   image?: string | null;
 
   @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })

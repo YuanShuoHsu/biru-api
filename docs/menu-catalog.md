@@ -122,6 +122,8 @@
 - 選到的品項存進 `order_item.add_ons` 與 `shared_cart_item.add_ons`，不另開欄位：扣料、包材、備餐時間、限量與限購等讀加購的程式因此不必各改一次。以 `comboGroupId` 和加購區分，同一品項可以在不同群組各選一次。
 - 訂單快照的 `unitPrice` 在套餐選項是實際加收的金額（加價加上它的客製選項），在加購則不含客製選項；`listPrice` 是下單時的單點價。
 - 套餐內的飲品自備杯照折，上限看單點價，所以加價 0 元時該項的 `unitPrice` 會是負數，整行最低為 0。
+- 製作畫面依套餐裡每個品項的工作站列出整份套餐；套餐本身沒設工作站時不影響分流。
+- 銷售報表的套餐列只留份數，營收扣掉加購後，依選項的單點價（`listPrice` 加客製）比例分給選到的品項。套餐本身沒有食譜時，不列在損益平衡與品項獲利的品項裡。
 - 優惠券的「需含分類」把套餐選到的品項算進去；指定品項或分類的折扣不折套餐裡選到的品項，指定套餐本身時折整份。
 
 ### 門市層級（既有表演變）
@@ -235,8 +237,7 @@ PR 9 以前舊的分類外鍵都還在，而且都是 cascade：`menu_item.menu_
 ### 圖片
 
 `image` 欄位原樣複製，不重新上傳、不改值。
-S3 的物件鍵是 `<kind>/<imageVersion>.<ext>`（`src/images/image-storage.service.ts:66`），欄位存完整網址，複製後指向同一個物件。
-資料庫內的 data URL 版本是內容的雜湊（`src/images/image-url.ts:50-51`），複製後不變；網址是 `/api/images/<kind>/<id>/<version>.<ext>`（`image-url.ts:53-58`），因為 id 沿用，只有 `kind` 從 `menuItem` 變成 `catalogItem`（見「點餐菜單回應」的 `imageUrl`）。
+S3 的物件鍵是 `<kind>/<imageVersion>.<ext>`（`ImageStorageService.storeDataUrl`），欄位存完整網址，複製後指向同一個物件。
 
 ## 點餐菜單回應
 
@@ -262,26 +263,22 @@ S3 的物件鍵是 `<kind>/<imageVersion>.<ext>`（`src/images/image-storage.ser
 |                        | `availability`、`availableModes`、`priceAdjustment`             | 本店覆寫列；沒有覆寫列或欄位為 null 時用目錄預設（見「門市層級」）                                                                        |
 |                        | `createdAt`／`updatedAt`（`:104-108`）                          | `catalog_modifier.created_at`／`catalog_modifier` 與覆寫列的較新者                                                                        |
 
-唯一會變的值是以 data URL 存放的圖片的 `imageUrl`：路徑的 kind 段改成目錄的 kind（id 與版本不變）。
-存在 S3 的圖片網址完全不變。
-新舊比對測試要排除前者，或在建資料時用 `https://` 圖片。
+圖片的 `imageUrl` 就是欄位存的儲存網址，搬移前後完全不變。
 
 ## 圖片儲存的對應
 
-`IMAGE_KINDS`（`src/images/image-url.ts:8-15`）與 `IMAGE_TABLES`（`src/images/images.service.ts:19-26`）在 **PR 1** 加入 `catalogSection`、`catalogItem`、`catalogModifier`，對到三張有 `image` 的目錄表。
-一定要在 PR 2 搬圖片之前完成：孤兒清理把 `IMAGE_TABLES` 每張表的 `image`、這些表在 `deleted_record` 的 `image`、以及近 7 天異動紀錄的 `image.before` 都算成參照（`src/images/image-orphans.service.ts:77-113`）。
+`IMAGE_KINDS`（`src/images/image-url.ts`）與 `IMAGE_TABLES`（`src/images/image-orphans.service.ts`）在 **PR 1** 加入 `catalogSection`、`catalogItem`、`catalogModifier`，對到三張有 `image` 的目錄表。
+一定要在 PR 2 搬圖片之前完成：孤兒清理把 `IMAGE_TABLES` 每張表的 `image`、這些表在 `deleted_record` 的 `image`、以及近 7 天異動紀錄的 `image.before` 都算成參照（`src/images/image-orphans.service.ts` 的 `referencedKeys`）。
 
 這套機制在過渡期正好安全：
 
-- 參照是以物件鍵（網址最後兩段，`image-orphans.service.ts:17-18`）收成一個全域集合，不分 kind；所以 `catalog_item.image` 指向 `menuItem/xxx.png` 時，即使舊的 `menu_item` 列被刪、圖片被換，物件仍被目錄參照。
-- 異動紀錄的參照以 `audit_log.resource` 是否屬於 `IMAGE_KINDS` 判斷（`image-orphans.service.ts:105`），所以目錄的異動資源名稱必須和圖片 kind 同名（`catalogSection`、`catalogItem`、`catalogModifier`），每個會寫入目錄 `image` 的端點（新增、修改，平台管理員與門市獨家兩組都算）都要掛對應資源的 `@Audit`，而且 `image` 不能列進 `AUDIT_IGNORED_COLUMNS`。
+- 參照是以物件鍵（網址最後兩段，`image-orphans.service.ts` 的 `keyOf`）收成一個全域集合，不分 kind；所以 `catalog_item.image` 指向 `menuItem/xxx.png` 時，即使舊的 `menu_item` 列被刪、圖片被換，物件仍被目錄參照。
+- 異動紀錄的參照以 `audit_log.resource` 是否屬於 `IMAGE_KINDS` 判斷（`image-orphans.service.ts` 的 `referencedKeys`），所以目錄的異動資源名稱必須和圖片 kind 同名（`catalogSection`、`catalogItem`、`catalogModifier`），每個會寫入目錄 `image` 的端點（新增、修改，平台管理員與門市獨家兩組都算）都要掛對應資源的 `@Audit`，而且 `image` 不能列進 `AUDIT_IGNORED_COLUMNS`。
 - 新上傳的目錄圖片用新的 kind 當前綴；搬過來的舊物件留在 `menuItem/`、`menuSection/`、`modifier/` 前綴，不搬動。
 
 PR 9 刪掉 `menu_section`、`menu_item`、`modifier` 的 `image` 後，這三個 kind 就沒有對應的表，要從 `IMAGE_TABLES` 拿掉；但孤兒清理仍要列出這三個前綴，否則前綴下不再被參照的物件永遠不會被清掉。
 做法是在 `image-orphans.service.ts` 另列一組只供清理的舊前綴（見問題 12）。
 `menu` 的圖片不動。
-
-`withImageRefs`／`imageRefQuery` 是以傳入的表計算（`image-url.ts:91-126`），新的目錄查詢照樣使用，點餐菜單仍不把圖片讀出 Postgres。
 
 ## 權限與 `RolesGuard`
 
@@ -493,7 +490,7 @@ PR 8 的 migration 把 `coupon.menu_item_ids` 裡的上架列 id 換成它連結
 
 1. **搬移時目錄列沿用來源列的 id？**
    預設：是。
-   理由：優惠券的 `menu_item_ids`、訂單快照、共享購物車、前台 localStorage 購物車、`/api/images/...` 的 id 段都不必轉換，切換前後點餐菜單回應的值相同。代價是同一個 id 同時出現在 `catalog_item` 與 `menu_item`（不同表，不衝突）。
+   理由：優惠券的 `menu_item_ids`、訂單快照、共享購物車、前台 localStorage 購物車都不必轉換，切換前後點餐菜單回應的值相同。代價是同一個 id 同時出現在 `catalog_item` 與 `menu_item`（不同表，不衝突）。
 2. **`menu_section`、`menu_item`、`modifier` 保留表名，原地變成門市層級表，PR 9 也不改名？**
    預設：不改名。
    理由：`audit_resource` 的值、`deleted_record.table_name` 的歷史、`RESTORE_PERMISSIONS`、圖片 kind 都以這些名稱為鍵；改名要同時處理歷史資料，收益只有名稱較貼切。
@@ -528,7 +525,7 @@ PR 8 的 migration 把 `coupon.menu_item_ids` 裡的上架列 id 換成它連結
     決定：PR 5a 與 PR 5c 都同意；資料都是測試資料，可以清空。
 12. **圖片 kind 用新名稱 `catalogSection`／`catalogItem`／`catalogModifier`，舊物件留在原前綴，PR 9 起孤兒清理另外列出舊前綴？**
     預設：是。
-    替代方案是目錄沿用 `menuSection`／`menuItem`／`modifier` 這三個 kind 名稱，PR 5a 時把 `IMAGE_TABLES` 指到目錄表；網址可完全不變，但 PR 1 到 PR 5a 之間同一個 kind 要對到兩張表，`ImagesService.find`（`images.service.ts:32-62`）與 `satisfies Record<ImageKind, …>` 都得改寫。
+    替代方案是目錄沿用 `menuSection`／`menuItem`／`modifier` 這三個 kind 名稱，PR 5a 時把 `IMAGE_TABLES` 指到目錄表；前綴可完全不變，但 PR 1 到 PR 5a 之間同一個 kind 要對到兩張表，`satisfies Record<ImageKind, …>` 得改寫。
 13. **品牌目錄的異動紀錄放在平台層級（`organization_id` 為 null），門市在異動紀錄看不到品牌改了自己上架的品項？**
     預設：可以接受。
     理由：品牌內容不屬於任何門市；若要門市看得到，得把一筆紀錄複製到每間有上架的門市。

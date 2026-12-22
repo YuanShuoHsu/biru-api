@@ -112,7 +112,7 @@ import {
   weeklyMinutesAt,
   weeklyMinutesOf,
 } from './employee-hours.js';
-import { requireEmployee } from './employee-lookup.js';
+import { findEmployeeById, requireEmployee } from './employee-lookup.js';
 import {
   holidayDatesAmong,
   loadHolidaySubstitutes,
@@ -391,15 +391,7 @@ export class AttendanceLeavesService {
     dto: CreateAttendanceLeaveCaseDto,
     currentId?: string,
   ) {
-    const [employee] = await tx
-      .select()
-      .from(attendanceEmployee)
-      .where(
-        and(
-          eq(attendanceEmployee.id, dto.employeeId),
-          eq(attendanceEmployee.organizationId, actor.organizationId),
-        ),
-      );
+    const employee = await findEmployeeById(actor, tx, dto.employeeId);
     const [policy] = await tx
       .select()
       .from(attendanceLeaveType)
@@ -1182,15 +1174,7 @@ export class AttendanceLeavesService {
   ) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       const [policy] = await tx
         .select()
         .from(attendanceLeaveType)
@@ -1502,15 +1486,7 @@ export class AttendanceLeavesService {
   ) {
     return (restored?.tx ?? this.db).transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       if (!employee) throw notFoundError();
       const periodStart = new Date(dto.periodStart);
       const period = annualLeaveLedger(
@@ -1814,15 +1790,7 @@ export class AttendanceLeavesService {
   ) {
     return (restored?.tx ?? this.db).transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       const [shift] = await tx
         .select()
         .from(attendanceShift)

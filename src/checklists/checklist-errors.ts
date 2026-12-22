@@ -9,6 +9,7 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 export const checklistErrorCodes = [
   'checklistActionNoteRequired',
   'checklistBusinessDateChanged',
+  'checklistItemAlreadyFilled',
   'checklistItemInvalidRange',
   'checklistItemNotFound',
   'checklistItemValueRequired',
