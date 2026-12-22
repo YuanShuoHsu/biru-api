@@ -1,3 +1,5 @@
+import { Logger } from '@nestjs/common';
+
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { PayrollRulesService } from './payroll-rules.service.js';
@@ -239,10 +241,27 @@ describe('Official grade ingestion', () => {
       ],
     },
   });
+  const laborRateDataset = JSON.stringify({
+    result: {
+      distribution: [
+        {
+          resourceDescription:
+            '勞工保險普通事故及就業保險合計之保險費分擔金額表(自116年1月1日起適用)',
+          resourceFormat: 'JSON',
+          resourceDownloadUrl: 'https://example.test/labor-rates.json',
+        },
+      ],
+    },
+  });
+  const laborRates = (rate: string) =>
+    JSON.stringify([
+      { 勞保普通費率: rate, 就保費率: '1%', 投保薪資: '11100' },
+      { 勞保普通費率: rate, 就保費率: '1%', 投保薪資: '45800' },
+    ]);
   const minimumWages = JSON.stringify([
     {
       '內容/調整金額（新台幣）': '月薪29,500、時薪196',
-      '實施日期（民國）': '20260101',
+      '實施日期（西元）': '20260101',
     },
   ]);
   const occupationalRates = JSON.stringify([
@@ -258,6 +277,8 @@ describe('Official grade ingestion', () => {
   const route = (url: string) => {
     if (url.endsWith('/6281')) return fetchOk(minimumWageDataset);
     if (url.endsWith('/6262')) return fetchOk(occupationalRateDataset);
+    if (url.endsWith('/6259')) return fetchOk(laborRateDataset);
+    if (url.endsWith('labor-rates.json')) return fetchOk(laborRates('12%'));
     if (url.endsWith('minimum-wage.json')) return fetchOk(minimumWages);
     if (url.endsWith('occupational-rates.json'))
       return fetchOk(occupationalRates);
@@ -275,7 +296,7 @@ describe('Official grade ingestion', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('carries rates forward and replaces only the ladders', async () => {
+  it('replaces the ladders and labor rates and carries the other rates forward', async () => {
     const { service, onConflictDoUpdate, updates } = setup([[seed], [seed]]);
     vi.spyOn(global, 'fetch').mockImplementation(
       (input) => route(input as string) as ReturnType<typeof fetch>,
@@ -308,9 +329,106 @@ describe('Official grade ingestion', () => {
     expect(set.rules.healthGrades).toEqual([31000, 320000]);
     expect(set.rules.occupationalGrades).toEqual([31000, 76000]);
     expect(set.rules.pensionGrades).toEqual([1500, 160000]);
-    expect(set.rules.laborPercentBp).toBe(taiwan2026.laborPercentBp);
+    expect(set.rules.laborPercentBp).toBe(1200);
+    expect(set.rules.employmentPercentBp).toBe(100);
+    expect(set.rules.healthPercentBp).toBe(taiwan2026.healthPercentBp);
     expect(set.rules.withholdingExemptTaxCents).toBe('200000');
     expect(set.ratesCarriedFrom).toBe('2026-01');
+  });
+
+  it('corrects a period that was written before its labor rate was published', async () => {
+    const prior = {
+      ...seed,
+      id: 'prior',
+      effectiveFrom: '2027-01',
+      ruleVersion: 'TW-2027-01',
+      ratesCarriedFrom: '2026-01',
+    };
+    const { service, onConflictDoUpdate } = setup([[seed], [seed, prior]]);
+    vi.spyOn(global, 'fetch').mockImplementation(
+      (input) => route(input as string) as ReturnType<typeof fetch>,
+    );
+
+    const { written } = await service.ingest();
+
+    expect(written).toEqual(['2027-01']);
+    const [[{ set }]] = onConflictDoUpdate.mock.calls as unknown as [
+      [{ set: { rules: typeof taiwan2026; sources: { url: string }[] } }],
+    ];
+    expect(set.rules.laborPercentBp).toBe(1200);
+    expect(set.sources.map((source) => source.url)).toContain(
+      'https://example.test/labor-rates.json',
+    );
+  });
+
+  it('keeps a later stored period on its own rate while the source still lists the earlier one', async () => {
+    const next = {
+      ...seed,
+      id: 'next',
+      effectiveFrom: '2027-01',
+      ruleVersion: 'TW-2027-01',
+      rules: { ...taiwan2026, laborPercentBp: 1200 },
+      ratesCarriedFrom: '2026-01',
+    };
+    const { service, inserted } = setup([[seed], [seed, next]]);
+    vi.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = input as string;
+      if (url.endsWith('/6259'))
+        return fetchOk(
+          laborRateDataset.replace('116年1月1日', '115年1月1日'),
+        ) as ReturnType<typeof fetch>;
+      if (url.endsWith('labor-rates.json'))
+        return fetchOk(laborRates('11.5%')) as ReturnType<typeof fetch>;
+
+      return route(url) as ReturnType<typeof fetch>;
+    });
+
+    await service.ingest();
+
+    const rows = inserted as {
+      effectiveFrom: string;
+      rules: typeof taiwan2026;
+    }[];
+    expect(
+      rows.find((row) => row.effectiveFrom === '2027-01')?.rules.laborPercentBp,
+    ).toBe(1200);
+  });
+
+  it('keeps the previous labor rate when the official one is implausible', async () => {
+    const { service, onConflictDoUpdate } = setup([[seed], [seed]]);
+    vi.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = input as string;
+      if (url.endsWith('labor-rates.json'))
+        return fetchOk(laborRates('0.12%')) as ReturnType<typeof fetch>;
+
+      return route(url) as ReturnType<typeof fetch>;
+    });
+
+    const { rejected, checked } = await service.ingest();
+
+    expect(rejected).toEqual(['2027-01']);
+    expect(checked).toBe(false);
+    const [[{ set }]] = onConflictDoUpdate.mock.calls as unknown as [
+      [{ set: { rules: typeof taiwan2026 } }],
+    ];
+    expect(set.rules.laborPercentBp).toBe(taiwan2026.laborPercentBp);
+  });
+
+  it('names the dataset that came back empty', async () => {
+    const { service } = setup([[seed], [seed]]);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+    vi.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = input as string;
+      if (url.endsWith('minimum-wage.json'))
+        return fetchOk('[]') as ReturnType<typeof fetch>;
+
+      return route(url) as ReturnType<typeof fetch>;
+    });
+
+    const { checked } = await service.ingest();
+
+    expect(checked).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('6281'));
   });
 
   it('does not download health ladders older than the stored periods', async () => {
