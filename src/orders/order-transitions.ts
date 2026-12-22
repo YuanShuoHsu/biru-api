@@ -32,6 +32,7 @@ export interface OrderTransitionRule {
   restoresCoupon?: boolean;
   restoresInventory?: boolean;
   revokesPoints?: boolean;
+  revokesSpendCoupons?: boolean;
   toStatus: OrderStatus;
   triggers: readonly OrderTransitionTrigger[];
   where?: () => SQL;
@@ -87,6 +88,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     fromStatus: 'OrderProcessing',
     toStatus: 'OrderPaymentDue',
     triggers: ['admin'],
+    revokesSpendCoupons: true,
     // 取消後訂單不計入營收，但已退的金額仍會從營收扣除
     where: () =>
       sql`NOT EXISTS (SELECT 1 FROM ${refund} WHERE ${eq(refund.orderId, order.id)})`,

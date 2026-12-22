@@ -23,6 +23,7 @@ import {
 } from '../common/constants/timezone.js';
 import {
   attendanceEmployee,
+  attendanceRequest,
   attendanceShift,
 } from '../db/schema/attendance.js';
 import { team, teamMember } from '../db/schema/organizations.js';
@@ -42,11 +43,15 @@ import { observedPace } from '../orders/prep-estimate.js';
 
 import type { AttendanceActor } from './attendance-actor.js';
 import {
+  countedRequestStatuses,
   type ScheduledShift,
+  scheduledLeaveSeconds,
   scheduledWorkSeconds,
 } from './attendance-rules.js';
+import { groupBy } from './attendance-shifts.service.js';
 import type { AttendanceStaffingForecastQueryDto } from './dto/attendance-staffing-forecast.dto.js';
 import {
+  oneDecimal,
   sameWeekdayHours,
   staffCapacity,
   staffingDemand,
@@ -60,7 +65,28 @@ const platformHourOf = (time: number) =>
 const add = <K>(totals: Map<K, number>, key: K, value: number) =>
   totals.set(key, (totals.get(key) ?? 0) + value);
 
-const staffHours = (shifts: (ScheduledShift & { teamId: string | null })[]) => {
+interface Leave {
+  startsAt: Date;
+  endsAt: Date;
+}
+
+const leaveSeconds = (
+  shift: ScheduledShift,
+  leaves: Leave[],
+  from: number,
+  to: number,
+) =>
+  scheduledLeaveSeconds(
+    shift,
+    leaves.map(({ startsAt, endsAt }) => ({
+      startsAt: new Date(Math.max(startsAt.getTime(), from)),
+      endsAt: new Date(Math.min(endsAt.getTime(), to)),
+    })),
+  );
+
+const staffHours = (
+  shifts: (ScheduledShift & { teamId: string | null; leaves?: Leave[] })[],
+) => {
   const total = new Map<number, number>();
   const byTeam = new Map<string, number>();
   for (const shift of shifts)
@@ -69,8 +95,10 @@ const staffHours = (shifts: (ScheduledShift & { teamId: string | null })[]) => {
       hourStart(hour) < shift.endsAt.getTime();
       hour++
     ) {
+      const [from, to] = [hourStart(hour), hourStart(hour + 1)];
       const hours =
-        scheduledWorkSeconds(shift, hourStart(hour), hourStart(hour + 1)) /
+        (scheduledWorkSeconds(shift, from, to) -
+          leaveSeconds(shift, shift.leaves ?? [], from, to)) /
         3600;
       add(total, hour, hours);
       if (shift.teamId) add(byTeam, `${shift.teamId}:${hour}`, hours);
@@ -82,9 +110,10 @@ const staffHours = (shifts: (ScheduledShift & { teamId: string | null })[]) => {
 export class AttendanceStaffingService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  private shifts(from: number, to: number) {
+  private shifts(from: number, to: number, organizationId?: string) {
     return this.db
       .select({
+        employeeId: attendanceShift.employeeId,
         organizationId: attendanceShift.organizationId,
         teamId: attendanceShift.teamId,
         startsAt: attendanceShift.startsAt,
@@ -96,8 +125,30 @@ export class AttendanceStaffingService {
       .where(
         and(
           ne(attendanceShift.status, 'cancelled'),
+          organizationId
+            ? eq(attendanceShift.organizationId, organizationId)
+            : undefined,
           gt(attendanceShift.endsAt, new Date(from)),
           lt(attendanceShift.startsAt, new Date(to)),
+        ),
+      );
+  }
+
+  private leaves(organizationId: string, from: number, to: number) {
+    return this.db
+      .select({
+        employeeId: attendanceRequest.employeeId,
+        startsAt: attendanceRequest.startsAt,
+        endsAt: attendanceRequest.endsAt,
+      })
+      .from(attendanceRequest)
+      .where(
+        and(
+          eq(attendanceRequest.organizationId, organizationId),
+          eq(attendanceRequest.kind, 'leave'),
+          inArray(attendanceRequest.status, countedRequestStatuses),
+          gt(attendanceRequest.endsAt, new Date(from)),
+          lt(attendanceRequest.startsAt, new Date(to)),
         ),
       );
   }
@@ -188,17 +239,20 @@ export class AttendanceStaffingService {
     const isOpen = (hour: number) =>
       calendar.isOpenAt(new Date(middleOf(hour)));
 
-    const [storeRows, shifts, teams] = await Promise.all([
-      loadHourlyOrders(this.db, organizationId, fromDay, toDay, {
-        at: order.readyAt,
-        where: isCountedOrder,
-      }),
-      this.shifts(
-        Math.min(hourStart(fromHour), capacityFrom),
-        Math.max(hourStart(toHour), now),
-      ),
-      this.teams(organizationId, hourStart(firstDay * 24), weekTo),
-    ]);
+    const [storeRows, shifts, weekShifts, weekLeaves, teams] =
+      await Promise.all([
+        loadHourlyOrders(this.db, organizationId, fromDay, toDay, {
+          at: order.readyAt,
+          where: isCountedOrder,
+        }),
+        this.shifts(
+          Math.min(hourStart(fromHour), capacityFrom),
+          Math.max(hourStart(toHour), now),
+        ),
+        this.shifts(hourStart(candidates[0]), weekTo + DAY_MS, organizationId),
+        this.leaves(organizationId, hourStart(candidates[0]), weekTo + DAY_MS),
+        this.teams(organizationId, hourStart(firstDay * 24), weekTo),
+      ]);
     const shiftsByStore = new Map<string, typeof shifts>();
     for (const shift of shifts) {
       const storeShifts = shiftsByStore.get(shift.organizationId);
@@ -216,6 +270,13 @@ export class AttendanceStaffingService {
     const storeOrders = new Map(storeRows.map((row) => [row.hour, row]));
     const brandOrders = new Map(brandRows.map((row) => [row.hour, row]));
     const storeStaff = staffHours(shiftsByStore.get(organizationId) ?? []);
+    const leavesByEmployee = groupBy(weekLeaves, (leave) => leave.employeeId);
+    const scheduled = staffHours(
+      weekShifts.map((shift) => ({
+        ...shift,
+        leaves: leavesByEmployee.get(shift.employeeId),
+      })),
+    );
 
     const pacesOf = async (stores: string[]) => {
       if (!stores.length) return [];
@@ -262,32 +323,40 @@ export class AttendanceStaffingService {
 
     const forecastAt = (hour: number) => {
       const samples = sameWeekdayHours(hour, nowHour);
+      const demand = staffingDemand(
+        {
+          storeOrders: samples
+            .filter(
+              (sample) =>
+                Math.floor(sample / 24) >= firstOrderDay && isOpen(sample),
+            )
+            .map((sample) => storeOrders.get(sample)?.orders ?? 0),
+          brandOrdersPerStore: samples.flatMap((sample) => {
+            const row = brandOrders.get(sample);
+            return row ? [row.orders / row.stores!] : [];
+          }),
+        },
+        capacity,
+        teams.map((supply) => ({
+          ...supply,
+          scheduledHours: samples.reduce(
+            (total, sample) =>
+              total +
+              (storeStaff.byTeam.get(`${supply.teamId}:${sample}`) ?? 0),
+            0,
+          ),
+        })),
+      );
       return {
         startsAt: new Date(hourStart(hour)),
-        ...staffingDemand(
-          {
-            storeOrders: samples
-              .filter(
-                (sample) =>
-                  Math.floor(sample / 24) >= firstOrderDay && isOpen(sample),
-              )
-              .map((sample) => storeOrders.get(sample)?.orders ?? 0),
-            brandOrdersPerStore: samples.flatMap((sample) => {
-              const row = brandOrders.get(sample);
-              return row ? [row.orders / row.stores!] : [];
-            }),
-          },
-          capacity,
-          teams.map((supply) => ({
-            ...supply,
-            scheduledHours: samples.reduce(
-              (total, sample) =>
-                total +
-                (storeStaff.byTeam.get(`${supply.teamId}:${sample}`) ?? 0),
-              0,
-            ),
-          })),
-        ),
+        ...demand,
+        scheduledStaff: oneDecimal(scheduled.total.get(hour) ?? 0),
+        teams: demand.teams.map((demandedTeam) => ({
+          ...demandedTeam,
+          scheduledStaff: oneDecimal(
+            scheduled.byTeam.get(`${demandedTeam.teamId}:${hour}`) ?? 0,
+          ),
+        })),
       };
     };
 

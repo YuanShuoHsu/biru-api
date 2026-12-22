@@ -72,6 +72,14 @@ class UserResponseDto {
   // gender: Gender;
 
   @ApiProperty({
+    description: '會員自行填寫、未經驗證的電話，前台存成 E.164',
+    example: '+886912345678',
+    nullable: true,
+    type: String,
+  })
+  phoneNumber: string | null;
+
+  @ApiProperty({
     description: '頭像網址',
     example:
       '/api/users/123e4567-e89b-12d3-a456-426614174000/image/0123456789abcdef.webp',

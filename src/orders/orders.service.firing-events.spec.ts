@@ -29,7 +29,7 @@ describe('OrdersService 訂單狀態轉換', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new OrdersService(
       db as unknown as DrizzleDB,
-      {} as never,
+      { revokeUnearnedSpendCoupons: vi.fn() } as never,
       {
         consume: vi
           .fn()

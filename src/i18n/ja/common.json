@@ -175,6 +175,7 @@
     "catalogModifierReferencedByRules": "次のオプションの条件が削除するオプションを指しています：{names}。先にその条件を削除してください",
     "catalogModifierRuleInvalid": "オプションの条件は、自分自身を指定すること、同じオプションを必須と除外の両方に指定すること、相手のオプションに設定済みの条件と重複することはできません",
     "catalogModifierRuleOwnerMismatch": "ブランドのオプションに設定できる条件はブランドのオプションのみ、店舗限定オプションでは同じ店舗の限定グループのオプションも指定できます",
+    "catalogModifierSpiceLevelRecommended": "次の商品がこのオプションの辛さをおすすめにしています：{names}。先にこれらの商品のおすすめの辛さを変更してください",
     "catalogModifierSpiceLevelTaken": "このグループには同じ辛さのオプションがすでにあります",
     "catalogPromotionBlocked": "先に次の店舗限定項目をブランド項目に昇格してください：{names}",
     "catalogSectionHasItems": "このカテゴリにはまだ商品があります。先に移動または削除してください",

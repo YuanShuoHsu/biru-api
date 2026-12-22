@@ -251,7 +251,10 @@ const createService = ({
     transaction: vi.fn((callback: (t: typeof tx) => unknown) => callback(tx)),
   };
 
-  const couponsService = { restore: vi.fn() };
+  const couponsService = {
+    restore: vi.fn(),
+    revokeUnearnedSpendCoupons: vi.fn(),
+  };
   const inventory = { consume: vi.fn(), restoreAll: vi.fn() };
   const menuStock = {
     refresh: vi.fn(),
@@ -367,7 +370,7 @@ describe('OrdersService.applyTransitions', () => {
       items: [{ id: 'i1' }],
       orderStatus: 'OrderProcessing',
     };
-    const { firing, points, service } = createService({
+    const { couponsService, firing, points, service } = createService({
       current: processing,
       updated: [{ ...processing, orderStatus: 'OrderPaymentDue' }],
     });
@@ -376,6 +379,10 @@ describe('OrdersService.applyTransitions', () => {
 
     expect(firing.schedule).not.toHaveBeenCalled();
     expect(points.withdrawUnusedEarn).toHaveBeenCalledWith(
+      expect.anything(),
+      'o1',
+    );
+    expect(couponsService.revokeUnearnedSpendCoupons).toHaveBeenCalledWith(
       expect.anything(),
       'o1',
     );
