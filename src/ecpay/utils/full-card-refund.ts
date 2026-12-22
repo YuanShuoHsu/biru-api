@@ -23,6 +23,14 @@ const AUTO_CAPTURE_END_MINUTE = 20 * 60 + 30;
 
 const REFUNDABLE_FROM_HOUR = 6;
 
+const cardTradeStatus = (value: QueryCreditDetailEcpayValueDto): string =>
+  value.close_data?.findLast((entry) => Number(entry.amount) > 0)?.status ??
+  value.status;
+
+export const isCaptureCancelled = (
+  value: QueryCreditDetailEcpayValueDto,
+): boolean => cardTradeStatus(value) === '操作取消';
+
 export const planFullCardRefund = (
   value: QueryCreditDetailEcpayValueDto,
   amount: number,
@@ -32,11 +40,7 @@ export const planFullCardRefund = (
 
   if (value.status === '已取消') return captured <= 0 ? 'refunded' : 'unclear';
 
-  const lastCapture = value.close_data?.findLast(
-    (entry) => Number(entry.amount) > 0,
-  );
-
-  switch (lastCapture?.status ?? value.status) {
+  switch (cardTradeStatus(value)) {
     case '已授權':
     case '操作取消':
       return [ECPAY_DO_ACTION.Abandon];

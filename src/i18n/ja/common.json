@@ -658,6 +658,7 @@
   "refunds": {
     "allowanceExceeded": "返品値引金額 {amount} が、この領収書の残り値引可能額 {remaining} を超えています。ECPay管理画面で値引履歴をご確認ください",
     "alreadyRefunded": "この注文はすでに全額返金済みです",
+    "autoCaptureInProgress": "ECPay は毎日 20:15〜20:30（台北時間）に自動で売上確定を行うため、この間は返金できません。20:30 以降にもう一度お試しください。",
     "cardRefundUnavailable": "ECPay のクレジットカード返金にはテスト環境がないため、本番環境でのみ返金できます",
     "invalidAmount": "返金額を算出できません。注文金額をご確認ください",
     "itemNotInOrder": "返金対象の商品はこの注文に含まれていません",

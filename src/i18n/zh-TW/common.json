@@ -658,6 +658,7 @@
   "refunds": {
     "allowanceExceeded": "折讓金額 {amount} 超過此發票剩餘可折讓金額 {remaining}，請至綠界後台確認折讓紀錄",
     "alreadyRefunded": "此訂單已全額退款",
+    "autoCaptureInProgress": "綠界每天 20:15 到 20:30 自動關帳，這段時間不能退款，請 20:30 後再試",
     "cardRefundUnavailable": "綠界信用卡退刷沒有測試環境，只能在正式環境退款",
     "invalidAmount": "退款金額計算異常，請確認訂單金額",
     "itemNotInOrder": "退款品項不屬於此訂單",

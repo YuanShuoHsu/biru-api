@@ -2,7 +2,6 @@ import { isAxiosError } from 'axios';
 import { firstValueFrom } from 'rxjs';
 
 import type { DoActionEcpayResponseDto } from '../dto/do-action-ecpay.dto.js';
-import { ECPAY_DO_ACTION } from '../dto/do-action-ecpay.dto.js';
 
 import { getEcpayMode } from '../ecpay.config.js';
 import { serviceUnavailableError } from '../refund-errors.js';
@@ -50,11 +49,6 @@ export class EcpayDoActionService {
 
   get isAvailable(): boolean {
     return this.mode !== 'Test';
-  }
-
-  /** 退刷；金額可小於原授權金額（分期與紅利折抵除外，那兩種必須全額退） */
-  refund(params: DoActionParams): Promise<DoActionEcpayResponseDto> {
-    return this.execute(ECPAY_DO_ACTION.Refund, params);
   }
 
   async execute(
