@@ -255,12 +255,14 @@ const createService = (
               addOnMenuSectionId?: string | null;
             }[]
           ).map(({ menuItemId, addOnMenuItemId, addOnMenuSectionId }) => ({
+            price: null,
             catalogItemId: catalogIdOf(menuItemId),
             addOnCatalogItemId: catalogIdOf(addOnMenuItemId),
             addOnCatalogSectionId: addOnMenuSectionId ?? null,
           })),
         ),
       },
+      catalogItemComboGroup: { findMany: vi.fn().mockResolvedValue([]) },
       takeawayPackaging: { findFirst: findTakeawayPackaging },
       offer: {
         findMany: vi.fn().mockResolvedValue(

@@ -20,6 +20,11 @@ const VAPID_VARIABLES = [
   'VAPID_PRIVATE_KEY',
 ] as const;
 
+const TICKET_VARIABLES = [
+  'ECPAY_TICKET_HASH_KEY',
+  'ECPAY_TICKET_HASH_IV',
+] as const;
+
 const isHttpUrl = (value: string) =>
   z.url({ protocol: /^https?$/ }).safeParse(value).success;
 
@@ -60,6 +65,12 @@ const optionalUrl = z
   .refine((value) => !value || isHttpUrl(value), 'must be an http(s) URL')
   .optional();
 
+const optionalEcpayKey = z
+  .string()
+  .regex(/^[A-Za-z0-9]{16}$/, 'must be 16 letters or digits')
+  .or(z.literal(''))
+  .optional();
+
 export const envSchema = z
   .object({
     DATABASE_URL: required,
@@ -97,6 +108,8 @@ export const envSchema = z
     ECPAY_INVOICE_HASH_KEY: required,
     ECPAY_INVOICE_HASH_IV: required,
     ECPAY_CREDIT_CHECK_CODE: z.string().optional(),
+    ECPAY_TICKET_HASH_KEY: optionalEcpayKey,
+    ECPAY_TICKET_HASH_IV: optionalEcpayKey,
     MAIL_PREVIEW: z.string().optional(),
     MAIL_HOST: z.string().optional(),
     MAIL_USER: z.string().optional(),
@@ -157,6 +170,14 @@ export const envSchema = z
             code: 'custom',
             path: [name],
             message: 'is required when any VAPID variable is set',
+          });
+      const unsetTicket = TICKET_VARIABLES.filter((name) => !env[name]);
+      if (unsetTicket.length && unsetTicket.length < TICKET_VARIABLES.length)
+        for (const name of unsetTicket)
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'is required when any ECPay ticket variable is set',
           });
       // https://www.rfc-editor.org/rfc/rfc8292#section-2.1
       if (

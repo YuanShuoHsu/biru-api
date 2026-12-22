@@ -70,7 +70,19 @@ class OrderItemModifierSnapshotDto {
 class OrderItemAddOnSnapshotDto {
   @ApiProperty() menuItemId: string;
   @ApiProperty() menuItemName: string;
-  @ApiProperty() unitPrice: string;
+  @ApiProperty({
+    description:
+      '加購為品項單價，不含 modifiers；套餐選項（有 comboGroupId）為實際加收的金額，已含 modifiers，自備杯折抵可能使它小於 0',
+  })
+  unitPrice: string;
+  @ApiPropertyOptional({ description: '套餐群組 id；加購時不帶' })
+  comboGroupId?: string;
+  @ApiPropertyOptional({ description: '下單時的套餐群組名稱；加購時不帶' })
+  comboGroupName?: string;
+  @ApiPropertyOptional({
+    description: '套餐選項下單時的單點價，不含促銷；加購時不帶',
+  })
+  listPrice?: string;
   @ApiProperty({ type: [OrderItemModifierSnapshotDto] })
   modifiers: OrderItemModifierSnapshotDto[];
   @ApiPropertyOptional({

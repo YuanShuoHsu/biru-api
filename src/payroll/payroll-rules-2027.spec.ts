@@ -5,9 +5,11 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { createPGlite } from '../../test/pglite.js';
 
+import { PayrollRulesService } from './payroll-rules.service.js';
 import { taiwan2026 } from './taiwan-rules.fixture.js';
 
 const migration = readFileSync('./drizzle/0363_payroll_rules_2027.sql', 'utf8');
@@ -66,6 +68,22 @@ describe('2027 年薪資規則集', () => {
     expect(rules.pensionGrades).toEqual(
       withSubMinimum(taiwan2026.pensionGrades),
     );
+  });
+
+  it('列表只標示 2027 年的健保級距沿用舊表', async () => {
+    const service = new PayrollRulesService(
+      drizzle(client, { schema }) as unknown as DrizzleDB,
+    );
+
+    expect(
+      (await service.list()).map(({ effectiveFrom, outdatedGrades }) => ({
+        effectiveFrom,
+        outdatedGrades,
+      })),
+    ).toEqual([
+      { effectiveFrom: '2027-01', outdatedGrades: ['healthGrades'] },
+      { effectiveFrom: '2026-01', outdatedGrades: [] },
+    ]);
   });
 
   it('不動 2026 年的規則集', async () => {
