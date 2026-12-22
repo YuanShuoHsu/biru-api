@@ -15,6 +15,7 @@ import { order } from './orders.js';
 import { organization } from './organizations.js';
 import { printCopyEnum, printJobStatusEnum } from './printers.js';
 import { refund } from './refunds.js';
+import { user } from './users.js';
 
 export const invoiceTypeEnum = pgEnum('invoice_type', [
   'personal',
@@ -153,6 +154,29 @@ export const invoicePrintJob = pgTable(
 ).enableRLS();
 
 export type InvoicePrintJob = typeof invoicePrintJob.$inferSelect;
+
+export const invoiceFilingReminder = pgTable(
+  'invoice_filing_reminder',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    period: text('period').notNull(),
+    sentAt: timestamp('sent_at').notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('invoice_filing_reminder_recipient_uidx').on(
+      table.organizationId,
+      table.period,
+      table.userId,
+    ),
+    index('invoice_filing_reminder_userId_idx').on(table.userId),
+  ],
+).enableRLS();
 
 export const invoiceRelations = relations(invoice, ({ many, one }) => ({
   allowances: many(invoiceAllowance),

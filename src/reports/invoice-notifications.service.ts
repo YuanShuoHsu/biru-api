@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
+
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, asc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 
 import {
   DAY_MS,
@@ -9,6 +11,7 @@ import {
 } from '../common/constants/timezone.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
+import { invoiceFilingReminder } from '../db/schema/invoices.js';
 import { member, organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -66,6 +69,31 @@ export class InvoiceNotificationsService {
     let notified = 0;
     for (const store of stores) {
       try {
+        const recipients = await this.db
+          .select({ id: user.id, email: user.email, lang: user.lang })
+          .from(member)
+          .innerJoin(user, eq(user.id, member.userId))
+          .where(
+            and(
+              eq(member.organizationId, store.id),
+              eq(member.role, 'owner'),
+              notBanned(now),
+              notExists(
+                this.db
+                  .select({ id: invoiceFilingReminder.id })
+                  .from(invoiceFilingReminder)
+                  .where(
+                    and(
+                      eq(invoiceFilingReminder.organizationId, store.id),
+                      eq(invoiceFilingReminder.period, period),
+                      eq(invoiceFilingReminder.userId, user.id),
+                    ),
+                  ),
+              ),
+            ),
+          );
+        if (!recipients.length) continue;
+
         const report = await this.invoicePeriodReport.getInvoicePeriodReport(
           store.id,
           period,
@@ -78,29 +106,31 @@ export class InvoiceNotificationsService {
         )
           continue;
 
-        const recipients = await this.db
-          .select({ email: user.email, lang: user.lang })
-          .from(member)
-          .innerJoin(user, eq(user.id, member.userId))
-          .where(
-            and(
-              eq(member.organizationId, store.id),
-              eq(member.role, 'owner'),
-              notBanned(now),
-            ),
-          );
-
-        for (const recipient of recipients) {
+        for (const { id: userId, ...recipient } of recipients) {
           try {
-            await this.mails.sendInvoiceFilingReminder({
-              recipient,
-              organizationName: store.name,
-              currency: store.currency,
-              path: `${REPORTS_PAGE}?${new URLSearchParams({ organization: store.slug, tab: 'invoices', period })}`,
-              deadline,
-              report,
+            await this.db.transaction(async (tx) => {
+              const [claimed] = await tx
+                .insert(invoiceFilingReminder)
+                .values({
+                  id: randomUUID(),
+                  organizationId: store.id,
+                  period,
+                  userId,
+                })
+                .onConflictDoNothing()
+                .returning({ id: invoiceFilingReminder.id });
+              if (!claimed) return;
+
+              await this.mails.sendInvoiceFilingReminder({
+                recipient,
+                organizationName: store.name,
+                currency: store.currency,
+                path: `${REPORTS_PAGE}?${new URLSearchParams({ organization: store.slug, tab: 'invoices', period })}`,
+                deadline,
+                report,
+              });
+              notified += 1;
             });
-            notified += 1;
           } catch (error) {
             this.logger.error(error);
           }

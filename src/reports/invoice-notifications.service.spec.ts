@@ -92,7 +92,8 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
     await client.close();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await client.query('truncate invoice_filing_reminder');
     sendInvoiceFilingReminder.mockReset().mockResolvedValue(undefined);
   });
 
@@ -187,6 +188,50 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
     expect(await service.notifyFilingReminder(now)).toBe(7);
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
+  });
+
+  it('同一期已寄過的人不再寄，下一期照寄', async () => {
+    await service.notifyFilingReminder(now);
+
+    expect(
+      await service.notifyFilingReminder(new Date('2027-01-02T01:00:00Z')),
+    ).toBe(0);
+    expect(sendInvoiceFilingReminder).toHaveBeenCalledTimes(8);
+
+    sendInvoiceFilingReminder.mockClear();
+    await service.notifyFilingReminder(new Date('2027-03-01T01:00:00Z'));
+    expect(sentTo('owner@example.com')?.path).toBe(
+      '/reports?organization=biru&tab=invoices&period=2027-01',
+    );
+  });
+
+  it('前一天寄失敗的人隔天補寄，不重寄給其他人', async () => {
+    sendInvoiceFilingReminder.mockImplementation(async ({ recipient }) => {
+      if (recipient.email === 'owner@example.com') throw new Error('smtp down');
+    });
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    await service.notifyFilingReminder(now);
+    logged.mockRestore();
+    sendInvoiceFilingReminder.mockReset().mockResolvedValue(undefined);
+
+    expect(
+      await service.notifyFilingReminder(new Date('2027-01-02T01:00:00Z')),
+    ).toBe(1);
+    expect(sentTo('owner@example.com')?.path).toBe(
+      '/reports?organization=biru&tab=invoices&period=2026-11',
+    );
+  });
+
+  it('1 日漏跑時，之後那天照寄同一期', async () => {
+    expect(
+      await service.notifyFilingReminder(new Date('2027-01-15T01:00:00Z')),
+    ).toBe(8);
+    expect(sentTo('owner@example.com')).toMatchObject({
+      deadline: new Date('2027-01-14T16:00:00Z'),
+      path: '/reports?organization=biru&tab=invoices&period=2026-11',
+    });
   });
 
   it('某門市的報表查詢失敗時記錄錯誤、略過該門市，繼續寄其他門市', async () => {
