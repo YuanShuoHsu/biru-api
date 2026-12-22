@@ -160,6 +160,10 @@ import type {
   ExpectedPointsResponseDto,
 } from './dto/expected-points.dto.js';
 import type {
+  OrderQuoteDto,
+  OrderQuoteResponseDto,
+} from './dto/order-quote.dto.js';
+import type {
   KitchenOrderResponseDto,
   KitchenOrdersQueryDto,
 } from './dto/kitchen-orders.dto.js';
@@ -579,6 +583,14 @@ export class OrdersService {
         ]);
 
     return returned;
+  }
+
+  async quote(
+    organizationSlug: string,
+    { items, mode }: OrderQuoteDto,
+  ): Promise<OrderQuoteResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+    return this.orderPricingService.quoteOrderItems(org.id, items, mode);
   }
 
   async estimatePoints(
