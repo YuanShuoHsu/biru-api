@@ -68,6 +68,16 @@ describe('LeaderboardProfileService', () => {
     vi.restoreAllMocks();
   });
 
+  it('自填的外部頭像網址不出現在預覽', async () => {
+    await setColumns(
+      `leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://tracker.example.com/a.png'`,
+    );
+
+    await expect(service.get('amy')).resolves.toMatchObject({
+      shown: { display: 'name', imageUrl: null },
+    });
+  });
+
   it('預設匿名、兩個審核都待審，回傳遮罩名稱供同意前預覽', async () => {
     await expect(service.get('amy')).resolves.toEqual({
       display: 'anonymous',
