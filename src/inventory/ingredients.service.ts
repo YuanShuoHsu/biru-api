@@ -56,7 +56,6 @@ import { withImageUrl } from '../images/image-url.js';
 import {
   AnimalOriginsDto,
   CreateIngredientDto,
-  LABEL_FIELDS,
   PURCHASED_FIELDS,
   UpdateIngredientDto,
 } from './dto/create-ingredient.dto.js';
@@ -69,6 +68,10 @@ import {
 } from './dto/ingredient-pagination-query.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
+import {
+  setsLabels,
+  sourcedIngredientFieldErrors,
+} from './ingredient-rules.js';
 import {
   badRequestError,
   conflictError,
@@ -83,6 +86,7 @@ import {
   unitPriceSql,
 } from './pricing.js';
 import { hasLabelsSql } from './recipe-labels.js';
+import { sourceRecipeErrorCode } from './recipe-rules.js';
 
 const trackedOnly = (column: Column) =>
   sql`case when ${ingredient.unlimitedStock} then null else ${column} end`;
@@ -142,19 +146,6 @@ const animalOriginsOf = (
 
   return entries.length ? Object.fromEntries(entries) : null;
 };
-
-const setsLabels = (
-  labels: Partial<Pick<Ingredient, (typeof LABEL_FIELDS)[number]>>,
-) =>
-  labels.animalOrigins != null ||
-  Boolean(labels.allergens?.length) ||
-  Boolean(
-    labels.containsEgg ||
-    labels.containsFivePungent ||
-    labels.containsMeat ||
-    labels.containsMilk ||
-    labels.geneticallyModified,
-  );
 
 const isMissingLabels = (row: Ingredient) => !row.recipeId && !setsLabels(row);
 
@@ -395,14 +386,7 @@ export class IngredientsService {
     createdBy?: string,
   ): Promise<IngredientResponseDto> {
     const dto = { ...rest, animalOrigins: animalOriginsOf(animalOrigins) };
-    if (dto.recipeId && PURCHASED_FIELDS.some((field) => dto[field] != null))
-      throw badRequestError('purchaseFieldsOnSourcedIngredient');
-    if (dto.recipeId && dto.shelfLifeDays != null)
-      throw badRequestError('shelfLifeDaysOnSourcedIngredient');
-    if (dto.recipeId && dto.openedShelfLifeDays != null)
-      throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
-    if (dto.recipeId && setsLabels(dto))
-      throw badRequestError('labelsOnSourcedIngredient');
+    if (dto.recipeId) this.assertSourcedFields(dto);
     const priceCurrency = await getOrganizationCurrency(
       this.db,
       organizationId,
@@ -483,13 +467,7 @@ export class IngredientsService {
     const merged = { ...existing, ...dto };
     const linking = Boolean(dto.recipeId);
     if (merged.recipeId) {
-      if (PURCHASED_FIELDS.some((field) => dto[field] != null))
-        throw badRequestError('purchaseFieldsOnSourcedIngredient');
-      if (dto.shelfLifeDays != null)
-        throw badRequestError('shelfLifeDaysOnSourcedIngredient');
-      if (dto.openedShelfLifeDays != null)
-        throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
-      if (setsLabels(dto)) throw badRequestError('labelsOnSourcedIngredient');
+      this.assertSourcedFields(dto);
     } else if (
       existing.recipeId &&
       (!merged.price ||
@@ -633,6 +611,13 @@ export class IngredientsService {
     if (!found) throw notFoundError('supplierNotFound');
   }
 
+  private assertSourcedFields(
+    fields: Parameters<typeof sourcedIngredientFieldErrors>[0],
+  ): void {
+    const [invalid] = sourcedIngredientFieldErrors(fields);
+    if (invalid) throw badRequestError(invalid.code);
+  }
+
   private async assertSourceRecipe(
     organizationId: string,
     recipeId: string,
@@ -652,12 +637,8 @@ export class IngredientsService {
       );
     if (!found) throw notFoundError('recipeNotFound');
 
-    if (found.recipeYieldQuantity == null || !found.recipeYieldUnitCode)
-      throw badRequestError('sourceRecipeYieldMissing');
-    if (!COMPATIBLE_UNIT_CODES[unitCode].includes(found.recipeYieldUnitCode))
-      throw badRequestError('sourceRecipeUnitIncompatible');
-    if (found.menuItemId) throw badRequestError('sourceRecipeHasMenuItem');
-    if (found.modifierId) throw badRequestError('sourceRecipeHasModifier');
+    const code = sourceRecipeErrorCode(found, unitCode);
+    if (code) throw badRequestError(code);
 
     const sourceOf = alias(ingredient, 'source_of');
     const [nested] = await this.db

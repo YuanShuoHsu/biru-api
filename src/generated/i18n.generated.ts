@@ -371,7 +371,7 @@ export type I18nTranslations = {
             "importIngredientDuplicated": string;
             "importIngredientLineInvalid": string;
             "importIngredientNotFound": string;
-            "importIngredientSourced": string;
+            "importIngredientPurchased": string;
             "importInstructionCountMismatch": string;
             "importInventoryLevelOnUpdate": string;
             "importModifierAmbiguous": string;
@@ -379,6 +379,7 @@ export type I18nTranslations = {
             "importModifierNotFound": string;
             "importNameAmbiguous": string;
             "importNameDuplicated": string;
+            "importRecipeNotFound": string;
             "importRowsInvalid": string;
             "importSupplierNotFound": string;
             "importUnitCodeOnUpdate": string;

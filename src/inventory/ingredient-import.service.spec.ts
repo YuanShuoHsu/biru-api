@@ -14,6 +14,7 @@ import {
   inventoryLot,
   inventoryTransaction,
   recipe,
+  recipeIngredient,
   supplier,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -55,6 +56,40 @@ describe('IngredientImportService', () => {
       .from(ingredient)
       .where(eq(ingredient.organizationId, ORG))
       .orderBy(ingredient.sortOrder);
+
+  const seedRecipe = (
+    id: string,
+    name: string,
+    values: Partial<typeof recipe.$inferInsert> = {},
+  ) =>
+    db.insert(recipe).values({
+      id,
+      organizationId: ORG,
+      name: { 'zh-TW': name },
+      recipeYieldQuantity: '1',
+      recipeYieldUnitCode: 'KGM',
+      ...values,
+    });
+
+  const seedSyrup = async () => {
+    await seedRecipe('syrup-recipe', '糖漿');
+    await db.insert(ingredient).values({
+      id: 'syrup',
+      organizationId: ORG,
+      name: { 'zh-TW': '糖漿', ...NAME },
+      note: '冷藏',
+      unitCode: 'GRM',
+      recipeId: 'syrup-recipe',
+    });
+  };
+
+  const ingredientNamed = async (name: string) =>
+    (await ingredients()).find((row) => row.name['zh-TW'] === name);
+
+  const errorsOf = async (file: Buffer) =>
+    (await run(file, { dryRun: true })).rows.map(({ errors }) =>
+      errors.map(({ code, column }) => `${column}:${code}`),
+    );
 
   beforeAll(async () => {
     client = createPGlite();
@@ -103,11 +138,16 @@ describe('IngredientImportService', () => {
     });
   });
 
-  it('範本可以原樣匯入', async () => {
+  it('來源食譜建好時，範本可以原樣匯入', async () => {
+    await seedRecipe('panna', '抹茶奶酪');
+
     await expect(
       run(Buffer.from(service.template()), { dryRun: true }),
     ).resolves.toEqual({
-      rows: [{ row: 2, action: 'create', errors: [], name: '抹茶粉' }],
+      rows: [
+        { row: 2, action: 'create', errors: [], name: '抹茶粉' },
+        { row: 3, action: 'create', errors: [], name: '抹茶奶酪' },
+      ],
     });
   });
 
@@ -389,18 +429,7 @@ describe('IngredientImportService', () => {
   });
 
   it('逐列回報錯誤，任一列有錯就整個檔案都不寫入', async () => {
-    await db.insert(recipe).values({
-      id: 'syrup-recipe',
-      organizationId: ORG,
-      name: { 'zh-TW': '糖漿' },
-    });
-    await db.insert(ingredient).values({
-      id: 'syrup',
-      organizationId: ORG,
-      name: { 'zh-TW': '糖漿' },
-      unitCode: 'GRM',
-      recipeId: 'syrup-recipe',
-    });
+    await seedSyrup();
 
     const file = csv(
       `${HEADER},supplier`,
@@ -435,9 +464,19 @@ describe('IngredientImportService', () => {
         action: 'error',
         errors: [
           {
-            column: 'name.zh-TW',
-            code: 'importIngredientSourced',
-            message: 'importIngredientSourced',
+            column: 'price',
+            code: 'purchaseFieldsOnSourcedIngredient',
+            message: 'purchaseFieldsOnSourcedIngredient',
+          },
+          {
+            column: 'eligibleQuantity',
+            code: 'purchaseFieldsOnSourcedIngredient',
+            message: 'purchaseFieldsOnSourcedIngredient',
+          },
+          {
+            column: 'eligibleQuantityUnitCode',
+            code: 'purchaseFieldsOnSourcedIngredient',
+            message: 'purchaseFieldsOnSourcedIngredient',
           },
         ],
       },
@@ -460,7 +499,7 @@ describe('IngredientImportService', () => {
     expect(await ingredients()).toHaveLength(2);
   });
 
-  it.each(['image', 'recipeId', 'transactionNote', 'allergens'])(
+  it.each(['image', 'recipeId', 'sourced', 'transactionNote', 'allergens'])(
     '範本以外的欄位 %s 都算錯誤',
     async (column) => {
       const { rows } = await run(
@@ -484,6 +523,257 @@ describe('IngredientImportService', () => {
       ]);
     },
   );
+
+  describe('自製半成品', () => {
+    const SOURCED_HEADER = `${HEADER},recipe`;
+
+    it('新增時綁定來源食譜並寫入期初庫存，不記價格歷史', async () => {
+      await seedRecipe('syrup-recipe', ' 糖漿 ');
+
+      const { rows } = await run(
+        csv(
+          `${SOURCED_HEADER},inventoryLevel,containsMilk`,
+          `${NAMES('自製糖漿')},GRM,,,, 糖漿 ,300,FALSE`,
+          `${NAMES('備用糖漿')},GRM,,,,糖漿,,`,
+        ),
+      );
+
+      expect(rows.map(({ action }) => action)).toEqual(['create', 'create']);
+      const created = await ingredientNamed('自製糖漿');
+      expect(created).toMatchObject({
+        recipeId: 'syrup-recipe',
+        price: null,
+        eligibleQuantity: null,
+        eligibleQuantityUnitCode: null,
+        supplierId: null,
+        inventoryLevel: '300.000',
+      });
+      expect(await ingredientNamed('備用糖漿')).toMatchObject({
+        recipeId: 'syrup-recipe',
+      });
+      expect(await db.select().from(ingredientPriceHistory)).toEqual([]);
+      expect(
+        await db
+          .select({ changes: auditLog.changes })
+          .from(auditLog)
+          .where(eq(auditLog.resourceId, created!.id)),
+      ).toEqual([
+        {
+          changes: expect.objectContaining({
+            recipeId: { before: null, after: 'syrup-recipe' },
+          }),
+        },
+      ]);
+    });
+
+    it.each(['有 recipe 欄但留白', '沒有 recipe 欄'])(
+      '%s時維持原綁定並更新其他欄位',
+      async (label) => {
+        await seedSyrup();
+        const hasColumn = label !== '沒有 recipe 欄';
+
+        const { rows } = await run(
+          csv(
+            `${HEADER},note${hasColumn ? ',recipe' : ''}`,
+            `${NAMES('糖漿')},GRM,,,,冷凍${hasColumn ? ',' : ''}`,
+          ),
+        );
+
+        expect(rows).toEqual([
+          { row: 2, action: 'update', errors: [], name: '糖漿' },
+        ]);
+        expect(await ingredientNamed('糖漿')).toMatchObject({
+          id: 'syrup',
+          note: '冷凍',
+          recipeId: 'syrup-recipe',
+        });
+      },
+    );
+
+    it('填別的食譜就改綁', async () => {
+      await seedSyrup();
+      await seedRecipe('brown-recipe', '黑糖漿');
+
+      await run(csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`));
+
+      expect(await ingredientNamed('糖漿')).toMatchObject({
+        id: 'syrup',
+        note: '冷藏',
+        recipeId: 'brown-recipe',
+      });
+    });
+
+    it('採購欄位、保存天數與標示有填時回報每一欄', async () => {
+      await seedRecipe('syrup-recipe', '糖漿');
+
+      expect(
+        await errorsOf(
+          csv(
+            `${SOURCED_HEADER},supplier,shelfLifeDays,openedShelfLifeDays,porkOrigins,beefOrigins,allergens,containsEgg`,
+            `${NAMES('甲')},GRM,1,1,GRM,糖漿,宇治,3,2,US,,Milk,TRUE`,
+            `${NAMES('乙')},GRM,,,,糖漿,不存在,,,,AU,,`,
+          ),
+        ),
+      ).toEqual([
+        [
+          'price:purchaseFieldsOnSourcedIngredient',
+          'eligibleQuantity:purchaseFieldsOnSourcedIngredient',
+          'eligibleQuantityUnitCode:purchaseFieldsOnSourcedIngredient',
+          'supplier:purchaseFieldsOnSourcedIngredient',
+          'shelfLifeDays:shelfLifeDaysOnSourcedIngredient',
+          'openedShelfLifeDays:openedShelfLifeDaysOnSourcedIngredient',
+          'allergens:labelsOnSourcedIngredient',
+          'porkOrigins:labelsOnSourcedIngredient',
+          'containsEgg:labelsOnSourcedIngredient',
+        ],
+        [
+          'supplier:purchaseFieldsOnSourcedIngredient',
+          'beefOrigins:labelsOnSourcedIngredient',
+        ],
+      ]);
+    });
+
+    it('食譜對不到、重名或不能當來源時回報', async () => {
+      await client.exec(
+        `insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
+         insert into menu_item (id, menu_id, name) values ('item', 'menu', '{"zh-TW":"拿鐵"}');
+         insert into catalog_modifier_group (id, display_name) values ('group', '{"zh-TW":"群組"}');
+         insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('large', 'group', '{"zh-TW":"加大"}');
+         insert into modifier (id, menu_id, catalog_modifier_id) values ('large', 'menu', 'large');
+         insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('other', 'other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+      );
+      await seedRecipe('other', '別店', { organizationId: 'other' });
+      await seedRecipe('same-1', '同名');
+      await seedRecipe('same-2', '同名');
+      await seedRecipe('no-yield', '沒產量', {
+        recipeYieldQuantity: null,
+        recipeYieldUnitCode: null,
+      });
+      await seedRecipe('volume', '容量', { recipeYieldUnitCode: 'LTR' });
+      await seedRecipe('latte', '拿鐵', { menuItemId: 'item' });
+      await seedRecipe('large', '加大', { modifierId: 'large' });
+
+      expect(
+        await errorsOf(
+          csv(
+            SOURCED_HEADER,
+            ...['別店', '同名', '沒產量', '容量', '拿鐵', '加大'].map(
+              (name) => `${NAMES(`自製${name}`)},GRM,,,,${name}`,
+            ),
+          ),
+        ),
+      ).toEqual([
+        ['recipe:importRecipeNotFound'],
+        ['recipe:importNameAmbiguous'],
+        ['recipe:sourceRecipeYieldMissing'],
+        ['recipe:sourceRecipeUnitIncompatible'],
+        ['recipe:sourceRecipeHasMenuItem'],
+        ['recipe:sourceRecipeHasModifier'],
+      ]);
+    });
+
+    it('來源食譜不能再含自製半成品，同檔的其他列也算', async () => {
+      await seedSyrup();
+      await seedRecipe('jam-recipe', '果醬');
+      await seedRecipe('sauce-recipe', '醬');
+      await seedRecipe('fruit-recipe', '果泥');
+      await db.insert(ingredient).values({
+        id: 'fruit',
+        organizationId: ORG,
+        name: { 'zh-TW': '水果', ...NAME },
+        unitCode: 'GRM',
+      });
+      await db.insert(recipeIngredient).values([
+        {
+          id: 'sauce-syrup',
+          recipeId: 'sauce-recipe',
+          ingredientId: 'syrup',
+          requiredQuantity: '1',
+        },
+        {
+          id: 'jam-fruit',
+          recipeId: 'jam-recipe',
+          ingredientId: 'fruit',
+          requiredQuantity: '1',
+        },
+      ]);
+      const jam = `${NAMES('自製果醬')},GRM,,,,果醬`;
+      const fruit = `${NAMES('水果')},GRM,,,,果泥`;
+
+      expect(
+        await errorsOf(
+          csv(SOURCED_HEADER, `${NAMES('自製醬')},GRM,,,,醬`, jam),
+        ),
+      ).toEqual([['recipe:sourceRecipeNested'], []]);
+      expect(await errorsOf(csv(SOURCED_HEADER, fruit))).toEqual([[]]);
+      expect(await errorsOf(csv(SOURCED_HEADER, jam, fruit))).toEqual([
+        ['recipe:sourceRecipeNested'],
+        ['recipe:sourceRecipeNested'],
+      ]);
+      expect(
+        await errorsOf(csv(SOURCED_HEADER, `${NAMES('水果')},GRM,,,,果醬`)),
+      ).toEqual([['recipe:sourceRecipeNested']]);
+    });
+
+    it.each([
+      { price: '10' },
+      { supplierId: 'uji' },
+      { shelfLifeDays: 3 },
+      { openedShelfLifeDays: 3 },
+      { allergens: ['Milk' as const] },
+      { animalOrigins: { pork: ['US'] } },
+      { containsMilk: true },
+    ])('採購食材現有 %o 時不能以匯入改成自製', async (values) => {
+      await seedRecipe('syrup-recipe', '糖漿');
+      await db.insert(ingredient).values({
+        id: 'bought',
+        organizationId: ORG,
+        name: { 'zh-TW': '市售糖漿', ...NAME },
+        unitCode: 'GRM',
+        ...values,
+      });
+      const file = csv(SOURCED_HEADER, `${NAMES('市售糖漿')},GRM,,,,糖漿`);
+
+      expect(await errorsOf(file)).toEqual([
+        ['recipe:importIngredientPurchased'],
+      ]);
+      await expect(run(file)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'importRowsInvalid' }),
+      });
+      expect(await ingredientNamed('市售糖漿')).toMatchObject({
+        ...values,
+        ...(values.price && { price: '10.00' }),
+        recipeId: null,
+      });
+    });
+
+    it('採購食材沒有會被清掉的資料時可以綁定，沒綁食譜的仍須填包裝', async () => {
+      await seedRecipe('syrup-recipe', '糖漿');
+      await db.insert(ingredient).values({
+        id: 'blank',
+        organizationId: ORG,
+        name: { 'zh-TW': '空白糖漿', ...NAME },
+        unitCode: 'GRM',
+      });
+
+      expect(
+        await errorsOf(csv(SOURCED_HEADER, `${NAMES('空白糖漿')},GRM,,,,`)),
+      ).toEqual([
+        [
+          'price:importValueInvalid',
+          'eligibleQuantity:importValueInvalid',
+          'eligibleQuantityUnitCode:importValueInvalid',
+        ],
+      ]);
+
+      await run(csv(SOURCED_HEADER, `${NAMES('空白糖漿')},GRM,,,,糖漿`));
+
+      expect(await ingredientNamed('空白糖漿')).toMatchObject({
+        id: 'blank',
+        recipeId: 'syrup-recipe',
+      });
+    });
+  });
 
   it('檔案內同名、既有資料或供應商有多筆同名時不知道要對應哪一筆', async () => {
     await db.insert(ingredient).values({
