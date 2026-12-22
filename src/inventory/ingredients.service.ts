@@ -8,6 +8,8 @@ import {
   eq,
   ilike,
   isNotNull,
+  isNull,
+  not,
   or,
   sql,
   type Column,
@@ -54,6 +56,7 @@ import { withImageUrl } from '../images/image-url.js';
 import {
   AnimalOriginsDto,
   CreateIngredientDto,
+  LABEL_FIELDS,
   PURCHASED_FIELDS,
   UpdateIngredientDto,
 } from './dto/create-ingredient.dto.js';
@@ -79,6 +82,7 @@ import {
   unitPriceOf,
   unitPriceSql,
 } from './pricing.js';
+import { hasLabelsSql } from './recipe-labels.js';
 
 const trackedOnly = (column: Column) =>
   sql`case when ${ingredient.unlimitedStock} then null else ${column} end`;
@@ -139,16 +143,20 @@ const animalOriginsOf = (
   return entries.length ? Object.fromEntries(entries) : null;
 };
 
-const setsLabels = (dto: UpdateIngredientDto) =>
-  dto.animalOrigins != null ||
-  Boolean(dto.allergens?.length) ||
+const setsLabels = (
+  labels: Partial<Pick<Ingredient, (typeof LABEL_FIELDS)[number]>>,
+) =>
+  labels.animalOrigins != null ||
+  Boolean(labels.allergens?.length) ||
   Boolean(
-    dto.containsEgg ||
-    dto.containsFivePungent ||
-    dto.containsMeat ||
-    dto.containsMilk ||
-    dto.geneticallyModified,
+    labels.containsEgg ||
+    labels.containsFivePungent ||
+    labels.containsMeat ||
+    labels.containsMilk ||
+    labels.geneticallyModified,
   );
+
+const isMissingLabels = (row: Ingredient) => !row.recipeId && !setsLabels(row);
 
 @Injectable()
 export class IngredientsService {
@@ -170,6 +178,7 @@ export class IngredientsService {
       filterField,
       filterOperator,
       filterValue,
+      labelsMissing,
       lowStock,
       quickFilterEnums,
       quickFilterValue,
@@ -224,6 +233,9 @@ export class IngredientsService {
     const where = and(
       eq(ingredient.organizationId, organizationId),
       lowStock ? lowStockSql : undefined,
+      labelsMissing
+        ? and(isNull(ingredient.recipeId), not(hasLabelsSql(ingredient)))
+        : undefined,
       filterField === 'name' && filterOperator
         ? buildLocalizedTextFilterCondition(
             ingredient.name,
@@ -294,6 +306,7 @@ export class IngredientsService {
         ({ ingredient: row, supplierName: name, recipeName, unitPrice }) => {
           const dto = {
             ...withIngredientImageUrl(row),
+            labelsMissing: isMissingLabels(row),
             supplierName: name,
             recipeName,
             priceCurrency,
@@ -361,6 +374,7 @@ export class IngredientsService {
 
     const dto = {
       ...withIngredientImageUrl(found),
+      labelsMissing: isMissingLabels(found),
       supplierName,
       recipeName,
       priceCurrency,
@@ -430,6 +444,7 @@ export class IngredientsService {
 
     return {
       ...withIngredientImageUrl(created),
+      labelsMissing: isMissingLabels(created),
       supplierName: await this.supplierNameOf(created.supplierId),
       recipeName: await this.recipeNameOf(created.recipeId),
       priceCurrency,
@@ -553,6 +568,7 @@ export class IngredientsService {
 
     return {
       ...withIngredientImageUrl(updated),
+      labelsMissing: isMissingLabels(updated),
       supplierName: await this.supplierNameOf(updated.supplierId),
       recipeName: await this.recipeNameOf(updated.recipeId),
       priceCurrency: existing.priceCurrency,

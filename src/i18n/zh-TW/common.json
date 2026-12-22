@@ -464,6 +464,7 @@
       "beefOrigin": "牛肉產地：{values}",
       "currency": "價格以{currency}計",
       "geneticallyModified": "含基因改造",
+      "incomplete": "標示資料不完整",
       "labelSeparator": "；",
       "listSeparator": "、",
       "option": "{name}：{values}",

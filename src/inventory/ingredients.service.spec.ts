@@ -600,6 +600,47 @@ describe('IngredientsService labels', () => {
       animalOrigins: null,
     });
   });
+
+  it('標示全是預設值的列為沒填，填了任一項就不是；自製半成品不列', async () => {
+    const missing = await service.create(ORG, dto);
+    expect(missing.labelsMissing).toBe(true);
+    const filled = await Promise.all(
+      [
+        { allergens: ['Milk' as const] },
+        { animalOrigins: { beef: ['AU'] } },
+        { containsEgg: true },
+        { containsFivePungent: true },
+        { containsMeat: true },
+        { containsMilk: true },
+        { geneticallyModified: true },
+      ].map((labels) => service.create(ORG, { ...dto, ...labels })),
+    );
+    await client.query(
+      `insert into recipe (id, organization_id, name, recipe_yield_quantity, recipe_yield_unit_code) values ('sauce', $1, '{"zh-TW":"紅醬"}', 100, 'GRM')`,
+      [ORG],
+    );
+    const sourced = await service.create(ORG, {
+      name: { 'zh-TW': '紅醬' },
+      unitCode: 'GRM',
+      recipeId: 'sauce',
+    });
+
+    const listed = await service.findAll(ORG, {
+      labelsMissing: 'true',
+      limit: 100,
+    });
+    const ids = listed.data.map(({ id }) => id);
+    expect(listed.data.every((row) => row.labelsMissing)).toBe(true);
+    expect(ids).toContain(missing.id);
+    for (const row of [...filled, sourced]) {
+      expect(row.labelsMissing).toBe(false);
+      expect(ids).not.toContain(row.id);
+    }
+
+    const updated = await service.update(missing.id, { containsMilk: true });
+    expect(updated.labelsMissing).toBe(false);
+    expect((await service.findOne(missing.id)).labelsMissing).toBe(false);
+  });
 });
 
 describe('IngredientsService image', () => {
