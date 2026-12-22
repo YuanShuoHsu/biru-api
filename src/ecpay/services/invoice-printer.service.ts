@@ -13,7 +13,10 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import { isPrintable } from '../../common/utils/invoices.js';
+import {
+  INVOICE_VOIDED_AT_ECPAY,
+  isPrintable,
+} from '../../common/utils/invoices.js';
 import { order } from '../../db/schema/orders.js';
 
 import {
@@ -78,7 +81,6 @@ const OFFLINE_SWEEP_MS = 10_000;
 const RECEIPT_CODES_MISSING = 'RECEIPT_CODES_MISSING';
 const ECPAY_UNAVAILABLE = 'ECPAY_UNAVAILABLE';
 const ECPAY_REJECTED = 'ECPAY_REJECTED';
-const INVOICE_VOIDED_AT_ECPAY = 'INVOICE_VOIDED_AT_ECPAY';
 
 @Injectable()
 export class InvoicePrinterService implements PrintJobSource {

@@ -191,7 +191,8 @@ export class OrderInvoiceDto {
   @ApiProperty({ description: '已重設列印的次數' })
   printResetCount: number;
   @ApiPropertyOptional({
-    description: '送往發票印表機、尚未結案的列印工作',
+    description:
+      '送往發票印表機、尚未結案的列印工作，或因綠界端已作廢而取消的列印工作',
     nullable: true,
     type: PrintJobDto,
   })
