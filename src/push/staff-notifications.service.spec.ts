@@ -435,4 +435,79 @@ describe('StaffNotificationsService', () => {
       expect(pushToAdminUsers).not.toHaveBeenCalled();
     });
   });
+
+  describe('onLowStockReached', () => {
+    const milk = { id: 'milk', name: { en: 'Milk', 'zh-TW': '牛奶' } };
+    const beans = { id: 'beans', name: { 'zh-TW': '咖啡豆' } };
+
+    it('食材帳上變負數時推給在班員工，只列變負數的食材', async () => {
+      await punch('amy', ['clockIn']);
+
+      await service.onLowStockReached({
+        organizationId: ORG,
+        ingredients: [
+          { ...milk, oversold: true },
+          { id: 'sugar', name: { 'zh-TW': '砂糖' } },
+          { ...beans, oversold: true },
+        ],
+      });
+
+      expect(pushedTo()).toEqual([
+        {
+          tag: expect.stringMatching(/^ingredient-oversold:/),
+          userIds: ['amy'],
+        },
+      ]);
+      const [, message] = pushToAdminUsers.mock.calls[0];
+      expect(message.path).toBe('/inventory/ingredients?organization=biru');
+      expect(message.localizedArgs?.('zh-TW')).toEqual({
+        ingredients: '牛奶和咖啡豆',
+      });
+      expect(message.localizedArgs?.('en')).toEqual({
+        ingredients: 'Milk and 咖啡豆',
+      });
+    });
+
+    it('沒有 inventory:read 的角色即使在班也不推，改推 owner、admin', async () => {
+      await punch('amy', ['clockIn']);
+      vi.mocked(permissions.isAuthorized).mockImplementation(
+        (role, action) =>
+          !(role === 'member' && 'inventory' in action) &&
+          actualIsAuthorized(role, action),
+      );
+
+      await service.onLowStockReached({
+        organizationId: ORG,
+        ingredients: [{ ...milk, oversold: true }],
+      });
+
+      expect(pushedTo()).toEqual([
+        {
+          tag: expect.stringMatching(/^ingredient-oversold:/),
+          userIds: ['admin', 'owner'],
+        },
+      ]);
+    });
+
+    it('同一食材再次變負數時不取代前一則推播', async () => {
+      const event = {
+        organizationId: ORG,
+        ingredients: [{ ...milk, oversold: true }],
+      };
+      await service.onLowStockReached(event);
+      await service.onLowStockReached(event);
+
+      const [first, second] = pushedTo();
+      expect(first.tag).not.toBe(second.tag);
+    });
+
+    it('只是低於低庫存門檻時不推', async () => {
+      await service.onLowStockReached({
+        organizationId: ORG,
+        ingredients: [milk],
+      });
+
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+    });
+  });
 });
