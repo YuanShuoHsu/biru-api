@@ -56,7 +56,7 @@ export class InventoryTransactionResponseDto {
     nullable: true,
     type: String,
   })
-  confirmationNumber?: string | null;
+  confirmationNumber: string | null;
   @ApiPropertyOptional({ description: '取餐號碼，每天從 1 重編' })
   orderNumber: string | null;
   @ApiPropertyOptional() note: string | null;
