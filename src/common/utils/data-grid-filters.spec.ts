@@ -10,6 +10,7 @@ import {
   buildDateFilterCondition,
   buildFilterCondition,
   buildNumberFilterCondition,
+  buildPhoneFilterCondition,
   buildPlainDateFilterCondition,
   buildStringFilterCondition,
   localTimeText,
@@ -271,5 +272,55 @@ describe('LIKE 樣式', () => {
       );
 
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('buildPhoneFilterCondition 以國內或國際寫法比對 E.164', () => {
+  let client: PGlite;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    await client.exec(`
+      create table filter_phones (id text primary key, phone text);
+      insert into filter_phones values
+        ('jp', '+819012345678'),
+        ('none', null),
+        ('tw', '+886912345678'),
+        ('tw2', '+886905091234');
+    `);
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it.each([
+    ['contains', '0912345678', ['tw']],
+    ['contains', '0912-345', ['tw']],
+    ['contains', '(09)05-091-234', ['tw2']],
+    ['contains', '+886 912', ['tw']],
+    ['contains', '090', ['jp', 'tw2']],
+    ['contains', '5678', ['jp', 'tw']],
+    ['contains', '王', []],
+    ['doesNotContain', '0912345678', ['jp', 'none', 'tw2']],
+    ['equals', '0912 345 678', ['tw']],
+    ['equals', '+886912345678', ['tw']],
+    ['equals', '0912345', []],
+    ['doesNotEqual', '0912345678', ['jp', 'none', 'tw2']],
+    ['startsWith', '0912', ['tw']],
+    ['startsWith', '+81', ['jp']],
+    ['endsWith', '5-678', ['jp', 'tw']],
+    ['isAnyOf', '0912345678,090-1234-5678', ['jp', 'tw']],
+    ['isEmpty', '', ['none']],
+  ])('%s %s', async (operator, value, expected) => {
+    const { sql: where, params } = new PgDialect().sqlToQuery(
+      buildPhoneFilterCondition(sql`phone`, operator, value)!,
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `select id from filter_phones where ${where} order by id`,
+      params,
+    );
+
+    expect(rows.map(({ id }) => id)).toEqual(expected);
   });
 });

@@ -31,6 +31,7 @@ describe('UsersService.listUsers filters', () => {
         name: 'Active',
         email: 'active@example.com',
         firstName: 'A',
+        phoneNumber: '+886912345678',
         role: 'user',
       },
       {
@@ -105,6 +106,37 @@ describe('UsersService.listUsers filters', () => {
         quickFilterValue: 'zzz-no-text-match',
       }),
     ).toEqual(expected);
+  });
+
+  it.each(['0912345678', '0912-345-678', '0912', '+886 912 345 678', '345678'])(
+    '快速搜尋電話 %s 找得到存成 E.164 的會員，並回傳電話',
+    async (quickFilterValue) => {
+      const { data } = await service.listUsers({
+        limit: 10,
+        quickFilterValue,
+      } as Parameters<UsersService['listUsers']>[0]);
+
+      expect(data.map(({ id, phoneNumber }) => [id, phoneNumber])).toEqual([
+        ['active', '+886912345678'],
+      ]);
+    },
+  );
+
+  it('電話欄位的篩選接受國內寫法，沒填電話的排在最後', async () => {
+    expect(
+      await idsOf({
+        filterField: 'phoneNumber',
+        filterOperator: 'equals',
+        filterValue: '0912-345-678',
+      }),
+    ).toEqual(['active']);
+
+    const { data } = await service.listUsers({
+      limit: 10,
+      sortBy: 'phoneNumber',
+      sortDirection: 'desc',
+    } as Parameters<UsersService['listUsers']>[0]);
+    expect(data[0].id).toBe('active');
   });
 
   it('角色不是 admin 時包含沒有角色的舊帳號', async () => {
@@ -220,6 +252,7 @@ describe('UsersService 頭像', () => {
       'lang',
       'lastName',
       'name',
+      'phoneNumber',
       'role',
     ]);
   });

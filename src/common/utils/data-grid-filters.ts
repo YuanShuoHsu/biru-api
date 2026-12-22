@@ -83,6 +83,66 @@ export const buildStringFilterCondition = (
   }
 };
 
+const NEGATED_PHONE_OPERATORS: Record<string, string> = {
+  doesNotContain: 'contains',
+  doesNotEqual: 'equals',
+};
+
+// 電話存成 E.164（+886912345678），使用者輸入的多半是國內寫法（0912-345-678），原樣比對不到
+// https://www.itu.int/rec/T-REC-E.164
+const phoneMatches = (
+  column: Column | SQL,
+  operator: string,
+  value: string,
+): SQL | undefined => {
+  if (!/^\+?[\d\s()-]*\d[\d\s()-]*$/.test(value.trim())) return undefined;
+
+  const digits = value.replace(/\D/g, '');
+  const prefix = value.includes('+')
+    ? `^\\+${digits}`
+    : /^0[1-9]/.test(digits)
+      ? `^\\+\\d{1,3}${digits.slice(1)}`
+      : undefined;
+
+  switch (operator) {
+    case 'contains':
+      return sql`${column} ~ ${prefix ?? digits}`;
+    case 'equals':
+      return prefix === undefined
+        ? undefined
+        : sql`${column} ~ ${`${prefix}$`}`;
+    case 'startsWith':
+      return sql`${column} ~ ${prefix ?? `^\\+${digits}`}`;
+    case 'endsWith':
+      return sql`${column} ~ ${`${digits}$`}`;
+  }
+};
+
+export const buildPhoneFilterCondition = (
+  column: Column | SQL,
+  operator: string,
+  value: string,
+): SQL | undefined => {
+  if (operator === 'isAnyOf')
+    return or(
+      ...value
+        .split(',')
+        .filter(Boolean)
+        .map((entry) => buildPhoneFilterCondition(column, 'equals', entry)),
+    );
+
+  const positive = NEGATED_PHONE_OPERATORS[operator];
+  if (positive) {
+    const matches = buildPhoneFilterCondition(column, positive, value);
+    return matches && or(isNull(sql`${column}`), not(matches));
+  }
+
+  return or(
+    buildStringFilterCondition(column, operator, value),
+    phoneMatches(column, operator, value),
+  );
+};
+
 const NEGATED_STRING_OPERATORS: Record<string, string> = {
   doesNotContain: 'contains',
   doesNotEqual: 'equals',
@@ -339,6 +399,7 @@ export const buildFilterCondition = (
   arrayEnumFields: readonly string[] = [],
   booleanFields: readonly string[] = [],
   monthFields: readonly string[] = [],
+  phoneFields: readonly string[] = [],
 ): SQL | undefined => {
   const column = fieldMap[filterField];
   if (!column) return undefined;
@@ -347,11 +408,11 @@ export const buildFilterCondition = (
     if (!filterValue && !NO_VALUE_OPERATORS.includes(filterOperator))
       return undefined;
 
-    return buildStringFilterCondition(
-      column,
-      filterOperator,
-      filterValue || '',
-    );
+    const buildTextCondition = phoneFields.includes(filterField)
+      ? buildPhoneFilterCondition
+      : buildStringFilterCondition;
+
+    return buildTextCondition(column, filterOperator, filterValue || '');
   }
 
   if (dateFields.includes(filterField)) {
