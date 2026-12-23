@@ -1,0 +1,423 @@
+import type { PGlite } from '@electric-sql/pglite';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../test/pglite.js';
+import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import type { AttendanceActor } from './attendance-actor.js';
+import { AttendanceLeavesService } from './attendance-leaves.service.js';
+import { AttendanceRequestsService } from './attendance-requests.service.js';
+import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import type { ReviewAttendanceRequestDto } from './dto/review-attendance-request.dto.js';
+
+const amy: AttendanceActor = {
+  organizationId: 'org',
+  userId: 'amy',
+  role: 'member',
+};
+const bob: AttendanceActor = { ...amy, userId: 'bob' };
+const owner: AttendanceActor = { ...amy, role: 'owner', userId: 'owner' };
+
+const DAY_MINUTES = 8 * 60;
+
+const at = (date: string, time: string) => `${date}T${time}:00+08:00`;
+
+const march = (day: number) => `2026-03-${String(day).padStart(2, '0')}`;
+
+const failsWith = (code: string) => ({ response: { code } });
+
+describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
+  let client: PGlite;
+  let service: AttendanceRequestsService;
+  let shifts: AttendanceShiftsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema }) as unknown as DrizzleDB;
+    await migrate(db as never, { migrationsFolder: './drizzle' });
+    shifts = new AttendanceShiftsService(db);
+    service = new AttendanceRequestsService(
+      db,
+      shifts,
+      new AttendanceLeavesService(db),
+      new EventEmitter2(),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-04-01T00:00:00+08:00'));
+    await client.exec(`
+      truncate organization, "user", statutory_holiday cascade;
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+      values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into "user" (id, name, first_name, email, lang) values
+        ('owner', 'Owner', 'Owner', 'owner@example.com', 'zh-TW'),
+        ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW'),
+        ('bob', 'Bob', 'Bob', 'bob@example.com', 'zh-TW');
+      insert into member (id, organization_id, user_id, role, created_at) values
+        ('m-owner', 'org', 'owner', 'owner', now()),
+        ('m-amy', 'org', 'amy', 'member', now()),
+        ('m-bob', 'org', 'bob', 'member', now());
+      insert into attendance_settings (organization_id, latitude, longitude, radius_meters, allowed_ips, overtime_agreed_from)
+      values ('org', 25, 121, 100, '{}', '2026-01-01');
+      insert into attendance_employee (id, organization_id, user_id, birth_date, hired_at) values
+        ('amy', 'org', 'amy', '1990-01-01', '2025-01-01T00:00:00+08:00'),
+        ('bob', 'org', 'bob', '1990-01-01', '2025-01-01T00:00:00+08:00');
+      insert into attendance_leave_type (id, organization_id, name, statutory_kind, paid_percent, requires_balance) values
+        ('annual', 'org', '特休', 'annual', null, null),
+        ('personal', 'org', '事假', 'personal', null, null),
+        ('sick', 'org', '病假', 'sick', null, null),
+        ('hospitalSick', 'org', '住院病假', 'hospitalSick', null, null),
+        ('menstrual', 'org', '生理假', 'menstrual', null, null),
+        ('marriage', 'org', '婚假', 'marriage', null, null),
+        ('birthday', 'org', '生日假', 'custom', 100, true);
+      insert into attendance_leave_balance (id, organization_id, employee_id, leave_type_id, year, granted_minutes)
+      values ('birthday-2026', 'org', 'amy', 'birthday', 2026, ${DAY_MINUTES});
+    `);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const addShift = async (
+    date: string,
+    {
+      clocked,
+      dayKind = 'workday',
+      employeeId = 'amy',
+    }: {
+      clocked?: [string, string];
+      dayKind?: string;
+      employeeId?: string;
+    } = {},
+  ) => {
+    const id = `${employeeId}-${date}`;
+    await client.query(
+      `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind)
+       values ($1, 'org', $2, $3, $4, $5)`,
+      [id, employeeId, at(date, '09:00'), at(date, '17:00'), dayKind],
+    );
+    for (const [index, time] of (clocked ?? []).entries())
+      await client.query(
+        `insert into attendance_event (id, organization_id, employee_id, shift_id, action, occurred_at, received_at, latitude, longitude, accuracy, source_ip, idempotency_key)
+         values ($1, 'org', $2, $3, $4, $5, $5, 25, 121, 5, '203.0.113.1', $1)`,
+        [
+          `${id}-${index}`,
+          employeeId,
+          id,
+          index ? 'clockOut' : 'clockIn',
+          at(date, time),
+        ],
+      );
+
+    return id;
+  };
+
+  const askLeave = (leaveTypeId: string, date: string, actor = amy) =>
+    service.createRequest(actor, {
+      endsAt: at(date, '17:00'),
+      kind: 'leave',
+      leaveTypeId,
+      reason: '家裡有事',
+      startsAt: at(date, '09:00'),
+    });
+
+  const approve = (id: string, dto: Partial<ReviewAttendanceRequestDto> = {}) =>
+    service.review(owner, id, { status: 'approved', ...dto });
+
+  const reject = (id: string) =>
+    service.review(owner, id, { reason: '當天人手不足', status: 'rejected' });
+
+  const birthdayUsed = async () =>
+    (
+      await client.query<{ used_minutes: number }>(
+        `select used_minutes from attendance_leave_balance where id = 'birthday-2026'`,
+      )
+    ).rows[0].used_minutes;
+
+  describe('請假', () => {
+    it('核准後記下班內時數和給薪比例，同一段時間不能再請', async () => {
+      await addShift(march(2));
+      const { id, status } = await askLeave('annual', march(2));
+      expect(status).toBe('pending');
+
+      await expect(askLeave('personal', march(2))).rejects.toMatchObject(
+        failsWith('overlappingLeave'),
+      );
+      await expect(approve(id)).resolves.toMatchObject({
+        leaveMinutes: DAY_MINUTES,
+        paidPercent: 100,
+        reviewedBy: 'owner',
+        status: 'approved',
+      });
+      await expect(approve(id)).rejects.toMatchObject(
+        failsWith('requestAlreadyReviewed'),
+      );
+    });
+
+    it('沒排班的時間不能請假', async () => {
+      await expect(askLeave('annual', march(3))).rejects.toMatchObject(
+        failsWith('leaveOutsideShift'),
+      );
+    });
+
+    it('滿一年有 7 天特休，第 8 天不能核准', async () => {
+      const ids: string[] = [];
+      for (const day of [2, 3, 4, 5, 6, 9, 10, 11]) {
+        await addShift(march(day));
+        ids.push((await askLeave('annual', march(day))).id);
+      }
+      for (const id of ids.slice(0, 7)) await approve(id);
+
+      await expect(approve(ids[7])).rejects.toMatchObject(
+        failsWith('insufficientLeaveBalance'),
+      );
+    });
+
+    it('自訂假核准時扣額度，用完不能再核准；撤假核准後把額度還回去', async () => {
+      await addShift(march(2));
+      await addShift(march(3));
+      const first = await askLeave('birthday', march(2));
+      const second = await askLeave('birthday', march(3));
+      expect(await birthdayUsed()).toBe(0);
+      await approve(first.id);
+      expect(await birthdayUsed()).toBe(DAY_MINUTES);
+      await expect(approve(second.id)).rejects.toMatchObject(
+        failsWith('insufficientLeaveBalance'),
+      );
+
+      await service.withdraw(amy, first.id);
+      await expect(reject(first.id)).resolves.toMatchObject({
+        status: 'approved',
+      });
+      expect(await birthdayUsed()).toBe(DAY_MINUTES);
+
+      await service.withdraw(amy, first.id);
+      await expect(approve(first.id)).resolves.toMatchObject({
+        status: 'cancelled',
+      });
+      expect(await birthdayUsed()).toBe(0);
+      await expect(approve(second.id)).resolves.toMatchObject({
+        status: 'approved',
+      });
+    });
+
+    it('還沒審核的申請可以直接撤回，別人的不能動', async () => {
+      await addShift(march(2));
+      const { id } = await askLeave('annual', march(2));
+      await expect(service.withdraw(bob, id)).rejects.toMatchObject(
+        failsWith('notFound'),
+      );
+      await service.withdraw(amy, id);
+
+      await expect(approve(id)).rejects.toMatchObject(
+        failsWith('requestAlreadyReviewed'),
+      );
+      await expect(askLeave('personal', march(2))).resolves.toMatchObject({
+        status: 'pending',
+      });
+    });
+
+    it('病假給半薪；住院病假要先查驗證明才能核准', async () => {
+      await addShift(march(2));
+      await addShift(march(4));
+      const sick = await askLeave('sick', march(2));
+      await expect(approve(sick.id)).resolves.toMatchObject({
+        leaveMinutes: DAY_MINUTES,
+        paidPercent: 50,
+      });
+
+      const hospital = await askLeave('hospitalSick', march(4));
+      await expect(approve(hospital.id)).rejects.toMatchObject(
+        failsWith('medicalCertificateRequired'),
+      );
+      await expect(
+        approve(hospital.id, { medicalCertified: true }),
+      ).resolves.toMatchObject({ status: 'approved' });
+    });
+
+    it('生理假每月只有一天', async () => {
+      await addShift(march(2));
+      await addShift(march(20));
+      await approve((await askLeave('menstrual', march(2))).id);
+      const { id } = await askLeave('menstrual', march(20));
+
+      await expect(approve(id)).rejects.toMatchObject(
+        failsWith('menstrualDayLimit'),
+      );
+    });
+
+    it('婚假核准時一起核給這次的天數', async () => {
+      await addShift(march(2));
+      const { id } = await askLeave('marriage', march(2));
+      await expect(approve(id)).rejects.toMatchObject(
+        failsWith('leaveCaseGrantRequired'),
+      );
+
+      const approved = await approve(id, {
+        leaveCase: {
+          endsAt: at('2026-05-28', '00:00'),
+          eventDate: at('2026-02-28', '00:00'),
+          reference: '結婚登記',
+          startsAt: at('2026-02-28', '00:00'),
+        },
+      });
+      expect(approved).toMatchObject({
+        leaveMinutes: DAY_MINUTES,
+        paidPercent: 100,
+      });
+      const { rows } = await client.query(
+        `select granted_minutes, employee_id from attendance_leave_case where id = $1`,
+        [approved.leaveCaseId],
+      );
+      expect(rows).toEqual([
+        { employee_id: 'amy', granted_minutes: 8 * DAY_MINUTES },
+      ]);
+    });
+
+    it('員工只看得到自己的申請', async () => {
+      await addShift(march(2));
+      await addShift(march(2), { employeeId: 'bob' });
+      const mine = await askLeave('annual', march(2));
+      await askLeave('annual', march(2), bob);
+
+      const { data, total } = await service.requests(amy, {}, true);
+      expect(total).toBe(1);
+      expect(data[0]).toMatchObject({ id: mine.id, leaveTypeName: '特休' });
+    });
+  });
+
+  describe('加班', () => {
+    const askOvertime = (
+      date: string,
+      [startsAt, endsAt]: [string, string] = ['17:00', '19:00'],
+    ) =>
+      service.createRequest(amy, {
+        endsAt: at(date, endsAt),
+        kind: 'overtime',
+        reason: '收店',
+        shiftId: `amy-${date}`,
+        startsAt: at(date, startsAt),
+      });
+
+    it('緊接班後的加班可以申請並核准，同一班不能重複申請', async () => {
+      await addShift(march(2));
+      const { id } = await askOvertime(march(2));
+      await expect(askOvertime(march(2))).rejects.toMatchObject(
+        failsWith('pendingRequestExists'),
+      );
+
+      await expect(approve(id)).resolves.toMatchObject({
+        kind: 'overtime',
+        status: 'approved',
+      });
+    });
+
+    it('和班次沒有接在一起、或一天超過 12 小時的加班不能申請', async () => {
+      await addShift(march(2));
+      await expect(
+        askOvertime(march(2), ['18:00', '19:00']),
+      ).rejects.toMatchObject(failsWith('invalidInterval'));
+      await expect(
+        askOvertime(march(2), ['17:00', '22:00']),
+      ).rejects.toMatchObject(failsWith('dailyHoursExceeded'));
+    });
+
+    it('當月加班滿 46 小時後不能再申請', async () => {
+      const days = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 16, 17];
+      for (const day of days) await addShift(march(day));
+      for (const day of days.slice(0, 11))
+        await approve((await askOvertime(march(day), ['17:00', '21:00'])).id);
+
+      await expect(
+        askOvertime(march(17), ['17:00', '20:00']),
+      ).rejects.toMatchObject(failsWith('monthlyOvertimeExceeded'));
+      await expect(
+        askOvertime(march(17), ['17:00', '19:00']),
+      ).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('例假出勤要填事由、報備和至少 24 小時的補假', async () => {
+      await addShift(march(8), { dayKind: 'regularLeave' });
+      const { id } = await askOvertime(march(8), ['09:00', '17:00']);
+      const emergency = {
+        cause: 'disaster' as const,
+        makeupEndsAt: at(march(10), '00:00'),
+        makeupStartsAt: at(march(9), '00:00'),
+        reportedAt: at(march(8), '10:00'),
+      };
+
+      await expect(approve(id)).rejects.toMatchObject(
+        failsWith('emergencyDetailsRequired'),
+      );
+      await expect(
+        approve(id, {
+          emergency: { ...emergency, makeupEndsAt: at(march(9), '23:00') },
+        }),
+      ).rejects.toMatchObject(failsWith('invalidEmergencyDetails'));
+      await approve(id, { emergency });
+
+      const { rows } = await client.query(
+        `select status, emergency from attendance_request where id = $1`,
+        [id],
+      );
+      expect(rows).toEqual([{ emergency, status: 'approved' }]);
+    });
+
+    it('一次核准多班的排班外時數', async () => {
+      const ids = [
+        await addShift(march(2), { clocked: ['09:00', '18:00'] }),
+        await addShift(march(3), { clocked: ['08:00', '17:00'] }),
+        await addShift(march(4), { clocked: ['09:00', '17:00'] }),
+      ];
+
+      await expect(
+        service.reviewExtraWorkBatch(owner, { ids, status: 'approved' }),
+      ).resolves.toMatchObject({
+        skipped: [{ id: ids[2], reason: 'invalidInterval' }],
+        succeeded: ids.slice(0, 2),
+      });
+      const { rows } = await client.query(
+        `select shift_id, status, extract(epoch from (ends_at - starts_at))::int / 60 as minutes
+         from attendance_request order by shift_id`,
+      );
+      expect(rows).toEqual(
+        ids
+          .slice(0, 2)
+          .map((shift_id) => ({ minutes: 60, shift_id, status: 'approved' })),
+      );
+    });
+  });
+
+  it('核准補打卡後，班次改用補登的時間', async () => {
+    const shiftId = await addShift(march(2), { clocked: ['09:00', '12:00'] });
+    const shiftOf = async () => (await shifts.shifts(owner, {}, false)).data[0];
+    const before = await shiftOf();
+
+    const { id } = await service.createRequest(amy, {
+      correctedEvents: [
+        { action: 'clockIn', occurredAt: at(march(2), '09:00') },
+        { action: 'clockOut', occurredAt: at(march(2), '17:00') },
+      ],
+      endsAt: at(march(2), '17:00'),
+      kind: 'correction',
+      reason: '按錯下班',
+      shiftId,
+      startsAt: at(march(2), '09:00'),
+    });
+    expect((await shiftOf()).workedSeconds).toBe(before.workedSeconds);
+    await approve(id);
+
+    expect(before.workedSeconds).toBe(3 * 3600);
+    expect((await shiftOf()).workedSeconds).toBe(8 * 3600);
+  });
+});
