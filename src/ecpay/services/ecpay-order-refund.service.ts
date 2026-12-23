@@ -351,11 +351,15 @@ export class EcpayOrderRefundService {
             status: 'refunded',
           })
           .where(eq(refund.id, created.id))
-          .returning();
+          .returning()
+          // 已經退刷，只是沒記下結果；刪掉紀錄會讓重試再退一次
+          .catch((error: unknown) => {
+            throw new EcpayResultUnknownError(error);
+          });
       } catch (error) {
         if (error instanceof EcpayResultUnknownError) {
           this.logger.error(
-            `退款 ${created.id} 送出後未取得綠界回覆，保留待對帳`,
+            `退款 ${created.id} 送出後未取得綠界回覆或沒有記下結果，保留待對帳`,
             error,
           );
 
