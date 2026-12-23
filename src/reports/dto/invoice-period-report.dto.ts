@@ -3,7 +3,9 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Matches } from 'class-validator';
 
 import {
+  INVOICE_RECONCILIATION_DIFFERENCE_KINDS,
   invoiceStatusEnum,
+  type InvoiceReconciliationDifference,
   type InvoiceStatus,
 } from '../../db/schema/invoices.js';
 
@@ -81,6 +83,91 @@ export class InvoiceAnomalyDto {
   error: string | null;
 }
 
+class InvoiceReconciliationDifferenceDto implements InvoiceReconciliationDifference {
+  @ApiProperty({
+    enum: INVOICE_RECONCILIATION_DIFFERENCE_KINDS,
+    enumName: 'InvoiceReconciliationDifferenceKind',
+    description:
+      'missingInEcpay：Biru 已開立，綠界清單沒有；missingInBiru：綠界有且未註銷，Biru 沒有這個號碼；amountMismatch：金額不同；statusMismatch：只有一邊作廢或註銷。同一張發票可能同時有後兩種',
+  })
+  kind: InvoiceReconciliationDifference['kind'];
+
+  @ApiProperty() invoiceNumber: string;
+
+  @ApiProperty({
+    description:
+      '對應的訂單；missingInBiru 對不到訂單時為 null，因為發票特店由各門市共用，這筆會列在每間門市',
+    nullable: true,
+    type: String,
+  })
+  orderId: string | null;
+
+  @ApiProperty({ description: '訂單編號', nullable: true, type: String })
+  confirmationNumber: string | null;
+
+  @ApiProperty({
+    description: '含稅金額；Biru 沒有這張發票時為 null',
+    nullable: true,
+    type: Number,
+  })
+  biruAmount: number | null;
+
+  @ApiProperty({
+    description: '含稅金額；綠界沒有這張發票時為 null',
+    nullable: true,
+    type: Number,
+  })
+  ecpayAmount: number | null;
+
+  @ApiProperty({
+    description: '是否已作廢；Biru 沒有這張發票時為 null',
+    nullable: true,
+    type: Boolean,
+  })
+  biruVoided: boolean | null;
+
+  @ApiProperty({
+    description: '是否已作廢或註銷；綠界沒有這張發票時為 null',
+    nullable: true,
+    type: Boolean,
+  })
+  ecpayVoided: boolean | null;
+}
+
+class InvoiceReconciliationDto {
+  @ApiProperty({
+    description: '核對到哪一天（含，台灣時間）',
+    format: 'date',
+    type: String,
+  })
+  checkedThrough: string;
+
+  @ApiProperty() checkedAt: Date;
+
+  @ApiProperty({
+    description: 'Biru 在核對範圍內開立且未作廢的張數，不扣折讓',
+  })
+  biruCount: number;
+
+  @ApiProperty({ description: '同 biruCount 的含稅金額' }) biruAmount: number;
+
+  @ApiProperty({
+    description:
+      '綠界在核對範圍內開立且未作廢、對得到本門市訂單的張數，不扣折讓',
+  })
+  ecpayCount: number;
+
+  @ApiProperty({ description: '同 ecpayCount 的含稅金額' })
+  ecpayAmount: number;
+
+  @ApiProperty({
+    description: '依發票號碼排序',
+    isArray: true,
+    type: InvoiceReconciliationDifferenceDto,
+  })
+  differences: InvoiceReconciliationDifferenceDto[];
+}
+
 export class InvoicePeriodReportResponseDto {
   @ApiProperty({ example: '2026-11' }) period: string;
 
@@ -118,4 +205,12 @@ export class InvoicePeriodReportResponseDto {
     type: InvoiceAnomalyDto,
   })
   anomalies: InvoiceAnomalyDto[];
+
+  @ApiProperty({
+    description:
+      '和綠界發票清單的核對結果，每天清晨更新本期與前一期；尚未核對過為 null。只核對發票，不核對折讓：綠界沒有可依日期列出折讓的 API',
+    nullable: true,
+    type: InvoiceReconciliationDto,
+  })
+  reconciliation: InvoiceReconciliationDto | null;
 }
