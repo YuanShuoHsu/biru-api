@@ -122,6 +122,48 @@ describe('門市與團隊名稱不能只有空白', () => {
     });
   });
 
+  it.each(['a.b', 'a/b', 'a?b', 'a#b', 'a%b', 'a b', '123'])(
+    '建立與更新門市時擋下識別碼 %j',
+    async (slug) => {
+      const responses = [
+        await request('/organization/create', { name: 'X', slug, ...ADDRESS }),
+        await request('/organization/update', {
+          organizationId,
+          data: { slug },
+        }),
+      ];
+
+      for (const response of responses) {
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+          code: 'INVALID_ORGANIZATION_SLUG',
+        });
+      }
+    },
+  );
+
+  it('識別碼可以用中文、連字號與底線', async () => {
+    const response = await request('/organization/update', {
+      organizationId,
+      data: { slug: 'biru-大園_1' },
+    });
+
+    expect(response.status).toBe(200);
+  });
+
+  it('既有識別碼不合格的門市仍能更新其他資料', async () => {
+    await client.query(`update organization set slug = 'a.b' where id = $1`, [
+      organizationId,
+    ]);
+
+    const response = await request('/organization/update', {
+      organizationId,
+      data: { name: 'Biru 2', slug: 'a.b' },
+    });
+
+    expect(response.status).toBe(200);
+  });
+
   it('更新門市時名稱不能改成空白', async () => {
     const response = await request('/organization/update', {
       organizationId,
