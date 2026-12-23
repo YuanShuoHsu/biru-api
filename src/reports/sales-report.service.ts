@@ -240,6 +240,7 @@ export class SalesReportService {
     since: Date,
     until: Date,
     groupBy: ItemSalesReportGroupBy,
+    filter?: SQL,
   ): Promise<SalesReportRowDto[]> {
     const [key, name] = {
       menuItem: [
@@ -359,6 +360,7 @@ export class SalesReportService {
         COALESCE(SUM(line.dislikes) FILTER (WHERE part.is_main), 0)::int AS dislikes
       FROM line
       JOIN ${orderItem} ON ${orderItem.id} = line.order_item_id
+      JOIN ${order} ON ${order.id} = ${orderItem.orderId}
       CROSS JOIN LATERAL (
         WITH add_on AS (
           SELECT
@@ -402,6 +404,7 @@ export class SalesReportService {
       LEFT JOIN ${menuItem} ON ${menuItem.id} = part.menu_item_id
       LEFT JOIN ${catalogItem} ON ${catalogItem.id} = COALESCE(part.catalog_item_id, ${menuItem.catalogItemId})
       LEFT JOIN ${catalogSection} ON ${catalogSection.id} = ${catalogItem.catalogSectionId}
+      WHERE ${filter ?? sql`true`}
       GROUP BY 1
     `);
 

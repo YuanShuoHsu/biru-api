@@ -71,6 +71,7 @@ export const orderItemMovements = (
   WHERE ${and(
     eq(order.sellerId, organizationId),
     isConfirmedRefund,
+    isNull(order.prepaidPlanId),
     gte(refund.createdAt, utcTimestampParam(from)),
     to && lt(refund.createdAt, utcTimestampParam(to)),
   )}

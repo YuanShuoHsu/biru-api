@@ -11,10 +11,12 @@ import { createPGlite } from '../../test/pglite.js';
 import {
   BreakEvenReportService,
   breakEvenRevenueOf,
+  pricedAtSale,
 } from './break-even-report.service.js';
 import type { BreakEvenReportPageQueryDto } from './dto/break-even-report.dto.js';
 import type { PayrollService } from '../payroll/payroll.service.js';
 import type { PayrollSnapshot } from '../db/schema/payroll.js';
+import { payrollPeriod } from '../payroll/payroll-calculation.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { SalesReportService } from './sales-report.service.js';
 
@@ -292,6 +294,42 @@ describe('BreakEvenReportService', () => {
       targetRevenue: 353528.23,
       dailyTargetRevenue: 13093.64,
     });
+  });
+
+  it('charges redeemed prepaid drinks to the month but keeps them and the plans sold out of the cost rate', async () => {
+    const { start, end } = payrollPeriod('2026-10');
+    const before = await service.getBreakEvenReport('tax', october, now);
+    const itemsBefore = await service.itemsOf('tax', start, end);
+    await client.exec(
+      `insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values
+         ('latte-plan', '{"zh-TW":"寄杯"}', 'tax-latte', 10, 100);
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, prepaid_plan_id) values
+         ('bought', '{"name":"客人"}', 'pickup', '97', 'OrderDelivered', 'Cash', 'tax', 1000, '2026-10-09T02:00:00Z'::timestamptz at time zone 'UTC', 'latte-plan'),
+         ('redeemed', '{"name":"客人"}', 'counter', '98', 'OrderDelivered', 'Cash', 'tax', 0, '2026-10-09T03:00:00Z'::timestamptz at time zone 'UTC', null);
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, prepaid_unit_price) values
+         ('bought-plan', 'bought', 'latte-plan', '寄杯', 10, 100, null),
+         ('redeemed-latte', 'redeemed', 'tax-latte', '拿鐵', 3, 0, 105);`,
+    );
+
+    try {
+      const report = await service.getBreakEvenReport('tax', october, now);
+
+      expect(report.revenue).toBe(before.revenue + 1000);
+      expect(report.costOfGoodsSold).toBe(before.costOfGoodsSold * 2);
+      expect(report.costOfGoodsSoldRate).toBe(before.costOfGoodsSoldRate);
+      expect(report.unpricedItems).toBe(0);
+      expect(report.rows.map(({ menuItemId }) => menuItemId)).toEqual([
+        'latte-plan',
+        'tax-latte',
+      ]);
+      expect(await service.itemsOf('tax', start, end, pricedAtSale)).toEqual(
+        itemsBefore,
+      );
+    } finally {
+      await client.exec(
+        `delete from "order" where id in ('bought', 'redeemed'); delete from prepaid_plan where id = 'latte-plan'`,
+      );
+    }
   });
 
   it('costs invoiced purchases, deductible fixed costs and payment fees without their input tax', async () => {
