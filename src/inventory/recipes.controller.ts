@@ -21,6 +21,7 @@ import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interceptor.js';
 import {
   ApiQrCardPdf,
   qrCardPdfFile,
@@ -37,12 +38,11 @@ import {
   RecipeIngredientResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
-import { MenuStockInterceptor } from './menu-stock.interceptor.js';
 import { recipePdfName } from './recipe-pdf.service.js';
 import { RecipesService } from './recipes.service.js';
 
 @ApiTags('inventory')
-@UseInterceptors(MenuStockInterceptor)
+@UseInterceptors(MenuEventsInterceptor)
 @Controller('recipes/:recipeId')
 export class RecipesController {
   constructor(private readonly recipesService: RecipesService) {}
