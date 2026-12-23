@@ -18,7 +18,7 @@ import { join } from 'node:path';
 
 import { createPGlite } from '../../test/pglite.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
-import { type Language } from '../db/schema/enums.js';
+import { type Language, languagesEnum } from '../db/schema/enums.js';
 import * as schema from '../db/schema/index.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -1373,6 +1373,29 @@ describe('MailsService 語系', () => {
     expect(sent[1].subject).toBe('Biru：訂單 A-001 已取消並退款');
     expect(sent[1].html).not.toContain('門市說明');
   });
+
+  it.each(languagesEnum.enumValues)(
+    '%s 的公休通知在訂單金額是 0 元時只說已取消，不提退款',
+    async (lang) => {
+      await service.sendOrderStoreClosed({
+        amount: '0.00',
+        currency: 'TWD',
+        email: 'amy@example.com',
+        lang,
+        note: '颱風',
+        orderNumber: 'A-001',
+        organizationName: 'Biru',
+        pickupTime: new Date('2026-11-21T04:30:00Z'),
+      });
+
+      expect(sent[0].subject).toContain('A-001');
+      expect(sent[0].html).toContain('颱風');
+      expect(sent[0].html).toMatch(/2026/);
+      expect(`${sent[0].subject}${sent[0].html}`).not.toMatch(
+        /\$|退款|refund|返金|환불/i,
+      );
+    },
+  );
 
   it('待退回款項的店長通知寫明退款平台、交易編號與金額，自動退刷失敗時附上綠界訊息', async () => {
     const alert = {

@@ -41,7 +41,7 @@ const WITHOUT_ORDER_PERMISSION = '沒有訂單更新權限時省略';
 export class SpecialHoursAffectedDto {
   @ApiPropertyOptional({
     type: [SpecialHoursAffectedOrderDto],
-    description: `已付款、可經綠界全額退款（信用卡、Apple Pay）的自取訂單；${WITHOUT_ORDER_PERMISSION}`,
+    description: `已付款、可經綠界全額退款（信用卡、Apple Pay）或金額為 0 元的自取訂單；${WITHOUT_ORDER_PERMISSION}`,
   })
   refundOrders?: SpecialHoursAffectedOrderDto[];
 

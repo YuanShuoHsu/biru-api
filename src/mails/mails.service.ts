@@ -2508,6 +2508,7 @@ export class MailsService {
     const lang = this.languageFor(recipientLang ?? undefined);
     const url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
     const options = { lang };
+    const refunded = Number(amount) > 0;
     const translate = {
       args: {
         amount: new Intl.NumberFormat(lang, {
@@ -2531,24 +2532,41 @@ export class MailsService {
 
     await this.send({
       to: email,
-      subject: this.i18n.t('mail.order_store_closed.subject', translate),
+      subject: this.i18n.t(
+        refunded
+          ? 'mail.order_store_closed.subject'
+          : 'mail.order_cancelled.subject',
+        translate,
+      ),
       template,
       context: {
         action: this.i18n.t('mail.order_store_closed.action', options),
         detail: note && this.i18n.t('mail.order_store_closed.note', translate),
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.order_store_closed.intro', translate),
+        intro: this.i18n.t(
+          refunded
+            ? 'mail.order_store_closed.intro'
+            : 'mail.order_store_closed.intro_no_refund',
+          translate,
+        ),
         productName,
         refund_hint: this.i18n.t(
-          'mail.order_store_closed.refund_hint',
+          refunded
+            ? 'mail.order_store_closed.refund_hint'
+            : 'mail.order_cancelled.reorder_hint',
           options,
         ),
         salutation: this.i18n.t(
           'mail.order_store_closed.salutation',
           translate,
         ),
-        title: this.i18n.t('mail.order_store_closed.title', options),
+        title: this.i18n.t(
+          refunded
+            ? 'mail.order_store_closed.title'
+            : 'mail.order_cancelled.title',
+          options,
+        ),
         trouble_hint: this.i18n.t(
           'mail.order_store_closed.trouble_hint',
           options,

@@ -441,7 +441,10 @@ export class SpecialHoursService {
 
       if (pickup.orderStatus === 'OrderPaymentDue')
         affected.unpaidOrders.push(pickup);
-      else if (getRefundChannel(pickup.paymentMethod) === 'ecpay')
+      else if (
+        !Number(pickup.total) ||
+        getRefundChannel(pickup.paymentMethod) === 'ecpay'
+      )
         affected.refundOrders.push(pickup);
       else affected.manualRefundOrders.push(pickup);
     }

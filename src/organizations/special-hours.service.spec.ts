@@ -286,7 +286,9 @@ describe('SpecialHoursService', () => {
       );
       await insertOrder('refunding', at(2, '12:00'));
       await insertOrder('partly', at(2, '12:30'));
+      await insertOrder('free', at(2, '13:30'), 'TWQR');
       await client.exec(`
+        update "order" set discount = subtotal where id = 'free';
         insert into refund (id, order_id, amount, scope, channel, status, reason_code) values
           ('r1', 'refunding', 100, 'full', 'ecpay', 'pending', null),
           ('r2', 'partly', 10, 'partial', 'manual', 'refunded', 'wrongItem')
@@ -294,7 +296,12 @@ describe('SpecialHoursService', () => {
 
       const affected = await service.findAffected('biru', all);
 
-      expect(ids(affected.refundOrders)).toEqual(['card', 'partly', 'closing']);
+      expect(ids(affected.refundOrders)).toEqual([
+        'card',
+        'partly',
+        'free',
+        'closing',
+      ]);
       expect(ids(affected.manualRefundOrders)).toEqual(['twqr', 'late']);
       expect(ids(affected.unpaidOrders)).toEqual(['unpaid']);
       expect(affected.refundOrders?.[0]).toMatchObject({
