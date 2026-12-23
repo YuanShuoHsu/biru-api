@@ -203,6 +203,7 @@ export type I18nTranslations = {
             "payrollBlocked": string;
             "payrollExportTooLarge": string;
             "payrollLocked": string;
+            "payrollReviewed": string;
             "payrollRuleSetMissing": string;
             "payrollSourceChanged": string;
             "payrollTermsRequired": string;

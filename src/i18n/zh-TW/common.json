@@ -109,6 +109,7 @@
     "payrollBlocked": "有待處理項目，不能覆核或發布。",
     "payrollExportTooLarge": "符合條件的薪資單超過 {max} 張，請縮小篩選範圍（例如月份）後再匯出",
     "payrollLocked": "受影響期間已有發布薪資，無法變更。",
+    "payrollReviewed": "這張薪資單已覆核，沒有重新試算；要重算請選擇這位員工單獨試算，會退回草稿。",
     "payrollRuleSetMissing": "尚未載入該月份的投保級距與費率，請聯絡平台管理員。",
     "payrollSourceChanged": "資料已變更，請重新建立薪資草稿。",
     "payrollTermsRequired": "請先建立有效薪資設定。",

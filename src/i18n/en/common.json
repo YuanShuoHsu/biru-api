@@ -109,6 +109,7 @@
     "payrollBlocked": "Resolve the listed issues before review or publication.",
     "payrollExportTooLarge": "More than {max} payslips match. Narrow the filters (for example, by month) and export again.",
     "payrollLocked": "Published payroll exists in the affected period; changes are blocked.",
+    "payrollReviewed": "This payslip has been reviewed, so it was not recalculated. To recalculate it, select this employee on their own; it will return to draft.",
     "payrollRuleSetMissing": "Insurance grades and rates for this month are not available yet. Contact the platform administrator.",
     "payrollSourceChanged": "Source data changed; create a new payroll draft.",
     "payrollTermsRequired": "Create effective payroll terms first.",
