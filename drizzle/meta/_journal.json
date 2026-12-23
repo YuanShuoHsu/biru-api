@@ -2696,6 +2696,13 @@
       "when": 1797994830477,
       "tag": "0384_order_tablet_device",
       "breakpoints": true
+    },
+    {
+      "idx": 385,
+      "version": "7",
+      "when": 1798000621877,
+      "tag": "0385_prepaid_redemption",
+      "breakpoints": true
     }
   ]
 }

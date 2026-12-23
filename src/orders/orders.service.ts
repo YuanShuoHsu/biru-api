@@ -128,6 +128,11 @@ import {
   type OrderFiredEvent,
 } from '../events/order-fired.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
+import {
+  assignPrepaidTickets,
+  releasePrepaidTickets,
+  reservePrepaidTickets,
+} from '../prepaid-plans/prepaid-redemptions.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
@@ -210,6 +215,7 @@ import {
 import { isProblemAwaitingRecheck } from './problem-recheck.js';
 import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
+import { orderTotalsOf } from './order-totals.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -223,7 +229,11 @@ import {
   BOARD_WINDOW_MS,
   PUBLIC_BOARD_MIN_WINDOW_MS,
 } from './order-board-window.js';
-import { paymentUnavailableReason } from './payment-availability.js';
+import {
+  type CashCollector,
+  cashCollectorOf,
+  paymentUnavailableReason,
+} from './payment-availability.js';
 import { pickupHoursError } from './pickup-hours.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import { orderPrepMinutes } from './prep-estimate.js';
@@ -392,6 +402,7 @@ const ORDER_RECEIPT_COLUMNS = {
   discount: true,
   discountCode: true,
   discountCurrency: true,
+  ownCupDiscount: true,
   subtotal: true,
   total: true,
   createdAt: true,
@@ -575,16 +586,23 @@ export class OrdersService {
     });
     if (!found) throw notFoundError('orderNotFound');
 
-    const [expectedPoints, ownCupOrderIds, refundedAmounts, returnedPayments] =
-      await Promise.all([
-        this.pointsService.expectedPoints([found.id]),
-        this.ownCupOrderIdsOf([found.id]),
-        this.findRefundedAmounts([found.id]),
-        this.findReturnedPayments([found.id]),
-      ]);
+    const [
+      cashCollector,
+      expectedPoints,
+      ownCupOrderIds,
+      refundedAmounts,
+      returnedPayments,
+    ] = await Promise.all([
+      found.paymentMethod === 'Cash' ? this.findCashCollector(sellerId) : null,
+      this.pointsService.expectedPoints([found.id]),
+      this.ownCupOrderIdsOf([found.id]),
+      this.findRefundedAmounts([found.id]),
+      this.findReturnedPayments([found.id]),
+    ]);
 
     return {
       ...toActiveInvoice(found),
+      cashCollector,
       customerProvidedCup: ownCupOrderIds.has(found.id),
       expectedPoints: expectedPoints.get(found.id) ?? null,
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
@@ -644,9 +662,15 @@ export class OrdersService {
   async quote(
     organizationSlug: string,
     { items, mode }: OrderQuoteDto,
+    userId: string | null,
   ): Promise<OrderQuoteResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
-    return this.orderPricingService.quoteOrderItems(org.id, items, mode);
+    return this.orderPricingService.quoteOrderItems(
+      org.id,
+      items,
+      mode,
+      userId,
+    );
   }
 
   async estimatePoints(
@@ -669,11 +693,16 @@ export class OrdersService {
             throw error;
           })
       : null;
+    const { discount } = orderTotalsOf(
+      items,
+      await assignPrepaidTickets(this.db, userId, items),
+      applied,
+    );
 
     return {
       expectedPoints: this.pointsService.estimatePoints(
         sumOrderItems(items),
-        applied?.discount ?? 0,
+        discount,
       ),
     };
   }
@@ -683,27 +712,45 @@ export class OrdersService {
     context: { isTablet: boolean; mode: OrderMode },
   ): Promise<PaymentAvailabilityResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
-    const hasCashDevice = await this.hasActiveCashDevice(org.id);
+    const cashCollector = await this.findCashCollector(org.id);
 
     return paymentMethodEnum.enumValues.map((paymentMethod) => ({
       paymentMethod,
       unavailableReason: paymentUnavailableReason(paymentMethod, {
         ...context,
-        hasCashDevice,
+        cashCollector,
       }),
     }));
   }
 
-  private async hasActiveCashDevice(organizationId: string): Promise<boolean> {
-    const device = await this.db.query.cashDevice.findFirst({
-      columns: { id: true },
-      where: and(
-        eq(cashDevice.organizationId, organizationId),
-        eq(cashDevice.status, 'active'),
-      ),
+  private async findCashCollector(
+    organizationId: string,
+  ): Promise<CashCollector | null> {
+    const collectors = await this.findCashCollectors([organizationId]);
+
+    return collectors.get(organizationId) ?? null;
+  }
+
+  private async findCashCollectors(
+    organizationIds: string[],
+  ): Promise<Map<string, CashCollector | null>> {
+    if (!organizationIds.length) return new Map();
+
+    const devices = await this.db.query.cashDevice.findMany({
+      columns: { organizationId: true, status: true },
+      where: inArray(cashDevice.organizationId, organizationIds),
     });
 
-    return !!device;
+    return new Map(
+      organizationIds.map((id) => [
+        id,
+        cashCollectorOf(
+          devices
+            .filter(({ organizationId }) => organizationId === id)
+            .map(({ status }) => status),
+        ),
+      ]),
+    );
   }
 
   private async resolvePickupTime(
@@ -808,8 +855,8 @@ export class OrdersService {
     if (org.closedAt) throw organizationClosedError();
 
     const unavailableReason = paymentUnavailableReason(dto.payment, {
-      hasCashDevice:
-        dto.payment === 'Cash' && (await this.hasActiveCashDevice(org.id)),
+      cashCollector:
+        dto.payment === 'Cash' ? await this.findCashCollector(org.id) : null,
       isTablet: !!tablet,
       mode: dto.mode,
     });
@@ -863,7 +910,12 @@ export class OrdersService {
           userId,
         )
       : null;
-    const total = subtotal - (applied?.discount ?? 0);
+    const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
+      orderTotalsOf(
+        orderItemsData,
+        await assignPrepaidTickets(this.db, userId, orderItemsData),
+        applied,
+      );
 
     const orderId = randomUUID();
     const confirmationNumber = generateConfirmationNumber();
@@ -920,11 +972,16 @@ export class OrdersService {
             sharedCartId: sharedCartOrder?.sharedCartId ?? null,
             tableNumber: isDineIn ? dto.tableNumber : null,
             tabletDeviceId: tablet?.id ?? null,
+            ...(discount > 0 && {
+              discount: discount.toFixed(2),
+              discountCurrency: org.currency,
+            }),
             ...(applied && {
               couponId: applied.coupon.id,
-              discount: applied.discount.toFixed(2),
               discountCode: applied.coupon.code,
-              discountCurrency: org.currency,
+            }),
+            ...(ownCupDiscount > 0 && {
+              ownCupDiscount: ownCupDiscount.toFixed(2),
             }),
             ...(total <= 0 && {
               orderStatus: 'OrderProcessing' as const,
@@ -951,13 +1008,14 @@ export class OrdersService {
               id: i.id,
               addOns: i.addOns,
               cupSeal: i.cupSeal,
-              discount: (applied?.itemDiscounts[index] ?? 0).toFixed(2),
+              discount: itemDiscounts[index].toFixed(2),
               menuItemId: i.menuItemId,
               catalogItemId: i.catalogItemId,
               menuItemName: i.menuItemName,
               modifiers: i.modifiers,
               orderId,
               orderQuantity: i.orderQuantity,
+              prepaidUnitPrice: i.prepaidUnitPrice,
               priceCurrency: i.priceCurrency,
               servingTemperatureLevel: i.servingTemperatureLevel,
               sweetnessLevel: i.sweetnessLevel,
@@ -966,6 +1024,8 @@ export class OrdersService {
             })),
           )
           .returning();
+
+        await reservePrepaidTickets(tx, tickets, orderItemsData);
 
         ({ lowStock, offerStockChanged } =
           await this.inventoryTransactionsService.consume(orderId, tx, {
@@ -1356,17 +1416,34 @@ export class OrdersService {
     ]);
 
     const orderIds = data.map(({ id }) => id);
-    const [expectedPoints, ownCupOrderIds, refundedAmounts, returnedPayments] =
-      await Promise.all([
-        this.pointsService.expectedPoints(orderIds),
-        this.ownCupOrderIdsOf(orderIds),
-        this.findRefundedAmounts(orderIds),
-        this.findReturnedPayments(orderIds),
-      ]);
+    const cashSellerIds = [
+      ...new Set(
+        data
+          .filter(({ paymentMethod }) => paymentMethod === 'Cash')
+          .map(({ seller }) => seller.id),
+      ),
+    ];
+    const [
+      cashCollectors,
+      expectedPoints,
+      ownCupOrderIds,
+      refundedAmounts,
+      returnedPayments,
+    ] = await Promise.all([
+      this.findCashCollectors(cashSellerIds),
+      this.pointsService.expectedPoints(orderIds),
+      this.ownCupOrderIdsOf(orderIds),
+      this.findRefundedAmounts(orderIds),
+      this.findReturnedPayments(orderIds),
+    ]);
 
     return {
       data: data.map((found) => ({
         ...toActiveInvoice(found),
+        cashCollector:
+          found.paymentMethod === 'Cash'
+            ? (cashCollectors.get(found.seller.id) ?? null)
+            : null,
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
         paymentIntegration: paymentIntegrationOf(found.paymentMethod),
@@ -1851,6 +1928,8 @@ export class OrdersService {
           code: discountCode,
           orderId: id,
         });
+
+      if (rule.releasesPrepaidTickets) await releasePrepaidTickets(tx, id);
 
       if (
         rule.restoresInventory &&

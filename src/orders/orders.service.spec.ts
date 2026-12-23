@@ -5,6 +5,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { I18nContext } from 'nestjs-i18n';
 
 import type { SpecialOpeningHours } from '../common/utils/opening-hours.js';
+import type { CashDeviceStatus } from '../db/schema/cash-devices.js';
 import { invoice } from '../db/schema/invoices.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
@@ -95,7 +96,7 @@ const selectChain = (rows: unknown[]) => {
 
 const createService = ({
   applied = null,
-  cashDevice = { id: 'cash-device' },
+  cashDeviceStatuses = ['active'],
   closedAt = null,
   consumeError,
   lowStock = [],
@@ -112,7 +113,7 @@ const createService = ({
     discount: number;
     itemDiscounts: number[];
   } | null;
-  cashDevice?: { id: string } | null;
+  cashDeviceStatuses?: CashDeviceStatus[];
   closedAt?: Date | null;
   consumeError?: Error;
   lowStock?: { id: string; name: Record<string, string> }[];
@@ -144,13 +145,25 @@ const createService = ({
 
   const db = {
     query: {
-      cashDevice: { findFirst: vi.fn().mockResolvedValue(cashDevice) },
+      cashDevice: {
+        findMany: vi.fn().mockResolvedValue(
+          cashDeviceStatuses.map((status) => ({
+            organizationId: ORG_ID,
+            status,
+          })),
+        ),
+      },
       order: {
         findFirst: vi.fn(({ columns }: { columns: object }) =>
           Promise.resolve(
             'idempotencyFingerprint' in columns
               ? replayed
-              : { id: 'receipt', invoices: [], items: [] },
+              : {
+                  id: 'receipt',
+                  invoices: [],
+                  items: [],
+                  paymentMethod: 'Cash',
+                },
           ),
         ),
       },
@@ -260,8 +273,10 @@ describe('OrdersService.createOrder', () => {
       expect(db.transaction).not.toHaveBeenCalled();
     });
 
-    it('門市沒有啟用中的現金機台時不能付現金', async () => {
-      const { db, service } = createService({ cashDevice: null });
+    it('門市的現金機台都停用時不能付現金', async () => {
+      const { db, service } = createService({
+        cashDeviceStatuses: ['inactive'],
+      });
 
       await expect(
         service.createOrder(
@@ -276,8 +291,11 @@ describe('OrdersService.createOrder', () => {
       expect(db.transaction).not.toHaveBeenCalled();
     });
 
-    it('門市有啟用中的現金機台時可以付現金', async () => {
-      const { service } = createService();
+    it.each([
+      ['staff', []],
+      ['cashDevice', ['active']],
+    ] as const)('可以付現金，由 %s 收', async (cashCollector, statuses) => {
+      const { service } = createService({ cashDeviceStatuses: [...statuses] });
 
       await expect(
         service.createOrder(
@@ -288,13 +306,13 @@ describe('OrdersService.createOrder', () => {
           null,
           sessionOf('counter'),
         ),
-      ).resolves.toMatchObject({ id: 'receipt' });
+      ).resolves.toMatchObject({ cashCollector, id: 'receipt' });
     });
 
     it('付現的訂單送出後機台才停用，重送仍回原本的訂單', async () => {
       const dto = dtoOf({ payment: 'Cash' });
       const { service } = createService({
-        cashDevice: null,
+        cashDeviceStatuses: ['inactive'],
         replayed: {
           id: 'receipt',
           idempotencyFingerprint: fingerprintOf(dto),
@@ -1260,12 +1278,13 @@ describe('OrdersService.quote', () => {
     orderPricingService.quoteOrderItems.mockResolvedValue(quote);
 
     await expect(
-      service.quote('slug', { items: [], mode: 'pickup' }),
+      service.quote('slug', { items: [], mode: 'pickup' }, 'ann'),
     ).resolves.toEqual(quote);
     expect(orderPricingService.quoteOrderItems).toHaveBeenCalledWith(
       ORG_ID,
       [],
       'pickup',
+      'ann',
     );
   });
 });

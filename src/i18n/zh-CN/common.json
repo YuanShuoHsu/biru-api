@@ -234,6 +234,7 @@
     "notGrantable": "此优惠券非贵店专属，无法发放",
     "notYetValid": "优惠码尚未生效",
     "organizationClosed": "所选店家已停业，无法设为适用店家",
+    "ownCupReserved": "自带杯优惠券由系统发放，不能自行创建或修改",
     "perUserLimitReached": "您已使用过此优惠码",
     "percentageTooHigh": "百分比折扣不能超过 100",
     "pointsOnly": "此优惠码需以猫罐头兑换后才能使用",
@@ -309,6 +310,7 @@
     "importRowsInvalid": "部分行有错误，整个文件都没有写入，请修正后再导入",
     "importSupplierNotFound": "找不到这个名称的供应商，请先建立供应商或确认名称",
     "importUnitCodeOnUpdate": "已有食材的计量单位不能通过导入修改，库存与食谱用量不会随之换算，请到后台编辑该食材",
+    "importUnlimitedStockRecount": "不限量的已有食材不能通过导入改回追踪库存，因为需要同时重新盘点，请到后台编辑该食材",
     "importValueInvalid": "“{column}”字段的值无效"
   },
   "inventory": {
@@ -360,6 +362,7 @@
     "receiptQuantityRequired": "每一项请填写包装数或数量其中之一",
     "receiptSourcedIngredient": "这项食材由来源食谱制成，请用制作批次入库，不能点收进货",
     "receiptSupplierMismatch": "供应商与采购单的供应商不一致",
+    "recipeInUseAsPackaging": "这份食谱仍用在外带包材。请先在外带包材改选其他食谱或取消设置",
     "recipeInUseAsSource": "以下自制食材仍以这份食谱为来源食谱：{names}。请先在这些食材取消来源食谱",
     "recipeIngredientExists": "这项材料已经加入过了",
     "recipeIngredientNotFound": "找不到这项食谱材料，可能已被移除",
@@ -509,6 +512,8 @@
     "discount": "折扣",
     "notInvoice": "非统一发票，不能兑奖",
     "orderNumber": "订单 {orderNumber}",
+    "ownCupDiscount": "自带杯优惠",
+    "prepaid": "已用预购券",
     "refunded": "已退款",
     "refundedQuantity": "已退 {quantity} 份",
     "servingTemperatureLevels": {
@@ -586,6 +591,9 @@
     "pickupTooCloseToClosing": "这个取餐时间太接近打烊，请重新选择",
     "pickupTooFarAhead": "这个取餐时间超出可预订的范围，请重新选择",
     "pickupTooSoon": "这个取餐时间已来不及准备，请重新选择",
+    "prepaidQuantityInvalid": "用券的份数不能超过这个商品的数量",
+    "prepaidTicketMembersOnly": "请先登录会员，才能使用寄杯或餐券",
+    "prepaidTicketsInsufficient": "“{name}”可用的券不够，请减少用券的份数",
     "qrCardPdfTooLong": "门店名称太长，二维码放不进卡片，请缩短门店名称后重试",
     "qrCardPdfUnsupportedCharacter": "二维码卡片 PDF 无法印出这些字符：{text}，请修改后重试",
     "statusChanged": "订单状态已变更，请刷新后再试",
@@ -616,7 +624,6 @@
   "prepaidPlans": {
     "catalogItemDiscontinued": "品牌已停止供应这个商品，不能创建预购券方案",
     "catalogItemNotFound": "找不到这个品牌商品；单店独家的商品不能创建预购券方案",
-    "comboUnsupported": "套餐还不能创建预购券方案",
     "inUse": "已有人购买过该方案，不能删除，请改为停止销售",
     "notFound": "找不到该预购券方案",
     "unavailable": "该门店目前不能购买此预购券方案"

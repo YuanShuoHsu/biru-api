@@ -248,6 +248,11 @@ const createService = ({
     select: vi.fn(() => {
       const chain = {
         from: () => chain,
+        innerJoin: () => ({
+          where: () => ({
+            orderBy: () => ({ for: () => Promise.resolve([]) }),
+          }),
+        }),
         where: () =>
           Object.assign(Promise.resolve(current ? [current] : []), {
             for: () => Promise.resolve(current ? [current] : []),

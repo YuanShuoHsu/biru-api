@@ -396,6 +396,14 @@ export class IngredientImportService {
             ...(existing && existing.unitCode !== unitCode
               ? [importRowError('importUnitCodeOnUpdate', 'unitCode')]
               : []),
+            ...(existing?.unlimitedStock && data.unlimitedStock === false
+              ? [
+                  importRowError(
+                    'importUnlimitedStockRecount',
+                    'unlimitedStock',
+                  ),
+                ]
+              : []),
             ...(data.sourced || supplierMatches === 1
               ? []
               : [

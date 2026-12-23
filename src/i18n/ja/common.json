@@ -234,6 +234,7 @@
     "notGrantable": "このクーポンは自店舗専用ではないため、配布できません",
     "notYetValid": "このクーポンコードはまだ有効ではありません",
     "organizationClosed": "選択した店舗は営業終了しているため、適用店舗に設定できません",
+    "ownCupReserved": "マイカップクーポンはシステムが発行するため、作成や編集はできません",
     "perUserLimitReached": "このクーポンコードは既にご利用済みです",
     "percentageTooHigh": "パーセント割引は100を超えられません",
     "pointsOnly": "このクーポンコードはねこ缶と交換してからご利用いただけます",
@@ -309,6 +310,7 @@
     "importRowsInvalid": "一部の行にエラーがあるため、ファイル全体を保存しませんでした。修正してからもう一度インポートしてください",
     "importSupplierNotFound": "この名前の仕入先が見つかりません。先に仕入先を作成するか、名前を確認してください",
     "importUnitCodeOnUpdate": "既存の食材の計量単位はインポートで変更できません。在庫とレシピの使用量は換算されないため、管理画面でその食材を編集してください",
+    "importUnlimitedStockRecount": "在庫制限なしの既存の食材は、同時に棚卸しが必要なため、インポートで在庫管理に戻せません。管理画面でその食材を編集してください",
     "importValueInvalid": "「{column}」列の値が無効です"
   },
   "inventory": {
@@ -360,6 +362,7 @@
     "receiptQuantityRequired": "各品目に包装数または数量のどちらか一方を入力してください",
     "receiptSourcedIngredient": "この食材は元レシピから作るため入荷できません。仕込みとして記録してください",
     "receiptSupplierMismatch": "仕入先が発注書の仕入先と一致しません",
+    "recipeInUseAsPackaging": "このレシピはまだ持ち帰り資材に使われています。先に持ち帰り資材で別のレシピを選ぶか、設定を外してください",
     "recipeInUseAsSource": "次の自家製食材がまだこのレシピを元レシピにしています：{names}。先にこれらの食材から元レシピを外してください",
     "recipeIngredientExists": "この材料はすでに追加されています",
     "recipeIngredientNotFound": "レシピの材料が見つかりません。削除された可能性があります",
@@ -509,6 +512,8 @@
     "discount": "割引",
     "notInvoice": "統一発票ではありません（抽選対象外）",
     "orderNumber": "注文 {orderNumber}",
+    "ownCupDiscount": "マイカップ割引",
+    "prepaid": "前売り券使用",
     "refunded": "返金済み",
     "refundedQuantity": "{quantity} 点返金済み",
     "servingTemperatureLevels": {
@@ -586,6 +591,9 @@
     "pickupTooCloseToClosing": "この受取時間は閉店時間に近すぎます。別の時間を選択してください",
     "pickupTooFarAhead": "この受取時間は予約可能な範囲を超えています。別の時間を選択してください",
     "pickupTooSoon": "この受取時間では準備が間に合いません。別の時間を選択してください",
+    "prepaidQuantityInvalid": "前売り券の使用枚数は、この商品の数量を超えることはできません",
+    "prepaidTicketMembersOnly": "前売り券を使用するにはログインしてください",
+    "prepaidTicketsInsufficient": "「{name}」に使用できる前売り券が足りません。使用枚数を減らしてください",
     "qrCardPdfTooLong": "店舗名が長すぎて、QRコードがカードに収まりません。店舗名を短くしてからもう一度お試しください",
     "qrCardPdfUnsupportedCharacter": "QRカードPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
     "statusChanged": "注文のステータスが変更されました。ページを更新してもう一度お試しください",
@@ -616,7 +624,6 @@
   "prepaidPlans": {
     "catalogItemDiscontinued": "ブランドがこの商品の提供を終了したため、前売り券プランを作成できません",
     "catalogItemNotFound": "このブランドカタログの商品が見つかりません。店舗限定の商品には前売り券プランを作成できません",
-    "comboUnsupported": "セットの前売り券プランはまだ作成できません",
     "inUse": "このプランは購入済みのお客様がいるため削除できません。販売停止にしてください",
     "notFound": "この前売り券プランが見つかりません",
     "unavailable": "この店舗では現在この前売り券プランを購入できません"

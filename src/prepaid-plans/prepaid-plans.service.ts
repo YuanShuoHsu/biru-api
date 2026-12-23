@@ -10,6 +10,7 @@ import {
   exists,
   inArray,
   isNotNull,
+  sql,
   type SQL,
 } from 'drizzle-orm';
 
@@ -17,7 +18,7 @@ import { listingStillSold } from '../catalog/listing-still-sold.js';
 import { organizationClosedError } from '../common/utils/organization-closure.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
 import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
-import { catalogItem, catalogItemComboGroup } from '../db/schema/catalog.js';
+import { catalogItem } from '../db/schema/catalog.js';
 import type { Language } from '../db/schema/enums.js';
 import { menu, menuItem } from '../db/schema/menus.js';
 import { order } from '../db/schema/orders.js';
@@ -103,13 +104,6 @@ export class PrepaidPlansService {
     if (!item || item.ownerOrganizationId)
       throw badRequestError('catalogItemNotFound');
     if (item.discontinued) throw badRequestError('catalogItemDiscontinued');
-    if (
-      await this.db.$count(
-        catalogItemComboGroup,
-        eq(catalogItemComboGroup.catalogItemId, dto.catalogItemId),
-      )
-    )
-      throw badRequestError('comboUnsupported');
 
     const id = randomUUID();
     await this.db
@@ -243,6 +237,7 @@ export class PrepaidPlansService {
     const tickets = await this.db
       .select({
         id: prepaidTicket.id,
+        isReserved: sql<boolean>`${prepaidTicket.redemptionItemId} IS NOT NULL AND ${prepaidTicket.redeemedAt} IS NULL`,
         orderId: prepaidTicket.orderId,
         status: prepaidTicket.status,
         ticketNo: prepaidTicket.ticketNo,
@@ -262,8 +257,9 @@ export class PrepaidPlansService {
       purchasedAt: paymentDate ?? orderDate,
       tickets: tickets
         .filter(({ orderId }) => orderId === purchase.orderId)
-        .map(({ id, status, ticketNo, type }) => ({
+        .map(({ id, isReserved, status, ticketNo, type }) => ({
           id,
+          isReserved,
           status,
           ticketNo,
           type,
