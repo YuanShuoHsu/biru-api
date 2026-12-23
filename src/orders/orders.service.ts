@@ -276,6 +276,12 @@ const PAYMENT_DEADLINE = sql`GREATEST(
   )
 )`.mapWith(order.createdAt);
 
+// 收款後又退回待付款的現金單可能早已過了期限，不留時間會馬上被取消
+const RECONCILE_DEADLINE = sql`CASE WHEN ${eq(order.paymentMethod, 'Cash')}
+  THEN GREATEST(${PAYMENT_DEADLINE}, ${order.updatedAt} + make_interval(secs => ${MIN_PAYMENT_WINDOW_MS / 1000}))
+  ELSE ${PAYMENT_DEADLINE}
+END`.mapWith(order.createdAt);
+
 export const paymentDeadlineOf = (
   createdAt: Date,
   pickupTime: Date | null,
@@ -2377,7 +2383,7 @@ export class OrdersService {
       confirmationNumber: order.confirmationNumber,
       id: order.id,
       orderStatus: order.orderStatus,
-      paymentDeadline: PAYMENT_DEADLINE,
+      paymentDeadline: RECONCILE_DEADLINE,
       paymentMethod: order.paymentMethod,
     };
 
@@ -2388,7 +2394,7 @@ export class OrdersService {
         or(
           and(
             eq(order.orderStatus, 'OrderPaymentDue'),
-            lt(PAYMENT_DEADLINE, utcTimestampParam(new Date(now))),
+            lt(RECONCILE_DEADLINE, utcTimestampParam(new Date(now))),
           ),
           isProblemAwaitingRecheck(now),
         ),
