@@ -81,7 +81,6 @@ import {
   MAX_DAILY_WORK_SECONDS,
   NOTICE_TERMINATION_REASONS,
   punchLeewayMs,
-  scheduledWorkSeconds,
   summarizeEvents,
   unreviewedOvertime,
   weekStartOfDate,
@@ -901,7 +900,12 @@ export class AttendanceRequestsService {
       ...interval,
     });
     if (dto.status === 'approved')
-      await this.assertOvertimeFits(tx, shift, interval);
+      await this.assertOvertimeFits(
+        tx,
+        shift,
+        interval,
+        overtime.filter((request) => request.status === 'approved'),
+      );
     const reviewedAt = new Date();
     const [request] = await tx
       .insert(attendanceRequest)
@@ -1023,38 +1027,20 @@ export class AttendanceRequestsService {
     );
   }
 
-  private async overtimeSeconds(
-    tx: Transaction,
-    employeeId: string,
-    scope: SQL,
-  ) {
-    const [{ seconds }] = await tx
-      .select({
-        seconds: sql<number>`COALESCE(SUM(EXTRACT(EPOCH FROM (${attendanceRequest.endsAt} - ${attendanceRequest.startsAt}))), 0)::int`,
-      })
-      .from(attendanceRequest)
-      .where(
-        and(
-          eq(attendanceRequest.employeeId, employeeId),
-          eq(attendanceRequest.kind, 'overtime'),
-          inArray(attendanceRequest.status, blockingRequestStatuses),
-          scope,
-        ),
-      );
-    return seconds;
-  }
-
   private async assertOvertimeFits(
     tx: Transaction,
     shift: AttendanceShiftRow,
     interval: { endsAt: Date; startsAt: Date },
+    approvedOvertime: { endsAt: Date; startsAt: Date }[] = [],
   ) {
     const workday = shift.dayKind === 'workday';
-    const adjacent =
-      interval.startsAt.getTime() === shift.endsAt.getTime() ||
-      interval.endsAt.getTime() === shift.startsAt.getTime();
+    const touches = (other: { endsAt: Date; startsAt: Date }) =>
+      interval.startsAt.getTime() === other.endsAt.getTime() ||
+      interval.endsAt.getTime() === other.startsAt.getTime();
     const inside =
       interval.startsAt >= shift.startsAt && interval.endsAt <= shift.endsAt;
+    const adjacent =
+      touches(shift) || (!inside && approvedOvertime.some(touches));
     if (workday ? !adjacent : !adjacent && !inside)
       throw badRequestError('invalidInterval');
     const [protection] = await tx
@@ -1076,35 +1062,26 @@ export class AttendanceRequestsService {
       )
     )
       throw badRequestError('maternalNightWork');
-    const seconds =
-      (interval.endsAt.getTime() - interval.startsAt.getTime()) / 1000;
-    if (shift.dayKind !== 'regularLeave') {
-      const sameShift = await this.overtimeSeconds(
-        tx,
-        shift.employeeId,
-        eq(attendanceRequest.shiftId, shift.id),
-      );
-      if (
-        (adjacent ? scheduledWorkSeconds(shift) : 0) + sameShift + seconds >
-        MAX_DAILY_WORK_SECONDS
-      )
-        throw badRequestError('dailyHoursExceeded');
-    }
-    const month = platformDateString(shift.startsAt).slice(0, 7);
+    const date = platformDateString(shift.startsAt);
+    const month = date.slice(0, 7);
     const planned = await loadPlannedOvertimeInputs(
       tx,
       shift.organizationId,
       shift.employeeId,
       [month],
     );
-    const violation = overtimeLimitViolation(
-      plannedWorkDays(planned.shifts, [
-        ...planned.overtime,
-        { shiftId: shift.id, ...interval },
-      ]),
-      planned.limits,
-      [month],
-    );
+    const days = plannedWorkDays(planned.shifts, [
+      ...planned.overtime,
+      { shiftId: shift.id, ...interval },
+    ]);
+    if (
+      shift.dayKind !== 'regularLeave' &&
+      days.some(
+        (day) => day.date === date && day.seconds > MAX_DAILY_WORK_SECONDS,
+      )
+    )
+      throw badRequestError('dailyHoursExceeded');
+    const violation = overtimeLimitViolation(days, planned.limits, [month]);
     if (violation) throw badRequestError(violation);
   }
 
