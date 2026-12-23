@@ -593,17 +593,45 @@ describe('IngredientImportService', () => {
       },
     );
 
-    it('填別的食譜就改綁', async () => {
+    it('填別的食譜就改綁，並回傳原本綁定的食譜', async () => {
       await seedSyrup();
       await seedRecipe('brown-recipe', '黑糖漿');
 
-      await run(csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`));
+      const same = csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,糖漿`);
+      expect((await run(same, { dryRun: true })).rows[0]).not.toHaveProperty(
+        'replacedRecipe',
+      );
 
+      const { rows } = await run(
+        csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`),
+      );
+
+      expect(rows).toEqual([
+        {
+          row: 2,
+          action: 'update',
+          errors: [],
+          name: '糖漿',
+          replacedRecipe: '糖漿',
+        },
+      ]);
       expect(await ingredientNamed('糖漿')).toMatchObject({
         id: 'syrup',
         note: '冷藏',
         recipeId: 'brown-recipe',
       });
+    });
+
+    it('原本的食譜沒有繁體中文名稱時，回傳其他語言的名稱', async () => {
+      await seedSyrup();
+      await db.update(recipe).set({ name: { en: 'Syrup' } });
+      await seedRecipe('brown-recipe', '黑糖漿');
+
+      const { rows } = await run(
+        csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`),
+      );
+
+      expect(rows[0]).toMatchObject({ replacedRecipe: 'Syrup' });
     });
 
     it('採購欄位、保存天數與標示有填時回報每一欄', async () => {
