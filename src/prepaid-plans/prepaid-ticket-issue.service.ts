@@ -157,6 +157,17 @@ export class PrepaidTicketIssueService {
       return;
     }
 
+    await this.applyIssueResult(orderId, merchantTradeNo, found.paidQuantity, {
+      reissue: issueRequestedAt.getTime() < Date.now() - ISSUE_GRACE_MS,
+    });
+  }
+
+  private async applyIssueResult(
+    orderId: string,
+    merchantTradeNo: string,
+    paidQuantity: number,
+    { reissue, rejection }: { reissue: boolean; rejection?: string },
+  ): Promise<void> {
     const result = await this.ecpayTicketService
       .findOrder(merchantTradeNo)
       .catch((error: unknown) => {
@@ -167,10 +178,12 @@ export class PrepaidTicketIssueService {
     if (result instanceof EcpayRejectedError || result.status === 'failed') {
       await this.recordFailure(
         orderId,
-        (result instanceof EcpayRejectedError
-          ? result.message
-          : result.remark) || '綠界發行失敗',
-        issueRequestedAt.getTime() < Date.now() - ISSUE_GRACE_MS,
+        rejection ||
+          (result instanceof EcpayRejectedError
+            ? result.message
+            : result.remark) ||
+          '綠界發行失敗',
+        reissue,
       );
 
       return;
@@ -185,7 +198,7 @@ export class PrepaidTicketIssueService {
       return;
     }
 
-    await this.saveTickets(orderId, found.paidQuantity, result);
+    await this.saveTickets(orderId, paidQuantity, result);
   }
 
   private async requestIssue(
@@ -212,7 +225,11 @@ export class PrepaidTicketIssueService {
       // 其他錯誤不知道綠界收到了沒，保留送出時間，下次先查詢
       if (!(error instanceof EcpayRejectedError)) throw error;
 
-      await this.recordFailure(orderId, error.message, true);
+      // 之前送出的那次可能其實已發行，重送才因訂單編號重複被拒絕
+      await this.applyIssueResult(orderId, merchantTradeNo, ticket.count, {
+        reissue: true,
+        rejection: error.message,
+      });
     }
   }
 
