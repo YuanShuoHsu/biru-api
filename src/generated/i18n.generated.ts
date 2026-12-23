@@ -27,6 +27,7 @@ export type I18nTranslations = {
         "INVALID_DINE_IN_TABLE_COUNT": string;
         "INVALID_EMAIL_OR_PASSWORD": string;
         "INVALID_IMAGE": string;
+        "INVALID_ORGANIZATION_SLUG": string;
         "INVALID_PASSWORD": string;
         "INVALID_SESSION_TOKEN": string;
         "INVALID_TOKEN": string;
