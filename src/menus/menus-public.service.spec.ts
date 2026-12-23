@@ -540,6 +540,54 @@ describe('PublicMenusService.findOrderMenu', () => {
     }
   });
 
+  it('品項與加購品項回傳各杯型的最高值、咖啡因等級與原料產地', async () => {
+    const db = drizzle(client, { schema });
+    const regular = {
+      cupSize: '12oz' as const,
+      caffeineMaxMg: 150,
+      sugarMaxG: 39,
+      caloriesMaxKcal: 298,
+    };
+    const large = {
+      cupSize: '16oz' as const,
+      caffeineMaxMg: 234,
+      sugarMaxG: 53,
+      caloriesMaxKcal: null,
+    };
+    const ingredientOrigins = { coffee: ['CO', 'BR'] };
+    await db
+      .update(catalogItem)
+      .set({ drinkFacts: [large, regular], ingredientOrigins })
+      .where(eq(catalogItem.id, 'latte'));
+
+    try {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+      const latte = sections.get('drinks')?.menuItems[0];
+      const oolong = sections.get('tea')?.menuItems[0];
+
+      for (const item of [latte, oolong?.addOns[0].menuItems[0]])
+        expect(item).toMatchObject({
+          drinkFacts: [
+            { ...regular, caffeineLevel: 'Yellow' },
+            { ...large, caffeineLevel: 'Red' },
+          ],
+          caffeineLevel: 'Red',
+          ingredientOrigins,
+        });
+      expect(oolong).toMatchObject({
+        drinkFacts: [],
+        caffeineLevel: null,
+        ingredientOrigins: null,
+      });
+    } finally {
+      await db
+        .update(catalogItem)
+        .set({ drinkFacts: [], ingredientOrigins: null })
+        .where(eq(catalogItem.id, 'latte'));
+    }
+  });
+
   it('品項與加購品項回傳在這個品項停用的選項 id，沒有停用的為空陣列', async () => {
     const db = drizzle(client, { schema });
     await db.insert(catalogItemExcludedModifier).values({

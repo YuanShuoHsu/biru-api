@@ -19,6 +19,8 @@ import {
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
 
+import { DrinkFactsDto, IngredientOriginsDto } from './drink-facts.dto.js';
+
 export class CatalogItemAddOnResponseDto {
   @ApiProperty({ nullable: true, type: String })
   catalogItemId: string | null;
@@ -90,6 +92,19 @@ export class CatalogItemResponseDto {
   @ApiPropertyOptional({ type: NutritionInformationDto })
   nutrition: NutritionInformationDto | null;
 
+  @ApiProperty({
+    description: '飲品各杯型的整杯咖啡因、糖量與熱量最高值；空陣列為還沒填',
+    type: [DrinkFactsDto],
+  })
+  drinkFacts: DrinkFactsDto[];
+
+  @ApiProperty({
+    description: '茶、咖啡原料的原產地；不含茶和咖啡或還沒填時為 null',
+    nullable: true,
+    type: IngredientOriginsDto,
+  })
+  ingredientOrigins: IngredientOriginsDto | null;
+
   @ApiProperty({ type: LocalizedTextDto })
   name: LocalizedText;
 
@@ -156,8 +171,16 @@ export class CatalogItemResponseDto {
   updatedAt: Date;
 }
 
+export class CatalogItemListRowDto extends CatalogItemResponseDto {
+  @ApiProperty({
+    description:
+      '是飲品（有供應溫度），且有客人能選的杯型還沒填滿咖啡因、糖量與熱量',
+  })
+  drinkFactsMissing: boolean;
+}
+
 export class CatalogItemListResponseDto {
-  @ApiProperty({ type: [CatalogItemResponseDto] })
-  data: CatalogItemResponseDto[];
+  @ApiProperty({ type: [CatalogItemListRowDto] })
+  data: CatalogItemListRowDto[];
   @ApiProperty() total: number;
 }

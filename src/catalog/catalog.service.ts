@@ -19,6 +19,7 @@ import { I18nContext } from 'nestjs-i18n';
 import { v4 as uuidv4 } from 'uuid';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
+import { DEFAULT_CUP_SIZE } from '../common/constants/serving-temperature.js';
 import {
   isCheckViolation,
   isUniqueViolation,
@@ -206,6 +207,10 @@ type WithItemLinks<T> = T & {
   modifierGroupIds: string[];
   excludedModifierIds: string[];
   addOns: ItemAddOn[];
+};
+
+type CatalogItemListRow = WithItemLinks<CatalogItem> & {
+  drinkFactsMissing: boolean;
 };
 
 const itemLinksQuery = {
@@ -1473,7 +1478,7 @@ export class CatalogService {
       .catch(rethrowSpiceLevelConstraint);
   }
 
-  async items(catalogSectionId: string): Promise<WithItemLinks<CatalogItem>[]> {
+  async items(catalogSectionId: string): Promise<CatalogItemListRow[]> {
     const found = await this.db.query.catalogSection.findFirst({
       where: eq(catalogSection.id, catalogSectionId),
       columns: { id: true },
@@ -1486,16 +1491,58 @@ export class CatalogService {
       orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
     });
 
-    return rows.map(withItemLinks);
+    return this.withDrinkFactsMissing(rows.map(withItemLinks));
   }
 
-  async allItems(): Promise<WithItemLinks<CatalogItem>[]> {
+  async allItems(): Promise<CatalogItemListRow[]> {
     const rows = await this.db.query.catalogItem.findMany({
       ...itemLinksQuery,
       orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
     });
 
-    return rows.map(withItemLinks);
+    return this.withDrinkFactsMissing(rows.map(withItemLinks));
+  }
+
+  private async withDrinkFactsMissing(
+    items: WithItemLinks<CatalogItem>[],
+  ): Promise<CatalogItemListRow[]> {
+    const cupModifiers = await this.db
+      .select({
+        id: catalogModifier.id,
+        catalogModifierGroupId: catalogModifier.catalogModifierGroupId,
+        cupSize: catalogModifier.cupSize,
+      })
+      .from(catalogModifier)
+      .where(isNotNull(catalogModifier.cupSize));
+
+    return items.map((item) => {
+      const cupSizes = [
+        DEFAULT_CUP_SIZE,
+        ...cupModifiers
+          .filter(
+            ({ catalogModifierGroupId, id }) =>
+              item.modifierGroupIds.includes(catalogModifierGroupId) &&
+              !item.excludedModifierIds.includes(id),
+          )
+          .map(({ cupSize }) => cupSize),
+      ];
+
+      return {
+        ...item,
+        drinkFactsMissing:
+          item.servingTemperatures.length > 0 &&
+          cupSizes.some(
+            (size) =>
+              !item.drinkFacts.some(
+                ({ cupSize, caffeineMaxMg, sugarMaxG, caloriesMaxKcal }) =>
+                  cupSize === size &&
+                  caffeineMaxMg !== null &&
+                  sugarMaxG !== null &&
+                  caloriesMaxKcal !== null,
+              ),
+          ),
+      };
+    });
   }
 
   async item(id: string): Promise<WithItemLinks<CatalogItem>> {
