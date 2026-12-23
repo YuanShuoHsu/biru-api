@@ -282,6 +282,7 @@ export class InventoryTransactionsService {
         .select({ total: count() })
         .from(inventoryTransaction)
         .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
+        .leftJoin(user, eq(user.id, inventoryTransaction.createdBy))
         .where(where),
     ]);
 
@@ -401,6 +402,8 @@ export class InventoryTransactionsService {
           ilike(inventoryTransaction.note, `%${escapeLike(value)}%`),
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
           ilike(order.confirmationNumber, `%${escapeLike(value)}%`),
+          ilike(user.name, `%${escapeLike(value)}%`),
+          ilike(user.email, `%${escapeLike(value)}%`),
           ilike(
             localTimeText(inventoryTransaction.createdAt),
             `%${escapeLike(value)}%`,
@@ -414,12 +417,15 @@ export class InventoryTransactionsService {
         inventoryTransaction,
         balance: ledger.balance,
         confirmationNumber: order.confirmationNumber,
+        createdByEmail: user.email,
+        createdByName: user.name,
         orderNumber: order.orderNumber,
         reason,
       })
       .from(inventoryTransaction)
       .innerJoin(ledger, eq(ledger.id, inventoryTransaction.id))
       .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
+      .leftJoin(user, eq(user.id, inventoryTransaction.createdBy))
       .where(where)
       .orderBy(...orderBy);
 
@@ -432,12 +438,16 @@ export class InventoryTransactionsService {
       inventoryTransaction: { unitCost, ...row },
       balance,
       confirmationNumber,
+      createdByEmail,
+      createdByName,
       orderNumber,
       reason,
     }: {
       inventoryTransaction: InventoryTransaction;
       balance: string;
       confirmationNumber: string | null;
+      createdByEmail?: string | null;
+      createdByName?: string | null;
       orderNumber: string | null;
       reason: InventoryTransactionReason;
     }): InventoryTransactionResponseDto => ({
@@ -445,6 +455,8 @@ export class InventoryTransactionsService {
       ...(canReadPurchasing && { unitCost }),
       balance,
       confirmationNumber,
+      createdByEmail,
+      createdByName,
       orderNumber,
       reason,
     });

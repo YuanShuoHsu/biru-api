@@ -713,6 +713,8 @@
       "closing": "期末",
       "consumed": "耗用",
       "createdAt": "建立時間",
+      "createdByEmail": "操作人信箱",
+      "createdByName": "操作人",
       "customerEmail": "顧客電子信箱",
       "customerName": "顧客姓名",
       "customerTelephone": "顧客電話",

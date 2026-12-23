@@ -713,6 +713,8 @@
       "closing": "Closing",
       "consumed": "Consumed",
       "createdAt": "Created at",
+      "createdByEmail": "Operator email",
+      "createdByName": "Operator",
       "customerEmail": "Customer email",
       "customerName": "Customer name",
       "customerTelephone": "Customer phone",

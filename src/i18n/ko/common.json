@@ -713,6 +713,8 @@
       "closing": "기말 재고",
       "consumed": "소모",
       "createdAt": "생성 일시",
+      "createdByEmail": "담당자 이메일",
+      "createdByName": "담당자",
       "customerEmail": "고객 이메일",
       "customerName": "고객 이름",
       "customerTelephone": "고객 전화번호",
