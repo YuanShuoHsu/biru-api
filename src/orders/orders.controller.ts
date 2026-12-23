@@ -30,11 +30,11 @@ import {
 import type { Request, Response } from 'express';
 
 import { I18nLang } from 'nestjs-i18n';
+import type { Auth } from '../auth/index.js';
 import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
-import type { Auth } from '../auth/index.js';
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
 import { toLanguage } from '../common/utils/language.js';

@@ -23,7 +23,7 @@ import type { CreateOrderDto } from './dto/create-order.dto.js';
 import { issueOrderQrSession } from './order-qr-token.js';
 import type { OrderQrService } from './order-qr.service.js';
 import type { OrderPricingService } from './order-pricing.service.js';
-import { OrdersService } from './orders.service.js';
+import { OrdersService, toOrderViewer } from './orders.service.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import type { PrepEstimateService } from './prep-estimate.service.js';
 
@@ -1346,6 +1346,22 @@ describe('OrdersService.estimatePoints', () => {
       service.estimatePoints('slug', { ...dto, discountCode: 'nope' }, null),
     ).rejects.toThrow('db');
     expect(pointsService.estimatePoints).not.toHaveBeenCalled();
+  });
+});
+
+describe('toOrderViewer', () => {
+  it.each([
+    ['twoFactor', true],
+    ['passkey', true],
+    ['password', false],
+    ['social', false],
+  ])('以 %s 登入時 hasTwoFactorSession 為 %s', (loginMethod, expected) => {
+    expect(
+      toOrderViewer({
+        user: { id: 'staff', role: 'user', twoFactorEnabled: true },
+        session: { loginMethod },
+      } as unknown as Parameters<typeof toOrderViewer>[0]),
+    ).toEqual({ id: 'staff', role: 'user', hasTwoFactorSession: expected });
   });
 });
 
