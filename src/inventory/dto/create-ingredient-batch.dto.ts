@@ -1,12 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { Transform } from 'class-transformer';
 import {
   IsISO8601,
   IsNumberString,
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
 } from 'class-validator';
+
+import { trim } from '../../common/utils/trim.js';
 
 export class CreateIngredientBatchDto {
   @ApiProperty({
@@ -30,5 +34,7 @@ export class CreateIngredientBatchDto {
   @ApiPropertyOptional({ description: '異動原因，自由填寫' })
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 }
