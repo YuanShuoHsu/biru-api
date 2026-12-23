@@ -15,7 +15,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `attendance.ts` — `attendanceEmployee`、`attendanceShift`、`attendanceEvent`、`attendanceRequest`、`attendanceLeaveType`、`attendanceLeaveCase`、`attendanceAudit`、`attendanceAvailability`、`attendanceAvailabilityException`、`attendanceHealthCheck`、`attendanceHygieneTraining`、設定與模板
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
-- `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`、`invoiceFilingReminder`（每間門市、每個 owner、每期一列＝已寄申報提醒；單數月 1～15 日每天補寄還沒有這列的人，寄信失敗會連同這列一起 rollback）
+- `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`、`invoiceFilingReminder`（每間門市、每個 owner、每期一列＝已寄申報提醒；單數月 1～15 日每天補寄還沒有這列的人，寄信失敗會連同這列一起 rollback）、`invoiceReconciliation`（每間門市每期一列：和綠界發票清單核對的張數、金額與差異，每天重算本期與前一期並覆蓋；綠界查詢失敗時保留上一次的結果）
 - `refunds.ts` — `refund`
 - `order-detail-prints.ts` — `orderDetailPrintJob`（客人要才印的消費明細，和發票共用發票印表機；排隊 5 分鐘沒印就取消）
 - `ecpay-merchants.ts` — `organizationInvoiceSetting`（統編、稅籍日期與發票特店）、`organizationPaymentMerchant`（門市自己的金流特店）：`HashKey`／`HashIV` 以 `encryptField(…, 'ecpayMerchant')` 加密，只有平台管理員能寫入，API 絕不回傳

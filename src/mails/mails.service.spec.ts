@@ -1112,6 +1112,7 @@ describe('MailsService 語系', () => {
         voided: { count: 1, amount: 210, tax: 10 },
         allowances: { count: 1, amount: 300, tax: 14 },
         net: { amount: 1045, tax: 50 },
+        reconciliation: null,
         anomalies: Array.from({ length: 12 }, (_, index) => ({
           orderId: `order-${index}`,
           confirmationNumber: index === 1 ? null : `BIRU${index + 1}`,
@@ -1174,6 +1175,7 @@ describe('MailsService 語系', () => {
         voided: zero,
         allowances: zero,
         net: { amount: 0, tax: 0 },
+        reconciliation: null,
         anomalies: [],
       },
     });
@@ -1207,6 +1209,7 @@ describe('MailsService 語系', () => {
         voided: zero,
         allowances: zero,
         net: { amount: 0, tax: 0 },
+        reconciliation: null,
         anomalies: [
           {
             orderId: 'order-1',

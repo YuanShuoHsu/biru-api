@@ -1,7 +1,9 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+  date,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -175,6 +177,50 @@ export const invoiceFilingReminder = pgTable(
       table.userId,
     ),
     index('invoice_filing_reminder_userId_idx').on(table.userId),
+  ],
+).enableRLS();
+
+export const INVOICE_RECONCILIATION_DIFFERENCE_KINDS = [
+  'missingInEcpay',
+  'missingInBiru',
+  'amountMismatch',
+  'statusMismatch',
+] as const;
+
+export interface InvoiceReconciliationDifference {
+  kind: (typeof INVOICE_RECONCILIATION_DIFFERENCE_KINDS)[number];
+  invoiceNumber: string;
+  orderId: string | null;
+  confirmationNumber: string | null;
+  biruAmount: number | null;
+  ecpayAmount: number | null;
+  biruVoided: boolean | null;
+  ecpayVoided: boolean | null;
+}
+
+export const invoiceReconciliation = pgTable(
+  'invoice_reconciliation',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    period: text('period').notNull(),
+    checkedThrough: date('checked_through').notNull(),
+    checkedAt: timestamp('checked_at').notNull(),
+    biruCount: integer('biru_count').notNull(),
+    biruAmount: integer('biru_amount').notNull(),
+    ecpayCount: integer('ecpay_count').notNull(),
+    ecpayAmount: integer('ecpay_amount').notNull(),
+    differences: jsonb('differences')
+      .$type<InvoiceReconciliationDifference[]>()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('invoice_reconciliation_organization_period_uidx').on(
+      table.organizationId,
+      table.period,
+    ),
   ],
 ).enableRLS();
 

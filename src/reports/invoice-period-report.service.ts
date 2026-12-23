@@ -16,7 +16,11 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { invoice, invoiceAllowance } from '../db/schema/invoices.js';
+import {
+  invoice,
+  invoiceAllowance,
+  invoiceReconciliation,
+} from '../db/schema/invoices.js';
 import type { InvoiceStatus, InvoiceType } from '../db/schema/invoices.js';
 import { order } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
@@ -90,7 +94,7 @@ const toTotals = ({
   tax: company.tax + taxIncludedIn(consumer.amount),
 });
 
-const periodRange = (period: string) => {
+export const periodRange = (period: string) => {
   const [year, month] = period.split('-').map(Number);
   const since = platformMonthStart(year, month - 1);
   const until = platformMonthStart(year, month + 1);
@@ -103,7 +107,7 @@ const periodRange = (period: string) => {
   return { since, until, inPeriod };
 };
 
-const salesAmount = sql<string>`round(${order.total})`;
+export const salesAmount = sql<string>`round(${order.total})`;
 
 type InPeriod = ReturnType<typeof periodRange>['inPeriod'];
 
@@ -240,6 +244,14 @@ export class InvoicePeriodReportService {
           ),
       ]);
 
+    const reconciliation = await this.db.query.invoiceReconciliation.findFirst({
+      where: and(
+        eq(invoiceReconciliation.organizationId, organizationId),
+        eq(invoiceReconciliation.period, period),
+      ),
+      columns: { id: false, organizationId: false, period: false },
+    });
+
     const issuedSplit = splitTotals(issued);
     const voidedSplit = splitTotals(voided);
     const allowanceSplit = splitTotals(allowances);
@@ -281,6 +293,7 @@ export class InvoicePeriodReportService {
           kind: 'refundInvoiceFailed' as const,
         })),
       ].sort(byCountedAt),
+      reconciliation: reconciliation ?? null,
     };
   }
 
