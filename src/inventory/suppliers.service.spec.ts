@@ -149,6 +149,43 @@ describe('SuppliersService.findOne', () => {
     ]);
   });
 
+  it('食材附上叫貨要看的包裝規格、報價與庫存', async () => {
+    await db
+      .update(ingredient)
+      .set({
+        eligibleQuantity: '1.5',
+        eligibleQuantityUnitCode: 'KGM',
+        inventoryLevel: '3000',
+        price: '350',
+      })
+      .where(eq(ingredient.id, 'apple'));
+    await db
+      .update(ingredient)
+      .set({ unlimitedStock: true })
+      .where(eq(ingredient.id, 'zebra'));
+
+    const { ingredients } = await service.findOne('supplier');
+
+    expect(ingredients.find(({ id }) => id === 'apple')).toEqual({
+      id: 'apple',
+      inventoryLevel: '3000.000',
+      inventoryLevelUnitText: null,
+      name: { en: 'Apple', 'zh-TW': '二' },
+      packageBaseQuantity: 1500,
+      packageQuantity: '1.500',
+      packageUnitCode: 'KGM',
+      price: '350.00',
+      priceCurrency: 'TWD',
+      unitCode: 'GRM',
+      unlimitedStock: false,
+    });
+    expect(ingredients.find(({ id }) => id === 'zebra')).toMatchObject({
+      packageBaseQuantity: null,
+      packageQuantity: null,
+      unlimitedStock: true,
+    });
+  });
+
   it('目前語系沒有翻譯時以預設語系的名稱排序', async () => {
     vi.spyOn(I18nContext, 'current').mockReturnValue({
       lang: 'en',
