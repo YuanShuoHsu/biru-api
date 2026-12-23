@@ -579,6 +579,7 @@
     "orderRefunded": "這筆訂單已有退款，無法退回待付款",
     "orderReviewLocked": "回饋只能在首次送出後 7 天內修改",
     "orderReviewNotFound": "找不到這則回饋",
+    "orderReviewReplyChanged": "這則回饋的回覆在您開啟後已有更新，列表已重新載入。請先複製您輸入的內容，關閉視窗確認最新的回覆後再送出。",
     "orderReviewReplyExpired": "這筆訪客訂單已超過個資保存期限，回覆會被清除，無法再回覆",
     "orderTotalTooLarge": "訂單金額超過上限，請減少品項或分開下單",
     "paymentAttemptsExhausted": "這張訂單的付款次數已達上限，請洽詢門市，或等待訂單逾時自動取消",

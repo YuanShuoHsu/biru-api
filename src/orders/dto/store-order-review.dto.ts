@@ -3,8 +3,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsIn,
+  IsISO8601,
   IsNotEmpty,
   IsOptional,
+  IsRFC3339,
   IsString,
   MaxLength,
 } from 'class-validator';
@@ -63,6 +65,18 @@ export class ReplyOrderReviewDto {
   @IsNotEmpty({ message: i18nValidationMessage('validation.isNotEmpty') })
   @MaxLength(1000, { message: i18nValidationMessage('validation.maxLength') })
   reply: string;
+
+  @ApiPropertyOptional({
+    description:
+      '畫面上這則回饋的 repliedAt，尚未回覆時為 null；與伺服器不同時回 409 orderReviewReplyChanged',
+    format: 'date-time',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsRFC3339()
+  @IsISO8601({ strict: true })
+  previousRepliedAt?: string | null;
 }
 
 class StoreOrderReviewItemDto {

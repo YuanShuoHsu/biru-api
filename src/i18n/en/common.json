@@ -579,6 +579,7 @@
     "orderRefunded": "This order already has a refund, so it can't go back to payment due.",
     "orderReviewLocked": "Feedback can only be changed within 7 days of first sending it.",
     "orderReviewNotFound": "This feedback could not be found.",
+    "orderReviewReplyChanged": "The reply to this feedback changed after you opened it, and the list has been reloaded. Copy what you typed, close this window and check the latest reply before sending yours.",
     "orderReviewReplyExpired": "This guest order is past its personal data retention period, so a reply would be erased and can no longer be sent.",
     "orderTotalTooLarge": "The order total exceeds the limit. Please remove some items or split it into separate orders.",
     "paymentAttemptsExhausted": "This order has reached its limit of payment attempts. Please contact the store, or wait for the order to be cancelled automatically when its payment deadline passes.",

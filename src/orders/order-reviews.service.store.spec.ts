@@ -169,14 +169,14 @@ describe('OrderReviewsService (store)', () => {
   it('records the reply with who sent it and when, and replaces an earlier reply', async () => {
     emit.mockClear();
     await expect(
-      service.reply('org', 'r1', 'staff', '謝謝光臨'),
+      service.reply('org', 'r1', 'staff', { reply: '謝謝光臨' }),
     ).resolves.toMatchObject({
       id: 'r1',
       reply: '謝謝光臨',
       repliedAt: expect.any(Date),
       items: [{ orderItemId: 'o1-latte' }, { orderItemId: 'o1-mocha' }],
     });
-    await service.reply('org', 'r1', 'staff', '再次謝謝');
+    await service.reply('org', 'r1', 'staff', { reply: '再次謝謝' });
 
     const { rows } = await client.query(
       `select reply, replied_by from order_review where id = 'r1'`,
@@ -194,11 +194,11 @@ describe('OrderReviewsService (store)', () => {
     emit.mockClear();
 
     await Promise.all([
-      service.reply('org', 'r3', 'staff', '謝謝'),
-      service.reply('org', 'r3', 'staff', '謝謝光臨'),
+      service.reply('org', 'r3', 'staff', { reply: '謝謝' }),
+      service.reply('org', 'r3', 'staff', { reply: '謝謝光臨' }),
     ]);
     await service.removeReply('org', 'r3');
-    await service.reply('org', 'r3', 'staff', '再次謝謝');
+    await service.reply('org', 'r3', 'staff', { reply: '再次謝謝' });
 
     expect(emit).toHaveBeenCalledExactlyOnceWith(ORDER_REVIEW_REPLIED_EVENT, {
       reviewId: 'r3',
@@ -207,6 +207,26 @@ describe('OrderReviewsService (store)', () => {
       `select reply_notified_at is not null as notified from order_review where id = 'r3'`,
     );
     expect(rows).toEqual([{ notified: true }]);
+  });
+
+  it('refuses to overwrite a reply that changed after the sender opened it', async () => {
+    const changed = {
+      status: 409,
+      response: { code: 'orderReviewReplyChanged' },
+    };
+    const { repliedAt } = await service.reply('org', 'r1', 'staff', {
+      reply: '第一則',
+    });
+    const send = (reply: string, previousRepliedAt: string | null) =>
+      service.reply('org', 'r1', 'amy', { reply, previousRepliedAt });
+
+    await expect(send('蓋掉', null)).rejects.toMatchObject(changed);
+    await expect(
+      send('蓋掉', new Date(repliedAt!.getTime() - 1).toISOString()),
+    ).rejects.toMatchObject(changed);
+    await expect(send('更正', repliedAt!.toISOString())).resolves.toMatchObject(
+      { reply: '更正' },
+    );
   });
 
   it('removes the reply', async () => {
@@ -227,7 +247,7 @@ describe('OrderReviewsService (store)', () => {
     ['an unknown id', 'missing'],
   ])('answers 404 for a review of %s', async (_, reviewId) => {
     for (const attempt of [
-      service.reply('org', reviewId, 'staff', '謝謝'),
+      service.reply('org', reviewId, 'staff', { reply: '謝謝' }),
       service.removeReply('org', reviewId),
     ])
       await expect(attempt).rejects.toMatchObject({
@@ -256,7 +276,7 @@ describe('OrderReviewsService (store)', () => {
       );
 
       await expect(
-        service.reply('other', reviewId, 'staff', '謝謝'),
+        service.reply('other', reviewId, 'staff', { reply: '謝謝' }),
       ).rejects.toMatchObject({
         status: 400,
         response: { code: 'orderReviewReplyExpired' },
@@ -275,7 +295,7 @@ describe('OrderReviewsService (store)', () => {
     ['a guest order that has not ended', 'r-old-open-guest'],
   ])('replies to a review of %s', async (_, reviewId) => {
     await expect(
-      service.reply('other', reviewId, 'staff', '謝謝'),
+      service.reply('other', reviewId, 'staff', { reply: '謝謝' }),
     ).resolves.toMatchObject({ id: reviewId, reply: '謝謝', canReply: true });
   });
 
@@ -323,7 +343,7 @@ describe('OrderReviewsService (store)', () => {
   });
 
   it('records removing a reply as an update of the review in the audit log', async () => {
-    await service.reply('org', 'r3', 'staff', '謝謝');
+    await service.reply('org', 'r3', 'staff', { reply: '謝謝' });
     const interceptor = new AuditInterceptor(new Reflector(), db);
     const request = {
       method: 'DELETE',
