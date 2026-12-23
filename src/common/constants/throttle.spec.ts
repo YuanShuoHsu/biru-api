@@ -14,7 +14,10 @@ import type { App } from 'supertest/types.js';
 import { CouponsController } from '../../coupons/coupons.controller.js';
 import { EcpayController } from '../../ecpay/ecpay.controller.js';
 import { GcisController } from '../../gcis/gcis.controller.js';
+import { OrderQrController } from '../../orders/order-qr.controller.js';
 import { OrdersController } from '../../orders/orders.controller.js';
+import { OrganizationsController } from '../../organizations/organizations.controller.js';
+import { SharedCartsController } from '../../shared-carts/shared-carts.controller.js';
 import { WaitlistController } from '../../waitlist/waitlist.controller.js';
 
 import { throttleTracker, THROTTLERS } from './throttle.js';
@@ -26,12 +29,30 @@ class RejectAfterThrottle implements CanActivate {
 }
 
 const ANONYMOUS_ROUTES = [
-  ['post', '/organizations/shop/orders'],
   ['post', '/organizations/shop/waitlist/tickets'],
   ['post', '/organizations/shop/coupons/validate'],
   ['get', '/gcis/12345678'],
+] as const;
+
+const IN_STORE_ORDER_ROUTES = [
+  ['post', '/organizations/shop/orders'],
+  ['post', '/organizations/shop/shared-carts'],
+  ['post', '/organizations/shop/shared-carts/join'],
   ['post', '/ecpay'],
+  ['post', '/ecpay/embedded/token'],
+  ['post', '/ecpay/embedded/payment'],
   ['post', '/ecpay/check-barcode'],
+] as const;
+
+const IN_STORE_READ_ROUTES = [
+  '/organizations/shop',
+  '/organizations/shop/order-qr-sessions/current',
+  '/organizations/shop/orders/board',
+  '/organizations/shop/orders/board/admin',
+  '/organizations/shop/orders/kitchen',
+  '/organizations/shop/orders/prep-estimate',
+  '/organizations/shop/orders/order',
+  '/organizations/shop/shared-carts/current',
 ] as const;
 
 const getSession = vi.fn(({ headers }: { headers: Headers }) => {
@@ -63,7 +84,10 @@ describe('THROTTLERS', () => {
         CouponsController,
         EcpayController,
         GcisController,
+        OrderQrController,
         OrdersController,
+        OrganizationsController,
+        SharedCartsController,
         WaitlistController,
       ],
       providers: [
@@ -132,6 +156,40 @@ describe('THROTTLERS', () => {
       vi.advanceTimersByTime(60 * 60_000);
       await send(method, path).expect(403);
     });
+
+    it.each(IN_STORE_ORDER_ROUTES)(
+      '%s %s 每分鐘 120 次，讓客滿時共用店內網路的客人都能點餐',
+      async (method, path) => {
+        await expectLimit(method, path, 120);
+
+        vi.advanceTimersByTime(61_000);
+        await send(method, path).expect(403);
+      },
+    );
+
+    it('同一個店內網路每小時可下單 600 次，超過後封鎖一小時', async () => {
+      const path = '/organizations/shop/orders';
+      for (let minute = 0; minute < 5; minute++) {
+        for (let i = 0; i < 120; i++) await send('post', path).expect(403);
+        vi.advanceTimersByTime(61_000);
+      }
+
+      await send('post', path).expect(429);
+      vi.advanceTimersByTime(59 * 60_000);
+      await send('post', path).expect(429);
+
+      vi.advanceTimersByTime(2 * 60_000);
+      await send('post', path).expect(403);
+    }, 30_000);
+
+    it.each(IN_STORE_READ_ROUTES)(
+      'get %s 每分鐘 600 次，讓共用店內網路的客人與共用帳號的看板不會互相擋到',
+      async (path) => {
+        const { headers } = await send('get', path).expect(403);
+
+        expect(headers['x-ratelimit-limit']).toBe('600');
+      },
+    );
 
     it('登入的請求依使用者分桶，不與同 IP 的匿名請求共用', async () => {
       const path = '/gcis/12345678';
@@ -212,15 +270,15 @@ describe('THROTTLERS', () => {
       vi.stubEnv('CLIENT_IP_HEADER', '');
     });
 
-    it.each([
-      ...ANONYMOUS_ROUTES.map(([method, path]) => [method, path] as const),
-      ...UNNAMED_ROUTES,
-    ])('%s %s 不限流，也沒有限流標頭', async (method, path) => {
-      for (let i = 0; i < 101; i++) {
-        const res = await send(method, path).expect(403);
-        expect(res.headers['x-ratelimit-limit']).toBeUndefined();
-      }
-    });
+    it.each([...ANONYMOUS_ROUTES, ...IN_STORE_ORDER_ROUTES, ...UNNAMED_ROUTES])(
+      '%s %s 不限流，也沒有限流標頭',
+      async (method, path) => {
+        for (let i = 0; i < 101; i++) {
+          const res = await send(method, path).expect(403);
+          expect(res.headers['x-ratelimit-limit']).toBeUndefined();
+        }
+      },
+    );
   });
 });
 

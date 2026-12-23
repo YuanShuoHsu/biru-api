@@ -9,9 +9,11 @@ import {
   Res,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
 
+import { IN_STORE_READ_THROTTLE } from '../common/constants/throttle.js';
 import {
   Audit,
   type AuditTarget,
@@ -68,6 +70,7 @@ export class OrderQrController {
   }
 
   @Get('order-qr-sessions/current')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @AllowAnonymous()
   @ApiOperation({ summary: '目前瀏覽器持有的店內 QR code 點餐資格' })
   findSession(

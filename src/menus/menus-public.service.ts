@@ -172,15 +172,49 @@ const mapModifierGroups = (
     );
 };
 
+type OrderMenuReads = {
+  current: Promise<OrderMenuResponseDto | null>;
+  next?: Promise<OrderMenuResponseDto | null>;
+};
+
 @Injectable()
 export class PublicMenusService {
+  private readonly orderMenuReads = new Map<string, OrderMenuReads>();
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly menuItemSalesService: MenuItemSalesService,
     private readonly menuStockService: MenuStockService,
   ) {}
 
-  async findOrderMenu(
+  findOrderMenu(
+    organizationId: string,
+    lang: Language,
+  ): Promise<OrderMenuResponseDto | null> {
+    const key = `${lang}:${organizationId}`;
+    const reads = this.orderMenuReads.get(key);
+    if (!reads) return this.startOrderMenuRead(key, organizationId, lang);
+
+    return (reads.next ??= reads.current
+      .catch(() => null)
+      .then(() => this.startOrderMenuRead(key, organizationId, lang)));
+  }
+
+  private startOrderMenuRead(
+    key: string,
+    organizationId: string,
+    lang: Language,
+  ): Promise<OrderMenuResponseDto | null> {
+    const reads: OrderMenuReads = {
+      current: this.readOrderMenu(organizationId, lang).finally(() => {
+        if (!reads.next) this.orderMenuReads.delete(key);
+      }),
+    };
+    this.orderMenuReads.set(key, reads);
+    return reads.current;
+  }
+
+  private async readOrderMenu(
     organizationId: string,
     lang: Language,
   ): Promise<OrderMenuResponseDto | null> {

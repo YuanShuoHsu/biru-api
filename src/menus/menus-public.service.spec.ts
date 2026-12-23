@@ -156,6 +156,71 @@ describe('PublicMenusService.findOrderMenu', () => {
     expect(resetDailyLimits).toHaveBeenCalledWith(ORG);
   });
 
+  it('讀取期間到達的同語言請求合併成下一次讀取，並看得到讀取開始後的變更', async () => {
+    const db = drizzle(client, { schema });
+    const nameOf = (menu: Awaited<ReturnType<typeof service.findOrderMenu>>) =>
+      menu?.sections.find(({ id }) => id === 'tea')?.menuItems[0].name;
+    resetDailyLimits.mockClear();
+
+    const first = service.findOrderMenu(ORG, 'zh-TW');
+    const name = nameOf(await service.findOrderMenu(ORG, 'zh-TW'));
+    await first;
+    expect(resetDailyLimits).toHaveBeenCalledTimes(2);
+    resetDailyLimits.mockClear();
+
+    let release = () => {};
+    resetDailyLimits.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(0);
+        }),
+    );
+    const running = service.findOrderMenu(ORG, 'zh-TW');
+    const otherLanguage = service.findOrderMenu(ORG, 'en');
+    const waiting = Array.from({ length: 5 }, () =>
+      service.findOrderMenu(ORG, 'zh-TW'),
+    );
+    release();
+    await running;
+    await db
+      .update(catalogItem)
+      .set({ name: { 'zh-TW': '新烏龍' } })
+      .where(eq(catalogItem.id, 'oolong'));
+
+    try {
+      const late = service.findOrderMenu(ORG, 'zh-TW');
+      const menus = await Promise.all(waiting);
+      await otherLanguage;
+
+      expect(new Set(menus).size).toBe(1);
+      expect(nameOf(await late)).toBe('新烏龍');
+      expect(resetDailyLimits).toHaveBeenCalledTimes(4);
+    } finally {
+      await db
+        .update(catalogItem)
+        .set({ name: { 'zh-TW': name! } })
+        .where(eq(catalogItem.id, 'oolong'));
+    }
+  });
+
+  it('讀取失敗時，等待中的請求與之後的請求仍會重新讀取', async () => {
+    resetDailyLimits.mockRejectedValueOnce(new Error('db down'));
+
+    const failed = service.findOrderMenu(ORG, 'zh-TW');
+    const waiting = service.findOrderMenu(ORG, 'zh-TW');
+
+    await expect(failed).rejects.toThrow('db down');
+    await expect(waiting).resolves.toMatchObject({ id: 'menu' });
+
+    resetDailyLimits.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.findOrderMenu(ORG, 'zh-TW')).rejects.toThrow(
+      'db down',
+    );
+    await expect(service.findOrderMenu(ORG, 'zh-TW')).resolves.toMatchObject({
+      id: 'menu',
+    });
+  });
+
   it('lists sub-sections with their items in the menu-wide section order', async () => {
     const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
 
