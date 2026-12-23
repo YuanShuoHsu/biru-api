@@ -6,6 +6,7 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
+import { currencyFormat } from '../common/utils/money.js';
 import type { Language } from '../db/schema/enums.js';
 import type { UnitCode } from '../db/schema/inventory.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
@@ -62,11 +63,7 @@ export class RecipePdfService {
       this.i18n.t(`common.inventory.recipePdf.${key}`, { lang, args });
     const unitOf = (code: UnitCode) =>
       this.i18n.t(`mail.low_stock_digest.units.${code}`, { lang });
-    const money = new Intl.NumberFormat(lang, {
-      style: 'currency',
-      currency: store.currency,
-      trailingZeroDisplay: 'stripIfInteger',
-    });
+    const money = currencyFormat(lang, store.currency);
     const unitMoney = new Intl.NumberFormat(lang, {
       style: 'currency',
       currency: store.currency,
