@@ -14,6 +14,7 @@ export type I18nTranslations = {
         "CHALLENGE_NOT_FOUND": string;
         "CREDENTIAL_ACCOUNT_NOT_FOUND": string;
         "EMAIL_ALREADY_VERIFIED": string;
+        "EMAIL_MISMATCH": string;
         "EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION": string;
         "FAILED_TO_UNLINK_LAST_ACCOUNT": string;
         "FAILED_TO_UPDATE_PASSKEY": string;
