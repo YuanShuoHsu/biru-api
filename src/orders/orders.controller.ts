@@ -172,8 +172,13 @@ export class OrdersController {
   quote(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: OrderQuoteDto,
+    @Session() session: UserSession | null,
   ): Promise<OrderQuoteResponseDto> {
-    return this.ordersService.quote(organizationSlug, dto);
+    return this.ordersService.quote(
+      organizationSlug,
+      dto,
+      session?.user.id || null,
+    );
   }
 
   @Get()

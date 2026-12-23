@@ -455,7 +455,10 @@ export class InventoryTransactionsService {
     dto: CreateInventoryTransactionDto,
     tx: Tx,
     createdBy?: string,
-    { openingStock = false }: { openingStock?: boolean } = {},
+    {
+      openingStock = false,
+      replaceLots = false,
+    }: { openingStock?: boolean; replaceLots?: boolean } = {},
   ): Promise<{
     created: InventoryTransactionResponseDto;
     lowStock: LowStockReachedEvent['ingredients'];
@@ -498,7 +501,13 @@ export class InventoryTransactionsService {
       .set({ inventoryLevel: String(inventoryLevel) })
       .where(eq(ingredient.id, ingredientId))
       .returning({ balance: ingredient.inventoryLevel });
-    const lotCost = await this.syncLots(tx, created, balance);
+    const lotCost = await this.syncLots(
+      tx,
+      created,
+      replaceLots ? '0' : balance,
+    );
+    if (replaceLots)
+      await this.syncLots(tx, { ...created, unitCost: unitPrice }, balance);
 
     return {
       created: {

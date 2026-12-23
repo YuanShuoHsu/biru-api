@@ -234,6 +234,7 @@
     "notGrantable": "이 쿠폰은 자기 매장 전용이 아니므로 발급할 수 없습니다",
     "notYetValid": "이 쿠폰 코드는 아직 사용할 수 없습니다",
     "organizationClosed": "선택한 매장은 영업이 종료되어 적용 매장으로 설정할 수 없습니다",
+    "ownCupReserved": "개인 컵 쿠폰은 시스템에서 발급하므로 직접 만들거나 수정할 수 없습니다",
     "perUserLimitReached": "이미 사용한 쿠폰 코드입니다",
     "percentageTooHigh": "퍼센트 할인은 100을 초과할 수 없습니다",
     "pointsOnly": "이 쿠폰 코드는 고양이 캔으로 교환한 후 사용할 수 있습니다",
@@ -309,6 +310,7 @@
     "importRowsInvalid": "일부 행에 오류가 있어 파일 전체를 저장하지 않았습니다. 수정한 뒤 다시 가져와 주세요",
     "importSupplierNotFound": "이 이름의 공급업체를 찾을 수 없습니다. 먼저 공급업체를 만들거나 이름을 확인해 주세요",
     "importUnitCodeOnUpdate": "기존 식재료의 계량 단위는 가져오기로 변경할 수 없습니다. 재고와 레시피 사용량은 환산되지 않으므로 관리자 페이지에서 해당 식재료를 편집해 주세요",
+    "importUnlimitedStockRecount": "재고 무제한인 기존 식재료는 재고를 함께 다시 실사해야 하므로 가져오기로 재고 추적으로 되돌릴 수 없습니다. 관리자 페이지에서 해당 식재료를 편집해 주세요",
     "importValueInvalid": "'{column}' 열의 값이 올바르지 않습니다"
   },
   "inventory": {
@@ -360,6 +362,7 @@
     "receiptQuantityRequired": "각 품목에 포장 수 또는 수량 중 하나만 입력하세요",
     "receiptSourcedIngredient": "이 재료는 원본 레시피로 만드는 재료라 입고할 수 없습니다. 배치 생산으로 기록하세요",
     "receiptSupplierMismatch": "공급업체가 발주서의 공급업체와 일치하지 않습니다",
+    "recipeInUseAsPackaging": "이 레시피는 아직 포장 자재에 사용되고 있습니다. 먼저 포장 자재에서 다른 레시피를 선택하거나 설정을 해제해 주세요",
     "recipeInUseAsSource": "다음 자체 제조 식자재가 아직 이 레시피를 원본 레시피로 사용하고 있습니다: {names}. 먼저 이 식자재에서 원본 레시피를 해제해 주세요",
     "recipeIngredientExists": "이미 추가된 재료입니다",
     "recipeIngredientNotFound": "레시피 재료를 찾을 수 없습니다. 삭제되었을 수 있습니다",
@@ -509,6 +512,8 @@
     "discount": "할인",
     "notInvoice": "통일영수증이 아니며 추첨 대상이 아닙니다",
     "orderNumber": "주문 {orderNumber}",
+    "ownCupDiscount": "개인 컵 할인",
+    "prepaid": "선불권 사용",
     "refunded": "환불됨",
     "refundedQuantity": "{quantity}개 환불됨",
     "servingTemperatureLevels": {
@@ -586,6 +591,9 @@
     "pickupTooCloseToClosing": "이 픽업 시간은 마감 시간에 너무 가깝습니다. 다른 시간을 선택하세요",
     "pickupTooFarAhead": "이 픽업 시간은 예약 가능한 범위를 벗어났습니다. 다른 시간을 선택하세요",
     "pickupTooSoon": "이 픽업 시간에는 준비가 어렵습니다. 다른 시간을 선택하세요",
+    "prepaidQuantityInvalid": "선불권 사용 수량은 이 상품의 수량을 초과할 수 없습니다",
+    "prepaidTicketMembersOnly": "선불권을 사용하려면 먼저 로그인해 주세요",
+    "prepaidTicketsInsufficient": "\"{name}\"에 사용할 수 있는 선불권이 부족합니다. 사용 수량을 줄여 주세요",
     "qrCardPdfTooLong": "매장 이름이 너무 길어 QR 코드가 카드에 들어가지 않습니다. 매장 이름을 줄인 뒤 다시 시도해 주세요",
     "qrCardPdfUnsupportedCharacter": "QR 카드 PDF로 인쇄할 수 없는 문자가 있습니다: {text}. 텍스트를 수정한 뒤 다시 시도해 주세요",
     "statusChanged": "주문 상태가 변경되었습니다. 새로고침 후 다시 시도하세요",
@@ -616,7 +624,6 @@
   "prepaidPlans": {
     "catalogItemDiscontinued": "브랜드가 공급을 중단한 상품이라 선불권 플랜을 만들 수 없습니다",
     "catalogItemNotFound": "이 브랜드 카탈로그 상품을 찾을 수 없습니다. 매장 전용 상품에는 선불권 플랜을 만들 수 없습니다",
-    "comboUnsupported": "세트 상품의 선불권 플랜은 아직 만들 수 없습니다",
     "inUse": "이미 구매한 고객이 있어 이 플랜을 삭제할 수 없습니다. 판매 중지로 변경해 주세요",
     "notFound": "이 선불권 플랜을 찾을 수 없습니다",
     "unavailable": "이 매장에서는 현재 이 선불권 플랜을 구매할 수 없습니다"

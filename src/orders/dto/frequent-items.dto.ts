@@ -33,6 +33,7 @@ export class FrequentItemsQueryDto {
 }
 
 export class FrequentItemDto extends OmitType(CreateOrderItemDto, [
+  'prepaidQuantity',
   'quantity',
 ]) {
   customizationChanged: boolean;

@@ -13,6 +13,7 @@ import {
   isNotNull,
   isNull,
   max,
+  notExists,
   sql,
   type Column,
   type SQL,
@@ -47,6 +48,7 @@ import {
   ingredient,
   recipe,
   recipeIngredient,
+  takeawayPackaging,
   type Ingredient,
   type Recipe,
   type RecipeIngredient,
@@ -475,16 +477,24 @@ export class RecipesService {
   }
 
   async remove(recipeId: string): Promise<void> {
+    const packaging = this.db
+      .select({ id: takeawayPackaging.id })
+      .from(takeawayPackaging)
+      .where(eq(takeawayPackaging.recipeId, recipeId));
     const deleted = await this.db
       .delete(recipe)
-      .where(eq(recipe.id, recipeId))
+      .where(and(eq(recipe.id, recipeId), notExists(packaging)))
       .returning({ id: recipe.id })
       .catch(async (error: unknown) => {
         if (isForeignKeyViolation(error))
           throw await this.recipeInUseAsSourceError(recipeId);
         throw error;
       });
-    if (!deleted.length) throw notFoundError('recipeNotFound');
+    if (deleted.length) return;
+
+    throw (await packaging.limit(1)).length
+      ? conflictError('recipeInUseAsPackaging')
+      : notFoundError('recipeNotFound');
   }
 
   private async recipeInUseAsSourceError(recipeId: string) {

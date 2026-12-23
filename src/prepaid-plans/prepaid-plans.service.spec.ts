@@ -175,11 +175,16 @@ describe('預購券的方案、購買與發行', () => {
       ['local', 'catalogItemNotFound'],
       ['missing', 'catalogItemNotFound'],
       ['old', 'catalogItemDiscontinued'],
-      ['set', 'comboUnsupported'],
     ])('品項 %s 不能建立方案', async (catalogItemId, code) => {
       expect(await errorCode(plans.create({ ...plan, catalogItemId }))).toBe(
         code,
       );
+    });
+
+    it('套餐可以建立方案', async () => {
+      await expect(
+        plans.create({ ...plan, catalogItemId: 'set' }),
+      ).resolves.toMatchObject({ catalogItem: { id: 'set' } });
     });
 
     it('只列出開放中、這間門市還在賣的方案', async () => {
