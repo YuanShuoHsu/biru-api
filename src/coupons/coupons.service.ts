@@ -970,7 +970,7 @@ export class CouponsService {
           userEmail: user.email,
           usedAt: userCoupon.usedAt,
           expiresAt:
-            sql<Date | null>`least(${userCoupon.expiresAt}, ${coupon.validThrough})`.mapWith(
+            sql<Date | null>`least(${userCoupon.expiresAt} - interval '1 millisecond', ${coupon.validThrough})`.mapWith(
               userCoupon.expiresAt,
             ),
           confirmationNumber: order.confirmationNumber,
