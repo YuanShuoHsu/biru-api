@@ -311,7 +311,9 @@
     "importSupplierNotFound": "找不到這個名稱的供應商，請先建立供應商或確認名稱",
     "importUnitCodeOnUpdate": "既有食材的計量單位不能用匯入修改，庫存與食譜用量不會跟著換算，請到後台編輯該食材",
     "importUnlimitedStockRecount": "不限量的既有食材不能用匯入改回追蹤庫存，因為要同時重新盤點，請到後台編輯該食材",
-    "importValueInvalid": "「{column}」欄位的值無效"
+    "importValueInvalid": "「{column}」欄位的值無效",
+    "importValueNotAllowed": "「{column}」欄位只能填這些值：{values}",
+    "importValueRequired": "這些欄位不能空白：{columns}"
   },
   "inventory": {
     "idempotencyConflict": "這張進貨單已用不同內容送出過，請關閉表單後再試一次",

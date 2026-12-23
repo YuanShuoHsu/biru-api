@@ -408,6 +408,8 @@ export type I18nTranslations = {
             "importUnitCodeOnUpdate": string;
             "importUnlimitedStockRecount": string;
             "importValueInvalid": string;
+            "importValueNotAllowed": string;
+            "importValueRequired": string;
         };
         "inventory": {
             "idempotencyConflict": string;

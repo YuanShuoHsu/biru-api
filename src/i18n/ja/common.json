@@ -311,7 +311,9 @@
     "importSupplierNotFound": "この名前の仕入先が見つかりません。先に仕入先を作成するか、名前を確認してください",
     "importUnitCodeOnUpdate": "既存の食材の計量単位はインポートで変更できません。在庫とレシピの使用量は換算されないため、管理画面でその食材を編集してください",
     "importUnlimitedStockRecount": "在庫制限なしの既存の食材は、同時に棚卸しが必要なため、インポートで在庫管理に戻せません。管理画面でその食材を編集してください",
-    "importValueInvalid": "「{column}」列の値が無効です"
+    "importValueInvalid": "「{column}」列の値が無効です",
+    "importValueNotAllowed": "「{column}」列に入力できる値：{values}",
+    "importValueRequired": "空欄にできない列：{columns}"
   },
   "inventory": {
     "idempotencyConflict": "この入荷は別の内容ですでに送信されています。フォームを閉じてもう一度操作してください",

@@ -28,6 +28,8 @@ export const importErrorCodes = [
   'importUnitCodeOnUpdate',
   'importUnlimitedStockRecount',
   'importValueInvalid',
+  'importValueNotAllowed',
+  'importValueRequired',
 ] as const;
 
 export type ImportErrorCode = (typeof importErrorCodes)[number];

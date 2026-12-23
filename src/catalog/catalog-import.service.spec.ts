@@ -242,7 +242,7 @@ describe('CatalogImportService', () => {
         'modifierGroups:importModifierGroupNotFound',
         'modifierGroups:importModifierGroupAmbiguous',
       ],
-      ['section:importValueInvalid'],
+      ['section:importValueRequired'],
       ['name.zh-TW:importNameDuplicated'],
     ]);
     await expect(run('items', file)).rejects.toMatchObject({

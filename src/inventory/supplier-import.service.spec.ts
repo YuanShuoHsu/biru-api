@@ -116,8 +116,8 @@ describe('SupplierImportService', () => {
         errors: [
           {
             column: 'name',
-            code: 'importValueInvalid',
-            message: 'importValueInvalid',
+            code: 'importValueRequired',
+            message: 'importValueRequired',
           },
         ],
       },
