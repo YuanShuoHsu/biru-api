@@ -191,6 +191,7 @@
   "checklists": {
     "checklistActionNoteRequired": "数值超出范围时，请填写处理说明后再保存。",
     "checklistBusinessDateChanged": "营业日已更新，已重新载入今天的检查表，请再填写一次。",
+    "checklistExportTooLarge": "符合条件的检查项目超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "checklistItemAlreadyFilled": "这个项目在您打开后已有更新，已重新载入，请确认当前的数值后再决定是否修改。",
     "checklistItemInvalidRange": "数值项目的下限不能大于上限。",
     "checklistItemNotFound": "找不到要更新的检查项目，可能已被删除。请刷新后再试。",
@@ -697,7 +698,30 @@
       "late": "迟到",
       "missingClockOut": "未打下班卡"
     },
+    "checklistItemRanges": {
+      "both": "合格范围 {min}～{max}",
+      "max": "合格范围 {max} 以下",
+      "min": "合格范围 {min} 以上"
+    },
+    "checklistItemResults": {
+      "checked": "已勾选",
+      "unchecked": "取消勾选"
+    },
+    "checklistItemTypes": {
+      "check": "勾选",
+      "number": "数值"
+    },
+    "checklistOutOfRange": {
+      "no": "否",
+      "yes": "是"
+    },
+    "checklistTimings": {
+      "anytime": "不限",
+      "closing": "打烊",
+      "opening": "开店"
+    },
     "csv": {
+      "actionNote": "处理说明",
       "actualConsumption": "实际耗用",
       "adjusted": "调整",
       "allowanceNumber": "折让单号",
@@ -706,10 +730,16 @@
       "attendanceFlags": "出勤异常",
       "balance": "异动后库存",
       "breakMinutes": "休息（分钟）",
+      "businessDate": "营业日",
       "buyerIdentifier": "买方统一编号",
       "carriedIn": "上年度递延",
       "caseReference": "事件编号",
       "category": "分类",
+      "checklist": "检查表",
+      "checklistItem": "检查项目",
+      "checklistResult": "检查结果",
+      "checklistTiming": "时机",
+      "checklistTypeOrRange": "类型或合格范围",
       "clockInAt": "上班打卡",
       "clockOutAt": "下班打卡",
       "closing": "期末",
@@ -730,6 +760,8 @@
       "employerPension": "雇主劳退提缴",
       "employmentType": "工作类型",
       "eventDate": "事件日期",
+      "filledAt": "填写时间",
+      "filledBy": "填写人",
       "granted": "核给额度",
       "gross": "应发薪资",
       "grossMarginRate": "毛利率",
@@ -766,6 +798,7 @@
       "orders": "订单数",
       "originalLeaveEndsAt": "原留停结束",
       "originalLeaveStartsAt": "原留停开始",
+      "outOfRange": "超出范围",
       "paidOn": "发薪日",
       "paidPercent": "给薪比例（%）",
       "paymentDate": "付款时间",

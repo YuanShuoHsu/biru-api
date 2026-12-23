@@ -191,6 +191,7 @@
   "checklists": {
     "checklistActionNoteRequired": "Enter what was done about the out-of-range value before saving.",
     "checklistBusinessDateChanged": "Today's checklist has moved to a new business day. The latest list has been loaded; fill in the item again.",
+    "checklistExportTooLarge": "More than {max} checklist items match. Narrow the filters (for example, by date) and export again.",
     "checklistItemAlreadyFilled": "This item changed after you opened it. The latest value has been loaded; check it before changing it.",
     "checklistItemInvalidRange": "The minimum of a number item can't be greater than its maximum.",
     "checklistItemNotFound": "A checklist item to update wasn't found. It may have been deleted. Refresh and try again.",
@@ -697,7 +698,30 @@
       "late": "Late",
       "missingClockOut": "No clock-out"
     },
+    "checklistItemRanges": {
+      "both": "Acceptable range {min}–{max}",
+      "max": "Acceptable range at most {max}",
+      "min": "Acceptable range at least {min}"
+    },
+    "checklistItemResults": {
+      "checked": "Checked",
+      "unchecked": "Check removed"
+    },
+    "checklistItemTypes": {
+      "check": "Checkbox",
+      "number": "Number"
+    },
+    "checklistOutOfRange": {
+      "no": "No",
+      "yes": "Yes"
+    },
+    "checklistTimings": {
+      "anytime": "Anytime",
+      "closing": "Closing",
+      "opening": "Opening"
+    },
     "csv": {
+      "actionNote": "Corrective action",
       "actualConsumption": "Actual consumption",
       "adjusted": "Adjusted",
       "allowanceNumber": "Credit note number",
@@ -706,10 +730,16 @@
       "attendanceFlags": "Attendance issues",
       "balance": "Stock after",
       "breakMinutes": "Break minutes",
+      "businessDate": "Business date",
       "buyerIdentifier": "Buyer tax ID",
       "carriedIn": "Carried over",
       "caseReference": "Event reference",
       "category": "Category",
+      "checklist": "Checklist",
+      "checklistItem": "Checklist item",
+      "checklistResult": "Result",
+      "checklistTiming": "Timing",
+      "checklistTypeOrRange": "Type or acceptable range",
       "clockInAt": "Clock-in",
       "clockOutAt": "Clock-out",
       "closing": "Closing",
@@ -730,6 +760,8 @@
       "employerPension": "Employer pension",
       "employmentType": "Work type",
       "eventDate": "Event date",
+      "filledAt": "Filled in at",
+      "filledBy": "Filled in by",
       "granted": "Granted",
       "gross": "Gross pay",
       "grossMarginRate": "Gross margin",
@@ -766,6 +798,7 @@
       "orders": "Orders",
       "originalLeaveEndsAt": "Original leave end",
       "originalLeaveStartsAt": "Original leave start",
+      "outOfRange": "Out of range",
       "paidOn": "Pay date",
       "paidPercent": "Paid percentage (%)",
       "paymentDate": "Payment date",

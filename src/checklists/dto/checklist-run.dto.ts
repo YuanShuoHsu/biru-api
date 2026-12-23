@@ -1,5 +1,10 @@
 import { Transform } from 'class-transformer';
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PickType,
+} from '@nestjs/swagger';
 
 import {
   IsBoolean,
@@ -114,6 +119,11 @@ export class ChecklistRunQueryDto extends PickType(PaginationQueryDto, [
   @IsBoolean()
   outOfRange?: boolean;
 }
+
+export class ChecklistRunExportQueryDto extends OmitType(ChecklistRunQueryDto, [
+  'limit',
+  'offset',
+] as const) {}
 
 class ChecklistRunItemDto {
   @ApiProperty() id: string;

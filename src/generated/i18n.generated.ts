@@ -285,6 +285,7 @@ export type I18nTranslations = {
         "checklists": {
             "checklistActionNoteRequired": string;
             "checklistBusinessDateChanged": string;
+            "checklistExportTooLarge": string;
             "checklistItemAlreadyFilled": string;
             "checklistItemInvalidRange": string;
             "checklistItemNotFound": string;
@@ -791,7 +792,30 @@ export type I18nTranslations = {
                 "late": string;
                 "missingClockOut": string;
             };
+            "checklistItemRanges": {
+                "both": string;
+                "max": string;
+                "min": string;
+            };
+            "checklistItemResults": {
+                "checked": string;
+                "unchecked": string;
+            };
+            "checklistItemTypes": {
+                "check": string;
+                "number": string;
+            };
+            "checklistOutOfRange": {
+                "no": string;
+                "yes": string;
+            };
+            "checklistTimings": {
+                "anytime": string;
+                "closing": string;
+                "opening": string;
+            };
             "csv": {
+                "actionNote": string;
                 "actualConsumption": string;
                 "adjusted": string;
                 "allowanceNumber": string;
@@ -800,10 +824,16 @@ export type I18nTranslations = {
                 "attendanceFlags": string;
                 "balance": string;
                 "breakMinutes": string;
+                "businessDate": string;
                 "buyerIdentifier": string;
                 "carriedIn": string;
                 "caseReference": string;
                 "category": string;
+                "checklist": string;
+                "checklistItem": string;
+                "checklistResult": string;
+                "checklistTiming": string;
+                "checklistTypeOrRange": string;
                 "clockInAt": string;
                 "clockOutAt": string;
                 "closing": string;
@@ -824,6 +854,8 @@ export type I18nTranslations = {
                 "employerPension": string;
                 "employmentType": string;
                 "eventDate": string;
+                "filledAt": string;
+                "filledBy": string;
                 "granted": string;
                 "gross": string;
                 "grossMarginRate": string;
@@ -860,6 +892,7 @@ export type I18nTranslations = {
                 "orders": string;
                 "originalLeaveEndsAt": string;
                 "originalLeaveStartsAt": string;
+                "outOfRange": string;
                 "paidOn": string;
                 "paidPercent": string;
                 "paymentDate": string;

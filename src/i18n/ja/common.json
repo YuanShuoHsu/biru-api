@@ -191,6 +191,7 @@
   "checklists": {
     "checklistActionNoteRequired": "範囲外の数値は、対応内容を入力してから保存してください。",
     "checklistBusinessDateChanged": "営業日が切り替わりました。最新のチェックリストを読み込んだので、もう一度入力してください。",
+    "checklistExportTooLarge": "条件に一致するチェック項目が {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
     "checklistItemAlreadyFilled": "この項目は開いた後に更新されました。最新の内容を読み込んだので、現在の値を確認してから変更してください。",
     "checklistItemInvalidRange": "数値項目の下限は上限を超えられません。",
     "checklistItemNotFound": "更新するチェック項目が見つかりません。削除された可能性があります。再読み込みしてからもう一度お試しください。",
@@ -697,7 +698,30 @@
       "late": "遅刻",
       "missingClockOut": "退勤打刻なし"
     },
+    "checklistItemRanges": {
+      "both": "基準範囲 {min}～{max}",
+      "max": "基準範囲 {max} 以下",
+      "min": "基準範囲 {min} 以上"
+    },
+    "checklistItemResults": {
+      "checked": "チェック済み",
+      "unchecked": "チェック解除"
+    },
+    "checklistItemTypes": {
+      "check": "チェック",
+      "number": "数値"
+    },
+    "checklistOutOfRange": {
+      "no": "いいえ",
+      "yes": "はい"
+    },
+    "checklistTimings": {
+      "anytime": "指定なし",
+      "closing": "閉店",
+      "opening": "開店"
+    },
     "csv": {
+      "actionNote": "対応内容",
       "actualConsumption": "実消費量",
       "adjusted": "調整",
       "allowanceNumber": "値引伝票番号",
@@ -706,10 +730,16 @@
       "attendanceFlags": "勤怠の異常",
       "balance": "変動後在庫",
       "breakMinutes": "休憩（分）",
+      "businessDate": "営業日",
       "buyerIdentifier": "買い手の統一番号",
       "carriedIn": "前年度からの繰越",
       "caseReference": "事由番号",
       "category": "カテゴリ",
+      "checklist": "チェックリスト",
+      "checklistItem": "チェック項目",
+      "checklistResult": "チェック結果",
+      "checklistTiming": "タイミング",
+      "checklistTypeOrRange": "種類または基準範囲",
       "clockInAt": "出勤打刻",
       "clockOutAt": "退勤打刻",
       "closing": "期末在庫",
@@ -730,6 +760,8 @@
       "employerPension": "雇用主年金拠出",
       "employmentType": "勤務形態",
       "eventDate": "事由発生日",
+      "filledAt": "記入日時",
+      "filledBy": "記入者",
       "granted": "付与量",
       "gross": "総支給額",
       "grossMarginRate": "粗利率",
@@ -766,6 +798,7 @@
       "orders": "注文数",
       "originalLeaveEndsAt": "当初の休業終了",
       "originalLeaveStartsAt": "当初の休業開始",
+      "outOfRange": "範囲外",
       "paidOn": "支給日",
       "paidPercent": "有給割合（%）",
       "paymentDate": "支払い日時",
