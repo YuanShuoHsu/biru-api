@@ -100,6 +100,30 @@ describe('EcpayOrderInvoiceService 開立的買受人', () => {
     expect(payload.CustomerAddr).not.toBe('台北市信義區');
   });
 
+  it.each([
+    [{ carrierNum: '/ABC1234', carrierType: 'mobile' }, '3', '/ABC1234'],
+    [
+      { carrierNum: 'AB12345678901234', carrierType: 'certificate' },
+      '2',
+      'AB12345678901234',
+    ],
+  ] as const)(
+    '個人發票 %j 把載具送給綠界，不印紙本',
+    async (data, CarrierType, CarrierNum) => {
+      expect(
+        await issuedPayloadOf({ ...data, type: 'personal' }),
+      ).toMatchObject({ CarrierNum, CarrierType, Donation: '0', Print: '0' });
+    },
+  );
+
+  it('捐贈發票把愛心碼送給綠界，不印紙本', async () => {
+    expect(await issuedPayloadOf({ type: 'donate' })).toMatchObject({
+      Donation: '1',
+      LoveCode: '168',
+      Print: '0',
+    });
+  });
+
   it('個人發票不帶已存的捐贈碼', async () => {
     const payload = await issuedPayloadOf({ type: 'personal' });
 
