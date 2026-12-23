@@ -147,3 +147,67 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () => {
+  let client: PGlite;
+  let service: EcpayOrderInvoiceService;
+  const invalidInvoice = vi.fn();
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new EcpayOrderInvoiceService(
+      db as unknown as DrizzleDB,
+      {} as never,
+      {} as never,
+      {} as never,
+      { invalidInvoice } as never,
+      {} as never,
+      new EventEmitter2(),
+    );
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('biru', 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it.each([
+    ['OrderCancelled', ['voided']],
+    ['OrderReturned', ['voided']],
+    ['OrderPaymentDue', ['pending', 'voided']],
+  ])('%s 作廢後的發票為 %j', async (orderStatus, statuses) => {
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
+       values ($1, '{"name":"客人"}', 'dineIn', $1, 'Cash', 'biru', 100, $2)`,
+      [orderStatus, orderStatus],
+    );
+    await client.query(
+      `insert into invoice (id, order_id, type, status, invoice_number, invoice_date)
+       values ($1, $1, 'personal', 'issued', 'AB12345678', now())`,
+      [orderStatus],
+    );
+
+    const result = await service.voidForOrder('biru', orderStatus, {
+      reason: '訂單取消',
+    });
+
+    expect(invalidInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({ InvoiceNo: 'AB12345678', Reason: '訂單取消' }),
+    );
+    expect(result.status).toBe(statuses[0]);
+    expect(
+      (
+        await client.query<{ status: string }>(
+          'select status from invoice where order_id = $1',
+          [orderStatus],
+        )
+      ).rows
+        .map(({ status }) => status)
+        .sort(),
+    ).toEqual(statuses);
+  });
+});
