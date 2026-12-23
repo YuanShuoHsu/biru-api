@@ -201,6 +201,7 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
     expect(await itemOf('pasta')).toMatchObject({
       comboGroups: [],
       minComboSurcharge: null,
+      minComboSurchargesByMode: [],
       offers: [{ availability: 'InStock' }],
     });
   });
@@ -242,7 +243,7 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
     });
   });
 
-  it('沒有一種點餐模式能選齊必選群組時售完', async () => {
+  it('起價依點餐模式各自計算；沒有一種模式能選齊必選群組時售完', async () => {
     const setModes = (id: string, availableModes: ('dineIn' | 'pickup')[]) =>
       db
         .update(menuItem)
@@ -253,11 +254,26 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
     await setModes('americano', ['pickup']);
     await setModes('latte', ['dineIn']);
     await setModes('mocha', ['pickup']);
-    expect((await itemOf('combo')).minComboSurcharge).toBe('250.00');
+    expect(await itemOf('combo')).toMatchObject({
+      minComboSurcharge: '250.00',
+      minComboSurchargesByMode: [
+        { mode: 'dineIn', surcharge: '250.00' },
+        { mode: 'pickup', surcharge: '420.00' },
+      ],
+    });
+
+    await setOffer('steak', { availability: 'SoldOut' });
+    expect((await itemOf('combo')).minComboSurchargesByMode).toEqual([
+      { mode: 'dineIn', surcharge: '250.00' },
+    ]);
+    await setOffer('steak', { availability: 'InStock' });
 
     await setModes('steak', ['dineIn']);
     await setModes('latte', ['pickup']);
-    expect((await itemOf('combo')).offers[0].availability).toBe('SoldOut');
+    expect(await itemOf('combo')).toMatchObject({
+      minComboSurchargesByMode: [],
+      offers: [{ availability: 'SoldOut' }],
+    });
   });
 
   it('沒有單點價的品項不能選，下架的不列出，套餐不會是另一個套餐或加購的選項', async () => {

@@ -394,6 +394,14 @@ export class OrderMenuComboGroupResponseDto {
   updatedAt: Date;
 }
 
+class ComboSurchargeByModeDto {
+  @ApiProperty({ enum: orderModeEnum.enumValues, enumName: 'OrderMode' })
+  mode: OrderMode;
+
+  @ApiProperty()
+  surcharge: string;
+}
+
 class OrderMenuItemResponseDto {
   @ApiProperty()
   id: string;
@@ -515,6 +523,13 @@ class OrderMenuItemResponseDto {
     nullable: true,
   })
   minComboSurcharge: string | null;
+
+  @ApiProperty({
+    type: [ComboSurchargeByModeDto],
+    description:
+      '同 minComboSurcharge，但只計入該點餐模式能點且未售完的品項；不列出選不齊必選群組的模式，不是套餐時為空陣列',
+  })
+  minComboSurchargesByMode: ComboSurchargeByModeDto[];
 
   @ApiProperty({ type: [OrderMenuModifierGroupResponseDto] })
   modifierGroups: OrderMenuModifierGroupResponseDto[];
