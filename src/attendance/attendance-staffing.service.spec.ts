@@ -226,7 +226,7 @@ describe('AttendanceStaffingService', () => {
     });
   });
 
-  it('近 8 週的班扣掉已核准的請假，請假的人不算進每人每小時的出餐量與團隊的人力比例', async () => {
+  it('近 8 週的班扣掉已核准的請假，請假的人不算進每人每小時的出餐量，其他門市借用的全品牌產能也一樣', async () => {
     for (let week = 1; week <= 8; week++) {
       const start = MONDAY_NINE - week * 7 * DAY_MS;
       await client.query(
@@ -247,6 +247,13 @@ describe('AttendanceStaffingService', () => {
 
       expect(days[0].hours[0]).toMatchObject({
         forecastOrders: 18,
+        ordersPerStaff: 15.4,
+      });
+      const fresh = await service.forecast(actorOf('fresh'), {
+        week: '2026-12-21',
+      });
+      expect(fresh.days[0].hours[0]).toMatchObject({
+        capacitySource: 'brand',
         ordersPerStaff: 15.4,
       });
     } finally {
