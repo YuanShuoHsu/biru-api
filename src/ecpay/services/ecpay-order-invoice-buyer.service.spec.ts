@@ -82,6 +82,12 @@ describe('EcpayOrderInvoiceService 開立的買受人', () => {
     });
   });
 
+  it('公司發票沒存地址時帶門市地址，作廢補打統編的發票才開得出來', async () => {
+    expect(
+      await issuedPayloadOf({ customerAddr: null, type: 'company' }),
+    ).toMatchObject({ CustomerAddr: '桃園市大園區中正東路一段' });
+  });
+
   it('公司發票沒存抬頭時用訂購人姓名', async () => {
     expect(
       await issuedPayloadOf({ customerName: null, type: 'company' }),
