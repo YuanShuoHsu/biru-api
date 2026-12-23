@@ -250,8 +250,17 @@ export type I18nTranslations = {
         "catalog": {
             "catalogItemAddOnOwnerMismatch": string;
             "catalogItemAddOnSelf": string;
+            "catalogItemAddOnTargetIsCombo": string;
             "catalogItemAddOnTargetNotFound": string;
             "catalogItemAddOnTargetRequired": string;
+            "catalogItemComboChoiceOwnerMismatch": string;
+            "catalogItemComboChoiceSelf": string;
+            "catalogItemComboChoiceTargetIsCombo": string;
+            "catalogItemComboChoiceTargetNotFound": string;
+            "catalogItemComboChoiceTargetRequired": string;
+            "catalogItemComboChoicesTooFew": string;
+            "catalogItemComboGroupNotFound": string;
+            "catalogItemComboReferenced": string;
             "catalogItemDiscontinued": string;
             "catalogItemExcludedModifierOwnerMismatch": string;
             "catalogItemFixedSpiceLevelAdjustable": string;
@@ -324,6 +333,7 @@ export type I18nTranslations = {
             "walletOnly": string;
         };
         "deletedRecords": {
+            "restoreCatalogOptionsInvalid": string;
             "restoreConflict": string;
             "restoreMissingReference": string;
             "restoreInvalid": string;

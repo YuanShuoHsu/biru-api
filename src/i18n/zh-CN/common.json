@@ -156,8 +156,17 @@
   "catalog": {
     "catalogItemAddOnOwnerMismatch": "品牌商品只能加购品牌商品或分类；门店独家商品也可加购同一门店的独家商品或分类",
     "catalogItemAddOnSelf": "加购品项不能是品项本身",
+    "catalogItemAddOnTargetIsCombo": "套餐不能作为加购，请改选其他商品",
     "catalogItemAddOnTargetNotFound": "找不到加购的商品或分类，可能已被删除",
     "catalogItemAddOnTargetRequired": "加购要指定一个品项或一个分类，只能择一",
+    "catalogItemComboChoiceOwnerMismatch": "品牌套餐只能选品牌商品或分类；门店独家套餐也可选同一门店的独家商品或分类",
+    "catalogItemComboChoiceSelf": "套餐的选项不能是套餐本身",
+    "catalogItemComboChoiceTargetIsCombo": "套餐的选项不能是另一个套餐，请改选其他商品",
+    "catalogItemComboChoiceTargetNotFound": "找不到套餐选项的商品或分类，可能已被删除",
+    "catalogItemComboChoiceTargetRequired": "套餐的每个选项要指定一个商品或一个分类，只能择一",
+    "catalogItemComboChoicesTooFew": "可选的商品少于最少选择数量，请增加选项或调低最少选择数量",
+    "catalogItemComboGroupNotFound": "找不到套餐群组，可能已被删除",
+    "catalogItemComboReferenced": "以下商品把此商品设为加购或套餐选项：{names}，请先移除才能设为套餐",
     "catalogItemDiscontinued": "品牌已停止供应这个商品，无法上架",
     "catalogItemExcludedModifierOwnerMismatch": "品牌商品只能停用品牌选项；门店独家商品也可停用同一门店的独家群组的选项",
     "catalogItemFixedSpiceLevelAdjustable": "固定辣度的商品不能关联有辣度选项的群组；请移除辣度群组或改用推荐辣度",
@@ -230,6 +239,7 @@
     "walletOnly": "此优惠券只能从“我的优惠券”使用"
   },
   "deletedRecords": {
+    "restoreCatalogOptionsInvalid": "无法还原：还原后会有套餐成为另一个套餐的选项或加购，或品牌商品引用门店独家项目。请先调整相关商品的加购与套餐群组再还原。",
     "restoreConflict": "无法还原：系统中已有相同的数据（例如店家代称、优惠码、电子邮件重复，或该成员已在店内）。",
     "restoreMissingReference": "无法还原：它所属的上层数据已不存在，请先还原上层数据。",
     "restoreInvalid": "无法还原：这笔数据不符合目前的必填规则（例如没有地址的门店），请改为重新建立。",

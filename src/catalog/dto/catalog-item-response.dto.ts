@@ -25,6 +25,14 @@ export class CatalogItemAddOnResponseDto {
 
   @ApiProperty({ nullable: true, type: String })
   catalogSectionId: string | null;
+
+  @ApiProperty({
+    description: '加購價；null 為原價',
+    nullable: true,
+    type: String,
+    example: '30.00',
+  })
+  price: string | null;
 }
 
 export class CatalogItemResponseDto {

@@ -12,6 +12,7 @@ export type OrganizationParam =
   | 'offerId'
   | 'catalogSectionId'
   | 'catalogItemId'
+  | 'catalogItemComboGroupId'
   | 'catalogModifierGroupId'
   | 'catalogModifierId'
   | 'ingredientId'

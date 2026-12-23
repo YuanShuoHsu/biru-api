@@ -21,6 +21,7 @@ import { organizationReadOnlyError } from '../../common/utils/organization-closu
 import { twoFactorRequiredError } from '../../common/utils/two-factor-required-error.js';
 import {
   catalogItem,
+  catalogItemComboGroup,
   catalogModifier,
   catalogModifierGroup,
   catalogSection,
@@ -211,6 +212,16 @@ export class RolesGuard implements CanActivate {
         });
 
         return row?.ownerOrganizationId ?? undefined;
+      }
+
+      case 'catalogItemComboGroupId': {
+        const row = await this.db.query.catalogItemComboGroup.findFirst({
+          columns: {},
+          where: eq(catalogItemComboGroup.id, params.catalogItemComboGroupId),
+          with: { catalogItem: { columns: { ownerOrganizationId: true } } },
+        });
+
+        return row?.catalogItem?.ownerOrganizationId ?? undefined;
       }
 
       case 'catalogModifierGroupId': {

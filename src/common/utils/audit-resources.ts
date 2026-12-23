@@ -521,6 +521,14 @@ export const resolveAuditLabels = async (
               ancestorIds: compact(asId(row.catalogSectionId)),
             },
           ];
+        case 'catalogItemComboGroup':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.displayName),
+              ancestorIds: compact(asId(row.catalogItemId)),
+            },
+          ];
         case 'catalogModifier':
           return [
             resourceId,

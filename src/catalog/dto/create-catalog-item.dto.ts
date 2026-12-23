@@ -78,6 +78,18 @@ export class CatalogItemAddOnDto {
   @IsString()
   @IsNotEmpty()
   catalogSectionId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      '加購價；null 為原價。省略時保留這個加購目標已設定的加購價，新的加購目標則為原價',
+    example: '30.00',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @Matches(/^\d{1,8}(\.\d{1,2})?$/)
+  @IsNumberString()
+  price?: string | null;
 }
 
 export class CreateCatalogItemDto {
