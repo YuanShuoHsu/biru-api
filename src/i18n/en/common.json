@@ -47,7 +47,7 @@
     "holidayCalendarMissing": "The national holiday calendar for that year isn't available yet. Try again later.",
     "holidaySubstituteInvalid": "This holiday needs no substitute day, already has one, or the chosen shift is not a workday.",
     "idempotencyConflict": "The retry payload changed; close and reopen the form.",
-    "implausibleMinimumWage": "The confirmed minimum hourly wage is lower than the previous period. Please re-check the official announcement.",
+    "implausibleMinimumWage": "The confirmed minimum hourly wage is lower than the previous period or more than twice as high. Please re-check the official announcement.",
     "inconsistentDayKind": "Shifts on the same day have different day classifications.",
     "indigenousHolidayInUse": "A substitute day was designated for this ceremony holiday. Revoke it first.",
     "childcareReductionInvalid": "Reduced childcare hours must start after the hire date and fall between a registered child's birth and third birthday. Register the child under Children in Employees first.",
@@ -396,6 +396,7 @@
     "sourceRecipeUnitIncompatible": "The recipe's yield unit isn't compatible with the ingredient's stock unit",
     "sourceRecipeYieldMissing": "Set the recipe's yield quantity and unit before using it as an ingredient's source recipe",
     "supplierNotFound": "The supplier wasn't found. It may have been deleted",
+    "takeawayPackagingRecipeBound": "Takeaway packaging can only use a recipe that isn't linked to a menu item, an option or a house-made ingredient",
     "unlimitedStockOpen": "Ingredients with unlimited stock don't track expiry, so they don't need opening",
     "unlimitedStockWaste": "Stock isn't deducted for an ingredient with unlimited stock, so waste can't be recorded. Turn off unlimited stock and count the stock first",
     "wasteRecipeMissing": "This item and the selected options have no recipe ingredients that track stock, so there is nothing to waste"

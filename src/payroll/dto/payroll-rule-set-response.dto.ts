@@ -59,6 +59,12 @@ class TaiwanRuleSetResponseDto {
 class PayrollRuleSourceResponseDto {
   @ApiProperty() label: string;
   @ApiProperty() url: string;
+  @ApiPropertyOptional({
+    description:
+      '平台管理員依這份公告確認的欄位，可再更正；可能沿用自前一期，本期仍在 unconfirmed 時以 unconfirmed 為準',
+    enum: ['minimumHourlyWageCents'],
+  })
+  confirms?: 'minimumHourlyWageCents';
 }
 
 export class PayrollRuleSetResponseDto {

@@ -412,6 +412,16 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}: checklists not finished",
+    "title": "Checklists not finished",
+    "intro": "Some of today's checklists at {organizationName} aren't finished. Fill them in before {deadline}. After that, they can no longer be filled in.",
+    "checklists": "Checklists not finished",
+    "item": "{name}: {filled}/{total} filled in",
+    "action": "Fill in checklists",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "invoice_issue_failed": {
     "subject": "{organizationName}: the invoice for order {orderNumber} wasn't issued",
     "title": "An invoice wasn't issued",
