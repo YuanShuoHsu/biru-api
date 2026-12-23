@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 import type { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
+import type { QrCardPrintService } from '../orders/qr-card-print.service.js';
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
 import type { TabletsService } from '../tablets/tablets.service.js';
 
@@ -12,6 +13,7 @@ describe('WaitlistController.createTicketByStaff', () => {
   const createTicket = vi.fn().mockResolvedValue({});
   const controller = new WaitlistController(
     {} as QrCardPdfService,
+    {} as QrCardPrintService,
     {} as TabletsService,
     { createTicket } as unknown as WaitlistService,
   );
@@ -56,6 +58,7 @@ describe('WaitlistController.createTicket', () => {
   const createTicket = vi.fn().mockResolvedValue({});
   const controller = new WaitlistController(
     {} as QrCardPdfService,
+    {} as QrCardPrintService,
     {
       findByCredential: vi.fn((credential: unknown) =>
         Promise.resolve(credential === 'paired' ? tablet : null),

@@ -557,7 +557,7 @@
     "idempotencyConflict": "주문 내용이 변경되었습니다. 다시 제출해 주세요.",
     "inStoreQrCodeRequired": "매장 내 QR 코드를 스캔하여 주문하세요",
     "invalidTable": "테이블 QR 코드가 유효하지 않습니다. 테이블의 QR 코드를 다시 스캔하세요",
-    "invoicePrinterNotConfigured": "세금계산서 프린터가 설정되지 않아 내역을 인쇄할 수 없습니다",
+    "invoicePrinterNotConfigured": "세금계산서 프린터가 설정되지 않아 인쇄할 수 없습니다",
     "invoicePrinterOffline": "세금계산서 프린터가 오프라인입니다. 전원과 네트워크를 확인한 후 다시 시도하세요",
     "memberEligibleQuantityExceeded": "'{name}'은(는) 1인당 하루 {maxValue}개까지 구매할 수 있습니다. 오늘 이미 {purchased}개를 구매하여 {remaining}개 더 구매할 수 있습니다",
     "menuChanged": "메뉴가 변경되었습니다. 장바구니를 다시 확인해 주세요",
@@ -600,7 +600,7 @@
     "prepaidTicketMembersOnly": "선불권을 사용하려면 먼저 로그인해 주세요",
     "prepaidTicketsInsufficient": "\"{name}\"에 사용할 수 있는 선불권이 부족합니다. 사용 수량을 줄여 주세요",
     "qrCardPdfTooLong": "매장 이름이 너무 길어 QR 코드가 카드에 들어가지 않습니다. 매장 이름을 줄인 뒤 다시 시도해 주세요",
-    "qrCardPdfUnsupportedCharacter": "QR 카드 PDF로 인쇄할 수 없는 문자가 있습니다: {text}. 텍스트를 수정한 뒤 다시 시도해 주세요",
+    "qrCardPdfUnsupportedCharacter": "QR 카드에 인쇄할 수 없는 문자가 있습니다: {text}. 텍스트를 수정한 뒤 다시 시도해 주세요",
     "statusChanged": "주문 상태가 변경되었습니다. 새로고침 후 다시 시도하세요",
     "tableNumberOutOfRange": "테이블 번호는 1부터 매장 테이블 수 사이여야 합니다"
   },

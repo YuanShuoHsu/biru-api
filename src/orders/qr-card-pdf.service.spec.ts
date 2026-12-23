@@ -16,6 +16,7 @@ import { waitlistQrToken } from '../waitlist/waitlist-qr-token.js';
 
 import { dineInTableToken, orderModeToken } from './order-qr-token.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
+import { QrCardsService } from './qr-cards.service.js';
 
 const translationsOf = (lang: string) =>
   JSON.parse(
@@ -96,7 +97,9 @@ describe('QrCardPdfService', () => {
   const db = {
     select: () => ({ from: () => join }),
   } as unknown as DrizzleDB;
-  const service = new QrCardPdfService(db, i18n, configService);
+  const service = new QrCardPdfService(
+    new QrCardsService(db, i18n, configService),
+  );
 
   beforeEach(() => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');

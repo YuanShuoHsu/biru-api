@@ -1,7 +1,8 @@
-import { and, eq, inArray, lt } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { I18nService } from 'nestjs-i18n';
 
 import { isConfirmedRefund } from './counted-orders.js';
+import { assertInvoicePrinterOnline } from './online-invoice-printer.js';
 import { buildOrderDetailReceipt } from './order-detail-receipt.js';
 import { conflictError, notFoundError } from './order-errors.js';
 import { isOrderDetailPrintable } from './order-transitions.js';
@@ -21,23 +22,19 @@ import type {
   OrderItemAddOnSnapshot,
 } from '../db/schema/orders.js';
 import { order } from '../db/schema/orders.js';
-import {
-  type Printer,
-  printer as printerTable,
-} from '../db/schema/printers.js';
+import type { Printer } from '../db/schema/printers.js';
 import type { Refund } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { claimPrintJobs, reportPrintJobs } from '../printers/print-jobs.js';
 import {
-  isOnline,
   type PrintJobSource,
   PrintersService,
 } from '../printers/printers.service.js';
 import {
   newPrintJobId,
-  NOT_STARTED_ERROR_CODES,
   type PrintEntry,
   type PrintResult,
 } from '../printers/server-direct-print.js';
@@ -45,6 +42,8 @@ import { platformTime } from '../reports/report-csv.service.js';
 
 // 客人在現場等，隔太久才印出來已經沒人要拿
 export const ORDER_DETAIL_PRINT_EXPIRES_MS = 5 * 60 * 1000;
+
+const MAX_JOBS_PER_POLL = 10;
 
 const withPrice = (name: string, price: number): string =>
   price ? `${name} ${price > 0 ? '+' : ''}${price}` : name;
@@ -91,14 +90,7 @@ export class OrderDetailPrintService implements PrintJobSource {
     if (!isOrderDetailPrintable(found.orderStatus))
       throw conflictError('orderDetailNotPrintable');
 
-    const printer = await this.db.query.printer.findFirst({
-      where: and(
-        eq(printerTable.organizationId, organizationId),
-        eq(printerTable.purpose, 'invoice'),
-      ),
-    });
-    if (!printer) throw conflictError('invoicePrinterNotConfigured');
-    if (!isOnline(printer)) throw conflictError('invoicePrinterOffline');
+    await assertInvoicePrinterOnline(this.db, organizationId);
 
     const createdAt = new Date();
     await this.db
@@ -241,46 +233,24 @@ export class OrderDetailPrintService implements PrintJobSource {
   }
 
   async poll({ organizationId }: Printer): Promise<PrintEntry[]> {
-    const now = new Date();
-
-    // 印表機回報完上一批才會再來拉，上一批還在 sent 就等不到結果了
-    await this.db
-      .update(orderDetailPrintJob)
-      .set({ status: 'unknown' })
-      .where(
-        and(
-          eq(orderDetailPrintJob.organizationId, organizationId),
-          eq(orderDetailPrintJob.status, 'sent'),
-        ),
-      );
-    await this.db
-      .update(orderDetailPrintJob)
-      .set({ finishedAt: now, status: 'cancelled' })
-      .where(
-        and(
-          eq(orderDetailPrintJob.organizationId, organizationId),
-          eq(orderDetailPrintJob.status, 'queued'),
-          lt(
-            orderDetailPrintJob.createdAt,
-            new Date(now.getTime() - ORDER_DETAIL_PRINT_EXPIRES_MS),
-          ),
-        ),
-      );
+    const ids = await claimPrintJobs(
+      this.db,
+      orderDetailPrintJob,
+      organizationId,
+      {
+        expiresMs: ORDER_DETAIL_PRINT_EXPIRES_MS,
+        limit: MAX_JOBS_PER_POLL,
+      },
+    );
+    if (!ids.length) return [];
 
     const jobs = await this.db
-      .update(orderDetailPrintJob)
-      .set({ errorCode: null, sentAt: now, status: 'sent' })
-      .where(
-        and(
-          eq(orderDetailPrintJob.organizationId, organizationId),
-          eq(orderDetailPrintJob.status, 'queued'),
-        ),
-      )
-      .returning({
+      .select({
         id: orderDetailPrintJob.id,
         orderId: orderDetailPrintJob.orderId,
-      });
-    if (!jobs.length) return [];
+      })
+      .from(orderDetailPrintJob)
+      .where(inArray(orderDetailPrintJob.id, ids));
 
     const orderIds = jobs.map(({ orderId }) => orderId);
     const [orders, refunds] = await Promise.all([
@@ -315,40 +285,15 @@ export class OrderDetailPrintService implements PrintJobSource {
     });
   }
 
-  async report(
+  report(
     { organizationId }: Printer,
     results: PrintResult[],
   ): Promise<PrintResult[]> {
-    const unhandled: PrintResult[] = [];
-
-    for (const result of results) {
-      const { code, printJobId, success } = result;
-
-      const updated = await this.db
-        .update(orderDetailPrintJob)
-        .set(
-          success
-            ? { errorCode: null, finishedAt: new Date(), status: 'printed' }
-            : NOT_STARTED_ERROR_CODES.has(code)
-              ? { errorCode: code, sentAt: null, status: 'queued' }
-              : { errorCode: code || null, status: 'unknown' },
-        )
-        .where(
-          and(
-            eq(orderDetailPrintJob.id, printJobId),
-            eq(orderDetailPrintJob.organizationId, organizationId),
-            inArray(
-              orderDetailPrintJob.status,
-              // 結果不明的不能退回佇列，同一張訂單可能已有另一張在途
-              success ? ['sent', 'unknown'] : ['sent'],
-            ),
-          ),
-        )
-        .returning({ id: orderDetailPrintJob.id });
-
-      if (!updated.length) unhandled.push(result);
-    }
-
-    return unhandled;
+    return reportPrintJobs(
+      this.db,
+      orderDetailPrintJob,
+      organizationId,
+      results,
+    );
   }
 }

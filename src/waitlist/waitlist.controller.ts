@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseEnumPipe,
   Patch,
@@ -15,6 +16,7 @@ import {
 import {
   ApiExtraModels,
   ApiHeader,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -39,11 +41,13 @@ import { toLanguage } from '../common/utils/language.js';
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 import {
+  ApiQrCardLang,
   ApiQrCardPdf,
   qrCardPdfFile,
 } from '../orders/qr-card-pdf.decorator.js';
 import { ORDER_QR_SESSION_COOKIE } from '../orders/order-qr-token.js';
 import { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
+import { QrCardPrintService } from '../orders/qr-card-print.service.js';
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
 import { TabletsService } from '../tablets/tablets.service.js';
 
@@ -92,6 +96,7 @@ import { WaitlistService } from './waitlist.service.js';
 export class WaitlistController {
   constructor(
     private readonly qrCardPdfService: QrCardPdfService,
+    private readonly qrCardPrintService: QrCardPrintService,
     private readonly tabletsService: TabletsService,
     private readonly waitlistService: WaitlistService,
   ) {}
@@ -156,6 +161,24 @@ export class WaitlistController {
     return qrCardPdfFile(
       await this.qrCardPdfService.waitlist(organizationId, toLanguage(lang)),
       'waitlist',
+    );
+  }
+
+  @Post('qr-print')
+  @HttpCode(204)
+  @Roles({ organization: ['update'] }, 'organizationSlug')
+  @ApiNoContentResponse()
+  @ApiOperation({
+    summary: '列印門市現場候位 QR 小單（58×90 mm，送到發票印表機）',
+  })
+  @ApiQrCardLang()
+  qrPrint(
+    @OrganizationId() organizationId: string,
+    @I18nLang() lang: string,
+  ): Promise<void> {
+    return this.qrCardPrintService.enqueueWaitlist(
+      organizationId,
+      toLanguage(lang),
     );
   }
 
