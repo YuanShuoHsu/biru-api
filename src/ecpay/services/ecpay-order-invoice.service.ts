@@ -582,11 +582,20 @@ export class EcpayOrderInvoiceService {
     if (customerName && !customerIdentifier && data.type !== 'company')
       throw badRequestError('customerNameRequiresIdentifier');
 
-    await this.ecpayInvalidInvoiceService.invalidInvoice({
-      InvoiceDate: toInvoiceDateText(data.invoiceDate),
-      InvoiceNo: data.invoiceNumber,
-      Reason: reason,
-    });
+    try {
+      await this.ecpayInvalidInvoiceService.invalidInvoice({
+        InvoiceDate: toInvoiceDateText(data.invoiceDate),
+        InvoiceNo: data.invoiceNumber,
+        Reason: reason,
+      });
+    } catch (error) {
+      // 綠界可能已作廢，只是沒收到回覆；不查證的話再按一次會被拒絕，更正後的發票就開不出來
+      if (!(await this.isInvalidated(data))) throw error;
+
+      this.logger.warn(
+        `發票 ${data.invoiceNumber} 作廢時綠界沒有回覆成功，經查證已作廢`,
+      );
+    }
 
     const reissues =
       found.orderStatus !== 'OrderCancelled' &&
@@ -658,6 +667,23 @@ export class EcpayOrderInvoiceService {
     return (reissues && (await this.issueQuietly(orderId))) || current;
   }
 
+  private async isInvalidated(data: Invoice): Promise<boolean> {
+    const query = toGetIssueQuery(data);
+    if (!query) return false;
+
+    try {
+      const result = await this.ecpayGetIssueInvoiceService.getIssue(query);
+
+      return result.IIS_Invalid_Status === '1';
+    } catch (error) {
+      this.logger.warn(
+        `發票 ${data.invoiceNumber} 作廢失敗後也查不到綠界現況：${error instanceof Error ? error.message : String(error)}`,
+      );
+
+      return false;
+    }
+  }
+
   async verifyForOrder(
     organizationSlug: string,
     orderId: string,
@@ -677,7 +703,7 @@ export class EcpayOrderInvoiceService {
     });
 
     const data = found?.invoices.find(({ invoiceNumber }) => invoiceNumber);
-    if (!data) throw invoiceNotFoundError('invoiceNotFound');
+    if (!found || !data) throw invoiceNotFoundError('invoiceNotFound');
     if (!data.invoiceNumber || !data.invoiceDate)
       throw conflictError('notIssued');
 
@@ -692,7 +718,10 @@ export class EcpayOrderInvoiceService {
       invalidated,
       invoiceDate: fromEcpayDateTime(result.IIS_Create_Date),
       invoiceNumber: result.IIS_Number,
-      matchesLocal: invalidated === (data.status === 'voided'),
+      matchesLocal:
+        invalidated === (data.status === 'voided') &&
+        result.IIS_Number === data.invoiceNumber &&
+        Number(result.IIS_Sales_Amount) === Math.round(Number(found.total)),
       salesAmount: String(result.IIS_Sales_Amount),
       uploaded: result.IIS_Upload_Status === '1',
     };
