@@ -2001,6 +2001,23 @@ describe('CatalogService', () => {
         catalogItemId = 'set',
       ) => service.createComboGroup(catalogItemId, { displayName, choices });
 
+      it('列出把品項列為選項的套餐，同一套餐只列一次，以分類提供的不算', async () => {
+        await createGroup([{ catalogItemId: 'tea' }]);
+        await createGroup([{ catalogItemId: 'tea' }]);
+        await createGroup([{ catalogItemId: 'latte' }], 'local-set');
+
+        expect(await service.combosOffering('tea')).toEqual([
+          { id: 'set', name: name('早餐套餐') },
+        ]);
+        await createGroup([{ catalogSectionId: 'coffee' }]);
+        expect(await service.combosOffering('latte')).toEqual([
+          { id: 'local-set', name: name('本店套餐') },
+        ]);
+        await expect(service.combosOffering('missing')).rejects.toMatchObject({
+          response: { code: 'catalogItemNotFound' },
+        });
+      });
+
       it('建立時套用預設數量，依序寫入選項，新群組排最前面，列表依排序回傳', async () => {
         const drinks = await createGroup([
           { catalogSectionId: 'coffee' },

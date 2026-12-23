@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
@@ -177,6 +177,17 @@ export class CatalogItemListRowDto extends CatalogItemResponseDto {
       '是飲品（有供應溫度），且有客人能選的杯型還沒填滿咖啡因、糖量與熱量',
   })
   drinkFactsMissing: boolean;
+}
+
+export class CatalogItemReferenceDto extends PickType(CatalogItemResponseDto, [
+  'id',
+  'name',
+] as const) {}
+
+export class CatalogItemReferenceListResponseDto {
+  @ApiProperty({ type: [CatalogItemReferenceDto] })
+  data: CatalogItemReferenceDto[];
+  @ApiProperty() total: number;
 }
 
 export class CatalogItemListResponseDto {

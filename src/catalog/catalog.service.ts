@@ -4,6 +4,7 @@ import {
   and,
   asc,
   eq,
+  exists,
   inArray,
   isNotNull,
   isNull,
@@ -1871,6 +1872,41 @@ export class CatalogService {
         choices: await selectComboChoices(tx, created.id),
       };
     });
+  }
+
+  async combosOffering(
+    catalogItemId: string,
+  ): Promise<Pick<CatalogItem, 'id' | 'name'>[]> {
+    const item = await this.db.query.catalogItem.findFirst({
+      where: eq(catalogItem.id, catalogItemId),
+      columns: { id: true },
+    });
+    if (!item) throw notFoundError('catalogItemNotFound');
+
+    return this.db
+      .select({ id: catalogItem.id, name: catalogItem.name })
+      .from(catalogItem)
+      .where(
+        exists(
+          this.db
+            .select({ id: catalogItemComboChoice.id })
+            .from(catalogItemComboChoice)
+            .innerJoin(
+              catalogItemComboGroup,
+              eq(
+                catalogItemComboGroup.id,
+                catalogItemComboChoice.catalogItemComboGroupId,
+              ),
+            )
+            .where(
+              and(
+                eq(catalogItemComboGroup.catalogItemId, catalogItem.id),
+                eq(catalogItemComboChoice.choiceCatalogItemId, catalogItemId),
+              ),
+            ),
+        ),
+      )
+      .orderBy(asc(catalogItem.sortOrder), asc(catalogItem.id));
   }
 
   async comboGroups(catalogItemId: string): Promise<WithComboChoices[]> {
