@@ -25,6 +25,8 @@ const totpSecret = (password: string) =>
     .digest('hex')
     .slice(0, 32);
 
+const PREPAID_TICKET_COUNT = 50;
+
 const requiredEnv = [
   'DATABASE_URL',
   'BETTER_AUTH_SECRET',
@@ -92,8 +94,9 @@ async function main() {
         })),
       );
 
+      const customerId = randomUUID();
       for (const [key, { role, memberRole }] of Object.entries(ACCOUNTS)) {
-        const userId = randomUUID();
+        const userId = key === 'CUSTOMER' ? customerId : randomUUID();
         const lastName = key.toLowerCase().replace('_', ' ');
         const password = process.env[`E2E_${key}_PASSWORD`]!;
         const twoFactorEnabled = role === 'admin' || memberRole !== null;
@@ -217,6 +220,59 @@ async function main() {
           id: randomUUID(),
           catalogItemId: id,
           catalogModifierGroupId,
+        })),
+      );
+
+      const prepaidPlanId = randomUUID();
+      const prepaidPlanName = 'Latte prepaid 5 + 1';
+      await tx.insert(schema.prepaidPlan).values({
+        id: prepaidPlanId,
+        name: localized(prepaidPlanName),
+        catalogItemId: latte.id,
+        paidQuantity: 5,
+        giftQuantity: 1,
+        unitPrice: latte.price,
+      });
+      // 發券要經過綠界，測試用的券直接寫進資料庫；放在一年前，不影響當期報表
+      const prepaidOrderId = randomUUID();
+      const purchasedAt = new Date(now);
+      purchasedAt.setFullYear(year - 1);
+      await tx.insert(schema.order).values({
+        id: prepaidOrderId,
+        sellerId: organizationId,
+        confirmationNumber: 'E2EPREPAID',
+        customer: { name: 'E2E customer' },
+        locale: 'zh-TW',
+        mode: 'pickup',
+        createdAt: purchasedAt,
+        orderDate: purchasedAt,
+        orderNumber: '1',
+        orderStatus: 'OrderDelivered',
+        paymentDate: purchasedAt,
+        paymentMethod: 'Credit',
+        prepaidPlanId,
+        subtotal: (PREPAID_TICKET_COUNT * Number(latte.price)).toFixed(2),
+        userId: customerId,
+      });
+      await tx.insert(schema.orderItem).values({
+        id: randomUUID(),
+        menuItemId: prepaidPlanId,
+        menuItemName: prepaidPlanName,
+        orderId: prepaidOrderId,
+        orderQuantity: PREPAID_TICKET_COUNT,
+        unitPrice: latte.price,
+      });
+      await tx.insert(schema.prepaidPurchase).values({
+        orderId: prepaidOrderId,
+        giftQuantity: 0,
+        issuedAt: purchasedAt,
+      });
+      await tx.insert(schema.prepaidTicket).values(
+        Array.from({ length: PREPAID_TICKET_COUNT }, (_, index) => ({
+          id: randomUUID(),
+          orderId: prepaidOrderId,
+          ticketNo: `E2E${String(index + 1).padStart(5, '0')}`,
+          type: 'paid' as const,
         })),
       );
 

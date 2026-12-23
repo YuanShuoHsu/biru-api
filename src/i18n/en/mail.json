@@ -215,7 +215,7 @@
     },
     "prepaid": {
       "scopes": {
-        "full": "Every prepaid ticket from this purchase has been refunded and the order is closed.",
+        "full": "Every prepaid voucher from this purchase has been refunded and the order is closed.",
         "partial": "All the paid tickets you had not used have been refunded. Tickets you already redeemed are not affected."
       },
       "gift_hint": "Any unused bonus tickets are no longer valid.",

@@ -12,6 +12,7 @@ import { EcpayRejectedError } from '../ecpay/utils/ecpay.js';
 import { REFUND_SETTLED_EVENT } from '../events/refund-settled.event.js';
 
 import { releasePrepaidTickets } from './prepaid-redemptions.js';
+import { PrepaidPlansService } from './prepaid-plans.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
 
@@ -30,6 +31,7 @@ describe('預購券退券', () => {
   let orderRefunds: EcpayOrderRefundService;
   let refunds: PrepaidTicketRefundService;
   let tickets: PrepaidTicketIssueService;
+  let plans: PrepaidPlansService;
 
   const events = new EventEmitter2();
   const onSettled = vi.fn();
@@ -148,6 +150,7 @@ describe('預購券退券', () => {
     );
     refunds = new PrepaidTicketRefundService(db, ecpay as never, orderRefunds);
     tickets = new PrepaidTicketIssueService(db, ecpay as never);
+    plans = new PrepaidPlansService(db, {} as never, {} as never);
     events.on(REFUND_SETTLED_EVENT, onSettled);
 
     await client.exec(
@@ -484,6 +487,7 @@ describe('預購券退券', () => {
         amount: 300,
         quantity: 0,
       });
+      expect(await plans.findMine('ann')).toHaveLength(1);
       expect(await refund()).toMatchObject([
         { amount: '300.00', channel: 'ecpay', scope: 'full' },
       ]);
@@ -494,6 +498,7 @@ describe('預購券退券', () => {
       expect(ecpay.refund).not.toHaveBeenCalled();
       expect(ecpay.issue).not.toHaveBeenCalled();
       expect(await orderStatus()).toBe('OrderReturned');
+      expect(await plans.findMine('ann')).toEqual([]);
     });
 
     it('退刷失敗時恢復發行', async () => {

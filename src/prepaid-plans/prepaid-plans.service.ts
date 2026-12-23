@@ -10,6 +10,7 @@ import {
   exists,
   inArray,
   isNotNull,
+  isNull,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -230,7 +231,14 @@ export class PrepaidPlansService {
       .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
       .innerJoin(prepaidPlan, eq(prepaidPlan.id, order.prepaidPlanId))
       .innerJoin(catalogItem, eq(catalogItem.id, prepaidPlan.catalogItemId))
-      .where(and(eq(order.userId, userId), isNotNull(order.paymentDate)))
+      .where(
+        and(
+          eq(order.userId, userId),
+          isNotNull(order.paymentDate),
+          // 綠界發行不出券、已改退刷整筆款項的購買沒有券
+          isNull(prepaidPurchase.refundId),
+        ),
+      )
       .orderBy(desc(order.paymentDate), desc(prepaidPurchase.orderId));
     if (!purchases.length) return [];
 

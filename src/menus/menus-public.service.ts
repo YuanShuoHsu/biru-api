@@ -471,6 +471,7 @@ export class PublicMenusService {
           .map((entry) => ({
             id: entry.listing.id,
             menuId: entry.listing.menuId,
+            catalogItemId: entry.item.id,
             menuSectionId: entry.item.catalogSectionId,
             name: localize(entry.item.name, lang) || '',
             description: localize(entry.item.description, lang),
