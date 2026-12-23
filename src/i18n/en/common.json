@@ -310,6 +310,7 @@
     "importRowsInvalid": "Some rows have errors, so nothing in the file was saved. Fix them and import again.",
     "importSupplierNotFound": "No supplier has this name. Create the supplier first or check the name.",
     "importUnitCodeOnUpdate": "The unit of an existing ingredient cannot be changed by import, because its stock and recipe quantities are not converted. Edit the ingredient in the admin console instead.",
+    "importUnlimitedStockRecount": "Stock tracking cannot be turned back on by import for an ingredient with unlimited stock, because its stock has to be recounted at the same time. Edit the ingredient in the admin console instead.",
     "importValueInvalid": "The value in the \"{column}\" column is invalid."
   },
   "inventory": {
