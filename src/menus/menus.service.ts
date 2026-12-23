@@ -34,6 +34,7 @@ import {
   offer,
 } from '../db/schema/menus.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
+import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
@@ -370,7 +371,9 @@ export class MenusService {
         of: menuItem,
       });
       if (!current) throw notFoundError('menuItemNotFound');
-      await tx.delete(menuItem).where(eq(menuItem.id, where.id));
+      await deleteRetainingReferences(tx, 'menu_item', where.id, () =>
+        tx.delete(menuItem).where(eq(menuItem.id, where.id)),
+      );
 
       return { ...current, offer: null, recipe: null };
     });

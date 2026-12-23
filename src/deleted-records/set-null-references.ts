@@ -7,20 +7,45 @@ const REFERENCES_KEY = 'restore_references';
 const organizationId = sql`r.organization_id`;
 const organizationOfMenu = sql`(SELECT organization_id FROM menu WHERE id = r.menu_id)`;
 
+const ownOrganizationId = (data: Record<string, unknown>) =>
+  sql`${data.organization_id}`;
+
 export const SET_NULL_REFERENCES: Record<
-  'kitchen_station' | 'supplier',
-  { column: string; organizationIdByTable: Record<string, SQL> }
+  'kitchen_station' | 'menu_item' | 'supplier',
+  {
+    column: string;
+    columnByTable?: Record<string, string>;
+    parentOrganizationId: (data: Record<string, unknown>) => SQL;
+    organizationIdByTable: Record<string, SQL>;
+  }
 > = {
   kitchen_station: {
     column: 'kitchen_station_id',
+    parentOrganizationId: ownOrganizationId,
     organizationIdByTable: {
       menu_item: organizationOfMenu,
       menu_section: organizationOfMenu,
       printer: organizationId,
     },
   },
+  menu_item: {
+    column: 'menu_item_id',
+    columnByTable: { inventory_transaction: 'waste_menu_item_id' },
+    parentOrganizationId: ({ menu_id }) =>
+      sql`(SELECT organization_id FROM menu WHERE id = ${menu_id})`,
+    organizationIdByTable: {
+      inventory_transaction: organizationId,
+      // 食譜只能綁品項、選項或自製食材其中一種
+      recipe: sql`CASE
+        WHEN r.modifier_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM ingredient WHERE recipe_id = r.id)
+        THEN r.organization_id
+      END`,
+    },
+  },
   supplier: {
     column: 'supplier_id',
+    parentOrganizationId: ownOrganizationId,
     organizationIdByTable: {
       // 點收先鎖採購單再鎖食材，這裡的順序要一致才不會死結
       purchase_order: organizationId,
@@ -34,6 +59,10 @@ export const SET_NULL_REFERENCES: Record<
 
 type ReferencedTable = keyof typeof SET_NULL_REFERENCES;
 
+export const referencingColumn = (parent: ReferencedTable, child: string) =>
+  SET_NULL_REFERENCES[parent].columnByTable?.[child] ??
+  SET_NULL_REFERENCES[parent].column;
+
 const isReferencedTable = (table: string): table is ReferencedTable =>
   Object.hasOwn(SET_NULL_REFERENCES, table);
 
@@ -43,7 +72,7 @@ export const deleteRetainingReferences = async <T>(
   id: string,
   remove: () => Promise<T>,
 ): Promise<T> => {
-  const { column, organizationIdByTable } = SET_NULL_REFERENCES[table];
+  const { organizationIdByTable } = SET_NULL_REFERENCES[table];
   const references: Record<string, string[]> = {};
 
   // 不先鎖住，讀取後才被使用者解除的引用會在還原時被接回
@@ -53,7 +82,7 @@ export const deleteRetainingReferences = async <T>(
   for (const child of Object.keys(organizationIdByTable)) {
     const { rows } = await tx.execute<{ id: string }>(sql`
       SELECT id FROM ${sql.identifier(child)}
-      WHERE ${sql.identifier(column)} = ${id}
+      WHERE ${sql.identifier(referencingColumn(table, child))} = ${id}
       ORDER BY id
       FOR NO KEY UPDATE
     `);
@@ -85,11 +114,12 @@ export const relinkReferences = async (
   const references = parent.data[REFERENCES_KEY];
   if (!references || !isReferencedTable(parent.tableName)) return relinked;
 
-  const { column, organizationIdByTable } =
+  const { organizationIdByTable, parentOrganizationId } =
     SET_NULL_REFERENCES[parent.tableName];
   for (const [child, childOrganizationId] of Object.entries(
     organizationIdByTable,
   )) {
+    const column = referencingColumn(parent.tableName, child);
     const { rows } = await tx.execute<{ id: string }>(sql`
       UPDATE ${sql.identifier(child)} r
       SET ${sql.identifier(column)} = ${parent.recordId}
@@ -102,7 +132,7 @@ export const relinkReferences = async (
           FOR NO KEY UPDATE
         )
         AND r.${sql.identifier(column)} IS NULL
-        AND ${childOrganizationId} = ${parent.data.organization_id}
+        AND ${childOrganizationId} = ${parentOrganizationId(parent.data)}
       RETURNING r.id
     `);
     relinked[child] = rows.map((row) => row.id);

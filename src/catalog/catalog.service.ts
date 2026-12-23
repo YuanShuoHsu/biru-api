@@ -60,6 +60,7 @@ import {
 } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { prepaidPlan } from '../db/schema/prepaid-plans.js';
+import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import {
@@ -1759,7 +1760,15 @@ export class CatalogService {
       const addOns = await selectAddOns(tx, id);
 
       // 剩下的都是已下架的上架列：連同 offer 一起刪（cascade），它們的食譜失去綁定（set null）
-      await tx.delete(menuItem).where(eq(menuItem.catalogItemId, id));
+      const listings = await tx
+        .select({ id: menuItem.id })
+        .from(menuItem)
+        .where(eq(menuItem.catalogItemId, id))
+        .orderBy(asc(menuItem.id));
+      for (const listing of listings)
+        await deleteRetainingReferences(tx, 'menu_item', listing.id, () =>
+          tx.delete(menuItem).where(eq(menuItem.id, listing.id)),
+        );
       const [deleted] = await tx
         .delete(catalogItem)
         .where(eq(catalogItem.id, id))
