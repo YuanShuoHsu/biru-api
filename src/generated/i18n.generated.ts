@@ -347,6 +347,7 @@ export type I18nTranslations = {
             "notGrantable": string;
             "notYetValid": string;
             "organizationClosed": string;
+            "ownCupReserved": string;
             "perUserLimitReached": string;
             "percentageTooHigh": string;
             "pointsOnly": string;
@@ -422,6 +423,7 @@ export type I18nTranslations = {
             "importRowsInvalid": string;
             "importSupplierNotFound": string;
             "importUnitCodeOnUpdate": string;
+            "importUnlimitedStockRecount": string;
             "importValueInvalid": string;
         };
         "inventory": {
@@ -473,6 +475,7 @@ export type I18nTranslations = {
             "receiptQuantityRequired": string;
             "receiptSourcedIngredient": string;
             "receiptSupplierMismatch": string;
+            "recipeInUseAsPackaging": string;
             "recipeInUseAsSource": string;
             "recipeIngredientExists": string;
             "recipeIngredientNotFound": string;
@@ -622,6 +625,8 @@ export type I18nTranslations = {
             "discount": string;
             "notInvoice": string;
             "orderNumber": string;
+            "ownCupDiscount": string;
+            "prepaid": string;
             "refunded": string;
             "refundedQuantity": string;
             "servingTemperatureLevels": {
@@ -699,6 +704,9 @@ export type I18nTranslations = {
             "pickupTooCloseToClosing": string;
             "pickupTooFarAhead": string;
             "pickupTooSoon": string;
+            "prepaidQuantityInvalid": string;
+            "prepaidTicketMembersOnly": string;
+            "prepaidTicketsInsufficient": string;
             "qrCardPdfTooLong": string;
             "qrCardPdfUnsupportedCharacter": string;
             "statusChanged": string;
@@ -729,7 +737,6 @@ export type I18nTranslations = {
         "prepaidPlans": {
             "catalogItemDiscontinued": string;
             "catalogItemNotFound": string;
-            "comboUnsupported": string;
             "inUse": string;
             "notFound": string;
             "unavailable": string;

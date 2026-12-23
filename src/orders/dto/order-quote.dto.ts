@@ -31,7 +31,8 @@ export class OrderItemPriceDto {
   unitPrice: string | null;
 
   @ApiProperty({
-    description: 'unitPrice × quantity；unitPrice 為 null 時為 null',
+    description:
+      'unitPrice × quantity，扣掉預購券抵的金額；unitPrice 為 null 時為 null',
     nullable: true,
     type: String,
   })
@@ -45,12 +46,34 @@ export class OrderItemPriceDto {
   unavailable: OrderItemUnavailableDto | null;
 }
 
+export class OrderQuoteItemDto extends OrderItemPriceDto {
+  @ApiProperty({
+    description:
+      '用預購券抵掉的金額；amount 已扣除。unitPrice 為 null 時為 null',
+    nullable: true,
+    type: String,
+  })
+  prepaidDiscount: string | null;
+}
+
 export class OrderQuoteResponseDto {
   @ApiProperty({
     description: '順序與請求的 items 相同',
-    type: [OrderItemPriceDto],
+    type: [OrderQuoteItemDto],
   })
-  items: OrderItemPriceDto[];
+  items: OrderQuoteItemDto[];
+
+  @ApiProperty({
+    description:
+      '用預購券的品項自備杯、要從 subtotal 再折的金額；不含已從 unitPrice 折掉的自備杯折抵，也不考慮優惠券',
+  })
+  ownCupDiscount: string;
+
+  @ApiProperty({
+    description:
+      '這張單折不掉、餐點可取時改發 5 元優惠券的自備杯杯數；不考慮優惠券',
+  })
+  ownCupCouponQuantity: number;
 
   @ApiProperty({
     description:

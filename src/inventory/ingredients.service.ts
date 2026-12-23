@@ -453,6 +453,7 @@ export class IngredientsService {
         recipeId: ingredient.recipeId,
         supplierId: ingredient.supplierId,
         unitCode: ingredient.unitCode,
+        unlimitedStock: ingredient.unlimitedStock,
       })
       .from(ingredient)
       .innerJoin(organization, eq(organization.id, ingredient.organizationId))
@@ -516,10 +517,14 @@ export class IngredientsService {
         await this.ingredientPriceHistoryService.record(tx, row, createdBy);
       const unitPrice = await unitPriceOf(tx, row.id);
 
+      const replaceLots =
+        existing.unitCode !== row.unitCode ||
+        (existing.unlimitedStock && !row.unlimitedStock);
+
       // 帳上數量要拿交易內鎖定的值比，交易外讀到的可能已被出餐扣庫存蓋過
       if (
         inventoryLevel == null ||
-        Number(inventoryLevel) === Number(row.inventoryLevel)
+        (!replaceLots && Number(inventoryLevel) === Number(row.inventoryLevel))
       )
         return { ...row, unitPrice, lowStock: [] };
 
@@ -528,6 +533,7 @@ export class IngredientsService {
         { inventoryLevel, note: transactionNote },
         tx,
         createdBy,
+        { replaceLots },
       );
 
       return { ...row, inventoryLevel, unitPrice, lowStock };

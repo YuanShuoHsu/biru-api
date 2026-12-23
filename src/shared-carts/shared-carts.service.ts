@@ -829,7 +829,12 @@ export class SharedCartsService {
         expiresAt: isActive
           ? new Date(cart.lastActivityAt.getTime() + SHARED_CART_TTL_MS)
           : new Date(me.requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS),
-        items: items.map((item, index) => ({ ...item, ...quote.items[index] })),
+        items: items.map((item, index) => {
+          const { prepaidDiscount: _prepaidDiscount, ...price } =
+            quote.items[index];
+
+          return { ...item, ...price };
+        }),
         me: {
           ...profileOf(me),
           carriedOverAt: me.carriedOverAt,

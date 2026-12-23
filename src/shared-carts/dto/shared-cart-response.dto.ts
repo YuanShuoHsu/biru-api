@@ -7,7 +7,7 @@ import {
   type SharedCartAvatar,
   type SharedCartParticipantStatus,
 } from '../../db/schema/shared-carts.js';
-import { CreateOrderItemDto } from '../../orders/dto/create-order.dto.js';
+import { SharedCartItemDto } from './shared-cart.dto.js';
 import {
   OrderItemPriceDto,
   OrderItemUnavailableDto,
@@ -59,7 +59,7 @@ class SharedCartRequestResponseDto extends SharedCartProfileResponseDto {
 }
 
 class SharedCartItemResponseDto extends IntersectionType(
-  CreateOrderItemDto,
+  SharedCartItemDto,
   OrderItemPriceDto,
 ) {
   id: string;

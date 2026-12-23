@@ -15,6 +15,7 @@ import {
   ingredient,
   recipe,
   recipeIngredient,
+  takeawayPackaging,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -871,6 +872,27 @@ describe('來源食譜', () => {
           'common.inventory.recipeInUseAsSource:{"names":"Pizza sauce and 自製番茄醬"}',
       });
       vi.restoreAllMocks();
+    });
+
+    it('仍用在外帶包材時回 409，取消設定後可以刪除', async () => {
+      await db.insert(takeawayPackaging).values({
+        id: 'iced-12oz-film',
+        cupSeal: 'film',
+        cupSize: '12oz',
+        organizationId: ORG,
+        recipeId: 'noYield',
+        servingTemperature: 'Iced',
+      });
+
+      expect(await codeOf(recipes.remove('noYield'))).toBe(
+        'recipeInUseAsPackaging',
+      );
+      expect(await db.$count(takeawayPackaging)).toBe(1);
+
+      await db.delete(takeawayPackaging);
+      await recipes.remove('noYield');
+
+      expect(await codeOf(recipes.remove('noYield'))).toBe('recipeNotFound');
     });
 
     it('食材取消來源食譜後可以刪除', async () => {

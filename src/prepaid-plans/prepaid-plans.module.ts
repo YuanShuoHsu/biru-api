@@ -8,6 +8,7 @@ import { MyPrepaidPurchasesController } from './my-prepaid-purchases.controller.
 import { OrganizationPrepaidPlansController } from './organization-prepaid-plans.controller.js';
 import { PrepaidPlansService } from './prepaid-plans.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
+import { PrepaidTicketRedemptionService } from './prepaid-ticket-redemption.service.js';
 import { PrepaidTicketNotificationsController } from './prepaid-ticket-notifications.controller.js';
 
 @Module({
@@ -18,6 +19,10 @@ import { PrepaidTicketNotificationsController } from './prepaid-ticket-notificat
     OrganizationPrepaidPlansController,
     PrepaidTicketNotificationsController,
   ],
-  providers: [PrepaidPlansService, PrepaidTicketIssueService],
+  providers: [
+    PrepaidPlansService,
+    PrepaidTicketIssueService,
+    PrepaidTicketRedemptionService,
+  ],
 })
 export class PrepaidPlansModule {}
