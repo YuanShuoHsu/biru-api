@@ -213,6 +213,17 @@
       "ecpay": "The refund has been sent to the card you paid with ({paymentMethod}). When it shows on your statement depends on your card issuer.",
       "manual": "The store refunds this amount through {paymentMethod}. When it shows on your account depends on the payment provider."
     },
+    "prepaid": {
+      "scopes": {
+        "full": "Every prepaid ticket from this purchase has been refunded and the order is closed.",
+        "partial": "All the paid tickets you had not used have been refunded. Tickets you already redeemed are not affected."
+      },
+      "gift_hint": "Any unused bonus tickets are no longer valid.",
+      "channels": {
+        "ecpay": "The bank holding your payment returns this amount to the card you paid with ({paymentMethod}). It usually takes about 14 to 21 business days, depending on your card issuer.",
+        "manual": "The store returns this amount to you directly. If you have not received it yet, please contact the store."
+      }
+    },
     "action": "View order",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."

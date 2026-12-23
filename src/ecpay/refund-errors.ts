@@ -17,6 +17,8 @@ export const refundErrorCodes = [
   'notRefundable',
   'nothingToRefund',
   'paymentNotAwaitingRefund',
+  'prepaidRefundRejected',
+  'prepaidTicketsIssuing',
   'quantityExceeded',
   'resultUnknown',
 ] as const;
@@ -37,8 +39,10 @@ export const badRequestError = (
 ) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
-export const conflictError = (code: RefundErrorCode) =>
-  new ConflictException({ error: 'Conflict', ...errorBody(code) });
+export const conflictError = (
+  code: RefundErrorCode,
+  args?: Record<string, unknown>,
+) => new ConflictException({ error: 'Conflict', ...errorBody(code, args) });
 
 export const serviceUnavailableError = (code: RefundErrorCode) =>
   new ServiceUnavailableException({

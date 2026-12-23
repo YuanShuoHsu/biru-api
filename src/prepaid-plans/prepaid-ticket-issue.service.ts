@@ -72,6 +72,7 @@ export class PrepaidTicketIssueService {
         .where(
           and(
             isNull(prepaidPurchase.issuedAt),
+            isNull(prepaidPurchase.refundId),
             isNotNull(order.paymentDate),
             or(
               isNull(prepaidPurchase.issueCheckedAt),
@@ -201,6 +202,7 @@ export class PrepaidTicketIssueService {
         and(
           eq(prepaidPurchase.orderId, orderId),
           isNull(prepaidPurchase.issueRequestedAt),
+          isNull(prepaidPurchase.refundId),
         ),
       )
       .returning({ orderId: prepaidPurchase.orderId });
@@ -299,6 +301,10 @@ export class PrepaidTicketIssueService {
               eq(prepaidTicket.orderId, orderId),
               eq(prepaidTicket.ticketNo, ticketNo),
               ne(prepaidTicket.status, status),
+              // 綠界的狀態可能隔天才更新，不能把剛退的券改回未使用
+              status === 'unused'
+                ? isNull(prepaidTicket.refundRequestedAt)
+                : undefined,
             ),
           );
     });

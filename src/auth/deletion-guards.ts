@@ -47,7 +47,13 @@ const findUnusedPrepaidTicketHolderIds = async (userIds: string[]) => {
       and(
         inArray(order.userId, userIds),
         isNotNull(order.paymentDate),
-        or(isNull(prepaidPurchase.issuedAt), isNotNull(prepaidTicket.id)),
+        or(
+          and(
+            isNull(prepaidPurchase.issuedAt),
+            isNull(prepaidPurchase.refundId),
+          ),
+          isNotNull(prepaidTicket.id),
+        ),
       ),
     );
 

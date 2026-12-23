@@ -1,6 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { IsNumberString, IsOptional, IsString, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsNumberString,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+
+import { trim } from '../../common/utils/trim.js';
 
 export class CreateInventoryTransactionDto {
   @ApiProperty({
@@ -14,5 +23,7 @@ export class CreateInventoryTransactionDto {
   @ApiPropertyOptional({ description: '異動原因，自由填寫' })
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 }

@@ -870,7 +870,8 @@ export class EcpayOrderInvoiceService {
       case 'company':
         return {
           CarrierType: IssueInvoiceEcpayCarrierType.None,
-          CustomerAddr: data.customerAddr ?? undefined,
+          // 作廢時補打統編的發票沒有買受人地址，與個人紙本發票一樣帶門市地址過檢核
+          CustomerAddr: data.customerAddr ?? toAddressText(seller),
           CustomerIdentifier: data.customerIdentifier ?? undefined,
           CustomerName: data.customerName || customerName,
           Donation: IssueInvoiceEcpayDonation.No,

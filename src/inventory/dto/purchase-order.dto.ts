@@ -6,7 +6,7 @@ import {
   PickType,
 } from '@nestjs/swagger';
 
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -20,9 +20,12 @@ import {
   IsRFC3339,
   IsString,
   Matches,
+  MaxLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+
+import { trim } from '../../common/utils/trim.js';
 
 import { UNIT_FACTORS } from '../../common/constants/units.js';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
@@ -84,6 +87,8 @@ export class CreatePurchaseOrderDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 
   @ApiProperty({
