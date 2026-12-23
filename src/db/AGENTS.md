@@ -16,7 +16,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `payroll.ts` — `payrollRuleSet`、`payrollTerms`、`payrollStatement`、`payrollEarningType`、`payrollEarning`、`payrollWithholdingUnit`、`payrollTaxIdentity`、`payrollCertificateRequest`
 - `banners.ts` — `banner`
 - `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`、`invoiceFilingReminder`（每間門市、每個 owner、每期一列＝已寄申報提醒；單數月 1～15 日每天補寄還沒有這列的人，寄信失敗會連同這列一起 rollback）、`invoiceReconciliation`（每間門市每期一列：和綠界發票清單核對的張數、金額與差異，每天重算本期與前一期並覆蓋；綠界查詢失敗時保留上一次的結果）
-- `refunds.ts` — `refund`
+- `refunds.ts` — `refund`（`reason_code` 為 `customerSelfCancelled`：下單者在開始製作前自行取消預約自取，只由取消端點寫入；結果不明而對帳確認沒退成時會再退一次，不會刪掉紀錄讓訂單恢復製作）
 - `order-detail-prints.ts` — `orderDetailPrintJob`（客人要才印的消費明細，和發票共用發票印表機；排隊 5 分鐘沒印就取消）
 - `ecpay-merchants.ts` — `organizationInvoiceSetting`（統編、稅籍日期與發票特店）、`organizationPaymentMerchant`（門市自己的金流特店）：`HashKey`／`HashIV` 以 `encryptField(…, 'ecpayMerchant')` 加密，只有平台管理員能寫入，API 絕不回傳
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`

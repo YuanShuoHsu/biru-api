@@ -2731,6 +2731,13 @@
       "when": 1798044168197,
       "tag": "0389_catalog_section_staff_benefit",
       "breakpoints": true
+    },
+    {
+      "idx": 390,
+      "version": "7",
+      "when": 1798050167799,
+      "tag": "0390_refund_customer_self_cancelled",
+      "breakpoints": true
     }
   ]
 }

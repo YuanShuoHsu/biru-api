@@ -201,4 +201,14 @@ describe('OrderRefundNotificationsService', () => {
     expect(notifyCancelled).toHaveBeenCalledExactlyOnceWith('o1');
     expect(notify).not.toHaveBeenCalled();
   });
+
+  it('顧客自行取消沒有金額可退的訂單，不再通知店家已取消', async () => {
+    await client.exec(
+      `update refund set amount = 0, scope = 'full' where id = 'r1'`,
+    );
+    await settle('customerSelfCancelled');
+
+    expect(notify).not.toHaveBeenCalled();
+    expect(notifyCancelled).not.toHaveBeenCalled();
+  });
 });

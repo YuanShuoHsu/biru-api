@@ -1,4 +1,5 @@
 import { EcpayOrderInvoiceController } from './ecpay-order-invoice.controller.js';
+import { EcpayOrderCancellationController } from './ecpay-order-cancellation.controller.js';
 import { EcpayOrderPaymentNotificationController } from './ecpay-order-payment-notification.controller.js';
 import { EcpayOrderRefundController } from './ecpay-order-refund.controller.js';
 import { EcpayAttentionController } from './ecpay-attention.controller.js';
@@ -25,6 +26,7 @@ import { EcpayInvalidInvoiceService } from './services/ecpay-invalid-invoice.ser
 import { EcpayInvoiceAlertsService } from './services/ecpay-invoice-alerts.service.js';
 import { EcpayInvoicePrintService } from './services/ecpay-invoice-print.service.js';
 import { EcpayIssueInvoiceService } from './services/ecpay-issue-invoice.service.js';
+import { EcpayOrderCancellationService } from './services/ecpay-order-cancellation.service.js';
 import { EcpayOrderInvoiceService } from './services/ecpay-order-invoice.service.js';
 import { EcpayOrderRefundService } from './services/ecpay-order-refund.service.js';
 import { EcpayUnmatchedPaymentRefundService } from './services/ecpay-unmatched-payment-refund.service.js';
@@ -67,6 +69,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayAttentionController,
     EcpayController,
     EcpayMerchantsController,
+    EcpayOrderCancellationController,
     EcpayOrderInvoiceController,
     EcpayOrderPaymentNotificationController,
     EcpayOrderRefundController,
@@ -102,6 +105,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayInvoiceAlertsService,
     EcpayInvoicePrintService,
     EcpayIssueInvoiceService,
+    EcpayOrderCancellationService,
     EcpayOrderInvoiceService,
     EcpaySyncInvoiceWordSettingsService,
     InvoicePrinterService,
