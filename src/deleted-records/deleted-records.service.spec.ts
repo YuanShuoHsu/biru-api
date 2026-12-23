@@ -1390,6 +1390,41 @@ describe('DeletedRecordsService 目錄資料', () => {
     ]);
   });
 
+  it('還原食譜或食譜材料後推播，點餐頁才會補回過敏原與產地', async () => {
+    await db.insert(schema.ingredient).values({
+      id: 'milk',
+      name: { 'zh-TW': '鮮奶' },
+      organizationId: 'org1',
+      unitCode: 'GRM',
+    });
+    await db.insert(schema.recipe).values({
+      id: 'latte-recipe',
+      name: { 'zh-TW': '拿鐵' },
+      organizationId: 'org1',
+    });
+    await db.insert(schema.recipeIngredient).values({
+      id: 'latte-milk',
+      ingredientId: 'milk',
+      recipeId: 'latte-recipe',
+      requiredQuantity: '1',
+    });
+
+    for (const table of ['recipe_ingredient', 'recipe']) {
+      await client.exec(`delete from ${table}`);
+      const [{ batchId }] = await db
+        .select({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.tableName, table));
+      emit.mockClear();
+
+      await service.restore([batchId], admin);
+
+      expect(emit.mock.calls).toEqual([
+        ['menu.updated', { organizationId: 'org1' }],
+      ]);
+    }
+  });
+
   it('還原品牌目錄的選項與連結後，只推給有上架受影響品項的門市', async () => {
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('tea-store', 'Tea', 'tea', now(), 'TW', '桃園市', '大園區', '中正東路一段'), ('cake-store', 'Cake', 'cake', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
