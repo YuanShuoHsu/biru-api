@@ -941,7 +941,6 @@ export class OrdersService {
             : null;
         if (duplicate) return duplicate;
 
-        if (sharedCartOrder) await claimSharedCartOrder(tx, sharedCartOrder);
         if (userId)
           await this.orderPricingService.assertMemberEligibleQuantities(
             tx,
@@ -992,6 +991,9 @@ export class OrdersService {
             }),
           })
           .returning();
+
+        if (sharedCartOrder)
+          await claimSharedCartOrder(tx, sharedCartOrder, orderId);
 
         if (applied)
           await this.couponsService.redeem(tx, {
@@ -1968,12 +1970,17 @@ export class OrdersService {
 
   private emitTransitioned(
     rule: OrderTransitionRule,
-    orders: { id: string; sellerId: string }[],
+    orders: { id: string; sellerId: string; sharedCartId?: string | null }[],
     lowStock: LowStockReachedEvent[] = [],
     offerStockChanged = new Set<string>(),
     fired = new Set<string>(),
   ): void {
-    for (const { id, sellerId } of orders) {
+    for (const { id, sellerId, sharedCartId } of orders) {
+      if (sharedCartId)
+        this.eventEmitter.emit(SHARED_CART_UPDATED_EVENT, {
+          sharedCartId,
+        } satisfies SharedCartUpdatedEvent);
+
       this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {
         orderId: id,
         orderStatus: rule.toStatus,

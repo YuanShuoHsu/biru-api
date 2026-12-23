@@ -2717,6 +2717,13 @@
       "when": 1798013388795,
       "tag": "0387_invoice_reconciliation",
       "breakpoints": true
+    },
+    {
+      "idx": 388,
+      "version": "7",
+      "when": 1798016296467,
+      "tag": "0388_shared_cart_item_order",
+      "breakpoints": true
     }
   ]
 }

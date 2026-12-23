@@ -11,6 +11,7 @@ import {
   exists,
   gt,
   inArray,
+  isNotNull,
   isNull,
   lte,
   ne,
@@ -27,7 +28,7 @@ import {
   getOrganizationIdBySlug,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
-import type { OrderMode } from '../db/schema/orders.js';
+import { order, type OrderMode } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
 import {
   SHARED_CART_ANIMAL_AVATARS,
@@ -328,6 +329,29 @@ const shownProfile = (person: {
       }
     : { avatar: person.avatar, nickname: person.nickname };
 
+// 送出的品項不再列出；線上付款失敗或逾時沒付的訂單，品項要回來讓大家重新結帳
+const isInCart = (db: DrizzleDB | Tx) =>
+  or(
+    isNull(sharedCartItem.orderId),
+    exists(
+      db
+        .select({ id: order.id })
+        .from(order)
+        .where(
+          and(
+            eq(order.id, sharedCartItem.orderId),
+            or(
+              eq(order.orderStatus, 'OrderProblem'),
+              and(
+                eq(order.orderStatus, 'OrderCancelled'),
+                isNotNull(order.paymentExpiredAt),
+              ),
+            ),
+          ),
+        ),
+    ),
+  );
+
 const orderItemsOf = (db: DrizzleDB | Tx, sharedCartId: string) =>
   db
     .select({
@@ -350,7 +374,7 @@ const orderItemsOf = (db: DrizzleDB | Tx, sharedCartId: string) =>
       eq(sharedCartParticipant.id, sharedCartItem.participantId),
     )
     .leftJoin(session, liveSessionOf())
-    .where(eq(sharedCartItem.sharedCartId, sharedCartId))
+    .where(and(eq(sharedCartItem.sharedCartId, sharedCartId), isInCart(db)))
     .orderBy(asc(sharedCartItem.createdAt), asc(sharedCartItem.id));
 
 const contentsOf = (rows: Awaited<ReturnType<typeof orderItemsOf>>) =>
@@ -404,6 +428,7 @@ export const sharedCartOrderOf = async (
 export const claimSharedCartOrder = async (
   tx: Tx,
   { contents, participantId, sharedCartId }: SharedCartOrder,
+  orderId: string,
 ) => {
   const [cart] = await tx
     .select({
@@ -423,8 +448,9 @@ export const claimSharedCartOrder = async (
     throw conflictError('sharedCartItemsChanged');
 
   await tx
-    .delete(sharedCartItem)
-    .where(eq(sharedCartItem.sharedCartId, sharedCartId));
+    .update(sharedCartItem)
+    .set({ orderId })
+    .where(and(eq(sharedCartItem.sharedCartId, sharedCartId), isInCart(tx)));
   await tx
     .update(sharedCart)
     .set({
@@ -800,7 +826,9 @@ export class SharedCartsService {
             sweetnessLevel: sharedCartItem.sweetnessLevel,
           })
           .from(sharedCartItem)
-          .where(eq(sharedCartItem.sharedCartId, cart.id))
+          .where(
+            and(eq(sharedCartItem.sharedCartId, cart.id), isInCart(this.db)),
+          )
           .orderBy(asc(sharedCartItem.createdAt), asc(sharedCartItem.id))
       : [];
     const quote = await this.orderPricingService.quoteOrderItems(
@@ -1268,7 +1296,9 @@ export class SharedCartsService {
         const [{ held }] = await tx
           .select({ held: count() })
           .from(sharedCartItem)
-          .where(eq(sharedCartItem.sharedCartId, sharedCartId));
+          .where(
+            and(eq(sharedCartItem.sharedCartId, sharedCartId), isInCart(tx)),
+          );
         if (held + accepted.length > SHARED_CART_MAX_ITEMS)
           throw conflictError('sharedCartItemsFull', {
             max: SHARED_CART_MAX_ITEMS,
@@ -1313,6 +1343,7 @@ export class SharedCartsService {
             and(
               eq(sharedCartItem.id, itemId),
               eq(sharedCartItem.sharedCartId, sharedCartId),
+              isInCart(tx),
             ),
           )
           .returning({ id: sharedCartItem.id });
@@ -1339,6 +1370,7 @@ export class SharedCartsService {
             and(
               eq(sharedCartItem.id, itemId),
               eq(sharedCartItem.sharedCartId, sharedCartId),
+              isInCart(tx),
             ),
           )
           .returning({ id: sharedCartItem.id });
