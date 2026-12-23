@@ -43,6 +43,7 @@ import {
   recipe,
   recipeIngredient,
   supplier,
+  takeawayPackaging,
 } from '../../db/schema/inventory.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { kitchenStation } from '../../db/schema/kitchen-stations.js';
@@ -156,6 +157,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   refund,
   specialHours: organizationSpecialHours,
   storeLayout,
+  takeawayPackaging,
 };
 
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
@@ -192,6 +194,20 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     tablet: ['createdBy', 'credentialHash', 'lastSeenAt'],
     team: ['memberCount'],
   };
+
+// 附屬表的異動記在父資源上，只記有變的欄位會看不出改的是哪一筆
+export const AUDIT_IDENTITY_COLUMNS: Partial<
+  Record<AuditLabelScope, string[]>
+> = {
+  catalogItemAddOn: ['addOnCatalogItemId', 'addOnCatalogSectionId'],
+  catalogItemComboChoice: ['choiceCatalogItemId', 'choiceCatalogSectionId'],
+  catalogItemModifierGroup: ['catalogModifierGroupId'],
+  checklistTemplateItem: ['label'],
+  purchaseOrderItem: ['ingredientId'],
+  recipeIngredient: ['ingredientId'],
+  specialHours: ['validFrom', 'validThrough'],
+  takeawayPackaging: ['servingTemperature', 'cupSize', 'cupSeal'],
+};
 
 type LabelSource = {
   table: AuditableTable;
@@ -321,6 +337,9 @@ const FK_LABEL_SOURCES: Partial<
   },
   refund: {
     orderId: { table: order, column: 'confirmationNumber' },
+  },
+  takeawayPackaging: {
+    recipeId: { table: recipe, column: 'name' },
   },
   member: {
     userId: { table: user, column: 'name' },

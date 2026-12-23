@@ -216,7 +216,11 @@ import {
   toAdminOrder,
 } from './order-transitions.js';
 import { ownCupItemSql } from './own-cup.js';
-import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
+import {
+  BOARD_AT,
+  BOARD_WINDOW_MS,
+  PUBLIC_BOARD_MIN_WINDOW_MS,
+} from './order-board-window.js';
 import { paymentUnavailableReason } from './payment-availability.js';
 import { pickupHoursError } from './pickup-hours.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
@@ -273,6 +277,12 @@ const PAYMENT_DEADLINE = sql`GREATEST(
     ${order.pickupTime} - make_interval(mins => ${PICKUP_MIN_LEAD_MINUTES})
   )
 )`.mapWith(order.createdAt);
+
+// 收款後又退回待付款的現金單可能早已過了期限，不留時間會馬上被取消
+const RECONCILE_DEADLINE = sql`CASE WHEN ${eq(order.paymentMethod, 'Cash')}
+  THEN GREATEST(${PAYMENT_DEADLINE}, ${order.updatedAt} + make_interval(secs => ${MIN_PAYMENT_WINDOW_MS / 1000}))
+  ELSE ${PAYMENT_DEADLINE}
+END`.mapWith(order.createdAt);
 
 export const paymentDeadlineOf = (
   createdAt: Date,
@@ -1612,7 +1622,10 @@ export class OrdersService {
   async listPublicBoardByOrganizationId(
     organizationId: string,
   ): Promise<OrderBoardItemDto[]> {
-    const now = Date.now();
+    // 取餐號每天從 1 重編，跨日的舊單會和今天的同號
+    const since = new Date(
+      Math.min(startOfDay().getTime(), Date.now() - PUBLIC_BOARD_MIN_WINDOW_MS),
+    );
 
     const found = await this.db
       .select({
@@ -1627,7 +1640,7 @@ export class OrdersService {
       .where(
         and(
           eq(order.sellerId, organizationId),
-          gte(BOARD_AT, utcTimestampParam(new Date(now - BOARD_WINDOW_MS))),
+          gte(BOARD_AT, utcTimestampParam(since)),
           inArray(order.orderStatus, [...ORDER_BOARD_STATUSES]),
           or(
             ne(order.orderStatus, 'OrderProcessing'),
@@ -2386,7 +2399,7 @@ export class OrdersService {
       confirmationNumber: order.confirmationNumber,
       id: order.id,
       orderStatus: order.orderStatus,
-      paymentDeadline: PAYMENT_DEADLINE,
+      paymentDeadline: RECONCILE_DEADLINE,
       paymentMethod: order.paymentMethod,
     };
 
@@ -2397,7 +2410,7 @@ export class OrdersService {
         or(
           and(
             eq(order.orderStatus, 'OrderPaymentDue'),
-            lt(PAYMENT_DEADLINE, utcTimestampParam(new Date(now))),
+            lt(RECONCILE_DEADLINE, utcTimestampParam(new Date(now))),
           ),
           isProblemAwaitingRecheck(now),
         ),

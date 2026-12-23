@@ -183,6 +183,7 @@
     "subject": "{organizationName}：订单 {orderNumber} 已取消并退款",
     "title": "订单已取消并退款",
     "intro": "{organizationName} 在您预约的取餐时间 {pickupTime} 不营业，订单 {orderNumber} 已取消，并已退款 {amount} 至原支付方式，造成不便，敬请谅解。",
+    "intro_no_refund": "{organizationName} 在您预约的取餐时间 {pickupTime} 不营业，订单 {orderNumber} 已取消，造成不便，敬请谅解。",
     "note": "门店说明：{note}",
     "refund_hint": "退款到账时间以发卡银行处理为准。如需餐点，请重新下单。",
     "action": "重新下单",
@@ -410,6 +411,16 @@
     "action": "查看发票报表",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "checklist_reminder": {
+    "subject": "{organizationName}：检查表还没填完",
+    "title": "检查表还没填完",
+    "intro": "{organizationName} 今天有检查表还没填完。请在 {deadline} 前补填，之后就不能再补。",
+    "checklists": "还没填完的检查表",
+    "item": "{name}：已填 {filled}/{total}",
+    "action": "填写检查表",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
   },
   "invoice_issue_failed": {
     "subject": "{organizationName}：订单 {orderNumber} 的发票没有开出来",

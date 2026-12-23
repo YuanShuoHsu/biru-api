@@ -9,6 +9,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 
 import { PGlite } from '@electric-sql/pglite';
+import { createEmailVerificationToken } from 'better-auth/api';
 import type { OTPOptions } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -18,7 +19,7 @@ import { join } from 'node:path';
 
 import { createPGlite } from '../../test/pglite.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
-import { type Language } from '../db/schema/enums.js';
+import { type Language, languagesEnum } from '../db/schema/enums.js';
 import * as schema from '../db/schema/index.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -165,6 +166,46 @@ describe('MailsService 語系', () => {
     await sendVerificationEmail('fr' as Language, 'zh-Hant-HK');
 
     expect(sent[1].subject).toBe('歡迎來到 Biru Coffee！請確認您的電子郵件');
+  });
+
+  it('更換 email 時，新信箱收到的是確認更換的信，完成後不寄歡迎信', async () => {
+    const user = { email: 'new@example.com', name: 'Ann', lang: 'en' as const };
+    const tokenOf = (requestType?: string) =>
+      createEmailVerificationToken(
+        'secret',
+        'old@example.com',
+        'new@example.com',
+        3600,
+        { requestType, userId: 'ann' },
+      );
+    const verified = (token: string) =>
+      service.afterEmailVerification(
+        { user },
+        new Request(
+          `http://localhost:3001/api/auth/verify-email?token=${token}`,
+        ),
+      );
+    const token = await tokenOf('change-email-verification');
+
+    await service.sendVerificationEmail(
+      {
+        user,
+        url: `http://localhost:3001/api/auth/verify-email?token=${token}`,
+        token,
+      },
+      request(),
+    );
+    await verified(token);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toBe(
+      'Confirm your Biru Coffee email address change',
+    );
+    expect(sent[0].html).toContain('<strong>new@example.com</strong>');
+
+    await verified(await tokenOf());
+
+    expect(sent[1].subject).toContain('Welcome');
   });
 
   it('都沒有時用 FALLBACK_LANGUAGE', async () => {
@@ -1374,6 +1415,29 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).not.toContain('門市說明');
   });
 
+  it.each(languagesEnum.enumValues)(
+    '%s 的公休通知在訂單金額是 0 元時只說已取消，不提退款',
+    async (lang) => {
+      await service.sendOrderStoreClosed({
+        amount: '0.00',
+        currency: 'TWD',
+        email: 'amy@example.com',
+        lang,
+        note: '颱風',
+        orderNumber: 'A-001',
+        organizationName: 'Biru',
+        pickupTime: new Date('2026-11-21T04:30:00Z'),
+      });
+
+      expect(sent[0].subject).toContain('A-001');
+      expect(sent[0].html).toContain('颱風');
+      expect(sent[0].html).toMatch(/2026/);
+      expect(`${sent[0].subject}${sent[0].html}`).not.toMatch(
+        /\$|退款|refund|返金|환불/i,
+      );
+    },
+  );
+
   it('待退回款項的店長通知寫明退款平台、交易編號與金額，自動退刷失敗時附上綠界訊息', async () => {
     const alert = {
       amount: '120.00',
@@ -1443,6 +1507,35 @@ describe('MailsService 語系', () => {
     expect(sent[0].html).toContain('請先不要到綠界後台另外開立');
     expect(sent[1].html).not.toContain('ECPay message');
     expect(sent[1].html).toContain('search by payment time and amount');
+  });
+
+  it('檢查表提醒列出每張表的進度與補填期限', async () => {
+    const reminder = {
+      checklists: [
+        { filled: 0, name: '<b>開店</b>', total: 15 },
+        { filled: 3, name: '打烊', total: 17 },
+      ],
+      deadline: new Date('2026-12-16T18:00:00Z'),
+      organizationName: 'Biru',
+      path: '/checklists/today?organization=biru',
+    };
+
+    await service.sendChecklistReminder({
+      ...reminder,
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+    await service.sendChecklistReminder({
+      ...reminder,
+      recipient: { email: 'amy@example.com', lang: 'en' },
+    });
+
+    expect(sent[0].subject).toBe('Biru：檢查表還沒填完');
+    expect(sent[0].html).toContain('&lt;b&gt;開店&lt;/b&gt;：已填 0/15');
+    expect(sent[0].html).toContain('打烊：已填 3/17');
+    expect(sent[0].html).toContain('2026年12月17日 凌晨2:00');
+    expect(sent[0].html).toContain('/zh-TW/checklists/today?organization=biru');
+    expect(sent[1].subject).toBe('Biru: checklists not finished');
+    expect(sent[1].html).toContain('Dec 17, 2026');
   });
 
   it('字軌通知依情況寫明期別、剩餘張數與處理方式', async () => {

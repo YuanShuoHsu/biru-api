@@ -14,6 +14,7 @@ export const diffAuditRows = (
   before: AuditRow | undefined,
   after: AuditRow | undefined,
   ignoredColumns: string[] = [],
+  identityColumns: string[] = [],
 ): AuditChanges => {
   const keys = new Set([
     ...Object.keys(before ?? {}),
@@ -30,6 +31,11 @@ export const diffAuditRows = (
 
     changes[key] = { before: previous, after: next };
   }
+
+  if (before && after && Object.keys(changes).length)
+    for (const key of identityColumns)
+      if (!(key in changes) && after[key] != null)
+        changes[key] = { after: after[key] };
 
   return changes;
 };

@@ -47,7 +47,7 @@
     "holidayCalendarMissing": "その年の国定休日データがまだ取得されていません。しばらくしてから再試行してください。",
     "holidaySubstituteInvalid": "この祝日は振替休日が不要か、すでに指定済み、または選択したシフトが勤務日ではありません。",
     "idempotencyConflict": "再送内容が変更されています。フォームを開き直してください。",
-    "implausibleMinimumWage": "確認した最低時給が前期より低くなっています。官報の公告を再確認してください。",
+    "implausibleMinimumWage": "確認した最低時給が前期より低いか、前期の 2 倍を超えています。官報の公告を再確認してください。",
     "inconsistentDayKind": "同日のシフトで日区分が異なります。",
     "indigenousHolidayInUse": "この歳時祭儀の休日には振替休日が指定されています。先に取り消してください。",
     "childcareReductionInvalid": "育児短時間勤務の期間は入社日以降で、登録済みの子どもの出生日から 3 歳の誕生日までの間である必要があります。先に従業員管理の「子どもの情報」で登録してください。",
@@ -396,6 +396,7 @@
     "sourceRecipeUnitIncompatible": "レシピの出来高の単位と食材の在庫単位に互換性がありません",
     "sourceRecipeYieldMissing": "食材の元レシピにするには、レシピの出来高と単位を設定してください",
     "supplierNotFound": "仕入先が見つかりません。削除された可能性があります",
+    "takeawayPackagingRecipeBound": "持ち帰り資材には、品目・オプション・自家製食材に紐づいていないレシピだけを選べます",
     "unlimitedStockOpen": "在庫制限なしの食材は賞味期限を管理しないため、開封は不要です",
     "unlimitedStockWaste": "在庫制限なしの食材は在庫を引かないため、廃棄を登録できません。先に「在庫制限なし」を解除して棚卸ししてください",
     "wasteRecipeMissing": "この品目と選択したオプションには在庫を管理するレシピ食材がないため、廃棄できません"

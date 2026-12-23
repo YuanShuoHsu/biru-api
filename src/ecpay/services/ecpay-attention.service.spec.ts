@@ -34,6 +34,13 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
     for (const [id, orderStatus, invoiceStatus] of [
       ['paid', 'OrderProcessing', 'pending'],
       ['problem', 'OrderProblem', 'pending'],
+      ['refunded', 'OrderReturned', 'pending'],
+      ['refunded-issuing', 'OrderReturned', 'issuing'],
+      ['cancelled-issued', 'OrderCancelled', 'issued'],
+      ['cancelled-voided', 'OrderCancelled', 'voided'],
+      ['cancelled-pending', 'OrderCancelled', 'pending'],
+      ['cancelled-issuing', 'OrderCancelled', 'issuing'],
+      ['refunded-issued', 'OrderReturned', 'issued'],
       ['problem-issuing', 'OrderProblem', 'issuing'],
     ]) {
       await client.query(
@@ -49,7 +56,7 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
     }
   });
 
-  it('付款失敗的訂單留著付款時間，待開發票也不列為逾時；開立中的照列', async () => {
+  it('付款失敗與已全額退款的訂單留著付款時間，待開發票也不列為逾時；開立中的照列', async () => {
     const items = await service.findByOrganization('biru');
 
     expect(
@@ -57,7 +64,49 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
         .filter(({ type }) => type.startsWith('invoice'))
         .map(({ orderId, type }) => `${orderId}:${type}`)
         .sort(),
-    ).toEqual(['paid:invoiceOverdue', 'problem-issuing:invoiceStuck']);
+    ).toEqual([
+      'cancelled-issued:invoiceNotVoided',
+      'cancelled-issuing:invoiceStuck',
+      'paid:invoiceOverdue',
+      'problem-issuing:invoiceStuck',
+      'refunded-issuing:invoiceStuck',
+    ]);
+  });
+
+  it('現金單退回待付款再取消後付款時間已清空，已開立與開立中的發票仍列出', async () => {
+    await client.exec(
+      `update "order" set payment_date = null where order_status = 'OrderCancelled'`,
+    );
+
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items
+        .filter(({ orderId }) => orderId?.startsWith('cancelled'))
+        .map(({ orderId, type }) => `${orderId}:${type}`)
+        .sort(),
+    ).toEqual([
+      'cancelled-issued:invoiceNotVoided',
+      'cancelled-issuing:invoiceStuck',
+    ]);
+  });
+
+  it('全額退款時還沒開票的不列為發票處理失敗；其餘重試用盡的照列', async () => {
+    for (const orderId of ['refunded', 'refunded-issuing', 'paid'])
+      await client.query(
+        `insert into refund (id, order_id, amount, scope, channel, status, reason_code, invoice_action, invoice_error, created_at)
+         values ($1, $1, 100, 'full', 'manual', 'settled', 'other', 'failed', '發票尚未開立', now() - interval '1 day')`,
+        [orderId],
+      );
+
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items
+        .filter(({ type }) => type === 'invoiceSettlementFailed')
+        .map(({ orderId }) => orderId)
+        .sort(),
+    ).toEqual(['paid', 'refunded-issuing']);
   });
 
   it('門市不存在時回 404 並帶 organizationNotFound', async () => {

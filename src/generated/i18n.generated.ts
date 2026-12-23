@@ -27,6 +27,7 @@ export type I18nTranslations = {
         "INVALID_DINE_IN_TABLE_COUNT": string;
         "INVALID_EMAIL_OR_PASSWORD": string;
         "INVALID_IMAGE": string;
+        "INVALID_ORGANIZATION_SLUG": string;
         "INVALID_PASSWORD": string;
         "INVALID_SESSION_TOKEN": string;
         "INVALID_TOKEN": string;
@@ -491,6 +492,7 @@ export type I18nTranslations = {
             "sourceRecipeUnitIncompatible": string;
             "sourceRecipeYieldMissing": string;
             "supplierNotFound": string;
+            "takeawayPackagingRecipeBound": string;
             "unlimitedStockOpen": string;
             "unlimitedStockWaste": string;
             "wasteRecipeMissing": string;
@@ -1350,6 +1352,7 @@ export type I18nTranslations = {
             "subject": string;
             "title": string;
             "intro": string;
+            "intro_no_refund": string;
             "note": string;
             "refund_hint": string;
             "action": string;
@@ -1578,6 +1581,16 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "checklist_reminder": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "checklists": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "invoice_issue_failed": {
             "subject": string;
             "title": string;
@@ -1735,6 +1748,10 @@ export type I18nTranslations = {
                 "title": string;
                 "body": string;
             };
+        };
+        "staff_checklist_incomplete": {
+            "title": string;
+            "body": string;
         };
         "staff_order_problem": {
             "title": string;

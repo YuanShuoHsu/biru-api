@@ -203,6 +203,22 @@ const ACCOUNT_MAIL_SUBJECTS = {
 
 type AccountMailTemplate = keyof typeof ACCOUNT_MAIL_SUBJECTS;
 
+// https://better-auth.com/docs/concepts/users-accounts#change-email
+const isEmailChangeToken = (token: string | null | undefined): boolean => {
+  const payload = token?.split('.')[1];
+  if (!payload) return false;
+
+  try {
+    const { requestType } = JSON.parse(
+      Buffer.from(payload, 'base64url').toString(),
+    ) as { requestType?: string };
+
+    return requestType === 'change-email-verification';
+  } catch {
+    return false;
+  }
+};
+
 @Injectable()
 export class MailsService {
   private readonly logger = new Logger(MailsService.name);
@@ -522,6 +538,12 @@ export class MailsService {
     { user }: { user: AccountMailRecipient },
     request?: Request,
   ): Promise<void> {
+    if (
+      request &&
+      isEmailChangeToken(new URL(request.url).searchParams.get('token'))
+    )
+      return;
+
     await this.sendAccountMail(
       'after-email-verification',
       user,
@@ -746,6 +768,12 @@ export class MailsService {
     }: { user: AccountMailRecipient; url: string; token: string },
     request?: Request,
   ): Promise<void> {
+    if (isEmailChangeToken(token))
+      return this.sendChangeEmailConfirmation(
+        { user, newEmail: user.email, url, token },
+        request,
+      );
+
     await this.sendAccountMail(
       'send-verification-email',
       user,
@@ -1237,6 +1265,69 @@ export class MailsService {
         productName,
         salutation: text('salutation'),
         title,
+        trouble_hint: text('trouble_hint'),
+        url,
+      },
+    });
+  }
+
+  public async sendChecklistReminder({
+    checklists,
+    deadline,
+    organizationName,
+    path,
+    recipient: { email, lang },
+  }: {
+    checklists: { filled: number; name: string; total: number }[];
+    deadline: Date;
+    organizationName: string;
+    path: string;
+    recipient: { email: string; lang: Language };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const translate = {
+      args: {
+        deadline: new Intl.DateTimeFormat(lang, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          timeZone: PLATFORM_TIMEZONE,
+        }).format(deadline),
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const text = (
+      key: Exclude<
+        keyof I18nTranslations['mail']['checklist_reminder'],
+        'item'
+      >,
+    ) => this.i18n.t(`mail.checklist_reminder.${key}`, translate);
+
+    await this.sendOrThrow({
+      to: email,
+      subject: text('subject'),
+      template: 'digest',
+      context: {
+        action: text('action'),
+        groups: [
+          {
+            heading: text('checklists'),
+            items: checklists.map((checklist) =>
+              this.i18n.t('mail.checklist_reminder.item', {
+                args: checklist,
+                lang,
+              }),
+            ),
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: text('intro'),
+        productName,
+        salutation: text('salutation'),
+        title: text('title'),
         trouble_hint: text('trouble_hint'),
         url,
       },
@@ -2508,6 +2599,7 @@ export class MailsService {
     const lang = this.languageFor(recipientLang ?? undefined);
     const url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
     const options = { lang };
+    const refunded = Number(amount) > 0;
     const translate = {
       args: {
         amount: new Intl.NumberFormat(lang, {
@@ -2531,24 +2623,41 @@ export class MailsService {
 
     await this.send({
       to: email,
-      subject: this.i18n.t('mail.order_store_closed.subject', translate),
+      subject: this.i18n.t(
+        refunded
+          ? 'mail.order_store_closed.subject'
+          : 'mail.order_cancelled.subject',
+        translate,
+      ),
       template,
       context: {
         action: this.i18n.t('mail.order_store_closed.action', options),
         detail: note && this.i18n.t('mail.order_store_closed.note', translate),
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.order_store_closed.intro', translate),
+        intro: this.i18n.t(
+          refunded
+            ? 'mail.order_store_closed.intro'
+            : 'mail.order_store_closed.intro_no_refund',
+          translate,
+        ),
         productName,
         refund_hint: this.i18n.t(
-          'mail.order_store_closed.refund_hint',
+          refunded
+            ? 'mail.order_store_closed.refund_hint'
+            : 'mail.order_cancelled.reorder_hint',
           options,
         ),
         salutation: this.i18n.t(
           'mail.order_store_closed.salutation',
           translate,
         ),
-        title: this.i18n.t('mail.order_store_closed.title', options),
+        title: this.i18n.t(
+          refunded
+            ? 'mail.order_store_closed.title'
+            : 'mail.order_cancelled.title',
+          options,
+        ),
         trouble_hint: this.i18n.t(
           'mail.order_store_closed.trouble_hint',
           options,

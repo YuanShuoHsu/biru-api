@@ -353,7 +353,10 @@ describe('RecipeImportService', () => {
           requiredQuantity: { before: '200.000', after: null },
           sortOrder: { before: 0, after: null },
         },
-        { requiredQuantity: { before: '4.000', after: '5.000' } },
+        {
+          ingredientId: { after: 'matcha' },
+          requiredQuantity: { before: '4.000', after: '5.000' },
+        },
         expect.objectContaining({
           ingredientId: { before: null, after: 'sugar' },
         }),

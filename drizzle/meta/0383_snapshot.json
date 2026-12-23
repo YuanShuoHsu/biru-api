@@ -1,5 +1,5 @@
 {
-  "id": "f0607c5f-f2a0-404c-9397-4ff45b5d3f2f",
+  "id": "f6b20e85-3359-4a40-ab48-de8a06a884aa",
   "prevId": "38533545-3f10-4e2f-b89d-d2af1a93b0ec",
   "version": "7",
   "dialect": "postgresql",
@@ -4657,8 +4657,14 @@
           "name": "started_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "default": "now()"
+        },
+        "reminded_at": {
+          "name": "reminded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "completed_at": {
           "name": "completed_at",
@@ -11051,12 +11057,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "tablet_device_id": {
-          "name": "tablet_device_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -11353,21 +11353,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "order_tabletDeviceId_idx": {
-          "name": "order_tabletDeviceId_idx",
-          "columns": [
-            {
-              "expression": "tablet_device_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -11421,19 +11406,6 @@
             "id"
           ],
           "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "order_tablet_device_id_tablet_device_id_fk": {
-          "name": "order_tablet_device_id_tablet_device_id_fk",
-          "tableFrom": "order",
-          "tableTo": "tablet_device",
-          "columnsFrom": [
-            "tablet_device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },

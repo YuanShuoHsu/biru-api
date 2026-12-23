@@ -1,12 +1,23 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
-import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
+import { IngredientResponseDto } from './ingredient-response.dto.js';
 
-export class SupplierIngredientResponseDto {
-  @ApiProperty() id: string;
-  @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
-}
+export class SupplierIngredientResponseDto extends PickType(
+  IngredientResponseDto,
+  [
+    'id',
+    'name',
+    'unitCode',
+    'inventoryLevel',
+    'unlimitedStock',
+    'inventoryLevelUnitText',
+    'packageQuantity',
+    'packageUnitCode',
+    'packageBaseQuantity',
+    'price',
+    'priceCurrency',
+  ] as const,
+) {}
 
 export class SupplierResponseDto {
   @ApiProperty() id: string;

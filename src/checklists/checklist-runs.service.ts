@@ -54,7 +54,7 @@ type RunRow = Pick<
 
 type RunItemRow = typeof checklistRunItem.$inferSelect;
 
-const snapshotOf = ({
+export const snapshotOf = ({
   name,
   timing,
   items,
@@ -71,8 +71,10 @@ const snapshotOf = ({
   })),
 });
 
-const isFilled = ({ checked, value }: Pick<RunItemRow, 'checked' | 'value'>) =>
-  checked === true || value !== null;
+export const isFilled = ({
+  checked,
+  value,
+}: Pick<RunItemRow, 'checked' | 'value'>) => checked === true || value !== null;
 
 @Injectable()
 export class ChecklistRunsService {
@@ -101,6 +103,7 @@ export class ChecklistRunsService {
             and(
               eq(checklistRun.organizationId, organizationId),
               eq(checklistRun.businessDate, businessDate),
+              isNotNull(checklistRun.startedAt),
               inArray(
                 checklistRun.templateId,
                 templates.map(({ id }) => id),
@@ -157,21 +160,27 @@ export class ChecklistRunsService {
         eq(checklistRun.templateId, templateId),
         eq(checklistRun.businessDate, businessDate),
       );
+      const started = {
+        startedAt: new Date(),
+        templateSnapshot: snapshotOf(template),
+      };
       await tx
         .insert(checklistRun)
         .values({
+          ...started,
           id: randomUUID(),
           organizationId,
           templateId,
           businessDate,
-          templateSnapshot: snapshotOf(template),
         })
-        .onConflictDoNothing({
+        .onConflictDoUpdate({
           target: [
             checklistRun.organizationId,
             checklistRun.templateId,
             checklistRun.businessDate,
           ],
+          set: started,
+          setWhere: isNull(checklistRun.startedAt),
         });
       const [locked] = await tx
         .select()

@@ -26,6 +26,7 @@ import {
 } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { menuItemPriceSql, recipeCostSql } from '../inventory/pricing.js';
+import { itemPackagingSql } from '../inventory/takeaway-packaging.js';
 import { localize } from '../menus/menus-public.service.js';
 import { storeModifiersSql } from '../menus/store-modifier-sql.js';
 import {
@@ -546,6 +547,8 @@ export class BreakEvenReportService {
           ${orderItem.menuItemId} AS menu_item_id,
           ${orderItem.modifiers} AS modifiers,
           ${orderItem.addOns} AS add_ons,
+          ${orderItem.servingTemperatureLevel} AS serving_temperature_level,
+          ${orderItem.cupSeal} AS cup_seal,
           movements.quantity,
           jsonb_path_exists(COALESCE(${orderItem.addOns}, '[]'::jsonb), '$[*].comboGroupId') AS is_combo
         FROM movements
@@ -556,22 +559,33 @@ export class BreakEvenReportService {
           menu_item_id AS owner,
           menu_item_id,
           NULL::text AS modifier_id,
+          NULL::text AS packaging_recipe_id,
           quantity,
           is_combo
         FROM sold
         UNION ALL
-        SELECT menu_item_id, NULL, modifier.value ->> 'modifierId', quantity, is_combo
+        SELECT menu_item_id, NULL, modifier.value ->> 'modifierId', NULL, quantity, is_combo
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(modifiers, '[]'::jsonb)) AS modifier
         UNION ALL
-        SELECT add_on.value ->> 'menuItemId', add_on.value ->> 'menuItemId', NULL, quantity, false
+        SELECT add_on.value ->> 'menuItemId', add_on.value ->> 'menuItemId', NULL, NULL, quantity, false
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_ons, '[]'::jsonb)) AS add_on
         UNION ALL
-        SELECT add_on.value ->> 'menuItemId', NULL, modifier.value ->> 'modifierId', quantity, false
+        SELECT add_on.value ->> 'menuItemId', NULL, modifier.value ->> 'modifierId', NULL, quantity, false
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_ons, '[]'::jsonb)) AS add_on
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_on.value -> 'modifiers', '[]'::jsonb)) AS modifier
+        UNION ALL
+        SELECT packaging.menu_item_id, NULL, NULL, packaging.recipe_id, quantity, false
+        FROM sold
+        CROSS JOIN LATERAL (${itemPackagingSql(organizationId, {
+          addOns: sql`sold.add_ons`,
+          cupSeal: sql`sold.cup_seal`,
+          menuItemId: sql`sold.menu_item_id`,
+          modifiers: sql`sold.modifiers`,
+          servingTemperatureLevel: sql`sold.serving_temperature_level`,
+        })}) AS packaging
       )
       SELECT
         part.owner AS key,
@@ -584,6 +598,7 @@ export class BreakEvenReportService {
       FROM part
       LEFT JOIN store_modifier ON store_modifier.catalog_modifier_id = part.modifier_id
       LEFT JOIN recipe_cost ON CASE
+        WHEN part.packaging_recipe_id IS NOT NULL THEN recipe_cost.recipe_id = part.packaging_recipe_id
         WHEN part.modifier_id IS NULL THEN recipe_cost.menu_item_id = part.menu_item_id
         ELSE recipe_cost.modifier_id = store_modifier.id
       END

@@ -277,6 +277,22 @@ describe('OrdersService.createPaymentAttempt', () => {
     expect(ids).not.toContain('not-due');
   });
 
+  it('現金單退回待付款後，十分鐘內不列入對帳；線上付款不因更新而延後', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at, updated_at) values
+         ('cash-reverted', '{"name":"客人"}', 'counter', '71', 'OrderPaymentDue', 'Cash', 'c71', 'org', 100, now() - interval '2 hours', now() - interval '9 minutes'),
+         ('cash-lapsed', '{"name":"客人"}', 'counter', '72', 'OrderPaymentDue', 'Cash', 'c72', 'org', 100, now() - interval '2 hours', now() - interval '11 minutes'),
+         ('credit-updated', '{"name":"客人"}', 'counter', '73', 'OrderPaymentDue', 'Credit', 'c73', 'org', 100, now() - interval '2 hours', now());`,
+    );
+
+    const ids = (await service.findOrdersToReconcile(100)).map(({ id }) => id);
+
+    expect(ids).toEqual(
+      expect.arrayContaining(['cash-lapsed', 'credit-updated']),
+    );
+    expect(ids).not.toContain('cash-reverted');
+  });
+
   it('對帳候選不帶已標記待退回的付款嘗試', async () => {
     await client.exec(
       `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values

@@ -30,6 +30,7 @@ import {
   type AuditTarget,
 } from '../decorators/audit.decorator.js';
 import {
+  AUDIT_IDENTITY_COLUMNS,
   AUDIT_IGNORED_COLUMNS,
   AUDIT_KEY_COLUMNS,
   AUDIT_SUB_TABLES,
@@ -307,6 +308,7 @@ export class AuditInterceptor implements NestInterceptor {
           previous?.row,
           next?.row,
           AUDIT_IGNORED_COLUMNS[scopeOf(target)],
+          AUDIT_IDENTITY_COLUMNS[scopeOf(target)],
         );
         if (!Object.keys(changes).length) continue;
 

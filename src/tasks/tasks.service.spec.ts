@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { CronExpression } from '@nestjs/schedule';
 
+import type { ChecklistRemindersService } from '../checklists/checklist-reminders.service.js';
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import type { ImageOrphansService } from '../images/image-orphans.service.js';
 import type { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
@@ -426,6 +427,42 @@ describe('TasksService.handleStaffAlertsCron', () => {
     await expect(service.handleStaffAlertsCron()).resolves.toBe(undefined);
     expect(notifyOfflinePrinters).toHaveBeenCalled();
     expect(logged).toHaveBeenCalledWith('推播沒人看的新訂單失敗', error);
+    logged.mockRestore();
+  });
+});
+
+describe('TasksService.handleChecklistRemindersCron', () => {
+  const checkStores = vi.fn<ChecklistRemindersService['checkStores']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(22), { checkStores });
+
+  it('每 10 分鐘執行，且寫入共用資料庫所以受 CRON_ENABLED 控制', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleChecklistRemindersCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({
+      cronTime: CronExpression.EVERY_10_MINUTES,
+      disabled: !CRON_ENABLED,
+    });
+  });
+
+  it('檢查失敗時記錄錯誤且不拋出', async () => {
+    const error = new Error('db down');
+    checkStores.mockRejectedValue(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await expect(service.handleChecklistRemindersCron()).resolves.toBe(
+      undefined,
+    );
+    expect(logged).toHaveBeenCalledWith('檢查未填完的檢查表失敗', error);
     logged.mockRestore();
   });
 });

@@ -59,6 +59,7 @@ export const inventoryErrorCodes = [
   'sourceRecipeUnitIncompatible',
   'sourceRecipeYieldMissing',
   'supplierNotFound',
+  'takeawayPackagingRecipeBound',
   'unlimitedStockOpen',
   'unlimitedStockWaste',
   'wasteRecipeMissing',
