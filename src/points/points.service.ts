@@ -982,6 +982,10 @@ export class PointsService {
     );
 
     const adjuster = alias(user, 'adjuster');
+    const expiresAt =
+      sql<Date | null>`case when ${pointTransaction.points} > 0 then ${pointTransaction.expiresAt} end`.mapWith(
+        pointTransaction.expiresAt,
+      );
     const fieldMap: Record<string, Column | SQL> = {
       userEmail: user.email,
       userName: user.name,
@@ -993,7 +997,7 @@ export class PointsService {
       points: pointTransaction.points,
       remainingPoints: pointTransaction.remainingPoints,
       createdAt: pointTransaction.createdAt,
-      expiresAt: pointTransaction.expiresAt,
+      expiresAt,
     };
 
     const orderBy = [
@@ -1049,7 +1053,7 @@ export class PointsService {
         .select({
           id: pointTransaction.id,
           createdAt: pointTransaction.createdAt,
-          expiresAt: pointTransaction.expiresAt,
+          expiresAt,
           orderId: pointTransaction.orderId,
           note: pointTransaction.note,
           confirmationNumber: order.confirmationNumber,
