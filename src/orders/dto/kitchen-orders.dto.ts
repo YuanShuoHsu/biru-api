@@ -19,6 +19,13 @@ export class KitchenOrdersQueryDto {
 class KitchenOrderItemDto extends OrderItemResponseDto {
   @ApiProperty({ description: '已退款的數量，等於點餐數量時不必製作' })
   refundedQuantity: number;
+
+  @ApiProperty({
+    description:
+      '指定工作站時，主品項與套餐選項中由其他工作站製作的 menuItemId；沒指定工作站時為空',
+    type: [String],
+  })
+  otherStationMenuItemIds: string[];
 }
 
 export class KitchenOrderResponseDto extends OmitType(AdminOrderResponseDto, [

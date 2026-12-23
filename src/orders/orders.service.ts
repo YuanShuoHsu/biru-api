@@ -1581,8 +1581,9 @@ export class OrdersService {
       : [];
     if (stationId && !station) return [];
 
-    const stationItem =
-      station && (await this.kitchenStationItemFilter(org.id, station.id));
+    const { stationItem, otherStationItemIds } = station
+      ? await this.kitchenStationItems(org.id, station.id)
+      : { otherStationItemIds: new Set<string>() };
 
     await this.orderFiringService.fireDue(org.id);
 
@@ -1654,6 +1655,12 @@ export class OrdersService {
         .map((item) => ({
           ...item,
           refundedQuantity: refundedQuantities.get(item.id) ?? 0,
+          otherStationMenuItemIds: [
+            item.menuItemId,
+            ...(item.addOns ?? []).flatMap(({ comboGroupId, menuItemId }) =>
+              comboGroupId ? menuItemId : [],
+            ),
+          ].filter((id) => otherStationItemIds.has(id)),
         }));
 
       return stationItems && !items.length
@@ -1662,10 +1669,10 @@ export class OrdersService {
     });
   }
 
-  private async kitchenStationItemFilter(
+  private async kitchenStationItems(
     organizationId: string,
     kitchenStationId: string,
-  ): Promise<SQL> {
+  ): Promise<{ stationItem: SQL; otherStationItemIds: Set<string> }> {
     const [items, sectionSettings, parentSectionIdOf] = await Promise.all([
       this.db
         .select({
@@ -1704,7 +1711,7 @@ export class OrdersService {
     const optionId = sql<string>`option ->> 'menuItemId'`;
 
     // 套餐本身沒設工作站時只看選到的品項，否則每份套餐都會出現在每個工作站
-    return or(
+    const stationItem = or(
       inArray(orderItem.menuItemId, stationItemIds),
       and(
         notInArray(orderItem.menuItemId, routedIds),
@@ -1715,6 +1722,15 @@ export class OrdersService {
         notInArray(optionId, routedIds),
       )})`,
     )!;
+
+    return {
+      stationItem,
+      otherStationItemIds: new Set(
+        routed.flatMap(({ id, station }) =>
+          station === kitchenStationId ? [] : id,
+        ),
+      ),
+    };
   }
 
   async listPublicBoard(
