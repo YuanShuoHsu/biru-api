@@ -8,7 +8,6 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 
@@ -63,13 +62,15 @@ describe('PrepEstimateService', () => {
          ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('busy', 'Busy', 'busy', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values
-         ('latte', 'menu', '{"zh-TW":"拿鐵"}'),
-         ('cake', 'menu', '{"zh-TW":"蛋糕"}');
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('cake', '{"zh-TW":"蛋糕"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('cake', 'menu', 'cake');
        insert into offer (id, menu_item_id, price, delivery_lead_time_minutes, created_at) values
          ('latte-offer', 'latte', 100, 7, now()),
-         ('cake-offer', 'cake', 100, 20, now() - interval '1 day'),
-         ('cake-newer-offer', 'cake', 100, 60, now());`,
+         ('cake-offer', 'cake', 100, 20, now());`,
     );
 
     await addOrder('making-with-cake', 'OrderProcessing', [
@@ -193,18 +194,16 @@ describe('PrepEstimateService', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('timed', 'Timed', 'timed', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('timed-menu', 'timed', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name, created_at) values
-         ('mocha', 'timed-menu', '{"zh-TW":"摩卡"}', now() - interval '3 minutes'),
-         ('scone', 'timed-menu', '{"zh-TW":"司康"}', now() - interval '2 minutes'),
-         ('tea', 'timed-menu', '{"zh-TW":"紅茶"}', now() - interval '1 minute');
+       insert into catalog_item (id, name, created_at) values
+         ('mocha', '{"zh-TW":"摩卡"}', now() - interval '3 minutes'),
+         ('scone', '{"zh-TW":"司康"}', now() - interval '2 minutes'),
+         ('tea', '{"zh-TW":"紅茶"}', now() - interval '1 minute');
+       insert into menu_item (id, menu_id, catalog_item_id, created_at) values
+         ('mocha', 'timed-menu', 'mocha', now() - interval '3 minutes'),
+         ('scone', 'timed-menu', 'scone', now() - interval '2 minutes'),
+         ('tea', 'timed-menu', 'tea', now() - interval '1 minute');
        insert into offer (id, menu_item_id, price, delivery_lead_time_minutes, created_at) values
          ('mocha-offer', 'mocha', 100, 20, now());`,
-    );
-    await migrateStore(
-      drizzle(client, { schema }) as unknown as DrizzleDB,
-      'timed-menu',
-      null,
-      { apply: true, log: () => {} },
     );
     // 名稱讀品牌目錄
     await client.exec(

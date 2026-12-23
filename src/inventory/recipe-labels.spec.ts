@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { seedStoreMenu } from '../../test/store-menu.js';
 import * as schema from '../db/schema/index.js';
 import {
   ingredient,
@@ -10,7 +11,7 @@ import {
   recipeIngredient,
   type Ingredient,
 } from '../db/schema/inventory.js';
-import { menu, menuItem, modifier, modifierGroup } from '../db/schema/menus.js';
+import { menu } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import {
@@ -104,8 +105,8 @@ describe('recipeLabelsOf', () => {
         name: { 'zh-TW': '菜單' },
       },
     ]);
-    await db.insert(menuItem).values(
-      [
+    await seedStoreMenu(db, {
+      items: [
         'carbonara',
         'surf-and-turf',
         'omelette',
@@ -127,24 +128,22 @@ describe('recipeLabelsOf', () => {
           menuId: 'other-menu',
           name: { 'zh-TW': '別店' },
         }),
-    );
-    await db.insert(modifierGroup).values({
-      id: 'extras',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '加料' },
+      modifierGroups: [{ id: 'extras', displayName: { 'zh-TW': '加料' } }],
+      modifiers: [
+        {
+          id: 'add-bacon',
+          menuId: 'menu',
+          catalogModifierGroupId: 'extras',
+          displayName: { 'zh-TW': '加培根' },
+        },
+        {
+          id: 'oat-milk',
+          menuId: 'menu',
+          catalogModifierGroupId: 'extras',
+          displayName: { 'zh-TW': '換燕麥奶' },
+        },
+      ],
     });
-    await db.insert(modifier).values([
-      {
-        id: 'add-bacon',
-        modifierGroupId: 'extras',
-        displayName: { 'zh-TW': '加培根' },
-      },
-      {
-        id: 'oat-milk',
-        modifierGroupId: 'extras',
-        displayName: { 'zh-TW': '換燕麥奶' },
-      },
-    ]);
 
     await addIngredient('bacon', {
       animalOrigins: { pork: ['US', 'CA'] },

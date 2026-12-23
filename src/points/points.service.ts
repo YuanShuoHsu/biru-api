@@ -24,7 +24,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { coupon, userCoupon, type Coupon } from '../db/schema/coupons.js';
+import { coupon, userCoupon } from '../db/schema/coupons.js';
 import {
   ORDER_TERMINAL_STATUSES,
   order,
@@ -74,6 +74,7 @@ import {
   badRequestError as couponBadRequestError,
   notFoundError as couponNotFoundError,
 } from '../coupons/coupon-errors.js';
+import { customerCouponMapper } from '../coupons/customer-coupon.js';
 import type { UserCouponResponseDto } from '../coupons/dto/coupon-response.dto.js';
 
 import type { AdjustPointsDto } from './dto/adjust-points.dto.js';
@@ -94,7 +95,6 @@ import type {
   OrganizationPointTransactionDto,
   OrganizationPointTransactionListResponseDto,
   PointAdjustmentLimitDto,
-  PointsCouponDto,
 } from './dto/points-response.dto.js';
 
 const OWNER_ONLY_ADJUSTMENT_AMOUNT = 3000;
@@ -178,20 +178,6 @@ const expectedPointsFor = (
   Number(amountPerPoint) > 0
     ? Math.max(earnedPoints(subtotal, discount, amountPerPoint), 0)
     : null;
-
-const toPointsCoupon = (found: Coupon): PointsCouponDto => ({
-  id: found.id,
-  code: found.code,
-  discountCurrency: found.discountCurrency,
-  discountType: found.discountType,
-  discountValue: found.discountValue,
-  isActive: found.isActive,
-  minSubtotal: found.minSubtotal,
-  pointsCost: found.pointsCost!,
-  scope: found.scope,
-  validFrom: found.validFrom,
-  validThrough: found.validThrough,
-});
 
 const POINT_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   confirmationNumber: 'last',
@@ -1352,12 +1338,14 @@ export class PointsService {
       : [];
     const names = new Map(applicableOrgs.map((row) => [row.id, row.name]));
     const orderedOrgIds = [...names.keys()];
+    const toCustomerCoupon = await customerCouponMapper(this.db, redeemables);
 
     return {
       balance,
       expiringSoon: expiringByPlatformDay(expiringLots, balance),
       redeemableCoupons: redeemables.map((c) => ({
-        ...toPointsCoupon(c),
+        ...toCustomerCoupon(c),
+        pointsCost: c.pointsCost!,
         applicableOrganizationNames: c.applicableOrganizationIds
           ? orderedOrgIds
               .filter((id) => c.applicableOrganizationIds?.includes(id))
@@ -1481,6 +1469,7 @@ export class PointsService {
   async redeem(
     userId: string,
     couponId: string,
+    confirmedPointsCost?: number,
   ): Promise<UserCouponResponseDto> {
     const found = await this.db.query.coupon.findFirst({
       where: and(
@@ -1526,6 +1515,11 @@ export class PointsService {
         .for('update');
       if (!locked?.pointsCost) throw badRequestError('notRedeemable');
       const pointsCost = locked.pointsCost;
+      if (
+        confirmedPointsCost !== undefined &&
+        confirmedPointsCost !== pointsCost
+      )
+        throw badRequestError('pointsCostChanged', { pointsCost });
 
       if (locked.totalLimit !== null) {
         const [{ value: reserved }] = await tx
@@ -1607,21 +1601,11 @@ export class PointsService {
 
       return { voucher, locked };
     });
+    const toCustomerCoupon = await customerCouponMapper(this.db, [locked]);
 
     return {
       id: voucher.id,
-      coupon: {
-        id: locked.id,
-        code: locked.code,
-        discountCurrency: locked.discountCurrency,
-        discountType: locked.discountType,
-        discountValue: locked.discountValue,
-        isActive: locked.isActive,
-        minSubtotal: locked.minSubtotal,
-        scope: locked.scope,
-        validFrom: locked.validFrom,
-        validThrough: locked.validThrough,
-      },
+      coupon: toCustomerCoupon(locked),
       source: voucher.source,
       usedAt: voucher.usedAt,
       expiresAt: voucher.expiresAt,

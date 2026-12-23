@@ -4,7 +4,6 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { order, orderItem } from '../db/schema/orders.js';
@@ -164,14 +163,15 @@ describe('OrdersService.createOrder from a shared cart', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', 10);
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}');
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('cake', '{"zh-TW":"蛋糕"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('cake', 'menu', 'cake');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now());
        insert into "user" (id, name, first_name, email, lang) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW');`,
     );
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
-    });
   }, 120_000);
 
   beforeEach(async () => {

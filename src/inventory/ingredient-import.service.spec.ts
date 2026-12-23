@@ -593,17 +593,45 @@ describe('IngredientImportService', () => {
       },
     );
 
-    it('填別的食譜就改綁', async () => {
+    it('填別的食譜就改綁，並回傳原本綁定的食譜', async () => {
       await seedSyrup();
       await seedRecipe('brown-recipe', '黑糖漿');
 
-      await run(csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`));
+      const same = csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,糖漿`);
+      expect((await run(same, { dryRun: true })).rows[0]).not.toHaveProperty(
+        'replacedRecipe',
+      );
 
+      const { rows } = await run(
+        csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`),
+      );
+
+      expect(rows).toEqual([
+        {
+          row: 2,
+          action: 'update',
+          errors: [],
+          name: '糖漿',
+          replacedRecipe: '糖漿',
+        },
+      ]);
       expect(await ingredientNamed('糖漿')).toMatchObject({
         id: 'syrup',
         note: '冷藏',
         recipeId: 'brown-recipe',
       });
+    });
+
+    it('原本的食譜沒有繁體中文名稱時，回傳其他語言的名稱', async () => {
+      await seedSyrup();
+      await db.update(recipe).set({ name: { en: 'Syrup' } });
+      await seedRecipe('brown-recipe', '黑糖漿');
+
+      const { rows } = await run(
+        csv(SOURCED_HEADER, `${NAMES('糖漿')},GRM,,,,黑糖漿`),
+      );
+
+      expect(rows[0]).toMatchObject({ replacedRecipe: 'Syrup' });
     });
 
     it('採購欄位、保存天數與標示有填時回報每一欄', async () => {
@@ -639,7 +667,8 @@ describe('IngredientImportService', () => {
     it('食譜對不到、重名或不能當來源時回報', async () => {
       await client.exec(
         `insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-         insert into menu_item (id, menu_id, name) values ('item', 'menu', '{"zh-TW":"拿鐵"}');
+         insert into catalog_item (id, name) values ('item', '{"zh-TW":"拿鐵"}');
+         insert into menu_item (id, menu_id, catalog_item_id) values ('item', 'menu', 'item');
          insert into catalog_modifier_group (id, display_name) values ('group', '{"zh-TW":"群組"}');
          insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('large', 'group', '{"zh-TW":"加大"}');
          insert into modifier (id, menu_id, catalog_modifier_id) values ('large', 'menu', 'large');

@@ -157,11 +157,16 @@ describe('來源食譜', () => {
       unitCode,
     });
 
-  const addMenuItem = (id: string, name: string) =>
-    client.query(
-      `insert into menu_item (id, menu_id, name) values ($1, 'menu', $2)`,
-      [id, JSON.stringify({ 'zh-TW': name })],
+  const addMenuItem = async (id: string, name: string) => {
+    await client.query(`insert into catalog_item (id, name) values ($1, $2)`, [
+      id,
+      JSON.stringify({ 'zh-TW': name }),
+    ]);
+    await client.query(
+      `insert into menu_item (id, menu_id, catalog_item_id) values ($1, 'menu', $1)`,
+      [id],
     );
+  };
 
   // 搬移過的選項：目錄選項與本店覆寫列同 id；別店菜單的選項是那間店的獨家選項
   const addModifier = async (id: string, name: string, menuId = 'menu') => {

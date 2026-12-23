@@ -18,12 +18,18 @@ import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
 import {
   CATALOG_ITEM_AUDIT,
+  CATALOG_ITEM_COMBO_GROUP_AUDIT,
   CATALOG_MODIFIER_AUDIT,
   CREATED_CATALOG_ITEM_AUDIT,
+  CREATED_CATALOG_ITEM_COMBO_GROUP_AUDIT,
   CREATED_CATALOG_MODIFIER_AUDIT,
 } from './catalog-audit.js';
 import { CatalogMenuEventsService } from './catalog-menu-events.service.js';
 import { CatalogService } from './catalog.service.js';
+import {
+  CatalogItemComboGroupListResponseDto,
+  CatalogItemComboGroupResponseDto,
+} from './dto/catalog-item-combo-group-response.dto.js';
 import {
   CatalogItemListResponseDto,
   CatalogItemResponseDto,
@@ -41,9 +47,11 @@ import {
   CatalogSectionResponseDto,
 } from './dto/catalog-section-response.dto.js';
 import { CreateCatalogItemDto } from './dto/create-catalog-item.dto.js';
+import { CreateCatalogItemComboGroupDto } from './dto/create-catalog-item-combo-group.dto.js';
 import { CreateCatalogModifierGroupDto } from './dto/create-catalog-modifier-group.dto.js';
 import { CreateCatalogModifierDto } from './dto/create-catalog-modifier.dto.js';
 import { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
+import { UpdateCatalogItemComboGroupDto } from './dto/update-catalog-item-combo-group.dto.js';
 import { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
 import { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifier-group.dto.js';
 import { UpdateCatalogModifierDto } from './dto/update-catalog-modifier.dto.js';
@@ -233,6 +241,71 @@ export class AdminCatalogController {
     @Param('catalogItemId') catalogItemId: string,
   ): Promise<CatalogItemResponseDto> {
     return withImageUrl(await this.catalogService.deleteItem(catalogItemId));
+  }
+
+  @Post('items/:catalogItemId/combo-groups')
+  @Audit(...CREATED_CATALOG_ITEM_COMBO_GROUP_AUDIT)
+  @ApiOperation({ summary: '在目錄品項建立套餐群組' })
+  async createComboGroup(
+    @Param('catalogItemId') catalogItemId: string,
+    @Body() dto: CreateCatalogItemComboGroupDto,
+  ): Promise<CatalogItemComboGroupResponseDto> {
+    const row = await this.catalogService.createComboGroup(catalogItemId, dto);
+    await this.catalogMenuEvents.push({ itemIds: [catalogItemId] });
+
+    return row;
+  }
+
+  @Get('items/:catalogItemId/combo-groups')
+  @ApiOperation({ summary: '取得目錄品項的所有套餐群組' })
+  @ApiOkResponse({ type: CatalogItemComboGroupListResponseDto })
+  async findAllComboGroups(
+    @Param('catalogItemId') catalogItemId: string,
+  ): Promise<CatalogItemComboGroupListResponseDto> {
+    const data = await this.catalogService.comboGroups(catalogItemId);
+
+    return { data, total: data.length };
+  }
+
+  @Patch('items/:catalogItemId/combo-groups/reorder')
+  @Audit('catalogItemComboGroup', { body: 'ids' })
+  @ApiOperation({ summary: '重新排序目錄品項的套餐群組' })
+  async reorderComboGroups(
+    @Param('catalogItemId') catalogItemId: string,
+    @Body() { ids }: ReorderDto,
+  ): Promise<void> {
+    await this.catalogService.reorderComboGroups(catalogItemId, ids);
+    await this.catalogMenuEvents.push({ itemIds: [catalogItemId] });
+  }
+
+  @Patch('combo-groups/:catalogItemComboGroupId')
+  @Audit(...CATALOG_ITEM_COMBO_GROUP_AUDIT)
+  @ApiOperation({ summary: '更新套餐群組' })
+  async updateComboGroup(
+    @Param('catalogItemComboGroupId') catalogItemComboGroupId: string,
+    @Body() dto: UpdateCatalogItemComboGroupDto,
+  ): Promise<CatalogItemComboGroupResponseDto> {
+    const row = await this.catalogService.updateComboGroup(
+      catalogItemComboGroupId,
+      dto,
+    );
+    await this.catalogMenuEvents.push({ itemIds: [row.catalogItemId] });
+
+    return row;
+  }
+
+  @Delete('combo-groups/:catalogItemComboGroupId')
+  @Audit('catalogItemComboGroup', { param: 'catalogItemComboGroupId' })
+  @ApiOperation({ summary: '刪除套餐群組' })
+  async deleteComboGroup(
+    @Param('catalogItemComboGroupId') catalogItemComboGroupId: string,
+  ): Promise<CatalogItemComboGroupResponseDto> {
+    const row = await this.catalogService.deleteComboGroup(
+      catalogItemComboGroupId,
+    );
+    await this.catalogMenuEvents.push({ itemIds: [row.catalogItemId] });
+
+    return row;
   }
 
   @Post('modifier-groups')

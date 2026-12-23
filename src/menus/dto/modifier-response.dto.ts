@@ -1,7 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
 import {
   itemAvailabilityEnum,
   type ItemAvailability,
@@ -17,28 +15,11 @@ export class ModifierResponseDto {
   @ApiProperty()
   id: string;
 
-  @ApiProperty({ nullable: true, type: String })
-  menuId: string | null;
+  @ApiProperty()
+  menuId: string;
 
-  @ApiProperty({ nullable: true, type: String })
-  catalogModifierId: string | null;
-
-  @ApiProperty({
-    nullable: true,
-    type: String,
-    description: '本店覆寫列沒有群組，群組在 catalogModifierId 的目錄選項',
-  })
-  modifierGroupId: string | null;
-
-  @ApiProperty({
-    type: LocalizedTextDto,
-    nullable: true,
-    description: '本店覆寫列沒有名稱，名稱在 catalogModifierId 的目錄選項',
-  })
-  displayName: LocalizedText | null;
-
-  @ApiProperty({ type: String, nullable: true })
-  imageUrl: string | null;
+  @ApiProperty()
+  catalogModifierId: string;
 
   @ApiPropertyOptional({ description: '加價金額；null 代表不影響價格' })
   priceAdjustment: string | null;
@@ -84,16 +65,8 @@ export class ModifierResponseDto {
   availableModes: OrderMode[];
 
   @ApiProperty()
-  sortOrder: number;
-
-  @ApiProperty()
   createdAt: Date;
 
   @ApiProperty()
   updatedAt: Date;
-}
-
-export class ModifierListResponseDto {
-  @ApiProperty({ type: [ModifierResponseDto] }) data: ModifierResponseDto[];
-  @ApiProperty() total: number;
 }

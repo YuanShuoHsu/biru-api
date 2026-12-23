@@ -1,25 +1,47 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
+  IsEnum,
   IsNotEmpty,
   IsNumberString,
   IsOptional,
   IsString,
   Matches,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
-import { CreateMenuItemDto } from './create-menu-item.dto.js';
-import { CreateMenuSectionDto } from './create-menu-section.dto.js';
-import { CreateListingOfferDto } from './create-offer.dto.js';
-import { UpdateModifierDto } from './update-modifier.dto.js';
+import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 
-export class CreateMenuItemListingDto extends PickType(CreateMenuItemDto, [
-  'availableModes',
-  'kitchenStationId',
-] as const) {
+import { CreateListingOfferDto } from './create-offer.dto.js';
+
+export class ListingSettingsDto {
+  @ApiPropertyOptional({
+    description: '可販售的點餐模式；省略代表四種全開',
+    enum: orderModeEnum.enumValues,
+    enumName: 'OrderMode',
+    isArray: true,
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @IsEnum(orderModeEnum.enumValues, { each: true })
+  availableModes?: OrderMode[];
+
+  @ApiPropertyOptional({
+    description: '工作站；null 時沿用所屬分類',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  kitchenStationId?: string | null;
+}
+
+export class CreateMenuItemListingDto extends ListingSettingsDto {
   @ApiProperty({ description: '要上架的品牌或本店獨家目錄品項' })
   @IsString()
   @IsNotEmpty()
@@ -35,10 +57,17 @@ export class CreateMenuItemListingDto extends PickType(CreateMenuItemDto, [
   offer?: CreateListingOfferDto;
 }
 
-export class UpdateCatalogSectionSettingsDto extends PickType(
-  CreateMenuSectionDto,
-  ['kitchenStationId'] as const,
-) {
+export class UpdateCatalogSectionSettingsDto {
+  @ApiPropertyOptional({
+    description: '工作站；null 時沿用上層分類',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  kitchenStationId?: string | null;
+
   @ApiPropertyOptional({
     description: '在本店點餐菜單隱藏這個分類與其下所有品項',
   })
@@ -47,10 +76,18 @@ export class UpdateCatalogSectionSettingsDto extends PickType(
   hidden?: boolean;
 }
 
-export class UpdateCatalogModifierSettingsDto extends PickType(
-  UpdateModifierDto,
-  ['availableModes'] as const,
-) {
+export class UpdateCatalogModifierSettingsDto {
+  @ApiPropertyOptional({
+    description: '可販售的點餐模式',
+    enum: orderModeEnum.enumValues,
+    enumName: 'OrderMode',
+    isArray: true,
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @IsEnum(orderModeEnum.enumValues, { each: true })
+  availableModes?: OrderMode[];
+
   @ApiPropertyOptional({
     example: '10.00',
     nullable: true,

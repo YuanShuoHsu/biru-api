@@ -4,7 +4,7 @@ import type { AnyPgTable, PgColumn } from 'drizzle-orm/pg-core';
 import type {
   AuditChangeLabels,
   AuditChanges,
-  AuditResource,
+  AuditedResource,
   AuditResourceLabel,
 } from '../../db/schema/audit.js';
 import { banner } from '../../db/schema/banners.js';
@@ -49,11 +49,8 @@ import { kitchenStation } from '../../db/schema/kitchen-stations.js';
 import {
   menu,
   menuItem,
-  menuItemAddOn,
-  menuItemModifierGroup,
   menuSection,
   modifier,
-  modifierGroup,
   offer,
 } from '../../db/schema/menus.js';
 import { operatingCost } from '../../db/schema/operating-costs.js';
@@ -87,21 +84,18 @@ type Row = Record<string, unknown>;
 
 type AuditableTable = AnyPgTable & { id: PgColumn };
 
-export type AuditLabelScope = AuditResource | AuditSubTable;
+export type AuditLabelScope = AuditedResource | AuditSubTable;
 
 type AuditLabel = {
   resourceLabel: AuditResourceLabel | null;
   ancestorIds: string[];
 };
 
-export const AUDIT_TABLES: Record<AuditResource, AuditableTable> = {
+export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   menu,
   menuSection,
   menuItem,
-  menuItemAddOn,
-  modifierGroup,
   modifier,
-  menuItemModifierGroup,
   order,
   userCoupon,
   coupon,
@@ -197,7 +191,29 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     team: ['memberCount'],
   };
 
-type LabelSource = { table: AuditableTable; column: string };
+type LabelSource = {
+  table: AuditableTable;
+  column: string;
+  // column 是指向另一張表的 id 時，名稱取那一列的
+  linked?: LabelSource;
+};
+
+// 本店的上架列、分類設定列與選項覆寫列沒有自己的名稱，標籤取它們連到的目錄列
+const LISTING_LABEL = {
+  table: menuItem,
+  column: 'catalogItemId',
+  linked: { table: catalogItem, column: 'name' },
+} satisfies LabelSource;
+const SECTION_SETTING_LABEL = {
+  table: menuSection,
+  column: 'catalogSectionId',
+  linked: { table: catalogSection, column: 'name' },
+} satisfies LabelSource;
+const MODIFIER_OVERRIDE_LABEL = {
+  table: modifier,
+  column: 'catalogModifierId',
+  linked: { table: catalogModifier, column: 'displayName' },
+} satisfies LabelSource;
 
 const FK_LABEL_SOURCES: Partial<
   Record<AuditLabelScope, Record<string, LabelSource>>
@@ -206,34 +222,18 @@ const FK_LABEL_SOURCES: Partial<
     catalogSectionId: { table: catalogSection, column: 'name' },
     kitchenStationId: { table: kitchenStation, column: 'name' },
     menuId: { table: menu, column: 'name' },
-    parentSectionId: { table: menuSection, column: 'name' },
   },
   menuItem: {
     catalogItemId: { table: catalogItem, column: 'name' },
     kitchenStationId: { table: kitchenStation, column: 'name' },
     menuId: { table: menu, column: 'name' },
-    menuSectionId: { table: menuSection, column: 'name' },
   },
   offer: {
-    menuItemId: { table: menuItem, column: 'name' },
-    menuSectionId: { table: menuSection, column: 'name' },
-  },
-  menuItemAddOn: {
-    addOnMenuItemId: { table: menuItem, column: 'name' },
-    addOnMenuSectionId: { table: menuSection, column: 'name' },
-    menuItemId: { table: menuItem, column: 'name' },
-  },
-  modifierGroup: {
-    menuId: { table: menu, column: 'name' },
+    menuItemId: LISTING_LABEL,
   },
   modifier: {
     catalogModifierId: { table: catalogModifier, column: 'displayName' },
     menuId: { table: menu, column: 'name' },
-    modifierGroupId: { table: modifierGroup, column: 'displayName' },
-  },
-  menuItemModifierGroup: {
-    menuItemId: { table: menuItem, column: 'name' },
-    modifierGroupId: { table: modifierGroup, column: 'displayName' },
   },
   catalogSection: {
     parentCatalogSectionId: { table: catalogSection, column: 'name' },
@@ -259,7 +259,7 @@ const FK_LABEL_SOURCES: Partial<
     catalogModifierId: { table: catalogModifier, column: 'displayName' },
   },
   equipmentMaintenanceTaskMenuItem: {
-    menuItemId: { table: menuItem, column: 'name' },
+    menuItemId: LISTING_LABEL,
   },
   catalogModifierRule: {
     catalogModifierId: { table: catalogModifier, column: 'displayName' },
@@ -303,7 +303,7 @@ const FK_LABEL_SOURCES: Partial<
     supplierId: { table: supplier, column: 'name' },
   },
   recipe: {
-    menuItemId: { table: menuItem, column: 'name' },
+    menuItemId: LISTING_LABEL,
   },
   recipeIngredient: {
     ingredientId: { table: ingredient, column: 'name' },
@@ -366,174 +366,39 @@ const selectByIds = async (
   );
 };
 
-// 本店的上架列、分類設定列與選項覆寫列沒有自己的名稱，標籤取它們連到的目錄列
-const CATALOG_LABELS = new Map<
-  AuditableTable,
-  { link: string; source: LabelSource }
->([
-  [
-    menuItem,
-    { link: 'catalogItemId', source: { table: catalogItem, column: 'name' } },
-  ],
-  [
-    menuSection,
-    {
-      link: 'catalogSectionId',
-      source: { table: catalogSection, column: 'name' },
-    },
-  ],
-  [
-    modifier,
-    {
-      link: 'catalogModifierId',
-      source: { table: catalogModifier, column: 'displayName' },
-    },
-  ],
-]);
-
-const catalogLabelsOf = async (
-  db: Pick<DrizzleDB, 'select'>,
-  table: AuditableTable,
-  rows: [string, Row][],
-): Promise<Map<string, AuditResourceLabel>> => {
-  const catalog = CATALOG_LABELS.get(table);
-  const links = catalog
-    ? rows.flatMap(([id, row]) => {
-        const link = asId(row[catalog.link]);
-
-        return link ? [[id, link] as const] : [];
-      })
-    : [];
-  if (!catalog || !links.length) return new Map();
-
-  const labels = await selectLabelsByIds(
-    db,
-    catalog.source,
-    links.map(([, link]) => link),
-  );
-
-  return new Map(
-    links.flatMap(([id, link]) => {
-      const label = labels.get(link);
-
-      return label ? [[id, label] as const] : [];
-    }),
-  );
-};
-
 const selectLabelsByIds = async (
   db: Pick<DrizzleDB, 'select'>,
-  { table, column }: LabelSource,
+  { table, column, linked }: LabelSource,
   ids: string[],
 ): Promise<Map<string, AuditResourceLabel>> => {
-  const columns = getTableColumns(table);
-  const link = CATALOG_LABELS.get(table)?.link;
+  if (!ids.length) return new Map();
+
   const rows = await db
-    .select({
-      id: table.id,
-      label: columns[column],
-      ...(link && { [link]: columns[link] }),
-    })
+    .select({ id: table.id, value: getTableColumns(table)[column] })
     .from(table)
     .where(inArray(table.id, ids));
-  const unlabeled = rows.flatMap((row): [string, Row][] =>
-    typeof row.id === 'string' && !asLabel(row.label) ? [[row.id, row]] : [],
-  );
-  const catalogLabels = unlabeled.length
-    ? await catalogLabelsOf(db, table, unlabeled)
-    : new Map<string, AuditResourceLabel>();
+  const linkedLabels = linked
+    ? await selectLabelsByIds(
+        db,
+        linked,
+        compact(...rows.map(({ value }) => asId(value))),
+      )
+    : null;
 
   return new Map(
-    rows.flatMap(({ id, label }) => {
-      const value =
-        asLabel(label) ??
-        (typeof id === 'string' ? catalogLabels.get(id) : undefined);
+    rows.flatMap(({ id, value }) => {
+      const label = linkedLabels
+        ? linkedLabels.get(asId(value) ?? '')
+        : asLabel(value);
 
-      return typeof id === 'string' && value ? [[id, value] as const] : [];
-    }),
-  );
-};
-
-// 連結表與 userCoupon 自己沒有名稱，標籤在一跳之外；巢狀路由還要品項所屬的分類。
-// 一個 resource 最多兩次批次查詢，不會隨列數增加
-const resolveLinked = async (
-  db: Pick<DrizzleDB, 'select'>,
-  resource: 'menuItemAddOn' | 'menuItemModifierGroup' | 'userCoupon',
-  rows: Map<string, Row>,
-): Promise<Map<string, AuditLabel>> => {
-  const entries = [...rows];
-
-  if (resource === 'userCoupon') {
-    const coupons = await selectByIds(
-      db,
-      coupon,
-      entries.map(([, row]) => asId(row.couponId)),
-    );
-
-    return new Map(
-      entries.map(([id, row]) => [
-        id,
-        {
-          resourceLabel: asLabel(coupons.get(asId(row.couponId) ?? '')?.code),
-          ancestorIds: compact(asId(row.couponId)),
-        },
-      ]),
-    );
-  }
-
-  const isAddOn = resource === 'menuItemAddOn';
-  const [hosts, targets, sections] = await Promise.all([
-    selectByIds(
-      db,
-      menuItem,
-      entries.map(([, row]) => asId(row.menuItemId)),
-    ),
-    isAddOn
-      ? selectByIds(
-          db,
-          menuItem,
-          entries.map(([, row]) => asId(row.addOnMenuItemId)),
-        )
-      : selectByIds(
-          db,
-          modifierGroup,
-          entries.map(([, row]) => asId(row.modifierGroupId)),
-        ),
-    isAddOn
-      ? selectByIds(
-          db,
-          menuSection,
-          entries.map(([, row]) => asId(row.addOnMenuSectionId)),
-        )
-      : new Map<string, Row>(),
-  ]);
-
-  return new Map(
-    entries.map(([id, row]) => {
-      const host = hosts.get(asId(row.menuItemId) ?? '');
-      const target = targets.get(
-        asId(isAddOn ? row.addOnMenuItemId : row.modifierGroupId) ?? '',
-      );
-
-      return [
-        id,
-        {
-          resourceLabel: asLabel(
-            isAddOn
-              ? (target?.name ??
-                  sections.get(asId(row.addOnMenuSectionId) ?? '')?.name)
-              : target?.displayName,
-          ),
-          ancestorIds: compact(asId(host?.menuSectionId), asId(row.menuItemId)),
-        },
-      ];
+      return typeof id === 'string' && label ? [[id, label] as const] : [];
     }),
   );
 };
 
 export const resolveAuditLabels = async (
   db: Pick<DrizzleDB, 'select'>,
-  resource: AuditResource,
+  resource: AuditedResource,
   rows: Map<string, Row | undefined>,
 ): Promise<Map<string, AuditLabel>> => {
   const missing = [...rows]
@@ -548,11 +413,54 @@ export const resolveAuditLabels = async (
   }
 
   if (
-    resource === 'menuItemAddOn' ||
-    resource === 'menuItemModifierGroup' ||
-    resource === 'userCoupon'
-  )
-    return resolveLinked(db, resource, resolved);
+    resource === 'menuItem' ||
+    resource === 'menuSection' ||
+    resource === 'modifier'
+  ) {
+    const source = {
+      menuItem: LISTING_LABEL,
+      menuSection: SECTION_SETTING_LABEL,
+      modifier: MODIFIER_OVERRIDE_LABEL,
+    }[resource];
+    const labels = await selectLabelsByIds(
+      db,
+      source.linked,
+      compact(...[...resolved.values()].map((row) => asId(row[source.column]))),
+    );
+
+    return new Map(
+      [...resolved].map(([resourceId, row]) => {
+        const catalogId = asId(row[source.column]);
+
+        return [
+          resourceId,
+          {
+            resourceLabel: labels.get(catalogId ?? '') ?? null,
+            // 上架列的頁面以上架列 id 開啟，另外兩種以目錄列 id 開啟
+            ancestorIds: resource === 'menuItem' ? [] : compact(catalogId),
+          },
+        ];
+      }),
+    );
+  }
+
+  if (resource === 'userCoupon') {
+    const coupons = await selectByIds(
+      db,
+      coupon,
+      [...resolved.values()].map(({ couponId }) => asId(couponId)),
+    );
+
+    return new Map(
+      [...resolved].map(([resourceId, row]) => [
+        resourceId,
+        {
+          resourceLabel: asLabel(coupons.get(asId(row.couponId) ?? '')?.code),
+          ancestorIds: compact(asId(row.couponId)),
+        },
+      ]),
+    );
+  }
 
   if (resource === 'member') {
     const users = await selectByIds(
@@ -594,44 +502,9 @@ export const resolveAuditLabels = async (
     );
   }
 
-  const catalogLabels = await catalogLabelsOf(
-    db,
-    AUDIT_TABLES[resource],
-    [...resolved].filter(([, row]) => !asLabel(row.name ?? row.displayName)),
-  );
-
   return new Map(
     [...resolved].map(([resourceId, row]) => {
       switch (resource) {
-        case 'menuItem':
-          return [
-            resourceId,
-            {
-              resourceLabel:
-                asLabel(row.name) ?? catalogLabels.get(resourceId) ?? null,
-              ancestorIds: [],
-            },
-          ];
-        case 'menuSection':
-          return [
-            resourceId,
-            {
-              resourceLabel:
-                asLabel(row.name) ?? catalogLabels.get(resourceId) ?? null,
-              ancestorIds: compact(asId(row.catalogSectionId)),
-            },
-          ];
-        case 'modifier':
-          return [
-            resourceId,
-            {
-              resourceLabel:
-                asLabel(row.displayName) ??
-                catalogLabels.get(resourceId) ??
-                null,
-              ancestorIds: compact(asId(row.catalogModifierId)),
-            },
-          ];
         case 'recipe':
           return [
             resourceId,
@@ -648,6 +521,14 @@ export const resolveAuditLabels = async (
               ancestorIds: compact(asId(row.catalogSectionId)),
             },
           ];
+        case 'catalogItemComboGroup':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.displayName),
+              ancestorIds: compact(asId(row.catalogItemId)),
+            },
+          ];
         case 'catalogModifier':
           return [
             resourceId,
@@ -656,7 +537,6 @@ export const resolveAuditLabels = async (
               ancestorIds: compact(asId(row.catalogModifierGroupId)),
             },
           ];
-        case 'modifierGroup':
         case 'catalogModifierGroup':
           return [
             resourceId,

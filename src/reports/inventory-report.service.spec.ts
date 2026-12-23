@@ -71,9 +71,12 @@ describe('InventoryReportService', () => {
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values
-         ('latte', 'menu', '{"zh-TW":"拿鐵"}'),
-         ('oat', 'menu', '{"zh-TW":"燕麥奶"}');
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('oat', '{"zh-TW":"燕麥奶"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('oat', 'menu', 'oat');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, sort_order) values
          ('milk', 'org', '{"zh-TW":"milk"}', 'MLT', 950, 0),
          ('beans', 'org', '{"zh-TW":"beans"}', 'GRM', 446, 1),
@@ -535,14 +538,14 @@ describe('InventoryReportService', () => {
 
   it('理論耗用計入品項與加料上客製選項的食譜，快照的目錄選項 id 經本店覆寫列對到食譜', async () => {
     await client.exec(
-      `insert into modifier_group (id, menu_id, display_name) values ('flavor', 'menu', '{"zh-TW":"口味"}');
+      `
        insert into catalog_modifier_group (id, display_name) values ('flavor', '{"zh-TW":"口味"}');
        insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
          ('vanilla', 'flavor', '{"zh-TW":"香草"}'),
          ('plain', 'flavor', '{"zh-TW":"原味"}');
-       insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name) values
-         ('vanilla-row', 'flavor', 'menu', 'vanilla', '{"zh-TW":"香草"}'),
-         ('plain', 'flavor', 'menu', 'plain', '{"zh-TW":"原味"}');
+       insert into modifier (id, menu_id, catalog_modifier_id) values
+         ('vanilla-row', 'menu', 'vanilla'),
+         ('plain', 'menu', 'plain');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, sort_order) values
          ('syrup', 'org', '{"zh-TW":"syrup"}', 'MLT', 940, 6);
        insert into recipe (id, organization_id, modifier_id, name) values

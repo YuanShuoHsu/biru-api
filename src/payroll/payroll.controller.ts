@@ -176,7 +176,7 @@ export class PayrollController {
   @ApiOperation({
     summary: '試算當月所有員工的薪資單草稿',
     description:
-      '對象為當月在職且薪資單尚未覆核或發布的員工，既有草稿會重新試算；無法試算者跳過並附上原因。回傳的 id 為員工 id。',
+      '對象為當月在職的員工，既有草稿會重新試算；薪資單已覆核、已發布或無法試算者跳過並附上原因。回傳的 id 為員工 id。',
   })
   draftBatch(
     @Req() req: AuthRequest,

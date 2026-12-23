@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
-import { menuSection } from '../../db/schema/index.js';
+import { catalogSection } from '../../db/schema/index.js';
 import { reorderSortOrders } from './sort-order.js';
 
 describe('reorderSortOrders', () => {
@@ -36,7 +36,7 @@ describe('reorderSortOrders', () => {
       transaction: (run: (t: typeof tx) => unknown) => run(tx),
     };
 
-    await reorderSortOrders(db as unknown as DrizzleDB, menuSection, [
+    await reorderSortOrders(db as unknown as DrizzleDB, catalogSection, [
       'b',
       'a',
     ]);

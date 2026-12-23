@@ -109,6 +109,7 @@
     "payrollBlocked": "Resolve the listed issues before review or publication.",
     "payrollExportTooLarge": "More than {max} payslips match. Narrow the filters (for example, by month) and export again.",
     "payrollLocked": "Published payroll exists in the affected period; changes are blocked.",
+    "payrollReviewed": "This payslip has been reviewed, so it was not recalculated. To recalculate it, select this employee on their own; it will return to draft.",
     "payrollRuleSetMissing": "Insurance grades and rates for this month are not available yet. Contact the platform administrator.",
     "payrollSourceChanged": "Source data changed; create a new payroll draft.",
     "payrollTermsRequired": "Create effective payroll terms first.",
@@ -123,6 +124,7 @@
     "restDayDesignationConflict": "The shift's day type does not match the employee's fixed regular leave and rest days.",
     "scheduledDailyHoursExceeded": "Scheduled hours plus overtime would push the day past 12 working hours.",
     "settingsRequired": "The store owner must configure location and IP settings first.",
+    "shiftError": "{shift}: {message}",
     "shiftHasCorrection": "This shift already has an approved correction.",
     "shiftHasRecords": "This shift has attendance or request records and cannot be cancelled.",
     "shiftRequired": "This request kind requires a shift.",
@@ -156,8 +158,17 @@
   "catalog": {
     "catalogItemAddOnOwnerMismatch": "Brand items can only add brand items or categories; store-exclusive items can also add the same store's exclusive items or categories",
     "catalogItemAddOnSelf": "An add-on can't be the item itself",
+    "catalogItemAddOnTargetIsCombo": "A set meal can't be an add-on. Choose another item",
     "catalogItemAddOnTargetNotFound": "Add-on item or category not found. It may have been deleted",
     "catalogItemAddOnTargetRequired": "An add-on needs exactly one item or one category",
+    "catalogItemComboChoiceOwnerMismatch": "Brand set meals can only include brand items or categories; store-exclusive set meals can also include the same store's exclusive items or categories",
+    "catalogItemComboChoiceSelf": "A set meal can't include itself as a choice",
+    "catalogItemComboChoiceTargetIsCombo": "A set meal can't include another set meal. Choose another item",
+    "catalogItemComboChoiceTargetNotFound": "Set meal item or category not found. It may have been deleted",
+    "catalogItemComboChoiceTargetRequired": "Each set meal choice needs exactly one item or one category",
+    "catalogItemComboChoicesTooFew": "There are fewer items to choose from than the minimum selections. Add more choices or lower the minimum",
+    "catalogItemComboGroupNotFound": "The set meal group wasn't found. It may have been deleted",
+    "catalogItemComboReferenced": "These items use this item as an add-on or set meal choice: {names}. Remove it from them before making it a set meal",
     "catalogItemDiscontinued": "The brand has stopped supplying this item, so it can't be listed",
     "catalogItemExcludedModifierOwnerMismatch": "Brand items can only disable brand options; store-exclusive items can also disable options in the same store's exclusive groups",
     "catalogItemFixedSpiceLevelAdjustable": "An item with a fixed spice level can't link a group with spice level options; remove the spice group or use a recommended spice level instead",
@@ -191,6 +202,7 @@
   "checklists": {
     "checklistActionNoteRequired": "Enter what was done about the out-of-range value before saving.",
     "checklistBusinessDateChanged": "Today's checklist has moved to a new business day. The latest list has been loaded; fill in the item again.",
+    "checklistExportTooLarge": "More than {max} checklist items match. Narrow the filters (for example, by date) and export again.",
     "checklistItemAlreadyFilled": "This item changed after you opened it. The latest value has been loaded; check it before changing it.",
     "checklistItemInvalidRange": "The minimum of a number item can't be greater than its maximum.",
     "checklistItemNotFound": "A checklist item to update wasn't found. It may have been deleted. Refresh and try again.",
@@ -230,6 +242,7 @@
     "walletOnly": "This coupon can only be used from My coupons"
   },
   "deletedRecords": {
+    "restoreCatalogOptionsInvalid": "Can't restore: a set meal would become an add-on or a choice in another set meal, or a brand item would use a store-exclusive one. Change the add-ons and set meal groups of the related items first, then restore.",
     "restoreConflict": "Can't restore: matching data already exists (for example, a duplicate store slug, coupon code, or email, or the member is already in the store).",
     "restoreMissingReference": "Can't restore: the record it belongs to no longer exists. Restore that record first.",
     "restoreInvalid": "Can't restore: the record no longer meets the current required-field rules (for example, a store without an address). Create it again instead.",
@@ -425,32 +438,18 @@
     "starter": "Kitten"
   },
   "menus": {
-    "addOnMenuSectionNotFound": "The add-on section wasn't found. It may have been deleted",
-    "addOnNotFound": "The add-on wasn't found. It may have been deleted",
-    "addOnSelf": "An add-on can't be the item itself",
-    "addOnTargetAttached": "This item or category is already an add-on of the item",
-    "addOnTargetRequired": "An add-on needs exactly one item or one category",
     "diningRulesMissing": "The menu description has no dining guidelines yet. Add them on the menu page first",
     "diningRulesPdfTooLong": "The dining guidelines don't fit on one A4 page. Shorten the menu description and try again",
     "eligibleQuantityExceedsDailyLimit": "A purchase limit can only be set on an item or option with a daily limit, and can't exceed the daily limit",
     "fixedSweetnessLevelRequired": "Please choose a fixed sweetness level when sweetness is fixed",
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted",
     "menuItemListed": "This store already lists this item. Change its availability instead",
-    "menuItemModifierGroupNotFound": "This option group isn't attached to the item. It may have been removed",
     "menuItemNotFound": "The item wasn't found. It may have been deleted",
-    "menuMovedToCatalog": "Menu content is now edited in the brand catalog. Refresh the page and make the change there",
     "menuNotFound": "The menu wasn't found. It may have been deleted",
     "menuPdfTooLong": "The menu doesn't fit on one A4 page. Remove some items, descriptions or options and try again",
     "menuPdfUnsupportedCharacter": "These characters can't be printed in the menu PDF: {text}. Edit the text and try again",
-    "menuSectionNotFound": "The section wasn't found. It may have been deleted",
-    "modifierGroupAttached": "This option group is already attached to the item",
-    "modifierGroupNotFound": "The option group wasn't found. It may have been deleted",
     "modifierNotFound": "The option wasn't found. It may have been deleted",
-    "offerExists": "This item already has a price. Edit the existing price instead",
     "offerNotFound": "The item's price wasn't found. It may have been deleted",
-    "parentSectionDescendant": "A section can't be moved under its own subsection",
-    "parentSectionNotFound": "The parent section wasn't found. It may have been deleted",
-    "parentSectionSelf": "A section can't be its own parent",
     "pdf": {
       "addOns": "Add-ons",
       "allergen": {
@@ -607,6 +606,7 @@
     "insufficient": "Not enough Cat Treats",
     "notRedeemable": "This coupon cannot be redeemed with Cat Treats",
     "perUserLimitReached": "You have already redeemed this coupon",
+    "pointsCostChanged": "The number of Cat Treats needed for this coupon is now {pointsCost}. Please check it and redeem again.",
     "reportMonthNotStarted": "The report month has not started yet",
     "settingNotFound": "Cat Treat rules have not been set up yet"
   },
@@ -697,7 +697,30 @@
       "late": "Late",
       "missingClockOut": "No clock-out"
     },
+    "checklistItemRanges": {
+      "both": "Acceptable range {min}–{max}",
+      "max": "Acceptable range at most {max}",
+      "min": "Acceptable range at least {min}"
+    },
+    "checklistItemResults": {
+      "checked": "Checked",
+      "unchecked": "Check removed"
+    },
+    "checklistItemTypes": {
+      "check": "Checkbox",
+      "number": "Number"
+    },
+    "checklistOutOfRange": {
+      "no": "No",
+      "yes": "Yes"
+    },
+    "checklistTimings": {
+      "anytime": "Anytime",
+      "closing": "Closing",
+      "opening": "Opening"
+    },
     "csv": {
+      "actionNote": "Corrective action",
       "actualConsumption": "Actual consumption",
       "adjusted": "Adjusted",
       "allowanceNumber": "Credit note number",
@@ -706,15 +729,23 @@
       "attendanceFlags": "Attendance issues",
       "balance": "Stock after",
       "breakMinutes": "Break minutes",
+      "businessDate": "Business date",
       "buyerIdentifier": "Buyer tax ID",
       "carriedIn": "Carried over",
       "caseReference": "Event reference",
       "category": "Category",
+      "checklist": "Checklist",
+      "checklistItem": "Checklist item",
+      "checklistResult": "Result",
+      "checklistTiming": "Timing",
+      "checklistTypeOrRange": "Type or acceptable range",
       "clockInAt": "Clock-in",
       "clockOutAt": "Clock-out",
       "closing": "Closing",
       "consumed": "Consumed",
       "createdAt": "Created at",
+      "createdByEmail": "Operator email",
+      "createdByName": "Operator",
       "customerEmail": "Customer email",
       "customerName": "Customer name",
       "customerTelephone": "Customer phone",
@@ -730,6 +761,8 @@
       "employerPension": "Employer pension",
       "employmentType": "Work type",
       "eventDate": "Event date",
+      "filledAt": "Filled in at",
+      "filledBy": "Filled in by",
       "granted": "Granted",
       "gross": "Gross pay",
       "grossMarginRate": "Gross margin",
@@ -766,6 +799,7 @@
       "orders": "Orders",
       "originalLeaveEndsAt": "Original leave end",
       "originalLeaveStartsAt": "Original leave start",
+      "outOfRange": "Out of range",
       "paidOn": "Pay date",
       "paidPercent": "Paid percentage (%)",
       "paymentDate": "Payment date",

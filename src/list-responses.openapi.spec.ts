@@ -104,26 +104,6 @@ const LIST_ENDPOINTS: [string, string, string][] = [
     'AdminOrderResponseDto',
   ],
   [
-    '/menu-items/{menuItemId}/add-ons',
-    'MenuItemAddOnListResponseDto',
-    'MenuItemAddOnResponseDto',
-  ],
-  [
-    '/menus/{menuId}/modifier-groups',
-    'ModifierGroupListResponseDto',
-    'ModifierGroupResponseDto',
-  ],
-  [
-    '/modifier-groups/{groupId}/modifiers',
-    'ModifierListResponseDto',
-    'ModifierResponseDto',
-  ],
-  [
-    '/menu-items/{menuItemId}/modifier-groups',
-    'MenuItemModifierGroupListResponseDto',
-    'MenuItemModifierGroupResponseDto',
-  ],
-  [
     '/organizations/{organizationSlug}/waitlist/tickets/list',
     'WaitlistTicketListResponseDto',
     'WaitlistTicketListItemDto',
