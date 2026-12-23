@@ -7,10 +7,12 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
+import type { Auth } from '../auth/index.js';
 import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
+import { toOrderViewer } from '../orders/orders.service.js';
 
 import {
   CreatePushSubscriptionDto,
@@ -36,9 +38,9 @@ export class PushController {
   })
   subscribe(
     @Body() dto: CreatePushSubscriptionDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<void> {
-    return this.pushService.subscribe(dto, session?.user ?? null);
+    return this.pushService.subscribe(dto, toOrderViewer(session));
   }
 
   @Delete('subscriptions')

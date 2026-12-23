@@ -208,6 +208,7 @@
     "checklistItemInvalidRange": "数値項目の下限は上限を超えられません。",
     "checklistItemNotFound": "更新するチェック項目が見つかりません。削除された可能性があります。再読み込みしてからもう一度お試しください。",
     "checklistItemValueRequired": "チェック項目はチェックを、数値項目は数値を入力してください。",
+    "checklistTemplateModified": "このチェックリストのテンプレートは開いた後に更新されました。もう一度開いて内容を確認してから、変更し直してください。",
     "checklistTemplateNotFound": "チェックリストのテンプレートが見つかりません。削除された可能性があります。"
   },
   "coupons": {
@@ -311,7 +312,9 @@
     "importSupplierNotFound": "この名前の仕入先が見つかりません。先に仕入先を作成するか、名前を確認してください",
     "importUnitCodeOnUpdate": "既存の食材の計量単位はインポートで変更できません。在庫とレシピの使用量は換算されないため、管理画面でその食材を編集してください",
     "importUnlimitedStockRecount": "在庫制限なしの既存の食材は、同時に棚卸しが必要なため、インポートで在庫管理に戻せません。管理画面でその食材を編集してください",
-    "importValueInvalid": "「{column}」列の値が無効です"
+    "importValueInvalid": "「{column}」列の値が無効です",
+    "importValueNotAllowed": "「{column}」列に入力できる値：{values}",
+    "importValueRequired": "空欄にできない列：{columns}"
   },
   "inventory": {
     "idempotencyConflict": "この入荷は別の内容ですでに送信されています。フォームを閉じてもう一度操作してください",
@@ -501,6 +504,7 @@
     },
     "priceSetByBrand": "この店舗の価格はブランドが設定しています。変更はプラットフォーム管理者にお問い合わせください",
     "promoDateRangeInvalid": "プロモーションの終了日は開始日より前にできません",
+    "promoPriceAbovePrice": "セール価格は通常価格より高くできません",
     "selectionCountInvalid": "最大選択数は最小選択数以上にしてください"
   },
   "operatingCosts": {

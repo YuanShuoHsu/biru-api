@@ -99,7 +99,7 @@ describe('OrdersService.createPaymentAttempt', () => {
   });
 
   describe('站內付', () => {
-    const admin = { id: 'admin', role: 'admin' };
+    const admin = { id: 'admin', role: 'admin', hasTwoFactorSession: true };
 
     beforeAll(async () => {
       await client.exec(

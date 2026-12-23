@@ -1,5 +1,5 @@
 {
-  "id": "be506801-215a-4c36-b76a-ed79fcd6ab94",
+  "id": "4ddc7c9f-c5e5-4925-97fe-f1bade2e9c63",
   "prevId": "71e58de3-a39b-4034-b56b-dbcfd261b82e",
   "version": "7",
   "dialect": "postgresql",
@@ -17139,12 +17139,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "order_id": {
-          "name": "order_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "menu_item_id": {
           "name": "menu_item_id",
           "type": "text",
@@ -17234,21 +17228,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "shared_cart_item_orderId_idx": {
-          "name": "shared_cart_item_orderId_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -17271,19 +17250,6 @@
           "tableTo": "shared_cart_participant",
           "columnsFrom": [
             "participant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "shared_cart_item_order_id_order_id_fk": {
-          "name": "shared_cart_item_order_id_order_id_fk",
-          "tableFrom": "shared_cart_item",
-          "tableTo": "order",
-          "columnsFrom": [
-            "order_id"
           ],
           "columnsTo": [
             "id"
@@ -19008,6 +18974,115 @@
           "value": "\"waitlist_ticket\".\"party_size\" > 0"
         }
       },
+      "isRLSEnabled": true
+    },
+    "public.invoice_reconciliation": {
+      "name": "invoice_reconciliation",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period": {
+          "name": "period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checked_through": {
+          "name": "checked_through",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "biru_count": {
+          "name": "biru_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "biru_amount": {
+          "name": "biru_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ecpay_count": {
+          "name": "ecpay_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ecpay_amount": {
+          "name": "ecpay_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "differences": {
+          "name": "differences",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "invoice_reconciliation_organization_period_uidx": {
+          "name": "invoice_reconciliation_organization_period_uidx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "period",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invoice_reconciliation_organization_id_organization_id_fk": {
+          "name": "invoice_reconciliation_organization_id_organization_id_fk",
+          "tableFrom": "invoice_reconciliation",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": true
     }
   },

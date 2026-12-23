@@ -30,6 +30,7 @@ import { PointsService } from '../points/points.service.js';
 import { PushService } from '../push/push.service.js';
 import { StaffNotificationsService } from '../push/staff-notifications.service.js';
 import { InvoiceNotificationsService } from '../reports/invoice-notifications.service.js';
+import { InvoiceReconciliationService } from '../reports/invoice-reconciliation.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
@@ -68,6 +69,7 @@ export class TasksService {
     private readonly staffNotificationsService: StaffNotificationsService,
     private readonly memberTierNotificationsService: MemberTierNotificationsService,
     private readonly checklistRemindersService: ChecklistRemindersService,
+    private readonly invoiceReconciliationService: InvoiceReconciliationService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -353,6 +355,23 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封全平台每日總覽`);
     } catch (error) {
       this.logger.error('寄送全平台每日總覽失敗', error);
+    }
+  }
+
+  @Cron('35 5 * * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleInvoiceReconciliationCron() {
+    try {
+      const differences = await this.invoiceReconciliationService.reconcile();
+
+      if (differences)
+        this.logger.warn(
+          `和綠界核對發票發現差異（各門市合計 ${differences} 筆）`,
+        );
+    } catch (error) {
+      this.logger.error('和綠界核對發票失敗', error);
     }
   }
 

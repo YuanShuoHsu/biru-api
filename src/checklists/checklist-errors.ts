@@ -14,6 +14,7 @@ export const checklistErrorCodes = [
   'checklistItemInvalidRange',
   'checklistItemNotFound',
   'checklistItemValueRequired',
+  'checklistTemplateModified',
   'checklistTemplateNotFound',
 ] as const;
 

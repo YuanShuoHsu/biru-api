@@ -20,6 +20,7 @@ describe.each(['database', 'cookie'] as const)(
     let db: Transaction;
     let auth: ReturnType<typeof betterAuth>;
     let googleEmail: string;
+    let googleName = 'Ann Lee';
 
     beforeAll(async () => {
       client = createPGlite();
@@ -66,7 +67,7 @@ describe.each(['database', 'cookie'] as const)(
                     sub: googleEmail,
                     email: googleEmail,
                     email_verified: true,
-                    name: 'Ann Lee',
+                    name: googleName,
                     given_name: 'Ann',
                     family_name: 'Lee',
                   },
@@ -202,6 +203,19 @@ describe.each(['database', 'cookie'] as const)(
       expect(response.status).toBe(200);
 
       expect(await langOf('bo@example.com')).toBe('ko');
+    });
+
+    it('Google 的名稱過長時截短，不擋下註冊與之後的登入', async () => {
+      googleEmail = 'max@example.com';
+      googleName = 'x'.repeat(101);
+      await signUpWithGoogle('zh-TW', 'zh-TW');
+      await signUpWithGoogle('zh-TW', 'zh-TW');
+      googleName = 'Ann Lee';
+
+      const { rows } = await client.query<{ name: string }>(
+        `select name from "user" where email = 'max@example.com'`,
+      );
+      expect(rows).toEqual([{ name: 'x'.repeat(100) }]);
     });
 
     it('Google 註冊預設不訂閱行銷信', async () => {

@@ -208,6 +208,7 @@
     "checklistItemInvalidRange": "The minimum of a number item can't be greater than its maximum.",
     "checklistItemNotFound": "A checklist item to update wasn't found. It may have been deleted. Refresh and try again.",
     "checklistItemValueRequired": "Tick a check item, or enter a number for a number item.",
+    "checklistTemplateModified": "This checklist template changed after you opened it. Open it again, check the contents and make your changes once more.",
     "checklistTemplateNotFound": "The checklist template wasn't found. It may have been deleted."
   },
   "coupons": {
@@ -311,7 +312,9 @@
     "importSupplierNotFound": "No supplier has this name. Create the supplier first or check the name.",
     "importUnitCodeOnUpdate": "The unit of an existing ingredient cannot be changed by import, because its stock and recipe quantities are not converted. Edit the ingredient in the admin console instead.",
     "importUnlimitedStockRecount": "Stock tracking cannot be turned back on by import for an ingredient with unlimited stock, because its stock has to be recounted at the same time. Edit the ingredient in the admin console instead.",
-    "importValueInvalid": "The value in the \"{column}\" column is invalid."
+    "importValueInvalid": "The value in the \"{column}\" column is invalid.",
+    "importValueNotAllowed": "The \"{column}\" column only accepts these values: {values}.",
+    "importValueRequired": "These columns can't be blank: {columns}."
   },
   "inventory": {
     "idempotencyConflict": "This delivery was already submitted with different details. Close the form and try again",
@@ -501,6 +504,7 @@
     },
     "priceSetByBrand": "Prices at this store are set by the brand. Contact a platform admin to change them",
     "promoDateRangeInvalid": "The sale can't end before it starts",
+    "promoPriceAbovePrice": "The sale price can't be higher than the regular price",
     "selectionCountInvalid": "Maximum selections can't be less than minimum selections"
   },
   "operatingCosts": {

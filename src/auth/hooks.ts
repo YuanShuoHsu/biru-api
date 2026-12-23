@@ -38,6 +38,7 @@ import { hasTwoFactorSession } from './login-method.js';
 import { assertKeepsOwner, assertMayManageMember } from './owner-guards.js';
 import { removeRevokedPlatformAdminMemberships } from './platform-admin-members.js';
 import { rememberSignInLanguage } from './sign-up-language.js';
+import { assertNameLength } from './user-fields.js';
 
 import type {
   AuditAction,
@@ -576,6 +577,7 @@ const moderateName = async (
   name: unknown,
 ) => {
   if (typeof name !== 'string' || !name.trim()) return;
+  assertNameLength(name);
 
   const status = await nameModeration.moderate(name);
   if (status === 'rejected')

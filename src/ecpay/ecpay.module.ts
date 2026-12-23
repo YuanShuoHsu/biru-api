@@ -20,6 +20,7 @@ import { EcpayMerchantsService } from './services/ecpay-merchants.service.js';
 import { EcpayGetGovInvoiceWordSettingService } from './services/ecpay-get-gov-invoice-word-setting.service.js';
 import { EcpayGetInvoiceWordSettingService } from './services/ecpay-get-invoice-word-setting.service.js';
 import { EcpayGetIssueInvoiceService } from './services/ecpay-get-issue-invoice.service.js';
+import { EcpayGetIssueListService } from './services/ecpay-get-issue-list.service.js';
 import { EcpayInvalidInvoiceService } from './services/ecpay-invalid-invoice.service.js';
 import { EcpayInvoiceAlertsService } from './services/ecpay-invoice-alerts.service.js';
 import { EcpayInvoicePrintService } from './services/ecpay-invoice-print.service.js';
@@ -94,6 +95,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayUnpaidOrderReconcileService,
     EcpayGetGovInvoiceWordSettingService,
     EcpayGetIssueInvoiceService,
+    EcpayGetIssueListService,
     EcpayGetInvoiceWordSettingService,
     EcpayAddInvoiceWordSettingService,
     EcpayUpdateInvoiceWordStatusService,
@@ -104,6 +106,10 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpaySyncInvoiceWordSettingsService,
     InvoicePrinterService,
   ],
-  exports: [EcpayOrderRefundService, EcpayTicketService],
+  exports: [
+    EcpayGetIssueListService,
+    EcpayOrderRefundService,
+    EcpayTicketService,
+  ],
 })
 export class EcpayModule {}

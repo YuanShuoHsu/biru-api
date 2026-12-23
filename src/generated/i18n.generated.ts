@@ -11,6 +11,7 @@ export type I18nTranslations = {
         "AUTH_CANCELLED": string;
         "BACKUP_CODES_NOT_ENABLED": string;
         "BANNED_USER": string;
+        "BIO_TOO_LONG": string;
         "CHALLENGE_NOT_FOUND": string;
         "CREDENTIAL_ACCOUNT_NOT_FOUND": string;
         "EMAIL_ALREADY_VERIFIED": string;
@@ -33,13 +34,17 @@ export type I18nTranslations = {
         "INVALID_TOKEN": string;
         "INVALID_TWO_FACTOR_COOKIE": string;
         "INVALID_USER": string;
+        "INVITATION_LIMIT_REACHED": string;
         "INVITATION_NOT_FOUND": string;
+        "INVITER_IS_NO_LONGER_A_MEMBER_OF_THE_ORGANIZATION": string;
         "MEMBER_NOT_FOUND": string;
         "NAME_REJECTED": string;
+        "NAME_TOO_LONG": string;
         "NO_ACTIVE_ORGANIZATION": string;
         "ORGANIZATION_ALREADY_EXISTS": string;
         "ORGANIZATION_CLOSED": string;
         "ORGANIZATION_HAS_BUSINESS_RECORDS": string;
+        "ORGANIZATION_MEMBERSHIP_LIMIT_REACHED": string;
         "ORGANIZATION_NOT_FOUND": string;
         "ORGANIZATION_REQUIRES_AN_OWNER": string;
         "ORGANIZATION_SLUG_ALREADY_TAKEN": string;
@@ -82,10 +87,23 @@ export type I18nTranslations = {
         "USER_IS_SOLE_ORGANIZATION_OWNER": string;
         "USER_NOT_FOUND": string;
         "VALIDATION_ERROR": string;
+        "YOU_ARE_NOT_ALLOWED_TO_ACCESS_THIS_ORGANIZATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_INVITATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_TEAM_MEMBER": string;
+        "YOU_ARE_NOT_ALLOWED_TO_CREATE_TEAMS_IN_THIS_ORGANIZATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_DELETE_TEAMS_IN_THIS_ORGANIZATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER": string;
         "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_ORGANIZATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_TEAM": string;
+        "YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS_TO_THIS_ORGANIZATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE": string;
         "YOU_ARE_NOT_ALLOWED_TO_REGISTER_THIS_PASSKEY": string;
+        "YOU_ARE_NOT_ALLOWED_TO_REMOVE_A_TEAM_MEMBER": string;
         "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER": string;
         "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION": string;
+        "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_TEAM": string;
+        "YOU_ARE_NOT_A_MEMBER_OF_THIS_ORGANIZATION": string;
         "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": string;
         "YOU_CANNOT_BAN_YOURSELF": string;
         "YOU_CANNOT_CHANGE_YOUR_OWN_ROLE": string;
@@ -93,6 +111,7 @@ export type I18nTranslations = {
         "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER": string;
         "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER": string;
         "YOU_CANNOT_REMOVE_YOURSELF": string;
+        "YOU_CAN_NOT_ACCESS_THE_MEMBERS_OF_THIS_TEAM": string;
     };
     "common": {
         "attendance": {
@@ -304,6 +323,7 @@ export type I18nTranslations = {
             "checklistItemInvalidRange": string;
             "checklistItemNotFound": string;
             "checklistItemValueRequired": string;
+            "checklistTemplateModified": string;
             "checklistTemplateNotFound": string;
         };
         "coupons": {
@@ -408,6 +428,8 @@ export type I18nTranslations = {
             "importUnitCodeOnUpdate": string;
             "importUnlimitedStockRecount": string;
             "importValueInvalid": string;
+            "importValueNotAllowed": string;
+            "importValueRequired": string;
         };
         "inventory": {
             "idempotencyConflict": string;
@@ -597,6 +619,7 @@ export type I18nTranslations = {
             };
             "priceSetByBrand": string;
             "promoDateRangeInvalid": string;
+            "promoPriceAbovePrice": string;
             "selectionCountInvalid": string;
         };
         "operatingCosts": {

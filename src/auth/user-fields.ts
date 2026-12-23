@@ -1,9 +1,35 @@
 import { APIError } from 'better-auth/api';
 
 const OPTIONAL_TEXT_FIELDS = ['lastName', 'phoneNumber'] as const;
+const NAME_FIELDS = ['name', 'firstName', 'lastName'] as const;
+const NAME_MAX_LENGTH = 100;
+const BIO_MAX_LENGTH = 160;
 
 const blankToNull = (value: string | null | undefined) =>
   value?.trim() ? value.trim() : null;
+
+export const assertNameLength = (name: unknown) => {
+  if (typeof name === 'string' && name.length > NAME_MAX_LENGTH)
+    throw new APIError('BAD_REQUEST', {
+      code: 'NAME_TOO_LONG',
+      message: `Names can't be longer than ${NAME_MAX_LENGTH} characters`,
+    });
+};
+
+// 登入供應商給的名稱過長時不能丟錯，否則使用者無法登入
+export const truncateNames = <T extends Record<string, unknown>>(
+  user: T,
+): T => ({
+  ...user,
+  ...Object.fromEntries(
+    NAME_FIELDS.flatMap((field) => {
+      const value = user[field];
+      return typeof value === 'string'
+        ? [[field, value.slice(0, NAME_MAX_LENGTH)]]
+        : [];
+    }),
+  ),
+});
 
 export const normalizeUserFields = <T extends Record<string, unknown>>(
   user: T,
@@ -34,6 +60,14 @@ export const normalizeUserFields = <T extends Record<string, unknown>>(
 
     data[field] = blankToNull(value);
   }
+
+  for (const field of NAME_FIELDS) assertNameLength(data[field]);
+
+  if (typeof data.bio === 'string' && data.bio.length > BIO_MAX_LENGTH)
+    throw new APIError('BAD_REQUEST', {
+      code: 'BIO_TOO_LONG',
+      message: `bio can't be longer than ${BIO_MAX_LENGTH} characters`,
+    });
 
   return data as T;
 };

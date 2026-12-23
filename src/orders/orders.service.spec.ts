@@ -23,7 +23,7 @@ import type { CreateOrderDto } from './dto/create-order.dto.js';
 import { issueOrderQrSession } from './order-qr-token.js';
 import type { OrderQrService } from './order-qr.service.js';
 import type { OrderPricingService } from './order-pricing.service.js';
-import { OrdersService } from './orders.service.js';
+import { OrdersService, toOrderViewer } from './orders.service.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import type { PrepEstimateService } from './prep-estimate.service.js';
 
@@ -1349,6 +1349,22 @@ describe('OrdersService.estimatePoints', () => {
   });
 });
 
+describe('toOrderViewer', () => {
+  it.each([
+    ['twoFactor', true],
+    ['passkey', true],
+    ['password', false],
+    ['social', false],
+  ])('以 %s 登入時 hasTwoFactorSession 為 %s', (loginMethod, expected) => {
+    expect(
+      toOrderViewer({
+        user: { id: 'staff', role: 'user', twoFactorEnabled: true },
+        session: { loginMethod },
+      } as unknown as Parameters<typeof toOrderViewer>[0]),
+    ).toEqual({ id: 'staff', role: 'user', hasTwoFactorSession: expected });
+  });
+});
+
 describe('OrdersService.canReadOrderById', () => {
   const serviceWith = (role: string | null) => {
     const { db, service } = createService();
@@ -1370,7 +1386,11 @@ describe('OrdersService.canReadOrderById', () => {
     const { findMember, service } = serviceWith(null);
 
     await expect(
-      service.canReadOrderById('o1', { id: 'platform', role: 'admin' }, null),
+      service.canReadOrderById(
+        'o1',
+        { id: 'platform', role: 'admin', hasTwoFactorSession: true },
+        null,
+      ),
     ).resolves.toBe(true);
     expect(findMember).not.toHaveBeenCalled();
   });
@@ -1379,7 +1399,7 @@ describe('OrdersService.canReadOrderById', () => {
     await expect(
       serviceWith(null).service.canReadOrderById(
         'o1',
-        { id: 'stranger', role: 'user' },
+        { id: 'stranger', role: 'user', hasTwoFactorSession: true },
         null,
       ),
     ).resolves.toBe(false);
@@ -1389,7 +1409,30 @@ describe('OrdersService.canReadOrderById', () => {
     await expect(
       serviceWith('member').service.canReadOrderById(
         'o1',
-        { id: 'staff', role: 'user' },
+        { id: 'staff', role: 'user', hasTwoFactorSession: true },
+        null,
+      ),
+    ).resolves.toBe(true);
+  });
+
+  it.each([
+    ['平台管理員', 'admin', null],
+    ['門市成員', 'user', 'member'],
+  ])('%s沒通過兩步驟驗證時不能讀', async (_, role, memberRole) => {
+    await expect(
+      serviceWith(memberRole).service.canReadOrderById(
+        'o1',
+        { id: 'staff', role, hasTwoFactorSession: false },
+        null,
+      ),
+    ).resolves.toBe(false);
+  });
+
+  it('下單的會員不需要兩步驟驗證', async () => {
+    await expect(
+      serviceWith(null).service.canReadOrderById(
+        'o1',
+        { id: 'customer', role: 'user', hasTwoFactorSession: false },
         null,
       ),
     ).resolves.toBe(true);

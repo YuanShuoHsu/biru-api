@@ -384,6 +384,7 @@ describe('預購券的方案、購買與發行', () => {
     it('綠界明確拒絕時記下原因，30 分鐘後重送', async () => {
       const id = await buyAndPay();
       ecpay.issue.mockRejectedValueOnce(new EcpayRejectedError('訂單不存在'));
+      ecpay.findOrder.mockRejectedValueOnce(new EcpayRejectedError('查無訂單'));
       await tickets.sync(id);
 
       expect(await purchaseOf(id)).toMatchObject({
@@ -418,6 +419,38 @@ describe('預購券的方案、購買與發行', () => {
 
       await tickets.sync(id);
       expect(ecpay.issue).toHaveBeenCalledTimes(2);
+    });
+
+    it('重送因訂單編號重複被拒絕時改查詢，已發行就存券', async () => {
+      const id = await buyAndPay();
+      ecpay.issue.mockRejectedValueOnce(new Error('timeout'));
+      await expect(tickets.sync(id)).rejects.toThrow('timeout');
+      await ageRequest(id, 11);
+      ecpay.findOrder.mockRejectedValueOnce(new EcpayRejectedError('系統忙碌'));
+      await tickets.sync(id);
+      expect((await purchaseOf(id)).issue_requested_at).toBeNull();
+
+      ecpay.issue.mockRejectedValueOnce(new EcpayRejectedError('訂單編號重複'));
+      ecpay.findOrder.mockResolvedValueOnce(issued(3));
+      await tickets.sync(id);
+
+      expect((await purchaseOf(id)).issued_at).not.toBeNull();
+    });
+
+    it('重送被拒絕但綠界還在發行時，之後只查詢不再重送', async () => {
+      const id = await buyAndPay();
+      ecpay.issue.mockRejectedValueOnce(new EcpayRejectedError('訂單編號重複'));
+      ecpay.findOrder.mockResolvedValueOnce({
+        ...issued(0),
+        status: 'processing',
+      });
+      await tickets.sync(id);
+      expect((await purchaseOf(id)).issue_requested_at).not.toBeNull();
+
+      ecpay.findOrder.mockResolvedValueOnce(issued(3));
+      await tickets.sync(id);
+      expect(ecpay.issue).toHaveBeenCalledOnce();
+      expect((await purchaseOf(id)).issued_at).not.toBeNull();
     });
 
     it('發行的張數不對時不存券', async () => {

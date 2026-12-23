@@ -67,6 +67,7 @@ import {
 } from './menu-errors.js';
 import { ownedByStore } from './store-catalog-reads.js';
 import { ensureStoreModifier } from './store-modifier-override.js';
+import { listPrice } from './store-price.js';
 
 const assertKeepsListing = (
   current: ItemAvailability | null,
@@ -86,6 +87,18 @@ export const assertPromoDateRange = (
   const { validFrom, validThrough } = priceSpecification ?? {};
   if (validFrom && validThrough && validFrom > validThrough)
     throw badRequestError('promoDateRangeInvalid');
+};
+
+export const assertPromoWithinPrice = (
+  price: string | null | undefined,
+  priceSpecification: Pick<PriceSpecificationDto, 'price'> | null | undefined,
+) => {
+  if (
+    price != null &&
+    priceSpecification &&
+    Number(priceSpecification.price) > Number(price)
+  )
+    throw badRequestError('promoPriceAbovePrice');
 };
 
 export const validateSelectionCounts = (
@@ -349,6 +362,7 @@ export class MenusService {
               ...offerData,
             })
             .returning();
+      await this.assertOfferPromo(tx, savedOffer, offerData);
 
       return { ...saved, offer: savedOffer };
     });
@@ -399,8 +413,8 @@ export class MenusService {
     data: UpdateOfferDto;
   }): Promise<OfferWithCurrency> {
     assertPromoDateRange(params.data.priceSpecification);
-    const [updated] = await this.db.transaction(async (tx) =>
-      tx
+    const updated = await this.db.transaction(async (tx) => {
+      const [row] = await tx
         .update(offer)
         .set({
           ...params.data,
@@ -414,8 +428,11 @@ export class MenusService {
           updatedAt: new Date(),
         })
         .where(eq(offer.id, params.where.id))
-        .returning(),
-    );
+        .returning();
+      if (row) await this.assertOfferPromo(tx, row, params.data);
+
+      return row;
+    });
     if (!updated) throw notFoundError('offerNotFound');
 
     return {
@@ -425,6 +442,26 @@ export class MenusService {
         params.organizationId,
       ),
     };
+  }
+
+  private async assertOfferPromo(
+    tx: Pick<DrizzleDB, 'select'>,
+    saved: Pick<Offer, 'menuItemId' | 'price' | 'priceSpecification'>,
+    changed: Partial<Pick<Offer, 'price' | 'priceSpecification'>>,
+  ) {
+    if (
+      !saved.priceSpecification ||
+      (changed.price === undefined && changed.priceSpecification === undefined)
+    )
+      return;
+
+    // 本店沒定價時跟隨目錄建議售價
+    const [listed] = await tx
+      .select({ suggestedPrice: catalogItem.suggestedPrice })
+      .from(menuItem)
+      .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
+      .where(eq(menuItem.id, saved.menuItemId));
+    assertPromoWithinPrice(listPrice(saved, listed), saved.priceSpecification);
   }
 
   private async stockAvailabilityChanges(
@@ -594,6 +631,7 @@ export class MenusService {
           ...(await stockChanges(tx, organizationId, undefined, offerData)),
         })
         .returning();
+      await this.assertOfferPromo(tx, createdOffer, offerData);
       const boundRecipe = await bindRecipeByMenuItemName(tx, {
         menuItemId: created.id,
         name: item.name,

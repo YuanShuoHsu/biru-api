@@ -1,10 +1,19 @@
 import { randomUUID } from 'crypto';
 
 import { plainToInstance, type ClassConstructor } from 'class-transformer';
-import { validate } from 'class-validator';
+import {
+  getMetadataStorage,
+  isEmpty,
+  validate,
+  type ValidationError,
+} from 'class-validator';
 
 import { auditLog, type AuditedResource } from '../../db/schema/audit.js';
-import type { Language, LocalizedText } from '../../db/schema/enums.js';
+import {
+  DEFAULT_LANGUAGE,
+  type Language,
+  type LocalizedText,
+} from '../../db/schema/enums.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import type { AuditSubTable } from '../decorators/audit.decorator.js';
 import type {
@@ -56,6 +65,59 @@ const decodeUtf8 = (buffer: Buffer) => {
   }
 };
 
+const allowedValues = (
+  dto: ClassConstructor<object>,
+  { constraints = {}, property }: ValidationError,
+): string[] | undefined => {
+  if (constraints.isBoolean) return ['true', 'false'];
+
+  const failed = getMetadataStorage()
+    .getTargetValidationMetadatas(dto, '', true, false)
+    .find(
+      ({ name, propertyName }) =>
+        propertyName === property &&
+        (name === 'isIn' || name === 'isEnum') &&
+        name in constraints,
+    );
+
+  return (
+    failed && Object.values(failed.constraints[0] as Record<string, string>)
+  );
+};
+
+const valueError = (
+  dto: ClassConstructor<object>,
+  error: ValidationError,
+): ImportRowErrorDto => {
+  const { constraints = {}, property } = error;
+  const value: unknown = error.value;
+  if (constraints.whitelistValidation)
+    return importRowError('importValueInvalid', property);
+
+  const requiredLanguages = constraints.isCompleteLocalizedText
+    ? CSV_LANGUAGES
+    : constraints.isRequiredLocalizedText
+      ? [DEFAULT_LANGUAGE]
+      : [];
+  const missingColumns = requiredLanguages
+    .filter((language) => !(value as LocalizedText | undefined)?.[language])
+    .map((language) => `${property}.${language}`);
+  if (missingColumns.length)
+    return importRowError('importValueRequired', property, {
+      columns: missingColumns.join(', '),
+    });
+
+  const values = allowedValues(dto, error);
+  if (values)
+    return importRowError('importValueNotAllowed', property, {
+      values: values.join(', '),
+    });
+
+  return isEmpty(typeof value === 'string' ? value.trim() : value)
+    ? importRowError('importValueRequired', property, { columns: property })
+    : importRowError('importValueInvalid', property);
+};
+
 // 選項要與全域 ValidationPipe 相同，匯入的驗證規則才會與逐筆新增一致
 export const validateCsvRows = async <T extends object>(
   buffer: Buffer,
@@ -95,9 +157,7 @@ export const validateCsvRows = async <T extends object>(
             row,
             record,
             data: null,
-            errors: errors.map(({ property }) =>
-              importRowError('importValueInvalid', property),
-            ),
+            errors: errors.map((error) => valueError(dto, error)),
           }
         : { row, record, data, errors: [] };
     }),

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { EcpayModule } from '../ecpay/ecpay.module.js';
 import { LeaderboardsModule } from '../leaderboards/leaderboards.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 import { PayrollModule } from '../payroll/payroll.module.js';
@@ -10,6 +11,7 @@ import { CustomerReportService } from './customer-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import { InvoiceNotificationsService } from './invoice-notifications.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
+import { InvoiceReconciliationService } from './invoice-reconciliation.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
@@ -17,7 +19,7 @@ import { ReportsController } from './reports.controller.js';
 import { SalesReportService } from './sales-report.service.js';
 
 @Module({
-  imports: [LeaderboardsModule, MailsModule, PayrollModule],
+  imports: [EcpayModule, LeaderboardsModule, MailsModule, PayrollModule],
   controllers: [AdminCustomerReportsController, ReportsController],
   providers: [
     BreakEvenReportService,
@@ -25,11 +27,12 @@ import { SalesReportService } from './sales-report.service.js';
     InventoryReportService,
     InvoiceNotificationsService,
     InvoicePeriodReportService,
+    InvoiceReconciliationService,
     MenuEngineeringReportService,
     PersonnelCostReportService,
     ReportCsvService,
     SalesReportService,
   ],
-  exports: [InvoiceNotificationsService],
+  exports: [InvoiceNotificationsService, InvoiceReconciliationService],
 })
 export class ReportsModule {}

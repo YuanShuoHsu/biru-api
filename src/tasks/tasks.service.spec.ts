@@ -11,6 +11,7 @@ import type { MemberTiersService } from '../member-tiers/member-tiers.service.js
 import type { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import type { PayrollRulesService } from '../payroll/payroll-rules.service.js';
 import type { StaffNotificationsService } from '../push/staff-notifications.service.js';
+import type { InvoiceReconciliationService } from '../reports/invoice-reconciliation.service.js';
 import type { NameModerationService } from '../users/name-moderation.service.js';
 import type { WaitlistService } from '../waitlist/waitlist.service.js';
 
@@ -463,6 +464,26 @@ describe('TasksService.handleChecklistRemindersCron', () => {
       undefined,
     );
     expect(logged).toHaveBeenCalledWith('檢查未填完的檢查表失敗', error);
+    logged.mockRestore();
+  });
+});
+
+describe('TasksService.handleInvoiceReconciliationCron', () => {
+  const reconcile = vi.fn<InvoiceReconciliationService['reconcile']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(23), { reconcile });
+
+  it('失敗時記錄錯誤而不拋出', async () => {
+    const error = new Error('db down');
+    reconcile.mockRejectedValue(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await service.handleInvoiceReconciliationCron();
+
+    expect(logged).toHaveBeenCalledWith('和綠界核對發票失敗', error);
     logged.mockRestore();
   });
 });

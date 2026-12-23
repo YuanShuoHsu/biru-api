@@ -89,4 +89,17 @@ describe('ChecklistTemplate DTO', () => {
       }),
     ).resolves.toEqual(['items']);
   });
+
+  it('expectedUpdatedAt 可以省略，帶的話要是 RFC 3339 時間', async () => {
+    expect(
+      await errorsOf(UpdateChecklistTemplateDto, {
+        expectedUpdatedAt: '2026-12-13T06:22:52.123Z',
+      }),
+    ).toEqual([]);
+
+    for (const expectedUpdatedAt of ['2026-12-13', null])
+      expect(
+        await errorsOf(UpdateChecklistTemplateDto, { expectedUpdatedAt }),
+      ).toEqual(['expectedUpdatedAt']);
+  });
 });
