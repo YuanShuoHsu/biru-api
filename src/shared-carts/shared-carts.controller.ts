@@ -12,7 +12,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { hours, minutes, Throttle } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import {
   AllowAnonymous,
   Session,
@@ -22,8 +22,8 @@ import type { Request, Response } from 'express';
 import type { Auth } from '../auth/index.js';
 
 import {
-  ANONYMOUS_THROTTLER,
-  HOURLY_THROTTLER,
+  IN_STORE_ORDER_THROTTLE,
+  IN_STORE_READ_THROTTLE,
 } from '../common/constants/throttle.js';
 import { ORDER_QR_SESSION_COOKIE } from '../orders/order-qr-token.js';
 
@@ -79,10 +79,7 @@ export class SharedCartsController {
   constructor(private readonly sharedCartsService: SharedCartsService) {}
 
   @Post()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiOperation({
     summary: '發起共享點餐單（內用、櫃檯、得來速須先掃店內 QR code）',
   })
@@ -107,10 +104,7 @@ export class SharedCartsController {
 
   @Post('join')
   @HttpCode(200)
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiOperation({
     summary: '以 4 碼單號送出加入請求，由單內已加入的人允許後才看得到內容',
   })
@@ -134,6 +128,7 @@ export class SharedCartsController {
   }
 
   @Get('current')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @ApiOperation({ summary: '目前瀏覽器所在的共享點餐單' })
   async findCurrent(
     @Param('organizationSlug') organizationSlug: string,

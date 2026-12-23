@@ -42,17 +42,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBody, ApiCreatedResponse, ApiOperation } from '@nestjs/swagger';
-import { hours, minutes, SkipThrottle, Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   AllowAnonymous,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import {
-  ANONYMOUS_THROTTLER,
-  HOURLY_THROTTLER,
-} from '../common/constants/throttle.js';
+import { IN_STORE_ORDER_THROTTLE } from '../common/constants/throttle.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
@@ -250,10 +247,7 @@ export class EcpayController {
 
   @Post()
   @AllowAnonymous()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CheckoutEcpayResponseDto })
   async checkout(
     @Body() dto: CheckoutEcpayDto,
@@ -286,10 +280,7 @@ export class EcpayController {
 
   @Post('embedded/token')
   @AllowAnonymous()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CreateEmbeddedTokenEcpayResponseDto })
   async createEmbeddedToken(
     @Body()
@@ -331,10 +322,7 @@ export class EcpayController {
 
   @Post('embedded/payment')
   @AllowAnonymous()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CreateEmbeddedPaymentEcpayResponseDto })
   async createEmbeddedPayment(
     @Body()
@@ -368,10 +356,7 @@ export class EcpayController {
 
   @Post('check-barcode')
   @AllowAnonymous()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CheckBarcodeEcpayResponseDto })
   async checkBarcode(
     @Body() { barCode }: CheckBarcodeEcpayDto,
