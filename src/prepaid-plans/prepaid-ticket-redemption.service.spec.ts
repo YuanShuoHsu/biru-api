@@ -495,6 +495,7 @@ describe('預購券的兌換與取消', () => {
         ],
         ownCupCouponQuantity: 0,
         ownCupDiscount: '5.00',
+        staffDiscount: null,
         subtotal: '10.00',
         total: '5.00',
       });

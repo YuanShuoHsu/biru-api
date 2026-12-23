@@ -288,6 +288,7 @@ export class PointsService {
         organizationId: order.sellerId,
         paymentDate: order.paymentDate,
         recorded: sql<boolean>`bool_or(${pointTransaction.id} IS NOT NULL)`,
+        staffEmployeeId: order.staffEmployeeId,
         subtotal: EARN_SUBTOTAL,
         userId: order.userId,
       })
@@ -320,7 +321,7 @@ export class PointsService {
         row.discount,
         row.amountPerPoint,
       );
-      if (row.recorded || points <= 0) return [];
+      if (row.recorded || row.staffEmployeeId || points <= 0) return [];
 
       return [
         {
@@ -839,6 +840,7 @@ export class PointsService {
         discount: order.discount,
         organizationId: order.sellerId,
         paymentDate: order.paymentDate,
+        staffEmployeeId: order.staffEmployeeId,
         subtotal: EARN_SUBTOTAL,
         userId: order.userId,
       })
@@ -848,7 +850,7 @@ export class PointsService {
       .where(eq(order.id, orderId))
       .groupBy(order.id, pointSetting.id);
 
-    if (!found?.userId) return null;
+    if (!found?.userId || found.staffEmployeeId) return null;
 
     if (!Number(found.amountPerPoint)) return null;
 
@@ -881,6 +883,7 @@ export class PointsService {
         and(
           inArray(order.id, orderIds),
           isNotNull(order.userId),
+          isNull(order.staffEmployeeId),
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
         ),
       )

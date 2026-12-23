@@ -6,6 +6,7 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
   lt,
   sql,
   type SQL,
@@ -105,6 +106,7 @@ const rankedOrders = (sellerId: string | undefined, period: string) => {
   return and(
     isEffectiveOrder,
     isNotFullyRefunded,
+    isNull(order.staffEmployeeId),
     notBanned(new Date()),
     sellerId === undefined ? undefined : eq(order.sellerId, sellerId),
     from && gte(COUNTED_AT, utcTimestampParam(from)),
