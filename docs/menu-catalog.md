@@ -75,7 +75,7 @@
 | `sort_order`                | integer default 0     | 否   |                                                                          |
 
 索引：`owner_organization_id`、`parent_catalog_section_id`。
-`staff_benefit` 只有平台管理員能設定，門市不能替自己的獨家分類設定（員工福利全品牌統一，#716）。
+`staff_benefit` 只有平台管理員能設定，門市不能替自己的獨家分類設定（員工福利全品牌統一，#716）；獨家分類仍沿用上層品牌分類的設定。
 服務層規則：獨家分類的上層只能是品牌分類或同一門市的獨家分類；還有品項或子分類的分類不能刪除。
 
 **`catalog_item`**
