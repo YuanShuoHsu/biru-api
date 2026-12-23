@@ -167,6 +167,10 @@ export class MyCouponResponseDto extends UserCouponResponseDto {
     type: [String],
   })
   applicableOrganizationSlugs?: string[] | null;
+  @ApiProperty({
+    description: '限定的店家都已停業，這張券用不了；全部店家通用時為 false',
+  })
+  applicableOrganizationsClosed: boolean;
 }
 
 export class MyClaimableCouponDto extends CustomerCouponDto {
