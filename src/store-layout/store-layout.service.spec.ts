@@ -189,6 +189,36 @@ describe('StoreLayoutService', () => {
     expect((await service.get('biru')).data).toEqual(layout([1]));
   });
 
+  it('廚房甲案的 migration 只換掉一樓後場，重跑不再改動', async () => {
+    const run = (file: string) =>
+      client.exec(readFileSync(`./drizzle/${file}.sql`, 'utf8'));
+    const seed = readFileSync('./drizzle/0245_store_layout.sql', 'utf8')
+      .split('--> statement-breakpoint')
+      .find((statement) => statement.includes('INSERT INTO "store_layout"'));
+    await client.exec(seed ?? '');
+    await run('0288_store_layout_juicer_stick_blender');
+    const before = (await service.get('biru')).data;
+
+    await run('0390_store_layout_kitchen_plan');
+    const after = (await service.get('biru')).data;
+    const labels = after.items.map(({ label }) => label);
+
+    expect(after.items).toHaveLength(145);
+    expect(labels).toEqual(
+      expect.arrayContaining(['dishwasher', 'fryer', 'speedOven']),
+    );
+    expect(after.items.filter(({ label }) => label === 'rangeHood')).toEqual([
+      expect.objectContaining({ width: 3.7, depth: 1.25 }),
+    ]);
+    expect(after.seats).toEqual(before.seats);
+    expect(after.items.filter((item) => item.tableNumber)).toEqual(
+      before.items.filter((item) => item.tableNumber),
+    );
+
+    await run('0390_store_layout_kitchen_plan');
+    expect((await service.get('biru')).data).toEqual(after);
+  });
+
   it('PUT 以門市為對象寫入異動紀錄', async () => {
     const interceptor = new AuditInterceptor(
       new Reflector(),

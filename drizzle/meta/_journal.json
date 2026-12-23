@@ -2731,6 +2731,13 @@
       "when": 1798044168197,
       "tag": "0389_catalog_section_staff_benefit",
       "breakpoints": true
+    },
+    {
+      "idx": 390,
+      "version": "7",
+      "when": 1798049800000,
+      "tag": "0390_store_layout_kitchen_plan",
+      "breakpoints": true
     }
   ]
 }
