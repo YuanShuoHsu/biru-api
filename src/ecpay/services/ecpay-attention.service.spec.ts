@@ -34,6 +34,8 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
     for (const [id, orderStatus, invoiceStatus] of [
       ['paid', 'OrderProcessing', 'pending'],
       ['problem', 'OrderProblem', 'pending'],
+      ['refunded', 'OrderReturned', 'pending'],
+      ['refunded-issuing', 'OrderReturned', 'issuing'],
       ['problem-issuing', 'OrderProblem', 'issuing'],
     ]) {
       await client.query(
@@ -49,7 +51,7 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
     }
   });
 
-  it('付款失敗的訂單留著付款時間，待開發票也不列為逾時；開立中的照列', async () => {
+  it('付款失敗與已全額退款的訂單留著付款時間，待開發票也不列為逾時；開立中的照列', async () => {
     const items = await service.findByOrganization('biru');
 
     expect(
@@ -57,7 +59,11 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
         .filter(({ type }) => type.startsWith('invoice'))
         .map(({ orderId, type }) => `${orderId}:${type}`)
         .sort(),
-    ).toEqual(['paid:invoiceOverdue', 'problem-issuing:invoiceStuck']);
+    ).toEqual([
+      'paid:invoiceOverdue',
+      'problem-issuing:invoiceStuck',
+      'refunded-issuing:invoiceStuck',
+    ]);
   });
 
   it('門市不存在時回 404 並帶 organizationNotFound', async () => {

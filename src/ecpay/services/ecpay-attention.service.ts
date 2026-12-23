@@ -27,7 +27,7 @@ import { refund } from '../../db/schema/refunds.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
-import { isCountedOrder } from '../../orders/counted-orders.js';
+import { isEffectiveOrder } from '../../orders/counted-orders.js';
 import { isProblemAwaitingRecheck } from '../../orders/problem-recheck.js';
 
 const SETTLE_GRACE_MS = 30 * 60 * 1000;
@@ -103,7 +103,7 @@ export class EcpayAttentionService {
               lt(invoice.createdAt, issueStale),
               or(
                 eq(invoice.status, 'issuing'),
-                and(eq(invoice.status, 'pending'), isCountedOrder),
+                and(eq(invoice.status, 'pending'), isEffectiveOrder),
               ),
             ),
           )
