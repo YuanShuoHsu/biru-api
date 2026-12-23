@@ -722,9 +722,9 @@ export class PayrollService {
       }),
     );
     const orderBy = [
-      ...(sortBy
-        ? [orderByDirection(fieldMap[sortBy], sortDirection)]
-        : [desc(payrollStatement.month)]),
+      ...(sortBy ? [orderByDirection(fieldMap[sortBy], sortDirection)] : []),
+      desc(payrollStatement.month),
+      asc(payrollStatement.employeeName),
       asc(payrollStatement.id),
     ];
     return { where, orderBy };
