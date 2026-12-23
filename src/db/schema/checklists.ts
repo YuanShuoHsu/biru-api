@@ -103,9 +103,8 @@ export const checklistRun = pgTable(
     templateSnapshot: jsonb('template_snapshot')
       .$type<ChecklistTemplateSnapshot>()
       .notNull(),
-    startedAt: timestamp('started_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    startedAt: timestamp('started_at', { withTimezone: true }).defaultNow(),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
   (t) => [

@@ -411,6 +411,16 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}：チェックリストの記入が終わっていません",
+    "title": "チェックリストの記入が終わっていません",
+    "intro": "{organizationName} の本日のチェックリストに、記入が終わっていないものがあります。{deadline} までに記入してください。それ以降は記入できません。",
+    "checklists": "記入が終わっていないチェックリスト",
+    "item": "{name}：{filled}/{total} 記入済み",
+    "action": "チェックリストを記入",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "invoice_issue_failed": {
     "subject": "{organizationName}：注文 {orderNumber} のインボイスが発行されていません",
     "title": "インボイスが発行されていません",

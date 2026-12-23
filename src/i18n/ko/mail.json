@@ -411,6 +411,16 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}: 체크리스트 작성이 끝나지 않았습니다",
+    "title": "체크리스트 작성이 끝나지 않았습니다",
+    "intro": "{organizationName}의 오늘 체크리스트 중 작성이 끝나지 않은 것이 있습니다. {deadline} 전까지 작성해 주세요. 이후에는 작성할 수 없습니다.",
+    "checklists": "작성이 끝나지 않은 체크리스트",
+    "item": "{name}: {filled}/{total} 작성됨",
+    "action": "체크리스트 작성",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼이 작동하지 않으면 아래 URL을 복사해 브라우저에 붙여 넣으세요."
+  },
   "invoice_issue_failed": {
     "subject": "{organizationName}: 주문 {orderNumber}의 세금계산서가 발행되지 않았습니다",
     "title": "세금계산서가 발행되지 않았습니다",

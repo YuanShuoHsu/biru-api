@@ -411,6 +411,16 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}：检查表还没填完",
+    "title": "检查表还没填完",
+    "intro": "{organizationName} 今天有检查表还没填完。请在 {deadline} 前补填，之后就不能再补。",
+    "checklists": "还没填完的检查表",
+    "item": "{name}：已填 {filled}/{total}",
+    "action": "填写检查表",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
+  },
   "invoice_issue_failed": {
     "subject": "{organizationName}：订单 {orderNumber} 的发票没有开出来",
     "title": "发票没有开出来",

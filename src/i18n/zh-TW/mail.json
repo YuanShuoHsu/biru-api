@@ -411,6 +411,16 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}：檢查表還沒填完",
+    "title": "檢查表還沒填完",
+    "intro": "{organizationName} 今天有檢查表還沒填完。請在 {deadline} 前補填，之後就不能再補。",
+    "checklists": "還沒填完的檢查表",
+    "item": "{name}：已填 {filled}/{total}",
+    "action": "填寫檢查表",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "invoice_issue_failed": {
     "subject": "{organizationName}：訂單 {orderNumber} 的發票沒有開出來",
     "title": "發票沒有開出來",
