@@ -351,6 +351,15 @@ export class CreateOrderDto {
   @Type(() => CreateOrderItemDto)
   items?: CreateOrderItemDto[];
 
+  @ApiPropertyOptional({
+    description:
+      '點餐平板核銷會員條碼取得的授權：以該會員的身分下單，只能用一次。只能在取得它的平板使用，items 與 mode 須與核銷時相同',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  memberGrantId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsInt()

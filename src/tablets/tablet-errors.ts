@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   NotFoundException,
   UnauthorizedException,
@@ -12,6 +13,8 @@ export const tabletErrorCodes = [
   'tabletNotFound',
   'tabletNotPaired',
   'tabletPurposeNotAllowed',
+  'tabletMemberGrantInvalid',
+  'tabletMemberGrantCartChanged',
 ] as const;
 
 type TabletErrorCode = (typeof tabletErrorCodes)[number];
@@ -20,6 +23,13 @@ const errorBody = (code: TabletErrorCode) => ({
   code,
   message: currentI18n()?.t(`common.tablets.${code}`) ?? code,
 });
+
+export const badRequestError = (
+  code: Extract<
+    TabletErrorCode,
+    'tabletMemberGrantInvalid' | 'tabletMemberGrantCartChanged'
+  >,
+) => new BadRequestException({ error: 'Bad Request', ...errorBody(code) });
 
 export const notFoundError = (
   code: Extract<
