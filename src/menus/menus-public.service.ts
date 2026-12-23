@@ -425,19 +425,22 @@ export class PublicMenusService {
         return {
           comboGroups,
           minComboSurcharge: null,
+          minComboSurchargesByMode: [],
           offers: offersOf(parent),
         };
 
-      const orderableSurcharges = parent.listing.availableModes
-        .map((mode) =>
-          cheapestComboSurcharge(
-            comboGroups,
-            ({ availableModes, offers }) =>
-              availableModes.includes(mode) &&
-              offers[0]?.availability !== 'SoldOut',
-          ),
-        )
-        .filter((surcharge) => surcharge !== null);
+      const surchargesByMode = parent.listing.availableModes.flatMap((mode) => {
+        const surcharge = cheapestComboSurcharge(
+          comboGroups,
+          ({ availableModes, offers }) =>
+            availableModes.includes(mode) &&
+            offers[0]?.availability !== 'SoldOut',
+        );
+        return surcharge === null ? [] : [{ mode, surcharge }];
+      });
+      const orderableSurcharges = surchargesByMode.map(
+        ({ surcharge }) => surcharge,
+      );
       const soldOut = orderableSurcharges.length === 0;
       const minComboSurcharge = soldOut
         ? cheapestComboSurcharge(comboGroups)
@@ -445,6 +448,9 @@ export class PublicMenusService {
       return {
         comboGroups,
         minComboSurcharge: minComboSurcharge?.toFixed(2) ?? null,
+        minComboSurchargesByMode: surchargesByMode.map(
+          ({ mode, surcharge }) => ({ mode, surcharge: surcharge.toFixed(2) }),
+        ),
         offers: offersOf(parent, soldOut),
       };
     };
