@@ -123,6 +123,7 @@
     "restDayDesignationConflict": "The shift's day type does not match the employee's fixed regular leave and rest days.",
     "scheduledDailyHoursExceeded": "Scheduled hours plus overtime would push the day past 12 working hours.",
     "settingsRequired": "The store owner must configure location and IP settings first.",
+    "shiftError": "{shift}: {message}",
     "shiftHasCorrection": "This shift already has an approved correction.",
     "shiftHasRecords": "This shift has attendance or request records and cannot be cancelled.",
     "shiftRequired": "This request kind requires a shift.",

@@ -123,6 +123,7 @@
     "restDayDesignationConflict": "シフトの日種別が従業員の固定法定休日・休日と一致しません。",
     "scheduledDailyHoursExceeded": "シフトと残業を合わせると、1 日の労働時間が 12 時間を超えます。",
     "settingsRequired": "オーナーが位置情報とIPを設定する必要があります。",
+    "shiftError": "{shift}：{message}",
     "shiftHasCorrection": "このシフトには承認済みの打刻修正があるため再申請できません。",
     "shiftHasRecords": "打刻または申請があるためシフトを取り消せません。",
     "shiftRequired": "この種類の申請にはシフトの指定が必要です。",
