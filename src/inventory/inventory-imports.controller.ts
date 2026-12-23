@@ -30,9 +30,9 @@ import {
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interceptor.js';
 
 import { IngredientImportService } from './ingredient-import.service.js';
-import { MenuStockInterceptor } from './menu-stock.interceptor.js';
 import { RecipeImportService } from './recipe-import.service.js';
 import { SupplierImportService } from './supplier-import.service.js';
 
@@ -114,7 +114,7 @@ export class InventoryImportsController {
     { inventory: { actions: ['create', 'update'], connector: 'OR' } },
     'organizationSlug',
   )
-  @UseInterceptors(MenuStockInterceptor)
+  @UseInterceptors(MenuEventsInterceptor)
   @CsvUpload()
   @ApiOperation({
     summary:
@@ -160,7 +160,7 @@ export class InventoryImportsController {
     { inventory: { actions: ['create', 'update'], connector: 'OR' } },
     'organizationSlug',
   )
-  @UseInterceptors(MenuStockInterceptor)
+  @UseInterceptors(MenuEventsInterceptor)
   @CsvUpload()
   @ApiOperation({
     summary:
