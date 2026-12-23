@@ -570,6 +570,18 @@ describe('預購券的兌換與取消', () => {
         { settle_error: null },
       ]);
     });
+
+    it('退券被拒絕的券再拿來點餐時，清掉舊的退券錯誤', async () => {
+      await giveTickets('ann');
+      await client.exec(`update prepaid_ticket set settle_error = '退券失敗'`);
+
+      await place([line('latte', { prepaidQuantity: 1 })]);
+
+      expect(await ticketOf('ann-paid-1')).toMatchObject({ reserved: true });
+      expect(await rows(`select settle_error from prepaid_ticket`)).toEqual([
+        { settle_error: null },
+      ]);
+    });
   });
 
   describe('取消', () => {
