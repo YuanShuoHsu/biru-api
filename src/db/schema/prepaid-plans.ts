@@ -18,6 +18,7 @@ import { catalogItem } from './catalog.js';
 import { timestamps } from './columns.helpers.js';
 import type { LocalizedText } from './enums.js';
 import { order, orderItem } from './orders.js';
+import { refund } from './refunds.js';
 
 export const prepaidPlan = pgTable(
   'prepaid_plan',
@@ -62,6 +63,10 @@ export const prepaidPurchase = pgTable(
     issueError: text('issue_error'),
     issuedAt: timestamp('issued_at'),
     escrowExpiresOn: date('escrow_expires_on'),
+    // 綠界發行不出來而改刷退整筆款項的退款，有值就不再送出發行
+    refundId: text('refund_id').references(() => refund.id, {
+      onDelete: 'set null',
+    }),
     ...timestamps,
   },
   (table) => [
@@ -121,6 +126,11 @@ export const prepaidTicket = pgTable(
     reversalRequestedAt: timestamp('reversal_requested_at'),
     settleCheckedAt: timestamp('settle_checked_at'),
     settleError: text('settle_error'),
+    // 有值就不能再兌換；退款沒成立而刪除時自動恢復
+    refundId: text('refund_id').references(() => refund.id, {
+      onDelete: 'set null',
+    }),
+    refundRequestedAt: timestamp('refund_requested_at'),
     ...timestamps,
   },
   (table) => [
@@ -128,6 +138,9 @@ export const prepaidTicket = pgTable(
     index('prepaidTicket_redemptionItemId_idx')
       .on(table.redemptionItemId)
       .where(sql`${table.redemptionItemId} is not null`),
+    index('prepaidTicket_refundId_idx')
+      .on(table.refundId)
+      .where(sql`${table.refundId} is not null`),
     index('prepaidTicket_unsettled_idx')
       .on(table.settleCheckedAt)
       .where(

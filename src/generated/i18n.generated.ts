@@ -794,6 +794,8 @@ export type I18nTranslations = {
             "notRefundable": string;
             "nothingToRefund": string;
             "paymentNotAwaitingRefund": string;
+            "prepaidRefundRejected": string;
+            "prepaidTicketsIssuing": string;
             "quantityExceeded": string;
             "resultUnknown": string;
         };
@@ -1389,6 +1391,17 @@ export type I18nTranslations = {
                 "ecpay": string;
                 "manual": string;
             };
+            "prepaid": {
+                "scopes": {
+                    "full": string;
+                    "partial": string;
+                };
+                "gift_hint": string;
+                "channels": {
+                    "ecpay": string;
+                    "manual": string;
+                };
+            };
             "action": string;
             "salutation": string;
             "trouble_hint": string;
@@ -1712,6 +1725,7 @@ export type I18nTranslations = {
             "title": string;
             "body_full": string;
             "body_partial": string;
+            "body_prepaid": string;
         };
         "waitlist_called": {
             "title": string;

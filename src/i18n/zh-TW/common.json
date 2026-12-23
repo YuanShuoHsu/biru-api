@@ -698,6 +698,8 @@
     "notRefundable": "此訂單目前的狀態不可退款",
     "nothingToRefund": "沒有可退款的品項",
     "paymentNotAwaitingRefund": "這筆付款沒有在等待人工退款，可能已經有人結案",
+    "prepaidRefundRejected": "綠界沒有接受退券：{reason}",
+    "prepaidTicketsIssuing": "綠界還在發行這筆預購券，發行完成後才能退",
     "quantityExceeded": "「{name}」只剩 {remaining} 份可退",
     "resultUnknown": "退款已送出但綠界尚未回覆結果，請勿重複操作。系統會自動核對，確認後這筆退款會更新狀態。"
   },

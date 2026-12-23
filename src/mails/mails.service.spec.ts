@@ -1642,6 +1642,28 @@ describe('MailsService 語系', () => {
     );
   });
 
+  it('退預購券的通知說明銀行退款要多久，或由門市直接退', async () => {
+    const notice = {
+      amount: '330.00',
+      currency: 'TWD',
+      email: 'amy@example.com',
+      lang: 'zh-TW' as const,
+      orderNumber: 'P-001',
+      organizationName: 'Biru',
+      path: '/order/pickup/biru/complete?orderId=1',
+      paymentMethod: 'Credit' as const,
+      scope: 'partial' as const,
+    };
+
+    await service.sendOrderRefund({ ...notice, prepaidChannel: 'ecpay' });
+    await service.sendOrderRefund({ ...notice, prepaidChannel: 'manual' });
+
+    expect(sent[0].html).toContain('沒使用的付費券已全部退回');
+    expect(sent[0].html).toContain('贈送券，也同時失效');
+    expect(sent[0].html).toContain('約 14 到 21 個工作天');
+    expect(sent[1].html).toContain('由門市直接退還');
+  });
+
   it('訂單取消通知只在還沒線上付款時說明剛好付款會退回', async () => {
     const notice = {
       email: 'amy@example.com',
