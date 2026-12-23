@@ -286,7 +286,9 @@ describe('SpecialHoursService', () => {
       );
       await insertOrder('refunding', at(2, '12:00'));
       await insertOrder('partly', at(2, '12:30'));
+      await insertOrder('free', at(2, '13:30'), 'TWQR');
       await client.exec(`
+        update "order" set discount = subtotal where id = 'free';
         insert into refund (id, order_id, amount, scope, channel, status, reason_code) values
           ('r1', 'refunding', 100, 'full', 'ecpay', 'pending', null),
           ('r2', 'partly', 10, 'partial', 'manual', 'refunded', 'wrongItem')
@@ -294,7 +296,12 @@ describe('SpecialHoursService', () => {
 
       const affected = await service.findAffected('biru', all);
 
-      expect(ids(affected.refundOrders)).toEqual(['card', 'partly', 'closing']);
+      expect(ids(affected.refundOrders)).toEqual([
+        'card',
+        'partly',
+        'free',
+        'closing',
+      ]);
       expect(ids(affected.manualRefundOrders)).toEqual(['twqr', 'late']);
       expect(ids(affected.unpaidOrders)).toEqual(['unpaid']);
       expect(affected.refundOrders?.[0]).toMatchObject({
@@ -495,6 +502,23 @@ describe('SpecialHoursService', () => {
           'OrderCancelled',
         );
         expect(await statusOf('twqr')).toBe('OrderProcessing');
+      });
+
+      it('非綠界付款但金額是 0 元的訂單直接結案，不要求店員退款', async () => {
+        await insertOrder('free', at(2, '13:00'), 'TWQR');
+        await client.exec(
+          `update "order" set discount = subtotal where id = 'free'`,
+        );
+
+        await expect(process({ orderIds: ['free'] })).resolves.toMatchObject({
+          orders: [{ id: 'free', status: 'refunded' }],
+        });
+        expect(refundOrder).toHaveBeenCalledExactlyOnceWith(
+          'biru',
+          'free',
+          { reasonCode: 'storeClosed' },
+          'staff',
+        );
       });
 
       it('重送已處理完的請求依目前狀態回報結果，不重複退款', async () => {

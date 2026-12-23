@@ -1350,6 +1350,7 @@ export type I18nTranslations = {
             "subject": string;
             "title": string;
             "intro": string;
+            "intro_no_refund": string;
             "note": string;
             "refund_hint": string;
             "action": string;
