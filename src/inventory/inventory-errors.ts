@@ -42,6 +42,7 @@ export const inventoryErrorCodes = [
   'receiptQuantityRequired',
   'receiptSourcedIngredient',
   'receiptSupplierMismatch',
+  'recipeInUseAsPackaging',
   'recipeInUseAsSource',
   'recipeIngredientExists',
   'recipeIngredientNotFound',

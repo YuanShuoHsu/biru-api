@@ -457,6 +457,7 @@ export type I18nTranslations = {
             "receiptQuantityRequired": string;
             "receiptSourcedIngredient": string;
             "receiptSupplierMismatch": string;
+            "recipeInUseAsPackaging": string;
             "recipeInUseAsSource": string;
             "recipeIngredientExists": string;
             "recipeIngredientNotFound": string;

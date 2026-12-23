@@ -361,6 +361,7 @@
     "receiptQuantityRequired": "每一項請填寫包裝數或數量其中之一",
     "receiptSourcedIngredient": "這項食材由來源食譜製成，請用製作批次入庫，不能點收進貨",
     "receiptSupplierMismatch": "供應商與採購單的供應商不一致",
+    "recipeInUseAsPackaging": "這份食譜仍用在外帶包材。請先在外帶包材改選其他食譜或取消設定",
     "recipeInUseAsSource": "以下自製食材仍以這份食譜為來源食譜：{names}。請先在這些食材取消來源食譜",
     "recipeIngredientExists": "這項材料已經加入過了",
     "recipeIngredientNotFound": "找不到這項食譜材料，可能已被移除",
