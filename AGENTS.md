@@ -51,6 +51,8 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `format:check`、`lint`、上面的 `tsc` 型別檢查、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這幾個，並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
 
+同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
+
 ## 架構（Architecture）
 
 **Biru Coffee** 是多語系的咖啡廳管理 API（NestJS 12、TypeScript、PostgreSQL）。
