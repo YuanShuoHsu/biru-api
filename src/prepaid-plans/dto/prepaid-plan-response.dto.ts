@@ -1,0 +1,76 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
+import type { LocalizedText } from '../../db/schema/enums.js';
+import {
+  prepaidTicketStatusEnum,
+  prepaidTicketTypeEnum,
+  type PrepaidTicketStatus,
+  type PrepaidTicketType,
+} from '../../db/schema/prepaid-plans.js';
+
+class PrepaidPlanCatalogItemDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
+}
+
+export class PrepaidPlanResponseDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
+  @ApiProperty({ type: PrepaidPlanCatalogItemDto })
+  catalogItem: PrepaidPlanCatalogItemDto;
+  @ApiProperty() paidQuantity: number;
+  @ApiProperty() giftQuantity: number;
+  @ApiProperty() unitPrice: string;
+  @ApiProperty() isActive: boolean;
+  @ApiProperty() createdAt: Date;
+  @ApiProperty() updatedAt: Date;
+}
+
+export class PrepaidPlanListResponseDto {
+  @ApiProperty({ type: [PrepaidPlanResponseDto] })
+  data: PrepaidPlanResponseDto[];
+  @ApiProperty() total: number;
+}
+
+class PrepaidTicketResponseDto {
+  @ApiProperty() id: string;
+  @ApiProperty({
+    enum: prepaidTicketTypeEnum.enumValues,
+    enumName: 'PrepaidTicketType',
+  })
+  type: PrepaidTicketType;
+  @ApiProperty({
+    enum: prepaidTicketStatusEnum.enumValues,
+    enumName: 'PrepaidTicketStatus',
+  })
+  status: PrepaidTicketStatus;
+  @ApiProperty({
+    description: '綠界的票券序號，可到綠界查詢價金保管；贈送的券為 null',
+    nullable: true,
+    type: String,
+  })
+  ticketNo: string | null;
+}
+
+export class MyPrepaidPurchaseResponseDto {
+  @ApiProperty() orderId: string;
+  @ApiProperty({ type: LocalizedTextDto }) planName: LocalizedText;
+  @ApiProperty({ type: PrepaidPlanCatalogItemDto })
+  catalogItem: PrepaidPlanCatalogItemDto;
+  @ApiProperty() purchasedAt: Date;
+  @ApiProperty({
+    description: '票券發行完成的時間；null 表示綠界還在發行，通常 5 分鐘內完成',
+    nullable: true,
+    type: Date,
+  })
+  issuedAt: Date | null;
+  @ApiProperty({
+    description: '價金保管到期日；過了這天券仍可使用',
+    nullable: true,
+    type: String,
+  })
+  escrowExpiresOn: string | null;
+  @ApiProperty({ type: [PrepaidTicketResponseDto] })
+  tickets: PrepaidTicketResponseDto[];
+}

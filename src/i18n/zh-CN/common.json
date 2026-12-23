@@ -172,6 +172,7 @@
     "catalogItemDiscontinued": "品牌已停止供应这个商品，无法上架",
     "catalogItemExcludedModifierOwnerMismatch": "品牌商品只能停用品牌选项；门店独家商品也可停用同一门店的独家群组的选项",
     "catalogItemFixedSpiceLevelAdjustable": "固定辣度的商品不能关联有辣度选项的群组；请移除辣度群组或改用推荐辣度",
+    "catalogItemHasPrepaidPlan": "这个商品有预购券方案，不能删除，请改为停止供应",
     "catalogItemListed": "以下门店仍在销售此商品：{names}，请先在这些门店下架再删除",
     "catalogItemModifierGroupOwnerMismatch": "品牌商品只能关联品牌选项群组；门店独家商品也可关联同一门店的独家群组",
     "catalogItemNotFound": "找不到商品，可能已被删除",
@@ -609,6 +610,14 @@
     "pointsCostChanged": "这张优惠券现在需要 {pointsCost} 个猫罐头，请确认后再兑换",
     "reportMonthNotStarted": "对账月份尚未开始",
     "settingNotFound": "猫罐头规则尚未设置"
+  },
+  "prepaidPlans": {
+    "catalogItemDiscontinued": "品牌已停止供应这个商品，不能创建预购券方案",
+    "catalogItemNotFound": "找不到这个品牌商品；单店独家的商品不能创建预购券方案",
+    "comboUnsupported": "套餐还不能创建预购券方案",
+    "inUse": "已有人购买过该方案，不能删除，请改为停止销售",
+    "notFound": "找不到该预购券方案",
+    "unavailable": "该门店目前不能购买此预购券方案"
   },
   "qrCards": {
     "scanToJoinWaitlist": "扫描二维码排队取号",

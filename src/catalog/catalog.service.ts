@@ -59,6 +59,7 @@ import {
   offer,
 } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
+import { prepaidPlan } from '../db/schema/prepaid-plans.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import {
@@ -93,6 +94,7 @@ import type { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
 import type { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifier-group.dto.js';
 import type { UpdateCatalogModifierDto } from './dto/update-catalog-modifier.dto.js';
 import type { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
+import { listingStillSold } from './listing-still-sold.js';
 
 const assertItemSection = (
   section: Pick<CatalogSection, 'ownerOrganizationId'> | undefined,
@@ -1034,14 +1036,6 @@ const organizationsWithModifierRecipes = (tx: Transaction, where: SQL) =>
     .where(where)
     .orderBy(asc(organization.name), asc(organization.id));
 
-// 門市上架列第一筆 offer 的供應狀態；沒有 offer 或狀態是空值都算上架中，跟點餐菜單的讀法一致
-const listingStillSold = sql`(
-  select ${offer.availability} from ${offer}
-  where ${offer.menuItemId} = ${menuItem.id}
-  order by ${offer.createdAt} asc, ${offer.id} asc
-  limit 1
-) is distinct from 'Discontinued'`;
-
 const notExcluded = (
   catalogItemId: AnyColumn | string,
   catalogModifierId: AnyColumn | SQL | string,
@@ -1758,6 +1752,8 @@ export class CatalogService {
         .where(and(eq(menuItem.catalogItemId, id), listingStillSold))
         .orderBy(asc(organization.name), asc(organization.id));
       assertNoReferences('catalogItemListed', 'organizations', organizations);
+      if (await tx.$count(prepaidPlan, eq(prepaidPlan.catalogItemId, id)))
+        throw conflictError('catalogItemHasPrepaidPlan');
       const modifierGroupIds = await selectModifierGroupIds(tx, id);
       const excludedModifierIds = await selectExcludedModifierIds(tx, id);
       const addOns = await selectAddOns(tx, id);

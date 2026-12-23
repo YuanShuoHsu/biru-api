@@ -105,6 +105,7 @@ export class OrderReviewsService {
         sellerId: order.sellerId,
         userId: order.userId,
         orderStatus: order.orderStatus,
+        prepaidPlanId: order.prepaidPlanId,
       })
       .from(order)
       .innerJoin(organization, eq(organization.id, order.sellerId))
@@ -155,7 +156,7 @@ export class OrderReviewsService {
         isValidOrderAccessToken(orderId, accessToken) ||
         (!!viewer && !!found.userId && found.userId === viewer.id);
       if (!isCustomer) throw accessForbiddenError();
-      if (found.orderStatus !== 'OrderDelivered')
+      if (found.orderStatus !== 'OrderDelivered' || found.prepaidPlanId)
         throw badRequestError('orderNotDelivered');
 
       const orderItemIds = new Set(
