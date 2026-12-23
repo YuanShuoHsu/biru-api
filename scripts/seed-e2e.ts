@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { hashPassword, symmetricEncrypt } from 'better-auth/crypto';
 
 import { statutoryLeaveTypeSeeds } from '../src/attendance/statutory-leave-types.js';
+import { platformDateString } from '../src/common/constants/timezone.js';
 import * as schema from '../src/db/schema/index.js';
 import { newQrSecret } from '../src/orders/order-qr-token.js';
 
@@ -83,6 +84,13 @@ async function main() {
       await tx
         .insert(schema.attendanceLeaveType)
         .values(statutoryLeaveTypeSeeds(organizationId));
+      const year = Number(platformDateString(now).slice(0, 4));
+      await tx.insert(schema.statutoryHoliday).values(
+        [year, year + 1].map((holidayYear) => ({
+          date: `${holidayYear}-01-01`,
+          name: '開國紀念日',
+        })),
+      );
 
       for (const [key, { role, memberRole }] of Object.entries(ACCOUNTS)) {
         const userId = randomUUID();
