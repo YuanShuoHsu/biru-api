@@ -503,6 +503,75 @@ describe('Official grade ingestion', () => {
     expect(onConflictDoUpdate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['調降', '月薪29,400、時薪196'],
+    ['增加超過一倍', '月薪29,500、時薪1960'],
+  ])('ignores the minimum wage feed when a wage is %s', async (_, latest) => {
+    const { service } = setup([[seed], [seed]]);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+    vi.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = input as string;
+      if (url.endsWith('minimum-wage.json'))
+        return fetchOk(
+          JSON.stringify([
+            {
+              '內容/調整金額（新台幣）': '月薪29,500、時薪190',
+              '實施日期（西元）': '20250101',
+            },
+            {
+              '內容/調整金額（新台幣）': latest,
+              '實施日期（西元）': '20260101',
+            },
+          ]),
+        ) as ReturnType<typeof fetch>;
+
+      return route(url) as ReturnType<typeof fetch>;
+    });
+
+    const { checked } = await service.ingest();
+
+    expect(checked).toBe(false);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('最低工資資料出現調降或增加超過一倍'),
+    );
+  });
+
+  it.each([taiwan2026.minimumHourlyWageCents, '20400'])(
+    'replaces a confirmation of %s once the official wage is published',
+    async (minimumHourlyWageCents) => {
+      const confirmed = {
+        ...seed,
+        rules: { ...taiwan2026, minimumHourlyWageCents },
+        sources: [
+          {
+            label: '勞動部公告',
+            url: 'https://www.mol.gov.tw/announcement',
+            confirms: 'minimumHourlyWageCents',
+          },
+        ],
+      };
+      const { service, inserted } = setup([[confirmed], [confirmed]]);
+      vi.spyOn(global, 'fetch').mockImplementation(
+        (input) => route(input as string) as ReturnType<typeof fetch>,
+      );
+
+      await service.ingest();
+
+      const row = (
+        inserted as {
+          effectiveFrom: string;
+          rules: typeof taiwan2026;
+          sources: { confirms?: string; url: string }[];
+        }[]
+      ).find(({ effectiveFrom }) => effectiveFrom === '2026-01');
+      expect(row?.rules.minimumHourlyWageCents).toBe('19600');
+      expect(row?.sources.some(({ confirms }) => confirms)).toBe(false);
+      expect(row?.sources.map(({ url }) => url)).toContain(
+        'https://example.test/minimum-wage.json',
+      );
+    },
+  );
+
   it('writes nothing when the official ladders are unchanged', async () => {
     const { service, onConflictDoUpdate } = setup([[seed], [seed]]);
     vi.spyOn(global, 'fetch').mockImplementation((input) => {
@@ -821,6 +890,7 @@ describe('Minimum wage confirmation', () => {
     expect(set.sources).toContainEqual({
       label: dto.sourceLabel,
       url: dto.sourceUrl,
+      confirms: 'minimumHourlyWageCents',
     });
   });
   it('reports the confirmed period as stale only while it is the latest unchecked one', async () => {
@@ -864,6 +934,25 @@ describe('Minimum wage confirmation', () => {
     ).rejects.toThrow('implausibleMinimumWage');
     expect(update).not.toHaveBeenCalled();
   });
+  it.each([
+    ['39200', true],
+    ['39201', false],
+  ])(
+    'accepts an hourly wage up to twice the previous period (%s)',
+    async (minimumHourlyWageCents, accepted) => {
+      const { service, update } = setup([
+        [{ ...pending, effectiveFrom: '2027-01' }],
+        [seed],
+      ]);
+      const confirmation = service.confirm('2027-01', {
+        ...dto,
+        minimumHourlyWageCents,
+      });
+      if (accepted) await expect(confirmation).resolves.toBeDefined();
+      else await expect(confirmation).rejects.toThrow('implausibleMinimumWage');
+      expect(update).toHaveBeenCalledTimes(accepted ? 1 : 0);
+    },
+  );
   it('lets a mistyped confirmation be lowered back to the announced wage', async () => {
     const { service, updates } = setup([
       [
@@ -871,13 +960,24 @@ describe('Minimum wage confirmation', () => {
           ...seed,
           effectiveFrom: '2027-01',
           rules: { ...taiwan2026, minimumHourlyWageCents: '204000' },
+          sources: [
+            {
+              label: '打錯的公告',
+              url: 'https://www.mol.gov.tw/wrong',
+              confirms: 'minimumHourlyWageCents',
+            },
+          ],
         },
       ],
       [seed],
     ]);
     await service.confirm('2027-01', dto);
-    const [set] = updates as { rules: typeof taiwan2026 }[];
+    const [set] = updates as {
+      rules: typeof taiwan2026;
+      sources: { label: string }[];
+    }[];
     expect(set.rules.minimumHourlyWageCents).toBe('20400');
+    expect(set.sources.map(({ label }) => label)).toEqual([dto.sourceLabel]);
   });
   it('reports an unknown period', async () => {
     const { service } = setup([[]]);

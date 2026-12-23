@@ -106,6 +106,10 @@ const plausibleRates = (next: LaborRates, base: LaborRates) =>
     (key) => next[key] >= base[key] / 2 && next[key] <= base[key] * 2,
   );
 
+const plausibleWage = (nextCents: string, baseCents: string) =>
+  BigInt(nextCents) >= BigInt(baseCents) &&
+  BigInt(nextCents) <= BigInt(baseCents) * 2n;
+
 const staleRuleSet = (
   checkedAt: Date | null,
   latest: boolean,
@@ -236,8 +240,10 @@ export class PayrollRulesService {
         .limit(1);
       if (
         previous &&
-        BigInt(dto.minimumHourlyWageCents) <
-          BigInt(previous.rules.minimumHourlyWageCents)
+        !plausibleWage(
+          dto.minimumHourlyWageCents,
+          previous.rules.minimumHourlyWageCents,
+        )
       )
         throw badRequestError('implausibleMinimumWage');
       const [updated] = await tx
@@ -251,8 +257,14 @@ export class PayrollRulesService {
             (field) => field !== 'minimumHourlyWageCents',
           ),
           sources: [
-            ...row.sources.filter((source) => source.label !== dto.sourceLabel),
-            { label: dto.sourceLabel, url: dto.sourceUrl },
+            ...row.sources.filter(
+              (source) => !source.confirms && source.label !== dto.sourceLabel,
+            ),
+            {
+              label: dto.sourceLabel,
+              url: dto.sourceUrl,
+              confirms: 'minimumHourlyWageCents',
+            },
           ],
         })
         .where(eq(payrollRuleSet.id, row.id))
@@ -503,14 +515,17 @@ export class PayrollRulesService {
       const sources = [
         ...fetched,
         ...(current?.sources ?? base.sources).filter(
-          (source) => !fetched.some((item) => item.label === source.label),
+          (source) =>
+            !(wage && source.confirms) &&
+            !fetched.some((item) => item.label === source.label),
         ),
       ];
       if (
         current &&
         JSON.stringify(current.rules) === JSON.stringify(rules) &&
         JSON.stringify(current.unconfirmed) === JSON.stringify(unconfirmed) &&
-        current.ratesCarriedFrom === carried
+        current.ratesCarriedFrom === carried &&
+        !(wage && current.sources.some(({ confirms }) => confirms))
       )
         continue;
       const row = {
@@ -708,13 +723,12 @@ export class PayrollRulesService {
       wages.some(
         (wage, index) =>
           index > 0 &&
-          (BigInt(wage.minimumMonthlyWageCents) <
-            BigInt(wages[index - 1].minimumMonthlyWageCents) ||
-            BigInt(wage.minimumHourlyWageCents) <
-              BigInt(wages[index - 1].minimumHourlyWageCents)),
+          (['minimumMonthlyWageCents', 'minimumHourlyWageCents'] as const).some(
+            (key) => !plausibleWage(wage[key], wages[index - 1][key]),
+          ),
       )
     ) {
-      this.logger.warn('最低工資資料出現調降，不採用');
+      this.logger.warn('最低工資資料出現調降或增加超過一倍，不採用');
 
       return { wages: [] };
     }
