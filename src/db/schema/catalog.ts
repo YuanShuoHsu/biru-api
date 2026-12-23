@@ -21,6 +21,7 @@ import {
   servingTemperatureEnum,
   servingTemperatureLevelEnum,
   spiceLevelEnum,
+  staffBenefitEnum,
   sweetnessEnum,
   sweetnessLevelEnum,
   type LocalizedText,
@@ -44,6 +45,8 @@ export const catalogSection = pgTable(
     name: jsonb('name').notNull().$type<LocalizedText>(),
     description: jsonb('description').$type<LocalizedText>(),
     image: text('image'),
+    // 其下品項算哪一種員工免費額度；null 時沿用上層分類，最上層為 null 則不適用
+    staffBenefit: staffBenefitEnum('staff_benefit'),
     sortOrder: integer('sort_order').notNull().default(0),
     ...timestamps,
   },

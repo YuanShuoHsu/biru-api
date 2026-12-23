@@ -44,12 +44,12 @@ import { CreateStoreCatalogItemDto } from './dto/create-catalog-item.dto.js';
 import { CreateCatalogItemComboGroupDto } from './dto/create-catalog-item-combo-group.dto.js';
 import { CreateCatalogModifierGroupDto } from './dto/create-catalog-modifier-group.dto.js';
 import { CreateCatalogModifierDto } from './dto/create-catalog-modifier.dto.js';
-import { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
+import { CreateStoreCatalogSectionDto } from './dto/create-catalog-section.dto.js';
 import { UpdateCatalogItemComboGroupDto } from './dto/update-catalog-item-combo-group.dto.js';
 import { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
 import { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifier-group.dto.js';
 import { UpdateCatalogModifierDto } from './dto/update-catalog-modifier.dto.js';
-import { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
+import { UpdateStoreCatalogSectionDto } from './dto/update-catalog-section.dto.js';
 
 @ApiTags('catalog')
 @Controller()
@@ -65,7 +65,7 @@ export class StoreExclusiveCatalogController {
   async createSection(
     @OrganizationId() organizationId: string,
     @Session() session: UserSession,
-    @Body() dto: CreateCatalogSectionDto,
+    @Body() dto: CreateStoreCatalogSectionDto,
   ): Promise<CatalogSectionResponseDto> {
     await this.catalogService.assertLocalCatalogAllowed(
       organizationId,
@@ -85,7 +85,7 @@ export class StoreExclusiveCatalogController {
     @Param('catalogSectionId') catalogSectionId: string,
     @OrganizationId() organizationId: string,
     @Session() session: UserSession,
-    @Body() dto: UpdateCatalogSectionDto,
+    @Body() dto: UpdateStoreCatalogSectionDto,
   ): Promise<CatalogSectionResponseDto> {
     await this.catalogService.assertLocalCatalogAllowed(
       organizationId,
