@@ -492,6 +492,7 @@ export type I18nTranslations = {
             "sourceRecipeUnitIncompatible": string;
             "sourceRecipeYieldMissing": string;
             "supplierNotFound": string;
+            "takeawayPackagingRecipeBound": string;
             "unlimitedStockOpen": string;
             "unlimitedStockWaste": string;
             "wasteRecipeMissing": string;

@@ -394,6 +394,87 @@ describe('BreakEvenReportService', () => {
     ]);
   });
 
+  it('charges the takeaway packaging of each cup to its drink and leaves dine-in cups without any', async () => {
+    const line = (
+      id: string,
+      quantity: number,
+      cupSeal: string | null,
+      level: string,
+      modifiers: object[] = [],
+      addOns: object[] = [],
+    ) =>
+      client.query(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, add_ons, serving_temperature_level, cup_seal)
+         values ($1, 'cup-order', 'latte', '拿鐵', $2, 105, $3, $4, $5, $6)`,
+        [
+          id,
+          quantity,
+          JSON.stringify(modifiers),
+          JSON.stringify(addOns),
+          level,
+          cupSeal,
+        ],
+      );
+    await client.exec(
+      `insert into ingredient (id, organization_id, name, unit_code, price, eligible_quantity, eligible_quantity_unit_code) values
+         ('cup-16', 'org', '{"zh-TW":"大杯"}', 'H87', 4000, 1000, 'H87'),
+         ('cup-12', 'org', '{"zh-TW":"小杯"}', 'H87', 3000, 1000, 'H87'),
+         ('paper-lid', 'org', '{"zh-TW":"杯蓋"}', 'H87', null, null, null);
+       insert into recipe (id, organization_id, name) values
+         ('iced-16-film', 'org', '{"zh-TW":"冰飲大杯封膜"}'),
+         ('iced-12-film', 'org', '{"zh-TW":"冰飲小杯封膜"}'),
+         ('hot-12-lid', 'org', '{"zh-TW":"熱飲杯蓋"}');
+       insert into recipe_ingredient (id, recipe_id, ingredient_id, required_quantity) values
+         ('iced-16-cup', 'iced-16-film', 'cup-16', 1),
+         ('iced-12-cup', 'iced-12-film', 'cup-12', 1),
+         ('hot-12-paper-lid', 'hot-12-lid', 'paper-lid', 1);
+       insert into takeaway_packaging (id, organization_id, serving_temperature, cup_size, cup_seal, recipe_id) values
+         ('iced-16-film', 'org', 'Iced', '16oz', 'film', 'iced-16-film'),
+         ('iced-12-film', 'org', 'Iced', '12oz', 'film', 'iced-12-film'),
+         ('hot-12-lid', 'org', 'Hot', '12oz', 'lid', 'hot-12-lid');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date) values
+         ('cup-order', '{"name":"客人"}', 'counter', '10', 'OrderDelivered', 'Cash', 'org', 420, '2027-01-05T02:00:00Z'::timestamptz at time zone 'UTC');`,
+    );
+    await line('large-cups', 2, 'film', 'LessIce', [
+      { modifierId: 'large', cupSize: '16oz' },
+    ]);
+    await line('dine-in-cup', 1, null, 'RegularIce');
+    await line(
+      'add-on-cup',
+      1,
+      null,
+      'RegularIce',
+      [],
+      [
+        {
+          menuItemId: 'latte',
+          menuItemName: '拿鐵',
+          modifiers: [],
+          servingTemperatureLevel: 'NoIce',
+          cupSeal: 'film',
+          unitPrice: '0.00',
+        },
+      ],
+    );
+
+    const costOf = async () => {
+      const items = await service.itemsOf(
+        'org',
+        new Date('2026-12-31T16:00:00Z'),
+        new Date('2027-01-31T16:00:00Z'),
+      );
+
+      return items.find(({ menuItemId }) => menuItemId === 'latte')?.cost;
+    };
+
+    // 5 份拿鐵的咖啡豆 100 元，加上 2 個大杯 8 元與加購那杯的小杯 3 元
+    expect(await costOf()).toBe(111);
+
+    await line('unpriced-lid', 1, 'lid', 'Hot');
+
+    expect(await costOf()).toBeNull();
+  });
+
   it('has no break-even without sales whose cost is known', async () => {
     const report = await service.getBreakEvenReport(
       'empty',
