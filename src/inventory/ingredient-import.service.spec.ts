@@ -510,8 +510,8 @@ describe('IngredientImportService', () => {
         errors: [
           {
             column: 'name',
-            code: 'importValueInvalid',
-            message: 'importValueInvalid',
+            code: 'importValueRequired',
+            message: 'importValueRequired',
           },
         ],
       },
@@ -522,30 +522,33 @@ describe('IngredientImportService', () => {
     expect(await ingredients()).toHaveLength(2);
   });
 
-  it.each(['image', 'recipeId', 'sourced', 'transactionNote', 'allergens'])(
-    '範本以外的欄位 %s 都算錯誤',
-    async (column) => {
-      const { rows } = await run(
-        csv(`${HEADER},${column}`, `${NAMES('甲')},GRM,1,1,GRM,x`),
-        { dryRun: true },
-      );
+  it.each([
+    ['image', 'importValueInvalid'],
+    ['recipeId', 'importValueInvalid'],
+    ['sourced', 'importValueNotAllowed'],
+    ['transactionNote', 'importValueInvalid'],
+    ['allergens', 'importValueNotAllowed'],
+  ])('範本以外的欄位與不在清單內的過敏原都算錯誤：%s', async (column, code) => {
+    const { rows } = await run(
+      csv(`${HEADER},${column}`, `${NAMES('甲')},GRM,1,1,GRM,x`),
+      { dryRun: true },
+    );
 
-      expect(rows).toEqual([
-        {
-          row: 2,
-          name: '甲',
-          action: 'error',
-          errors: [
-            {
-              column,
-              code: 'importValueInvalid',
-              message: 'importValueInvalid',
-            },
-          ],
-        },
-      ]);
-    },
-  );
+    expect(rows).toEqual([
+      {
+        row: 2,
+        name: '甲',
+        action: 'error',
+        errors: [
+          {
+            column,
+            code,
+            message: code,
+          },
+        ],
+      },
+    ]);
+  });
 
   describe('自製半成品', () => {
     const SOURCED_HEADER = `${HEADER},recipe`;
@@ -812,9 +815,9 @@ describe('IngredientImportService', () => {
         await errorsOf(csv(SOURCED_HEADER, `${NAMES('空白糖漿')},GRM,,,,`)),
       ).toEqual([
         [
-          'price:importValueInvalid',
-          'eligibleQuantity:importValueInvalid',
-          'eligibleQuantityUnitCode:importValueInvalid',
+          'price:importValueRequired',
+          'eligibleQuantity:importValueRequired',
+          'eligibleQuantityUnitCode:importValueNotAllowed',
         ],
       ]);
 

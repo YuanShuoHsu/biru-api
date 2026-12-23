@@ -104,11 +104,11 @@ describe('SupplierImportService', () => {
         row: 3,
         name: '宇治',
         action: 'error',
-        errors: ['email', 'leadDays', 'uniformInvoice'].map((column) => ({
-          column,
-          code: 'importValueInvalid',
-          message: 'importValueInvalid',
-        })),
+        errors: [
+          ['email', 'importValueInvalid'],
+          ['leadDays', 'importValueInvalid'],
+          ['uniformInvoice', 'importValueNotAllowed'],
+        ].map(([column, code]) => ({ column, code, message: code })),
       },
       {
         row: 5,
@@ -116,8 +116,8 @@ describe('SupplierImportService', () => {
         errors: [
           {
             column: 'name',
-            code: 'importValueInvalid',
-            message: 'importValueInvalid',
+            code: 'importValueRequired',
+            message: 'importValueRequired',
           },
         ],
       },

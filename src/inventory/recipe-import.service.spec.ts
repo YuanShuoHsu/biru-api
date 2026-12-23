@@ -734,7 +734,7 @@ describe('RecipeImportService', () => {
   it('沒有繁體中文名稱的列無法比對，算名稱的錯誤', async () => {
     expect(
       await errorsOf(csv(['name.zh-TW', 'name.en'], [' ', 'Latte'])),
-    ).toEqual([['name:importValueInvalid']]);
+    ).toEqual([['name:importValueRequired']]);
   });
 
   it('寫入途中失敗時整批回滾', async () => {

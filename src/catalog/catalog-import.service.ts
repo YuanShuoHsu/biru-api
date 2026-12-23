@@ -493,11 +493,12 @@ export class CatalogImportService {
                     : [
                         importRowError(
                           !section
-                            ? 'importValueInvalid'
+                            ? 'importValueRequired'
                             : length
                               ? 'importNameAmbiguous'
                               : 'importCatalogSectionNotFound',
                           'section',
+                          { columns: 'section' },
                         ),
                       ]),
                   ...groupErrors(
