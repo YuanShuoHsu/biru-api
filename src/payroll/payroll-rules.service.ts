@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import {
   badRequestError,
+  conflictError,
   notFoundError,
 } from '../attendance/attendance-errors.js';
 import {
@@ -109,6 +110,11 @@ const plausibleRates = (next: LaborRates, base: LaborRates) =>
 const plausibleWage = (nextCents: string, baseCents: string) =>
   BigInt(nextCents) >= BigInt(baseCents) &&
   BigInt(nextCents) <= BigInt(baseCents) * 2n;
+
+const isWageUnconfirmed = ({
+  unconfirmed,
+}: Pick<typeof payrollRuleSet.$inferSelect, 'unconfirmed'>) =>
+  unconfirmed.includes('minimumHourlyWageCents');
 
 const staleRuleSet = (
   checkedAt: Date | null,
@@ -227,6 +233,11 @@ export class PayrollRulesService {
         )
         .for('update');
       if (!row) throw notFoundError();
+      const confirmation = isWageUnconfirmed(row)
+        ? undefined
+        : row.sources.find(({ confirms }) => confirms);
+      if (!isWageUnconfirmed(row) && !confirmation)
+        throw conflictError('invalidPayrollState');
       const [previous] = await tx
         .select({ rules: payrollRuleSet.rules })
         .from(payrollRuleSet)
@@ -246,29 +257,39 @@ export class PayrollRulesService {
         )
       )
         throw badRequestError('implausibleMinimumWage');
+      const inheriting = confirmation
+        ? await this.inheritingPeriods(tx, effectiveFrom, confirmation)
+        : [];
+      const withConfirmation = ({
+        rules,
+        sources,
+        unconfirmed,
+      }: Pick<typeof row, 'rules' | 'sources' | 'unconfirmed'>) => ({
+        rules: { ...rules, minimumHourlyWageCents: dto.minimumHourlyWageCents },
+        unconfirmed: unconfirmed.filter(
+          (field) => field !== 'minimumHourlyWageCents',
+        ),
+        sources: [
+          ...sources.filter(
+            (source) => !source.confirms && source.label !== dto.sourceLabel,
+          ),
+          {
+            label: dto.sourceLabel,
+            url: dto.sourceUrl,
+            confirms: 'minimumHourlyWageCents' as const,
+          },
+        ],
+      });
       const [updated] = await tx
         .update(payrollRuleSet)
-        .set({
-          rules: {
-            ...row.rules,
-            minimumHourlyWageCents: dto.minimumHourlyWageCents,
-          },
-          unconfirmed: row.unconfirmed.filter(
-            (field) => field !== 'minimumHourlyWageCents',
-          ),
-          sources: [
-            ...row.sources.filter(
-              (source) => !source.confirms && source.label !== dto.sourceLabel,
-            ),
-            {
-              label: dto.sourceLabel,
-              url: dto.sourceUrl,
-              confirms: 'minimumHourlyWageCents',
-            },
-          ],
-        })
+        .set(withConfirmation(row))
         .where(eq(payrollRuleSet.id, row.id))
         .returning();
+      for (const period of inheriting)
+        await tx
+          .update(payrollRuleSet)
+          .set(withConfirmation(period))
+          .where(eq(payrollRuleSet.id, period.id));
 
       return {
         ...updated,
@@ -280,6 +301,34 @@ export class PayrollRulesService {
         ),
       };
     });
+  }
+
+  private async inheritingPeriods(
+    tx: Transaction,
+    effectiveFrom: string,
+    { label, url }: PayrollRuleSource,
+  ) {
+    const later = await tx
+      .select()
+      .from(payrollRuleSet)
+      .where(
+        and(
+          eq(payrollRuleSet.jurisdiction, JURISDICTION),
+          gt(payrollRuleSet.effectiveFrom, effectiveFrom),
+        ),
+      )
+      .orderBy(asc(payrollRuleSet.effectiveFrom))
+      .for('update');
+    const end = later.findIndex(
+      (row) =>
+        isWageUnconfirmed(row) ||
+        !row.sources.some(
+          (source) =>
+            source.confirms && source.label === label && source.url === url,
+        ),
+    );
+
+    return end < 0 ? later : later.slice(0, end);
   }
 
   async list() {
