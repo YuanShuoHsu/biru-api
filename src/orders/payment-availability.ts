@@ -1,4 +1,17 @@
+import type { CashDeviceStatus } from '../db/schema/cash-devices.js';
 import type { OrderMode, PaymentMethod } from '../db/schema/orders.js';
+
+export const cashCollectors = ['cashDevice', 'staff'] as const;
+
+export type CashCollector = (typeof cashCollectors)[number];
+
+export const cashCollectorOf = (
+  deviceStatuses: CashDeviceStatus[],
+): CashCollector | null => {
+  if (!deviceStatuses.length) return 'staff';
+
+  return deviceStatuses.includes('active') ? 'cashDevice' : null;
+};
 
 export const paymentUnavailableReasons = [
   'cardUnavailableOnTablet',
@@ -12,15 +25,19 @@ export type PaymentUnavailableReason =
 export const paymentUnavailableReason = (
   paymentMethod: PaymentMethod,
   {
-    hasCashDevice,
+    cashCollector,
     isTablet,
     mode,
-  }: { hasCashDevice: boolean; isTablet: boolean; mode: OrderMode },
+  }: {
+    cashCollector: CashCollector | null;
+    isTablet: boolean;
+    mode: OrderMode;
+  },
 ): PaymentUnavailableReason | null => {
   if (paymentMethod === 'Cash' && mode === 'pickup')
     return 'cashUnavailableForMode';
 
-  if (paymentMethod === 'Cash' && !hasCashDevice)
+  if (paymentMethod === 'Cash' && !cashCollector)
     return 'cashUnavailableForStore';
 
   if (isTablet && (paymentMethod === 'ApplePay' || paymentMethod === 'Credit'))
