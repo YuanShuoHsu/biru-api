@@ -84,6 +84,8 @@ import {
 } from '../common/constants/timezone.js';
 
 import { redactAuditFields } from '../attendance/attendance-audit.js';
+import type { Auth } from '../auth/index.js';
+import { hasTwoFactorSession } from '../auth/login-method.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
@@ -341,7 +343,18 @@ export interface ReconcilableAttempt {
   paymentRequestedAt: Date | null;
 }
 
-export type OrderViewer = Pick<UserSession['user'], 'id' | 'role'>;
+export type OrderViewer = Pick<UserSession<Auth>['user'], 'id' | 'role'> & {
+  hasTwoFactorSession: boolean;
+};
+
+export const toOrderViewer = (
+  session: UserSession<Auth> | null,
+): OrderViewer | null =>
+  session && {
+    id: session.user.id,
+    role: session.user.role,
+    hasTwoFactorSession: hasTwoFactorSession(session),
+  };
 
 const toPaymentDate = (value?: string): Date | undefined => {
   if (!value) return undefined;
@@ -1404,7 +1417,9 @@ export class OrdersService {
   ): Promise<boolean> {
     if (isValidOrderAccessToken(id, accessToken)) return true;
     if (!viewer) return false;
-    if (ownerId === viewer.id || viewer.role === 'admin') return true;
+    if (ownerId === viewer.id) return true;
+    if (!viewer.hasTwoFactorSession) return false;
+    if (viewer.role === 'admin') return true;
 
     const membership = await this.db.query.member.findFirst({
       where: and(

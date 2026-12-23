@@ -1351,7 +1351,11 @@ describe('OrdersService.canReadOrderById', () => {
     const { findMember, service } = serviceWith(null);
 
     await expect(
-      service.canReadOrderById('o1', { id: 'platform', role: 'admin' }, null),
+      service.canReadOrderById(
+        'o1',
+        { id: 'platform', role: 'admin', hasTwoFactorSession: true },
+        null,
+      ),
     ).resolves.toBe(true);
     expect(findMember).not.toHaveBeenCalled();
   });
@@ -1360,7 +1364,7 @@ describe('OrdersService.canReadOrderById', () => {
     await expect(
       serviceWith(null).service.canReadOrderById(
         'o1',
-        { id: 'stranger', role: 'user' },
+        { id: 'stranger', role: 'user', hasTwoFactorSession: true },
         null,
       ),
     ).resolves.toBe(false);
@@ -1370,7 +1374,30 @@ describe('OrdersService.canReadOrderById', () => {
     await expect(
       serviceWith('member').service.canReadOrderById(
         'o1',
-        { id: 'staff', role: 'user' },
+        { id: 'staff', role: 'user', hasTwoFactorSession: true },
+        null,
+      ),
+    ).resolves.toBe(true);
+  });
+
+  it.each([
+    ['平台管理員', 'admin', null],
+    ['門市成員', 'user', 'member'],
+  ])('%s沒通過兩步驟驗證時不能讀', async (_, role, memberRole) => {
+    await expect(
+      serviceWith(memberRole).service.canReadOrderById(
+        'o1',
+        { id: 'staff', role, hasTwoFactorSession: false },
+        null,
+      ),
+    ).resolves.toBe(false);
+  });
+
+  it('下單的會員不需要兩步驟驗證', async () => {
+    await expect(
+      serviceWith(null).service.canReadOrderById(
+        'o1',
+        { id: 'customer', role: 'user', hasTwoFactorSession: false },
         null,
       ),
     ).resolves.toBe(true);

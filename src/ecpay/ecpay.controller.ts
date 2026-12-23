@@ -17,8 +17,9 @@ import {
 import { ReturnEcpayDto } from './dto/return-ecpay.dto.js';
 import { SyncInvoiceWordSettingResultDto } from './dto/sync-invoice-word-setting-result.dto.js';
 
+import type { Auth } from '../auth/index.js';
 import { badRequestError, conflictError } from '../orders/order-errors.js';
-import { OrdersService } from '../orders/orders.service.js';
+import { OrdersService, toOrderViewer } from '../orders/orders.service.js';
 
 import { EcpayBaseService } from './services/ecpay-base.service.js';
 import { EcpayCallbackLogService } from './services/ecpay-callback-log.service.js';
@@ -256,7 +257,7 @@ export class EcpayController {
   @ApiCreatedResponse({ type: CheckoutEcpayResponseDto })
   async checkout(
     @Body() dto: CheckoutEcpayDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ) {
     const { accessToken, orderId, returnUrl, ...base } = dto;
 
@@ -265,7 +266,7 @@ export class EcpayController {
     if (
       !(await this.ordersService.canReadOrderById(
         orderId,
-        session?.user ?? null,
+        toOrderViewer(session),
         accessToken ?? null,
       ))
     )
@@ -293,14 +294,14 @@ export class EcpayController {
   async createEmbeddedToken(
     @Body()
     { accessToken, orderId, returnUrl, TradeDesc }: CreateEmbeddedTokenEcpayDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<CreateEmbeddedTokenEcpayResponseDto> {
     this.assertReturnUrlAllowed(returnUrl);
 
     if (
       !(await this.ordersService.canReadOrderById(
         orderId,
-        session?.user ?? null,
+        toOrderViewer(session),
         accessToken ?? null,
       ))
     )
@@ -338,11 +339,11 @@ export class EcpayController {
   async createEmbeddedPayment(
     @Body()
     { accessToken, merchantTradeNo, payToken }: CreateEmbeddedPaymentEcpayDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<CreateEmbeddedPaymentEcpayResponseDto> {
     const requestedAt = await this.ordersService.startEmbeddedPayment(
       merchantTradeNo,
-      session?.user ?? null,
+      toOrderViewer(session),
       accessToken ?? null,
     );
 

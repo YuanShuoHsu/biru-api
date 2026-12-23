@@ -165,7 +165,7 @@ describe('OrdersService.listPublicBoard', () => {
       ['half-refunded', true],
     ]);
 
-    const admin = { id: 'admin', role: 'admin' };
+    const admin = { id: 'admin', role: 'admin', hasTwoFactorSession: true };
     await expect(
       service.getOrder('cups', 'own-cup', admin, null),
     ).resolves.toMatchObject({ customerProvidedCup: true });

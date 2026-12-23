@@ -34,6 +34,7 @@ import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
+import type { Auth } from '../auth/index.js';
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
 import { toLanguage } from '../common/utils/language.js';
@@ -91,7 +92,7 @@ import {
   setOrderQrSessionCookie,
 } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
-import { OrdersService } from './orders.service.js';
+import { OrdersService, toOrderViewer } from './orders.service.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 
 @AllowAnonymous()
@@ -280,12 +281,12 @@ export class OrdersController {
     @Param('organizationSlug') organizationSlug: string,
     @Param('orderId') orderId: string,
     @Query('accessToken') accessToken: string | undefined,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<OrderReceiptResponseDto> {
     return this.ordersService.getOrder(
       organizationSlug,
       orderId,
-      session?.user ?? null,
+      toOrderViewer(session),
       accessToken || null,
     );
   }

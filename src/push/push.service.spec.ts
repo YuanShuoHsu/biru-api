@@ -21,7 +21,7 @@ import { WaitlistService } from '../waitlist/waitlist.service.js';
 import type { CreatePushSubscriptionDto } from './dto/push-subscription.dto.js';
 import { PushService } from './push.service.js';
 
-const AMY = { id: 'amy', role: 'user' };
+const AMY = { id: 'amy', role: 'user', hasTwoFactorSession: false };
 const ENDPOINT = 'https://push.example.com/send/abc';
 
 const subscription = (
