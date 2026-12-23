@@ -763,6 +763,7 @@ export class CouponsService {
       grantable:
         !grantRefusal(row, organizationId) &&
         !isUsedUp(row, reservedById.get(row.id) ?? 0),
+      reservedCount: reservedById.get(row.id) ?? 0,
       menuItemNames:
         row.menuItemIds?.map((id) => targetNames.items.get(id) || id) ?? null,
       menuSectionNames:
@@ -965,12 +966,20 @@ export class CouponsService {
           status,
           userEmail: user.email,
           usedAt: userCoupon.usedAt,
+          expiresAt:
+            sql<Date | null>`least(${userCoupon.expiresAt}, ${coupon.validThrough})`.mapWith(
+              userCoupon.expiresAt,
+            ),
+          confirmationNumber: order.confirmationNumber,
+          organizationSlug: organization.slug,
           createdAt: userCoupon.createdAt,
         })
         .from(userCoupon)
         .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
         .innerJoin(user, eq(user.id, userCoupon.userId))
         .leftJoin(granter, eq(granter.id, userCoupon.grantedBy))
+        .leftJoin(order, eq(order.id, userCoupon.orderId))
+        .leftJoin(organization, eq(organization.id, order.sellerId))
         .where(where)
         .orderBy(...orderBy, desc(userCoupon.id))
         .limit(limit)

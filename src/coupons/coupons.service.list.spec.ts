@@ -156,6 +156,17 @@ describe('CouponsService 券列表的 grantable', () => {
     ]);
   });
 
+  it('列表回報已在錢包、尚未使用的張數', async () => {
+    const { data } = await service.findAll({ limit: 100, offset: 0 });
+    const counts = new Map(
+      data.map(({ id, reservedCount }) => [id, reservedCount]),
+    );
+
+    expect(counts.get('reserved-out')).toBe(1);
+    expect(counts.get('one-left')).toBe(0);
+    expect(counts.get('open')).toBe(0);
+  });
+
   it('門市列表只有本店專屬券可發放', async () => {
     await expect(grantableIds('org')).resolves.toEqual(['exclusive']);
   });
