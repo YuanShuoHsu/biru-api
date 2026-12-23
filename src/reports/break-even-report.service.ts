@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { and, asc, desc, eq, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
@@ -80,6 +80,9 @@ export const breakEvenRevenueOf = (
 const perDay = (amount: number | null, days: number) =>
   amount === null || days === 0 ? null : roundMoney(amount / days);
 
+// 用預購券兌換的品項，營收在購買預購券時已計入，品項上只剩加價；和成本一起算會讓成本率偏高
+export const pricedAtSale = isNull(orderItem.prepaidUnitPrice);
+
 interface ItemCost {
   cost: number | null;
   grossCost: number | null;
@@ -144,7 +147,7 @@ export class BreakEvenReportService {
       this.salesReportService.orderRows(organizationId, start, end),
       this.itemsOf(organizationId, start, end),
       this.paymentFeesOf(organizationId, start, end),
-      this.itemsOf(organizationId, rateSince, rateUntil),
+      this.itemsOf(organizationId, rateSince, rateUntil, pricedAtSale),
       this.paymentFeesOf(organizationId, rateSince, rateUntil),
     ]);
 
@@ -323,6 +326,7 @@ export class BreakEvenReportService {
     organizationId: string,
     since: Date,
     until: Date,
+    filter?: SQL,
   ): Promise<CostedItem[]> {
     const [itemSales, itemCosts] = await Promise.all([
       this.salesReportService.itemRows(
@@ -330,8 +334,9 @@ export class BreakEvenReportService {
         since,
         until,
         'menuItem',
+        and(isNull(order.prepaidPlanId), filter),
       ),
-      this.itemCostsOf(organizationId, since, until),
+      this.itemCostsOf(organizationId, since, until, filter),
     ]);
 
     const lang = toLanguage(I18nContext.current()?.lang);
@@ -533,6 +538,7 @@ export class BreakEvenReportService {
     organizationId: string,
     start: Date,
     end: Date,
+    filter?: SQL,
   ): Promise<Map<string, ItemCost>> {
     const { rows } = await this.db.execute<{
       key: string;
@@ -553,6 +559,7 @@ export class BreakEvenReportService {
           jsonb_path_exists(COALESCE(${orderItem.addOns}, '[]'::jsonb), '$[*].comboGroupId') AS is_combo
         FROM movements
         JOIN ${orderItem} ON ${orderItem.id} = movements.order_item_id
+        WHERE ${filter ?? sql`true`}
       ),
       part AS (
         SELECT
