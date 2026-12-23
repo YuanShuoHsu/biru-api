@@ -504,6 +504,7 @@
     },
     "priceSetByBrand": "この店舗の価格はブランドが設定しています。変更はプラットフォーム管理者にお問い合わせください",
     "promoDateRangeInvalid": "プロモーションの終了日は開始日より前にできません",
+    "promoPriceAbovePrice": "セール価格は通常価格より高くできません",
     "selectionCountInvalid": "最大選択数は最小選択数以上にしてください"
   },
   "operatingCosts": {

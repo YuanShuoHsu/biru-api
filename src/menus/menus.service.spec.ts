@@ -153,6 +153,43 @@ describe('MenusService', () => {
         }),
       ).resolves.toMatchObject({ menuItemId: 'latte' });
     });
+
+    it.each([
+      ['促銷價改得比原價高', { priceSpecification: { price: '1200' } }],
+      ['原價改得比促銷價低', { price: '70' }],
+    ])('%s時回 400，售價不變', async (_, data) => {
+      const pricing = {
+        price: '100',
+        priceSpecification: { price: '80' },
+      };
+      await db.update(offer).set(pricing).where(eq(offer.menuItemId, 'latte'));
+
+      for (const run of [
+        () =>
+          service.updateOffer({
+            where: { id: 'latte-offer' },
+            organizationId: ORG,
+            data,
+          }),
+        () =>
+          service.updateMenuItem({
+            where: { id: 'latte' },
+            organizationId: ORG,
+            data: { offer: data },
+          }),
+      ])
+        await expect(run()).rejects.toMatchObject({
+          response: { code: 'promoPriceAbovePrice' },
+          status: 400,
+        });
+
+      await expect(
+        db.query.offer.findFirst({ where: eq(offer.menuItemId, 'latte') }),
+      ).resolves.toMatchObject({
+        price: '100.00',
+        priceSpecification: { price: '80' },
+      });
+    });
   });
 
   describe('下架權限', () => {
