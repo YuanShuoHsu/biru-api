@@ -1,0 +1,407 @@
+import type { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+import { createPGlite } from '../../test/pglite.js';
+import type { AttendanceActor } from '../attendance/attendance-actor.js';
+import * as schema from '../db/schema/index.js';
+import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import type { PayrollTermsDto } from './dto/payroll-terms.dto.js';
+import { PayrollEarningsService } from './payroll-earnings.service.js';
+import { PayrollRulesService } from './payroll-rules.service.js';
+import { PayrollService } from './payroll.service.js';
+
+const actor: AttendanceActor = {
+  organizationId: 'org',
+  userId: 'owner',
+  role: 'owner',
+};
+
+// 月薪 48,000 元的平日時薪剛好 200 元
+const MONTHLY = 4_800_000;
+
+const at = (date: string, time: string) => `${date}T${time}:00+08:00`;
+
+describe('薪資單從試算到發布（PGlite）', () => {
+  let client: PGlite;
+  let service: PayrollService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    const drizzleDB = db as unknown as DrizzleDB;
+    service = new PayrollService(
+      drizzleDB,
+      new PayrollRulesService(drizzleDB),
+      new PayrollEarningsService(drizzleDB),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    await client.exec(`
+      truncate organization, "user", statutory_holiday cascade;
+      update payroll_rule_set set checked_at = now();
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+      values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into "user" (id, name, first_name, email) values
+        ('owner', 'Owner', 'Owner', 'owner@example.com');
+      insert into statutory_holiday (date, name) values ('2026-03-10', '測試假日');
+      insert into attendance_settings (organization_id, latitude, longitude, radius_meters, allowed_ips, payday, payday_next_month, occupational_experience_rate_micros, overtime_agreed_from, voluntary_labor_insurance_from)
+      values ('org', 25, 121, 100, '{}', 5, true, 1200, '2026-01-01', '2026-01');
+      insert into attendance_leave_type (id, organization_id, name, statutory_kind, paid_percent) values
+        ('annual', 'org', '特休', 'annual', null),
+        ('personal', 'org', '事假', 'personal', null),
+        ('sick', 'org', '病假', 'sick', null);
+      insert into payroll_earning_type (id, organization_id, name, category) values
+        ('commission', 'org', '業績獎金', 'wage'),
+        ('festival', 'org', '年終獎金', 'bonus');
+    `);
+  });
+
+  const hire = async (
+    id: string,
+    hiredAt = '2026-01-01',
+    terms: Partial<PayrollTermsDto> = {},
+  ) => {
+    await client.query(
+      `insert into "user" (id, name, first_name, email) values ($1, $1, $1, $1 || '@example.com')`,
+      [id],
+    );
+    await client.query(
+      `insert into attendance_employee (id, organization_id, user_id, hired_at, birth_date)
+       values ($1, 'org', $1, $2, '1990-01-01')`,
+      [id, at(hiredAt, '00:00')],
+    );
+    await saveTerms(id, terms);
+  };
+
+  const saveTerms = (
+    employeeId: string,
+    terms: Partial<PayrollTermsDto> = {},
+  ) =>
+    service.saveTerms(actor, {
+      allowanceCents: '0',
+      effectiveFrom: '2026-01-01',
+      employeeId,
+      insurance: {
+        employerPercent: 6,
+        healthDependents: 0,
+        taxMethod: 'resident5',
+        voluntaryHealthInsurance: false,
+        voluntaryPercent: 0,
+        withholdingDependents: 0,
+      },
+      otherDeductionCents: '0',
+      salaryCents: String(MONTHLY),
+      salaryType: 'monthly',
+      ...terms,
+    });
+
+  const work = async (
+    employeeId: string,
+    date: string,
+    {
+      clocked = ['09:00', '17:00'],
+      dayKind = 'workday',
+      scheduled = ['09:00', '17:00'],
+    }: {
+      clocked?: [string, string] | null;
+      dayKind?: string;
+      scheduled?: [string, string];
+    } = {},
+  ) => {
+    const shiftId = `${employeeId}-${date}`;
+    await client.query(
+      `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind)
+       values ($1, 'org', $2, $3, $4, $5)`,
+      [
+        shiftId,
+        employeeId,
+        at(date, scheduled[0]),
+        at(date, scheduled[1]),
+        dayKind,
+      ],
+    );
+    for (const [index, action] of ['clockIn', 'clockOut'].entries())
+      if (clocked)
+        await client.query(
+          `insert into attendance_event (id, organization_id, employee_id, shift_id, action, occurred_at, latitude, longitude, accuracy, source_ip, idempotency_key)
+           values ($1, 'org', $2, $3, $4, $5, 25, 121, 5, '127.0.0.1', $1)`,
+          [
+            `${shiftId}-${action}`,
+            employeeId,
+            shiftId,
+            action,
+            at(date, clocked[index]),
+          ],
+        );
+
+    return shiftId;
+  };
+
+  const approve = (
+    employeeId: string,
+    shiftId: string,
+    kind: 'leave' | 'overtime',
+    [startsAt, endsAt]: [string, string],
+    leaveTypeId: string | null = null,
+  ) =>
+    client.query(
+      `insert into attendance_request (id, organization_id, employee_id, shift_id, kind, status, starts_at, ends_at, reason, leave_type_id, leave_minutes)
+       values ($2 || '-request', 'org', $1, $2, $3, 'approved', $4, $5, '測試', $6, $7)`,
+      [
+        employeeId,
+        shiftId,
+        kind,
+        startsAt,
+        endsAt,
+        leaveTypeId,
+        leaveTypeId && (Date.parse(endsAt) - Date.parse(startsAt)) / 60_000,
+      ],
+    );
+
+  const draft = (
+    employeeId: string,
+    month: string,
+    earnings?: { amountCents: string; earningTypeId: string }[],
+  ) =>
+    service.draft(actor, {
+      earnings,
+      employeeId,
+      idempotencyKey: crypto.randomUUID(),
+      month,
+    });
+
+  const publish = async (employeeId: string, month: string) => {
+    const { id } = await draft(employeeId, month);
+    await service.transition(actor, id, 'reviewed');
+
+    return service.transition(actor, id, 'published');
+  };
+
+  // 只留有金額的項目，單位換成元
+  const amountsOf = ({ snapshot }: Awaited<ReturnType<typeof draft>>) => {
+    expect(snapshot).toMatchObject({ blockers: [], violations: [] });
+
+    return {
+      ...Object.fromEntries(
+        snapshot.lines
+          .filter(({ amountCents }) => amountCents !== '0')
+          .map(({ amountCents, code }) => [code, Number(amountCents) / 100]),
+      ),
+      net: Number(snapshot.netCents) / 100,
+    };
+  };
+
+  it('平日加班、休息日與國定假日出勤都照法定倍數加給，並扣勞健保和所得稅', async () => {
+    await hire('amy');
+    const overtime = await work('amy', '2026-03-02', {
+      clocked: ['09:00', '19:00'],
+    });
+    await approve('amy', overtime, 'overtime', [
+      at('2026-03-02', '17:00'),
+      at('2026-03-02', '19:00'),
+    ]);
+    await work('amy', '2026-03-07', {
+      clocked: ['09:00', '13:00'],
+      dayKind: 'restDay',
+      scheduled: ['09:00', '13:00'],
+    });
+    await work('amy', '2026-03-10', { dayKind: 'holiday' });
+
+    expect(amountsOf(await draft('amy', '2026-03'))).toEqual({
+      basePay: 48000,
+      // 平日 2 小時 ×4/3，休息日前 2 小時 ×4/3、後 2 小時 ×5/3
+      overtimePay: 1733.33,
+      holidayPay: 1600,
+      // 投保級距 45,800 元 ×12.5% ×20%
+      laborInsurance: 1145,
+      // 投保級距 48,200 元 ×5.17% ×30%
+      healthInsurance: 748,
+      withholding: 2400,
+      roundingAdjustment: 0.67,
+      net: 47041,
+    });
+  });
+
+  it('業績獎金算進加班時薪，年終獎金另外扣稅和補充保費', async () => {
+    await hire('amy');
+    const shiftId = await work('amy', '2026-03-02', {
+      clocked: ['09:00', '19:00'],
+    });
+    await approve('amy', shiftId, 'overtime', [
+      at('2026-03-02', '17:00'),
+      at('2026-03-02', '19:00'),
+    ]);
+
+    expect(
+      amountsOf(
+        await draft('amy', '2026-03', [
+          { amountCents: '480000', earningTypeId: 'commission' },
+          { amountCents: '20000000', earningTypeId: 'festival' },
+        ]),
+      ),
+    ).toMatchObject({
+      otherWage: 4800,
+      bonus: 200000,
+      // 時薪變成 (48,000 + 4,800) ÷ 240 = 220 元
+      overtimePay: 586.67,
+      // 超過投保金額 4 倍（192,800 元）的 7,200 元 ×2.11%
+      healthSupplement: 152,
+      // (48,000 + 4,800) ×5%，加上 200,000 ×5%
+      withholding: 12640,
+    });
+  });
+
+  it('同一年已發過的獎金會累計到補充保費', async () => {
+    await hire('amy');
+    await work('amy', '2026-03-02');
+    const { id } = await draft('amy', '2026-03', [
+      { amountCents: '18500000', earningTypeId: 'festival' },
+    ]);
+    await service.transition(actor, id, 'reviewed');
+    await service.transition(actor, id, 'published');
+    await work('amy', '2026-04-01');
+
+    expect(
+      amountsOf(
+        await draft('amy', '2026-04', [
+          { amountCents: '1000000', earningTypeId: 'festival' },
+        ]),
+      ),
+      // 累計 195,000 元，超過 192,800 元的 2,200 元 ×2.11%
+    ).toMatchObject({ bonus: 10000, healthSupplement: 46 });
+  });
+
+  it('事假不給薪、病假半薪、遲到按時數扣，全勤獎金依比例扣', async () => {
+    await hire('amy', '2026-01-01', {
+      attendanceBonusCents: '240000',
+      mealAllowanceCents: '300000',
+      salaryCents: '4260000',
+    });
+    const personal = await work('amy', '2026-03-03', { clocked: null });
+    await approve(
+      'amy',
+      personal,
+      'leave',
+      [at('2026-03-03', '09:00'), at('2026-03-03', '17:00')],
+      'personal',
+    );
+    const sick = await work('amy', '2026-03-05', { clocked: null });
+    await approve(
+      'amy',
+      sick,
+      'leave',
+      [at('2026-03-05', '09:00'), at('2026-03-05', '17:00')],
+      'sick',
+    );
+    await work('amy', '2026-03-06', { clocked: ['11:00', '17:00'] });
+
+    expect(amountsOf(await draft('amy', '2026-03'))).toEqual({
+      basePay: 42600,
+      // 缺 18 小時：2,400 ×(240 − 18)/240
+      attendanceBonus: 2220,
+      mealAllowance: 3000,
+      // 事假 8 小時全扣，病假 8 小時扣一半
+      leaveDeduction: 2400,
+      absenceDeduction: 400,
+      laborInsurance: 1145,
+      healthInsurance: 748,
+      // 伙食費 3,000 元內免稅
+      withholding: 2101,
+      net: 41026,
+    });
+  });
+
+  it('育兒減少的工時不給薪，但不影響全勤獎金', async () => {
+    await hire('amy', '2026-01-01', {
+      attendanceBonusCents: '240000',
+      salaryCents: '4560000',
+    });
+    await client.exec(
+      `update attendance_employee set childcare_reduction_periods = '[{"from":"2026-03-01","to":"2026-03-31"}]'`,
+    );
+    await work('amy', '2026-03-02', { clocked: ['09:00', '16:00'] });
+
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      attendanceBonus: 2400,
+      childcareReductionDeduction: 200,
+    });
+  });
+
+  it('一次試算全店，跳過已覆核和沒有班的人，重新試算會更新原本的草稿', async () => {
+    for (const id of ['amy', 'bob', 'carol']) await hire(id);
+    await work('amy', '2026-03-02');
+    await work('bob', '2026-03-02');
+    const reviewed = await draft('amy', '2026-03');
+    await service.transition(actor, reviewed.id, 'reviewed');
+    const stale = await draft('bob', '2026-03');
+    await saveTerms('bob', { salaryCents: '6000000' });
+
+    await expect(
+      service.draftBatch(actor, { month: '2026-03' }),
+    ).resolves.toMatchObject({
+      skipped: [
+        { id: 'amy', reason: 'payrollReviewed' },
+        { id: 'carol', reason: 'noShifts' },
+      ],
+      succeeded: ['bob'],
+    });
+
+    const { rows } = await client.query<{
+      base: string;
+      employee_id: string;
+      id: string;
+      status: string;
+    }>(
+      `select id, employee_id, status, snapshot->'lines'->0->>'amountCents' as base
+       from payroll_statement order by employee_id`,
+    );
+    expect(rows).toEqual([
+      {
+        base: '4800000',
+        employee_id: 'amy',
+        id: reviewed.id,
+        status: 'reviewed',
+      },
+      { base: '6000000', employee_id: 'bob', id: stale.id, status: 'draft' },
+    ]);
+  });
+
+  it('特休年度結束時，沒休完的特休換成工資', async () => {
+    await hire('amy', '2025-03-16');
+    await work('amy', '2026-03-02');
+
+    // 滿半年給的 3 天到 2026-03-16 到期，24 小時 ×200 元
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      annualLeavePay: 4800,
+    });
+  });
+
+  it('資遣時依平均工資和年資算資遣費，預告不足的天數補工資', async () => {
+    await hire('amy', '2026-01-01', { monthlyProration: 'thirtyDays' });
+    for (const month of ['2026-01', '2026-02', '2026-03']) {
+      await work('amy', `${month}-02`);
+      await publish('amy', month);
+    }
+    await work('amy', '2026-04-01');
+    await client.query(
+      `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+      [at('2026-04-16', '00:00'), at('2026-04-13', '00:00')],
+    );
+
+    expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
+      basePay: 24000,
+      // 3 個月 15 天：(3×365 + 15×12) ÷ 8,760 × 30 天 × 日平均工資 1,600 元
+      severancePay: 6986,
+      // 滿 3 個月要在 10 天前預告，只提前 3 天，補 7 天
+      noticePay: 11200,
+    });
+  });
+});
