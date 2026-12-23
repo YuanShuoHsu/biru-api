@@ -744,17 +744,23 @@ describe('WaitlistService.transitionTicket', () => {
     expect(set.mock.calls[0][0]).not.toHaveProperty('confirmedAt');
   });
 
-  it.each(['noShow', 'seated'])(
-    'keeps the confirmation when a %s ticket is reverted to called',
-    async (from) => {
-      const { result, set } = transition(from);
+  it('keeps the confirmation when a seated ticket is reverted to called', async () => {
+    const { result, set } = transition('seated');
 
-      await expect(result).resolves.toMatchObject({
-        confirmedAt: new Date('2026-10-06T12:01:00Z'),
-      });
-      expect(set.mock.calls[0][0]).not.toHaveProperty('confirmedAt');
-    },
-  );
+    await expect(result).resolves.toMatchObject({
+      confirmedAt: new Date('2026-10-06T12:01:00Z'),
+    });
+    expect(set.mock.calls[0][0]).not.toHaveProperty('confirmedAt');
+  });
+
+  it('clears the confirmation when a skipped ticket is called again', async () => {
+    const { result } = transition('noShow');
+
+    await expect(result).resolves.toMatchObject({
+      confirmedAt: null,
+      status: 'called',
+    });
+  });
 });
 
 describe('WaitlistService.getPublicStatusByOrganizationId', () => {

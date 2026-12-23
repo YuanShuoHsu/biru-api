@@ -193,6 +193,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     ],
     tablet: ['createdBy', 'credentialHash', 'lastSeenAt'],
     team: ['memberCount'],
+    waitlistTicket: ['queuedAfter', 'rejoinedAt'],
   };
 
 // 附屬表的異動記在父資源上，只記有變的欄位會看不出改的是哪一筆
