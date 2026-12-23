@@ -11,6 +11,7 @@ export type I18nTranslations = {
         "AUTH_CANCELLED": string;
         "BACKUP_CODES_NOT_ENABLED": string;
         "BANNED_USER": string;
+        "BIO_TOO_LONG": string;
         "CHALLENGE_NOT_FOUND": string;
         "CREDENTIAL_ACCOUNT_NOT_FOUND": string;
         "EMAIL_ALREADY_VERIFIED": string;
@@ -36,6 +37,7 @@ export type I18nTranslations = {
         "INVITATION_NOT_FOUND": string;
         "MEMBER_NOT_FOUND": string;
         "NAME_REJECTED": string;
+        "NAME_TOO_LONG": string;
         "NO_ACTIVE_ORGANIZATION": string;
         "ORGANIZATION_ALREADY_EXISTS": string;
         "ORGANIZATION_CLOSED": string;

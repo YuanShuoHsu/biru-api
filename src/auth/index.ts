@@ -42,7 +42,7 @@ import { assertKeepsOwner } from './owner-guards.js';
 import { passkeyRelyingParty } from './passkey-relying-party.js';
 import { ac, admin, member, owner } from './permissions.js';
 import { signUpLanguage } from './sign-up-language.js';
-import { normalizeUserFields } from './user-fields.js';
+import { normalizeUserFields, truncateNames } from './user-fields.js';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { statutoryLeaveTypeSeeds } from '../attendance/statutory-leave-types.js';
@@ -353,7 +353,10 @@ export const createAuth = (
       },
       user: {
         create: {
-          before: async (input, context) => {
+          before: async (data, context) => {
+            const input = isAccountLinkPath(context)
+              ? truncateNames(data)
+              : data;
             const lang = await signUpLanguage(context);
             // https://developers.google.com/identity/openid-connect/openid-connect#an-id-tokens-payload
             const nameModerationStatus = passedNameStatus(input.name);
@@ -407,7 +410,10 @@ export const createAuth = (
               userAuditLogger.error('Failed to write audit log', error);
             }
           },
-          before: async (input, context) => {
+          before: async (data, context) => {
+            const input = isAccountLinkPath(context)
+              ? truncateNames(data)
+              : data;
             // UPDATE 的 SET 以更新前的列求值，所以比對的是資料庫裡目前的名稱；重新連結 Google 每次都會帶 name
             const normalized = normalizeUserFields(
               input.name === undefined
