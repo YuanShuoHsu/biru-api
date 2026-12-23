@@ -76,7 +76,7 @@ class CouponListItemDto extends CouponResponseDto {
   grantable: boolean;
   @ApiProperty({
     description:
-      '已在會員錢包、未使用且未過期的張數；和 usedCount 一起計入 totalLimit',
+      '已在會員錢包、未使用且未過券自己到期日的張數；和 usedCount 一起計入 totalLimit',
   })
   reservedCount: number;
 }

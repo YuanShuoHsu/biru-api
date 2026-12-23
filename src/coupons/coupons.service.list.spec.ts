@@ -133,6 +133,13 @@ describe('CouponsService 券列表的 grantable', () => {
         usedAt: new Date(),
         userId: 'member',
       },
+      {
+        couponId: 'one-left',
+        expiresAt: new Date(Date.now() - 1000),
+        id: 'lapsed',
+        source: 'granted',
+        userId: 'member',
+      },
     ]);
   }, 60_000);
 
