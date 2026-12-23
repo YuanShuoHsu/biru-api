@@ -26,7 +26,7 @@ import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attemp
 import type { UnitCode } from '../db/schema/inventory.js';
 import type { MemberTier } from '../db/schema/member-tiers.js';
 import type { PaymentMethod } from '../db/schema/orders.js';
-import type { RefundScope } from '../db/schema/refunds.js';
+import type { RefundChannel, RefundScope } from '../db/schema/refunds.js';
 import {
   memberRoleEnum,
   organization,
@@ -2805,6 +2805,7 @@ export class MailsService {
     organizationName,
     path,
     paymentMethod,
+    prepaidChannel = null,
     scope,
   }: {
     amount: string;
@@ -2815,6 +2816,8 @@ export class MailsService {
     organizationName: string;
     path: string;
     paymentMethod: PaymentMethod;
+    // 退預購券時款項是銀行退或門市退，和付款方式無關
+    prepaidChannel?: RefundChannel | null;
     scope: RefundScope;
   }): Promise<void> {
     const productName = PRODUCT_NAME;
@@ -2847,13 +2850,20 @@ export class MailsService {
       template: 'order-refund-notice',
       context: {
         action: this.i18n.t('mail.order_refund.action', options),
-        detail: this.i18n.t(`mail.order_refund.scopes.${scope}`, options),
+        detail: prepaidChannel
+          ? [
+              this.i18n.t(`mail.order_refund.prepaid.scopes.${scope}`, options),
+              this.i18n.t('mail.order_refund.prepaid.gift_hint', options),
+            ].join(lang === 'en' || lang === 'ko' ? ' ' : '')
+          : this.i18n.t(`mail.order_refund.scopes.${scope}`, options),
         home_url: url,
         i18nLang: lang,
         intro: this.i18n.t('mail.order_refund.intro', translate),
         productName,
         refund_hint: this.i18n.t(
-          `mail.order_refund.channels.${channel}`,
+          prepaidChannel
+            ? `mail.order_refund.prepaid.channels.${prepaidChannel}`
+            : `mail.order_refund.channels.${channel}`,
           translate,
         ),
         salutation: this.i18n.t('mail.order_refund.salutation', translate),

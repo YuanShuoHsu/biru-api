@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -13,8 +13,11 @@ import {
   IsRFC3339,
   IsString,
   Matches,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
+
+import { trim } from '../../common/utils/trim.js';
 
 class CreateInventoryReceiptItemDto {
   @ApiProperty()
@@ -86,6 +89,8 @@ export class CreateInventoryReceiptDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 
   @ApiProperty({ type: [CreateInventoryReceiptItemDto] })

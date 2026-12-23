@@ -579,6 +579,7 @@
     "orderRefunded": "この注文は返金済みの分があるため、支払い待ちに戻せません",
     "orderReviewLocked": "フィードバックは初回送信から 7 日以内のみ修正できます",
     "orderReviewNotFound": "このフィードバックが見つかりません",
+    "orderReviewReplyChanged": "このフィードバックへの返信は開いた後に更新され、一覧を再読み込みしました。入力した内容をコピーしてからウィンドウを閉じ、最新の返信を確認して送信し直してください。",
     "orderReviewReplyExpired": "このゲスト注文は個人情報の保存期間を過ぎており、返信は消去されるため、これ以上返信できません",
     "orderTotalTooLarge": "注文金額が上限を超えています。商品を減らすか、注文を分けてください",
     "paymentAttemptsExhausted": "この注文はお支払いの試行回数が上限に達しました。店舗にお問い合わせいただくか、お支払い期限を過ぎて注文が自動キャンセルされるまでお待ちください",
@@ -698,6 +699,8 @@
     "notRefundable": "現在のステータスでは返金できません",
     "nothingToRefund": "返金できる商品がありません",
     "paymentNotAwaitingRefund": "この入金は手動返金待ちではありません。すでに誰かが完了済みにした可能性があります",
+    "prepaidRefundRejected": "ECPay がチケットの返金を受け付けませんでした：{reason}",
+    "prepaidTicketsIssuing": "ECPay がこの前売り券を発行中です。発行が完了してから返金できます",
     "quantityExceeded": "「{name}」は残り {remaining} 点のみ返金できます",
     "resultUnknown": "返金を送信しましたが、ECPay からの結果がまだ届いていません。再操作はしないでください。システムが自動的に照合し、確認後にこの返金の状態を更新します。"
   },

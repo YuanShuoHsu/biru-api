@@ -82,6 +82,12 @@ describe('EcpayOrderInvoiceService 開立的買受人', () => {
     });
   });
 
+  it('公司發票沒存地址時帶門市地址，作廢補打統編的發票才開得出來', async () => {
+    expect(
+      await issuedPayloadOf({ customerAddr: null, type: 'company' }),
+    ).toMatchObject({ CustomerAddr: '桃園市大園區中正東路一段' });
+  });
+
   it('公司發票沒存抬頭時用訂購人姓名', async () => {
     expect(
       await issuedPayloadOf({ customerName: null, type: 'company' }),
@@ -98,6 +104,30 @@ describe('EcpayOrderInvoiceService 開立的買受人', () => {
     expect(payload.CustomerName).toBe('王小明');
     expect(payload.CustomerIdentifier).toBeUndefined();
     expect(payload.CustomerAddr).not.toBe('台北市信義區');
+  });
+
+  it.each([
+    [{ carrierNum: '/ABC1234', carrierType: 'mobile' }, '3', '/ABC1234'],
+    [
+      { carrierNum: 'AB12345678901234', carrierType: 'certificate' },
+      '2',
+      'AB12345678901234',
+    ],
+  ] as const)(
+    '個人發票 %j 把載具送給綠界，不印紙本',
+    async (data, CarrierType, CarrierNum) => {
+      expect(
+        await issuedPayloadOf({ ...data, type: 'personal' }),
+      ).toMatchObject({ CarrierNum, CarrierType, Donation: '0', Print: '0' });
+    },
+  );
+
+  it('捐贈發票把愛心碼送給綠界，不印紙本', async () => {
+    expect(await issuedPayloadOf({ type: 'donate' })).toMatchObject({
+      Donation: '1',
+      LoveCode: '168',
+      Print: '0',
+    });
   });
 
   it('個人發票不帶已存的捐贈碼', async () => {

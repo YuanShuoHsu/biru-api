@@ -121,6 +121,7 @@ describe('OrderRefundNotificationsService', () => {
       organizationName: 'Biru',
       path,
       paymentMethod: 'Credit',
+      prepaidChannel: null,
       scope: 'partial',
     });
   });
@@ -138,6 +139,31 @@ describe('OrderRefundNotificationsService', () => {
     );
     expect(sendOrderRefund).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ lang: 'ko', scope: 'full' }),
+    );
+  });
+
+  it('退預購券時說明贈送的券失效，信件依款項由銀行或門市退回說明', async () => {
+    await client.exec(`
+      insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+      insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 100);
+      update "order" set prepaid_plan_id = 'plan' where id = 'o1';
+      update refund set channel = 'manual' where id = 'r1';
+    `);
+    await settle();
+
+    expect(notify).toHaveBeenCalledWith(
+      { orderId: 'o1' },
+      expect.objectContaining({
+        push: expect.objectContaining({
+          body: 'push.order_refunded.body_prepaid',
+        }),
+      }),
+    );
+    expect(sendOrderRefund).toHaveBeenCalledWith(
+      expect.objectContaining({ prepaidChannel: 'manual' }),
+    );
+    await client.exec(
+      `update "order" set prepaid_plan_id = null; delete from prepaid_plan; delete from catalog_item;`,
     );
   });
 

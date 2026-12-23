@@ -10,7 +10,8 @@
   "order_refunded": {
     "title": "{organizationName}：订单退款通知",
     "body_full": "{orderNumber} 号订单已全部退款，这次退 {amount}（{paymentMethod}）。如果还没取餐，请不用前往。",
-    "body_partial": "{orderNumber} 号订单部分退款 {amount}（{paymentMethod}），其他商品不受影响。"
+    "body_partial": "{orderNumber} 号订单部分退款 {amount}（{paymentMethod}），其他商品不受影响。",
+    "body_prepaid": "{orderNumber} 号预购券订单已退券，这次退 {amount}。如果还有没用的赠送券，也同时失效。"
   },
   "waitlist_called": {
     "title": "{organizationName}：轮到您了",

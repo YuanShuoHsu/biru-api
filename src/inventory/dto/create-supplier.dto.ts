@@ -12,6 +12,7 @@ import {
   IsUrl,
   IsNotEmpty,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
@@ -58,6 +59,8 @@ export class CreateSupplierDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 
   @ApiPropertyOptional({
