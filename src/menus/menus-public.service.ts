@@ -220,9 +220,7 @@ export class PublicMenusService {
         recipeLabelsOf(this.db, organizationId),
       ]);
 
-    const catalogItemIds = listings.flatMap(({ catalogItemId }) =>
-      catalogItemId ? [catalogItemId] : [],
-    );
+    const catalogItemIds = listings.map(({ catalogItemId }) => catalogItemId);
     const [
       catalogItems,
       itemModifierGroups,
@@ -258,21 +256,18 @@ export class PublicMenusService {
     );
     const hiddenSectionIds = new Set(
       sectionSettings.flatMap(({ catalogSectionId, hidden }) =>
-        hidden && catalogSectionId ? [catalogSectionId] : [],
+        hidden ? [catalogSectionId] : [],
       ),
     );
     const settingsUpdatedAtOf = new Map(
-      sectionSettings.flatMap(({ catalogSectionId, updatedAt }) =>
-        catalogSectionId ? [[catalogSectionId, updatedAt] as const] : [],
+      sectionSettings.map(
+        ({ catalogSectionId, updatedAt }) =>
+          [catalogSectionId, updatedAt] as const,
       ),
     );
 
     const listingOf = new Map(
-      listings.flatMap((listing) =>
-        listing.catalogItemId
-          ? [[listing.catalogItemId, listing] as const]
-          : [],
-      ),
+      listings.map((listing) => [listing.catalogItemId, listing] as const),
     );
     const listedItems = catalogItems.flatMap((item) => {
       const listing = listingOf.get(item.id);
@@ -321,6 +316,7 @@ export class PublicMenusService {
     const offersOf = ({ item, listing }: ListedItem, soldOut = false) =>
       listing.offers.map((row) => ({
         ...listedOffer(row, item, now),
+        menuSectionId: null,
         priceCurrency,
         ...((soldOut || !storePrice(row, item, now)) && {
           availability: 'SoldOut' as const,

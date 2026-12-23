@@ -74,6 +74,7 @@ import {
   notFoundError,
   attendanceErrorCodeOf,
   runBatch,
+  shiftError,
 } from './attendance-errors.js';
 import {
   ADULT_WORKING_AGE,
@@ -81,6 +82,7 @@ import {
   agreedWorkdates,
   blockingRequestStatuses,
   childLaborViolation,
+  countedRequestStatuses,
   attendanceIncomplete,
   distanceMeters,
   exceedsConsecutiveWorkdays,
@@ -100,12 +102,12 @@ import {
   designatedDayKind,
   employeeHolidays,
   weekdayOfDate,
-  type ScheduledShift,
   scheduledLeaveSeconds,
   scheduledWorkIntervals,
   scheduledWorkSeconds,
   SHIFT_STATE_BY_LAST_ACTION,
   SHIFT_STATE_RANK,
+  subtractIntervals,
   summarizeEvents,
   unreviewedOvertime,
   intervalWithinPeriods,
@@ -451,7 +453,7 @@ export class AttendanceShiftsService {
                 rows.map((row) => row.shift.employeeId),
               ),
               eq(attendanceRequest.kind, 'leave'),
-              eq(attendanceRequest.status, 'approved'),
+              inArray(attendanceRequest.status, countedRequestStatuses),
               lt(
                 attendanceRequest.startsAt,
                 new Date(
@@ -508,12 +510,17 @@ export class AttendanceShiftsService {
       const first = effectiveEvents[0],
         last = effectiveEvents.at(-1);
       const grace = (settings?.graceMinutes ?? 0) * 60000;
+      const employeeLeaves = leavesByEmployee.get(shift.employeeId) ?? [];
+      const required = subtractIntervals(
+        scheduledWorkIntervals(shift),
+        employeeLeaves.map(({ startsAt, endsAt }) => ({
+          start: startsAt.getTime(),
+          end: endsAt.getTime(),
+        })),
+      );
       const incomplete = attendanceIncomplete({
         dayKind: shift.dayKind,
-        leaveSeconds: scheduledLeaveSeconds(
-          shift,
-          leavesByEmployee.get(shift.employeeId) ?? [],
-        ),
+        leaveSeconds: scheduledLeaveSeconds(shift, employeeLeaves),
         state: summary.state,
         workSeconds: scheduledWorkSeconds(shift),
       });
@@ -533,12 +540,13 @@ export class AttendanceShiftsService {
         })),
         late:
           !!first &&
-          new Date(first.occurredAt).getTime() >
-            shift.startsAt.getTime() + grace,
+          !!required.length &&
+          new Date(first.occurredAt).getTime() > required[0].start + grace,
         early:
           !!last &&
           last.action === 'clockOut' &&
-          new Date(last.occurredAt).getTime() < shift.endsAt.getTime() - grace,
+          !!required.length &&
+          new Date(last.occurredAt).getTime() < required.at(-1)!.end - grace,
         absent:
           incomplete &&
           summary.state === 'scheduled' &&
@@ -1319,6 +1327,26 @@ export class AttendanceShiftsService {
           row.startsAt < endsAt &&
           row.endsAt > startsAt,
       );
+    const describeShift = async (
+      error: unknown,
+      employeeId: string,
+      period?: string,
+    ) => {
+      if (dtos.length === 1 || !attendanceErrorCodeOf(error)) return error;
+      const [found] = await tx
+        .select({ name: user.name })
+        .from(attendanceEmployee)
+        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+        .where(
+          and(
+            eq(attendanceEmployee.id, employeeId),
+            eq(attendanceEmployee.organizationId, actor.organizationId),
+          ),
+        );
+      return found
+        ? shiftError(error, [found.name, period].filter(Boolean).join(' '))
+        : error;
+    };
     for (const [index, dto] of dtos.entries()) {
       try {
         const interval = intervals[index];
@@ -1472,7 +1500,8 @@ export class AttendanceShiftsService {
         const reason = ATTENDANCE_COPY_SKIP_REASONS.find(
           (value) => value === code,
         );
-        if (!skip || !reason) throw error;
+        if (!skip || !reason)
+          throw await describeShift(error, dto.employeeId, dates[index]);
         skip(index, reason);
       }
     }
@@ -1481,73 +1510,121 @@ export class AttendanceShiftsService {
         ({ employeeId }) => employeeId === employee.id,
       );
       if (!scheduled.length) continue;
-      const scheduledSet = new Set<ScheduledShift>(scheduled);
-      const scheduledWeeks = new Set(
-        scheduled.map(({ startsAt }) => weekStart(startsAt)),
-      );
-      const nearby = [
-        ...existingShifts.filter(
-          ({ employeeId }) => employeeId === employee.id,
-        ),
-        ...scheduled,
-      ];
-      const sameWeeks = nearby.filter(({ startsAt }) =>
-        scheduledWeeks.has(weekStart(startsAt)),
-      );
-      if (lacksWeeklyRest(sameWeeks))
-        throw badRequestError('weeklyRestRequired');
-      const scheduledDates = new Set(
-        scheduled.map(({ startsAt }) => platformDateString(startsAt)),
-      );
-      if (
-        exceedsConsecutiveWorkdays(
-          agreedWorkdates(nearby, agreedHolidays.get(employee.id) ?? []),
-          (date) => scheduledDates.has(date),
-        )
-      )
-        throw badRequestError('consecutiveWorkdaysExceeded');
-      if (hasShortRestBetweenShifts(nearby, (shift) => scheduledSet.has(shift)))
-        throw badRequestError('shiftRestTooShort');
-      const scheduledMonths = new Set(
-        scheduled.map(({ startsAt }) =>
-          platformDateString(startsAt).slice(0, 7),
-        ),
-      );
-      const planned = await loadPlannedOvertimeInputs(
-        tx,
-        actor.organizationId,
-        employee.id,
-        scheduledMonths,
-        replacing?.id,
-      );
-      const overtimeViolation = overtimeLimitViolation(
-        plannedWorkDays([...planned.shifts, ...scheduled], planned.overtime),
-        planned.limits,
-        scheduledMonths,
-      );
-      if (overtimeViolation) throw badRequestError(overtimeViolation);
-      const { birthDate } = employee;
-      if (
-        birthDate &&
-        scheduled.some(
-          ({ startsAt }) =>
-            ageOn(birthDate, platformDateString(startsAt)) < ADULT_WORKING_AGE,
-        )
-      ) {
-        const violation = childLaborViolation(sameWeeks);
-        if (violation) throw badRequestError(violation);
+      let period: string | undefined;
+      try {
+        const scheduledWeeks = new Set(
+          scheduled.map(({ startsAt }) => weekStart(startsAt)),
+        );
+        const nearby = [
+          ...existingShifts.filter(
+            ({ employeeId }) => employeeId === employee.id,
+          ),
+          ...scheduled,
+        ];
+        const sameWeeks = nearby.filter(({ startsAt }) =>
+          scheduledWeeks.has(weekStart(startsAt)),
+        );
+        const firstWeek = (violates: (shifts: typeof sameWeeks) => boolean) => {
+          const monday = [...scheduledWeeks]
+            .sort((a, b) => a - b)
+            .find((week) =>
+              violates(
+                sameWeeks.filter(
+                  ({ startsAt }) => weekStart(startsAt) === week,
+                ),
+              ),
+            );
+          return monday === undefined
+            ? undefined
+            : [monday, monday + 6 * DAY_MS]
+                .map((time) => platformDateString(new Date(time)))
+                .join('–');
+        };
+        period = firstWeek(lacksWeeklyRest);
+        if (period) throw badRequestError('weeklyRestRequired');
+        const scheduledDates = new Set(
+          scheduled.map(({ startsAt }) => platformDateString(startsAt)),
+        );
+        const workdates = agreedWorkdates(
+          nearby,
+          agreedHolidays.get(employee.id) ?? [],
+        );
+        period = [...scheduledDates]
+          .sort()
+          .find((day) =>
+            exceedsConsecutiveWorkdays(workdates, (date) => date === day),
+          );
+        if (period) throw badRequestError('consecutiveWorkdaysExceeded');
+        const tightShift = scheduled.find((candidate) =>
+          hasShortRestBetweenShifts(nearby, (shift) => shift === candidate),
+        );
+        if (tightShift) {
+          period = platformDateString(tightShift.startsAt);
+          throw badRequestError('shiftRestTooShort');
+        }
+        const scheduledMonths = new Set(
+          scheduled.map(({ startsAt }) =>
+            platformDateString(startsAt).slice(0, 7),
+          ),
+        );
+        const planned = await loadPlannedOvertimeInputs(
+          tx,
+          actor.organizationId,
+          employee.id,
+          scheduledMonths,
+          replacing?.id,
+        );
+        const plannedDays = plannedWorkDays(
+          [...planned.shifts, ...scheduled],
+          planned.overtime,
+        );
+        const overtimeViolation = overtimeLimitViolation(
+          plannedDays,
+          planned.limits,
+          scheduledMonths,
+        );
+        if (overtimeViolation) {
+          period = [...scheduledMonths]
+            .sort()
+            .find(
+              (month) =>
+                overtimeLimitViolation(plannedDays, planned.limits, [month]) ===
+                overtimeViolation,
+            );
+          throw badRequestError(overtimeViolation);
+        }
+        const { birthDate } = employee;
+        if (
+          birthDate &&
+          scheduled.some(
+            ({ startsAt }) =>
+              ageOn(birthDate, platformDateString(startsAt)) <
+              ADULT_WORKING_AGE,
+          )
+        ) {
+          const violation = childLaborViolation(sameWeeks);
+          if (violation) {
+            period = firstWeek(
+              (shifts) => childLaborViolation(shifts) === violation,
+            );
+            throw badRequestError(violation);
+          }
+        }
+        if (employee.legalStatus === 'foreignStudent') {
+          period = firstWeek((shifts) =>
+            exceedsStudentWeeklyLimit(
+              shifts.map((shift) => ({
+                date: platformDateString(shift.startsAt),
+                seconds: scheduledWorkSeconds(shift),
+              })),
+              employee.studentVacations,
+            ),
+          );
+          if (period) throw badRequestError('studentWeeklyHoursExceeded');
+        }
+      } catch (error) {
+        throw await describeShift(error, employee.id, period);
       }
-      if (
-        employee.legalStatus === 'foreignStudent' &&
-        exceedsStudentWeeklyLimit(
-          sameWeeks.map((shift) => ({
-            date: platformDateString(shift.startsAt),
-            seconds: scheduledWorkSeconds(shift),
-          })),
-          employee.studentVacations,
-        )
-      )
-        throw badRequestError('studentWeeklyHoursExceeded');
     }
     return values;
   }

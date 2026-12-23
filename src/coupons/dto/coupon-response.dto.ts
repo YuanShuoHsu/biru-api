@@ -95,6 +95,33 @@ export class CustomerCouponDto {
   @ApiPropertyOptional() minSubtotal?: string | null;
   @ApiProperty({ enum: couponScopeEnum.enumValues, enumName: 'CouponScope' })
   scope: CouponScope;
+  @ApiPropertyOptional({
+    description: '每筆訂單最多折幾份；null = 不限，scope 為 order 時不回傳',
+    nullable: true,
+    type: Number,
+  })
+  maxDiscountedQuantity?: number | null;
+  @ApiPropertyOptional({
+    description:
+      '指定品項的名稱（依請求語言），略過已刪除的；scope 為 order 時不回傳',
+    nullable: true,
+    type: [String],
+  })
+  menuItemNames?: string[] | null;
+  @ApiPropertyOptional({
+    description:
+      '指定分類的名稱（依請求語言），略過已刪除的；scope 為 order 時不回傳',
+    nullable: true,
+    type: [String],
+  })
+  menuSectionNames?: string[] | null;
+  @ApiPropertyOptional({
+    description:
+      '需同時點購的分類名稱（依請求語言，點購其中之一即可），略過已刪除的；null = 沒有這個條件，空陣列 = 有條件但分類都已刪除（券因此無法使用）；scope 為 order 時不回傳',
+    nullable: true,
+    type: [String],
+  })
+  requiredMenuSectionNames?: string[] | null;
   @ApiPropertyOptional() validFrom?: Date | null;
   @ApiPropertyOptional() validThrough?: Date | null;
   @ApiProperty() isActive: boolean;

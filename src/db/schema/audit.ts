@@ -57,6 +57,11 @@ export const auditResourceEnum = pgEnum('audit_resource', [
 ]);
 export type AuditResource = (typeof auditResourceEnum.enumValues)[number];
 
+// 資料表已移除，只剩保存期限內的舊紀錄
+export type RetiredAuditResource =
+  'menuItemAddOn' | 'menuItemModifierGroup' | 'modifierGroup';
+export type AuditedResource = Exclude<AuditResource, RetiredAuditResource>;
+
 export const auditActionEnum = pgEnum('audit_action', [
   'create',
   'update',

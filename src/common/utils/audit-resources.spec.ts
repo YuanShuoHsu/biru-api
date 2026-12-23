@@ -3,9 +3,10 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../../test/pglite.js';
+import { seedStoreMenu } from '../../../test/store-menu.js';
 import * as schema from '../../db/schema/index.js';
 import { recipe } from '../../db/schema/inventory.js';
-import { menu, menuItem, menuSection } from '../../db/schema/menus.js';
+import { menu } from '../../db/schema/menus.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
 import { diffAuditRows } from './audit-diff.js';
@@ -33,18 +34,8 @@ describe('resolveAuditLabels recipe', () => {
     await pglite
       .insert(menu)
       .values({ id: 'menu', organizationId: ORG, name: { 'zh-TW': '菜單' } });
-    await pglite.insert(menuSection).values({
-      id: 'drinks',
-      menuId: 'menu',
-      name: { 'zh-TW': '飲品' },
-      sortOrder: 0,
-    });
-    await pglite.insert(menuItem).values({
-      id: 'latte',
-      menuId: 'menu',
-      menuSectionId: 'drinks',
-      name: { 'zh-TW': '拿鐵' },
-      sortOrder: 0,
+    await seedStoreMenu(db, {
+      items: [{ id: 'latte', menuId: 'menu', name: { 'zh-TW': '拿鐵' } }],
     });
     await pglite.insert(recipe).values([
       {
@@ -101,28 +92,43 @@ describe('resolveAuditLabels recipe', () => {
 });
 
 describe('resolveAuditLabels store catalog rows', () => {
+  let client: PGlite;
+  let db: DrizzleDB;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
+    await client.exec(`
+      insert into catalog_section (id, name) values ('coffee', '{"zh-TW":"咖啡"}');
+      insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+      insert into catalog_modifier_group (id, display_name) values ('milk', '{"zh-TW":"奶類"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('oat', 'milk', '{"zh-TW":"燕麥奶"}');
+    `);
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
   it.each([
-    [
-      'menuSection',
-      { catalogSectionId: 'coffee', name: { 'zh-TW': '咖啡' } },
-      ['coffee'],
-    ],
-    [
-      'modifier',
-      { catalogModifierId: 'oat', displayName: { 'zh-TW': '燕麥奶' } },
-      ['oat'],
-    ],
-    ['menuItem', { menuSectionId: null, name: { 'zh-TW': '拿鐵' } }, []],
+    ['menuSection', { catalogSectionId: 'coffee' }, '咖啡', ['coffee']],
+    ['modifier', { catalogModifierId: 'oat' }, '燕麥奶', ['oat']],
+    ['menuItem', { catalogItemId: 'latte' }, '拿鐵', []],
   ] as const)(
-    'nests a %s under the catalog row it is keyed by',
-    async (resource, row, ancestorIds) => {
+    'labels a %s with the catalog row it is linked to',
+    async (resource, row, label, ancestorIds) => {
       const labels = await resolveAuditLabels(
-        {} as DrizzleDB,
+        db,
         resource,
         new Map([['row', { id: 'row', ...row }]]),
       );
 
-      expect(labels.get('row')?.ancestorIds).toEqual(ancestorIds);
+      expect(labels.get('row')).toEqual({
+        resourceLabel: { 'zh-TW': label },
+        ancestorIds,
+      });
     },
   );
 });

@@ -1076,6 +1076,143 @@ describe('DeletedRecordsService 目錄資料', () => {
       .where(inArray(schema.catalogItem.id, ['set', 'americano']));
   });
 
+  describe('還原加購與套餐時檢查套餐與擁有者規則', () => {
+    const displayName = { 'zh-TW': '飲品' };
+    const addGroup = (
+      catalogItemId: string,
+      target:
+        { choiceCatalogItemId: string } | { choiceCatalogSectionId: string },
+    ) =>
+      db.transaction(async (tx) => {
+        const id = `${catalogItemId}-group`;
+        await tx
+          .insert(schema.catalogItemComboGroup)
+          .values({ id, catalogItemId, displayName });
+        await tx.insert(schema.catalogItemComboChoice).values({
+          id: `${catalogItemId}-choice`,
+          catalogItemComboGroupId: id,
+          ...target,
+        });
+      });
+    const addAddOn = (addOnCatalogItemId: string) =>
+      db.insert(schema.catalogItemAddOn).values({
+        id: 'rule-add-on',
+        catalogItemId: 'rule-host',
+        addOnCatalogItemId,
+      });
+    const removeGroup = (catalogItemId: string) =>
+      db
+        .delete(schema.catalogItemComboGroup)
+        .where(eq(schema.catalogItemComboGroup.catalogItemId, catalogItemId));
+    const removeItem = (id: string) =>
+      db.delete(schema.catalogItem).where(eq(schema.catalogItem.id, id));
+    const restore = async (recordId: string) => {
+      const [{ batchId }] = await db
+        .select({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.recordId, recordId));
+      await service.restore([batchId], admin);
+    };
+    const rejected = {
+      status: 409,
+      response: { code: 'restoreCatalogOptionsInvalid' },
+    };
+
+    beforeEach(async () => {
+      await db.insert(schema.catalogItem).values(
+        ['rule-set', 'rule-host', 'rule-tea', 'rule-cake'].map((id) => ({
+          id,
+          name: { 'zh-TW': id },
+        })),
+      );
+    });
+
+    afterEach(async () => {
+      await db
+        .delete(schema.catalogItem)
+        .where(sql`${schema.catalogItem.id} like 'rule-%'`);
+      await db.delete(schema.catalogSection);
+      await db.delete(deletedRecord);
+    });
+
+    it('品項已被直接列為加購時，不能還原它的套餐群組，也不留下任何變更', async () => {
+      await addGroup('rule-set', { choiceCatalogItemId: 'rule-tea' });
+      await removeGroup('rule-set');
+      await addAddOn('rule-set');
+
+      await expect(restore('rule-set-group')).rejects.toMatchObject(rejected);
+      expect(await db.select().from(schema.catalogItemComboGroup)).toEqual([]);
+
+      await db.delete(schema.catalogItemAddOn);
+      await restore('rule-set-group');
+      expect(
+        await db.select().from(schema.catalogItemComboChoice),
+      ).toHaveLength(1);
+    });
+
+    it('品項已被別的套餐直接列為選項時，不能還原它的套餐群組', async () => {
+      await addGroup('rule-set', { choiceCatalogItemId: 'rule-tea' });
+      await removeGroup('rule-set');
+      await addGroup('rule-host', { choiceCatalogItemId: 'rule-set' });
+
+      await expect(restore('rule-set-group')).rejects.toMatchObject(rejected);
+    });
+
+    it('加購或選項的目標已變成套餐時不能還原', async () => {
+      await addAddOn('rule-tea');
+      await db.delete(schema.catalogItemAddOn);
+      await addGroup('rule-set', { choiceCatalogItemId: 'rule-tea' });
+      await removeGroup('rule-set');
+      await addGroup('rule-tea', { choiceCatalogItemId: 'rule-cake' });
+
+      await expect(restore('rule-add-on')).rejects.toMatchObject(rejected);
+      await expect(restore('rule-set-group')).rejects.toMatchObject(rejected);
+    });
+
+    it('品牌品項的加購或選項不能還原成引用獨家品項或分類', async () => {
+      await db.insert(schema.catalogSection).values({
+        id: 'rule-section',
+        name: displayName,
+      });
+      await addAddOn('rule-tea');
+      await db.delete(schema.catalogItemAddOn);
+      await addGroup('rule-set', { choiceCatalogSectionId: 'rule-section' });
+      await removeGroup('rule-set');
+      await db
+        .update(schema.catalogItem)
+        .set({ ownerOrganizationId: 'org1' })
+        .where(eq(schema.catalogItem.id, 'rule-tea'));
+      await db
+        .update(schema.catalogSection)
+        .set({ ownerOrganizationId: 'org1' });
+
+      await expect(restore('rule-add-on')).rejects.toMatchObject(rejected);
+      await expect(restore('rule-set-group')).rejects.toMatchObject(rejected);
+    });
+
+    it('還原品項時連帶檢查隨它還原、屬於別的套餐的選項', async () => {
+      await addGroup('rule-set', { choiceCatalogItemId: 'rule-tea' });
+      await removeItem('rule-tea');
+      await restore('rule-tea');
+      expect(
+        await db.select().from(schema.catalogItemComboChoice),
+      ).toHaveLength(1);
+
+      await db.delete(deletedRecord);
+      await db
+        .update(schema.catalogItem)
+        .set({ ownerOrganizationId: 'org1' })
+        .where(inArray(schema.catalogItem.id, ['rule-set', 'rule-tea']));
+      await removeItem('rule-tea');
+      await db
+        .update(schema.catalogItem)
+        .set({ ownerOrganizationId: null })
+        .where(eq(schema.catalogItem.id, 'rule-set'));
+
+      await expect(restore('rule-tea')).rejects.toMatchObject(rejected);
+    });
+  });
+
   it('連同門市上架列與覆寫列一起刪的目錄資料，仍以目錄資料列出並可還原', async () => {
     await db.insert(schema.menu).values({
       id: 'menu',
@@ -1111,25 +1248,17 @@ describe('DeletedRecordsService 目錄資料', () => {
       id: 'listing',
       menuId: 'menu',
       catalogItemId: 'mocha',
-      name: { 'zh-TW': '摩卡' },
     });
     await db.insert(schema.offer).values({
       id: 'listing-offer',
       menuItemId: 'listing',
       price: '100',
     });
-    await db.insert(schema.modifierGroup).values({
-      id: 'store-ice',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '冰塊' },
-    });
     await db.insert(schema.modifier).values(
       ['less', 'none'].map((id) => ({
         id: `${id}-override`,
         menuId: 'menu',
-        modifierGroupId: 'store-ice',
         catalogModifierId: id,
-        displayName: { 'zh-TW': id },
       })),
     );
     await db.insert(schema.auditLog).values([
@@ -1283,13 +1412,11 @@ describe('DeletedRecordsService 目錄資料', () => {
         id: 'tea-listing',
         menuId: 'tea-store-menu',
         catalogItemId: 'tea',
-        name: { 'zh-TW': '茶' },
       },
       {
         id: 'cake-listing',
         menuId: 'cake-store-menu',
         catalogItemId: 'cake',
-        name: { 'zh-TW': '蛋糕' },
       },
     ]);
     await db.insert(schema.catalogModifierGroup).values({
@@ -1396,43 +1523,9 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
       catalogSectionId: 'desserts',
     });
     await db.insert(schema.menuItem).values([
-      { id: 'store-latte', menuId: 'menu', catalogItemId: 'latte' },
       { id: 'store-scone', menuId: 'menu', catalogItemId: 'scone' },
       { id: 'store-cookie', menuId: 'menu', catalogItemId: 'cookie' },
-      { id: 'store-tea', menuId: 'menu', name: { 'zh-TW': '紅茶' } },
     ]);
-    await db.insert(schema.menuItemAddOn).values([
-      {
-        id: 'add-item',
-        menuItemId: 'store-latte',
-        addOnMenuItemId: 'store-scone',
-      },
-      {
-        id: 'add-deleted-item',
-        menuItemId: 'store-latte',
-        addOnMenuItemId: 'store-cookie',
-      },
-      {
-        id: 'add-named-item',
-        menuItemId: 'store-latte',
-        addOnMenuItemId: 'store-tea',
-      },
-      {
-        id: 'add-section',
-        menuItemId: 'store-latte',
-        addOnMenuSectionId: 'store-desserts',
-      },
-    ]);
-    await db.insert(schema.modifierGroup).values({
-      id: 'store-sweetness',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '甜度' },
-    });
-    await db.insert(schema.menuItemModifierGroup).values({
-      id: 'group-link',
-      menuItemId: 'store-latte',
-      modifierGroupId: 'store-sweetness',
-    });
     await db.insert(schema.ingredient).values(
       ['鮮奶', '可可粉'].map((name) => ({
         id: name,
@@ -1469,19 +1562,15 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
       `delete from catalog_item_add_on where id = 'catalog-add-item'`,
       `delete from catalog_item_add_on where id = 'catalog-add-section'`,
       `delete from catalog_item_modifier_group`,
-      `delete from menu_item_add_on where id = 'add-item'`,
-      `delete from menu_item_add_on where id = 'add-deleted-item'`,
-      `delete from menu_item_add_on where id = 'add-named-item'`,
-      `delete from menu_item_add_on where id = 'add-section'`,
-      `delete from menu_item_modifier_group`,
       `delete from recipe_ingredient where id = 'use-鮮奶'`,
       `delete from recipe_ingredient where id = 'use-可可粉'`,
       `delete from banner where id = 'banner-url'`,
       `delete from banner where id = 'banner-alt'`,
       `delete from banner where id = 'banner-none'`,
+      `delete from menu_section where id = 'store-desserts'`,
+      `delete from menu_item where id = 'store-scone'`,
       `delete from menu_item where id = 'store-cookie'`,
       `delete from catalog_item where id = 'cookie'`,
-      `delete from modifier_group where id = 'store-sweetness'`,
       `delete from ingredient where id = '可可粉'`,
     ])
       await client.exec(statement);
@@ -1509,11 +1598,9 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
       'catalog-add-item': { 'zh-TW': '司康' },
       'catalog-add-section': { 'zh-TW': '甜點' },
       'catalog-group-link': { 'zh-TW': '冰塊' },
-      'add-item': { 'zh-TW': '司康' },
-      'add-deleted-item': { 'zh-TW': '餅乾' },
-      'add-named-item': { 'zh-TW': '紅茶' },
-      'add-section': { 'zh-TW': '甜點' },
-      'group-link': { 'zh-TW': '甜度' },
+      'store-scone': { 'zh-TW': '司康' },
+      'store-cookie': { 'zh-TW': '餅乾' },
+      'store-desserts': { 'zh-TW': '甜點' },
       'use-鮮奶': { 'zh-TW': '鮮奶' },
       'use-可可粉': { 'zh-TW': '可可粉' },
       'use-gone': null,
@@ -1525,8 +1612,8 @@ describe('DeletedRecordsService 沒有自己名稱的資料', () => {
 
   it('快速搜尋比對連到的名稱與 banner 網址', async () => {
     expect(Object.keys(await labels('司康')).toSorted()).toEqual([
-      'add-item',
       'catalog-add-item',
+      'store-scone',
     ]);
     expect(Object.keys(await labels('鮮奶'))).toEqual(['use-鮮奶']);
     expect(Object.keys(await labels('example.com'))).toEqual(['banner-url']);

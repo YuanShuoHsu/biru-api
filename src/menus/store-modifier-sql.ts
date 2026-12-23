@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 
 import { menu, modifier } from '../db/schema/menus.js';
 
@@ -8,5 +8,5 @@ export const storeModifiersSql = (organizationId: string): SQL => sql`
   SELECT ${modifier.id} AS id, ${modifier.catalogModifierId} AS catalog_modifier_id
   FROM ${modifier}
   JOIN ${menu} ON ${menu.id} = ${modifier.menuId}
-  WHERE ${and(eq(menu.organizationId, organizationId), isNotNull(modifier.catalogModifierId))}
+  WHERE ${eq(menu.organizationId, organizationId)}
 `;

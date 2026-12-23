@@ -102,7 +102,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
   describe('上架目錄品項', () => {
     let latteListingId: string;
 
-    it('建立沒有內容欄位的上架列與跟隨品牌售價的 offer，並以目錄名稱綁定食譜', async () => {
+    it('建立上架列與跟隨品牌售價的 offer，並以目錄名稱綁定食譜', async () => {
       const listed = await menus.createListing('org', {
         catalogItemId: 'latte',
         kitchenStationId: 'bar',
@@ -112,8 +112,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
       expect(listed).toMatchObject({
         menuId: 'menu',
         catalogItemId: 'latte',
-        name: null,
-        menuSectionId: null,
+        name: { 'zh-TW': '拿鐵' },
         kitchenStationId: 'bar',
         offer: { price: null, availability: 'InStock', priceCurrency: 'TWD' },
         recipe: { id: 'latte-recipe' },
@@ -230,7 +229,6 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
       expect(created).toMatchObject({
         menuId: 'menu',
         catalogSectionId: 'drinks',
-        name: null,
         hidden: true,
         kitchenStationId: null,
       });
@@ -264,15 +262,14 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
   });
 
   describe('選項覆寫', () => {
-    it('第一次設定時建立沒有內容欄位的覆寫列，點餐菜單用本店加價', async () => {
+    it('第一次設定時建立覆寫列，點餐菜單用本店加價', async () => {
       const created = await menus.updateModifierSettings('org', 'oat', {
         priceAdjustment: '20',
       });
       expect(created).toMatchObject({
         menuId: 'menu',
         catalogModifierId: 'oat',
-        modifierGroupId: null,
-        displayName: null,
+
         priceAdjustment: '20.00',
         priceCurrency: 'TWD',
       });
@@ -337,7 +334,7 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
       });
       const override = await row('modifier', `catalog_modifier_id = 'almond'`);
 
-      expect(override).toMatchObject({ menu_id: 'menu', display_name: null });
+      expect(override).toMatchObject({ menu_id: 'menu' });
       await expect(
         row('recipe', `id = '${created.id}'`),
       ).resolves.toMatchObject({ modifier_id: override?.id });

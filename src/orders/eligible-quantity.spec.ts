@@ -2,17 +2,11 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
+import { seedStoreMenu } from '../../test/store-menu.js';
 import { createPGlite } from '../../test/pglite.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import * as schema from '../db/schema/index.js';
-import {
-  menu,
-  menuItem,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
+import { menu, offer } from '../db/schema/menus.js';
 import {
   order,
   orderItem,
@@ -115,30 +109,30 @@ describe('限購的會員今日已買', () => {
     await db
       .insert(menu)
       .values({ id: 'menu', organizationId: 'org', name: { 'zh-TW': '菜單' } });
-    await db.insert(menuItem).values([
-      { id: 'latte', menuId: 'menu', name: { 'zh-TW': '拿鐵' } },
-      { id: 'cookie', menuId: 'menu', name: { 'zh-TW': '餅乾' } },
-      { id: 'tea', menuId: 'menu', name: { 'zh-TW': '紅茶' } },
-    ]);
-    await db.insert(modifierGroup).values({
-      id: 'milk',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '奶類' },
+    await seedStoreMenu(db as unknown as DrizzleDB, {
+      items: [
+        { id: 'latte', menuId: 'menu', name: { 'zh-TW': '拿鐵' } },
+        { id: 'cookie', menuId: 'menu', name: { 'zh-TW': '餅乾' } },
+        { id: 'tea', menuId: 'menu', name: { 'zh-TW': '紅茶' } },
+      ],
+      modifierGroups: [{ id: 'milk', displayName: { 'zh-TW': '奶類' } }],
+      modifiers: [
+        {
+          id: 'oat',
+          menuId: 'menu',
+          catalogModifierGroupId: 'milk',
+          displayName: { 'zh-TW': '燕麥奶' },
+          dailyLimit: 10,
+          eligibleQuantity: { maxValue: 3 },
+        },
+        {
+          id: 'syrup',
+          menuId: 'menu',
+          catalogModifierGroupId: 'milk',
+          displayName: { 'zh-TW': '糖漿' },
+        },
+      ],
     });
-    await db.insert(modifier).values([
-      {
-        id: 'oat',
-        modifierGroupId: 'milk',
-        displayName: { 'zh-TW': '燕麥奶' },
-        dailyLimit: 10,
-        eligibleQuantity: { maxValue: 3 },
-      },
-      {
-        id: 'syrup',
-        modifierGroupId: 'milk',
-        displayName: { 'zh-TW': '糖漿' },
-      },
-    ]);
     await db.insert(offer).values([
       {
         id: 'offer-latte',
@@ -149,10 +143,6 @@ describe('限購的會員今日已買', () => {
       },
       { id: 'offer-cookie', menuItemId: 'cookie', price: '30' },
     ]);
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
-    });
 
     await placeOrder('latte', 1);
     await placeOrder('cookie', 2, { addOns: [latteAddOn] });

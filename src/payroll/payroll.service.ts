@@ -722,9 +722,9 @@ export class PayrollService {
       }),
     );
     const orderBy = [
-      ...(sortBy
-        ? [orderByDirection(fieldMap[sortBy], sortDirection)]
-        : [desc(payrollStatement.month)]),
+      ...(sortBy ? [orderByDirection(fieldMap[sortBy], sortDirection)] : []),
+      desc(payrollStatement.month),
+      asc(payrollStatement.employeeName),
       asc(payrollStatement.id),
     ];
     return { where, orderBy };
@@ -1973,7 +1973,11 @@ export class PayrollService {
   async draft(
     actor: AttendanceActor,
     dto: PayrollDraftDto,
-    { keepBlankReason = false, skipUnscheduled = false } = {},
+    {
+      keepBlankReason = false,
+      skipReviewed = false,
+      skipUnscheduled = false,
+    } = {},
   ) {
     const reason = dto.reason?.trim() ?? '';
     return this.db.transaction(async (tx) => {
@@ -2005,6 +2009,19 @@ export class PayrollService {
         period.start,
         period.end,
       );
+      if (skipReviewed) {
+        const [reviewed] = await tx
+          .select({ id: payrollStatement.id })
+          .from(payrollStatement)
+          .where(
+            and(
+              eq(payrollStatement.employeeId, dto.employeeId),
+              eq(payrollStatement.month, dto.month),
+              eq(payrollStatement.status, 'reviewed'),
+            ),
+          );
+        if (reviewed) throw conflictError('payrollReviewed');
+      }
       if (dto.earnings)
         await this.earnings.replaceEarnings(
           tx,
@@ -2076,10 +2093,6 @@ export class PayrollService {
             isNull(attendanceEmployee.terminatedAt),
             gt(attendanceEmployee.terminatedAt, period.start),
           ),
-          sql`NOT EXISTS (SELECT 1 FROM ${payrollStatement}
-            WHERE ${payrollStatement.employeeId} = ${attendanceEmployee.id}
-              AND ${payrollStatement.month} = ${month}
-              AND ${payrollStatement.status} <> 'draft')`,
         ),
       )
       .orderBy(asc(attendanceEmployee.id));
@@ -2089,7 +2102,7 @@ export class PayrollService {
         this.draft(
           actor,
           { employeeId, idempotencyKey: randomUUID(), month, reason },
-          { keepBlankReason: true, skipUnscheduled: true },
+          { keepBlankReason: true, skipReviewed: true, skipUnscheduled: true },
         ),
     );
   }

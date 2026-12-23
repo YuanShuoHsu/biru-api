@@ -118,6 +118,7 @@ export const attendanceErrorCodes = [
   'payrollBlocked',
   'payrollExportTooLarge',
   'payrollLocked',
+  'payrollReviewed',
   'payrollRuleSetMissing',
   'payrollSourceChanged',
   'payrollTermsRequired',
@@ -202,6 +203,24 @@ export const attendanceErrorCodeOf = (
       : undefined;
 
   return attendanceErrorCodes.find((value) => value === code);
+};
+
+export const shiftError = (error: unknown, shift: string) => {
+  if (!(error instanceof HttpException)) return error;
+
+  const response = error.getResponse() as Record<string, unknown>;
+  const message = error.message;
+
+  return new HttpException(
+    {
+      ...response,
+      message:
+        currentI18n()?.t('common.attendance.shiftError', {
+          args: { message, shift },
+        }) ?? `${shift}: ${message}`,
+    },
+    error.getStatus(),
+  );
 };
 
 export const runBatch = async (

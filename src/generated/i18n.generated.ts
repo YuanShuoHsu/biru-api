@@ -14,6 +14,7 @@ export type I18nTranslations = {
         "CHALLENGE_NOT_FOUND": string;
         "CREDENTIAL_ACCOUNT_NOT_FOUND": string;
         "EMAIL_ALREADY_VERIFIED": string;
+        "EMAIL_MISMATCH": string;
         "EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION": string;
         "FAILED_TO_UNLINK_LAST_ACCOUNT": string;
         "FAILED_TO_UPDATE_PASSKEY": string;
@@ -202,6 +203,7 @@ export type I18nTranslations = {
             "payrollBlocked": string;
             "payrollExportTooLarge": string;
             "payrollLocked": string;
+            "payrollReviewed": string;
             "payrollRuleSetMissing": string;
             "payrollSourceChanged": string;
             "payrollTermsRequired": string;
@@ -216,6 +218,7 @@ export type I18nTranslations = {
             "restDayDesignationConflict": string;
             "scheduledDailyHoursExceeded": string;
             "settingsRequired": string;
+            "shiftError": string;
             "shiftHasCorrection": string;
             "shiftHasRecords": string;
             "shiftRequired": string;
@@ -249,8 +252,17 @@ export type I18nTranslations = {
         "catalog": {
             "catalogItemAddOnOwnerMismatch": string;
             "catalogItemAddOnSelf": string;
+            "catalogItemAddOnTargetIsCombo": string;
             "catalogItemAddOnTargetNotFound": string;
             "catalogItemAddOnTargetRequired": string;
+            "catalogItemComboChoiceOwnerMismatch": string;
+            "catalogItemComboChoiceSelf": string;
+            "catalogItemComboChoiceTargetIsCombo": string;
+            "catalogItemComboChoiceTargetNotFound": string;
+            "catalogItemComboChoiceTargetRequired": string;
+            "catalogItemComboChoicesTooFew": string;
+            "catalogItemComboGroupNotFound": string;
+            "catalogItemComboReferenced": string;
             "catalogItemDiscontinued": string;
             "catalogItemExcludedModifierOwnerMismatch": string;
             "catalogItemFixedSpiceLevelAdjustable": string;
@@ -284,6 +296,7 @@ export type I18nTranslations = {
         "checklists": {
             "checklistActionNoteRequired": string;
             "checklistBusinessDateChanged": string;
+            "checklistExportTooLarge": string;
             "checklistItemAlreadyFilled": string;
             "checklistItemInvalidRange": string;
             "checklistItemNotFound": string;
@@ -323,6 +336,7 @@ export type I18nTranslations = {
             "walletOnly": string;
         };
         "deletedRecords": {
+            "restoreCatalogOptionsInvalid": string;
             "restoreConflict": string;
             "restoreMissingReference": string;
             "restoreInvalid": string;
@@ -518,32 +532,18 @@ export type I18nTranslations = {
             "starter": string;
         };
         "menus": {
-            "addOnMenuSectionNotFound": string;
-            "addOnNotFound": string;
-            "addOnSelf": string;
-            "addOnTargetAttached": string;
-            "addOnTargetRequired": string;
             "diningRulesMissing": string;
             "diningRulesPdfTooLong": string;
             "eligibleQuantityExceedsDailyLimit": string;
             "fixedSweetnessLevelRequired": string;
             "kitchenStationNotFound": string;
             "menuItemListed": string;
-            "menuItemModifierGroupNotFound": string;
             "menuItemNotFound": string;
-            "menuMovedToCatalog": string;
             "menuNotFound": string;
             "menuPdfTooLong": string;
             "menuPdfUnsupportedCharacter": string;
-            "menuSectionNotFound": string;
-            "modifierGroupAttached": string;
-            "modifierGroupNotFound": string;
             "modifierNotFound": string;
-            "offerExists": string;
             "offerNotFound": string;
-            "parentSectionDescendant": string;
-            "parentSectionNotFound": string;
-            "parentSectionSelf": string;
             "pdf": {
                 "addOns": string;
                 "allergen": {
@@ -700,6 +700,7 @@ export type I18nTranslations = {
             "insufficient": string;
             "notRedeemable": string;
             "perUserLimitReached": string;
+            "pointsCostChanged": string;
             "reportMonthNotStarted": string;
             "settingNotFound": string;
         };
@@ -790,7 +791,30 @@ export type I18nTranslations = {
                 "late": string;
                 "missingClockOut": string;
             };
+            "checklistItemRanges": {
+                "both": string;
+                "max": string;
+                "min": string;
+            };
+            "checklistItemResults": {
+                "checked": string;
+                "unchecked": string;
+            };
+            "checklistItemTypes": {
+                "check": string;
+                "number": string;
+            };
+            "checklistOutOfRange": {
+                "no": string;
+                "yes": string;
+            };
+            "checklistTimings": {
+                "anytime": string;
+                "closing": string;
+                "opening": string;
+            };
             "csv": {
+                "actionNote": string;
                 "actualConsumption": string;
                 "adjusted": string;
                 "allowanceNumber": string;
@@ -799,15 +823,23 @@ export type I18nTranslations = {
                 "attendanceFlags": string;
                 "balance": string;
                 "breakMinutes": string;
+                "businessDate": string;
                 "buyerIdentifier": string;
                 "carriedIn": string;
                 "caseReference": string;
                 "category": string;
+                "checklist": string;
+                "checklistItem": string;
+                "checklistResult": string;
+                "checklistTiming": string;
+                "checklistTypeOrRange": string;
                 "clockInAt": string;
                 "clockOutAt": string;
                 "closing": string;
                 "consumed": string;
                 "createdAt": string;
+                "createdByEmail": string;
+                "createdByName": string;
                 "customerEmail": string;
                 "customerName": string;
                 "customerTelephone": string;
@@ -823,6 +855,8 @@ export type I18nTranslations = {
                 "employerPension": string;
                 "employmentType": string;
                 "eventDate": string;
+                "filledAt": string;
+                "filledBy": string;
                 "granted": string;
                 "gross": string;
                 "grossMarginRate": string;
@@ -859,6 +893,7 @@ export type I18nTranslations = {
                 "orders": string;
                 "originalLeaveEndsAt": string;
                 "originalLeaveStartsAt": string;
+                "outOfRange": string;
                 "paidOn": string;
                 "paidPercent": string;
                 "paymentDate": string;

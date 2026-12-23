@@ -87,7 +87,7 @@ export class AttendanceRequestsController {
 
   @Get('leaves/calendar')
   @Roles({ attendanceRequest: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '指定期間已核准的全店請假' })
+  @ApiOperation({ summary: '指定期間已核准的全店請假（含撤假待審）' })
   calendarLeaves(
     @Req() req: AuthRequest,
     @Session() session: UserSession,

@@ -50,6 +50,7 @@ import {
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
+import { withImageUrl } from '../images/image-url.js';
 
 import {
   AnimalOriginsDto,
@@ -112,10 +113,6 @@ const omitPurchasing = (dto: IngredientResponseDto): IngredientResponseDto =>
     unitPrice: undefined,
     url: undefined,
   });
-
-const withIngredientImageUrl = <T extends { image: string | null }>(
-  row: T,
-) => ({ ...row, imageUrl: row.image });
 
 // 自製半成品的標示由來源食譜推算，所以只存預設值
 const UNLABELED = {
@@ -295,7 +292,7 @@ export class IngredientsService {
       data: rows.map(
         ({ ingredient: row, supplierName: name, recipeName, unitPrice }) => {
           const dto = {
-            ...withIngredientImageUrl(row),
+            ...withImageUrl(row),
             labelsMissing: isMissingLabels(row),
             supplierName: name,
             recipeName,
@@ -363,7 +360,7 @@ export class IngredientsService {
     ]);
 
     const dto = {
-      ...withIngredientImageUrl(found),
+      ...withImageUrl(found),
       labelsMissing: isMissingLabels(found),
       supplierName,
       recipeName,
@@ -425,7 +422,7 @@ export class IngredientsService {
     });
 
     return {
-      ...withIngredientImageUrl(created),
+      ...withImageUrl(created),
       labelsMissing: isMissingLabels(created),
       supplierName: await this.supplierNameOf(created.supplierId),
       recipeName: await this.recipeNameOf(created.recipeId),
@@ -542,7 +539,7 @@ export class IngredientsService {
     );
 
     return {
-      ...withIngredientImageUrl(updated),
+      ...withImageUrl(updated),
       labelsMissing: isMissingLabels(updated),
       supplierName: await this.supplierNameOf(updated.supplierId),
       recipeName: await this.recipeNameOf(updated.recipeId),

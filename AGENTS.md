@@ -169,7 +169,7 @@ constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 
 - `src/auth/permissions.ts` 為每個資源宣告一個 access-control statement（例如 `menu`、`order`、`coupon`、`revenue`、`payslip`），每個只列出它支援的動作，並透過 better-auth 的 `createAccessControl` 建立 `owner`／`admin`／`member` 角色。`isAuthorized(role, action)` 是唯一的入口。
 - `@Roles(action, organizationParam)`（`src/menus/decorators/roles.decorator.ts`）標註在 handler 上，例如 `@Roles({ order: ['update'] }, 'organizationSlug')`。
-- `RolesGuard`（`src/menus/guards/roles.guard.ts`）在 `AppModule` 以 `APP_GUARD` **全域**註冊。它解析 session，從 decorator 指定的路由參數推導 `organizationId`（`organizationId`、`organizationSlug`，或從 `menuId`／`sectionId`／`menuItemId`／`offerId`／`addOnId`／`groupId`／`modifierId` 沿著菜單樹往上找），查出呼叫者的 `member` 列，再呼叫 `isAuthorized`。它也會把解析出的 `organizationId` 存在 request 上。**沒有** `@Roles` 的 handler 會原封不動放行。
+- `RolesGuard`（`src/menus/guards/roles.guard.ts`）在 `AppModule` 以 `APP_GUARD` **全域**註冊。它解析 session，從 decorator 指定的路由參數推導 `organizationId`（`organizationId`、`organizationSlug`，或從 `menuId`／`menuItemId`／`offerId`／`catalogSectionId`／`catalogItemId`／`catalogModifierGroupId`／`catalogModifierId` 往上找），查出呼叫者的 `member` 列，再呼叫 `isAuthorized`。它也會把解析出的 `organizationId` 存在 request 上。**沒有** `@Roles` 的 handler 會原封不動放行。
 - `@OrganizationMember(organizationParam)`（同一個檔案）執行同一個 guard 但不帶動作：組織的任何 `member`（或平台管理員）都能通過。用在自助路由（打卡、自己的申請、自己的薪資單），並在 service 中把資料範圍限制在呼叫者自己的員工列。
 
 新增以門市為範圍、但其參數尚未涵蓋的路由時，要同時擴充 `OrganizationParam` union 與 `resolveOrganizationId` 的 switch。

@@ -27,6 +27,7 @@ import {
   type UnitCode,
 } from '../db/schema/inventory.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { localize } from '../menus/menus-public.service.js';
 import { toCsv } from '../reports/report-csv.service.js';
 
 import {
@@ -420,13 +421,32 @@ export class IngredientImportService {
       },
     );
 
+    const replacedRecipeOf = ({
+      record,
+      existing,
+    }: (typeof planned)[number]) => {
+      const [source] = recipesNamed(recipeNameOf(record));
+      const replaced =
+        source &&
+        source.id !== existing?.recipeId &&
+        recipes.find(({ id }) => id === existing?.recipeId);
+
+      return replaced && localize(replaced.name, 'zh-TW')?.trim();
+    };
+
     const result = importResult(
-      planned.map(({ row, action, errors, name }) => ({
-        row,
-        action,
-        errors,
-        name,
-      })),
+      planned.map((planRow) => {
+        const { row, action, errors, name } = planRow;
+        const replacedRecipe = action === 'update' && replacedRecipeOf(planRow);
+
+        return {
+          row,
+          action,
+          errors,
+          name,
+          ...(replacedRecipe && { replacedRecipe }),
+        };
+      }),
       options.dryRun,
     );
     if (options.dryRun) return result;

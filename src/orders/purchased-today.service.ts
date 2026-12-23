@@ -67,7 +67,6 @@ export class PurchasedTodayService {
       .where(
         and(
           eq(menu.organizationId, organizationId),
-          isNotNull(modifier.catalogModifierId),
           isNotNull(modifier.eligibleQuantity),
         ),
       );
@@ -75,7 +74,7 @@ export class PurchasedTodayService {
       this.db,
       organizationId,
       userId,
-      limited.flatMap(({ catalogModifierId }) => catalogModifierId ?? []),
+      limited.map(({ catalogModifierId }) => catalogModifierId),
     );
 
     return [...purchased].map(([modifierId, quantity]) => ({

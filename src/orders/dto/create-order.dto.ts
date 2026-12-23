@@ -31,6 +31,7 @@ import {
 } from 'class-validator';
 import { i18nValidationMessage } from 'nestjs-i18n';
 import { DINE_IN_MAX_TABLE_COUNT } from '../../common/constants/dine-in.js';
+import { MAX_ORDER_ITEM_OPTIONS } from '../../common/constants/order-item.js';
 import { IsBusinessNumber } from '../../common/decorators/is-business-number.decorator.js';
 import {
   servingTemperatureLevelEnum,
@@ -263,7 +264,7 @@ export class CreateOrderItemDto {
 
   @ApiProperty({ type: [CreateOrderItemAddOnDto] })
   @IsArray()
-  @ArrayMaxSize(20)
+  @ArrayMaxSize(MAX_ORDER_ITEM_OPTIONS)
   @ArrayUnique(({ comboGroupId, menuItemId }: CreateOrderItemAddOnDto) =>
     JSON.stringify([comboGroupId ?? null, menuItemId]),
   )

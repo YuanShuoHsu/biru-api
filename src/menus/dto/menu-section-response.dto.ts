@@ -1,7 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-
-import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
+import { ApiProperty } from '@nestjs/swagger';
 
 export class MenuSectionResponseDto {
   @ApiProperty()
@@ -10,22 +7,6 @@ export class MenuSectionResponseDto {
   @ApiProperty()
   menuId: string;
 
-  @ApiPropertyOptional()
-  parentSectionId: string | null;
-
-  @ApiProperty({
-    type: LocalizedTextDto,
-    nullable: true,
-    description: '本店分類設定列沒有名稱，名稱在 catalogSectionId 的目錄分類',
-  })
-  name: LocalizedText | null;
-
-  @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
-  description: LocalizedText | null;
-
-  @ApiProperty({ type: String, nullable: true })
-  imageUrl: string | null;
-
   @ApiProperty({
     description: '工作站；null 時沿用上層分類',
     nullable: true,
@@ -33,8 +14,8 @@ export class MenuSectionResponseDto {
   })
   kitchenStationId: string | null;
 
-  @ApiProperty({ nullable: true, type: String })
-  catalogSectionId: string | null;
+  @ApiProperty()
+  catalogSectionId: string;
 
   @ApiProperty({ description: '在本店點餐菜單隱藏這個分類與其下所有品項' })
   hidden: boolean;

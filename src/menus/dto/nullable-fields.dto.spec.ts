@@ -12,11 +12,12 @@ import { CatalogItemResponseDto } from '../../catalog/dto/catalog-item-response.
 import { CatalogModifierResponseDto } from '../../catalog/dto/catalog-modifier-response.dto.js';
 
 import { CreateOfferDto } from './create-offer.dto.js';
-import { UpdateMenuItemDto } from './update-menu-item.dto.js';
-import { UpdateMenuSectionDto } from './update-menu-section.dto.js';
+import { UpdateCatalogItemDto } from '../../catalog/dto/update-catalog-item.dto.js';
+import { UpdateCatalogSectionDto } from '../../catalog/dto/update-catalog-section.dto.js';
 import { UpdateMenuDto } from './update-menu.dto.js';
-import { UpdateModifierDto } from './update-modifier.dto.js';
-import { CreateModifierDto } from './create-modifier.dto.js';
+import { UpdateOfferDto } from './update-offer.dto.js';
+import { UpdateCatalogModifierDto } from '../../catalog/dto/update-catalog-modifier.dto.js';
+import { CreateCatalogModifierDto } from '../../catalog/dto/create-catalog-modifier.dto.js';
 
 const errorsOf = async (cls: new () => object, fields: object) =>
   (await validate(plainToInstance(cls, fields))).map(
@@ -27,12 +28,12 @@ const errorsOf = async (cls: new () => object, fields: object) =>
 @ApiExtraModels(
   CatalogItemResponseDto,
   CatalogModifierResponseDto,
-  CreateModifierDto,
+  CreateCatalogModifierDto,
   CreateOfferDto,
   UpdateMenuDto,
-  UpdateMenuItemDto,
-  UpdateMenuSectionDto,
-  UpdateModifierDto,
+  UpdateCatalogItemDto,
+  UpdateCatalogSectionDto,
+  UpdateCatalogModifierDto,
 )
 class NullableFieldsController {
   @Get()
@@ -64,41 +65,36 @@ describe('menu DTO fields cleared with null', () => {
 
   it.each([
     [UpdateMenuDto, { image: null }],
-    [UpdateMenuSectionDto, { image: null }],
+    [UpdateCatalogSectionDto, { image: null }],
+    [UpdateCatalogItemDto, { image: null }],
     [
-      UpdateMenuItemDto,
+      UpdateOfferDto,
       {
-        image: null,
-        offer: {
-          price: '100',
-          availableHours: null,
-          deliveryLeadTimeMinutes: null,
-          inventoryLevel: null,
-          eligibleQuantity: null,
-          priceSpecification: null,
-        },
+        availableHours: null,
+        deliveryLeadTimeMinutes: null,
+        inventoryLevel: null,
+        eligibleQuantity: null,
+        priceSpecification: null,
       },
     ],
-    [UpdateModifierDto, { priceAdjustment: null }],
+    [UpdateCatalogModifierDto, { priceAdjustment: null }],
   ] as const)('%o accepts null', async (cls, fields) => {
     expect(await errorsOf(cls, fields)).toEqual([]);
   });
 
   it.each([
     [UpdateMenuDto, 'image'],
-    [UpdateMenuSectionDto, 'image'],
-    [UpdateMenuItemDto, 'image'],
+    [UpdateCatalogSectionDto, 'image'],
+    [UpdateCatalogItemDto, 'image'],
     [CreateOfferDto, 'availableHours'],
     [CreateOfferDto, 'deliveryLeadTimeMinutes'],
     [CreateOfferDto, 'inventoryLevel'],
     [CreateOfferDto, 'eligibleQuantity'],
     [CreateOfferDto, 'priceSpecification'],
-    [CreateModifierDto, 'priceAdjustment'],
-    [UpdateModifierDto, 'priceAdjustment'],
-    [CreateModifierDto, 'eligibleQuantity'],
-    [UpdateModifierDto, 'eligibleQuantity'],
-    [CreateModifierDto, 'image'],
-    [UpdateModifierDto, 'image'],
+    [CreateCatalogModifierDto, 'priceAdjustment'],
+    [UpdateCatalogModifierDto, 'priceAdjustment'],
+    [CreateCatalogModifierDto, 'image'],
+    [UpdateCatalogModifierDto, 'image'],
   ] as const)('%o.%s is documented as nullable', (cls, property) => {
     expect(schemas[cls.name].properties[property].nullable).toBe(true);
   });
