@@ -31,6 +31,7 @@ import {
   OrganizationMember,
   Roles,
 } from '../menus/decorators/roles.decorator.js';
+import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interceptor.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 import {
   ApiQrCardPdf,
@@ -388,6 +389,7 @@ export class OrganizationInventoryController {
 
   @Post('recipes')
   @Roles({ inventory: ['create'] }, 'organizationSlug')
+  @UseInterceptors(MenuEventsInterceptor)
   @Audit('recipe', { response: true })
   @ApiOperation({ summary: '建立食譜' })
   createRecipe(

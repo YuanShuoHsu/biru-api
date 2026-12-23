@@ -30,7 +30,9 @@ describe('CouponsService 持券紀錄', () => {
   });
 
   beforeEach(async () => {
-    await client.exec('truncate user_coupon, coupon, "user" cascade');
+    await client.exec(
+      'truncate user_coupon, coupon, organization, "user" cascade',
+    );
     await client.query(
       `insert into "user" (id, name, email, first_name) values
         ('admin', '王小明', 'admin@example.com', '小明'),
@@ -83,6 +85,65 @@ describe('CouponsService 持券紀錄', () => {
       }),
     ]);
   });
+
+  it('列出使用時間、訂單與所屬門市，沒用過的券沒有訂單', async () => {
+    const usedAt = new Date('2026-12-01T04:00:00Z');
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, confirmation_number, order_status, payment_method, seller_id, subtotal) values
+        ('paid', '{}'::jsonb, 'pickup', 'A001', 'ON1', 'OrderProcessing', 'Credit', 'org', 100)`,
+    );
+    await db.insert(userCoupon).values(
+      [{ id: 'a-paid', orderId: 'paid', usedAt }, { id: 'b-unused' }].map(
+        (row) => ({
+          couponId: 'gift',
+          source: 'granted' as const,
+          userId: 'member',
+          ...row,
+        }),
+      ),
+    );
+
+    const { data, total } = await service.findRecipients('gift');
+
+    expect(total).toBe(2);
+    expect(data.toSorted((a, b) => a.id.localeCompare(b.id))).toMatchObject([
+      { confirmationNumber: 'ON1', organizationSlug: 'biru', usedAt },
+      {
+        confirmationNumber: null,
+        organizationSlug: null,
+        usedAt: null,
+      },
+    ]);
+  });
+
+  it.each([
+    ['2026-12-10', '2026-12-20', '2026-12-10'],
+    ['2026-12-20', '2026-12-10', '2026-12-10'],
+    [null, '2026-12-20', '2026-12-20'],
+    ['2026-12-20', null, '2026-12-20'],
+    [null, null, null],
+  ])(
+    '券到期日 %s、優惠券期限 %s 時回報 %s 到期',
+    async (expiresAt, validThrough, expected) => {
+      const toDate = (value: string | null) =>
+        value === null ? null : new Date(value);
+      await db.update(coupon).set({ validThrough: toDate(validThrough) });
+      await db.insert(userCoupon).values({
+        couponId: 'gift',
+        expiresAt: toDate(expiresAt),
+        id: 'granted',
+        source: 'granted',
+        userId: 'member',
+      });
+
+      const { data } = await service.findRecipients('gift');
+
+      expect(data[0].expiresAt).toEqual(toDate(expected));
+    },
+  );
 
   describe('狀態', () => {
     const past = new Date(Date.now() - 86_400_000);

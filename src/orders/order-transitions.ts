@@ -1,8 +1,9 @@
-import { type SQL, and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { type SQL, and, eq, isNotNull, isNull, not, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { OrderStatus, PaymentMethod } from '../db/schema/orders.js';
 import { ORDER_FLOW_STATUSES, order } from '../db/schema/orders.js';
 import { refund, type RefundChannel } from '../db/schema/refunds.js';
+import { holdsPrepaidItems } from '../prepaid-plans/prepaid-redemptions.js';
 
 import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
 import type { OrderResponseDto } from './dto/order-response.dto.js';
@@ -29,6 +30,7 @@ export interface OrderTransitionRule {
   firesOrder?: boolean;
   fromStatus: OrderStatus;
   recordsPayment?: boolean;
+  releasesPrepaidTickets?: boolean;
   restoresCoupon?: boolean;
   restoresInventory?: boolean;
   revokesPoints?: boolean;
@@ -45,6 +47,7 @@ export const isOrderDetailPrintable = (orderStatus: OrderStatus) =>
 export const CANCEL_UNPAID_ORDER: OrderTransitionRule = {
   direction: 'cancel',
   fromStatus: 'OrderPaymentDue',
+  releasesPrepaidTickets: true,
   restoresCoupon: true,
   restoresInventory: true,
   revokesPoints: true,
@@ -119,6 +122,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   {
     direction: 'cancel',
     fromStatus: 'OrderPaymentDue',
+    releasesPrepaidTickets: true,
     restoresCoupon: true,
     restoresInventory: true,
     revokesPoints: true,
@@ -133,8 +137,8 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     recordsPayment: true,
     toStatus: 'OrderProcessing',
     triggers: ['payment'],
-    // 轉異常時已還券，券可能已被別人用完，帶券的訂單不能自動補回
-    where: () => isNull(order.discountCode),
+    // 轉異常時已還優惠券與預購券，可能已被用掉，帶券的訂單不能自動補回
+    where: () => and(isNull(order.discountCode), not(holdsPrepaidItems()))!,
   },
   {
     consumesInventory: true,
@@ -147,7 +151,11 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     triggers: ['payment'],
     // 只補回逾時自動取消的；店員取消的不是顧客要的，取消時已還券的也不補回
     where: () =>
-      and(isNotNull(order.paymentExpiredAt), isNull(order.discountCode))!,
+      and(
+        isNotNull(order.paymentExpiredAt),
+        isNull(order.discountCode),
+        not(holdsPrepaidItems()),
+      )!,
   },
   // 預購券訂單沒有餐點要做：付款後直接完成，不排製作、不動庫存
   {

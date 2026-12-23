@@ -26,6 +26,7 @@ export const importErrorCodes = [
   'importRowsInvalid',
   'importSupplierNotFound',
   'importUnitCodeOnUpdate',
+  'importUnlimitedStockRecount',
   'importValueInvalid',
 ] as const;
 

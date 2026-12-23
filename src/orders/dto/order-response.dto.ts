@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { PrintJobDto } from '../../printers/dto/printer.dto.js';
 
+import { type CashCollector, cashCollectors } from '../payment-availability.js';
+
 import {
   ecpayIntegrationEnum,
   type EcpayIntegration,
@@ -111,6 +113,11 @@ export class OrderItemResponseDto {
   @ApiProperty() menuItemId: string;
   @ApiProperty() menuItemName: string;
   @ApiProperty() unitPrice: string;
+  @ApiPropertyOptional({
+    description:
+      '用預購券抵掉的品項單價，不含在 unitPrice 裡；沒有用券時為 null',
+  })
+  prepaidUnitPrice?: string | null;
   @ApiPropertyOptional() priceCurrency?: string | null;
   @ApiProperty() orderQuantity: number;
   @ApiPropertyOptional({
@@ -236,6 +243,10 @@ export class OrderResponseDto {
   @ApiPropertyOptional() discount?: string | null;
   @ApiPropertyOptional() discountCode?: string | null;
   @ApiPropertyOptional() discountCurrency?: string | null;
+  @ApiPropertyOptional({
+    description: 'discount 裡，用預購券的品項自備杯而折的金額；沒有時為 null',
+  })
+  ownCupDiscount?: string | null;
   @ApiProperty() subtotal: string;
   @ApiProperty() total: string;
   @ApiPropertyOptional({ type: OrderInvoiceDto })
@@ -265,6 +276,15 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
   'sellerId',
   'userId',
 ] as const) {
+  @ApiProperty({
+    description:
+      '現金由誰收：cashDevice 為現金機台，staff 為店員（門市沒有登記現金機台）。不是付現，或門市的現金機台都停用時為 null',
+    enum: cashCollectors,
+    enumName: 'CashCollector',
+    nullable: true,
+  })
+  cashCollector: CashCollector | null;
+
   @ApiProperty({
     description: '有還沒全部退款的自備杯飲品，客人要把杯子交給店員',
   })

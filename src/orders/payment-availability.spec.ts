@@ -1,6 +1,9 @@
 import { paymentMethodEnum } from '../db/schema/orders.js';
 
-import { paymentUnavailableReason } from './payment-availability.js';
+import {
+  cashCollectorOf,
+  paymentUnavailableReason,
+} from './payment-availability.js';
 
 const reasonsOf = (
   context: Partial<Parameters<typeof paymentUnavailableReason>[1]>,
@@ -8,7 +11,7 @@ const reasonsOf = (
   Object.fromEntries(
     paymentMethodEnum.enumValues.flatMap((method) => {
       const reason = paymentUnavailableReason(method, {
-        hasCashDevice: true,
+        cashCollector: 'cashDevice',
         isTablet: false,
         mode: 'counter',
         ...context,
@@ -17,6 +20,20 @@ const reasonsOf = (
       return reason ? [[method, reason]] : [];
     }),
   );
+
+describe('cashCollectorOf', () => {
+  it('門市沒有登記現金機台時由店員收', () => {
+    expect(cashCollectorOf([])).toBe('staff');
+  });
+
+  it('有啟用中的現金機台時由機台收', () => {
+    expect(cashCollectorOf(['inactive', 'active'])).toBe('cashDevice');
+  });
+
+  it('登記過的現金機台都停用時沒有人收', () => {
+    expect(cashCollectorOf(['inactive'])).toBeNull();
+  });
+});
 
 describe('paymentUnavailableReason', () => {
   it.each(['counter', 'dineIn', 'driveThru'] as const)(
@@ -32,8 +49,12 @@ describe('paymentUnavailableReason', () => {
     });
   });
 
-  it('門市沒有啟用中的現金機台時不能付現金', () => {
-    expect(reasonsOf({ hasCashDevice: false })).toEqual({
+  it('由店員收現金時可以付現金', () => {
+    expect(reasonsOf({ cashCollector: 'staff' })).toEqual({});
+  });
+
+  it('門市沒有人能收現金時不能付現金', () => {
+    expect(reasonsOf({ cashCollector: null })).toEqual({
       Cash: 'cashUnavailableForStore',
     });
   });

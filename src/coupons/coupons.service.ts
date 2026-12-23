@@ -94,6 +94,8 @@ import {
 
 import { isConfirmedRefund } from '../orders/counted-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
+import { orderTotalsOf } from '../orders/order-totals.js';
+import { assignPrepaidTickets } from '../prepaid-plans/prepaid-redemptions.js';
 import {
   OrderPricingService,
   sectionAncestry,
@@ -428,6 +430,7 @@ export class CouponsService {
     issueTrigger: Coupon['issueTrigger'],
     issueMinSpend: number | null,
   ): void {
+    if (issueTrigger === 'ownCup') throw badRequestError('ownCupReserved');
     if (issueTrigger === 'spend' && !issueMinSpend)
       throw badRequestError('issueMinSpendRequired');
   }
@@ -763,6 +766,7 @@ export class CouponsService {
       grantable:
         !grantRefusal(row, organizationId) &&
         !isUsedUp(row, reservedById.get(row.id) ?? 0),
+      reservedCount: reservedById.get(row.id) ?? 0,
       menuItemNames:
         row.menuItemIds?.map((id) => targetNames.items.get(id) || id) ?? null,
       menuSectionNames:
@@ -965,12 +969,20 @@ export class CouponsService {
           status,
           userEmail: user.email,
           usedAt: userCoupon.usedAt,
+          expiresAt:
+            sql<Date | null>`least(${userCoupon.expiresAt}, ${coupon.validThrough})`.mapWith(
+              userCoupon.expiresAt,
+            ),
+          confirmationNumber: order.confirmationNumber,
+          organizationSlug: organization.slug,
           createdAt: userCoupon.createdAt,
         })
         .from(userCoupon)
         .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
         .innerJoin(user, eq(user.id, userCoupon.userId))
         .leftJoin(granter, eq(granter.id, userCoupon.grantedBy))
+        .leftJoin(order, eq(order.id, userCoupon.orderId))
+        .leftJoin(organization, eq(organization.id, order.sellerId))
         .where(where)
         .orderBy(...orderBy, desc(userCoupon.id))
         .limit(limit)
@@ -995,6 +1007,8 @@ export class CouponsService {
       where: eq(coupon.id, couponId),
     });
     if (!found) throw notFoundError('couponNotFound');
+    if (found.issueTrigger === 'ownCup')
+      throw badRequestError('ownCupReserved');
 
     const pointsRedeem =
       (dto.pointsCost === undefined ? found.pointsCost : dto.pointsCost) !=
@@ -1909,20 +1923,24 @@ export class CouponsService {
       userId,
     );
 
-    const { coupon: found, discount } = await this.getApplicableCoupon(
-      org.id,
-      dto.code,
-      items,
-      userId,
-    );
+    const {
+      coupon: found,
+      discount,
+      itemDiscounts,
+    } = await this.getApplicableCoupon(org.id, dto.code, items, userId);
 
-    const subtotal = Math.round(sumOrderItems(items));
+    const { ownCupDiscount, subtotal, total } = orderTotalsOf(
+      items,
+      await assignPrepaidTickets(this.db, userId, items),
+      { discount, itemDiscounts },
+    );
 
     return {
       code: found.code,
       discount: discount.toFixed(2),
+      ownCupDiscount: ownCupDiscount.toFixed(2),
       subtotal: subtotal.toFixed(2),
-      total: (subtotal - discount).toFixed(2),
+      total: total.toFixed(2),
     };
   }
 
@@ -1987,24 +2005,30 @@ export class CouponsService {
         throw badRequestError('perUserLimitReached');
     }
 
-    const subtotal = sumOrderItems(items);
+    // 用預購券的份不能再套優惠券
+    const eligible = items.filter(({ prepaidUnitPrice }) => !prepaidUnitPrice);
+    const subtotal = sumOrderItems(eligible);
     if (found.minSubtotal && subtotal < Number(found.minSubtotal))
       throw badRequestError('minSubtotal', {
         amount: Math.round(Number(found.minSubtotal)),
       });
 
-    const quantities = discountedQuantities(found, items);
-    if (!hasRequiredSection(found, items, quantities))
+    const quantities = discountedQuantities(found, eligible);
+    if (!hasRequiredSection(found, eligible, quantities))
       throw badRequestError('requiredSectionMissing');
 
-    const lineTotals = lineTotalsOf(items, quantities);
+    const lineTotals = lineTotalsOf(eligible, quantities);
     const discount = couponDiscount(found, sum(lineTotals));
     if (discount <= 0) throw badRequestError('notApplicable');
+
+    const allocated = allocateDiscount(discount, lineTotals);
 
     return {
       coupon: found,
       discount,
-      itemDiscounts: allocateDiscount(discount, lineTotals),
+      itemDiscounts: items.map((item) =>
+        item.prepaidUnitPrice ? 0 : allocated[eligible.indexOf(item)],
+      ),
       userCouponId: voucher?.id || null,
     };
   }

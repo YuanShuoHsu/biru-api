@@ -119,7 +119,7 @@
 - 選項的加價＝`price_adjustment ?? (included_price 有值 ? max(0, 單點價 − included_price) : 0)`。單點價是 `offer.price ?? suggested_price`，不含促銷價：套餐價已是品項層級的優惠。`included_price` 設 0 時選項照單點價計，套餐品項的售價就是升級套餐的金額。
 - 選項在某間門市能不能選，看該店有沒有上架、供應狀態、點餐模式與供應時段，沒有門市層級的套餐設定。必選群組可選的品項少於 `min_selection_count` 時，套餐顯示售完，只在讀取時推算；只要還有一種點餐模式選得齊就不算售完，個別模式與供應時段由前台判斷。沒有單點價的品項不能選。
 - 同一群組同時設了品項與它的分類時，以品項那一列的 `price_adjustment` 為準。
-- 起價＝套餐售價＋各必選群組最便宜的選項加價（點餐菜單的 `minComboSurcharge`）。
+- 起價＝套餐售價＋各必選群組最便宜的選項加價（點餐菜單的 `minComboSurcharge`；各點餐模式能選的品項不同，前台用 `minComboSurchargesByMode`）。
 - 擁有者規則同加購：品牌套餐不能引用獨家品項或獨家分類。套餐不能當套餐的選項，也不能當加購。
 - 有「需含分類」的優惠券（例如生日券）不因套餐放在可折的分類而折整份套餐。
 - 選到的品項存進 `order_item.add_ons` 與 `shared_cart_item.add_ons`，不另開欄位：扣料、包材、備餐時間、限量與限購等讀加購的程式因此不必各改一次。以 `comboGroupId` 和加購區分，同一品項可以在不同群組各選一次。
@@ -415,7 +415,7 @@ PR 5b 必須在 PR 5c 之前全環境部署，否則 PR 5c 新建的覆寫列會
 
 ## 即時推播與自動售完
 
-`menuUpdated` 只送到單一門市的房間（`src/events/events.gateway.ts:189-192`），來源有三個：平台管理員的目錄寫入、`MenuEventsInterceptor` 在每個非 GET 請求後以 `request.organizationId` 呼叫 `MenuStockService.refresh(organizationId, true)`（`menu-events.interceptor.ts:18-30`），以及還原菜單資料後（`deleted-records.service.ts:574-577`）。
+`menuUpdated` 只送到單一門市的房間（`src/events/events.gateway.ts:189-192`），來源有三個：平台管理員的目錄寫入、`MenuEventsInterceptor` 在每個非 GET 請求後以 `request.organizationId` 呼叫 `MenuStockService.refresh(organizationId, true)`（`menu-events.interceptor.ts:18-30`），以及還原菜單資料、食譜與食譜材料後（`deleted-records.service.ts:574-577`）。
 
 - 平台管理員的目錄端點沒有 `request.organizationId`，不掛攔截器，寫入後由 `CatalogMenuEventsService`（`src/catalog/catalog-menu-events.service.ts`）找出有上架受影響品項的門市（分類含子孫分類；分類、客製群組與選項的變更則找有上架其下任一品項的門市），逐一 `refresh(organizationId, true)`。加購只顯示門市自己有上架的目標品項，所以不另外查。不影響點餐菜單的端點（刪除分類、品項、群組，新建品項與群組，升級品項與群組，群組排序）不推；新建分類只可能改變它和門市獨家分類的相對順序，也不推。
 - 門市獨家端點與上架端點照舊由攔截器處理。

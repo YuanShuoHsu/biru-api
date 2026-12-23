@@ -1228,17 +1228,30 @@ describe('OrderPricingService.quoteOrderItems', () => {
       ),
     ).resolves.toEqual({
       items: [
-        { amount: '200.50', unavailable: null, unitPrice: '100.25' },
+        {
+          amount: '200.50',
+          prepaidDiscount: '0.00',
+          unavailable: null,
+          unitPrice: '100.25',
+        },
         {
           amount: null,
+          prepaidDiscount: null,
           unavailable: {
             code: 'menuChanged',
             message: 'common.orders.menuChanged',
           },
           unitPrice: null,
         },
-        { amount: '100.25', unavailable: null, unitPrice: '100.25' },
+        {
+          amount: '100.25',
+          prepaidDiscount: '0.00',
+          unavailable: null,
+          unitPrice: '100.25',
+        },
       ],
+      ownCupCouponQuantity: 0,
+      ownCupDiscount: '0.00',
       subtotal: '301.00',
     });
   });
@@ -1284,8 +1297,15 @@ describe('OrderPricingService.quoteOrderItems', () => {
 
     expect(quote).toEqual({
       items: [
-        { amount: '285.00', unavailable: null, unitPrice: ordered.unitPrice },
+        {
+          amount: '285.00',
+          prepaidDiscount: '0.00',
+          unavailable: null,
+          unitPrice: ordered.unitPrice,
+        },
       ],
+      ownCupCouponQuantity: 0,
+      ownCupDiscount: '0.00',
       subtotal: '285.00',
     });
   });
@@ -1304,7 +1324,12 @@ describe('OrderPricingService.quoteOrderItems', () => {
 
     await expect(
       service.quoteOrderItems('org', [], 'counter'),
-    ).resolves.toEqual({ items: [], subtotal: '0.00' });
+    ).resolves.toEqual({
+      items: [],
+      ownCupCouponQuantity: 0,
+      ownCupDiscount: '0.00',
+      subtotal: '0.00',
+    });
     expect(findTakeawayPackaging).not.toHaveBeenCalled();
   });
 });

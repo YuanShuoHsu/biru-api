@@ -799,7 +799,9 @@ export class EcpayOrderInvoiceService {
     seller: SellerAddress;
     total: string;
   }): IssuePayload {
-    const { customer, invoice: data, items, seller } = found;
+    const { customer, invoice: data, seller } = found;
+    // 整份用預購券抵掉的品項在買券時已開過發票
+    const items = found.items.filter(({ unitPrice }) => Number(unitPrice) > 0);
 
     const itemCents = items.map((item) =>
       lineAmountCents(item.unitPrice, item.orderQuantity),

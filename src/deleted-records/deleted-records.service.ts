@@ -268,6 +268,7 @@ const MENU_TABLES = new Set<string>([
   'offer',
   'modifier',
 ]);
+const MENU_LABEL_TABLES = new Set<string>(['recipe', 'recipe_ingredient']);
 
 const isRestorable = (table: string): table is RestorableTable =>
   (RESTORABLE_TABLES as readonly string[]).includes(table);
@@ -732,7 +733,10 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     restored: Row[],
     organizationId: string | null,
   ): Promise<string[]> {
-    if (MENU_TABLES.has(root.tableName))
+    if (
+      MENU_TABLES.has(root.tableName) ||
+      MENU_LABEL_TABLES.has(root.tableName)
+    )
       return organizationId ? [organizationId] : [];
 
     const menuIds = restored.flatMap(({ tableName, data }) =>

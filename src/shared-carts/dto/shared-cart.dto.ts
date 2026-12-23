@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { Transform, Type } from 'class-transformer';
 import {
@@ -73,17 +73,22 @@ export class JoinSharedCartDto extends CreateSharedCartDto {
   code: string;
 }
 
+// 預購券是下單者自己的，共享點餐單的品項由不同人結帳，先不支援
+export class SharedCartItemDto extends OmitType(CreateOrderItemDto, [
+  'prepaidQuantity',
+] as const) {}
+
 export class AddSharedCartItemsDto {
   @ApiProperty({
     description: `可一次加入多筆（例如帶入自己的購物車）；整張單最多 ${SHARED_CART_MAX_ITEMS} 筆`,
-    type: [CreateOrderItemDto],
+    type: [SharedCartItemDto],
   })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(SHARED_CART_MAX_ITEMS)
   @ValidateNested({ each: true })
-  @Type(() => CreateOrderItemDto)
-  items: CreateOrderItemDto[];
+  @Type(() => SharedCartItemDto)
+  items: SharedCartItemDto[];
 
   @ApiPropertyOptional({
     description:

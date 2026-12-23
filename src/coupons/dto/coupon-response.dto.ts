@@ -74,6 +74,11 @@ class CouponListItemDto extends CouponResponseDto {
     description: '這個列表端點對應的發放端點目前會接受（啟用、未過期、未發完）',
   })
   grantable: boolean;
+  @ApiProperty({
+    description:
+      '已在會員錢包、未使用且未過券自己到期日的張數；和 usedCount 一起計入 totalLimit',
+  })
+  reservedCount: number;
 }
 
 export class CouponListResponseDto {
@@ -205,6 +210,25 @@ class CouponRecipientResponseDto {
   status: CouponRecipientStatus;
   @ApiProperty() userEmail: string;
   @ApiPropertyOptional({ nullable: true }) usedAt?: Date | null;
+  @ApiProperty({
+    description:
+      '實際到期時間：券自己的到期日與優惠券使用期限取較早者；都沒有時為 null',
+    nullable: true,
+    type: Date,
+  })
+  expiresAt: Date | null;
+  @ApiProperty({
+    description: '使用這張券的訂單的訂單編號；未使用或訂單已刪除時為 null',
+    nullable: true,
+    type: String,
+  })
+  confirmationNumber: string | null;
+  @ApiProperty({
+    description: '使用這張券的訂單所屬門市；未使用或訂單已刪除時為 null',
+    nullable: true,
+    type: String,
+  })
+  organizationSlug: string | null;
   @ApiProperty() createdAt: Date;
 }
 

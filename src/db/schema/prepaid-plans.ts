@@ -11,12 +11,13 @@ import {
   pgTable,
   text,
   timestamp,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 import { catalogItem } from './catalog.js';
 import { timestamps } from './columns.helpers.js';
 import type { LocalizedText } from './enums.js';
-import { order } from './orders.js';
+import { order, orderItem } from './orders.js';
 
 export const prepaidPlan = pgTable(
   'prepaid_plan',
@@ -75,6 +76,7 @@ export type PrepaidPurchase = typeof prepaidPurchase.$inferSelect;
 export const prepaidTicketTypeEnum = pgEnum('prepaid_ticket_type', [
   'paid',
   'gift',
+  'replacement',
 ]);
 export type PrepaidTicketType =
   (typeof prepaidTicketTypeEnum.enumValues)[number];
@@ -97,12 +99,41 @@ export const prepaidTicket = pgTable(
       .references(() => prepaidPurchase.orderId, { onDelete: 'restrict' }),
     type: prepaidTicketTypeEnum('type').notNull(),
     status: prepaidTicketStatusEnum('status').notNull().default('unused'),
-    // 贈送的券不經過綠界，沒有券號與核銷代碼
+    // 只有付費的券經過綠界，其他沒有券號與核銷代碼
     ticketNo: text('ticket_no').unique(),
     writeOffNo: text('write_off_no'),
+    // 核銷隔天才取消，綠界不能還原，改補一張給客人
+    replacesTicketId: text('replaces_ticket_id')
+      .unique()
+      .references((): AnyPgColumn => prepaidTicket.id, {
+        onDelete: 'restrict',
+      }),
+    // 下單就保留這張券，餐點可取時才核銷
+    redemptionItemId: text('redemption_item_id').references(
+      () => orderItem.id,
+      { onDelete: 'restrict' },
+    ),
+    ownCupCouponQuantity: integer('own_cup_coupon_quantity')
+      .notNull()
+      .default(0),
+    redeemRequestedAt: timestamp('redeem_requested_at'),
+    redeemedAt: timestamp('redeemed_at'),
+    reversalRequestedAt: timestamp('reversal_requested_at'),
+    settleCheckedAt: timestamp('settle_checked_at'),
+    settleError: text('settle_error'),
     ...timestamps,
   },
-  (table) => [index('prepaidTicket_orderId_idx').on(table.orderId)],
+  (table) => [
+    index('prepaidTicket_orderId_idx').on(table.orderId),
+    index('prepaidTicket_redemptionItemId_idx')
+      .on(table.redemptionItemId)
+      .where(sql`${table.redemptionItemId} is not null`),
+    index('prepaidTicket_unsettled_idx')
+      .on(table.settleCheckedAt)
+      .where(
+        sql`${table.redemptionItemId} is not null and (${table.redeemedAt} is null or ${table.reversalRequestedAt} is not null)`,
+      ),
+  ],
 ).enableRLS();
 
 export type PrepaidTicket = typeof prepaidTicket.$inferSelect;

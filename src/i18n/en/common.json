@@ -234,6 +234,7 @@
     "notGrantable": "This coupon is not exclusive to your store and cannot be granted",
     "notYetValid": "This promo code is not yet valid",
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
+    "ownCupReserved": "Own-cup coupons are issued by the system and cannot be created or edited",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
@@ -309,6 +310,7 @@
     "importRowsInvalid": "Some rows have errors, so nothing in the file was saved. Fix them and import again.",
     "importSupplierNotFound": "No supplier has this name. Create the supplier first or check the name.",
     "importUnitCodeOnUpdate": "The unit of an existing ingredient cannot be changed by import, because its stock and recipe quantities are not converted. Edit the ingredient in the admin console instead.",
+    "importUnlimitedStockRecount": "Stock tracking cannot be turned back on by import for an ingredient with unlimited stock, because its stock has to be recounted at the same time. Edit the ingredient in the admin console instead.",
     "importValueInvalid": "The value in the \"{column}\" column is invalid."
   },
   "inventory": {
@@ -360,6 +362,7 @@
     "receiptQuantityRequired": "Enter either the number of packages or the quantity for each item",
     "receiptSourcedIngredient": "This ingredient is made from a source recipe. Record it as a batch instead of receiving it",
     "receiptSupplierMismatch": "The supplier doesn't match the purchase order's supplier",
+    "recipeInUseAsPackaging": "This recipe is still used for takeaway packaging. Choose another recipe or clear it there first",
     "recipeInUseAsSource": "These house-made ingredients still use this recipe as their source recipe: {names}. Unlink it from them first",
     "recipeIngredientExists": "This ingredient has already been added",
     "recipeIngredientNotFound": "This recipe ingredient wasn't found. It may have been removed",
@@ -509,6 +512,8 @@
     "discount": "Discount",
     "notInvoice": "Not a uniform invoice; not valid for the invoice lottery",
     "orderNumber": "Order {orderNumber}",
+    "ownCupDiscount": "Own-cup discount",
+    "prepaid": "Prepaid voucher used",
     "refunded": "Refunded",
     "refundedQuantity": "{quantity} refunded",
     "servingTemperatureLevels": {
@@ -586,6 +591,9 @@
     "pickupTooCloseToClosing": "This pickup time is too close to closing. Please choose another time.",
     "pickupTooFarAhead": "This pickup time is too far in advance. Please choose another time.",
     "pickupTooSoon": "This pickup time is too soon to prepare your order. Please choose another time.",
+    "prepaidQuantityInvalid": "You cannot use more vouchers than the quantity of this item",
+    "prepaidTicketMembersOnly": "Please sign in to use your prepaid vouchers",
+    "prepaidTicketsInsufficient": "You do not have enough vouchers for \"{name}\". Please use fewer vouchers",
     "qrCardPdfTooLong": "The store name is too long to fit the QR code on the card. Shorten the store name and try again",
     "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card PDF: {text}. Edit the text and try again",
     "statusChanged": "The order status has changed. Refresh and try again.",
@@ -616,7 +624,6 @@
   "prepaidPlans": {
     "catalogItemDiscontinued": "The brand has stopped supplying this item, so it cannot have a prepaid plan",
     "catalogItemNotFound": "This brand catalog item was not found. Items exclusive to one store cannot have a prepaid plan",
-    "comboUnsupported": "Combos cannot have a prepaid plan yet",
     "inUse": "Someone has already bought this plan, so it cannot be deleted. Take it off sale instead",
     "notFound": "This prepaid plan was not found",
     "unavailable": "This prepaid plan cannot be bought at this store right now"
