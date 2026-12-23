@@ -147,7 +147,7 @@ describe('預購券的方案、購買與發行', () => {
        insert into catalog_item (id, name, owner_organization_id) values ('local', '{"zh-TW":"門市限定"}', 'org');
        insert into catalog_item (id, name, discontinued) values ('old', '{"zh-TW":"舊品"}', true);
        insert into catalog_item_combo_group (id, catalog_item_id, display_name) values ('drink', 'set', '{"zh-TW":"飲品"}');
-       insert into menu_item (id, menu_id, name, catalog_item_id) values ('latte-row', 'menu', '{"zh-TW":"拿鐵"}', 'latte');
+       insert into menu_item (id, menu_id, catalog_item_id) values ('latte-row', 'menu', 'latte');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte-row', 120, now());`,
     );
   }, 60_000);
