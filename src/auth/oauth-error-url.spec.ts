@@ -14,6 +14,7 @@ import { authDatabase, createAuth } from './index.js';
 
 const BASE_URL = 'http://localhost:3001';
 const NEXT_URL = 'https://shop.example.com';
+const NEXT_ADMIN_URL = 'https://admin.example.com';
 
 describe('Google 登入失敗時導回的頁面', () => {
   let client: PGlite;
@@ -22,6 +23,7 @@ describe('Google 登入失敗時導回的頁面', () => {
 
   beforeAll(async () => {
     vi.stubEnv('NEXT_URL', NEXT_URL);
+    vi.stubEnv('NEXT_ADMIN_URL', NEXT_ADMIN_URL);
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
