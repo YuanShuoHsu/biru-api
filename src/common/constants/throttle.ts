@@ -1,5 +1,6 @@
 import type { ExecutionContext } from '@nestjs/common';
 import {
+  hours,
   minutes,
   normalizeIp,
   type ThrottlerGetTrackerFunction,
@@ -30,6 +31,16 @@ export const THROTTLERS: ThrottlerOptions[] = [
   { name: ANONYMOUS_THROTTLER, ...perRouteOnly },
   { name: HOURLY_THROTTLER, ...perRouteOnly },
 ];
+
+export const IN_STORE_READ_THROTTLE = {
+  default: { limit: 600, ttl: minutes(1) },
+};
+
+export const IN_STORE_ORDER_THROTTLE = {
+  ...IN_STORE_READ_THROTTLE,
+  [ANONYMOUS_THROTTLER]: { limit: 120, ttl: minutes(1) },
+  [HOURLY_THROTTLER]: { limit: 600, ttl: hours(1) },
+};
 
 export const throttleTracker = (
   auth: AuthService<Auth>,

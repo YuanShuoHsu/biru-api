@@ -21,7 +21,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { hours, minutes, Throttle } from '@nestjs/throttler';
+import { minutes, Throttle } from '@nestjs/throttler';
 import {
   AllowAnonymous,
   Session,
@@ -32,8 +32,8 @@ import type { Request, Response } from 'express';
 import { I18nLang } from 'nestjs-i18n';
 import type { Auth } from '../auth/index.js';
 import {
-  ANONYMOUS_THROTTLER,
-  HOURLY_THROTTLER,
+  IN_STORE_ORDER_THROTTLE,
+  IN_STORE_READ_THROTTLE,
 } from '../common/constants/throttle.js';
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
@@ -109,10 +109,7 @@ export class OrdersController {
   ) {}
 
   @Post()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiHeader({
     description: '同一次結帳重試請帶同一把鍵，重送會回傳既有訂單',
     name: 'Idempotency-Key',
@@ -216,6 +213,7 @@ export class OrdersController {
   }
 
   @Get('board')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @ApiOperation({ summary: '查詢顧客端取餐號碼牌（公開）' })
   findBoard(
     @Param('organizationSlug') organizationSlug: string,
@@ -224,6 +222,7 @@ export class OrdersController {
   }
 
   @Get('board/admin')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '查詢後台訂單看板' })
   findAdminBoard(
@@ -233,6 +232,7 @@ export class OrdersController {
   }
 
   @Get('kitchen')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOperation({
     summary: '查詢廚房顯示的已開始製作訂單（依開始製作時間排序）',
@@ -246,6 +246,7 @@ export class OrdersController {
   }
 
   @Get('prep-estimate')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @ApiOperation({ summary: '查詢目前出餐約需幾分鐘（公開）' })
   findPrepEstimate(
     @Param('organizationSlug') organizationSlug: string,
@@ -280,6 +281,7 @@ export class OrdersController {
   }
 
   @Get(':orderId')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @ApiOperation({ summary: '查詢訂單' })
   @ApiQuery({ name: 'accessToken', required: false, type: String })
   findOne(

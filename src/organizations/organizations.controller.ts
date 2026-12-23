@@ -13,12 +13,14 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   AllowAnonymous,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
+import { IN_STORE_READ_THROTTLE } from '../common/constants/throttle.js';
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
@@ -57,6 +59,7 @@ export class OrganizationsController {
   }
 
   @Get(':slug')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @ApiOperation({ summary: '查詢組織；舊 slug 也查得到，回傳的 slug 為現行值' })
   @ApiOkResponse({ type: OrganizationDetailResponseDto })
   async findOne(
