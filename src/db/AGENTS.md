@@ -23,7 +23,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見 `src/reports/AGENTS.md`）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見 `src/inventory/AGENTS.md`）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見 `src/inventory/AGENTS.md`）
 - `waitlist.ts` — `waitlistTicket`；自取與候位的時間、人數分組規則是全品牌常數（`src/common/constants/pickup.ts`、`src/waitlist/waitlist-rules.ts`），不要加回門市欄位（#842）
 - `printers.ts` — `printer`（`purpose` 目前只有發票，`name`、`is_default`、`kitchen_station_id` 留給 #696 的標籤印表機；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
-- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null，還原時由 `src/deleted-records/set-null-references.ts` 接回仍為 null 的列，`supplier` 亦同）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
+- `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null，還原時由 `src/deleted-records/set-null-references.ts` 接回仍為 null 的列，`supplier` 與 `menuItem` 亦同）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）
 - `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）

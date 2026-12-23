@@ -648,7 +648,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
 
           await this.insertRows(tx, restored);
-          await this.relink(tx, root, actor);
+          for (const row of restored) await this.relink(tx, row, actor);
           await tx.delete(deletedRecord).where(
             inArray(
               deletedRecord.id,
@@ -713,8 +713,11 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     }
   }
 
-  private async relink(tx: Transaction, root: Row, actor: Actor) {
-    const { ingredient: ingredientIds = [] } = await relinkReferences(tx, root);
+  private async relink(tx: Transaction, parent: Row, actor: Actor) {
+    const { ingredient: ingredientIds = [] } = await relinkReferences(
+      tx,
+      parent,
+    );
     if (!ingredientIds.length) return;
 
     const ingredients = await tx
