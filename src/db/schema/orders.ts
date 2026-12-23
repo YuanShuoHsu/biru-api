@@ -26,6 +26,7 @@ import {
 } from './enums.js';
 import { invoice } from './invoices.js';
 import { organization } from './organizations.js';
+import { prepaidPlan, prepaidPurchase } from './prepaid-plans.js';
 import type { SharedCartAvatar } from './shared-carts.js';
 import { user } from './users.js';
 
@@ -163,6 +164,10 @@ export const order = pgTable(
     unattendedNotifiedAt: timestamp('unattended_notified_at'),
     // 不設外鍵：共享單閒置兩小時就刪除，之後仍要靠這個 id 認出同一群組的各輪訂單
     sharedCartId: text('shared_cart_id'),
+    prepaidPlanId: text('prepaid_plan_id').references(
+      (): AnyPgColumn => prepaidPlan.id,
+      { onDelete: 'restrict' },
+    ),
     // https://schema.org/customer
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',
@@ -185,6 +190,9 @@ export const order = pgTable(
     ),
     index('order_sellerId_readyAt_idx').on(table.sellerId, table.readyAt),
     index('order_sharedCartId_idx').on(table.sharedCartId),
+    index('order_prepaidPlanId_idx')
+      .on(table.prepaidPlanId)
+      .where(sql`${table.prepaidPlanId} is not null`),
     index('order_sellerId_pointsUnsettled_idx')
       .on(table.sellerId)
       .where(
@@ -259,6 +267,11 @@ export const orderRelations = relations(order, ({ one, many }) => ({
     fields: [order.userId],
     references: [user.id],
   }),
+  prepaidPlan: one(prepaidPlan, {
+    fields: [order.prepaidPlanId],
+    references: [prepaidPlan.id],
+  }),
+  prepaidPurchase: one(prepaidPurchase),
   invoices: many(invoice),
   items: many(orderItem),
 }));

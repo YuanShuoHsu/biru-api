@@ -185,6 +185,18 @@ const assertTeamNameNotBlank = (name: unknown) => {
     throw new APIError('BAD_REQUEST', { message: 'name is required' });
 };
 
+// 識別碼直接組成網址與印出的 QR code，前台 proxy 也不處理含 . 的路徑
+const ORGANIZATION_SLUG = /^(?=.*[a-zA-Z])[\p{L}\p{M}\p{N}_-]+$/u;
+
+const assertSlugFormat = (slug: unknown) => {
+  if (typeof slug !== 'string' || !ORGANIZATION_SLUG.test(slug))
+    throw new APIError('BAD_REQUEST', {
+      message:
+        'slug must contain an English letter and only letters, numbers, hyphens and underscores',
+      code: 'INVALID_ORGANIZATION_SLUG',
+    });
+};
+
 const assertSlugAvailable = async (slug: unknown, organizationId?: string) => {
   if (typeof slug !== 'string') return;
 
@@ -550,6 +562,7 @@ export const createAuth = (
             assertOrganizationDeletable(target.id),
           beforeCreateOrganization: async ({ organization: data }) => {
             assertValidOrganizationInput(data);
+            assertSlugFormat(data.slug);
             await assertSlugAvailable(data.slug);
 
             return {
@@ -570,6 +583,7 @@ export const createAuth = (
               data.slug !== undefined &&
               data.slug !== current.slug
             ) {
+              assertSlugFormat(data.slug);
               await assertSlugAvailable(data.slug, current.id);
               await authDb()
                 .insert(schema.organizationSlugHistory)

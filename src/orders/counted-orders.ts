@@ -1,4 +1,14 @@
-import { type SQL, and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import {
+  type SQL,
+  and,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import { order, orderItem, type OrderStatus } from '../db/schema/orders.js';
 import { refund, type RefundStatus } from '../db/schema/refunds.js';
 
@@ -48,6 +58,8 @@ export const orderItemMovements = (
   WHERE ${and(
     eq(order.sellerId, organizationId),
     isCountedOrder,
+    // 預購券在兌換時才算賣出餐點，購買時不算
+    isNull(order.prepaidPlanId),
     gte(COUNTED_AT, utcTimestampParam(from)),
     to && lt(COUNTED_AT, utcTimestampParam(to)),
   )}

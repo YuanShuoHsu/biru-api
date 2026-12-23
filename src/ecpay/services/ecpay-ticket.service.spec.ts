@@ -70,6 +70,73 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe('EcpayTicketService 通知', () => {
+  const notify = (data: unknown, overrides: Record<string, unknown> = {}) => {
+    const json = JSON.stringify(data);
+
+    return {
+      PlatformID: null,
+      MerchantID: config.ECPAY_BASE_MERCHANT_ID,
+      RqHeader: { Timestamp: 1735704000 },
+      Data: encryptData(
+        encodeURIComponent(json),
+        config.ECPAY_TICKET_HASH_KEY,
+        config.ECPAY_TICKET_HASH_IV,
+      ),
+      CheckMacValue: service.generateCheckMacValue(json),
+      ...overrides,
+    };
+  };
+
+  it('驗證通過時回傳特店交易編號', () => {
+    expect(
+      service.parseNotification(
+        notify({ MerchantTradeNo: 'PAY1', RefundAmount: 100 }),
+      ),
+    ).toEqual({ MerchantTradeNo: 'PAY1' });
+  });
+
+  it.each([
+    ['檢查碼不符', notify({ MerchantTradeNo: 'PAY1' }, { CheckMacValue: 'X' })],
+    ['別的特店', notify({ MerchantTradeNo: 'PAY1' }, { MerchantID: '1' })],
+    ['無法解密', notify({ MerchantTradeNo: 'PAY1' }, { Data: 'AAAA' })],
+    ['沒有交易編號', notify({ RefundAmount: 100 })],
+    ['不是物件', 'PAY1'],
+  ])('%s時不採用', (_, body) => {
+    expect(service.parseNotification(body)).toBeNull();
+  });
+
+  it('沒有設定金鑰時不採用', () => {
+    expect(
+      serviceWith({
+        ...config,
+        ECPAY_TICKET_HASH_IV: undefined,
+        ECPAY_TICKET_HASH_KEY: undefined,
+      }).parseNotification(notify({ MerchantTradeNo: 'PAY1' })),
+    ).toBeNull();
+  });
+
+  it('回應加密並附檢查碼', () => {
+    const reply = service.toNotificationReply(true);
+    const json = decodeUrlEncoded(
+      decryptData(
+        reply.Data!,
+        config.ECPAY_TICKET_HASH_KEY,
+        config.ECPAY_TICKET_HASH_IV,
+      ),
+    );
+
+    expect(reply).toMatchObject({
+      CheckMacValue: service.generateCheckMacValue(json),
+      MerchantID: config.ECPAY_BASE_MERCHANT_ID,
+      RpHeader: { Timestamp: 1735704000 },
+      TransCode: 1,
+    });
+    expect(JSON.parse(json)).toMatchObject({ RtnCode: 1 });
+    expect(service.toNotificationReply(false).TransCode).not.toBe(1);
+  });
+});
+
 describe('EcpayTicketService.generateCheckMacValue', () => {
   it('和官方文件的範例一致', () => {
     expect(

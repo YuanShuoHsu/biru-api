@@ -1,5 +1,5 @@
 {
-  "id": "f6b20e85-3359-4a40-ab48-de8a06a884aa",
+  "id": "38533545-3f10-4e2f-b89d-d2af1a93b0ec",
   "prevId": "5841c720-4141-48bd-b1de-5d4dd7f9c1e5",
   "version": "7",
   "dialect": "postgresql",
@@ -3900,303 +3900,6 @@
       },
       "isRLSEnabled": true
     },
-    "public.catalog_item_combo_choice": {
-      "name": "catalog_item_combo_choice",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "catalog_item_combo_group_id": {
-          "name": "catalog_item_combo_group_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "choice_catalog_item_id": {
-          "name": "choice_catalog_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "choice_catalog_section_id": {
-          "name": "choice_catalog_section_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "price_adjustment": {
-          "name": "price_adjustment",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "catalogItemComboChoice_choiceCatalogItemId_idx": {
-          "name": "catalogItemComboChoice_choiceCatalogItemId_idx",
-          "columns": [
-            {
-              "expression": "choice_catalog_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "catalogItemComboChoice_choiceCatalogSectionId_idx": {
-          "name": "catalogItemComboChoice_choiceCatalogSectionId_idx",
-          "columns": [
-            {
-              "expression": "choice_catalog_section_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "catalogItemComboChoice_groupId_choiceCatalogItemId_uidx": {
-          "name": "catalogItemComboChoice_groupId_choiceCatalogItemId_uidx",
-          "columns": [
-            {
-              "expression": "catalog_item_combo_group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "choice_catalog_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "catalogItemComboChoice_groupId_choiceCatalogSectionId_uidx": {
-          "name": "catalogItemComboChoice_groupId_choiceCatalogSectionId_uidx",
-          "columns": [
-            {
-              "expression": "catalog_item_combo_group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "choice_catalog_section_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "catalog_item_combo_choice_catalog_item_combo_group_id_catalog_item_combo_group_id_fk": {
-          "name": "catalog_item_combo_choice_catalog_item_combo_group_id_catalog_item_combo_group_id_fk",
-          "tableFrom": "catalog_item_combo_choice",
-          "tableTo": "catalog_item_combo_group",
-          "columnsFrom": [
-            "catalog_item_combo_group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "catalog_item_combo_choice_choice_catalog_item_id_catalog_item_id_fk": {
-          "name": "catalog_item_combo_choice_choice_catalog_item_id_catalog_item_id_fk",
-          "tableFrom": "catalog_item_combo_choice",
-          "tableTo": "catalog_item",
-          "columnsFrom": [
-            "choice_catalog_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "catalog_item_combo_choice_choice_catalog_section_id_catalog_section_id_fk": {
-          "name": "catalog_item_combo_choice_choice_catalog_section_id_catalog_section_id_fk",
-          "tableFrom": "catalog_item_combo_choice",
-          "tableTo": "catalog_section",
-          "columnsFrom": [
-            "choice_catalog_section_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "catalogItemComboChoice_one_target": {
-          "name": "catalogItemComboChoice_one_target",
-          "value": "num_nonnulls(\"catalog_item_combo_choice\".\"choice_catalog_item_id\", \"catalog_item_combo_choice\".\"choice_catalog_section_id\") = 1"
-        },
-        "catalogItemComboChoice_price_adjustment": {
-          "name": "catalogItemComboChoice_price_adjustment",
-          "value": "\"catalog_item_combo_choice\".\"price_adjustment\" >= 0"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.catalog_item_combo_group": {
-      "name": "catalog_item_combo_group",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "catalog_item_id": {
-          "name": "catalog_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "display_name": {
-          "name": "display_name",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "min_selection_count": {
-          "name": "min_selection_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "max_selection_count": {
-          "name": "max_selection_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "included_price": {
-          "name": "included_price",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "catalogItemComboGroup_catalogItemId_idx": {
-          "name": "catalogItemComboGroup_catalogItemId_idx",
-          "columns": [
-            {
-              "expression": "catalog_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "catalog_item_combo_group_catalog_item_id_catalog_item_id_fk": {
-          "name": "catalog_item_combo_group_catalog_item_id_catalog_item_id_fk",
-          "tableFrom": "catalog_item_combo_group",
-          "tableTo": "catalog_item",
-          "columnsFrom": [
-            "catalog_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "catalogItemComboGroup_selection_count": {
-          "name": "catalogItemComboGroup_selection_count",
-          "value": "\"catalog_item_combo_group\".\"min_selection_count\" >= 0 AND \"catalog_item_combo_group\".\"max_selection_count\" >= 1 AND \"catalog_item_combo_group\".\"min_selection_count\" <= \"catalog_item_combo_group\".\"max_selection_count\""
-        },
-        "catalogItemComboGroup_included_price": {
-          "name": "catalogItemComboGroup_included_price",
-          "value": "\"catalog_item_combo_group\".\"included_price\" >= 0"
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.catalog_item_excluded_modifier": {
       "name": "catalog_item_excluded_modifier",
       "schema": "",
@@ -4954,14 +4657,8 @@
           "name": "started_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "default": "now()"
-        },
-        "reminded_at": {
-          "name": "reminded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "completed_at": {
           "name": "completed_at",
@@ -9398,120 +9095,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.invoice_filing_reminder": {
-      "name": "invoice_filing_reminder",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period": {
-          "name": "period",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "invoice_filing_reminder_recipient_uidx": {
-          "name": "invoice_filing_reminder_recipient_uidx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "invoice_filing_reminder_userId_idx": {
-          "name": "invoice_filing_reminder_userId_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "invoice_filing_reminder_organization_id_organization_id_fk": {
-          "name": "invoice_filing_reminder_organization_id_organization_id_fk",
-          "tableFrom": "invoice_filing_reminder",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "invoice_filing_reminder_user_id_user_id_fk": {
-          "name": "invoice_filing_reminder_user_id_user_id_fk",
-          "tableFrom": "invoice_filing_reminder",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
     "public.invoice_print_job": {
       "name": "invoice_print_job",
       "schema": "",
@@ -11443,6 +11026,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "prepaid_plan_id": {
+          "name": "prepaid_plan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "text",
@@ -11642,6 +11231,22 @@
           "method": "btree",
           "with": {}
         },
+        "order_prepaidPlanId_idx": {
+          "name": "order_prepaidPlanId_idx",
+          "columns": [
+            {
+              "expression": "prepaid_plan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"order\".\"prepaid_plan_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "order_sellerId_pointsUnsettled_idx": {
           "name": "order_sellerId_pointsUnsettled_idx",
           "columns": [
@@ -11764,6 +11369,19 @@
           "tableTo": "organization",
           "columnsFrom": [
             "seller_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "order_prepaid_plan_id_prepaid_plan_id_fk": {
+          "name": "order_prepaid_plan_id_prepaid_plan_id_fk",
+          "tableFrom": "order",
+          "tableTo": "prepaid_plan",
+          "columnsFrom": [
+            "prepaid_plan_id"
           ],
           "columnsTo": [
             "id"
@@ -18367,6 +17985,735 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.catalog_item_combo_choice": {
+      "name": "catalog_item_combo_choice",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "catalog_item_combo_group_id": {
+          "name": "catalog_item_combo_group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "choice_catalog_item_id": {
+          "name": "choice_catalog_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "choice_catalog_section_id": {
+          "name": "choice_catalog_section_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_adjustment": {
+          "name": "price_adjustment",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "catalogItemComboChoice_choiceCatalogItemId_idx": {
+          "name": "catalogItemComboChoice_choiceCatalogItemId_idx",
+          "columns": [
+            {
+              "expression": "choice_catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "catalogItemComboChoice_choiceCatalogSectionId_idx": {
+          "name": "catalogItemComboChoice_choiceCatalogSectionId_idx",
+          "columns": [
+            {
+              "expression": "choice_catalog_section_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "catalogItemComboChoice_groupId_choiceCatalogItemId_uidx": {
+          "name": "catalogItemComboChoice_groupId_choiceCatalogItemId_uidx",
+          "columns": [
+            {
+              "expression": "catalog_item_combo_group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "choice_catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "catalogItemComboChoice_groupId_choiceCatalogSectionId_uidx": {
+          "name": "catalogItemComboChoice_groupId_choiceCatalogSectionId_uidx",
+          "columns": [
+            {
+              "expression": "catalog_item_combo_group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "choice_catalog_section_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "catalog_item_combo_choice_catalog_item_combo_group_id_catalog_item_combo_group_id_fk": {
+          "name": "catalog_item_combo_choice_catalog_item_combo_group_id_catalog_item_combo_group_id_fk",
+          "tableFrom": "catalog_item_combo_choice",
+          "tableTo": "catalog_item_combo_group",
+          "columnsFrom": [
+            "catalog_item_combo_group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "catalog_item_combo_choice_choice_catalog_item_id_catalog_item_id_fk": {
+          "name": "catalog_item_combo_choice_choice_catalog_item_id_catalog_item_id_fk",
+          "tableFrom": "catalog_item_combo_choice",
+          "tableTo": "catalog_item",
+          "columnsFrom": [
+            "choice_catalog_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "catalog_item_combo_choice_choice_catalog_section_id_catalog_section_id_fk": {
+          "name": "catalog_item_combo_choice_choice_catalog_section_id_catalog_section_id_fk",
+          "tableFrom": "catalog_item_combo_choice",
+          "tableTo": "catalog_section",
+          "columnsFrom": [
+            "choice_catalog_section_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "catalogItemComboChoice_one_target": {
+          "name": "catalogItemComboChoice_one_target",
+          "value": "num_nonnulls(\"catalog_item_combo_choice\".\"choice_catalog_item_id\", \"catalog_item_combo_choice\".\"choice_catalog_section_id\") = 1"
+        },
+        "catalogItemComboChoice_price_adjustment": {
+          "name": "catalogItemComboChoice_price_adjustment",
+          "value": "\"catalog_item_combo_choice\".\"price_adjustment\" >= 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.catalog_item_combo_group": {
+      "name": "catalog_item_combo_group",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "catalog_item_id": {
+          "name": "catalog_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_selection_count": {
+          "name": "min_selection_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "max_selection_count": {
+          "name": "max_selection_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "included_price": {
+          "name": "included_price",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "catalogItemComboGroup_catalogItemId_idx": {
+          "name": "catalogItemComboGroup_catalogItemId_idx",
+          "columns": [
+            {
+              "expression": "catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "catalog_item_combo_group_catalog_item_id_catalog_item_id_fk": {
+          "name": "catalog_item_combo_group_catalog_item_id_catalog_item_id_fk",
+          "tableFrom": "catalog_item_combo_group",
+          "tableTo": "catalog_item",
+          "columnsFrom": [
+            "catalog_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "catalogItemComboGroup_selection_count": {
+          "name": "catalogItemComboGroup_selection_count",
+          "value": "\"catalog_item_combo_group\".\"min_selection_count\" >= 0 AND \"catalog_item_combo_group\".\"max_selection_count\" >= 1 AND \"catalog_item_combo_group\".\"min_selection_count\" <= \"catalog_item_combo_group\".\"max_selection_count\""
+        },
+        "catalogItemComboGroup_included_price": {
+          "name": "catalogItemComboGroup_included_price",
+          "value": "\"catalog_item_combo_group\".\"included_price\" >= 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.invoice_filing_reminder": {
+      "name": "invoice_filing_reminder",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period": {
+          "name": "period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "invoice_filing_reminder_recipient_uidx": {
+          "name": "invoice_filing_reminder_recipient_uidx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "period",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invoice_filing_reminder_userId_idx": {
+          "name": "invoice_filing_reminder_userId_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invoice_filing_reminder_organization_id_organization_id_fk": {
+          "name": "invoice_filing_reminder_organization_id_organization_id_fk",
+          "tableFrom": "invoice_filing_reminder",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "invoice_filing_reminder_user_id_user_id_fk": {
+          "name": "invoice_filing_reminder_user_id_user_id_fk",
+          "tableFrom": "invoice_filing_reminder",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.prepaid_plan": {
+      "name": "prepaid_plan",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "catalog_item_id": {
+          "name": "catalog_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "paid_quantity": {
+          "name": "paid_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gift_quantity": {
+          "name": "gift_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "unit_price": {
+          "name": "unit_price",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "prepaidPlan_catalogItemId_idx": {
+          "name": "prepaidPlan_catalogItemId_idx",
+          "columns": [
+            {
+              "expression": "catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "prepaid_plan_catalog_item_id_catalog_item_id_fk": {
+          "name": "prepaid_plan_catalog_item_id_catalog_item_id_fk",
+          "tableFrom": "prepaid_plan",
+          "tableTo": "catalog_item",
+          "columnsFrom": [
+            "catalog_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "prepaidPlan_paid_quantity": {
+          "name": "prepaidPlan_paid_quantity",
+          "value": "\"prepaid_plan\".\"paid_quantity\" BETWEEN 1 AND 100"
+        },
+        "prepaidPlan_gift_quantity": {
+          "name": "prepaidPlan_gift_quantity",
+          "value": "\"prepaid_plan\".\"gift_quantity\" >= 0"
+        },
+        "prepaidPlan_unit_price": {
+          "name": "prepaidPlan_unit_price",
+          "value": "\"prepaid_plan\".\"unit_price\" >= 1 AND \"prepaid_plan\".\"unit_price\" = trunc(\"prepaid_plan\".\"unit_price\")"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.prepaid_purchase": {
+      "name": "prepaid_purchase",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "gift_quantity": {
+          "name": "gift_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_requested_at": {
+          "name": "issue_requested_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issue_checked_at": {
+          "name": "issue_checked_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issue_error": {
+          "name": "issue_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "escrow_expires_on": {
+          "name": "escrow_expires_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "prepaidPurchase_unissued_idx": {
+          "name": "prepaidPurchase_unissued_idx",
+          "columns": [
+            {
+              "expression": "issue_checked_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"prepaid_purchase\".\"issued_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "prepaid_purchase_order_id_order_id_fk": {
+          "name": "prepaid_purchase_order_id_order_id_fk",
+          "tableFrom": "prepaid_purchase",
+          "tableTo": "order",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.prepaid_ticket": {
+      "name": "prepaid_ticket",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "prepaid_ticket_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "prepaid_ticket_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unused'"
+        },
+        "ticket_no": {
+          "name": "ticket_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "write_off_no": {
+          "name": "write_off_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "prepaidTicket_orderId_idx": {
+          "name": "prepaidTicket_orderId_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "prepaid_ticket_order_id_prepaid_purchase_order_id_fk": {
+          "name": "prepaid_ticket_order_id_prepaid_purchase_order_id_fk",
+          "tableFrom": "prepaid_ticket",
+          "tableTo": "prepaid_purchase",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "order_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "prepaid_ticket_ticket_no_unique": {
+          "name": "prepaid_ticket_ticket_no_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ticket_no"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -18455,7 +18802,8 @@
         "purchaseOrder",
         "kitchenStation",
         "tablet",
-        "catalogItemComboGroup"
+        "catalogItemComboGroup",
+        "prepaidPlan"
       ]
     },
     "public.cash_device_event_type": {
@@ -18902,6 +19250,24 @@
         "redeem",
         "revoke",
         "adjust"
+      ]
+    },
+    "public.prepaid_ticket_status": {
+      "name": "prepaid_ticket_status",
+      "schema": "public",
+      "values": [
+        "unused",
+        "redeemed",
+        "refunded",
+        "invalid"
+      ]
+    },
+    "public.prepaid_ticket_type": {
+      "name": "prepaid_ticket_type",
+      "schema": "public",
+      "values": [
+        "paid",
+        "gift"
       ]
     },
     "public.print_copy": {

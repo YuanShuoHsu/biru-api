@@ -149,6 +149,36 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     where: () =>
       and(isNotNull(order.paymentExpiredAt), isNull(order.discountCode))!,
   },
+  // 預購券訂單沒有餐點要做：付款後直接完成，不排製作、不動庫存
+  {
+    direction: 'advance',
+    extraSet: () => POINTS_SNAPSHOT_SET,
+    fromStatus: 'OrderPaymentDue',
+    recordsPayment: true,
+    toStatus: 'OrderDelivered',
+    triggers: ['payment'],
+    where: () => isNotNull(order.prepaidPlanId),
+  },
+  {
+    direction: 'advance',
+    extraSet: () => POINTS_SNAPSHOT_SET,
+    fromStatus: 'OrderProblem',
+    recordsPayment: true,
+    toStatus: 'OrderDelivered',
+    triggers: ['payment'],
+    where: () => isNotNull(order.prepaidPlanId),
+  },
+  {
+    direction: 'advance',
+    enforcesStock: true,
+    extraSet: () => POINTS_SNAPSHOT_SET,
+    fromStatus: 'OrderCancelled',
+    recordsPayment: true,
+    toStatus: 'OrderDelivered',
+    triggers: ['payment'],
+    where: () =>
+      and(isNotNull(order.paymentExpiredAt), isNotNull(order.prepaidPlanId))!,
+  },
 ];
 
 export const findTransition = (
@@ -166,8 +196,11 @@ export const findTransition = (
 export const isRefundable = (found: {
   orderStatus: OrderStatus;
   paymentDate?: Date | null;
+  prepaidPlanId?: string | null;
 }): boolean =>
   !!found.paymentDate &&
+  // 款項由銀行保管，只能逐張退券
+  !found.prepaidPlanId &&
   (ORDER_FLOW_STATUSES as readonly string[]).includes(found.orderStatus) &&
   found.orderStatus !== 'OrderPaymentDue';
 
@@ -181,12 +214,14 @@ export const getRefundChannel = (
 export const getAvailableTransitions = (found: {
   orderStatus: OrderStatus;
   paymentMethod: PaymentMethod;
+  prepaidPlanId?: string | null;
 }): OrderTransitionRule[] =>
   ORDER_TRANSITIONS.filter(
     (rule) =>
       rule.triggers.includes('admin') &&
       rule.fromStatus === found.orderStatus &&
-      (!rule.cashOnly || found.paymentMethod === 'Cash'),
+      (!rule.cashOnly || found.paymentMethod === 'Cash') &&
+      (!found.prepaidPlanId || rule.direction === 'cancel'),
   );
 
 export const toAdminOrder = (
