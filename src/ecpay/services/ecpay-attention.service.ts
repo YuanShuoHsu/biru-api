@@ -10,6 +10,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  ne,
   notExists,
   or,
   sql,
@@ -78,6 +79,20 @@ export class EcpayAttentionService {
                 and(
                   isNotNull(refund.invoiceError),
                   isNull(refund.invoiceRetryAt),
+                  or(
+                    ne(order.orderStatus, 'OrderReturned'),
+                    notExists(
+                      this.db
+                        .select({ id: invoice.id })
+                        .from(invoice)
+                        .where(
+                          and(
+                            eq(invoice.orderId, order.id),
+                            eq(invoice.status, 'pending'),
+                          ),
+                        ),
+                    ),
+                  ),
                 ),
                 eq(refund.status, 'pending'),
               ),

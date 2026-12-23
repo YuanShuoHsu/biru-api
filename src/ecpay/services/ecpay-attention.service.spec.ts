@@ -66,6 +66,24 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
     ]);
   });
 
+  it('全額退款時還沒開票的不列為發票處理失敗；其餘重試用盡的照列', async () => {
+    for (const orderId of ['refunded', 'refunded-issuing', 'paid'])
+      await client.query(
+        `insert into refund (id, order_id, amount, scope, channel, status, reason_code, invoice_action, invoice_error, created_at)
+         values ($1, $1, 100, 'full', 'manual', 'settled', 'other', 'failed', '發票尚未開立', now() - interval '1 day')`,
+        [orderId],
+      );
+
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items
+        .filter(({ type }) => type === 'invoiceSettlementFailed')
+        .map(({ orderId }) => orderId)
+        .sort(),
+    ).toEqual(['paid', 'refunded-issuing']);
+  });
+
   it('門市不存在時回 404 並帶 organizationNotFound', async () => {
     await expect(service.findByOrganization('missing')).rejects.toMatchObject({
       status: 404,
