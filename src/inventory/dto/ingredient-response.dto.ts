@@ -16,7 +16,6 @@ export class IngredientResponseDto {
   @ApiProperty() organizationId: string;
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
   @ApiPropertyOptional() brand: string | null;
-  @ApiPropertyOptional() image: string | null;
   @ApiProperty({ type: String, nullable: true }) imageUrl: string | null;
   @ApiPropertyOptional({ description: '無 purchasing 權限時不回傳' })
   supplierId?: string | null;

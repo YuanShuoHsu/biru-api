@@ -2672,8 +2672,15 @@
     {
       "idx": 381,
       "version": "7",
+      "when": 1797957066715,
+      "tag": "0381_catalog_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 382,
+      "version": "7",
       "when": 1797958290022,
-      "tag": "0381_prepaid_plans",
+      "tag": "0382_prepaid_plans",
       "breakpoints": true
     }
   ]

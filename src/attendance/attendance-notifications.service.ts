@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 
 import { isAuthorized } from '../auth/permissions.js';
 import { DAY_MS, PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
-import { notBanned } from '../common/utils/users.js';
+import { findStoreMembers, notBanned } from '../common/utils/users.js';
 import {
   attendanceAnnualLeaveNotice,
   attendanceEmployee,
@@ -477,26 +477,11 @@ export class AttendanceNotificationsService {
       .orderBy(asc(user.name), asc(attendanceEmployee.id));
     if (!employees.length) return 0;
 
-    const members = await this.db
-      .select({
-        organizationId: member.organizationId,
-        role: member.role,
-        email: user.email,
-        lang: user.lang,
-        storeName: organization.name,
-        storeSlug: organization.slug,
-      })
-      .from(member)
-      .innerJoin(user, eq(user.id, member.userId))
-      .innerJoin(organization, eq(organization.id, member.organizationId))
-      .where(
-        and(
-          inArray(member.organizationId, [
-            ...new Set(employees.map(({ organizationId }) => organizationId)),
-          ]),
-          notBanned(now),
-        ),
-      );
+    const members = await findStoreMembers(
+      this.db,
+      employees.map(({ organizationId }) => organizationId),
+      now,
+    );
 
     let notified = 0;
     for (const { role, storeName, storeSlug, ...recipient } of members) {

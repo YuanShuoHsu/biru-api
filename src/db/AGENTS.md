@@ -5,7 +5,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `users.ts` — `user`、`session`、`account`、`verification`、`twoFactor`、`passkey`（由 better-auth 管理）
 - `organizations.ts` — `organization`、`organizationSlugHistory`、`organizationQrSecret`、`organizationOperatingType`、`organizationSpecialHours`、`team`、`teamMember`、`member`、`invitation`
   — 不能公開的門市資料要放在以 `organization_id` 為 key 的獨立資料表，絕不放在 `organization` 上：匿名的門市列表與查詢（`GET /api/organizations`、`/api/organizations/:slug`）會回傳整列。`organizationOperatingType` 存直營／加盟分類，只有平台管理員能透過 API 讀取與設定（其變更仍會記進該門市自己的異動紀錄）；沒有這列資料的門市為 `unclassified`
-- `menus.ts` — `menu`、`menuSection`、`menuItem`、`offer`、`menuItemAddOn`、`modifierGroup`、`modifier`、`menuItemModifierGroup`
+- `menus.ts` — 門市層級的 `menu`、`menuSection`、`menuItem`、`offer`、`modifier`；內容在 `catalog.ts`
 - `catalog.ts` — `catalogSection`、`catalogItem`、`catalogItemAddOn`、`catalogItemComboGroup`、`catalogItemComboChoice`（套餐）、`catalogModifierGroup`、`catalogModifier`、`catalogItemModifierGroup`、`catalogItemExcludedModifier`、`catalogModifierRule`（品牌目錄，`docs/menu-catalog.md`）
 - `orders.ts` — `order`（`coupon_id`：訂單使用的優惠券，不論之後它的代碼改成什麼；比對優惠券用它，不要用 `discount_code`；`unattended_notified_at`：沒人看單已推播，從 `fired_at` 起算；`fire_at`：付款時排定、之後不變的開始製作時間，預約單為取餐時間減去含排隊的預估製作分鐘數且至少提前自取前置時間，付款時已過就立即開火；`fired_at`：實際開始製作，由 `OrderFiringService` 每 30 秒與製作畫面讀取時寫入，`fire_at` 為 null 的製作中訂單視為已到時間，製作畫面與公開取餐看板只列已開始製作的製作中訂單）、`orderItem`
 - `coupons.ts` — `coupon`（`menu_item_ids`、`menu_section_ids`、`required_menu_section_ids` 存的都是目錄 id，不是門市上架列 id）、`userCoupon`（`order_id`：使用它的訂單；`source_order_id`：滿額券是哪筆達標訂單換來的，每筆每券限一張。訂單退款後實付低於門檻、或現金單退回待付款時，由 `CouponsService.revokeUnearnedSpendCoupons` 在同一個 transaction 刪掉沒用過的，已用掉的不追回）

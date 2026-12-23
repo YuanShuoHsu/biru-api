@@ -21,12 +21,7 @@ export const startDeletedRecordBatch = async (
 };
 
 const CATALOG_PRE_DELETED_CHILDREN = {
-  catalog_item: [
-    'menu_item',
-    'offer',
-    'menu_item_add_on',
-    'menu_item_modifier_group',
-  ],
+  catalog_item: ['menu_item', 'offer'],
   catalog_modifier: ['modifier'],
   catalog_modifier_group: ['modifier'],
 };

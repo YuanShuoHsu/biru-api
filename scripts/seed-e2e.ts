@@ -6,8 +6,6 @@ import { statutoryLeaveTypeSeeds } from '../src/attendance/statutory-leave-types
 import * as schema from '../src/db/schema/index.js';
 import { newQrSecret } from '../src/orders/order-qr-token.js';
 
-import { migrateStore } from './menu-catalog-migration.js';
-
 const ACCOUNTS = {
   PLATFORM_ADMIN: { role: 'admin', memberRole: null },
   OWNER: { role: 'user', memberRole: 'owner' },
@@ -138,78 +136,81 @@ async function main() {
         name: localized('E2E Store'),
       });
 
-      const sectionId = randomUUID();
-      await tx.insert(schema.menuSection).values({
-        id: sectionId,
-        menuId,
-        name: localized('Coffee'),
-      });
+      const catalogSectionId = randomUUID();
+      await tx
+        .insert(schema.catalogSection)
+        .values({ id: catalogSectionId, name: localized('Coffee') });
 
       const items = [
         { name: 'Latte', price: '120' },
         { name: 'Americano', price: '90' },
         { name: 'Cookie', price: '50' },
       ].map((item, sortOrder) => ({ ...item, id: randomUUID(), sortOrder }));
-      await tx.insert(schema.menuItem).values(
-        items.map(({ id, name, sortOrder }) => ({
+      const [latte, americano, cookie] = items;
+      await tx.insert(schema.catalogItem).values(
+        items.map(({ id, name, price, sortOrder }) => ({
           id,
-          menuId,
-          menuSectionId: sectionId,
+          catalogSectionId,
           name: localized(name),
+          suggestedPrice: price,
           sortOrder,
         })),
       );
+      const listings = items.map(({ id, price }) => ({
+        id: randomUUID(),
+        catalogItemId: id,
+        price,
+      }));
+      await tx.insert(schema.menuItem).values(
+        listings.map(({ id, catalogItemId }) => ({
+          id,
+          menuId,
+          catalogItemId,
+        })),
+      );
       await tx.insert(schema.offer).values(
-        items.map(({ id, price }) => ({
+        listings.map(({ id, price }) => ({
           id: randomUUID(),
           menuItemId: id,
           price,
         })),
       );
-      const [latte, americano, cookie] = items;
-
-      await tx.insert(schema.menuItemAddOn).values({
+      await tx.insert(schema.catalogItemAddOn).values({
         id: randomUUID(),
-        menuItemId: latte.id,
-        addOnMenuItemId: cookie.id,
+        catalogItemId: latte.id,
+        addOnCatalogItemId: cookie.id,
       });
 
-      const modifierGroupId = randomUUID();
-      await tx.insert(schema.modifierGroup).values({
-        id: modifierGroupId,
-        menuId,
+      const catalogModifierGroupId = randomUUID();
+      await tx.insert(schema.catalogModifierGroup).values({
+        id: catalogModifierGroupId,
         displayName: localized('Milk'),
         minSelectionCount: 1,
         maxSelectionCount: 1,
       });
-      await tx.insert(schema.modifier).values([
+      await tx.insert(schema.catalogModifier).values([
         {
           id: randomUUID(),
-          modifierGroupId,
+          catalogModifierGroupId,
           displayName: localized('Whole milk'),
           priceAdjustment: '0',
           sortOrder: 0,
         },
         {
           id: randomUUID(),
-          modifierGroupId,
+          catalogModifierGroupId,
           displayName: localized('Oat milk'),
           priceAdjustment: '15',
           sortOrder: 1,
         },
       ]);
-      await tx.insert(schema.menuItemModifierGroup).values(
+      await tx.insert(schema.catalogItemModifierGroup).values(
         [latte, americano].map(({ id }) => ({
           id: randomUUID(),
-          menuItemId: id,
-          modifierGroupId,
+          catalogItemId: id,
+          catalogModifierGroupId,
         })),
       );
-      // 點餐菜單與計價讀品牌目錄，所以把上面的舊菜單表搬成目錄
-      await migrateStore(tx, menuId, null, {
-        apply: true,
-        log: () => undefined,
-      });
 
       const OPENING_STOCK = '10000';
       const ingredients = await tx

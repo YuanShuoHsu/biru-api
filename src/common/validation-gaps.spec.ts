@@ -2,7 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 import { SaveAttendanceLeaveTypeDto } from '../attendance/dto/save-attendance-leave-type.dto.js';
-import { CreateMenuItemDto } from '../menus/dto/create-menu-item.dto.js';
+import { CreateCatalogItemDto } from '../catalog/dto/create-catalog-item.dto.js';
 import { AiConfigDto } from '../quant/dto/quant-bot.dto.js';
 
 // 和 main.ts 的全域 I18nValidationPipe 一致
@@ -24,12 +24,12 @@ const errorsOf = async (dto: new () => object, body: object) => {
 
 describe('品項營養資訊', () => {
   it('接受營養欄位並去掉前後空白', async () => {
-    const { errors, instance } = await errorsOf(CreateMenuItemDto, {
+    const { errors, instance } = await errorsOf(CreateCatalogItemDto, {
       nutrition: { calories: ' 180 calories ', sugarContent: '17 g' },
     });
 
     expect(errors).not.toContainEqual(expect.stringMatching(/^nutrition/));
-    expect((instance as CreateMenuItemDto).nutrition).toEqual({
+    expect((instance as CreateCatalogItemDto).nutrition).toEqual({
       calories: '180 calories',
       sugarContent: '17 g',
     });
@@ -41,9 +41,9 @@ describe('品項營養資訊', () => {
     [{ calories: 180 }, 'nutrition.calories'],
     [{ unknownField: '1 g' }, 'nutrition.unknownField'],
   ])('擋下 %j', async (nutrition, error) => {
-    expect((await errorsOf(CreateMenuItemDto, { nutrition })).errors).toContain(
-      error,
-    );
+    expect(
+      (await errorsOf(CreateCatalogItemDto, { nutrition })).errors,
+    ).toContain(error);
   });
 });
 

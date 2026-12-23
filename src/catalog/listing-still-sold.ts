@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 
 import { menuItem, offer } from '../db/schema/menus.js';
 
-// 上架列以最早的 offer 為準；沒有 offer 的視為仍在販售
+// 門市上架列第一筆 offer 的供應狀態；沒有 offer 或狀態是空值都算上架中，跟點餐菜單的讀法一致
 export const listingStillSold = sql`(
   select ${offer.availability} from ${offer}
   where ${offer.menuItemId} = ${menuItem.id}

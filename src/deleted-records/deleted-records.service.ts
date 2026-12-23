@@ -1,4 +1,5 @@
 import {
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -31,6 +32,7 @@ import { AttendanceParentalService } from '../attendance/attendance-parental.ser
 import { AttendanceShiftTypesService } from '../attendance/attendance-shift-types.service.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { organizationIdsListing } from '../catalog/catalog-menu-events.service.js';
+import { assertRestoredOptions } from '../catalog/catalog.service.js';
 import { platformDateString } from '../common/constants/timezone.js';
 import type { AuditSubTable } from '../common/decorators/audit.decorator.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
@@ -54,7 +56,7 @@ import {
   ATTENDANCE_TERMINATION_REASONS,
   attendanceEmployee,
 } from '../db/schema/attendance.js';
-import { auditLog, type AuditResource } from '../db/schema/audit.js';
+import { auditLog, type AuditedResource } from '../db/schema/audit.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
 import type { LocalizedText } from '../db/schema/enums.js';
 import { ingredient } from '../db/schema/inventory.js';
@@ -213,7 +215,7 @@ const AUDIT_TARGETS: Partial<
   Record<
     RestorableTable,
     {
-      resource: AuditResource;
+      resource: AuditedResource;
       via?: { scope: AuditSubTable; ownerColumn: string };
       membership?: { ownerColumn: string; memberColumn: string };
     }
@@ -239,11 +241,8 @@ const AUDIT_TARGETS: Partial<
   invitation: { resource: 'invitation' },
   member: { resource: 'member' },
   menu_item: { resource: 'menuItem' },
-  menu_item_add_on: { resource: 'menuItemAddOn' },
-  menu_item_modifier_group: { resource: 'menuItemModifierGroup' },
   menu_section: { resource: 'menuSection' },
   modifier: { resource: 'modifier' },
-  modifier_group: { resource: 'modifierGroup' },
   offer: {
     resource: 'menuItem',
     via: { scope: 'offer', ownerColumn: 'menu_item_id' },
@@ -267,10 +266,7 @@ const MENU_TABLES = new Set<string>([
   'menu_section',
   'menu_item',
   'offer',
-  'menu_item_add_on',
-  'modifier_group',
   'modifier',
-  'menu_item_modifier_group',
 ]);
 
 const isRestorable = (table: string): table is RestorableTable =>
@@ -312,16 +308,6 @@ const linkedValueOf = (table: string, column: string, id: SQL) => sql`
     )
   )`;
 
-const menuNameOf = (
-  table: 'menu_item' | 'menu_section',
-  catalogTable: 'catalog_item' | 'catalog_section',
-  id: SQL,
-) => sql`
-  COALESCE(
-    ${linkedValueOf(table, 'name', id)},
-    ${linkedValueOf(catalogTable, 'name', sql`(${linkedValueOf(table, `${catalogTable}_id`, id)} #>> '{}')`)}
-  )`;
-
 // 沒有自己名稱的列（本店的上架列、分類設定列、選項覆寫列與各種連結列）取它們連到的列的名稱（那一列也刪了就取它的刪除紀錄）
 const linkedLabelOf = (tableName: SQL, data: SQL) => sql`
   CASE ${tableName}
@@ -333,11 +319,6 @@ const linkedLabelOf = (tableName: SQL, data: SQL) => sql`
     )
     WHEN 'catalog_item_modifier_group' THEN ${linkedValueOf('catalog_modifier_group', 'display_name', sql`${data} ->> 'catalog_modifier_group_id'`)}
     WHEN 'menu_item' THEN ${linkedValueOf('catalog_item', 'name', sql`${data} ->> 'catalog_item_id'`)}
-    WHEN 'menu_item_add_on' THEN COALESCE(
-      ${menuNameOf('menu_item', 'catalog_item', sql`${data} ->> 'add_on_menu_item_id'`)},
-      ${menuNameOf('menu_section', 'catalog_section', sql`${data} ->> 'add_on_menu_section_id'`)}
-    )
-    WHEN 'menu_item_modifier_group' THEN ${linkedValueOf('modifier_group', 'display_name', sql`${data} ->> 'modifier_group_id'`)}
     WHEN 'menu_section' THEN ${linkedValueOf('catalog_section', 'name', sql`${data} ->> 'catalog_section_id'`)}
     WHEN 'modifier' THEN ${linkedValueOf('catalog_modifier', 'display_name', sql`${data} ->> 'catalog_modifier_id'`)}
     WHEN 'recipe_ingredient' THEN ${linkedValueOf('ingredient', 'name', sql`${data} ->> 'ingredient_id'`)}
@@ -355,14 +336,7 @@ const organizationIdOf = (tableName: SQL, recordId: SQL, data: SQL) => sql`
       SELECT m.organization_id FROM menu m
       WHERE m.id = COALESCE(
         ${data} ->> 'menu_id',
-        (SELECT menu_id FROM menu_section WHERE id = ${data} ->> 'menu_section_id'),
-        (
-          SELECT COALESCE(i.menu_id, s.menu_id)
-          FROM menu_item i
-          LEFT JOIN menu_section s ON s.id = i.menu_section_id
-          WHERE i.id = ${data} ->> 'menu_item_id'
-        ),
-        (SELECT menu_id FROM modifier_group WHERE id = ${data} ->> 'modifier_group_id')
+        (SELECT menu_id FROM menu_item WHERE id = ${data} ->> 'menu_item_id')
       )
     ),
     ${data} ->> 'owner_organization_id',
@@ -681,6 +655,10 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             ),
           );
         }
+        await this.assertCatalogOptions(
+          tx,
+          batches.flatMap(({ restored }) => restored),
+        );
       });
     } catch (error) {
       throw this.toRestoreError(error);
@@ -708,6 +686,30 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
         }),
     );
+  }
+
+  private async assertCatalogOptions(tx: Transaction, rows: Row[]) {
+    const idsOf = (tables: string[], column: string) =>
+      rows.flatMap(({ tableName, data }) =>
+        tables.includes(tableName) ? (asString(data[column]) ?? []) : [],
+      );
+    const itemIds = idsOf(
+      ['catalog_item_add_on', 'catalog_item_combo_group'],
+      'catalog_item_id',
+    );
+    const comboGroupIds = idsOf(
+      ['catalog_item_combo_choice'],
+      'catalog_item_combo_group_id',
+    );
+    if (!itemIds.length && !comboGroupIds.length) return;
+
+    try {
+      await assertRestoredOptions(tx, itemIds, comboGroupIds);
+    } catch (error) {
+      throw error instanceof HttpException
+        ? conflictError('restoreCatalogOptionsInvalid')
+        : error;
+    }
   }
 
   private async relink(tx: Transaction, root: Row, actor: Actor) {

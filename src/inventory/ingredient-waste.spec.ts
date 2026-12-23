@@ -56,7 +56,7 @@ describe('登記食材報廢', () => {
   });
 
   beforeEach(async () => {
-    await client.exec('truncate ingredient, organization cascade');
+    await client.exec('truncate ingredient, organization, "user" cascade');
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $1, $1, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG],
@@ -134,6 +134,36 @@ describe('登記食材報廢', () => {
 
     expect(created.createdBy).toBe('staff');
     expect(data.map(({ createdBy }) => createdBy)).toEqual(['staff']);
+  });
+
+  it('流水帳帶出操作者的名稱與信箱並可用來搜尋，帳號已刪除時為 null', async () => {
+    await client.query(
+      `insert into "user" (id, name, first_name, email, lang) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW')`,
+    );
+    await service.waste(
+      'milk',
+      { quantity: '1', wasteReason: 'spilled' },
+      true,
+      'amy',
+    );
+    await service.waste(
+      'milk',
+      { quantity: '2', wasteReason: 'spilled' },
+      true,
+      'deleted',
+    );
+
+    expect((await service.findAll('milk', {})).data).toMatchObject([
+      { createdBy: 'deleted', createdByEmail: null, createdByName: null },
+      {
+        createdBy: 'amy',
+        createdByEmail: 'amy@example.com',
+        createdByName: 'Amy',
+      },
+    ]);
+    expect(
+      await service.findAll('milk', { quickFilterValue: 'amy@' }),
+    ).toMatchObject({ data: [{ createdBy: 'amy' }], total: 1 });
   });
 
   it('盤點記下登記的使用者，沒有操作者的異動維持 null', async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "38533545-3f10-4e2f-b89d-d2af1a93b0ec",
+  "id": "5841c720-4141-48bd-b1de-5d4dd7f9c1e5",
   "prevId": "b557bb1b-01ea-4215-939f-4f386d265cbe",
   "version": "7",
   "dialect": "postgresql",
@@ -9619,74 +9619,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "menu_section_id": {
-          "name": "menu_section_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "description": {
-          "name": "description",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image": {
-          "name": "image",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "suitable_for_diet": {
-          "name": "suitable_for_diet",
-          "type": "restricted_diet[]",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "serving_temperatures": {
-          "name": "serving_temperatures",
-          "type": "serving_temperature[]",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "recommended_serving_temperature_level": {
-          "name": "recommended_serving_temperature_level",
-          "type": "serving_temperature_level",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sweetness": {
-          "name": "sweetness",
-          "type": "sweetness",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'NotApplicable'"
-        },
-        "fixed_sweetness_level": {
-          "name": "fixed_sweetness_level",
-          "type": "sweetness_level",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recommended_sweetness_level": {
-          "name": "recommended_sweetness_level",
-          "type": "sweetness_level",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
         "available_modes": {
           "name": "available_modes",
           "type": "order_mode[]",
@@ -9695,30 +9627,17 @@
           "notNull": true,
           "default": "'{\"counter\",\"dineIn\",\"driveThru\",\"pickup\"}'"
         },
-        "nutrition": {
-          "name": "nutrition",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "kitchen_station_id": {
           "name": "kitchen_station_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "catalog_item_id": {
           "name": "catalog_item_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -9772,21 +9691,6 @@
           "method": "btree",
           "with": {}
         },
-        "menuItem_menuSectionId_idx": {
-          "name": "menuItem_menuSectionId_idx",
-          "columns": [
-            {
-              "expression": "menu_section_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "menuItem_kitchenStationId_idx": {
           "name": "menuItem_kitchenStationId_idx",
           "columns": [
@@ -9810,19 +9714,6 @@
           "tableTo": "menu",
           "columnsFrom": [
             "menu_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "menu_item_menu_section_id_menu_section_id_fk": {
-          "name": "menu_item_menu_section_id_menu_section_id_fk",
-          "tableFrom": "menu_item",
-          "tableTo": "menu_section",
-          "columnsFrom": [
-            "menu_section_id"
           ],
           "columnsTo": [
             "id"
@@ -9860,302 +9751,6 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "menuItem_fixed_sweetness_level": {
-          "name": "menuItem_fixed_sweetness_level",
-          "value": "(\"menu_item\".\"sweetness\" = 'Fixed') = (\"menu_item\".\"fixed_sweetness_level\" IS NOT NULL)"
-        },
-        "menuItem_recommended_sweetness_level": {
-          "name": "menuItem_recommended_sweetness_level",
-          "value": "\"menu_item\".\"recommended_sweetness_level\" IS NULL OR \"menu_item\".\"sweetness\" = 'Adjustable'"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.menu_item_add_on": {
-      "name": "menu_item_add_on",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "menu_item_id": {
-          "name": "menu_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "add_on_menu_item_id": {
-          "name": "add_on_menu_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "add_on_menu_section_id": {
-          "name": "add_on_menu_section_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "menuItemAddOn_addOnMenuItemId_idx": {
-          "name": "menuItemAddOn_addOnMenuItemId_idx",
-          "columns": [
-            {
-              "expression": "add_on_menu_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "menuItemAddOn_addOnMenuSectionId_idx": {
-          "name": "menuItemAddOn_addOnMenuSectionId_idx",
-          "columns": [
-            {
-              "expression": "add_on_menu_section_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "menuItemAddOn_menuItemId_addOnMenuItemId_uidx": {
-          "name": "menuItemAddOn_menuItemId_addOnMenuItemId_uidx",
-          "columns": [
-            {
-              "expression": "menu_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "add_on_menu_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "menuItemAddOn_menuItemId_addOnMenuSectionId_uidx": {
-          "name": "menuItemAddOn_menuItemId_addOnMenuSectionId_uidx",
-          "columns": [
-            {
-              "expression": "menu_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "add_on_menu_section_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "menu_item_add_on_menu_item_id_menu_item_id_fk": {
-          "name": "menu_item_add_on_menu_item_id_menu_item_id_fk",
-          "tableFrom": "menu_item_add_on",
-          "tableTo": "menu_item",
-          "columnsFrom": [
-            "menu_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "menu_item_add_on_add_on_menu_item_id_menu_item_id_fk": {
-          "name": "menu_item_add_on_add_on_menu_item_id_menu_item_id_fk",
-          "tableFrom": "menu_item_add_on",
-          "tableTo": "menu_item",
-          "columnsFrom": [
-            "add_on_menu_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "menu_item_add_on_add_on_menu_section_id_menu_section_id_fk": {
-          "name": "menu_item_add_on_add_on_menu_section_id_menu_section_id_fk",
-          "tableFrom": "menu_item_add_on",
-          "tableTo": "menu_section",
-          "columnsFrom": [
-            "add_on_menu_section_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.menu_item_modifier_group": {
-      "name": "menu_item_modifier_group",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "menu_item_id": {
-          "name": "menu_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "modifier_group_id": {
-          "name": "modifier_group_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "menuItemModifierGroup_modifierGroupId_idx": {
-          "name": "menuItemModifierGroup_modifierGroupId_idx",
-          "columns": [
-            {
-              "expression": "modifier_group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "menuItemModifierGroup_menuItemId_modifierGroupId_uidx": {
-          "name": "menuItemModifierGroup_menuItemId_modifierGroupId_uidx",
-          "columns": [
-            {
-              "expression": "menu_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "modifier_group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "menu_item_modifier_group_menu_item_id_menu_item_id_fk": {
-          "name": "menu_item_modifier_group_menu_item_id_menu_item_id_fk",
-          "tableFrom": "menu_item_modifier_group",
-          "tableTo": "menu_item",
-          "columnsFrom": [
-            "menu_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "menu_item_modifier_group_modifier_group_id_modifier_group_id_fk": {
-          "name": "menu_item_modifier_group_modifier_group_id_modifier_group_id_fk",
-          "tableFrom": "menu_item_modifier_group",
-          "tableTo": "modifier_group",
-          "columnsFrom": [
-            "modifier_group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
     },
@@ -10175,48 +9770,17 @@
           "primaryKey": false,
           "notNull": true
         },
-        "parent_section_id": {
-          "name": "parent_section_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "description": {
-          "name": "description",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image": {
-          "name": "image",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "kitchen_station_id": {
           "name": "kitchen_station_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "catalog_section_id": {
           "name": "catalog_section_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "hidden": {
           "name": "hidden",
@@ -10277,21 +9841,6 @@
           "method": "btree",
           "with": {}
         },
-        "menuSection_parentSectionId_idx": {
-          "name": "menuSection_parentSectionId_idx",
-          "columns": [
-            {
-              "expression": "parent_section_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "menuSection_kitchenStationId_idx": {
           "name": "menuSection_kitchenStationId_idx",
           "columns": [
@@ -10315,19 +9864,6 @@
           "tableTo": "menu",
           "columnsFrom": [
             "menu_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "menu_section_parent_section_id_menu_section_id_fk": {
-          "name": "menu_section_parent_section_id_menu_section_id_fk",
-          "tableFrom": "menu_section",
-          "tableTo": "menu_section",
-          "columnsFrom": [
-            "parent_section_id"
           ],
           "columnsTo": [
             "id"
@@ -10377,24 +9913,6 @@
           "type": "text",
           "primaryKey": true,
           "notNull": true
-        },
-        "modifier_group_id": {
-          "name": "modifier_group_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "display_name": {
-          "name": "display_name",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image": {
-          "name": "image",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "price_adjustment": {
           "name": "price_adjustment",
@@ -10449,24 +9967,17 @@
           "primaryKey": false,
           "notNull": false
         },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "menu_id": {
           "name": "menu_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "catalog_modifier_id": {
           "name": "catalog_modifier_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -10484,21 +9995,6 @@
         }
       },
       "indexes": {
-        "modifier_modifierGroupId_idx": {
-          "name": "modifier_modifierGroupId_idx",
-          "columns": [
-            {
-              "expression": "modifier_group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "modifier_catalogModifierId_idx": {
           "name": "modifier_catalogModifierId_idx",
           "columns": [
@@ -10537,19 +10033,6 @@
         }
       },
       "foreignKeys": {
-        "modifier_modifier_group_id_modifier_group_id_fk": {
-          "name": "modifier_modifier_group_id_modifier_group_id_fk",
-          "tableFrom": "modifier",
-          "tableTo": "modifier_group",
-          "columnsFrom": [
-            "modifier_group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "modifier_menu_id_menu_id_fk": {
           "name": "modifier_menu_id_menu_id_fk",
           "tableFrom": "modifier",
@@ -10583,101 +10066,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.modifier_group": {
-      "name": "modifier_group",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "menu_id": {
-          "name": "menu_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "display_name": {
-          "name": "display_name",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "min_selection_count": {
-          "name": "min_selection_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "max_selection_count": {
-          "name": "max_selection_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "modifierGroup_menuId_idx": {
-          "name": "modifierGroup_menuId_idx",
-          "columns": [
-            {
-              "expression": "menu_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "modifier_group_menu_id_menu_id_fk": {
-          "name": "modifier_group_menu_id_menu_id_fk",
-          "tableFrom": "modifier_group",
-          "tableTo": "menu",
-          "columnsFrom": [
-            "menu_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
     "public.offer": {
       "name": "offer",
       "schema": "",
@@ -10692,13 +10080,7 @@
           "name": "menu_item_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "menu_section_id": {
-          "name": "menu_section_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "price": {
           "name": "price",
@@ -10779,8 +10161,8 @@
         }
       },
       "indexes": {
-        "offer_menuItemId_idx": {
-          "name": "offer_menuItemId_idx",
+        "offer_menuItemId_uidx": {
+          "name": "offer_menuItemId_uidx",
           "columns": [
             {
               "expression": "menu_item_id",
@@ -10789,22 +10171,7 @@
               "nulls": "last"
             }
           ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "offer_menuSectionId_idx": {
-          "name": "offer_menuSectionId_idx",
-          "columns": [
-            {
-              "expression": "menu_section_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -10817,19 +10184,6 @@
           "tableTo": "menu_item",
           "columnsFrom": [
             "menu_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "offer_menu_section_id_menu_section_id_fk": {
-          "name": "offer_menu_section_id_menu_section_id_fk",
-          "tableFrom": "offer",
-          "tableTo": "menu_section",
-          "columnsFrom": [
-            "menu_section_id"
           ],
           "columnsTo": [
             "id"
@@ -11672,12 +11026,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "prepaid_plan_id": {
-          "name": "prepaid_plan_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "user_id": {
           "name": "user_id",
           "type": "text",
@@ -11877,22 +11225,6 @@
           "method": "btree",
           "with": {}
         },
-        "order_prepaidPlanId_idx": {
-          "name": "order_prepaidPlanId_idx",
-          "columns": [
-            {
-              "expression": "prepaid_plan_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"order\".\"prepaid_plan_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "order_sellerId_pointsUnsettled_idx": {
           "name": "order_sellerId_pointsUnsettled_idx",
           "columns": [
@@ -12015,19 +11347,6 @@
           "tableTo": "organization",
           "columnsFrom": [
             "seller_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "order_prepaid_plan_id_prepaid_plan_id_fk": {
-          "name": "order_prepaid_plan_id_prepaid_plan_id_fk",
-          "tableFrom": "order",
-          "tableTo": "prepaid_plan",
-          "columnsFrom": [
-            "prepaid_plan_id"
           ],
           "columnsTo": [
             "id"
@@ -19042,324 +18361,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
-    },
-    "public.prepaid_plan": {
-      "name": "prepaid_plan",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "catalog_item_id": {
-          "name": "catalog_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_quantity": {
-          "name": "paid_quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gift_quantity": {
-          "name": "gift_quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "unit_price": {
-          "name": "unit_price",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "prepaidPlan_catalogItemId_idx": {
-          "name": "prepaidPlan_catalogItemId_idx",
-          "columns": [
-            {
-              "expression": "catalog_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "prepaid_plan_catalog_item_id_catalog_item_id_fk": {
-          "name": "prepaid_plan_catalog_item_id_catalog_item_id_fk",
-          "tableFrom": "prepaid_plan",
-          "tableTo": "catalog_item",
-          "columnsFrom": [
-            "catalog_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "prepaidPlan_paid_quantity": {
-          "name": "prepaidPlan_paid_quantity",
-          "value": "\"prepaid_plan\".\"paid_quantity\" BETWEEN 1 AND 100"
-        },
-        "prepaidPlan_gift_quantity": {
-          "name": "prepaidPlan_gift_quantity",
-          "value": "\"prepaid_plan\".\"gift_quantity\" >= 0"
-        },
-        "prepaidPlan_unit_price": {
-          "name": "prepaidPlan_unit_price",
-          "value": "\"prepaid_plan\".\"unit_price\" >= 1 AND \"prepaid_plan\".\"unit_price\" = trunc(\"prepaid_plan\".\"unit_price\")"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.prepaid_purchase": {
-      "name": "prepaid_purchase",
-      "schema": "",
-      "columns": {
-        "order_id": {
-          "name": "order_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "gift_quantity": {
-          "name": "gift_quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issue_requested_at": {
-          "name": "issue_requested_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issue_checked_at": {
-          "name": "issue_checked_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issue_error": {
-          "name": "issue_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "escrow_expires_on": {
-          "name": "escrow_expires_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "prepaidPurchase_unissued_idx": {
-          "name": "prepaidPurchase_unissued_idx",
-          "columns": [
-            {
-              "expression": "issue_checked_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"prepaid_purchase\".\"issued_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "prepaid_purchase_order_id_order_id_fk": {
-          "name": "prepaid_purchase_order_id_order_id_fk",
-          "tableFrom": "prepaid_purchase",
-          "tableTo": "order",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.prepaid_ticket": {
-      "name": "prepaid_ticket",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "prepaid_ticket_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "prepaid_ticket_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'unused'"
-        },
-        "ticket_no": {
-          "name": "ticket_no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "write_off_no": {
-          "name": "write_off_no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "prepaidTicket_orderId_idx": {
-          "name": "prepaidTicket_orderId_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "prepaid_ticket_order_id_prepaid_purchase_order_id_fk": {
-          "name": "prepaid_ticket_order_id_prepaid_purchase_order_id_fk",
-          "tableFrom": "prepaid_ticket",
-          "tableTo": "prepaid_purchase",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "order_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "prepaid_ticket_ticket_no_unique": {
-          "name": "prepaid_ticket_ticket_no_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "ticket_no"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -19448,8 +18449,7 @@
         "purchaseOrder",
         "kitchenStation",
         "tablet",
-        "catalogItemComboGroup",
-        "prepaidPlan"
+        "catalogItemComboGroup"
       ]
     },
     "public.cash_device_event_type": {
@@ -19896,24 +18896,6 @@
         "redeem",
         "revoke",
         "adjust"
-      ]
-    },
-    "public.prepaid_ticket_status": {
-      "name": "prepaid_ticket_status",
-      "schema": "public",
-      "values": [
-        "unused",
-        "redeemed",
-        "refunded",
-        "invalid"
-      ]
-    },
-    "public.prepaid_ticket_type": {
-      "name": "prepaid_ticket_type",
-      "schema": "public",
-      "values": [
-        "paid",
-        "gift"
       ]
     },
     "public.print_copy": {

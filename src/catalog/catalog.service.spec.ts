@@ -17,6 +17,8 @@ import { auditLog } from '../db/schema/audit.js';
 import {
   catalogItem,
   catalogItemAddOn,
+  catalogItemComboChoice,
+  catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
   catalogModifier,
@@ -31,7 +33,6 @@ import {
   menuItem,
   menuSection,
   modifier,
-  modifierGroup,
   offer,
 } from '../db/schema/menus.js';
 import { prepaidPlan } from '../db/schema/prepaid-plans.js';
@@ -112,6 +113,37 @@ describe('CatalogService', () => {
       (error: { getResponse: () => { code: string } }) =>
         error.getResponse().code,
     );
+
+  const audited = <T>(
+    handlerName: keyof AdminCatalogController,
+    method: string,
+    params: Record<string, string>,
+    run: () => Promise<T>,
+  ): Promise<T> => {
+    const request = {
+      body: {},
+      method,
+      params,
+      user: { id: 'admin', name: '管理員', email: 'admin@example.com' },
+    };
+    const handler: unknown = Reflect.get(
+      AdminCatalogController.prototype,
+      handlerName,
+    );
+    const context = {
+      getClass: () => AdminCatalogController,
+      getHandler: () => handler,
+      getType: () => 'http',
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as unknown as ExecutionContext;
+
+    return lastValueFrom(
+      new AuditInterceptor(
+        new Reflector(),
+        db as unknown as DrizzleDB,
+      ).intercept(context, { handle: () => from(run()) }),
+    ) as Promise<T>;
+  };
 
   const parentOf = async (id: string) =>
     (
@@ -264,51 +296,18 @@ describe('CatalogService', () => {
       );
     });
 
-    it('連同門市分類設定列一起刪，仍指向設定列的舊上架列與 offer 不受連帶', async () => {
-      await db.insert(menuSection).values([
-        { id: 'menu-coffee', menuId: 'menu', catalogSectionId: 'coffee' },
-        {
-          id: 'legacy-child',
-          menuId: 'menu',
-          parentSectionId: 'menu-coffee',
-          name: name('舊子分類'),
-        },
-      ]);
-      await db.insert(menuItem).values({
-        id: 'legacy-item',
+    it('連同門市分類設定列一起刪', async () => {
+      await db.insert(menuSection).values({
+        id: 'menu-coffee',
         menuId: 'menu',
-        menuSectionId: 'menu-coffee',
-        name: name('舊品項'),
-      });
-      await db.insert(offer).values({
-        id: 'legacy-offer',
-        menuItemId: 'legacy-item',
-        menuSectionId: 'menu-coffee',
+        catalogSectionId: 'coffee',
       });
 
       expect(await service.deleteSection('coffee')).toMatchObject({
         id: 'coffee',
       });
       expect(await parentOf('coffee')).toBeUndefined();
-      expect(
-        await db
-          .select({ id: menuSection.id })
-          .from(menuSection)
-          .where(inArray(menuSection.id, ['menu-coffee', 'legacy-child'])),
-      ).toEqual([{ id: 'legacy-child' }]);
-      expect(
-        await db
-          .select({
-            menuSectionId: menuItem.menuSectionId,
-            offerSectionId: offer.menuSectionId,
-          })
-          .from(menuItem)
-          .innerJoin(offer, eq(offer.menuItemId, menuItem.id))
-          .where(eq(menuItem.id, 'legacy-item')),
-      ).toEqual([{ menuSectionId: null, offerSectionId: null }]);
-
-      await db.delete(menuItem).where(eq(menuItem.id, 'legacy-item'));
-      await db.delete(menuSection).where(eq(menuSection.id, 'legacy-child'));
+      expect(await db.select().from(menuSection)).toEqual([]);
     });
 
     it('分類不存在時回找不到', async () => {
@@ -1413,13 +1412,15 @@ describe('CatalogService', () => {
             asc(catalogItemAddOn.sortOrder),
           );
 
-      const toItem = (id: string) => ({
+      const toItem = (id: string, price: string | null = null) => ({
         catalogItemId: id,
         catalogSectionId: null,
+        price,
       });
-      const toSection = (id: string) => ({
+      const toSection = (id: string, price: string | null = null) => ({
         catalogItemId: null,
         catalogSectionId: id,
+        price,
       });
 
       it('建立品項時依傳入順序寫入加購品項與分類，讀取與列表都依順序回傳', async () => {
@@ -1518,6 +1519,78 @@ describe('CatalogService', () => {
           { addOns: [] },
         );
         expect(await addOnRows()).toEqual([mochaLatte]);
+      });
+
+      it('加購價沒帶就保留，null 才清除，換順序與改價都沿用既有加購列', async () => {
+        await service.updateItem('latte', {
+          addOns: [
+            { catalogItemId: 'mocha', price: '30' },
+            { catalogSectionId: 'drinks', price: '15.5' },
+          ],
+        });
+        const ids = (await addOnRows()).map(({ id }) => id);
+        const expected = [
+          toItem('mocha', '30.00'),
+          toSection('drinks', '15.50'),
+        ];
+        expect((await service.item('latte')).addOns).toEqual(expected);
+        expect(
+          (await service.items('coffee')).find(({ id }) => id === 'latte')
+            ?.addOns,
+        ).toEqual(expected);
+
+        expect(
+          (
+            await service.updateItem('latte', {
+              addOns: [
+                { catalogSectionId: 'drinks' },
+                { catalogItemId: 'mocha' },
+                { catalogItemId: 'tea' },
+              ],
+            })
+          ).addOns,
+        ).toEqual([
+          toSection('drinks', '15.50'),
+          toItem('mocha', '30.00'),
+          toItem('tea'),
+        ]);
+
+        expect(
+          (
+            await service.updateItem('latte', {
+              addOns: [
+                { catalogSectionId: 'drinks', price: null },
+                { catalogItemId: 'mocha', price: '25' },
+              ],
+            })
+          ).addOns,
+        ).toEqual([toSection('drinks'), toItem('mocha', '25.00')]);
+        expect((await addOnRows()).map(({ id }) => id)).toEqual(
+          ids.toReversed(),
+        );
+      });
+
+      it('套餐不能當直接指定的加購，分類則不擋', async () => {
+        await service.createComboGroup('mocha', {
+          displayName: name('飲品'),
+          choices: [{ catalogItemId: 'tea' }],
+        });
+
+        expect(
+          await errorCode(
+            service.updateItem('latte', {
+              addOns: [{ catalogItemId: 'mocha' }],
+            }),
+          ),
+        ).toBe('catalogItemAddOnTargetIsCombo');
+        expect(await addOnRows()).toEqual([]);
+        expect(
+          (
+            await service.updateItem('latte', {
+              addOns: [{ catalogSectionId: 'coffee' }],
+            })
+          ).addOns,
+        ).toEqual([toSection('coffee')]);
       });
 
       it('更新時刪除兩欄都是空的舊加購列', async () => {
@@ -1661,6 +1734,31 @@ describe('CatalogService', () => {
         });
       });
 
+      it('PATCH 只改加購價時，以品項為對象寫入異動紀錄', async () => {
+        await db.delete(auditLog);
+        await service.updateItem('latte', {
+          addOns: [{ catalogItemId: 'mocha' }],
+        });
+        const body = { addOns: [{ catalogItemId: 'mocha', price: '30' }] };
+
+        await audited('updateItem', 'PATCH', { catalogItemId: 'latte' }, () =>
+          service.updateItem('latte', body),
+        );
+
+        await vi.waitFor(async () =>
+          expect(await db.select().from(auditLog)).toEqual([
+            expect.objectContaining({
+              action: 'update',
+              resource: 'catalogItem',
+              resourceId: 'latte',
+              changes: expect.objectContaining({
+                price: { before: null, after: '30.00' },
+              }),
+            }),
+          ]),
+        );
+      });
+
       it('PATCH 只帶加購時，以品項為對象寫入異動紀錄', async () => {
         await db.delete(auditLog);
         const body = { addOns: [{ catalogItemId: 'mocha' }] };
@@ -1746,6 +1844,362 @@ describe('CatalogService', () => {
       });
     });
 
+    describe('combo groups', () => {
+      beforeEach(async () => {
+        await db.insert(catalogItem).values([
+          { id: 'set', catalogSectionId: 'drinks', name: name('早餐套餐') },
+          {
+            id: 'local-set',
+            ownerOrganizationId: ORG,
+            catalogSectionId: 'local',
+            name: name('本店套餐'),
+          },
+          {
+            id: 'local-cake',
+            ownerOrganizationId: ORG,
+            catalogSectionId: 'local',
+            name: name('本店蛋糕'),
+          },
+          {
+            id: 'other-cake',
+            ownerOrganizationId: OTHER_ORG,
+            catalogSectionId: 'other-local',
+            name: name('他店蛋糕'),
+          },
+        ]);
+      });
+
+      const displayName = name('飲品');
+      const createGroup = (
+        choices: Parameters<typeof service.createComboGroup>[1]['choices'],
+        catalogItemId = 'set',
+      ) => service.createComboGroup(catalogItemId, { displayName, choices });
+
+      it('建立時套用預設數量，依序寫入選項，新群組排最前面，列表依排序回傳', async () => {
+        const drinks = await createGroup([
+          { catalogSectionId: 'coffee' },
+          { catalogItemId: 'tea', priceAdjustment: '10' },
+        ]);
+        expect(drinks).toMatchObject({
+          catalogItemId: 'set',
+          displayName,
+          minSelectionCount: 1,
+          maxSelectionCount: 1,
+          includedPrice: null,
+          sortOrder: 0,
+          choices: [
+            {
+              catalogItemId: null,
+              catalogSectionId: 'coffee',
+              priceAdjustment: null,
+            },
+            {
+              catalogItemId: 'tea',
+              catalogSectionId: null,
+              priceAdjustment: '10.00',
+            },
+          ],
+        });
+
+        const mains = await service.createComboGroup('set', {
+          displayName: name('主餐'),
+          minSelectionCount: 0,
+          maxSelectionCount: 2,
+          includedPrice: '90',
+          choices: [{ catalogItemId: 'latte' }],
+        });
+        expect(await service.comboGroups('set')).toEqual([
+          mains,
+          { ...drinks, sortOrder: 1, updatedAt: expect.any(Date) },
+        ]);
+        expect(mains.includedPrice).toBe('90.00');
+
+        await service.reorderComboGroups('set', [drinks.id, mains.id]);
+        expect((await service.comboGroups('set')).map(({ id }) => id)).toEqual([
+          drinks.id,
+          mains.id,
+        ]);
+      });
+
+      it('更新時整組取代選項並沿用既有選項列，沒帶選項就不動', async () => {
+        const created = await createGroup([
+          { catalogItemId: 'latte', priceAdjustment: '10' },
+          { catalogItemId: 'mocha' },
+          { catalogSectionId: 'drinks' },
+        ]);
+        const [latte, , drinks] = created.choices;
+
+        const updated = await service.updateComboGroup(created.id, {
+          choices: [
+            { catalogSectionId: 'drinks' },
+            { catalogItemId: 'tea' },
+            { catalogItemId: 'latte' },
+          ],
+        });
+        expect(updated.choices).toEqual([
+          drinks,
+          {
+            id: expect.any(String),
+            catalogItemId: 'tea',
+            catalogSectionId: null,
+            priceAdjustment: null,
+          },
+          { ...latte, priceAdjustment: null },
+        ]);
+
+        expect(
+          await service.updateComboGroup(created.id, {
+            displayName: name('附飲'),
+            includedPrice: '90',
+          }),
+        ).toMatchObject({
+          displayName: name('附飲'),
+          includedPrice: '90.00',
+          choices: updated.choices,
+        });
+        expect(
+          await service.updateComboGroup(created.id, { includedPrice: null }),
+        ).toMatchObject({ includedPrice: null });
+      });
+
+      it('選擇數量以合併後的值檢查，最多少於最少時拒絕', async () => {
+        const choices = [{ catalogSectionId: 'coffee' }];
+        expect(
+          await errorCode(
+            service.createComboGroup('set', {
+              displayName,
+              minSelectionCount: 2,
+              choices,
+            }),
+          ),
+        ).toBe('selectionCountInvalid');
+
+        const { id } = await createGroup(choices);
+        expect(
+          await errorCode(
+            service.updateComboGroup(id, { minSelectionCount: 2 }),
+          ),
+        ).toBe('selectionCountInvalid');
+        expect(
+          await service.updateComboGroup(id, {
+            minSelectionCount: 2,
+            maxSelectionCount: 2,
+          }),
+        ).toMatchObject({ minSelectionCount: 2, maxSelectionCount: 2 });
+      });
+
+      it('全部直接指定品項卻少於最少選擇數量時拒絕，含分類時不判斷', async () => {
+        const counts = { minSelectionCount: 2, maxSelectionCount: 2 };
+        expect(
+          await errorCode(
+            service.createComboGroup('set', {
+              displayName,
+              ...counts,
+              choices: [{ catalogItemId: 'latte' }],
+            }),
+          ),
+        ).toBe('catalogItemComboChoicesTooFew');
+        expect(await service.comboGroups('set')).toEqual([]);
+
+        const { id } = await createGroup([{ catalogItemId: 'latte' }]);
+        expect(await errorCode(service.updateComboGroup(id, counts))).toBe(
+          'catalogItemComboChoicesTooFew',
+        );
+        expect(
+          await service.updateComboGroup(id, {
+            ...counts,
+            choices: [{ catalogSectionId: 'coffee' }],
+          }),
+        ).toMatchObject(counts);
+        expect(
+          await errorCode(
+            service.updateComboGroup(id, {
+              choices: [{ catalogItemId: 'latte' }],
+            }),
+          ),
+        ).toBe('catalogItemComboChoicesTooFew');
+      });
+
+      it('每個選項沒有或同時指定品項與分類、選自己或目標不存在時拒絕', async () => {
+        for (const [choice, code] of [
+          [{}, 'catalogItemComboChoiceTargetRequired'],
+          [
+            { catalogItemId: 'latte', catalogSectionId: 'coffee' },
+            'catalogItemComboChoiceTargetRequired',
+          ],
+          [{ catalogItemId: 'set' }, 'catalogItemComboChoiceSelf'],
+          [
+            { catalogItemId: 'missing' },
+            'catalogItemComboChoiceTargetNotFound',
+          ],
+          [
+            { catalogSectionId: 'missing' },
+            'catalogItemComboChoiceTargetNotFound',
+          ],
+        ] as const)
+          expect(await errorCode(createGroup([choice]))).toBe(code);
+        expect(await db.select().from(catalogItemComboGroup)).toEqual([]);
+      });
+
+      it('品牌套餐不能引用獨家項目，獨家套餐可引用品牌與同門市的獨家項目', async () => {
+        for (const choice of [
+          { catalogItemId: 'local-cake' },
+          { catalogSectionId: 'local' },
+        ])
+          expect(await errorCode(createGroup([choice]))).toBe(
+            'catalogItemComboChoiceOwnerMismatch',
+          );
+        for (const choice of [
+          { catalogItemId: 'other-cake' },
+          { catalogSectionId: 'other-local' },
+        ])
+          expect(await errorCode(createGroup([choice], 'local-set'))).toBe(
+            'catalogItemComboChoiceOwnerMismatch',
+          );
+        expect(
+          (
+            await createGroup(
+              [
+                { catalogItemId: 'local-cake' },
+                { catalogSectionId: 'local' },
+                { catalogItemId: 'latte' },
+                { catalogSectionId: 'coffee' },
+              ],
+              'local-set',
+            )
+          ).choices,
+        ).toHaveLength(4);
+      });
+
+      it('套餐的選項不能直接指定另一個套餐', async () => {
+        await createGroup([{ catalogItemId: 'tea' }], 'mocha');
+
+        expect(await errorCode(createGroup([{ catalogItemId: 'mocha' }]))).toBe(
+          'catalogItemComboChoiceTargetIsCombo',
+        );
+        const { id } = await createGroup([{ catalogItemId: 'latte' }]);
+        expect(
+          await errorCode(
+            service.updateComboGroup(id, {
+              choices: [{ catalogItemId: 'mocha' }],
+            }),
+          ),
+        ).toBe('catalogItemComboChoiceTargetIsCombo');
+      });
+
+      it('已被直接設為套餐選項或加購的品項不能變成套餐，並列出引用它的品項', async () => {
+        await createGroup([{ catalogItemId: 'latte' }]);
+        await service.updateItem('mocha', {
+          addOns: [{ catalogItemId: 'latte' }, { catalogItemId: 'tea' }],
+        });
+        const referencing = async (catalogItemId: string) =>
+          createGroup([{ catalogSectionId: 'coffee' }], catalogItemId).then(
+            () => undefined,
+            (error: { getResponse: () => Record<string, unknown> }) =>
+              error.getResponse(),
+          );
+
+        const latte = await referencing('latte');
+        expect(latte?.code).toBe('catalogItemComboReferenced');
+        expect(latte?.catalogItems).toEqual(
+          expect.arrayContaining([
+            { id: 'mocha', name: '摩卡' },
+            { id: 'set', name: '早餐套餐' },
+          ]),
+        );
+        expect(await referencing('tea')).toMatchObject({
+          code: 'catalogItemComboReferenced',
+          catalogItems: [{ id: 'mocha', name: '摩卡' }],
+        });
+      });
+
+      it('刪除群組時連帶刪除選項並回傳原本的選項', async () => {
+        const created = await createGroup([{ catalogItemId: 'latte' }]);
+
+        expect(await service.deleteComboGroup(created.id)).toEqual(created);
+        expect(await db.select().from(catalogItemComboChoice)).toEqual([]);
+      });
+
+      it('品項或群組不存在時回找不到', async () => {
+        for (const missing of [
+          createGroup([{ catalogItemId: 'latte' }], 'missing'),
+          service.comboGroups('missing'),
+          service.reorderComboGroups('missing', []),
+        ])
+          expect(await errorCode(missing)).toBe('catalogItemNotFound');
+        for (const missing of [
+          service.updateComboGroup('missing', {}),
+          service.deleteComboGroup('missing'),
+        ])
+          expect(await errorCode(missing)).toBe(
+            'catalogItemComboGroupNotFound',
+          );
+      });
+
+      it('建立與更新時，群組與選項的變更都以群組為對象寫入異動紀錄', async () => {
+        await db.delete(auditLog);
+        const { id } = await audited(
+          'createComboGroup',
+          'POST',
+          { catalogItemId: 'set' },
+          () => createGroup([{ catalogItemId: 'latte' }]),
+        );
+        await vi.waitFor(async () =>
+          expect(await db.select().from(auditLog)).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                action: 'create',
+                resource: 'catalogItemComboGroup',
+                resourceId: id,
+                resourceLabel: displayName,
+                ancestorIds: ['set'],
+              }),
+              expect.objectContaining({
+                action: 'update',
+                resource: 'catalogItemComboGroup',
+                resourceId: id,
+                changes: expect.objectContaining({
+                  choiceCatalogItemId: { before: null, after: 'latte' },
+                }),
+              }),
+            ]),
+          ),
+        );
+
+        await db.delete(auditLog);
+        await audited(
+          'updateComboGroup',
+          'PATCH',
+          { catalogItemComboGroupId: id },
+          () =>
+            service.updateComboGroup(id, {
+              includedPrice: '90',
+              choices: [{ catalogItemId: 'latte', priceAdjustment: '10' }],
+            }),
+        );
+        await vi.waitFor(async () => {
+          const logs = await db.select().from(auditLog);
+          expect(logs).toHaveLength(2);
+          expect(logs).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                resourceId: id,
+                changes: expect.objectContaining({
+                  includedPrice: { before: null, after: '90.00' },
+                }),
+              }),
+              expect.objectContaining({
+                resourceId: id,
+                changes: expect.objectContaining({
+                  priceAdjustment: { before: null, after: '10.00' },
+                }),
+              }),
+            ]),
+          );
+        });
+      });
+    });
+
     describe('deleteItem', () => {
       it('還有門市上架中時拒絕並列出門市，已下架的門市不算', async () => {
         await db.insert(menuItem).values([
@@ -1753,13 +2207,11 @@ describe('CatalogService', () => {
             id: 'biru-latte',
             menuId: 'menu',
             catalogItemId: 'latte',
-            name: name('拿鐵'),
           },
           {
             id: 'other-latte',
             menuId: 'other-menu',
             catalogItemId: 'latte',
-            name: name('拿鐵'),
           },
         ]);
         await db.insert(offer).values({
@@ -1804,41 +2256,11 @@ describe('CatalogService', () => {
         });
       });
 
-      it('第一筆 offer 決定上架狀態，後面的 offer 下架不算', async () => {
-        await db.insert(menuItem).values({
-          id: 'biru-latte',
-          menuId: 'menu',
-          catalogItemId: 'latte',
-          name: name('拿鐵'),
-        });
-        await db.insert(offer).values([
-          {
-            id: 'biru-latte-offer',
-            menuItemId: 'biru-latte',
-            price: '120.00',
-            availability: 'InStock',
-            createdAt: new Date('2026-01-01'),
-          },
-          {
-            id: 'biru-latte-later',
-            menuItemId: 'biru-latte',
-            price: '130.00',
-            availability: 'Discontinued',
-            createdAt: new Date('2026-02-01'),
-          },
-        ]);
-
-        expect(await errorCode(service.deleteItem('latte'))).toBe(
-          'catalogItemListed',
-        );
-      });
-
       it('只剩已下架的上架列時一起刪除，食譜留下但失去綁定', async () => {
         await db.insert(menuItem).values({
           id: 'other-latte',
           menuId: 'other-menu',
           catalogItemId: 'latte',
-          name: name('拿鐵'),
         });
         await db.insert(offer).values({
           id: 'other-latte-offer',
@@ -1891,7 +2313,7 @@ describe('CatalogService', () => {
 
   describe('catalog modifier groups', () => {
     beforeEach(async () => {
-      await db.delete(modifierGroup);
+      await db.delete(modifier);
       await db.delete(catalogModifierGroup);
       await db.insert(catalogModifierGroup).values([
         {
@@ -1947,16 +2369,10 @@ describe('CatalogService', () => {
       catalogModifierId: string,
       menuId: string,
     ) => {
-      await db
-        .insert(modifierGroup)
-        .values({ id: `${menuId}-group`, menuId, displayName: name('甜度') })
-        .onConflictDoNothing();
       await db.insert(modifier).values({
         id: `${menuId}-${catalogModifierId}`,
-        modifierGroupId: `${menuId}-group`,
         menuId,
         catalogModifierId,
-        displayName: name('選項'),
       });
     };
 
@@ -2699,7 +3115,7 @@ describe('CatalogService', () => {
   });
   describe('promote', () => {
     beforeEach(async () => {
-      await db.delete(modifierGroup);
+      await db.delete(modifier);
       await db.delete(catalogModifierGroup);
       await db.insert(catalogModifierGroup).values([
         { id: 'sugar', displayName: name('甜度'), sortOrder: 0 },
@@ -2806,7 +3222,7 @@ describe('CatalogService', () => {
         sortOrder: 1,
         modifierGroupIds: ['sugar'],
         excludedModifierIds: [],
-        addOns: [{ catalogItemId: 'tea', catalogSectionId: null }],
+        addOns: [{ catalogItemId: 'tea', catalogSectionId: null, price: null }],
       });
       expect(
         (await service.items('drinks')).map(
@@ -2941,6 +3357,46 @@ describe('CatalogService', () => {
         { kind: 'catalogSection', id: 'local-snacks', name: '本店點心' },
       ]);
       expect((await service.item('local-latte')).ownerOrganizationId).toBe(ORG);
+    });
+
+    it('套餐選項引用的獨家品項或分類也要先升級，和加購重複時只列一次', async () => {
+      await db.insert(catalogSection).values({
+        id: 'local-snacks',
+        ownerOrganizationId: ORG,
+        name: name('本店點心'),
+      });
+      await db.insert(catalogItem).values({
+        id: 'local-set',
+        ownerOrganizationId: ORG,
+        catalogSectionId: 'drinks',
+        name: name('本店套餐'),
+      });
+      await service.updateItem('local-set', {
+        addOns: [{ catalogItemId: 'local-cake' }],
+      });
+      const { id } = await service.createComboGroup('local-set', {
+        displayName: name('點心'),
+        choices: [
+          { catalogSectionId: 'local-snacks' },
+          { catalogItemId: 'tea' },
+          { catalogItemId: 'local-cake' },
+        ],
+      });
+
+      expect(
+        (await errorResponse(service.promoteItem('local-set')))?.dependencies,
+      ).toEqual([
+        { kind: 'catalogItem', id: 'local-cake', name: '本店蛋糕' },
+        { kind: 'catalogSection', id: 'local-snacks', name: '本店點心' },
+      ]);
+
+      await service.updateItem('local-set', { addOns: [] });
+      await service.updateComboGroup(id, {
+        choices: [{ catalogItemId: 'tea' }],
+      });
+      expect(await service.promoteItem('local-set')).toMatchObject({
+        ownerOrganizationId: null,
+      });
     });
 
     it('品項停用的選項屬於未連結的獨家群組時拒絕並列出該群組', async () => {

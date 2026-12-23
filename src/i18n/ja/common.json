@@ -109,6 +109,7 @@
     "payrollBlocked": "確認・公開前に問題を解決してください。",
     "payrollExportTooLarge": "条件に一致する給与明細が {max} 件を超えています。絞り込み（月など）を狭めてから再度エクスポートしてください",
     "payrollLocked": "対象期間に公開済み給与があるため変更できません。",
+    "payrollReviewed": "この給与明細は確認済みのため再計算していません。再計算するには、この従業員を個別に選択してください（下書きに戻ります）。",
     "payrollRuleSetMissing": "この月の保険等級と料率がまだ登録されていません。プラットフォーム管理者にお問い合わせください。",
     "payrollSourceChanged": "元データが変更されました。給与草稿を再作成してください。",
     "payrollTermsRequired": "有効な給与設定を先に登録してください。",
@@ -123,6 +124,7 @@
     "restDayDesignationConflict": "シフトの日種別が従業員の固定法定休日・休日と一致しません。",
     "scheduledDailyHoursExceeded": "シフトと残業を合わせると、1 日の労働時間が 12 時間を超えます。",
     "settingsRequired": "オーナーが位置情報とIPを設定する必要があります。",
+    "shiftError": "{shift}：{message}",
     "shiftHasCorrection": "このシフトには承認済みの打刻修正があるため再申請できません。",
     "shiftHasRecords": "打刻または申請があるためシフトを取り消せません。",
     "shiftRequired": "この種類の申請にはシフトの指定が必要です。",
@@ -156,8 +158,17 @@
   "catalog": {
     "catalogItemAddOnOwnerMismatch": "ブランド商品にはブランドの商品またはカテゴリのみ、店舗限定商品には同じ店舗の限定商品またはカテゴリも追加購入に指定できます",
     "catalogItemAddOnSelf": "追加購入商品に商品自身は指定できません",
+    "catalogItemAddOnTargetIsCombo": "セットは追加購入に指定できません。別の商品を選んでください",
     "catalogItemAddOnTargetNotFound": "追加購入の商品またはカテゴリが見つかりません。削除された可能性があります",
     "catalogItemAddOnTargetRequired": "追加購入には商品かカテゴリをどちらか一つだけ指定してください",
+    "catalogItemComboChoiceOwnerMismatch": "ブランドのセットにはブランドの商品またはカテゴリのみ、店舗限定のセットには同じ店舗の限定商品またはカテゴリも選択肢に指定できます",
+    "catalogItemComboChoiceSelf": "セットの選択肢にセット自身は指定できません",
+    "catalogItemComboChoiceTargetIsCombo": "セットの選択肢に別のセットは指定できません。別の商品を選んでください",
+    "catalogItemComboChoiceTargetNotFound": "セットの選択肢の商品またはカテゴリが見つかりません。削除された可能性があります",
+    "catalogItemComboChoiceTargetRequired": "セットの選択肢には商品かカテゴリをどちらか一つだけ指定してください",
+    "catalogItemComboChoicesTooFew": "選べる商品が最小選択数より少なくなっています。選択肢を増やすか、最小選択数を減らしてください",
+    "catalogItemComboGroupNotFound": "セットのグループが見つかりません。削除された可能性があります",
+    "catalogItemComboReferenced": "次の商品がこの商品を追加購入またはセットの選択肢に指定しています：{names}。先に外してからセットにしてください",
     "catalogItemDiscontinued": "ブランドがこの商品の提供を終了したため、掲載できません",
     "catalogItemExcludedModifierOwnerMismatch": "ブランド商品で無効にできるのはブランドのオプションのみ、店舗限定商品では同じ店舗の限定グループのオプションも無効にできます",
     "catalogItemFixedSpiceLevelAdjustable": "辛さが固定の商品には辛さのオプションがあるグループを紐づけられません。辛さのグループを外すか、おすすめの辛さを使ってください",
@@ -192,6 +203,7 @@
   "checklists": {
     "checklistActionNoteRequired": "範囲外の数値は、対応内容を入力してから保存してください。",
     "checklistBusinessDateChanged": "営業日が切り替わりました。最新のチェックリストを読み込んだので、もう一度入力してください。",
+    "checklistExportTooLarge": "条件に一致するチェック項目が {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
     "checklistItemAlreadyFilled": "この項目は開いた後に更新されました。最新の内容を読み込んだので、現在の値を確認してから変更してください。",
     "checklistItemInvalidRange": "数値項目の下限は上限を超えられません。",
     "checklistItemNotFound": "更新するチェック項目が見つかりません。削除された可能性があります。再読み込みしてからもう一度お試しください。",
@@ -231,6 +243,7 @@
     "walletOnly": "このクーポンは「マイクーポン」からのみ利用できます"
   },
   "deletedRecords": {
+    "restoreCatalogOptionsInvalid": "復元できません：セットが別のセットの選択肢や追加購入になるか、ブランド商品が店舗限定の項目を参照することになります。先に関連する商品の追加購入とセットのグループを変更してから復元してください。",
     "restoreConflict": "復元できません：同じデータがすでに存在します（店舗スラッグ、クーポンコード、メールアドレスの重複、またはメンバーがすでに店舗に所属しているなど）。",
     "restoreMissingReference": "復元できません：所属する上位データが存在しません。先に上位データを復元してください。",
     "restoreInvalid": "復元できません：現在の必須項目の条件を満たしていません（例：住所のない店舗）。新しく作成し直してください。",
@@ -426,32 +439,18 @@
     "starter": "子猫"
   },
   "menus": {
-    "addOnMenuSectionNotFound": "追加セクションが見つかりません。削除された可能性があります",
-    "addOnNotFound": "追加オプションが見つかりません。削除された可能性があります",
-    "addOnSelf": "追加購入商品に商品自身は指定できません",
-    "addOnTargetAttached": "この商品またはカテゴリはすでにこの商品の追加購入に設定されています",
-    "addOnTargetRequired": "追加購入には商品かカテゴリをどちらか一つだけ指定してください",
     "diningRulesMissing": "メニューの説明にご利用案内がまだありません。先にメニュー画面で入力してください",
     "diningRulesPdfTooLong": "ご利用案内がA4用紙1枚に収まりません。メニューの説明を短くしてからもう一度お試しください",
     "eligibleQuantityExceedsDailyLimit": "購入制限は1日の限定数がある商品またはオプションにのみ設定でき、1日の限定数を超えることはできません",
     "fixedSweetnessLevelRequired": "甘さを固定にする場合は、固定の甘さを選択してください",
     "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります",
     "menuItemListed": "この店舗ではすでにこの商品を掲載しています。提供状況を変更してください",
-    "menuItemModifierGroupNotFound": "このオプショングループはこの商品に紐付けられていません。外された可能性があります",
     "menuItemNotFound": "品目が見つかりません。削除された可能性があります",
-    "menuMovedToCatalog": "メニューの内容はブランドカタログで編集するようになりました。ページを再読み込みしてカタログで変更してください",
     "menuNotFound": "メニューが見つかりません。削除された可能性があります",
     "menuPdfTooLong": "メニューがA4用紙1枚に収まりません。品目・説明・オプションを減らしてからもう一度お試しください",
     "menuPdfUnsupportedCharacter": "メニューPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
-    "menuSectionNotFound": "セクションが見つかりません。削除された可能性があります",
-    "modifierGroupAttached": "このオプショングループはすでにこの商品に紐付けられています",
-    "modifierGroupNotFound": "オプショングループが見つかりません。削除された可能性があります",
     "modifierNotFound": "オプションが見つかりません。削除された可能性があります",
-    "offerExists": "この品目にはすでに価格があります。既存の価格を編集してください",
     "offerNotFound": "品目の価格が見つかりません。削除された可能性があります",
-    "parentSectionDescendant": "カテゴリを自身のサブカテゴリの下に移動できません",
-    "parentSectionNotFound": "親セクションが見つかりません。削除された可能性があります",
-    "parentSectionSelf": "カテゴリを自身の親カテゴリに設定できません",
     "pdf": {
       "addOns": "追加",
       "allergen": {
@@ -608,6 +607,7 @@
     "insufficient": "ねこ缶が不足しています",
     "notRedeemable": "このクーポンはねこ缶と交換できません",
     "perUserLimitReached": "このクーポンは既に交換済みです",
+    "pointsCostChanged": "このクーポンに必要なねこ缶は {pointsCost} 個に変わりました。確認してからもう一度交換してください",
     "reportMonthNotStarted": "レポートの月はまだ始まっていません",
     "settingNotFound": "ねこ缶のルールがまだ設定されていません"
   },
@@ -706,7 +706,30 @@
       "late": "遅刻",
       "missingClockOut": "退勤打刻なし"
     },
+    "checklistItemRanges": {
+      "both": "基準範囲 {min}～{max}",
+      "max": "基準範囲 {max} 以下",
+      "min": "基準範囲 {min} 以上"
+    },
+    "checklistItemResults": {
+      "checked": "チェック済み",
+      "unchecked": "チェック解除"
+    },
+    "checklistItemTypes": {
+      "check": "チェック",
+      "number": "数値"
+    },
+    "checklistOutOfRange": {
+      "no": "いいえ",
+      "yes": "はい"
+    },
+    "checklistTimings": {
+      "anytime": "指定なし",
+      "closing": "閉店",
+      "opening": "開店"
+    },
     "csv": {
+      "actionNote": "対応内容",
       "actualConsumption": "実消費量",
       "adjusted": "調整",
       "allowanceNumber": "値引伝票番号",
@@ -715,15 +738,23 @@
       "attendanceFlags": "勤怠の異常",
       "balance": "変動後在庫",
       "breakMinutes": "休憩（分）",
+      "businessDate": "営業日",
       "buyerIdentifier": "買い手の統一番号",
       "carriedIn": "前年度からの繰越",
       "caseReference": "事由番号",
       "category": "カテゴリ",
+      "checklist": "チェックリスト",
+      "checklistItem": "チェック項目",
+      "checklistResult": "チェック結果",
+      "checklistTiming": "タイミング",
+      "checklistTypeOrRange": "種類または基準範囲",
       "clockInAt": "出勤打刻",
       "clockOutAt": "退勤打刻",
       "closing": "期末在庫",
       "consumed": "消費",
       "createdAt": "作成日時",
+      "createdByEmail": "操作者のメールアドレス",
+      "createdByName": "操作者",
       "customerEmail": "顧客メールアドレス",
       "customerName": "お客様名",
       "customerTelephone": "顧客電話番号",
@@ -739,6 +770,8 @@
       "employerPension": "雇用主年金拠出",
       "employmentType": "勤務形態",
       "eventDate": "事由発生日",
+      "filledAt": "記入日時",
+      "filledBy": "記入者",
       "granted": "付与量",
       "gross": "総支給額",
       "grossMarginRate": "粗利率",
@@ -775,6 +808,7 @@
       "orders": "注文数",
       "originalLeaveEndsAt": "当初の休業終了",
       "originalLeaveStartsAt": "当初の休業開始",
+      "outOfRange": "範囲外",
       "paidOn": "支給日",
       "paidPercent": "有給割合（%）",
       "paymentDate": "支払い日時",

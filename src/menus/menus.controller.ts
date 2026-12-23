@@ -5,8 +5,6 @@ import {
   Get,
   Param,
   Patch,
-  Post,
-  Query,
   StreamableFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -30,33 +28,16 @@ import { withImageUrl } from '../images/image-url.js';
 import { OrganizationId } from './decorators/organization-id.decorator.js';
 import { HasPermission } from './decorators/permission.decorator.js';
 import { Roles } from './decorators/roles.decorator.js';
-import { AddOnPaginationQueryDto } from './dto/add-on-pagination-query.dto.js';
-import { MenuItemAddOnListResponseDto } from './dto/menu-item-add-on-response.dto.js';
-import { MenuItemModifierGroupListResponseDto } from './dto/menu-item-modifier-group-response.dto.js';
 import { MenuItemResponseDto } from './dto/menu-item-response.dto.js';
 import { MenuResponseDto } from './dto/menu-response.dto.js';
-import { ModifierGroupPaginationQueryDto } from './dto/modifier-group-pagination-query.dto.js';
-import {
-  ModifierGroupListResponseDto,
-  ModifierGroupResponseDto,
-} from './dto/modifier-group-response.dto.js';
-import { ModifierPaginationQueryDto } from './dto/modifier-pagination-query.dto.js';
-import {
-  ModifierListResponseDto,
-  ModifierResponseDto,
-} from './dto/modifier-response.dto.js';
 import { OfferResponseDto } from './dto/offer-response.dto.js';
-import {
-  UpdateModifierAvailabilityDto,
-  UpdateOfferAvailabilityDto,
-} from './dto/update-offer-availability.dto.js';
+import { UpdateOfferAvailabilityDto } from './dto/update-offer-availability.dto.js';
 import { UpdateMenuItemListingDto } from './dto/update-menu-item-listing.dto.js';
 import { UpdateMenuDto } from './dto/update-menu.dto.js';
 import { UpdateOfferDto } from './dto/update-offer.dto.js';
 import { MenuEventsInterceptor } from './interceptors/menu-events.interceptor.js';
 import { LocalPricingService } from './local-pricing.service.js';
-import { MovedToCatalog } from './decorators/moved-to-catalog.decorator.js';
-import { movedToCatalogError, notFoundError } from './menu-errors.js';
+import { notFoundError } from './menu-errors.js';
 import { MenuPdfService } from './menu-pdf.service.js';
 import { MenusService } from './menus.service.js';
 
@@ -160,91 +141,6 @@ export class MenusController {
     return withImageUrl(updated);
   }
 
-  @Post('menus/:menuId/menu-sections')
-  @Roles({ menu: ['create'] }, 'menuId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '建立菜單分類（已停用）', deprecated: true })
-  createMenuSection(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('menus/:menuId/menu-sections')
-  @Roles({ menu: ['read'] }, 'menuId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '取得菜單所有分類（已停用）', deprecated: true })
-  findAllMenuSections(): never {
-    throw movedToCatalogError();
-  }
-
-  @Patch('menus/:menuId/menu-sections/reorder')
-  @Roles({ menu: ['update'] }, 'menuId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '重新排序菜單分類（已停用）', deprecated: true })
-  reorderMenuSections(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('menu-sections/:sectionId')
-  @Roles({ menu: ['read'] }, 'sectionId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '取得菜單分類詳情（已停用）', deprecated: true })
-  findMenuSection(): never {
-    throw movedToCatalogError();
-  }
-
-  @Patch('menu-sections/:sectionId')
-  @Roles({ menu: ['update'] }, 'sectionId')
-  @MovedToCatalog()
-  @ApiOperation({
-    summary: '更新本店分類的出單設定（已停用）',
-    description:
-      '改用 PUT organizations/:organizationSlug/catalog-sections/:catalogSectionId/settings',
-    deprecated: true,
-  })
-  updateMenuSection(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('menus/:menuId/menu-sections')
-  @Roles({ menu: ['delete'] }, 'menuId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '批次刪除菜單分類（已停用）', deprecated: true })
-  deleteMenuSections(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('menu-sections/:sectionId')
-  @Roles({ menu: ['delete'] }, 'sectionId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '刪除菜單分類（已停用）', deprecated: true })
-  deleteMenuSection(): never {
-    throw movedToCatalogError();
-  }
-
-  @Post('menu-sections/:sectionId/menu-items')
-  @Roles({ menu: ['create'] }, 'sectionId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '建立菜單品項（已停用）', deprecated: true })
-  createMenuItem(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('menu-sections/:sectionId/menu-items')
-  @Roles({ menu: ['read'] }, 'sectionId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '取得分類所有品項（已停用）', deprecated: true })
-  findAllMenuSectionItems(): never {
-    throw movedToCatalogError();
-  }
-
-  @Patch('menu-sections/:sectionId/menu-items/reorder')
-  @Roles({ menu: ['update'] }, 'sectionId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '重新排序菜單品項（已停用）', deprecated: true })
-  reorderMenuItems(): never {
-    throw movedToCatalogError();
-  }
-
   @Get('menu-items/:menuItemId')
   @Roles({ menu: ['read'] }, 'menuItemId')
   @ApiOperation({ summary: '取得菜單品項詳情' })
@@ -260,7 +156,7 @@ export class MenusController {
     );
     if (!result) throw notFoundError('menuItemNotFound');
 
-    return withImageUrl(result);
+    return result;
   }
 
   @Patch('menu-items/:menuItemId')
@@ -290,21 +186,11 @@ export class MenusController {
       updateMenuItemDto.offer,
       { menuItemId },
     );
-    const updated = await this.menusService.updateMenuItem({
+    return this.menusService.updateMenuItem({
       where: { id: menuItemId },
       organizationId,
       data: updateMenuItemDto,
     });
-
-    return withImageUrl(updated);
-  }
-
-  @Delete('menu-sections/:sectionId/menu-items')
-  @Roles({ menu: ['delete'] }, 'sectionId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '批次刪除品項（已停用）', deprecated: true })
-  deleteMenuItems(): never {
-    throw movedToCatalogError();
   }
 
   @Delete('menu-items/:menuItemId')
@@ -317,17 +203,7 @@ export class MenusController {
   async deleteMenuItem(
     @Param('menuItemId') menuItemId: string,
   ): Promise<MenuItemResponseDto> {
-    const deleted = await this.menusService.deleteMenuItem({ id: menuItemId });
-
-    return withImageUrl(deleted);
-  }
-
-  @Post('menu-items/:menuItemId/offers')
-  @Roles({ menu: ['create'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '建立品項定價（已停用）', deprecated: true })
-  createOffer(): never {
-    throw movedToCatalogError();
+    return this.menusService.deleteMenuItem({ id: menuItemId });
   }
 
   @Get('menu-items/:menuItemId/offers')
@@ -388,275 +264,5 @@ export class MenusController {
       data: updateOfferAvailabilityDto,
       canUpdateMenu,
     });
-  }
-
-  @Delete('offers/:offerId')
-  @Roles({ menu: ['delete'] }, 'offerId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '刪除品項定價（已停用）', deprecated: true })
-  deleteOffer(): never {
-    throw movedToCatalogError();
-  }
-
-  @Post('menu-items/:menuItemId/add-ons')
-  @Roles({ menu: ['create'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '新增品項加購（已停用）', deprecated: true })
-  createMenuItemAddOn(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('menu-items/:menuItemId/add-ons')
-  @Roles({ menu: ['read'] }, 'menuItemId')
-  @ApiOperation({ summary: '取得品項所有加購' })
-  @ApiOkResponse({ type: MenuItemAddOnListResponseDto })
-  findAllMenuItemAddOns(
-    @Param('menuItemId') menuItemId: string,
-    @Query() query: AddOnPaginationQueryDto,
-  ): Promise<MenuItemAddOnListResponseDto> {
-    return this.menusService.menuItemAddOns(menuItemId, query);
-  }
-
-  @Patch('menu-items/:menuItemId/add-ons/reorder')
-  @Roles({ menu: ['update'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '重新排序品項加購（已停用）', deprecated: true })
-  reorderMenuItemAddOns(): never {
-    throw movedToCatalogError();
-  }
-
-  @Patch('menu-items/:menuItemId/add-ons/:addOnId')
-  @Roles({ menu: ['update'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '更新品項加購（已停用）', deprecated: true })
-  updateMenuItemAddOn(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('menu-items/:menuItemId/add-ons')
-  @Roles({ menu: ['delete'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '批次刪除品項加購（已停用）', deprecated: true })
-  deleteMenuItemAddOns(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('menu-items/:menuItemId/add-ons/:addOnId')
-  @Roles({ menu: ['delete'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '刪除品項加購（已停用）', deprecated: true })
-  deleteMenuItemAddOn(): never {
-    throw movedToCatalogError();
-  }
-
-  @Post('menus/:menuId/modifier-groups')
-  @Roles({ menu: ['create'] }, 'menuId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '建立選項群組（已停用）', deprecated: true })
-  createModifierGroup(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('menus/:menuId/modifier-groups')
-  @Roles({ menu: ['read'] }, 'menuId')
-  @ApiOperation({ summary: '取得菜單所有選項群組' })
-  @ApiOkResponse({ type: ModifierGroupListResponseDto })
-  findAllModifierGroups(
-    @Param('menuId') menuId: string,
-    @Query() query: ModifierGroupPaginationQueryDto,
-  ): Promise<ModifierGroupListResponseDto> {
-    return this.menusService.modifierGroups(menuId, query);
-  }
-
-  @Patch('menus/:menuId/modifier-groups/reorder')
-  @Roles({ menu: ['update'] }, 'menuId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '重新排序選項群組（已停用）', deprecated: true })
-  reorderModifierGroups(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('modifier-groups/:groupId')
-  @Roles({ menu: ['read'] }, 'groupId')
-  @ApiOperation({ summary: '取得選項群組詳情' })
-  async findModifierGroup(
-    @Param('groupId') groupId: string,
-  ): Promise<ModifierGroupResponseDto> {
-    const result = await this.menusService.modifierGroup({ id: groupId });
-    if (!result) throw notFoundError('modifierGroupNotFound');
-
-    return result;
-  }
-
-  @Patch('modifier-groups/:groupId')
-  @Roles({ menu: ['update'] }, 'groupId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '更新選項群組（已停用）', deprecated: true })
-  updateModifierGroup(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('menus/:menuId/modifier-groups')
-  @Roles({ menu: ['delete'] }, 'menuId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '批次刪除選項群組（已停用）', deprecated: true })
-  deleteModifierGroups(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('modifier-groups/:groupId')
-  @Roles({ menu: ['delete'] }, 'groupId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '刪除選項群組（已停用）', deprecated: true })
-  deleteModifierGroup(): never {
-    throw movedToCatalogError();
-  }
-
-  @Post('modifier-groups/:groupId/modifiers')
-  @Roles({ menu: ['create'] }, 'groupId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '建立選項（已停用）', deprecated: true })
-  createModifier(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('modifier-groups/:groupId/modifiers')
-  @Roles({ menu: ['read'] }, 'groupId')
-  @ApiOperation({ summary: '取得群組所有選項' })
-  @ApiOkResponse({ type: ModifierListResponseDto })
-  async findAllModifiers(
-    @Param('groupId') groupId: string,
-    @Query() query: ModifierPaginationQueryDto,
-    @OrganizationId() organizationId: string,
-  ): Promise<ModifierListResponseDto> {
-    const { data, total } = await this.menusService.modifiers(
-      groupId,
-      organizationId,
-      query,
-    );
-
-    return {
-      data: data.map((row) => withImageUrl(row)),
-      total,
-    };
-  }
-
-  @Patch('modifier-groups/:groupId/modifiers/reorder')
-  @Roles({ menu: ['update'] }, 'groupId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '重新排序選項（已停用）', deprecated: true })
-  reorderModifiers(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('modifiers/:modifierId')
-  @Roles({ menu: ['read'] }, 'modifierId')
-  @ApiOperation({ summary: '取得選項詳情' })
-  async findModifier(
-    @Param('modifierId') modifierId: string,
-    @OrganizationId() organizationId: string,
-  ): Promise<ModifierResponseDto> {
-    const result = await this.menusService.modifier(
-      { id: modifierId },
-      organizationId,
-    );
-
-    return withImageUrl(result);
-  }
-
-  @Patch('modifiers/:modifierId')
-  @Roles({ menu: ['update'] }, 'modifierId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '更新選項（已停用）', deprecated: true })
-  updateModifier(): never {
-    throw movedToCatalogError();
-  }
-
-  @Patch('modifiers/:modifierId/availability')
-  @Roles({ itemAvailability: ['update'] }, 'modifierId')
-  @Audit('modifier', { param: 'modifierId' })
-  @ApiOperation({ summary: '更新選項供應狀態與剩餘數量' })
-  async updateModifierAvailability(
-    @Body() updateModifierAvailabilityDto: UpdateModifierAvailabilityDto,
-    @Param('modifierId') modifierId: string,
-    @OrganizationId() organizationId: string,
-    @HasPermission({ menu: ['update'] }) canUpdateMenu: boolean,
-  ): Promise<ModifierResponseDto> {
-    const updated = await this.menusService.updateModifierAvailability({
-      where: { id: modifierId },
-      organizationId,
-      data: updateModifierAvailabilityDto,
-      canUpdateMenu,
-    });
-
-    return withImageUrl(updated);
-  }
-
-  @Delete('modifier-groups/:groupId/modifiers')
-  @Roles({ menu: ['delete'] }, 'groupId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '批次刪除選項（已停用）', deprecated: true })
-  deleteModifiers(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('modifiers/:modifierId')
-  @Roles({ menu: ['delete'] }, 'modifierId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '刪除選項（已停用）', deprecated: true })
-  deleteModifier(): never {
-    throw movedToCatalogError();
-  }
-
-  @Post('menu-items/:menuItemId/modifier-groups')
-  @Roles({ menu: ['create'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({ summary: '為品項掛上選項群組（已停用）', deprecated: true })
-  createMenuItemModifierGroup(): never {
-    throw movedToCatalogError();
-  }
-
-  @Get('menu-items/:menuItemId/modifier-groups')
-  @Roles({ menu: ['read'] }, 'menuItemId')
-  @ApiOperation({ summary: '取得品項已掛上的選項群組' })
-  @ApiOkResponse({ type: MenuItemModifierGroupListResponseDto })
-  findAllMenuItemModifierGroups(
-    @Param('menuItemId') menuItemId: string,
-    @Query() query: ModifierGroupPaginationQueryDto,
-  ): Promise<MenuItemModifierGroupListResponseDto> {
-    return this.menusService.menuItemModifierGroups(menuItemId, query);
-  }
-
-  @Patch('menu-items/:menuItemId/modifier-groups/reorder')
-  @Roles({ menu: ['update'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({
-    summary: '重新排序品項的選項群組（已停用）',
-    deprecated: true,
-  })
-  reorderMenuItemModifierGroups(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('menu-items/:menuItemId/modifier-groups')
-  @Roles({ menu: ['delete'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({
-    summary: '批次解除品項的選項群組掛載（已停用）',
-    deprecated: true,
-  })
-  deleteMenuItemModifierGroups(): never {
-    throw movedToCatalogError();
-  }
-
-  @Delete('menu-items/:menuItemId/modifier-groups/:linkId')
-  @Roles({ menu: ['delete'] }, 'menuItemId')
-  @MovedToCatalog()
-  @ApiOperation({
-    summary: '解除品項的選項群組掛載（已停用）',
-    deprecated: true,
-  })
-  deleteMenuItemModifierGroup(): never {
-    throw movedToCatalogError();
   }
 }

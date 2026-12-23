@@ -15,6 +15,7 @@ import {
   lte,
   notExists,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 
 import { organizationReadOnlyError } from '../common/utils/organization-closure.js';
@@ -37,11 +38,14 @@ import {
 import { ChecklistTemplatesService } from './checklist-templates.service.js';
 import type {
   ChecklistRunDto,
+  ChecklistRunExportQueryDto,
   ChecklistRunListResponseDto,
   ChecklistRunQueryDto,
   FillChecklistItemDto,
 } from './dto/checklist-run.dto.js';
 import type { ChecklistTemplateDto } from './dto/checklist-template.dto.js';
+
+export const CHECKLIST_RUN_EXPORT_MAX_ROWS = 10_000;
 
 type RunRow = Pick<
   typeof checklistRun.$inferSelect,
@@ -249,16 +253,42 @@ export class ChecklistRunsService {
 
   async findRuns(
     organizationId: string,
-    {
-      limit = 10,
-      offset = 0,
-      from,
-      to,
-      templateId,
-      completed,
-      outOfRange,
-    }: ChecklistRunQueryDto,
+    { limit = 10, offset = 0, ...filters }: ChecklistRunQueryDto,
   ): Promise<ChecklistRunListResponseDto> {
+    const where = this.runsWhere(organizationId, filters);
+
+    const [runs, [{ total }]] = await Promise.all([
+      this.selectRuns(where).limit(limit).offset(offset),
+      this.db.select({ total: count() }).from(checklistRun).where(where),
+    ]);
+
+    return { data: await this.withItems(runs), total };
+  }
+
+  async exportRuns(
+    organizationId: string,
+    query: ChecklistRunExportQueryDto,
+  ): Promise<ChecklistRunDto[]> {
+    const where = this.runsWhere(organizationId, query);
+
+    const [{ total }] = await this.db
+      .select({
+        total: sql<number>`coalesce(sum(jsonb_array_length(${checklistRun.templateSnapshot} -> 'items')), 0)::int`,
+      })
+      .from(checklistRun)
+      .where(where);
+    if (total > CHECKLIST_RUN_EXPORT_MAX_ROWS)
+      throw badRequestError('checklistExportTooLarge', {
+        max: CHECKLIST_RUN_EXPORT_MAX_ROWS.toLocaleString('en'),
+      });
+
+    return this.withItems(await this.selectRuns(where));
+  }
+
+  private runsWhere(
+    organizationId: string,
+    { from, to, templateId, completed, outOfRange }: ChecklistRunExportQueryDto,
+  ) {
     const outOfRangeItems = this.db
       .select({ id: checklistRunItem.id })
       .from(checklistRunItem)
@@ -268,7 +298,8 @@ export class ChecklistRunsService {
           eq(checklistRunItem.outOfRange, true),
         ),
       );
-    const where = and(
+
+    return and(
       eq(checklistRun.organizationId, organizationId),
       from ? gte(checklistRun.businessDate, from) : undefined,
       to ? lte(checklistRun.businessDate, to) : undefined,
@@ -284,23 +315,18 @@ export class ChecklistRunsService {
           ? exists(outOfRangeItems)
           : notExists(outOfRangeItems),
     );
+  }
 
-    const [runs, [{ total }]] = await Promise.all([
-      this.db
-        .select()
-        .from(checklistRun)
-        .where(where)
-        .orderBy(
-          desc(checklistRun.businessDate),
-          desc(checklistRun.startedAt),
-          desc(checklistRun.id),
-        )
-        .limit(limit)
-        .offset(offset),
-      this.db.select({ total: count() }).from(checklistRun).where(where),
-    ]);
-
-    return { data: await this.withItems(runs), total };
+  private selectRuns(where: SQL | undefined) {
+    return this.db
+      .select()
+      .from(checklistRun)
+      .where(where)
+      .orderBy(
+        desc(checklistRun.businessDate),
+        desc(checklistRun.startedAt),
+        desc(checklistRun.id),
+      );
   }
 
   private filledValues(

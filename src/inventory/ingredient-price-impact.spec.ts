@@ -3,7 +3,6 @@ import { NotFoundException } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -38,17 +37,21 @@ describe('食材報價變動的成本影響', () => {
         ('beans-1', 'beans', 840, 1000, 'GRM', 'receipt', '2026-01-01'),
         ('beans-2', 'beans', 1050, 1000, 'GRM', 'invoiced', '2026-02-01');
       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-      insert into menu_item (id, menu_id, name) values
-        ('latte', 'menu', '{"zh-TW":"拿鐵"}'),
-        ('sweet', 'menu', '{"zh-TW":"奶糖拿鐵"}'),
-        ('tea', 'menu', '{"zh-TW":"紅茶"}');
+      insert into catalog_item (id, name) values
+        ('latte', '{"zh-TW":"拿鐵"}'),
+        ('sweet', '{"zh-TW":"奶糖拿鐵"}'),
+        ('tea', '{"zh-TW":"紅茶"}');
+      insert into menu_item (id, menu_id, catalog_item_id) values
+        ('latte', 'menu', 'latte'),
+        ('sweet', 'menu', 'sweet'),
+        ('tea', 'menu', 'tea');
       insert into offer (id, menu_item_id, price) values
         ('latte-offer', 'latte', 105),
         ('sweet-offer', 'sweet', 126),
         ('tea-offer', 'tea', 63);
-      insert into modifier_group (id, menu_id, display_name) values ('extras', 'menu', '{"zh-TW":"加料"}');
-      insert into modifier (id, modifier_group_id, display_name, price_adjustment) values
-        ('extra-milk', 'extras', '{"zh-TW":"加奶"}', 21);
+      insert into catalog_modifier_group (id, display_name) values ('extras', '{"zh-TW":"加料"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name, price_adjustment) values ('extra-milk', 'extras', '{"zh-TW":"加奶"}', 21);
+      insert into modifier (id, menu_id, catalog_modifier_id, price_adjustment) values ('extra-milk', 'menu', 'extra-milk', 21);
       insert into recipe (id, organization_id, menu_item_id, modifier_id, name, recipe_yield) values
         ('latte-recipe', 'org', 'latte', null, '{"zh-TW":"拿鐵"}', 1),
         ('sweet-recipe', 'org', 'sweet', null, '{"zh-TW":"奶糖拿鐵"}', 1),
@@ -64,10 +67,6 @@ describe('食材報價變動的成本影響', () => {
         ('extra-milk-milk', 'extra-milk-recipe', 'milk', 50);
     `);
     // 品項與選項名稱讀品牌目錄
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
-    });
   }, 60_000);
 
   afterAll(async () => {
@@ -158,11 +157,10 @@ describe('食材報價變動的成本影響', () => {
     ]);
   });
 
-  it('名稱取目錄品項與目錄選項，沒有連到目錄的上架列不列', async () => {
+  it('名稱取目錄品項與目錄選項', async () => {
     await client.exec(
       `update catalog_item set name = '{"zh-TW":"經典拿鐵"}' where id = 'latte';
-       update catalog_modifier set display_name = '{"zh-TW":"多加牛奶"}' where id = 'extra-milk';
-       update menu_item set catalog_item_id = null where id = 'sweet';`,
+       update catalog_modifier set display_name = '{"zh-TW":"多加牛奶"}' where id = 'extra-milk'`,
     );
 
     expect(
@@ -172,6 +170,7 @@ describe('食材報價變動的成本影響', () => {
       ]),
     ).toEqual([
       ['latte', { 'zh-TW': '經典拿鐵' }],
+      ['sweet', { 'zh-TW': '奶糖拿鐵' }],
       ['extra-milk', { 'zh-TW': '多加牛奶' }],
     ]);
   });

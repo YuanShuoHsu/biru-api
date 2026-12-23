@@ -331,17 +331,6 @@ export class RecipesService {
     return found ? this.detailOf(found, canReadPurchasing) : null;
   }
 
-  async findOneByModifier(
-    modifierId: string,
-    canReadPurchasing = true,
-  ): Promise<RecipeResponseDto | null> {
-    const found = await this.db.query.recipe.findFirst({
-      where: eq(recipe.modifierId, modifierId),
-    });
-
-    return found ? this.detailOf(found, canReadPurchasing) : null;
-  }
-
   async findOneByCatalogModifier(
     organizationId: string,
     catalogModifierId: string,
@@ -1019,9 +1008,7 @@ export class RecipesService {
       .where(inArray(modifier.id, modifierIds));
 
     return new Map(
-      rows.flatMap(({ id, catalogModifierId }) =>
-        catalogModifierId ? [[id, catalogModifierId] as const] : [],
-      ),
+      rows.map(({ id, catalogModifierId }) => [id, catalogModifierId]),
     );
   }
 

@@ -1,21 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import {
-  Column,
-  SQL,
-  and,
-  asc,
-  count,
-  eq,
-  getTableColumns,
-  ilike,
-  is,
-  or,
-  sql,
-} from 'drizzle-orm';
-import { alias, type PgSelect } from 'drizzle-orm/pg-core';
+import { SQL, and, eq, getTableColumns, is } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
-import { I18nContext } from 'nestjs-i18n';
 
 import {
   conflictError as catalogConflictError,
@@ -23,35 +9,28 @@ import {
 } from '../catalog/catalog-errors.js';
 import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
-import { toLanguage } from '../common/utils/language.js';
-import {
-  isSameLocalizedText,
-  localizedTextSql,
-} from '../common/utils/localized-text.js';
 import { getOrganizationCurrency } from '../common/utils/organizations.js';
 import type { LocalizedText } from '../db/schema/enums.js';
-import { catalogItem, catalogSection } from '../db/schema/catalog.js';
+import {
+  catalogItem,
+  catalogSection,
+  type CatalogItem,
+} from '../db/schema/catalog.js';
 import { recipe } from '../db/schema/inventory.js';
 import type {
   ItemAvailability,
   Menu,
   MenuItem,
-  MenuItemAddOn,
-  MenuItemModifierGroup,
   MenuSection,
   Modifier,
-  ModifierGroup,
   Offer,
   QuantitativeValue,
 } from '../db/schema/menus.js';
 import {
   menu,
   menuItem,
-  menuItemAddOn,
-  menuItemModifierGroup,
   menuSection,
   modifier,
-  modifierGroup,
   offer,
 } from '../db/schema/menus.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
@@ -67,44 +46,8 @@ import {
 } from '../inventory/offer-daily-limit.js';
 import { RecipesService } from '../inventory/recipes.service.js';
 
-import {
-  buildArrayOverlapCondition,
-  buildFilterCondition,
-  buildLocalizedTextFilterCondition,
-  buildQuickFilterCondition,
-  escapeLike,
-  localTimeText,
-} from '../common/utils/data-grid-filters.js';
-import {
-  type NullsAs,
-  orderByDirection,
-} from '../common/utils/data-grid-sort.js';
-
-import {
-  ADD_ON_DATE_FILTER_FIELDS,
-  ADD_ON_STRING_FILTER_FIELDS,
-  type AddOnPaginationQueryDto,
-} from './dto/add-on-pagination-query.dto.js';
-import type {
-  CreateListingOfferDto,
-  PriceSpecificationDto,
-} from './dto/create-offer.dto.js';
-import {
-  MODIFIER_GROUP_DATE_FILTER_FIELDS,
-  MODIFIER_GROUP_NUMBER_FILTER_FIELDS,
-  MODIFIER_GROUP_STRING_FILTER_FIELDS,
-  type ModifierGroupPaginationQueryDto,
-} from './dto/modifier-group-pagination-query.dto.js';
-import {
-  MODIFIER_ARRAY_ENUM_FILTER_FIELDS,
-  MODIFIER_DATE_FILTER_FIELDS,
-  MODIFIER_ENUM_FILTER_FIELDS,
-  MODIFIER_NUMBER_FILTER_FIELDS,
-  MODIFIER_QUICK_FILTER_ENUM_FIELDS,
-  MODIFIER_STRING_FILTER_FIELDS,
-  type ModifierPaginationQueryDto,
-} from './dto/modifier-pagination-query.dto.js';
-import type { UpdateMenuItemDto } from './dto/update-menu-item.dto.js';
+import type { PriceSpecificationDto } from './dto/create-offer.dto.js';
+import type { UpdateMenuItemListingDto } from './dto/update-menu-item-listing.dto.js';
 import type { UpdateMenuDto } from './dto/update-menu.dto.js';
 import type {
   UpdateModifierAvailabilityDto,
@@ -153,11 +96,6 @@ export const validateSelectionCounts = (
   }
 };
 
-const MODIFIER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
-  priceAdjustment: 'last',
-  availability: 'last',
-};
-
 type RecipeSummary = {
   id: string;
   name: LocalizedText;
@@ -169,12 +107,13 @@ type OfferWithCurrency = Offer & { priceCurrency: string };
 type ModifierWithCurrency = Modifier & { priceCurrency: string };
 
 type MenuItemWithRecipe = MenuItem & {
+  name: LocalizedText;
   offer: OfferWithCurrency | null;
   recipe: (RecipeSummary & { cost?: number | null }) | null;
 };
 
 type DrinkOptions = Pick<
-  MenuItem,
+  CatalogItem,
   | 'servingTemperatures'
   | 'recommendedServingTemperatureLevel'
   | 'sweetness'
@@ -198,16 +137,16 @@ const literalDefault = <T>(value: T | SQL | undefined): T => {
 };
 
 export const NEW_MENU_ITEM_DRINK_OPTIONS: DrinkOptions = {
-  servingTemperatures: literalDefault(menuItem.servingTemperatures.default),
+  servingTemperatures: literalDefault(catalogItem.servingTemperatures.default),
   recommendedServingTemperatureLevel: null,
-  sweetness: literalDefault(menuItem.sweetness.default),
+  sweetness: literalDefault(catalogItem.sweetness.default),
   fixedSweetnessLevel: null,
   recommendedSweetnessLevel: null,
 };
 
 export const resolveDrinkOptions = (
   current: DrinkOptions,
-  data: UpdateMenuItemDto,
+  data: Partial<DrinkOptions>,
 ): Omit<DrinkOptions, 'servingTemperatures' | 'sweetness'> => {
   const next = <K extends keyof DrinkOptions>(field: K): DrinkOptions[K] =>
     data[field] === undefined
@@ -313,37 +252,39 @@ export class MenusService {
 
   // ── MenuItem ──────────────────────────────────────────────────────
 
+  private menuItemRow(tx: Pick<DrizzleDB, 'select'>, id: string) {
+    return tx
+      .select({ ...getTableColumns(menuItem), name: catalogItem.name })
+      .from(menuItem)
+      .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
+      .where(eq(menuItem.id, id));
+  }
+
   async menuItem(
     where: { id: string },
     organizationId: string,
     canReadPurchasing = true,
   ): Promise<MenuItemWithRecipe | null> {
-    const [result, existingOffers, recipes, priceCurrency] = await Promise.all([
-      this.db.query.menuItem.findFirst({
-        where: eq(menuItem.id, where.id),
-      }),
-      this.db
-        .select()
-        .from(offer)
-        .where(eq(offer.menuItemId, where.id))
-        .orderBy(asc(offer.createdAt), asc(offer.id))
-        .limit(1),
-      this.db
-        .select({
-          id: recipe.id,
-          name: recipe.name,
-          recipeYield: recipe.recipeYield,
-        })
-        .from(recipe)
-        .where(eq(recipe.menuItemId, where.id))
-        .limit(1),
-      getOrganizationCurrency(this.db, organizationId),
-    ]);
+    const [[result], [existingOffer], recipes, priceCurrency] =
+      await Promise.all([
+        this.menuItemRow(this.db, where.id),
+        this.db.select().from(offer).where(eq(offer.menuItemId, where.id)),
+        this.db
+          .select({
+            id: recipe.id,
+            name: recipe.name,
+            recipeYield: recipe.recipeYield,
+          })
+          .from(recipe)
+          .where(eq(recipe.menuItemId, where.id))
+          .limit(1),
+        getOrganizationCurrency(this.db, organizationId),
+      ]);
     if (!result) return null;
 
     return {
       ...result,
-      offer: withCurrency(existingOffers[0], priceCurrency),
+      offer: withCurrency(existingOffer, priceCurrency),
       recipe: await this.recipeWithCost(recipes[0], canReadPurchasing),
     };
   }
@@ -351,97 +292,32 @@ export class MenusService {
   async updateMenuItem(params: {
     where: { id: string };
     organizationId: string;
-    data: Omit<UpdateMenuItemDto, 'offer'> & {
-      offer?: CreateListingOfferDto;
-    };
+    data: UpdateMenuItemListingDto;
   }): Promise<MenuItemWithRecipe> {
-    const { offer: offerData, ...itemData } = params.data;
+    const { offer: offerData, ...listing } = params.data;
     assertPromoDateRange(offerData?.priceSpecification);
 
-    const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
-      (field) => itemData[field] !== undefined,
-    );
-
-    const image = this.imageStorage.requireUploaded('menuItem', itemData.image);
-
     const result = await this.db.transaction(async (tx) => {
-      if (itemData.kitchenStationId) {
-        const [current] = await tx
-          .select({ menuId: menuItem.menuId })
-          .from(menuItem)
-          .where(eq(menuItem.id, params.where.id));
-        if (!current) throw notFoundError('menuItemNotFound');
-        await this.validateKitchenStation(
-          tx,
-          current.menuId,
-          itemData.kitchenStationId,
-        );
-      }
+      const [current] = await this.menuItemRow(tx, params.where.id).for(
+        'update',
+        { of: menuItem },
+      );
+      if (!current) throw notFoundError('menuItemNotFound');
+      await this.validateKitchenStation(
+        tx,
+        current.menuId,
+        listing.kitchenStationId,
+      );
 
-      const [previous] =
-        itemData.name || touchesDrinkOptions
-          ? await tx
-              .select({
-                name: menuItem.name,
-                servingTemperatures: menuItem.servingTemperatures,
-                recommendedServingTemperatureLevel:
-                  menuItem.recommendedServingTemperatureLevel,
-                sweetness: menuItem.sweetness,
-                fixedSweetnessLevel: menuItem.fixedSweetnessLevel,
-                recommendedSweetnessLevel: menuItem.recommendedSweetnessLevel,
-              })
-              .from(menuItem)
-              .where(eq(menuItem.id, params.where.id))
-              .for('update')
-          : [];
-
-      const [[updated], existingOffers] = await Promise.all([
-        tx
-          .update(menuItem)
-          .set({
-            ...itemData,
-            image,
-            ...(touchesDrinkOptions &&
-              previous &&
-              resolveDrinkOptions(previous, itemData)),
-            updatedAt: new Date(),
-          })
-          .where(eq(menuItem.id, params.where.id))
-          .returning(),
-        tx
-          .select()
-          .from(offer)
-          .where(eq(offer.menuItemId, params.where.id))
-          .orderBy(asc(offer.createdAt), asc(offer.id))
-          .limit(1),
-      ]);
-      if (!updated) throw notFoundError('menuItemNotFound');
-
-      const { name } = itemData;
-      const renamed =
-        !!name && !!previous?.name && !isSameLocalizedText(previous.name, name);
-
-      if (renamed) {
-        await tx
-          .update(recipe)
-          .set({ name, updatedAt: new Date() })
-          .where(eq(recipe.menuItemId, updated.id));
-
-        if (updated.menuId) {
-          const [row] = await tx
-            .select({ organizationId: menu.organizationId })
-            .from(menu)
-            .where(eq(menu.id, updated.menuId));
-
-          if (row)
-            await bindRecipeByMenuItemName(tx, {
-              menuItemId: updated.id,
-              name,
-              organizationId: row.organizationId,
-            });
-        }
-      }
-
+      const [updated] = await tx
+        .update(menuItem)
+        .set({ ...listing, updatedAt: new Date() })
+        .where(eq(menuItem.id, params.where.id))
+        .returning();
+      const [existingOffer] = await tx
+        .select()
+        .from(offer)
+        .where(eq(offer.menuItemId, params.where.id));
       const [boundRecipe] = await tx
         .select({
           id: recipe.id,
@@ -449,55 +325,31 @@ export class MenusService {
           recipeYield: recipe.recipeYield,
         })
         .from(recipe)
-        .where(eq(recipe.menuItemId, updated.id))
+        .where(eq(recipe.menuItemId, params.where.id))
         .limit(1);
+      const saved = {
+        ...updated,
+        name: current.name,
+        recipe: boundRecipe ?? null,
+      };
+      if (!offerData) return { ...saved, offer: existingOffer ?? null };
 
-      if (!offerData)
-        return {
-          ...updated,
-          offer: existingOffers[0] ?? null,
-          recipe: boundRecipe ?? null,
-        };
+      const [savedOffer] = existingOffer
+        ? await tx
+            .update(offer)
+            .set({ ...offerData, updatedAt: new Date() })
+            .where(eq(offer.id, existingOffer.id))
+            .returning()
+        : await tx
+            .insert(offer)
+            .values({
+              id: uuidv4(),
+              menuItemId: params.where.id,
+              ...offerData,
+            })
+            .returning();
 
-      const existingOffer = existingOffers[0];
-      let resultOffer: Offer;
-
-      if (existingOffer) {
-        const [updatedOffer] = await tx
-          .update(offer)
-          .set({
-            ...offerData,
-            ...keepAutoSoldOut(offerData.availability, offer),
-            ...(await stockChanges(
-              tx,
-              params.organizationId,
-              existingOffer.id,
-              offerData,
-            )),
-            updatedAt: new Date(),
-          })
-          .where(eq(offer.id, existingOffer.id))
-          .returning();
-        resultOffer = updatedOffer;
-      } else {
-        const [createdOffer] = await tx
-          .insert(offer)
-          .values({
-            id: uuidv4(),
-            menuItemId: params.where.id,
-            ...offerData,
-            ...(await stockChanges(
-              tx,
-              params.organizationId,
-              undefined,
-              offerData,
-            )),
-          })
-          .returning();
-        resultOffer = createdOffer;
-      }
-
-      return { ...updated, offer: resultOffer, recipe: boundRecipe ?? null };
+      return { ...saved, offer: savedOffer };
     });
 
     const [priceCurrency, recipeResult] = await Promise.all([
@@ -512,16 +364,16 @@ export class MenusService {
     };
   }
 
-  async deleteMenuItem(where: {
-    id: string;
-  }): Promise<MenuItem & { offer: OfferWithCurrency | null }> {
-    const [deleted] = await this.db
-      .delete(menuItem)
-      .where(eq(menuItem.id, where.id))
-      .returning();
-    if (!deleted) throw notFoundError('menuItemNotFound');
+  async deleteMenuItem(where: { id: string }): Promise<MenuItemWithRecipe> {
+    return this.db.transaction(async (tx) => {
+      const [current] = await this.menuItemRow(tx, where.id).for('update', {
+        of: menuItem,
+      });
+      if (!current) throw notFoundError('menuItemNotFound');
+      await tx.delete(menuItem).where(eq(menuItem.id, where.id));
 
-    return { ...deleted, offer: null };
+      return { ...current, offer: null, recipe: null };
+    });
   }
 
   // ── Offer ─────────────────────────────────────────────────────────
@@ -531,11 +383,7 @@ export class MenusService {
     organizationId: string,
   ): Promise<OfferWithCurrency[]> {
     const [rows, priceCurrency] = await Promise.all([
-      this.db
-        .select()
-        .from(offer)
-        .where(eq(offer.menuItemId, menuItemId))
-        .orderBy(asc(offer.createdAt), asc(offer.id)),
+      this.db.select().from(offer).where(eq(offer.menuItemId, menuItemId)),
       getOrganizationCurrency(this.db, organizationId),
     ]);
 
@@ -669,521 +517,6 @@ export class MenusService {
     };
   }
 
-  // ── MenuItemAddOn ─────────────────────────────────────────────────
-
-  private menuItemAddOnWithNames() {
-    const addOnMenuItem = alias(menuItem, 'add_on_menu_item');
-    const addOnMenuSection = alias(menuSection, 'add_on_menu_section');
-    const addOnMenuItemSection = alias(menuSection, 'add_on_menu_item_section');
-    const nameColumns = {
-      addOnMenuItemName: addOnMenuItem.name,
-      addOnMenuSectionName: addOnMenuSection.name,
-      addOnMenuItemSectionId: addOnMenuItemSection.id,
-      addOnMenuItemSectionName: addOnMenuItemSection.name,
-    };
-    // https://orm.drizzle.team/docs/dynamic-query-building
-    const joinNames = <T extends PgSelect>(query: T) =>
-      query
-        .leftJoin(
-          addOnMenuItem,
-          eq(menuItemAddOn.addOnMenuItemId, addOnMenuItem.id),
-        )
-        .leftJoin(
-          addOnMenuSection,
-          eq(menuItemAddOn.addOnMenuSectionId, addOnMenuSection.id),
-        )
-        .leftJoin(
-          addOnMenuItemSection,
-          eq(addOnMenuItem.menuSectionId, addOnMenuItemSection.id),
-        );
-
-    return {
-      addOnMenuItem,
-      addOnMenuSection,
-      addOnMenuItemSection,
-      nameColumns,
-      joinNames,
-    };
-  }
-
-  async menuItemAddOns(
-    menuItemId: string,
-    query: AddOnPaginationQueryDto = {},
-  ): Promise<{
-    data: (MenuItemAddOn & {
-      addOnMenuItemName: LocalizedText | null;
-      addOnMenuSectionName: LocalizedText | null;
-      addOnMenuItemSectionId: string | null;
-      addOnMenuItemSectionName: LocalizedText | null;
-    })[];
-    total: number;
-  }> {
-    const {
-      addOnMenuItem,
-      addOnMenuSection,
-      addOnMenuItemSection,
-      nameColumns,
-      joinNames,
-    } = this.menuItemAddOnWithNames();
-
-    const {
-      limit = 10,
-      offset = 0,
-      filterField,
-      filterOperator,
-      filterValue,
-      quickFilterValue,
-      sortBy,
-      sortDirection = 'asc',
-    } = query;
-
-    const localizedFields: Record<string, Column | SQL> = {
-      addOnMenuSectionName: sql`COALESCE(${addOnMenuSection.name}, ${addOnMenuItemSection.name})`,
-      addOnMenuItemName: addOnMenuItem.name,
-    };
-
-    const addOnFieldMap: Record<string, SQL> = {
-      createdAt: sql`${menuItemAddOn.createdAt}`,
-      updatedAt: sql`${menuItemAddOn.updatedAt}`,
-    };
-
-    const filterCondition =
-      filterField && filterOperator && localizedFields[filterField]
-        ? buildLocalizedTextFilterCondition(
-            localizedFields[filterField],
-            filterOperator,
-            filterValue,
-          )
-        : filterField && filterOperator
-          ? buildFilterCondition(
-              filterField,
-              filterOperator,
-              filterValue,
-              addOnFieldMap,
-              ADD_ON_STRING_FILTER_FIELDS,
-              ADD_ON_DATE_FILTER_FIELDS,
-            )
-          : undefined;
-
-    const orderBy: SQL[] =
-      sortBy && localizedFields[sortBy]
-        ? [
-            orderByDirection(
-              localizedTextSql(
-                localizedFields[sortBy],
-                toLanguage(I18nContext.current()?.lang),
-              ),
-              sortDirection,
-              'last',
-            ),
-            asc(menuItemAddOn.id),
-          ]
-        : sortBy && addOnFieldMap[sortBy]
-          ? [
-              orderByDirection(addOnFieldMap[sortBy], sortDirection),
-              asc(menuItemAddOn.id),
-            ]
-          : [asc(menuItemAddOn.sortOrder), asc(menuItemAddOn.id)];
-
-    const where = and(
-      eq(menuItemAddOn.menuItemId, menuItemId),
-      filterCondition,
-      quickFilterValue
-        ? or(
-            ...Object.values(localizedFields).map((column) =>
-              buildLocalizedTextFilterCondition(
-                column,
-                'contains',
-                quickFilterValue,
-              ),
-            ),
-            ilike(
-              localTimeText(menuItemAddOn.createdAt),
-              `%${escapeLike(quickFilterValue)}%`,
-            ),
-            ilike(
-              localTimeText(menuItemAddOn.updatedAt),
-              `%${escapeLike(quickFilterValue)}%`,
-            ),
-          )
-        : undefined,
-    );
-
-    const [data, [{ total }]] = await Promise.all([
-      joinNames(
-        this.db
-          .select({
-            ...getTableColumns(menuItemAddOn),
-            ...nameColumns,
-          })
-          .from(menuItemAddOn)
-          .$dynamic(),
-      )
-        .where(where)
-        .orderBy(...orderBy)
-        .limit(limit)
-        .offset(offset),
-      joinNames(
-        this.db.select({ total: count() }).from(menuItemAddOn).$dynamic(),
-      ).where(where),
-    ]);
-
-    return { data, total };
-  }
-
-  // ── ModifierGroup ─────────────────────────────────────────────────
-
-  private modifierGroupListQuery(
-    scope: SQL,
-    {
-      limit = 10,
-      offset = 0,
-      filterField,
-      filterOperator,
-      filterValue,
-      quickFilterValue,
-      sortBy,
-      sortDirection = 'asc',
-    }: ModifierGroupPaginationQueryDto,
-    columns: {
-      id: Column;
-      sortOrder: Column;
-      createdAt: Column;
-      updatedAt: Column;
-    },
-  ) {
-    const fieldMap: Record<string, Column | SQL> = {
-      minSelectionCount: modifierGroup.minSelectionCount,
-      maxSelectionCount: modifierGroup.maxSelectionCount,
-      createdAt: columns.createdAt,
-      updatedAt: columns.updatedAt,
-    };
-
-    const filterCondition =
-      filterField === 'displayName' && filterOperator
-        ? buildLocalizedTextFilterCondition(
-            modifierGroup.displayName,
-            filterOperator,
-            filterValue,
-          )
-        : filterField && filterOperator
-          ? buildFilterCondition(
-              filterField,
-              filterOperator,
-              filterValue,
-              fieldMap,
-              MODIFIER_GROUP_STRING_FILTER_FIELDS,
-              MODIFIER_GROUP_DATE_FILTER_FIELDS,
-              [],
-              MODIFIER_GROUP_NUMBER_FILTER_FIELDS,
-            )
-          : undefined;
-
-    const orderBy: SQL[] =
-      sortBy === 'displayName'
-        ? [
-            orderByDirection(
-              localizedTextSql(
-                modifierGroup.displayName,
-                toLanguage(I18nContext.current()?.lang),
-              ),
-              sortDirection,
-            ),
-            asc(columns.id),
-          ]
-        : sortBy && fieldMap[sortBy]
-          ? [
-              orderByDirection(
-                fieldMap[sortBy],
-                sortDirection,
-                sortBy === 'maxSelectionCount' ? 'highest' : undefined,
-              ),
-              asc(columns.id),
-            ]
-          : [asc(columns.sortOrder), asc(columns.id)];
-
-    const where = and(
-      scope,
-      filterCondition,
-      quickFilterValue
-        ? or(
-            buildLocalizedTextFilterCondition(
-              modifierGroup.displayName,
-              'contains',
-              quickFilterValue,
-            ),
-            ilike(
-              sql`${modifierGroup.minSelectionCount}::text`,
-              `%${escapeLike(quickFilterValue)}%`,
-            ),
-            ilike(
-              sql`${modifierGroup.maxSelectionCount}::text`,
-              `%${escapeLike(quickFilterValue)}%`,
-            ),
-            ilike(
-              localTimeText(columns.createdAt),
-              `%${escapeLike(quickFilterValue)}%`,
-            ),
-            ilike(
-              localTimeText(columns.updatedAt),
-              `%${escapeLike(quickFilterValue)}%`,
-            ),
-          )
-        : undefined,
-    );
-
-    return { limit, offset, where, orderBy };
-  }
-
-  async modifierGroups(
-    menuId: string,
-    query: ModifierGroupPaginationQueryDto = {},
-  ): Promise<{ data: ModifierGroup[]; total: number }> {
-    const { limit, offset, where, orderBy } = this.modifierGroupListQuery(
-      eq(modifierGroup.menuId, menuId),
-      query,
-      modifierGroup,
-    );
-
-    const [data, [{ total }]] = await Promise.all([
-      this.db
-        .select()
-        .from(modifierGroup)
-        .where(where)
-        .orderBy(...orderBy)
-        .limit(limit)
-        .offset(offset),
-      this.db.select({ total: count() }).from(modifierGroup).where(where),
-    ]);
-
-    return { data, total };
-  }
-
-  async modifierGroup(where: { id: string }): Promise<ModifierGroup | null> {
-    const result = await this.db.query.modifierGroup.findFirst({
-      where: eq(modifierGroup.id, where.id),
-    });
-
-    return result || null;
-  }
-
-  // ── Modifier ──────────────────────────────────────────────────────
-
-  async modifiers(
-    modifierGroupId: string,
-    organizationId: string,
-    query: ModifierPaginationQueryDto = {},
-  ): Promise<{ data: ModifierWithCurrency[]; total: number }> {
-    const {
-      limit = 10,
-      offset = 0,
-      filterField,
-      filterOperator,
-      filterValue,
-      quickFilterEnums,
-      quickFilterValue,
-      sortBy,
-      sortDirection = 'asc',
-    } = query;
-
-    const fieldMap: Record<string, Column | SQL> = {
-      priceAdjustment: modifier.priceAdjustment,
-      availability: sql`${modifier.availability}::text`,
-      availableModes: modifier.availableModes,
-      createdAt: modifier.createdAt,
-      updatedAt: modifier.updatedAt,
-    };
-
-    const filterCondition =
-      filterField === 'displayName' && filterOperator
-        ? buildLocalizedTextFilterCondition(
-            modifier.displayName,
-            filterOperator,
-            filterValue,
-          )
-        : filterField && filterOperator
-          ? buildFilterCondition(
-              filterField,
-              filterOperator,
-              filterValue,
-              fieldMap,
-              MODIFIER_STRING_FILTER_FIELDS,
-              MODIFIER_DATE_FILTER_FIELDS,
-              MODIFIER_ENUM_FILTER_FIELDS,
-              MODIFIER_NUMBER_FILTER_FIELDS,
-              [],
-              MODIFIER_ARRAY_ENUM_FILTER_FIELDS,
-            )
-          : undefined;
-
-    const orderBy: SQL[] =
-      sortBy === 'displayName'
-        ? [
-            orderByDirection(
-              localizedTextSql(
-                modifier.displayName,
-                toLanguage(I18nContext.current()?.lang),
-              ),
-              sortDirection,
-            ),
-            asc(modifier.id),
-          ]
-        : sortBy && fieldMap[sortBy]
-          ? [
-              orderByDirection(
-                fieldMap[sortBy],
-                sortDirection,
-                MODIFIER_SORT_NULLS[sortBy],
-              ),
-              asc(modifier.id),
-            ]
-          : [asc(modifier.sortOrder), asc(modifier.id)];
-
-    const where = and(
-      eq(modifier.modifierGroupId, modifierGroupId),
-      filterCondition,
-      buildQuickFilterCondition({
-        customConditions: {
-          availableModes: (value) =>
-            buildArrayOverlapCondition(modifier.availableModes, value),
-        },
-        enumFields: MODIFIER_QUICK_FILTER_ENUM_FIELDS,
-        fieldMap,
-        quickFilterEnums,
-        quickFilterValue,
-        textConditions: (value) => [
-          buildLocalizedTextFilterCondition(
-            modifier.displayName,
-            'contains',
-            value,
-          ),
-          ilike(
-            sql`${modifier.priceAdjustment}::text`,
-            `%${escapeLike(value)}%`,
-          ),
-          ilike(localTimeText(modifier.createdAt), `%${escapeLike(value)}%`),
-          ilike(localTimeText(modifier.updatedAt), `%${escapeLike(value)}%`),
-        ],
-      }),
-    );
-
-    const [data, [{ total }], priceCurrency] = await Promise.all([
-      this.db
-        .select(getTableColumns(modifier))
-        .from(modifier)
-        .where(where)
-        .orderBy(...orderBy)
-        .limit(limit)
-        .offset(offset),
-      this.db.select({ total: count() }).from(modifier).where(where),
-      getOrganizationCurrency(this.db, organizationId),
-    ]);
-
-    return {
-      data: data.map((row) => ({
-        ...row,
-        priceCurrency,
-      })),
-      total,
-    };
-  }
-
-  async modifier(
-    where: { id: string },
-    organizationId: string,
-  ): Promise<ModifierWithCurrency> {
-    const [found, priceCurrency] = await Promise.all([
-      this.db.query.modifier.findFirst({ where: eq(modifier.id, where.id) }),
-      getOrganizationCurrency(this.db, organizationId),
-    ]);
-    if (!found) throw notFoundError('modifierNotFound');
-
-    return { ...found, priceCurrency };
-  }
-
-  async updateModifierAvailability(params: {
-    where: { id: string };
-    organizationId: string;
-    data: UpdateModifierAvailabilityDto;
-    canUpdateMenu: boolean;
-  }): Promise<ModifierWithCurrency> {
-    const updated = await this.db.transaction(async (tx) => {
-      const [row] = await tx
-        .update(modifier)
-        .set(await this.stockAvailabilityChanges(tx, 'modifier', params))
-        .where(eq(modifier.id, params.where.id))
-        .returning();
-
-      return row;
-    });
-    if (!updated) throw notFoundError('modifierNotFound');
-
-    return {
-      ...updated,
-      priceCurrency: await getOrganizationCurrency(
-        this.db,
-        params.organizationId,
-      ),
-    };
-  }
-
-  // ── MenuItemModifierGroup ─────────────────────────────────────────
-
-  async menuItemModifierGroups(
-    menuItemId: string,
-    query: ModifierGroupPaginationQueryDto = {},
-  ): Promise<{
-    data: (MenuItemModifierGroup & { modifierGroup: ModifierGroup })[];
-    total: number;
-  }> {
-    const { limit, offset, where, orderBy } = this.modifierGroupListQuery(
-      eq(menuItemModifierGroup.menuItemId, menuItemId),
-      query,
-      menuItemModifierGroup,
-    );
-
-    const [data, [{ total }]] = await Promise.all([
-      this.db
-        .select({
-          id: menuItemModifierGroup.id,
-          menuItemId: menuItemModifierGroup.menuItemId,
-          modifierGroupId: menuItemModifierGroup.modifierGroupId,
-          sortOrder: menuItemModifierGroup.sortOrder,
-          createdAt: menuItemModifierGroup.createdAt,
-          updatedAt: menuItemModifierGroup.updatedAt,
-          modifierGroup: {
-            id: modifierGroup.id,
-            menuId: modifierGroup.menuId,
-            displayName: modifierGroup.displayName,
-            minSelectionCount: modifierGroup.minSelectionCount,
-            maxSelectionCount: modifierGroup.maxSelectionCount,
-            sortOrder: modifierGroup.sortOrder,
-            createdAt: modifierGroup.createdAt,
-            updatedAt: modifierGroup.updatedAt,
-          },
-        })
-        .from(menuItemModifierGroup)
-        .innerJoin(
-          modifierGroup,
-          eq(menuItemModifierGroup.modifierGroupId, modifierGroup.id),
-        )
-        .where(where)
-        .orderBy(...orderBy)
-        .limit(limit)
-        .offset(offset),
-      this.db
-        .select({ total: count() })
-        .from(menuItemModifierGroup)
-        .innerJoin(
-          modifierGroup,
-          eq(menuItemModifierGroup.modifierGroupId, modifierGroup.id),
-        )
-        .where(where),
-    ]);
-
-    return { data, total };
-  }
-
   // ── Store listings ────────────────────────────────────────────────
 
   private async storeMenuId(
@@ -1264,7 +597,12 @@ export class MenusService {
         organizationId,
       });
 
-      return { ...created, offer: createdOffer, recipe: boundRecipe };
+      return {
+        ...created,
+        name: item.name,
+        offer: createdOffer,
+        recipe: boundRecipe,
+      };
     });
 
     const [priceCurrency, recipeResult] = await Promise.all([

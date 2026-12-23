@@ -658,15 +658,17 @@ describe('IngredientsService image', () => {
     await client.close();
   });
 
-  it('新增、單筆與列表的 image 與 imageUrl 都是儲存網址', async () => {
+  it('新增、單筆與列表的 imageUrl 是儲存網址，不另外回傳 image', async () => {
     const created = await service.create(ORG, { ...dto, image: IMAGE });
-    const images = { image: IMAGE, imageUrl: IMAGE };
 
-    expect(created).toMatchObject(images);
-    expect(await service.findOne(created.id)).toMatchObject(images);
-    expect(
+    for (const response of [
+      created,
+      await service.findOne(created.id),
       (await service.findAll(ORG)).data.find(({ id }) => id === created.id),
-    ).toMatchObject(images);
+    ]) {
+      expect(response).toMatchObject({ imageUrl: IMAGE });
+      expect(response).not.toHaveProperty('image');
+    }
   });
 
   it.each([
@@ -681,14 +683,14 @@ describe('IngredientsService image', () => {
       rejected,
     );
     await expect(service.update(id, { image })).rejects.toMatchObject(rejected);
-    expect((await service.findOne(id)).image).toBeNull();
+    expect((await service.findOne(id)).imageUrl).toBeNull();
   });
 
   it('更新沒送圖片時保留原圖', async () => {
     const { id } = await service.create(ORG, { ...dto, image: IMAGE });
 
     expect(await service.update(id, { note: '鮮奶' })).toMatchObject({
-      image: IMAGE,
+      imageUrl: IMAGE,
       note: '鮮奶',
     });
   });

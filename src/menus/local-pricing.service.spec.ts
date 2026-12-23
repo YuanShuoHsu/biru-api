@@ -100,13 +100,15 @@ describe('LocalPricingService', () => {
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-      insert into menu_section (id, menu_id, name, sort_order) values ('section', 'menu', '{"zh-TW":"飲品"}', 0);
-      insert into menu_item (id, menu_section_id, menu_id, name, sort_order) values
-        ('latte', 'section', 'menu', '{"zh-TW":"拿鐵"}', 0),
-        ('tea', 'section', 'menu', '{"zh-TW":"紅茶"}', 1);
-      insert into offer (id, menu_item_id, price, created_at) values
-        ('latte-later-offer', 'latte', '999.00', now()),
-        ('latte-offer', 'latte', '120.00', now() - interval '1 day');
+      insert into catalog_section (id, name, sort_order) values ('section', '{"zh-TW":"飲品"}', 0);
+      insert into menu_section (id, menu_id, catalog_section_id) values ('section', 'menu', 'section');
+      insert into catalog_item (id, catalog_section_id, name, sort_order) values
+        ('latte', 'section', '{"zh-TW":"拿鐵"}', 0),
+        ('tea', 'section', '{"zh-TW":"紅茶"}', 1);
+      insert into menu_item (id, menu_id, catalog_item_id) values
+        ('latte', 'menu', 'latte'),
+        ('tea', 'menu', 'tea');
+      insert into offer (id, menu_item_id, price) values ('latte-offer', 'latte', '120.00');
       insert into catalog_modifier_group (id, display_name) values ('group', '{"zh-TW":"加料"}');
       insert into catalog_modifier (id, catalog_modifier_group_id, display_name, price_adjustment) values
         ('foam', 'group', '{"zh-TW":"奶蓋"}', 20),

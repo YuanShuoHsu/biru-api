@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import {
@@ -53,15 +52,14 @@ describe('RecipesService', () => {
     );
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-      insert into menu_item (id, menu_id, name) values
-        ('latte-item', 'menu', '{"zh-TW":"拿鐵"}'),
-        ('tea-item', 'menu', '{"zh-TW":"紅茶"}');
+      insert into catalog_item (id, name) values
+        ('latte-item', '{"zh-TW":"拿鐵"}'),
+        ('tea-item', '{"zh-TW":"紅茶"}');
+      insert into menu_item (id, menu_id, catalog_item_id) values
+        ('latte-item', 'menu', 'latte-item'),
+        ('tea-item', 'menu', 'tea-item');
     `);
     // 品項名稱讀品牌目錄
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
-    });
     await client.exec(
       `update catalog_item set name = '{"zh-TW":"錫蘭紅茶"}' where id = 'tea-item'`,
     );
@@ -106,18 +104,17 @@ describe('RecipesService', () => {
       ({ ingredientId }) => ingredientId,
     );
 
-  it('售價取品項的第一筆 offer，第一筆沒有價格時不改用後面的 offer', async () => {
+  it('售價取上架列的 offer，沒有價格時回 null', async () => {
     try {
-      await client.exec(`
-        insert into offer (id, menu_item_id, created_at) values ('unpriced', 'latte-item', '2026-01-01');
-        insert into offer (id, menu_item_id, price, created_at) values ('priced', 'latte-item', 120, '2026-01-02');
-      `);
+      await client.exec(
+        `insert into offer (id, menu_item_id) values ('latte-offer', 'latte-item')`,
+      );
       expect((await service.findOne('latte')).price).toBeNull();
 
-      await client.exec(`update offer set price = 90 where id = 'unpriced'`);
+      await client.exec(`update offer set price = 90 where id = 'latte-offer'`);
       expect((await service.findOne('latte')).price).toBe(90);
     } finally {
-      await client.exec(`delete from offer where id in ('unpriced', 'priced')`);
+      await client.exec(`delete from offer where id = 'latte-offer'`);
     }
   });
 
@@ -176,8 +173,13 @@ describe('RecipesService', () => {
 
   it('依客製選項取得綁定的食譜，沒綁的選項回 null', async () => {
     await client.exec(`
-      insert into modifier_group (id, menu_id, display_name) values ('milk-options', 'menu', '{"zh-TW":"奶類"}');
-      insert into modifier (id, modifier_group_id, display_name) values ('oat-milk', 'milk-options', '{"zh-TW":"燕麥奶"}'), ('no-milk', 'milk-options', '{"zh-TW":"不加奶"}');
+      insert into catalog_modifier_group (id, display_name) values ('milk-options', '{"zh-TW":"奶類"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
+        ('oat-milk', 'milk-options', '{"zh-TW":"燕麥奶"}'),
+        ('no-milk', 'milk-options', '{"zh-TW":"不加奶"}');
+      insert into modifier (id, menu_id, catalog_modifier_id) values
+        ('oat-milk', 'menu', 'oat-milk'),
+        ('no-milk', 'menu', 'no-milk');
     `);
     await db.insert(recipe).values({
       id: 'oat-milk-recipe',
@@ -186,17 +188,20 @@ describe('RecipesService', () => {
       modifierId: 'oat-milk',
     });
 
-    expect(await service.findOneByModifier('oat-milk')).toMatchObject({
+    expect(
+      await service.findOneByCatalogModifier(ORG, 'oat-milk'),
+    ).toMatchObject({
       id: 'oat-milk-recipe',
       modifierId: 'oat-milk',
     });
-    expect(await service.findOneByModifier('no-milk')).toBeNull();
+    expect(await service.findOneByCatalogModifier(ORG, 'no-milk')).toBeNull();
   });
 
   it('未綁定的食譜不含綁客製選項的食譜', async () => {
     await client.exec(`
-      insert into modifier_group (id, menu_id, display_name) values ('syrup-options', 'menu', '{"zh-TW":"糖漿"}');
-      insert into modifier (id, modifier_group_id, display_name) values ('vanilla', 'syrup-options', '{"zh-TW":"香草"}');
+      insert into catalog_modifier_group (id, display_name) values ('syrup-options', '{"zh-TW":"糖漿"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('vanilla', 'syrup-options', '{"zh-TW":"香草"}');
+      insert into modifier (id, menu_id, catalog_modifier_id) values ('vanilla', 'menu', 'vanilla');
     `);
     await db.insert(recipe).values({
       id: 'vanilla-recipe',

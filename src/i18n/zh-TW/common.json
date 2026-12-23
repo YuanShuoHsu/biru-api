@@ -109,6 +109,7 @@
     "payrollBlocked": "有待處理項目，不能覆核或發布。",
     "payrollExportTooLarge": "符合條件的薪資單超過 {max} 張，請縮小篩選範圍（例如月份）後再匯出",
     "payrollLocked": "受影響期間已有發布薪資，無法變更。",
+    "payrollReviewed": "這張薪資單已覆核，沒有重新試算；要重算請選擇這位員工單獨試算，會退回草稿。",
     "payrollRuleSetMissing": "尚未載入該月份的投保級距與費率，請聯絡平台管理員。",
     "payrollSourceChanged": "資料已變更，請重新建立薪資草稿。",
     "payrollTermsRequired": "請先建立有效薪資設定。",
@@ -123,6 +124,7 @@
     "restDayDesignationConflict": "班次的日別與員工約定的固定例假日、休息日不一致。",
     "scheduledDailyHoursExceeded": "排班連同加班，當日工時將超過 12 小時。",
     "settingsRequired": "請先由店家 owner 完成定位與 IP 設定。",
+    "shiftError": "{shift}：{message}",
     "shiftHasCorrection": "這個班次已有核准的補卡，不能再次申請。",
     "shiftHasRecords": "班次已有打卡或申請紀錄，不能直接取消。",
     "shiftRequired": "這類申請必須指定班次。",
@@ -156,8 +158,17 @@
   "catalog": {
     "catalogItemAddOnOwnerMismatch": "品牌商品只能加購品牌商品或分類；門市獨家商品也可加購同一門市的獨家商品或分類",
     "catalogItemAddOnSelf": "加購品項不能是品項本身",
+    "catalogItemAddOnTargetIsCombo": "套餐不能當加購，請改選其他商品",
     "catalogItemAddOnTargetNotFound": "找不到加購的商品或分類，可能已被刪除",
     "catalogItemAddOnTargetRequired": "加購要指定一個品項或一個分類，只能擇一",
+    "catalogItemComboChoiceOwnerMismatch": "品牌套餐只能選品牌商品或分類；門市獨家套餐也可選同一門市的獨家商品或分類",
+    "catalogItemComboChoiceSelf": "套餐的選項不能是套餐本身",
+    "catalogItemComboChoiceTargetIsCombo": "套餐的選項不能是另一個套餐，請改選其他商品",
+    "catalogItemComboChoiceTargetNotFound": "找不到套餐選項的商品或分類，可能已被刪除",
+    "catalogItemComboChoiceTargetRequired": "套餐的每個選項要指定一個商品或一個分類，只能擇一",
+    "catalogItemComboChoicesTooFew": "可選的商品少於最少選擇數量，請增加選項或調低最少選擇數量",
+    "catalogItemComboGroupNotFound": "找不到套餐群組，可能已被刪除",
+    "catalogItemComboReferenced": "以下商品把此商品設為加購或套餐選項：{names}，請先移除才能設為套餐",
     "catalogItemDiscontinued": "品牌已停止供應這個商品，無法上架",
     "catalogItemExcludedModifierOwnerMismatch": "品牌商品只能停用品牌選項；門市獨家商品也可停用同一門市的獨家群組的選項",
     "catalogItemFixedSpiceLevelAdjustable": "固定辣度的商品不能連結有辣度選項的群組；請移除辣度群組或改用推薦辣度",
@@ -192,6 +203,7 @@
   "checklists": {
     "checklistActionNoteRequired": "數值超出範圍時，請填寫處置說明後再儲存。",
     "checklistBusinessDateChanged": "營業日已更新，已重新載入今天的檢查表，請再填寫一次。",
+    "checklistExportTooLarge": "符合條件的檢查項目超過 {max} 筆，請縮小篩選範圍（例如日期）後再匯出",
     "checklistItemAlreadyFilled": "這個項目在您開啟後已有更新，已重新載入，請確認目前的數值後再決定是否修改。",
     "checklistItemInvalidRange": "數值項目的下限不能大於上限。",
     "checklistItemNotFound": "找不到要更新的檢查項目，可能已被刪除。請重新整理後再試。",
@@ -231,6 +243,7 @@
     "walletOnly": "此優惠券只能從「我的優惠券」使用"
   },
   "deletedRecords": {
+    "restoreCatalogOptionsInvalid": "無法還原：還原後會有套餐成為另一個套餐的選項或加購，或品牌商品引用門市獨家項目。請先調整相關商品的加購與套餐群組再還原。",
     "restoreConflict": "無法還原：系統中已有相同的資料（例如店家代稱、優惠碼、電子郵件重複，或該成員已在店內）。",
     "restoreMissingReference": "無法還原：它所屬的上層資料已不存在，請先還原上層資料。",
     "restoreInvalid": "無法還原：這筆資料不符合目前的必填規則（例如沒有地址的門市），請改為重新建立。",
@@ -426,32 +439,18 @@
     "starter": "奶貓"
   },
   "menus": {
-    "addOnMenuSectionNotFound": "找不到這個加購分組，可能已被刪除",
-    "addOnNotFound": "找不到這個加購，可能已被刪除",
-    "addOnSelf": "加購品項不能是品項本身",
-    "addOnTargetAttached": "這個品項或分類已經是這個品項的加購",
-    "addOnTargetRequired": "加購要指定一個品項或一個分類，只能擇一",
     "diningRulesMissing": "菜單說明還沒有填用餐規定，請先在後台菜單頁填寫",
     "diningRulesPdfTooLong": "用餐規定超過一頁 A4，請縮短菜單說明後再試",
     "eligibleQuantityExceedsDailyLimit": "限購只能設在有每日限量的品項或選項，且不能大於每日限量",
     "fixedSweetnessLevelRequired": "甜度設為固定時，請選擇固定甜度",
     "kitchenStationNotFound": "找不到這個工作站，可能已被刪除",
     "menuItemListed": "本店已上架這個商品，請改為調整供應狀態",
-    "menuItemModifierGroupNotFound": "這個選項群組沒有掛載到這個品項，可能已被移除",
     "menuItemNotFound": "找不到這個品項，可能已被刪除",
-    "menuMovedToCatalog": "菜單內容已改在品牌目錄編輯，請重新整理頁面後到品牌目錄修改",
     "menuNotFound": "找不到這個菜單，可能已被刪除",
     "menuPdfTooLong": "菜單內容超過一頁 A4，請減少品項、描述或選項後再試",
     "menuPdfUnsupportedCharacter": "菜單 PDF 無法印出這些字元：{text}，請修改後再試",
-    "menuSectionNotFound": "找不到這個分類，可能已被刪除",
-    "modifierGroupAttached": "這個選項群組已經掛載到這個品項",
-    "modifierGroupNotFound": "找不到這個選項群組，可能已被刪除",
     "modifierNotFound": "找不到這個選項，可能已被刪除",
-    "offerExists": "這個品項已經有價格，請改為編輯現有價格",
     "offerNotFound": "找不到這個品項價格，可能已被刪除",
-    "parentSectionDescendant": "分類不能移到自己的子分類底下",
-    "parentSectionNotFound": "找不到上層分類，可能已被刪除",
-    "parentSectionSelf": "分類不能設為自己的上層分類",
     "pdf": {
       "addOns": "加購",
       "allergen": {
@@ -608,6 +607,7 @@
     "insufficient": "貓罐頭不足",
     "notRedeemable": "此優惠券無法用貓罐頭兌換",
     "perUserLimitReached": "您已兌換過此優惠券",
+    "pointsCostChanged": "這張優惠券現在需要 {pointsCost} 個貓罐頭，請確認後再兌換",
     "reportMonthNotStarted": "對帳月份尚未開始",
     "settingNotFound": "貓罐頭規則尚未設定"
   },
@@ -706,7 +706,30 @@
       "late": "遲到",
       "missingClockOut": "未打下班卡"
     },
+    "checklistItemRanges": {
+      "both": "合格範圍 {min}～{max}",
+      "max": "合格範圍 {max} 以下",
+      "min": "合格範圍 {min} 以上"
+    },
+    "checklistItemResults": {
+      "checked": "已勾選",
+      "unchecked": "取消勾選"
+    },
+    "checklistItemTypes": {
+      "check": "勾選",
+      "number": "數值"
+    },
+    "checklistOutOfRange": {
+      "no": "否",
+      "yes": "是"
+    },
+    "checklistTimings": {
+      "anytime": "不限",
+      "closing": "打烊",
+      "opening": "開店"
+    },
     "csv": {
+      "actionNote": "處置說明",
       "actualConsumption": "實際耗用",
       "adjusted": "調整",
       "allowanceNumber": "折讓單號",
@@ -715,15 +738,23 @@
       "attendanceFlags": "出勤異常",
       "balance": "異動後庫存",
       "breakMinutes": "休息（分鐘）",
+      "businessDate": "營業日",
       "buyerIdentifier": "買方統一編號",
       "carriedIn": "上年度遞延",
       "caseReference": "事件編號",
       "category": "分類",
+      "checklist": "檢查表",
+      "checklistItem": "檢查項目",
+      "checklistResult": "檢查結果",
+      "checklistTiming": "時機",
+      "checklistTypeOrRange": "類型或合格範圍",
       "clockInAt": "上班打卡",
       "clockOutAt": "下班打卡",
       "closing": "期末",
       "consumed": "耗用",
       "createdAt": "建立時間",
+      "createdByEmail": "操作人信箱",
+      "createdByName": "操作人",
       "customerEmail": "顧客電子信箱",
       "customerName": "顧客姓名",
       "customerTelephone": "顧客電話",
@@ -739,6 +770,8 @@
       "employerPension": "雇主勞退提繳",
       "employmentType": "工作型態",
       "eventDate": "事件日期",
+      "filledAt": "填寫時間",
+      "filledBy": "填寫人",
       "granted": "核給額度",
       "gross": "應發薪資",
       "grossMarginRate": "毛利率",
@@ -775,6 +808,7 @@
       "orders": "訂單數",
       "originalLeaveEndsAt": "原留停結束",
       "originalLeaveStartsAt": "原留停開始",
+      "outOfRange": "超出範圍",
       "paidOn": "發薪日",
       "paidPercent": "給薪比例（%）",
       "paymentDate": "付款時間",

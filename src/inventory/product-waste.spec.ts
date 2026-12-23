@@ -66,20 +66,23 @@ describe('依食譜登記成品報廢', () => {
       await client.exec(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('${id}', '${id}', '${id}', now(), 'TW', '桃園市', '大園區', '中正東路一段');
          insert into menu (id, organization_id, name) values ('${id}', '${id}', '{"zh-TW":"菜單"}');
-         insert into modifier_group (id, menu_id, display_name) values ('${id}', '${id}', '{"zh-TW":"群組"}');
          insert into catalog_modifier_group (id, owner_organization_id, display_name) values ('${id}', '${id}', '{"zh-TW":"群組"}');`,
       );
     await client.exec(
-      `insert into menu_item (id, menu_id, name) values
-         ('${LATTE}', '${ORG}', '{"zh-TW":"拿鐵"}'),
-         ('${NO_RECIPE}', '${ORG}', '{"zh-TW":"冰塊"}'),
-         ('${OTHER_LATTE}', '${OTHER_ORG}', '{"zh-TW":"拿鐵"}');
+      `insert into catalog_item (id, name) values
+        ('${LATTE}', '{"zh-TW":"拿鐵"}'),
+        ('${NO_RECIPE}', '{"zh-TW":"冰塊"}'),
+        ('${OTHER_LATTE}', '{"zh-TW":"拿鐵"}');
+      insert into menu_item (id, menu_id, catalog_item_id) values
+        ('${LATTE}', '${ORG}', '${LATTE}'),
+        ('${NO_RECIPE}', '${ORG}', '${NO_RECIPE}'),
+        ('${OTHER_LATTE}', '${OTHER_ORG}', '${OTHER_LATTE}');
        insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
          ('${OAT}', '${ORG}', '{"zh-TW":"燕麥奶"}'),
          ('${OTHER_OAT}', '${OTHER_ORG}', '{"zh-TW":"燕麥奶"}');
-       insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name) values
-         ('${OAT}', '${ORG}', '${ORG}', '${OAT}', '{"zh-TW":"燕麥奶"}'),
-         ('${OTHER_OAT}', '${OTHER_ORG}', '${OTHER_ORG}', '${OTHER_OAT}', '{"zh-TW":"燕麥奶"}');
+       insert into modifier (id, menu_id, catalog_modifier_id) values
+         ('${OAT}', '${ORG}', '${OAT}'),
+         ('${OTHER_OAT}', '${OTHER_ORG}', '${OTHER_OAT}');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, low_stock_threshold, unlimited_stock, eligible_quantity, eligible_quantity_unit_code, price) values
          ('beans', '${ORG}', '{"zh-TW":"beans"}', 'GRM', 100, null, false, 1000, 'GRM', 1000),
          ('milk', '${ORG}', '{"zh-TW":"milk"}', 'GRM', 1000, 700, false, 1000, 'GRM', 1000),
@@ -198,8 +201,7 @@ describe('依食譜登記成品報廢', () => {
        insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
          ('${BRAND_OAT}', 'brand', '{"zh-TW":"燕麥奶"}'),
          ('${PLAIN}', 'brand', '{"zh-TW":"原味"}');
-       insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name) values
-         ('oat-row', '${ORG}', '${ORG}', '${BRAND_OAT}', '{"zh-TW":"燕麥奶"}');
+       insert into modifier (id, menu_id, catalog_modifier_id) values ('oat-row', '${ORG}', '${BRAND_OAT}');
        update recipe set modifier_id = 'oat-row' where id = 'oat';`,
     );
 
