@@ -203,6 +203,22 @@ const ACCOUNT_MAIL_SUBJECTS = {
 
 type AccountMailTemplate = keyof typeof ACCOUNT_MAIL_SUBJECTS;
 
+// https://better-auth.com/docs/concepts/users-accounts#change-email
+const isEmailChangeToken = (token: string | null | undefined): boolean => {
+  const payload = token?.split('.')[1];
+  if (!payload) return false;
+
+  try {
+    const { requestType } = JSON.parse(
+      Buffer.from(payload, 'base64url').toString(),
+    ) as { requestType?: string };
+
+    return requestType === 'change-email-verification';
+  } catch {
+    return false;
+  }
+};
+
 @Injectable()
 export class MailsService {
   private readonly logger = new Logger(MailsService.name);
@@ -522,6 +538,12 @@ export class MailsService {
     { user }: { user: AccountMailRecipient },
     request?: Request,
   ): Promise<void> {
+    if (
+      request &&
+      isEmailChangeToken(new URL(request.url).searchParams.get('token'))
+    )
+      return;
+
     await this.sendAccountMail(
       'after-email-verification',
       user,
@@ -746,6 +768,12 @@ export class MailsService {
     }: { user: AccountMailRecipient; url: string; token: string },
     request?: Request,
   ): Promise<void> {
+    if (isEmailChangeToken(token))
+      return this.sendChangeEmailConfirmation(
+        { user, newEmail: user.email, url, token },
+        request,
+      );
+
     await this.sendAccountMail(
       'send-verification-email',
       user,

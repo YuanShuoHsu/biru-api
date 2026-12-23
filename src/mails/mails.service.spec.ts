@@ -9,6 +9,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 
 import { PGlite } from '@electric-sql/pglite';
+import { createEmailVerificationToken } from 'better-auth/api';
 import type { OTPOptions } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -165,6 +166,46 @@ describe('MailsService 語系', () => {
     await sendVerificationEmail('fr' as Language, 'zh-Hant-HK');
 
     expect(sent[1].subject).toBe('歡迎來到 Biru Coffee！請確認您的電子郵件');
+  });
+
+  it('更換 email 時，新信箱收到的是確認更換的信，完成後不寄歡迎信', async () => {
+    const user = { email: 'new@example.com', name: 'Ann', lang: 'en' as const };
+    const tokenOf = (requestType?: string) =>
+      createEmailVerificationToken(
+        'secret',
+        'old@example.com',
+        'new@example.com',
+        3600,
+        { requestType, userId: 'ann' },
+      );
+    const verified = (token: string) =>
+      service.afterEmailVerification(
+        { user },
+        new Request(
+          `http://localhost:3001/api/auth/verify-email?token=${token}`,
+        ),
+      );
+    const token = await tokenOf('change-email-verification');
+
+    await service.sendVerificationEmail(
+      {
+        user,
+        url: `http://localhost:3001/api/auth/verify-email?token=${token}`,
+        token,
+      },
+      request(),
+    );
+    await verified(token);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toBe(
+      'Confirm your Biru Coffee email address change',
+    );
+    expect(sent[0].html).toContain('<strong>new@example.com</strong>');
+
+    await verified(await tokenOf());
+
+    expect(sent[1].subject).toContain('Welcome');
   });
 
   it('都沒有時用 FALLBACK_LANGUAGE', async () => {
