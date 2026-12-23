@@ -466,6 +466,8 @@ export const createAuth = (
         await mailsService.onPasswordReset({ user }, request);
       },
       requireEmailVerification: true,
+      // https://better-auth.com/docs/reference/options#emailandpassword
+      revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url, token }, request) => {
         await mailsService.sendResetPassword({ user, url, token }, request);
       },
