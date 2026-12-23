@@ -26,17 +26,17 @@ describe('ImageStorageService', () => {
   });
 
   it('data URL 上傳到 S3 相容儲存並回傳公開網址', async () => {
-    const url = await createService().storeDataUrl('menuItem', image);
+    const url = await createService().storeDataUrl('catalogItem', image);
 
     expect(url).toBe(
-      `https://images.example.com/menuItem/${imageVersion(image)}.png`,
+      `https://images.example.com/catalogItem/${imageVersion(image)}.png`,
     );
     expect(send).toHaveBeenCalledOnce();
     const [command] = send.mock.calls[0] as [PutObjectCommand];
     expect(command).toBeInstanceOf(PutObjectCommand);
     expect(command.input).toEqual({
       Bucket: 'biru-images',
-      Key: `menuItem/${imageVersion(image)}.png`,
+      Key: `catalogItem/${imageVersion(image)}.png`,
       Body: Buffer.from('iVBORw0KGgo=', 'base64'),
       ContentType: 'image/png',
       CacheControl: 'public, max-age=31536000, immutable',
@@ -111,7 +111,7 @@ describe('ImageStorageService', () => {
     ['data URL', image],
     ['其他網域', 'https://evil.example.com/banner/0123456789abcdef.png'],
     ['http', 'http://images.example.com/banner/0123456789abcdef.png'],
-    ['其他種類', 'https://images.example.com/menuItem/0123456789abcdef.png'],
+    ['其他種類', 'https://images.example.com/catalogItem/0123456789abcdef.png'],
     ['不是產生的 key', 'https://images.example.com/banner/photo.png'],
     ['多一層路徑', 'https://images.example.com/banner/x/0123456789abcdef.png'],
   ])('requireUploaded 以 imageUrlNotAllowed 拒絕%s', (_label, value) => {
@@ -171,13 +171,13 @@ describe('ImageStorageService', () => {
   it('上傳的檔案以內容的類型存到該種類底下', async () => {
     const buffer = Buffer.from('iVBORw0KGgo=', 'base64');
 
-    const url = await createService().upload('menuItem', {
+    const url = await createService().upload('catalogItem', {
       buffer,
       mimetype: 'image/png',
     } as Express.Multer.File);
 
     expect(url).toBe(
-      `https://images.example.com/menuItem/${imageVersion(image)}.png`,
+      `https://images.example.com/catalogItem/${imageVersion(image)}.png`,
     );
   });
 });

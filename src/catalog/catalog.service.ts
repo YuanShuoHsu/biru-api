@@ -51,7 +51,6 @@ import {
   menuItem,
   menuSection,
   modifier,
-  modifierGroup,
   offer,
 } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
@@ -703,11 +702,7 @@ const organizationsWithModifierRecipes = (tx: Transaction, where: SQL) =>
     .selectDistinct({ id: organization.id, name: organization.name })
     .from(modifier)
     .innerJoin(recipe, eq(recipe.modifierId, modifier.id))
-    .leftJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
-    .innerJoin(
-      menu,
-      eq(menu.id, sql`coalesce(${modifier.menuId}, ${modifierGroup.menuId})`),
-    )
+    .innerJoin(menu, eq(menu.id, modifier.menuId))
     .innerJoin(organization, eq(organization.id, menu.organizationId))
     .where(where)
     .orderBy(asc(organization.name), asc(organization.id));
@@ -1087,20 +1082,7 @@ export class CatalogService {
         )
       )
         throw conflictError('catalogSectionHasSubsections');
-      // 本店分類設定列隨目錄分類刪除。舊分類外鍵是 cascade，先清掉仍指向這些列的
-      // （例如從刪除紀錄還原的舊上架列），免得連帶刪掉上架列與 offer
-      const settings = tx
-        .select({ id: menuSection.id })
-        .from(menuSection)
-        .where(eq(menuSection.catalogSectionId, id));
-      for (const [table, column] of [
-        [menuItem, menuItem.menuSectionId],
-        [offer, offer.menuSectionId],
-        [menuSection, menuSection.parentSectionId],
-      ] as const)
-        await tx.execute(
-          sql`UPDATE ${table} SET ${sql.identifier(column.name)} = NULL WHERE ${inArray(column, settings)}`,
-        );
+      // 本店分類設定列隨目錄分類刪除
       await tx.delete(menuSection).where(eq(menuSection.catalogSectionId, id));
 
       const [deleted] = await tx

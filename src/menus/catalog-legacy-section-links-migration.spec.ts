@@ -4,18 +4,11 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
-import {
-  migrationsBefore,
-  migrationsWithout,
-} from '../../test/migrations-before.js';
+import { migrateStore } from '../../test/menu-catalog-migration.js';
+import { migrationsBefore } from '../../test/migrations-before.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import type { MenuStockService } from '../inventory/menu-stock.service.js';
-import type { MenuItemSalesService } from '../orders/menu-item-sales.service.js';
-
-import { PublicMenusService } from './menus-public.service.js';
 
 const MIGRATION = '0375_catalog_legacy_section_links';
 
@@ -33,7 +26,6 @@ const openDb = () => {
 describe(`${MIGRATION}：清空舊分類外鍵，跟隨品牌的售價清成 null`, () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
-  let publicMenus: PublicMenusService;
   const folders: string[] = [];
 
   const migrateFrom = async (folder: string) => {
@@ -45,17 +37,7 @@ describe(`${MIGRATION}：清空舊分類外鍵，跟隨品牌的售價清成 nul
 
   beforeAll(async () => {
     ({ client, db } = openDb());
-    publicMenus = new PublicMenusService(
-      db as unknown as DrizzleDB,
-      {
-        getSalesByMenuItemId: () => Promise.resolve(new Map()),
-      } as unknown as MenuItemSalesService,
-      {
-        resetDailyLimits: () => Promise.resolve(0),
-      } as unknown as MenuStockService,
-    );
-
-    // 舊菜單照 PR 2 以前的 schema 建，跑搬移腳本，再套用這個以外的 migration
+    // 舊菜單照 PR 2 以前的 schema 建，跑搬移腳本，再套用到這個之前
     await migrateFrom(migrationsBefore('0367_catalog_store_rows'));
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
@@ -95,7 +77,7 @@ describe(`${MIGRATION}：清空舊分類外鍵，跟隨品牌的售價清成 nul
       apply: true,
       log: () => {},
     });
-    await migrateFrom(migrationsWithout(MIGRATION));
+    await migrateFrom(migrationsBefore(MIGRATION));
 
     // 搬移之後門市自己改過的售價、加價與品牌之後改過的促銷，都要留著
     await client.exec(`
@@ -103,49 +85,13 @@ describe(`${MIGRATION}：清空舊分類外鍵，跟隨品牌的售價清成 nul
       update catalog_item set price_specification = '${OTHER_PROMO}' where id = 'cake';
       update modifier set price_adjustment = 12 where id = 'soy';
     `);
+    await client.exec(readFileSync(`./drizzle/${MIGRATION}.sql`, 'utf8'));
   }, 60_000);
 
   afterAll(async () => {
     await client.close();
     for (const folder of folders)
       rmSync(folder, { recursive: true, force: true });
-  });
-
-  it('套用前後點餐菜單相同（offer 的舊 menuSectionId 之外），只有本店售價的來源改成跟隨品牌', async () => {
-    const orderMenuOf = async (organizationId: string) => {
-      const orderMenu = (await publicMenus.findOrderMenu(
-        organizationId,
-        'zh-TW',
-      ))!;
-
-      return {
-        ...orderMenu,
-        sections: orderMenu.sections.map((section) => ({
-          ...section,
-          menuItems: section.menuItems.map((item) => ({
-            ...item,
-            offers: item.offers.map((row) => ({ ...row, menuSectionId: null })),
-          })),
-        })),
-      };
-    };
-    const before = await orderMenuOf('org');
-    const otherBefore = await orderMenuOf('other');
-    expect(
-      before.sections
-        .flatMap(({ menuItems }) => menuItems)
-        .map(({ id, offers }) => [id, offers[0].price]),
-    ).toEqual([
-      ['latte', '120'],
-      ['mocha', '140'],
-      ['tea', '90'],
-      ['cake', '90'],
-    ]);
-
-    await client.exec(readFileSync(`./drizzle/${MIGRATION}.sql`, 'utf8'));
-
-    expect(await orderMenuOf('org')).toEqual(before);
-    expect(await orderMenuOf('other')).toEqual(otherBefore);
   });
 
   it('舊分類外鍵全部清空，updated_at 不變', async () => {

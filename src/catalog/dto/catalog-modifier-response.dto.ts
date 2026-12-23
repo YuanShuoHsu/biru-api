@@ -1,4 +1,4 @@
-import { ApiProperty, PickType } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
@@ -12,17 +12,16 @@ import {
   type ServingTemperature,
   type SpiceLevel,
 } from '../../db/schema/enums.js';
-import { ModifierResponseDto } from '../../menus/dto/modifier-response.dto.js';
 
-export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
-  'id',
-  'imageUrl',
-  'sortOrder',
-  'createdAt',
-  'updatedAt',
-]) {
+export class CatalogModifierResponseDto {
+  @ApiProperty()
+  id: string;
+
   @ApiProperty({ type: LocalizedTextDto })
   displayName: LocalizedText;
+
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
 
   @ApiProperty()
   catalogModifierGroupId: string;
@@ -83,6 +82,15 @@ export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
     type: [String],
   })
   excludesModifierIds: string[];
+
+  @ApiProperty()
+  sortOrder: number;
+
+  @ApiProperty()
+  createdAt: Date;
+
+  @ApiProperty()
+  updatedAt: Date;
 }
 
 export class CatalogModifierListResponseDto {

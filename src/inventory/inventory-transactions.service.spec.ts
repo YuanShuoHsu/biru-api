@@ -80,9 +80,13 @@ describe('庫存扣除、還原與自動售完', () => {
       remaining?: number | null;
     } = {},
   ) => {
+    await client.query(`insert into catalog_item (id, name) values ($1, $2)`, [
+      id,
+      JSON.stringify({ 'zh-TW': id }),
+    ]);
     await client.query(
-      `insert into menu_item (id, menu_id, name) values ($1, 'menu', $2)`,
-      [id, JSON.stringify({ 'zh-TW': id })],
+      `insert into menu_item (id, menu_id, catalog_item_id) values ($1, 'menu', $1)`,
+      [id],
     );
     await client.query(
       `insert into offer (id, menu_item_id, price, availability, auto_sold_out, inventory_level)
@@ -159,11 +163,6 @@ describe('庫存扣除、還原與自動售完', () => {
     } = {},
   ) => {
     await client.query(
-      `insert into modifier_group (id, menu_id, display_name) values ($1, 'menu', '{"zh-TW":"群組"}')
-       on conflict do nothing`,
-      ['group'],
-    );
-    await client.query(
       `insert into catalog_modifier_group (id, display_name) values ($1, '{"zh-TW":"群組"}')
        on conflict do nothing`,
       ['group'],
@@ -173,11 +172,10 @@ describe('庫存扣除、還原與自動售完', () => {
       [id, JSON.stringify({ 'zh-TW': id })],
     );
     await client.query(
-      `insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name, availability, auto_sold_out, inventory_level) values ($1, 'group', 'menu', $2, $3, $4, $5, $6)`,
+      `insert into modifier (id, menu_id, catalog_modifier_id, availability, auto_sold_out, inventory_level) values ($1, 'menu', $2, $3, $4, $5)`,
       [
         rowId,
         id,
-        JSON.stringify({ 'zh-TW': id }),
         availability,
         autoSoldOut,
         remaining === undefined ? null : JSON.stringify({ value: remaining }),
@@ -638,8 +636,7 @@ describe('庫存扣除、還原與自動售完', () => {
       await client.exec(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'b', 'b', now(), 'TW', '桃園市', '大園區', '中正東路一段');
          insert into menu (id, organization_id, name) values ('menu-b', 'org-b', '{"zh-TW":"菜單"}');
-         insert into modifier (id, menu_id, catalog_modifier_id, modifier_group_id, display_name, inventory_level)
-           values ('cheese-b', 'menu-b', 'cheese', 'group', '{"zh-TW":"cheese"}', '{"value":5}');`,
+         insert into modifier (id, menu_id, catalog_modifier_id, inventory_level) values ('cheese-b', 'menu-b', 'cheese', '{"value":5}');`,
       );
       await addOrder('o1', [
         { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
@@ -1068,7 +1065,8 @@ describe('庫存扣除、還原與自動售完', () => {
       await client.exec(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'biru-b', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段');
          insert into menu (id, organization_id, name) values ('menu-b', 'org-b', '{"zh-TW":"菜單"}');
-         insert into menu_item (id, menu_id, name) values ('pie', 'menu-b', '{"zh-TW":"pie"}');
+         insert into catalog_item (id, name) values ('pie', '{"zh-TW":"pie"}');
+         insert into menu_item (id, menu_id, catalog_item_id) values ('pie', 'menu-b', 'pie');
          insert into offer (id, menu_item_id, price, inventory_level) values ('pie-offer', 'pie', 100, '{"value":0}');`,
       );
       await setDailyLimit('pie', 6, yesterday);

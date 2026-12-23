@@ -15,15 +15,7 @@ import {
   catalogSection,
 } from '../../db/schema/catalog.js';
 import * as schema from '../../db/schema/index.js';
-import {
-  menu,
-  menuItem,
-  menuItemAddOn,
-  menuSection,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../../db/schema/menus.js';
+import { menu, menuItem, offer } from '../../db/schema/menus.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
 import { type AuthRequest, RolesGuard } from './roles.guard.js';
@@ -354,45 +346,6 @@ describe('RolesGuard 由路由參數找門市', () => {
       organizationId: 'biru',
       name: { 'zh-TW': '菜單' },
     });
-    await pglite.insert(menuItem).values({
-      id: 'unsectioned',
-      menuId: 'menu',
-      name: { 'zh-TW': '未分類品項' },
-      sortOrder: 0,
-    });
-    await pglite.insert(menuSection).values({
-      id: 'drinks',
-      menuId: 'menu',
-      name: { 'zh-TW': '飲品' },
-    });
-    await pglite.insert(menuItem).values({
-      id: 'latte',
-      menuId: 'menu',
-      menuSectionId: 'drinks',
-      name: { 'zh-TW': '拿鐵' },
-      sortOrder: 0,
-    });
-    await pglite.insert(offer).values([
-      { id: 'latte-offer', menuItemId: 'latte' },
-      { id: 'drinks-offer', menuSectionId: 'drinks' },
-    ]);
-    await pglite.insert(menuItemAddOn).values({
-      id: 'latte-addon',
-      menuItemId: 'latte',
-      addOnMenuItemId: 'unsectioned',
-    });
-    await pglite.insert(modifierGroup).values({
-      id: 'sizes',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '尺寸' },
-    });
-    await pglite.insert(modifier).values({
-      id: 'large',
-      modifierGroupId: 'sizes',
-      // 覆寫列以自己的 menu_id 找門市
-      menuId: 'menu',
-      displayName: { 'zh-TW': '大杯' },
-    });
     await pglite.insert(catalogSection).values([
       { id: 'brand-section', name: { 'zh-TW': '品牌分類' } },
       {
@@ -434,27 +387,21 @@ describe('RolesGuard 由路由參數找門市', () => {
         displayName: { 'zh-TW': '桂花凍' },
       },
     ]);
+    await pglite
+      .insert(menuItem)
+      .values({ id: 'latte', menuId: 'menu', catalogItemId: 'brand-item' });
+    await pglite
+      .insert(offer)
+      .values({ id: 'latte-offer', menuItemId: 'latte' });
   }, 60_000);
 
   afterAll(async () => {
     await client.close();
   });
 
-  it('沒有分類的品項也從它的菜單找到門市', async () => {
-    const { context, request } = itemContext('unsectioned');
-
-    await expect(guardAs('amy').canActivate(context)).resolves.toBe(true);
-    expect(request.organizationId).toBe('biru');
-  });
-
   it.each([
-    ['sectionId', 'drinks'],
     ['menuItemId', 'latte'],
     ['offerId', 'latte-offer'],
-    ['offerId', 'drinks-offer'],
-    ['addOnId', 'latte-addon'],
-    ['groupId', 'sizes'],
-    ['modifierId', 'large'],
     ['catalogSectionId', 'biru-section'],
     ['catalogItemId', 'biru-item'],
     ['catalogModifierGroupId', 'biru-group'],
@@ -467,7 +414,7 @@ describe('RolesGuard 由路由參數找門市', () => {
   });
 
   it('別家門市的成員仍然不能讀這個品項', async () => {
-    const { context } = itemContext('unsectioned');
+    const { context } = itemContext('latte');
 
     await expect(guardAs('bob').canActivate(context)).rejects.toBeInstanceOf(
       ForbiddenException,

@@ -51,7 +51,8 @@ describe('食材庫存批次與先到期先出', () => {
        insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, price, eligible_quantity, eligible_quantity_unit_code)
          values ('milk', '${ORG}', '{"zh-TW":"牛奶"}', 'MLT', 0, 100, 1, 'LTR');
-       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}');
+       insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values ('latte', 'menu', 'latte');
        insert into recipe (id, organization_id, menu_item_id, name) values ('latte-recipe', '${ORG}', 'latte', '{"zh-TW":"拿鐵"}');
        insert into recipe_ingredient (id, recipe_id, ingredient_id, required_quantity) values ('latte-milk', 'latte-recipe', 'milk', '200');`,
     );

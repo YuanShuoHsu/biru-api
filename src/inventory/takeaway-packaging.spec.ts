@@ -50,7 +50,12 @@ describe('外帶杯材依冷熱、容量與下單時存下的封口扣庫存', (
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('${ORG}', 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('tea', 'menu', '{"zh-TW":"紅茶"}');`,
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('tea', '{"zh-TW":"紅茶"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('tea', 'menu', 'tea');`,
     );
     for (const [id, level] of [
       ['hot-cup', '100'],
