@@ -40,7 +40,7 @@ import type {
   EcpayIntegration,
 } from '../db/schema/ecpay-payment-attempts.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
-import type { Language } from '../db/schema/enums.js';
+import { DEFAULT_LANGUAGE, type Language } from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
 import type {
@@ -56,6 +56,10 @@ import {
 } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
+import {
+  prepaidPurchase,
+  type PrepaidPlan,
+} from '../db/schema/prepaid-plans.js';
 import type { RefundItemSnapshot } from '../db/schema/refunds.js';
 import { refund } from '../db/schema/refunds.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
@@ -190,6 +194,7 @@ import type {
   ReturnedPaymentDto,
   UserOrderResponseDto,
 } from './dto/order-response.dto.js';
+import type { CreatePrepaidPurchaseDto } from './dto/create-prepaid-purchase.dto.js';
 import type { PaymentAvailabilityResponseDto } from './dto/payment-availability.dto.js';
 import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-query.dto.js';
 
@@ -360,6 +365,7 @@ const ORDER_RECEIPT_COLUMNS = {
   fireAt: true,
   firedAt: true,
   tableNumber: true,
+  prepaidPlanId: true,
   discount: true,
   discountCode: true,
   discountCurrency: true,
@@ -869,21 +875,6 @@ export class OrdersService {
             userId,
           );
 
-        const pickupDayStart = startOfDay(pickupTime ?? undefined);
-        const [{ value: pickupDayCount }] = await tx
-          .select({ value: count() })
-          .from(order)
-          .where(
-            and(
-              eq(order.sellerId, org.id),
-              gte(BOARD_AT, utcTimestampParam(pickupDayStart)),
-              lt(
-                BOARD_AT,
-                utcTimestampParam(new Date(pickupDayStart.getTime() + DAY_MS)),
-              ),
-            ),
-          );
-
         const now = new Date();
         const [created] = await tx
           .insert(order)
@@ -893,7 +884,7 @@ export class OrdersService {
             idempotencyKey,
             idempotencyFingerprint,
             mode: dto.mode,
-            orderNumber: String(pickupDayCount + 1),
+            orderNumber: await this.nextOrderNumber(tx, org.id, pickupTime),
             customer: dto.customer,
             locale,
             paymentMethod: dto.payment,
@@ -1000,6 +991,122 @@ export class OrdersService {
       } satisfies LowStockReachedEvent);
 
     return this.findOrderReceipt(org.id, result.id);
+  }
+
+  // 要在鎖住門市列的 transaction 內呼叫，兩張訂單才不會拿到同一號
+  private async nextOrderNumber(
+    tx: Pick<DrizzleDB, 'select'>,
+    organizationId: string,
+    pickupTime: Date | null,
+  ): Promise<string> {
+    const pickupDayStart = startOfDay(pickupTime ?? undefined);
+    const [{ value: pickupDayCount }] = await tx
+      .select({ value: count() })
+      .from(order)
+      .where(
+        and(
+          eq(order.sellerId, organizationId),
+          gte(BOARD_AT, utcTimestampParam(pickupDayStart)),
+          lt(
+            BOARD_AT,
+            utcTimestampParam(new Date(pickupDayStart.getTime() + DAY_MS)),
+          ),
+        ),
+      );
+
+    return String(pickupDayCount + 1);
+  }
+
+  async createPrepaidPurchase(
+    organizationId: string,
+    plan: Pick<
+      PrepaidPlan,
+      'giftQuantity' | 'id' | 'name' | 'paidQuantity' | 'unitPrice'
+    >,
+    dto: CreatePrepaidPurchaseDto,
+    userId: string,
+    locale: Language,
+    idempotencyKey: string | null,
+  ): Promise<OrderReceiptResponseDto> {
+    if (!hasConsumerContact(dto.customer))
+      throw badRequestError('paymentContactRequired');
+
+    const idempotencyFingerprint = idempotencyKey
+      ? createHash('sha256')
+          .update(JSON.stringify({ prepaidPlanId: plan.id, ...dto }))
+          .digest('hex')
+      : null;
+
+    const created = await this.db.transaction(async (tx) => {
+      await tx
+        .select({ id: organization.id })
+        .from(organization)
+        .where(eq(organization.id, organizationId))
+        .for('update');
+
+      const duplicate =
+        idempotencyKey && idempotencyFingerprint
+          ? await this.findOrderByIdempotencyKey(
+              tx,
+              organizationId,
+              idempotencyKey,
+              idempotencyFingerprint,
+            )
+          : null;
+      if (duplicate) return { id: duplicate.id, isNew: false };
+
+      const orderId = randomUUID();
+      await tx.insert(order).values({
+        id: orderId,
+        sellerId: organizationId,
+        idempotencyKey,
+        idempotencyFingerprint,
+        mode: 'pickup',
+        orderNumber: await this.nextOrderNumber(tx, organizationId, null),
+        customer: dto.customer,
+        locale,
+        // 綠界只能用信用卡一次付清的交易發行票券
+        paymentMethod: 'Credit',
+        orderStatus: 'OrderPaymentDue',
+        confirmationNumber: generateConfirmationNumber(),
+        prepaidPlanId: plan.id,
+        subtotal: (plan.paidQuantity * Number(plan.unitPrice)).toFixed(2),
+        userId,
+      });
+      await tx.insert(orderItem).values({
+        id: randomUUID(),
+        discount: '0.00',
+        menuItemId: plan.id,
+        menuItemName:
+          plan.name[DEFAULT_LANGUAGE] ||
+          Object.values(plan.name).find(Boolean) ||
+          '',
+        orderId,
+        orderQuantity: plan.paidQuantity,
+        unitPrice: plan.unitPrice,
+      });
+      await tx.insert(prepaidPurchase).values({
+        orderId,
+        giftQuantity: plan.giftQuantity,
+      });
+      await tx.insert(invoice).values({
+        id: randomUUID(),
+        orderId,
+        email: dto.invoice.email,
+        ...toInvoiceBuyer(dto.invoice),
+      });
+
+      return { id: orderId, isNew: true };
+    });
+
+    if (created.isNew)
+      this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {
+        orderId: created.id,
+        orderStatus: 'OrderPaymentDue',
+        organizationId,
+      });
+
+    return this.findOrderReceipt(organizationId, created.id);
   }
 
   async listOrders(
@@ -1314,6 +1421,7 @@ export class OrdersService {
             where: and(
               eq(order.sellerId, org.id),
               eq(order.orderStatus, orderStatus),
+              isNull(order.prepaidPlanId),
               orderStatus === 'OrderPaymentDue'
                 ? eq(order.paymentMethod, 'Cash')
                 : undefined,
@@ -1685,9 +1793,10 @@ export class OrdersService {
         ),
       )
       .returning();
-    const updated = rule.recordsPayment
-      ? await this.orderFiringService.schedule(tx, transitioned)
-      : transitioned;
+    const updated =
+      rule.recordsPayment && rule.toStatus === 'OrderProcessing'
+        ? await this.orderFiringService.schedule(tx, transitioned)
+        : transitioned;
 
     const lowStock: LowStockReachedEvent[] = [];
     const offerStockChanged = new Set<string>();
@@ -1970,10 +2079,6 @@ export class OrdersService {
       return 'ignored';
     }
 
-    const toStatus: OrderStatus = succeeded
-      ? 'OrderProcessing'
-      : 'OrderProblem';
-
     if (succeeded) {
       const [paid] = await this.db
         .select({ sellerId: order.sellerId })
@@ -2012,6 +2117,7 @@ export class OrdersService {
           merchantTradeNo: order.merchantTradeNo,
           orderStatus: order.orderStatus,
           paymentDate: order.paymentDate,
+          prepaidPlanId: order.prepaidPlanId,
           total: order.total,
           tradeNo: order.tradeNo,
         })
@@ -2019,8 +2125,16 @@ export class OrdersService {
         .where(eq(order.id, this.attemptOrderId(tx, body.MerchantTradeNo)))
         .for('update');
 
+      const paidStatus = current?.prepaidPlanId
+        ? 'OrderDelivered'
+        : 'OrderProcessing';
       const rule =
-        current && findTransition('payment', current.orderStatus, toStatus);
+        current &&
+        findTransition(
+          'payment',
+          current.orderStatus,
+          succeeded ? paidStatus : 'OrderProblem',
+        );
       if (
         rule &&
         (!rule.enforcesStock ||
@@ -2113,12 +2227,14 @@ export class OrdersService {
         mode: order.mode,
         openingHours: organization.openingHours,
         pickupTime: order.pickupTime,
+        prepaidPlanId: order.prepaidPlanId,
         sellerId: order.sellerId,
       })
       .from(order)
       .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(eq(order.id, orderId));
     if (!found || found.closedAt) return false;
+    if (found.prepaidPlanId) return true;
 
     const now = new Date();
     if (found.mode === 'pickup') {

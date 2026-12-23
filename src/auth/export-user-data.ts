@@ -87,6 +87,20 @@ const ORDER_ITEM_COLUMNS = {
   createdAt: true,
 } as const;
 
+const PREPAID_PURCHASE_COLUMNS = {
+  issuedAt: true,
+  escrowExpiresOn: true,
+} as const;
+
+const PREPAID_TICKET_COLUMNS = {
+  id: true,
+  type: true,
+  status: true,
+  ticketNo: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
 const INVOICE_COLUMNS = {
   type: true,
   carrierType: true,
@@ -246,6 +260,10 @@ const userData = async (userId: string) => {
       with: {
         items: { columns: ORDER_ITEM_COLUMNS },
         invoices: { columns: INVOICE_COLUMNS },
+        prepaidPurchase: {
+          columns: PREPAID_PURCHASE_COLUMNS,
+          with: { tickets: { columns: PREPAID_TICKET_COLUMNS } },
+        },
       },
       orderBy: schema.order.createdAt,
     }),

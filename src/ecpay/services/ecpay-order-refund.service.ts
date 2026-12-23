@@ -257,6 +257,7 @@ export class EcpayOrderRefundService {
         .select({
           orderStatus: order.orderStatus,
           paymentDate: order.paymentDate,
+          prepaidPlanId: order.prepaidPlanId,
         })
         .from(order)
         .where(eq(order.id, orderId))

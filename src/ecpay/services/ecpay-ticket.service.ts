@@ -2,6 +2,8 @@
 // https://developers.ecpay.com.tw/37942/
 // https://developers.ecpay.com.tw/32164/
 // https://developers.ecpay.com.tw/29931/
+// https://developers.ecpay.com.tw/32228/
+// https://developers.ecpay.com.tw/46921/
 
 import * as crypto from 'crypto';
 
@@ -71,6 +73,10 @@ interface TicketOrderResult extends TicketResult {
   }[];
 }
 
+export interface TicketNotification {
+  MerchantTradeNo: string;
+}
+
 export interface TicketOrder {
   status: (typeof TICKET_ISSUE_STATUSES)[keyof typeof TICKET_ISSUE_STATUSES];
   remark: string | null;
@@ -127,6 +133,64 @@ export class EcpayTicketService {
       .update(encoded.toLowerCase())
       .digest('hex')
       .toUpperCase();
+  }
+
+  parseNotification(body: unknown): TicketNotification | null {
+    if (!this.isAvailable || typeof body !== 'object' || !body) return null;
+
+    const { CheckMacValue, Data, MerchantID, TransCode } = body as Record<
+      string,
+      unknown
+    >;
+    if (
+      MerchantID !== this.merchantId ||
+      typeof Data !== 'string' ||
+      typeof CheckMacValue !== 'string' ||
+      (TransCode !== undefined && TransCode !== 1)
+    )
+      return null;
+
+    try {
+      const data = decodeUrlEncoded(
+        decryptData(Data, this.hashKey, this.hashIV),
+      );
+      const expected = Buffer.from(this.generateCheckMacValue(data));
+      const actual = Buffer.from(CheckMacValue);
+      if (
+        expected.length !== actual.length ||
+        !crypto.timingSafeEqual(expected, actual)
+      )
+        return null;
+
+      const { MerchantTradeNo } = JSON.parse(data) as Record<string, unknown>;
+
+      return typeof MerchantTradeNo === 'string' && MerchantTradeNo
+        ? { MerchantTradeNo }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // 不是成功的回應，綠界當天會再重送
+  toNotificationReply(succeeded: boolean) {
+    const data = JSON.stringify(
+      succeeded
+        ? { RtnCode: 1, RtnMsg: '成功' }
+        : { RtnCode: 0, RtnMsg: '處理失敗' },
+    );
+
+    return {
+      PlatformID: null,
+      MerchantID: this.merchantId,
+      RpHeader: { Timestamp: Math.floor(Date.now() / 1000) },
+      TransCode: succeeded ? 1 : 0,
+      TransMsg: succeeded ? 'Success' : 'Fail',
+      ...(this.isAvailable && {
+        Data: encryptData(encodeURIComponent(data), this.hashKey, this.hashIV),
+        CheckMacValue: this.generateCheckMacValue(data),
+      }),
+    };
   }
 
   private async post<T extends TicketResult>(

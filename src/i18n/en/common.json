@@ -172,6 +172,7 @@
     "catalogItemDiscontinued": "The brand has stopped supplying this item, so it can't be listed",
     "catalogItemExcludedModifierOwnerMismatch": "Brand items can only disable brand options; store-exclusive items can also disable options in the same store's exclusive groups",
     "catalogItemFixedSpiceLevelAdjustable": "An item with a fixed spice level can't link a group with spice level options; remove the spice group or use a recommended spice level instead",
+    "catalogItemHasPrepaidPlan": "This item has a prepaid plan and cannot be deleted. Stop supplying it instead",
     "catalogItemListed": "These stores still sell this item: {names}. Discontinue it there before deleting it",
     "catalogItemModifierGroupOwnerMismatch": "Brand items can only link brand modifier groups; store-exclusive items can also link the same store's exclusive groups",
     "catalogItemNotFound": "Item not found. It may have been deleted",
@@ -610,6 +611,14 @@
     "pointsCostChanged": "The number of Cat Treats needed for this coupon is now {pointsCost}. Please check it and redeem again.",
     "reportMonthNotStarted": "The report month has not started yet",
     "settingNotFound": "Cat Treat rules have not been set up yet"
+  },
+  "prepaidPlans": {
+    "catalogItemDiscontinued": "The brand has stopped supplying this item, so it cannot have a prepaid plan",
+    "catalogItemNotFound": "This brand catalog item was not found. Items exclusive to one store cannot have a prepaid plan",
+    "comboUnsupported": "Combos cannot have a prepaid plan yet",
+    "inUse": "Someone has already bought this plan, so it cannot be deleted. Take it off sale instead",
+    "notFound": "This prepaid plan was not found",
+    "unavailable": "This prepaid plan cannot be bought at this store right now"
   },
   "qrCards": {
     "scanToJoinWaitlist": "Scan the QR code to join the waitlist",
