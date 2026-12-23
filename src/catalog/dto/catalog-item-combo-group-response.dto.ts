@@ -1,6 +1,6 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 
-import { ModifierGroupResponseDto } from '../../menus/dto/modifier-group-response.dto.js';
+import { CatalogModifierGroupResponseDto } from './catalog-modifier-group-response.dto.js';
 
 export class CatalogItemComboChoiceResponseDto {
   @ApiProperty()
@@ -22,7 +22,7 @@ export class CatalogItemComboChoiceResponseDto {
 }
 
 export class CatalogItemComboGroupResponseDto extends PickType(
-  ModifierGroupResponseDto,
+  CatalogModifierGroupResponseDto,
   [
     'id',
     'displayName',
