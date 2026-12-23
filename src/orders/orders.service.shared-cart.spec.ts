@@ -147,6 +147,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
       {
         consume: () =>
           Promise.resolve({ lowStock: [], offerStockChanged: false }),
+        restoreAll: () => Promise.resolve(false),
       } as never,
       orderPricing,
       orderQr,
@@ -156,7 +157,10 @@ describe('OrdersService.createOrder from a shared cart', () => {
         resetDailyLimits: () => Promise.resolve(0),
       } as never,
       {} as never,
-      { expectedPoints: () => Promise.resolve(new Map()) } as never,
+      {
+        expectedPoints: () => Promise.resolve(new Map()),
+        revokeForCancelledOrder: () => Promise.resolve(),
+      } as never,
       {} as never,
     );
     await client.exec(
@@ -237,7 +241,6 @@ describe('OrdersService.createOrder from a shared cart', () => {
       .from(order)
       .where(eq(order.id, created.id));
     expect(placed.sharedCartId).toBe(row.id);
-    expect(await cartItems()).toEqual([]);
     expect(row).toMatchObject({
       checkoutLockedAt: null,
       checkoutParticipantId: null,
@@ -247,6 +250,78 @@ describe('OrdersService.createOrder from a shared cart', () => {
       (await carts.findCurrent(SLUG, null, cookiesOf(host.issued))).cart,
     ).toMatchObject({ checkout: null, code: host.cart.code, items: [] });
     expect(await db.select().from(sharedCartParticipant)).toHaveLength(2);
+  });
+
+  const itemsSeenBy = async ({ issued }: SharedCartResult) =>
+    (await carts.findCurrent(SLUG, null, cookiesOf(issued))).cart.items.map(
+      ({ menuItemId }) => menuItemId,
+    );
+
+  const placeOrder = async (host: SharedCartResult) => {
+    await lock(host);
+    return submit(host);
+  };
+
+  it('brings the items back when the online payment fails, and submits them again', async () => {
+    const host = await startCart();
+    const guest = await joinApproved(host);
+    await addItems(host, [item('latte')]);
+    await addItems(guest, [item('cake')]);
+    const failed = await placeOrder(host);
+    expect(await itemsSeenBy(guest)).toEqual([]);
+
+    await db
+      .update(order)
+      .set({ orderStatus: 'OrderProblem' })
+      .where(eq(order.id, failed.id));
+    expect(await itemsSeenBy(guest)).toEqual(['latte', 'cake']);
+
+    await addItems(guest, [item('cake')]);
+    const retried = await placeOrder(host);
+    expect(retried).toMatchObject({ subtotal: '260.00' });
+    expect(retried.items).toHaveLength(3);
+    expect(await itemsSeenBy(guest)).toEqual([]);
+  });
+
+  it('hides the items again when the failed payment turns out to be paid', async () => {
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    const { id } = await placeOrder(host);
+    const moveTo = (orderStatus: 'OrderProblem' | 'OrderProcessing') =>
+      db.update(order).set({ orderStatus }).where(eq(order.id, id));
+
+    await moveTo('OrderProblem');
+    expect(await itemsSeenBy(host)).toEqual(['latte']);
+    await moveTo('OrderProcessing');
+    expect(await itemsSeenBy(host)).toEqual([]);
+  });
+
+  it('brings the items back and tells the cart when the order expires unpaid', async () => {
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    const { id } = await placeOrder(host);
+    const emit = vi.spyOn(eventEmitter, 'emit');
+
+    await orders.cancelOrders([id]);
+
+    const [row] = await db.select().from(sharedCart);
+    expect(emit).toHaveBeenCalledWith('sharedCart.updated', {
+      sharedCartId: row.id,
+    });
+    expect(await itemsSeenBy(host)).toEqual(['latte']);
+  });
+
+  it('keeps the items out when staff cancel the order', async () => {
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    const { id } = await placeOrder(host);
+
+    await db
+      .update(order)
+      .set({ orderStatus: 'OrderCancelled' })
+      .where(eq(order.id, id));
+
+    expect(await itemsSeenBy(host)).toEqual([]);
   });
 
   it('tells the cart once the order is placed, and not for a replay or a refusal', async () => {

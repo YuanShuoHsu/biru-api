@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  type AnyPgColumn,
   type PgTableExtraConfigValue,
 } from 'drizzle-orm/pg-core';
 
@@ -19,7 +20,7 @@ import {
   type ServingTemperatureLevel,
   type SweetnessLevel,
 } from './enums.js';
-import { orderModeEnum } from './orders.js';
+import { order, orderModeEnum } from './orders.js';
 import { organization } from './organizations.js';
 import { session, user } from './users.js';
 
@@ -154,6 +155,10 @@ export const sharedCartItem = pgTable(
     participantId: text('participant_id')
       .notNull()
       .references(() => sharedCartParticipant.id, { onDelete: 'cascade' }),
+    // 送出時記下訂單；付款失敗或逾時沒付，品項就回到共享點餐
+    orderId: text('order_id').references((): AnyPgColumn => order.id, {
+      onDelete: 'cascade',
+    }),
     menuItemId: text('menu_item_id').notNull(),
     catalogItemId: text('catalog_item_id'),
     quantity: integer('quantity').notNull(),
@@ -174,6 +179,7 @@ export const sharedCartItem = pgTable(
   (table) => [
     index('shared_cart_item_sharedCartId_idx').on(table.sharedCartId),
     index('shared_cart_item_participantId_idx').on(table.participantId),
+    index('shared_cart_item_orderId_idx').on(table.orderId),
   ],
 ).enableRLS();
 
