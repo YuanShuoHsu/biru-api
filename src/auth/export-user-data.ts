@@ -62,6 +62,7 @@ const ORDER_COLUMNS = {
   tableNumber: true,
   sharedCartId: true,
   discount: true,
+  ownCupDiscount: true,
   discountCode: true,
   discountCurrency: true,
   subtotal: true,
@@ -76,6 +77,7 @@ const ORDER_ITEM_COLUMNS = {
   menuItemName: true,
   orderQuantity: true,
   unitPrice: true,
+  prepaidUnitPrice: true,
   priceCurrency: true,
   discount: true,
   addOns: true,
@@ -97,6 +99,7 @@ const PREPAID_TICKET_COLUMNS = {
   type: true,
   status: true,
   ticketNo: true,
+  redeemedAt: true,
   createdAt: true,
   updatedAt: true,
 } as const;

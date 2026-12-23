@@ -9,7 +9,6 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 export const prepaidPlanErrorCodes = [
   'catalogItemDiscontinued',
   'catalogItemNotFound',
-  'comboUnsupported',
   'inUse',
   'notFound',
   'unavailable',

@@ -253,6 +253,16 @@ export class CreateOrderItemDto {
   @Max(99)
   quantity: number;
 
+  @ApiPropertyOptional({
+    description:
+      'quantity 裡要用預購券（寄杯、餐券）抵的份數，只抵品項本身的售價，客製與加購照收；登入會員才能用',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  prepaidQuantity?: number;
+
   @ApiProperty({
     additionalProperties: { items: { type: 'string' }, type: 'array' },
     description: 'modifierGroupId → modifierIds[]',

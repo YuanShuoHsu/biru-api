@@ -25,13 +25,13 @@ import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
-import { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { ORDER_QR_SESSION_COOKIE } from '../orders/order-qr-token.js';
 
 import {
   AddSharedCartItemsDto,
   CreateSharedCartDto,
   JoinSharedCartDto,
+  SharedCartItemDto,
   SharedCartProfileDto,
 } from './dto/shared-cart.dto.js';
 import {
@@ -251,7 +251,7 @@ export class SharedCartsController {
   async updateItem(
     @Param('organizationSlug') organizationSlug: string,
     @Param('itemId') itemId: string,
-    @Body() dto: CreateOrderItemDto,
+    @Body() dto: SharedCartItemDto,
     @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,

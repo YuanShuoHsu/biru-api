@@ -17,7 +17,7 @@ describe('DEFAULT_CHECKLIST_TEMPLATES', () => {
     },
   );
 
-  it('四台冰箱與炸油填數值，其他項目勾選', () => {
+  it('四台冰箱、炸油與錢櫃現金填數值，其他項目勾選', () => {
     const numbers = DEFAULT_CHECKLIST_TEMPLATES.map(({ timing, items }) => ({
       timing,
       items: items
@@ -33,11 +33,15 @@ describe('DEFAULT_CHECKLIST_TEMPLATES', () => {
           ['°C', undefined, -18],
           ['°C', 0, 7],
           ['°C', undefined, -18],
+          ['元', 0, undefined],
         ],
       },
       {
         timing: 'closing',
-        items: [['%', 0, 24.9]],
+        items: [
+          ['%', 0, 24.9],
+          ['元', 0, undefined],
+        ],
       },
     ]);
   });
