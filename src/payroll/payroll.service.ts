@@ -1825,6 +1825,15 @@ export class PayrollService {
       }
     }
     const calculated = severance ? payroll(severance).statement : wages;
+    const allViolations = [
+      ...new Set([...violations, ...calculated.violations]),
+    ];
+    const relevantShifts = shifts.filter(({ id }) => relevantShiftIds.has(id));
+    const affectsPeriod = (from: number, to: number) =>
+      [{ startsAt: start, endsAt: end }, ...relevantShifts].some(
+        ({ startsAt, endsAt }) =>
+          from < endsAt.getTime() && to > startsAt.getTime(),
+      );
     return {
       ...calculated,
       ...(severance && {
@@ -1843,7 +1852,7 @@ export class PayrollService {
       terms: profile.terms,
       ruleVersion: ruleSet.ruleVersion,
       blockers: [...new Set([...blockers, ...calculated.blockers])],
-      violations: [...new Set([...violations, ...calculated.violations])],
+      violations: allViolations,
       sourceFingerprint: createHash('sha256')
         .update(
           JSON.stringify({
@@ -1856,29 +1865,42 @@ export class PayrollService {
             holidays,
             laborMandatory,
             businessDays: businessDays && [...businessDays],
-            medical: medical
-              ? { records: medical.records, shifts: medical.shifts }
-              : null,
+            medical: medical?.segments.filter((segment) =>
+              affectsPeriod(segment.start, segment.end),
+            ),
             profile,
             ruleSet: rules,
-            shifts,
-            adjacentShifts,
-            events,
-            requests: requests.map((request) =>
-              leaveTypes.some(
-                (type) =>
-                  type.id === request.leaveTypeId &&
-                  type.statutoryKind === 'parental',
-              )
-                ? clipToPeriod(request, start, end)
-                : request,
+            // 前後月的班次、打卡與申請不影響這個月的金額，跨月才看得出的違規由 violations 代表；
+            // 整份放進來，月初試算的草稿一有人打卡或改下個月的班就不能發布
+            shifts: relevantShifts,
+            violations: allViolations,
+            events: events.filter(
+              ({ shiftId }) =>
+                shiftId !== null && relevantShiftIds.has(shiftId),
             ),
+            requests: requests
+              .filter(
+                (request) =>
+                  (request.shiftId !== null &&
+                    relevantShiftIds.has(request.shiftId)) ||
+                  affectsPeriod(
+                    request.startsAt.getTime(),
+                    request.endsAt.getTime(),
+                  ),
+              )
+              .map((request) =>
+                leaveTypes.some(
+                  (type) =>
+                    type.id === request.leaveTypeId &&
+                    type.statutoryKind === 'parental',
+                )
+                  ? clipToPeriod(request, start, end)
+                  : request,
+              ),
             pendingParentalReturns,
             leaveTypes,
             employee,
             calendarCases,
-            annualRequests,
-            annualDeferrals,
             annual,
             termsHistory,
             substitutes,
