@@ -2568,6 +2568,7 @@ export class MailsService {
 
   public async sendOrderStoreClosed({
     amount,
+    awaitingOnlinePayment,
     currency,
     email,
     lang: recipientLang,
@@ -2577,6 +2578,7 @@ export class MailsService {
     pickupTime,
   }: {
     amount: string;
+    awaitingOnlinePayment: boolean;
     currency: string;
     email: string;
     lang: Language | null;
@@ -2623,7 +2625,13 @@ export class MailsService {
       template,
       context: {
         action: this.i18n.t('mail.order_store_closed.action', options),
-        detail: note && this.i18n.t('mail.order_store_closed.note', translate),
+        detail: [
+          awaitingOnlinePayment &&
+            this.i18n.t('mail.order_cancelled.payment_hint', options),
+          note && this.i18n.t('mail.order_store_closed.note', translate),
+        ]
+          .filter(Boolean)
+          .join(lang === 'en' || lang === 'ko' ? ' ' : ''),
         home_url: url,
         i18nLang: lang,
         intro: this.i18n.t(
