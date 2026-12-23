@@ -241,6 +241,78 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
     ]);
   });
 
+  describe('退款時發票尚未開立', () => {
+    const invoiceSettlement = async () =>
+      (
+        await client.query(
+          'select invoice_action, invoice_error, invoice_retry_at from refund',
+        )
+      ).rows;
+
+    beforeEach(async () => {
+      invalidInvoice.mockReset();
+      await client.query(
+        `insert into invoice (id, order_id, type, status, created_at, updated_at)
+         values ('inv', 'cash', 'personal', 'pending', now(), now())`,
+      );
+      await refundOf('cash');
+      expect(await invoiceSettlement()).toEqual([
+        {
+          invoice_action: 'failed',
+          invoice_error: expect.any(String),
+          invoice_retry_at: expect.any(Date),
+        },
+      ]);
+      await client.query(
+        `update refund set invoice_retry_at = now() - interval '1 minute'`,
+      );
+    });
+
+    it('全額退款後仍未開立就結案，不再重試', async () => {
+      await service.repairInterruptedRefunds();
+
+      expect(await invoiceSettlement()).toEqual([
+        { invoice_action: 'none', invoice_error: null, invoice_retry_at: null },
+      ]);
+      expect(invalidInvoice).not.toHaveBeenCalled();
+    });
+
+    it('退款期間發票才開立完成時照常作廢', async () => {
+      await client.query(
+        `update invoice set status = 'issued', invoice_number = 'AB12345678', invoice_date = now()`,
+      );
+      getIssue.mockResolvedValue({
+        IIS_Invalid_Status: '0',
+        IIS_Remain_Allowance_Amt: '100',
+        IIS_Sales_Amount: '100',
+      });
+
+      await service.repairInterruptedRefunds();
+
+      expect(invalidInvoice).toHaveBeenCalledOnce();
+      expect(await invoiceSettlement()).toEqual([
+        {
+          invoice_action: 'voided',
+          invoice_error: null,
+          invoice_retry_at: null,
+        },
+      ]);
+    });
+
+    it('仍在開立中時繼續重試', async () => {
+      await client.query(`update invoice set status = 'issuing'`);
+
+      await service.repairInterruptedRefunds();
+
+      expect(await invoiceSettlement()).toEqual([
+        expect.objectContaining({
+          invoice_action: 'failed',
+          invoice_retry_at: expect.any(Date),
+        }),
+      ]);
+    });
+  });
+
   describe('舊訂單沒有每行折扣', () => {
     beforeEach(async () => {
       await client.query(
