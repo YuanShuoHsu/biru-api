@@ -2637,6 +2637,31 @@ describe('PointsService.redeem', () => {
     expect(await redeemableIds()).toEqual(['c2']);
   });
 
+  it('點數商店與兌換結果帶指定品項、需同時點購分類的名稱與份數上限', async () => {
+    await client.exec(
+      `insert into catalog_section (id, name) values ('food', '{"zh-TW":"餐點"}');
+       insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+       insert into coupon (id, code, discount_type, discount_value, points_cost, scope, menu_item_ids, required_menu_section_ids, max_discounted_quantity)
+         values ('c2', 'MOCHA', 'fixed', 10, 6, 'item', '{latte,deleted}', '{food}', 1)`,
+    );
+    onTestFinished(async () => {
+      await client.exec('truncate catalog_section, catalog_item cascade');
+    });
+    const limits = {
+      maxDiscountedQuantity: 1,
+      menuItemNames: ['拿鐵'],
+      menuSectionNames: null,
+      requiredMenuSectionNames: ['餐點'],
+    };
+
+    const [order, item] = (await service.getAllMine(USER)).redeemableCoupons;
+    expect(order).not.toHaveProperty('menuItemNames');
+    expect(item).toMatchObject({ id: 'c2', pointsCost: 6, ...limits });
+
+    const { coupon: redeemed } = await service.redeem(USER, 'c2');
+    expect(redeemed).toMatchObject({ id: 'c2', ...limits });
+  });
+
   it.each([
     ['沒有總量上限', null],
     ['有總量上限', 10],

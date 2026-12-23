@@ -85,7 +85,6 @@ import {
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
-import { localize } from '../menus/menus-public.service.js';
 import {
   isSectionHidden,
   loadHiddenSectionIds,
@@ -139,25 +138,16 @@ import {
   forbiddenError,
   notFoundError,
 } from './coupon-errors.js';
+import {
+  customerCouponMapper,
+  findCouponTargetNames,
+} from './customer-coupon.js';
 
 const rethrowCodeExists = (error: unknown): never => {
   if (isUniqueViolation(error) && pgConstraint(error) === 'coupon_code_unique')
     throw badRequestError('codeExists');
   throw error;
 };
-
-const toCustomerCoupon = (found: Coupon): CustomerCouponDto => ({
-  id: found.id,
-  code: found.code,
-  discountCurrency: found.discountCurrency,
-  discountType: found.discountType,
-  discountValue: found.discountValue,
-  minSubtotal: found.minSubtotal,
-  scope: found.scope,
-  validFrom: found.validFrom,
-  validThrough: found.validThrough,
-  isActive: found.isActive,
-});
 
 const ORDER_AMOUNT = sql`(
   (SELECT COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0) FROM ${orderItem} WHERE ${eq(orderItem.orderId, order.id)})
@@ -241,10 +231,10 @@ const assertNotUsedUp = async (
 
 const toUserCouponResponse = (
   voucher: UserCoupon,
-  c: Coupon,
+  coupon: CustomerCouponDto,
 ): UserCouponResponseDto => ({
   id: voucher.id,
-  coupon: toCustomerCoupon(c),
+  coupon,
   source: voucher.source,
   usedAt: voucher.usedAt,
   expiresAt: voucher.expiresAt,
@@ -730,24 +720,9 @@ export class CouponsService {
       this.db.select({ total: count() }).from(coupon).where(where),
     ]);
 
-    const sectionIds = [
-      ...new Set(rows.flatMap((r) => r.menuSectionIds || [])),
-    ];
-    const itemIds = [...new Set(rows.flatMap((r) => r.menuItemIds || []))];
     const couponIds = rows.map(({ id }) => id);
-    const [sections, items, claims, usedByOrders] = await Promise.all([
-      sectionIds.length
-        ? this.db
-            .select({ id: catalogSection.id, name: catalogSection.name })
-            .from(catalogSection)
-            .where(inArray(catalogSection.id, sectionIds))
-        : [],
-      itemIds.length
-        ? this.db
-            .select({ id: catalogItem.id, name: catalogItem.name })
-            .from(catalogItem)
-            .where(inArray(catalogItem.id, itemIds))
-        : [],
+    const [targetNames, claims, usedByOrders] = await Promise.all([
+      findCouponTargetNames(this.db, rows, lang),
       couponIds.length
         ? this.db
             .select({
@@ -781,12 +756,6 @@ export class CouponsService {
     const reservedById = new Map(
       claims.map(({ couponId, reserved }) => [couponId, reserved]),
     );
-    const sectionNameMap = new Map(
-      sections.map(({ id, name }) => [id, localize(name, lang)]),
-    );
-    const itemNameMap = new Map(
-      items.map(({ id, name }) => [id, localize(name, lang)]),
-    );
 
     const data = rows.map((row) => ({
       ...row,
@@ -795,9 +764,10 @@ export class CouponsService {
         !grantRefusal(row, organizationId) &&
         !isUsedUp(row, reservedById.get(row.id) ?? 0),
       menuItemNames:
-        row.menuItemIds?.map((id) => itemNameMap.get(id) || id) ?? null,
+        row.menuItemIds?.map((id) => targetNames.items.get(id) || id) ?? null,
       menuSectionNames:
-        row.menuSectionIds?.map((id) => sectionNameMap.get(id) || id) ?? null,
+        row.menuSectionIds?.map((id) => targetNames.sections.get(id) || id) ??
+        null,
     }));
 
     return { data, total };
@@ -1567,6 +1537,11 @@ export class CouponsService {
       ? await this.orderableItems(org.id)
       : [];
 
+    const toCustomerCoupon = await customerCouponMapper(this.db, [
+      ...vouchers.map((v) => v.coupon),
+      ...publicCoupons,
+    ]);
+
     return [
       ...vouchers.map((v) => ({
         ...toCustomerCoupon(v.coupon),
@@ -1683,6 +1658,8 @@ export class CouponsService {
       : [];
     const claimedIds = new Set(claimed.map((v) => v.couponId));
 
+    const toCustomerCoupon = await customerCouponMapper(this.db, claimables);
+
     return claimables.map((c) => ({
       ...toCustomerCoupon(c),
       claimed: claimedIds.has(c.id),
@@ -1732,7 +1709,9 @@ export class CouponsService {
         throw error;
       });
 
-    return toUserCouponResponse(created, locked);
+    const toCustomerCoupon = await customerCouponMapper(this.db, [locked]);
+
+    return toUserCouponResponse(created, toCustomerCoupon(locked));
   }
 
   async grant(
@@ -1782,7 +1761,9 @@ export class CouponsService {
       return { created, locked };
     });
 
-    return toUserCouponResponse(created, locked);
+    const toCustomerCoupon = await customerCouponMapper(this.db, [locked]);
+
+    return toUserCouponResponse(created, toCustomerCoupon(locked));
   }
 
   async grantForOrganization(
@@ -1817,8 +1798,13 @@ export class CouponsService {
       )
       .orderBy(desc(userCoupon.createdAt));
 
+    const toCustomerCoupon = await customerCouponMapper(
+      this.db,
+      vouchers.map((v) => v.coupon),
+    );
+
     return vouchers.map(({ coupon: c, voucher }) =>
-      toUserCouponResponse(voucher, c),
+      toUserCouponResponse(voucher, toCustomerCoupon(c)),
     );
   }
 
@@ -1832,9 +1818,11 @@ export class CouponsService {
       .where(and(eq(userCoupon.userId, userId), eq(coupon.isActive, true)))
       .orderBy(desc(userCoupon.createdAt));
 
-    const orgs = await this.getApplicableOrganizations(
-      vouchers.map((v) => v.coupon),
-    );
+    const coupons = vouchers.map((v) => v.coupon);
+    const [orgs, toCustomerCoupon] = await Promise.all([
+      this.getApplicableOrganizations(coupons),
+      customerCouponMapper(this.db, coupons),
+    ]);
 
     return vouchers.map(({ coupon: c, voucher }) => {
       const orderedIds = this.orderApplicableOrgIds(
@@ -1872,7 +1860,7 @@ export class CouponsService {
     });
     if (claimables.length === 0) return [];
 
-    const [claimed, orgs] = await Promise.all([
+    const [claimed, orgs, toCustomerCoupon] = await Promise.all([
       this.db.query.userCoupon.findMany({
         where: and(
           eq(userCoupon.userId, userId),
@@ -1884,6 +1872,7 @@ export class CouponsService {
         ),
       }),
       this.getApplicableOrganizations(claimables),
+      customerCouponMapper(this.db, claimables),
     ]);
     const claimedIds = new Set(claimed.map((v) => v.couponId));
 
