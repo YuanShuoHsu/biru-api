@@ -1043,6 +1043,11 @@
   "storePhotos": {
     "storePhotoNotFound": "找不到這張門市照片，可能已被刪除"
   },
+  "memberBarcodes": {
+    "memberBarcodeInvalid": "會員條碼不正確，請重新掃描手機上的條碼",
+    "memberBarcodeExpired": "會員條碼已過期，請掃描手機上最新的條碼",
+    "memberBarcodeUsed": "這組會員條碼已經用過，請掃描手機上最新的條碼"
+  },
   "tablets": {
     "tabletPairingCodeInvalid": "配對代碼不正確或已過期，請確認平板上的代碼後再試一次",
     "tabletPairingNotFound": "找不到配對請求或已過期，請在平板上重新產生代碼",

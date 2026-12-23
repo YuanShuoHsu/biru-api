@@ -116,6 +116,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | OperatingCostsModule  | `src/operating-costs/`  | 固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）                              |
 | KitchenStationsModule | `src/kitchen-stations/` | 各門市的工作站（製作畫面依它分流）：列表、新增、改名與刪除                                     |
 | TabletsModule         | `src/tablets/`          | 門市平板：以平板上的一次性代碼綁定（RFC 8628 式輪詢），憑證走 site cookie，平板不登入帳號      |
+| MemberBarcodesModule  | `src/member-barcodes/`  | 會員條碼：會員取得、重設與查詢自己的條碼，點餐平板核銷後取得會員授權                           |
 
 大多數以門市為範圍的路由都巢狀在 `organizations/:organizationSlug/...` 底下。個人的路由在 `users/me/...` 底下（訂單、優惠券、點數）。
 

@@ -1043,6 +1043,11 @@
   "storePhotos": {
     "storePhotoNotFound": "The store photo wasn't found. It may have been deleted"
   },
+  "memberBarcodes": {
+    "memberBarcodeInvalid": "The member barcode isn't valid. Scan the barcode on your phone again",
+    "memberBarcodeExpired": "The member barcode has expired. Scan the latest one on your phone",
+    "memberBarcodeUsed": "This member barcode has already been used. Scan the latest one on your phone"
+  },
   "tablets": {
     "tabletPairingCodeInvalid": "The pairing code is incorrect or has expired. Check the code on the tablet and try again",
     "tabletPairingNotFound": "The pairing request wasn't found or has expired. Show a new code on the tablet",
