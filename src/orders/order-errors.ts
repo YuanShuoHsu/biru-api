@@ -42,6 +42,7 @@ export const orderErrorCodes = [
   'orderRefunded',
   'orderReviewLocked',
   'orderReviewNotFound',
+  'orderReviewReplyChanged',
   'orderReviewReplyExpired',
   'orderTotalTooLarge',
   'paymentAttemptsExhausted',

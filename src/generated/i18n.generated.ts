@@ -670,6 +670,7 @@ export type I18nTranslations = {
             "orderRefunded": string;
             "orderReviewLocked": string;
             "orderReviewNotFound": string;
+            "orderReviewReplyChanged": string;
             "orderReviewReplyExpired": string;
             "orderTotalTooLarge": string;
             "paymentAttemptsExhausted": string;
