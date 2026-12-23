@@ -208,6 +208,7 @@
     "checklistItemInvalidRange": "數值項目的下限不能大於上限。",
     "checklistItemNotFound": "找不到要更新的檢查項目，可能已被刪除。請重新整理後再試。",
     "checklistItemValueRequired": "勾選項目請填寫是否勾選，數值項目請填寫數值。",
+    "checklistTemplateModified": "這份檢查表範本在您開啟後已被修改，請重新開啟、確認內容後再修改一次。",
     "checklistTemplateNotFound": "找不到這份檢查表範本，可能已被刪除。"
   },
   "coupons": {

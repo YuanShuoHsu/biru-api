@@ -304,6 +304,7 @@ export type I18nTranslations = {
             "checklistItemInvalidRange": string;
             "checklistItemNotFound": string;
             "checklistItemValueRequired": string;
+            "checklistTemplateModified": string;
             "checklistTemplateNotFound": string;
         };
         "coupons": {

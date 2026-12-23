@@ -208,6 +208,7 @@
     "checklistItemInvalidRange": "The minimum of a number item can't be greater than its maximum.",
     "checklistItemNotFound": "A checklist item to update wasn't found. It may have been deleted. Refresh and try again.",
     "checklistItemValueRequired": "Tick a check item, or enter a number for a number item.",
+    "checklistTemplateModified": "This checklist template changed after you opened it. Open it again, check the contents and make your changes once more.",
     "checklistTemplateNotFound": "The checklist template wasn't found. It may have been deleted."
   },
   "coupons": {
