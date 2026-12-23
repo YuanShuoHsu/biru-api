@@ -41,6 +41,15 @@ describe('OrdersService.listPublicBoard', () => {
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');`,
     );
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('overnight', 'Overnight', 'overnight', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, fired_at) values
+         ('yesterday-ready', '{"name":"客人"}', 'counter', '1', 'OrderPickupAvailable', 'Credit', 'overnight', 100, '2026-03-01 11:00:00', now()),
+         ('yesterday-processing', '{"name":"客人"}', 'counter', '2', 'OrderProcessing', 'Credit', 'overnight', 100, '2026-03-01 11:30:00', now()),
+         ('late-night', '{"name":"客人"}', 'counter', '3', 'OrderProcessing', 'Credit', 'overnight', 100, '2026-03-01 15:50:00', now()),
+         ('after-midnight', '{"name":"客人"}', 'counter', '1', 'OrderProcessing', 'Credit', 'overnight', 100, '2026-03-01 16:10:00', now());`,
+    );
     await addOrder('due-cash', 'OrderPaymentDue', 'Cash');
     await addOrder('due-credit', 'OrderPaymentDue', 'Credit');
     await addOrder('processing-credit', 'OrderProcessing', 'Credit');
@@ -88,6 +97,24 @@ describe('OrdersService.listPublicBoard', () => {
       'fired-early',
       'ready-early',
     ]);
+  });
+
+  it.each([
+    {
+      at: '2026-03-02T00:30:00+08:00',
+      expected: ['late-night', 'after-midnight'],
+    },
+    { at: '2026-03-02T09:00:00+08:00', expected: ['after-midnight'] },
+  ])('$at 的看板只留今天與最近 3 小時內的訂單', async ({ at, expected }) => {
+    vi.useFakeTimers({ now: new Date(at), toFake: ['Date'] });
+
+    try {
+      const board = await service.listPublicBoard('overnight');
+
+      expect(board.map(({ orderId }) => orderId)).toEqual(expected);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('標出要把杯子交給店員的訂單，自備杯品項全部退款後不標', async () => {
