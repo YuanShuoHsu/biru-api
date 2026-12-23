@@ -71,7 +71,10 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice, invoiceAllowance } from '../../db/schema/invoices.js';
-import type { OrderCustomerSnapshot } from '../../db/schema/orders.js';
+import type {
+  OrderCustomerSnapshot,
+  OrderStatus,
+} from '../../db/schema/orders.js';
 import { order } from '../../db/schema/orders.js';
 import type {
   Refund,
@@ -157,6 +160,7 @@ interface SettlementOrder {
   customer: OrderCustomerSnapshot;
   discountCode: string | null;
   invoice: Invoice | null;
+  orderStatus: OrderStatus;
   sellerId: string;
 }
 
@@ -782,6 +786,13 @@ export class EcpayOrderRefundService {
     }
 
     if (reconciled.settled) return reconciled.settled;
+
+    // 訂單轉為已退款前，正在進行的開票仍可能完成，所以不能只看退款是不是全額
+    if (
+      reconciled.data?.status === 'pending' &&
+      found.orderStatus === 'OrderReturned'
+    )
+      return { action: 'none', allowanceNo: null, error: null };
 
     try {
       return await this.settleInvoice(reconciled.data, plan, {
