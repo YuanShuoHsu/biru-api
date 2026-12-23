@@ -262,6 +262,12 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
       ],
     });
 
+    await setOffer('steak', { availability: 'SoldOut' });
+    expect((await itemOf('combo')).minComboSurchargesByMode).toEqual([
+      { mode: 'dineIn', surcharge: '250.00' },
+    ]);
+    await setOffer('steak', { availability: 'InStock' });
+
     await setModes('steak', ['dineIn']);
     await setModes('latte', ['pickup']);
     expect(await itemOf('combo')).toMatchObject({

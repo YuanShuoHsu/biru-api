@@ -527,7 +527,7 @@ class OrderMenuItemResponseDto {
   @ApiProperty({
     type: [ComboSurchargeByModeDto],
     description:
-      '同 minComboSurcharge，但只計入該點餐模式能點的品項；不列出選不齊必選群組的模式，不是套餐時為空陣列',
+      '同 minComboSurcharge，但只計入該點餐模式能點且未售完的品項；不列出選不齊必選群組的模式，不是套餐時為空陣列',
   })
   minComboSurchargesByMode: ComboSurchargeByModeDto[];
 
