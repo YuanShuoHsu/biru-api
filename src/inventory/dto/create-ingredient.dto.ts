@@ -228,6 +228,8 @@ export class CreateIngredientDto {
   })
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   transactionNote?: string | null;
 
   @ApiPropertyOptional({

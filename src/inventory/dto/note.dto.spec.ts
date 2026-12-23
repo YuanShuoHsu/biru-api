@@ -35,4 +35,16 @@ describe('庫存備註', () => {
     expect(await noteErrorsOf('字'.repeat(500))).toEqual([]);
     expect(await noteErrorsOf('字'.repeat(501))).toHaveLength(1);
   });
+
+  it('盤點帶入的異動原因用同一個上限', async () => {
+    const errorsOf = async (transactionNote: string) =>
+      (
+        await validate(
+          plainToInstance(UpdateIngredientDto, { transactionNote }),
+        )
+      ).map(({ property }) => property);
+
+    expect(await errorsOf('字'.repeat(500))).toEqual([]);
+    expect(await errorsOf('字'.repeat(501))).toEqual(['transactionNote']);
+  });
 });
