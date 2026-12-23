@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 
 import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -129,6 +133,42 @@ describe('ChecklistTemplatesService', () => {
     ).rejects.toMatchObject({
       response: { code: 'checklistItemInvalidRange' },
     });
+  });
+
+  it('開啟後範本已被別人改過時回 409，保留對方新增的項目', async () => {
+    const { id, items, updatedAt } = await service.create('biru', {
+      name: '開店',
+      timing: 'opening',
+      items: [temperature],
+    });
+    await client.query(
+      "update checklist_template set updated_at = updated_at - interval '1 minute' where id = $1",
+      [id],
+    );
+    const opened = new Date(updatedAt.getTime() - 60_000).toISOString();
+    const [{ id: itemId }] = items;
+
+    const saved = await service.update('biru', id, {
+      expectedUpdatedAt: opened,
+      items: [
+        { ...temperature, id: itemId },
+        { label: '開燈', type: 'check' },
+      ],
+    });
+    await expect(
+      service.update('biru', id, {
+        expectedUpdatedAt: opened,
+        items: [{ ...temperature, id: itemId, label: '冷凍庫溫度' }],
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    await expect(service.findAll('biru')).resolves.toEqual([saved]);
+    await expect(
+      service.update('biru', id, {
+        expectedUpdatedAt: saved.updatedAt.toISOString(),
+        name: '開店檢查',
+      }),
+    ).resolves.toMatchObject({ name: '開店檢查' });
   });
 
   it('項目 id 不屬於這份範本、重複或在新增時帶上都回 404，不改到任何項目', async () => {

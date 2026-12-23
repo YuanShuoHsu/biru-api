@@ -208,6 +208,7 @@
     "checklistItemInvalidRange": "数値項目の下限は上限を超えられません。",
     "checklistItemNotFound": "更新するチェック項目が見つかりません。削除された可能性があります。再読み込みしてからもう一度お試しください。",
     "checklistItemValueRequired": "チェック項目はチェックを、数値項目は数値を入力してください。",
+    "checklistTemplateModified": "このチェックリストのテンプレートは開いた後に更新されました。もう一度開いて内容を確認してから、変更し直してください。",
     "checklistTemplateNotFound": "チェックリストのテンプレートが見つかりません。削除された可能性があります。"
   },
   "coupons": {
