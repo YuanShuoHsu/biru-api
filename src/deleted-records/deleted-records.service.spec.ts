@@ -6,6 +6,8 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { v4 as uuidv4 } from 'uuid';
 
 import { createPGlite } from '../../test/pglite.js';
+import { CatalogService } from '../catalog/catalog.service.js';
+import { MenusService } from '../menus/menus.service.js';
 import * as schema from '../db/schema/index.js';
 import { banner } from '../db/schema/banners.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
@@ -1492,6 +1494,228 @@ describe('DeletedRecordsService 目錄資料', () => {
       .delete(schema.catalogItemModifierGroup)
       .where(eq(schema.catalogItemModifierGroup.id, 'tea-topping'));
     expect(await restoreDeleted('tea-topping')).toEqual(pushedToTeaStore);
+  });
+
+  it('還原品項時把門市食譜接回上架列，已改綁別處的食譜不動', async () => {
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('recipe-store', 'Recipe', 'recipe', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await db.insert(schema.menu).values({
+      id: 'recipe-menu',
+      organizationId: 'recipe-store',
+      name: { 'zh-TW': '菜單' },
+    });
+    await db.insert(schema.catalogModifierGroup).values({
+      id: 'recipe-group',
+      displayName: { 'zh-TW': '加料' },
+    });
+    await db.insert(schema.catalogModifier).values({
+      id: 'recipe-pearl',
+      catalogModifierGroupId: 'recipe-group',
+      displayName: { 'zh-TW': '珍珠' },
+    });
+    await db.insert(schema.modifier).values({
+      id: 'recipe-pearl-override',
+      menuId: 'recipe-menu',
+      catalogModifierId: 'recipe-pearl',
+    });
+    const items = [
+      'bound',
+      'to-item',
+      'to-modifier',
+      'to-ingredient',
+      'to-packaging',
+    ];
+    await db.insert(schema.catalogItem).values(
+      [...items, 'other-item'].map((id) => ({
+        id: `recipe-${id}`,
+        name: { 'zh-TW': id },
+      })),
+    );
+    await db.insert(schema.menuItem).values(
+      [...items, 'other-item'].map((id) => ({
+        id: `listing-${id}`,
+        menuId: 'recipe-menu',
+        catalogItemId: `recipe-${id}`,
+      })),
+    );
+    await db.insert(schema.recipe).values(
+      items.map((id) => ({
+        id,
+        menuItemId: `listing-${id}`,
+        name: { 'zh-TW': id },
+        organizationId: 'recipe-store',
+      })),
+    );
+    const bindings = async () =>
+      Object.fromEntries(
+        (
+          await db
+            .select({
+              id: schema.recipe.id,
+              menuItemId: schema.recipe.menuItemId,
+            })
+            .from(schema.recipe)
+            .where(inArray(schema.recipe.id, items))
+        ).map(({ id, menuItemId }) => [id, menuItemId]),
+      );
+
+    const catalog = new CatalogService(db as unknown as DrizzleDB, {} as never);
+    for (const id of items) {
+      await db.insert(schema.offer).values({
+        id: `offer-${id}`,
+        menuItemId: `listing-${id}`,
+        price: '100',
+        availability: 'Discontinued',
+      });
+      await catalog.deleteItem(`recipe-${id}`);
+    }
+    expect(await bindings()).toEqual(
+      Object.fromEntries(items.map((id) => [id, null])),
+    );
+
+    await db
+      .update(schema.recipe)
+      .set({ menuItemId: 'listing-other-item' })
+      .where(eq(schema.recipe.id, 'to-item'));
+    await db
+      .update(schema.recipe)
+      .set({ modifierId: 'recipe-pearl-override' })
+      .where(eq(schema.recipe.id, 'to-modifier'));
+    await db.insert(schema.ingredient).values({
+      id: 'homemade',
+      name: { 'zh-TW': '自製糖漿' },
+      organizationId: 'recipe-store',
+      recipeId: 'to-ingredient',
+      unitCode: 'GRM',
+    });
+
+    await db.insert(schema.takeawayPackaging).values({
+      id: 'cup',
+      cupSeal: 'lid',
+      cupSize: '12oz',
+      organizationId: 'recipe-store',
+      recipeId: 'to-packaging',
+      servingTemperature: 'Hot',
+    });
+
+    for (const id of items) {
+      const [{ batchId }] = await db
+        .select({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.recordId, `recipe-${id}`));
+      await service.restore([batchId], admin);
+    }
+
+    expect(await bindings()).toEqual({
+      bound: 'listing-bound',
+      'to-item': 'listing-other-item',
+      'to-modifier': null,
+      'to-ingredient': null,
+      'to-packaging': null,
+    });
+  });
+
+  it('同一品項在多間門市的上架列各自接回食譜與報廢紀錄，單獨刪除上架列也一樣', async () => {
+    const stores = ['multi-a', 'multi-b'];
+    for (const id of stores)
+      await client.query(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $1, $1, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+        [id],
+      );
+    await db.insert(schema.menu).values(
+      stores.map((id) => ({
+        id: `${id}-menu`,
+        organizationId: id,
+        name: { 'zh-TW': '菜單' },
+      })),
+    );
+    await db
+      .insert(schema.catalogItem)
+      .values({ id: 'multi', name: { 'zh-TW': '抹茶' } });
+    await db.insert(schema.menuItem).values(
+      stores.map((id) => ({
+        id: `${id}-listing`,
+        menuId: `${id}-menu`,
+        catalogItemId: 'multi',
+      })),
+    );
+    await db.insert(schema.recipe).values(
+      stores.map((id) => ({
+        id: `${id}-recipe`,
+        menuItemId: `${id}-listing`,
+        name: { 'zh-TW': '抹茶' },
+        organizationId: id,
+      })),
+    );
+    await db.insert(schema.ingredient).values(
+      stores.map((id) => ({
+        id: `${id}-matcha`,
+        name: { 'zh-TW': '抹茶粉' },
+        organizationId: id,
+        unitCode: 'GRM' as const,
+      })),
+    );
+    await db.insert(schema.inventoryTransaction).values(
+      stores.map((id) => ({
+        id: `${id}-waste`,
+        ingredientId: `${id}-matcha`,
+        organizationId: id,
+        quantity: '-1',
+        wasteMenuItemId: `${id}-listing`,
+      })),
+    );
+    const linked = async () =>
+      [
+        ...(await db
+          .select({ listing: schema.recipe.menuItemId })
+          .from(schema.recipe)
+          .where(inArray(schema.recipe.organizationId, stores))
+          .orderBy(schema.recipe.id)),
+        ...(await db
+          .select({ listing: schema.inventoryTransaction.wasteMenuItemId })
+          .from(schema.inventoryTransaction)
+          .where(inArray(schema.inventoryTransaction.organizationId, stores))
+          .orderBy(schema.inventoryTransaction.id)),
+      ].map(({ listing }) => listing);
+    const all = [...stores, ...stores].map((id) => `${id}-listing`);
+    const restore = async (recordId: string) => {
+      const [{ batchId }] = await db
+        .select({ batchId: deletedRecord.batchId })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.recordId, recordId));
+      await service.restore([batchId], admin);
+    };
+
+    await db.insert(schema.offer).values(
+      stores.map((id) => ({
+        id: `${id}-offer`,
+        menuItemId: `${id}-listing`,
+        price: '100',
+        availability: 'Discontinued' as const,
+      })),
+    );
+    await new CatalogService(
+      db as unknown as DrizzleDB,
+      {} as never,
+    ).deleteItem('multi');
+    expect(await linked()).toEqual([null, null, null, null]);
+    await restore('multi');
+    expect(await linked()).toEqual(all);
+
+    await new MenusService(
+      db as unknown as DrizzleDB,
+      {} as never,
+      {} as never,
+    ).deleteMenuItem({ id: 'multi-a-listing' });
+    expect(await linked()).toEqual([
+      null,
+      'multi-b-listing',
+      null,
+      'multi-b-listing',
+    ]);
+    await restore('multi-a-listing');
+    expect(await linked()).toEqual(all);
   });
 });
 

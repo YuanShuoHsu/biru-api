@@ -1,12 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { Transform } from 'class-transformer';
 import {
   IsEnum,
   IsNumberString,
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
 } from 'class-validator';
+
+import { trim } from '../../common/utils/trim.js';
 
 import {
   type WasteReason,
@@ -29,5 +33,7 @@ export class CreateIngredientWasteDto {
   @ApiPropertyOptional({ description: '異動原因，自由填寫' })
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 }

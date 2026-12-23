@@ -579,6 +579,7 @@
     "orderRefunded": "此订单已有退款，无法退回待付款",
     "orderReviewLocked": "反馈只能在首次送出后 7 天内修改",
     "orderReviewNotFound": "找不到这则反馈",
+    "orderReviewReplyChanged": "这则反馈的回复在您打开后已有更新，列表已重新载入。请先复制您输入的内容，关闭窗口确认最新的回复后再提交。",
     "orderReviewReplyExpired": "这笔访客订单已超过个人信息保存期限，回复会被清除，无法再回复",
     "orderTotalTooLarge": "订单金额超过上限，请减少品项或分开下单",
     "paymentAttemptsExhausted": "这张订单的付款次数已达上限，请咨询门店，或等待订单超时自动取消",
@@ -698,6 +699,8 @@
     "notRefundable": "此订单当前的状态不可退款",
     "nothingToRefund": "没有可退款的品项",
     "paymentNotAwaitingRefund": "这笔付款没有在等待人工退款，可能已经有人结案",
+    "prepaidRefundRejected": "绿界没有接受退券：{reason}",
+    "prepaidTicketsIssuing": "绿界还在发行这笔预购券，发行完成后才能退",
     "quantityExceeded": "“{name}”只剩 {remaining} 份可退",
     "resultUnknown": "退款已送出但绿界尚未回复结果，请勿重复操作。系统会自动核对，确认后这笔退款会更新状态。"
   },

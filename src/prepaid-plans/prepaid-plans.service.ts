@@ -238,6 +238,7 @@ export class PrepaidPlansService {
       .select({
         id: prepaidTicket.id,
         isReserved: sql<boolean>`${prepaidTicket.redemptionItemId} IS NOT NULL AND ${prepaidTicket.redeemedAt} IS NULL`,
+        isRefunding: sql<boolean>`${prepaidTicket.refundId} IS NOT NULL AND ${prepaidTicket.status} = 'unused'`,
         orderId: prepaidTicket.orderId,
         status: prepaidTicket.status,
         ticketNo: prepaidTicket.ticketNo,
@@ -257,8 +258,9 @@ export class PrepaidPlansService {
       purchasedAt: paymentDate ?? orderDate,
       tickets: tickets
         .filter(({ orderId }) => orderId === purchase.orderId)
-        .map(({ id, isReserved, status, ticketNo, type }) => ({
+        .map(({ id, isRefunding, isReserved, status, ticketNo, type }) => ({
           id,
+          isRefunding,
           isReserved,
           status,
           ticketNo,

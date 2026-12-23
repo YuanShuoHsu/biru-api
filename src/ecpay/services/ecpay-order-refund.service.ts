@@ -9,6 +9,7 @@ import {
   lt,
   lte,
   ne,
+  notExists,
   or,
   sql,
 } from 'drizzle-orm';
@@ -76,6 +77,10 @@ import type {
   OrderStatus,
 } from '../../db/schema/orders.js';
 import { order } from '../../db/schema/orders.js';
+import {
+  prepaidPurchase,
+  prepaidTicket,
+} from '../../db/schema/prepaid-plans.js';
 import type {
   Refund,
   RefundInvoiceAction,
@@ -272,7 +277,12 @@ export class EcpayOrderRefundService {
       if (!locked.paymentDate) throw conflictError('notPaid');
       if (locked.orderStatus === 'OrderReturned')
         throw conflictError('alreadyRefunded');
-      if (!isRefundable(locked)) throw conflictError('notRefundable');
+      const unissued =
+        !!locked.prepaidPlanId &&
+        !dto.items &&
+        (await this.isIssueStopped(tx, orderId));
+      if (!isRefundable(unissued ? { ...locked, prepaidPlanId: null } : locked))
+        throw conflictError('notRefundable');
 
       const previous = await tx
         .select({ amount: refund.amount, items: refund.items })
@@ -305,6 +315,12 @@ export class EcpayOrderRefundService {
           scope: plan.isFull ? 'full' : 'partial',
         })
         .returning();
+
+      if (unissued)
+        await tx
+          .update(prepaidPurchase)
+          .set({ refundId: created.id })
+          .where(eq(prepaidPurchase.orderId, orderId));
 
       return { created, plan };
     });
@@ -359,6 +375,23 @@ export class EcpayOrderRefundService {
     const [final] = await this.selectRefunds(eq(refund.id, created.id));
 
     return final;
+  }
+
+  // 綠界發行不出券時款項還是一般的信用卡交易，可以直接退刷；發行中的不能退，否則會退了款又拿到券
+  private async isIssueStopped(
+    tx: Pick<DrizzleDB, 'select'>,
+    orderId: string,
+  ): Promise<boolean> {
+    const [purchase] = await tx
+      .select()
+      .from(prepaidPurchase)
+      .where(eq(prepaidPurchase.orderId, orderId))
+      .for('update');
+    if (!purchase || purchase.issuedAt) return false;
+    if (purchase.issueRequestedAt || !purchase.issueError)
+      throw conflictError('prepaidTicketsIssuing');
+
+    return true;
   }
 
   private async planCardRefund(
@@ -417,6 +450,27 @@ export class EcpayOrderRefundService {
     }
 
     return result;
+  }
+
+  // 退券由 PrepaidTicketRefundService 逐張送綠界，款項確定退回後才進到這裡
+  async settleRefund(refundId: string): Promise<void> {
+    const [created] = await this.db
+      .select()
+      .from(refund)
+      .where(eq(refund.id, refundId));
+    const row =
+      created &&
+      (await this.db.query.order.findFirst({
+        where: eq(order.id, created.orderId),
+        with: { invoices: true },
+      }));
+    if (!row) return;
+
+    await this.settle(
+      created,
+      toActiveInvoice(row),
+      this.toSettlement(created),
+    );
   }
 
   private async settle(
@@ -897,6 +951,12 @@ export class EcpayOrderRefundService {
           eq(refund.status, 'pending'),
           eq(refund.channel, 'ecpay'),
           lt(refund.createdAt, new Date(Date.now() - AMBIGUOUS_GRACE_MS)),
+          notExists(
+            this.db
+              .select({ id: prepaidTicket.id })
+              .from(prepaidTicket)
+              .where(eq(prepaidTicket.refundId, refund.id)),
+          ),
         ),
       )
       .orderBy(asc(refund.createdAt))

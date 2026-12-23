@@ -34,6 +34,7 @@ import {
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
 
+import { findTicketStatus } from './find-ticket-status.js';
 import { RELEASED_TICKET } from './prepaid-redemptions.js';
 
 const BATCH_SIZE = 50;
@@ -288,25 +289,8 @@ export class PrepaidTicketRedemptionService {
     return writeOffNo;
   }
 
-  private async findStatus({
-    id,
-    orderId,
-    ticketNo,
-  }: PrepaidTicket): Promise<PrepaidTicketStatus> {
-    const [purchase] = await this.db
-      .select({ merchantTradeNo: order.merchantTradeNo })
-      .from(order)
-      .where(eq(order.id, orderId));
-    if (!purchase?.merchantTradeNo)
-      throw new Error(`Prepaid order ${orderId} has no merchant trade number`);
-
-    const { tickets } = await this.ecpayTicketService.findOrder(
-      purchase.merchantTradeNo,
-    );
-    const found = tickets.find((ticket) => ticket.ticketNo === ticketNo);
-    if (!found) throw new Error(`Prepaid ticket ${id} was not found at ECPay`);
-
-    return found.status;
+  private findStatus(ticket: PrepaidTicket): Promise<PrepaidTicketStatus> {
+    return findTicketStatus(this.db, this.ecpayTicketService, ticket);
   }
 
   private async issueOwnCupCoupons(

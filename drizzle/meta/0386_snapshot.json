@@ -1,5 +1,5 @@
 {
-  "id": "4ddc7c9f-c5e5-4925-97fe-f1bade2e9c63",
+  "id": "71e58de3-a39b-4034-b56b-dbcfd261b82e",
   "prevId": "3d3628f1-1e20-4c27-8b2c-93a0c4cf6526",
   "version": "7",
   "dialect": "postgresql",
@@ -9705,115 +9705,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.invoice_reconciliation": {
-      "name": "invoice_reconciliation",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period": {
-          "name": "period",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "checked_through": {
-          "name": "checked_through",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "checked_at": {
-          "name": "checked_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "biru_count": {
-          "name": "biru_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "biru_amount": {
-          "name": "biru_amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ecpay_count": {
-          "name": "ecpay_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ecpay_amount": {
-          "name": "ecpay_amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "differences": {
-          "name": "differences",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "invoice_reconciliation_organization_period_uidx": {
-          "name": "invoice_reconciliation_organization_period_uidx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "invoice_reconciliation_organization_id_organization_id_fk": {
-          "name": "invoice_reconciliation_organization_id_organization_id_fk",
-          "tableFrom": "invoice_reconciliation",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
     "public.kitchen_station": {
       "name": "kitchen_station",
       "schema": "",
@@ -14695,6 +14586,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "refund_id": {
+          "name": "refund_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -14740,6 +14637,19 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "prepaid_purchase_refund_id_refund_id_fk": {
+          "name": "prepaid_purchase_refund_id_refund_id_fk",
+          "tableFrom": "prepaid_purchase",
+          "tableTo": "refund",
+          "columnsFrom": [
+            "refund_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -14841,6 +14751,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "refund_id": {
+          "name": "refund_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refund_requested_at": {
+          "name": "refund_requested_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -14884,6 +14806,22 @@
           ],
           "isUnique": false,
           "where": "\"prepaid_ticket\".\"redemption_item_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "prepaidTicket_refundId_idx": {
+          "name": "prepaidTicket_refundId_idx",
+          "columns": [
+            {
+              "expression": "refund_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"prepaid_ticket\".\"refund_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -14943,6 +14881,19 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "prepaid_ticket_refund_id_refund_id_fk": {
+          "name": "prepaid_ticket_refund_id_refund_id_fk",
+          "tableFrom": "prepaid_ticket",
+          "tableTo": "refund",
+          "columnsFrom": [
+            "refund_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

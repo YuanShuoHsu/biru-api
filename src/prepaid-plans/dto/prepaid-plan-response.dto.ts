@@ -35,9 +35,11 @@ export class PrepaidPlanListResponseDto {
 
 class PrepaidTicketResponseDto {
   @ApiProperty() id: string;
+  @ApiProperty({ description: '正在退券，已經不能再用' })
+  isRefunding: boolean;
   @ApiProperty({
     description:
-      '已被一張還沒取餐的訂單保留；status 為 unused 且沒有被保留的才能再用',
+      '已被一張還沒取餐的訂單保留；status 為 unused、沒有被保留也不在退券的才能再用',
   })
   isReserved: boolean;
   @ApiProperty({
