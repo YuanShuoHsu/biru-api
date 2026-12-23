@@ -360,6 +360,7 @@
     "receiptQuantityRequired": "各品目に包装数または数量のどちらか一方を入力してください",
     "receiptSourcedIngredient": "この食材は元レシピから作るため入荷できません。仕込みとして記録してください",
     "receiptSupplierMismatch": "仕入先が発注書の仕入先と一致しません",
+    "recipeInUseAsPackaging": "このレシピはまだ持ち帰り資材に使われています。先に持ち帰り資材で別のレシピを選ぶか、設定を外してください",
     "recipeInUseAsSource": "次の自家製食材がまだこのレシピを元レシピにしています：{names}。先にこれらの食材から元レシピを外してください",
     "recipeIngredientExists": "この材料はすでに追加されています",
     "recipeIngredientNotFound": "レシピの材料が見つかりません。削除された可能性があります",

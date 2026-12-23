@@ -360,6 +360,7 @@
     "receiptQuantityRequired": "每一项请填写包装数或数量其中之一",
     "receiptSourcedIngredient": "这项食材由来源食谱制成，请用制作批次入库，不能点收进货",
     "receiptSupplierMismatch": "供应商与采购单的供应商不一致",
+    "recipeInUseAsPackaging": "这份食谱仍用在外带包材。请先在外带包材改选其他食谱或取消设置",
     "recipeInUseAsSource": "以下自制食材仍以这份食谱为来源食谱：{names}。请先在这些食材取消来源食谱",
     "recipeIngredientExists": "这项材料已经加入过了",
     "recipeIngredientNotFound": "找不到这项食谱材料，可能已被移除",
