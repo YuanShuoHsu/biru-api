@@ -52,7 +52,10 @@ interface BusinessDay {
   startOf: (time: number) => Date;
 }
 
-const businessDayNumberAt = (calendar: OpeningCalendar, time: number) => {
+export const businessDayNumberAt = (
+  calendar: OpeningCalendar,
+  time: number,
+) => {
   const today = platformDayNumber(time);
 
   return (

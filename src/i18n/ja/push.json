@@ -55,6 +55,10 @@
       "body": "同期が続けて失敗したため、{period} のインボイス番号が足りているか確認できません。システムが 1 時間ごとに再試行します。"
     }
   },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}：チェックリストの記入が終わっていません",
+    "body": "「{checklists}」の記入が終わっていません。早めに記入してください。"
+  },
   "staff_order_problem": {
     "title": "{organizationName}：決済に問題があります",
     "body": "{orderNumber} 番の注文の決済に問題があります。確認してください。"

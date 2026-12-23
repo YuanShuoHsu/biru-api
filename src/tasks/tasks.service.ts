@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { lt, sql } from 'drizzle-orm';
 import { AttendanceNotificationsService } from '../attendance/attendance-notifications.service.js';
 import { anniversary } from '../attendance/leave-rules.js';
+import { ChecklistRemindersService } from '../checklists/checklist-reminders.service.js';
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { CouponsService } from '../coupons/coupons.service.js';
@@ -66,6 +67,7 @@ export class TasksService {
     private readonly nameModerationService: NameModerationService,
     private readonly staffNotificationsService: StaffNotificationsService,
     private readonly memberTierNotificationsService: MemberTierNotificationsService,
+    private readonly checklistRemindersService: ChecklistRemindersService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -407,6 +409,19 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封補打下班卡提醒`);
     } catch (error) {
       this.logger.error('寄送補打下班卡提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_10_MINUTES, { disabled: !CRON_ENABLED })
+  async handleChecklistRemindersCron() {
+    try {
+      const { recorded, reminded } =
+        await this.checklistRemindersService.checkStores();
+
+      if (recorded) this.logger.log(`留下 ${recorded} 份未填的檢查表紀錄`);
+      if (reminded) this.logger.log(`送出 ${reminded} 則檢查表未填完提醒`);
+    } catch (error) {
+      this.logger.error('檢查未填完的檢查表失敗', error);
     }
   }
 

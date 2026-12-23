@@ -20,7 +20,6 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import { UNIT_FACTORS } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
@@ -36,12 +35,6 @@ import {
   orderByDirection,
 } from '../common/utils/data-grid-sort.js';
 import { catalogModifier, catalogModifierGroup } from '../db/schema/catalog.js';
-import type {
-  CupSeal,
-  CupSize,
-  ServingTemperature,
-  ServingTemperatureLevel,
-} from '../db/schema/enums.js';
 import {
   ingredient,
   inventoryLot,
@@ -57,11 +50,7 @@ import {
   type WasteReason,
 } from '../db/schema/inventory.js';
 import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
-import {
-  order,
-  orderItem,
-  type OrderItemModifierSnapshot,
-} from '../db/schema/orders.js';
+import { order, orderItem } from '../db/schema/orders.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
@@ -137,6 +126,7 @@ import {
   RECEIVABLE_STATUSES,
   receivedStatusOf,
 } from './purchase-order-receipts.js';
+import { packagingKey, takeawayPackagingKey } from './takeaway-packaging.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
@@ -198,25 +188,6 @@ const reachesThreshold = (
   threshold !== null &&
   level > Number(threshold) &&
   nextLevel <= Number(threshold);
-
-const packagingKey = (
-  servingTemperature: ServingTemperature,
-  cupSize: CupSize,
-  cupSeal: CupSeal,
-) => `${servingTemperature}:${cupSize}:${cupSeal}`;
-
-const takeawayPackagingKey = (
-  servingTemperatureLevel: ServingTemperatureLevel | null | undefined,
-  modifiers: OrderItemModifierSnapshot[] | null | undefined,
-  cupSeal: CupSeal | null | undefined,
-): string | null =>
-  servingTemperatureLevel && cupSeal
-    ? packagingKey(
-        SERVING_TEMPERATURE_OF_LEVEL[servingTemperatureLevel],
-        modifiers?.find((mod) => mod.cupSize)?.cupSize ?? '12oz',
-        cupSeal,
-      )
-    : null;
 
 const INVENTORY_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   unitCost: 'last',
@@ -1923,11 +1894,7 @@ export class InventoryTransactionsService {
         { cupSeal, menuItemId, modifiers, servingTemperatureLevel },
         ...(addOns ?? []),
       ]) {
-        const key = takeawayPackagingKey(
-          cup.servingTemperatureLevel,
-          cup.modifiers,
-          cup.cupSeal,
-        );
+        const key = takeawayPackagingKey(cup);
         if (!key) continue;
         servingsByPackagingKey.set(
           key,
@@ -1972,9 +1939,7 @@ export class InventoryTransactionsService {
         })
         .from(takeawayPackaging)
         .where(eq(takeawayPackaging.organizationId, placed.sellerId))) {
-        const servings = servingsByPackagingKey.get(
-          packagingKey(row.servingTemperature, row.cupSize, row.cupSeal),
-        );
+        const servings = servingsByPackagingKey.get(packagingKey(row));
         if (!servings) continue;
         servingsByPackagingRecipeId.set(
           row.recipeId,
