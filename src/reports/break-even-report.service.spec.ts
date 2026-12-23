@@ -11,10 +11,12 @@ import { createPGlite } from '../../test/pglite.js';
 import {
   BreakEvenReportService,
   breakEvenRevenueOf,
+  pricedAtSale,
 } from './break-even-report.service.js';
 import type { BreakEvenReportPageQueryDto } from './dto/break-even-report.dto.js';
 import type { PayrollService } from '../payroll/payroll.service.js';
 import type { PayrollSnapshot } from '../db/schema/payroll.js';
+import { payrollPeriod } from '../payroll/payroll-calculation.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { SalesReportService } from './sales-report.service.js';
 
@@ -295,7 +297,9 @@ describe('BreakEvenReportService', () => {
   });
 
   it('charges redeemed prepaid drinks to the month but keeps them and the plans sold out of the cost rate', async () => {
+    const { start, end } = payrollPeriod('2026-10');
     const before = await service.getBreakEvenReport('tax', october, now);
+    const itemsBefore = await service.itemsOf('tax', start, end);
     await client.exec(
       `insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values
          ('latte-plan', '{"zh-TW":"寄杯"}', 'tax-latte', 10, 100);
@@ -315,8 +319,12 @@ describe('BreakEvenReportService', () => {
       expect(report.costOfGoodsSoldRate).toBe(before.costOfGoodsSoldRate);
       expect(report.unpricedItems).toBe(0);
       expect(report.rows.map(({ menuItemId }) => menuItemId)).toEqual([
+        'latte-plan',
         'tax-latte',
       ]);
+      expect(await service.itemsOf('tax', start, end, pricedAtSale)).toEqual(
+        itemsBefore,
+      );
     } finally {
       await client.exec(
         `delete from "order" where id in ('bought', 'redeemed'); delete from prepaid_plan where id = 'latte-plan'`,

@@ -1,6 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { and, asc, desc, eq, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
@@ -8,6 +18,7 @@ import { menu, menuItem } from '../db/schema/menus.js';
 import { operatingCost } from '../db/schema/operating-costs.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
+import { prepaidPlan } from '../db/schema/prepaid-plans.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -81,7 +92,10 @@ const perDay = (amount: number | null, days: number) =>
   amount === null || days === 0 ? null : roundMoney(amount / days);
 
 // 用預購券兌換的品項，營收在購買預購券時已計入，品項上只剩加價；和成本一起算會讓成本率偏高
-export const pricedAtSale = isNull(orderItem.prepaidUnitPrice);
+export const pricedAtSale = and(
+  isNull(order.prepaidPlanId),
+  isNull(orderItem.prepaidUnitPrice),
+);
 
 interface ItemCost {
   cost: number | null;
@@ -177,6 +191,13 @@ export class BreakEvenReportService {
     const outputTax = roundMoney(revenue - salesExcludingTax);
 
     const costed = monthItems.filter(({ cost }) => cost !== null);
+    const unpricedIds = monthItems
+      .filter(({ cost, quantity }) => cost === null && quantity !== 0)
+      .map(({ menuItemId }) => menuItemId);
+    const unpricedPlans = await this.db.$count(
+      prepaidPlan,
+      inArray(prepaidPlan.id, unpricedIds),
+    );
     const costOfGoodsSold = costOfGoodsSoldOf(monthItems);
     const costOfGoodsSoldInputTax = costed.reduce(
       (sum, { cost, grossCost }) => sum + (grossCost ?? 0) - (cost ?? 0),
@@ -263,9 +284,7 @@ export class BreakEvenReportService {
       businessTaxPayable: roundMoney(outputTax - inputTax),
       salesExcludingTax,
       costOfGoodsSold,
-      unpricedItems: monthItems.filter(
-        ({ cost, quantity }) => cost === null && quantity !== 0,
-      ).length,
+      unpricedItems: unpricedIds.length - unpricedPlans,
       paymentFees,
       unknownFeeOrders: monthFees.unknownFeeOrders,
       rateSince: platformDateString(rateSince),
@@ -334,7 +353,7 @@ export class BreakEvenReportService {
         since,
         until,
         'menuItem',
-        and(isNull(order.prepaidPlanId), filter),
+        filter,
       ),
       this.itemCostsOf(organizationId, since, until, filter),
     ]);
@@ -559,6 +578,7 @@ export class BreakEvenReportService {
           jsonb_path_exists(COALESCE(${orderItem.addOns}, '[]'::jsonb), '$[*].comboGroupId') AS is_combo
         FROM movements
         JOIN ${orderItem} ON ${orderItem.id} = movements.order_item_id
+        JOIN ${order} ON ${order.id} = ${orderItem.orderId}
         WHERE ${filter ?? sql`true`}
       ),
       part AS (
