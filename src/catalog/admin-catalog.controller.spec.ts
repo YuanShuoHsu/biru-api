@@ -119,14 +119,12 @@ describe('AdminCatalogController 的 menuUpdated 推播', () => {
         id: `${catalogItemId}-listing`,
         menuId: `${catalogItemId}-store-menu`,
         catalogItemId,
-        name: name(catalogItemId),
       })),
     );
     await db.insert(menuItem).values({
       id: 'set-listing',
       menuId: 'set-store-menu',
       catalogItemId: 'set',
-      name: name('套餐'),
     });
     emit.mockReset();
   });
