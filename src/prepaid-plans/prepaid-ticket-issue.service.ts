@@ -178,11 +178,9 @@ export class PrepaidTicketIssueService {
     if (result instanceof EcpayRejectedError || result.status === 'failed') {
       await this.recordFailure(
         orderId,
-        rejection ||
-          (result instanceof EcpayRejectedError
-            ? result.message
-            : result.remark) ||
-          '綠界發行失敗',
+        (result instanceof EcpayRejectedError
+          ? (rejection ?? result.message)
+          : (result.remark ?? rejection)) || '綠界發行失敗',
         reissue,
       );
 
@@ -225,6 +223,9 @@ export class PrepaidTicketIssueService {
       // 其他錯誤不知道綠界收到了沒，保留送出時間，下次先查詢
       if (!(error instanceof EcpayRejectedError)) throw error;
 
+      this.logger.warn(
+        `綠界拒絕發行預購券，改查詢發行結果：訂單 ${orderId}（${error.message}）`,
+      );
       // 之前送出的那次可能其實已發行，重送才因訂單編號重複被拒絕
       await this.applyIssueResult(orderId, merchantTradeNo, ticket.count, {
         reissue: true,

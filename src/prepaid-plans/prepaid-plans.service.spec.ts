@@ -437,6 +437,22 @@ describe('預購券的方案、購買與發行', () => {
       expect((await purchaseOf(id)).issued_at).not.toBeNull();
     });
 
+    it('重送被拒絕但綠界還在發行時，之後只查詢不再重送', async () => {
+      const id = await buyAndPay();
+      ecpay.issue.mockRejectedValueOnce(new EcpayRejectedError('訂單編號重複'));
+      ecpay.findOrder.mockResolvedValueOnce({
+        ...issued(0),
+        status: 'processing',
+      });
+      await tickets.sync(id);
+      expect((await purchaseOf(id)).issue_requested_at).not.toBeNull();
+
+      ecpay.findOrder.mockResolvedValueOnce(issued(3));
+      await tickets.sync(id);
+      expect(ecpay.issue).toHaveBeenCalledOnce();
+      expect((await purchaseOf(id)).issued_at).not.toBeNull();
+    });
+
     it('發行的張數不對時不存券', async () => {
       const id = await buyAndPay();
       await tickets.sync(id);
