@@ -153,29 +153,18 @@ async function main() {
         .values({ id: catalogSectionId, name: localized('Coffee') });
 
       const items = [
-        {
-          name: 'Latte',
-          price: '120',
-          drinkFacts: [
-            {
-              cupSize: '12oz' as const,
-              caffeineMaxMg: 234,
-              sugarMaxG: 39,
-              caloriesMaxKcal: 298,
-            },
-          ],
-          ingredientOrigins: { coffee: ['BR', 'CO'] },
-        },
+        { name: 'Latte', price: '120' },
         { name: 'Americano', price: '90' },
         { name: 'Cookie', price: '50' },
       ].map((item, sortOrder) => ({ ...item, id: randomUUID(), sortOrder }));
       const [latte, americano, cookie] = items;
       await tx.insert(schema.catalogItem).values(
-        items.map(({ name, price, ...item }) => ({
-          ...item,
+        items.map(({ id, name, price, sortOrder }) => ({
+          id,
           catalogSectionId,
           name: localized(name),
           suggestedPrice: price,
+          sortOrder,
         })),
       );
       const listings = items.map(({ id, price }) => ({
