@@ -7,6 +7,7 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
+import { currencyFormat } from '../common/utils/money.js';
 import type { Language } from '../db/schema/enums.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { localize } from '../menus/menus-public.service.js';
@@ -44,11 +45,7 @@ export class PurchaseOrderPdfService {
   ): Promise<Buffer> {
     const t = (key: PdfLabel, args?: Record<string, string>) =>
       this.i18n.t(`common.inventory.purchaseOrderPdf.${key}`, { lang, args });
-    const money = new Intl.NumberFormat(lang, {
-      style: 'currency',
-      currency: order.priceCurrency,
-      trailingZeroDisplay: 'stripIfInteger',
-    });
+    const money = currencyFormat(lang, order.priceCurrency);
     const price = (value: number | null) =>
       value === null ? '—' : money.format(value);
     const quantity = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 });

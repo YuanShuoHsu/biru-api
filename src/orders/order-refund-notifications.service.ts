@@ -8,6 +8,7 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
+import { currencyFormat } from '../common/utils/money.js';
 import { refund } from '../db/schema/refunds.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
@@ -102,11 +103,7 @@ export class OrderRefundNotificationsService {
             body: `push.order_refunded.body_${prepaidPlanId ? 'prepaid' : scope}`,
             args: { orderNumber, organizationName },
             localizedArgs: (lang) => ({
-              amount: new Intl.NumberFormat(lang, {
-                currency,
-                style: 'currency',
-                trailingZeroDisplay: 'stripIfInteger',
-              }).format(Number(amount)),
+              amount: currencyFormat(lang, currency).format(Number(amount)),
               paymentMethod: this.i18n.t(
                 `common.reports.paymentMethods.${paymentMethod}`,
                 { lang },

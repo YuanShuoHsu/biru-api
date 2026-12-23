@@ -19,6 +19,7 @@ import {
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
 import { isLanguage, pickLanguage } from '../common/utils/language.js';
+import { currencyFormat } from '../common/utils/money.js';
 import { notBanned } from '../common/utils/users.js';
 import type { HygieneTrainingMissedYear } from '../db/schema/attendance.js';
 import { type Language } from '../db/schema/enums.js';
@@ -1081,11 +1082,9 @@ export class MailsService {
               ...(alert.amount
                 ? [
                     line('amount', {
-                      amount: new Intl.NumberFormat(lang, {
-                        currency: alert.currency,
-                        style: 'currency',
-                        trailingZeroDisplay: 'stripIfInteger',
-                      }).format(Number(alert.amount)),
+                      amount: currencyFormat(lang, alert.currency).format(
+                        Number(alert.amount),
+                      ),
                     }),
                   ]
                 : []),
@@ -1466,11 +1465,7 @@ export class MailsService {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
-    const money = new Intl.NumberFormat(lang, {
-      style: 'currency',
-      currency,
-      trailingZeroDisplay: 'stripIfInteger',
-    });
+    const money = currencyFormat(lang, currency);
     const quantity = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 });
     const rate = new Intl.NumberFormat(lang, {
       style: 'percent',
@@ -1821,11 +1816,7 @@ export class MailsService {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
-    const money = new Intl.NumberFormat(lang, {
-      style: 'currency',
-      currency,
-      trailingZeroDisplay: 'stripIfInteger',
-    });
+    const money = currencyFormat(lang, currency);
     const translate = {
       args: {
         deadline: new Intl.DateTimeFormat(lang, {
@@ -2742,11 +2733,7 @@ export class MailsService {
     const options = { lang };
     const translate = {
       args: {
-        amount: new Intl.NumberFormat(lang, {
-          currency,
-          style: 'currency',
-          trailingZeroDisplay: 'stripIfInteger',
-        }).format(Number(amount)),
+        amount: currencyFormat(lang, currency).format(Number(amount)),
         orderNumber,
         organizationName,
         paymentMethod: this.i18n.t(
@@ -2826,11 +2813,7 @@ export class MailsService {
     const options = { lang };
     const translate = {
       args: {
-        amount: new Intl.NumberFormat(lang, {
-          currency,
-          style: 'currency',
-          trailingZeroDisplay: 'stripIfInteger',
-        }).format(Number(amount)),
+        amount: currencyFormat(lang, currency).format(Number(amount)),
         orderNumber,
         organizationName,
         paymentMethod: this.i18n.t(
