@@ -202,6 +202,7 @@
   "checklists": {
     "checklistActionNoteRequired": "범위를 벗어난 수치는 조치 내용을 입력해야 저장할 수 있습니다.",
     "checklistBusinessDateChanged": "영업일이 바뀌었습니다. 최신 체크리스트를 불러왔으니 다시 입력해 주세요.",
+    "checklistExportTooLarge": "조건에 맞는 점검 항목이 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
     "checklistItemAlreadyFilled": "이 항목은 열어 본 뒤에 변경되었습니다. 최신 내용을 불러왔으니 현재 값을 확인한 뒤 수정해 주세요.",
     "checklistItemInvalidRange": "숫자 항목의 최솟값은 최댓값보다 클 수 없습니다.",
     "checklistItemNotFound": "수정할 점검 항목을 찾을 수 없습니다. 삭제되었을 수 있습니다. 새로고침 후 다시 시도해 주세요.",
@@ -696,7 +697,30 @@
       "late": "지각",
       "missingClockOut": "퇴근 미기록"
     },
+    "checklistItemRanges": {
+      "both": "허용 범위 {min}~{max}",
+      "max": "허용 범위 {max} 이하",
+      "min": "허용 범위 {min} 이상"
+    },
+    "checklistItemResults": {
+      "checked": "체크됨",
+      "unchecked": "체크 해제"
+    },
+    "checklistItemTypes": {
+      "check": "체크",
+      "number": "숫자"
+    },
+    "checklistOutOfRange": {
+      "no": "아니요",
+      "yes": "예"
+    },
+    "checklistTimings": {
+      "anytime": "상시",
+      "closing": "마감",
+      "opening": "오픈"
+    },
     "csv": {
+      "actionNote": "조치 내용",
       "actualConsumption": "실제 소모량",
       "adjusted": "조정",
       "allowanceNumber": "에누리 번호",
@@ -705,10 +729,16 @@
       "attendanceFlags": "근태 이상",
       "balance": "변동 후 재고",
       "breakMinutes": "휴식 시간(분)",
+      "businessDate": "영업일",
       "buyerIdentifier": "구매자 사업자 번호",
       "carriedIn": "전년도 이월",
       "caseReference": "사유 번호",
       "category": "카테고리",
+      "checklist": "점검표",
+      "checklistItem": "점검 항목",
+      "checklistResult": "점검 결과",
+      "checklistTiming": "시점",
+      "checklistTypeOrRange": "유형 또는 허용 범위",
       "clockInAt": "출근 기록",
       "clockOutAt": "퇴근 기록",
       "closing": "기말 재고",
@@ -731,6 +761,8 @@
       "employerPension": "고용주 연금",
       "employmentType": "근무 형태",
       "eventDate": "사유 발생일",
+      "filledAt": "작성 일시",
+      "filledBy": "작성자",
       "granted": "부여량",
       "gross": "총 지급액",
       "grossMarginRate": "매출총이익률",
@@ -767,6 +799,7 @@
       "orders": "주문 수",
       "originalLeaveEndsAt": "원래 휴직 종료",
       "originalLeaveStartsAt": "원래 휴직 시작",
+      "outOfRange": "범위 이탈",
       "paidOn": "지급일",
       "paidPercent": "유급 비율(%)",
       "paymentDate": "결제 일시",

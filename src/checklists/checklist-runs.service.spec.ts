@@ -10,7 +10,10 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { businessDayOf } from '../inventory/offer-daily-limit.js';
 
-import { ChecklistRunsService } from './checklist-runs.service.js';
+import {
+  CHECKLIST_RUN_EXPORT_MAX_ROWS,
+  ChecklistRunsService,
+} from './checklist-runs.service.js';
 import { ChecklistTemplatesService } from './checklist-templates.service.js';
 
 const defaultBusinessDay = businessDayOf(openingCalendar(null, []));
@@ -644,5 +647,46 @@ describe('ChecklistRunsService', () => {
         ],
       },
     ]);
+  });
+
+  it('匯出套用與歷史紀錄相同的篩選，但不分頁', async () => {
+    await client.exec(`
+      insert into checklist_run (id, organization_id, business_date, template_snapshot, completed_at)
+        select 'r' || n, 'biru', date '2026-11-01' + n, '{"name":"開店","timing":"opening","items":[{"id":"light","label":"開燈","type":"check"}]}', case when n > 1 then now() end
+        from generate_series(1, 12) as n;
+      insert into checklist_run (id, organization_id, business_date, template_snapshot, completed_at) values
+        ('other', 'cafe', '2026-11-05', '{"name":"開店","timing":"opening","items":[]}', now());
+    `);
+    const query = { from: '2026-11-02', completed: true };
+
+    const runs = await service.exportRuns('biru', query);
+
+    expect(runs).toHaveLength(11);
+    expect(runs).toEqual(
+      (await service.findRuns('biru', { ...query, limit: 100 })).data,
+    );
+    await expect(
+      service.exportRuns('biru', { from: '2027-01-01' }),
+    ).resolves.toEqual([]);
+  });
+
+  it('匯出的檢查項目數超過上限時回 400，剛好等於上限時可以匯出', async () => {
+    const runs = CHECKLIST_RUN_EXPORT_MAX_ROWS / 50;
+    await client.exec(`
+      insert into checklist_run (id, organization_id, business_date, template_snapshot)
+        select 'r' || n, 'biru', date '2026-01-01' + n, jsonb_build_object('name', '開店', 'timing', 'opening', 'items',
+          (select jsonb_agg(jsonb_build_object('id', i::text, 'label', '開燈', 'type', 'check')) from generate_series(1, 50) as i))
+        from generate_series(1, ${runs}) as n;
+    `);
+    await expect(service.exportRuns('biru', {})).resolves.toHaveLength(runs);
+
+    await client.exec(`
+      insert into checklist_run (id, organization_id, business_date, template_snapshot) values
+        ('extra', 'biru', '2026-01-01', '{"name":"開店","timing":"opening","items":[{"id":"light","label":"開燈","type":"check"}]}');
+    `);
+    await expect(service.exportRuns('biru', {})).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'checklistExportTooLarge' },
+    });
   });
 });
