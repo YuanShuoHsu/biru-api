@@ -1,4 +1,13 @@
-import { IsEnum, IsIn, IsOptional, IsString } from 'class-validator';
+import {
+  ArrayUnique,
+  IsBoolean,
+  IsEnum,
+  IsIn,
+  IsNotEmpty,
+  IsNumberString,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { I18nContext } from 'nestjs-i18n';
 
 import type { LocalizedText } from '../../db/schema/enums.js';
@@ -8,7 +17,7 @@ import {
   IsRequiredLocalizedText,
 } from '../decorators/is-localized-text.decorator.js';
 
-import { csvLocalizedText, validateCsvRows } from './csv-import.js';
+import { csvBoolean, csvLocalizedText, validateCsvRows } from './csv-import.js';
 
 class RowDto {
   @IsLocalizedText()
@@ -20,14 +29,23 @@ class RowDto {
   title: LocalizedText;
 
   @IsOptional()
+  @ArrayUnique()
   @IsEnum(['Hot', 'Iced'], { each: true })
   temperatures?: string[];
 
   @IsIn(['GRM', 'H87'])
   unitCode: string;
 
+  @IsOptional()
+  @IsBoolean()
+  containsMilk?: boolean;
+
   @IsString()
+  @IsNotEmpty()
   group: string;
+
+  @IsNumberString()
+  price: string;
 }
 
 const FULL_NAME = {
@@ -45,9 +63,19 @@ const errorsOf = async (record: Record<string, string>) => {
   const [{ errors }] = await validateCsvRows(
     Buffer.from(csv),
     RowDto,
-    ({ group, temperatures, unitCode, fax, ...columns }) => ({
+    ({
+      containsMilk,
+      group,
+      price,
+      temperatures,
+      unitCode,
+      fax,
+      ...columns
+    }) => ({
       ...(fax !== undefined && { fax: fax || undefined }),
+      containsMilk: containsMilk ? csvBoolean(containsMilk) : undefined,
       group: group || null,
+      price,
       name: csvLocalizedText(columns, 'name.'),
       temperatures: temperatures ? temperatures.split(' ') : undefined,
       title: csvLocalizedText(columns, 'title.'),
@@ -74,6 +102,7 @@ describe('validateCsvRows', () => {
     temperatures: 'Hot',
     unitCode: 'GRM',
     group: '咖啡',
+    price: '150',
   };
 
   it('全部符合時沒有錯誤', async () => {
@@ -97,7 +126,12 @@ describe('validateCsvRows', () => {
 
   it('只能填固定值的欄位列出可填的值', async () => {
     expect(
-      await errorsOf({ ...valid, temperatures: 'Hot Warm', unitCode: '克' }),
+      await errorsOf({
+        ...valid,
+        containsMilk: '是',
+        temperatures: 'Hot Warm',
+        unitCode: '克',
+      }),
     ).toEqual([
       {
         code: 'importValueNotAllowed',
@@ -109,13 +143,31 @@ describe('validateCsvRows', () => {
         column: 'unitCode',
         message: 'GRM, H87',
       },
+      {
+        code: 'importValueNotAllowed',
+        column: 'containsMilk',
+        message: 'true, false',
+      },
+    ]);
+  });
+
+  it('值都可填、只是重複時不列出可填的值', async () => {
+    expect(await errorsOf({ ...valid, temperatures: 'Hot Hot' })).toEqual([
+      {
+        code: 'importValueInvalid',
+        column: 'temperatures',
+        message: 'temperatures',
+      },
     ]);
   });
 
   it('必填欄位空白時說不能空白，範本以外的欄位仍是無效', async () => {
-    expect(await errorsOf({ ...valid, fax: '', group: '' })).toEqual([
+    expect(
+      await errorsOf({ ...valid, fax: '', group: '', price: ' ' }),
+    ).toEqual([
       { code: 'importValueInvalid', column: 'fax', message: 'fax' },
       { code: 'importValueRequired', column: 'group', message: 'group' },
+      { code: 'importValueRequired', column: 'price', message: 'price' },
     ]);
   });
 });

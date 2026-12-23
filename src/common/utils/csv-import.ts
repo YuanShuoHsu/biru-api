@@ -67,23 +67,30 @@ const decodeUtf8 = (buffer: Buffer) => {
 
 const allowedValues = (
   dto: ClassConstructor<object>,
-  property: string,
-): string[] | undefined =>
-  getMetadataStorage()
+  { constraints = {}, property }: ValidationError,
+): string[] | undefined => {
+  if (constraints.isBoolean) return ['true', 'false'];
+
+  const failed = getMetadataStorage()
     .getTargetValidationMetadatas(dto, '', true, false)
-    .filter(({ propertyName }) => propertyName === property)
-    .flatMap(({ constraints, name }) =>
-      name === 'isIn'
-        ? [constraints[0] as string[]]
-        : name === 'isEnum'
-          ? [Object.values(constraints[0] as Record<string, string>)]
-          : [],
-    )[0];
+    .find(
+      ({ name, propertyName }) =>
+        propertyName === property &&
+        (name === 'isIn' || name === 'isEnum') &&
+        name in constraints,
+    );
+
+  return (
+    failed && Object.values(failed.constraints[0] as Record<string, string>)
+  );
+};
 
 const valueError = (
   dto: ClassConstructor<object>,
-  { constraints = {}, property, value }: ValidationError,
+  error: ValidationError,
 ): ImportRowErrorDto => {
+  const { constraints = {}, property } = error;
+  const value: unknown = error.value;
   if (constraints.whitelistValidation)
     return importRowError('importValueInvalid', property);
 
@@ -100,13 +107,13 @@ const valueError = (
       columns: missingColumns.join(', '),
     });
 
-  const values = allowedValues(dto, property);
+  const values = allowedValues(dto, error);
   if (values)
     return importRowError('importValueNotAllowed', property, {
       values: values.join(', '),
     });
 
-  return isEmpty(value)
+  return isEmpty(typeof value === 'string' ? value.trim() : value)
     ? importRowError('importValueRequired', property, { columns: property })
     : importRowError('importValueInvalid', property);
 };

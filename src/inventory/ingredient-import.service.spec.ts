@@ -525,7 +525,7 @@ describe('IngredientImportService', () => {
   it.each([
     ['image', 'importValueInvalid'],
     ['recipeId', 'importValueInvalid'],
-    ['sourced', 'importValueInvalid'],
+    ['sourced', 'importValueNotAllowed'],
     ['transactionNote', 'importValueInvalid'],
     ['allergens', 'importValueNotAllowed'],
   ])('範本以外的欄位與不在清單內的過敏原都算錯誤：%s', async (column, code) => {
