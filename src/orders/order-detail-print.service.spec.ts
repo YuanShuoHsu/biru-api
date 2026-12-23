@@ -167,6 +167,34 @@ describe('OrderDetailPrintService（PGlite）', () => {
     expect(entry.receipt).not.toContain('<image');
   });
 
+  it('用預購券的品項標明用券，自備杯的 5 元和優惠券分開印', async () => {
+    const printer = await addPrinter();
+    await addOrder();
+    await client.query(
+      `update "order" set subtotal = 1010, discount = 25, own_cup_discount = 5`,
+    );
+    await client.query(
+      `insert into order_item (id, order_id, menu_item_id, menu_item_name, unit_price, prepaid_unit_price, order_quantity)
+       values ('i1', 'o1', 'm1', '拿鐵', 10, 120, 1), ('i2', 'o1', 'm2', '大蛋糕', 1000, null, 1)`,
+    );
+
+    await service.enqueue('biru', 'o1');
+    const [entry] = await service.poll(printer);
+
+    expect(linesOf(entry.receipt).slice(6)).toEqual([
+      '拿鐵',
+      '  已用預購券',
+      '  10 x 1|10',
+      '大蛋糕',
+      '  1,000 x 1|1,000',
+      '-'.repeat(35),
+      '折扣|-20',
+      '自備杯優惠|-5',
+      '總計|985',
+      '',
+    ]);
+  });
+
   it('套餐選項只印加價、客製另外印價格，沒加價的不印 0 元', async () => {
     const printer = await addPrinter();
     await addOrder();

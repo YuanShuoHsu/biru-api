@@ -124,6 +124,8 @@ export const order = pgTable(
       onDelete: 'set null',
     }),
     discountCurrency: text('discount_currency').default('TWD'),
+    // 已含在 discount 內
+    ownCupDiscount: numeric('own_cup_discount', { precision: 10, scale: 2 }),
     mode: orderModeEnum('mode').notNull(),
     orderDate: timestamp('order_date').defaultNow().notNull(),
     orderNumber: text('order_number').notNull(),
@@ -249,6 +251,11 @@ export const orderItem = pgTable(
     // https://schema.org/priceCurrency
     priceCurrency: text('price_currency').default('TWD'),
     unitPrice: numeric('unit_price', { precision: 10, scale: 2 }).notNull(),
+    // 用預購券抵掉的品項單價；unit_price 只剩加價的部分
+    prepaidUnitPrice: numeric('prepaid_unit_price', {
+      precision: 10,
+      scale: 2,
+    }),
     participantAvatar: text('participant_avatar').$type<SharedCartAvatar>(),
     participantNickname: text('participant_nickname'),
     ...timestamps,

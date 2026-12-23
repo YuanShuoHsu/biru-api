@@ -36,8 +36,17 @@ export class PrepaidPlanListResponseDto {
 class PrepaidTicketResponseDto {
   @ApiProperty() id: string;
   @ApiProperty({
+    description:
+      '已被一張還沒取餐的訂單保留；status 為 unused 且沒有被保留的才能再用',
+  })
+  isReserved: boolean;
+  @ApiProperty({
     enum: prepaidTicketTypeEnum.enumValues,
     enumName: 'PrepaidTicketType',
+    enumSchema: {
+      description:
+        'paid 付費／gift 贈送／replacement 訂單在核銷隔天才取消時補發',
+    },
   })
   type: PrepaidTicketType;
   @ApiProperty({
@@ -46,7 +55,7 @@ class PrepaidTicketResponseDto {
   })
   status: PrepaidTicketStatus;
   @ApiProperty({
-    description: '綠界的票券序號，可到綠界查詢價金保管；贈送的券為 null',
+    description: '綠界的票券序號，可到綠界查詢價金保管；贈送與補發的券為 null',
     nullable: true,
     type: String,
   })

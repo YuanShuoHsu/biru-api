@@ -143,7 +143,8 @@ export class OrderDetailPrintService implements PrintJobSource {
   ): string {
     const lang = DEFAULT_LANGUAGE;
     const total = Number(found.total);
-    const discount = Number(found.discount ?? 0);
+    const ownCupDiscount = Number(found.ownCupDiscount ?? 0);
+    const discount = Number(found.discount ?? 0) - ownCupDiscount;
     const refunded = refunds.reduce(
       (sum, { amount }) => sum + Number(amount),
       0,
@@ -180,6 +181,9 @@ export class OrderDetailPrintService implements PrintJobSource {
 
         return {
           details: [
+            item.prepaidUnitPrice
+              ? this.i18n.t('common.orderDetails.prepaid', { lang })
+              : '',
             this.describe(item).join(' / '),
             ...(item.addOns ?? []).map((addOn) =>
               [
@@ -208,6 +212,14 @@ export class OrderDetailPrintService implements PrintJobSource {
               [
                 this.i18n.t('common.orderDetails.discount', { lang }),
                 -discount,
+              ] satisfies [string, number],
+            ]
+          : []),
+        ...(ownCupDiscount
+          ? [
+              [
+                this.i18n.t('common.orderDetails.ownCupDiscount', { lang }),
+                -ownCupDiscount,
               ] satisfies [string, number],
             ]
           : []),

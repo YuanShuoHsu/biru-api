@@ -9,10 +9,12 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
 import { order } from './orders.js';
+import { prepaidTicket } from './prepaid-plans.js';
 import { user } from './users.js';
 
 export const couponDiscountTypeEnum = pgEnum('coupon_discount_type', [
@@ -29,6 +31,7 @@ export const couponIssueTriggerEnum = pgEnum('coupon_issue_trigger', [
   'signup',
   'birthday',
   'spend',
+  'ownCup',
 ]);
 export type CouponIssueTrigger =
   (typeof couponIssueTriggerEnum.enumValues)[number];
@@ -40,6 +43,7 @@ export const userCouponSourceEnum = pgEnum('user_coupon_source', [
   'birthday',
   'spend',
   'redeemed',
+  'ownCup',
 ]);
 export type UserCouponSource = (typeof userCouponSourceEnum.enumValues)[number];
 
@@ -97,6 +101,11 @@ export const userCoupon = pgTable(
     sourceOrderId: text('source_order_id').references(() => order.id, {
       onDelete: 'set null',
     }),
+    // 用這張預購券時自備杯、當單折不掉的 5 元換來的
+    sourcePrepaidTicketId: text('source_prepaid_ticket_id').references(
+      (): AnyPgColumn => prepaidTicket.id,
+      { onDelete: 'set null' },
+    ),
     usedAt: timestamp('used_at'),
     userId: text('user_id')
       .notNull()
@@ -114,6 +123,9 @@ export const userCoupon = pgTable(
       table.sourceOrderId,
       table.couponId,
     ),
+    index('userCoupon_sourcePrepaidTicketId_idx')
+      .on(table.sourcePrepaidTicketId)
+      .where(sql`${table.sourcePrepaidTicketId} is not null`),
     index('userCoupon_couponId_unused_idx')
       .on(table.couponId)
       .where(sql`"used_at" IS NULL`),

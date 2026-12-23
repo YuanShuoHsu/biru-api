@@ -54,13 +54,14 @@ import {
   type StoreModifierOverride,
 } from '../menus/store-catalog-reads.js';
 import { listPrice, storePrice } from '../menus/store-price.js';
+import { assignPrepaidTickets } from '../prepaid-plans/prepaid-redemptions.js';
 
 import type {
   CreateOrderItemAddOnDto,
   CreateOrderItemDto,
 } from './dto/create-order.dto.js';
 import type { FrequentItemDto } from './dto/frequent-items.dto.js';
-import type { OrderItemPriceDto } from './dto/order-quote.dto.js';
+import type { OrderQuoteResponseDto } from './dto/order-quote.dto.js';
 import {
   assertEligibleQuantities,
   modifiersPurchasedToday,
@@ -74,6 +75,7 @@ import {
   notFoundError,
   type OrderErrorCode,
 } from './order-errors.js';
+import { orderTotalsOf } from './order-totals.js';
 import { itemLeadTimeMinutes } from './prep-estimate.js';
 
 export const sectionAncestry = (
@@ -201,6 +203,9 @@ const sumModifierAdjustments = (
 ): number =>
   modifiers.reduce((sum, mod) => sum + Number(mod.priceAdjustment ?? 0), 0);
 
+const usesOwnCup = (modifiers: OrderItemModifierSnapshot[]): boolean =>
+  modifiers.some((mod) => mod.customerProvidedCup);
+
 const discountOwnCup = (
   modifiers: OrderItemModifierSnapshot[],
   basePrice: number,
@@ -229,14 +234,12 @@ const cupSealOf = (
   servingTemperatureLevel: ServingTemperatureLevel | null,
   modifiers: OrderItemModifierSnapshot[],
 ): CupSeal | null =>
-  mode === 'dineIn' ||
-  !servingTemperatureLevel ||
-  modifiers.some((mod) => mod.customerProvidedCup)
+  mode === 'dineIn' || !servingTemperatureLevel || usesOwnCup(modifiers)
     ? null
     : (modifiers.find((mod) => mod.cupSeal)?.cupSeal ??
       (hasTakeawayPackaging ? DEFAULT_CUP_SEAL : null));
 
-type Customization = Omit<CreateOrderItemDto, 'quantity'>;
+type Customization = Omit<CreateOrderItemDto, 'prepaidQuantity' | 'quantity'>;
 
 const storeModifierEntry = (
   { image: _image, ...catalogRow }: CatalogModifier,
@@ -269,6 +272,10 @@ export interface ResolvedOrderItem {
   menuSectionIds: string[];
   modifiers: OrderItemModifierSnapshot[];
   orderQuantity: number;
+  // 用預購券時每份會退的自備杯杯數；品項本身的 5 元已含在券裡，不能從 unitPrice 折
+  prepaidOwnCupCount: number;
+  // 用預購券抵掉的品項單價；不用券時為 null
+  prepaidUnitPrice: string | null;
   priceCurrency: string;
   servingTemperatureLevel: ServingTemperatureLevel | null;
   sweetnessLevel: SweetnessLevel | null;
@@ -524,13 +531,13 @@ export class OrderPricingService {
     availableAt: Date | null = null,
     userId: string | null = null,
   ): Promise<ResolvedOrderItem[]> {
-    const { limits, modifierLimits, resolveItem } = await this.itemPricer(
+    const { limits, modifierLimits, resolveLines } = await this.itemPricer(
       organizationId,
       items,
       mode,
       availableAt,
     );
-    const resolved = items.map(resolveItem);
+    const resolved = items.flatMap(resolveLines);
     if (limits.size)
       assertEligibleQuantities(
         limits,
@@ -562,6 +569,26 @@ export class OrderPricingService {
     availableAt: Date | null,
     { combineLimits = false }: { combineLimits?: boolean } = {},
   ): Promise<(ResolvedOrderItem | HttpException)[]> {
+    const resolved = await this.resolveEachOrderLines(
+      organizationId,
+      items,
+      mode,
+      availableAt,
+      { combineLimits },
+    );
+
+    return resolved.map((lines) =>
+      lines instanceof HttpException ? lines : lines[0],
+    );
+  }
+
+  private async resolveEachOrderLines(
+    organizationId: string,
+    items: CreateOrderItemDto[],
+    mode: OrderMode,
+    availableAt: Date | null,
+    { combineLimits = false }: { combineLimits?: boolean } = {},
+  ): Promise<(ResolvedOrderItem[] | HttpException)[]> {
     const pricer = await this.itemPricer(
       organizationId,
       items,
@@ -575,8 +602,8 @@ export class OrderPricingService {
     const accepted: ResolvedOrderItem[] = [];
     return items.map((item) => {
       try {
-        const resolved = pricer.resolveItem(item);
-        const counted = combineLimits ? [...accepted, resolved] : [resolved];
+        const resolved = pricer.resolveLines(item);
+        const counted = combineLimits ? [...accepted, ...resolved] : resolved;
         if (pricer.limits.size)
           assertEligibleQuantities(
             pricer.limits,
@@ -587,7 +614,7 @@ export class OrderPricingService {
             pricer.modifierLimits,
             servingsByModifierId(counted),
           );
-        accepted.push(resolved);
+        accepted.push(...resolved);
         return resolved;
       } catch (error) {
         if (isClientError(error)) return error;
@@ -600,37 +627,77 @@ export class OrderPricingService {
     organizationId: string,
     items: CreateOrderItemDto[],
     mode: OrderMode,
-  ): Promise<{ items: OrderItemPriceDto[]; subtotal: string }> {
-    const resolved = items.length
-      ? await this.resolveEachOrderItem(
-          organizationId,
-          items,
-          mode,
-          availableAtFor(mode),
-        )
-      : [];
-    return {
-      items: resolved.map((item) =>
-        item instanceof HttpException
-          ? {
-              amount: null,
-              unavailable: unavailableReasonOf(item),
-              unitPrice: null,
-            }
-          : {
-              amount: sumOrderItems([item]).toFixed(2),
-              unavailable: null,
-              unitPrice: item.unitPrice,
-            },
+    userId: string | null = null,
+  ): Promise<OrderQuoteResponseDto> {
+    const resolveLines = (requested: CreateOrderItemDto[]) =>
+      requested.length
+        ? this.resolveEachOrderLines(
+            organizationId,
+            requested,
+            mode,
+            availableAtFor(mode),
+          )
+        : [];
+    const regular = await resolveLines(
+      items.map((item) => ({ ...item, prepaidQuantity: 0 })),
+    );
+    const usesPrepaidTickets = items.some((item) => item.prepaidQuantity);
+    const priced = usesPrepaidTickets ? await resolveLines(items) : regular;
+    const assigned = await assignPrepaidTickets(
+      this.db,
+      userId,
+      priced.flatMap((lines) => (lines instanceof HttpException ? [] : lines)),
+    ).catch((error: unknown) => {
+      if (isClientError(error)) return error;
+      throw error;
+    });
+
+    // 券不夠時只有要用券的品項無法計價，其他品項的金額照樣顯示
+    const lines =
+      assigned instanceof HttpException
+        ? priced.map((resolved, index) =>
+            items[index].prepaidQuantity && Array.isArray(resolved)
+              ? assigned
+              : resolved,
+          )
+        : priced;
+    const totals = orderTotalsOf(
+      lines.flatMap((resolved) =>
+        resolved instanceof HttpException ? [] : resolved,
       ),
-      subtotal: Math.round(
-        sumOrderItems(
-          resolved.filter(
-            (item): item is ResolvedOrderItem =>
-              !(item instanceof HttpException),
-          ),
-        ),
-      ).toFixed(2),
+      assigned instanceof HttpException ? [] : assigned,
+    );
+
+    return {
+      items: lines.map((resolved, index) => {
+        const [regularLine] = [regular[index]].flat();
+        if (
+          resolved instanceof HttpException ||
+          regularLine instanceof HttpException
+        )
+          return {
+            amount: null,
+            prepaidDiscount: null,
+            unavailable: unavailableReasonOf(
+              resolved instanceof HttpException
+                ? resolved
+                : (regularLine as HttpException),
+            ),
+            unitPrice: null,
+          };
+
+        const amount = sumOrderItems(resolved);
+
+        return {
+          amount: amount.toFixed(2),
+          prepaidDiscount: (sumOrderItems([regularLine]) - amount).toFixed(2),
+          unavailable: null,
+          unitPrice: regularLine.unitPrice,
+        };
+      }),
+      ownCupCouponQuantity: totals.ownCupCouponQuantity,
+      ownCupDiscount: totals.ownCupDiscount.toFixed(2),
+      subtotal: totals.subtotal.toFixed(2),
     };
   }
 
@@ -832,8 +899,10 @@ export class OrderPricingService {
     const resolveAddOn = (
       parent: ReturnType<typeof getMenuItem>,
       addOn: CreateOrderItemAddOnDto,
+      isPrepaid: boolean,
     ): {
       amount: number;
+      isPrepaidOwnCup: boolean;
       menuSectionId: string | null;
       snapshot: OrderItemAddOnSnapshot;
     } => {
@@ -848,14 +917,16 @@ export class OrderPricingService {
         addOn.servingTemperatureLevel,
       );
       const sweetnessLevel = resolveSweetnessLevel(item, addOn.sweetnessLevel);
-      const modifiers = discountOwnCup(
-        resolveModifierSnapshots(
-          item,
-          addOn.modifiers,
-          servingTemperatureLevel,
-        ),
-        Number(basePrice),
+      const selectedModifiers = resolveModifierSnapshots(
+        item,
+        addOn.modifiers,
+        servingTemperatureLevel,
       );
+      // 套餐選項的底價由套餐券付，加購的品項照常折
+      const isCovered = isPrepaid && !!combo;
+      const modifiers = isCovered
+        ? selectedModifiers
+        : discountOwnCup(selectedModifiers, Number(basePrice));
       const amount = Number(price) + sumModifierAdjustments(modifiers);
       const cupSeal = cupSealOf(
         mode,
@@ -865,6 +936,7 @@ export class OrderPricingService {
       );
       return {
         amount,
+        isPrepaidOwnCup: isCovered && usesOwnCup(modifiers),
         menuSectionId: item.menuSectionId,
         snapshot: {
           menuItemId: item.id,
@@ -880,7 +952,10 @@ export class OrderPricingService {
       };
     };
 
-    const resolveItem = (cartItem: CreateOrderItemDto): ResolvedOrderItem => {
+    const resolveItem = (
+      cartItem: CreateOrderItemDto,
+      isPrepaid = false,
+    ): ResolvedOrderItem => {
       const item = getMenuItem(cartItem.menuItemId);
       const servingTemperatureLevel = resolveServingTemperatureLevel(
         item,
@@ -891,15 +966,17 @@ export class OrderPricingService {
         cartItem.sweetnessLevel,
       );
       const itemPrice = Number(getOfferPrice(item));
-      const itemModifiers = discountOwnCup(
-        resolveModifierSnapshots(
-          item,
-          cartItem.modifiers,
-          servingTemperatureLevel,
-        ),
-        itemPrice,
+      const selectedModifiers = resolveModifierSnapshots(
+        item,
+        cartItem.modifiers,
+        servingTemperatureLevel,
       );
-      const addOns = cartItem.addOns.map((addOn) => resolveAddOn(item, addOn));
+      const itemModifiers = isPrepaid
+        ? selectedModifiers
+        : discountOwnCup(selectedModifiers, itemPrice);
+      const addOns = cartItem.addOns.map((addOn) =>
+        resolveAddOn(item, addOn, isPrepaid),
+      );
       const itemComboGroups = comboGroupsOf(item);
       for (const group of itemComboGroups) {
         const count = comboSelectionCount(cartItem.addOns, group);
@@ -908,7 +985,7 @@ export class OrderPricingService {
       }
 
       const unitPrice =
-        itemPrice +
+        (isPrepaid ? 0 : itemPrice) +
         sumModifierAdjustments(itemModifiers) +
         addOns.reduce((sum, { amount }) => sum + amount, 0);
 
@@ -934,6 +1011,11 @@ export class OrderPricingService {
         // 訂單成立當下的幣別快照；店家日後改幣別不影響已成立的訂單
         priceCurrency,
         orderQuantity: cartItem.quantity,
+        prepaidOwnCupCount: isPrepaid
+          ? Number(usesOwnCup(itemModifiers)) +
+            addOns.filter(({ isPrepaidOwnCup }) => isPrepaidOwnCup).length
+          : 0,
+        prepaidUnitPrice: isPrepaid ? itemPrice.toFixed(2) : null,
         modifiers: itemModifiers,
         addOns: addOns.map(({ snapshot }) => snapshot),
         cupSeal: cupSealOf(
@@ -945,6 +1027,23 @@ export class OrderPricingService {
         servingTemperatureLevel,
         sweetnessLevel,
       };
+    };
+
+    const resolveLines = (
+      cartItem: CreateOrderItemDto,
+    ): ResolvedOrderItem[] => {
+      const prepaidQuantity = cartItem.prepaidQuantity ?? 0;
+      if (prepaidQuantity > cartItem.quantity)
+        throw badRequestError('prepaidQuantityInvalid');
+
+      const quantity = cartItem.quantity - prepaidQuantity;
+
+      return [
+        ...(prepaidQuantity
+          ? [resolveItem({ ...cartItem, quantity: prepaidQuantity }, true)]
+          : []),
+        ...(quantity ? [resolveItem({ ...cartItem, quantity })] : []),
+      ];
     };
 
     const limits = new Map<string, EligibleQuantityLimit>();
@@ -962,7 +1061,7 @@ export class OrderPricingService {
           name: this.localName(displayName),
         });
 
-    return { limits, modifierLimits, resolveItem };
+    return { limits, modifierLimits, resolveLines };
   }
 
   async assertMemberEligibleQuantities(

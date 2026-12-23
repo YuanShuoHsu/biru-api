@@ -61,6 +61,22 @@ describe('EcpayOrderInvoiceService 開立發票品項', () => {
     );
   });
 
+  it('整份用預購券抵掉的品項不開進發票', () => {
+    const payload = buildPayload(
+      [
+        { menuItemName: '拿鐵', orderQuantity: 1, unitPrice: '0.00' },
+        { menuItemName: '蛋糕', orderQuantity: 1, unitPrice: '80.00' },
+      ],
+      '75.00',
+    );
+
+    expect(payload.Items).toMatchObject([
+      { ItemAmount: 80, ItemName: '蛋糕', ItemSeq: 1 },
+      { ItemAmount: -5, ItemName: '折扣', ItemSeq: 2 },
+    ]);
+    expectBalanced(payload);
+  });
+
   it.each([
     [[{ orderQuantity: 3, unitPrice: '33.33' }], '100.00'],
     [[{ orderQuantity: 15, unitPrice: '4.10' }], '61.00'],

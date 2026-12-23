@@ -84,7 +84,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | SharedCartsModule     | `src/shared-carts/`     | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
 | CouponsModule         | `src/coupons/`          | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
 | PointsModule          | `src/points/`           | 會員點數交易、兌換、全品牌點數規則                                                             |
-| PrepaidPlansModule    | `src/prepaid-plans/`    | 預購券（寄杯、餐券）：方案、購買、發行與綠界票券通知                                           |
+| PrepaidPlansModule    | `src/prepaid-plans/`    | 預購券（寄杯、餐券）：方案、購買、發行、核銷與綠界票券通知                                     |
 | MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`          |
 | LeaderboardsModule    | `src/leaderboards/`     | 會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`             |
 | BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |

@@ -197,7 +197,9 @@ export class PointReportsService {
       .select({
         organizationId: order.sellerId,
         discountAmount:
-          sql<number>`COALESCE(SUM(${order.discount}), 0)`.mapWith(Number),
+          sql<number>`COALESCE(SUM(${order.discount} - COALESCE(${order.ownCupDiscount}, 0)), 0)`.mapWith(
+            Number,
+          ),
       })
       .from(userCoupon)
       .innerJoin(order, eq(order.id, userCoupon.orderId))
