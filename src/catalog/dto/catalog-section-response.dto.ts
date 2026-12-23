@@ -1,7 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
+import {
+  staffBenefitEnum,
+  type LocalizedText,
+  type StaffBenefit,
+} from '../../db/schema/enums.js';
 
 export class CatalogSectionResponseDto {
   @ApiProperty()
@@ -25,6 +29,15 @@ export class CatalogSectionResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
+
+  @ApiProperty({
+    description:
+      '其下品項算哪一種員工免費額度；null 時沿用上層分類，最上層為 null 則不適用',
+    enum: staffBenefitEnum.enumValues,
+    enumName: 'StaffBenefit',
+    nullable: true,
+  })
+  staffBenefit: StaffBenefit | null;
 
   @ApiProperty()
   sortOrder: number;

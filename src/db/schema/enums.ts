@@ -55,6 +55,9 @@ export type CupSize = (typeof cupSizeEnum.enumValues)[number];
 export const cupSealEnum = pgEnum('cup_seal', ['lid', 'film']);
 export type CupSeal = (typeof cupSealEnum.enumValues)[number];
 
+export const staffBenefitEnum = pgEnum('staff_benefit', ['meal', 'drink']);
+export type StaffBenefit = (typeof staffBenefitEnum.enumValues)[number];
+
 // https://www.fda.gov.tw/TC/PromotionalContent.aspx?id=491
 export const allergenEnum = pgEnum('allergen', [
   'Crustacean',

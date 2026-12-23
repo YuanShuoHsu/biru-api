@@ -63,17 +63,19 @@
 
 **`catalog_section`**
 
-| 欄位                        | 型別                  | 可空 | 說明                                                                 |
-| --------------------------- | --------------------- | ---- | -------------------------------------------------------------------- |
-| `id`                        | text PK               | 否   | 搬移時等於來源 `menu_section.id`                                     |
-| `owner_organization_id`     | text → `organization` | 是   | `on delete cascade`，比照 `menu.organization_id`（`menus.ts:64-66`） |
-| `parent_catalog_section_id` | text → self           | 是   | `on delete cascade`，比照 `menus.ts:88-91`                           |
-| `name`                      | jsonb `LocalizedText` | 否   |                                                                      |
-| `description`               | jsonb `LocalizedText` | 是   |                                                                      |
-| `image`                     | text                  | 是   |                                                                      |
-| `sort_order`                | integer default 0     | 否   |                                                                      |
+| 欄位                        | 型別                  | 可空 | 說明                                                                     |
+| --------------------------- | --------------------- | ---- | ------------------------------------------------------------------------ |
+| `id`                        | text PK               | 否   | 搬移時等於來源 `menu_section.id`                                         |
+| `owner_organization_id`     | text → `organization` | 是   | `on delete cascade`，比照 `menu.organization_id`（`menus.ts:64-66`）     |
+| `parent_catalog_section_id` | text → self           | 是   | `on delete cascade`，比照 `menus.ts:88-91`                               |
+| `name`                      | jsonb `LocalizedText` | 否   |                                                                          |
+| `description`               | jsonb `LocalizedText` | 是   |                                                                          |
+| `image`                     | text                  | 是   |                                                                          |
+| `staff_benefit`             | enum `staff_benefit`  | 是   | 其下品項算員工餐（`meal`）或員工飲料（`drink`）的免費額度；null 沿用上層 |
+| `sort_order`                | integer default 0     | 否   |                                                                          |
 
 索引：`owner_organization_id`、`parent_catalog_section_id`。
+`staff_benefit` 只有平台管理員能設定，門市不能替自己的獨家分類設定（員工福利全品牌統一，#716）；獨家分類仍沿用上層品牌分類的設定。
 服務層規則：獨家分類的上層只能是品牌分類或同一門市的獨家分類；還有品項或子分類的分類不能刪除。
 
 **`catalog_item`**
