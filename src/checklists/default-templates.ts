@@ -31,6 +31,13 @@ const fryingOil: ChecklistTemplateItemInputDto = {
   maxValue: 24.9,
 };
 
+const cash = (label: string): ChecklistTemplateItemInputDto => ({
+  label,
+  type: 'number',
+  unit: '元',
+  minValue: 0,
+});
+
 export const DEFAULT_CHECKLIST_TEMPLATES: CreateChecklistTemplateDto[] = [
   {
     name: '開店',
@@ -53,6 +60,7 @@ export const DEFAULT_CHECKLIST_TEMPLATES: CreateChecklistTemplateDto[] = [
         '確認取餐看板有畫面，發票機有電、有紙',
         '把賣完的品項改成「售完」，補到貨的改回「供應中」',
       ),
+      cash('點錢櫃現金'),
     ],
   },
   {
@@ -77,6 +85,9 @@ export const DEFAULT_CHECKLIST_TEMPLATES: CreateChecklistTemplateDto[] = [
         '掃拖座位區、吧台和廚房的地板',
         '倒垃圾、廚餘和回收，洗乾淨垃圾桶並蓋好',
         '再看一次冰箱，門有關好、溫度正常',
+      ),
+      cash('點錢櫃現金，點完留下固定的零錢，其餘上鎖收好'),
+      ...checks(
         '關掉爐台、油炸機、烤箱、排油煙機、照明和空調，冰箱、製冰機和網路設備不關',
         '門窗上鎖',
       ),

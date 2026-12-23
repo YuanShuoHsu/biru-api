@@ -227,7 +227,11 @@ import {
   BOARD_WINDOW_MS,
   PUBLIC_BOARD_MIN_WINDOW_MS,
 } from './order-board-window.js';
-import { paymentUnavailableReason } from './payment-availability.js';
+import {
+  type CashCollector,
+  cashCollectorOf,
+  paymentUnavailableReason,
+} from './payment-availability.js';
 import { pickupHoursError } from './pickup-hours.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import { orderPrepMinutes } from './prep-estimate.js';
@@ -569,16 +573,23 @@ export class OrdersService {
     });
     if (!found) throw notFoundError('orderNotFound');
 
-    const [expectedPoints, ownCupOrderIds, refundedAmounts, returnedPayments] =
-      await Promise.all([
-        this.pointsService.expectedPoints([found.id]),
-        this.ownCupOrderIdsOf([found.id]),
-        this.findRefundedAmounts([found.id]),
-        this.findReturnedPayments([found.id]),
-      ]);
+    const [
+      cashCollector,
+      expectedPoints,
+      ownCupOrderIds,
+      refundedAmounts,
+      returnedPayments,
+    ] = await Promise.all([
+      found.paymentMethod === 'Cash' ? this.findCashCollector(sellerId) : null,
+      this.pointsService.expectedPoints([found.id]),
+      this.ownCupOrderIdsOf([found.id]),
+      this.findRefundedAmounts([found.id]),
+      this.findReturnedPayments([found.id]),
+    ]);
 
     return {
       ...toActiveInvoice(found),
+      cashCollector,
       customerProvidedCup: ownCupOrderIds.has(found.id),
       expectedPoints: expectedPoints.get(found.id) ?? null,
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
@@ -688,27 +699,45 @@ export class OrdersService {
     context: { isTablet: boolean; mode: OrderMode },
   ): Promise<PaymentAvailabilityResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
-    const hasCashDevice = await this.hasActiveCashDevice(org.id);
+    const cashCollector = await this.findCashCollector(org.id);
 
     return paymentMethodEnum.enumValues.map((paymentMethod) => ({
       paymentMethod,
       unavailableReason: paymentUnavailableReason(paymentMethod, {
         ...context,
-        hasCashDevice,
+        cashCollector,
       }),
     }));
   }
 
-  private async hasActiveCashDevice(organizationId: string): Promise<boolean> {
-    const device = await this.db.query.cashDevice.findFirst({
-      columns: { id: true },
-      where: and(
-        eq(cashDevice.organizationId, organizationId),
-        eq(cashDevice.status, 'active'),
-      ),
+  private async findCashCollector(
+    organizationId: string,
+  ): Promise<CashCollector | null> {
+    const collectors = await this.findCashCollectors([organizationId]);
+
+    return collectors.get(organizationId) ?? null;
+  }
+
+  private async findCashCollectors(
+    organizationIds: string[],
+  ): Promise<Map<string, CashCollector | null>> {
+    if (!organizationIds.length) return new Map();
+
+    const devices = await this.db.query.cashDevice.findMany({
+      columns: { organizationId: true, status: true },
+      where: inArray(cashDevice.organizationId, organizationIds),
     });
 
-    return !!device;
+    return new Map(
+      organizationIds.map((id) => [
+        id,
+        cashCollectorOf(
+          devices
+            .filter(({ organizationId }) => organizationId === id)
+            .map(({ status }) => status),
+        ),
+      ]),
+    );
   }
 
   private async resolvePickupTime(
@@ -813,8 +842,8 @@ export class OrdersService {
     if (org.closedAt) throw organizationClosedError();
 
     const unavailableReason = paymentUnavailableReason(dto.payment, {
-      hasCashDevice:
-        dto.payment === 'Cash' && (await this.hasActiveCashDevice(org.id)),
+      cashCollector:
+        dto.payment === 'Cash' ? await this.findCashCollector(org.id) : null,
       isTablet: !!tablet,
       mode: dto.mode,
     });
@@ -1374,17 +1403,34 @@ export class OrdersService {
     ]);
 
     const orderIds = data.map(({ id }) => id);
-    const [expectedPoints, ownCupOrderIds, refundedAmounts, returnedPayments] =
-      await Promise.all([
-        this.pointsService.expectedPoints(orderIds),
-        this.ownCupOrderIdsOf(orderIds),
-        this.findRefundedAmounts(orderIds),
-        this.findReturnedPayments(orderIds),
-      ]);
+    const cashSellerIds = [
+      ...new Set(
+        data
+          .filter(({ paymentMethod }) => paymentMethod === 'Cash')
+          .map(({ seller }) => seller.id),
+      ),
+    ];
+    const [
+      cashCollectors,
+      expectedPoints,
+      ownCupOrderIds,
+      refundedAmounts,
+      returnedPayments,
+    ] = await Promise.all([
+      this.findCashCollectors(cashSellerIds),
+      this.pointsService.expectedPoints(orderIds),
+      this.ownCupOrderIdsOf(orderIds),
+      this.findRefundedAmounts(orderIds),
+      this.findReturnedPayments(orderIds),
+    ]);
 
     return {
       data: data.map((found) => ({
         ...toActiveInvoice(found),
+        cashCollector:
+          found.paymentMethod === 'Cash'
+            ? (cashCollectors.get(found.seller.id) ?? null)
+            : null,
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
         paymentIntegration: paymentIntegrationOf(found.paymentMethod),

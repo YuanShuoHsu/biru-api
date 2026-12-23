@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { PrintJobDto } from '../../printers/dto/printer.dto.js';
 
+import { type CashCollector, cashCollectors } from '../payment-availability.js';
+
 import {
   ecpayIntegrationEnum,
   type EcpayIntegration,
@@ -274,6 +276,15 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
   'sellerId',
   'userId',
 ] as const) {
+  @ApiProperty({
+    description:
+      '現金由誰收：cashDevice 為現金機台，staff 為店員（門市沒有登記現金機台）。不是付現，或門市的現金機台都停用時為 null',
+    enum: cashCollectors,
+    enumName: 'CashCollector',
+    nullable: true,
+  })
+  cashCollector: CashCollector | null;
+
   @ApiProperty({
     description: '有還沒全部退款的自備杯飲品，客人要把杯子交給店員',
   })
