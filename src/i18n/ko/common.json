@@ -309,6 +309,7 @@
     "importRowsInvalid": "일부 행에 오류가 있어 파일 전체를 저장하지 않았습니다. 수정한 뒤 다시 가져와 주세요",
     "importSupplierNotFound": "이 이름의 공급업체를 찾을 수 없습니다. 먼저 공급업체를 만들거나 이름을 확인해 주세요",
     "importUnitCodeOnUpdate": "기존 식재료의 계량 단위는 가져오기로 변경할 수 없습니다. 재고와 레시피 사용량은 환산되지 않으므로 관리자 페이지에서 해당 식재료를 편집해 주세요",
+    "importUnlimitedStockRecount": "재고 무제한인 기존 식재료는 재고를 함께 다시 실사해야 하므로 가져오기로 재고 추적으로 되돌릴 수 없습니다. 관리자 페이지에서 해당 식재료를 편집해 주세요",
     "importValueInvalid": "'{column}' 열의 값이 올바르지 않습니다"
   },
   "inventory": {

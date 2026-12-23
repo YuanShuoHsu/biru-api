@@ -914,22 +914,41 @@ describe('食材庫存批次與先到期先出', () => {
       expect(await deductionCosts()).toEqual(['0.150000']);
     });
 
-    it('換計量單位並重新盤點後，扣量取新規格的進價', async () => {
+    it.each(['5', '1000'])(
+      '換計量單位並重新盤點成 %s 後，扣量取新規格的進價',
+      async (inventoryLevel) => {
+        await receive('1000');
+
+        await ingredients.update('milk', {
+          eligibleQuantity: '1',
+          eligibleQuantityUnitCode: 'H87',
+          inventoryLevel,
+          price: '20',
+          unitCode: 'H87',
+        });
+        const wasted = await service.waste('milk', {
+          quantity: '1',
+          wasteReason: 'other',
+        });
+
+        expect(wasted.unitCost).toBe('20.000000');
+        await expectInvariant();
+      },
+    );
+
+    it('換計量單位並盤點成 0 後，沒有剩餘的批次', async () => {
       await receive('1000');
 
       await ingredients.update('milk', {
         eligibleQuantity: '1',
         eligibleQuantityUnitCode: 'H87',
-        inventoryLevel: '5',
-        price: '20',
+        inventoryLevel: '0',
         unitCode: 'H87',
       });
-      const wasted = await service.waste('milk', {
-        quantity: '1',
-        wasteReason: 'other',
-      });
 
-      expect(wasted.unitCost).toBe('20.000000');
+      expect((await lots()).map(({ remaining }) => remaining)).toEqual([
+        '0.000',
+      ]);
       await expectInvariant();
     });
 

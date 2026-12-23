@@ -398,6 +398,26 @@ describe('IngredientImportService', () => {
     ]);
   });
 
+  it('不限量的既有食材改回追蹤時拒絕，沒有重新盤點的庫存不可信', async () => {
+    await db
+      .update(ingredient)
+      .set({ unlimitedStock: true })
+      .where(eq(ingredient.id, 'milk'));
+    const file = csv(
+      `${HEADER},unlimitedStock`,
+      `${NAMES('牛奶')},GRM,95,936,GRM,FALSE`,
+    );
+
+    expect((await run(file, { dryRun: true })).rows).toMatchObject([
+      {
+        action: 'error',
+        errors: [
+          { code: 'importUnlimitedStockRecount', column: 'unlimitedStock' },
+        ],
+      },
+    ]);
+  });
+
   it('新增的食材依 CSV 順序排在最前面，沒有變更的更新列不記異動', async () => {
     const { rows } = await run(
       csv(

@@ -405,6 +405,7 @@ export type I18nTranslations = {
             "importRowsInvalid": string;
             "importSupplierNotFound": string;
             "importUnitCodeOnUpdate": string;
+            "importUnlimitedStockRecount": string;
             "importValueInvalid": string;
         };
         "inventory": {
