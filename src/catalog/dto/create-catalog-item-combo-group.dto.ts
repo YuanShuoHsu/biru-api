@@ -19,7 +19,8 @@ import {
 } from 'class-validator';
 
 import { MAX_ORDER_ITEM_OPTIONS } from '../../common/constants/order-item.js';
-import { CreateModifierGroupDto } from '../../menus/dto/create-modifier-group.dto.js';
+
+import { CreateCatalogModifierGroupDto } from './create-catalog-modifier-group.dto.js';
 
 export class CatalogItemComboChoiceDto {
   @ApiPropertyOptional({
@@ -51,7 +52,7 @@ export class CatalogItemComboChoiceDto {
 }
 
 export class CreateCatalogItemComboGroupDto extends PickType(
-  CreateModifierGroupDto,
+  CreateCatalogModifierGroupDto,
   ['displayName'],
 ) {
   @ApiPropertyOptional({
