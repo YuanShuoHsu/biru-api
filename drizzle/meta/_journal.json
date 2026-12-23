@@ -2738,6 +2738,13 @@
       "when": 1798049968484,
       "tag": "0390_member_barcode",
       "breakpoints": true
+    },
+    {
+      "idx": 391,
+      "version": "7",
+      "when": 1798051594361,
+      "tag": "0391_tablet_member_approval",
+      "breakpoints": true
     }
   ]
 }

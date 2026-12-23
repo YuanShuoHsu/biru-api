@@ -21,6 +21,7 @@ export const UNTRACKED_TABLES = [
   'push_subscription',
   'push_subscription_target',
   'member_barcode',
+  'tablet_member_approval',
   'tablet_member_grant',
   'tablet_pairing',
   'donate_code',

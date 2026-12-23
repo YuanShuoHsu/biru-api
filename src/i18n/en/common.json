@@ -1055,7 +1055,8 @@
     "tabletNotPaired": "This tablet isn't paired. Pair it again",
     "tabletPurposeNotAllowed": "This tablet can't be used for this",
     "tabletMemberGrantInvalid": "The member confirmation is no longer valid. Confirm the member again",
-    "tabletMemberGrantCartChanged": "The items have changed. Confirm the member again"
+    "tabletMemberGrantCartChanged": "The items have changed. Confirm the member again",
+    "tabletMemberApprovalNotFound": "This approval has expired or is already done. Get a new QR code on the tablet"
   },
   "waitlist": {
     "guest": {

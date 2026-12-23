@@ -62,7 +62,7 @@ describe('每天凌晨 3 點清除過期資料', () => {
     vi.useRealTimers();
   });
 
-  it('只清除過期的登入、驗證碼、平板綁定代碼和平板會員授權', async () => {
+  it('只清除過期的登入、驗證碼、平板綁定代碼、平板會員授權和核准', async () => {
     await client.exec(`
       insert into session (id, user_id, token, expires_at, updated_at) values
         ('expired', 'amy', 'a', '2026-12-23T18:59:59', now()),
@@ -78,6 +78,9 @@ describe('每天凌晨 3 點清除過期資料', () => {
       insert into tablet_member_grant (id, tablet_device_id, user_id, cart_hash, expires_at) values
         ('expired', 'tablet', 'amy', 'a', '2026-12-23T18:59:59'),
         ('valid', 'tablet', 'amy', 'b', '2026-12-23T19:00:01');
+      insert into tablet_member_approval (id, tablet_device_id, token_hash, cart, expires_at) values
+        ('expired', 'tablet', 'a', '{}', '2026-12-23T18:59:59'),
+        ('valid', 'tablet', 'b', '{}', '2026-12-23T19:00:01');
     `);
 
     await service.handleCleanupCron();
@@ -86,6 +89,7 @@ describe('每天凌晨 3 點清除過期資料', () => {
     expect(await idsIn('verification')).toEqual(['valid']);
     expect(await idsIn('tablet_pairing')).toEqual(['valid']);
     expect(await idsIn('tablet_member_grant')).toEqual(['valid']);
+    expect(await idsIn('tablet_member_approval')).toEqual(['valid']);
   });
 
   it('會員條碼核銷紀錄保存一年', async () => {
