@@ -39,6 +39,8 @@ export const staffDiscountOf = async (
     lineTotals.reduce((sum, amount) => sum + amount, 0) * (1 - discountRate),
   );
 
+  if (discount <= 0) return null;
+
   return {
     discount,
     employeeId: employee.id,

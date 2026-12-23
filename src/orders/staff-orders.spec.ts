@@ -18,6 +18,7 @@ import { issueOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { OrdersService } from './orders.service.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
+import { staffDiscountOf } from './staff-discount.js';
 
 const ORG = 'org';
 const SLUG = 'biru';
@@ -26,6 +27,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 describe('員工在自己門市點餐', () => {
   let client: PGlite;
+  let db: DrizzleDB;
   let leaderboards: LeaderboardsService;
   let orders: OrdersService;
 
@@ -34,7 +36,7 @@ describe('員工在自己門市點餐', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    const db = pglite as unknown as DrizzleDB;
+    db = pglite as unknown as DrizzleDB;
     const events = new EventEmitter2();
     const pricing = new OrderPricingService(db);
     const points = new PointsService(
@@ -193,6 +195,31 @@ describe('員工在自己門市點餐', () => {
 
     expect(created.total).toBe('150.00');
     expect(await staffEmployeeIdOf(created.id)).toBeNull();
+  });
+
+  it('用預購券的份不折，沒有其他要付的錢就不算員工訂單', async () => {
+    await employ();
+    const covered = {
+      orderQuantity: 1,
+      prepaidUnitPrice: '100.00',
+      unitPrice: '20.00',
+    };
+    const paid = {
+      orderQuantity: 1,
+      prepaidUnitPrice: null,
+      unitPrice: '50.00',
+    };
+
+    await expect(
+      staffDiscountOf(db, ORG, 'amy', [covered, paid]),
+    ).resolves.toEqual({
+      discount: 8,
+      employeeId: 'emp',
+      itemDiscounts: [0, 8],
+    });
+    await expect(
+      staffDiscountOf(db, ORG, 'amy', [covered]),
+    ).resolves.toBeNull();
   });
 
   it('使用優惠碼時只折優惠碼，算一般訂單', async () => {
