@@ -70,6 +70,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { order } from '../../db/schema/orders.js';
+import { refund } from '../../db/schema/refunds.js';
 import { user } from '../../db/schema/users.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
@@ -605,7 +606,23 @@ export class EcpayOrderInvoiceService {
           })
           .where(eq(invoice.id, data.id))
           .returning();
-        if (!reissues) return voided;
+        if (!reissues) {
+          await tx
+            .update(refund)
+            .set({
+              invoiceAction: 'voided',
+              invoiceError: null,
+              invoiceRetryAt: null,
+            })
+            .where(
+              and(
+                eq(refund.orderId, orderId),
+                eq(refund.invoiceAction, 'failed'),
+              ),
+            );
+
+          return voided;
+        }
 
         const [created] = await tx
           .insert(invoice)

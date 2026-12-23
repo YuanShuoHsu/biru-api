@@ -9,6 +9,7 @@ import * as schema from '../../db/schema/index.js';
 import { invoice } from '../../db/schema/invoices.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
+import { EcpayAttentionService } from './ecpay-attention.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 
 describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
@@ -150,15 +151,17 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
 
 describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () => {
   let client: PGlite;
+  let db: DrizzleDB;
   let service: EcpayOrderInvoiceService;
   const invalidInvoice = vi.fn();
 
   beforeAll(async () => {
     client = createPGlite();
-    const db = drizzle(client, { schema });
-    await migrate(db, { migrationsFolder: './drizzle' });
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
     service = new EcpayOrderInvoiceService(
-      db as unknown as DrizzleDB,
+      db,
       {} as never,
       {} as never,
       {} as never,
@@ -209,5 +212,25 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
         .map(({ status }) => status)
         .sort(),
     ).toEqual(statuses);
+  });
+
+  it('全額退款時沒處理成的發票，手動作廢後不再列為待處理', async () => {
+    await client.exec(`
+      insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, payment_date, order_status)
+      values ('refunded', '{"name":"客人"}', 'dineIn', 'refunded', 'Cash', 'biru', 100, now(), 'OrderReturned');
+      insert into invoice (id, order_id, type, status, invoice_number, invoice_date)
+      values ('refunded', 'refunded', 'personal', 'issued', 'AB12345678', now());
+      insert into refund (id, order_id, amount, scope, channel, status, reason_code, invoice_action, invoice_error, created_at)
+      values ('refunded', 'refunded', 100, 'full', 'manual', 'settled', 'other', 'failed', '綠界拒絕', now() - interval '1 day');
+    `);
+    const attention = new EcpayAttentionService(db);
+    const listed = async () =>
+      (await attention.findByOrganization('biru')).map(({ type }) => type);
+
+    expect(await listed()).toEqual(['invoiceSettlementFailed']);
+
+    await service.voidForOrder('biru', 'refunded', { reason: '訂單退款' });
+
+    expect(await listed()).toEqual([]);
   });
 });
