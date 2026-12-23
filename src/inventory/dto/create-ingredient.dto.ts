@@ -1,7 +1,7 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
   ArrayUnique,
@@ -18,10 +18,13 @@ import {
   IsUrl,
   Matches,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+
+import { trim } from '../../common/utils/trim.js';
 
 import {
   BASE_UNIT_CODES,
@@ -190,6 +193,8 @@ export class CreateIngredientDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 
   @ApiPropertyOptional({
