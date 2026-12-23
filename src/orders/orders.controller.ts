@@ -30,6 +30,7 @@ import {
 import type { Request, Response } from 'express';
 
 import { I18nLang } from 'nestjs-i18n';
+import type { Auth } from '../auth/index.js';
 import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
@@ -91,7 +92,7 @@ import {
   setOrderQrSessionCookie,
 } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
-import { OrdersService } from './orders.service.js';
+import { OrdersService, toOrderViewer } from './orders.service.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 
 @AllowAnonymous()
@@ -285,12 +286,12 @@ export class OrdersController {
     @Param('organizationSlug') organizationSlug: string,
     @Param('orderId') orderId: string,
     @Query('accessToken') accessToken: string | undefined,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<OrderReceiptResponseDto> {
     return this.ordersService.getOrder(
       organizationSlug,
       orderId,
-      session?.user ?? null,
+      toOrderViewer(session),
       accessToken || null,
     );
   }

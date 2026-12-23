@@ -861,7 +861,7 @@ describe('EventsGateway room joins', () => {
       expect(context.rooms.has('order:o1')).toBe(true);
       expect(context.canReadOrderById).toHaveBeenCalledWith(
         'o1',
-        { id: 'staff' },
+        { id: 'staff', role: undefined, hasTwoFactorSession: true },
         null,
       );
     },

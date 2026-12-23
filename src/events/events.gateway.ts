@@ -49,7 +49,7 @@ import type { OrderMenuResponseDto } from '../menus/dto/order-menu-response.dto.
 import { findOrganizationRoles } from '../menus/guards/organization-roles.js';
 import { PublicMenusService } from '../menus/menus-public.service.js';
 import type { PrepEstimateResponseDto } from '../orders/dto/prep-estimate-response.dto.js';
-import { OrdersService } from '../orders/orders.service.js';
+import { OrdersService, toOrderViewer } from '../orders/orders.service.js';
 import { PrepEstimateService } from '../orders/prep-estimate.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { isValidTabletSocketToken } from '../tablets/tablet-credentials.js';
@@ -232,10 +232,7 @@ export class EventsGateway implements OnGatewayConnection {
         });
         return this.ordersService.canReadOrderById(
           orderId,
-          session && {
-            id: session.user.id,
-            role: session.user.role ?? undefined,
-          },
+          toOrderViewer(session),
           accessToken ?? null,
         );
       },

@@ -12,6 +12,7 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
+import type { Auth } from '../auth/index.js';
 import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
@@ -22,6 +23,7 @@ import {
   UpsertOrderReviewDto,
 } from './dto/order-review.dto.js';
 import { OrderReviewsService } from './order-reviews.service.js';
+import { toOrderViewer } from './orders.service.js';
 
 @AllowAnonymous()
 @ApiTags('orders')
@@ -40,12 +42,12 @@ export class OrderReviewsController {
     @Param('organizationSlug') organizationSlug: string,
     @Param('orderId') orderId: string,
     @Query('accessToken') accessToken: string | undefined,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<OrderReviewResponseDto | null> {
     return this.orderReviewsService.getReview(
       organizationSlug,
       orderId,
-      session?.user ?? null,
+      toOrderViewer(session),
       accessToken || null,
     );
   }
@@ -64,13 +66,13 @@ export class OrderReviewsController {
     @Param('organizationSlug') organizationSlug: string,
     @Param('orderId') orderId: string,
     @Query('accessToken') accessToken: string | undefined,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Body() dto: UpsertOrderReviewDto,
   ): Promise<OrderReviewResponseDto> {
     return this.orderReviewsService.upsertReview(
       organizationSlug,
       orderId,
-      session?.user ?? null,
+      toOrderViewer(session),
       accessToken || null,
       dto,
     );
