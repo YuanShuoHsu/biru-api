@@ -121,8 +121,11 @@ describe('InvoiceReconciliationService.reconcile', () => {
       ecpayAmount: 105,
       differences: [],
     });
-    expect(await reconciliationOf('org', '2026-09')).toBeNull();
-    expect(await reconciliationOf('quiet')).toBeNull();
+    const nothingIssued = { biruCount: 0, ecpayCount: 0, differences: [] };
+    expect(await reconciliationOf('org', '2026-09')).toMatchObject(
+      nothingIssued,
+    );
+    expect(await reconciliationOf('quiet')).toMatchObject(nothingIssued);
     expect(logged).not.toHaveBeenCalled();
   });
 

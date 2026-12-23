@@ -125,13 +125,6 @@ export class InvoiceReconciliationService {
     const results = await this.compare(listed, issuedInRange, (at) =>
       Boolean(at && at >= since && at < checkedUntil),
     );
-    const saved = await this.db
-      .select({ organizationId: invoiceReconciliation.organizationId })
-      .from(invoiceReconciliation)
-      .where(eq(invoiceReconciliation.period, period));
-    for (const { organizationId } of saved)
-      if (!results.has(organizationId))
-        results.set(organizationId, emptyResult());
 
     let differences = 0;
     for (const [organizationId, result] of results) {
@@ -202,7 +195,12 @@ export class InvoiceReconciliationService {
       ),
     );
 
-    const results = new Map<string, StoreResult>();
+    const stores = await this.db
+      .select({ id: organization.id })
+      .from(organization);
+    const results = new Map<string, StoreResult>(
+      stores.map(({ id }) => [id, emptyResult()]),
+    );
     const resultOf = (organizationId: string) => {
       const result = results.get(organizationId) ?? emptyResult();
       results.set(organizationId, result);
@@ -270,12 +268,8 @@ export class InvoiceReconciliationService {
       result.differences.push(difference);
     }
 
-    if (unmatched.length) {
-      const stores = await this.db
-        .select({ id: organization.id })
-        .from(organization);
-      for (const { id } of stores) resultOf(id).differences.push(...unmatched);
-    }
+    for (const { differences } of results.values())
+      differences.push(...unmatched);
 
     return results;
   }

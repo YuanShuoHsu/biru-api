@@ -208,7 +208,7 @@ export class InvoicePeriodReportResponseDto {
 
   @ApiProperty({
     description:
-      '和綠界發票清單的核對結果，每天清晨更新本期與前一期；尚未核對過為 null。只核對發票，不核對折讓：綠界沒有可依日期列出折讓的 API',
+      '和綠界發票清單的核對結果，每天清晨更新本期與前一期；還沒成功核對過為 null。只核對發票，不核對折讓：綠界沒有可依日期列出折讓的 API',
     nullable: true,
     type: InvoiceReconciliationDto,
   })

@@ -367,7 +367,9 @@ export class TasksService {
       const differences = await this.invoiceReconciliationService.reconcile();
 
       if (differences)
-        this.logger.warn(`和綠界核對發票發現 ${differences} 筆差異`);
+        this.logger.warn(
+          `和綠界核對發票發現差異（各門市合計 ${differences} 筆）`,
+        );
     } catch (error) {
       this.logger.error('和綠界核對發票失敗', error);
     }
