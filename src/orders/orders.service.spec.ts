@@ -16,6 +16,7 @@ import {
 } from '../inventory/inventory-transactions.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import type { PointsService } from '../points/points.service.js';
+import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import { issueOrderQrSession } from './order-qr-token.js';
@@ -63,6 +64,17 @@ const sessionOf = (
   organizationId = ORG_ID,
   qrSecret = QR_SECRET,
 ) => issueOrderQrSession(organizationId, qrSecret, mode, tableNumber).value;
+
+const tabletOf = (overrides: Partial<PairedTablet> = {}): PairedTablet => ({
+  id: 'tablet',
+  name: '櫃檯左',
+  purpose: 'order',
+  organizationId: ORG_ID,
+  organizationSlug: 'slug',
+  organizationName: 'Biru',
+  dineInTableCount: 12,
+  ...overrides,
+});
 
 const fingerprintOf = (dto: CreateOrderDto) =>
   createHash('sha256').update(JSON.stringify(dto)).digest('hex');
@@ -333,17 +345,17 @@ describe('OrdersService.createOrder', () => {
             null,
             'zh-TW',
             null,
-            sessionOf('counter'),
             undefined,
-            true,
+            undefined,
+            tabletOf(),
           ),
         ).rejects.toThrow('cardUnavailableOnTablet');
         expect(db.transaction).not.toHaveBeenCalled();
       },
     );
 
-    it('店內平板可以送出掃碼付款', async () => {
-      const { service } = createService();
+    it('店內平板不必掃店內 QR code 就能送出掃碼付款，並記下是哪台平板', async () => {
+      const { inserted, service } = createService();
 
       await expect(
         service.createOrder(
@@ -352,12 +364,70 @@ describe('OrdersService.createOrder', () => {
           null,
           'zh-TW',
           null,
-          sessionOf('counter'),
           undefined,
-          true,
+          undefined,
+          tabletOf(),
         ),
       ).resolves.toMatchObject({ id: 'receipt' });
+      expect(inserted.get(order)).toMatchObject({
+        mode: 'counter',
+        tabletDeviceId: 'tablet',
+      });
     });
+
+    it('店內平板內用選桌號就能下單', async () => {
+      const { inserted, service } = createService();
+
+      await service.createOrder(
+        'slug',
+        dtoOf({ mode: 'dineIn', payment: 'Cash', tableNumber: 7 }),
+        null,
+        'zh-TW',
+        null,
+        undefined,
+        undefined,
+        tabletOf(),
+      );
+
+      expect(inserted.get(order)).toMatchObject({
+        tableNumber: 7,
+        tabletDeviceId: 'tablet',
+      });
+    });
+
+    it.each([
+      ['別店的平板', 'counter', undefined, { organizationId: 'other-org' }],
+      ['候位取號機', 'counter', undefined, { purpose: 'waitlist' }],
+      ['得來速', 'driveThru', undefined, {}, 'modeUnavailableOnTablet'],
+      ['自取', 'pickup', undefined, {}, 'modeUnavailableOnTablet'],
+      ['沒選桌號', 'dineIn', undefined, {}, 'tableNumberOutOfRange'],
+      ['不存在的桌號', 'dineIn', 13, {}, 'tableNumberOutOfRange'],
+    ] as const)(
+      '平板送單：%s會被擋',
+      async (
+        _,
+        mode,
+        tableNumber,
+        tablet,
+        code: string = 'tabletPurposeNotAllowed',
+      ) => {
+        const { db, service } = createService();
+
+        await expect(
+          service.createOrder(
+            'slug',
+            dtoOf({ mode, payment: 'TWQR', tableNumber }),
+            null,
+            'zh-TW',
+            null,
+            mode === 'counter' ? sessionOf('counter') : undefined,
+            undefined,
+            tabletOf(tablet),
+          ),
+        ).rejects.toMatchObject({ response: { code } });
+        expect(db.transaction).not.toHaveBeenCalled();
+      },
+    );
 
     it('非自取帶 pickupTime 會被擋', async () => {
       const { service } = createService();

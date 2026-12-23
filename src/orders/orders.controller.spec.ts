@@ -1,3 +1,4 @@
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
 
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
@@ -9,6 +10,7 @@ import { OrdersController } from './orders.controller.js';
 import type { OrdersService } from './orders.service.js';
 
 describe('OrdersController 店內平板', () => {
+  const tablet = { id: 'tablet' };
   const createOrder = vi.fn().mockResolvedValue({ id: 'order' });
   const findPaymentMethods = vi.fn().mockResolvedValue([]);
   const controller = new OrdersController(
@@ -21,7 +23,7 @@ describe('OrdersController 店內平板', () => {
     {} as never,
     {
       findByCredential: vi.fn((credential: unknown) =>
-        Promise.resolve(credential === 'paired' ? { id: 'tablet' } : null),
+        Promise.resolve(credential === 'paired' ? tablet : null),
       ),
     } as unknown as TabletsService,
   );
@@ -39,7 +41,7 @@ describe('OrdersController 店內平板', () => {
     [{ [TABLET_DEVICE_COOKIE]: 'revoked' }, false],
     [{}, false],
   ])(
-    'cookie %o 查詢付款方式與送單都以 isTablet=%s 判斷',
+    'cookie %o 查詢付款方式與送單都以 isTablet=%s 判斷，平板送單不帶登入會員',
     async (cookies, isTablet) => {
       const req = { cookies } as Request;
 
@@ -49,7 +51,7 @@ describe('OrdersController 店內平板', () => {
         { mode: 'counter' } as CreateOrderDto,
         null,
         'zh-TW',
-        null,
+        { user: { id: 'user' } } as UserSession,
         req,
         {} as Response,
       );
@@ -58,7 +60,8 @@ describe('OrdersController 店內平板', () => {
         isTablet,
         mode: 'counter',
       });
-      expect(createOrder.mock.lastCall?.[7]).toBe(isTablet);
+      expect(createOrder.mock.lastCall?.[2]).toBe(isTablet ? null : 'user');
+      expect(createOrder.mock.lastCall?.[7]).toBe(isTablet ? tablet : null);
     },
   );
 });

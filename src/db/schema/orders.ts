@@ -28,6 +28,7 @@ import { invoice } from './invoices.js';
 import { organization } from './organizations.js';
 import { prepaidPlan, prepaidPurchase } from './prepaid-plans.js';
 import type { SharedCartAvatar } from './shared-carts.js';
+import { tabletDevice } from './tablets.js';
 import { user } from './users.js';
 
 // counter＝現場外帶、pickup＝線上外帶；kiosk 是收現金的機台不是點餐模式，故不在此列
@@ -168,6 +169,9 @@ export const order = pgTable(
       (): AnyPgColumn => prepaidPlan.id,
       { onDelete: 'restrict' },
     ),
+    tabletDeviceId: text('tablet_device_id').references(() => tabletDevice.id, {
+      onDelete: 'restrict',
+    }),
     // https://schema.org/customer
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',
@@ -193,6 +197,7 @@ export const order = pgTable(
     index('order_prepaidPlanId_idx')
       .on(table.prepaidPlanId)
       .where(sql`${table.prepaidPlanId} is not null`),
+    index('order_tabletDeviceId_idx').on(table.tabletDeviceId),
     index('order_sellerId_pointsUnsettled_idx')
       .on(table.sellerId)
       .where(
