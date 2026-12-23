@@ -263,7 +263,11 @@ export class PrepaidPurchasesService {
       .leftJoin(order, eq(order.id, orderItem.orderId))
       .leftJoin(organization, eq(organization.id, order.sellerId))
       .where(eq(prepaidTicket.orderId, orderId))
-      .orderBy(asc(prepaidTicket.type), asc(prepaidTicket.id));
+      .orderBy(
+        asc(prepaidTicket.type),
+        asc(prepaidTicket.ticketNo),
+        asc(prepaidTicket.id),
+      );
 
     return tickets.map(
       ({
