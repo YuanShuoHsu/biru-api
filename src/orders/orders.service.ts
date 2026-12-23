@@ -159,6 +159,8 @@ import {
   sharedCartOrderOf,
   type SharedCartCookies,
 } from '../shared-carts/shared-carts.service.js';
+import { assertTabletFor } from '../tablets/assert-tablet-for.js';
+import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import { type AdminOrderBoardColumnDto } from './dto/admin-order-board-response.dto.js';
 import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
@@ -749,7 +751,7 @@ export class OrdersService {
     idempotencyKey: string | null,
     qrSessionValue?: string,
     sharedCartCookies?: SharedCartCookies,
-    isTablet = false,
+    tablet: PairedTablet | null = null,
   ): Promise<OrderReceiptResponseDto> {
     if (
       paymentIntegrationOf(dto.payment) === 'embedded' &&
@@ -765,11 +767,20 @@ export class OrdersService {
 
     const org = await this.getOrgBySlug(organizationSlug);
 
+    if (tablet) {
+      assertTabletFor(tablet, org.id, 'order');
+      if (!isDineIn && dto.mode !== 'counter')
+        throw badRequestError('modeUnavailableOnTablet');
+      if (isDineIn && !isOpenDineInTable(org.dineInTableCount, dto.tableNumber))
+        throw badRequestError('tableNumberOutOfRange');
+    }
+
     const qrSecret = await this.orderQrService.secretOf(org.id);
     const qrSession = verifyOrderQrSession(org.id, qrSecret, qrSessionValue);
     const hasQrSession = qrSession?.mode === dto.mode;
 
     if (
+      !tablet &&
       isDineIn &&
       (!hasQrSession ||
         qrSession.tableNumber !== dto.tableNumber ||
@@ -777,7 +788,11 @@ export class OrdersService {
     )
       throw badRequestError('invalidTable');
 
-    if ((dto.mode === 'counter' || dto.mode === 'driveThru') && !hasQrSession)
+    if (
+      !tablet &&
+      (dto.mode === 'counter' || dto.mode === 'driveThru') &&
+      !hasQrSession
+    )
       throw badRequestError('inStoreQrCodeRequired');
 
     const idempotencyFingerprint = idempotencyKey
@@ -800,7 +815,7 @@ export class OrdersService {
     const unavailableReason = paymentUnavailableReason(dto.payment, {
       hasCashDevice:
         dto.payment === 'Cash' && (await this.hasActiveCashDevice(org.id)),
-      isTablet,
+      isTablet: !!tablet,
       mode: dto.mode,
     });
     if (unavailableReason) throw badRequestError(unavailableReason);
@@ -914,6 +929,7 @@ export class OrdersService {
             pickupTime,
             sharedCartId: sharedCartOrder?.sharedCartId ?? null,
             tableNumber: isDineIn ? dto.tableNumber : null,
+            tabletDeviceId: tablet?.id ?? null,
             ...(discount > 0 && {
               discount: discount.toFixed(2),
               discountCurrency: org.currency,

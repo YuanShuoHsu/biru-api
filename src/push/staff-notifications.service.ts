@@ -50,7 +50,7 @@ const ON_SHIFT_GRACE_MS = 30 * 60_000;
 const PRINTER_OPENING_GRACE_MS = 15 * 60_000;
 const MANAGER_ROLES: MemberRole[] = ['owner', 'admin'];
 
-type Audience = 'onShift' | 'managers';
+type Audience = 'onShift' | 'managers' | 'onShiftAndManagers';
 
 const organizationQuery = (slug: string, extra: Record<string, string> = {}) =>
   new URLSearchParams({ organization: slug, ...extra }).toString();
@@ -244,10 +244,10 @@ export class StaffNotificationsService {
     }
   }
 
-  private async recipients(
+  async recipients(
     organizationId: string,
     audience: Audience,
-    permission: PermissionRequest,
+    permission: PermissionRequest = { order: ['read'] },
     now = new Date(),
   ): Promise<string[]> {
     const members = await this.db
@@ -296,6 +296,9 @@ export class StaffNotificationsService {
           now.getTime() <= endsAt.getTime() + ON_SHIFT_GRACE_MS,
       )
       .map(({ userId }) => userId);
+
+    if (audience === 'onShiftAndManagers')
+      return [...new Set([...managers, ...onShift])];
 
     return onShift.length ? onShift : managers;
   }

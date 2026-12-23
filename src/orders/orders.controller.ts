@@ -40,7 +40,10 @@ import { toLanguage } from '../common/utils/language.js';
 import { orderStatusEnum, type OrderStatus } from '../db/schema/orders.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
-import { TabletsService } from '../tablets/tablets.service.js';
+import {
+  type PairedTablet,
+  TabletsService,
+} from '../tablets/tablets.service.js';
 
 import { AdminOrderBoardColumnDto } from './dto/admin-order-board-response.dto.js';
 import {
@@ -127,15 +130,16 @@ export class OrdersController {
     const qrSessionValue = req.cookies?.[ORDER_QR_SESSION_COOKIE] as
       string | undefined;
 
+    const tablet = await this.findTablet(req);
     const created = await this.ordersService.createOrder(
       organizationSlug,
       dto,
-      session?.user.id || null,
+      tablet ? null : session?.user.id || null,
       toLanguage(lang),
       idempotencyKey,
       qrSessionValue,
       req.cookies as Record<string, unknown> | undefined,
-      await this.isTablet(req),
+      tablet,
     );
 
     const renewed = await this.orderQrService.renewSession(
@@ -260,7 +264,7 @@ export class OrdersController {
     @Req() req: Request,
   ): Promise<PaymentAvailabilityResponseDto[]> {
     return this.ordersService.findPaymentMethods(organizationSlug, {
-      isTablet: await this.isTablet(req),
+      isTablet: !!(await this.findTablet(req)),
       mode,
     });
   }
@@ -347,9 +351,9 @@ export class OrdersController {
     );
   }
 
-  private async isTablet(req: Request): Promise<boolean> {
-    return !!(await this.tabletsService.findByCredential(
+  private findTablet(req: Request): Promise<PairedTablet | null> {
+    return this.tabletsService.findByCredential(
       req.cookies?.[TABLET_DEVICE_COOKIE],
-    ));
+    );
   }
 }

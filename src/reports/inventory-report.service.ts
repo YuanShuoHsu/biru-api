@@ -19,6 +19,7 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
+import { itemPackagingSql } from '../inventory/takeaway-packaging.js';
 import { localize } from '../menus/menus-public.service.js';
 import { storeModifiersSql } from '../menus/store-modifier-sql.js';
 
@@ -122,23 +123,32 @@ export class InventoryReportService {
         GROUP BY 1
       ),
       sold AS (
-        SELECT entry.menu_item_id, entry.modifier_id, SUM(${orderItem.orderQuantity} * deduction.times) AS servings
+        SELECT entry.menu_item_id, entry.modifier_id, entry.packaging_recipe_id, SUM(${orderItem.orderQuantity} * deduction.times) AS servings
         FROM deduction
         JOIN ${orderItem} ON ${orderItem.orderId} = deduction.order_id
         CROSS JOIN LATERAL (
-          SELECT ${orderItem.menuItemId}, NULL
+          SELECT ${orderItem.menuItemId}, NULL, NULL
           UNION ALL
-          SELECT add_on.value ->> 'menuItemId', NULL
+          SELECT add_on.value ->> 'menuItemId', NULL, NULL
           FROM jsonb_array_elements(COALESCE(${orderItem.addOns}, '[]'::jsonb)) AS add_on
           UNION ALL
-          SELECT NULL, modifier.value ->> 'modifierId'
+          SELECT NULL, modifier.value ->> 'modifierId', NULL
           FROM jsonb_array_elements(COALESCE(${orderItem.modifiers}, '[]'::jsonb)) AS modifier
           UNION ALL
-          SELECT NULL, add_on_modifier.value ->> 'modifierId'
+          SELECT NULL, add_on_modifier.value ->> 'modifierId', NULL
           FROM jsonb_array_elements(COALESCE(${orderItem.addOns}, '[]'::jsonb)) AS add_on
           CROSS JOIN jsonb_array_elements(COALESCE(add_on.value -> 'modifiers', '[]'::jsonb)) AS add_on_modifier
-        ) AS entry(menu_item_id, modifier_id)
-        GROUP BY 1, 2
+          UNION ALL
+          SELECT NULL, NULL, packaging.recipe_id
+          FROM (${itemPackagingSql(organizationId, {
+            addOns: sql`${orderItem.addOns}`,
+            cupSeal: sql`${orderItem.cupSeal}`,
+            menuItemId: sql`${orderItem.menuItemId}`,
+            modifiers: sql`${orderItem.modifiers}`,
+            servingTemperatureLevel: sql`${orderItem.servingTemperatureLevel}`,
+          })}) AS packaging
+        ) AS entry(menu_item_id, modifier_id, packaging_recipe_id)
+        GROUP BY 1, 2, 3
       ),
       store_modifier AS (${storeModifiersSql(organizationId)}),
       theoretical AS (
@@ -147,7 +157,7 @@ export class InventoryReportService {
           SUM(${recipeIngredient.requiredQuantity} / ${recipe.recipeYield} * sold.servings) AS consumption
         FROM sold
         LEFT JOIN store_modifier ON store_modifier.catalog_modifier_id = sold.modifier_id
-        JOIN ${recipe} ON ${recipe.menuItemId} = sold.menu_item_id OR ${recipe.modifierId} = store_modifier.id
+        JOIN ${recipe} ON ${recipe.menuItemId} = sold.menu_item_id OR ${recipe.modifierId} = store_modifier.id OR ${recipe.id} = sold.packaging_recipe_id
         JOIN ${recipeIngredient} ON ${recipeIngredient.recipeId} = ${recipe.id}
         WHERE ${eq(recipe.organizationId, organizationId)}
         GROUP BY 1

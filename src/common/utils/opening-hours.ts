@@ -134,8 +134,14 @@ const dayNumberOf = (date: string): number => Date.parse(date) / DAY_MS;
 const weekdayOf = (dayNumber: number): Day =>
   DAYS[(((dayNumber + 3) % 7) + 7) % 7];
 
+const timeOn = (dayNumber: number, minutes: number): number =>
+  dayNumber * DAY_MS - PLATFORM_UTC_OFFSET_MS + minutes * 60_000;
+
 const isOvernight = ({ startMinutes, endMinutes }: Range): boolean =>
   endMinutes <= startMinutes;
+
+const endOf = (range: Range): number =>
+  range.endMinutes + (isOvernight(range) ? MINUTES_PER_DAY : 0);
 
 type SchedulesByDay = Record<Day, Schedule[]>;
 
@@ -163,12 +169,7 @@ const minutesUntilSegmentEnd = (
       ? minutes >= schedule.startMinutes
       : minutes >= schedule.startMinutes && minutes < schedule.endMinutes,
   );
-  if (current)
-    return (
-      current.endMinutes +
-      (isOvernight(current) ? MINUTES_PER_DAY : 0) -
-      minutes
-    );
+  if (current) return endOf(current) - minutes;
 
   const previous = schedulesOn(day - 1).find(
     (schedule) => isOvernight(schedule) && minutes < schedule.endMinutes,
@@ -202,6 +203,9 @@ export interface OpeningCalendar {
   isOpenAt: (at: Date) => boolean;
   isOpenOn: (dayNumber: number) => boolean;
   minutesUntilClose: (at: Date, enough?: number) => number;
+  openingSpan: (
+    dayNumber: number,
+  ) => { closesAt: number; opensAt: number } | null;
 }
 
 export const openingCalendar = (
@@ -237,10 +241,7 @@ export const openingCalendar = (
     )?.byDay ?? weeklyByDay)[weekdayOf(dayNumber)];
 
   const closingGapMidpoint = (dayNumber: number): number | null => {
-    const previousEnds = schedulesOn(dayNumber - 1).map(
-      (schedule) =>
-        schedule.endMinutes + (isOvernight(schedule) ? MINUTES_PER_DAY : 0),
-    );
+    const previousEnds = schedulesOn(dayNumber - 1).map(endOf);
     const closedFrom = previousEnds.length
       ? Math.max(...previousEnds) - MINUTES_PER_DAY
       : 0;
@@ -254,10 +255,10 @@ export const openingCalendar = (
 
   return {
     businessDayStart: (dayNumber) =>
-      dayNumber * DAY_MS -
-      PLATFORM_UTC_OFFSET_MS +
-      (closingGapMidpoint(dayNumber) ?? startMinutesWithoutGap(dayNumber)) *
-        60_000,
+      timeOn(
+        dayNumber,
+        closingGapMidpoint(dayNumber) ?? startMinutesWithoutGap(dayNumber),
+      ),
 
     hasClosingGap: (dayNumber) => closingGapMidpoint(dayNumber) !== null,
 
@@ -294,6 +295,19 @@ export const openingCalendar = (
         if (elapsed >= enough) return elapsed;
         cursor = new Date(cursor.getTime() + minutes * 60_000);
       }
+    },
+
+    openingSpan: (dayNumber) => {
+      const schedules = schedulesOn(dayNumber);
+      if (!schedules.length) return null;
+
+      return {
+        closesAt: timeOn(dayNumber, Math.max(...schedules.map(endOf))),
+        opensAt: timeOn(
+          dayNumber,
+          Math.min(...schedules.map(({ startMinutes }) => startMinutes)),
+        ),
+      };
     },
   };
 };

@@ -70,6 +70,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { order } from '../../db/schema/orders.js';
+import { refund } from '../../db/schema/refunds.js';
 import { user } from '../../db/schema/users.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
@@ -587,11 +588,15 @@ export class EcpayOrderInvoiceService {
       Reason: reason,
     });
 
-    let reissued: Invoice;
+    const reissues =
+      found.orderStatus !== 'OrderCancelled' &&
+      found.orderStatus !== 'OrderReturned';
+
+    let current: Invoice;
 
     try {
-      reissued = await this.db.transaction(async (tx) => {
-        await tx
+      current = await this.db.transaction(async (tx) => {
+        const [voided] = await tx
           .update(invoice)
           .set({
             status: 'voided',
@@ -599,7 +604,25 @@ export class EcpayOrderInvoiceService {
             voidedBy: operatorId,
             voidReason: reason,
           })
-          .where(eq(invoice.id, data.id));
+          .where(eq(invoice.id, data.id))
+          .returning();
+        if (!reissues) {
+          await tx
+            .update(refund)
+            .set({
+              invoiceAction: 'voided',
+              invoiceError: null,
+              invoiceRetryAt: null,
+            })
+            .where(
+              and(
+                eq(refund.orderId, orderId),
+                eq(refund.invoiceAction, 'failed'),
+              ),
+            );
+
+          return voided;
+        }
 
         const [created] = await tx
           .insert(invoice)
@@ -632,7 +655,7 @@ export class EcpayOrderInvoiceService {
 
     this.emitOrderUpdated(organizationId, orderId);
 
-    return (await this.issueQuietly(orderId)) ?? reissued;
+    return (reissues && (await this.issueQuietly(orderId))) || current;
   }
 
   async verifyForOrder(

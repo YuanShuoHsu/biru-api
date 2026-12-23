@@ -55,6 +55,10 @@
       "body": "連續同步失敗，無法確認 {period} 的發票號碼是否夠用。系統每小時會再試一次。"
     }
   },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}：檢查表還沒填完",
+    "body": "{checklists}檢查表還沒填完，請儘快補填。"
+  },
   "staff_order_problem": {
     "title": "{organizationName}：付款異常",
     "body": "{orderNumber} 號訂單付款異常，請查看。"
