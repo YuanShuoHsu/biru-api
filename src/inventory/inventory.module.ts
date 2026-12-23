@@ -24,6 +24,8 @@ import { RecipesService } from './recipes.service.js';
 import { SupplierImportService } from './supplier-import.service.js';
 import { SuppliersController } from './suppliers.controller.js';
 import { SuppliersService } from './suppliers.service.js';
+import { TakeawayPackagingController } from './takeaway-packaging.controller.js';
+import { TakeawayPackagingService } from './takeaway-packaging.service.js';
 
 @Module({
   imports: [ImagesModule, MailsModule],
@@ -35,6 +37,7 @@ import { SuppliersService } from './suppliers.service.js';
     PurchaseOrdersController,
     RecipesController,
     SuppliersController,
+    TakeawayPackagingController,
   ],
   providers: [
     IngredientImportService,
@@ -51,6 +54,7 @@ import { SuppliersService } from './suppliers.service.js';
     RecipesService,
     SupplierImportService,
     SuppliersService,
+    TakeawayPackagingService,
   ],
   exports: [
     IngredientPriceHistoryService,

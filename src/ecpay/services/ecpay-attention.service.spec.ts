@@ -36,6 +36,11 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
       ['problem', 'OrderProblem', 'pending'],
       ['refunded', 'OrderReturned', 'pending'],
       ['refunded-issuing', 'OrderReturned', 'issuing'],
+      ['cancelled-issued', 'OrderCancelled', 'issued'],
+      ['cancelled-voided', 'OrderCancelled', 'voided'],
+      ['cancelled-pending', 'OrderCancelled', 'pending'],
+      ['cancelled-issuing', 'OrderCancelled', 'issuing'],
+      ['refunded-issued', 'OrderReturned', 'issued'],
       ['problem-issuing', 'OrderProblem', 'issuing'],
     ]) {
       await client.query(
@@ -60,9 +65,29 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
         .map(({ orderId, type }) => `${orderId}:${type}`)
         .sort(),
     ).toEqual([
+      'cancelled-issued:invoiceNotVoided',
+      'cancelled-issuing:invoiceStuck',
       'paid:invoiceOverdue',
       'problem-issuing:invoiceStuck',
       'refunded-issuing:invoiceStuck',
+    ]);
+  });
+
+  it('現金單退回待付款再取消後付款時間已清空，已開立與開立中的發票仍列出', async () => {
+    await client.exec(
+      `update "order" set payment_date = null where order_status = 'OrderCancelled'`,
+    );
+
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items
+        .filter(({ orderId }) => orderId?.startsWith('cancelled'))
+        .map(({ orderId, type }) => `${orderId}:${type}`)
+        .sort(),
+    ).toEqual([
+      'cancelled-issued:invoiceNotVoided',
+      'cancelled-issuing:invoiceStuck',
     ]);
   });
 

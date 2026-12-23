@@ -1,4 +1,7 @@
-import type { EcpayAttentionItemDto } from '../dto/ecpay-attention.dto.js';
+import type {
+  EcpayAttentionItemDto,
+  EcpayAttentionType,
+} from '../dto/ecpay-attention.dto.js';
 
 import {
   and,
@@ -21,7 +24,11 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { ecpayCallbackLog } from '../../db/schema/ecpay-callback-logs.js';
 import { ecpayPaymentAttempt } from '../../db/schema/ecpay-payment-attempts.js';
-import { invoice, invoicePrintJob } from '../../db/schema/invoices.js';
+import {
+  invoice,
+  invoicePrintJob,
+  type InvoiceStatus,
+} from '../../db/schema/invoices.js';
 import { order } from '../../db/schema/orders.js';
 import { organization } from '../../db/schema/organizations.js';
 import { refund } from '../../db/schema/refunds.js';
@@ -35,6 +42,12 @@ const SETTLE_GRACE_MS = 30 * 60 * 1000;
 const ISSUE_GRACE_MS = 60 * 60 * 1000;
 const CALLBACK_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const LIMIT_PER_TYPE = 50;
+
+const INVOICE_ATTENTION_TYPES = {
+  issued: 'invoiceNotVoided',
+  issuing: 'invoiceStuck',
+  pending: 'invoiceOverdue',
+} as const satisfies Partial<Record<InvoiceStatus, EcpayAttentionType>>;
 
 const resolved = alias(ecpayCallbackLog, 'resolved');
 
@@ -107,18 +120,31 @@ export class EcpayAttentionService {
             occurredAt: invoice.createdAt,
             orderId: order.id,
             orderNumber: order.orderNumber,
-            status: invoice.status,
+            status: sql<
+              keyof typeof INVOICE_ATTENTION_TYPES
+            >`${invoice.status}`,
           })
           .from(invoice)
           .innerJoin(order, eq(order.id, invoice.orderId))
           .where(
             and(
               eq(order.sellerId, organizationId),
-              isNotNull(order.paymentDate),
-              lt(invoice.createdAt, issueStale),
               or(
-                eq(invoice.status, 'issuing'),
-                and(eq(invoice.status, 'pending'), isEffectiveOrder),
+                and(
+                  eq(invoice.status, 'issued'),
+                  eq(order.orderStatus, 'OrderCancelled'),
+                ),
+                and(
+                  lt(invoice.createdAt, issueStale),
+                  or(
+                    eq(invoice.status, 'issuing'),
+                    and(
+                      eq(invoice.status, 'pending'),
+                      isNotNull(order.paymentDate),
+                      isEffectiveOrder,
+                    ),
+                  ),
+                ),
               ),
             ),
           )
@@ -261,10 +287,7 @@ export class EcpayAttentionService {
       ...invoices.map(({ status, ...rest }) => ({
         ...rest,
         detail: null,
-        type:
-          status === 'issuing'
-            ? ('invoiceStuck' as const)
-            : ('invoiceOverdue' as const),
+        type: INVOICE_ATTENTION_TYPES[status],
       })),
       ...unknownPrints.map((row) => ({
         ...row,

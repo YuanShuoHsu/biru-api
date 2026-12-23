@@ -55,6 +55,10 @@
       "body": "The sync failed repeatedly, so the system can't confirm that {period} has enough invoice numbers. It tries again every hour."
     }
   },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}: checklists not finished",
+    "body": "Not finished yet: {checklists}. Please fill them in soon."
+  },
   "staff_order_problem": {
     "title": "{organizationName}: payment problem",
     "body": "Order {orderNumber} has a payment problem. Please check it."

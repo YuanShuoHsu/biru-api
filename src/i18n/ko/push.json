@@ -55,6 +55,10 @@
       "body": "동기화가 연속으로 실패해 {period}의 세금계산서 번호가 충분한지 확인할 수 없습니다. 시스템이 1시간마다 다시 시도합니다."
     }
   },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}: 체크리스트 작성이 끝나지 않았습니다",
+    "body": "{checklists} 체크리스트 작성이 끝나지 않았습니다. 빨리 작성해 주세요."
+  },
   "staff_order_problem": {
     "title": "{organizationName}: 결제 문제",
     "body": "{orderNumber}번 주문의 결제에 문제가 있습니다. 확인해 주세요."

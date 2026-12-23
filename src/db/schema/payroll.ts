@@ -275,6 +275,7 @@ export interface PayrollSnapshot {
 export interface PayrollRuleSource {
   label: string;
   url: string;
+  confirms?: 'minimumHourlyWageCents';
 }
 
 export const payrollRuleSet = pgTable(
