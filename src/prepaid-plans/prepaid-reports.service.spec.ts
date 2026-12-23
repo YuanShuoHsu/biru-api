@@ -326,15 +326,22 @@ describe('預購券的報表與會員查詢', () => {
 
     it('標出發券狀態，等待綠界發行與已改為退款的不能退', async () => {
       await buy('issued');
-      for (const id of ['issuing', 'requested', 'failed', 'refunded'])
+      for (const id of [
+        'issuing',
+        'requested',
+        'failed',
+        'refunding',
+        'refunded',
+      ])
         await buy(id, { issued: false });
       await client.exec(
         `update prepaid_purchase set issue_error = null where order_id = 'issuing';
          update prepaid_purchase set issue_requested_at = now() where order_id = 'requested';`,
       );
+      await refund('refunding', [], '2026-12-01', 'pending');
       await refund('refunded', [], '2026-12-01');
       await client.exec(
-        `update prepaid_purchase set refund_id = 'refund-refunded' where order_id = 'refunded'`,
+        `update prepaid_purchase set refund_id = 'refund-' || order_id where order_id in ('refunding', 'refunded')`,
       );
 
       const { data } = await purchases.findAll('a');
@@ -351,7 +358,8 @@ describe('預購券的報表與會員查詢', () => {
         issued: ['issued', true],
         issuing: ['issuing', false],
         refunded: ['refunded', false],
-        requested: ['failed', false],
+        refunding: ['refunding', false],
+        requested: ['issuing', false],
       });
       expect(
         await idsOf('a', {
@@ -359,7 +367,7 @@ describe('預購券的報表與會員查詢', () => {
           filterOperator: 'is',
           filterValue: 'issuing',
         }),
-      ).toEqual(['issuing']);
+      ).toEqual(['requested', 'issuing']);
       expect(
         await idsOf('a', { quickFilterEnums: ['issueStatus:refunded'] }),
       ).toEqual(['refunded']);

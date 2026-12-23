@@ -37,9 +37,10 @@ import {
   prepaidPurchase,
   prepaidTicket,
 } from '../db/schema/prepaid-plans.js';
+import { refund } from '../db/schema/refunds.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import { isCountedOrder } from '../orders/counted-orders.js';
+import { isConfirmedRefund, isCountedOrder } from '../orders/counted-orders.js';
 import { notFoundError } from '../orders/order-errors.js';
 
 import {
@@ -80,8 +81,9 @@ const REFUNDABLE_QUANTITY = ticketCount(
 
 const ISSUE_STATUS = sql<PrepaidIssueStatus>`CASE
   WHEN ${prepaidPurchase.issuedAt} IS NOT NULL THEN 'issued'
-  WHEN ${prepaidPurchase.refundId} IS NOT NULL THEN 'refunded'
-  WHEN ${prepaidPurchase.issueError} IS NOT NULL THEN 'failed'
+  WHEN ${prepaidPurchase.refundId} IN (SELECT ${refund.id} FROM ${refund} WHERE ${isConfirmedRefund}) THEN 'refunded'
+  WHEN ${prepaidPurchase.refundId} IS NOT NULL THEN 'refunding'
+  WHEN ${ISSUE_STOPPED} THEN 'failed'
   ELSE 'issuing' END`;
 
 @Injectable()

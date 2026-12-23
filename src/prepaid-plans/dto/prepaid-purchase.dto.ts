@@ -12,6 +12,7 @@ export const prepaidIssueStatuses = [
   'issued',
   'issuing',
   'failed',
+  'refunding',
   'refunded',
 ] as const;
 export type PrepaidIssueStatus = (typeof prepaidIssueStatuses)[number];
@@ -110,7 +111,7 @@ export class PrepaidPurchaseDto {
 
   @ApiProperty({
     description:
-      '發券狀態：issued 已發行、issuing 等待綠界發行、failed 綠界拒絕發行（會自動重試）、refunded 發不出券而改為退款，不再發行',
+      '發券狀態：issued 已發行、issuing 等待綠界發行、failed 綠界拒絕發行（會自動重試）、refunding 發不出券而改為退款、退刷結果未確認、refunded 已改為退款，不再發行',
     enum: prepaidIssueStatuses,
     enumName: 'PrepaidIssueStatus',
   })
@@ -172,7 +173,7 @@ export class PurchasedPrepaidTicketDto extends PrepaidTicketResponseDto {
 
   @ApiProperty({
     description:
-      '綠界最近一次核銷、取消核銷或退券失敗的原因。核銷與取消核銷會自動重試；退券被拒絕時券恢復可用，要再退一次才會送出',
+      '綠界最近一次核銷、取消核銷或退券失敗的原因。核銷、取消核銷與結果不明的退券會自動重試；退券被拒絕的不會，要再退一次',
     nullable: true,
     type: String,
   })
