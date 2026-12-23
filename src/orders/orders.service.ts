@@ -126,6 +126,11 @@ import {
   type OrderFiredEvent,
 } from '../events/order-fired.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
+import {
+  assignPrepaidTickets,
+  releasePrepaidTickets,
+  reservePrepaidTickets,
+} from '../prepaid-plans/prepaid-redemptions.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
@@ -208,6 +213,7 @@ import {
 import { isProblemAwaitingRecheck } from './problem-recheck.js';
 import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
+import { orderTotalsOf } from './order-totals.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -379,6 +385,7 @@ const ORDER_RECEIPT_COLUMNS = {
   discount: true,
   discountCode: true,
   discountCurrency: true,
+  ownCupDiscount: true,
   subtotal: true,
   total: true,
   createdAt: true,
@@ -631,9 +638,15 @@ export class OrdersService {
   async quote(
     organizationSlug: string,
     { items, mode }: OrderQuoteDto,
+    userId: string | null,
   ): Promise<OrderQuoteResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
-    return this.orderPricingService.quoteOrderItems(org.id, items, mode);
+    return this.orderPricingService.quoteOrderItems(
+      org.id,
+      items,
+      mode,
+      userId,
+    );
   }
 
   async estimatePoints(
@@ -656,11 +669,16 @@ export class OrdersService {
             throw error;
           })
       : null;
+    const { discount } = orderTotalsOf(
+      items,
+      await assignPrepaidTickets(this.db, userId, items),
+      applied,
+    );
 
     return {
       expectedPoints: this.pointsService.estimatePoints(
         sumOrderItems(items),
-        applied?.discount ?? 0,
+        discount,
       ),
     };
   }
@@ -850,7 +868,12 @@ export class OrdersService {
           userId,
         )
       : null;
-    const total = subtotal - (applied?.discount ?? 0);
+    const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
+      orderTotalsOf(
+        orderItemsData,
+        await assignPrepaidTickets(this.db, userId, orderItemsData),
+        applied,
+      );
 
     const orderId = randomUUID();
     const confirmationNumber = generateConfirmationNumber();
@@ -907,11 +930,16 @@ export class OrdersService {
             sharedCartId: sharedCartOrder?.sharedCartId ?? null,
             tableNumber: isDineIn ? dto.tableNumber : null,
             tabletDeviceId: tablet?.id ?? null,
+            ...(discount > 0 && {
+              discount: discount.toFixed(2),
+              discountCurrency: org.currency,
+            }),
             ...(applied && {
               couponId: applied.coupon.id,
-              discount: applied.discount.toFixed(2),
               discountCode: applied.coupon.code,
-              discountCurrency: org.currency,
+            }),
+            ...(ownCupDiscount > 0 && {
+              ownCupDiscount: ownCupDiscount.toFixed(2),
             }),
             ...(total <= 0 && {
               orderStatus: 'OrderProcessing' as const,
@@ -938,13 +966,14 @@ export class OrdersService {
               id: i.id,
               addOns: i.addOns,
               cupSeal: i.cupSeal,
-              discount: (applied?.itemDiscounts[index] ?? 0).toFixed(2),
+              discount: itemDiscounts[index].toFixed(2),
               menuItemId: i.menuItemId,
               catalogItemId: i.catalogItemId,
               menuItemName: i.menuItemName,
               modifiers: i.modifiers,
               orderId,
               orderQuantity: i.orderQuantity,
+              prepaidUnitPrice: i.prepaidUnitPrice,
               priceCurrency: i.priceCurrency,
               servingTemperatureLevel: i.servingTemperatureLevel,
               sweetnessLevel: i.sweetnessLevel,
@@ -953,6 +982,8 @@ export class OrdersService {
             })),
           )
           .returning();
+
+        await reservePrepaidTickets(tx, tickets, orderItemsData);
 
         ({ lowStock, offerStockChanged } =
           await this.inventoryTransactionsService.consume(orderId, tx, {
@@ -1836,6 +1867,8 @@ export class OrdersService {
           code: discountCode,
           orderId: id,
         });
+
+      if (rule.releasesPrepaidTickets) await releasePrepaidTickets(tx, id);
 
       if (
         rule.restoresInventory &&

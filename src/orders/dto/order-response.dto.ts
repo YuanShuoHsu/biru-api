@@ -111,6 +111,11 @@ export class OrderItemResponseDto {
   @ApiProperty() menuItemId: string;
   @ApiProperty() menuItemName: string;
   @ApiProperty() unitPrice: string;
+  @ApiPropertyOptional({
+    description:
+      '用預購券抵掉的品項單價，不含在 unitPrice 裡；沒有用券時為 null',
+  })
+  prepaidUnitPrice?: string | null;
   @ApiPropertyOptional() priceCurrency?: string | null;
   @ApiProperty() orderQuantity: number;
   @ApiPropertyOptional({
@@ -236,6 +241,10 @@ export class OrderResponseDto {
   @ApiPropertyOptional() discount?: string | null;
   @ApiPropertyOptional() discountCode?: string | null;
   @ApiPropertyOptional() discountCurrency?: string | null;
+  @ApiPropertyOptional({
+    description: 'discount 裡，用預購券的品項自備杯而折的金額；沒有時為 null',
+  })
+  ownCupDiscount?: string | null;
   @ApiProperty() subtotal: string;
   @ApiProperty() total: string;
   @ApiPropertyOptional({ type: OrderInvoiceDto })

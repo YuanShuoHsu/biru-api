@@ -107,6 +107,7 @@ import {
   getRefundChannel,
   isRefundable,
 } from '../../orders/order-transitions.js';
+import { releasePrepaidTickets } from '../../prepaid-plans/prepaid-redemptions.js';
 import { PointsService } from '../../points/points.service.js';
 
 const SETTLE_GRACE_MS = 10 * 60 * 1000;
@@ -483,6 +484,19 @@ export class EcpayOrderRefundService {
           code: found.discountCode,
           orderId: claimed.orderId,
         });
+
+      await releasePrepaidTickets(
+        tx,
+        claimed.orderId,
+        plan.isFull
+          ? null
+          : new Map(
+              plan.items.map(({ orderItemId, quantity }) => [
+                orderItemId,
+                quantity,
+              ]),
+            ),
+      );
 
       if (plan.isFull)
         await tx
@@ -1302,16 +1316,16 @@ export class EcpayOrderRefundService {
     allocatedDiscount: number;
     items: RefundItemSnapshot[];
   }): AllowanceInvoiceEcpayItemDto[] {
-    const items: AllowanceInvoiceEcpayItemDto[] = plan.items.map(
-      (item, index) => ({
+    const items: AllowanceInvoiceEcpayItemDto[] = plan.items
+      .filter(({ amount }) => Number(amount) > 0)
+      .map((item, index) => ({
         ItemAmount: Number(item.amount),
         ItemCount: item.quantity,
         ItemName: item.menuItemName,
         ItemPrice: Number(item.unitPrice),
         ItemSeq: index + 1,
         ItemWord: ITEM_WORD,
-      }),
-    );
+      }));
 
     if (plan.allocatedDiscount !== 0)
       items.push({

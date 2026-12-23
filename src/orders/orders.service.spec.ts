@@ -1260,12 +1260,13 @@ describe('OrdersService.quote', () => {
     orderPricingService.quoteOrderItems.mockResolvedValue(quote);
 
     await expect(
-      service.quote('slug', { items: [], mode: 'pickup' }),
+      service.quote('slug', { items: [], mode: 'pickup' }, 'ann'),
     ).resolves.toEqual(quote);
     expect(orderPricingService.quoteOrderItems).toHaveBeenCalledWith(
       ORG_ID,
       [],
       'pickup',
+      'ann',
     );
   });
 });

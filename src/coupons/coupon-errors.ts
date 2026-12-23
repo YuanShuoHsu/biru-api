@@ -31,6 +31,7 @@ export const couponErrorCodes = [
   'notGrantable',
   'notYetValid',
   'organizationClosed',
+  'ownCupReserved',
   'perUserLimitReached',
   'percentageTooHigh',
   'pointsOnly',
