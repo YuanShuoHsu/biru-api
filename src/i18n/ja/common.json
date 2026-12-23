@@ -396,6 +396,7 @@
     "sourceRecipeUnitIncompatible": "レシピの出来高の単位と食材の在庫単位に互換性がありません",
     "sourceRecipeYieldMissing": "食材の元レシピにするには、レシピの出来高と単位を設定してください",
     "supplierNotFound": "仕入先が見つかりません。削除された可能性があります",
+    "takeawayPackagingRecipeBound": "持ち帰り資材には、品目・オプション・自家製食材に紐づいていないレシピだけを選べます",
     "unlimitedStockOpen": "在庫制限なしの食材は賞味期限を管理しないため、開封は不要です",
     "unlimitedStockWaste": "在庫制限なしの食材は在庫を引かないため、廃棄を登録できません。先に「在庫制限なし」を解除して棚卸ししてください",
     "wasteRecipeMissing": "この品目と選択したオプションには在庫を管理するレシピ食材がないため、廃棄できません"
