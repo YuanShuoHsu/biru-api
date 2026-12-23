@@ -504,6 +504,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     });
 
     it('撤假後當日超過 12 小時就不能核准撤假，仍可駁回', async () => {
+      vi.setSystemTime(new Date(at(march(1), '00:00')));
       await addShift(march(2));
       const leave = await afternoonLeave(march(2));
       await approve(leave.id);
@@ -520,6 +521,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     });
 
     it('撤假後超過當月加班上限就不能核准撤假', async () => {
+      vi.setSystemTime(new Date(at(march(1), '00:00')));
       await workMonthlyLimit();
       const leave = await afternoonLeave(march(17));
       await approve(leave.id);
@@ -530,6 +532,103 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
         failsWith('monthlyOvertimeExceeded'),
       );
       expect(await requestStatus(leave.id)).toBe('cancellationPending');
+    });
+
+    it('已開始的班撤假會超過 12 小時，仍可核准撤假', async () => {
+      await addShift(march(2));
+      const leave = await afternoonLeave(march(2));
+      await approve(leave.id);
+      await approve((await askOvertime(march(2), ['17:00', '22:00'])).id);
+      await service.withdraw(amy, leave.id);
+
+      vi.setSystemTime(new Date(at(march(2), '09:30')));
+      await expect(approve(leave.id)).resolves.toMatchObject({
+        status: 'cancelled',
+      });
+    });
+
+    it('同一筆假跨到還沒開始的班時，已開始的班加回的時數不算進這次的增加', async () => {
+      vi.setSystemTime(new Date(at(march(1), '00:00')));
+      await addShift(march(2));
+      await addShift(march(3));
+      const leave = await service.createRequest(amy, {
+        endsAt: at(march(3), '17:00'),
+        kind: 'leave',
+        leaveTypeId: 'personal',
+        reason: '家裡有事',
+        startsAt: at(march(2), '13:00'),
+      });
+      await approve(leave.id);
+      await approve((await askOvertime(march(2), ['17:00', '22:00'])).id);
+      await service.withdraw(amy, leave.id);
+
+      vi.setSystemTime(new Date(at(march(2), '09:30')));
+      await expect(approve(leave.id)).resolves.toMatchObject({
+        status: 'cancelled',
+      });
+    });
+
+    it.each([
+      [
+        '當月加班已超過上限',
+        'monthlyOvertimeExceeded',
+        `update attendance_request set ends_at = ends_at + interval '3 hours' where kind = 'overtime' and starts_at < '2026-03-17'`,
+      ],
+      [
+        '當月有加班早於同意日',
+        'overtimeAgreementRequired',
+        `update attendance_settings set overtime_agreed_from = '2026-03-20'`,
+      ],
+    ])(
+      '%s，撤假沒有增加加班就可以核准，有增加就擋下',
+      async (_, code, exceed) => {
+        vi.setSystemTime(new Date(at(march(1), '00:00')));
+        await workMonthlyLimit();
+        await addShift(march(18));
+        const idle = await afternoonLeave(march(17));
+        const busy = await afternoonLeave(march(18));
+        await approve(idle.id);
+        await approve(busy.id);
+        await approve((await askOvertime(march(18), ['17:00', '20:00'])).id);
+        await client.exec(exceed);
+        await service.withdraw(amy, idle.id);
+        await service.withdraw(amy, busy.id);
+
+        await expect(approve(idle.id)).resolves.toMatchObject({
+          status: 'cancelled',
+        });
+        await expect(approve(busy.id)).rejects.toMatchObject(failsWith(code));
+      },
+    );
+
+    it('跨日班只有隔天的時段請假，撤假後超過 12 小時仍擋下', async () => {
+      vi.setSystemTime(new Date(at(march(1), '00:00')));
+      const shiftId = await addShift(march(2));
+      await client.query(
+        `update attendance_shift set starts_at = $2, ends_at = $3 where id = $1`,
+        [shiftId, at(march(2), '22:00'), at(march(3), '06:00')],
+      );
+      const leave = await askLeave('personal', march(3), amy, [
+        '01:00',
+        '06:00',
+      ]);
+      await approve(leave.id);
+      await approve(
+        (
+          await service.createRequest(amy, {
+            endsAt: at(march(2), '22:00'),
+            kind: 'overtime',
+            reason: '備料',
+            shiftId,
+            startsAt: at(march(2), '17:00'),
+          })
+        ).id,
+      );
+      await service.withdraw(amy, leave.id);
+
+      await expect(approve(leave.id)).rejects.toMatchObject(
+        failsWith('scheduledDailyHoursExceeded'),
+      );
     });
 
     it('同一班重疊的加班只算一次', async () => {
@@ -545,6 +644,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     });
 
     it('育嬰提前復職後當日超過 12 小時就不能核准', async () => {
+      vi.setSystemTime(new Date(at(march(1), '00:00')));
       const shiftId = await addShift(march(10));
       await client.query(
         `insert into attendance_request (id, organization_id, employee_id, shift_id, leave_type_id, kind, status, starts_at, ends_at, reason) values

@@ -42,6 +42,12 @@ interface PlannedOvertime {
   endsAt: Date;
 }
 
+interface PlannedWorkDay {
+  date: string;
+  dayKind: AttendanceDayKind;
+  seconds: number;
+}
+
 interface PlannedLeave {
   startsAt: Date;
   endsAt: Date;
@@ -101,10 +107,7 @@ export const plannedWorkDays = (
   overtime: PlannedOvertime[],
   leaves: PlannedLeave[],
 ) => {
-  const days = new Map<
-    string,
-    { dayKind: AttendanceDayKind; seconds: number }
-  >();
+  const days = new Map<string, Omit<PlannedWorkDay, 'date'>>();
   for (const shift of shifts) {
     const date = platformDateString(shift.startsAt);
     days.set(date, {
@@ -143,25 +146,17 @@ export const overtimeBeforeAgreement = (
       (agreedFrom === null || day.date < agreedFrom),
   );
 
-export function overtimeLimitViolation(
-  days: { date: string; dayKind: AttendanceDayKind; seconds: number }[],
-  { agreedFrom, periods }: { agreedFrom: string | null; periods: string[] },
+function overtimeHoursViolation(
+  days: PlannedWorkDay[],
+  periods: string[],
   months: Iterable<string>,
 ) {
-  const checkedMonths = [...months];
-  if (
-    overtimeBeforeAgreement(
-      days.filter((day) => checkedMonths.includes(day.date.slice(0, 7))),
-      agreedFrom,
-    )
-  )
-    return 'overtimeAgreementRequired' as const;
   const byMonth = new Map<string, number>();
   for (const day of days) {
     const month = day.date.slice(0, 7);
     byMonth.set(month, (byMonth.get(month) ?? 0) + countedOvertimeSeconds(day));
   }
-  for (const month of checkedMonths) {
+  for (const month of months) {
     const window = monthWindow(month, periods);
     if (
       (byMonth.get(month) ?? 0) >
@@ -178,6 +173,49 @@ export function overtimeLimitViolation(
       return 'periodOvertimeExceeded' as const;
   }
   return null;
+}
+
+export function overtimeLimitViolation(
+  days: PlannedWorkDay[],
+  { agreedFrom, periods }: { agreedFrom: string | null; periods: string[] },
+  months: Iterable<string>,
+) {
+  const checkedMonths = [...months];
+  if (
+    overtimeBeforeAgreement(
+      days.filter((day) => checkedMonths.includes(day.date.slice(0, 7))),
+      agreedFrom,
+    )
+  )
+    return 'overtimeAgreementRequired' as const;
+  return overtimeHoursViolation(days, periods, checkedMonths);
+}
+
+function restoredHoursViolation(
+  before: PlannedWorkDay[],
+  after: PlannedWorkDay[],
+  { agreedFrom, periods }: { agreedFrom: string | null; periods: string[] },
+) {
+  if (
+    after.some(
+      ({ dayKind, seconds }, index) =>
+        dayKind !== 'regularLeave' &&
+        seconds > MAX_DAILY_WORK_SECONDS &&
+        seconds > before[index].seconds,
+    )
+  )
+    return 'scheduledDailyHoursExceeded' as const;
+  const increased = after.filter(
+    (day, index) =>
+      countedOvertimeSeconds(day) > countedOvertimeSeconds(before[index]),
+  );
+  if (overtimeBeforeAgreement(increased, agreedFrom))
+    return 'overtimeAgreementRequired' as const;
+  return overtimeHoursViolation(
+    after,
+    periods,
+    new Set(increased.map(({ date }) => date.slice(0, 7))),
+  );
 }
 
 export const loadCountedLeaves = (
@@ -291,7 +329,8 @@ export async function assertRestoredHoursFit(
   employeeId: string,
   restored: { startsAt: Date; endsAt: Date },
 ) {
-  const shifts = await tx
+  // 已開始的班不擋：撤假是修正請假與打卡重疊的方式，已發生的超時由薪資試算揭露
+  const upcoming = await tx
     .select({ startsAt: attendanceShift.startsAt })
     .from(attendanceShift)
     .where(
@@ -299,35 +338,33 @@ export async function assertRestoredHoursFit(
         eq(attendanceShift.organizationId, organizationId),
         eq(attendanceShift.employeeId, employeeId),
         ne(attendanceShift.status, 'cancelled'),
+        gt(attendanceShift.startsAt, new Date()),
         lt(attendanceShift.startsAt, restored.endsAt),
         gt(attendanceShift.endsAt, restored.startsAt),
       ),
     );
-  if (!shifts.length) return;
-  const dates = new Set(
-    shifts.map(({ startsAt }) => platformDateString(startsAt)),
-  );
-  const months = new Set([...dates].map((date) => date.slice(0, 7)));
-  const planned = await loadPlannedOvertimeInputs(
+  if (!upcoming.length) return;
+  const { limits, shifts, overtime, leaves } = await loadPlannedOvertimeInputs(
     tx,
     organizationId,
     employeeId,
-    months,
+    new Set(
+      upcoming.map(({ startsAt }) => platformDateString(startsAt).slice(0, 7)),
+    ),
   );
-  const days = plannedWorkDays(
-    planned.shifts,
-    planned.overtime,
-    planned.leaves,
+  const upcomingRestored = {
+    startsAt: new Date(
+      Math.max(
+        restored.startsAt.getTime(),
+        Math.min(...upcoming.map(({ startsAt }) => startsAt.getTime())),
+      ),
+    ),
+    endsAt: restored.endsAt,
+  };
+  const violation = restoredHoursViolation(
+    plannedWorkDays(shifts, overtime, [...leaves, upcomingRestored]),
+    plannedWorkDays(shifts, overtime, leaves),
+    limits,
   );
-  if (
-    days.some(
-      ({ date, dayKind, seconds }) =>
-        dates.has(date) &&
-        dayKind !== 'regularLeave' &&
-        seconds > MAX_DAILY_WORK_SECONDS,
-    )
-  )
-    throw badRequestError('scheduledDailyHoursExceeded');
-  const violation = overtimeLimitViolation(days, planned.limits, months);
   if (violation) throw badRequestError(violation);
 }
