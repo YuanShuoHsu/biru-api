@@ -118,6 +118,7 @@ export const attendanceErrorCodes = [
   'payrollBlocked',
   'payrollExportTooLarge',
   'payrollLocked',
+  'payrollReviewed',
   'payrollRuleSetMissing',
   'payrollSourceChanged',
   'payrollTermsRequired',

@@ -109,6 +109,7 @@
     "payrollBlocked": "有待处理项目，不能复核或发布。",
     "payrollExportTooLarge": "符合条件的工资单超过 {max} 张，请缩小筛选范围（例如月份）后再导出",
     "payrollLocked": "受影响期间已有发布薪资，无法变更。",
+    "payrollReviewed": "这张薪资单已复核，没有重新试算；要重算请选择这位员工单独试算，会退回草稿。",
     "payrollRuleSetMissing": "尚未加载该月份的投保级距与费率，请联系平台管理员。",
     "payrollSourceChanged": "资料已变更，请重新建立薪资草稿。",
     "payrollTermsRequired": "请先建立有效薪资设置。",

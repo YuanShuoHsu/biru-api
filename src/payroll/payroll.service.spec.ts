@@ -306,9 +306,31 @@ describe('Drafting a payslip', () => {
             .then((result) => {
               expect(result.skipped).toEqual([]);
             }),
-        [[{ id: 'employee' }], [], [employee], []],
+        [[{ id: 'employee' }], [], [employee], [], []],
       );
       expect('reason' in set).toBe(replaced);
+    },
+  );
+
+  it.each([
+    ['payrollReviewed', [[], [{ id: row.id }]]],
+    ['payrollLocked', [[{ id: row.id }]]],
+  ])(
+    'reports %s instead of silently leaving the employee out of the batch',
+    async (reason, results) => {
+      const { service, snapshot } = setup([
+        [{ id: 'employee' }],
+        [],
+        [employee],
+        ...results,
+      ]);
+      await expect(
+        service.draftBatch(actor, { month: '2026-02' }),
+      ).resolves.toEqual({
+        succeeded: [],
+        skipped: [{ id: 'employee', message: reason, reason }],
+      });
+      expect(snapshot).not.toHaveBeenCalled();
     },
   );
 
