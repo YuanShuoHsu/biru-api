@@ -520,7 +520,10 @@ export class AttendanceRequestsService {
   async createRequest(actor: AttendanceActor, dto: CreateAttendanceRequestDto) {
     const row = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const employee = await requireActiveEmployee(actor, tx);
+      const employee =
+        dto.kind === 'correction'
+          ? await requireEmployee(actor, tx)
+          : await requireActiveEmployee(actor, tx);
       const interval = parseInterval(dto.startsAt, dto.endsAt);
       if (!dto.reason.trim()) throw badRequestError('reasonRequired');
       if (dto.kind === 'leave') {
