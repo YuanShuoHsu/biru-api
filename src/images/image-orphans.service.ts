@@ -13,7 +13,7 @@ import {
 } from '../db/schema/catalog.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
 import { ingredient } from '../db/schema/inventory.js';
-import { menu, menuItem, menuSection, modifier } from '../db/schema/menus.js';
+import { menu } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { storePhoto } from '../db/schema/store-photos.js';
 import { user } from '../db/schema/users.js';
@@ -23,7 +23,9 @@ import type { ImageOrphanSweepResponseDto } from './dto/image-orphan-sweep.dto.j
 import { ImageStorageService } from './image-storage.service.js';
 import {
   IMAGE_KINDS,
+  SWEPT_IMAGE_KINDS,
   type ImageKind,
+  type RetiredImageKind,
   type SweptImageKind,
 } from './image-url.js';
 
@@ -31,9 +33,6 @@ const GRACE_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const IMAGE_TABLES = {
   menu,
-  menuSection,
-  menuItem,
-  modifier,
   banner,
   storePhoto,
   catalogSection,
@@ -43,7 +42,7 @@ export const IMAGE_TABLES = {
 } satisfies Record<ImageKind, unknown>;
 
 export const SWEPT_IMAGE_COLUMNS: {
-  kind: SweptImageKind;
+  kind: Exclude<SweptImageKind, RetiredImageKind>;
   column: AnyPgColumn;
 }[] = [
   ...IMAGE_KINDS.map((kind) => ({ kind, column: IMAGE_TABLES[kind].image })),
@@ -67,7 +66,7 @@ export class ImageOrphansService {
 
   async sweep(apply: boolean): Promise<ImageOrphanSweepResponseDto> {
     const listings: { kind: SweptImageKind; objects: _Object[] }[] = [];
-    for (const { kind } of SWEPT_IMAGE_COLUMNS) {
+    for (const kind of SWEPT_IMAGE_KINDS) {
       const objects = await this.imageStorageService.list(`${kind}/`);
       listings.push({ kind, objects });
     }

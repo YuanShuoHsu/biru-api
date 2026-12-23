@@ -20,6 +20,7 @@ import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import {
   buildFilterCondition,
+  buildLocalizedTextFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
   localTimeText,
@@ -134,6 +135,22 @@ export class SuppliersService {
           ilike(supplier.email, `%${escapeLike(value)}%`),
           ilike(supplier.url, `%${escapeLike(value)}%`),
           ilike(supplier.note, `%${escapeLike(value)}%`),
+          inArray(
+            supplier.id,
+            this.db
+              .select({ id: ingredient.supplierId })
+              .from(ingredient)
+              .where(
+                and(
+                  eq(ingredient.organizationId, organizationId),
+                  buildLocalizedTextFilterCondition(
+                    ingredient.name,
+                    'contains',
+                    value,
+                  ),
+                ),
+              ),
+          ),
           ilike(localTimeText(supplier.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(supplier.updatedAt), `%${escapeLike(value)}%`),
         ],

@@ -94,12 +94,12 @@ describe('OrdersService 取消後才付款', () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}');
+       insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values ('latte', 'menu', 'latte');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now());
-       insert into modifier_group (id, menu_id, display_name) values ('milk', 'menu', '{"zh-TW":"奶類"}');
        insert into catalog_modifier_group (id, display_name) values ('milk', '{"zh-TW":"奶類"}');
        insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('oat', 'milk', '{"zh-TW":"燕麥奶"}');
-       insert into modifier (id, modifier_group_id, menu_id, catalog_modifier_id, display_name) values ('oat-row', 'milk', 'menu', 'oat', '{"zh-TW":"燕麥奶"}');`,
+       insert into modifier (id, menu_id, catalog_modifier_id) values ('oat-row', 'menu', 'oat');`,
     );
   }, 60_000);
 

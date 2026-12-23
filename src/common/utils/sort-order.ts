@@ -6,7 +6,7 @@ import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 type SortableTable = PgTable & { id: PgColumn; sortOrder: PgColumn };
 
 export async function reorderSortOrders(
-  db: DrizzleDB,
+  db: Pick<DrizzleDB, 'transaction'>,
   table: SortableTable,
   ids: string[],
   scope?: SQL,

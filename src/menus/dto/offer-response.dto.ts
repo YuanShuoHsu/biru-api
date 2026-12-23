@@ -15,11 +15,8 @@ export class OfferResponseDto {
   @ApiProperty()
   id: string;
 
-  @ApiPropertyOptional()
-  menuItemId: string | null;
-
-  @ApiPropertyOptional()
-  menuSectionId: string | null;
+  @ApiProperty()
+  menuItemId: string;
 
   @ApiPropertyOptional()
   price: string | null;

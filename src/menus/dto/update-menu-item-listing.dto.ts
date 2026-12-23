@@ -7,8 +7,8 @@ import {
 import { Type } from 'class-transformer';
 import { IsOptional, ValidateNested } from 'class-validator';
 
-import { CreateMenuItemDto } from './create-menu-item.dto.js';
 import { CreateOfferDto, StorePriceDto } from './create-offer.dto.js';
+import { ListingSettingsDto } from './store-listing.dto.js';
 
 export class UpdateListingOfferDto extends IntersectionType(
   StorePriceDto,
@@ -16,10 +16,7 @@ export class UpdateListingOfferDto extends IntersectionType(
 ) {}
 
 // 品項內容改在品牌目錄編輯；這裡只剩本店的上架設定與售價
-export class UpdateMenuItemListingDto extends PickType(CreateMenuItemDto, [
-  'availableModes',
-  'kitchenStationId',
-] as const) {
+export class UpdateMenuItemListingDto extends ListingSettingsDto {
   @ApiPropertyOptional({ type: UpdateListingOfferDto })
   @IsOptional()
   @ValidateNested()

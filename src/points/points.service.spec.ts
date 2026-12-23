@@ -2622,6 +2622,22 @@ describe('PointsService.redeem', () => {
     expect(earn.remainingPoints).toBe(15);
   });
 
+  it('確認後價格變了就拒絕兌換並回報新價格，不扣點也不發券', async () => {
+    await expect(service.redeem(USER, 'c1', 4)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'pointsCostChanged' },
+    });
+    expect(await db.select().from(schema.userCoupon)).toHaveLength(0);
+    const [earn] = await db
+      .select()
+      .from(pointTransaction)
+      .where(eq(pointTransaction.id, 'earn'));
+    expect(earn.remainingPoints).toBe(20);
+
+    await service.redeem(USER, 'c1', 5);
+    expect(await db.select().from(schema.userCoupon)).toHaveLength(1);
+  });
+
   it('點數商店不列出已達每人兌換上限的優惠券', async () => {
     await client.exec(
       `insert into coupon (id, code, discount_type, discount_value, points_cost) values ('c2', 'MOCHA', 'fixed', 10, 6)`,
@@ -2635,6 +2651,31 @@ describe('PointsService.redeem', () => {
     await service.redeem(USER, 'c2');
 
     expect(await redeemableIds()).toEqual(['c2']);
+  });
+
+  it('點數商店與兌換結果帶指定品項、需同時點購分類的名稱與份數上限', async () => {
+    await client.exec(
+      `insert into catalog_section (id, name) values ('food', '{"zh-TW":"餐點"}');
+       insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+       insert into coupon (id, code, discount_type, discount_value, points_cost, scope, menu_item_ids, required_menu_section_ids, max_discounted_quantity)
+         values ('c2', 'MOCHA', 'fixed', 10, 6, 'item', '{latte,deleted}', '{food}', 1)`,
+    );
+    onTestFinished(async () => {
+      await client.exec('truncate catalog_section, catalog_item cascade');
+    });
+    const limits = {
+      maxDiscountedQuantity: 1,
+      menuItemNames: ['拿鐵'],
+      menuSectionNames: null,
+      requiredMenuSectionNames: ['餐點'],
+    };
+
+    const [order, item] = (await service.getAllMine(USER)).redeemableCoupons;
+    expect(order).not.toHaveProperty('menuItemNames');
+    expect(item).toMatchObject({ id: 'c2', pointsCost: 6, ...limits });
+
+    const { coupon: redeemed } = await service.redeem(USER, 'c2');
+    expect(redeemed).toMatchObject({ id: 'c2', ...limits });
   });
 
   it.each([

@@ -9,7 +9,6 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
 import type { SalesReportPageQueryDto } from './dto/sales-report.dto.js';
 import {
@@ -143,19 +142,22 @@ describe('SalesReportService', () => {
          ('refunds', 'Refunds', 'refunds', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('catalog', 'Catalog', 'catalog', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'items', '{"zh-TW":"菜單"}');
-       insert into menu_section (id, menu_id, parent_section_id, name) values
-         ('coffee', 'menu', null, '{"zh-TW":"咖啡"}'),
-         ('extras', 'menu', 'coffee', '{"zh-TW":"加料"}');
-       insert into menu_item (id, menu_id, menu_section_id, name) values
-         ('latte', 'menu', 'coffee', '{"zh-TW":"拿鐵","en":"Latte"}'),
-         ('oat', 'menu', 'extras', '{"zh-TW":"燕麥奶"}'),
-         ('cake', 'menu', null, '{"zh-TW":"蛋糕"}');`,
+       insert into catalog_section (id, parent_catalog_section_id, name) values
+         ('coffee', null, '{"zh-TW":"咖啡"}'),
+         ('extras', 'coffee', '{"zh-TW":"加料"}');
+       insert into menu_section (id, menu_id, catalog_section_id) values
+         ('coffee', 'menu', 'coffee'),
+         ('extras', 'menu', 'extras');
+       insert into catalog_item (id, catalog_section_id, name) values
+         ('latte', 'coffee', '{"zh-TW":"拿鐵","en":"Latte"}'),
+         ('oat', 'extras', '{"zh-TW":"燕麥奶"}'),
+         ('cake', null, '{"zh-TW":"蛋糕"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('oat', 'menu', 'oat'),
+         ('cake', 'menu', 'cake');`,
     );
     // 名稱與分類讀品牌目錄
-    await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-      apply: true,
-      log: () => {},
-    });
 
     await addOrder('before-midnight', {
       discount: 10,

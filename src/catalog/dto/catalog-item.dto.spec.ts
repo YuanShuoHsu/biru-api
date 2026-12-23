@@ -90,7 +90,11 @@ describe('catalog item add-ons', () => {
   it.each<Dto>([CreateCatalogItemDto, UpdateCatalogItemDto])(
     '%p 接受加購品項與分類並保留順序，也接受空陣列',
     async (cls) => {
-      const addOns = [{ catalogSectionId: 'cake' }, { catalogItemId: 'latte' }];
+      const addOns = [
+        { catalogSectionId: 'cake', price: null },
+        { catalogItemId: 'latte', price: '30' },
+        { catalogItemId: 'mocha' },
+      ];
       const dto = plainToInstance(cls, { name, addOns });
       expect(await validate(dto)).toEqual([]);
       expect(dto).toHaveProperty('addOns', addOns);
@@ -119,6 +123,12 @@ describe('catalog item add-ons', () => {
           { catalogItemId: 'latte' },
         ],
         [{ catalogSectionId: 'cake' }, { catalogSectionId: 'cake' }],
+        [{ catalogItemId: 'latte', price: '-1' }],
+        [{ catalogItemId: 'latte', price: 30 }],
+        [
+          { catalogItemId: 'latte', price: '30' },
+          { catalogItemId: 'latte', price: '20' },
+        ],
         Array.from({ length: 101 }, (_, index) => ({
           catalogItemId: `item-${index}`,
         })),

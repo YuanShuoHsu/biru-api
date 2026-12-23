@@ -13,7 +13,6 @@ import { InventoryTransactionCsvService } from './inventory-transaction-csv.serv
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 import { MenuStockService } from './menu-stock.service.js';
 import { MenuItemInventoryController } from './menu-item-inventory.controller.js';
-import { ModifierInventoryController } from './modifier-inventory.controller.js';
 import { OrganizationInventoryController } from './organization-inventory.controller.js';
 import { PurchaseOrderPdfService } from './purchase-order-pdf.service.js';
 import { PurchaseOrdersController } from './purchase-orders.controller.js';
@@ -33,7 +32,6 @@ import { SuppliersService } from './suppliers.service.js';
     IngredientsController,
     InventoryImportsController,
     MenuItemInventoryController,
-    ModifierInventoryController,
     PurchaseOrdersController,
     RecipesController,
     SuppliersController,

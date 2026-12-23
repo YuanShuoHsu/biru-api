@@ -52,7 +52,7 @@ describe('ImageUploadsController', () => {
   it.each([
     ['/images/banner', 'banner'],
     ['/images/organization', 'organization'],
-    ['/organizations/store/images/menuItem', 'menuItem'],
+    ['/organizations/store/images/menu', 'menu'],
     ['/organizations/store/images/ingredient', 'ingredient'],
     ['/organizations/store/logo', 'organization'],
     ['/users/me/image', 'user'],

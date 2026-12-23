@@ -2,11 +2,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { migrateStore } from '../../scripts/menu-catalog-migration.js';
 import { createPGlite } from '../../test/pglite.js';
+import { seedStoreMenu } from '../../test/store-menu.js';
 import * as schema from '../db/schema/index.js';
 import { ingredient, inventoryLot, supplier } from '../db/schema/inventory.js';
-import { menu, menuItem } from '../db/schema/menus.js';
+import { menu } from '../db/schema/menus.js';
 import { orderReview } from '../db/schema/order-reviews.js';
 import { order, orderItem, type OrderStatus } from '../db/schema/orders.js';
 import { member } from '../db/schema/organizations.js';
@@ -24,15 +24,14 @@ const YESTERDAY_START = new Date('2026-10-21T16:00:00Z');
 
 const insertLatte = async (db: ReturnType<typeof drizzle<typeof schema>>) => {
   await db.insert(menu).values({ id: 'menu', organizationId: 'org', name: {} });
-  await db.insert(menuItem).values({
-    id: 'latte',
-    menuId: 'menu',
-    name: { 'zh-TW': '拿鐵', en: 'Latte' },
-  });
-  // 品名讀品牌目錄
-  await migrateStore(db as unknown as DrizzleDB, 'menu', null, {
-    apply: true,
-    log: () => {},
+  await seedStoreMenu(db as unknown as DrizzleDB, {
+    items: [
+      {
+        id: 'latte',
+        menuId: 'menu',
+        name: { 'zh-TW': '拿鐵', en: 'Latte' },
+      },
+    ],
   });
 };
 

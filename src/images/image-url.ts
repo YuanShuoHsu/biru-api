@@ -7,9 +7,6 @@ import {
 
 export const IMAGE_KINDS = [
   'menu',
-  'menuSection',
-  'menuItem',
-  'modifier',
   'banner',
   'storePhoto',
   'catalogSection',
@@ -20,8 +17,18 @@ export const IMAGE_KINDS = [
 
 export type ImageKind = (typeof IMAGE_KINDS)[number];
 
+// 內容搬到品牌目錄前的圖片留在原前綴，由目錄列參照；已沒有對應的表，只供孤兒清理列出
+export const RETIRED_IMAGE_KINDS = [
+  'menuSection',
+  'menuItem',
+  'modifier',
+] as const;
+
+export type RetiredImageKind = (typeof RETIRED_IMAGE_KINDS)[number];
+
 export const SWEPT_IMAGE_KINDS = [
   ...IMAGE_KINDS,
+  ...RETIRED_IMAGE_KINDS,
   'user',
   'organization',
 ] as const;

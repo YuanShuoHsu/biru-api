@@ -1,6 +1,6 @@
 import { SetMetadata } from '@nestjs/common';
 
-import type { AuditAction, AuditResource } from '../../db/schema/audit.js';
+import type { AuditAction, AuditedResource } from '../../db/schema/audit.js';
 
 export const AUDIT_KEY = 'audit';
 
@@ -41,7 +41,7 @@ export type AuditSubTable =
 export type AuditVia = { table: AuditSubTable; ownerColumn: string };
 
 export type AuditTarget = {
-  resource: AuditResource;
+  resource: AuditedResource;
   idSource: AuditIdSource | AuditIdSource[];
   via?: AuditVia;
   action?: AuditAction;
@@ -49,14 +49,14 @@ export type AuditTarget = {
 
 export type AuditMetadata = AuditTarget[];
 
-type AuditArgs = [AuditResource, AuditIdSource] | AuditTarget[];
+type AuditArgs = [AuditedResource, AuditIdSource] | AuditTarget[];
 
 const isSingleTarget = (
   args: AuditArgs,
-): args is [AuditResource, AuditIdSource] => typeof args[0] === 'string';
+): args is [AuditedResource, AuditIdSource] => typeof args[0] === 'string';
 
 export function Audit(
-  resource: AuditResource,
+  resource: AuditedResource,
   idSource: AuditIdSource,
 ): MethodDecorator;
 export function Audit(...targets: AuditTarget[]): MethodDecorator;
