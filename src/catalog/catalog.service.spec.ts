@@ -207,6 +207,18 @@ describe('CatalogService', () => {
   });
 
   describe('updateSection', () => {
+    it('設定與清除員工福利分類，其他欄位的更新不會動到它', async () => {
+      const benefitOf = async (id: string) =>
+        (await service.section(id)).staffBenefit;
+
+      await service.updateSection('drinks', { staffBenefit: 'drink' });
+      await service.updateSection('drinks', { name: name('飲料') });
+      expect(await benefitOf('drinks')).toBe('drink');
+
+      await service.updateSection('drinks', { staffBenefit: null });
+      expect(await benefitOf('drinks')).toBeNull();
+    });
+
     it('獨家分類的上層可以是品牌分類或同門市的獨家分類', async () => {
       await service.updateSection('local', {
         parentCatalogSectionId: 'drinks',

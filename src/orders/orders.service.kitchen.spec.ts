@@ -340,7 +340,7 @@ describe('OrdersService kitchen lists', () => {
       ).toEqual(['removed', 'water']);
   });
 
-  it('套餐列在選到的品項所屬的每個工作站，套餐本身沒設工作站時不會到處都列', async () => {
+  it('套餐列在選到的品項所屬的每個工作站並標出別站的選項，套餐本身沒設工作站時不會到處都列', async () => {
     await addOrder('combo', { paymentDate: '2026-11-12 03:30:00' });
     const addCombo = (id: string, options: object[]) =>
       client.query(
@@ -360,6 +360,11 @@ describe('OrdersService kitchen lists', () => {
         .find(({ id }) => id === 'combo')
         ?.items.map(({ id }) => id)
         .sort();
+    const otherStationIdsAt = async (stationId?: string) =>
+      (await service.listKitchenOrders('biru', { stationId }))
+        .find(({ id }) => id === 'combo')
+        ?.items.sort((a, b) => a.id.localeCompare(b.id))
+        .map(({ otherStationMenuItemIds }) => otherStationMenuItemIds);
 
     try {
       await expect(comboItemsAt('bar-station')).resolves.toEqual([
@@ -373,8 +378,26 @@ describe('OrdersService kitchen lists', () => {
       await expect(comboItemsAt('empty-station')).resolves.toEqual([
         'unrouted-option',
       ]);
+      await expect(otherStationIdsAt()).resolves.toEqual([[], []]);
+      await expect(otherStationIdsAt('bar-station')).resolves.toEqual([
+        ['m2'],
+        [],
+      ]);
+      await expect(otherStationIdsAt('kitchen-station')).resolves.toEqual([
+        ['m1'],
+        [],
+      ]);
+      await client.exec(
+        `update menu_item set kitchen_station_id = 'bar-station' where id = 'm8'`,
+      );
+      await expect(otherStationIdsAt('kitchen-station')).resolves.toEqual([
+        ['m8', 'm1'],
+      ]);
     } finally {
-      await client.exec(`delete from "order" where id = 'combo'`);
+      await client.exec(
+        `delete from "order" where id = 'combo';
+         update menu_item set kitchen_station_id = null where id = 'm8'`,
+      );
     }
   });
 
