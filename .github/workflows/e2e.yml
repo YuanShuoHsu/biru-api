@@ -38,13 +38,13 @@ jobs:
           done
   storefront:
     needs: refs
-    uses: YuanShuoHsu/biru/.github/workflows/e2e.yml@develop
+    uses: YuanShuoHsu/biru/.github/workflows/e2e.yml@claude/backend-pr-frontend-e2e
     with:
       ref: ${{ needs.refs.outputs.biru || 'develop' }}
       api-ref: ${{ github.sha }}
   admin:
     needs: refs
-    uses: YuanShuoHsu/biru-admin/.github/workflows/e2e.yml@develop
+    uses: YuanShuoHsu/biru-admin/.github/workflows/e2e.yml@claude/backend-pr-frontend-e2e
     with:
       ref: ${{ needs.refs.outputs.biru-admin || 'develop' }}
       api-ref: ${{ github.sha }}
