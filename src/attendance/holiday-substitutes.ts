@@ -23,6 +23,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type { Transaction } from './attendance-audit.js';
 import {
+  countedRequestStatuses,
   employeeHolidays,
   owedHolidaySubstitutes,
   weekdayOfDate,
@@ -167,7 +168,7 @@ export async function loadAgreedHolidays(
             employees.map(({ id }) => id),
           ),
           eq(attendanceRequest.kind, 'leave'),
-          eq(attendanceRequest.status, 'approved'),
+          inArray(attendanceRequest.status, countedRequestStatuses),
           inArray(attendanceLeaveType.statutoryKind, CALENDAR_LEAVE_KINDS),
           lt(attendanceRequest.startsAt, new Date(platformDayStart(to))),
           gt(attendanceRequest.endsAt, new Date(platformDayStart(from))),

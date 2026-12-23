@@ -81,6 +81,7 @@ import {
   agreedWorkdates,
   blockingRequestStatuses,
   childLaborViolation,
+  countedRequestStatuses,
   attendanceIncomplete,
   distanceMeters,
   exceedsConsecutiveWorkdays,
@@ -106,6 +107,7 @@ import {
   scheduledWorkSeconds,
   SHIFT_STATE_BY_LAST_ACTION,
   SHIFT_STATE_RANK,
+  subtractIntervals,
   summarizeEvents,
   unreviewedOvertime,
   intervalWithinPeriods,
@@ -451,7 +453,7 @@ export class AttendanceShiftsService {
                 rows.map((row) => row.shift.employeeId),
               ),
               eq(attendanceRequest.kind, 'leave'),
-              eq(attendanceRequest.status, 'approved'),
+              inArray(attendanceRequest.status, countedRequestStatuses),
               lt(
                 attendanceRequest.startsAt,
                 new Date(
@@ -508,12 +510,17 @@ export class AttendanceShiftsService {
       const first = effectiveEvents[0],
         last = effectiveEvents.at(-1);
       const grace = (settings?.graceMinutes ?? 0) * 60000;
+      const employeeLeaves = leavesByEmployee.get(shift.employeeId) ?? [];
+      const required = subtractIntervals(
+        scheduledWorkIntervals(shift),
+        employeeLeaves.map(({ startsAt, endsAt }) => ({
+          start: startsAt.getTime(),
+          end: endsAt.getTime(),
+        })),
+      );
       const incomplete = attendanceIncomplete({
         dayKind: shift.dayKind,
-        leaveSeconds: scheduledLeaveSeconds(
-          shift,
-          leavesByEmployee.get(shift.employeeId) ?? [],
-        ),
+        leaveSeconds: scheduledLeaveSeconds(shift, employeeLeaves),
         state: summary.state,
         workSeconds: scheduledWorkSeconds(shift),
       });
@@ -533,12 +540,13 @@ export class AttendanceShiftsService {
         })),
         late:
           !!first &&
-          new Date(first.occurredAt).getTime() >
-            shift.startsAt.getTime() + grace,
+          !!required.length &&
+          new Date(first.occurredAt).getTime() > required[0].start + grace,
         early:
           !!last &&
           last.action === 'clockOut' &&
-          new Date(last.occurredAt).getTime() < shift.endsAt.getTime() - grace,
+          !!required.length &&
+          new Date(last.occurredAt).getTime() < required.at(-1)!.end - grace,
         absent:
           incomplete &&
           summary.state === 'scheduled' &&
