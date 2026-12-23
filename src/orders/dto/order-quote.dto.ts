@@ -80,4 +80,9 @@ export class OrderQuoteResponseDto {
       '可計價品項的 amount 合計，四捨五入到整數；不含優惠券與點數折抵',
   })
   subtotal: string;
+
+  @ApiProperty({
+    description: '不用優惠券與點數時的應付金額：subtotal 扣掉 ownCupDiscount',
+  })
+  total: string;
 }

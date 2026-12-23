@@ -11,7 +11,7 @@
     "title": "{organizationName}: order refund",
     "body_full": "Order {orderNumber} has been fully refunded. This refund: {amount} ({paymentMethod}). If you have not picked it up yet, there is no need to come in.",
     "body_partial": "Part of order {orderNumber} has been refunded: {amount} ({paymentMethod}). The other items are not affected.",
-    "body_prepaid": "Prepaid tickets from order {orderNumber} have been refunded: {amount}. Any unused bonus tickets are no longer valid."
+    "body_prepaid": "Prepaid vouchers from order {orderNumber} have been refunded: {amount}. Any unused free vouchers are no longer valid."
   },
   "waitlist_called": {
     "title": "{organizationName}: it's your turn",

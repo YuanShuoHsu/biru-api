@@ -409,6 +409,11 @@ class OrderMenuItemResponseDto {
   @ApiProperty()
   menuId: string;
 
+  @ApiProperty({
+    description: '品牌目錄品項 id，用來對應預購券能換的品項',
+  })
+  catalogItemId: string;
+
   @ApiPropertyOptional()
   menuSectionId: string | null;
 

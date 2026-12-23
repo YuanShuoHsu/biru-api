@@ -1253,6 +1253,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
       ownCupCouponQuantity: 0,
       ownCupDiscount: '0.00',
       subtotal: '301.00',
+      total: '301.00',
     });
   });
 
@@ -1307,6 +1308,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
       ownCupCouponQuantity: 0,
       ownCupDiscount: '0.00',
       subtotal: '285.00',
+      total: '285.00',
     });
   });
 
@@ -1329,6 +1331,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
       ownCupCouponQuantity: 0,
       ownCupDiscount: '0.00',
       subtotal: '0.00',
+      total: '0.00',
     });
     expect(findTakeawayPackaging).not.toHaveBeenCalled();
   });

@@ -698,6 +698,7 @@ export class OrderPricingService {
       ownCupCouponQuantity: totals.ownCupCouponQuantity,
       ownCupDiscount: totals.ownCupDiscount.toFixed(2),
       subtotal: totals.subtotal.toFixed(2),
+      total: totals.total.toFixed(2),
     };
   }
 

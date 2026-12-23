@@ -170,6 +170,19 @@ describe('PublicMenusService.findOrderMenu', () => {
     ]);
   });
 
+  it('品項帶出目錄品項 id，前台才能對應預購券', async () => {
+    const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+
+    expect(
+      orderMenu?.sections.flatMap(({ menuItems }) =>
+        menuItems.map(({ catalogItemId, id }) => [id, catalogItemId]),
+      ),
+    ).toEqual([
+      ['oolong', 'oolong'],
+      ['latte', 'latte'],
+    ]);
+  });
+
   it('returns the stored image urls as they are', async () => {
     const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
     const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
