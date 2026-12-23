@@ -504,6 +504,23 @@ describe('SpecialHoursService', () => {
         expect(await statusOf('twqr')).toBe('OrderProcessing');
       });
 
+      it('非綠界付款但金額是 0 元的訂單直接結案，不要求店員退款', async () => {
+        await insertOrder('free', at(2, '13:00'), 'TWQR');
+        await client.exec(
+          `update "order" set discount = subtotal where id = 'free'`,
+        );
+
+        await expect(process({ orderIds: ['free'] })).resolves.toMatchObject({
+          orders: [{ id: 'free', status: 'refunded' }],
+        });
+        expect(refundOrder).toHaveBeenCalledExactlyOnceWith(
+          'biru',
+          'free',
+          { reasonCode: 'storeClosed' },
+          'staff',
+        );
+      });
+
       it('重送已處理完的請求依目前狀態回報結果，不重複退款', async () => {
         await insertOrder('card', at(2, '12:00'));
         await insertOrder('unknown', at(2, '13:00'));
