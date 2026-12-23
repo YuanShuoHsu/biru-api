@@ -33,7 +33,7 @@ export class PrepaidPlanListResponseDto {
   @ApiProperty() total: number;
 }
 
-class PrepaidTicketResponseDto {
+export class PrepaidTicketResponseDto {
   @ApiProperty() id: string;
   @ApiProperty({ description: '正在退券，已經不能再用' })
   isRefunding: boolean;

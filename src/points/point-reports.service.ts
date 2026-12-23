@@ -21,9 +21,6 @@ import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
 import { roundMoney } from '../common/utils/money.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
-import { utcTimestampParam } from '../common/utils/stats-buckets.js';
-
-import { payrollPeriod } from '../payroll/payroll-calculation.js';
 
 import type {
   PointReportCounterpartDto,
@@ -31,8 +28,8 @@ import type {
   PointReportResponseDto,
   PointReportRowDto,
 } from './dto/point-report.dto.js';
-import { badRequestError } from './point-errors.js';
 import { PointSettingsService } from './point-settings.service.js';
+import { reportPeriod } from './report-period.js';
 
 type Usage = { sourceId: string | null; consumerId: string; points: number };
 
@@ -54,19 +51,6 @@ export class PointReportsService {
     private readonly pointSettingsService: PointSettingsService,
   ) {}
 
-  private period(month: string) {
-    const { start, end } = payrollPeriod(month);
-    if (start.getTime() > Date.now())
-      throw badRequestError('reportMonthNotStarted');
-    const asOf = new Date(Math.min(end.getTime(), Date.now()));
-
-    return {
-      start: utcTimestampParam(start),
-      end: utcTimestampParam(end),
-      asOf: utcTimestampParam(asOf),
-    };
-  }
-
   private organizations() {
     return this.db
       .select({ id: organization.id, name: organization.name })
@@ -75,7 +59,7 @@ export class PointReportsService {
   }
 
   private async usage(month: string): Promise<Usage[]> {
-    const { start, end } = this.period(month);
+    const { start, end } = reportPeriod(month);
 
     return this.db
       .select({
@@ -102,7 +86,7 @@ export class PointReportsService {
   }
 
   private async lots(month: string) {
-    const { start, end, asOf } = this.period(month);
+    const { start, end, asOf } = reportPeriod(month);
     // drizzle 在外層引用子查詢欄位時不加別名前綴，欄位別名不能和 join 進來的表的欄位同名
     const allocated = this.db
       .select({
@@ -159,7 +143,7 @@ export class PointReportsService {
   }
 
   private async allocations(month: string) {
-    const { start, end, asOf } = this.period(month);
+    const { start, end, asOf } = reportPeriod(month);
     const createdInMonth = sql`${pointAllocation.createdAt} >= ${start} AND ${pointAllocation.createdAt} < ${end}`;
     const ofKind = (kind: string) =>
       sumIntWhere(
@@ -191,7 +175,7 @@ export class PointReportsService {
   }
 
   private async discounts(month: string) {
-    const { start, end } = this.period(month);
+    const { start, end } = reportPeriod(month);
 
     return this.db
       .select({
