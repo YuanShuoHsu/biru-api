@@ -15,6 +15,7 @@ import type {
 import { accessForbiddenError } from './access-forbidden-error.js';
 import { diffAuditRows, type AuditRow } from './audit-diff.js';
 import {
+  AUDIT_IDENTITY_COLUMNS,
   AUDIT_IGNORED_COLUMNS,
   resolveAuditLabels,
   resolveChangeLabels,
@@ -234,7 +235,12 @@ export const insertImportAudit = async (
 ) => {
   const { resource, id, via } = target;
   const scope = via ?? resource;
-  const changes = diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS[scope]);
+  const changes = diffAuditRows(
+    before,
+    after,
+    AUDIT_IGNORED_COLUMNS[scope],
+    AUDIT_IDENTITY_COLUMNS[scope],
+  );
   if (!Object.keys(changes).length) return;
 
   const [labels, [changeLabels]] = await Promise.all([

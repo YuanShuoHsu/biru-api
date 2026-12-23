@@ -11,6 +11,7 @@ import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
 import { diffAuditRows } from './audit-diff.js';
 import {
+  AUDIT_IDENTITY_COLUMNS,
   AUDIT_IGNORED_COLUMNS,
   resolveAuditLabels,
 } from './audit-resources.js';
@@ -164,6 +165,43 @@ describe('AUDIT_IGNORED_COLUMNS order', () => {
       ),
     ).toEqual({
       orderStatus: { before: 'OrderPaymentDue', after: 'OrderCancelled' },
+    });
+  });
+});
+
+describe('AUDIT_IDENTITY_COLUMNS', () => {
+  const diff = (
+    before: Parameters<typeof diffAuditRows>[0],
+    after: Parameters<typeof diffAuditRows>[1],
+  ) =>
+    diffAuditRows(before, after, [], AUDIT_IDENTITY_COLUMNS.catalogItemAddOn);
+  const addOn = {
+    addOnCatalogItemId: 'cookie',
+    addOnCatalogSectionId: null,
+    price: '20.00',
+  };
+
+  it('names the child row when only its other columns changed', () => {
+    expect(diff(addOn, { ...addOn, price: '30.00' })).toEqual({
+      addOnCatalogItemId: { after: 'cookie' },
+      price: { before: '20.00', after: '30.00' },
+    });
+  });
+
+  it('records nothing when the child row did not change', () => {
+    expect(diff(addOn, { ...addOn })).toEqual({});
+  });
+
+  it('keeps both sides when the identity itself changed', () => {
+    expect(diff(addOn, { ...addOn, addOnCatalogItemId: 'scone' })).toEqual({
+      addOnCatalogItemId: { before: 'cookie', after: 'scone' },
+    });
+  });
+
+  it('keeps both sides of a created row', () => {
+    expect(diff(undefined, addOn)).toEqual({
+      addOnCatalogItemId: { before: null, after: 'cookie' },
+      price: { before: null, after: '20.00' },
     });
   });
 });

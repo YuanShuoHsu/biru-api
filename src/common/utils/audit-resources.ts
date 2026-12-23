@@ -193,6 +193,19 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     team: ['memberCount'],
   };
 
+// 附屬表的異動記在父資源上，只記有變的欄位會看不出改的是哪一筆
+export const AUDIT_IDENTITY_COLUMNS: Partial<
+  Record<AuditLabelScope, string[]>
+> = {
+  catalogItemAddOn: ['addOnCatalogItemId', 'addOnCatalogSectionId'],
+  catalogItemComboChoice: ['choiceCatalogItemId', 'choiceCatalogSectionId'],
+  catalogItemModifierGroup: ['catalogModifierGroupId'],
+  checklistTemplateItem: ['label'],
+  purchaseOrderItem: ['ingredientId'],
+  recipeIngredient: ['ingredientId'],
+  specialHours: ['validFrom', 'validThrough'],
+};
+
 type LabelSource = {
   table: AuditableTable;
   column: string;

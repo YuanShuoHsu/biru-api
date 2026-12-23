@@ -729,6 +729,7 @@ describe('採購單', () => {
             resource: 'purchaseOrder',
             resourceId: order.id,
             changes: expect.objectContaining({
+              ingredientId: { after: 'milk' },
               quantity: { before: '3.000', after: '4.000' },
             }),
           }),
