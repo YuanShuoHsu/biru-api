@@ -20,6 +20,7 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import {
   buildFilterCondition,
+  buildLocalizedTextFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
   localTimeText,
@@ -43,13 +44,16 @@ import { notFoundError } from '../orders/order-errors.js';
 
 import {
   PREPAID_PURCHASE_DATE_FILTER_FIELDS,
+  PREPAID_PURCHASE_ENUM_FILTER_FIELDS,
   PREPAID_PURCHASE_NUMBER_FILTER_FIELDS,
   PREPAID_PURCHASE_STRING_FILTER_FIELDS,
+  type PrepaidIssueStatus,
   type PrepaidPurchaseListResponseDto,
   type PrepaidPurchaseQueryDto,
   type PurchasedPrepaidTicketDto,
 } from './dto/prepaid-purchase.dto.js';
 import { REDEEMABLE_TICKET } from './prepaid-redemptions.js';
+import { ISSUE_STOPPED } from './prepaid-ticket-issue.service.js';
 
 const SORT_NULLS: Partial<Record<string, NullsAs>> = {
   confirmationNumber: 'last',
@@ -73,6 +77,12 @@ const USABLE_QUANTITY = ticketCount(REDEEMABLE_TICKET);
 const REFUNDABLE_QUANTITY = ticketCount(
   and(ne(prepaidTicket.type, 'gift'), REDEEMABLE_TICKET)!,
 );
+
+const ISSUE_STATUS = sql<PrepaidIssueStatus>`CASE
+  WHEN ${prepaidPurchase.issuedAt} IS NOT NULL THEN 'issued'
+  WHEN ${prepaidPurchase.refundId} IS NOT NULL THEN 'refunded'
+  WHEN ${prepaidPurchase.issueError} IS NOT NULL THEN 'failed'
+  ELSE 'issuing' END`;
 
 @Injectable()
 export class PrepaidPurchasesService {
@@ -115,6 +125,7 @@ export class PrepaidPurchasesService {
       filterField,
       filterOperator,
       filterValue,
+      quickFilterEnums,
       quickFilterValue,
       sortBy,
       sortDirection = 'desc',
@@ -128,6 +139,7 @@ export class PrepaidPurchasesService {
     const soldQuantity = orderItem.orderQuantity;
     const fieldMap: Record<string, Column | SQL> = {
       confirmationNumber: order.confirmationNumber,
+      issueStatus: ISSUE_STATUS,
       purchasedAt: order.paymentDate,
       soldQuantity,
       usableQuantity: USABLE_QUANTITY,
@@ -137,25 +149,37 @@ export class PrepaidPurchasesService {
 
     const where = and(
       this.visibleTo(organizationId),
-      filterField && filterOperator
-        ? buildFilterCondition(
-            filterField,
+      filterField === 'planName' && filterOperator
+        ? buildLocalizedTextFilterCondition(
+            prepaidPlan.name,
             filterOperator,
             filterValue,
-            fieldMap,
-            PREPAID_PURCHASE_STRING_FILTER_FIELDS,
-            PREPAID_PURCHASE_DATE_FILTER_FIELDS,
-            [],
-            PREPAID_PURCHASE_NUMBER_FILTER_FIELDS,
           )
-        : undefined,
+        : filterField && filterOperator
+          ? buildFilterCondition(
+              filterField,
+              filterOperator,
+              filterValue,
+              fieldMap,
+              PREPAID_PURCHASE_STRING_FILTER_FIELDS,
+              PREPAID_PURCHASE_DATE_FILTER_FIELDS,
+              PREPAID_PURCHASE_ENUM_FILTER_FIELDS,
+              PREPAID_PURCHASE_NUMBER_FILTER_FIELDS,
+            )
+          : undefined,
       buildQuickFilterCondition({
+        enumFields: PREPAID_PURCHASE_ENUM_FILTER_FIELDS,
         fieldMap,
-        quickFilterEnums: undefined,
+        quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
           ilike(user.email, `%${escapeLike(value)}%`),
           ilike(user.name, `%${escapeLike(value)}%`),
+          buildLocalizedTextFilterCondition(
+            prepaidPlan.name,
+            'contains',
+            value,
+          ),
           ilike(order.confirmationNumber, `%${escapeLike(value)}%`),
           ilike(localTimeText(order.paymentDate), `%${escapeLike(value)}%`),
         ],
@@ -179,11 +203,12 @@ export class PrepaidPurchasesService {
           reservedQuantity: ticketCount(IS_RESERVED),
           purchasedAt: PURCHASED_AT,
           issuedAt: prepaidPurchase.issuedAt,
+          issueStatus: ISSUE_STATUS,
           issueError: sql<
             string | null
           >`CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${prepaidPurchase.issueError} END`,
           escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
-          refundable: sql<boolean>`${order.sellerId} = ${organizationId} AND CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${prepaidPurchase.refundId} IS NULL ELSE ${REFUNDABLE_QUANTITY} > 0 END`,
+          refundable: sql<boolean>`${order.sellerId} = ${organizationId} AND CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${ISSUE_STOPPED} AND ${prepaidPurchase.refundId} IS NULL ELSE ${REFUNDABLE_QUANTITY} > 0 END`,
         })
         .from(prepaidPurchase)
         .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
@@ -212,6 +237,7 @@ export class PrepaidPurchasesService {
         .from(prepaidPurchase)
         .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
         .innerJoin(orderItem, eq(orderItem.orderId, order.id))
+        .innerJoin(prepaidPlan, eq(prepaidPlan.id, order.prepaidPlanId))
         .leftJoin(user, eq(user.id, order.userId))
         .where(where),
     ]);
