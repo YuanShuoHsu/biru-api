@@ -47,7 +47,7 @@
     "holidayCalendarMissing": "尚未取得該年度的國定假日資料，請稍後再試。",
     "holidaySubstituteInvalid": "這個國定假日不需補假、已指定補假日，或選擇的班次不是工作日。",
     "idempotencyConflict": "重試內容已變更，請關閉表單重新操作。",
-    "implausibleMinimumWage": "確認的每小時最低工資低於前一期，請重新核對官方公告。",
+    "implausibleMinimumWage": "確認的每小時最低工資低於前一期，或超過前一期的 2 倍，請重新核對官方公告。",
     "inconsistentDayKind": "同一天的班次日期類型不一致。",
     "indigenousHolidayInUse": "這個歲時祭儀放假日已指定補假日，請先撤銷補假日。",
     "childcareReductionInvalid": "育兒減少工時期間須在到職後，且落在已登記子女出生後至滿三歲前；請先在員工管理的「子女資料」登記子女。",
