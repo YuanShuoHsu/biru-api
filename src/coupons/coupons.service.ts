@@ -389,7 +389,7 @@ export class CouponsService {
 
   private async getApplicableOrganizations(
     coupons: Pick<Coupon, 'applicableOrganizationIds'>[],
-  ): Promise<Map<string, { name: string; slug: string }>> {
+  ): Promise<Map<string, { closed: boolean; name: string; slug: string }>> {
     const ids = [
       ...new Set(coupons.flatMap((c) => c.applicableOrganizationIds || [])),
     ];
@@ -397,6 +397,7 @@ export class CouponsService {
 
     const rows = await this.db
       .select({
+        closedAt: organization.closedAt,
         id: organization.id,
         name: organization.name,
         slug: organization.slug,
@@ -405,7 +406,10 @@ export class CouponsService {
       .where(inArray(organization.id, ids))
       .orderBy(asc(organization.createdAt));
     return new Map(
-      rows.map((row) => [row.id, { name: row.name, slug: row.slug || '' }]),
+      rows.map(({ closedAt, id, name, slug }) => [
+        id,
+        { closed: closedAt !== null, name, slug: slug || '' },
+      ]),
     );
   }
 
@@ -1851,6 +1855,9 @@ export class CouponsService {
         applicableOrganizationSlugs: c.applicableOrganizationIds
           ? orderedIds.map((id) => orgs.get(id)?.slug || '')
           : null,
+        applicableOrganizationsClosed:
+          c.applicableOrganizationIds !== null &&
+          orderedIds.every((id) => orgs.get(id)?.closed),
         coupon: toCustomerCoupon(c),
         source: voucher.source,
         usedAt: voucher.usedAt,
