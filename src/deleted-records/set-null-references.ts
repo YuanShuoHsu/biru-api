@@ -35,10 +35,11 @@ export const SET_NULL_REFERENCES: Record<
       sql`(SELECT organization_id FROM menu WHERE id = ${menu_id})`,
     organizationIdByTable: {
       inventory_transaction: organizationId,
-      // 食譜只能綁品項、選項或自製食材其中一種
+      // 食譜只能綁品項、選項、自製食材或外帶包材其中一種
       recipe: sql`CASE
         WHEN r.modifier_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM ingredient WHERE recipe_id = r.id)
+          AND NOT EXISTS (SELECT 1 FROM takeaway_packaging WHERE recipe_id = r.id)
         THEN r.organization_id
       END`,
     },
