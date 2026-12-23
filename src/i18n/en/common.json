@@ -501,6 +501,7 @@
     },
     "priceSetByBrand": "Prices at this store are set by the brand. Contact a platform admin to change them",
     "promoDateRangeInvalid": "The sale can't end before it starts",
+    "promoPriceAbovePrice": "The sale price can't be higher than the regular price",
     "selectionCountInvalid": "Maximum selections can't be less than minimum selections"
   },
   "operatingCosts": {

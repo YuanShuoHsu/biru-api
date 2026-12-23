@@ -22,6 +22,7 @@ export const menuErrorCodes = [
   'offerNotFound',
   'priceSetByBrand',
   'promoDateRangeInvalid',
+  'promoPriceAbovePrice',
   'selectionCountInvalid',
 ] as const;
 

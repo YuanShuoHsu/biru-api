@@ -65,6 +65,7 @@ import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import {
   assertPromoDateRange,
+  assertPromoWithinPrice,
   DRINK_OPTION_FIELDS,
   NEW_MENU_ITEM_DRINK_OPTIONS,
   resolveDrinkOptions,
@@ -1427,6 +1428,7 @@ export class CatalogService {
     ownerOrganizationId: string | null = null,
   ): Promise<WithItemLinks<CatalogItem>> {
     assertPromoDateRange(data.priceSpecification);
+    assertPromoWithinPrice(data.suggestedPrice, data.priceSpecification);
     assertItemSection(
       await this.db.query.catalogSection.findFirst({
         where: eq(catalogSection.id, catalogSectionId),
@@ -1580,6 +1582,14 @@ export class CatalogService {
           .where(eq(catalogItem.id, id))
           .returning();
         if (!updated) throw notFoundError('catalogItemNotFound');
+        if (
+          data.suggestedPrice !== undefined ||
+          data.priceSpecification !== undefined
+        )
+          assertPromoWithinPrice(
+            updated.suggestedPrice,
+            updated.priceSpecification,
+          );
         await replaceModifierGroups(tx, updated, modifierGroupIds);
         await replaceExcludedModifiers(tx, updated, excludedModifierIds);
         await replaceAddOns(tx, updated, addOns, lockedItems);

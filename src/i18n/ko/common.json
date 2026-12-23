@@ -501,6 +501,7 @@
     },
     "priceSetByBrand": "이 매장의 가격은 브랜드에서 설정합니다. 변경하려면 플랫폼 관리자에게 문의하세요",
     "promoDateRangeInvalid": "프로모션 종료일은 시작일보다 앞설 수 없습니다",
+    "promoPriceAbovePrice": "할인가는 정가보다 높을 수 없습니다",
     "selectionCountInvalid": "최대 선택 수는 최소 선택 수보다 작을 수 없습니다"
   },
   "operatingCosts": {
