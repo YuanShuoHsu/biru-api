@@ -164,3 +164,64 @@ describe('EcpayAttentionService 已收款未認列', () => {
     ).toEqual([null, null, null]);
   });
 });
+
+describe('EcpayAttentionService 列印結果不明的發票', () => {
+  let client: PGlite;
+  let service: EcpayAttentionService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new EcpayAttentionService(db as unknown as DrizzleDB);
+
+    for (const [id, slug] of [
+      [ORG, 'biru'],
+      ['other', 'other'],
+    ])
+      await client.query(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $2, $2, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+        [id, slug],
+      );
+    for (const [id, sellerId, invoiceStatus, printStatus, updatedAgo] of [
+      ['lost', ORG, 'issued', 'unknown', '1 day'],
+      ['just-printed', ORG, 'issued', 'unknown', '1 minute'],
+      ['printed', ORG, 'issued', 'printed', '1 day'],
+      ['queued', ORG, 'issued', 'queued', '1 day'],
+      ['voided', ORG, 'voided', 'unknown', '1 day'],
+      ['other-org', 'other', 'issued', 'unknown', '1 day'],
+    ]) {
+      await client.query(
+        `insert into "order" (id, customer, mode, order_number, confirmation_number, payment_method, seller_id, subtotal, payment_date, order_status, reconciled_at)
+         values ($1, '{"name":"客人"}', 'pickup', '7', $1, 'Credit', $2, 100, now(), 'OrderDelivered', now())`,
+        [id, sellerId],
+      );
+      await client.query(
+        `insert into invoice (id, order_id, type, email, status) values ($1, $1, 'personal', 'a@example.com', $2)`,
+        [id, invoiceStatus],
+      );
+      await client.query(
+        `insert into invoice_print_job (id, invoice_id, organization_id, copy, status, updated_at)
+         values ($1, $1, $2, 'original', $3, now() - $4::interval)`,
+        [id, sellerId, printStatus, updatedAgo],
+      );
+    }
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('只列出本店逾時仍沒確認的，不列剛送出、已印出、排隊中與已作廢的', async () => {
+    expect(await service.findByOrganization('biru')).toEqual([
+      {
+        confirmationNumber: 'lost',
+        detail: null,
+        occurredAt: expect.any(Date),
+        orderId: 'lost',
+        orderNumber: '7',
+        type: 'invoicePrintUnknown',
+      },
+    ]);
+  });
+});
