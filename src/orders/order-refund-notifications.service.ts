@@ -46,7 +46,7 @@ export class OrderRefundNotificationsService {
     try {
       const settled = await this.db.query.refund.findFirst({
         where: eq(refund.id, refundId),
-        columns: { amount: true, scope: true },
+        columns: { amount: true, channel: true, scope: true },
         with: {
           order: {
             columns: {
@@ -56,6 +56,7 @@ export class OrderRefundNotificationsService {
               mode: true,
               orderNumber: true,
               paymentMethod: true,
+              prepaidPlanId: true,
             },
             with: {
               seller: { columns: { currency: true, name: true, slug: true } },
@@ -66,8 +67,16 @@ export class OrderRefundNotificationsService {
       });
       if (!settled) return;
 
-      const { amount, order, scope } = settled;
-      const { customer, id, locale, mode, orderNumber, paymentMethod } = order;
+      const { amount, channel, order, scope } = settled;
+      const {
+        customer,
+        id,
+        locale,
+        mode,
+        orderNumber,
+        paymentMethod,
+        prepaidPlanId,
+      } = order;
       const { currency, name: organizationName, slug } = order.seller;
       const { email } = customer;
       // 有 email 的公休退款由 SpecialHoursNotificationsService 寄專屬的信
@@ -90,7 +99,7 @@ export class OrderRefundNotificationsService {
         {
           push: {
             title: 'push.order_refunded.title',
-            body: `push.order_refunded.body_${scope}`,
+            body: `push.order_refunded.body_${prepaidPlanId ? 'prepaid' : scope}`,
             args: { orderNumber, organizationName },
             localizedArgs: (lang) => ({
               amount: new Intl.NumberFormat(lang, {
@@ -118,6 +127,7 @@ export class OrderRefundNotificationsService {
                   organizationName,
                   path,
                   paymentMethod,
+                  prepaidChannel: prepaidPlanId ? channel : null,
                   scope,
                 })
             : null,

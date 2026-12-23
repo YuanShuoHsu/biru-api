@@ -699,6 +699,8 @@
     "notRefundable": "현재 상태에서는 환불할 수 없습니다",
     "nothingToRefund": "환불할 품목이 없습니다",
     "paymentNotAwaitingRefund": "이 결제는 수동 환불 대기 상태가 아닙니다. 이미 다른 사람이 완료 처리했을 수 있습니다",
+    "prepaidRefundRejected": "ECPay가 선불권 환불을 받아들이지 않았습니다: {reason}",
+    "prepaidTicketsIssuing": "ECPay에서 아직 이 선불권을 발행하는 중입니다. 발행이 끝난 뒤 환불할 수 있습니다",
     "quantityExceeded": "'{name}'은(는) {remaining}개만 환불할 수 있습니다",
     "resultUnknown": "환불을 전송했지만 ECPay의 결과가 아직 도착하지 않았습니다. 다시 시도하지 마세요. 시스템이 자동으로 대조한 뒤 확인되면 이 환불의 상태를 갱신합니다."
   },

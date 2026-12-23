@@ -6,8 +6,10 @@ import { OrdersModule } from '../orders/orders.module.js';
 import { AdminPrepaidPlansController } from './admin-prepaid-plans.controller.js';
 import { MyPrepaidPurchasesController } from './my-prepaid-purchases.controller.js';
 import { OrganizationPrepaidPlansController } from './organization-prepaid-plans.controller.js';
+import { OrganizationPrepaidRefundsController } from './organization-prepaid-refunds.controller.js';
 import { PrepaidPlansService } from './prepaid-plans.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
+import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
 import { PrepaidTicketRedemptionService } from './prepaid-ticket-redemption.service.js';
 import { PrepaidTicketNotificationsController } from './prepaid-ticket-notifications.controller.js';
 
@@ -17,12 +19,14 @@ import { PrepaidTicketNotificationsController } from './prepaid-ticket-notificat
     AdminPrepaidPlansController,
     MyPrepaidPurchasesController,
     OrganizationPrepaidPlansController,
+    OrganizationPrepaidRefundsController,
     PrepaidTicketNotificationsController,
   ],
   providers: [
     PrepaidPlansService,
     PrepaidTicketIssueService,
     PrepaidTicketRedemptionService,
+    PrepaidTicketRefundService,
   ],
 })
 export class PrepaidPlansModule {}

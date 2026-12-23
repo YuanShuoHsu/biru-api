@@ -10,7 +10,8 @@
   "order_refunded": {
     "title": "{organizationName}: 주문 환불 안내",
     "body_full": "{orderNumber}번 주문이 모두 환불되었습니다. 이번 환불 금액: {amount}({paymentMethod}). 아직 픽업하지 않으셨다면 방문하지 않으셔도 됩니다.",
-    "body_partial": "{orderNumber}번 주문이 일부 환불되었습니다: {amount}({paymentMethod}). 다른 상품에는 영향이 없습니다."
+    "body_partial": "{orderNumber}번 주문이 일부 환불되었습니다: {amount}({paymentMethod}). 다른 상품에는 영향이 없습니다.",
+    "body_prepaid": "{orderNumber}번 주문의 선불권이 환불되었습니다: {amount}. 사용하지 않은 증정권이 있다면 무효 처리됩니다."
   },
   "waitlist_called": {
     "title": "{organizationName}: 고객님 차례입니다",

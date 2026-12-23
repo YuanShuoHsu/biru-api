@@ -1,9 +1,21 @@
-import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 
 import { userCoupon } from '../db/schema/coupons.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { prepaidPlan, prepaidTicket } from '../db/schema/prepaid-plans.js';
+import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { isConfirmedRefund } from '../orders/counted-orders.js';
 import { badRequestError } from '../orders/order-errors.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 
@@ -23,6 +35,7 @@ export interface ReservedPrepaidTicket {
 export const REDEEMABLE_TICKET: SQL = and(
   eq(prepaidTicket.status, 'unused'),
   isNull(prepaidTicket.redemptionItemId),
+  isNull(prepaidTicket.refundId),
 )!;
 
 const GIFT_LAST = sql`(${prepaidTicket.type} = 'gift')`;
@@ -133,7 +146,8 @@ export const releasePrepaidTickets = async (
         isNull(prepaidTicket.reversalRequestedAt),
       ),
     )
-    .orderBy(asc(GIFT_LAST), asc(prepaidTicket.id))
+    // 只退部分份數時先還贈送的券，否則贈券用掉後付費的券還能全額退款
+    .orderBy(desc(GIFT_LAST), asc(prepaidTicket.id))
     .for('update', { of: prepaidTicket });
 
   const remaining = new Map(refundedQuantities);
@@ -169,7 +183,10 @@ export const releasePrepaidTickets = async (
       .where(inArray(prepaidTicket.id, freed));
     await tx
       .update(prepaidTicket)
-      .set({ status: 'unused' })
+      .set({
+        // 已經退券的購買，贈送的券跟著失效
+        status: sql`CASE WHEN ${prepaidTicket.type} = 'gift' AND EXISTS (SELECT 1 FROM ${refund} WHERE ${refund.orderId} = ${prepaidTicket.orderId} AND ${isConfirmedRefund}) THEN 'invalid' ELSE 'unused' END::prepaid_ticket_status`,
+      })
       .where(
         and(inArray(prepaidTicket.id, freed), ne(prepaidTicket.type, 'paid')),
       );
