@@ -77,7 +77,7 @@ export class OrderQuoteResponseDto {
 
   @ApiProperty({
     description:
-      '員工在自己門市有排班當天的 85 折金額；使用優惠碼時不折。不是員工或當天沒有排班時為 null',
+      '員工在自己門市有排班當天的 85 折金額；使用優惠碼時不折。不是員工、當天沒有排班或沒有折到時為 null',
     nullable: true,
     type: String,
   })
