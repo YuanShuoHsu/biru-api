@@ -44,6 +44,8 @@ import {
 } from '../orders/qr-card-pdf.decorator.js';
 import { ORDER_QR_SESSION_COOKIE } from '../orders/order-qr-token.js';
 import { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
+import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
+import { TabletsService } from '../tablets/tablets.service.js';
 
 import {
   CreateWaitlistTicketDto,
@@ -90,6 +92,7 @@ import { WaitlistService } from './waitlist.service.js';
 export class WaitlistController {
   constructor(
     private readonly qrCardPdfService: QrCardPdfService,
+    private readonly tabletsService: TabletsService,
     private readonly waitlistService: WaitlistService,
   ) {}
 
@@ -166,7 +169,10 @@ export class WaitlistController {
     name: 'Idempotency-Key',
     required: false,
   })
-  @ApiOperation({ summary: '取號（須先掃描門市現場候位 QR code）' })
+  @ApiOperation({
+    summary:
+      '取號（須先掃描門市現場候位 QR code，或由該門市的候位取號平板送出）',
+  })
   async createTicket(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: CreateWaitlistTicketDto,
@@ -177,14 +183,18 @@ export class WaitlistController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<WaitlistTicketResponseDto> {
     const qrSessionValue: unknown = req.cookies?.[WAITLIST_QR_SESSION_COOKIE];
+    const tablet = await this.tabletsService.findByCredential(
+      req.cookies?.[TABLET_DEVICE_COOKIE],
+    );
     const ticket = await this.waitlistService.createTicket(
       organizationSlug,
       dto,
-      session?.user.id || null,
+      tablet ? null : session?.user.id || null,
       toLanguage(lang),
       idempotencyKey,
       false,
       qrSessionValue,
+      tablet,
     );
 
     const renewed = await this.waitlistService.renewQrSession(
