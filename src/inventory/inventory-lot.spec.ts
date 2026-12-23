@@ -24,6 +24,7 @@ describe('食材庫存批次與先到期先出', () => {
   let client: PGlite;
   let db: DrizzleDB;
   let service: InventoryTransactionsService;
+  let ingredients: IngredientsService;
 
   beforeAll(async () => {
     client = createPGlite();
@@ -34,6 +35,12 @@ describe('食材庫存批次與先到期先出', () => {
       db,
       new EventEmitter2(),
       new IngredientPriceHistoryService(db),
+    );
+    ingredients = new IngredientsService(
+      db,
+      service,
+      new IngredientPriceHistoryService(db),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -440,13 +447,6 @@ describe('食材庫存批次與先到期先出', () => {
   });
 
   it('建立食材時帶期初庫存，建立期初批', async () => {
-    const ingredients = new IngredientsService(
-      db,
-      service,
-      new IngredientPriceHistoryService(db),
-      new FakeImageStorageService(),
-    );
-
     const created = await ingredients.create(ORG, {
       name: { 'zh-TW': '燕麥奶' },
       unitCode: 'GRM',
@@ -795,6 +795,26 @@ describe('食材庫存批次與先到期先出', () => {
       expect((await lots())[0].remaining).toBe('300.000');
     });
 
+    it('不限量改回追蹤時重新盤點，舊批次換成新批次，不會把剛盤點的量當過期報廢', async () => {
+      await receive('300');
+      await expire((await lots())[0].id, '2026-12-01');
+      await ingredients.update('milk', { unlimitedStock: true });
+
+      await ingredients.update('milk', {
+        inventoryLevel: '300',
+        unlimitedStock: false,
+      });
+
+      expect(
+        await service.wasteExpiredLots(new Date('2026-12-05T00:00:00Z')),
+      ).toEqual([]);
+      expect((await lots()).map(({ remaining }) => remaining).sort()).toEqual([
+        '0.000',
+        '300.000',
+      ]);
+      await expectInvariant();
+    });
+
     it('庫存降到門檻時發出低庫存事件', async () => {
       const events = new EventEmitter2();
       const emitted = vi.fn();
@@ -892,6 +912,25 @@ describe('食材庫存批次與先到期先出', () => {
 
       expect(counted.unitCost).toBe('0.150000');
       expect(await deductionCosts()).toEqual(['0.150000']);
+    });
+
+    it('換計量單位並重新盤點後，扣量取新規格的進價', async () => {
+      await receive('1000');
+
+      await ingredients.update('milk', {
+        eligibleQuantity: '1',
+        eligibleQuantityUnitCode: 'H87',
+        inventoryLevel: '5',
+        price: '20',
+        unitCode: 'H87',
+      });
+      const wasted = await service.waste('milk', {
+        quantity: '1',
+        wasteReason: 'other',
+      });
+
+      expect(wasted.unitCost).toBe('20.000000');
+      await expectInvariant();
     });
 
     it('訂單消耗取扣用批次的進價', async () => {
