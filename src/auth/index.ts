@@ -192,7 +192,7 @@ const assertSlugFormat = (slug: unknown) => {
   if (typeof slug !== 'string' || !ORGANIZATION_SLUG.test(slug))
     throw new APIError('BAD_REQUEST', {
       message:
-        'slug must contain a letter and only letters, numbers, hyphens and underscores',
+        'slug must contain an English letter and only letters, numbers, hyphens and underscores',
       code: 'INVALID_ORGANIZATION_SLUG',
     });
 };

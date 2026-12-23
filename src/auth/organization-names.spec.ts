@@ -122,7 +122,7 @@ describe('門市與團隊名稱不能只有空白', () => {
     });
   });
 
-  it.each(['a.b', 'a/b', 'a?b', 'a#b', 'a%b', 'a b', '123'])(
+  it.each(['a.b', 'a/b', 'a?b', 'a#b', 'a%b', 'a b', '123', '大園'])(
     '建立與更新門市時擋下識別碼 %j',
     async (slug) => {
       const responses = [
