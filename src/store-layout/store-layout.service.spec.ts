@@ -199,7 +199,7 @@ describe('StoreLayoutService', () => {
     await run('0288_store_layout_juicer_stick_blender');
     const before = (await service.get('biru')).data;
 
-    await run('0390_store_layout_kitchen_plan');
+    await run('0391_store_layout_kitchen_plan');
     const after = (await service.get('biru')).data;
     const labels = after.items.map(({ label }) => label);
 
@@ -215,7 +215,7 @@ describe('StoreLayoutService', () => {
       before.items.filter((item) => item.tableNumber),
     );
 
-    await run('0390_store_layout_kitchen_plan');
+    await run('0391_store_layout_kitchen_plan');
     expect((await service.get('biru')).data).toEqual(after);
   });
 
