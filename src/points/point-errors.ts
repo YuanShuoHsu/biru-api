@@ -13,6 +13,7 @@ export const pointErrorCodes = [
   'insufficient',
   'notRedeemable',
   'perUserLimitReached',
+  'pointsCostChanged',
   'reportMonthNotStarted',
   'settingNotFound',
 ] as const;

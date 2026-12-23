@@ -1469,6 +1469,7 @@ export class PointsService {
   async redeem(
     userId: string,
     couponId: string,
+    confirmedPointsCost?: number,
   ): Promise<UserCouponResponseDto> {
     const found = await this.db.query.coupon.findFirst({
       where: and(
@@ -1514,6 +1515,11 @@ export class PointsService {
         .for('update');
       if (!locked?.pointsCost) throw badRequestError('notRedeemable');
       const pointsCost = locked.pointsCost;
+      if (
+        confirmedPointsCost !== undefined &&
+        confirmedPointsCost !== pointsCost
+      )
+        throw badRequestError('pointsCostChanged', { pointsCost });
 
       if (locked.totalLimit !== null) {
         const [{ value: reserved }] = await tx

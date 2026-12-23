@@ -603,6 +603,7 @@
     "insufficient": "猫罐头不足",
     "notRedeemable": "此优惠券无法用猫罐头兑换",
     "perUserLimitReached": "您已兑换过此优惠券",
+    "pointsCostChanged": "这张优惠券现在需要 {pointsCost} 个猫罐头，请确认后再兑换",
     "reportMonthNotStarted": "对账月份尚未开始",
     "settingNotFound": "猫罐头规则尚未设置"
   },

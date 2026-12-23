@@ -697,6 +697,7 @@ export type I18nTranslations = {
             "insufficient": string;
             "notRedeemable": string;
             "perUserLimitReached": string;
+            "pointsCostChanged": string;
             "reportMonthNotStarted": string;
             "settingNotFound": string;
         };

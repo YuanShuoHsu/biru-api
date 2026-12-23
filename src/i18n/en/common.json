@@ -603,6 +603,7 @@
     "insufficient": "Not enough Cat Treats",
     "notRedeemable": "This coupon cannot be redeemed with Cat Treats",
     "perUserLimitReached": "You have already redeemed this coupon",
+    "pointsCostChanged": "The number of Cat Treats needed for this coupon is now {pointsCost}. Please check it and redeem again.",
     "reportMonthNotStarted": "The report month has not started yet",
     "settingNotFound": "Cat Treat rules have not been set up yet"
   },
