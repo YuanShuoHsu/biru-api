@@ -122,6 +122,22 @@ describe('SuppliersService.findOne', () => {
     expect(sorted.map(({ id }) => id)).toEqual(['invoiced', 'supplier']);
   });
 
+  it('快速搜尋找得到供應該食材的供應商', async () => {
+    await db
+      .insert(supplier)
+      .values({ id: 'other', name: '小山園', organizationId: ORG });
+
+    const search = async (quickFilterValue: string) => {
+      const { data, total } = await service.findAll(ORG, { quickFilterValue });
+      return { ids: data.map(({ id }) => id), total };
+    };
+
+    expect(await search('Zebra')).toEqual({ ids: ['supplier'], total: 1 });
+    expect(await search('三')).toEqual({ ids: ['supplier'], total: 1 });
+    expect(await search('小山園')).toEqual({ ids: ['other'], total: 1 });
+    expect(await search('沒有的食材')).toEqual({ ids: [], total: 0 });
+  });
+
   it('依目前語系的名稱排序供應商的食材', async () => {
     const { ingredients, name } = await service.findOne('supplier');
 
