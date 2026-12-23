@@ -306,6 +306,28 @@ describe('預購券的方案、購買與發行', () => {
       ).toEqual({ order_status: 'OrderDelivered' });
     });
 
+    it.each(['OrderPaymentDue', 'OrderProblem', 'OrderCancelled'])(
+      '%s 的買家帳號已刪除時，才到的付款不發券，標記待退回',
+      async (status) => {
+        const { id } = await buy();
+        await client.query(
+          `update "order" set order_status = $2, payment_expired_at = now(), user_id = null where id = $1`,
+          [id, status],
+        );
+
+        expect(await pay(id)).toBe('refundPending');
+        await tickets.sync(id);
+
+        expect(ecpay.issue).not.toHaveBeenCalled();
+        expect(
+          await row(
+            `select refund_status, refund_reason from ecpay_payment_attempt where order_id = $1`,
+            [id],
+          ),
+        ).toEqual({ refund_status: 'pending', refund_reason: 'cancelled' });
+      },
+    );
+
     it('付款金額不符時不發券，標記待退回', async () => {
       const { id } = await buy();
 

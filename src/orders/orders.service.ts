@@ -317,6 +317,15 @@ export const paymentDeadlineOf = (
 export type PaymentResultOutcome =
   'handled' | 'ignored' | 'refundPending' | 'unmatched';
 
+// 預購券只有買的會員能用，帳號刪除後才到的付款不能認列，否則收了錢卻沒有人能用券
+const isBuyerDeleted = ({
+  prepaidPlanId,
+  userId,
+}: {
+  prepaidPlanId: string | null;
+  userId: string | null;
+}): boolean => !!prepaidPlanId && !userId;
+
 // 錢已經收了、訂單卻不能認列這筆付款的情形；其餘對不上的（例如帶券的異常訂單）維持人工確認
 const unrecognizedPaymentReason = (
   current:
@@ -324,8 +333,10 @@ const unrecognizedPaymentReason = (
         merchantTradeNo: string | null;
         orderStatus: OrderStatus;
         paymentDate: Date | null;
+        prepaidPlanId: string | null;
         total: string;
         tradeNo: string | null;
+        userId: string | null;
       }
     | undefined,
   body: Record<string, string>,
@@ -336,7 +347,8 @@ const unrecognizedPaymentReason = (
       current.tradeNo === body.TradeNo
       ? undefined
       : 'duplicate';
-  if (current.orderStatus === 'OrderCancelled') return 'cancelled';
+  if (current.orderStatus === 'OrderCancelled' || isBuyerDeleted(current))
+    return 'cancelled';
   if (
     (current.orderStatus === 'OrderPaymentDue' ||
       current.orderStatus === 'OrderProblem') &&
@@ -2234,6 +2246,7 @@ export class OrdersService {
           prepaidPlanId: order.prepaidPlanId,
           total: order.total,
           tradeNo: order.tradeNo,
+          userId: order.userId,
         })
         .from(order)
         .where(eq(order.id, this.attemptOrderId(tx, body.MerchantTradeNo)))
@@ -2244,6 +2257,7 @@ export class OrdersService {
         : 'OrderProcessing';
       const rule =
         current &&
+        !(succeeded && isBuyerDeleted(current)) &&
         findTransition(
           'payment',
           current.orderStatus,
