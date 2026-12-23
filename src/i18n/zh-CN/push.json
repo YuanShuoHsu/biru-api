@@ -55,6 +55,10 @@
       "body": "连续同步失败，无法确认 {period} 的发票号码是否够用。系统每小时会再试一次。"
     }
   },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}：检查表还没填完",
+    "body": "{checklists}检查表还没填完，请尽快补填。"
+  },
   "staff_order_problem": {
     "title": "{organizationName}：付款异常",
     "body": "{orderNumber} 号订单付款异常，请查看。"

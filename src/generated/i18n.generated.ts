@@ -1579,6 +1579,16 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "checklist_reminder": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "checklists": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "invoice_issue_failed": {
             "subject": string;
             "title": string;
@@ -1736,6 +1746,10 @@ export type I18nTranslations = {
                 "title": string;
                 "body": string;
             };
+        };
+        "staff_checklist_incomplete": {
+            "title": string;
+            "body": string;
         };
         "staff_order_problem": {
             "title": string;

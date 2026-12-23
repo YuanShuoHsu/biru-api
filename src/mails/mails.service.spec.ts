@@ -1509,6 +1509,35 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).toContain('search by payment time and amount');
   });
 
+  it('檢查表提醒列出每張表的進度與補填期限', async () => {
+    const reminder = {
+      checklists: [
+        { filled: 0, name: '<b>開店</b>', total: 15 },
+        { filled: 3, name: '打烊', total: 17 },
+      ],
+      deadline: new Date('2026-12-16T18:00:00Z'),
+      organizationName: 'Biru',
+      path: '/checklists/today?organization=biru',
+    };
+
+    await service.sendChecklistReminder({
+      ...reminder,
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+    await service.sendChecklistReminder({
+      ...reminder,
+      recipient: { email: 'amy@example.com', lang: 'en' },
+    });
+
+    expect(sent[0].subject).toBe('Biru：檢查表還沒填完');
+    expect(sent[0].html).toContain('&lt;b&gt;開店&lt;/b&gt;：已填 0/15');
+    expect(sent[0].html).toContain('打烊：已填 3/17');
+    expect(sent[0].html).toContain('2026年12月17日 凌晨2:00');
+    expect(sent[0].html).toContain('/zh-TW/checklists/today?organization=biru');
+    expect(sent[1].subject).toBe('Biru: checklists not finished');
+    expect(sent[1].html).toContain('Dec 17, 2026');
+  });
+
   it('字軌通知依情況寫明期別、剩餘張數與處理方式', async () => {
     const recipient = { email: 'platform@example.com', lang: 'zh-TW' as const };
     const issue = { period: '2026/11-12', reason: null, remaining: 0 };

@@ -1271,6 +1271,69 @@ export class MailsService {
     });
   }
 
+  public async sendChecklistReminder({
+    checklists,
+    deadline,
+    organizationName,
+    path,
+    recipient: { email, lang },
+  }: {
+    checklists: { filled: number; name: string; total: number }[];
+    deadline: Date;
+    organizationName: string;
+    path: string;
+    recipient: { email: string; lang: Language };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const translate = {
+      args: {
+        deadline: new Intl.DateTimeFormat(lang, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          timeZone: PLATFORM_TIMEZONE,
+        }).format(deadline),
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const text = (
+      key: Exclude<
+        keyof I18nTranslations['mail']['checklist_reminder'],
+        'item'
+      >,
+    ) => this.i18n.t(`mail.checklist_reminder.${key}`, translate);
+
+    await this.sendOrThrow({
+      to: email,
+      subject: text('subject'),
+      template: 'digest',
+      context: {
+        action: text('action'),
+        groups: [
+          {
+            heading: text('checklists'),
+            items: checklists.map((checklist) =>
+              this.i18n.t('mail.checklist_reminder.item', {
+                args: checklist,
+                lang,
+              }),
+            ),
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: text('intro'),
+        productName,
+        salutation: text('salutation'),
+        title: text('title'),
+        trouble_hint: text('trouble_hint'),
+        url,
+      },
+    });
+  }
+
   public async sendLowStockDigest({
     recipient: { email, lang },
     organizationName,
