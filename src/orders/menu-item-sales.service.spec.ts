@@ -65,7 +65,7 @@ describe('MenuItemSalesService', () => {
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values
          ('bought-plan', 'bought', 'plan', '寄杯', 10, 100);
        insert into refund (id, order_id, scope, channel, status, amount, items, created_at) values
-         ('refunded', 'bought', 'items', 'manual', 'refunded', 400, '[{"orderItemId":"bought-plan","quantity":4,"amount":400}]', '2026-10-03T04:00:00');`,
+         ('refunded', 'bought', 'partial', 'manual', 'refunded', 400, '[{"orderItemId":"bought-plan","quantity":4,"amount":400}]', '2026-10-03T04:00:00');`,
     );
 
     const rows = await service.querySales(
