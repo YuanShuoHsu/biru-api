@@ -68,9 +68,13 @@ import { AttendanceLeavesService } from './attendance-leaves.service.js';
 import {
   ATTENDANCE_REQUEST_REVIEWED_EVENT,
   ATTENDANCE_REQUEST_SUBMITTED_EVENT,
+  OVERTIME_REVOCATION_REQUESTED_EVENT,
+  OVERTIME_REVOCATION_REVIEWED_EVENT,
   type AttendanceNotificationKind,
   type AttendanceRequestReviewedEvent,
   type AttendanceRequestSubmittedEvent,
+  type OvertimeRevocationRequestedEvent,
+  type OvertimeRevocationReviewedEvent,
 } from './attendance-notification.events.js';
 import {
   blockingRequestStatuses,
@@ -95,6 +99,10 @@ import {
 } from './dto/attendance-request-pagination-query.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import { CreateAttendanceRequestDto } from './dto/create-attendance-request.dto.js';
+import type {
+  RequestOvertimeRevocationDto,
+  ReviewOvertimeRevocationDto,
+} from './dto/overtime-revocation.dto.js';
 import { ReviewAttendanceExtraWorkDto } from './dto/review-attendance-extra-work.dto.js';
 import {
   ReviewAttendanceBatchDto,
@@ -162,6 +170,7 @@ const REQUEST_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   leaveTypeName: 'last',
   leaveTypeStatutoryKind: 'last',
   reviewReason: 'last',
+  revocationReason: 'last',
 };
 
 type AttendanceRequestRow = typeof attendanceRequest.$inferSelect;
@@ -358,6 +367,7 @@ export class AttendanceRequestsService {
       leaveTypeStatutoryKind: attendanceLeaveType.statutoryKind,
       reason: attendanceRequest.reason,
       reviewReason: attendanceRequest.reviewReason,
+      revocationReason: attendanceRequest.revocationReason,
       startsAt: attendanceRequest.startsAt,
       endsAt: attendanceRequest.endsAt,
       kind: attendanceRequest.kind,
@@ -389,6 +399,7 @@ export class AttendanceRequestsService {
           ilike(attendanceLeaveType.name, `%${escapeLike(value)}%`),
           ilike(attendanceRequest.reason, `%${escapeLike(value)}%`),
           ilike(attendanceRequest.reviewReason, `%${escapeLike(value)}%`),
+          ilike(attendanceRequest.revocationReason, `%${escapeLike(value)}%`),
           ilike(
             localTimeText(attendanceRequest.startsAt),
             `%${escapeLike(value)}%`,
@@ -1661,8 +1672,11 @@ export class AttendanceRequestsService {
         (row.status !== 'approved' || row.kind === 'correction')
       )
         throw conflictError('requestAlreadyReviewed');
-      if (row.kind === 'overtime' && row.status === 'approved')
+      if (row.kind === 'overtime' && row.status === 'approved') {
         await assertOvertimeNotStarted(tx, row);
+        if (row.revocationStatus === 'pending')
+          throw conflictError('overtimeRevocationPending');
+      }
       const status =
         row.status === 'approved'
           ? ('cancellationPending' as const)
@@ -1676,6 +1690,110 @@ export class AttendanceRequestsService {
     });
     if (cancellation)
       this.notifySubmitted(cancellation, cancellationKindOf(cancellation));
+    return { id };
+  }
+
+  async requestOvertimeRevocation(
+    actor: AttendanceActor,
+    id: string,
+    { reason }: RequestOvertimeRevocationDto,
+  ) {
+    const request = await this.db.transaction(async (tx) => {
+      await lockOrganization(tx, actor.organizationId);
+      const [row] = await tx
+        .select({
+          request: attendanceRequest,
+          userId: attendanceEmployee.userId,
+        })
+        .from(attendanceRequest)
+        .innerJoin(
+          attendanceEmployee,
+          eq(attendanceEmployee.id, attendanceRequest.employeeId),
+        )
+        .where(
+          and(
+            eq(attendanceRequest.id, id),
+            eq(attendanceRequest.organizationId, actor.organizationId),
+            eq(attendanceRequest.kind, 'overtime'),
+          ),
+        );
+      if (!row) throw notFoundError();
+      await assertIndependentReview(tx, actor, 'attendanceRequest', [
+        row.userId,
+      ]);
+      if (row.request.status !== 'approved')
+        throw conflictError('requestAlreadyReviewed');
+      if (row.request.revocationStatus === 'pending')
+        throw conflictError('overtimeRevocationPending');
+      await assertOvertimeNotStarted(tx, row.request);
+      await this.assertRequestPayrollUnlocked(tx, row.request);
+      await tx
+        .update(attendanceRequest)
+        .set({
+          revocationStatus: 'pending',
+          revocationReason: reason,
+          revocationRequestedBy: actor.userId,
+        })
+        .where(eq(attendanceRequest.id, id));
+      await writeAudit(tx, actor, 'overtime.revocationRequest', id, {
+        revocationReason: reason,
+      });
+      return row.request;
+    });
+    this.events.emit(OVERTIME_REVOCATION_REQUESTED_EVENT, {
+      organizationId: request.organizationId,
+      employeeId: request.employeeId,
+      startsAt: request.startsAt,
+      endsAt: request.endsAt,
+      requesterUserId: actor.userId,
+      reason,
+    } satisfies OvertimeRevocationRequestedEvent);
+    return { id };
+  }
+
+  async reviewOvertimeRevocation(
+    actor: AttendanceActor,
+    id: string,
+    { status }: ReviewOvertimeRevocationDto,
+  ) {
+    const request = await this.db.transaction(async (tx) => {
+      await lockOrganization(tx, actor.organizationId);
+      const employee = await requireEmployee(actor, tx);
+      const [row] = await tx
+        .select()
+        .from(attendanceRequest)
+        .where(
+          and(
+            eq(attendanceRequest.id, id),
+            eq(attendanceRequest.organizationId, actor.organizationId),
+            eq(attendanceRequest.employeeId, employee.id),
+          ),
+        );
+      if (!row) throw notFoundError();
+      if (row.status !== 'approved' || row.revocationStatus !== 'pending')
+        throw conflictError('requestAlreadyReviewed');
+      if (status === 'approved') {
+        await assertOvertimeNotStarted(tx, row);
+        await this.assertRequestPayrollUnlocked(tx, row);
+      }
+      await tx
+        .update(attendanceRequest)
+        .set({
+          revocationStatus: status,
+          status: status === 'approved' ? 'cancelled' : 'approved',
+        })
+        .where(eq(attendanceRequest.id, id));
+      await writeAudit(tx, actor, 'overtime.revocationReview', id, { status });
+      return row;
+    });
+    this.events.emit(OVERTIME_REVOCATION_REVIEWED_EVENT, {
+      organizationId: request.organizationId,
+      employeeId: request.employeeId,
+      startsAt: request.startsAt,
+      endsAt: request.endsAt,
+      requesterUserId: request.revocationRequestedBy!,
+      status,
+    } satisfies OvertimeRevocationReviewedEvent);
     return { id };
   }
 }

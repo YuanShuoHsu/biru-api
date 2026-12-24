@@ -6,6 +6,7 @@ export const REMINDER_LEAD_MINUTES = 120;
 export const LATE_HOLD_MINUTES = 10;
 export const BOOKING_HORIZON_DAYS = 30;
 export const CHECK_IN_OPENS_MINUTES = 15;
+export const TABLE_IN_USE_NOTICE_MINUTES = 30;
 export const GROUP_PARTY_SIZE = 2;
 export const GROUP_DINING_MINUTES = 120;
 export const ONLINE_RESERVABLE_SEAT_PERCENT = 50;
@@ -135,3 +136,6 @@ export const checkInOpensAt = (startAt: Date): Date =>
 
 export const heldUntil = (startAt: Date): Date =>
   new Date(startAt.getTime() + LATE_HOLD_MINUTES * MINUTE_MS);
+
+/** 公開顯示的姓名只留第一個字 */
+export const maskName = (name: string): string => `${Array.from(name)[0]}＊＊`;

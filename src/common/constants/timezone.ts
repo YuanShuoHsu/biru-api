@@ -20,3 +20,7 @@ export const platformMonthStart = (year: number, monthIndex: number): Date =>
 
 export const platformDateString = (date: Date): string =>
   toPlatformTime(date).toISOString().slice(0, 10);
+
+/** 平台時區的 HH:mm */
+export const platformClock = (date: Date): string =>
+  toPlatformTime(date).toISOString().slice(11, 16);

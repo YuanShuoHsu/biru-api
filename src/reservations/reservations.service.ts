@@ -46,6 +46,10 @@ import {
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
+  RESERVATION_SLIP_VOIDED_EVENT,
+  type ReservationSlipVoidedEvent,
+} from '../events/reservation-slip-voided.event.js';
+import {
   RESERVATION_UPDATED_EVENT,
   type ReservationChange,
   type ReservationUpdatedEvent,
@@ -80,11 +84,13 @@ import {
   checkInOpensAt,
   exceededHoldingLimit,
   heldUntil,
+  maskName,
   needsReminder,
   REMINDER_LEAD_MINUTES,
   type ReservationSlot,
   reservationSlots,
 } from './reservation-rules.js';
+import { voidReservationSlips } from './reservation-slips.service.js';
 import { closedBySpecialHours } from './special-hours-closure.js';
 import {
   assignTables,
@@ -108,8 +114,6 @@ const responseRelations = {
   organization: { columns: { name: true, slug: true } },
   tables: { columns: { tableNumber: true } },
 } as const;
-
-const maskName = (name: string): string => `${Array.from(name)[0]}＊＊`;
 
 @Injectable()
 export class ReservationsService {
@@ -138,6 +142,10 @@ export class ReservationsService {
       organizationId,
       reservationId: id,
     } satisfies ReservationUpdatedEvent);
+  }
+
+  private emitSlipVoided(voided: ReservationSlipVoidedEvent | null): void {
+    if (voided) this.eventEmitter.emit(RESERVATION_SLIP_VOIDED_EVENT, voided);
   }
 
   private async calendarOf(
@@ -537,7 +545,7 @@ export class ReservationsService {
     const { id: organizationId } =
       await this.findOrganization(organizationSlug);
 
-    const rescheduled = await this.db.transaction(async (tx) => {
+    const { reassigned, slipVoided } = await this.db.transaction(async (tx) => {
       const org = {
         id: organizationId,
         ...(await this.lockForBooking(tx, organizationId, userId)),
@@ -575,13 +583,19 @@ export class ReservationsService {
       const reassigns = movesDate || next.partySize !== existing.partySize;
 
       if (!reassigns) {
+        const slipVoided =
+          changes.name &&
+          existing.name &&
+          maskName(changes.name) !== maskName(existing.name)
+            ? await voidReservationSlips(tx, id)
+            : null;
         if (Object.keys(contact).length)
           await tx
             .update(reservation)
             .set(contact)
             .where(eq(reservation.id, id));
 
-        return false;
+        return { reassigned: false, slipVoided };
       }
 
       const { tableNumbers, ...slot } = await this.plan(
@@ -592,6 +606,7 @@ export class ReservationsService {
         now,
         id,
       );
+      const slipVoided = await voidReservationSlips(tx, id);
       await tx
         .delete(reservationTable)
         .where(eq(reservationTable.reservationId, id));
@@ -613,10 +628,11 @@ export class ReservationsService {
         tableNumbers,
       });
 
-      return true;
+      return { reassigned: true, slipVoided };
     });
 
-    if (rescheduled) this.emit('rescheduled', { id, organizationId });
+    this.emitSlipVoided(slipVoided);
+    if (reassigned) this.emit('rescheduled', { id, organizationId });
 
     return this.findOwn(organizationSlug, userId, id);
   }
@@ -721,22 +737,27 @@ export class ReservationsService {
     if (now >= heldUntil(startAt))
       throw conflictError('reservationTransitionInvalid');
 
-    const [updated] = await this.db
-      .update(reservation)
-      .set(
-        change === 'kept'
-          ? { keptAt: now }
-          : {
-              cancelledAt: now,
-              cancelReason: 'customer',
-              endedAt: now,
-              status: 'cancelled',
-            },
-      )
-      .where(and(eq(reservation.id, id), eq(reservation.status, 'booked')))
-      .returning({ id: reservation.id });
-    if (!updated) throw conflictError('reservationTransitionInvalid');
+    const slipVoided = await this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(reservation)
+        .set(
+          change === 'kept'
+            ? { keptAt: now }
+            : {
+                cancelledAt: now,
+                cancelReason: 'customer',
+                endedAt: now,
+                status: 'cancelled',
+              },
+        )
+        .where(and(eq(reservation.id, id), eq(reservation.status, 'booked')))
+        .returning({ id: reservation.id });
+      if (!updated) throw conflictError('reservationTransitionInvalid');
 
+      return change === 'cancelled' ? voidReservationSlips(tx, id) : null;
+    });
+
+    this.emitSlipVoided(slipVoided);
     this.emit(change, { id, organizationId });
 
     return this.findOwn(organizationSlug, userId, id);

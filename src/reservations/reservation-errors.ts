@@ -16,6 +16,8 @@ export const reservationErrorCodes = [
   'reservationSlotFull',
   'reservationSlotUnavailable',
   'reservationSuspended',
+  'reservationTableTaken',
+  'reservationTableUnknown',
   'reservationTransitionInvalid',
 ] as const;
 

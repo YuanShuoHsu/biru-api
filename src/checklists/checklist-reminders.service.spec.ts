@@ -90,6 +90,7 @@ describe('ChecklistRemindersService', () => {
         undefined as never,
         notifications,
         undefined as never,
+        undefined as never,
       ),
     );
   }, 120_000);
