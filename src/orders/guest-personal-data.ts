@@ -16,6 +16,7 @@ import {
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { PERSONAL_DATA_RETENTION_MS } from '../common/constants/personal-data.js';
+import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { auditLog } from '../db/schema/audit.js';
 import { invoice } from '../db/schema/invoices.js';
 import { orderReview } from '../db/schema/order-reviews.js';
@@ -24,6 +25,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { earliestVoidableInvoiceDate } from '../ecpay/utils/refund-plan.js';
 
 import { isEffectiveOrder } from './counted-orders.js';
+import { BOARD_AT } from './order-board-window.js';
 
 const PERSONAL_DATA_ERASE_BATCH_SIZE = 1000;
 
@@ -32,15 +34,22 @@ export const personalDataCutoff = (now: Date): Date =>
 
 export const maskedCustomerName = sql`left(${order.customer}->>'name', 1) || '**'`;
 
-const isEndedOrder = inArray(order.orderStatus, [...ORDER_ENDED_STATUSES]);
-
-export const isEndedGuestOrder = and(isNull(order.userId), isEndedOrder);
+// 店員忘記按「已送達」的訂單不會自己結束，過了保存期限也要清除
+export const isEndedOrder = (now: Date) =>
+  or(
+    inArray(order.orderStatus, [...ORDER_ENDED_STATUSES]),
+    and(
+      inArray(order.orderStatus, ['OrderProcessing', 'OrderPickupAvailable']),
+      lt(BOARD_AT, utcTimestampParam(personalDataCutoff(now))),
+      lt(order.updatedAt, personalDataCutoff(now)),
+    ),
+  );
 
 export const isGuestPersonalDataExpired = (now: Date) =>
   and(
-    isEndedGuestOrder,
+    isNull(order.userId),
     or(
-      lt(order.updatedAt, personalDataCutoff(now)),
+      and(isEndedOrder(now), lt(order.updatedAt, personalDataCutoff(now))),
       and(
         sql`${order.customer} - 'name' = '{}'::jsonb`,
         sql`${order.customer}->>'name' = ${maskedCustomerName}`,
@@ -50,7 +59,7 @@ export const isGuestPersonalDataExpired = (now: Date) =>
 
 const isPersonalDataErasable = (database: DrizzleDB | Transaction, now: Date) =>
   and(
-    isEndedOrder,
+    isEndedOrder(now),
     or(
       sql`${order.customer} - 'name' <> '{}'::jsonb`,
       sql`${order.customer}->>'name' IS DISTINCT FROM ${maskedCustomerName}`,
