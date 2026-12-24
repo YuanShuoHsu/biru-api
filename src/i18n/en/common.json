@@ -1067,6 +1067,11 @@
     "tabletMemberGrantInvalid": "The member confirmation is no longer valid. Confirm the member again",
     "tabletMemberGrantCartChanged": "The items have changed. Confirm the member again"
   },
+  "users": {
+    "cannotResetOwnTwoFactor": "You cannot reset your own two-step verification. Ask another platform admin.",
+    "nothingToReset": "This account has no two-step verification or passkeys to reset.",
+    "userNotFound": "User not found."
+  },
   "waitlist": {
     "guest": {
       "waitlistClosed": "We're closed right now, so the waitlist isn't open.",

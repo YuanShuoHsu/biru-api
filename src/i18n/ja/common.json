@@ -1067,6 +1067,11 @@
     "tabletMemberGrantInvalid": "会員確認の有効期限が切れたか、使用済みです。もう一度会員を確認してください",
     "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください"
   },
+  "users": {
+    "cannotResetOwnTwoFactor": "自分自身の2段階認証はリセットできません。別のプラットフォーム管理者に依頼してください",
+    "nothingToReset": "このアカウントには、リセットする2段階認証もパスキーもありません",
+    "userNotFound": "ユーザーが見つかりません"
+  },
   "waitlist": {
     "guest": {
       "waitlistClosed": "営業時間外のため、受付を停止しています。",

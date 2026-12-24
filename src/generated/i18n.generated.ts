@@ -1183,6 +1183,11 @@ export type I18nTranslations = {
             "tabletMemberGrantInvalid": string;
             "tabletMemberGrantCartChanged": string;
         };
+        "users": {
+            "cannotResetOwnTwoFactor": string;
+            "nothingToReset": string;
+            "userNotFound": string;
+        };
         "waitlist": {
             "guest": {
                 "waitlistClosed": string;
@@ -1242,6 +1247,17 @@ export type I18nTranslations = {
             "trouble_hint": string;
         };
         "on_password_reset": {
+            "action_button": string;
+            "address": string;
+            "intro": string;
+            "preheader": string;
+            "salutation": string;
+            "security_notice": string;
+            "subject": string;
+            "title": string;
+            "trouble_hint": string;
+        };
+        "on_two_factor_reset": {
             "action_button": string;
             "address": string;
             "intro": string;

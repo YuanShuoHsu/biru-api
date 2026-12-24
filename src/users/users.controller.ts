@@ -10,9 +10,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation } from '@nestjs/swagger';
 
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import type { Request } from 'express';
 
 import { AuthBatchService } from '../auth/auth-batch.service.js';
+import type { Auth } from '../auth/index.js';
 import { IdsDto } from '../common/dto/ids.dto.js';
 import { StatsBucketQueryDto } from '../common/dto/stats-bucket-query.dto.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
@@ -22,6 +24,7 @@ import { UserListResponseDto } from './dto/user-response.dto.js';
 import { UserSessionPaginationQueryDto } from './dto/user-session-pagination-query.dto.js';
 import { UserSessionListResponseDto } from './dto/user-session-response.dto.js';
 import { UserStatsResponseDto } from './dto/user-stats.dto.js';
+import { TwoFactorResetService } from './two-factor-reset.service.js';
 import { UsersService } from './users.service.js';
 
 @ApiBearerAuth()
@@ -31,6 +34,7 @@ export class UsersController {
   constructor(
     private readonly usersService: UsersService,
     private readonly authBatchService: AuthBatchService,
+    private readonly twoFactorResetService: TwoFactorResetService,
   ) {}
 
   @Get('list')
@@ -74,5 +78,17 @@ export class UsersController {
     @Body() { ids }: IdsDto,
   ): Promise<void> {
     return this.authBatchService.revokeUserSessions(headers, id, ids);
+  }
+
+  @Delete(':id/two-factor')
+  @ApiOperation({ summary: '重設使用者的兩步驟驗證與通行金鑰' })
+  resetTwoFactor(
+    @Param('id') id: string,
+    @Session() { session, user }: UserSession<Auth>,
+  ): Promise<void> {
+    return this.twoFactorResetService.reset(
+      id,
+      session.impersonatedBy ?? user.id,
+    );
   }
 }

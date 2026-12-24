@@ -20,6 +20,7 @@ const modulesWithErrorCodes = [
   'shared-carts',
   'store-layout',
   'store-photos',
+  'users',
   'waitlist',
 ];
 
