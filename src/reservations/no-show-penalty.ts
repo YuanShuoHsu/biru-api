@@ -2,6 +2,10 @@ import {
   PLATFORM_UTC_OFFSET_MS,
   toPlatformTime,
 } from '../common/constants/timezone.js';
+import type {
+  ReservationCancelReason,
+  ReservationStatus,
+} from '../db/schema/reservations.js';
 
 export const NO_SHOW_POINTS = 1;
 export const LATE_CANCEL_POINTS = 0.5;
@@ -15,9 +19,6 @@ export const REPEAT_SUSPENSION_MONTHS = 3;
 export const NO_SHOW_HISTORY_MONTHS =
   NO_SHOW_WINDOW_MONTHS +
   Math.max(FIRST_SUSPENSION_MONTHS, REPEAT_SUSPENSION_MONTHS);
-
-export type ReservationStatus = 'booked' | 'seated' | 'noShow' | 'cancelled';
-export type ReservationCancelReason = 'customer' | 'staff' | 'storeClosed';
 
 export interface NoShowIncident {
   recordedAt: Date;
