@@ -1413,6 +1413,12 @@ export type I18nTranslations = {
             "rules": string;
             "action": string;
         };
+        "shifts_published": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
         "waitlist_notification": {
             "joined": {
                 "subject": string;
@@ -1878,6 +1884,10 @@ export type I18nTranslations = {
             "body": string;
         };
         "attendance_reviewed": {
+            "title": string;
+            "body": string;
+        };
+        "attendance_shifts_published": {
             "title": string;
             "body": string;
         };
