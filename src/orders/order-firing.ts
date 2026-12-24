@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { PICKUP_MIN_LEAD_MINUTES } from '../common/constants/pickup.js';
 import { order } from '../db/schema/orders.js';
@@ -27,3 +27,8 @@ export const firingSet = (fireAt: Date, now: Date) => ({
 
 export const awaitingFire = () =>
   and(eq(order.orderStatus, 'OrderProcessing'), isNull(order.firedAt))!;
+
+export const PREP_STARTED_AT =
+  sql`COALESCE(${order.firedAt}, ${order.paymentDate}, ${order.orderDate})`.mapWith(
+    order.orderDate,
+  );

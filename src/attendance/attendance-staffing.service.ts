@@ -11,7 +11,6 @@ import {
   lt,
   ne,
   or,
-  sql,
 } from 'drizzle-orm';
 
 import {
@@ -39,6 +38,7 @@ import {
   hourStart,
   loadHourlyOrders,
 } from '../orders/hourly-orders.js';
+import { PREP_STARTED_AT } from '../orders/order-firing.js';
 import { observedPace } from '../orders/prep-estimate.js';
 
 import type { AttendanceActor } from './attendance-actor.js';
@@ -198,10 +198,7 @@ export class AttendanceStaffingService {
       .select({
         sellerId: order.sellerId,
         readyAt: order.readyAt,
-        startedAt:
-          sql`COALESCE(${order.paymentDate}, ${order.orderDate})`.mapWith(
-            order.orderDate,
-          ),
+        startedAt: PREP_STARTED_AT,
       })
       .from(order)
       .where(
