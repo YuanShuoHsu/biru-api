@@ -149,12 +149,18 @@ describe('ReservationsService（PGlite）', () => {
     });
 
     it('線上訂走一半座位後，重疊的時段都滿了，前後時段照常', async () => {
-      await book('2026-12-21T12:00', { partySize: 8 });
+      const { id } = await book('2026-12-21T12:00', { partySize: 8 });
 
       const slots = await available(2);
 
       expect(slots.slice(0, 3)).toEqual(['09:00', '09:30', '10:00']);
       expect(slots.at(3)).toBe('14:00');
+      const { slots: own } = await service.findAvailability('biru', {
+        date: '2026-12-21',
+        partySize: 2,
+        reservationId: id,
+      });
+      expect(own.every((slot) => slot.available)).toBe(true);
     });
 
     it('當天只列出 2 小時後的時段', async () => {
