@@ -104,6 +104,7 @@ describe('CurrentTabletController', () => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
     const touch = vi.fn();
     const controller = new CurrentTabletController({
+      findTableNumbers: async () => [1, 2, 8],
       touch,
     } as unknown as TabletsService);
     const res = { cookie: vi.fn() };
@@ -120,6 +121,7 @@ describe('CurrentTabletController', () => {
       organizationSlug: 'biru',
       organizationName: 'Biru',
       dineInTableCount: 8,
+      tableNumbers: [1, 2, 8],
       socketToken: expect.any(String),
     });
     expect(isValidTabletSocketToken('tablet', body.socketToken)).toBe(true);

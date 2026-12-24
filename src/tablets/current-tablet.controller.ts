@@ -42,6 +42,9 @@ export class CurrentTabletController {
       organizationSlug: tablet.organizationSlug,
       organizationName: tablet.organizationName,
       dineInTableCount: tablet.dineInTableCount,
+      tableNumbers: await this.tabletsService.findTableNumbers(
+        tablet.organizationId,
+      ),
       socketToken: tabletSocketToken(tablet.id),
     };
   }
