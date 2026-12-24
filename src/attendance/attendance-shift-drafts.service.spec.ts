@@ -36,6 +36,7 @@ describe('AttendanceShiftDraftsController', () => {
   it.each([
     ['drafts', 'read'],
     ['createDrafts', 'create'],
+    ['generateDrafts', 'create'],
     ['publishDrafts', 'create'],
     ['updateDraft', 'update'],
     ['deleteDrafts', 'update'],
