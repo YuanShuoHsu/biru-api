@@ -3,6 +3,8 @@ export const ATTENDANCE_REQUEST_SUBMITTED_EVENT =
 
 export const ATTENDANCE_REQUEST_REVIEWED_EVENT = 'attendance.request.reviewed';
 
+export const ATTENDANCE_SHIFTS_PUBLISHED_EVENT = 'attendance.shifts.published';
+
 export type AttendanceNotificationKind =
   | 'leave'
   | 'correction'
@@ -28,4 +30,10 @@ export interface AttendanceRequestReviewedEvent extends AttendanceNotificationSu
   reviewerUserId: string;
   status: 'approved' | 'rejected';
   reason: string;
+}
+
+export interface AttendanceShiftsPublishedEvent {
+  organizationId: string;
+  publisherUserId: string;
+  shifts: { employeeId: string; startsAt: Date }[];
 }

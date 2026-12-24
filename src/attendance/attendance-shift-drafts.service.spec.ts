@@ -1,4 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -54,6 +55,7 @@ describe('AttendanceShiftDraftsController', () => {
 describe('AttendanceShiftDraftsService', () => {
   let client: PGlite;
   let service: AttendanceShiftDraftsService;
+  const emit = vi.fn();
 
   const rows = async <T>(query: string) => (await client.query<T>(query)).rows;
   const audits = () =>
@@ -68,6 +70,7 @@ describe('AttendanceShiftDraftsService', () => {
     service = new AttendanceShiftDraftsService(
       db,
       new AttendanceShiftsService(db),
+      { emit } as unknown as EventEmitter2,
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
@@ -90,6 +93,7 @@ describe('AttendanceShiftDraftsService', () => {
   }, 60_000);
 
   beforeEach(async () => {
+    emit.mockReset();
     await client.exec(
       'delete from attendance_shift; delete from attendance_shift_draft; delete from attendance_audit;',
     );
@@ -169,6 +173,19 @@ describe('AttendanceShiftDraftsService', () => {
         { action: 'shiftDraft.publish', resource_id: amy.id },
       ]),
     );
+    expect(emit).toHaveBeenCalledExactlyOnceWith(
+      'attendance.shifts.published',
+      {
+        organizationId: 'org',
+        publisherUserId: 'owner',
+        shifts: [
+          {
+            employeeId: 'emp-amy',
+            startsAt: new Date('2026-03-10T09:00:00+08:00'),
+          },
+        ],
+      },
+    );
   });
 
   it('dryRun 只檢查，不建立班次也不刪草稿', async () => {
@@ -180,6 +197,7 @@ describe('AttendanceShiftDraftsService', () => {
       await service.publishDrafts(actor, { ids: [id], dryRun: true }),
     ).toHaveLength(1);
 
+    expect(emit).not.toHaveBeenCalled();
     expect(await service.drafts(actor, week)).toHaveLength(1);
     expect(await rows('select id from attendance_shift')).toEqual([]);
   });

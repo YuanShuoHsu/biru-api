@@ -159,6 +159,12 @@
     "rules": "請送出補打卡申請，填上實際下班時間，以免影響出勤紀錄與薪資計算。",
     "action": "前往補打卡"
   },
+  "shifts_published": {
+    "subject": "{organizationName}：您 {period} 的班表已發布",
+    "title": "新的班表已發布",
+    "intro": "{organizationName} 發布了您 {period} 的班表，共 {shiftCount} 個班。",
+    "action": "查看我的班表"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}：您的候位號碼 {ticketNumber}",

@@ -70,7 +70,7 @@ export class AttendanceShiftDraftsController {
   @ApiOperation({
     summary: '發布班表草稿',
     description:
-      '依排班規則檢查後建立正式班次並移除草稿；任一筆不通過則整批不發布。dryRun 只檢查。',
+      '依排班規則檢查後建立正式班次、移除草稿並通知有班的員工；任一筆不通過則整批不發布。dryRun 只檢查。',
   })
   publishDrafts(
     @Req() req: AuthRequest,
