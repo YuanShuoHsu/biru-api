@@ -74,7 +74,9 @@ export class OrganizationResponseDto {
   pickupCutoffMinutes: number;
 
   @ApiPropertyOptional({
-    description: '內用桌數，桌號為 1 到此數；null 代表不開放內用',
+    deprecated: true,
+    description:
+      '最大的內用桌號，由桌位資料（dining-tables）推導；null 代表不開放內用',
     nullable: true,
     type: Number,
   })

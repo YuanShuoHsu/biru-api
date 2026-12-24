@@ -27,6 +27,10 @@ import {
 } from '../../db/schema/checklists.js';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
 import {
+  diningTable,
+  diningTableCombination,
+} from '../../db/schema/dining-tables.js';
+import {
   organizationInvoiceSetting,
   organizationPaymentMerchant,
 } from '../../db/schema/ecpay-merchants.js';
@@ -72,6 +76,7 @@ import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
 import { promotion } from '../../db/schema/promotions.js';
 import { printer } from '../../db/schema/printers.js';
 import { refund } from '../../db/schema/refunds.js';
+import { reservation } from '../../db/schema/reservations.js';
 import { storeLayout } from '../../db/schema/store-layout.js';
 import { storePhoto } from '../../db/schema/store-photos.js';
 import { tabletDevice } from '../../db/schema/tablets.js';
@@ -135,6 +140,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   catalogItemComboGroup,
   prepaidPlan,
   promotion,
+  reservation,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -145,6 +151,8 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   catalogModifierRule,
   cashDeviceEvent,
   checklistTemplateItem,
+  diningTable,
+  diningTableCombination,
   equipmentMaintenanceTaskMenuItem,
   invoiceSetting: organizationInvoiceSetting,
   offer,
@@ -206,6 +214,8 @@ export const AUDIT_IDENTITY_COLUMNS: Partial<
   catalogItemComboChoice: ['choiceCatalogItemId', 'choiceCatalogSectionId'],
   catalogItemModifierGroup: ['catalogModifierGroupId'],
   checklistTemplateItem: ['label'],
+  diningTable: ['tableNumber'],
+  diningTableCombination: ['tableNumbers'],
   purchaseOrderItem: ['ingredientId'],
   recipeIngredient: ['ingredientId'],
   specialHours: ['validFrom', 'validThrough'],
@@ -605,6 +615,11 @@ export const resolveAuditLabels = async (
                   : null,
               ancestorIds: [],
             },
+          ];
+        case 'reservation':
+          return [
+            resourceId,
+            { resourceLabel: asLabel(row.serviceDate), ancestorIds: [] },
           ];
         case 'equipmentMaintenanceTask':
           return [

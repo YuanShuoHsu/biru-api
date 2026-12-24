@@ -261,6 +261,15 @@
     "batchNotFound": "この削除記録が見つかりません。保存期間を過ぎた可能性があります。",
     "restoreRevokedPlatformAdmin": "復元できません：このメンバーはプラットフォーム管理者として参加しましたが、そのユーザーはすでにプラットフォーム管理者ではありません。"
   },
+  "diningTables": {
+    "diningTableCombinationNotFound": "テーブルの組み合わせが見つかりません。削除された可能性があります",
+    "diningTableCombinationTaken": "同じテーブルの組み合わせがすでにあります",
+    "diningTableHasReservations": "これらのテーブルには終了していない予約が {count} 件あります。テーブルを変更するかキャンセルしてから削除してください",
+    "diningTableNotFound": "テーブルが見つかりません。削除された可能性があります",
+    "diningTableNumberTaken": "テーブル番号 {tableNumbers} はすでに存在します",
+    "diningTableNumberUnknown": "この店舗にテーブル番号 {tableNumbers} はありません",
+    "diningTablePartySizeInvalid": "最少人数は最多人数以下にしてください"
+  },
   "donateCodes": {
     "listUnavailable": "現在、寄付コードの一覧を取得できません。しばらくしてから再度お試しいただくか、別のインボイスの種類を選択してください。"
   },
