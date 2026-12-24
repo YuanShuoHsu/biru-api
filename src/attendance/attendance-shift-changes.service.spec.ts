@@ -352,6 +352,9 @@ describe('換班、讓班與認領（PGlite）', () => {
       expect(emitted(SHIFT_RELEASE_FILLED_EVENT)).toMatchObject([
         { employeeId: 'amy', claimantEmployeeId: 'cat' },
       ]);
+      expect((await requests.requests(amy, {}, true)).data).toMatchObject([
+        { kind: 'release', openShiftStatus: 'filled', status: 'approved' },
+      ]);
       expect(await service.claimableShifts(bob)).toEqual([]);
       await expect(service.claim(bob, openShiftId)).rejects.toMatchObject(
         failsWith('openShiftClosed'),

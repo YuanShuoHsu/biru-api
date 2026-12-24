@@ -3,7 +3,9 @@ import {
   type AttendanceDayKind,
   attendanceRequestKind,
   attendanceRequestStatus,
+  OPEN_SHIFT_STATUSES,
   OVERTIME_REVOCATION_STATUSES,
+  type OpenShiftStatus,
   type OvertimeRevocationStatus,
   STATUTORY_LEAVE_KINDS,
   type StatutoryLeaveKind,
@@ -65,6 +67,14 @@ export class AttendanceRequestResponseDto {
   @ApiPropertyOptional() counterpartEndsAt: Date | null;
   @ApiPropertyOptional() counterpartAgreedAt: Date | null;
   @ApiPropertyOptional() openShiftId: string | null;
+  @ApiPropertyOptional({
+    description:
+      '讓出或認領的空班：open 等人接手、filled 已有人接手、closed 不再開放',
+    enum: OPEN_SHIFT_STATUSES,
+    enumName: 'OpenShiftStatus',
+    nullable: true,
+  })
+  openShiftStatus: OpenShiftStatus | null;
   @ApiPropertyOptional() leaveTypeId: string | null;
   @ApiPropertyOptional() leaveTypeName: string | null;
   @ApiPropertyOptional({
@@ -119,6 +129,7 @@ export class AttendanceRequestRecordResponseDto extends OmitType(
     'shiftDayKind',
     'originalEvents',
     'counterpartEmployeeName',
+    'openShiftStatus',
     'isCounterpart',
   ] as const,
 ) {}

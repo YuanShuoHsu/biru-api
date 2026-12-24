@@ -44,6 +44,7 @@ import {
   attendanceLeaveBalance,
   attendanceLeaveCase,
   attendanceLeaveType,
+  attendanceOpenShift,
   attendanceParentalReturn,
   attendanceRequest,
   attendanceShift,
@@ -445,6 +446,7 @@ export class AttendanceRequestsService {
           shiftEndsAt: attendanceShift.endsAt,
           shiftDayKind: attendanceShift.dayKind,
           counterpartEmployeeName: counterpartUser.name,
+          openShiftStatus: attendanceOpenShift.status,
         })
         .from(attendanceRequest)
         .innerJoin(
@@ -467,6 +469,10 @@ export class AttendanceRequestsService {
         .leftJoin(
           counterpartUser,
           eq(counterpartUser.id, counterpartEmployee.userId),
+        )
+        .leftJoin(
+          attendanceOpenShift,
+          eq(attendanceOpenShift.id, attendanceRequest.openShiftId),
         )
         .where(where)
         .orderBy(
@@ -521,6 +527,7 @@ export class AttendanceRequestsService {
           shiftEndsAt,
           shiftDayKind,
           counterpartEmployeeName,
+          openShiftStatus,
         }) => ({
           ...request,
           employeeName,
@@ -538,6 +545,7 @@ export class AttendanceRequestsService {
           shiftEndsAt,
           shiftDayKind,
           counterpartEmployeeName,
+          openShiftStatus,
           isCounterpart:
             !!employeeId && request.counterpartEmployeeId === employeeId,
           originalEvents:
