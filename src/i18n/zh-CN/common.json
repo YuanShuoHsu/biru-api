@@ -249,7 +249,7 @@
     "pointsOnly": "此优惠码需以猫罐头兑换后才能使用",
     "requiredSectionMissing": "此优惠码需同时点购指定分类的品项",
     "scheduleInvalid": "开始时间必须早于结束时间",
-    "systemReserved": "此优惠券由系统发放，不能自行创建或修改",
+    "systemReserved": "此优惠券由系统发放，不能自行创建、修改或发放",
     "usedUp": "此优惠码已达使用上限",
     "walletOnly": "此优惠券只能从“我的优惠券”使用"
   },

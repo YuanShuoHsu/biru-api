@@ -249,7 +249,7 @@
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
     "requiredSectionMissing": "This promo code also requires an item from a specific category in the same order",
     "scheduleInvalid": "The start time must be earlier than the end time",
-    "systemReserved": "This coupon is issued by the system and cannot be created or edited",
+    "systemReserved": "This coupon is issued by the system and cannot be created, edited or granted",
     "usedUp": "This promo code has reached its usage limit",
     "walletOnly": "This coupon can only be used from My coupons"
   },

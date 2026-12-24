@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 
-import { type SQL, and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { type SQL, and, eq, gt, isNotNull, isNull, or } from 'drizzle-orm';
 
 import {
   coupon,
@@ -39,7 +39,7 @@ export const ensureSystemCoupon = async (
   throw new Error(`System coupon ${values.id} could not be created`);
 };
 
-// 沒用過的刪掉；已用掉的不追回，只在用它的訂單取消時不還（CouponsService.restore）。
+// 沒用過的刪掉，過期的留著計算多久內送過；已用掉的不追回，只在用它的訂單取消時不還（CouponsService.restore）。
 // 先標記再刪：同時取消訂單還回來的券，要等它 commit 後才看得到沒用過
 export const revokeRewardCoupons = async (
   tx: Pick<DrizzleDB, 'delete' | 'update'>,
@@ -53,6 +53,11 @@ export const revokeRewardCoupons = async (
   await tx
     .delete(userCoupon)
     .where(
-      and(rewards, isNotNull(userCoupon.revokedAt), isNull(userCoupon.usedAt)),
+      and(
+        rewards,
+        isNotNull(userCoupon.revokedAt),
+        isNull(userCoupon.usedAt),
+        or(isNull(userCoupon.expiresAt), gt(userCoupon.expiresAt, now)),
+      ),
     );
 };

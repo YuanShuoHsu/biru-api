@@ -201,6 +201,7 @@ const grantRefusal = (row: Coupon, organizationId?: string) => {
       row.applicableOrganizationIds[0] !== organizationId)
   )
     return 'notGrantable';
+  if (isSystemIssued(row.issueTrigger)) return 'systemReserved';
   if (!row.isActive) return 'grantInactive';
   if (row.validThrough && row.validThrough < new Date()) return 'grantExpired';
   return null;
@@ -294,7 +295,9 @@ const isEligibleFor =
     servingTemperatureLevel?: ServingTemperatureLevel | null;
   }) =>
     found.scope === 'order' ||
-    (found.freeDrink && !!item.servingTemperatureLevel) ||
+    (found.freeDrink &&
+      !!item.servingTemperatureLevel &&
+      !item.comboMenuSectionIds) ||
     !!found.menuItemIds?.includes(item.catalogItemId) ||
     // 生日券免費的那份只折單點的，不把放在同分類的整份套餐折掉
     (!(item.comboMenuSectionIds && found.requiredMenuSectionIds?.length) &&

@@ -450,6 +450,18 @@ describe('MemberTiersService', () => {
       expect(await gifts()).toEqual(['bronze:used']);
     });
 
+    it('退款降級時過期的留著，12 個月內再升級不重送', async () => {
+      await addPoints(40);
+      await upgrade();
+      await db.update(userCoupon).set({ expiresAt: OUT_OF_WINDOW });
+
+      await revokePoints(40);
+      await addPoints(40);
+      await upgrade();
+
+      expect(await gifts()).toEqual(['bronze']);
+    });
+
     it('代碼已被別張優惠券用掉時改用別的代碼', async () => {
       await client.exec(`
         truncate coupon cascade;

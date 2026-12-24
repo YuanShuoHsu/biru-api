@@ -294,9 +294,12 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
       expect(discount).toBe(95);
     });
 
-    it('沒有單點飲品時拒絕', async () => {
+    it('沒有單點飲品時拒絕，套餐不算', async () => {
       await expect(
-        applicableOf(freeDrink, 'TWD', [cake]),
+        applicableOf(freeDrink, 'TWD', [
+          cake,
+          drink('combo', '300.00', '300.00', { comboMenuSectionIds: [] }),
+        ]),
       ).rejects.toMatchObject({ response: { code: 'notApplicable' } });
     });
   });
