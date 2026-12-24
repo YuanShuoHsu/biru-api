@@ -34,6 +34,14 @@ export class IngredientResponseDto {
   shelfLifeDays: number | null;
   @ApiPropertyOptional({ description: '開封後的保存天數，開封當天算第 1 天' })
   openedShelfLifeDays: number | null;
+  @ApiPropertyOptional({ description: '每個約重（g）' })
+  pieceWeight: string | null;
+  @ApiPropertyOptional({
+    type: LocalizedTextDto,
+    nullable: true,
+    description: '約略個數的單位',
+  })
+  pieceUnitText: LocalizedText | null;
   @ApiPropertyOptional({
     description: '一個包裝的價錢；無 purchasing 權限時不回傳',
   })

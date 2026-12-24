@@ -48,3 +48,15 @@ export const sourcedIngredientFieldErrors = (
     field,
   })),
 ];
+
+export const pieceErrorCode = ({
+  pieceUnitText,
+  pieceWeight,
+  unitCode,
+}: Partial<
+  Pick<Ingredient, 'pieceUnitText' | 'pieceWeight' | 'unitCode'>
+>): InventoryErrorCode | null => {
+  if ((pieceWeight == null) !== (pieceUnitText == null)) return 'pieceUnpaired';
+
+  return pieceWeight != null && unitCode !== 'GRM' ? 'pieceUnitNotGram' : null;
+};

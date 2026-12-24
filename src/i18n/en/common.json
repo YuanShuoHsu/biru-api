@@ -129,6 +129,7 @@
     "scheduledDailyHoursExceeded": "Scheduled hours plus overtime would push the day past 12 working hours.",
     "settingsRequired": "The store owner must configure location and IP settings first.",
     "shiftError": "{shift}: {message}",
+    "shiftDraftsModified": "Some drafts were changed, deleted or published after you opened them. Refresh the page and publish again.",
     "shiftHasCorrection": "This shift already has an approved correction.",
     "shiftHasRecords": "This shift has attendance or request records and cannot be cancelled.",
     "shiftRequired": "This request kind requires a shift.",
@@ -195,6 +196,7 @@
     "catalogModifierRuleOwnerMismatch": "Brand options can only set conditions on brand options; store-exclusive options can also set conditions on options in the same store's exclusive groups",
     "catalogModifierSpiceLevelRecommended": "These items recommend this option's spice level: {names}. Change their recommended spice level first",
     "catalogModifierSpiceLevelTaken": "This group already has an option with the same spice level",
+    "catalogModifiersTooFew": "This group is linked to items, and they cannot be ordered with fewer options than the minimum selections. Add options, lower the minimum or unlink the group first",
     "catalogPromotionBlocked": "Promote these store-exclusive entries to the brand first: {names}",
     "catalogSectionHasItems": "This section still has items. Move or delete them first",
     "catalogSectionHasSubsections": "This section still has subsections. Move or delete them first",
@@ -222,9 +224,11 @@
     "couponNotFound": "The coupon wasn't found. It may have been deleted",
     "currencyMixed": "The selected stores use different currencies, so they cannot share one coupon. Create a separate coupon for each currency.",
     "expired": "This promo code has expired",
+    "firstPurchaseCompleted": "This offer is only for your first purchase",
     "fixedValueNotInteger": "A fixed discount must be a whole number",
     "grantExpired": "This coupon has expired and can't be granted",
     "grantInactive": "This coupon has been deactivated and can't be granted",
+    "grantNotNewCustomer": "This member has already made a first purchase or used a new customer offer, so it can't be granted",
     "inUse": "Customers have already claimed or used this coupon, so it can't be deleted. Deactivate it instead.",
     "issueMinSpendRequired": "A minimum spend is required for spend rewards",
     "itemScopeExclusiveTarget": "A coupon for a store-exclusive item or section can only apply to that store",
@@ -233,6 +237,7 @@
     "memberNotFound": "No member found with this email.",
     "memberOnly": "This promo code is for members only",
     "minSubtotal": "A minimum order of {amount} is required to use this promo code",
+    "newCustomerOfferUsed": "You have already used a new customer offer on another order. It can only be used once",
     "notApplicable": "This promo code does not apply to the items in your cart",
     "notApplicableHere": "This promo code cannot be used at this store",
     "notFound": "Invalid promo code",
@@ -342,6 +347,8 @@
     "openedShelfLifeDaysOnSourcedIngredient": "An ingredient made from a source recipe can't have days kept after opening",
     "packageRequired": "Enter the package price, quantity and unit for an ingredient without a source recipe",
     "packageUnitIncompatible": "The quantity unit isn't compatible with the stock unit",
+    "pieceUnitNotGram": "Only ingredients measured in grams can have an approximate weight per piece",
+    "pieceUnpaired": "Set the approximate weight per piece and the piece unit together",
     "priceHistoryNotFound": "The price history entry wasn't found for this ingredient",
     "purchaseFieldsOnSourcedIngredient": "An ingredient made from a source recipe can't have a package price, quantity or supplier",
     "purchaseOrderEmailFailed": "Could not email the purchase order to the supplier. It is still a draft; please try again later",
@@ -387,6 +394,7 @@
     "recipeModifierTaken": "This option already has a recipe",
     "recipeNotFound": "The recipe wasn't found. It may have been deleted",
     "recipePdf": {
+      "approximatePieces": "approx. {count} {unit}",
       "costPerServing": "Cost per serving: {cost}",
       "empty": "No recipes yet",
       "grossMargin": "Gross margin: {rate}",
@@ -646,6 +654,17 @@
     "notFound": "This prepaid plan was not found",
     "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at TWD {unitPrice} each. Please check it and buy again.",
     "unavailable": "This prepaid plan cannot be bought at this store right now"
+  },
+  "promotions": {
+    "applicableOrganizationNotFound": "Some of the selected stores were not found. They may have been deleted",
+    "exclusiveTarget": "Items or categories exclusive to one store can only be used in a promotion for that store",
+    "fixedValueNotInteger": "The amount off must be a whole number",
+    "notFound": "This promotion was not found. It may have been deleted",
+    "organizationClosed": "A selected store has closed, so the promotion cannot apply to it",
+    "percentageTooHigh": "The percentage off cannot exceed 100",
+    "scheduleInvalid": "The start time must be before the end time",
+    "targetNotFound": "The selected items or categories were not found. Refresh and select them again",
+    "targetsRequired": "Select the items or categories this promotion applies to"
   },
   "qrCards": {
     "scanForDrinkLabels": "Scan here for drink label info",
@@ -1087,6 +1106,11 @@
     "tabletMemberGrantInvalid": "The member confirmation is no longer valid. Confirm the member again",
     "tabletMemberGrantCartChanged": "The items have changed. Confirm the member again",
     "tabletMemberApprovalNotFound": "This approval has expired or is already done. Get a new QR code on the tablet"
+  },
+  "users": {
+    "cannotResetOwnTwoFactor": "You cannot reset your own two-step verification. Ask another platform admin.",
+    "nothingToReset": "This account has no two-step verification or passkeys to reset.",
+    "userNotFound": "User not found."
   },
   "waitlist": {
     "guest": {

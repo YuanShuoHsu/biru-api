@@ -32,6 +32,17 @@
     "title": "パスワードが変更されました、{name}さん！",
     "trouble_hint": "上記のボタンをクリックできない場合は、以下のURLをコピーしてブラウザに貼り付けてください。"
   },
+  "on_two_factor_reset": {
+    "action_button": "2段階認証を設定する",
+    "address": "{productName}",
+    "intro": "管理者が {productName} アカウントの2段階認証をリセットしました。認証アプリ、バックアップコード、すべてのパスキーが削除され、すべての端末からログアウトされました。もう一度ログインし、2段階認証を設定し直してください。",
+    "preheader": "管理者が {productName} アカウントの2段階認証をリセットしました。",
+    "salutation": "ありがとうございます。<br>{productName} チーム",
+    "security_notice": "このリセットを依頼していない場合は、直ちに<a href=\"{support_url}\">サポートにお問い合わせ</a>ください。",
+    "subject": "{productName} の2段階認証がリセットされました",
+    "title": "2段階認証がリセットされました、{name}さん！",
+    "trouble_hint": "上記のボタンをクリックできない場合は、以下のURLをコピーしてブラウザに貼り付けてください。"
+  },
   "organization_invitation": {
     "action_button": "招待を承認する",
     "address": "{organizationName}<br />{organizationAddress}",

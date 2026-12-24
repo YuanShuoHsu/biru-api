@@ -39,6 +39,30 @@ describe('CreateIngredientDto', () => {
     },
   );
 
+  it('accepts an approximate weight per piece with its unit, or null to clear both', async () => {
+    expect(
+      await errorsOf({ pieceUnitText: valid.name, pieceWeight: '55.5' }),
+    ).toEqual([]);
+    expect(await errorsOf({ pieceUnitText: null, pieceWeight: null })).toEqual(
+      [],
+    );
+  });
+
+  it.each(['0', '-55', '55.1234', '1000000000'])(
+    'rejects pieceWeight %s',
+    async (pieceWeight) => {
+      expect(await errorsOf({ pieceWeight })).toEqual(['pieceWeight']);
+    },
+  );
+
+  it.each([
+    { 'zh-TW': '顆' },
+    { ...valid.name, en: ' ' },
+    { ...valid.name, en: 'x'.repeat(21) },
+  ])('rejects pieceUnitText %o', async (pieceUnitText) => {
+    expect(await errorsOf({ pieceUnitText })).toEqual(['pieceUnitText']);
+  });
+
   it.each(['0', '950', '950.5', '99999999.99'])(
     'accepts price %s',
     async (price) => {
