@@ -89,6 +89,10 @@
     "title": "{organizationName}：{employeeName} さんは残業の取り消しに同意しませんでした",
     "body": "期間：{period}。残業はそのまま有効です。"
   },
+  "attendance_shifts_published": {
+    "title": "{organizationName}：新しいシフトが公開されました",
+    "body": "{period}、全 {shiftCount} 回です。"
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}：返金が必要な入金があります",
     "body_manual": "注文 {orderNumber} に充当できない {amount}（{paymentMethod}）の入金がありました。該当の決済サービスで返金し、管理画面で返金済みにしてください。",

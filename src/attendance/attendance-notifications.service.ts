@@ -39,15 +39,20 @@ import { NotificationsService } from '../push/notifications.service.js';
 import {
   ATTENDANCE_REQUEST_REVIEWED_EVENT,
   ATTENDANCE_REQUEST_SUBMITTED_EVENT,
+  ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
   OVERTIME_REVOCATION_REQUESTED_EVENT,
   OVERTIME_REVOCATION_REVIEWED_EVENT,
   type AttendanceRequestReviewedEvent,
   type AttendanceRequestSubmittedEvent,
+  type AttendanceShiftsPublishedEvent,
   type OvertimeRevocationRequestedEvent,
   type OvertimeRevocationReviewedEvent,
 } from './attendance-notification.events.js';
 import { punchLeewayMs } from './attendance-rules.js';
-import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import {
+  AttendanceShiftsService,
+  groupBy,
+} from './attendance-shifts.service.js';
 import { loadEmployeeHours, weeklyMinutesOf } from './employee-hours.js';
 import {
   healthCheckStatusSql,
@@ -85,6 +90,12 @@ const formatPeriod = (lang: Language, startsAt: Date, endsAt: Date) =>
     timeStyle: 'short',
     timeZone: PLATFORM_TIMEZONE,
   }).formatRange(startsAt, endsAt);
+
+const formatDateRange = (lang: Language, from: Date, to: Date) =>
+  new Intl.DateTimeFormat(lang, {
+    dateStyle: 'medium',
+    timeZone: PLATFORM_TIMEZONE,
+  }).formatRange(from, to);
 
 @Injectable()
 export class AttendanceNotificationsService {
@@ -550,6 +561,62 @@ export class AttendanceNotificationsService {
       startsAt,
       endsAt,
     });
+  }
+
+  @OnEvent(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, { async: true })
+  async onShiftsPublished({
+    organizationId,
+    publisherUserId,
+    shifts,
+  }: AttendanceShiftsPublishedEvent) {
+    await Promise.all(
+      [...groupBy(shifts, ({ employeeId }) => employeeId)].map(
+        async ([employeeId, employeeShifts]) => {
+          try {
+            const context = await this.context(organizationId, employeeId);
+            if (
+              !context?.employee.mailable ||
+              context.employee.userId === publisherUserId
+            )
+              return;
+            const starts = employeeShifts
+              .map(({ startsAt }) => startsAt)
+              .sort((a, b) => a.getTime() - b.getTime());
+            const [firstDate, lastDate] = [starts[0], starts.at(-1)!];
+            const shiftCount = String(starts.length);
+            const path = `${MY_SHIFTS_PAGE}?organization=${context.store.slug}`;
+            const pushed = await this.notifications.pushToAdminUsers(
+              [context.employee.userId],
+              {
+                title: 'push.attendance_shifts_published.title',
+                body: 'push.attendance_shifts_published.body',
+                args: { organizationName: context.store.name, shiftCount },
+                localizedArgs: (lang) => ({
+                  period: formatDateRange(lang, firstDate, lastDate),
+                }),
+                path,
+                tag: `attendance-shifts-published:${employeeId}:${firstDate.toISOString()}`,
+                ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+              },
+            );
+            if (pushed) return;
+            await this.mails.sendShiftsPublished({
+              recipient: context.employee,
+              organizationName: context.store.name,
+              path,
+              period: formatDateRange(
+                context.employee.lang,
+                firstDate,
+                lastDate,
+              ),
+              shiftCount,
+            });
+          } catch (error) {
+            this.logger.error(error);
+          }
+        },
+      ),
+    );
   }
 
   async notifyFoodHygieneDigest(now = new Date()): Promise<number> {

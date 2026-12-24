@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +27,10 @@ import {
   conflictError,
   notFoundError,
 } from './attendance-errors.js';
+import {
+  ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
+  type AttendanceShiftsPublishedEvent,
+} from './attendance-notification.events.js';
 import { MAX_SHIFT_MS } from './attendance-rules.js';
 import {
   assertCalendarRange,
@@ -55,6 +60,7 @@ export class AttendanceShiftDraftsService {
   constructor(
     @Inject(DRIZZLE) private db: DrizzleDB,
     private readonly attendanceShiftsService: AttendanceShiftsService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async drafts(
@@ -180,7 +186,7 @@ export class AttendanceShiftDraftsService {
     actor: AttendanceActor,
     { ids, dryRun = false }: PublishAttendanceShiftDraftsDto,
   ) {
-    return this.db.transaction(async (tx) => {
+    const published = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const drafts = await this.lockDrafts(tx, actor, ids);
       if (drafts.length !== ids.length)
@@ -224,6 +230,16 @@ export class AttendanceShiftDraftsService {
       );
       return shifts;
     });
+    if (!dryRun)
+      this.events.emit(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, {
+        organizationId: actor.organizationId,
+        publisherUserId: actor.userId,
+        shifts: published.map(({ employeeId, startsAt }) => ({
+          employeeId,
+          startsAt,
+        })),
+      } satisfies AttendanceShiftsPublishedEvent);
+    return published;
   }
 
   private lockDrafts(tx: Transaction, actor: AttendanceActor, ids: string[]) {

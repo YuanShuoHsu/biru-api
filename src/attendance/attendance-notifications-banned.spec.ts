@@ -21,6 +21,7 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
   let service: AttendanceNotificationsService;
   const sendAttendanceNotification = vi.fn();
   const sendAnnualLeaveEntitlement = vi.fn();
+  const sendShiftsPublished = vi.fn();
   const pushToAdminUsers = vi.fn<NotificationsService['pushToAdminUsers']>();
   const now = new Date();
 
@@ -33,6 +34,7 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
       {
         sendAttendanceNotification,
         sendAnnualLeaveEntitlement,
+        sendShiftsPublished,
       } as unknown as MailsService,
       new AttendanceShiftsService(db as unknown as DrizzleDB),
       { pushToAdminUsers } as unknown as NotificationsService,
@@ -47,6 +49,7 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
   beforeEach(async () => {
     sendAttendanceNotification.mockReset();
     sendAnnualLeaveEntitlement.mockReset();
+    sendShiftsPublished.mockReset();
     pushToAdminUsers.mockReset().mockResolvedValue(false);
     await client.exec(
       'truncate attendance_annual_leave_notice, attendance_employee, member, organization, "user" cascade',
@@ -218,6 +221,61 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
         recipient: expect.objectContaining({ email: 'owner@example.com' }),
       }),
     );
+  });
+
+  it('發布班表時每位員工只收到一則，略過發布者本人與停權中的員工', async () => {
+    await client.exec(
+      `insert into attendance_employee (id, organization_id, user_id, hired_at) values
+         ('emp-owner', '${ORG}', 'owner', now() - interval '1 year')`,
+    );
+
+    await service.onShiftsPublished({
+      organizationId: ORG,
+      publisherUserId: 'owner',
+      shifts: [
+        ['emp-amy', '2026-03-12T09:00:00+08:00'],
+        ['emp-amy', '2026-03-10T09:00:00+08:00'],
+        ['emp-owner', '2026-03-10T09:00:00+08:00'],
+        ['emp-banned', '2026-03-10T09:00:00+08:00'],
+      ].map(([employeeId, startsAt]) => ({
+        employeeId,
+        startsAt: new Date(startsAt),
+      })),
+    });
+
+    expect(sendShiftsPublished).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        recipient: expect.objectContaining({ email: 'amy@example.com' }),
+        organizationName: '碧露',
+        path: '/attendance/mine/shifts?organization=biru',
+        period: expect.stringMatching(/3\D+10\D.*12/),
+        shiftCount: '2',
+      }),
+    );
+  });
+
+  it('發布班表推播到員工就不寄信', async () => {
+    pushToAdminUsers.mockResolvedValue(true);
+
+    await service.onShiftsPublished({
+      organizationId: ORG,
+      publisherUserId: 'owner',
+      shifts: [
+        {
+          employeeId: 'emp-amy',
+          startsAt: new Date('2026-03-10T09:00:00+08:00'),
+        },
+      ],
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledWith(
+      ['amy'],
+      expect.objectContaining({
+        title: 'push.attendance_shifts_published.title',
+        args: { organizationName: '碧露', shiftCount: '1' },
+      }),
+    );
+    expect(sendShiftsPublished).not.toHaveBeenCalled();
   });
 
   it('特休通知是法定告知，停權中的員工照樣寄', async () => {

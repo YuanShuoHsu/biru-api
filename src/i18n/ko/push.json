@@ -89,6 +89,10 @@
     "title": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의하지 않았습니다",
     "body": "기간: {period}. 초과 근무가 그대로 유지됩니다."
   },
+  "attendance_shifts_published": {
+    "title": "{organizationName}: 새 근무표가 게시되었습니다",
+    "body": "{period}, 근무 {shiftCount}회입니다."
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}: 환불해야 할 결제가 있습니다",
     "body_manual": "주문 {orderNumber}에 반영할 수 없는 {amount}({paymentMethod}) 결제가 들어왔습니다. 해당 결제 서비스에서 환불한 뒤 관리자 페이지에서 환불 완료로 표시해 주세요.",

@@ -89,6 +89,10 @@
     "title": "{organizationName}：{employeeName} 不同意撤销加班",
     "body": "期间 {period}，请照原本的加班安排。"
   },
+  "attendance_shifts_published": {
+    "title": "{organizationName}：新的班表已发布",
+    "body": "{period}，共 {shiftCount} 个班。"
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}：有一笔款项要退回",
     "body_manual": "订单 {orderNumber} 收到不能认列的 {amount}（{paymentMethod}），请到该平台退款后在后台按已退款。",
