@@ -43,6 +43,7 @@ export class AttendanceLeaveBalanceCsvService {
         t('periodEndsAt'),
         t('granted'),
         t('used'),
+        t('unused'),
         t('unit'),
       ],
       ...rows.map((row) => [
@@ -59,6 +60,7 @@ export class AttendanceLeaveBalanceCsvService {
         platformTime(row.endsAt),
         row.grantedMinutes,
         row.usedMinutes,
+        row.unusedMinutes,
         minutes,
       ]),
     ]);

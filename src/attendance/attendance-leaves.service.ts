@@ -1165,7 +1165,12 @@ export class AttendanceLeavesService {
           if (balance) statutory.push(balance);
         }
       }
-      const named = (balance: { employeeId: string; leaveTypeId: string }) => ({
+      const named = (balance: {
+        employeeId: string;
+        grantedMinutes: number;
+        leaveTypeId: string;
+        usedMinutes: number;
+      }) => ({
         employeeName:
           employees.find((employee) => employee.id === balance.employeeId)
             ?.name ?? '',
@@ -1178,6 +1183,10 @@ export class AttendanceLeavesService {
         leaveTypeStatutoryKind:
           policies.find((policy) => policy.id === balance.leaveTypeId)
             ?.statutoryKind ?? 'custom',
+        unusedMinutes: Math.max(
+          0,
+          balance.grantedMinutes - balance.usedMinutes,
+        ),
       });
       return [
         ...balances.map((balance) => ({

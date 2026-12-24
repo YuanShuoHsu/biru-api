@@ -76,6 +76,7 @@ describe('AttendanceLeavesService.exportLeaveBalances', () => {
         year: 2026,
         grantedMinutes: 480,
         usedMinutes: 120,
+        unusedMinutes: 360,
       }),
       expect.objectContaining({ id: 'ben-birthday', employeeName: 'Ben' }),
       expect.objectContaining({ id: 'ben-volunteer', employeeName: 'Ben' }),
@@ -97,6 +98,21 @@ describe('AttendanceLeavesService.exportLeaveBalances', () => {
 
     expect(rows.map(({ id }) => id)).toEqual(['ben-volunteer', 'amy-birthday']);
     expect(data).toEqual(rows);
+  });
+
+  it('依未休額度篩選與排序', async () => {
+    const rows = await service.exportLeaveBalances(actor, {
+      filterField: 'unusedMinutes',
+      filterOperator: '>',
+      filterValue: '360',
+      sortBy: 'unusedMinutes',
+      sortDirection: 'desc',
+    });
+
+    expect(rows.map(({ id, unusedMinutes }) => [id, unusedMinutes])).toEqual([
+      ['ben-birthday', 480],
+      ['ben-volunteer', 480],
+    ]);
   });
 
   it.each([
