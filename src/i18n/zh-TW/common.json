@@ -631,7 +631,7 @@
     "catalogItemNotFound": "找不到這個品牌商品；單店獨家的商品不能建立預購券方案",
     "inUse": "已有人買過這個方案，不能刪除，請改為停止販售",
     "notFound": "找不到這個預購券方案",
-    "planChanged": "這個方案的張數或售價剛剛改了，請看過最新內容再購買",
+    "planChanged": "這個方案剛剛改了：現在是付費 {paidQuantity} 張、贈送 {giftQuantity} 張，每張 TWD {unitPrice}，請確認後再購買",
     "unavailable": "這間門市目前不能購買這個預購券方案"
   },
   "qrCards": {

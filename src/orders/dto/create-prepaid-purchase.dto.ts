@@ -5,8 +5,8 @@ import {
   IsDefined,
   IsInt,
   IsNumberString,
-  IsOptional,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -34,7 +34,7 @@ export class CreatePrepaidPurchaseDto {
   @ApiPropertyOptional({
     description: '顧客確認時看到的付費張數；與方案目前的不同就拒絕購買',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   @Min(1)
   paidQuantity?: number;
@@ -42,7 +42,7 @@ export class CreatePrepaidPurchaseDto {
   @ApiPropertyOptional({
     description: '顧客確認時看到的贈送張數；與方案目前的不同就拒絕購買',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   @Min(0)
   giftQuantity?: number;
@@ -50,7 +50,7 @@ export class CreatePrepaidPurchaseDto {
   @ApiPropertyOptional({
     description: '顧客確認時看到的每張售價；與方案目前的不同就拒絕購買',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsNumberString()
   unitPrice?: string;
 }

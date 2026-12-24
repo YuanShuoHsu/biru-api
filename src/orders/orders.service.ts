@@ -1178,7 +1178,11 @@ export class OrdersService {
           : null;
       if (duplicate) return { id: duplicate.id, isNew: false };
       if (isPrepaidPlanChanged(plan, dto))
-        throw prepaidPlanBadRequestError('planChanged');
+        throw prepaidPlanBadRequestError('planChanged', {
+          giftQuantity: plan.giftQuantity,
+          paidQuantity: plan.paidQuantity,
+          unitPrice: Number(plan.unitPrice),
+        });
 
       const orderId = randomUUID();
       await tx.insert(order).values({
