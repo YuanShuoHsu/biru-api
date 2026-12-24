@@ -195,6 +195,7 @@
     "catalogModifierRuleOwnerMismatch": "ブランドのオプションに設定できる条件はブランドのオプションのみ、店舗限定オプションでは同じ店舗の限定グループのオプションも指定できます",
     "catalogModifierSpiceLevelRecommended": "次の商品がこのオプションの辛さをおすすめにしています：{names}。先にこれらの商品のおすすめの辛さを変更してください",
     "catalogModifierSpiceLevelTaken": "このグループには同じ辛さのオプションがすでにあります",
+    "catalogModifiersTooFew": "このグループは商品に紐付いており、オプションが最小選択数より少ないと商品を注文できなくなります。先にオプションを増やすか、最小選択数を減らすか、紐付けを解除してください",
     "catalogPromotionBlocked": "先に次の店舗限定項目をブランド項目に昇格してください：{names}",
     "catalogSectionHasItems": "このカテゴリにはまだ商品があります。先に移動または削除してください",
     "catalogSectionHasSubsections": "このカテゴリにはまだサブカテゴリがあります。先に移動または削除してください",

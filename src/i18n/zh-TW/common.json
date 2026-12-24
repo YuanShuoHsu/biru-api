@@ -195,6 +195,7 @@
     "catalogModifierRuleOwnerMismatch": "品牌選項只能對品牌選項設定條件；門市獨家選項也可對同一門市的獨家群組的選項設定條件",
     "catalogModifierSpiceLevelRecommended": "以下商品推薦的辣度是這個選項：{names}，請先改掉這些商品的推薦辣度",
     "catalogModifierSpiceLevelTaken": "此群組已有相同辣度的選項",
+    "catalogModifiersTooFew": "這個群組已連結到商品，選項少於最少選擇數量會讓商品無法點購。請先增加選項、調低最少選擇數量，或解除連結",
     "catalogPromotionBlocked": "請先把以下獨家項目升級為品牌項目：{names}",
     "catalogSectionHasItems": "此分類底下還有商品，請先移動或刪除",
     "catalogSectionHasSubsections": "此分類底下還有子分類，請先移動或刪除",

@@ -311,6 +311,7 @@ export type I18nTranslations = {
             "catalogModifierRuleOwnerMismatch": string;
             "catalogModifierSpiceLevelRecommended": string;
             "catalogModifierSpiceLevelTaken": string;
+            "catalogModifiersTooFew": string;
             "catalogPromotionBlocked": string;
             "catalogSectionHasItems": string;
             "catalogSectionHasSubsections": string;
