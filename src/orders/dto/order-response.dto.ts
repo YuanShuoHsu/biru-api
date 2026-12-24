@@ -22,10 +22,12 @@ import {
   cupSealEnum,
   cupSizeEnum,
   servingTemperatureLevelEnum,
+  staffBenefitEnum,
   sweetnessLevelEnum,
   type CupSeal,
   type CupSize,
   type ServingTemperatureLevel,
+  type StaffBenefit,
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
 import {
@@ -129,6 +131,17 @@ export class OrderItemResponseDto {
       '用預購券抵掉的品項單價，不含在 unitPrice 裡；沒有用券時為 null',
   })
   prepaidUnitPrice?: string | null;
+  @ApiPropertyOptional({
+    description: '用員工免費額度的品項是員工餐或飲料；沒有用時為 null',
+    enum: staffBenefitEnum.enumValues,
+    enumName: 'StaffBenefit',
+  })
+  staffBenefit?: StaffBenefit | null;
+  @ApiPropertyOptional({
+    description:
+      '用員工免費額度抵掉的每份時價，不含在 unitPrice 裡；沒有用時為 null',
+  })
+  staffBenefitUnitPrice?: string | null;
   @ApiPropertyOptional({
     description: '自動套用的促銷；沒有套用時為 null',
     type: [OrderItemPromotionSnapshotDto],

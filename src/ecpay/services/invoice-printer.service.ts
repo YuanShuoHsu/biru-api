@@ -267,6 +267,7 @@ export class InvoicePrinterService implements PrintJobSource {
               eq(invoice.status, 'issued'),
               isNull(invoice.printedAt),
               isNull(invoice.carrierType),
+              isNull(invoice.deemedSaleAmount),
               ne(invoice.type, 'donate'),
               sql`${invoice.invoiceNumber} is not null`,
               sql`${invoice.invoiceDate} is not null`,

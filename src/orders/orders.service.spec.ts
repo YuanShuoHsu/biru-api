@@ -1295,7 +1295,7 @@ describe('OrdersService.quote', () => {
       [],
       'pickup',
       'ann',
-      { isStaffEligible: true },
+      { staffContext: { canSignMeals: false, pickupTime: null } },
     );
   });
 });
@@ -1371,6 +1371,7 @@ describe('toOrderViewer', () => {
     ['passkey', true],
     ['password', false],
     ['social', false],
+    ['emailOtp', false],
   ])('以 %s 登入時 hasTwoFactorSession 為 %s', (loginMethod, expected) => {
     expect(
       toOrderViewer({

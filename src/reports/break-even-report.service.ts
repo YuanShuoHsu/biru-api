@@ -5,15 +5,19 @@ import {
   asc,
   desc,
   eq,
+  gte,
   inArray,
   isNull,
+  lt,
   lte,
   sql,
   type SQL,
+  sum,
 } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
+import { invoice } from '../db/schema/invoices.js';
 import { menu, menuItem } from '../db/schema/menus.js';
 import { operatingCost } from '../db/schema/operating-costs.js';
 import { order, orderItem } from '../db/schema/orders.js';
@@ -91,10 +95,11 @@ export const breakEvenRevenueOf = (
 const perDay = (amount: number | null, days: number) =>
   amount === null || days === 0 ? null : roundMoney(amount / days);
 
-// 用預購券兌換的品項，營收在購買預購券時已計入，品項上只剩加價；和成本一起算會讓成本率偏高
+// 用預購券兌換的品項，營收在購買預購券時已計入，員工免費的品項沒有營收，品項上都只剩加價；和成本一起算會讓成本率偏高
 export const pricedAtSale = and(
   isNull(order.prepaidPlanId),
   isNull(orderItem.prepaidUnitPrice),
+  isNull(orderItem.staffBenefit),
 );
 
 interface ItemCost {
@@ -154,6 +159,7 @@ export class BreakEvenReportService {
       monthFees,
       windowItems,
       windowFees,
+      deemedSaleTax,
     ] = await Promise.all([
       this.openDaysOf(organizationId, org.openingHours, start, end, now),
       this.fixedCostsOf(organizationId, month),
@@ -163,6 +169,7 @@ export class BreakEvenReportService {
       this.paymentFeesOf(organizationId, start, end),
       this.itemsOf(organizationId, rateSince, rateUntil, pricedAtSale),
       this.paymentFeesOf(organizationId, rateSince, rateUntil),
+      this.deemedSaleTaxOf(organizationId, start, end),
     ]);
 
     const personnelCost: BreakEvenPersonnelDto =
@@ -188,7 +195,7 @@ export class BreakEvenReportService {
 
     const revenue = roundMoney(sales?.net ?? 0);
     const salesExcludingTax = roundMoney(excludingTax(revenue));
-    const outputTax = roundMoney(revenue - salesExcludingTax);
+    const outputTax = roundMoney(revenue - salesExcludingTax + deemedSaleTax);
 
     const costed = monthItems.filter(({ cost }) => cost !== null);
     const unpricedIds = monthItems
@@ -243,6 +250,7 @@ export class BreakEvenReportService {
       salesExcludingTax -
         costOfGoodsSold -
         (paymentFees - paymentFeeInputTax) -
+        deemedSaleTax -
         fixedCostTotal,
     );
     const incomeTax = roundMoney(monthlyIncomeTax(preTaxProfit));
@@ -280,6 +288,7 @@ export class BreakEvenReportService {
       fixedCostTotal,
       revenue,
       outputTax,
+      deemedSaleTax,
       inputTax,
       businessTaxPayable: roundMoney(outputTax - inputTax),
       salesExcludingTax,
@@ -489,6 +498,29 @@ export class BreakEvenReportService {
       amount: Number(cents) / 100,
       ...counts,
     };
+  }
+
+  private async deemedSaleTaxOf(
+    organizationId: string,
+    since: Date,
+    until: Date,
+  ): Promise<number> {
+    const [row] = await this.db
+      .select({
+        amount: sum(invoice.deemedSaleAmount).mapWith(Number),
+      })
+      .from(invoice)
+      .innerJoin(order, eq(order.id, invoice.orderId))
+      .where(
+        and(
+          eq(order.sellerId, organizationId),
+          eq(invoice.status, 'issued'),
+          gte(invoice.invoiceDate, utcTimestampParam(since)),
+          lt(invoice.invoiceDate, utcTimestampParam(until)),
+        ),
+      );
+
+    return roundMoney(includedTax(row.amount ?? 0));
   }
 
   private async paymentFeesOf(

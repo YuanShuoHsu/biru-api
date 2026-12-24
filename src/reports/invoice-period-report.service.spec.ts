@@ -207,6 +207,42 @@ describe('InvoicePeriodReportService', () => {
     }
   });
 
+  it('員工餐視為銷售的發票照時價計入銷售並另列合計，沒開出來時列為未開立', async () => {
+    const before = await service.getInvoicePeriodReport('org', '2026-11');
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, payment_date) values
+         ('staff', '{"name":"員工"}', 'counter', '18', 'OrderDelivered', 'Cash', 'org', 0, '2026-11-28T02:00:00', '2026-11-28T02:00:00'),
+         ('staff-pending', '{"name":"員工"}', 'counter', '19', 'OrderDelivered', 'Cash', 'org', 0, '2026-11-29T02:00:00', '2026-11-29T02:00:00');
+       insert into invoice (id, order_id, type, status, invoice_date, deemed_sale_amount) values
+         ('inv-staff', 'staff', 'company', 'issued', '2026-11-28T02:00:00', 210),
+         ('inv-staff-pending', 'staff-pending', 'company', 'pending', null, 105);`,
+    );
+
+    try {
+      const report = await service.getInvoicePeriodReport('org', '2026-11');
+
+      expect(before.deemedSales).toEqual({ count: 0, amount: 0, tax: 0 });
+      expect(report.deemedSales).toEqual({ count: 1, amount: 210, tax: 10 });
+      expect(report.issued).toEqual({
+        count: before.issued.count + 1,
+        amount: before.issued.amount + 210,
+        tax: before.issued.tax + 10,
+      });
+      expect(report.anomalies.slice(before.anomalies.length)).toMatchObject([
+        {
+          orderId: 'staff-pending',
+          kind: 'notIssued',
+          invoiceStatus: 'pending',
+        },
+      ]);
+    } finally {
+      await client.exec(
+        `delete from invoice where id in ('inv-staff', 'inv-staff-pending');
+         delete from "order" where id in ('staff', 'staff-pending');`,
+      );
+    }
+  });
+
   it('只算該門市的發票、折讓與訂單', async () => {
     const report = await service.getInvoicePeriodReport('other', '2026-11');
 

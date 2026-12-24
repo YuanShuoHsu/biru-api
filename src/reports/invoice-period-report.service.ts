@@ -4,10 +4,12 @@ import {
   and,
   desc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   ne,
   notExists,
@@ -107,7 +109,7 @@ export const periodRange = (period: string) => {
   return { since, until, inPeriod };
 };
 
-export const salesAmount = sql<string>`round(${order.total})`;
+export const salesAmount = sql<string>`coalesce(${invoice.deemedSaleAmount}, round(${order.total}))`;
 
 type InPeriod = ReturnType<typeof periodRange>['inPeriod'];
 
@@ -169,17 +171,34 @@ export class InvoicePeriodReportService {
         .select({ status: invoice.status })
         .from(invoice)
         .where(eq(invoice.orderId, order.id))
-        .orderBy(desc(invoice.createdAt))
+        // 同一張訂單有兩張發票時，先看還沒開的那張
+        .orderBy(
+          desc(inArray(invoice.status, ['pending', 'issuing'])),
+          desc(invoice.createdAt),
+        )
         .limit(1)})`,
     };
 
-    const [issued, voided, allowances, notIssued, failedRefunds] =
+    const [issued, deemedSales, voided, allowances, notIssued, failedRefunds] =
       await Promise.all([
         this.db
           .select(totalsOf(salesAmount))
           .from(invoice)
           .innerJoin(order, eq(order.id, invoice.orderId))
           .where(issuedInPeriod(organizationId, inPeriod))
+          .groupBy(isCompanyInvoice),
+        this.db
+          .select(totalsOf(salesAmount))
+          .from(invoice)
+          .innerJoin(order, eq(order.id, invoice.orderId))
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              eq(invoice.status, 'issued'),
+              isNotNull(invoice.deemedSaleAmount),
+              inPeriod(invoice.invoiceDate),
+            ),
+          )
           .groupBy(isCompanyInvoice),
         this.db
           .select(totalsOf(salesAmount))
@@ -210,17 +229,34 @@ export class InvoicePeriodReportService {
               isCountedOrder,
               ne(order.orderStatus, 'OrderReturned'),
               isNotFullyRefunded,
-              gt(order.total, '0'),
-              notExists(
-                this.db
-                  .select({ id: invoice.id })
-                  .from(invoice)
-                  .where(
-                    and(
-                      eq(invoice.orderId, order.id),
-                      eq(invoice.status, 'issued'),
-                    ),
+              or(
+                and(
+                  gt(order.total, '0'),
+                  notExists(
+                    this.db
+                      .select({ id: invoice.id })
+                      .from(invoice)
+                      .where(
+                        and(
+                          eq(invoice.orderId, order.id),
+                          eq(invoice.status, 'issued'),
+                          isNull(invoice.deemedSaleAmount),
+                        ),
+                      ),
                   ),
+                ),
+                exists(
+                  this.db
+                    .select({ id: invoice.id })
+                    .from(invoice)
+                    .where(
+                      and(
+                        eq(invoice.orderId, order.id),
+                        inArray(invoice.status, ['pending', 'issuing']),
+                        isNotNull(invoice.deemedSaleAmount),
+                      ),
+                    ),
+                ),
               ),
             ),
           ),
@@ -266,6 +302,7 @@ export class InvoicePeriodReportService {
       issued: issuedTotals,
       voided: voidedTotals,
       allowances: allowanceTotals,
+      deemedSales: toTotals(splitTotals(deemedSales)),
       net: {
         amount: roundMoney(
           issuedTotals.amount - voidedTotals.amount - allowanceTotals.amount,

@@ -1,12 +1,13 @@
-import { ApiProperty, PickType } from '@nestjs/swagger';
+import { ApiProperty, IntersectionType, PickType } from '@nestjs/swagger';
+
+import { OrderQuoteDto } from '../../orders/dto/order-quote.dto.js';
 
 import { ValidateCouponDto } from './validate-coupon.dto.js';
 
-export class SuggestNewCustomerOfferDto extends PickType(ValidateCouponDto, [
-  'items',
-  'memberGrantId',
-  'mode',
-]) {}
+export class SuggestNewCustomerOfferDto extends IntersectionType(
+  PickType(ValidateCouponDto, ['items', 'memberGrantId', 'mode']),
+  PickType(OrderQuoteDto, ['pickupTime']),
+) {}
 
 export class SuggestNewCustomerOfferResponseDto {
   @ApiProperty({
