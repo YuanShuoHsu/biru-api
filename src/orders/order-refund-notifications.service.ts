@@ -84,7 +84,7 @@ export class OrderRefundNotificationsService {
       if (reasonCode === 'storeClosed' && email) return;
 
       if (!Number(amount)) {
-        if (scope === 'full')
+        if (scope === 'full' && reasonCode !== 'customerSelfCancelled')
           await this.cancelNotifications.notifyCancelled(id);
         return;
       }

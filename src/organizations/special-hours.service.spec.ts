@@ -500,6 +500,7 @@ describe('SpecialHoursService', () => {
           'biru',
           ['unpaid'],
           'OrderCancelled',
+          'storeClosed',
         );
         expect(await statusOf('twqr')).toBe('OrderProcessing');
       });

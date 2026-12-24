@@ -147,7 +147,7 @@ function punchedTimeline(events: CorrectedEvent[], paidBreak: boolean) {
   return { state, worked, breaks };
 }
 
-const totalMs = (intervals: TimeInterval[]) =>
+export const totalMs = (intervals: TimeInterval[]) =>
   intervals.reduce((sum, interval) => sum + interval.end - interval.start, 0);
 
 function countedFrom(

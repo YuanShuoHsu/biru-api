@@ -29,7 +29,6 @@ import {
   notInArray,
   or,
   sql,
-  sum,
 } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
@@ -40,7 +39,11 @@ import type {
   EcpayIntegration,
 } from '../db/schema/ecpay-payment-attempts.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
-import { DEFAULT_LANGUAGE, type Language } from '../db/schema/enums.js';
+import {
+  type CancelReason,
+  DEFAULT_LANGUAGE,
+  type Language,
+} from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
 import type {
@@ -131,12 +134,16 @@ import {
   type OrderFiredEvent,
 } from '../events/order-fired.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
+import { badRequestError as prepaidPlanBadRequestError } from '../prepaid-plans/prepaid-plan-errors.js';
 import {
   assignPrepaidTickets,
   releasePrepaidTickets,
   reservePrepaidTickets,
 } from '../prepaid-plans/prepaid-redemptions.js';
-import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
+import {
+  ORDER_STATUS_UPDATED_EVENT,
+  type OrderStatusUpdatedEvent,
+} from '../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
@@ -168,7 +175,10 @@ import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import { type AdminOrderBoardColumnDto } from './dto/admin-order-board-response.dto.js';
-import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
+import type {
+  AdminOrderListItemResponseDto,
+  AdminOrderResponseDto,
+} from './dto/admin-order-response.dto.js';
 import type {
   CreateOrderCustomerDto,
   CreateOrderDto,
@@ -214,7 +224,11 @@ import {
 } from '../tablets/tablet-member-grant.js';
 
 import { isConfirmedRefund } from './counted-orders.js';
-import { isValidOrderAccessToken } from './order-access-token.js';
+import {
+  isOrderCustomer,
+  isValidOrderAccessToken,
+} from './order-access-token.js';
+import { cancellableUntilOf } from './order-cancellation.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import {
   eraseOrderPersonalData,
@@ -224,6 +238,7 @@ import { isProblemAwaitingRecheck } from './problem-recheck.js';
 import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
+import { staffDiscountOf } from './staff-discount.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -385,6 +400,18 @@ export const toOrderViewer = (
     role: session.user.role,
     hasTwoFactorSession: hasTwoFactorSession(session),
   };
+
+const isPrepaidPlanChanged = (
+  plan: Pick<PrepaidPlan, 'giftQuantity' | 'paidQuantity' | 'unitPrice'>,
+  {
+    giftQuantity = plan.giftQuantity,
+    paidQuantity = plan.paidQuantity,
+    unitPrice = plan.unitPrice,
+  }: CreatePrepaidPurchaseDto,
+): boolean =>
+  giftQuantity !== plan.giftQuantity ||
+  paidQuantity !== plan.paidQuantity ||
+  Number(unitPrice) !== Number(plan.unitPrice);
 
 const toPaymentDate = (value?: string): Date | undefined => {
   if (!value) return undefined;
@@ -618,18 +645,22 @@ export class OrdersService {
       cashCollector,
       expectedPoints,
       ownCupOrderIds,
-      refundedAmounts,
+      refundSummaries,
       returnedPayments,
     ] = await Promise.all([
       found.paymentMethod === 'Cash' ? this.findCashCollector(sellerId) : null,
       this.pointsService.expectedPoints([found.id]),
       this.ownCupOrderIdsOf([found.id]),
-      this.findRefundedAmounts([found.id]),
+      this.findRefundSummaries([found.id]),
       this.findReturnedPayments([found.id]),
     ]);
 
+    const refunds = refundSummaries.get(found.id);
+
     return {
       ...toActiveInvoice(found),
+      cancellableUntil: refunds ? null : cancellableUntilOf(found),
+      cancellationPending: refunds?.cancellationPending ?? false,
       cashCollector,
       customerProvidedCup: ownCupOrderIds.has(found.id),
       // 平板訂單填的 email 是不是會員，只有會員本人看得出來
@@ -638,25 +669,32 @@ export class OrdersService {
           ? null
           : (expectedPoints.get(found.id) ?? null),
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
-      refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
+      refundedAmount: refunds?.refundedAmount ?? '0.00',
       returnedPayments: returnedPayments.get(found.id) ?? [],
     };
   }
 
-  private async findRefundedAmounts(
+  private async findRefundSummaries(
     orderIds: string[],
-  ): Promise<Map<string, string>> {
+  ): Promise<
+    Map<string, { cancellationPending: boolean; refundedAmount: string }>
+  > {
     if (!orderIds.length) return new Map();
 
     const rows = await this.db
-      .select({ amount: sum(refund.amount), orderId: refund.orderId })
+      .select({
+        cancellationPending: sql<boolean>`coalesce(bool_or(${and(
+          eq(refund.reasonCode, 'customerSelfCancelled'),
+          ne(refund.status, 'settled'),
+        )}), false)`,
+        orderId: refund.orderId,
+        refundedAmount: sql<string>`coalesce(sum(${refund.amount}) filter (where ${isConfirmedRefund}), 0.00)`,
+      })
       .from(refund)
-      .where(and(inArray(refund.orderId, orderIds), isConfirmedRefund))
+      .where(inArray(refund.orderId, orderIds))
       .groupBy(refund.orderId);
 
-    return new Map(
-      rows.map(({ amount, orderId }) => [orderId, amount ?? '0.00']),
-    );
+    return new Map(rows.map(({ orderId, ...summary }) => [orderId, summary]));
   }
 
   private async findReturnedPayments(
@@ -702,6 +740,7 @@ export class OrdersService {
       items,
       mode,
       userId,
+      { isStaffEligible: true },
     );
   }
 
@@ -716,6 +755,12 @@ export class OrdersService {
       dto.items,
       dto.mode,
     );
+    if (
+      !dto.discountCode &&
+      (await staffDiscountOf(this.db, org.id, userId, items))
+    )
+      return { expectedPoints: 0 };
+
     // 無效優惠碼當作沒折扣，否則這個不限流的端點會變成猜優惠碼的入口
     const applied = dto.discountCode
       ? await this.couponsService
@@ -950,11 +995,15 @@ export class OrdersService {
           memberId,
         )
       : null;
+    const staffDiscount =
+      dto.discountCode || sharedCartOrder
+        ? null
+        : await staffDiscountOf(this.db, org.id, userId, orderItemsData);
     const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
       orderTotalsOf(
         orderItemsData,
         await assignPrepaidTickets(this.db, memberId, orderItemsData),
-        applied,
+        applied ?? staffDiscount,
       );
 
     const buyerId =
@@ -1017,6 +1066,7 @@ export class OrdersService {
             partySize: isDineIn ? dto.partySize : null,
             pickupTime,
             sharedCartId: sharedCartOrder?.sharedCartId ?? null,
+            staffEmployeeId: staffDiscount?.employeeId ?? null,
             tableNumber: isDineIn ? dto.tableNumber : null,
             tabletDeviceId: tablet?.id ?? null,
             ...(discount > 0 && {
@@ -1201,6 +1251,12 @@ export class OrdersService {
             )
           : null;
       if (duplicate) return { id: duplicate.id, isNew: false };
+      if (isPrepaidPlanChanged(plan, dto))
+        throw prepaidPlanBadRequestError('planChanged', {
+          giftQuantity: plan.giftQuantity,
+          paidQuantity: plan.paidQuantity,
+          unitPrice: Number(plan.unitPrice),
+        });
 
       const orderId = randomUUID();
       await tx.insert(order).values({
@@ -1259,7 +1315,7 @@ export class OrdersService {
   async listOrders(
     organizationSlug: string,
     query: OrderPaginationQueryDto = {},
-  ): Promise<{ data: AdminOrderResponseDto[]; total: number }> {
+  ): Promise<{ data: AdminOrderListItemResponseDto[]; total: number }> {
     const org = await this.getOrgBySlug(organizationSlug);
     const { limit = 10, offset = 0 } = query;
     const { orderBy, where } = this.listQuery(org.id, query);
@@ -1275,8 +1331,15 @@ export class OrdersService {
       this.db.select({ total: count() }).from(order).where(where),
     ]);
 
+    const refundSummaries = await this.findRefundSummaries(
+      data.map(({ id }) => id),
+    );
+
     return {
-      data: data.map(toAdminOrderWithInvoice),
+      data: data.map((found) => ({
+        ...toAdminOrderWithInvoice(found),
+        refundedAmount: refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
+      })),
       total,
     };
   }
@@ -1292,6 +1355,7 @@ export class OrdersService {
       where,
       orderBy,
       columns: {
+        id: true,
         confirmationNumber: true,
         orderNumber: true,
         createdAt: true,
@@ -1312,6 +1376,10 @@ export class OrdersService {
       throw badRequestError('orderExportTooLarge', {
         max: ORDER_EXPORT_MAX_ROWS.toLocaleString('en'),
       });
+
+    const refundSummaries = await this.findRefundSummaries(
+      rows.map(({ id }) => id),
+    );
 
     await this.db.insert(auditLog).values({
       id: randomUUID(),
@@ -1343,7 +1411,10 @@ export class OrdersService {
       ),
     });
 
-    return rows;
+    return rows.map(({ id, ...row }) => ({
+      ...row,
+      refundedAmount: refundSummaries.get(id)?.refundedAmount ?? '0.00',
+    }));
   }
 
   private listQuery(organizationId: string, query: OrderExportQueryDto) {
@@ -1491,13 +1562,13 @@ export class OrdersService {
       cashCollectors,
       expectedPoints,
       ownCupOrderIds,
-      refundedAmounts,
+      refundSummaries,
       returnedPayments,
     ] = await Promise.all([
       this.findCashCollectors(cashSellerIds),
       this.pointsService.expectedPoints(orderIds),
       this.ownCupOrderIdsOf(orderIds),
-      this.findRefundedAmounts(orderIds),
+      this.findRefundSummaries(orderIds),
       this.findReturnedPayments(orderIds),
     ]);
 
@@ -1508,6 +1579,11 @@ export class OrdersService {
             ? { ...found, invoices: found.invoices.map(withoutInvoiceBuyer) }
             : found,
         ),
+        cancellableUntil: refundSummaries.has(found.id)
+          ? null
+          : cancellableUntilOf(found),
+        cancellationPending:
+          refundSummaries.get(found.id)?.cancellationPending ?? false,
         cashCollector:
           found.paymentMethod === 'Cash'
             ? (cashCollectors.get(found.seller.id) ?? null)
@@ -1515,7 +1591,7 @@ export class OrdersService {
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
         paymentIntegration: paymentIntegrationOf(found.paymentMethod),
-        refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
+        refundedAmount: refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
         returnedPayments: returnedPayments.get(found.id) ?? [],
       })),
       total,
@@ -1536,10 +1612,20 @@ export class OrdersService {
       isValidOrderAccessToken(orderId, accessToken) ? null : viewer?.id,
     );
 
-    if (!(await this.canReadOrderById(orderId, viewer, accessToken)))
+    const found = await this.findOrderAccess(orderId);
+    if (!found || !(await this.canReadOrder(found, viewer, accessToken)))
       throw accessForbiddenError();
 
-    return receipt;
+    return isOrderCustomer(found, viewer, accessToken)
+      ? receipt
+      : { ...receipt, cancellableUntil: null };
+  }
+
+  private findOrderAccess(orderId: string) {
+    return this.db.query.order.findFirst({
+      where: eq(order.id, orderId),
+      columns: { id: true, sellerId: true, userId: true },
+    });
   }
 
   async canReadOrderById(
@@ -1547,10 +1633,7 @@ export class OrdersService {
     viewer: OrderViewer | null,
     accessToken: string | null,
   ): Promise<boolean> {
-    const found = await this.db.query.order.findFirst({
-      where: eq(order.id, orderId),
-      columns: { id: true, sellerId: true, userId: true },
-    });
+    const found = await this.findOrderAccess(orderId);
 
     return !!found && (await this.canReadOrder(found, viewer, accessToken));
   }
@@ -1564,9 +1647,9 @@ export class OrdersService {
     viewer: OrderViewer | null,
     accessToken: string | null,
   ): Promise<boolean> {
-    if (isValidOrderAccessToken(id, accessToken)) return true;
+    if (isOrderCustomer({ id, userId: ownerId }, viewer, accessToken))
+      return true;
     if (!viewer) return false;
-    if (ownerId === viewer.id) return true;
     if (!viewer.hasTwoFactorSession) return false;
     if (viewer.role === 'admin') return true;
 
@@ -1883,6 +1966,7 @@ export class OrdersService {
     organizationSlug: string,
     orderIds: string[],
     toStatus: OrderStatus,
+    cancelReason?: CancelReason,
   ): Promise<AdminOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
@@ -1941,6 +2025,7 @@ export class OrdersService {
         [],
         changedOfferStock.has(current.id) ? new Set([org.id]) : undefined,
         firedOrders,
+        cancelReason,
       );
 
     return updated;
@@ -2060,6 +2145,7 @@ export class OrdersService {
     lowStock: LowStockReachedEvent[] = [],
     offerStockChanged = new Set<string>(),
     fired = new Set<string>(),
+    cancelReason?: CancelReason,
   ): void {
     for (const { id, sellerId, sharedCartId } of orders) {
       if (sharedCartId)
@@ -2072,7 +2158,8 @@ export class OrdersService {
         orderStatus: rule.toStatus,
         organizationId: sellerId,
         direction: rule.direction,
-      });
+        ...(cancelReason && { cancelReason }),
+      } satisfies OrderStatusUpdatedEvent);
 
       if (rule.recordsPayment)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: id });
@@ -2353,7 +2440,7 @@ export class OrdersService {
               tradeNo: body.TradeNo,
               ...(succeeded && {
                 authorizationNo: body.gwsr || undefined,
-                paymentDate: toPaymentDate(body.PaymentDate),
+                paymentDate: toPaymentDate(body.PaymentDate) ?? new Date(),
                 paymentMethodId: body.card4no || undefined,
               }),
             },

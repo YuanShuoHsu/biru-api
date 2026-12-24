@@ -10,6 +10,10 @@ import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import {
+  ORDER_STATUS_UPDATED_EVENT,
+  type OrderStatusUpdatedEvent,
+} from '../events/order-status-updated.event.js';
+import {
   REFUND_SETTLED_EVENT,
   type RefundSettledEvent,
 } from '../events/refund-settled.event.js';
@@ -81,6 +85,7 @@ describe('SpecialHoursNotificationsService', () => {
     await vi.waitFor(() => expect(sendOrderStoreClosed).toHaveBeenCalled());
     expect(sendOrderStoreClosed).toHaveBeenCalledExactlyOnceWith({
       amount: '100.00',
+      awaitingOnlinePayment: false,
       currency: 'TWD',
       email: 'amy@example.com',
       lang: 'ja',
@@ -89,6 +94,39 @@ describe('SpecialHoursNotificationsService', () => {
       organizationName: 'Biru',
       pickupTime: pickupTime(),
     });
+  });
+
+  it('因公休取消未付款訂單時寄信說明公休，並提醒剛好付款會退回', async () => {
+    await client.exec(
+      `update "order" set order_status = 'OrderCancelled', payment_date = null where id = 'card'`,
+    );
+
+    eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {
+      cancelReason: 'storeClosed',
+      orderId: 'card',
+      orderStatus: 'OrderCancelled',
+      organizationId: 'biru',
+    } satisfies OrderStatusUpdatedEvent);
+
+    await vi.waitFor(() => expect(sendOrderStoreClosed).toHaveBeenCalled());
+    expect(sendOrderStoreClosed).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        amount: '0',
+        awaitingOnlinePayment: true,
+        email: 'amy@example.com',
+        note: '颱風停業',
+      }),
+    );
+  });
+
+  it('店員自行取消訂單時不寄公休信', async () => {
+    await module.get(SpecialHoursNotificationsService).onStatusUpdated({
+      orderId: 'card',
+      orderStatus: 'OrderCancelled',
+      organizationId: 'biru',
+    });
+
+    expect(sendOrderStoreClosed).not.toHaveBeenCalled();
   });
 
   it('訪客訂單用下單時的語系寄信', async () => {

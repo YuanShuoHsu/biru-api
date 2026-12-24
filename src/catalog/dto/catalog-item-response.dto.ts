@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
@@ -154,6 +154,17 @@ export class CatalogItemResponseDto {
 
   @ApiProperty()
   updatedAt: Date;
+}
+
+export class CatalogItemReferenceDto extends PickType(CatalogItemResponseDto, [
+  'id',
+  'name',
+] as const) {}
+
+export class CatalogItemReferenceListResponseDto {
+  @ApiProperty({ type: [CatalogItemReferenceDto] })
+  data: CatalogItemReferenceDto[];
+  @ApiProperty() total: number;
 }
 
 export class CatalogItemListResponseDto {

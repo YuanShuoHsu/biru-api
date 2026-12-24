@@ -131,6 +131,8 @@ import {
   isCalendarLeave,
   isEventLeave,
   isOpenEndedCalendarLeave,
+  MARRIAGE_LEAVE_EXTENDED_FROM,
+  marriageLeaveDays,
   requiresMedicalCertificate,
   statutoryLeavePeriod,
   statutoryPaidPercent,
@@ -469,6 +471,9 @@ export class AttendanceLeavesService {
       employee.hiredAt,
       startsAt,
       weeklyMinutesAt(await loadOneEmployeeHours(tx, employee), startsAt),
+      policy.statutoryKind === 'marriage'
+        ? marriageLeaveDays(endsAt)
+        : undefined,
     );
     const caseMinutes = calendarLeaveMinutes(startsAt, endsAt);
     const openEnded = isOpenEndedCalendarLeave(policy.statutoryKind);
@@ -500,7 +505,7 @@ export class AttendanceLeavesService {
     if (
       policy.statutoryKind === 'marriage' &&
       (startsAt.getTime() < eventDate.getTime() - 10 * DAY_MS ||
-        endsAt > anniversary(eventDate, dto.extensionAgreed ? 6 : 3))
+        endsAt > anniversary(eventDate, dto.extensionAgreed ? 12 : 3))
     )
       throw badRequestError('invalidLeaveCase');
     const [existing] = reference
@@ -638,6 +643,21 @@ export class AttendanceLeavesService {
         (total, request) => total + (request.leaveMinutes ?? 0),
         0,
       );
+      const usedBeforeExtension = requests.reduce(
+        (total, request) =>
+          request.endsAt <= MARRIAGE_LEAVE_EXTENDED_FROM
+            ? total + (request.leaveMinutes ?? 0)
+            : total,
+        0,
+      );
+      if (
+        policy.statutoryKind === 'marriage' &&
+        usedBeforeExtension >= current.grantedMinutes
+      )
+        values.grantedMinutes = Math.min(
+          values.grantedMinutes,
+          current.grantedMinutes,
+        );
       if (usedMinutes > values.grantedMinutes)
         throw conflictError('insufficientLeaveBalance');
       if (
@@ -647,22 +667,37 @@ export class AttendanceLeavesService {
         )
       )
         throw conflictError('leaveCaseIntervalConflict');
-      for (const [from, to] of [
-        [current.startsAt, current.endsAt],
-        [values.startsAt, values.endsAt],
-      ])
-        await assertPayrollUnlocked(
-          tx,
-          actor.organizationId,
-          current.employeeId,
-          from,
-          to,
-        );
+      // 婚假的薪資讀已核准的申請，不讀案件；鎖住的話，已發薪的月份會讓補到 14 日的額度存不進去
+      const changesPay =
+        policy.statutoryKind !== 'marriage' ||
+        values.paidPercent !== current.paidPercent;
+      if (changesPay)
+        for (const [from, to] of [
+          [current.startsAt, current.endsAt],
+          [values.startsAt, values.endsAt],
+        ])
+          await assertPayrollUnlocked(
+            tx,
+            actor.organizationId,
+            current.employeeId,
+            from,
+            to,
+          );
       const [row] = await tx
         .update(attendanceLeaveCase)
         .set(values)
         .where(eq(attendanceLeaveCase.id, id))
         .returning();
+      if (requests.length)
+        await tx
+          .update(attendanceRequest)
+          .set({ paidPercent: row.paidPercent })
+          .where(
+            inArray(
+              attendanceRequest.id,
+              requests.map((request) => request.id),
+            ),
+          );
       if (policy.statutoryKind === 'parental') {
         const cases = await tx
           .select()
