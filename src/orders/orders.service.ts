@@ -2295,7 +2295,7 @@ export class OrdersService {
               tradeNo: body.TradeNo,
               ...(succeeded && {
                 authorizationNo: body.gwsr || undefined,
-                paymentDate: toPaymentDate(body.PaymentDate),
+                paymentDate: toPaymentDate(body.PaymentDate) ?? new Date(),
                 paymentMethodId: body.card4no || undefined,
               }),
             },
