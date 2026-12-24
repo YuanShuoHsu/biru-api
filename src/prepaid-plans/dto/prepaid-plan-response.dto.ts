@@ -19,6 +19,10 @@ export class PrepaidPlanResponseDto {
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
   @ApiProperty({ type: PrepaidPlanCatalogItemDto })
   catalogItem: PrepaidPlanCatalogItemDto;
+  @ApiProperty({
+    description: '品牌已停止供應這個商品；開放購買的方案也買不到',
+  })
+  isCatalogItemDiscontinued: boolean;
   @ApiProperty() paidQuantity: number;
   @ApiProperty() giftQuantity: number;
   @ApiProperty() unitPrice: string;
