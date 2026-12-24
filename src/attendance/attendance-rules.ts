@@ -208,6 +208,11 @@ export const countedRequestStatuses = [
   'cancellationPending',
 ] satisfies (typeof attendanceRequestStatus.enumValues)[number][];
 
+export const claimedOvertimeStatuses = [
+  ...blockingRequestStatuses,
+  'rejected',
+] satisfies (typeof attendanceRequestStatus.enumValues)[number][];
+
 export const MAX_SHIFT_MS = DAY_MS;
 
 export const MAX_DAILY_WORK_SECONDS = 12 * 3600;

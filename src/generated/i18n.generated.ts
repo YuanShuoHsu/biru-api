@@ -212,6 +212,7 @@ export type I18nTranslations = {
             "overlappingOvertimeExtensions": string;
             "overlappingShift": string;
             "overtimeAgreementRequired": string;
+            "overtimeStarted": string;
             "parentalChildExists": string;
             "parentalChildInUse": string;
             "parentalChildMismatch": string;
@@ -1335,6 +1336,7 @@ export type I18nTranslations = {
                 "correction": string;
                 "overtime": string;
                 "cancellation": string;
+                "overtimeCancellation": string;
                 "extraWork": string;
                 "parentalReturn": string;
             };
