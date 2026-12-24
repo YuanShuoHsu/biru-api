@@ -1,5 +1,5 @@
 {
-  "id": "dc7cd13d-046b-4334-a759-c023db8447f8",
+  "id": "a73fa02a-8224-47e4-a820-e9aab4ef50a4",
   "prevId": "c9fa1782-c5bc-44f7-b138-58c80c13ca96",
   "version": "7",
   "dialect": "postgresql",
@@ -19174,8 +19174,187 @@
       },
       "isRLSEnabled": true
     },
-    "public.qr_card_print_job": {
-      "name": "qr_card_print_job",
+    "public.member_barcode": {
+      "name": "member_barcode",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "member_barcode_user_id_user_id_fk": {
+          "name": "member_barcode_user_id_user_id_fk",
+          "tableFrom": "member_barcode",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "member_barcode_code_unique": {
+          "name": "member_barcode_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.member_barcode_redemption": {
+      "name": "member_barcode_redemption",
+      "schema": "",
+      "columns": {
+        "nonce": {
+          "name": "nonce",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tablet_device_id": {
+          "name": "tablet_device_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "memberBarcodeRedemption_userId_idx": {
+          "name": "memberBarcodeRedemption_userId_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memberBarcodeRedemption_tabletDeviceId_idx": {
+          "name": "memberBarcodeRedemption_tabletDeviceId_idx",
+          "columns": [
+            {
+              "expression": "tablet_device_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memberBarcodeRedemption_createdAt_idx": {
+          "name": "memberBarcodeRedemption_createdAt_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "member_barcode_redemption_user_id_user_id_fk": {
+          "name": "member_barcode_redemption_user_id_user_id_fk",
+          "tableFrom": "member_barcode_redemption",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "member_barcode_redemption_tablet_device_id_tablet_device_id_fk": {
+          "name": "member_barcode_redemption_tablet_device_id_tablet_device_id_fk",
+          "tableFrom": "member_barcode_redemption",
+          "tableTo": "tablet_device",
+          "columnsFrom": [
+            "tablet_device_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.tablet_member_grant": {
+      "name": "tablet_member_grant",
       "schema": "",
       "columns": {
         "id": {
@@ -19184,54 +19363,32 @@
           "primaryKey": true,
           "notNull": true
         },
-        "organization_id": {
-          "name": "organization_id",
+        "tablet_device_id": {
+          "name": "tablet_device_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "card": {
-          "name": "card",
-          "type": "qr_card",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "table_number": {
-          "name": "table_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lang": {
-          "name": "lang",
-          "type": "languages",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "print_job_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "error_code": {
-          "name": "error_code",
+        "user_id": {
+          "name": "user_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "sent_at": {
-          "name": "sent_at",
+        "cart_hash": {
+          "name": "cart_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
           "type": "timestamp",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "finished_at": {
-          "name": "finished_at",
+        "used_at": {
+          "name": "used_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
@@ -19252,17 +19409,11 @@
         }
       },
       "indexes": {
-        "qrCardPrintJob_organizationId_status_idx": {
-          "name": "qrCardPrintJob_organizationId_status_idx",
+        "tabletMemberGrant_tabletDeviceId_idx": {
+          "name": "tabletMemberGrant_tabletDeviceId_idx",
           "columns": [
             {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
+              "expression": "tablet_device_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -19273,70 +19424,42 @@
           "method": "btree",
           "with": {}
         },
-        "qrCardPrintJob_inFlight_table_idx": {
-          "name": "qrCardPrintJob_inFlight_table_idx",
+        "tabletMemberGrant_userId_idx": {
+          "name": "tabletMemberGrant_userId_idx",
           "columns": [
             {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lang",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "table_number",
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
-          "isUnique": true,
-          "where": "\"qr_card_print_job\".\"card\" = 'dineIn' and \"qr_card_print_job\".\"status\" in ('queued', 'sent')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qrCardPrintJob_inFlight_card_idx": {
-          "name": "qrCardPrintJob_inFlight_card_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lang",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "card",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"qr_card_print_job\".\"card\" <> 'dineIn' and \"qr_card_print_job\".\"status\" in ('queued', 'sent')",
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "qr_card_print_job_organization_id_organization_id_fk": {
-          "name": "qr_card_print_job_organization_id_organization_id_fk",
-          "tableFrom": "qr_card_print_job",
-          "tableTo": "organization",
+        "tablet_member_grant_tablet_device_id_tablet_device_id_fk": {
+          "name": "tablet_member_grant_tablet_device_id_tablet_device_id_fk",
+          "tableFrom": "tablet_member_grant",
+          "tableTo": "tablet_device",
           "columnsFrom": [
-            "organization_id"
+            "tablet_device_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "tablet_member_grant_user_id_user_id_fk": {
+          "name": "tablet_member_grant_user_id_user_id_fk",
+          "tableFrom": "tablet_member_grant",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
           ],
           "columnsTo": [
             "id"
@@ -19348,12 +19471,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "qrCardPrintJob_tableNumber_check": {
-          "name": "qrCardPrintJob_tableNumber_check",
-          "value": "(\"qr_card_print_job\".\"card\" = 'dineIn') = (\"qr_card_print_job\".\"table_number\" is not null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     }
   },
@@ -20134,16 +20252,6 @@
         "noShow",
         "cancelled",
         "expired"
-      ]
-    },
-    "public.qr_card": {
-      "name": "qr_card",
-      "schema": "public",
-      "values": [
-        "dineIn",
-        "counter",
-        "driveThru",
-        "waitlist"
       ]
     }
   },

@@ -138,7 +138,7 @@ describe('envSchema', () => {
     ).toEqual([]);
   });
 
-  it('needs MAIL_USER to be an email address only when VAPID is set', () => {
+  it('needs MAIL_USER to be an email address only when VAPID is set without MAIL_FROM', () => {
     expect(failing({ ...FULL, MAIL_USER: 'mailer' })).toEqual(['MAIL_USER']);
     expect(
       failing({
@@ -149,6 +149,23 @@ describe('envSchema', () => {
       }),
     ).toEqual(['MAIL_USER']);
     expect(failing({ ...REQUIRED, MAIL_USER: 'mailer' })).toEqual([]);
+    expect(
+      failing({
+        ...FULL,
+        MAIL_USER: 'resend',
+        MAIL_FROM: 'mailer@example.com',
+      }),
+    ).toEqual([]);
+  });
+
+  it('needs MAIL_FROM to be an email address, and treats an empty one as unset', () => {
+    expect(failing({ ...REQUIRED, MAIL_FROM: 'resend' })).toEqual([
+      'MAIL_FROM',
+    ]);
+    expect(failing({ ...FULL, MAIL_FROM: '' })).toEqual([]);
+    expect(failing({ ...FULL, MAIL_USER: 'resend', MAIL_FROM: '' })).toEqual([
+      'MAIL_USER',
+    ]);
   });
 
   it.each([

@@ -51,7 +51,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `format:check`、`lint`、上面的 `tsc` 型別檢查、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這幾個，並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
 
-同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
+同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）；草稿不跑，兩項 e2e 會是紅的，標成可審才跑。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
 
 ## 架構（Architecture）
 
@@ -116,6 +116,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | OperatingCostsModule  | `src/operating-costs/`  | 固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）                              |
 | KitchenStationsModule | `src/kitchen-stations/` | 各門市的工作站（製作畫面依它分流）：列表、新增、改名與刪除                                     |
 | TabletsModule         | `src/tablets/`          | 門市平板：以平板上的一次性代碼綁定（RFC 8628 式輪詢），憑證走 site cookie，平板不登入帳號      |
+| MemberBarcodesModule  | `src/member-barcodes/`  | 會員條碼：會員取得、重設與查詢自己的條碼，點餐平板核銷後取得會員授權                           |
 
 大多數以門市為範圍的路由都巢狀在 `organizations/:organizationSlug/...` 底下。個人的路由在 `users/me/...` 底下（訂單、優惠券、點數）。
 

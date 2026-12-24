@@ -21,6 +21,8 @@ export const UNTRACKED_TABLES = [
   'shared_cart_item',
   'push_subscription',
   'push_subscription_target',
+  'member_barcode',
+  'tablet_member_grant',
   'tablet_pairing',
   'donate_code',
 ] as const;

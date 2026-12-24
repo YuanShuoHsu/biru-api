@@ -519,6 +519,7 @@ describe('EventsGateway room joins', () => {
     ['Waitlist', { organizationId: 'org' }, 'waitlist:org'],
     ['Inventory', { organizationId: 'org' }, 'inventory:org'],
     ['Tablet', tabletJoin, 'tablet:t1'],
+    ['MemberBarcode', { userId: 'staff' }, 'member-barcode:staff'],
   ] as const;
 
   const authorize = ({ canRead, session }: ReturnType<typeof setup>) => {
@@ -610,7 +611,7 @@ describe('EventsGateway room joins', () => {
   });
 
   const storeJoins = joins.filter(
-    ([name]) => name !== 'Order' && name !== 'Tablet',
+    ([name]) => !['Order', 'Tablet', 'MemberBarcode'].includes(name),
   );
 
   const forbidden = {
@@ -747,6 +748,38 @@ describe('EventsGateway room joins', () => {
     expect(emit).toHaveBeenCalledWith('tabletRevoked', { tabletId: 't1' });
     expect(inRoom).toHaveBeenCalledWith('tablet:t1');
     expect(socketsLeave).toHaveBeenCalledWith('tablet:t1');
+  });
+
+  it.each([
+    ['沒登入', null],
+    ['其他會員', { user: { id: 'other' } }],
+  ])('%s不能加入會員條碼的 room', async (_, session) => {
+    const context = setup();
+    context.session.resolve(session as never);
+
+    await expect(
+      context.send('joinMemberBarcode', { userId: 'staff' }),
+    ).rejects.toMatchObject(forbidden);
+    expect(context.rooms.has('member-barcode:staff')).toBe(false);
+  });
+
+  it('條碼使用後只通知該會員的 room', () => {
+    const context = setup();
+    const emit = vi.fn();
+    const to = vi.fn(() => ({ emit }));
+    context.gateway.server = { to } as unknown as Namespace;
+
+    context.gateway.handleMemberBarcodeUsed({
+      nonce: 'nonce',
+      organizationName: 'Biru',
+      userId: 'staff',
+    });
+
+    expect(to).toHaveBeenCalledExactlyOnceWith('member-barcode:staff');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('memberBarcodeUsed', {
+      nonce: 'nonce',
+      organizationName: 'Biru',
+    });
   });
 
   it('離開後再加入時以最後的 join 為準', async () => {

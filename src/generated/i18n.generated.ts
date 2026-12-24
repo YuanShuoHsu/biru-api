@@ -119,6 +119,7 @@ export type I18nTranslations = {
             "activeShiftExists": string;
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
+            "annualLeaveOnDayOff": string;
             "attendanceAnnualLeaveNoticeExportTooLarge": string;
             "attendanceEmployeeExportTooLarge": string;
             "attendanceHolidaySubstituteExportTooLarge": string;
@@ -1166,6 +1167,11 @@ export type I18nTranslations = {
         };
         "storePhotos": {
             "storePhotoNotFound": string;
+        };
+        "memberBarcodes": {
+            "memberBarcodeInvalid": string;
+            "memberBarcodeExpired": string;
+            "memberBarcodeUsed": string;
         };
         "tablets": {
             "tabletPairingCodeInvalid": string;

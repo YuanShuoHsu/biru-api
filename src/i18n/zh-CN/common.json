@@ -3,6 +3,7 @@
     "activeShiftExists": "还有尚未下班的班次，请先完成下班或补卡。",
     "annualLeaveDeferralInUse": "下一期已用掉递延的特休时数，无法撤销递延协议。",
     "annualLeaveDeferralInvalid": "这个特休年度无法记录递延协议，可能已有协议、已离职或年度不存在。",
+    "annualLeaveOnDayOff": "例假、休息日与法定节假日的班不能使用特休。请由主管取消该班；已核准的特休请先撤假。",
     "attendanceAnnualLeaveNoticeExportTooLarge": "符合条件的特休通知超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceEmployeeExportTooLarge": "符合条件的员工超过 {max} 条，请缩小筛选范围（例如任职状态）后再导出",
     "attendanceHolidaySubstituteExportTooLarge": "符合条件的国定假日补假超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
@@ -1050,6 +1051,11 @@
   },
   "storePhotos": {
     "storePhotoNotFound": "找不到这张门店照片，可能已被删除"
+  },
+  "memberBarcodes": {
+    "memberBarcodeInvalid": "会员条码不正确，请重新扫描手机上的条码",
+    "memberBarcodeExpired": "会员条码已过期，请扫描手机上最新的条码",
+    "memberBarcodeUsed": "这组会员条码已经用过，请扫描手机上最新的条码"
   },
   "tablets": {
     "tabletPairingCodeInvalid": "配对代码不正确或已过期，请确认平板上的代码后再试一次",
