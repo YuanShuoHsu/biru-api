@@ -28,6 +28,7 @@ export const loginMethods = [
   'password',
   'trustedDevice',
   'twoFactor',
+  'emailOtp',
   'passkey',
   'social',
   'emailVerification',
