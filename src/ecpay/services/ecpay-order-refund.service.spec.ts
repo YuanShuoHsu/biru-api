@@ -751,6 +751,43 @@ describe('EcpayOrderRefundService 綠界退款', () => {
     ]);
   });
 
+  it('部分退款退刷成功但沒記下結果時保留待對帳，重試不會再退一次', async () => {
+    await client.exec(`
+      update order_item set unit_price = 50;
+      insert into order_item (id, menu_item_id, menu_item_name, order_id, order_quantity, unit_price, discount)
+        values ('card-2', 'cookie', '餅乾', 'card', 1, 50, 0);
+      create function fail_refund_update() returns trigger language plpgsql as
+        $$ begin raise exception 'connection lost'; end $$;
+      create trigger fail_refund_update before update on refund
+        for each row execute function fail_refund_update();
+    `);
+    const refundLatte = () =>
+      service.refundOrder('biru', 'card', {
+        items: [{ orderItemId: 'card-1', quantity: 1 }],
+        reasonCode: 'wrongItem',
+      });
+
+    await expect(refundLatte()).rejects.toMatchObject({
+      response: { code: 'resultUnknown' },
+    });
+    await client.exec('drop function fail_refund_update cascade');
+    expect(await refundStatuses()).toEqual([{ status: 'pending' }]);
+
+    await expect(refundLatte()).rejects.toThrow();
+    expect(execute).toHaveBeenCalledOnce();
+
+    await expireAmbiguousWindow();
+    queryCreditDetail.mockResolvedValue(
+      detail('已關帳', '50', [
+        { amount: '100', status: '已關帳' },
+        { amount: '-50', status: '已關帳' },
+      ]),
+    );
+    await service.repairInterruptedRefunds();
+    expect(await refundStatuses()).toEqual([{ status: 'settled' }]);
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
   it('綠界拒絕或對帳確認未退刷的退款不發出', async () => {
     execute.mockRejectedValueOnce(new Error('declined'));
     await expect(refundCard()).rejects.toThrow();

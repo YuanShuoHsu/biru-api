@@ -7,7 +7,6 @@ import {
   desc,
   eq,
   getTableColumns,
-  gt,
   gte,
   ilike,
   inArray,
@@ -82,7 +81,6 @@ import {
   agreedWorkdates,
   blockingRequestStatuses,
   childLaborViolation,
-  countedRequestStatuses,
   attendanceIncomplete,
   distanceMeters,
   exceedsConsecutiveWorkdays,
@@ -141,9 +139,10 @@ import {
   loadHolidaySubstitutes,
 } from './holiday-substitutes.js';
 import {
+  loadCountedLeaves,
   loadPlannedOvertimeInputs,
   overtimeLimitViolation,
-  overtimeOutsideShiftSeconds,
+  plannedShiftSeconds,
   plannedWorkDays,
 } from './overtime-limit.js';
 import { parseInterval, scheduledBreaks } from './shift-intervals.js';
@@ -438,36 +437,15 @@ export class AttendanceShiftsService {
           .select({ graceMinutes: attendanceSettings.graceMinutes })
           .from(attendanceSettings)
           .where(eq(attendanceSettings.organizationId, actor.organizationId)),
-        this.db
-          .select({
-            employeeId: attendanceRequest.employeeId,
-            startsAt: attendanceRequest.startsAt,
-            endsAt: attendanceRequest.endsAt,
-          })
-          .from(attendanceRequest)
-          .where(
-            and(
-              eq(attendanceRequest.organizationId, actor.organizationId),
-              inArray(
-                attendanceRequest.employeeId,
-                rows.map((row) => row.shift.employeeId),
-              ),
-              eq(attendanceRequest.kind, 'leave'),
-              inArray(attendanceRequest.status, countedRequestStatuses),
-              lt(
-                attendanceRequest.startsAt,
-                new Date(
-                  Math.max(...rows.map((row) => row.shift.endsAt.getTime())),
-                ),
-              ),
-              gt(
-                attendanceRequest.endsAt,
-                new Date(
-                  Math.min(...rows.map((row) => row.shift.startsAt.getTime())),
-                ),
-              ),
-            ),
+        loadCountedLeaves(
+          this.db,
+          actor.organizationId,
+          rows.map((row) => row.shift.employeeId),
+          new Date(
+            Math.min(...rows.map((row) => row.shift.startsAt.getTime())),
           ),
+          new Date(Math.max(...rows.map((row) => row.shift.endsAt.getTime()))),
+        ),
       ]);
     const eventsByShift = groupBy(events, (event) => event.shiftId);
     const correctionByShift = new Map<string, (typeof corrections)[number]>();
@@ -1262,6 +1240,18 @@ export class AttendanceShiftsService {
             ),
           )
       : [];
+    const leavesByEmployee = groupBy(
+      existingShiftIds.length
+        ? await loadCountedLeaves(
+            tx,
+            actor.organizationId,
+            employeeIds,
+            new Date(nearbyFrom),
+            new Date(nearbyTo),
+          )
+        : [],
+      (leave) => leave.employeeId,
+    );
     const from = new Date(
       Math.min(...intervals.map((interval) => interval.startsAt.getTime())),
     );
@@ -1444,8 +1434,11 @@ export class AttendanceShiftsService {
             .reduce(
               (seconds, shift) =>
                 seconds +
-                scheduledWorkSeconds(shift) +
-                overtimeOutsideShiftSeconds(shift, existingOvertime),
+                plannedShiftSeconds(
+                  shift,
+                  existingOvertime,
+                  leavesByEmployee.get(dto.employeeId) ?? [],
+                ),
               scheduledWorkSeconds({
                 ...interval,
                 breaks,
@@ -1577,6 +1570,7 @@ export class AttendanceShiftsService {
         const plannedDays = plannedWorkDays(
           [...planned.shifts, ...scheduled],
           planned.overtime,
+          planned.leaves,
         );
         const overtimeViolation = overtimeLimitViolation(
           plannedDays,

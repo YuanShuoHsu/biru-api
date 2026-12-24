@@ -21,6 +21,7 @@ const ECPAY_ATTENTION_TYPES = [
   'paymentProblem',
   'callbackFailed',
   'unmatchedPayment',
+  'prepaidNotIssued',
 ] as const;
 export type EcpayAttentionType = (typeof ECPAY_ATTENTION_TYPES)[number];
 
@@ -80,7 +81,8 @@ export class EcpayAttentionItemDto {
 - invoicePrintUnknown：發票列印結果不明，需由店員確認有沒有印出來
 - paymentProblem：綠界回報付款異常
 - callbackFailed：綠界通知驗簽失敗或處理失敗
-- unmatchedPayment：已收款但沒有認列進訂單，需要退回`,
+- unmatchedPayment：已收款但沒有認列進訂單，需要退回
+- prepaidNotIssued：預購券已付款，但綠界拒絕發行，或超過 1 小時還沒發行完成`,
     enum: ECPAY_ATTENTION_TYPES,
     enumName: 'EcpayAttentionType',
   })

@@ -1270,6 +1270,16 @@ export class WaitlistService {
     const cutoff = new Date(Date.now() - PERSONAL_DATA_RETENTION_MS);
 
     return this.db.transaction(async (tx) => {
+      await tx
+        .update(auditLog)
+        .set({ changes: sql`${auditLog.changes} - 'idempotencyFingerprint'` })
+        .where(
+          and(
+            eq(auditLog.resource, 'waitlistTicket'),
+            sql`${auditLog.changes} ? 'idempotencyFingerprint'`,
+          ),
+        );
+
       const erased = await tx
         .update(waitlistTicket)
         .set({

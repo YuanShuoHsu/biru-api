@@ -18,6 +18,7 @@ export const attendanceErrorCodes = [
   'attendanceLeaveBalanceExportTooLarge',
   'attendanceLeaveCaseExportTooLarge',
   'attendanceParentalReturnExportTooLarge',
+  'attendanceSettingsModified',
   'attendanceShiftExportTooLarge',
   'availabilityDateOutOfRange',
   'belowMinimumWorkingAge',

@@ -2568,6 +2568,7 @@ export class MailsService {
 
   public async sendOrderStoreClosed({
     amount,
+    awaitingOnlinePayment,
     currency,
     email,
     lang: recipientLang,
@@ -2577,6 +2578,7 @@ export class MailsService {
     pickupTime,
   }: {
     amount: string;
+    awaitingOnlinePayment: boolean;
     currency: string;
     email: string;
     lang: Language | null;
@@ -2623,7 +2625,13 @@ export class MailsService {
       template,
       context: {
         action: this.i18n.t('mail.order_store_closed.action', options),
-        detail: note && this.i18n.t('mail.order_store_closed.note', translate),
+        detail: [
+          awaitingOnlinePayment &&
+            this.i18n.t('mail.order_cancelled.payment_hint', options),
+          note && this.i18n.t('mail.order_store_closed.note', translate),
+        ]
+          .filter(Boolean)
+          .join(lang === 'en' || lang === 'ko' ? ' ' : ''),
         home_url: url,
         i18nLang: lang,
         intro: this.i18n.t(
@@ -2661,6 +2669,7 @@ export class MailsService {
   public async sendOrderCancelled({
     awaitingOnlinePayment,
     email,
+    isPrepaidPurchase,
     lang: recipientLang,
     orderNumber,
     organizationName,
@@ -2668,6 +2677,7 @@ export class MailsService {
   }: {
     awaitingOnlinePayment: boolean;
     email: string;
+    isPrepaidPurchase: boolean;
     lang: Language | null;
     orderNumber: string;
     organizationName: string;
@@ -2693,9 +2703,19 @@ export class MailsService {
           this.i18n.t('mail.order_cancelled.payment_hint', options),
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.order_cancelled.intro', translate),
+        intro: this.i18n.t(
+          isPrepaidPurchase
+            ? 'mail.order_cancelled.intro_prepaid'
+            : 'mail.order_cancelled.intro',
+          translate,
+        ),
         productName,
-        refund_hint: this.i18n.t('mail.order_cancelled.reorder_hint', options),
+        refund_hint: this.i18n.t(
+          isPrepaidPurchase
+            ? 'mail.order_cancelled.reorder_hint_prepaid'
+            : 'mail.order_cancelled.reorder_hint',
+          options,
+        ),
         salutation: this.i18n.t('mail.order_cancelled.salutation', translate),
         title: this.i18n.t('mail.order_cancelled.title', options),
         trouble_hint: this.i18n.t('mail.order_cancelled.trouble_hint', options),

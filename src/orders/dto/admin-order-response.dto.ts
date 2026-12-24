@@ -30,7 +30,15 @@ export class AdminOrderResponseDto extends OrderResponseDto {
   refundChannel: RefundChannel;
 }
 
+export class AdminOrderListItemResponseDto extends AdminOrderResponseDto {
+  @ApiProperty({
+    description: '已確認退出的退款總額；不含結果未明的退款',
+  })
+  refundedAmount: string;
+}
+
 export class AdminOrderListResponseDto {
-  @ApiProperty({ type: [AdminOrderResponseDto] }) data: AdminOrderResponseDto[];
+  @ApiProperty({ type: [AdminOrderListItemResponseDto] })
+  data: AdminOrderListItemResponseDto[];
   @ApiProperty() total: number;
 }

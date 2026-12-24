@@ -12,14 +12,21 @@ import type { OrdersService } from './orders.service.js';
 describe('OrdersController 店內平板', () => {
   const tablet = { id: 'tablet' };
   const createOrder = vi.fn().mockResolvedValue({ id: 'order' });
+  const estimatePoints = vi.fn().mockResolvedValue({ expectedPoints: 0 });
   const findPaymentMethods = vi.fn().mockResolvedValue([]);
+  const quote = vi.fn().mockResolvedValue({ items: [] });
   const controller = new OrdersController(
     {} as never,
     {} as never,
     {
       renewSession: vi.fn().mockResolvedValue(null),
     } as unknown as OrderQrService,
-    { createOrder, findPaymentMethods } as unknown as OrdersService,
+    {
+      createOrder,
+      estimatePoints,
+      findPaymentMethods,
+      quote,
+    } as unknown as OrdersService,
     {} as never,
     {
       findByCredential: vi.fn((credential: unknown) =>
@@ -41,9 +48,11 @@ describe('OrdersController 店內平板', () => {
     [{ [TABLET_DEVICE_COOKIE]: 'revoked' }, false],
     [{}, false],
   ])(
-    'cookie %o 查詢付款方式與送單都以 isTablet=%s 判斷，平板送單不帶登入會員',
+    'cookie %o 查詢付款方式與送單都以 isTablet=%s 判斷，平板試算與送單不帶登入會員',
     async (cookies, isTablet) => {
       const req = { cookies } as Request;
+      const session = { user: { id: 'user' } } as UserSession;
+      const cart = { items: [], mode: 'counter' as const };
 
       await controller.findPaymentMethods('biru', { mode: 'counter' }, req);
       await controller.create(
@@ -51,7 +60,7 @@ describe('OrdersController 店內平板', () => {
         { mode: 'counter' } as CreateOrderDto,
         null,
         'zh-TW',
-        { user: { id: 'user' } } as UserSession,
+        session,
         req,
         {} as Response,
       );
@@ -61,6 +70,10 @@ describe('OrdersController 店內平板', () => {
         mode: 'counter',
       });
       expect(createOrder.mock.lastCall?.[2]).toBe(isTablet ? null : 'user');
+      await controller.quote('biru', cart, session, req);
+      await controller.estimatePoints('biru', cart, session, req);
+      expect(quote.mock.lastCall?.[2]).toBe(isTablet ? null : 'user');
+      expect(estimatePoints.mock.lastCall?.[2]).toBe(isTablet ? null : 'user');
       expect(createOrder.mock.lastCall?.[7]).toBe(isTablet ? tablet : null);
     },
   );

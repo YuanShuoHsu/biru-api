@@ -1290,9 +1290,12 @@ export class PayrollService {
                       0,
                     )
                 : 0;
-            leaveDeductionSeconds += Math.round(
-              seconds - paid - calendarScheduledDeduction,
-            );
+            // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=39
+            // https://www.mol.gov.tw/1607/28690/2282/2284/2290/7163/post
+            if (shift.dayKind === 'workday')
+              leaveDeductionSeconds += Math.round(
+                seconds - paid - calendarScheduledDeduction,
+              );
             paidLeaveSeconds += Math.round(paid);
           }
         }
@@ -1857,7 +1860,7 @@ export class PayrollService {
         .update(
           JSON.stringify({
             // 改到計算結果就要換版號，否則覆核過的舊草稿會以舊算法通過發布
-            calculationVersion: 'statutory-automation-6',
+            calculationVersion: 'statutory-automation-7',
             overtimeAgreedFrom,
             overtimeExtensionPeriods,
             occupationalAccidentRateMicros,

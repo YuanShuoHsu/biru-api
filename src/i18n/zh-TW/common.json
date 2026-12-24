@@ -9,6 +9,7 @@
     "attendanceLeaveBalanceExportTooLarge": "符合條件的休假額度超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",
     "attendanceLeaveCaseExportTooLarge": "符合條件的事件假額度超過 {max} 筆，請縮小篩選範圍（例如日期）後再匯出",
     "attendanceParentalReturnExportTooLarge": "符合條件的提前復職申請超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",
+    "attendanceSettingsModified": "出勤設定在您開啟後已被修改，請重新開啟、確認內容後再修改一次。",
     "attendanceShiftExportTooLarge": "符合條件的班表超過 {max} 筆，請縮小篩選範圍（例如日期）後再匯出",
     "availabilityDateOutOfRange": "單日例外的日期須在今天起一年內。",
     "belowMinimumWorkingAge": "依勞基法不得僱用未滿 15 歲的人。",
@@ -631,6 +632,7 @@
     "catalogItemNotFound": "找不到這個品牌商品；單店獨家的商品不能建立預購券方案",
     "inUse": "已有人買過這個方案，不能刪除，請改為停止販售",
     "notFound": "找不到這個預購券方案",
+    "planChanged": "這個方案剛剛改了：現在是付費 {paidQuantity} 張、贈送 {giftQuantity} 張，每張 TWD {unitPrice}，請確認後再購買",
     "unavailable": "這間門市目前不能購買這個預購券方案"
   },
   "qrCards": {
