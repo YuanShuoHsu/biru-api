@@ -18,6 +18,7 @@ import {
   diningTable,
   diningTableCombination,
 } from '../db/schema/dining-tables.js';
+import { organization } from '../db/schema/organizations.js';
 import {
   RESERVATION_ACTIVE_STATUSES,
   reservation,
@@ -38,6 +39,7 @@ import {
   conflictError,
   notFoundError,
 } from './dining-table-errors.js';
+import { findTableNumbers } from './table-numbers.js';
 
 type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
 
@@ -130,7 +132,18 @@ export class DiningTablesService {
           tableNumber,
         })),
       );
+      await this.syncTableCount(tx, organizationId);
     });
+  }
+
+  // 還在用 dineInTableCount 的畫面以為桌號是 1 到此數，所以存最大的桌號
+  private async syncTableCount(tx: Tx, organizationId: string): Promise<void> {
+    const tableNumbers = await findTableNumbers(tx, organizationId);
+
+    await tx
+      .update(organization)
+      .set({ dineInTableCount: tableNumbers.at(-1) ?? null })
+      .where(eq(organization.id, organizationId));
   }
 
   async update(
@@ -191,6 +204,7 @@ export class DiningTablesService {
         );
       await tx.delete(diningTable).where(inArray(diningTable.id, ids));
       await this.clearLayoutTables(tx, organizationId, tableNumbers);
+      await this.syncTableCount(tx, organizationId);
     });
   }
 
