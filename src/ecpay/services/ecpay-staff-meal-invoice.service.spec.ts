@@ -246,7 +246,7 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
 
     await refundOf('meal', 1);
     expect(await attention()).toEqual([
-      { orderId: 'order', type: 'invoiceNotVoided' },
+      { orderId: 'order', type: 'staffMealInvoiceNotCorrected' },
     ]);
   });
 

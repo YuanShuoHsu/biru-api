@@ -130,6 +130,7 @@ export class EcpayAttentionService {
           occurredAt: invoice.createdAt,
           orderId: order.id,
           orderNumber: order.orderNumber,
+          deemedSaleAmount: invoice.deemedSaleAmount,
           status: sql<keyof typeof INVOICE_ATTENTION_TYPES>`${invoice.status}`,
         })
         .from(invoice)
@@ -141,6 +142,7 @@ export class EcpayAttentionService {
               and(
                 eq(invoice.status, 'issued'),
                 eq(order.orderStatus, 'OrderCancelled'),
+                isNull(invoice.deemedSaleAmount),
               ),
               and(
                 eq(invoice.status, 'issued'),
@@ -320,10 +322,13 @@ export class EcpayAttentionService {
           ? ('invoiceSettlementFailed' as const)
           : ('refundUnconfirmed' as const),
       })),
-      ...invoices.map(({ status, ...rest }) => ({
+      ...invoices.map(({ deemedSaleAmount, status, ...rest }) => ({
         ...rest,
         detail: null,
-        type: INVOICE_ATTENTION_TYPES[status],
+        type:
+          deemedSaleAmount !== null && status === 'issued'
+            ? ('staffMealInvoiceNotCorrected' as const)
+            : INVOICE_ATTENTION_TYPES[status],
       })),
       ...unknownPrints.map((row) => ({
         ...row,
