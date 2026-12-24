@@ -4,7 +4,10 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { eq } from 'drizzle-orm';
 
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
-import { specialHoursOn } from '../common/utils/opening-hours.js';
+import {
+  openingCalendar,
+  specialHoursOn,
+} from '../common/utils/opening-hours.js';
 import { findSpecialHours } from '../common/utils/organizations.js';
 import { order } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
@@ -18,6 +21,7 @@ import {
   type RefundSettledEvent,
 } from '../events/refund-settled.event.js';
 import { MailsService } from '../mails/mails.service.js';
+import { pickupHoursError } from '../orders/pickup-hours.js';
 
 @Injectable()
 export class SpecialHoursNotificationsService {
@@ -73,7 +77,7 @@ export class SpecialHoursNotificationsService {
         sellerId: true,
       },
       with: {
-        seller: { columns: { currency: true, name: true } },
+        seller: { columns: { currency: true, name: true, openingHours: true } },
         user: { columns: { lang: true } },
       },
     });
@@ -97,6 +101,16 @@ export class SpecialHoursNotificationsService {
       dates[1],
       dates[0],
     );
+    const closure = dates
+      .map((date) => specialHoursOn(specialHours, platformDateString(date)))
+      .find(
+        (rows) =>
+          rows.length &&
+          pickupHoursError(
+            openingCalendar(seller.openingHours, rows),
+            pickupTime,
+          ),
+      );
 
     await this.mails.sendOrderStoreClosed({
       amount,
@@ -104,12 +118,7 @@ export class SpecialHoursNotificationsService {
       currency: seller.currency,
       email,
       lang: user?.lang ?? locale,
-      note:
-        dates
-          .flatMap((date) =>
-            specialHoursOn(specialHours, platformDateString(date)),
-          )
-          .find(({ note }) => note)?.note ?? null,
+      note: closure?.find(({ note }) => note)?.note ?? null,
       orderNumber,
       organizationName: seller.name,
       pickupTime,
