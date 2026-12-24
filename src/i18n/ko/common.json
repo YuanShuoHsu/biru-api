@@ -1074,7 +1074,8 @@
     "tabletNotPaired": "이 태블릿은 페어링되지 않았습니다. 다시 페어링해 주세요",
     "tabletPurposeNotAllowed": "이 태블릿은 이 용도로 사용할 수 없습니다",
     "tabletMemberGrantInvalid": "회원 확인이 만료되었거나 이미 사용되었습니다. 회원을 다시 확인해 주세요",
-    "tabletMemberGrantCartChanged": "메뉴가 변경되었습니다. 회원을 다시 확인해 주세요"
+    "tabletMemberGrantCartChanged": "메뉴가 변경되었습니다. 회원을 다시 확인해 주세요",
+    "tabletMemberApprovalNotFound": "이 승인은 만료되었거나 이미 완료되었습니다. 태블릿에서 QR 코드를 다시 만들어 주세요"
   },
   "waitlist": {
     "guest": {

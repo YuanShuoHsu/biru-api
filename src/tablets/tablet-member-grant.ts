@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { and, eq, gt, isNull } from 'drizzle-orm';
 
 import { notBanned } from '../common/utils/users.js';
@@ -11,12 +13,36 @@ import {
 } from './member-grant-cart.js';
 import { badRequestError } from './tablet-errors.js';
 
+const GRANT_TTL_MS = 10 * 60 * 1000;
+
 const usableGrant = (grantId: string, now: Date) =>
   and(
     eq(tabletMemberGrant.id, grantId),
     isNull(tabletMemberGrant.usedAt),
     gt(tabletMemberGrant.expiresAt, now),
   );
+
+export const issueTabletMemberGrant = async (
+  tx: Pick<DrizzleDB, 'insert'>,
+  tabletId: string,
+  userId: string,
+  cart: MemberGrantCart,
+) => {
+  const [grant] = await tx
+    .insert(tabletMemberGrant)
+    .values({
+      id: randomUUID(),
+      tabletDeviceId: tabletId,
+      userId,
+      cartHash: memberGrantCartHash(cart),
+      expiresAt: new Date(Date.now() + GRANT_TTL_MS),
+    })
+    .returning({
+      id: tabletMemberGrant.id,
+      expiresAt: tabletMemberGrant.expiresAt,
+    });
+  return grant;
+};
 
 export const findTabletMemberGrant = async (
   db: Pick<DrizzleDB, 'select'>,
