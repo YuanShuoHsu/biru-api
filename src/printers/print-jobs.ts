@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, lt } from 'drizzle-orm';
 
 import type { orderDetailPrintJob } from '../db/schema/order-detail-prints.js';
 import type { qrCardPrintJob } from '../db/schema/qr-card-prints.js';
+import type { reservationPrintJob } from '../db/schema/reservations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import {
@@ -9,7 +10,10 @@ import {
   type PrintResult,
 } from './server-direct-print.js';
 
-type PrintJobTable = typeof orderDetailPrintJob | typeof qrCardPrintJob;
+type PrintJobTable =
+  | typeof orderDetailPrintJob
+  | typeof qrCardPrintJob
+  | typeof reservationPrintJob;
 
 /** 把排隊中的工作記為送出並回傳 id，先排的先送；排隊超過期限的取消 */
 export const claimPrintJobs = async (

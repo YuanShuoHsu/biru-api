@@ -136,3 +136,6 @@ export const checkInOpensAt = (startAt: Date): Date =>
 
 export const heldUntil = (startAt: Date): Date =>
   new Date(startAt.getTime() + LATE_HOLD_MINUTES * MINUTE_MS);
+
+/** 公開顯示的姓名只留第一個字 */
+export const maskName = (name: string): string => `${Array.from(name)[0]}＊＊`;

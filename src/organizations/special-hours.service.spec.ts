@@ -19,6 +19,7 @@ import type { EcpayOrderRefundService } from '../ecpay/services/ecpay-order-refu
 import type { OrderQrService } from '../orders/order-qr.service.js';
 import type { OrdersService } from '../orders/orders.service.js';
 import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
+import type { ReservationSlipsService } from '../reservations/reservation-slips.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
 import { SpecialHoursService } from './special-hours.service.js';
@@ -46,7 +47,11 @@ describe('SpecialHoursService', () => {
         new EventEmitter2(),
         {} as OrderQrService,
       )),
-      new AdminReservationsService(db, new EventEmitter2()),
+      new AdminReservationsService(
+        db,
+        new EventEmitter2(),
+        {} as ReservationSlipsService,
+      ),
     );
   }, 60_000);
 

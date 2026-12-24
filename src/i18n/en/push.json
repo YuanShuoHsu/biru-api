@@ -85,5 +85,9 @@
   "staff_reservation_table_in_use": {
     "title": "{organizationName}: A reserved table is still in use",
     "body": "Table {tableNumbers} is reserved for {time} but other guests are still there. Please help them move. If there are no free seats, solo guests can stay and the reserved party gets the next free table."
+  },
+  "staff_reservation_slip_voided": {
+    "title": "{organizationName}: Remove a reserved sign",
+    "body": "The {time} reservation at table {tableNumbers} has changed. Please take the reserved sign off the table. If a new slip is needed, the invoice printer prints it automatically."
   }
 }

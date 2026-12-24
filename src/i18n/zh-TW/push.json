@@ -85,5 +85,9 @@
   "staff_reservation_table_in_use": {
     "title": "{organizationName}：訂位桌還有其他客人",
     "body": "{time} 有訂位的 {tableNumbers} 號桌還有其他客人，請協助換位。沒有空位時個人客人不用離開，訂位客人排第一順位。"
+  },
+  "staff_reservation_slip_voided": {
+    "title": "{organizationName}：請收掉預約席牌",
+    "body": "{tableNumbers} 號桌 {time} 的訂位有變動，請收掉桌上的預約席牌。需要新的小單時，發票機會自動印出。"
   }
 }

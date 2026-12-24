@@ -1924,6 +1924,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "staff_reservation_slip_voided": {
+            "title": string;
+            "body": string;
+        };
     };
     "validation": {
         "businessNumber": string;

@@ -6,6 +6,7 @@ import {
   Param,
   ParseEnumPipe,
   Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import {
@@ -29,6 +30,7 @@ import {
   ReservedTableDto,
 } from './dto/admin-reservation.dto.js';
 import { ReservationErrorResponseDto } from './dto/reservation.dto.js';
+import { ReservationSlipsService } from './reservation-slips.service.js';
 import {
   STAFF_RESERVATION_STATUSES,
   type StaffReservationStatus,
@@ -40,6 +42,7 @@ import {
 export class AdminReservationsController {
   constructor(
     private readonly adminReservationsService: AdminReservationsService,
+    private readonly reservationSlipsService: ReservationSlipsService,
   ) {}
 
   @Get()
@@ -111,5 +114,22 @@ export class AdminReservationsController {
       reservationId,
       status,
     );
+  }
+
+  @Post(':reservationId/slip')
+  @HttpCode(204)
+  @Roles({ reservation: ['update'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '補印預約小單',
+    description:
+      '開店後會自動印出，卡紙或沒收到結果時才需要；發票機離線時回 409，恢復連線後會自動補印還沒印出的',
+  })
+  @ApiNoContentResponse()
+  @ApiConflictResponse({ description: '不是已訂位，或發票機沒設定、離線' })
+  reprintSlip(
+    @OrganizationId() organizationId: string,
+    @Param('reservationId') reservationId: string,
+  ): Promise<void> {
+    return this.reservationSlipsService.reprint(organizationId, reservationId);
   }
 }
