@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 
+import { ORDER_QR_SESSION_COOKIE } from '../orders/order-qr-token.js';
 import type { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
 import type { QrCardPrintService } from '../orders/qr-card-print.service.js';
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
@@ -139,6 +140,49 @@ describe('WaitlistController.rejoin', () => {
         ['ticket'],
         userId,
         'qr-session',
+        expectedTablet,
+      );
+    },
+  );
+});
+
+describe('WaitlistController.seatAtTable', () => {
+  const tablet = { id: 'tablet' };
+  const seatAtTable = vi.fn().mockResolvedValue({ tickets: [] });
+  const controller = new WaitlistController(
+    {} as QrCardPdfService,
+    {} as QrCardPrintService,
+    {
+      findByCredential: vi.fn((credential: unknown) =>
+        Promise.resolve(credential === 'paired' ? tablet : null),
+      ),
+    } as unknown as TabletsService,
+    { seatAtTable } as unknown as WaitlistService,
+  );
+
+  it.each([
+    ['paired', null, tablet],
+    [undefined, 'user', null],
+  ])(
+    'tablet credential %s seats as user %s',
+    async (credential, userId, expectedTablet) => {
+      await controller.seatAtTable(
+        'biru',
+        { ticketIds: ['ticket'] },
+        { user: { id: 'user' } } as UserSession,
+        {
+          cookies: {
+            [ORDER_QR_SESSION_COOKIE]: 'qr-session',
+            [TABLET_DEVICE_COOKIE]: credential,
+          },
+        } as unknown as Request,
+      );
+
+      expect(seatAtTable).toHaveBeenLastCalledWith(
+        'biru',
+        'qr-session',
+        ['ticket'],
+        userId,
         expectedTablet,
       );
     },
