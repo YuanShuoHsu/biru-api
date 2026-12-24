@@ -1,4 +1,4 @@
-import { Controller, Get, Query, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Param, Query, StreamableFile } from '@nestjs/common';
 import {
   ApiOkResponse,
   ApiOperation,
@@ -7,9 +7,16 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
+import { I18nLang } from 'nestjs-i18n';
+
+import { toLanguage } from '../common/utils/language.js';
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import {
+  ApiQrCardPdf,
+  qrCardPdfFile,
+} from '../orders/qr-card-pdf.decorator.js';
 
 import { BreakEvenReportService } from './break-even-report.service.js';
 import { CustomerReportService } from './customer-report.service.js';
@@ -46,12 +53,19 @@ import {
   SalesReportQueryDto,
   SalesReportResponseDto,
 } from './dto/sales-report.dto.js';
+import {
+  StaffMealReportPageQueryDto,
+  StaffMealReportQueryDto,
+  StaffMealReportResponseDto,
+} from './dto/staff-meal-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { SalesReportService } from './sales-report.service.js';
+import { StaffMealReportService } from './staff-meal-report.service.js';
+import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
 
 export const csvFile = (csv: string, filename: string) =>
   new StreamableFile(Buffer.from(csv), {
@@ -72,6 +86,8 @@ export class ReportsController {
     private readonly personnelCostReportService: PersonnelCostReportService,
     private readonly reportCsvService: ReportCsvService,
     private readonly salesReportService: SalesReportService,
+    private readonly staffMealReportService: StaffMealReportService,
+    private readonly staffMealRosterPdfService: StaffMealRosterPdfService,
   ) {}
 
   @Get('sales')
@@ -155,6 +171,60 @@ export class ReportsController {
     return this.reportCsvService
       .personnel(organizationId, query.month)
       .then((csv) => csvFile(csv, 'personnel-report.csv'));
+  }
+
+  @Get('staff-meals')
+  @Roles({ payslip: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '查詢員工伙食報表：每位員工當月的免費份數、食譜成本，以及超過每人每月上限不可列為費用的金額',
+  })
+  @ApiOkResponse({ type: StaffMealReportResponseDto })
+  findStaffMeals(
+    @OrganizationId() organizationId: string,
+    @Query() query: StaffMealReportPageQueryDto,
+  ): Promise<StaffMealReportResponseDto> {
+    return this.staffMealReportService.getStaffMealReport(
+      organizationId,
+      query,
+    );
+  }
+
+  @Get('staff-meals/export.csv')
+  @Roles({ payslip: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出員工伙食報表 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  exportStaffMeals(
+    @OrganizationId() organizationId: string,
+    @Query() query: StaffMealReportQueryDto,
+  ): Promise<StreamableFile> {
+    return this.reportCsvService
+      .staffMeals(organizationId, query.month)
+      .then((csv) => csvFile(csv, `staff-meals-${query.month}.csv`));
+  }
+
+  @Get('staff-meals/pdf')
+  @Roles({ payslip: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '下載員工就食名單 PDF（A4）：每位員工一列並留簽名欄，後面附每次點餐的電子簽章時間、品項與成本',
+  })
+  @ApiQrCardPdf()
+  async findStaffMealRosterPdf(
+    @OrganizationId() organizationId: string,
+    @Param('organizationSlug') organizationSlug: string,
+    @Query() { month }: StaffMealReportQueryDto,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    return qrCardPdfFile(
+      await this.staffMealRosterPdfService.render(
+        organizationId,
+        month,
+        toLanguage(lang),
+      ),
+      `staff-meals-${encodeURIComponent(organizationSlug)}-${month}`,
+    );
   }
 
   @Get('break-even')

@@ -25,6 +25,7 @@ import type {
   RecipeIngredientResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
+import { badRequestError } from './inventory-errors.js';
 import { createTablePdf, MARGIN_X, ROW_GAP } from './table-pdf.js';
 
 type PdfLabel = keyof I18nTranslations['common']['inventory']['recipePdf'];
@@ -110,7 +111,8 @@ export class RecipePdfService {
         ...(canReadPurchasing ? PRICE_COLUMN_WIDTHS : []),
       ],
       title: t('title'),
-      unsupportedCharacterError: 'recipePdfUnsupportedCharacter',
+      unsupportedCharacterError: (text) =>
+        badRequestError('recipePdfUnsupportedCharacter', undefined, { text }),
     });
 
     if (sorted.length === 0) {
