@@ -44,7 +44,7 @@ import type { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-
 import type { CreateAttendanceShiftDto } from './dto/create-attendance-shifts.dto.js';
 import { parseInterval } from './shift-intervals.js';
 
-const draftFields = ({
+export const draftFields = ({
   employeeId,
   teamId,
   startsAt,
@@ -71,7 +71,7 @@ export class AttendanceShiftDraftsService {
     return this.db
       .select({
         id: attendanceShiftDraft.id,
-        employeeId: attendanceEmployee.id,
+        employeeId: attendanceShiftDraft.employeeId,
         employeeName: user.name,
         employeeEmail: user.email,
         teamId: attendanceShiftDraft.teamId,
@@ -82,11 +82,11 @@ export class AttendanceShiftDraftsService {
         createdAt: attendanceShiftDraft.createdAt,
       })
       .from(attendanceShiftDraft)
-      .innerJoin(
+      .leftJoin(
         attendanceEmployee,
         eq(attendanceEmployee.id, attendanceShiftDraft.employeeId),
       )
-      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .leftJoin(user, eq(user.id, attendanceEmployee.userId))
       .leftJoin(team, eq(team.id, attendanceShiftDraft.teamId))
       .where(
         and(
