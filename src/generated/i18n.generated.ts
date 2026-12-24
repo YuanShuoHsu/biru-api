@@ -378,6 +378,15 @@ export type I18nTranslations = {
             "batchNotFound": string;
             "restoreRevokedPlatformAdmin": string;
         };
+        "diningTables": {
+            "diningTableCombinationNotFound": string;
+            "diningTableCombinationTaken": string;
+            "diningTableHasReservations": string;
+            "diningTableNotFound": string;
+            "diningTableNumberTaken": string;
+            "diningTableNumberUnknown": string;
+            "diningTablePartySizeInvalid": string;
+        };
         "donateCodes": {
             "listUnavailable": string;
         };

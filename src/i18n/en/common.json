@@ -262,6 +262,15 @@
     "batchNotFound": "This deleted record could not be found. It may be past its retention period.",
     "restoreRevokedPlatformAdmin": "Can't restore: this member joined as a platform admin, and that user is no longer a platform admin."
   },
+  "diningTables": {
+    "diningTableCombinationNotFound": "The table combination wasn't found. It may have been deleted",
+    "diningTableCombinationTaken": "This table combination already exists",
+    "diningTableHasReservations": "These tables still have {count} unfinished reservations. Move them to other tables or cancel them before deleting",
+    "diningTableNotFound": "The table wasn't found. It may have been deleted",
+    "diningTableNumberTaken": "Table number {tableNumbers} already exists",
+    "diningTableNumberUnknown": "This store has no table number {tableNumbers}",
+    "diningTablePartySizeInvalid": "The minimum party size can't be larger than the maximum"
+  },
   "donateCodes": {
     "listUnavailable": "The donation code list is unavailable right now. Please try again later or choose another invoice type."
   },
