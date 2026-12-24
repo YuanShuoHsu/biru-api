@@ -159,6 +159,12 @@
     "rules": "実際の退勤時刻で打刻修正を申請してください。勤怠記録と給与計算に影響する場合があります。",
     "action": "打刻修正を申請する"
   },
+  "shifts_published": {
+    "subject": "{organizationName}：{period} のシフトが公開されました",
+    "title": "新しいシフトが公開されました",
+    "intro": "{organizationName} が {period} のあなたのシフトを公開しました（全 {shiftCount} 回）。",
+    "action": "自分のシフトを見る"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}：順番待ち番号 {ticketNumber}",
