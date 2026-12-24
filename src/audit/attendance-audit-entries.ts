@@ -35,6 +35,7 @@ const READ_PERMISSIONS: Record<
   payrollTerm: { payrollTerm: ['read'] },
   payslip: { payslip: ['read'] },
   shift: { shift: ['read'] },
+  shiftDraft: { shift: ['read'] },
   shiftType: { shift: ['read'] },
   taxIdentity: { payrollTerm: ['read'] },
   withholdingCertificate: { payrollTerm: ['read'], payslip: ['read'] },
@@ -54,6 +55,7 @@ const EMPLOYEE_TABLES: Partial<Record<AttendanceAuditResource, string>> = {
   payrollTerm: 'payroll_terms',
   payslip: 'payroll_statement',
   shift: 'attendance_shift',
+  shiftDraft: 'attendance_shift_draft',
 };
 
 const EMPLOYEE_RESOURCES: AttendanceAuditResource[] = [
