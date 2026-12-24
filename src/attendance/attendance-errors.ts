@@ -137,6 +137,7 @@ export const attendanceErrorCodes = [
   'restDayDesignationConflict',
   'scheduledDailyHoursExceeded',
   'settingsRequired',
+  'shiftDraftsModified',
   'shiftHasCorrection',
   'shiftHasRecords',
   'shiftRequired',

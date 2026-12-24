@@ -98,6 +98,10 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'shift.cancel': { resource: 'shift', action: 'cancel' },
   'shift.restore': { resource: 'shift', action: 'restore' },
   'shift.export': { resource: 'shift', action: 'export' },
+  'shiftDraft.create': { resource: 'shiftDraft', action: 'create' },
+  'shiftDraft.update': { resource: 'shiftDraft', action: 'update' },
+  'shiftDraft.delete': { resource: 'shiftDraft', action: 'delete' },
+  'shiftDraft.publish': { resource: 'shiftDraft', action: 'publish' },
   'availability.update': {
     resource: 'attendanceAvailability',
     action: 'update',

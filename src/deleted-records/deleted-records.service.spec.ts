@@ -201,7 +201,7 @@ describe('DeletedRecordsService.restore', () => {
     );
   });
 
-  it('刪除員工時連帶刪除可上班時段，還原員工時一併寫回', async () => {
+  it('刪除員工時連帶刪除可上班時段與班次草稿，還原員工時一併寫回', async () => {
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('org-avail', 'Biru', 'biru-avail', now(), 'TW', '桃園市', '大園區', '中正東路一段');
@@ -213,6 +213,8 @@ describe('DeletedRecordsService.restore', () => {
         ('slot-1', 'org-avail', 'emp-avail', 1, '09:00', '17:00');
       insert into attendance_availability_exception (id, organization_id, employee_id, date) values
         ('exception-1', 'org-avail', 'emp-avail', '2027-01-04');
+      insert into attendance_shift_draft (id, organization_id, employee_id, starts_at, ends_at) values
+        ('draft-1', 'org-avail', 'emp-avail', '2027-01-05T09:00:00+08:00', '2027-01-05T17:00:00+08:00');
     `);
     await db
       .delete(schema.attendanceEmployee)
@@ -271,6 +273,11 @@ describe('DeletedRecordsService.restore', () => {
         .select({ id: schema.attendanceAvailabilityException.id })
         .from(schema.attendanceAvailabilityException),
     ).toEqual([{ id: 'exception-1' }]);
+    expect(
+      await db
+        .select({ id: schema.attendanceShiftDraft.id })
+        .from(schema.attendanceShiftDraft),
+    ).toEqual([{ id: 'draft-1' }]);
     expect(
       await db
         .select()
@@ -909,6 +916,41 @@ describe('DeletedRecordsService 還原平台管理員身分加入的成員', () 
         columns: { teamId: true },
       }),
     ).toEqual([{ teamId: otherTeam }]);
+  });
+
+  it('刪除的使用者還原後，兩步驟驗證的設定也回來', async () => {
+    const userId = uuidv4();
+    await db.insert(schema.user).values({
+      id: userId,
+      name: 'secured',
+      email: `${userId}@example.com`,
+      firstName: 'secured',
+      twoFactorEnabled: true,
+    });
+    await db.insert(schema.twoFactor).values({
+      id: uuidv4(),
+      backupCodes: 'codes',
+      secret: 'secret',
+      userId,
+    });
+    await db.delete(schema.user).where(eq(schema.user.id, userId));
+    const [{ batchId }] = await db
+      .select({ batchId: deletedRecord.batchId })
+      .from(deletedRecord)
+      .where(eq(deletedRecord.recordId, userId));
+
+    await service.restore([batchId], actor);
+
+    expect(
+      await db.query.user.findFirst({
+        where: eq(schema.user.id, userId),
+        columns: { twoFactorEnabled: true },
+        with: { twoFactors: { columns: { backupCodes: true, secret: true } } },
+      }),
+    ).toEqual({
+      twoFactorEnabled: true,
+      twoFactors: [{ backupCodes: 'codes', secret: 'secret' }],
+    });
   });
 
   it('批次根為已撤銷平台管理員的團隊成員且其成員同在批次時回 409', async () => {
