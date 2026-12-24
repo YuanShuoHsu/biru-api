@@ -15,12 +15,15 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { I18n, I18nContext } from 'nestjs-i18n';
 
 import { FindOrderMenuDto } from './dto/find-order-menu.dto.js';
+import { JoinMemberBarcodeDto } from './dto/join-member-barcode.dto.js';
 import { JoinOrderDto } from './dto/join-order.dto.js';
 import { JoinOrdersBoardDto } from './dto/join-orders-board.dto.js';
 import { JoinSharedCartDto } from './dto/join-shared-cart.dto.js';
 import { JoinTabletDto } from './dto/join-tablet.dto.js';
 import type { LowStockReachedEvent } from './low-stock-reached.event.js';
 import { LOW_STOCK_REACHED_EVENT } from './low-stock-reached.event.js';
+import type { MemberBarcodeUsedEvent } from './member-barcode-used.event.js';
+import { MEMBER_BARCODE_USED_EVENT } from './member-barcode-used.event.js';
 import type { MenuUpdatedEvent } from './menu-updated.event.js';
 import { MENU_UPDATED_EVENT } from './menu-updated.event.js';
 import type { OrderFiredEvent } from './order-fired.event.js';
@@ -84,6 +87,8 @@ const sharedCartRoom = (sharedCartId: string) => `shared-cart:${sharedCartId}`;
 const sharedCartsRequest = (organizationId: string) =>
   `shared-carts:${organizationId}`;
 
+const memberBarcodeRoom = (userId: string) => `member-barcode:${userId}`;
+
 const tabletRoom = (tabletId: string) => `tablet:${tabletId}`;
 
 const PUBLIC_BOARD_REFRESH_MS = 60 * 1000;
@@ -133,6 +138,7 @@ const ROOM_REQUESTS = new Map<
   ['Inventory', byOrganization(inventoryRoom)],
   ['SharedCart', byOrganization(sharedCartsRequest)],
   ['Tablet', byAccessToken('tabletId', tabletRoom)],
+  ['MemberBarcode', byAccessToken('userId', memberBarcodeRoom)],
 ]);
 
 const requestedRooms = (client: Socket) =>
@@ -617,6 +623,44 @@ export class EventsGateway implements OnGatewayConnection {
     const room = tabletRoom(tabletId);
     this.server.to(room).emit('tabletRevoked', { tabletId });
     this.server.in(room).socketsLeave(room);
+  }
+
+  @SubscribeMessage('joinMemberBarcode')
+  joinMemberBarcode(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { userId }: JoinMemberBarcodeDto,
+    @I18n() i18n: I18nContext<I18nTranslations>,
+  ) {
+    return this.settleJoin(
+      client,
+      memberBarcodeRoom(userId),
+      i18n,
+      async () => {
+        const session = await this.authService.api.getSession({
+          headers: fromNodeHeaders(client.handshake.headers),
+        });
+        return session?.user.id === userId;
+      },
+    );
+  }
+
+  @SubscribeMessage('leaveMemberBarcode')
+  async leaveMemberBarcode(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { userId }: JoinMemberBarcodeDto,
+  ) {
+    await this.leaveUnlessRequestedAgain(client, memberBarcodeRoom(userId));
+  }
+
+  @OnEvent(MEMBER_BARCODE_USED_EVENT)
+  handleMemberBarcodeUsed({
+    nonce,
+    organizationName,
+    userId,
+  }: MemberBarcodeUsedEvent) {
+    this.server
+      .to(memberBarcodeRoom(userId))
+      .emit('memberBarcodeUsed', { nonce, organizationName });
   }
 
   private async leaveSharedCarts(client: Socket, organizationId: string) {

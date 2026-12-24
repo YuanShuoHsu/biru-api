@@ -15,6 +15,7 @@ export * from './equipment.js';
 export * from './inventory.js';
 export * from './invoices.js';
 export * from './kitchen-stations.js';
+export * from './member-barcodes.js';
 export * from './member-tiers.js';
 export * from './menus.js';
 export * from './operating-costs.js';

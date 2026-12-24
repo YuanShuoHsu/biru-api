@@ -202,6 +202,15 @@ describe('POST /export-user-data', () => {
       [ann, bo],
     );
     await client.query(
+      `insert into tablet_device (id, organization_id, name, purpose, credential_hash) values ('tablet', 'biru', '點餐平板', 'order', 'hash')`,
+    );
+    await client.query(
+      `insert into member_barcode_redemption (nonce, user_id, tablet_device_id, created_at) values
+         ('ann-nonce', $1, 'tablet', '2026-12-01T04:00:00'),
+         ('bo-nonce', $2, 'tablet', '2026-12-02T04:00:00')`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into attendance_employee (id, organization_id, user_id, hired_at) values
          ('ann-employee', 'biru', $1, '2026-01-01T00:00:00Z'),
          ('bo-employee', 'biru', $2, '2026-01-01T00:00:00Z')`,
@@ -351,6 +360,9 @@ describe('POST /export-user-data', () => {
         { id: 'ann-push', targets: [{ orderId: 'ann-order' }] },
       ],
       sharedCarts: [{ id: 'ann-participant', nickname: 'Ann' }],
+      memberBarcodeRedemptions: [
+        { organizationId: 'biru', usedAt: '2026-12-01T04:00:00.000Z' },
+      ],
       employment: {
         employees: [{ id: 'ann-employee' }],
         shifts: [{ id: 'ann-shift' }],
