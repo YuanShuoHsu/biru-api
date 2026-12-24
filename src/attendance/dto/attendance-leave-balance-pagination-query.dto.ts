@@ -23,7 +23,7 @@ export const ATTENDANCE_LEAVE_BALANCE_NUMBER_FILTER_FIELDS = [
   'year',
   'grantedMinutes',
   'usedMinutes',
-  'unusedMinutes',
+  'remainingMinutes',
 ] as const;
 
 const ATTENDANCE_LEAVE_BALANCE_FILTER_FIELDS = [

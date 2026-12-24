@@ -43,7 +43,7 @@ describe('AttendanceLeaveBalanceCsvService', () => {
           endsAt: new Date('2026-12-31T16:00:00Z'),
           grantedMinutes: 4800,
           usedMinutes: 480,
-          unusedMinutes: 4320,
+          remainingMinutes: 4320,
         },
         {
           employeeName: 'Ben',
@@ -55,7 +55,7 @@ describe('AttendanceLeaveBalanceCsvService', () => {
           endsAt: null,
           grantedMinutes: 480,
           usedMinutes: 0,
-          unusedMinutes: 480,
+          remainingMinutes: 480,
         },
       ]),
     };
@@ -75,7 +75,7 @@ describe('AttendanceLeaveBalanceCsvService', () => {
       query,
     );
     expect(csv).toBe(
-      '﻿員工,電子信箱,假別,年度,期間開始,期間結束,核給額度,已用額度,未休額度,單位\r\n' +
+      '﻿員工,電子信箱,假別,年度,期間開始,期間結束,核給額度,已用額度,剩餘額度,單位\r\n' +
         'Amy,amy@example.com,特別休假,2026,2026-01-01 00:00:00,2027-01-01 00:00:00,4800,480,4320,分鐘\r\n' +
         'Ben,ben@example.com,"Birthday, paid",2026,,,480,0,480,分鐘\r\n',
     );

@@ -182,6 +182,14 @@ export const ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS = 10_000;
 export const ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS = 10_000;
 export const ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS = 10_000;
 
+const remainingMinutesOf = ({
+  grantedMinutes,
+  usedMinutes,
+}: {
+  grantedMinutes: number;
+  usedMinutes: number;
+}) => Math.max(0, grantedMinutes - usedMinutes);
+
 @Injectable()
 export class AttendanceLeavesService {
   constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
@@ -1154,6 +1162,7 @@ export class AttendanceLeavesService {
           hours: hoursOf.get(employee.id),
           deferrals,
         };
+        const own = [];
         for (const policy of statutoryPolicies) {
           const balance = await statutoryBalance(
             tx,
@@ -1162,15 +1171,22 @@ export class AttendanceLeavesService {
             at,
             preloaded,
           );
-          if (balance) statutory.push(balance);
+          if (balance) own.push({ balance, kind: policy.statutoryKind });
         }
+        const personal = own.find(({ kind }) => kind === 'personal');
+        for (const { balance, kind } of own)
+          statutory.push({
+            ...balance,
+            // 家庭照顧假併入事假計算，核准時兩者的額度都要夠
+            remainingMinutes: Math.min(
+              remainingMinutesOf(balance),
+              kind === 'familyCare' && personal
+                ? remainingMinutesOf(personal.balance)
+                : Infinity,
+            ),
+          });
       }
-      const named = (balance: {
-        employeeId: string;
-        grantedMinutes: number;
-        leaveTypeId: string;
-        usedMinutes: number;
-      }) => ({
+      const named = (balance: { employeeId: string; leaveTypeId: string }) => ({
         employeeName:
           employees.find((employee) => employee.id === balance.employeeId)
             ?.name ?? '',
@@ -1183,15 +1199,12 @@ export class AttendanceLeavesService {
         leaveTypeStatutoryKind:
           policies.find((policy) => policy.id === balance.leaveTypeId)
             ?.statutoryKind ?? 'custom',
-        unusedMinutes: Math.max(
-          0,
-          balance.grantedMinutes - balance.usedMinutes,
-        ),
       });
       return [
         ...balances.map((balance) => ({
           ...balance,
           ...named(balance),
+          remainingMinutes: remainingMinutesOf(balance),
           statutory: false,
           startsAt: null as Date | null,
           endsAt: null as Date | null,
