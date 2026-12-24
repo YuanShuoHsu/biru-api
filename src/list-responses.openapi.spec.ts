@@ -101,7 +101,7 @@ const LIST_ENDPOINTS: [string, string, string][] = [
   [
     '/organizations/{organizationSlug}/orders',
     'AdminOrderListResponseDto',
-    'AdminOrderResponseDto',
+    'AdminOrderListItemResponseDto',
   ],
   [
     '/organizations/{organizationSlug}/waitlist/tickets/list',

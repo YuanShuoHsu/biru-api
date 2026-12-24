@@ -64,6 +64,20 @@ describe('OrdersService.exportOrders', () => {
     );
   });
 
+  it('帶上各訂單已確認退出的退款總額', async () => {
+    await client.exec(
+      `insert into refund (id, order_id, amount, scope, channel, status) values
+         ('r1', 'o2', 30, 'partial', 'manual', 'settled'),
+         ('r2', 'o2', 10, 'partial', 'ecpay', 'pending')`,
+    );
+
+    const rows = await service.exportOrders('biru', {}, actor);
+
+    expect(
+      rows.slice(0, 3).map(({ refundedAmount }) => refundedAmount),
+    ).toEqual(['0.00', '30.00', '0.00']);
+  });
+
   it('套用列表的篩選、快速搜尋與排序', async () => {
     const rows = await service.exportOrders(
       'biru',

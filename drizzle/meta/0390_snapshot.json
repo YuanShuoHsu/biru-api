@@ -1,5 +1,5 @@
 {
-  "id": "c9fa1782-c5bc-44f7-b138-58c80c13ca96",
+  "id": "275fb543-fd0b-4714-acfc-944a4e7852f8",
   "prevId": "e5ecbda1-09d8-4e6d-8f3a-89b46293490f",
   "version": "7",
   "dialect": "postgresql",
@@ -3594,19 +3594,6 @@
         },
         "nutrition": {
           "name": "nutrition",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "drink_facts": {
-          "name": "drink_facts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "ingredient_origins": {
-          "name": "ingredient_origins",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -11625,6 +11612,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "staff_employee_id": {
+          "name": "staff_employee_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "text",
@@ -11855,6 +11848,22 @@
           "method": "btree",
           "with": {}
         },
+        "order_staffEmployeeId_idx": {
+          "name": "order_staffEmployeeId_idx",
+          "columns": [
+            {
+              "expression": "staff_employee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"order\".\"staff_employee_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "order_sellerId_pointsUnsettled_idx": {
           "name": "order_sellerId_pointsUnsettled_idx",
           "columns": [
@@ -12003,6 +12012,19 @@
           "tableTo": "tablet_device",
           "columnsFrom": [
             "tablet_device_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "order_staff_employee_id_attendance_employee_id_fk": {
+          "name": "order_staff_employee_id_attendance_employee_id_fk",
+          "tableFrom": "order",
+          "tableTo": "attendance_employee",
+          "columnsFrom": [
+            "staff_employee_id"
           ],
           "columnsTo": [
             "id"

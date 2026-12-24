@@ -77,6 +77,7 @@ import {
 } from './order-errors.js';
 import { orderTotalsOf } from './order-totals.js';
 import { itemLeadTimeMinutes } from './prep-estimate.js';
+import { staffDiscountOf } from './staff-discount.js';
 
 export const sectionAncestry = (
   parentSectionIdOf: Map<string, string | null>,
@@ -628,6 +629,7 @@ export class OrderPricingService {
     items: CreateOrderItemDto[],
     mode: OrderMode,
     userId: string | null = null,
+    { isStaffEligible = false }: { isStaffEligible?: boolean } = {},
   ): Promise<OrderQuoteResponseDto> {
     const resolveLines = (requested: CreateOrderItemDto[]) =>
       requested.length
@@ -661,11 +663,16 @@ export class OrderPricingService {
               : resolved,
           )
         : priced;
+    const available = lines.flatMap((resolved) =>
+      resolved instanceof HttpException ? [] : resolved,
+    );
+    const staffDiscount = isStaffEligible
+      ? await staffDiscountOf(this.db, organizationId, userId, available)
+      : null;
     const totals = orderTotalsOf(
-      lines.flatMap((resolved) =>
-        resolved instanceof HttpException ? [] : resolved,
-      ),
+      available,
       assigned instanceof HttpException ? [] : assigned,
+      staffDiscount,
     );
 
     return {
@@ -697,6 +704,7 @@ export class OrderPricingService {
       }),
       ownCupCouponQuantity: totals.ownCupCouponQuantity,
       ownCupDiscount: totals.ownCupDiscount.toFixed(2),
+      staffDiscount: staffDiscount?.discount.toFixed(2) ?? null,
       subtotal: totals.subtotal.toFixed(2),
       total: totals.total.toFixed(2),
     };

@@ -27,6 +27,10 @@ import { OrdersService, toOrderViewer } from './orders.service.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import type { PrepEstimateService } from './prep-estimate.service.js';
 
+vi.mock('./staff-discount.js', () => ({
+  staffDiscountOf: () => Promise.resolve(null),
+}));
+
 const ORG_ID = 'org';
 const QR_SECRET = 'qr-secret';
 
@@ -1285,6 +1289,7 @@ describe('OrdersService.quote', () => {
       [],
       'pickup',
       'ann',
+      { isStaffEligible: true },
     );
   });
 });

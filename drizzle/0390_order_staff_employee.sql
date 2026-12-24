@@ -1,0 +1,3 @@
+ALTER TABLE "order" ADD COLUMN "staff_employee_id" text;--> statement-breakpoint
+ALTER TABLE "order" ADD CONSTRAINT "order_staff_employee_id_attendance_employee_id_fk" FOREIGN KEY ("staff_employee_id") REFERENCES "public"."attendance_employee"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "order_staffEmployeeId_idx" ON "order" USING btree ("staff_employee_id") WHERE "order"."staff_employee_id" is not null;

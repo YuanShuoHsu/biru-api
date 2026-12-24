@@ -152,30 +152,32 @@ export class OrdersController {
 
   @Post('expected-points')
   @ApiOperation({ summary: '預估這張單登入會員可得的點數' })
-  estimatePoints(
+  async estimatePoints(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: ExpectedPointsDto,
     @Session() session: UserSession | null,
+    @Req() req: Request,
   ): Promise<ExpectedPointsResponseDto> {
     return this.ordersService.estimatePoints(
       organizationSlug,
       dto,
-      session?.user.id || null,
+      (await this.findTablet(req)) ? null : session?.user.id || null,
     );
   }
 
   @Post('quote')
   @Throttle({ default: { limit: 300, ttl: minutes(1) } })
   @ApiOperation({ summary: '計算購物車金額，不建立訂單' })
-  quote(
+  async quote(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: OrderQuoteDto,
     @Session() session: UserSession | null,
+    @Req() req: Request,
   ): Promise<OrderQuoteResponseDto> {
     return this.ordersService.quote(
       organizationSlug,
       dto,
-      session?.user.id || null,
+      (await this.findTablet(req)) ? null : session?.user.id || null,
     );
   }
 
