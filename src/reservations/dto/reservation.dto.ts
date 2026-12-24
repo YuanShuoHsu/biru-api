@@ -134,7 +134,8 @@ export class ReservationResponseDto {
   @ApiProperty({ description: '最早可以掃桌上 QR code 入座的時間' })
   checkInOpensAt: Date;
   @ApiProperty({ description: '遲到保留到幾點' }) heldUntil: Date;
-  @ApiProperty() canCancel: boolean;
+  @ApiProperty({ description: '過了遲到保留時間就不能自己取消' })
+  canCancel: boolean;
   @ApiProperty({ description: '開始前 2 小時內不能再修改' })
   canModify: boolean;
   @ApiProperty({ description: '現在取消會記幾次未到；不能取消時為 0' })
