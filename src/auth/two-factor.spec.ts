@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { totpOf } from '../../test/totp.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import * as schema from '../db/schema/index.js';
@@ -128,6 +129,25 @@ describe('two-factor plugin', () => {
     expect(rows).toEqual([{ verified: false }]);
   });
 
+  it('不能只用 Email 驗證碼啟用，否則帳號沒有備用碼', async () => {
+    const cookie = await signUpAndIn('eli');
+
+    const response = await request(
+      '/two-factor/enable',
+      { password: PASSWORD, method: 'otp' },
+      cookie,
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: 'OTP_NOT_CONFIGURED',
+    });
+    const { rows } = await client.query(
+      `select two_factor_enabled from "user" where email = 'eli@example.com'`,
+    );
+    expect(rows).toEqual([{ two_factor_enabled: false }]);
+  });
+
   it('還沒啟用兩步驟驗證的 session 不能用 Email 驗證碼直接啟用，要走 /two-factor/enable 輸入密碼', async () => {
     const cookie = await signUpAndIn('dee');
     sendTwoFactorOtp.mockClear();
@@ -168,11 +188,14 @@ describe('two-factor plugin', () => {
 
     beforeAll(async () => {
       const cookie = await signUpAndIn('bo');
+      const { totpURI } = (await (
+        await request('/two-factor/enable', { password: PASSWORD }, cookie)
+      ).json()) as { totpURI: string };
       expect(
         (
           await request(
-            '/two-factor/enable',
-            { password: PASSWORD, method: 'otp' },
+            '/two-factor/verify-totp',
+            { code: totpOf(new URL(totpURI).searchParams.get('secret')!) },
             cookie,
           )
         ).status,

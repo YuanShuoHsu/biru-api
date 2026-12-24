@@ -285,7 +285,7 @@
     "smtpTestFailed": "The test email could not be sent. Check the SMTP settings and try again.",
     "statsSinceNotMonthStart": "The start time must be the first day of a month in the platform time zone.",
     "tooManyRequests": "Too many requests",
-    "twoFactorRequired": "Turn on two-step verification, then sign in with it or a passkey to use the admin."
+    "twoFactorRequired": "Turn on two-step verification, then sign in with your authenticator app, a backup code, or a passkey to use the admin. Email codes aren't accepted for the admin."
   },
   "gcis": {
     "companyNotFound": "No company or business registration was found for this tax ID number. Please enter the name and address.",

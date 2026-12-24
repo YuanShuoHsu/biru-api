@@ -285,7 +285,7 @@
     "smtpTestFailed": "测试邮件发送失败，请检查 SMTP 设置后再试",
     "statsSinceNotMonthStart": "开始时间必须是平台时区的月初",
     "tooManyRequests": "请求过多",
-    "twoFactorRequired": "请先启用两步验证，并以两步验证或通行密钥登录后再使用后台"
+    "twoFactorRequired": "请先启用两步验证，并以身份验证器应用、备用码或通行密钥登录后再使用后台；电子邮件验证码不适用于后台"
   },
   "gcis": {
     "companyNotFound": "找不到这个统一编号的公司或商业登记资料，请手动填写名称与地址",
