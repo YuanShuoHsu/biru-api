@@ -94,6 +94,7 @@ const notNullable: [Dto, string][] = [
   [CreateCouponDto, 'isActive'],
   [CreateCouponDto, 'isClaimable'],
   [CreateCouponDto, 'isPublic'],
+  [CreateCouponDto, 'newCustomerOnly'],
   [CreateCouponDto, 'scope'],
   [CreateCouponDto, 'menuItemIds'],
   [CreateCouponDto, 'menuSectionIds'],

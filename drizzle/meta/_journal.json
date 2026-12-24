@@ -2808,6 +2808,13 @@
       "when": 1798083789605,
       "tag": "0400_promotions",
       "breakpoints": true
+    },
+    {
+      "idx": 401,
+      "version": "7",
+      "when": 1798083789606,
+      "tag": "0401_coupon_new_customer_only",
+      "breakpoints": true
     }
   ]
 }
