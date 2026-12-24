@@ -74,50 +74,48 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 ### 模組對照（Module Map）
 
-| 模組                  | 路徑                    | 用途                                                                                           |
-| --------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| DrizzleModule         | `src/drizzle/`          | **全域**：透過 `DRIZZLE` token 注入 DB 實例                                                    |
-| AuthModule            | `src/auth/`             | better-auth 設定、access-control statement、email 驗證                                         |
-| OrganizationsModule   | `src/organizations/`    | 組織（tenant）、團隊、成員                                                                     |
-| UsersModule           | `src/users/`            | 管理員的使用者列表、統計、批次刪除、session（單一使用者的讀取／更新／移除：better-auth admin） |
-| MenusModule           | `src/menus/`            | 菜單、分類、品項、offer、加購、客製選項                                                        |
-| CatalogModule         | `src/catalog/`          | 品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD，門市的目錄檢視      |
-| OrdersModule          | `src/orders/`           | 訂單生命週期、付款紀錄、品項銷售報表                                                           |
-| SharedCartsModule     | `src/shared-carts/`     | 前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳                                         |
-| CouponsModule         | `src/coupons/`          | 優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換                                           |
-| PointsModule          | `src/points/`           | 會員點數交易、兌換、全品牌點數規則                                                             |
-| PrepaidPlansModule    | `src/prepaid-plans/`    | 預購券（寄杯、餐券）：方案、購買、發行、核銷、退券與綠界票券通知                               |
-| PromotionsModule      | `src/promotions/`       | 自動促銷：平台管理員設定的品項折扣（會員限定、每週時段），門市只能查看                         |
-| MemberTiersModule     | `src/member-tiers/`     | 會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`          |
-| LeaderboardsModule    | `src/leaderboards/`     | 會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`             |
-| BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
-| StorePhotosModule     | `src/store-photos/`     | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
-| ImagesModule          | `src/images/`           | 圖片端點、S3 相容儲存上傳與孤兒清理（見 `src/images/AGENTS.md`）                               |
-| DonateCodesModule     | `src/donate-codes/`     | 發票捐贈碼查詢                                                                                 |
-| GcisModule            | `src/gcis/`             | 經濟部商工登記查詢（統一編號查詢）                                                             |
-| EcpayModule           | `src/ecpay/`            | 金流閘道（AIO 結帳 + 發票）                                                                    |
-| EventsModule          | `src/events/`           | Socket.io gateway（訂單狀態／菜單更新）                                                        |
-| MailsModule           | `src/mails/`            | 交易類信件寄送                                                                                 |
-| AttendanceModule      | `src/attendance/`       | 員工、班表、打卡、請假申請與餘額                                                               |
-| PayrollModule         | `src/payroll/`          | 薪資條件、薪資單，以及官方規則集的匯入                                                         |
-| TasksModule           | `src/tasks/`            | 排程工作：保存期限清除、通知、資料匯入                                                         |
-| InventoryModule       | `src/inventory/`        | 供應商、食材、配方、庫存異動、低庫存提醒                                                       |
-| WaitlistModule        | `src/waitlist/`         | 候位狀態與號碼牌                                                                               |
-| PrintersModule        | `src/printers/`         | 發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態；一種用途可註冊多個列印來源       |
-| StoreLayoutModule     | `src/store-layout/`     | 各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）                                       |
-| AuditModule           | `src/audit/`            | 異動紀錄：`audit_log` 與 `attendance_audit` 的聯集                                             |
-| DeletedRecordsModule  | `src/deleted-records/`  | `deleted_record` 的擷取、列表與還原                                                            |
-| QuantModule           | `src/quant/`            | Pionex 交易機器人、市場資料與 AI 決策                                                          |
-| ReportsModule         | `src/reports/`          | 銷售、庫存、人事成本、損益兩平與顧客排行報表，以及其 CSV 匯出                                  |
-| PushModule            | `src/push/`             | Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）            |
-| HealthModule          | `src/health/`           | `GET /api/health`（Terminus）：用 `select 1` 檢查資料庫                                        |
-| ChecklistsModule      | `src/checklists/`       | 例行檢查表：各門市的檢查表模板與執行紀錄                                                       |
-| CashDevicesModule     | `src/cash-devices/`     | 現金自助繳費機台：各門市的現金機台與其事件帳                                                   |
-| EquipmentModule       | `src/equipment/`        | 門市設備：各門市的設備、保養項目與完成保養的紀錄                                               |
-| OperatingCostsModule  | `src/operating-costs/`  | 固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）                              |
-| KitchenStationsModule | `src/kitchen-stations/` | 各門市的工作站（製作畫面依它分流）：列表、新增、改名與刪除                                     |
-| TabletsModule         | `src/tablets/`          | 門市平板：以平板上的一次性代碼綁定（RFC 8628 式輪詢），憑證走 site cookie，平板不登入帳號      |
-| MemberBarcodesModule  | `src/member-barcodes/`  | 會員條碼：會員出示條碼或用手機核准，讓點餐平板取得會員授權                                     |
+- `src/drizzle/`：**全域**：透過 `DRIZZLE` token 注入 DB 實例
+- `src/auth/`：better-auth 設定、access-control statement、email 驗證
+- `src/organizations/`：組織（tenant）、團隊、成員
+- `src/users/`：管理員的使用者列表、統計、批次刪除、session（單一使用者的讀取／更新／移除：better-auth admin）
+- `src/menus/`：菜單、分類、品項、offer、加購、客製選項
+- `src/catalog/`：品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD，門市的目錄檢視
+- `src/orders/`：訂單生命週期、付款紀錄、品項銷售報表
+- `src/shared-carts/`：前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳
+- `src/coupons/`：優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換
+- `src/points/`：會員點數交易、兌換、全品牌點數規則
+- `src/prepaid-plans/`：預購券（寄杯、餐券）：方案、購買、發行、核銷、退券與綠界票券通知
+- `src/promotions/`：自動促銷：平台管理員設定的品項折扣（會員限定、每週時段），門市只能查看
+- `src/member-tiers/`：會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`
+- `src/leaderboards/`：會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`
+- `src/banners/`：行銷 banner（公開讀取 + 管理員 CRUD）
+- `src/store-photos/`：門市照片（公開讀取 + 管理員 CRUD）
+- `src/images/`：圖片端點、S3 相容儲存上傳與孤兒清理（見 `src/images/AGENTS.md`）
+- `src/donate-codes/`：發票捐贈碼查詢
+- `src/gcis/`：經濟部商工登記查詢（統一編號查詢）
+- `src/ecpay/`：金流閘道（AIO 結帳 + 發票）
+- `src/events/`：Socket.io gateway（訂單狀態／菜單更新）
+- `src/mails/`：交易類信件寄送
+- `src/attendance/`：員工、班表、打卡、請假申請與餘額
+- `src/payroll/`：薪資條件、薪資單，以及官方規則集的匯入
+- `src/tasks/`：排程工作：保存期限清除、通知、資料匯入
+- `src/inventory/`：供應商、食材、配方、庫存異動、低庫存提醒
+- `src/waitlist/`：候位狀態與號碼牌
+- `src/printers/`：發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態；一種用途可註冊多個列印來源
+- `src/store-layout/`：各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）
+- `src/audit/`：異動紀錄：`audit_log` 與 `attendance_audit` 的聯集
+- `src/deleted-records/`：`deleted_record` 的擷取、列表與還原
+- `src/quant/`：Pionex 交易機器人、市場資料與 AI 決策
+- `src/reports/`：銷售、庫存、人事成本、損益兩平與顧客排行報表，以及其 CSV 匯出
+- `src/push/`：Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）
+- `src/health/`：`GET /api/health`（Terminus）：用 `select 1` 檢查資料庫
+- `src/checklists/`：例行檢查表：各門市的檢查表模板與執行紀錄
+- `src/cash-devices/`：現金自助繳費機台：各門市的現金機台與其事件帳
+- `src/equipment/`：門市設備：各門市的設備、保養項目與完成保養的紀錄
+- `src/operating-costs/`：固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）
+- `src/kitchen-stations/`：各門市的工作站（製作畫面依它分流）：列表、新增、改名與刪除
+- `src/tablets/`：門市平板：以平板上的一次性代碼綁定（RFC 8628 式輪詢），憑證走 site cookie，平板不登入帳號
+- `src/member-barcodes/`：會員條碼：會員出示條碼或用手機核准，讓點餐平板取得會員授權
 
 大多數以門市為範圍的路由都巢狀在 `organizations/:organizationSlug/...` 底下。個人的路由在 `users/me/...` 底下（訂單、優惠券、點數）。
 
