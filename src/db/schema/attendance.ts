@@ -340,6 +340,35 @@ export const attendanceShift = pgTable(
   ],
 ).enableRLS();
 
+// employee_id 為 null 表示這個時段還缺人（#735 自動排班補不滿時寫入）
+export const attendanceShiftDraft = pgTable(
+  'attendance_shift_draft',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    employeeId: text('employee_id').references(() => attendanceEmployee.id, {
+      onDelete: 'cascade',
+    }),
+    teamId: text('team_id').references(() => team.id, { onDelete: 'set null' }),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    dayKind: text('day_kind').$type<AttendanceScheduledDayKind>(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('attendance_shift_draft_org_start_idx').on(
+      t.organizationId,
+      t.startsAt,
+    ),
+    index('attendance_shift_draft_employee_idx').on(t.employeeId),
+    check('attendance_shift_draft_interval', sql`${t.endsAt} > ${t.startsAt}`),
+  ],
+).enableRLS();
+
 export const attendanceEvent = pgTable(
   'attendance_event',
   {
