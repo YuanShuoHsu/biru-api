@@ -242,7 +242,12 @@ export class AdminReservationsService {
             cancelledAt: status === 'cancelled' ? now : null,
             cancelReason: status === 'cancelled' ? 'staff' : null,
             endedAt: status === 'cancelled' || status === 'noShow' ? now : null,
-            seatedAt: status === 'seated' ? now : null,
+            seatedAt:
+              status === 'seated'
+                ? now < locked.endAt
+                  ? now
+                  : locked.startAt
+                : null,
             status,
           })
           .where(eq(reservation.id, id));

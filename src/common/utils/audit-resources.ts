@@ -75,7 +75,7 @@ import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
 import { printer } from '../../db/schema/printers.js';
 import { refund } from '../../db/schema/refunds.js';
-import { reservation } from '../../db/schema/reservations.js';
+import { reservation, reservationTable } from '../../db/schema/reservations.js';
 import { storeLayout } from '../../db/schema/store-layout.js';
 import { storePhoto } from '../../db/schema/store-photos.js';
 import { tabletDevice } from '../../db/schema/tablets.js';
@@ -163,6 +163,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   purchaseOrderItem,
   recipeIngredient,
   refund,
+  reservationTable,
   specialHours: organizationSpecialHours,
   storeLayout,
   takeawayPackaging,
@@ -199,6 +200,8 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
       'invoiceRetryAt',
       'operatorId',
     ],
+    reservation: ['remindedAt', 'tableInUseNotifiedAt'],
+    reservationTable: ['endAt', 'reservationId', 'startAt', 'status'],
     tablet: ['createdBy', 'credentialHash', 'lastSeenAt'],
     team: ['memberCount'],
     waitlistTicket: ['idempotencyFingerprint'],

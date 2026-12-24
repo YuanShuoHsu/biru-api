@@ -23,25 +23,24 @@ export const isOverdue = (
   now: Date,
 ): boolean => status === 'booked' && heldUntil(startAt) <= now;
 
-/** 後台可以按的狀態；未到可以補入座，誤按入座可以退回 */
+/** 後台可以按的狀態；未到與忘了報到的事後仍可補入座，誤按入座可以退回 */
 export const staffTransitions = (
   { endAt, serviceDate, startAt, status }: TransitioningReservation,
   now: Date,
 ): StaffReservationStatus[] => {
-  const today =
-    serviceDate <= platformDateString(now) && now.getTime() < endAt.getTime();
+  const arrived = serviceDate <= platformDateString(now);
 
   switch (status) {
     case 'booked':
       return [
-        ...(today ? (['seated'] as const) : []),
+        ...(arrived ? (['seated'] as const) : []),
         ...(isOverdue({ startAt, status }, now) ? (['noShow'] as const) : []),
         'cancelled',
       ];
     case 'noShow':
-      return today ? ['seated'] : [];
+      return arrived ? ['seated'] : [];
     case 'seated':
-      return today ? ['booked'] : [];
+      return now < endAt ? ['booked'] : [];
     default:
       return [];
   }

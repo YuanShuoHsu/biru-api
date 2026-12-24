@@ -169,6 +169,18 @@ describe('AdminReservationsService（PGlite）', () => {
       ]);
     });
 
+    it('結束後仍可以把誤標的未到改成已入座，入座時間記為訂位時間', async () => {
+      await book('r1', '09:00', '11:00', [1], { status: 'noShow' });
+
+      await service.transition('org', 'r1', 'seated');
+
+      expect((await day()).get('r1')).toMatchObject({
+        availableTransitions: [],
+        seatedAt: at('09:00'),
+        status: 'seated',
+      });
+    });
+
     it('店員取消記為門市取消', async () => {
       await book('r1', '12:00', '14:00', [1]);
 

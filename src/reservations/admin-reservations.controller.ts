@@ -66,7 +66,11 @@ export class AdminReservationsController {
   @Patch(':reservationId/tables')
   @HttpCode(204)
   @Roles({ reservation: ['update'] }, 'organizationSlug')
-  @Audit('reservation', { param: 'reservationId' })
+  @Audit({
+    resource: 'reservation',
+    idSource: { param: 'reservationId' },
+    via: { table: 'reservationTable', ownerColumn: 'reservationId' },
+  })
   @ApiOperation({
     summary: '換桌',
     description: '還沒入座的會寄信告訴客人新的桌號',
@@ -92,7 +96,7 @@ export class AdminReservationsController {
   @ApiOperation({
     summary: '入座／未到／取消',
     description:
-      '超過遲到保留時間才能標記未到，標記後記點並通知客人；未到可以補入座，誤按入座可以退回已訂位',
+      '超過遲到保留時間才能標記未到，標記後記點並通知客人；未到可以補入座（事後也可以），誤按入座在結束前可以退回已訂位',
   })
   @ApiNoContentResponse()
   @ApiConflictResponse({ type: ReservationErrorResponseDto })
