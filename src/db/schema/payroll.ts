@@ -23,6 +23,7 @@ export const PAYROLL_EARNING_LINE_CODES = [
   'bonus',
   'overtimePay',
   'holidayPay',
+  'dayOffSickPay',
   'calendarLeavePay',
   'injuryCompensation',
   'annualLeavePay',
