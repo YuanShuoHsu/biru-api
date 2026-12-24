@@ -22,4 +22,10 @@ export class StaffBenefitsResponseDto {
   meals: StaffBenefitQuotaResponseDto;
   @ApiProperty({ nullable: true, type: Number, example: 0.85 })
   discountRate: number | null;
+  @ApiProperty({
+    description: '同意以電子方式簽署就食名單的時間；沒有同意時為 null',
+    nullable: true,
+    type: Date,
+  })
+  mealSignatureAgreedAt: Date | null;
 }

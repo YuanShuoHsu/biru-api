@@ -75,6 +75,11 @@ export class MenuItemRecipeDetailResponseDto {
   recipe: RecipeResponseDto | null;
 }
 
+export class RecipeRatioTextResponseDto {
+  @ApiProperty({ example: '6 吋巴斯克\n奶油乳酪 300g：全蛋 160g（約 3 顆）' })
+  text: string;
+}
+
 export class RecipeIngredientListResponseDto {
   @ApiProperty({ type: [RecipeIngredientResponseDto] })
   data: RecipeIngredientResponseDto[];

@@ -33,6 +33,7 @@ import { InvoiceNotificationsService } from '../reports/invoice-notifications.se
 import { InvoiceReconciliationService } from '../reports/invoice-reconciliation.service.js';
 import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
 import { ReservationNotificationsService } from '../reservations/reservation-notifications.service.js';
+import { ReservationSlipsService } from '../reservations/reservation-slips.service.js';
 import { ReservationsService } from '../reservations/reservations.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
@@ -77,6 +78,7 @@ export class TasksService {
     private readonly adminReservationsService: AdminReservationsService,
     private readonly reservationsService: ReservationsService,
     private readonly reservationNotificationsService: ReservationNotificationsService,
+    private readonly reservationSlipsService: ReservationSlipsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -134,6 +136,17 @@ export class TasksService {
       if (notified) this.logger.log(`推播 ${notified} 筆訂位桌還有其他客人`);
     } catch (error) {
       this.logger.error('推播訂位桌還有其他客人失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  async handleReservationSlipsCron() {
+    try {
+      const enqueued = await this.reservationSlipsService.enqueueDue();
+
+      if (enqueued) this.logger.log(`排印 ${enqueued} 張預約小單`);
+    } catch (error) {
+      this.logger.error('排印預約小單失敗', error);
     }
   }
 

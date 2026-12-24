@@ -67,6 +67,11 @@ export const invoice = pgTable(
     customerName: text('customer_name'),
     customerAddr: text('customer_addr'),
     donateCode: text('donate_code'),
+    // 有值即員工免費餐點視為銷售、以門市自己為買受人的發票，金額是時價；一般發票為 null，金額是訂單總額
+    deemedSaleAmount: numeric('deemed_sale_amount', {
+      precision: 10,
+      scale: 2,
+    }),
     paymentStatus: paymentStatusEnum('payment_status')
       .notNull()
       .default('PaymentDue'),
@@ -90,7 +95,14 @@ export const invoice = pgTable(
       .where(sql`${table.status} in ('pending', 'issuing')`),
     uniqueIndex('invoice_activeOrderId_idx')
       .on(table.orderId)
-      .where(sql`${table.status} <> 'voided'`),
+      .where(
+        sql`${table.status} <> 'voided' and ${table.deemedSaleAmount} is null`,
+      ),
+    uniqueIndex('invoice_activeDeemedSaleOrderId_idx')
+      .on(table.orderId)
+      .where(
+        sql`${table.status} <> 'voided' and ${table.deemedSaleAmount} is not null`,
+      ),
   ],
 ).enableRLS();
 

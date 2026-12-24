@@ -1233,6 +1233,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
           amount: '199.50',
           prepaidDiscount: '0.00',
           promotions: [],
+          staffMealDiscount: '0.00',
           unavailable: null,
           unitPrice: '99.75',
         },
@@ -1240,6 +1241,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
           amount: null,
           prepaidDiscount: null,
           promotions: null,
+          staffMealDiscount: null,
           unavailable: {
             code: 'menuChanged',
             message: 'common.orders.menuChanged',
@@ -1250,6 +1252,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
           amount: '99.75',
           prepaidDiscount: '0.00',
           promotions: [],
+          staffMealDiscount: '0.00',
           unavailable: null,
           unitPrice: '99.75',
         },
@@ -1257,6 +1260,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
       ownCupCouponQuantity: 0,
       ownCupDiscount: '0.00',
       staffDiscount: null,
+      staffMealBlockedBy: null,
       subtotal: '299.00',
       total: '299.00',
     });
@@ -1307,6 +1311,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
           amount: '285.00',
           prepaidDiscount: '0.00',
           promotions: [],
+          staffMealDiscount: '0.00',
           unavailable: null,
           unitPrice: ordered.unitPrice,
         },
@@ -1314,6 +1319,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
       ownCupCouponQuantity: 0,
       ownCupDiscount: '0.00',
       staffDiscount: null,
+      staffMealBlockedBy: null,
       subtotal: '285.00',
       total: '285.00',
     });
@@ -1338,6 +1344,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
       ownCupCouponQuantity: 0,
       ownCupDiscount: '0.00',
       staffDiscount: null,
+      staffMealBlockedBy: null,
       subtotal: '0.00',
       total: '0.00',
     });

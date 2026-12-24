@@ -2840,8 +2840,29 @@
     {
       "idx": 405,
       "version": "7",
+      "when": 1798117995230,
+      "tag": "0405_reset_two_factor_logins",
+      "breakpoints": true
+    },
+    {
+      "idx": 406,
+      "version": "7",
+      "when": 1798118051078,
+      "tag": "0406_staff_meals",
+      "breakpoints": true
+    },
+    {
+      "idx": 407,
+      "version": "7",
+      "when": 1798118051079,
+      "tag": "0407_manual_print_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 408,
+      "version": "7",
       "when": 1798123358893,
-      "tag": "0405_shift_changes",
+      "tag": "0408_shift_changes",
       "breakpoints": true
     }
   ]

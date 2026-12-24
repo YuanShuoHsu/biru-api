@@ -14,6 +14,7 @@ const stored = {
   customerAddr: '台北市信義區',
   customerIdentifier: '12345678',
   customerName: '比如股份有限公司',
+  deemedSaleAmount: null,
   donateCode: '168',
   email: null,
   id: 'inv',

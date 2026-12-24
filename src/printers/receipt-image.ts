@@ -30,6 +30,18 @@ export const fillRect = (
     for (let col = x; col < x + width; col++) bitmap.pixels[row][col] = true;
 };
 
+export const invertRect = (
+  bitmap: Bitmap,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+) => {
+  for (let row = y; row < y + height; row++)
+    for (let col = x; col < x + width; col++)
+      bitmap.pixels[row][col] = !bitmap.pixels[row][col];
+};
+
 export const drawQrModules = (
   bitmap: Bitmap,
   modules: BitMatrix,

@@ -117,5 +117,9 @@
   "staff_reservation_table_in_use": {
     "title": "{organizationName}: 예약 테이블에 다른 손님이 있습니다",
     "body": "{time}에 예약된 {tableNumbers}번 테이블에 다른 손님이 있습니다. 자리 이동을 도와주세요. 빈자리가 없으면 1인 손님은 그대로 두고 예약 손님을 가장 먼저 안내합니다."
+  },
+  "staff_reservation_slip_voided": {
+    "title": "{organizationName}: 예약석 안내판을 치워 주세요",
+    "body": "{time} {tableNumbers}번 테이블 예약이 변경되었습니다. 테이블의 예약석 안내판을 치워 주세요. 새 전표가 필요하면 영수증 프린터에서 자동으로 인쇄됩니다."
   }
 }

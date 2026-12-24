@@ -23,6 +23,13 @@ import { ReservationResponseDto } from './reservation.dto.js';
 export const TABLE_WALK_INS = ['any', 'group', 'unavailable'] as const;
 export type TableWalkIn = (typeof TABLE_WALK_INS)[number];
 
+export const RESERVATION_SLIP_STATUSES = [
+  'pending',
+  'printed',
+  'unknown',
+] as const;
+export type ReservationSlipStatus = (typeof RESERVATION_SLIP_STATUSES)[number];
+
 export class AdminReservationsQueryDto {
   @ApiPropertyOptional({
     description: '營業日（平台時區），預設今天',
@@ -66,6 +73,14 @@ export class AdminReservationDto extends OmitType(ReservationResponseDto, [
       '快到開始時間，桌上還有其他客人；沒有空位可換時，這組客人排第一順位，等最先空出來的桌',
   })
   tableInUse: boolean;
+
+  @ApiProperty({
+    description:
+      '預約小單：pending 還沒印出（發票機離線時會停在這裡）、printed 已印出、unknown 送出後沒收到結果；還不用印時為 null',
+    enum: RESERVATION_SLIP_STATUSES,
+    nullable: true,
+  })
+  slipStatus: ReservationSlipStatus | null;
 }
 
 export class AdminReservationsResponseDto {

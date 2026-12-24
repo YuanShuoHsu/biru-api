@@ -79,6 +79,8 @@ const ORDER_ITEM_COLUMNS = {
   orderQuantity: true,
   unitPrice: true,
   prepaidUnitPrice: true,
+  staffBenefit: true,
+  staffBenefitUnitPrice: true,
   promotions: true,
   priceCurrency: true,
   discount: true,
@@ -285,7 +287,10 @@ const userData = async (userId: string) => {
       columns: { ...ORDER_COLUMNS, tabletDeviceId: true },
       with: {
         items: { columns: ORDER_ITEM_COLUMNS },
-        invoices: { columns: INVOICE_COLUMNS },
+        invoices: {
+          columns: INVOICE_COLUMNS,
+          where: isNull(schema.invoice.deemedSaleAmount),
+        },
         prepaidPurchase: {
           columns: PREPAID_PURCHASE_COLUMNS,
           with: { tickets: { columns: PREPAID_TICKET_COLUMNS } },
@@ -368,6 +373,7 @@ const userData = async (userId: string) => {
     taxIdentities,
     healthChecks,
     hygieneTrainings,
+    mealSignatures,
   ] = employeeIds.length
     ? await Promise.all([
         db.query.attendanceShift.findMany({
@@ -417,8 +423,12 @@ const userData = async (userId: string) => {
           ),
           orderBy: schema.attendanceHygieneTraining.trainedOn,
         }),
+        db.query.staffMealSignature.findMany({
+          where: inArray(schema.staffMealSignature.employeeId, employeeIds),
+          orderBy: schema.staffMealSignature.signedAt,
+        }),
       ])
-    : [[], [], [], [], [], [], [], []];
+    : [[], [], [], [], [], [], [], [], []];
 
   return {
     exportedAt: new Date(),
@@ -448,6 +458,7 @@ const userData = async (userId: string) => {
       leaveCases,
       healthChecks,
       hygieneTrainings,
+      mealSignatures,
       payslips,
       taxIdentities: taxIdentities.map((identity) => ({
         employeeId: identity.employeeId,

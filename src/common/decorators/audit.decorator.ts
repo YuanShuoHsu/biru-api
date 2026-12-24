@@ -27,6 +27,7 @@ export type AuditSubTable =
   | 'diningTableCombination'
   | 'equipmentMaintenanceTaskMenuItem'
   | 'invoiceSetting'
+  | 'manualPrintJob'
   | 'offer'
   | 'operatingType'
   | 'orderItem'

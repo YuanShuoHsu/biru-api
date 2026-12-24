@@ -128,6 +128,7 @@ export const eraseOrderPersonalData = async (
             inArray(invoice.orderId, ids),
             eq(invoice.status, 'issued'),
             isNull(invoice.email),
+            isNull(invoice.deemedSaleAmount),
           ),
         );
 
