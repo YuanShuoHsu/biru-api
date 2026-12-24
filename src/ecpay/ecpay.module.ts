@@ -30,6 +30,7 @@ import { EcpayOrderCancellationService } from './services/ecpay-order-cancellati
 import { EcpayOrderInvoiceService } from './services/ecpay-order-invoice.service.js';
 import { EcpayOrderRefundService } from './services/ecpay-order-refund.service.js';
 import { EcpayUnmatchedPaymentRefundService } from './services/ecpay-unmatched-payment-refund.service.js';
+import { EcpayPaymentMerchantService } from './services/ecpay-payment-merchant.service.js';
 import { EcpayPaymentRefundNotificationsService } from './services/ecpay-payment-refund-notifications.service.js';
 import { EcpayPreviousPaymentService } from './services/ecpay-previous-payment.service.js';
 import { EcpayUnmatchedPaymentService } from './services/ecpay-unmatched-payment.service.js';
@@ -88,6 +89,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayInvalidInvoiceService,
     EcpayMerchantsService,
     EcpayOrderRefundService,
+    EcpayPaymentMerchantService,
     EcpayPaymentRefundNotificationsService,
     EcpayPreviousPaymentService,
     EcpayUnmatchedPaymentRefundService,

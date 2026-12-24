@@ -216,12 +216,14 @@ describe('預購券的兌換與取消', () => {
       events,
       { t: (key: string) => key } as never,
       menuStock as never,
+      {} as never,
     );
 
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('org', 'Biru', 'org', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('second', 'Biru 2', 'second', now(), 'TW', '桃園市', '大園區', '中正東路二段');
+       insert into organization_operating_type (organization_id, operating_type) select id, 'direct' from organization;
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into "user" (id, name, first_name, email) values ('ann', 'Ann', 'Ann', 'ann@example.com'), ('bob', 'Bob', 'Bob', 'bob@example.com');
        insert into catalog_modifier_group (id, display_name, max_selection_count) values ('cup', '{"zh-TW":"杯子"}', 1), ('extra', '{"zh-TW":"加料"}', 1);

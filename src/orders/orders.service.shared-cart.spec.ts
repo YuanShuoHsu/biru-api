@@ -166,6 +166,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', 10);
+       insert into organization_operating_type (organization_id, operating_type) values ('org', 'direct');
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
        insert into catalog_item (id, name) values

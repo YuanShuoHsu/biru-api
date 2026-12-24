@@ -275,6 +275,7 @@
   },
   "exceptions": {
     "badRequest": "请求格式不正确",
+    "brandMerchantNotAllowed": "这是品牌的特店编号。直营门店不用设置就会用品牌的特店收款，加盟门店请填自己的特店",
     "forbidden": "你没有权限访问此数据",
     "internalServerError": "内部服务器错误",
     "organizationClosed": "此门店已停止营业",
@@ -584,6 +585,7 @@
     "modifierUnavailableForMode": "「{name}」不适用此点餐方式",
     "notAwaitingPayment": "此订单已超过付款期限或状态已变更，无法付款",
     "onlinePaymentNotRequired": "这笔订单不需要在线付款",
+    "onlinePaymentUnavailableForStore": "门店目前无法线上付款，请改用其他付款方式",
     "orderAlreadyPaid": "这张订单先前的付款已完成，不需要再付一次",
     "orderDetailNotPrintable": "付款完成的订单才能打印明细",
     "orderExportTooLarge": "符合条件的订单超过 {max} 笔，请缩小筛选范围（例如创建时间）后再导出",

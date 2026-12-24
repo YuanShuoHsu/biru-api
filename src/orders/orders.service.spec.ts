@@ -10,6 +10,7 @@ import { invoice } from '../db/schema/invoices.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { findPaymentResolution } from '../ecpay/utils/find-payment-resolution.js';
 import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
 import {
   InsufficientStockError,
@@ -26,6 +27,10 @@ import type { OrderPricingService } from './order-pricing.service.js';
 import { OrdersService, toOrderViewer } from './orders.service.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import type { PrepEstimateService } from './prep-estimate.service.js';
+
+vi.mock('../ecpay/utils/find-payment-resolution.js', () => ({
+  findPaymentResolution: vi.fn(() => Promise.resolve({ source: 'brand' })),
+}));
 
 vi.mock('./staff-discount.js', () => ({
   staffDiscountOf: () => Promise.resolve(null),
@@ -377,6 +382,28 @@ describe('OrdersService.createOrder', () => {
         expect(db.transaction).not.toHaveBeenCalled();
       },
     );
+
+    it('門市不能線上付款時擋下線上付款，現金照常', async () => {
+      vi.mocked(findPaymentResolution).mockResolvedValueOnce({
+        source: null,
+        reason: 'unclassified',
+      });
+      const { db, service } = createService();
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ payment: 'TWQR' }),
+          null,
+          'zh-TW',
+          null,
+          undefined,
+          undefined,
+          tabletOf(),
+        ),
+      ).rejects.toThrow('onlinePaymentUnavailableForStore');
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
 
     it('店內平板不必掃店內 QR code 就能送出掃碼付款，並記下是哪台平板', async () => {
       const { inserted, service } = createService();

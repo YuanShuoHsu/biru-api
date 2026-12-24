@@ -125,6 +125,7 @@ import { CouponsService } from '../coupons/coupons.service.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
 import { paymentIntegrationOf } from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
+import { findPaymentResolution } from '../ecpay/utils/find-payment-resolution.js';
 import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
@@ -384,6 +385,7 @@ const unrecognizedPaymentReason = (
 
 export interface ReconcilableAttempt {
   integration: EcpayIntegration;
+  merchantId: string | null;
   merchantTradeNo: string;
   paymentRequestedAt: Date | null;
 }
@@ -802,13 +804,17 @@ export class OrdersService {
     context: { isTablet: boolean; mode: OrderMode },
   ): Promise<PaymentAvailabilityResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
-    const cashCollector = await this.findCashCollector(org.id);
+    const [cashCollector, { source }] = await Promise.all([
+      this.findCashCollector(org.id),
+      findPaymentResolution(this.db, org.id),
+    ]);
 
     return paymentMethodEnum.enumValues.map((paymentMethod) => ({
       paymentMethod,
       unavailableReason: paymentUnavailableReason(paymentMethod, {
         ...context,
         cashCollector,
+        onlinePaymentAvailable: source !== null,
       }),
     }));
   }
@@ -949,6 +955,9 @@ export class OrdersService {
         dto.payment === 'Cash' ? await this.findCashCollector(org.id) : null,
       isTablet: !!tablet,
       mode: dto.mode,
+      onlinePaymentAvailable:
+        dto.payment !== 'Cash' &&
+        (await findPaymentResolution(this.db, org.id)).source !== null,
     });
     if (unavailableReason) throw badRequestError(unavailableReason);
 
@@ -2227,6 +2236,7 @@ export class OrdersService {
     orderId: string,
     integration: EcpayIntegration,
     returnUrl: string | null,
+    merchantId: string | null,
   ): Promise<
     OrderResponseDto & { confirmationNumber: string; merchantTradeNo: string }
   > {
@@ -2272,9 +2282,13 @@ export class OrdersService {
       if (attempts >= MAX_PAYMENT_ATTEMPTS_PER_ORDER)
         throw conflictError('paymentAttemptsExhausted');
 
-      await tx
-        .insert(ecpayPaymentAttempt)
-        .values({ merchantTradeNo, orderId, integration, returnUrl });
+      await tx.insert(ecpayPaymentAttempt).values({
+        merchantTradeNo,
+        orderId,
+        integration,
+        merchantId,
+        returnUrl,
+      });
     });
 
     return { ...found, confirmationNumber, merchantTradeNo };
@@ -2754,6 +2768,7 @@ export class OrdersService {
       ? await this.db
           .select({
             integration: ecpayPaymentAttempt.integration,
+            merchantId: ecpayPaymentAttempt.merchantId,
             merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
             orderId: ecpayPaymentAttempt.orderId,
             paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
@@ -2776,11 +2791,19 @@ export class OrdersService {
       ...candidate,
       attempts: attempts
         .filter(({ orderId }) => orderId === candidate.id)
-        .map(({ integration, merchantTradeNo, paymentRequestedAt }) => ({
-          integration,
-          merchantTradeNo,
-          paymentRequestedAt,
-        })),
+        .map(
+          ({
+            integration,
+            merchantId,
+            merchantTradeNo,
+            paymentRequestedAt,
+          }) => ({
+            integration,
+            merchantId,
+            merchantTradeNo,
+            paymentRequestedAt,
+          }),
+        ),
     }));
   }
 
@@ -2790,6 +2813,7 @@ export class OrdersService {
     return this.db
       .select({
         integration: ecpayPaymentAttempt.integration,
+        merchantId: ecpayPaymentAttempt.merchantId,
         merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
         paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
       })

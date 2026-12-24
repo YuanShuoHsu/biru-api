@@ -1,12 +1,13 @@
 import type { ConfigService } from '@nestjs/config';
 
+import {
+  BRAND_CREDENTIALS,
+  STORE_CREDENTIALS,
+} from '../../../test/ecpay-merchants.js';
+
 import { EcpayBaseService } from './ecpay-base.service.js';
 
-// 綠界官方 AIO 測試帳號與測試向量
 const config: Record<string, string> = {
-  ECPAY_BASE_HASH_IV: 'EkRm7iFT261dpevs',
-  ECPAY_BASE_HASH_KEY: 'pwFHCqoQZGmho4w6',
-  ECPAY_BASE_MERCHANT_ID: '3002607',
   ECPAY_BASE_RETURN_URL: 'https://api.example.com/api/ecpay/return',
   ECPAY_OPERATION_MODE: 'Test',
 };
@@ -15,6 +16,7 @@ const service = new EcpayBaseService({
   getOrThrow: (key: string) => config[key],
 } as unknown as ConfigService);
 
+// 綠界官方測試向量
 const callback = {
   MerchantID: '3002607',
   MerchantTradeNo: 'Test1234567890',
@@ -69,18 +71,29 @@ describe('EcpayBaseService.generateCheckMacValue', () => {
     ],
     ['付款通知', callback, CALLBACK_MAC],
   ])('%s符合官方測試向量', (_, params, expected) => {
-    expect(service.generateCheckMacValue(params)).toBe(expected);
+    expect(service.generateCheckMacValue(params, BRAND_CREDENTIALS)).toBe(
+      expected,
+    );
   });
 });
 
 describe('EcpayBaseService.isCheckMacValueValid', () => {
-  it('簽章正確的付款通知回 1|OK', () => {
+  it('接受簽章正確的付款通知', () => {
     expect(
-      service.isCheckMacValueValid({
-        ...callback,
-        CheckMacValue: CALLBACK_MAC,
-      }),
-    ).toBe('1|OK');
+      service.isCheckMacValueValid(
+        { ...callback, CheckMacValue: CALLBACK_MAC },
+        BRAND_CREDENTIALS,
+      ),
+    ).toBe(true);
+  });
+
+  it('拒絕以別的特店金鑰簽出來的通知', () => {
+    expect(
+      service.isCheckMacValueValid(
+        { ...callback, CheckMacValue: CALLBACK_MAC },
+        STORE_CREDENTIALS,
+      ),
+    ).toBe(false);
   });
 
   it.each([
@@ -92,8 +105,8 @@ describe('EcpayBaseService.isCheckMacValueValid', () => {
     ['偷加欄位', { ...callback, Extra: 'x', CheckMacValue: CALLBACK_MAC }],
     ['沒帶簽章', callback],
     ['簽章長度不符', { ...callback, CheckMacValue: 'ABC' }],
-  ])('%s回 0|FAIL', (_, body) => {
-    expect(service.isCheckMacValueValid(body)).toBe('0|FAIL');
+  ])('拒絕%s的通知', (_, body) => {
+    expect(service.isCheckMacValueValid(body, BRAND_CREDENTIALS)).toBe(false);
   });
 });
 
@@ -144,6 +157,7 @@ describe('EcpayBaseService.aioCheckOutAll', () => {
       } as never,
       { TradeDesc: '碧露#訂單' } as never,
       false,
+      BRAND_CREDENTIALS,
     );
 
     expect(fields).toEqual({
@@ -171,6 +185,7 @@ describe('EcpayBaseService.aioCheckOutAll', () => {
         { items: [], paymentMethod } as never,
         { TradeDesc: '碧露' } as never,
         false,
+        BRAND_CREDENTIALS,
       ),
     ).toThrow('is not an aio payment method');
   });
