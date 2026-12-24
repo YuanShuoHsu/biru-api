@@ -70,6 +70,26 @@ describe('OrdersService.listOrders', () => {
     },
   );
 
+  it('帶上已確認退出的退款總額，不含結果未明的退款', async () => {
+    await client.exec(
+      `insert into refund (id, order_id, amount, scope, channel, status) values
+         ('l1', 'two', 30, 'partial', 'manual', 'settled'),
+         ('l2', 'two', 20, 'partial', 'ecpay', 'refunded'),
+         ('l3', 'two', 10, 'partial', 'ecpay', 'pending')`,
+    );
+
+    const { data } = await service.listOrders('biru', {
+      sortBy: 'orderNumber',
+      sortDirection: 'asc',
+    });
+
+    expect(data.map(({ id, refundedAmount }) => [id, refundedAmount])).toEqual([
+      ['one', '0.00'],
+      ['two', '50.00'],
+      ['ten', '0.00'],
+    ]);
+  });
+
   it('同時建立的訂單換頁時以 id 決定順序，不重複也不漏列', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
