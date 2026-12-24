@@ -2770,8 +2770,15 @@
     {
       "idx": 395,
       "version": "7",
+      "when": 1798050195409,
+      "tag": "0395_waitlist_rejoin",
+      "breakpoints": true
+    },
+    {
+      "idx": 396,
+      "version": "7",
       "when": 1798051594361,
-      "tag": "0395_tablet_member_approval",
+      "tag": "0396_tablet_member_approval",
       "breakpoints": true
     }
   ]

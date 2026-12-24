@@ -1,5 +1,5 @@
 {
-  "id": "5e4a3546-c724-40d9-a744-e63b069c0f2e",
+  "id": "20900e09-e918-42c5-933d-fc558321dbe4",
   "prevId": "a73fa02a-8224-47e4-a820-e9aab4ef50a4",
   "version": "7",
   "dialect": "postgresql",
@@ -18951,6 +18951,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "queued_after": {
+          "name": "queued_after",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rejoined_at": {
+          "name": "rejoined_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "text",
@@ -19460,148 +19472,6 @@
           "tableTo": "user",
           "columnsFrom": [
             "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.tablet_member_approval": {
-      "name": "tablet_member_approval",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "tablet_device_id": {
-          "name": "tablet_device_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cart": {
-          "name": "cart",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "coupon_code": {
-          "name": "coupon_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "member_grant_id": {
-          "name": "member_grant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "tabletMemberApproval_tokenHash_idx": {
-          "name": "tabletMemberApproval_tokenHash_idx",
-          "columns": [
-            {
-              "expression": "token_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tabletMemberApproval_tabletDeviceId_idx": {
-          "name": "tabletMemberApproval_tabletDeviceId_idx",
-          "columns": [
-            {
-              "expression": "tablet_device_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tabletMemberApproval_memberGrantId_idx": {
-          "name": "tabletMemberApproval_memberGrantId_idx",
-          "columns": [
-            {
-              "expression": "member_grant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tablet_member_approval_tablet_device_id_tablet_device_id_fk": {
-          "name": "tablet_member_approval_tablet_device_id_tablet_device_id_fk",
-          "tableFrom": "tablet_member_approval",
-          "tableTo": "tablet_device",
-          "columnsFrom": [
-            "tablet_device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "tablet_member_approval_member_grant_id_tablet_member_grant_id_fk": {
-          "name": "tablet_member_approval_member_grant_id_tablet_member_grant_id_fk",
-          "tableFrom": "tablet_member_approval",
-          "tableTo": "tablet_member_grant",
-          "columnsFrom": [
-            "member_grant_id"
           ],
           "columnsTo": [
             "id"

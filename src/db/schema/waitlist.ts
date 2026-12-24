@@ -53,6 +53,8 @@ export const waitlistTicket = pgTable(
     confirmedAt: timestamp('confirmed_at'),
     askedAt: timestamp('asked_at'),
     endedAt: timestamp('ended_at'),
+    queuedAfter: timestamp('queued_after'),
+    rejoinedAt: timestamp('rejoined_at'),
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',
     }),
