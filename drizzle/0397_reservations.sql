@@ -99,4 +99,5 @@ ALTER TABLE "reservation_table" ADD CONSTRAINT "reservation_table_no_overlap" EX
 CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."dining_table" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();--> statement-breakpoint
 CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."dining_table_combination" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();--> statement-breakpoint
 CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."reservation" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();--> statement-breakpoint
-CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."reservation_table" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();
+CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."reservation_table" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();--> statement-breakpoint
+INSERT INTO "dining_table" ("id", "organization_id", "table_number", "min_party_size", "max_party_size") SELECT gen_random_uuid()::text, "id", generate_series(1, "dine_in_table_count"), 1, 4 FROM "organization" WHERE "dine_in_table_count" > 0;
