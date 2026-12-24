@@ -1,6 +1,16 @@
 import { randomUUID } from 'crypto';
 
-import { and, asc, desc, eq, isNotNull, lt, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 import type { IssueInvoiceEcpayDecryptedRequestDto } from '../dto/issue-invoice-ecpay.dto.js';
@@ -21,6 +31,7 @@ import type { PrintCopy } from '../../db/schema/printers.js';
 
 import { CRON_ENABLED } from '../../common/constants/cron.js';
 import {
+  activeDeemedSaleInvoiceOf,
   isPrintable,
   type PrintableInvoice,
   toActiveInvoice,
@@ -69,7 +80,11 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice } from '../../db/schema/invoices.js';
-import { order } from '../../db/schema/orders.js';
+import {
+  order,
+  type OrderCustomerSnapshot,
+  type OrderItem,
+} from '../../db/schema/orders.js';
 import { refund } from '../../db/schema/refunds.js';
 import { user } from '../../db/schema/users.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -87,10 +102,12 @@ import type { OrderPaidEvent } from '../../events/order-paid.event.js';
 import { ORDER_PAID_EVENT } from '../../events/order-paid.event.js';
 import {
   COUNTED_ORDER_STATUSES,
+  isConfirmedRefund,
   isCountedOrder,
 } from '../../orders/counted-orders.js';
 import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { notFoundError } from '../../orders/order-errors.js';
+import { deemedSaleOf } from '../../orders/staff-meals.js';
 import type { PrintJobDto } from '../../printers/dto/printer.dto.js';
 
 type IssuePayload = Omit<
@@ -181,7 +198,15 @@ export class EcpayOrderInvoiceService {
 
   @OnEvent(ORDER_PAID_EVENT, { async: true })
   async handleOrderPaid({ orderId }: OrderPaidEvent): Promise<void> {
-    await this.issueQuietly(orderId);
+    const pending = await this.db
+      .select({ deemedSaleAmount: invoice.deemedSaleAmount })
+      .from(invoice)
+      .where(and(eq(invoice.orderId, orderId), eq(invoice.status, 'pending')));
+
+    for (const { deemedSaleAmount } of pending)
+      await this.issueQuietly(orderId, {
+        isDeemedSale: deemedSaleAmount !== null,
+      });
   }
 
   @Cron(CronExpression.EVERY_10_MINUTES, { disabled: !CRON_ENABLED })
@@ -192,6 +217,7 @@ export class EcpayOrderInvoiceService {
 
     const candidates = await this.db
       .select({
+        deemedSaleAmount: invoice.deemedSaleAmount,
         orderId: invoice.orderId,
         relateNumber: invoice.relateNumber,
         updatedAt: invoice.updatedAt,
@@ -212,11 +238,14 @@ export class EcpayOrderInvoiceService {
 
     for (const [
       index,
-      { orderId, relateNumber, updatedAt },
+      { deemedSaleAmount, orderId, relateNumber, updatedAt },
     ] of candidates.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
-      await this.issueQuietly(orderId, relateNumber ? updatedAt : null);
+      await this.issueQuietly(orderId, {
+        isDeemedSale: deemedSaleAmount !== null,
+        previousAttemptAt: relateNumber ? updatedAt : null,
+      });
     }
   }
 
@@ -296,15 +325,18 @@ export class EcpayOrderInvoiceService {
       organizationSlug,
     );
 
-    return this.issue(orderId, organizationId);
+    return this.issue(orderId, { sellerId: organizationId });
   }
 
-  private async issueQuietly(
+  async issueQuietly(
     orderId: string,
-    previousAttemptAt: Date | null = null,
+    {
+      isDeemedSale = false,
+      previousAttemptAt = null,
+    }: { isDeemedSale?: boolean; previousAttemptAt?: Date | null } = {},
   ): Promise<Invoice | undefined> {
     try {
-      return await this.issue(orderId);
+      return await this.issue(orderId, { isDeemedSale });
     } catch (error) {
       if (error instanceof ConflictException) return;
 
@@ -316,7 +348,13 @@ export class EcpayOrderInvoiceService {
     }
   }
 
-  private async issue(orderId: string, sellerId?: string): Promise<Invoice> {
+  private async issue(
+    orderId: string,
+    {
+      isDeemedSale = false,
+      sellerId,
+    }: { isDeemedSale?: boolean; sellerId?: string } = {},
+  ): Promise<Invoice> {
     const row = await this.db.query.order.findFirst({
       where: and(
         eq(order.id, orderId),
@@ -332,6 +370,7 @@ export class EcpayOrderInvoiceService {
             extendedAddress: true,
             postalCode: true,
             streetAddress: true,
+            telephone: true,
           },
         },
       },
@@ -346,7 +385,9 @@ export class EcpayOrderInvoiceService {
     if (row.orderStatus === 'OrderReturned')
       throw conflictError('orderRefunded');
 
-    const found = toActiveInvoice(row);
+    const found = isDeemedSale
+      ? await this.toDeemedSale(row)
+      : toActiveInvoice(row);
 
     const { invoice: data } = found;
     if (!data) throw invoiceNotFoundError('invoiceNotFound');
@@ -360,7 +401,11 @@ export class EcpayOrderInvoiceService {
 
     const [claimed] = await this.db
       .update(invoice)
-      .set({ relateNumber, status: 'issuing' })
+      .set({
+        relateNumber,
+        status: 'issuing',
+        ...(isDeemedSale && { deemedSaleAmount: found.total }),
+      })
       .where(and(eq(invoice.id, data.id), eq(invoice.status, 'pending')))
       .returning();
 
@@ -385,6 +430,37 @@ export class EcpayOrderInvoiceService {
     if (isPrintable(updated)) await this.enqueueOriginalQuietly(updated.id);
 
     return updated;
+  }
+
+  // 員工免費餐點視為銷售：以門市自己為買受人，照時價開立
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340080&flno=3
+  private async toDeemedSale<
+    TOrder extends {
+      customer: OrderCustomerSnapshot;
+      id: string;
+      invoices: Invoice[];
+      items: OrderItem[];
+      seller: { telephone: string | null };
+    },
+  >({ invoices, ...found }: TOrder) {
+    const { amount, lines } = deemedSaleOf(
+      found.items,
+      await this.db
+        .select({ items: refund.items })
+        .from(refund)
+        .where(and(eq(refund.orderId, found.id), isConfirmedRefund)),
+    );
+    if (amount <= 0) throw conflictError('orderRefunded');
+
+    return {
+      ...found,
+      customer: found.seller.telephone
+        ? { name: found.customer.name, telephone: found.seller.telephone }
+        : found.customer,
+      invoice: activeDeemedSaleInvoiceOf(invoices),
+      items: lines,
+      total: amount.toFixed(2),
+    };
   }
 
   private async enqueueOriginalQuietly(invoiceId: string) {
@@ -667,7 +743,7 @@ export class EcpayOrderInvoiceService {
     return (reissues && (await this.issueQuietly(orderId))) || current;
   }
 
-  private async isInvalidated(data: Invoice): Promise<boolean> {
+  async isInvalidated(data: Invoice): Promise<boolean> {
     const query = toGetIssueQuery(data);
     if (!query) return false;
 
@@ -702,7 +778,10 @@ export class EcpayOrderInvoiceService {
       },
     });
 
-    const data = found?.invoices.find(({ invoiceNumber }) => invoiceNumber);
+    const data = found?.invoices.find(
+      ({ deemedSaleAmount, invoiceNumber }) =>
+        invoiceNumber && deemedSaleAmount === null,
+    );
     if (!found || !data) throw invoiceNotFoundError('invoiceNotFound');
     if (!data.invoiceNumber || !data.invoiceDate)
       throw conflictError('notIssued');
@@ -755,7 +834,13 @@ export class EcpayOrderInvoiceService {
       })
       .from(invoice)
       .leftJoin(user, eq(user.id, invoice.voidedBy))
-      .where(and(eq(invoice.orderId, orderId), eq(invoice.status, 'voided')))
+      .where(
+        and(
+          eq(invoice.orderId, orderId),
+          eq(invoice.status, 'voided'),
+          isNull(invoice.deemedSaleAmount),
+        ),
+      )
       .orderBy(
         sql`${invoice.voidedAt} desc nulls last`,
         desc(invoice.createdAt),

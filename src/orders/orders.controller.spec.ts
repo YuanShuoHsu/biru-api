@@ -1,6 +1,7 @@
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
 
+import type { Auth } from '../auth/index.js';
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
 import type { TabletsService } from '../tablets/tablets.service.js';
 
@@ -51,7 +52,10 @@ describe('OrdersController 店內平板', () => {
     'cookie %o 查詢付款方式與送單都以 isTablet=%s 判斷，平板試算與送單不帶登入會員',
     async (cookies, isTablet) => {
       const req = { cookies } as Request;
-      const session = { user: { id: 'user' } } as UserSession;
+      const session = {
+        session: {},
+        user: { id: 'user' },
+      } as UserSession<Auth>;
       const cart = { items: [], mode: 'counter' as const };
 
       await controller.findPaymentMethods('biru', { mode: 'counter' }, req);
@@ -78,4 +82,37 @@ describe('OrdersController 店內平板', () => {
       expect(createOrder.mock.lastCall?.[7]).toBe(isTablet ? tablet : null);
     },
   );
+
+  it.each([
+    ['兩步驟驗證', { loginMethod: 'twoFactor' }, true],
+    ['密碼', { loginMethod: 'password' }, false],
+    ['模擬登入', { impersonatedBy: 'root', loginMethod: 'twoFactor' }, false],
+  ])('用%s登入時，能簽署就食名單為 %s', async (_, login, canSign) => {
+    const req = { cookies: {}, headers: {}, ip: '203.0.113.7' } as Request;
+    const session = {
+      session: login,
+      user: { id: 'user', twoFactorEnabled: true },
+    } as UserSession<Auth>;
+
+    await controller.create(
+      'biru',
+      { mode: 'counter' } as CreateOrderDto,
+      null,
+      'zh-TW',
+      session,
+      req,
+      {} as Response,
+    );
+    await controller.quote(
+      'biru',
+      { items: [], mode: 'counter' },
+      session,
+      req,
+    );
+
+    expect(createOrder.mock.lastCall?.[8]).toEqual(
+      canSign ? { ipAddress: '203.0.113.7' } : null,
+    );
+    expect(quote.mock.lastCall?.[4]).toBe(canSign);
+  });
 });

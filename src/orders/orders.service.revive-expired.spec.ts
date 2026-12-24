@@ -201,6 +201,17 @@ describe('OrdersService 取消後才付款', () => {
     },
   );
 
+  it('用了員工免費額度的訂單不恢復，取消時額度已還給員工', async () => {
+    await insertCancelled('staff-meal');
+    await client.exec(
+      `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, staff_benefit, staff_benefit_unit_price) values ('staff-meal-item', 'staff-meal', 'latte', '拿鐵', 1, 20, 'drink', 100)`,
+    );
+
+    await expect(service.recordPaymentResult(paid('staff-meal'))).resolves.toBe(
+      'refundPending',
+    );
+  });
+
   it('品項已售完不恢復，標記待退回', async () => {
     await insertCancelled('sold-out');
     await client.exec(

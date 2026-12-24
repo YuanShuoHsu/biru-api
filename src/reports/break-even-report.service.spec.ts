@@ -332,6 +332,31 @@ describe('BreakEvenReportService', () => {
     }
   });
 
+  it('員工餐視為銷售的稅額由門市負擔，加進銷項稅額並從稅前淨利扣除', async () => {
+    const before = await service.getBreakEvenReport('tax', october, now);
+    await client.exec(
+      `insert into invoice (id, order_id, type, status, invoice_date, deemed_sale_amount) values
+         ('deemed', 'o5', 'company', 'issued', '2026-10-08T02:00:00', 210),
+         ('deemed-voided', 'o5', 'company', 'voided', '2026-10-08T02:00:00', 420)`,
+    );
+    onTestFinished(async () => {
+      await client.exec(
+        `delete from invoice where id in ('deemed', 'deemed-voided')`,
+      );
+    });
+
+    expect(before.deemedSaleTax).toBe(0);
+    expect(await service.getBreakEvenReport('tax', october, now)).toMatchObject(
+      {
+        businessTaxPayable: before.businessTaxPayable + 10,
+        deemedSaleTax: 10,
+        outputTax: before.outputTax + 10,
+        preTaxProfit: before.preTaxProfit - 10,
+        revenue: before.revenue,
+      },
+    );
+  });
+
   it('costs invoiced purchases, deductible fixed costs and payment fees without their input tax', async () => {
     const report = await service.getBreakEvenReport('tax', october, now);
 

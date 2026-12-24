@@ -5,6 +5,8 @@ import { ORDER_FLOW_STATUSES, order } from '../db/schema/orders.js';
 import { refund, type RefundChannel } from '../db/schema/refunds.js';
 import { holdsPrepaidItems } from '../prepaid-plans/prepaid-redemptions.js';
 
+import { holdsStaffMeals } from './staff-meals.js';
+
 import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
 import type { OrderResponseDto } from './dto/order-response.dto.js';
 
@@ -137,8 +139,13 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     recordsPayment: true,
     toStatus: 'OrderProcessing',
     triggers: ['payment'],
-    // 轉異常時已還優惠券與預購券，可能已被用掉，帶券的訂單不能自動補回
-    where: () => and(isNull(order.discountCode), not(holdsPrepaidItems()))!,
+    // 轉異常時已還優惠券、預購券與員工免費額度，可能已被用掉，用了這些的訂單不能自動補回
+    where: () =>
+      and(
+        isNull(order.discountCode),
+        not(holdsPrepaidItems()),
+        not(holdsStaffMeals()),
+      )!,
   },
   {
     consumesInventory: true,
@@ -149,12 +156,13 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     recordsPayment: true,
     toStatus: 'OrderProcessing',
     triggers: ['payment'],
-    // 只補回逾時自動取消的；店員取消的不是顧客要的，取消時已還券的也不補回
+    // 只補回逾時自動取消的；店員取消的不是顧客要的，取消時已還券或免費額度的也不補回
     where: () =>
       and(
         isNotNull(order.paymentExpiredAt),
         isNull(order.discountCode),
         not(holdsPrepaidItems()),
+        not(holdsStaffMeals()),
       )!,
   },
   // 預購券訂單沒有餐點要做：付款後直接完成，不排製作、不動庫存
