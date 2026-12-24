@@ -154,7 +154,7 @@
 - **上架**＝有 `menu_item` 列且它的 `offer.availability` 不是 `Discontinued`。**下架**＝把 `availability` 設成 `Discontinued`，上架列、售價、工作站、食譜都保留，重新上架就是改回 `InStock`，id 不變（點餐菜單本來就據此隱藏，`menus-public.service.ts:50-54`、`:233`）。**移除上架列**是另一個動作，會讓該列的食譜失去綁定（`recipe.menu_item_id` set null，`inventory.ts:148-150`），重新上架會得到新的 id；介面上只在需要清理時提供（見問題 17）。
 - **下架權限**：設成 `Discontinued` 或從 `Discontinued` 改回，需要 `menu: ['update']`；只有 `itemAvailability` 的角色（`member`，`src/auth/permissions.ts:94-101`）只能在 `InStock` 與 `SoldOut` 之間切換，品項或選項已下架時不能改。兩個供應狀態端點與 PR 5c 的選項 `/availability` 都在服務檢查，不加欄位、不改 `permissions.ts`（見問題 17）。
 - **門市售價**＝`offer.price`，null 代表跟隨品牌，用 `catalog_item.suggested_price`。促銷價與售價來自同一個來源：
-  1. 門市自己的促銷價 `offer.price_specification` 在期間內就用它；
+  1. 門市自己的促銷價 `offer.price_specification` 在期間內、且不高於原價（`offer.price ?? suggested_price`）就用它；品牌調降建議售價後高於原價的，略過並在上架頁標示未套用；
   2. 否則 `offer.price` 有值就用它，品牌促銷不套用（避免品牌促銷價高於門市自訂的原價）；
   3. `offer.price` 為 null 時，品牌促銷價 `catalog_item.price_specification` 在期間內就用它，否則用 `suggested_price`。
 

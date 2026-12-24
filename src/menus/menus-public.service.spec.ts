@@ -815,6 +815,9 @@ describe('PublicMenusService.findOrderMenu', () => {
       ).toEqual(brandPromo);
       const upcoming = { ...storePromo, validFrom: '2099-12-01' };
       expect(await promoWith(upcoming)).toEqual(brandPromo);
+      expect(await promoWith({ ...storePromo, price: '160.00' })).toEqual(
+        brandPromo,
+      );
 
       await db
         .update(catalogItem)
@@ -823,6 +826,12 @@ describe('PublicMenusService.findOrderMenu', () => {
         })
         .where(eq(catalogItem.id, 'latte'));
       expect(await promoWith(upcoming)).toEqual(upcoming);
+
+      await db
+        .update(catalogItem)
+        .set({ priceSpecification: null })
+        .where(eq(catalogItem.id, 'latte'));
+      expect(await promoWith({ ...storePromo, price: '160.00' })).toBeNull();
     } finally {
       await db
         .update(catalogItem)
