@@ -940,7 +940,8 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                 batch.filter(
                   ({ tableName }) =>
                     tableName === 'attendance_availability' ||
-                    tableName === 'attendance_availability_exception',
+                    tableName === 'attendance_availability_exception' ||
+                    tableName === 'attendance_shift_draft',
                 ),
               );
               await removeRetained(tx);

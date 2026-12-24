@@ -1,7 +1,10 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { SaveAttendanceLeaveTypeDto } from '../attendance/dto/save-attendance-leave-type.dto.js';
+import {
+  SaveAttendanceLeaveTypeDto,
+  UpdateAttendanceLeaveTypeDto,
+} from '../attendance/dto/save-attendance-leave-type.dto.js';
 import { CreateCatalogItemDto } from '../catalog/dto/create-catalog-item.dto.js';
 import { AiConfigDto } from '../quant/dto/quant-bot.dto.js';
 
@@ -74,5 +77,15 @@ describe('假別的需要額度', () => {
     expect(
       (await errorsOf(SaveAttendanceLeaveTypeDto, {})).errors,
     ).not.toContain('requiresBalance');
+  });
+
+  it('更新假別時名稱、額度與啟用不能是 null，給薪比例可以', async () => {
+    const { errors } = await errorsOf(UpdateAttendanceLeaveTypeDto, {
+      enabled: null,
+      name: null,
+      paidPercent: null,
+      requiresBalance: null,
+    });
+    expect(errors.sort()).toEqual(['enabled', 'name', 'requiresBalance']);
   });
 });
