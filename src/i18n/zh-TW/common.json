@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "延長工時期間不可重疊，每期為連續 3 個月。",
     "overlappingShift": "班次與既有排班重疊，請調整時間。",
     "overtimeAgreementRequired": "尚未取得工會或勞資會議同意延長工時，不得安排加班或休息日出勤；請先在出勤設定填寫同意日。",
+    "overtimeRevocationPending": "主管已提出撤銷這筆加班，請先回覆同意或不同意。",
     "overtimeStarted": "加班已開始，不能取消。",
     "parentalChildExists": "此員工已有相同識別編號的子女資料，請選用既有資料。",
     "parentalChildInUse": "此子女資料已被事件假額度使用，無法刪除。",
@@ -1048,6 +1049,8 @@
     "reservationSlotFull": "這個時段的線上訂位已滿，請換時段或人數，也可以到現場候位",
     "reservationSlotUnavailable": "這個時段不能訂位，請重新選擇",
     "reservationSuspended": "因多次未到，目前暫停線上訂位；現場候位與點餐不受影響",
+    "reservationTableTaken": "這張桌在這個時段有其他訂位，請換另一張",
+    "reservationTableUnknown": "沒有這個桌號，請先到桌位設定新增",
     "reservationTransitionInvalid": "這筆訂位的狀態已經改變，請重新整理"
   },
   "sharedCarts": {

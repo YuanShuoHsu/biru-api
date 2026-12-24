@@ -59,7 +59,7 @@ import {
 
 const CAPACITY_WINDOW_MS = 8 * 7 * DAY_MS;
 
-const platformHourOf = (time: number) =>
+export const platformHourOf = (time: number) =>
   Math.floor((time + PLATFORM_UTC_OFFSET_MS) / HOUR_MS);
 
 const add = <K>(totals: Map<K, number>, key: K, value: number) =>
@@ -84,7 +84,7 @@ const leaveSeconds = (
     })),
   );
 
-const withLeaves = <T extends { employeeId: string }>(
+export const withLeaves = <T extends { employeeId: string }>(
   shifts: T[],
   leaves: (Leave & { employeeId: string })[],
 ) => {
@@ -96,7 +96,7 @@ const withLeaves = <T extends { employeeId: string }>(
   }));
 };
 
-const staffHours = (
+export const staffHours = (
   shifts: (ScheduledShift & { teamId: string | null; leaves: Leave[] })[],
 ) => {
   const total = new Map<number, number>();

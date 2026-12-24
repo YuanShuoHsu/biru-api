@@ -1,5 +1,5 @@
 {
-  "id": "8de56fef-6c68-4811-8f66-e57cc331a41f",
+  "id": "eddbd40c-6743-488a-8b98-08258c77d3a8",
   "prevId": "d368a857-a67b-4223-a29e-493a3c9c02b5",
   "version": "7",
   "dialect": "postgresql",
@@ -2276,6 +2276,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "revocation_status": {
+          "name": "revocation_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revocation_reason": {
+          "name": "revocation_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revocation_requested_by": {
+          "name": "revocation_requested_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reviewed_at": {
           "name": "reviewed_at",
           "type": "timestamp with time zone",
@@ -2444,6 +2462,10 @@
         "attendance_request_interval": {
           "name": "attendance_request_interval",
           "value": "\"attendance_request\".\"ends_at\" > \"attendance_request\".\"starts_at\""
+        },
+        "attendance_request_revocation": {
+          "name": "attendance_request_revocation",
+          "value": "\"attendance_request\".\"revocation_status\" IS NULL AND \"attendance_request\".\"revocation_reason\" IS NULL AND \"attendance_request\".\"revocation_requested_by\" IS NULL OR \"attendance_request\".\"kind\" = 'overtime' AND \"attendance_request\".\"revocation_status\" IS NOT NULL AND \"attendance_request\".\"revocation_status\" IN ('pending', 'approved', 'rejected') AND \"attendance_request\".\"revocation_reason\" IS NOT NULL AND \"attendance_request\".\"revocation_requested_by\" IS NOT NULL"
         }
       },
       "isRLSEnabled": true

@@ -105,6 +105,7 @@ export const attendanceErrorCodes = [
   'overlappingOvertimeExtensions',
   'overlappingShift',
   'overtimeAgreementRequired',
+  'overtimeRevocationPending',
   'overtimeStarted',
   'parentalChildExists',
   'parentalChildInUse',

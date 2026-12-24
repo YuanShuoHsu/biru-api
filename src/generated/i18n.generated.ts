@@ -213,6 +213,7 @@ export type I18nTranslations = {
             "overlappingOvertimeExtensions": string;
             "overlappingShift": string;
             "overtimeAgreementRequired": string;
+            "overtimeRevocationPending": string;
             "overtimeStarted": string;
             "parentalChildExists": string;
             "parentalChildInUse": string;
@@ -1165,6 +1166,8 @@ export type I18nTranslations = {
             "reservationSlotFull": string;
             "reservationSlotUnavailable": string;
             "reservationSuspended": string;
+            "reservationTableTaken": string;
+            "reservationTableUnknown": string;
             "reservationTransitionInvalid": string;
         };
         "sharedCarts": {
@@ -1414,7 +1417,26 @@ export type I18nTranslations = {
                 "intro": string;
                 "action": string;
             };
+            "revocation_requested": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "revocation_approved": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "revocation_rejected": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
             "reason": string;
+            "revocation_reason": string;
             "salutation": string;
             "trouble_hint": string;
         };
@@ -1956,6 +1978,18 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "overtime_revocation_requested": {
+            "title": string;
+            "body": string;
+        };
+        "overtime_revocation_approved": {
+            "title": string;
+            "body": string;
+        };
+        "overtime_revocation_rejected": {
+            "title": string;
+            "body": string;
+        };
         "attendance_shifts_published": {
             "title": string;
             "body": string;
@@ -1964,6 +1998,10 @@ export type I18nTranslations = {
             "title": string;
             "body_manual": string;
             "body_failed": string;
+        };
+        "staff_reservation_table_in_use": {
+            "title": string;
+            "body": string;
         };
     };
     "validation": {

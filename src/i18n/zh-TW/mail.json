@@ -148,7 +148,26 @@
       "intro": "{reviewerName} 已審核您在 {organizationName} 的{requestName}申請（{period}），結果：{result}。",
       "action": "查看申請紀錄"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}：{reviewerName} 提議撤銷您的加班",
+      "title": "要撤銷這筆加班嗎？",
+      "intro": "{reviewerName} 提議撤銷您在 {organizationName} 的加班（{period}）。您同意後才會撤銷；不同意或沒有回覆，就照原本的加班進行。",
+      "action": "前往回覆"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}：{employeeName} 同意撤銷加班",
+      "title": "加班已撤銷",
+      "intro": "{employeeName} 同意撤銷在 {organizationName} 的加班（{period}），這筆加班已經取消。",
+      "action": "查看申請"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}：{employeeName} 不同意撤銷加班",
+      "title": "加班維持不變",
+      "intro": "{employeeName} 不同意撤銷在 {organizationName} 的加班（{period}），請照原本的加班安排。",
+      "action": "查看申請"
+    },
     "reason": "審核說明：{reason}",
+    "revocation_reason": "撤銷原因：{reason}",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
