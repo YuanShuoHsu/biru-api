@@ -75,6 +75,7 @@ import {
   blockingRequestStatuses,
   countedIntervals,
   countedRequestStatuses,
+  reviewedOvertimeStatuses,
   JOB_SEARCH_DAYS_PER_WEEK,
   maternalNightWork,
   maternalProtectionPeriods,
@@ -165,6 +166,15 @@ const REQUEST_SORT_NULLS: Partial<Record<string, NullsAs>> = {
 type AttendanceRequestRow = typeof attendanceRequest.$inferSelect;
 
 type AttendanceShiftRow = typeof attendanceShift.$inferSelect;
+
+const cancellationKindOf = ({ kind }: Pick<AttendanceRequestRow, 'kind'>) =>
+  kind === 'overtime' ? 'overtimeCancellation' : 'cancellation';
+
+const assertOvertimeNotStarted = ({
+  startsAt,
+}: Pick<AttendanceRequestRow, 'startsAt'>) => {
+  if (startsAt <= new Date()) throw conflictError('overtimeStarted');
+};
 
 @Injectable()
 export class AttendanceRequestsService {
@@ -721,12 +731,12 @@ export class AttendanceRequestsService {
       const { request } = row;
       kind =
         request.status === 'cancellationPending'
-          ? 'cancellation'
+          ? cancellationKindOf(request)
           : request.kind;
       if (request.status === 'cancellationPending')
         await assertNoParentalReturn(tx, request.id);
-      if (request.status === 'cancellationPending' && request.kind === 'leave')
-        return this.reviewLeaveCancellation(tx, actor, request, dto);
+      if (request.status === 'cancellationPending')
+        return this.reviewCancellation(tx, actor, request, dto);
       if (request.status !== 'pending')
         throw conflictError('requestAlreadyReviewed');
       const reason = reviewReasonOf(dto);
@@ -869,14 +879,14 @@ export class AttendanceRequestsService {
         and(
           eq(attendanceRequest.shiftId, shift.id),
           eq(attendanceRequest.kind, 'overtime'),
-          inArray(attendanceRequest.status, [
-            'pending',
-            'approved',
-            'rejected',
-          ]),
+          inArray(attendanceRequest.status, reviewedOvertimeStatuses),
         ),
       );
-    if (overtime.some((request) => request.status === 'pending'))
+    if (
+      overtime.some(({ status }) =>
+        ['pending', 'cancellationPending'].includes(status),
+      )
+    )
       throw conflictError('pendingRequestExists');
     const extraWork =
       summarizeEvents(events, shift).state === 'completed'
@@ -940,7 +950,7 @@ export class AttendanceRequestsService {
     return request;
   }
 
-  private async reviewLeaveCancellation(
+  private async reviewCancellation(
     tx: Transaction,
     actor: AttendanceActor,
     request: AttendanceRequestRow,
@@ -948,33 +958,10 @@ export class AttendanceRequestsService {
   ) {
     const reason = reviewReasonOf(dto);
     if (dto.status === 'approved') {
+      if (request.kind === 'overtime') assertOvertimeNotStarted(request);
       await this.assertRequestPayrollUnlocked(tx, request);
-      const [policy] = await tx
-        .select()
-        .from(attendanceLeaveType)
-        .where(eq(attendanceLeaveType.id, request.leaveTypeId!));
-      if (policy?.requiresBalance) {
-        const balance = await leaveBalanceRow(
-          tx,
-          request.employeeId,
-          policy.id,
-          request.startsAt,
-        );
-        if (
-          !balance ||
-          request.leaveMinutes === null ||
-          balance.usedMinutes < request.leaveMinutes
-        )
-          throw conflictError('insufficientLeaveBalance');
-        await tx
-          .update(attendanceLeaveBalance)
-          .set({ usedMinutes: balance.usedMinutes - request.leaveMinutes })
-          .where(eq(attendanceLeaveBalance.id, balance.id));
-        await writeAudit(tx, actor, 'leave.restore', balance.id, {
-          requestId: request.id,
-          minutes: request.leaveMinutes,
-        });
-      }
+      if (request.kind === 'leave')
+        await this.restoreLeaveBalance(tx, actor, request);
     }
     const status =
       dto.status === 'approved'
@@ -990,18 +977,56 @@ export class AttendanceRequestsService {
       })
       .where(eq(attendanceRequest.id, request.id))
       .returning();
-    if (status === 'cancelled')
+    if (status === 'cancelled' && request.kind === 'leave')
       await assertRestoredHoursFit(
         tx,
         actor.organizationId,
         request.employeeId,
         request,
       );
-    await writeAudit(tx, actor, 'leave.cancelReview', request.id, {
-      status,
-      reason,
-    });
+    await writeAudit(
+      tx,
+      actor,
+      request.kind === 'overtime'
+        ? 'overtime.cancelReview'
+        : 'leave.cancelReview',
+      request.id,
+      { status, reason },
+    );
     return result;
+  }
+
+  private async restoreLeaveBalance(
+    tx: Transaction,
+    actor: AttendanceActor,
+    request: AttendanceRequestRow,
+  ) {
+    const [policy] = await tx
+      .select()
+      .from(attendanceLeaveType)
+      .where(eq(attendanceLeaveType.id, request.leaveTypeId!));
+    if (policy?.requiresBalance) {
+      const balance = await leaveBalanceRow(
+        tx,
+        request.employeeId,
+        policy.id,
+        request.startsAt,
+      );
+      if (
+        !balance ||
+        request.leaveMinutes === null ||
+        balance.usedMinutes < request.leaveMinutes
+      )
+        throw conflictError('insufficientLeaveBalance');
+      await tx
+        .update(attendanceLeaveBalance)
+        .set({ usedMinutes: balance.usedMinutes - request.leaveMinutes })
+        .where(eq(attendanceLeaveBalance.id, balance.id));
+      await writeAudit(tx, actor, 'leave.restore', balance.id, {
+        requestId: request.id,
+        minutes: request.leaveMinutes,
+      });
+    }
   }
 
   private async assertRequestPayrollUnlocked(
@@ -1615,9 +1640,11 @@ export class AttendanceRequestsService {
       await assertNoParentalReturn(tx, row.id);
       if (
         row.status !== 'pending' &&
-        !(row.kind === 'leave' && row.status === 'approved')
+        (row.status !== 'approved' || row.kind === 'correction')
       )
         throw conflictError('requestAlreadyReviewed');
+      if (row.kind === 'overtime' && row.status === 'approved')
+        assertOvertimeNotStarted(row);
       const status =
         row.status === 'approved'
           ? ('cancellationPending' as const)
@@ -1629,7 +1656,8 @@ export class AttendanceRequestsService {
       await writeAudit(tx, actor, 'request.withdraw', id, { status });
       return status === 'cancellationPending' ? row : null;
     });
-    if (cancellation) this.notifySubmitted(cancellation, 'cancellation');
+    if (cancellation)
+      this.notifySubmitted(cancellation, cancellationKindOf(cancellation));
     return { id };
   }
 }

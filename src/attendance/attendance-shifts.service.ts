@@ -95,6 +95,8 @@ import {
   OVERTIME_REVIEW_MIN_MS,
   punchLeewayMs,
   countedIntervals,
+  countedRequestStatuses,
+  reviewedOvertimeStatuses,
   maternalNightWork,
   maternalProtectionPeriods,
   designatedDayKind,
@@ -427,11 +429,7 @@ export class AttendanceShiftsService {
               eq(attendanceRequest.organizationId, actor.organizationId),
               inArray(attendanceRequest.shiftId, ids),
               eq(attendanceRequest.kind, 'overtime'),
-              inArray(attendanceRequest.status, [
-                'pending',
-                'approved',
-                'rejected',
-              ]),
+              inArray(attendanceRequest.status, reviewedOvertimeStatuses),
             ),
           ),
         this.db
@@ -1266,7 +1264,7 @@ export class AttendanceShiftsService {
         and(
           eq(attendanceRequest.organizationId, actor.organizationId),
           inArray(attendanceRequest.employeeId, employeeIds),
-          eq(attendanceRequest.status, 'approved'),
+          inArray(attendanceRequest.status, countedRequestStatuses),
           eq(attendanceRequest.kind, 'overtime'),
           sql`(${attendanceRequest.emergency} ->> 'makeupStartsAt')::timestamptz < ${to}`,
           sql`(${attendanceRequest.emergency} ->> 'makeupEndsAt')::timestamptz > ${from}`,
