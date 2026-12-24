@@ -312,6 +312,19 @@ describe('AdminReservationsService（PGlite）', () => {
       expect(await slipJobs()).toEqual(Array(3).fill('cancelled'));
     });
 
+    it('臨時公休取消時也請店員收牌', async () => {
+      await book('r1', '12:00', '14:00', [1]);
+      await print('r1', 'printed');
+
+      await expect(service.cancelForStoreClosed('org', 'r1')).resolves.toBe(
+        true,
+      );
+
+      expect(voided()).toEqual([
+        expect.objectContaining({ reservationId: 'r1', tableNumbers: [1] }),
+      ]);
+    });
+
     it('還沒印出的只取消列印，不用收牌', async () => {
       await book('r1', '12:00', '14:00', [1]);
       await print('r1', 'queued');
