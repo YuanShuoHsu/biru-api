@@ -175,7 +175,7 @@ export class AttendanceRequestsController {
 
   @Patch('requests/:id/withdraw')
   @OrganizationMember('organizationSlug')
-  @ApiOperation({ summary: '撤回申請單' })
+  @ApiOperation({ summary: '撤回待審的申請；已核准的請假或加班改為申請取消' })
   withdraw(
     @Req() req: AuthRequest,
     @Session() session: UserSession,

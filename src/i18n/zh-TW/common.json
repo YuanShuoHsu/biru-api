@@ -3,6 +3,7 @@
     "activeShiftExists": "還有尚未下班的班次，請先完成下班或補卡。",
     "annualLeaveDeferralInUse": "下一期已經用掉遞延的特休時數，無法撤銷遞延協議。",
     "annualLeaveDeferralInvalid": "這個特休年度無法記錄遞延協議，可能已有協議、已離職或年度不存在。",
+    "annualLeaveOnDayOff": "例假、休息日與國定假日的班不能使用特休。請由主管取消該班；已核准的特休請先撤假。",
     "attendanceAnnualLeaveNoticeExportTooLarge": "符合條件的特休通知超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",
     "attendanceEmployeeExportTooLarge": "符合條件的員工超過 {max} 筆，請縮小篩選範圍（例如任職狀態）後再匯出",
     "attendanceHolidaySubstituteExportTooLarge": "符合條件的國定假日補假超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",
@@ -95,6 +96,7 @@
     "overlappingOvertimeExtensions": "延長工時期間不可重疊，每期為連續 3 個月。",
     "overlappingShift": "班次與既有排班重疊，請調整時間。",
     "overtimeAgreementRequired": "尚未取得工會或勞資會議同意延長工時，不得安排加班或休息日出勤；請先在出勤設定填寫同意日。",
+    "overtimeStarted": "加班已開始，不能取消。",
     "parentalChildExists": "此員工已有相同識別編號的子女資料，請選用既有資料。",
     "parentalChildInUse": "此子女資料已被事件假額度使用，無法刪除。",
     "parentalChildMismatch": "子女資料與員工或出生日期不符。",
@@ -465,7 +467,6 @@
     "menuItemListed": "本店已上架這個商品，請改為調整供應狀態",
     "menuItemNotFound": "找不到這個品項，可能已被刪除",
     "menuNotFound": "找不到這個菜單，可能已被刪除",
-    "menuPdfTooLong": "菜單內容超過一頁 A4，請減少品項、描述或選項後再試",
     "menuPdfUnsupportedCharacter": "菜單 PDF 無法印出這些字元：{text}，請修改後再試",
     "modifierNotFound": "找不到這個選項，可能已被刪除",
     "offerNotFound": "找不到這個品項價格，可能已被刪除",
@@ -487,6 +488,7 @@
       "allergenList": "過敏原：{values}",
       "allergens": "括號內的標示只在選了該選項時適用；過敏原有疑慮請洽店員",
       "beefOrigin": "牛肉產地：{values}",
+      "continued": "{name}（續）",
       "currency": "價格以{currency}計",
       "geneticallyModified": "含基因改造",
       "incomplete": "標示資料不完整",
@@ -568,7 +570,7 @@
     "idempotencyConflict": "訂單內容已變更，請再送出一次。",
     "inStoreQrCodeRequired": "請掃描店內的 QR code 點餐",
     "invalidTable": "桌號 QR code 無效，請重新掃描桌上的 QR code",
-    "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印明細",
+    "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印",
     "invoicePrinterOffline": "發票印表機離線，請確認電源與網路後再試一次",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限購 {maxValue} 份，你今天已買 {purchased} 份，還可以買 {remaining} 份",
     "menuChanged": "菜單已更新，請重新確認購物車內容",
@@ -611,7 +613,7 @@
     "prepaidTicketMembersOnly": "請先登入會員，才能使用寄杯或餐券",
     "prepaidTicketsInsufficient": "「{name}」可用的券不夠，請減少用券的份數",
     "qrCardPdfTooLong": "門市名稱太長，QR code 放不進卡片，請縮短門市名稱後再試",
-    "qrCardPdfUnsupportedCharacter": "QR 卡片 PDF 無法印出這些字元：{text}，請修改後再試",
+    "qrCardPdfUnsupportedCharacter": "QR 卡片無法印出這些字元：{text}，請修改後再試",
     "statusChanged": "訂單狀態已變更，請重新整理後再試",
     "tableNumberOutOfRange": "桌號必須介於 1 到門市內用桌數之間"
   },
@@ -646,6 +648,7 @@
     "unavailable": "這間門市目前不能購買這個預購券方案"
   },
   "qrCards": {
+    "scanForDrinkLabels": "掃描此處可獲得標示資訊",
     "scanToJoinWaitlist": "掃描 QR code 取號候位",
     "scanToOrder": "掃描 QR code 開始點餐",
     "table": "桌號 {tableNumber}",
@@ -855,6 +858,7 @@
       "received": "入庫",
       "refunded": "退款",
       "refundedQuantity": "退款份數",
+      "remaining": "剩餘額度",
       "returnsAt": "復職日期",
       "revenue": "營收",
       "revenueExcludingTax": "未稅營收",
@@ -1069,12 +1073,19 @@
   "storePhotos": {
     "storePhotoNotFound": "找不到這張門市照片，可能已被刪除"
   },
+  "memberBarcodes": {
+    "memberBarcodeInvalid": "會員條碼不正確，請重新掃描手機上的條碼",
+    "memberBarcodeExpired": "會員條碼已過期，請掃描手機上最新的條碼",
+    "memberBarcodeUsed": "這組會員條碼已經用過，請掃描手機上最新的條碼"
+  },
   "tablets": {
     "tabletPairingCodeInvalid": "配對代碼不正確或已過期，請確認平板上的代碼後再試一次",
     "tabletPairingNotFound": "找不到配對請求或已過期，請在平板上重新產生代碼",
     "tabletNotFound": "找不到平板或已解除綁定",
     "tabletNotPaired": "這台平板尚未綁定，請重新綁定",
-    "tabletPurposeNotAllowed": "這台平板不能用於這項操作"
+    "tabletPurposeNotAllowed": "這台平板不能用於這項操作",
+    "tabletMemberGrantInvalid": "會員確認已失效，請重新確認會員",
+    "tabletMemberGrantCartChanged": "餐點已變更，請重新確認會員"
   },
   "waitlist": {
     "guest": {

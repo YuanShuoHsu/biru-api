@@ -18,6 +18,9 @@ const TICKET_VARIABLES = [
   'ECPAY_TICKET_HASH_IV',
 ] as const;
 
+const isEmail = (value: string | undefined) =>
+  /^[^\s@]+@[^\s@]+$/.test(value ?? '');
+
 const isHttpUrl = (value: string) =>
   z.url({ protocol: /^https?$/ }).safeParse(value).success;
 
@@ -107,6 +110,10 @@ export const envSchema = z
     MAIL_HOST: z.string().optional(),
     MAIL_USER: z.string().optional(),
     MAIL_PASS: z.string().optional(),
+    MAIL_FROM: z
+      .string()
+      .refine((value) => !value || isEmail(value), 'must be an email address')
+      .optional(),
     S3_ENDPOINT: requiredUrl,
     S3_REGION: required,
     S3_ACCESS_KEY_ID: required,
@@ -175,12 +182,14 @@ export const envSchema = z
       // https://www.rfc-editor.org/rfc/rfc8292#section-2.1
       if (
         unsetVapid.length < VAPID_VARIABLES.length &&
-        !/^[^\s@]+@[^\s@]+$/.test(env.MAIL_USER ?? '')
+        !env.MAIL_FROM &&
+        !isEmail(env.MAIL_USER)
       )
         ctx.addIssue({
           code: 'custom',
           path: ['MAIL_USER'],
-          message: 'must be an email address when any VAPID variable is set',
+          message:
+            'must be an email address when any VAPID variable is set and MAIL_FROM is not',
         });
     },
     { when: () => true },

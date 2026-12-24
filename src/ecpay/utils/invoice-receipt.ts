@@ -3,6 +3,14 @@ import QRCode from 'qrcode';
 import type { GetIssueInvoiceEcpayDecryptedResponseDto } from '../dto/get-issue-invoice-ecpay.dto.js';
 
 import {
+  createBitmap,
+  DOTS_PER_MM,
+  drawQrModules,
+  fillRect,
+  IMAGE_DOTS,
+  toImageElement,
+} from '../../printers/receipt-image.js';
+import {
   columns,
   formatAmount,
   line,
@@ -11,9 +19,7 @@ import {
   textDots,
 } from '../../printers/receipt-text.js';
 
-// 點陣圖寬度要是 8 的倍數
-const IMAGE_DOTS = 416;
-const DOTS_PER_CM = 80;
+const DOTS_PER_CM = DOTS_PER_MM * 10;
 
 // 財政部規格：條碼高 0.5 公分以上、QR 編碼區 1.5 公分以上且四周留白 0.2 公分以上
 const BARCODE_HEIGHT_DOTS = Math.ceil(0.6 * DOTS_PER_CM);
@@ -74,40 +80,6 @@ const TAX_TYPE_MARKS: Record<string, string> = {
   '3': 'TF',
 };
 
-type Bitmap = { height: number; pixels: boolean[][]; width: number };
-
-const createBitmap = (width: number, height: number): Bitmap => ({
-  height,
-  pixels: Array.from({ length: height }, () =>
-    Array<boolean>(width).fill(false),
-  ),
-  width,
-});
-
-const fillRect = (
-  bitmap: Bitmap,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-) => {
-  for (let row = y; row < y + height; row++)
-    for (let col = x; col < x + width; col++) bitmap.pixels[row][col] = true;
-};
-
-const toImageElement = ({ height, pixels, width }: Bitmap): string => {
-  const bytesPerRow = width / 8;
-  const raster = Buffer.alloc(bytesPerRow * height);
-
-  pixels.forEach((row, y) =>
-    row.forEach((black, x) => {
-      if (black) raster[y * bytesPerRow + (x >> 3)] |= 0x80 >> (x & 7);
-    }),
-  );
-
-  return `<image width="${width}" height="${height}">${raster.toString('base64')}</image>`;
-};
-
 const code39Image = (value: string): string => {
   const bars = `*${value}*`.split('').flatMap((char, index) => {
     const pattern = CODE39_PATTERNS[char];
@@ -154,14 +126,9 @@ const qrPairImage = (left: string, right: string): string => {
   const bitmap = createBitmap(IMAGE_DOTS, qrDots);
   const startX = Math.floor((IMAGE_DOTS - totalWidth) / 2);
 
-  [leftQr, rightQr].forEach((modules, index) => {
-    const offsetX = startX + index * (qrDots + gap);
-
-    for (let row = 0; row < modules.size; row++)
-      for (let col = 0; col < modules.size; col++)
-        if (modules.get(row, col))
-          fillRect(bitmap, offsetX + col * scale, row * scale, scale, scale);
-  });
+  [leftQr, rightQr].forEach((modules, index) =>
+    drawQrModules(bitmap, modules, startX + index * (qrDots + gap), 0, scale),
+  );
 
   return toImageElement(bitmap);
 };

@@ -115,8 +115,10 @@ const COLUMN_RIGHTS = [mm(20) + COLUMN_WIDTH, 595.28 - mm(20)];
 
 const recordText = () => {
   const original = PDFDocument.prototype.text;
+  const pages: PDFKit.PDFPage[] = [];
   const drawn: {
     text: string;
+    page: number;
     column: number;
     x: number;
     y: number;
@@ -130,8 +132,10 @@ const recordText = () => {
     y: number,
     options?: PDFKit.Mixins.TextOptions,
   ) {
+    if (!pages.includes(this.page)) pages.push(this.page);
     drawn.push({
       text,
+      page: pages.indexOf(this.page),
       column: x < COLUMN_RIGHTS[0] ? 0 : 1,
       x,
       y,
@@ -141,9 +145,11 @@ const recordText = () => {
     return original.call(this, text, x, y, options);
   } as never);
 
-  const lines = (column: number) => {
+  const lines = (column: number, page = 0) => {
     const rows = new Map<number, typeof drawn>();
-    for (const entry of drawn.filter((run) => run.column === column))
+    for (const entry of drawn.filter(
+      (run) => run.column === column && run.page === page,
+    ))
       rows.set(entry.y, [...(rows.get(entry.y) ?? []), entry]);
     return [...rows]
       .sort(([a], [b]) => a - b)
@@ -303,19 +309,81 @@ describe('MenuPdfService', () => {
     expect(raw).not.toContain('/JavaScript');
   });
 
-  it('refuses a menu that does not fit on one page', async () => {
+  it('continues a menu that does not fit on one page on more pages without splitting an item', async () => {
     publicMenusService.findOrderMenu.mockResolvedValue(
-      menuOf([{ name: '飲品', items: 40 }]),
+      menuOf([
+        { name: '飲品', items: 40 },
+        { name: '甜點', items: 2 },
+      ]),
     );
+    const { drawn, lines } = recordText();
 
-    const error: unknown = await service
-      .orderMenu('org-1', 'en')
-      .catch((caught: unknown) => caught);
+    const raw = (await service.orderMenu('org-1', 'zh-TW')).toString('latin1');
 
-    expect(responseOf(error)).toEqual([
-      400,
-      expect.objectContaining({ code: 'menuPdfTooLong' }),
-    ]);
+    const pageCount = Number(/\/Type \/Pages\n\/Count (\d+)\n/.exec(raw)?.[1]);
+    expect(pageCount).toBeGreaterThan(1);
+    expect(raw.match(/\/TrimBox \[0 0 595\.28 841\.89\]/g)).toHaveLength(
+      pageCount,
+    );
+    const names = [
+      ...Array.from({ length: 40 }, (_, index) => `飲品 ${index + 1}`),
+      '甜點 1',
+      '甜點 2',
+    ];
+    expect(
+      drawn.map(({ text }) => text).filter((text) => names.includes(text)),
+    ).toEqual(names);
+
+    for (let page = 0; page < pageCount; page += 1) {
+      const runs = drawn.filter((run) => run.page === page);
+      const texts = runs.map(({ text }) => text);
+      expect(texts).toContain('BIRU COFFEE');
+      expect(texts).toContain('價格以新台幣計');
+      expect(texts).toContain(`${page + 1} / ${pageCount}`);
+
+      const footerY = runs.find(({ text }) => text === '價格以新台幣計')!.y;
+      const contentBottom = Math.max(
+        ...runs.filter(({ y }) => y < footerY).map(({ bottom }) => bottom),
+      );
+      expect(contentBottom).toBeLessThanOrEqual(footerY - mm(8) + 0.01);
+    }
+
+    const headerBottom = drawn.find(({ text }) => text === '飲品')!.y;
+    for (const [page, column] of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      const [heading, item] = lines(column, page)
+        .filter(({ y }) => y >= headerBottom - 0.01)
+        .map(({ text }) => text);
+      expect(heading).toBe('飲品（續）');
+      expect(item).toMatch(/^飲品 \d+140$/);
+    }
+    expect(drawn.filter(({ text }) => text === '甜點')).toHaveLength(1);
+    expect(drawn.filter(({ text }) => text.startsWith('辣度：'))).toHaveLength(
+      2,
+    );
+  });
+
+  it('continues an item taller than a column line by line in the next column', async () => {
+    const menu = menuOf([{ name: '飲品', items: 1 }]);
+    const steps = Array.from({ length: 120 }, (_, index) => `第${index}行`);
+    menu.sections[0].menuItems[0].description = steps.join('\n');
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+    const { drawn, lines } = recordText();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    expect(
+      drawn.map(({ text }) => text).filter((text) => steps.includes(text)),
+    ).toEqual(steps);
+    expect(lines(1).map(({ text }) => text)).toContain('飲品（續）');
+    const footerY = drawn.find(({ text }) => text === '價格以新台幣計')!.y;
+    expect(
+      Math.max(
+        ...drawn.filter(({ y }) => y < footerY).map(({ bottom }) => bottom),
+      ),
+    ).toBeLessThanOrEqual(footerY - mm(8) + 0.01);
   });
 
   it.each(languagesEnum.enumValues)(
@@ -419,14 +487,10 @@ describe('MenuPdfService', () => {
       );
       return service.orderMenu('org-1', 'zh-TW');
     };
+    const pageCountOf = (pdf: Buffer) =>
+      Number(/\/Count (\d+)\n/.exec(pdf.toString('latin1'))?.[1]);
     let items = 1;
-    while (
-      await render(items + 1).then(
-        () => true,
-        () => false,
-      )
-    )
-      items += 1;
+    while (pageCountOf(await render(items + 1)) === 1) items += 1;
     const { drawn } = recordText();
 
     await render(items);
@@ -436,9 +500,6 @@ describe('MenuPdfService', () => {
     expect(
       Math.max(...content.map(({ bottom }) => bottom)),
     ).toBeLessThanOrEqual(footerY - mm(8) + 0.01);
-    expect(
-      responseOf(await render(items + 1).catch((caught: unknown) => caught)),
-    ).toEqual([400, expect.objectContaining({ code: 'menuPdfTooLong' })]);
   });
 
   it('draws each character the language font lacks with the first font that has it', async () => {

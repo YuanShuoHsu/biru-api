@@ -16,6 +16,7 @@ import { waitlistQrToken } from '../waitlist/waitlist-qr-token.js';
 
 import { dineInTableToken, orderModeToken } from './order-qr-token.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
+import { QrCardsService } from './qr-cards.service.js';
 
 const translationsOf = (lang: string) =>
   JSON.parse(
@@ -96,7 +97,9 @@ describe('QrCardPdfService', () => {
   const db = {
     select: () => ({ from: () => join }),
   } as unknown as DrizzleDB;
-  const service = new QrCardPdfService(db, i18n, configService);
+  const service = new QrCardPdfService(
+    new QrCardsService(db, i18n, configService),
+  );
 
   beforeEach(() => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
@@ -155,6 +158,24 @@ describe('QrCardPdfService', () => {
     expect(drawn).toEqual(
       expect.arrayContaining(['碧露 信義店', '內用', '桌號 2']),
     );
+  });
+
+  it('says in Chinese under the ordering QR codes that they lead to the drink labels', async () => {
+    const cards = new QrCardsService(db, i18n, configService);
+    const store = await cards.storeOf('org-1');
+
+    for (const lang of languagesEnum.enumValues) {
+      for (const { instruction } of [
+        cards.dineInTable(store, 1, lang),
+        cards.orderMode(store, 'counter', lang),
+        cards.orderMode(store, 'driveThru', lang),
+      ]) {
+        const lines = instruction.split('\n');
+        expect(lines).toHaveLength(lang === 'zh-TW' ? 2 : 3);
+        expect(lines.at(-1)).toBe('掃描此處可獲得標示資訊');
+      }
+      expect(cards.waitlist(store, lang).instruction).not.toContain('\n');
+    }
   });
 
   it.each([

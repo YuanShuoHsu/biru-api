@@ -63,6 +63,19 @@ export const toActiveInvoice = <
   invoice: invoices.find(({ status }) => status !== 'voided') ?? null,
 });
 
+// 平板訂單以 email 認列會員，打錯 email 時買受人是別人，會員自己看的訂單不帶
+export const withoutInvoiceBuyer = <TInvoice extends object>(
+  data: TInvoice,
+) => ({
+  ...data,
+  carrierNum: null,
+  customerAddr: null,
+  customerIdentifier: null,
+  customerName: null,
+  donateCode: null,
+  email: null,
+});
+
 export type PrintableInvoice = Invoice & {
   invoiceDate: Date;
   invoiceNumber: string;
