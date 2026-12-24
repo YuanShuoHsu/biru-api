@@ -1,4 +1,13 @@
-import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+import type { MemberGrantCart } from '../../tablets/member-grant-cart.js';
 
 import { timestamps } from './columns.helpers.js';
 import { tabletDevice } from './tablets.js';
@@ -51,5 +60,29 @@ export const tabletMemberGrant = pgTable(
   (table) => [
     index('tabletMemberGrant_tabletDeviceId_idx').on(table.tabletDeviceId),
     index('tabletMemberGrant_userId_idx').on(table.userId),
+  ],
+).enableRLS();
+
+export const tabletMemberApproval = pgTable(
+  'tablet_member_approval',
+  {
+    id: text('id').primaryKey(),
+    tabletDeviceId: text('tablet_device_id')
+      .notNull()
+      .references(() => tabletDevice.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    cart: jsonb('cart').$type<MemberGrantCart>().notNull(),
+    couponCode: text('coupon_code'),
+    memberGrantId: text('member_grant_id').references(
+      () => tabletMemberGrant.id,
+      { onDelete: 'cascade' },
+    ),
+    expiresAt: timestamp('expires_at').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('tabletMemberApproval_tokenHash_idx').on(table.tokenHash),
+    index('tabletMemberApproval_tabletDeviceId_idx').on(table.tabletDeviceId),
+    index('tabletMemberApproval_memberGrantId_idx').on(table.memberGrantId),
   ],
 ).enableRLS();
