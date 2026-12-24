@@ -561,7 +561,7 @@
     "idempotencyConflict": "訂單內容已變更，請再送出一次。",
     "inStoreQrCodeRequired": "請掃描店內的 QR code 點餐",
     "invalidTable": "桌號 QR code 無效，請重新掃描桌上的 QR code",
-    "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印明細",
+    "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印",
     "invoicePrinterOffline": "發票印表機離線，請確認電源與網路後再試一次",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限購 {maxValue} 份，你今天已買 {purchased} 份，還可以買 {remaining} 份",
     "menuChanged": "菜單已更新，請重新確認購物車內容",
@@ -604,7 +604,7 @@
     "prepaidTicketMembersOnly": "請先登入會員，才能使用寄杯或餐券",
     "prepaidTicketsInsufficient": "「{name}」可用的券不夠，請減少用券的份數",
     "qrCardPdfTooLong": "門市名稱太長，QR code 放不進卡片，請縮短門市名稱後再試",
-    "qrCardPdfUnsupportedCharacter": "QR 卡片 PDF 無法印出這些字元：{text}，請修改後再試",
+    "qrCardPdfUnsupportedCharacter": "QR 卡片無法印出這些字元：{text}，請修改後再試",
     "statusChanged": "訂單狀態已變更，請重新整理後再試",
     "tableNumberOutOfRange": "桌號必須介於 1 到門市內用桌數之間"
   },
@@ -639,6 +639,7 @@
     "unavailable": "這間門市目前不能購買這個預購券方案"
   },
   "qrCards": {
+    "scanForDrinkLabels": "掃描此處可獲得標示資訊",
     "scanToJoinWaitlist": "掃描 QR code 取號候位",
     "scanToOrder": "掃描 QR code 開始點餐",
     "table": "桌號 {tableNumber}",

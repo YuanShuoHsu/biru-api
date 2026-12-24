@@ -755,6 +755,7 @@ export type I18nTranslations = {
             "unavailable": string;
         };
         "qrCards": {
+            "scanForDrinkLabels": string;
             "scanToJoinWaitlist": string;
             "scanToOrder": string;
             "table": string;

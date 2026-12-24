@@ -561,7 +561,7 @@
     "idempotencyConflict": "订单内容已变更，请重新提交。",
     "inStoreQrCodeRequired": "请扫描店内的二维码点餐",
     "invalidTable": "桌号二维码无效，请重新扫描桌上的二维码",
-    "invoicePrinterNotConfigured": "尚未设置发票打印机，无法打印明细",
+    "invoicePrinterNotConfigured": "尚未设置发票打印机，无法打印",
     "invoicePrinterOffline": "发票打印机离线，请确认电源与网络后再试一次",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限购 {maxValue} 份，你今天已买 {purchased} 份，还可以买 {remaining} 份",
     "menuChanged": "菜单已更新，请重新确认购物车内容",
@@ -604,7 +604,7 @@
     "prepaidTicketMembersOnly": "请先登录会员，才能使用寄杯或餐券",
     "prepaidTicketsInsufficient": "“{name}”可用的券不够，请减少用券的份数",
     "qrCardPdfTooLong": "门店名称太长，二维码放不进卡片，请缩短门店名称后重试",
-    "qrCardPdfUnsupportedCharacter": "二维码卡片 PDF 无法印出这些字符：{text}，请修改后重试",
+    "qrCardPdfUnsupportedCharacter": "二维码卡片无法印出这些字符：{text}，请修改后重试",
     "statusChanged": "订单状态已变更，请刷新后再试",
     "tableNumberOutOfRange": "桌号必须介于 1 到门店堂食桌数之间"
   },
@@ -639,6 +639,7 @@
     "unavailable": "该门店目前不能购买此预购券方案"
   },
   "qrCards": {
+    "scanForDrinkLabels": "扫描此处可获得标示信息",
     "scanToJoinWaitlist": "扫描二维码排队取号",
     "scanToOrder": "扫描二维码开始点餐",
     "table": "桌号 {tableNumber}",
