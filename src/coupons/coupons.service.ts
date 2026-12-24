@@ -101,6 +101,10 @@ import {
   sectionAncestry,
 } from '../orders/order-pricing.service.js';
 
+import { assertTabletFor } from '../tablets/assert-tablet-for.js';
+import { findTabletMemberGrant } from '../tablets/tablet-member-grant.js';
+import type { PairedTablet } from '../tablets/tablets.service.js';
+
 import {
   COUPON_DATE_FILTER_FIELDS,
   COUPON_ENUM_FILTER_FIELDS,
@@ -1919,9 +1923,21 @@ export class CouponsService {
   async validate(
     organizationSlug: string,
     dto: ValidateCouponDto,
-    userId: string | null,
+    sessionUserId: string | null,
+    tablet: PairedTablet | null = null,
   ): Promise<ValidateCouponResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
+    if (tablet) assertTabletFor(tablet, org.id, 'order');
+    const userId = dto.memberGrantId
+      ? (
+          await findTabletMemberGrant(
+            this.db,
+            tablet?.id,
+            dto.memberGrantId,
+            dto,
+          )
+        ).userId
+      : sessionUserId;
     const items = await this.orderPricingService.resolveOrderItems(
       org.id,
       dto.items,

@@ -13,14 +13,20 @@ import { WaitlistController } from '../waitlist/waitlist.controller.js';
 import { DineInTablesController } from './dine-in-tables.controller.js';
 import { OrderModesController } from './order-modes.controller.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
+import { QrCardPrintService } from './qr-card-print.service.js';
 
-describe('QR card PDF routes', () => {
+describe('QR card routes', () => {
   let app: INestApplication<App>;
   const pdf = Buffer.from('%PDF-1.4');
   const qrCardPdfService = {
     dineInTables: vi.fn().mockResolvedValue(pdf),
     orderMode: vi.fn().mockResolvedValue(pdf),
     waitlist: vi.fn().mockResolvedValue(pdf),
+  };
+  const qrCardPrintService = {
+    enqueueDineInTables: vi.fn().mockResolvedValue(undefined),
+    enqueueOrderMode: vi.fn().mockResolvedValue(undefined),
+    enqueueWaitlist: vi.fn().mockResolvedValue(undefined),
   };
 
   beforeAll(async () => {
@@ -37,7 +43,10 @@ describe('QR card PDF routes', () => {
         OrderModesController,
         WaitlistController,
       ],
-      providers: [{ provide: QrCardPdfService, useValue: qrCardPdfService }],
+      providers: [
+        { provide: QrCardPdfService, useValue: qrCardPdfService },
+        { provide: QrCardPrintService, useValue: qrCardPrintService },
+      ],
     })
       .useMocker(() => ({}))
       .compile();
@@ -116,5 +125,38 @@ describe('QR card PDF routes', () => {
     );
 
     expect(qrCardPdfService.waitlist).toHaveBeenCalledWith('org-1', 'en');
+  });
+
+  it('prints the slips in the language of the admin page', async () => {
+    const print = (path: string) =>
+      request(app.getHttpServer())
+        .post(`/organizations/xinyi/${path}`)
+        .set('Accept-Language', 'ja')
+        .expect(204);
+
+    await print('dine-in-tables/print');
+    await print('dine-in-tables/print?tableNumber=2');
+    await print('order-modes/driveThru/print');
+    await print('waitlist/qr-print');
+
+    expect(qrCardPrintService.enqueueDineInTables.mock.calls).toEqual([
+      ['org-1', undefined, 'ja'],
+      ['org-1', 2, 'ja'],
+    ]);
+    expect(qrCardPrintService.enqueueOrderMode).toHaveBeenCalledWith(
+      'org-1',
+      'driveThru',
+      'ja',
+    );
+    expect(qrCardPrintService.enqueueWaitlist).toHaveBeenCalledWith(
+      'org-1',
+      'ja',
+    );
+  });
+
+  it('has no slip for online pickup, which customers order from home', async () => {
+    await request(app.getHttpServer())
+      .post('/organizations/xinyi/order-modes/pickup/print')
+      .expect(400);
   });
 });

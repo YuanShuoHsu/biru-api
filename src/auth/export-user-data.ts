@@ -10,6 +10,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as z from 'zod';
 
 import { decryptField } from '../common/utils/field-encryption.js';
+import { withoutInvoiceBuyer } from '../common/utils/invoices.js';
 import * as schema from '../db/schema/index.js';
 
 import { authDb } from './auth-transaction.js';
@@ -180,6 +181,7 @@ const WAITLIST_TICKET_COLUMNS = {
   calledAt: true,
   confirmedAt: true,
   endedAt: true,
+  rejoinedAt: true,
   createdAt: true,
 } as const;
 
@@ -272,13 +274,14 @@ const userData = async (userId: string) => {
     reservations,
     pushSubscriptions,
     sharedCarts,
+    memberBarcodeRedemptions,
     employees,
     memberTier,
     memberTierHistory,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
-      columns: ORDER_COLUMNS,
+      columns: { ...ORDER_COLUMNS, tabletDeviceId: true },
       with: {
         items: { columns: ORDER_ITEM_COLUMNS },
         invoices: { columns: INVOICE_COLUMNS },
@@ -325,6 +328,21 @@ const userData = async (userId: string) => {
       where: eq(schema.sharedCartParticipant.userId, userId),
       columns: SHARED_CART_PARTICIPANT_COLUMNS,
     }),
+    db
+      .select({
+        organizationId: schema.tabletDevice.organizationId,
+        usedAt: schema.memberBarcodeRedemption.createdAt,
+      })
+      .from(schema.memberBarcodeRedemption)
+      .innerJoin(
+        schema.tabletDevice,
+        eq(
+          schema.tabletDevice.id,
+          schema.memberBarcodeRedemption.tabletDeviceId,
+        ),
+      )
+      .where(eq(schema.memberBarcodeRedemption.userId, userId))
+      .orderBy(schema.memberBarcodeRedemption.createdAt),
     db.query.attendanceEmployee.findMany({
       where: eq(schema.attendanceEmployee.userId, userId),
     }),
@@ -401,7 +419,11 @@ const userData = async (userId: string) => {
     profile,
     accounts,
     sessions,
-    orders,
+    orders: orders.map(({ customer, invoices, tabletDeviceId, ...row }) =>
+      tabletDeviceId
+        ? { ...row, invoices: invoices.map(withoutInvoiceBuyer) }
+        : { ...row, customer, invoices },
+    ),
     orderReviews,
     pointTransactions,
     memberTier: memberTier ?? { tier: 'starter' },
@@ -411,6 +433,7 @@ const userData = async (userId: string) => {
     reservations,
     pushSubscriptions,
     sharedCarts,
+    memberBarcodeRedemptions,
     employment: {
       employees,
       shifts,

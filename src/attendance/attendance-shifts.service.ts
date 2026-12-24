@@ -95,6 +95,8 @@ import {
   OVERTIME_REVIEW_MIN_MS,
   punchLeewayMs,
   countedIntervals,
+  countedRequestStatuses,
+  claimedOvertimeStatuses,
   maternalNightWork,
   maternalProtectionPeriods,
   designatedDayKind,
@@ -138,6 +140,7 @@ import {
   loadAgreedHolidays,
   loadHolidaySubstitutes,
 } from './holiday-substitutes.js';
+import { assertNoAnnualLeaveOnDates } from './leave-ledger.js';
 import {
   loadCountedLeaves,
   loadPlannedOvertimeInputs,
@@ -426,11 +429,7 @@ export class AttendanceShiftsService {
               eq(attendanceRequest.organizationId, actor.organizationId),
               inArray(attendanceRequest.shiftId, ids),
               eq(attendanceRequest.kind, 'overtime'),
-              inArray(attendanceRequest.status, [
-                'pending',
-                'approved',
-                'rejected',
-              ]),
+              inArray(attendanceRequest.status, claimedOvertimeStatuses),
             ),
           ),
         this.db
@@ -1265,7 +1264,7 @@ export class AttendanceShiftsService {
         and(
           eq(attendanceRequest.organizationId, actor.organizationId),
           inArray(attendanceRequest.employeeId, employeeIds),
-          eq(attendanceRequest.status, 'approved'),
+          inArray(attendanceRequest.status, countedRequestStatuses),
           eq(attendanceRequest.kind, 'overtime'),
           sql`(${attendanceRequest.emergency} ->> 'makeupStartsAt')::timestamptz < ${to}`,
           sql`(${attendanceRequest.emergency} ->> 'makeupEndsAt')::timestamptz > ${from}`,
@@ -1771,7 +1770,10 @@ export class AttendanceShiftsService {
         .select({ id: attendanceHolidaySubstitute.id })
         .from(attendanceHolidaySubstitute)
         .where(eq(attendanceHolidaySubstitute.shiftId, id));
-      if (substitute)
+      if (substitute) {
+        await assertNoAnnualLeaveOnDates(tx, shift.employeeId, [
+          platformDateString(shift.startsAt),
+        ]);
         await this.setOtherSameDayShiftsKind(
           tx,
           actor,
@@ -1779,6 +1781,7 @@ export class AttendanceShiftsService {
           'workday',
           'holiday',
         );
+      }
       const [{ breaks, dayKind }] = await this.prepareRestore(tx, actor, shift);
       await tx
         .update(attendanceShift)

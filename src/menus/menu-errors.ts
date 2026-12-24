@@ -16,7 +16,6 @@ export const menuErrorCodes = [
   'menuItemListed',
   'menuItemNotFound',
   'menuNotFound',
-  'menuPdfTooLong',
   'menuPdfUnsupportedCharacter',
   'modifierNotFound',
   'offerNotFound',

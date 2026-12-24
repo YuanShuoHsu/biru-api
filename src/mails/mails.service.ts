@@ -19,6 +19,7 @@ import {
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
 import { isLanguage, pickLanguage } from '../common/utils/language.js';
+import { mailSender } from '../common/utils/mail-sender.js';
 import { currencyFormat } from '../common/utils/money.js';
 import { notBanned } from '../common/utils/users.js';
 import type { HygieneTrainingMissedYear } from '../db/schema/attendance.js';
@@ -240,7 +241,7 @@ export class MailsService {
   }
 
   private get supportUrl(): string {
-    return `mailto:${this.configService.get<string>('MAIL_USER')}`;
+    return `mailto:${mailSender(this.configService)}`;
   }
 
   private languageFor(

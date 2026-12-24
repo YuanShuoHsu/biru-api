@@ -3,6 +3,7 @@
     "activeShiftExists": "未退勤のシフトがあります。先に退勤または修正してください。",
     "annualLeaveDeferralInUse": "次の期間で繰り越した特別休暇をすでに使用しているため、繰越協定を取り消せません。",
     "annualLeaveDeferralInvalid": "この特別休暇年度には繰越協定を記録できません。既に協定がある、退職済み、または年度が存在しない可能性があります。",
+    "annualLeaveOnDayOff": "例假日・休息日・国定休日のシフトに特別休暇は使えません。責任者がシフトを取り消すか、承認済みの特別休暇を先に取り下げてください。",
     "attendanceAnnualLeaveNoticeExportTooLarge": "条件に一致する年次有給休暇の通知が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceEmployeeExportTooLarge": "条件に一致する従業員が {max} 件を超えています。絞り込み（在籍状態など）を狭めてから再度エクスポートしてください",
     "attendanceHolidaySubstituteExportTooLarge": "条件に一致する祝日の振替休日が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
@@ -95,6 +96,7 @@
     "overlappingOvertimeExtensions": "延長期間は重複できません。1 期間は連続する 3 か月です。",
     "overlappingShift": "既存シフトと重複しています。",
     "overtimeAgreementRequired": "時間外労働と休息日出勤には労働組合または労使会議の同意が必要です。先に勤怠設定で同意日を入力してください。",
+    "overtimeStarted": "残業がすでに始まっているため、取り消せません。",
     "parentalChildExists": "同じ識別番号の子どもが登録済みです。既存情報を選択してください。",
     "parentalChildInUse": "この子どもの情報は事由別休暇枠で使用されているため削除できません。",
     "parentalChildMismatch": "子どもの情報が従業員または生年月日と一致しません。",
@@ -465,7 +467,6 @@
     "menuItemListed": "この店舗ではすでにこの商品を掲載しています。提供状況を変更してください",
     "menuItemNotFound": "品目が見つかりません。削除された可能性があります",
     "menuNotFound": "メニューが見つかりません。削除された可能性があります",
-    "menuPdfTooLong": "メニューがA4用紙1枚に収まりません。品目・説明・オプションを減らしてからもう一度お試しください",
     "menuPdfUnsupportedCharacter": "メニューPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
     "modifierNotFound": "オプションが見つかりません。削除された可能性があります",
     "offerNotFound": "品目の価格が見つかりません。削除された可能性があります",
@@ -487,6 +488,7 @@
       "allergenList": "アレルゲン：{values}",
       "allergens": "括弧内の表示はそのオプションを選んだ場合のみです。アレルギーについてはスタッフにお尋ねください",
       "beefOrigin": "牛肉の原産地：{values}",
+      "continued": "{name}（続き）",
       "currency": "価格は{currency}表示です",
       "geneticallyModified": "遺伝子組換えを含む",
       "incomplete": "表示情報は未完成です",
@@ -568,7 +570,7 @@
     "idempotencyConflict": "注文内容が変更されました。もう一度送信してください。",
     "inStoreQrCodeRequired": "店内の QR コードを読み取ってご注文ください",
     "invalidTable": "テーブルの QR コードが無効です。テーブルの QR コードを読み取り直してください",
-    "invoicePrinterNotConfigured": "インボイスプリンターが設定されていないため、明細を印刷できません",
+    "invoicePrinterNotConfigured": "インボイスプリンターが設定されていないため、印刷できません",
     "invoicePrinterOffline": "インボイスプリンターがオフラインです。電源とネットワークを確認してからもう一度お試しください",
     "memberEligibleQuantityExceeded": "「{name}」はお一人様1日 {maxValue} 個までです。本日はすでに {purchased} 個ご購入済みのため、あと {remaining} 個ご購入いただけます",
     "menuChanged": "メニューが更新されました。カートの内容をご確認ください",
@@ -611,7 +613,7 @@
     "prepaidTicketMembersOnly": "前売り券を使用するにはログインしてください",
     "prepaidTicketsInsufficient": "「{name}」に使用できる前売り券が足りません。使用枚数を減らしてください",
     "qrCardPdfTooLong": "店舗名が長すぎて、QRコードがカードに収まりません。店舗名を短くしてからもう一度お試しください",
-    "qrCardPdfUnsupportedCharacter": "QRカードPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
+    "qrCardPdfUnsupportedCharacter": "QRカードに印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
     "statusChanged": "注文のステータスが変更されました。ページを更新してもう一度お試しください",
     "tableNumberOutOfRange": "テーブル番号は 1 から店内テーブル数までの範囲で指定してください"
   },
@@ -646,6 +648,7 @@
     "unavailable": "この店舗では現在この前売り券プランを購入できません"
   },
   "qrCards": {
+    "scanForDrinkLabels": "飲料の表示情報はこちら",
     "scanToJoinWaitlist": "QRコードを読み取って順番待ちに登録",
     "scanToOrder": "QRコードを読み取って注文",
     "table": "テーブル {tableNumber}",
@@ -855,6 +858,7 @@
       "received": "入庫",
       "refunded": "返金",
       "refundedQuantity": "返金数量",
+      "remaining": "残量",
       "returnsAt": "復職日",
       "revenue": "売上",
       "revenueExcludingTax": "税抜売上",
@@ -1071,12 +1075,19 @@
   "storePhotos": {
     "storePhotoNotFound": "店舗写真が見つかりません。削除された可能性があります"
   },
+  "memberBarcodes": {
+    "memberBarcodeInvalid": "会員バーコードが正しくありません。スマートフォンのバーコードをもう一度読み取ってください",
+    "memberBarcodeExpired": "会員バーコードの有効期限が切れています。スマートフォンに表示されている最新のバーコードを読み取ってください",
+    "memberBarcodeUsed": "この会員バーコードはすでに使用されています。スマートフォンに表示されている最新のバーコードを読み取ってください"
+  },
   "tablets": {
     "tabletPairingCodeInvalid": "ペアリングコードが正しくないか、有効期限が切れています。タブレットのコードを確認してもう一度お試しください",
     "tabletPairingNotFound": "ペアリングのリクエストが見つからないか、有効期限が切れています。タブレットで新しいコードを表示してください",
     "tabletNotFound": "タブレットが見つからないか、すでに解除されています",
     "tabletNotPaired": "このタブレットはペアリングされていません。もう一度ペアリングしてください",
-    "tabletPurposeNotAllowed": "このタブレットはこの用途に使えません"
+    "tabletPurposeNotAllowed": "このタブレットはこの用途に使えません",
+    "tabletMemberGrantInvalid": "会員確認の有効期限が切れたか、使用済みです。もう一度会員を確認してください",
+    "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください"
   },
   "waitlist": {
     "guest": {

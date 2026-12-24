@@ -34,6 +34,8 @@ import { OrdersService } from './orders.service.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 import { PurchasedTodayService } from './purchased-today.service.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
+import { QrCardPrintService } from './qr-card-print.service.js';
+import { QrCardsService } from './qr-cards.service.js';
 import { UserFrequentItemsController } from './user-frequent-items.controller.js';
 import { UserOrdersController } from './user-orders.controller.js';
 import { UserPurchasedTodayController } from './user-purchased-today.controller.js';
@@ -80,6 +82,8 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     PrepEstimateService,
     PurchasedTodayService,
     QrCardPdfService,
+    QrCardPrintService,
+    QrCardsService,
   ],
   exports: [
     MenuItemSalesService,
@@ -88,6 +92,7 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     OrdersService,
     PrepEstimateService,
     QrCardPdfService,
+    QrCardPrintService,
   ],
 })
 export class OrdersModule {}

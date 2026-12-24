@@ -76,10 +76,12 @@ describe('WaitlistService.seatAtTable', () => {
     {
       endedAt = null,
       organizationId = 'store',
+      rejoinedAt = null,
       userId = null,
     }: {
       endedAt?: Date | null;
       organizationId?: string;
+      rejoinedAt?: Date | null;
       userId?: string | null;
     } = {},
   ) => {
@@ -94,6 +96,7 @@ describe('WaitlistService.seatAtTable', () => {
       status,
       calledAt: status === 'waiting' ? null : new Date(),
       endedAt,
+      rejoinedAt,
       userId,
     });
   };
@@ -182,6 +185,18 @@ describe('WaitlistService.seatAtTable', () => {
 
   it('leaves a ticket skipped more than 30 minutes ago as it is', async () => {
     await seedTicket('skipped', 'noShow', { endedAt: minutesAgo(31) });
+
+    await expect(
+      service.seatAtTable('biru', tableSession(), ['skipped'], null),
+    ).resolves.toEqual({ tickets: [] });
+    expect(await statusOf('skipped')).toBe('noShow');
+  });
+
+  it('leaves a ticket skipped again after rejoining as it is', async () => {
+    await seedTicket('skipped', 'noShow', {
+      endedAt: minutesAgo(5),
+      rejoinedAt: minutesAgo(20),
+    });
 
     await expect(
       service.seatAtTable('biru', tableSession(), ['skipped'], null),
