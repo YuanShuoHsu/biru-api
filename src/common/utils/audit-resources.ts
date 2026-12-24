@@ -47,6 +47,7 @@ import {
 } from '../../db/schema/inventory.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { kitchenStation } from '../../db/schema/kitchen-stations.js';
+import { manualPrintJob } from '../../db/schema/manual-prints.js';
 import {
   menu,
   menuItem,
@@ -147,6 +148,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   checklistTemplateItem,
   equipmentMaintenanceTaskMenuItem,
   invoiceSetting: organizationInvoiceSetting,
+  manualPrintJob,
   offer,
   operatingType: organizationOperatingType,
   orderItem,
@@ -179,6 +181,13 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     equipmentMaintenanceTask: ['equipmentId'],
     equipmentMaintenanceTaskMenuItem: ['taskId'],
     invoiceSetting: ['encryptedHashIv', 'encryptedHashKey'],
+    manualPrintJob: [
+      'createdBy',
+      'errorCode',
+      'finishedAt',
+      'sentAt',
+      'status',
+    ],
     modifier: ['dailyLimitResetOn'],
     offer: ['dailyLimitResetOn'],
     order: ['heldModifierStock', 'heldOfferStock', 'pointsSettledAt'],

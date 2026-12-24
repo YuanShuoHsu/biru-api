@@ -405,6 +405,11 @@
       "yieldQuantity": "완성량: {quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "레시피 PDF로 인쇄할 수 없는 문자가 있습니다: {text}. 텍스트를 수정한 뒤 다시 시도해 주세요",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit} (약 {count} {pieceUnit})",
+      "separator": " : "
+    },
     "recipeYieldUnpaired": "레시피의 생산량과 단위를 함께 설정하세요",
     "shelfLifeDaysOnSourcedIngredient": "원본 레시피로 만드는 재료의 보관 일수는 레시피를 따르므로 레시피에서 설정하세요",
     "sourceRecipeHasMenuItem": "메뉴 품목에 연결된 레시피는 재료의 원본 레시피로 사용할 수 없습니다",

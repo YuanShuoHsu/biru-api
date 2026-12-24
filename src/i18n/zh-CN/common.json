@@ -405,6 +405,11 @@
       "yieldQuantity": "产量：{quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "食谱 PDF 无法印出这些字符：{text}，请修改后重试",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit}（约 {count} {pieceUnit}）",
+      "separator": "："
+    },
     "recipeYieldUnpaired": "食谱的产量与单位必须一起设定",
     "shelfLifeDaysOnSourcedIngredient": "由来源食谱制成的食材以食谱的保存天数为准，请在食谱中设置",
     "sourceRecipeHasMenuItem": "已绑定菜单品项的食谱不能作为食材的来源食谱",

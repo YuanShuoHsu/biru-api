@@ -15,6 +15,26 @@ export const textDots = (value: string): number =>
     0,
   );
 
+// 「160g」這類數字加單位不能拆成兩行，標點也不能落在行首
+const SEGMENTS = /[（「『【]*(?:[\x21-\x7e]+|[^])[、。，．：；！？）」』】]*/gu;
+
+export const wrapText = (value: string): string[] => {
+  const lines = [''];
+  const place = (segment: string) => {
+    const current = lines[lines.length - 1];
+
+    if (textDots(current + segment.trimEnd()) <= LINE_DOTS)
+      lines[lines.length - 1] = current + segment;
+    else if (textDots(segment) > LINE_DOTS)
+      for (const char of segment) place(char);
+    else lines.push(segment.trimStart());
+  };
+
+  for (const [segment] of value.matchAll(SEGMENTS)) place(segment);
+
+  return lines.map((text) => text.trimEnd());
+};
+
 export const line = (value: string) => `<text>${escapeXml(value)}&#10;</text>`;
 
 export const columns = (left: string, right: string) =>

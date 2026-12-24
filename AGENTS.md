@@ -101,7 +101,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/tasks/`：排程工作：保存期限清除、通知、資料匯入
 - `src/inventory/`：供應商、食材、配方、庫存異動、低庫存提醒
 - `src/waitlist/`：候位狀態與號碼牌
-- `src/printers/`：發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態；一種用途可註冊多個列印來源
+- `src/printers/`：發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態，以及手動列印便條；一種用途可註冊多個列印來源
 - `src/store-layout/`：各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）
 - `src/audit/`：異動紀錄：`audit_log` 與 `attendance_audit` 的聯集
 - `src/deleted-records/`：`deleted_record` 的擷取、列表與還原

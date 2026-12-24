@@ -25,6 +25,7 @@ export type AuditSubTable =
   | 'checklistTemplateItem'
   | 'equipmentMaintenanceTaskMenuItem'
   | 'invoiceSetting'
+  | 'manualPrintJob'
   | 'offer'
   | 'operatingType'
   | 'orderItem'
