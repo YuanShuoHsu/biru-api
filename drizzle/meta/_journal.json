@@ -2766,6 +2766,13 @@
       "when": 1798050167801,
       "tag": "0394_member_barcode",
       "breakpoints": true
+    },
+    {
+      "idx": 395,
+      "version": "7",
+      "when": 1798050195409,
+      "tag": "0395_waitlist_rejoin",
+      "breakpoints": true
     }
   ]
 }

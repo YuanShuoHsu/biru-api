@@ -180,6 +180,7 @@ const WAITLIST_TICKET_COLUMNS = {
   calledAt: true,
   confirmedAt: true,
   endedAt: true,
+  rejoinedAt: true,
   createdAt: true,
 } as const;
 

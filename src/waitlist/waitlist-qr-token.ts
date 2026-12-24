@@ -11,7 +11,7 @@ export const WAITLIST_QR_SESSION_COOKIE = siteCookieName(
   'biru_waitlist_qr_session_v2',
 );
 
-type WaitlistQrSession = { expiresAt: Date };
+type WaitlistQrSession = { expiresAt: Date; scannedAt: Date | null };
 
 type IssuedWaitlistQrSession = {
   session: WaitlistQrSession;
@@ -30,14 +30,19 @@ export const isValidWaitlistQrToken = (
 export const issueWaitlistQrSession = (
   organizationId: string,
   qrSecret: string,
+  scannedAt: Date | null = new Date(),
 ): IssuedWaitlistQrSession => {
   const expiresAt = new Date(Date.now() + WAITLIST_QR_SESSION_TTL_MS);
   const payload = Buffer.from(
-    JSON.stringify([organizationId, expiresAt.getTime()]),
+    JSON.stringify([
+      organizationId,
+      expiresAt.getTime(),
+      scannedAt?.getTime() ?? null,
+    ]),
   ).toString('base64url');
 
   return {
-    session: { expiresAt },
+    session: { expiresAt, scannedAt },
     value: `${payload}.${sign(WAITLIST_QR_SESSION_PURPOSE, qrSecret, payload)}`,
   };
 };
@@ -61,14 +66,17 @@ export const verifyWaitlistQrSession = (
   )
     return null;
 
-  const [sessionOrganizationId, expiresAt] = JSON.parse(
+  const [sessionOrganizationId, expiresAt, scannedAt] = JSON.parse(
     Buffer.from(payload, 'base64url').toString(),
-  ) as [string, number];
+  ) as [string, number, (number | null)?];
 
   if (sessionOrganizationId !== organizationId || !(expiresAt > Date.now()))
     return null;
 
-  return { expiresAt: new Date(expiresAt) };
+  return {
+    expiresAt: new Date(expiresAt),
+    scannedAt: scannedAt ? new Date(scannedAt) : null,
+  };
 };
 
 export const setWaitlistQrSessionCookie = (
