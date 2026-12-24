@@ -643,6 +643,17 @@
     "planChanged": "该方案刚刚有变动：现在是付费 {paidQuantity} 张、赠送 {giftQuantity} 张，每张 TWD {unitPrice}，请确认后再购买",
     "unavailable": "该门店目前不能购买此预购券方案"
   },
+  "promotions": {
+    "applicableOrganizationNotFound": "找不到部分所选门店，可能已被删除",
+    "exclusiveTarget": "指定单店独家的商品或分类时，只能适用该门店",
+    "fixedValueNotInteger": "抵扣金额必须是整数",
+    "notFound": "找不到该促销，可能已被删除",
+    "organizationClosed": "所选门店已停业，无法设为适用门店",
+    "percentageTooHigh": "折扣百分比不能超过 100",
+    "scheduleInvalid": "开始时间必须早于结束时间",
+    "targetNotFound": "找不到所选的商品或分类，请刷新后重新选择",
+    "targetsRequired": "请选择适用商品或适用分类"
+  },
   "qrCards": {
     "scanForDrinkLabels": "扫描此处可获得标示信息",
     "scanToJoinWaitlist": "扫描二维码排队取号",

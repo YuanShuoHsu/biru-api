@@ -55,6 +55,7 @@ export const auditResourceEnum = pgEnum('audit_resource', [
   'tablet',
   'catalogItemComboGroup',
   'prepaidPlan',
+  'promotion',
 ]);
 export type AuditResource = (typeof auditResourceEnum.enumValues)[number];
 

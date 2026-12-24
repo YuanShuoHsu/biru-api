@@ -2801,6 +2801,13 @@
       "when": 1798083789604,
       "tag": "0399_attendance_shift_draft",
       "breakpoints": true
+    },
+    {
+      "idx": 400,
+      "version": "7",
+      "when": 1798083789605,
+      "tag": "0400_promotions",
+      "breakpoints": true
     }
   ]
 }

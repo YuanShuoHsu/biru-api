@@ -263,6 +263,7 @@ const createService = (
         ),
       },
       catalogItemComboGroup: { findMany: vi.fn().mockResolvedValue([]) },
+      promotion: { findMany: vi.fn().mockResolvedValue([]) },
       takeawayPackaging: { findFirst: findTakeawayPackaging },
       offer: {
         findMany: vi.fn().mockResolvedValue(
@@ -1231,12 +1232,14 @@ describe('OrderPricingService.quoteOrderItems', () => {
         {
           amount: '199.50',
           prepaidDiscount: '0.00',
+          promotions: [],
           unavailable: null,
           unitPrice: '99.75',
         },
         {
           amount: null,
           prepaidDiscount: null,
+          promotions: null,
           unavailable: {
             code: 'menuChanged',
             message: 'common.orders.menuChanged',
@@ -1246,6 +1249,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
         {
           amount: '99.75',
           prepaidDiscount: '0.00',
+          promotions: [],
           unavailable: null,
           unitPrice: '99.75',
         },
@@ -1302,6 +1306,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
         {
           amount: '285.00',
           prepaidDiscount: '0.00',
+          promotions: [],
           unavailable: null,
           unitPrice: ordered.unitPrice,
         },

@@ -112,6 +112,15 @@ export interface OrderItemAddOnSnapshot {
   listPrice?: string;
 }
 
+export interface OrderItemPromotionSnapshot {
+  promotionId: string;
+  promotionName: string;
+  // 折到的是這行的品項或它的某個加購
+  menuItemId: string;
+  // 每份比沒有這個促銷時少收的金額，已從 unit_price 與加購的 unitPrice 扣掉
+  discount: string;
+}
+
 // https://schema.org/Order
 export const order = pgTable(
   'order',
@@ -269,6 +278,7 @@ export const orderItem = pgTable(
       precision: 10,
       scale: 2,
     }),
+    promotions: jsonb('promotions').$type<OrderItemPromotionSnapshot[]>(),
     participantAvatar: text('participant_avatar').$type<SharedCartAvatar>(),
     participantNickname: text('participant_nickname'),
     ...timestamps,
