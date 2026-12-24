@@ -183,6 +183,104 @@ describe('two-factor plugin', () => {
     expect(rows).toEqual([{ two_factor_enabled: false }]);
   });
 
+  describe('平台管理員登入的第二步', () => {
+    const email = 'root@example.com';
+    let backupCodes: string[];
+    let secret: string;
+
+    const passSecondStep = async (
+      path: string,
+      codeOf: () => string | Promise<string>,
+    ) => {
+      const signIn = await request('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      });
+      expect(await signIn.json()).toMatchObject({ twoFactorRedirect: true });
+      const pending = cookieOf(signIn);
+      if (path === '/two-factor/verify-otp')
+        await request('/two-factor/send-otp', {}, pending);
+      const verified = await request(path, { code: await codeOf() }, pending);
+      expect(verified.status).toBe(200);
+      return cookieOf(verified);
+    };
+
+    const listUsers = (cookie: string) =>
+      runWithAuthHookState(() =>
+        runInAuthTransaction(db, () =>
+          auth.handler(
+            new Request(`${BASE_URL}/api/auth/admin/list-users`, {
+              headers: { cookie, origin: BASE_URL },
+            }),
+          ),
+        ),
+      );
+
+    beforeAll(async () => {
+      const cookie = await signUpAndIn('root');
+      const enabled = (await (
+        await request('/two-factor/enable', { password: PASSWORD }, cookie)
+      ).json()) as { backupCodes: string[]; totpURI: string };
+      backupCodes = enabled.backupCodes;
+      secret = new URL(enabled.totpURI).searchParams.get('secret')!;
+      expect(
+        (
+          await request(
+            '/two-factor/verify-totp',
+            { code: totpOf(secret) },
+            cookie,
+          )
+        ).status,
+      ).toBe(200);
+      await client.query(`update "user" set role = 'admin' where email = $1`, [
+        email,
+      ]);
+    });
+
+    it('驗證器 App 可以進後台', async () => {
+      const cookie = await passSecondStep('/two-factor/verify-totp', () =>
+        totpOf(secret),
+      );
+
+      expect((await listUsers(cookie)).status).toBe(200);
+    });
+
+    it('備用碼可以進後台，用過就失效', async () => {
+      const cookie = await passSecondStep(
+        '/two-factor/verify-backup-code',
+        () => backupCodes[0],
+      );
+
+      expect((await listUsers(cookie)).status).toBe(200);
+
+      const signIn = await request('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      });
+      const reused = await request(
+        '/two-factor/verify-backup-code',
+        { code: backupCodes[0] },
+        cookieOf(signIn),
+      );
+      expect(reused.status).toBe(401);
+    });
+
+    it('Email 驗證碼登得進去，但進不了後台', async () => {
+      sendTwoFactorOtp.mockClear();
+      const cookie = await passSecondStep(
+        '/two-factor/verify-otp',
+        () => (sendTwoFactorOtp.mock.calls[0][0] as { otp: string }).otp,
+      );
+
+      const response = await listUsers(cookie);
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({
+        code: 'TWO_FACTOR_REQUIRED',
+      });
+    });
+  });
+
   describe('Email 驗證碼', () => {
     let twoFactorCookie: string;
 
