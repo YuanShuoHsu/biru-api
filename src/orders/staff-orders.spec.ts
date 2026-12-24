@@ -259,4 +259,24 @@ describe('員工在自己門市點餐', () => {
       ),
     ).toEqual(['guest']);
   });
+
+  it('新客優惠折得比員工折扣少時不預設選', async () => {
+    await employ();
+    await client.exec(
+      `insert into coupon (id, code, is_public, new_customer_only, discount_type, discount_value, discount_currency) values ('hello', 'HELLO', true, true, 'fixed', 20, 'TWD')`,
+    );
+    onTestFinished(async () => {
+      await client.exec(`delete from coupon where id = 'hello'`);
+    });
+    const coupons = new CouponsService(db, new OrderPricingService(db));
+    const suggest = () =>
+      coupons.suggestNewCustomerOffer(SLUG, { items, mode: 'pickup' }, 'amy');
+
+    await expect(suggest()).resolves.toEqual({ code: null });
+
+    await client.exec(
+      `update coupon set discount_value = 30 where id = 'hello'`,
+    );
+    await expect(suggest()).resolves.toEqual({ code: 'HELLO' });
+  });
 });

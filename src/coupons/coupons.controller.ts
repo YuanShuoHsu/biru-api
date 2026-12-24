@@ -19,6 +19,10 @@ import {
   UserCouponResponseDto,
 } from './dto/coupon-response.dto.js';
 import {
+  SuggestNewCustomerOfferDto,
+  SuggestNewCustomerOfferResponseDto,
+} from './dto/suggest-new-customer-offer.dto.js';
+import {
   ValidateCouponDto,
   ValidateCouponResponseDto,
 } from './dto/validate-coupon.dto.js';
@@ -44,6 +48,20 @@ export class CouponsController {
       organizationSlug,
       dto,
       session?.user.id || null,
+    );
+  }
+
+  @Post('new-customer-suggestion')
+  @ApiOperation({ summary: '結帳頁預設選用的新客優惠' })
+  suggestNewCustomerOffer(
+    @Param('organizationSlug') organizationSlug: string,
+    @Body() dto: SuggestNewCustomerOfferDto,
+    @Session() session: UserSession,
+  ): Promise<SuggestNewCustomerOfferResponseDto> {
+    return this.couponsService.suggestNewCustomerOffer(
+      organizationSlug,
+      dto,
+      session.user.id,
     );
   }
 

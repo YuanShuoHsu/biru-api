@@ -2752,6 +2752,13 @@
       "when": 1798050167799,
       "tag": "0392_refund_customer_self_cancelled",
       "breakpoints": true
+    },
+    {
+      "idx": 393,
+      "version": "7",
+      "when": 1798050267799,
+      "tag": "0393_coupon_new_customer_only",
+      "breakpoints": true
     }
   ]
 }
