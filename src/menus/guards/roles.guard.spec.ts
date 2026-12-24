@@ -274,6 +274,21 @@ describe('RolesGuard', () => {
     },
   );
 
+  it('still lets a closed organization revoke a tablet, but not pair a new one', async () => {
+    const guard = guardFor({
+      userRole: 'user',
+      memberRole: 'owner',
+      closed: true,
+    });
+
+    await expect(
+      guard.canActivate(contextFor({ tablet: ['delete'] }, 'DELETE').context),
+    ).resolves.toBe(true);
+    await expect(
+      guard.canActivate(contextFor({ tablet: ['create'] }, 'POST').context),
+    ).rejects.toThrow(/read-only/);
+  });
+
   it('keeps a closed organization read-only for a platform admin', async () => {
     const { context } = contextFor({ menu: ['update'] }, 'PATCH');
 
