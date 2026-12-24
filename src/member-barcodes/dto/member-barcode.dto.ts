@@ -35,13 +35,7 @@ export class MemberBarcodeStatusResponseDto {
   organizationName: string | null;
 }
 
-export class RedeemMemberBarcodeDto {
-  @ApiProperty({ description: '掃到的會員條碼內容' })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(256)
-  token: string;
-
+export class MemberGrantCartDto {
   @ApiProperty({ type: [CreateOrderItemDto] })
   @IsArray()
   @ArrayMinSize(1)
@@ -53,6 +47,14 @@ export class RedeemMemberBarcodeDto {
   @ApiProperty({ enum: orderModeEnum.enumValues })
   @IsEnum(orderModeEnum.enumValues)
   mode: OrderMode;
+}
+
+export class RedeemMemberBarcodeDto extends MemberGrantCartDto {
+  @ApiProperty({ description: '掃到的會員條碼內容' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(256)
+  token: string;
 }
 
 export class TabletMemberGrantResponseDto {
