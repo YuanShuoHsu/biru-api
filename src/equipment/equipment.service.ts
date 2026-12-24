@@ -21,6 +21,7 @@ import {
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import {
+  buildQuickFilterCondition,
   escapeLike,
   localTimeText,
 } from '../common/utils/data-grid-filters.js';
@@ -103,23 +104,23 @@ export class EquipmentService {
     }: EquipmentPaginationQueryDto = {},
     now = new Date(),
   ): Promise<EquipmentListResponseDto> {
-    const quickFilter = `%${escapeLike(quickFilterValue ?? '')}%`;
     const where = and(
       eq(equipment.organizationId, organizationId),
-      quickFilterValue
-        ? or(
-            ilike(equipment.name, quickFilter),
-            ilike(equipment.brand, quickFilter),
-            ilike(equipment.model, quickFilter),
-            ilike(
-              sql`to_char(${equipment.purchasedOn}, 'YYYY/MM/DD')`,
-              quickFilter,
-            ),
-            ilike(equipment.note, quickFilter),
-            ilike(localTimeText(equipment.createdAt), quickFilter),
-            ilike(localTimeText(equipment.updatedAt), quickFilter),
-          )
-        : undefined,
+      buildQuickFilterCondition({
+        fieldMap: {},
+        quickFilterEnums: undefined,
+        quickFilterValue,
+        textConditions: (value) =>
+          [
+            equipment.name,
+            equipment.brand,
+            equipment.model,
+            sql`to_char(${equipment.purchasedOn}, 'YYYY/MM/DD')`,
+            equipment.note,
+            localTimeText(equipment.createdAt),
+            localTimeText(equipment.updatedAt),
+          ].map((column) => ilike(column, `%${escapeLike(value)}%`)),
+      }),
     );
     const hasOverdueTask = exists(
       this.db

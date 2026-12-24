@@ -96,6 +96,7 @@ describe('EquipmentService', () => {
     ['EK43', ['磨豆機']],
     ['2026/01/31', ['磨豆機']],
     ['吧台', ['咖啡機', '磨豆機']],
+    ['2026/03/02 00:30', ['冰箱']],
     ['%', []],
   ])('快速搜尋「%s」只列出符合的設備', async (quickFilterValue, names) => {
     await service.create('biru', {
@@ -106,7 +107,10 @@ describe('EquipmentService', () => {
       note: '吧台左側',
     });
     await service.create('biru', { name: '咖啡機', note: '吧台右側' });
-    await service.create('biru', { name: '冰箱' });
+    const { id } = await service.create('biru', { name: '冰箱' });
+    await client.exec(
+      `update equipment set created_at = '2026-03-01 16:30:00' where id = '${id}'`,
+    );
     await service.create('cafe', { name: '磨豆機', note: '吧台' });
 
     const { data, total } = await service.findAll('biru', { quickFilterValue });
