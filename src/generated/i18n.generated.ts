@@ -340,9 +340,11 @@ export type I18nTranslations = {
             "couponNotFound": string;
             "currencyMixed": string;
             "expired": string;
+            "firstPurchaseCompleted": string;
             "fixedValueNotInteger": string;
             "grantExpired": string;
             "grantInactive": string;
+            "grantNotNewCustomer": string;
             "inUse": string;
             "issueMinSpendRequired": string;
             "itemScopeExclusiveTarget": string;
@@ -351,6 +353,7 @@ export type I18nTranslations = {
             "memberNotFound": string;
             "memberOnly": string;
             "minSubtotal": string;
+            "newCustomerOfferUsed": string;
             "notApplicable": string;
             "notApplicableHere": string;
             "notFound": string;
