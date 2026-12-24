@@ -195,6 +195,7 @@
     "catalogModifierRuleOwnerMismatch": "ブランドのオプションに設定できる条件はブランドのオプションのみ、店舗限定オプションでは同じ店舗の限定グループのオプションも指定できます",
     "catalogModifierSpiceLevelRecommended": "次の商品がこのオプションの辛さをおすすめにしています：{names}。先にこれらの商品のおすすめの辛さを変更してください",
     "catalogModifierSpiceLevelTaken": "このグループには同じ辛さのオプションがすでにあります",
+    "catalogModifiersTooFew": "このグループは商品に紐付いており、オプションが最小選択数より少ないと商品を注文できなくなります。先にオプションを増やすか、最小選択数を減らすか、紐付けを解除してください",
     "catalogPromotionBlocked": "先に次の店舗限定項目をブランド項目に昇格してください：{names}",
     "catalogSectionHasItems": "このカテゴリにはまだ商品があります。先に移動または削除してください",
     "catalogSectionHasSubsections": "このカテゴリにはまだサブカテゴリがあります。先に移動または削除してください",
@@ -342,6 +343,8 @@
     "openedShelfLifeDaysOnSourcedIngredient": "元レシピから作る食材には開封後の保存日数を設定できません",
     "packageRequired": "元レシピのない食材には、包装の価格・内容量・単位を入力してください",
     "packageUnitIncompatible": "内容量の単位と在庫単位に互換性がありません",
+    "pieceUnitNotGram": "1個あたりの目安重量は、グラムで計量する食材にのみ設定できます",
+    "pieceUnpaired": "1個あたりの目安重量と個数の単位は一緒に設定してください",
     "priceHistoryNotFound": "この食材の価格履歴が見つかりません",
     "purchaseFieldsOnSourcedIngredient": "元レシピから作る食材には、包装の価格・内容量・仕入先を設定できません",
     "purchaseOrderEmailFailed": "発注書を仕入先にメール送信できませんでした。発注書は下書きのままです。しばらくしてからもう一度お試しください",
@@ -387,6 +390,7 @@
     "recipeModifierTaken": "このオプションにはすでにレシピがあります",
     "recipeNotFound": "レシピが見つかりません。削除された可能性があります",
     "recipePdf": {
+      "approximatePieces": "約 {count} {unit}",
       "costPerServing": "1人前の原価：{cost}",
       "empty": "レシピはまだありません",
       "grossMargin": "粗利率：{rate}",
@@ -1076,6 +1080,11 @@
     "tabletMemberGrantInvalid": "会員確認の有効期限が切れたか、使用済みです。もう一度会員を確認してください",
     "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください",
     "tabletMemberApprovalNotFound": "この承認は期限切れか、すでに完了しています。タブレットで QR コードを再発行してください"
+  },
+  "users": {
+    "cannotResetOwnTwoFactor": "自分自身の2段階認証はリセットできません。別のプラットフォーム管理者に依頼してください",
+    "nothingToReset": "このアカウントには、リセットする2段階認証もパスキーもありません",
+    "userNotFound": "ユーザーが見つかりません"
   },
   "waitlist": {
     "guest": {
