@@ -13,10 +13,7 @@ import { toLanguage } from '../common/utils/language.js';
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
-import {
-  ApiQrCardPdf,
-  qrCardPdfFile,
-} from '../orders/qr-card-pdf.decorator.js';
+import { qrCardPdfFile } from '../orders/qr-card-pdf.decorator.js';
 
 import { BreakEvenReportService } from './break-even-report.service.js';
 import { CustomerReportService } from './customer-report.service.js';
@@ -57,6 +54,7 @@ import {
   StaffMealReportPageQueryDto,
   StaffMealReportQueryDto,
   StaffMealReportResponseDto,
+  StaffMealRosterQueryDto,
 } from './dto/staff-meal-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
@@ -210,11 +208,12 @@ export class ReportsController {
     summary:
       '下載員工就食名單 PDF（A4）：每位員工一列並留簽名欄，後面附每次點餐的電子簽章時間、品項與成本',
   })
-  @ApiQrCardPdf()
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
   async findStaffMealRosterPdf(
     @OrganizationId() organizationId: string,
     @Param('organizationSlug') organizationSlug: string,
-    @Query() { month }: StaffMealReportQueryDto,
+    @Query() { month }: StaffMealRosterQueryDto,
     @I18nLang() lang: string,
   ): Promise<StreamableFile> {
     return qrCardPdfFile(

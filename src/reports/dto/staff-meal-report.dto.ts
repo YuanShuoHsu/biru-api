@@ -6,12 +6,24 @@ import {
 
 import { IsIn, IsOptional, Matches } from 'class-validator';
 
+import { languagesEnum } from '../../db/schema/enums.js';
+
 import { ReportPageQueryDto } from './report-page-query.dto.js';
 
 export class StaffMealReportQueryDto {
   @ApiProperty({ description: '供餐月份', example: '2026-10' })
   @Matches(/^20\d{2}-(0[1-9]|1[0-2])$/)
   month: string;
+}
+
+export class StaffMealRosterQueryDto extends StaffMealReportQueryDto {
+  // 語言由 nestjs-i18n 解析；驗證會擋掉 DTO 沒有的參數，所以要列出來
+  @ApiPropertyOptional({
+    enum: languagesEnum.enumValues,
+    description: '未帶或不支援時依 x-lang、Accept-Language',
+  })
+  @IsOptional()
+  lang?: string;
 }
 
 export const STAFF_MEAL_REPORT_STRING_FILTER_FIELDS = ['employeeName'] as const;
