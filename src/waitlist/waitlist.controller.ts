@@ -226,7 +226,6 @@ export class WaitlistController {
       tablet ? null : session?.user.id || null,
       toLanguage(lang),
       idempotencyKey,
-      false,
       qrSessionValue,
       tablet,
     );
@@ -238,34 +237,6 @@ export class WaitlistController {
     if (renewed) setWaitlistQrSessionCookie(res, renewed);
 
     return ticket;
-  }
-
-  @Post('tickets/admin')
-  @Roles({ waitlist: ['update'] }, 'organizationSlug')
-  @Audit('waitlistTicket', { response: true })
-  @ApiHeader({
-    description: '同一次登記重試請帶同一把鍵，重送會回傳既有號碼牌',
-    name: 'Idempotency-Key',
-    required: false,
-  })
-  @ApiOperation({
-    summary: '店員代客登記候位',
-    description: '不受暫停取號與營業時間限制',
-  })
-  createTicketByStaff(
-    @Param('organizationSlug') organizationSlug: string,
-    @Body() dto: StaffWaitlistTicketDto,
-    @IdempotencyKey() idempotencyKey: string | null,
-    @I18nLang() lang: string,
-  ): Promise<WaitlistTicketResponseDto> {
-    return this.waitlistService.createTicket(
-      organizationSlug,
-      dto,
-      null,
-      dto.lang ?? toLanguage(lang),
-      idempotencyKey,
-      true,
-    );
   }
 
   @Get('tickets')

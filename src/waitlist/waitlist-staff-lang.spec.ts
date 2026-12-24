@@ -9,6 +9,8 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { OrderQrService } from '../orders/order-qr.service.js';
 
+import type { PairedTablet } from '../tablets/tablets.service.js';
+
 import { WaitlistService } from './waitlist.service.js';
 
 describe('WaitlistService staff ticket language', () => {
@@ -57,7 +59,10 @@ describe('WaitlistService staff ticket language', () => {
   };
 
   const takeTicket = () =>
-    service.createTicket('biru', dto, null, 'ja', null, true);
+    service.createTicket('biru', dto, null, 'ja', null, undefined, {
+      organizationId: 'store',
+      purpose: 'waitlist',
+    } as PairedTablet);
 
   const storedLocale = async (id: string) =>
     (

@@ -10,6 +10,8 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { OrderQrService } from '../orders/order-qr.service.js';
 
+import type { PairedTablet } from '../tablets/tablets.service.js';
+
 import { WaitlistService } from './waitlist.service.js';
 
 describe('WaitlistService.createTicket number after midnight', () => {
@@ -61,7 +63,8 @@ describe('WaitlistService.createTicket number after midnight', () => {
       null,
       'zh-TW',
       null,
-      true,
+      undefined,
+      { organizationId: 'store', purpose: 'waitlist' } as PairedTablet,
     );
 
   const seedYesterday = (

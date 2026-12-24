@@ -1102,6 +1102,7 @@
       "waitlistPhoneInQueue": "This phone number is already on the waitlist.",
       "waitlistQrRequired": "Please scan the QR code in the store to take a number.",
       "waitlistQrSessionNotFound": "Please scan the QR code in the store to take a number.",
+      "waitlistReservedToday": "You already have a reservation here today, so you don't need a number. When you arrive, go to your reserved table and scan its QR code to check in.",
       "waitlistTicketNotFound": "We couldn't find this ticket. Please take a new number.",
       "waitlistTicketOffBoard": "This ticket can no longer be restored. Please take a new number.",
       "waitlistTransitionInvalid": "This ticket has changed. Please refresh the page."
@@ -1110,7 +1111,7 @@
       "waitlistClosed": "The store is closed, so the waitlist isn't open.",
       "waitlistCutoff": "It's close to closing time, so guests can no longer join the waitlist.",
       "waitlistDisabled": "The walk-in waitlist is off for this store.",
-      "waitlistGroupChanged": "The party size groups changed after this ticket ended, so it can't go back into the queue. Add the party as a new ticket.",
+      "waitlistGroupChanged": "The party size groups changed after this ticket ended, so it can't go back into the queue. Ask the guest to take a new number.",
       "waitlistGroupsInUse": "Party size groups can't change while tickets are waiting or called. Seat, skip or cancel them first.",
       "waitlistGroupsInvalid": "Party size groups must start at 1 and be continuous without overlaps.",
       "waitlistIdempotencyConflict": "The earlier attempt was already registered with different details. Check the waitlist instead of registering again.",
@@ -1118,8 +1119,9 @@
       "waitlistPhoneInQueue": "This phone number is already on the waitlist.",
       "waitlistQrRequired": "Guests must scan the QR code in the store to take a number.",
       "waitlistQrSessionNotFound": "The QR code session wasn't found or has expired.",
+      "waitlistReservedToday": "This member already has a reservation today, so they don't need a number.",
       "waitlistTicketNotFound": "The ticket wasn't found. Please refresh.",
-      "waitlistTicketOffBoard": "This ticket is no longer on today's board, so it can't go back into the queue. Add the party as a new ticket.",
+      "waitlistTicketOffBoard": "This ticket is no longer on today's board, so it can't go back into the queue. Ask the guest to take a new number.",
       "waitlistTransitionInvalid": "This ticket has changed. Please refresh."
     }
   }

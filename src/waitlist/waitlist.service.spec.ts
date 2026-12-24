@@ -94,7 +94,7 @@ describe('WaitlistService.createTicket', () => {
       const { db, service } = createService({ openingHours, tableNumbers });
 
       await expect(
-        service.createTicket('slug', dto, null, 'zh-TW', null, false),
+        service.createTicket('slug', dto, null, 'zh-TW', null),
       ).rejects.toThrow(code);
       expect(db.transaction).not.toHaveBeenCalled();
     },
@@ -112,7 +112,7 @@ describe('WaitlistService.createTicket', () => {
     });
 
     await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', null, false, qrSession),
+      service.createTicket('slug', dto, null, 'zh-TW', null, qrSession),
     ).rejects.toThrow('waitlistClosed');
     expect(db.transaction).not.toHaveBeenCalled();
   });
@@ -124,15 +124,7 @@ describe('WaitlistService.createTicket', () => {
       db.transaction.mockRejectedValue(new Error('reached transaction'));
 
       await expect(
-        service.createTicket(
-          'slug',
-          dto,
-          null,
-          'zh-TW',
-          null,
-          false,
-          qrSession,
-        ),
+        service.createTicket('slug', dto, null, 'zh-TW', null, qrSession),
       ).rejects.toThrow('reached transaction');
     },
   );
@@ -147,7 +139,6 @@ describe('WaitlistService.createTicket', () => {
         null,
         'zh-TW',
         null,
-        false,
         qrSession,
       ),
     ).rejects.toThrow('waitlistPartySizeUnavailable');
@@ -184,7 +175,7 @@ describe('WaitlistService.createTicket', () => {
     const { db, service } = createService({ qrSecret });
 
     await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', null, false, value()),
+      service.createTicket('slug', dto, null, 'zh-TW', null, value()),
     ).rejects.toThrow('waitlistQrRequired');
     expect(db.transaction).not.toHaveBeenCalled();
   });
@@ -202,7 +193,6 @@ describe('WaitlistService.createTicket', () => {
         null,
         'zh-TW',
         null,
-        false,
         issueWaitlistQrSession('org', 'rotated-secret').value,
       ),
     ).rejects.toThrow('reached transaction');
@@ -221,7 +211,6 @@ describe('WaitlistService.createTicket', () => {
         null,
         'zh-TW',
         null,
-        false,
         qrSession,
         tablet as PairedTablet,
       ),
@@ -240,7 +229,7 @@ describe('WaitlistService.createTicket', () => {
     db.transaction.mockRejectedValue(new Error('reached transaction'));
 
     await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', null, false, undefined, {
+      service.createTicket('slug', dto, null, 'zh-TW', null, undefined, {
         organizationId: 'org',
         purpose: 'waitlist',
       } as PairedTablet),
@@ -261,7 +250,7 @@ describe('WaitlistService.createTicket', () => {
     });
 
     await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', 'key', false),
+      service.createTicket('slug', dto, null, 'zh-TW', 'key'),
     ).resolves.toMatchObject({ id: 't', ticketNumber: 'A001' });
     expect(db.transaction).not.toHaveBeenCalled();
   });
@@ -294,7 +283,6 @@ describe('WaitlistService.createTicket', () => {
         null,
         'zh-TW',
         'key',
-        false,
       );
 
       if (outcome === 'resolves')
@@ -342,7 +330,10 @@ describe('WaitlistService.createTicket', () => {
     });
 
     vi.setSystemTime(new Date('2026-10-06T15:59:59Z'));
-    await service.createTicket('slug', dto, null, 'zh-TW', null, true);
+    await service.createTicket('slug', dto, null, 'zh-TW', null, undefined, {
+      organizationId: 'org',
+      purpose: 'waitlist',
+    } as PairedTablet);
     vi.setSystemTime(new Date('2026-10-06T04:00:00Z'));
 
     expect(values).toHaveBeenCalledWith(
@@ -376,50 +367,8 @@ describe('WaitlistService.createTicket', () => {
         null,
         'zh-TW',
         'key',
-        false,
       ),
     ).resolves.toMatchObject({ id: 't' });
-  });
-});
-
-describe('WaitlistService.createTicket by staff', () => {
-  beforeAll(() => {
-    vi.useFakeTimers({ now: new Date('2026-10-06T04:00:00Z') });
-  });
-
-  afterAll(() => {
-    vi.useRealTimers();
-  });
-
-  it.each([
-    ['closed', NEVER_OPEN],
-    ['cutoff', CLOSING_SOON],
-  ])('passes the %s check through to numbering', async (_, openingHours) => {
-    const { db, service } = createService({ openingHours });
-    db.transaction.mockRejectedValue(new Error('reached transaction'));
-
-    await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', null, true),
-    ).rejects.toThrow('reached transaction');
-  });
-
-  it('does not require a QR session', async () => {
-    const { db, service } = createService({});
-    db.transaction.mockRejectedValue(new Error('reached transaction'));
-
-    await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', null, true),
-    ).rejects.toThrow('reached transaction');
-    expect(db.query.organizationQrSecret.findFirst).not.toHaveBeenCalled();
-    expect(db.query.organizationSpecialHours.findMany).not.toHaveBeenCalled();
-  });
-
-  it('still rejects when the store has no dine-in tables', async () => {
-    const { service } = createService({ tableNumbers: [] });
-
-    await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', null, true),
-    ).rejects.toThrow('waitlistDisabled');
   });
 });
 

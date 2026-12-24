@@ -1218,6 +1218,7 @@ export type I18nTranslations = {
                 "waitlistPhoneInQueue": string;
                 "waitlistQrRequired": string;
                 "waitlistQrSessionNotFound": string;
+                "waitlistReservedToday": string;
                 "waitlistTicketNotFound": string;
                 "waitlistTicketOffBoard": string;
                 "waitlistTransitionInvalid": string;
@@ -1234,6 +1235,7 @@ export type I18nTranslations = {
                 "waitlistPhoneInQueue": string;
                 "waitlistQrRequired": string;
                 "waitlistQrSessionNotFound": string;
+                "waitlistReservedToday": string;
                 "waitlistTicketNotFound": string;
                 "waitlistTicketOffBoard": string;
                 "waitlistTransitionInvalid": string;
