@@ -1156,6 +1156,17 @@ export type I18nTranslations = {
                 "spilled": string;
             };
         };
+        "reservations": {
+            "reservationCheckInUnavailable": string;
+            "reservationLimitReached": string;
+            "reservationNotFound": string;
+            "reservationNotModifiable": string;
+            "reservationSameDayExists": string;
+            "reservationSlotFull": string;
+            "reservationSlotUnavailable": string;
+            "reservationSuspended": string;
+            "reservationTransitionInvalid": string;
+        };
         "sharedCarts": {
             "anonymousNickname": string;
             "avatars": {

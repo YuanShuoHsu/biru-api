@@ -1,5 +1,8 @@
 import {
+  canModifyReservation,
+  checkInOpensAt,
   exceededHoldingLimit,
+  heldUntil,
   isBookableDate,
   reservationSlots,
 } from './reservation-rules.js';
@@ -182,6 +185,52 @@ describe('reservation slots', () => {
     expect(times(slots).at(0)).toBe('18:00');
     expect(times(slots).at(-1)).toBe('00:00');
     expect(slots.at(-1)!.endAt).toEqual(at('2026-12-21T02:00:00'));
+  });
+});
+
+describe('slots of a store open around the clock', () => {
+  const allDay = (date: string, next: string) => ({
+    closesAt: at(`${next}T00:00:00`),
+    opensAt: at(`${date}T00:00:00`),
+  });
+  const slotsFor = (partySize: number, nextDayOpenings = true) =>
+    reservationSlots({
+      nextDayOpenings: nextDayOpenings
+        ? [allDay('2026-12-22', '2026-12-23')]
+        : [],
+      now: earlyMorning,
+      openings: [allDay('2026-12-21', '2026-12-22')],
+      partySize,
+      serviceDate: '2026-12-21',
+    });
+
+  it('lets a group dine past midnight into the next opening', () => {
+    expect(times(slotsFor(2)).at(-1)).toBe('23:30');
+    expect(slotsFor(2)).toHaveLength(48);
+    expect(times(slotsFor(2, false)).at(-1)).toBe('22:00');
+  });
+
+  it('occupies the table of a single diner only until midnight', () => {
+    expect(slotsFor(1).at(-1)).toEqual({
+      endAt: at('2026-12-22T00:00:00'),
+      startAt: at('2026-12-21T23:30:00'),
+    });
+  });
+});
+
+describe('times around the start', () => {
+  const startAt = at('2026-12-20T12:00:00');
+
+  it('stops changes from 2 hours before', () => {
+    expect(canModifyReservation(startAt, at('2026-12-20T10:00:00'))).toBe(true);
+    expect(canModifyReservation(startAt, at('2026-12-20T10:00:01'))).toBe(
+      false,
+    );
+  });
+
+  it('opens check-in 15 minutes before and holds the table for 10 minutes', () => {
+    expect(checkInOpensAt(startAt)).toEqual(at('2026-12-20T11:45:00'));
+    expect(heldUntil(startAt)).toEqual(at('2026-12-20T12:10:00'));
   });
 });
 
