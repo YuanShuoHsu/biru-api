@@ -47,6 +47,13 @@ export class ReservationAvailabilityQueryDto {
   @IsInt()
   @Min(1)
   partySize: number;
+
+  @ApiPropertyOptional({
+    description: '修改訂位時帶自己的訂位，原本占用的桌位視為可訂',
+  })
+  @IsOptional()
+  @IsString()
+  reservationId?: string;
 }
 
 export class ReservationDatesResponseDto {
