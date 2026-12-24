@@ -1,0 +1,786 @@
+import { randomUUID } from 'node:crypto';
+
+import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+
+import { and, asc, eq, gt, gte, inArray, lt, ne, or } from 'drizzle-orm';
+
+import {
+  DAY_MS,
+  platformDateString,
+  platformDayNumber,
+} from '../common/constants/timezone.js';
+import { openingCalendar } from '../common/utils/opening-hours.js';
+import { organizationClosedError } from '../common/utils/organization-closure.js';
+import {
+  findSpecialHours,
+  organizationNotFoundError,
+} from '../common/utils/organizations.js';
+import {
+  diningTable,
+  diningTableCombination,
+} from '../db/schema/dining-tables.js';
+import { organization } from '../db/schema/organizations.js';
+import {
+  RESERVATION_ACTIVE_STATUSES,
+  reservation,
+  reservationTable,
+} from '../db/schema/reservations.js';
+import { user } from '../db/schema/users.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  RESERVATION_UPDATED_EVENT,
+  type ReservationChange,
+  type ReservationUpdatedEvent,
+} from '../events/reservation-updated.event.js';
+import { OrderQrService } from '../orders/order-qr.service.js';
+
+import type {
+  CreateReservationDto,
+  MyReservationsResponseDto,
+  ReservationAvailabilityQueryDto,
+  ReservationAvailabilityResponseDto,
+  ReservationDatesResponseDto,
+  ReservationResponseDto,
+  ReservationTableStatusResponseDto,
+  UpdateReservationDto,
+} from './dto/reservation.dto.js';
+import {
+  NO_SHOW_HISTORY_MONTHS,
+  noShowPoints,
+  noShowSuspendedUntil,
+} from './no-show-penalty.js';
+import {
+  badRequestError,
+  conflictError,
+  forbiddenError,
+  notFoundError,
+} from './reservation-errors.js';
+import {
+  BOOKING_HORIZON_DAYS,
+  canModifyReservation,
+  checkInOpensAt,
+  exceededHoldingLimit,
+  heldUntil,
+  type ReservationSlot,
+  reservationSlots,
+} from './reservation-rules.js';
+import {
+  assignTables,
+  maxReservablePartySize,
+  occupancyDuring,
+} from './table-assignment.js';
+
+type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
+type Db = Pick<DrizzleDB, 'query' | 'select'>;
+
+type BookingOrganization = {
+  closedAt: Date | null;
+  id: string;
+  openingHours: string | null;
+};
+
+const LONGEST_MONTH_MS = 31 * DAY_MS;
+
+const responseRelations = {
+  organization: { columns: { name: true, slug: true } },
+  tables: { columns: { tableNumber: true } },
+} as const;
+
+const maskName = (name: string): string => `${Array.from(name)[0]}＊＊`;
+
+@Injectable()
+export class ReservationsService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly eventEmitter: EventEmitter2,
+    private readonly orderQrService: OrderQrService,
+  ) {}
+
+  private async findOrganization(slug: string): Promise<BookingOrganization> {
+    const org = await this.db.query.organization.findFirst({
+      where: eq(organization.slug, slug),
+      columns: { closedAt: true, id: true, openingHours: true },
+    });
+    if (!org) throw organizationNotFoundError();
+
+    return org;
+  }
+
+  private emit(
+    change: ReservationChange,
+    { id, organizationId }: { id: string; organizationId: string },
+  ): void {
+    this.eventEmitter.emit(RESERVATION_UPDATED_EVENT, {
+      change,
+      organizationId,
+      reservationId: id,
+    } satisfies ReservationUpdatedEvent);
+  }
+
+  private async calendarOf(
+    db: Db,
+    { id, openingHours }: BookingOrganization,
+    from: Date,
+    through: Date,
+  ) {
+    return openingCalendar(
+      openingHours,
+      await findSpecialHours(db, id, from, through),
+    );
+  }
+
+  private async findTables(db: Db, organizationId: string) {
+    const [tables, combinations] = await Promise.all([
+      db.query.diningTable.findMany({
+        where: eq(diningTable.organizationId, organizationId),
+        columns: { maxPartySize: true, minPartySize: true, tableNumber: true },
+      }),
+      db.query.diningTableCombination.findMany({
+        where: eq(diningTableCombination.organizationId, organizationId),
+        columns: { tableNumbers: true },
+      }),
+    ]);
+
+    return {
+      combinations: combinations.map(({ tableNumbers }) => tableNumbers),
+      tables,
+    };
+  }
+
+  private findOccupancies(
+    db: Db,
+    organizationId: string,
+    { endAt, startAt }: ReservationSlot,
+    exceptReservationId?: string,
+  ) {
+    return db
+      .select({
+        endAt: reservationTable.endAt,
+        startAt: reservationTable.startAt,
+        tableNumber: reservationTable.tableNumber,
+      })
+      .from(reservationTable)
+      .where(
+        and(
+          eq(reservationTable.organizationId, organizationId),
+          inArray(reservationTable.status, [...RESERVATION_ACTIVE_STATUSES]),
+          lt(reservationTable.startAt, endAt),
+          gt(reservationTable.endAt, startAt),
+          exceptReservationId
+            ? ne(reservationTable.reservationId, exceptReservationId)
+            : undefined,
+        ),
+      );
+  }
+
+  private slotsOn(
+    calendar: ReturnType<typeof openingCalendar>,
+    serviceDate: string,
+    partySize: number,
+    now: Date,
+  ): ReservationSlot[] {
+    const day = Date.parse(serviceDate) / DAY_MS;
+
+    return reservationSlots({
+      nextDayOpenings: calendar.openingIntervals(day + 1),
+      now,
+      openings: calendar.openingIntervals(day),
+      partySize,
+      serviceDate,
+    });
+  }
+
+  async findDates(
+    organizationSlug: string,
+  ): Promise<ReservationDatesResponseDto> {
+    const org = await this.findOrganization(organizationSlug);
+    const now = new Date();
+    const [calendar, { combinations, tables }] = await Promise.all([
+      this.calendarOf(
+        this.db,
+        org,
+        now,
+        new Date(now.getTime() + BOOKING_HORIZON_DAYS * DAY_MS),
+      ),
+      this.findTables(this.db, org.id),
+    ]);
+    const maxPartySize = org.closedAt
+      ? 0
+      : maxReservablePartySize({ combinations, tables });
+    if (!maxPartySize) return { dates: [], maxPartySize };
+
+    const today = platformDayNumber(now.getTime());
+
+    return {
+      dates: Array.from(
+        { length: BOOKING_HORIZON_DAYS + 1 },
+        (_, daysAhead) => today + daysAhead,
+      )
+        .filter((day) => calendar.isOpenOn(day))
+        .map((day) => new Date(day * DAY_MS).toISOString().slice(0, 10)),
+      maxPartySize,
+    };
+  }
+
+  async findAvailability(
+    organizationSlug: string,
+    { date, partySize }: ReservationAvailabilityQueryDto,
+  ): Promise<ReservationAvailabilityResponseDto> {
+    const org = await this.findOrganization(organizationSlug);
+    if (org.closedAt) return { slots: [] };
+
+    const dayStart = new Date(date);
+    const slots = this.slotsOn(
+      await this.calendarOf(
+        this.db,
+        org,
+        dayStart,
+        new Date(dayStart.getTime() + DAY_MS),
+      ),
+      date,
+      partySize,
+      new Date(),
+    );
+    if (!slots.length) return { slots: [] };
+
+    const [{ combinations, tables }, occupancies] = await Promise.all([
+      this.findTables(this.db, org.id),
+      this.findOccupancies(this.db, org.id, {
+        endAt: new Date(Math.max(...slots.map(({ endAt }) => endAt.getTime()))),
+        startAt: slots[0].startAt,
+      }),
+    ]);
+
+    return {
+      slots: slots.map((slot) => ({
+        available:
+          'tableNumbers' in
+          assignTables({
+            ...occupancyDuring(slot, occupancies, tables),
+            combinations,
+            partySize,
+            tables,
+          }),
+        startAt: slot.startAt,
+      })),
+    };
+  }
+
+  private async findSuspendedUntil(
+    db: Db,
+    userId: string,
+    now: Date,
+  ): Promise<Date | null> {
+    const incidents = await db.query.reservation.findMany({
+      where: and(
+        eq(reservation.userId, userId),
+        or(
+          eq(reservation.status, 'noShow'),
+          and(
+            eq(reservation.status, 'cancelled'),
+            eq(reservation.cancelReason, 'customer'),
+          ),
+        ),
+        gte(
+          reservation.endedAt,
+          new Date(now.getTime() - NO_SHOW_HISTORY_MONTHS * LONGEST_MONTH_MS),
+        ),
+      ),
+      columns: {
+        cancelledAt: true,
+        cancelReason: true,
+        endedAt: true,
+        startAt: true,
+        status: true,
+      },
+    });
+
+    return noShowSuspendedUntil(
+      incidents.flatMap((incident) => {
+        const points = noShowPoints(incident);
+
+        return points && incident.endedAt
+          ? [{ points, recordedAt: incident.endedAt }]
+          : [];
+      }),
+      now,
+    );
+  }
+
+  // 門市與會員都鎖住，同一張桌、同一位會員的持有上限才不會被同時送出的訂位越過
+  private async lockForBooking(
+    tx: Tx,
+    organizationId: string,
+    userId: string,
+  ): Promise<void> {
+    await tx
+      .select({ id: organization.id })
+      .from(organization)
+      .where(eq(organization.id, organizationId))
+      .for('no key update');
+    await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.id, userId))
+      .for('no key update');
+  }
+
+  private async plan(
+    tx: Tx,
+    org: BookingOrganization,
+    userId: string,
+    { partySize, startAt }: { partySize: number; startAt: Date },
+    now: Date,
+    exceptReservationId?: string,
+  ) {
+    const calendar = await this.calendarOf(
+      tx,
+      org,
+      new Date(startAt.getTime() - DAY_MS),
+      new Date(startAt.getTime() + DAY_MS),
+    );
+    // 跨午夜營業時，凌晨的時段屬於前一天
+    const [found] = [startAt, new Date(startAt.getTime() - DAY_MS)].flatMap(
+      (date) => {
+        const serviceDate = platformDateString(date);
+        const slot = this.slotsOn(calendar, serviceDate, partySize, now).find(
+          (candidate) => candidate.startAt.getTime() === startAt.getTime(),
+        );
+
+        return slot ? [{ serviceDate, slot }] : [];
+      },
+    );
+    if (!found) throw badRequestError('reservationSlotUnavailable');
+
+    const { serviceDate, slot } = found;
+    const held = await tx.query.reservation.findMany({
+      where: and(
+        eq(reservation.userId, userId),
+        eq(reservation.status, 'booked'),
+        gt(reservation.startAt, now),
+        exceptReservationId
+          ? ne(reservation.id, exceptReservationId)
+          : undefined,
+      ),
+      columns: { organizationId: true, serviceDate: true },
+    });
+    const limit = exceededHoldingLimit(held, {
+      organizationId: org.id,
+      serviceDate,
+    });
+    if (limit)
+      throw conflictError(
+        limit === 'sameStoreDay'
+          ? 'reservationSameDayExists'
+          : 'reservationLimitReached',
+      );
+
+    const { combinations, tables } = await this.findTables(tx, org.id);
+    const assignment = assignTables({
+      ...occupancyDuring(
+        slot,
+        await this.findOccupancies(tx, org.id, slot, exceptReservationId),
+        tables,
+      ),
+      combinations,
+      partySize,
+      tables,
+    });
+    if (!('tableNumbers' in assignment))
+      throw conflictError('reservationSlotFull');
+
+    return { ...slot, serviceDate, tableNumbers: assignment.tableNumbers };
+  }
+
+  private async occupy(
+    tx: Tx,
+    {
+      endAt,
+      id,
+      organizationId,
+      startAt,
+      tableNumbers,
+    }: ReservationSlot & {
+      id: string;
+      organizationId: string;
+      tableNumbers: number[];
+    },
+  ): Promise<void> {
+    await tx.insert(reservationTable).values(
+      tableNumbers.map((tableNumber) => ({
+        endAt,
+        id: randomUUID(),
+        organizationId,
+        reservationId: id,
+        startAt,
+        status: 'booked' as const,
+        tableNumber,
+      })),
+    );
+  }
+
+  async create(
+    organizationSlug: string,
+    userId: string,
+    { name, note, partySize, phoneNumber, startAt }: CreateReservationDto,
+    idempotencyKey: string | null,
+  ): Promise<ReservationResponseDto> {
+    const org = await this.findOrganization(organizationSlug);
+
+    const { created, id } = await this.db.transaction(async (tx) => {
+      await this.lockForBooking(tx, org.id, userId);
+
+      const replayed =
+        idempotencyKey &&
+        (await tx.query.reservation.findFirst({
+          where: and(
+            eq(reservation.userId, userId),
+            eq(reservation.idempotencyKey, idempotencyKey),
+          ),
+          columns: { id: true },
+        }));
+      if (replayed) return { created: false, id: replayed.id };
+
+      if (org.closedAt) throw organizationClosedError();
+
+      const now = new Date();
+      const suspendedUntil = await this.findSuspendedUntil(tx, userId, now);
+      if (suspendedUntil)
+        throw forbiddenError('reservationSuspended', { suspendedUntil });
+
+      const { tableNumbers, ...slot } = await this.plan(
+        tx,
+        org,
+        userId,
+        { partySize, startAt: new Date(startAt) },
+        now,
+      );
+      const id = randomUUID();
+      await tx.insert(reservation).values({
+        ...slot,
+        id,
+        idempotencyKey,
+        name,
+        note: note || null,
+        organizationId: org.id,
+        partySize,
+        phoneNumber,
+        userId,
+      });
+      await this.occupy(tx, {
+        ...slot,
+        id,
+        organizationId: org.id,
+        tableNumbers,
+      });
+
+      return { created: true, id };
+    });
+
+    if (created) this.emit('booked', { id, organizationId: org.id });
+
+    return this.findOwn(organizationSlug, userId, id);
+  }
+
+  async update(
+    organizationSlug: string,
+    userId: string,
+    id: string,
+    { note, startAt, ...changes }: UpdateReservationDto,
+  ): Promise<ReservationResponseDto> {
+    const org = await this.findOrganization(organizationSlug);
+
+    const rescheduled = await this.db.transaction(async (tx) => {
+      await this.lockForBooking(tx, org.id, userId);
+
+      const existing = await tx.query.reservation.findFirst({
+        where: and(
+          eq(reservation.id, id),
+          eq(reservation.organizationId, org.id),
+          eq(reservation.userId, userId),
+        ),
+      });
+      if (!existing) throw notFoundError('reservationNotFound');
+
+      const now = new Date();
+      if (
+        existing.status !== 'booked' ||
+        !canModifyReservation(existing.startAt, now)
+      )
+        throw conflictError('reservationNotModifiable');
+
+      const contact = {
+        ...changes,
+        ...(note !== undefined && { note: note || null }),
+      };
+      const next = {
+        partySize: changes.partySize ?? existing.partySize,
+        startAt: startAt ? new Date(startAt) : existing.startAt,
+      };
+      const movesDate = next.startAt.getTime() !== existing.startAt.getTime();
+      const reassigns = movesDate || next.partySize !== existing.partySize;
+
+      if (!reassigns) {
+        if (Object.keys(contact).length)
+          await tx
+            .update(reservation)
+            .set(contact)
+            .where(eq(reservation.id, id));
+
+        return false;
+      }
+
+      const { tableNumbers, ...slot } = await this.plan(
+        tx,
+        org,
+        userId,
+        next,
+        now,
+        id,
+      );
+      await tx
+        .delete(reservationTable)
+        .where(eq(reservationTable.reservationId, id));
+      await tx
+        .update(reservation)
+        .set({
+          ...contact,
+          ...slot,
+          ...(movesDate && { keptAt: null, remindedAt: null }),
+        })
+        .where(eq(reservation.id, id));
+      await this.occupy(tx, {
+        ...slot,
+        id,
+        organizationId: org.id,
+        tableNumbers,
+      });
+
+      return true;
+    });
+
+    if (rescheduled) this.emit('rescheduled', { id, organizationId: org.id });
+
+    return this.findOwn(organizationSlug, userId, id);
+  }
+
+  private findRow(id: string, userId: string, organizationSlug: string) {
+    return this.db.query.reservation
+      .findFirst({
+        where: and(eq(reservation.id, id), eq(reservation.userId, userId)),
+        with: responseRelations,
+      })
+      .then((row) => {
+        if (row?.organization.slug !== organizationSlug)
+          throw notFoundError('reservationNotFound');
+
+        return row;
+      });
+  }
+
+  private toResponse(
+    row: Awaited<ReturnType<ReservationsService['findRow']>>,
+    now: Date,
+  ): ReservationResponseDto {
+    const booked = row.status === 'booked';
+
+    return {
+      canCancel: booked,
+      canModify: booked && canModifyReservation(row.startAt, now),
+      cancelPenalty: booked
+        ? noShowPoints({
+            cancelledAt: now,
+            cancelReason: 'customer',
+            startAt: row.startAt,
+            status: 'cancelled',
+          })
+        : 0,
+      cancelReason: row.cancelReason,
+      checkInOpensAt: checkInOpensAt(row.startAt),
+      endAt: row.endAt,
+      heldUntil: heldUntil(row.startAt),
+      id: row.id,
+      keptAt: row.keptAt,
+      name: row.name,
+      note: row.note,
+      organization: row.organization,
+      partySize: row.partySize,
+      phoneNumber: row.phoneNumber,
+      seatedAt: row.seatedAt,
+      serviceDate: row.serviceDate,
+      startAt: row.startAt,
+      status: row.status,
+      tableNumbers: row.tables
+        .map(({ tableNumber }) => tableNumber)
+        .toSorted((a, b) => a - b),
+    };
+  }
+
+  async findOwn(
+    organizationSlug: string,
+    userId: string,
+    id: string,
+  ): Promise<ReservationResponseDto> {
+    return this.toResponse(
+      await this.findRow(id, userId, organizationSlug),
+      new Date(),
+    );
+  }
+
+  async findMine(userId: string): Promise<MyReservationsResponseDto> {
+    const now = new Date();
+    const [upcoming, suspendedUntil] = await Promise.all([
+      this.db.query.reservation.findMany({
+        where: and(
+          eq(reservation.userId, userId),
+          inArray(reservation.status, [...RESERVATION_ACTIVE_STATUSES]),
+          gt(reservation.endAt, now),
+        ),
+        with: responseRelations,
+        orderBy: asc(reservation.startAt),
+      }),
+      this.findSuspendedUntil(this.db, userId, now),
+    ]);
+
+    return {
+      suspendedUntil,
+      upcoming: upcoming.map((row) => this.toResponse(row, now)),
+    };
+  }
+
+  private async transition(
+    organizationSlug: string,
+    userId: string,
+    id: string,
+    change: 'cancelled' | 'kept',
+  ): Promise<ReservationResponseDto> {
+    const { organizationId } = await this.findRow(id, userId, organizationSlug);
+    const now = new Date();
+    const [updated] = await this.db
+      .update(reservation)
+      .set(
+        change === 'kept'
+          ? { keptAt: now }
+          : {
+              cancelledAt: now,
+              cancelReason: 'customer',
+              endedAt: now,
+              status: 'cancelled',
+            },
+      )
+      .where(and(eq(reservation.id, id), eq(reservation.status, 'booked')))
+      .returning({ id: reservation.id });
+    if (!updated) throw conflictError('reservationTransitionInvalid');
+
+    this.emit(change, { id, organizationId });
+
+    return this.findOwn(organizationSlug, userId, id);
+  }
+
+  keep(organizationSlug: string, userId: string, id: string) {
+    return this.transition(organizationSlug, userId, id, 'kept');
+  }
+
+  cancel(organizationSlug: string, userId: string, id: string) {
+    return this.transition(organizationSlug, userId, id, 'cancelled');
+  }
+
+  private async findBookedAtTable(
+    organizationSlug: string,
+    orderQrSessionValue: string | undefined,
+    now: Date,
+  ) {
+    const { mode, tableNumber } = await this.orderQrService.findSession(
+      organizationSlug,
+      orderQrSessionValue,
+    );
+    if (mode !== 'dineIn' || !tableNumber) return { later: [] };
+
+    const { id: organizationId } =
+      await this.findOrganization(organizationSlug);
+    const booked = await this.db
+      .select({
+        id: reservation.id,
+        name: reservation.name,
+        organizationId: reservation.organizationId,
+        partySize: reservation.partySize,
+        serviceDate: reservation.serviceDate,
+        startAt: reservation.startAt,
+      })
+      .from(reservationTable)
+      .innerJoin(
+        reservation,
+        eq(reservation.id, reservationTable.reservationId),
+      )
+      .where(
+        and(
+          eq(reservationTable.organizationId, organizationId),
+          eq(reservationTable.tableNumber, tableNumber),
+          eq(reservationTable.status, 'booked'),
+          gt(reservationTable.endAt, now),
+          lt(reservationTable.startAt, new Date(now.getTime() + DAY_MS)),
+        ),
+      )
+      .orderBy(asc(reservationTable.startAt));
+
+    return {
+      // 逾時但店員還沒標記未到的仍可報到；下一組也到了報到時間時，以下一組為準
+      checkIn: booked.findLast(({ startAt }) => checkInOpensAt(startAt) <= now),
+      later: booked.filter(({ startAt }) => checkInOpensAt(startAt) > now),
+    };
+  }
+
+  async findTableStatus(
+    organizationSlug: string,
+    orderQrSessionValue: string | undefined,
+  ): Promise<ReservationTableStatusResponseDto> {
+    const now = new Date();
+    const { checkIn, later } = await this.findBookedAtTable(
+      organizationSlug,
+      orderQrSessionValue,
+      now,
+    );
+    const today = platformDateString(now);
+
+    return {
+      checkIn: checkIn
+        ? {
+            maskedName: checkIn.name && maskName(checkIn.name),
+            partySize: checkIn.partySize,
+            startAt: checkIn.startAt,
+          }
+        : null,
+      nextStartAt:
+        later.find(({ serviceDate }) => serviceDate <= today)?.startAt ?? null,
+    };
+  }
+
+  async checkIn(
+    organizationSlug: string,
+    orderQrSessionValue: string | undefined,
+  ): Promise<void> {
+    const now = new Date();
+    const { checkIn } = await this.findBookedAtTable(
+      organizationSlug,
+      orderQrSessionValue,
+      now,
+    );
+    const [seated] = checkIn
+      ? await this.db
+          .update(reservation)
+          .set({ seatedAt: now, status: 'seated' })
+          .where(
+            and(
+              eq(reservation.id, checkIn.id),
+              eq(reservation.status, 'booked'),
+            ),
+          )
+          .returning({ id: reservation.id })
+      : [];
+    if (!checkIn || !seated)
+      throw conflictError('reservationCheckInUnavailable');
+
+    this.emit('seated', checkIn);
+  }
+}

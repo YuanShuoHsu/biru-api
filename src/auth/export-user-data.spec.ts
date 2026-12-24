@@ -184,6 +184,12 @@ describe('POST /export-user-data', () => {
       [bo],
     );
     await client.query(
+      `insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, name, idempotency_key) values
+         ('ann-reservation', 'biru', $1, '2026-12-25', '2026-12-25T04:00:00Z', '2026-12-25T06:00:00Z', 2, 'Ann', 'ann-reservation-key'),
+         ('bo-reservation', 'biru', $2, '2026-12-25', '2026-12-25T04:00:00Z', '2026-12-25T06:00:00Z', 2, 'Bo', null)`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into push_subscription (id, endpoint, p256dh, auth, lang, app, user_id) values
          ('ann-push', 'https://push.example.com/ann-endpoint', 'ann-p256dh', 'ann-push-auth', 'zh-TW', 'storefront', $1),
          ('bo-push', 'https://push.example.com/bo-endpoint', 'bo-p256dh', 'bo-push-auth', 'zh-TW', 'storefront', $2)`,
@@ -347,6 +353,7 @@ describe('POST /export-user-data', () => {
       ],
       coupons: [],
       waitlistTickets: [],
+      reservations: [{ id: 'ann-reservation', partySize: 2, name: 'Ann' }],
       pushSubscriptions: [
         { id: 'ann-push', targets: [{ orderId: 'ann-order' }] },
       ],
@@ -384,6 +391,7 @@ describe('POST /export-user-data', () => {
     expect(data.orders).toEqual([
       expect.not.objectContaining({ idempotencyKey: expect.anything() }),
     ]);
+    expect(text).not.toContain('ann-reservation-key');
     expect(data.orders).toEqual([expect.objectContaining({ locale: 'ja' })]);
     expect(data.sessions).toEqual([
       expect.not.objectContaining({ token: expect.anything() }),
