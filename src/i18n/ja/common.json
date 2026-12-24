@@ -1039,6 +1039,17 @@
       "spilled": "こぼした"
     }
   },
+  "reservations": {
+    "reservationCheckInUnavailable": "このテーブルで現在チェックインできる予約はありません。スタッフにお声がけください",
+    "reservationLimitReached": "これからの予約は同時に 2 件までです。先に 1 件キャンセルしてください",
+    "reservationNotFound": "予約が見つかりません",
+    "reservationNotModifiable": "開始 2 時間前を過ぎた予約、または終了した予約は変更できません",
+    "reservationSameDayExists": "その日はこの店舗の予約がすでにあります。そちらの予約を変更してください",
+    "reservationSlotFull": "この時間のオンライン予約は満席です。時間か人数を変更するか、店頭で順番待ちをご利用ください",
+    "reservationSlotUnavailable": "この時間は予約できません。選び直してください",
+    "reservationSuspended": "ご来店のない予約が続いたため、オンライン予約を一時停止しています。店頭の順番待ちとご注文はご利用いただけます",
+    "reservationTransitionInvalid": "この予約の状態が変わりました。ページを再読み込みしてください"
+  },
   "sharedCarts": {
     "anonymousNickname": "匿名の{animal}",
     "avatars": {
