@@ -494,6 +494,33 @@
     "intro": "{tier} 등급이 {date}에 만료됩니다. 그때까지 고양이 캔 {points}개(약 {amount} 구매)를 더 받으면 {tier} 등급을 유지할 수 있습니다.",
     "action": "내 회원 등급 보기"
   },
+  "customer_reward": {
+    "issued": {
+      "subject": "축하합니다! 보상을 받으셨습니다",
+      "title": "축하합니다!",
+      "intro": "{productName}을(를) 찾아 주셔서 감사합니다. 회원 계정에 보상을 넣어 드렸습니다."
+    },
+    "revoked": {
+      "subject": "기념 고객 보상이 회수되었습니다",
+      "title": "기념 고객 보상 회수",
+      "intro": "보상 대상 주문이 전액 환불되어 다음 보상을 회수했습니다. 이미 사용한 쿠폰에는 영향이 없으며, 이미 사용한 고양이 캔은 앞으로 받는 고양이 캔에서 차감됩니다."
+    },
+    "line": {
+      "leaderboard": "{scope} {month} {board} 순위표 {rank}위: {prize}",
+      "milestone": "{scope} {serial}번째 고객: {prize}"
+    },
+    "board": {
+      "spending": "이용 금액",
+      "visits": "방문 일수"
+    },
+    "prize": {
+      "points": "고양이 캔 {points}개",
+      "coupon": "쿠폰 {code}"
+    },
+    "action": "내 보상 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "marketing": {
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요.",

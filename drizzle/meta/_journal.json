@@ -2885,6 +2885,13 @@
       "when": 1798135545973,
       "tag": "0411_leaderboard_settlement",
       "breakpoints": true
+    },
+    {
+      "idx": 412,
+      "version": "7",
+      "when": 1798136123468,
+      "tag": "0412_customer_reward",
+      "breakpoints": true
     }
   ]
 }

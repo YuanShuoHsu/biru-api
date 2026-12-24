@@ -249,8 +249,10 @@
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
     "requiredSectionMissing": "This promo code also requires an item from a specific category in the same order",
+    "rewardNewCustomerOnly": "New-customer offers can't be used as rewards, because winners have already bought something",
     "scheduleInvalid": "The start time must be earlier than the end time",
     "systemReserved": "This coupon is issued by the system and cannot be created, edited or granted",
+    "usedAsReward": "This coupon is a leaderboard or milestone reward. Remove it from the reward settings first",
     "usedUp": "This promo code has reached its usage limit",
     "walletOnly": "This coupon can only be used from My coupons"
   },

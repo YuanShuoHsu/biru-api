@@ -31,6 +31,7 @@ import { SentryUserInterceptor } from './common/interceptors/sentry-user.interce
 import { LanguageResolver } from './common/resolvers/language.resolver.js';
 import { setAuthClientIpHeader } from './common/trusted-proxy.js';
 import { CouponsModule } from './coupons/coupons.module.js';
+import { CustomerRewardsModule } from './customer-rewards/customer-rewards.module.js';
 import { CustomerSerialsModule } from './customer-serials/customer-serials.module.js';
 import { CouponsService } from './coupons/coupons.service.js';
 import { DiningTablesModule } from './dining-tables/dining-tables.module.js';
@@ -128,6 +129,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     ChecklistsModule,
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     CouponsModule,
+    CustomerRewardsModule,
     CustomerSerialsModule,
     DeletedRecordsModule,
     DiningTablesModule,

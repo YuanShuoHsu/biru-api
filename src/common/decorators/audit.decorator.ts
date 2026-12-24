@@ -6,6 +6,7 @@ export const AUDIT_KEY = 'audit';
 
 export type AuditIdSource =
   | { id: string }
+  | { column: string; id: string }
   | { param: string }
   | { body: string }
   | { body: string; key: string }
@@ -23,6 +24,7 @@ export type AuditSubTable =
   | 'catalogModifierRule'
   | 'cashDeviceEvent'
   | 'checklistTemplateItem'
+  | 'customerReward'
   | 'diningTable'
   | 'diningTableCombination'
   | 'equipmentMaintenanceTaskMenuItem'

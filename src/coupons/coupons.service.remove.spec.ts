@@ -103,6 +103,20 @@ describe('CouponsService 刪除與領券、發券同時發生', () => {
     await expect(db.query.coupon.findFirst()).resolves.toBeDefined();
   });
 
+  it('設為排行榜或里程碑獎勵的券要先從獎勵設定移除', async () => {
+    await client.exec(
+      `insert into customer_reward_setting (id, milestone_notice_remaining) values ('brand', 10);
+       insert into customer_reward (id, setting_id, milestone_serial, coupon_id) values ('reward', 'brand', 1, 'summer');`,
+    );
+
+    await expect(service.remove('summer')).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'usedAsReward' },
+    });
+    await client.exec('delete from customer_reward_setting');
+    await expect(service.remove('summer')).resolves.toBeUndefined();
+  });
+
   it('不存在的優惠券回 couponNotFound', async () => {
     await expect(service.remove('missing')).rejects.toMatchObject({
       status: 404,

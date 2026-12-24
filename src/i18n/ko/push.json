@@ -113,5 +113,9 @@
   "staff_customer_milestone_approaching": {
     "title": "{organizationName}: 곧 {serial}번째 고객",
     "body": "{scopes}에서 새 고객 {remaining}명만 더 오면 {serial}번째입니다. 축하를 준비해 주세요."
+  },
+  "customer_reward": {
+    "title": "축하합니다! 보상을 받으셨습니다",
+    "body": "{rewards}"
   }
 }

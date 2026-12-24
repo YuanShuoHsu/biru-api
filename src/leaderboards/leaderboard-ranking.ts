@@ -85,16 +85,19 @@ export const selectRanking = (
   period: string,
 ) => {
   const value = VALUE_OF[board];
-  return db
-    .select({
-      userId: user.id,
-      rank: rankOf(value),
-      value: sql<number>`${value}`.mapWith(Number),
-    })
-    .from(order)
-    .innerJoin(user, eq(user.id, order.userId))
-    .where(rankedOrders(sellerId, period))
-    .groupBy(user.id)
-    .having(board === 'visits' ? gt(value, 0) : undefined)
-    .orderBy(desc(value), asc(user.id));
+  return (
+    db
+      .select({
+        userId: user.id,
+        rank: rankOf(value),
+        value: sql<number>`${value}`.mapWith(Number),
+      })
+      .from(order)
+      .innerJoin(user, eq(user.id, order.userId))
+      .where(rankedOrders(sellerId, period))
+      .groupBy(user.id)
+      .having(board === 'visits' ? gt(value, 0) : undefined)
+      // 同分時先達到的在前，月榜獎勵的名額照這個順序遞補
+      .orderBy(desc(value), asc(sql`MAX(${COUNTED_AT})`), asc(user.id))
+  );
 };

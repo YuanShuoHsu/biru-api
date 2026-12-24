@@ -194,7 +194,7 @@ describe('LeaderboardsService', () => {
     try {
       const { data } = await list({ organizationSlug: 'a' });
 
-      expect(data[0]).toMatchObject({ display: 'name', imageUrl: null });
+      expect(data[1]).toMatchObject({ display: 'name', imageUrl: null });
     } finally {
       await client.query(
         `update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending', image = null where id = 'amy'`,
@@ -216,12 +216,12 @@ describe('LeaderboardsService', () => {
         );
 
       await expect(identities()).resolves.toEqual([
+        { display: 'nickname', name: '咖啡貓', imageUrl: null },
         {
           display: 'name',
           name: 'a*y',
           imageUrl: 'https://lh3.googleusercontent.com/a/amy',
         },
-        { display: 'nickname', name: '咖啡貓', imageUrl: null },
         { display: 'anonymous', name: null, imageUrl: null },
         { display: 'nickname', name: '拿鐵貓', imageUrl: null },
       ]);
@@ -230,8 +230,8 @@ describe('LeaderboardsService', () => {
         `update "user" set leaderboard_display = 'anonymous' where id = 'amy'`,
       );
       await expect(identities()).resolves.toMatchObject([
-        { display: 'anonymous', name: null, imageUrl: null },
         { display: 'nickname' },
+        { display: 'anonymous', name: null, imageUrl: null },
         { display: 'anonymous' },
         { display: 'nickname' },
       ]);
@@ -257,15 +257,15 @@ describe('LeaderboardsService', () => {
         (await list(query)).data.map(({ serial }) => serial);
 
       await expect(serials({ organizationSlug: 'a' })).resolves.toEqual([
-        3,
         null,
+        3,
         null,
         null,
       ]);
       await expect(serials({ scope: 'brand' })).resolves.toEqual([
         null,
-        7,
         null,
+        7,
         null,
         null,
       ]);

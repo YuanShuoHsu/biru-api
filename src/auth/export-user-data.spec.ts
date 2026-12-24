@@ -186,6 +186,12 @@ describe('POST /export-user-data', () => {
       [ann, bo],
     );
     await client.query(
+      `insert into customer_reward_grant (id, settlement_id, user_id, points) values
+         ('ann-reward', 'settled', $1, 100),
+         ('bo-reward', 'settled', $2, 50)`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into account (id, account_id, provider_id, user_id, access_token, refresh_token, id_token, updated_at)
        values ('ann-google', 'google-sub', 'google', $1, 'google-access-token', 'google-refresh-token', 'google-id-token', now())`,
       [ann],
@@ -388,6 +394,20 @@ describe('POST /export-user-data', () => {
           board: 'spending',
           rank: 1,
           value: 100,
+        },
+      ],
+      customerRewards: [
+        {
+          points: 100,
+          issuedAt: null,
+          revokedAt: null,
+          coupon: null,
+          milestone: null,
+          settlement: {
+            organizationId: null,
+            period: '2026-03',
+            board: 'spending',
+          },
         },
       ],
       coupons: [],
