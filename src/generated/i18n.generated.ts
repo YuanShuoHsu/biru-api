@@ -245,6 +245,7 @@ export type I18nTranslations = {
             "scheduledDailyHoursExceeded": string;
             "settingsRequired": string;
             "shiftError": string;
+            "shiftDraftsModified": string;
             "shiftHasCorrection": string;
             "shiftHasRecords": string;
             "shiftRequired": string;

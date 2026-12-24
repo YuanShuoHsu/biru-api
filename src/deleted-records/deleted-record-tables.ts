@@ -106,6 +106,7 @@ export const RESTORE_PERMISSIONS: Partial<
   attendance_leave_case: { leaveCase: ['create'] },
   attendance_leave_type: { leaveType: ['create'] },
   attendance_parental_child: { parentalChild: ['create'] },
+  attendance_shift_draft: { shift: ['create'] },
   attendance_shift_type: { shiftType: ['create'] },
   cash_device: { cashDevice: ['create'] },
   equipment: { equipment: ['create'] },

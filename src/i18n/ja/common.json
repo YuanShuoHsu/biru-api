@@ -129,6 +129,7 @@
     "scheduledDailyHoursExceeded": "シフトと残業を合わせると、1 日の労働時間が 12 時間を超えます。",
     "settingsRequired": "オーナーが位置情報とIPを設定する必要があります。",
     "shiftError": "{shift}：{message}",
+    "shiftDraftsModified": "開いた後に変更・削除・公開された下書きがあります。再読み込みしてから、もう一度公開してください。",
     "shiftHasCorrection": "このシフトには承認済みの打刻修正があるため再申請できません。",
     "shiftHasRecords": "打刻または申請があるためシフトを取り消せません。",
     "shiftRequired": "この種類の申請にはシフトの指定が必要です。",
