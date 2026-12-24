@@ -42,6 +42,8 @@ import type { NutritionInformation } from '../../db/schema/menus.js';
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
 
+import { DrinkFactsDto, IngredientOriginsDto } from './drink-facts.dto.js';
+
 const servingTemperatureOrder = (value: ServingTemperature) => {
   const index = servingTemperatureEnum.enumValues.indexOf(value);
 
@@ -178,6 +180,29 @@ export class CreateCatalogItemDto {
   @ValidateNested()
   @Type(() => NutritionInformationDto)
   nutrition?: NutritionInformation;
+
+  @ApiPropertyOptional({
+    description:
+      '飲品各杯型的整杯咖啡因、糖量與熱量最高值（全糖、去冰、含加料）；整組取代，空陣列為清除',
+    type: [DrinkFactsDto],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayUnique(({ cupSize }: DrinkFactsDto) => cupSize)
+  @ValidateNested({ each: true })
+  @Type(() => DrinkFactsDto)
+  drinkFacts?: DrinkFactsDto[];
+
+  @ApiPropertyOptional({
+    description: '茶、咖啡原料的原產地；整組取代，不含茶和咖啡時為 null',
+    nullable: true,
+    type: IngredientOriginsDto,
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => IngredientOriginsDto)
+  ingredientOrigins?: IngredientOriginsDto | null;
 
   @ApiPropertyOptional({
     description:
