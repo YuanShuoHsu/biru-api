@@ -27,6 +27,12 @@ export class StoreCatalogItemListingResponseDto extends StoreCatalogListingRespo
     type: MenuLabelsDto,
   })
   labels: MenuLabelsDto;
+
+  @ApiProperty({
+    description:
+      '本店的促銷價高於原價，前台顯示與下單都不套用；品牌調降建議售價後會發生',
+  })
+  promoPriceIgnored: boolean;
 }
 
 export class StoreCatalogItemResponseDto extends PickType(

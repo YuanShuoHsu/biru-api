@@ -114,6 +114,12 @@ export class UpdateEquipmentMaintenanceTaskDto extends PartialType(
   { skipNullProperties: false },
 ) {}
 
+export class EquipmentPaginationQueryDto extends PickType(PaginationQueryDto, [
+  'limit',
+  'offset',
+  'quickFilterValue',
+] as const) {}
+
 export class EquipmentQueryDto extends PickType(PaginationQueryDto, [
   'limit',
   'offset',

@@ -68,6 +68,7 @@ export class PrepaidPlansService {
         id: prepaidPlan.id,
         name: prepaidPlan.name,
         catalogItem: { id: catalogItem.id, name: catalogItem.name },
+        isCatalogItemDiscontinued: catalogItem.discontinued,
         paidQuantity: prepaidPlan.paidQuantity,
         giftQuantity: prepaidPlan.giftQuantity,
         unitPrice: prepaidPlan.unitPrice,
