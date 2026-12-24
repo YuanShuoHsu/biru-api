@@ -77,6 +77,10 @@
     "title": "{organizationName}：您的{requestName}申請{result}",
     "body": "{reviewerName} 已審核您的{requestName}申請（{period}）。"
   },
+  "attendance_shifts_published": {
+    "title": "{organizationName}：新的班表已發布",
+    "body": "{period}，共 {shiftCount} 個班。"
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}：有一筆款項要退回",
     "body_manual": "訂單 {orderNumber} 收到不能認列的 {amount}（{paymentMethod}），請到該平台退款後在後台按已退款。",
