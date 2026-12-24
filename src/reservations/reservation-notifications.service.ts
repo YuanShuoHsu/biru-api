@@ -1,0 +1,102 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+
+import { and, eq } from 'drizzle-orm';
+
+import { specialHoursOn } from '../common/utils/opening-hours.js';
+import { findSpecialHours } from '../common/utils/organizations.js';
+import { reservation } from '../db/schema/reservations.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  RESERVATION_UPDATED_EVENT,
+  type ReservationUpdatedEvent,
+} from '../events/reservation-updated.event.js';
+import { MailsService } from '../mails/mails.service.js';
+
+import { heldUntil } from './reservation-rules.js';
+import { ReservationsService } from './reservations.service.js';
+
+@Injectable()
+export class ReservationNotificationsService {
+  private readonly logger = new Logger(ReservationNotificationsService.name);
+
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly mails: MailsService,
+    private readonly reservationsService: ReservationsService,
+  ) {}
+
+  private async send(
+    reservationId: string,
+    kind: 'booked' | 'cancelled' | 'noShow' | 'reminded' | 'rescheduled',
+  ): Promise<void> {
+    const found = await this.db.query.reservation.findFirst({
+      where: and(
+        eq(reservation.id, reservationId),
+        eq(
+          reservation.status,
+          kind === 'cancelled' || kind === 'noShow' ? kind : 'booked',
+        ),
+      ),
+      with: {
+        organization: { columns: { name: true, slug: true } },
+        tables: { columns: { tableNumber: true } },
+        user: { columns: { email: true, lang: true } },
+      },
+    });
+    if (!found) return;
+
+    const { cancelReason, organization, organizationId, startAt, user } = found;
+
+    await this.mails.sendReservationNotification({
+      cancelReason,
+      email: user.email,
+      endAt: found.endAt,
+      heldUntil: heldUntil(startAt),
+      kind,
+      lang: user.lang,
+      organizationName: organization.name,
+      partySize: found.partySize,
+      path: `/reservations/${organization.slug}/${found.id}`,
+      penalty: await this.reservationsService.findPenalty(
+        found.userId,
+        found.id,
+      ),
+      startAt,
+      storeNote:
+        cancelReason === 'storeClosed'
+          ? (specialHoursOn(
+              await findSpecialHours(this.db, organizationId, startAt, startAt),
+              found.serviceDate,
+            )[0]?.note ?? null)
+          : null,
+      tableNumbers: found.tables
+        .map(({ tableNumber }) => tableNumber)
+        .toSorted((a, b) => a - b),
+    });
+  }
+
+  @OnEvent(RESERVATION_UPDATED_EVENT, { async: true })
+  async onUpdated({
+    change,
+    reservationId,
+  }: ReservationUpdatedEvent): Promise<void> {
+    if (change === 'kept' || change === 'seated') return;
+
+    try {
+      await this.send(reservationId, change);
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  async remindDue(): Promise<number> {
+    const ids = await this.reservationsService.claimDueReminders();
+    for (const id of ids)
+      await this.send(id, 'reminded').catch((error: unknown) =>
+        this.logger.error(error),
+      );
+
+    return ids.length;
+  }
+}

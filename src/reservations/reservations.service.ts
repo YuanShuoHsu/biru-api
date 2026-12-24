@@ -3,7 +3,21 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { and, asc, eq, gt, gte, inArray, lt, ne, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import {
   DAY_MS,
@@ -14,8 +28,10 @@ import { openingCalendar } from '../common/utils/opening-hours.js';
 import { organizationClosedError } from '../common/utils/organization-closure.js';
 import {
   findSpecialHours,
+  findSpecialHoursByOrganization,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
+import { auditLog } from '../db/schema/audit.js';
 import {
   diningTable,
   diningTableCombination,
@@ -48,6 +64,7 @@ import type {
 import {
   NO_SHOW_HISTORY_MONTHS,
   noShowPoints,
+  noShowScore,
   noShowSuspendedUntil,
 } from './no-show-penalty.js';
 import {
@@ -62,9 +79,12 @@ import {
   checkInOpensAt,
   exceededHoldingLimit,
   heldUntil,
+  needsReminder,
+  REMINDER_LEAD_MINUTES,
   type ReservationSlot,
   reservationSlots,
 } from './reservation-rules.js';
+import { closedBySpecialHours } from './special-hours-closure.js';
 import {
   assignTables,
   maxReservablePartySize,
@@ -80,6 +100,7 @@ type BookingOrganization = {
   openingHours: string | null;
 };
 
+const PERSONAL_DATA_RETENTION_MS = 30 * DAY_MS;
 const LONGEST_MONTH_MS = 31 * DAY_MS;
 
 const responseRelations = {
@@ -267,12 +288,8 @@ export class ReservationsService {
     };
   }
 
-  private async findSuspendedUntil(
-    db: Db,
-    userId: string,
-    now: Date,
-  ): Promise<Date | null> {
-    const incidents = await db.query.reservation.findMany({
+  private async findIncidents(db: Db, userId: string, now: Date) {
+    const rows = await db.query.reservation.findMany({
       where: and(
         eq(reservation.userId, userId),
         or(
@@ -291,21 +308,42 @@ export class ReservationsService {
         cancelledAt: true,
         cancelReason: true,
         endedAt: true,
+        id: true,
         startAt: true,
         status: true,
       },
     });
 
-    return noShowSuspendedUntil(
-      incidents.flatMap((incident) => {
-        const points = noShowPoints(incident);
+    return rows.flatMap((row) => {
+      const points = noShowPoints(row);
 
-        return points && incident.endedAt
-          ? [{ points, recordedAt: incident.endedAt }]
-          : [];
-      }),
-      now,
-    );
+      return points && row.endedAt
+        ? [{ id: row.id, points, recordedAt: row.endedAt }]
+        : [];
+    });
+  }
+
+  private async findSuspendedUntil(
+    db: Db,
+    userId: string,
+    now: Date,
+  ): Promise<Date | null> {
+    return noShowSuspendedUntil(await this.findIncidents(db, userId, now), now);
+  }
+
+  /** 這筆訂位記了幾次未到、目前累計與暫停到何時；沒有記點時為 null */
+  async findPenalty(userId: string, reservationId: string) {
+    const now = new Date();
+    const incidents = await this.findIncidents(this.db, userId, now);
+    const incident = incidents.find(({ id }) => id === reservationId);
+
+    return incident
+      ? {
+          points: incident.points,
+          score: noShowScore(incidents, now),
+          suspendedUntil: noShowSuspendedUntil(incidents, now),
+        }
+      : null;
   }
 
   // 門市與會員都鎖住，同一張桌、同一位會員的持有上限才不會被同時送出的訂位越過
@@ -466,6 +504,7 @@ export class ReservationsService {
         organizationId: org.id,
         partySize,
         phoneNumber,
+        remindedAt: needsReminder(slot.startAt, now) ? null : now,
         userId,
       });
       await this.occupy(tx, {
@@ -547,7 +586,10 @@ export class ReservationsService {
         .set({
           ...contact,
           ...slot,
-          ...(movesDate && { keptAt: null, remindedAt: null }),
+          ...(movesDate && {
+            keptAt: null,
+            remindedAt: needsReminder(slot.startAt, now) ? null : now,
+          }),
         })
         .where(eq(reservation.id, id));
       await this.occupy(tx, {
@@ -782,5 +824,103 @@ export class ReservationsService {
       throw conflictError('reservationCheckInUnavailable');
 
     this.emit('seated', checkIn);
+  }
+
+  /** 到了提醒時間、還沒提醒過的訂位標記為已提醒；特殊營業日受影響的不提醒，由門市處理 */
+  async claimDueReminders(): Promise<string[]> {
+    const now = new Date();
+    const due = await this.db.query.reservation.findMany({
+      where: and(
+        eq(reservation.status, 'booked'),
+        isNull(reservation.remindedAt),
+        gt(reservation.startAt, now),
+        lte(
+          reservation.startAt,
+          new Date(now.getTime() + REMINDER_LEAD_MINUTES * 60_000),
+        ),
+      ),
+      columns: {
+        endAt: true,
+        id: true,
+        organizationId: true,
+        partySize: true,
+        startAt: true,
+      },
+      with: { organization: { columns: { openingHours: true } } },
+    });
+    if (!due.length) return [];
+
+    const specialHours = await findSpecialHoursByOrganization(
+      this.db,
+      [...new Set(due.map(({ organizationId }) => organizationId))],
+      new Date(now.getTime() - DAY_MS),
+      new Date(now.getTime() + DAY_MS),
+    );
+    const ids = due
+      .filter(
+        ({ organization: { openingHours }, organizationId, ...booked }) =>
+          !closedBySpecialHours(
+            openingHours,
+            specialHours.get(organizationId) ?? [],
+          )(booked),
+      )
+      .map(({ id }) => id);
+    if (!ids.length) return [];
+
+    const claimed = await this.db
+      .update(reservation)
+      .set({ remindedAt: now })
+      .where(
+        and(
+          inArray(reservation.id, ids),
+          eq(reservation.status, 'booked'),
+          isNull(reservation.remindedAt),
+        ),
+      )
+      .returning({ id: reservation.id });
+
+    return claimed.map(({ id }) => id);
+  }
+
+  async erasePersonalData(): Promise<number> {
+    const cutoff = new Date(Date.now() - PERSONAL_DATA_RETENTION_MS);
+
+    return this.db.transaction(async (tx) => {
+      const erased = await tx
+        .update(reservation)
+        .set({ name: null, note: null, phoneNumber: null })
+        .where(
+          and(
+            lt(
+              sql`COALESCE(${reservation.endedAt}, ${reservation.endAt})`,
+              cutoff.toISOString(),
+            ),
+            or(
+              isNotNull(reservation.name),
+              isNotNull(reservation.phoneNumber),
+              isNotNull(reservation.note),
+            ),
+          ),
+        )
+        .returning({ id: reservation.id });
+      if (!erased.length) return 0;
+
+      await tx
+        .update(auditLog)
+        .set({
+          changes: sql`${auditLog.changes} - 'name' - 'note' - 'phoneNumber'`,
+        })
+        .where(
+          and(
+            eq(auditLog.resource, 'reservation'),
+            inArray(
+              auditLog.resourceId,
+              erased.map(({ id }) => id),
+            ),
+          ),
+        );
+
+      return erased.length;
+    });
   }
 }
