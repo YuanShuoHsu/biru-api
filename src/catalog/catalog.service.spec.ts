@@ -2519,6 +2519,18 @@ describe('CatalogService', () => {
       });
     };
 
+    const linkSugar = async () => {
+      await db
+        .insert(catalogItem)
+        .values({ id: 'latte', name: name('拿鐵') })
+        .onConflictDoNothing();
+      await db.insert(catalogItemModifierGroup).values({
+        id: 'latte-sugar',
+        catalogItemId: 'latte',
+        catalogModifierGroupId: 'sugar',
+      });
+    };
+
     const errorResponse = (promise: Promise<unknown>) =>
       promise.then(
         () => undefined,
@@ -2578,6 +2590,43 @@ describe('CatalogService', () => {
             maxSelectionCount: 3,
           }),
         ).toMatchObject({ minSelectionCount: 2, maxSelectionCount: 3 });
+      });
+
+      it('群組已連結商品時，最少選擇數量不能調高到超過選項數', async () => {
+        const raise = () =>
+          service.updateModifierGroup('sugar', {
+            minSelectionCount: 3,
+            maxSelectionCount: null,
+          });
+        await linkSugar();
+        expect(await errorCode(raise())).toBe('catalogModifiersTooFew');
+        expect(
+          await service.updateModifierGroup('sugar', {
+            minSelectionCount: 2,
+            maxSelectionCount: null,
+          }),
+        ).toMatchObject({ minSelectionCount: 2 });
+
+        await db.delete(catalogItemModifierGroup);
+        expect(await raise()).toMatchObject({ minSelectionCount: 3 });
+      });
+
+      it('選項本來就不夠的群組，仍可調低最少選擇數量或改名', async () => {
+        await linkSugar();
+        await db
+          .update(catalogModifierGroup)
+          .set({ minSelectionCount: 4, maxSelectionCount: null })
+          .where(eq(catalogModifierGroup.id, 'sugar'));
+
+        expect(
+          await service.updateModifierGroup('sugar', {
+            displayName: name('甜度'),
+            minSelectionCount: 4,
+          }),
+        ).toMatchObject({ minSelectionCount: 4 });
+        expect(
+          await service.updateModifierGroup('sugar', { minSelectionCount: 3 }),
+        ).toMatchObject({ minSelectionCount: 3 });
       });
 
       it('最多選擇數量可設為 null（不限）', async () => {
@@ -3178,6 +3227,22 @@ describe('CatalogService', () => {
     });
 
     describe('deleteModifier', () => {
+      it('群組已連結商品時，不能刪到選項少於最少選擇數量', async () => {
+        await linkSugar();
+        expect(await service.deleteModifier('half')).toMatchObject({
+          id: 'half',
+        });
+        expect(await errorCode(service.deleteModifier('none'))).toBe(
+          'catalogModifiersTooFew',
+        );
+        expect(await service.modifier('none')).toMatchObject({ id: 'none' });
+
+        await db.delete(catalogItemModifierGroup);
+        expect(await service.deleteModifier('none')).toMatchObject({
+          id: 'none',
+        });
+      });
+
       it('門市覆寫列掛著食譜時拒絕並列出門市', async () => {
         await overrideModifier('half', 'menu');
         await overrideModifier('half', 'other-menu');

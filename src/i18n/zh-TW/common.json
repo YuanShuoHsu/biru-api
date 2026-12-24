@@ -195,6 +195,7 @@
     "catalogModifierRuleOwnerMismatch": "品牌選項只能對品牌選項設定條件；門市獨家選項也可對同一門市的獨家群組的選項設定條件",
     "catalogModifierSpiceLevelRecommended": "以下商品推薦的辣度是這個選項：{names}，請先改掉這些商品的推薦辣度",
     "catalogModifierSpiceLevelTaken": "此群組已有相同辣度的選項",
+    "catalogModifiersTooFew": "這個群組已連結到商品，選項少於最少選擇數量會讓商品無法點購。請先增加選項、調低最少選擇數量，或解除連結",
     "catalogPromotionBlocked": "請先把以下獨家項目升級為品牌項目：{names}",
     "catalogSectionHasItems": "此分類底下還有商品，請先移動或刪除",
     "catalogSectionHasSubsections": "此分類底下還有子分類，請先移動或刪除",
@@ -333,6 +334,8 @@
     "openedShelfLifeDaysOnSourcedIngredient": "由來源食譜製成的食材不能設定開封後的保存天數",
     "packageRequired": "沒有來源食譜的食材須填寫包裝價格、內容量與單位",
     "packageUnitIncompatible": "內容量單位與庫存單位不相容",
+    "pieceUnitNotGram": "只有以公克計量的食材才能設定每個約重",
+    "pieceUnpaired": "每個約重與個數單位必須一起設定",
     "priceHistoryNotFound": "找不到這項食材的這筆報價紀錄",
     "purchaseFieldsOnSourcedIngredient": "由來源食譜製成的食材不能設定包裝價格、內容量或供應商",
     "purchaseOrderEmailFailed": "採購單寄給供應商失敗，採購單仍是草稿，請稍後再試",
@@ -378,6 +381,7 @@
     "recipeModifierTaken": "這個選項已經有食譜了",
     "recipeNotFound": "找不到這份食譜，可能已被刪除",
     "recipePdf": {
+      "approximatePieces": "約 {count} {unit}",
       "costPerServing": "每份成本：{cost}",
       "empty": "目前沒有食譜",
       "grossMargin": "毛利率：{rate}",
@@ -1078,6 +1082,11 @@
     "tabletMemberGrantInvalid": "會員確認已失效，請重新確認會員",
     "tabletMemberGrantCartChanged": "餐點已變更，請重新確認會員",
     "tabletMemberApprovalNotFound": "這筆核准已過期或已完成，請在平板上重新產生 QR code"
+  },
+  "users": {
+    "cannotResetOwnTwoFactor": "不能重設自己的兩步驟驗證，請由其他平台管理員操作",
+    "nothingToReset": "此帳號沒有啟用兩步驟驗證，也沒有通行金鑰，不需要重設",
+    "userNotFound": "找不到該使用者"
   },
   "waitlist": {
     "guest": {
