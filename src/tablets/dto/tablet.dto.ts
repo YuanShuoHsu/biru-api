@@ -59,8 +59,19 @@ export class CurrentTabletResponseDto {
   purpose: TabletPurpose;
   @ApiProperty() organizationSlug: string;
   @ApiProperty() organizationName: string;
-  @ApiProperty({ nullable: true, type: Number })
+  @ApiProperty({
+    deprecated: true,
+    description: '最大的桌號；桌號不一定連續，改用 tableNumbers',
+    nullable: true,
+    type: Number,
+  })
   dineInTableCount: number | null;
+  @ApiProperty({
+    description: '可以選的內用桌號，由小到大；空陣列代表不開放內用',
+    isArray: true,
+    type: Number,
+  })
+  tableNumbers: number[];
   @ApiProperty({
     description: '以 joinTablet 加入平板 socket room 時帶的 accessToken',
   })
