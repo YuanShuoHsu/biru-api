@@ -846,6 +846,7 @@
       "received": "入庫",
       "refunded": "返金",
       "refundedQuantity": "返金数量",
+      "remaining": "残量",
       "returnsAt": "復職日",
       "revenue": "売上",
       "revenueExcludingTax": "税抜売上",

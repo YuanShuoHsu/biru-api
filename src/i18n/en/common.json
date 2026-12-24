@@ -846,6 +846,7 @@
       "received": "Received",
       "refunded": "Refunded",
       "refundedQuantity": "Refunded quantity",
+      "remaining": "Remaining",
       "returnsAt": "Return date",
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",

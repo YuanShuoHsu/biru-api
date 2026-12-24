@@ -846,6 +846,7 @@
       "received": "入库",
       "refunded": "退款",
       "refundedQuantity": "退款份数",
+      "remaining": "剩余额度",
       "returnsAt": "复职日期",
       "revenue": "营收",
       "revenueExcludingTax": "未税营收",

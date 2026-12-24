@@ -962,6 +962,7 @@ export type I18nTranslations = {
                 "received": string;
                 "refunded": string;
                 "refundedQuantity": string;
+                "remaining": string;
                 "returnsAt": string;
                 "revenue": string;
                 "revenueExcludingTax": string;

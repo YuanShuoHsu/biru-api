@@ -846,6 +846,7 @@
       "received": "입고",
       "refunded": "환불",
       "refundedQuantity": "환불 수량",
+      "remaining": "잔여량",
       "returnsAt": "복직일",
       "revenue": "매출",
       "revenueExcludingTax": "세금 제외 매출",
