@@ -652,6 +652,17 @@
     "planChanged": "이 플랜이 방금 변경되었습니다. 현재 유료 {paidQuantity}장, 증정 {giftQuantity}장, 1장당 TWD {unitPrice}입니다. 확인한 후 다시 구매해 주세요",
     "unavailable": "이 매장에서는 현재 이 선불권 플랜을 구매할 수 없습니다"
   },
+  "promotions": {
+    "applicableOrganizationNotFound": "선택한 매장 중 일부를 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "exclusiveTarget": "매장 전용 상품이나 카테고리를 지정할 때는 해당 매장에만 적용할 수 있습니다",
+    "fixedValueNotInteger": "할인 금액은 정수여야 합니다",
+    "notFound": "이 프로모션을 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "organizationClosed": "선택한 매장이 폐점하여 적용 매장으로 설정할 수 없습니다",
+    "percentageTooHigh": "할인율은 100을 초과할 수 없습니다",
+    "scheduleInvalid": "시작 시간은 종료 시간보다 빨라야 합니다",
+    "targetNotFound": "선택한 상품이나 카테고리를 찾을 수 없습니다. 새로고침한 후 다시 선택해 주세요",
+    "targetsRequired": "적용할 상품 또는 카테고리를 선택해 주세요"
+  },
   "qrCards": {
     "scanForDrinkLabels": "여기에서 음료 표시 정보를 확인하세요",
     "scanToJoinWaitlist": "QR 코드를 스캔해 대기 등록하세요",

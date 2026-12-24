@@ -32,6 +32,10 @@ import { UpdateMenuDto } from '../menus/dto/update-menu.dto.js';
 import { UpdateOfferDto } from '../menus/dto/update-offer.dto.js';
 import { PayrollReviewDto } from '../payroll/dto/payroll-review.dto.js';
 import {
+  CreatePromotionDto,
+  UpdatePromotionDto,
+} from '../promotions/dto/create-promotion.dto.js';
+import {
   AiConfigDto,
   DcaConfigDto,
   FuturesGridConfigDto,
@@ -95,6 +99,11 @@ const notNullable: [Dto, string][] = [
   [CreateCouponDto, 'menuSectionIds'],
   [UpdateCouponDto, 'isActive'],
   [UpdateCouponDto, 'scope'],
+  [UpdatePromotionDto, 'name'],
+  [UpdatePromotionDto, 'discountValue'],
+  [CreatePromotionDto, 'catalogItemIds'],
+  [CreatePromotionDto, 'isMemberOnly'],
+  [CreatePromotionDto, 'isActive'],
   [PreviewFuturesOrderDto, 'price'],
   [FuturesGridStopDto, 'limitPrice'],
   [GridConfigDto, 'slippage'],
@@ -149,6 +158,9 @@ const clearable: [Dto, string][] = [
   [UpdateCouponDto, 'applicableOrganizationIds'],
   [UpdateCouponDto, 'issueTrigger'],
   [UpdateCouponDto, 'validThrough'],
+  [UpdatePromotionDto, 'applicableOrganizationIds'],
+  [UpdatePromotionDto, 'availableHours'],
+  [UpdatePromotionDto, 'validThrough'],
   [FuturesGridOperationDto, 'lossStop'],
   [FuturesGridOperationDto, 'profitStop'],
 ];

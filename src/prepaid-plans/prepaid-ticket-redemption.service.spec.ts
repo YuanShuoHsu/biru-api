@@ -489,6 +489,7 @@ describe('預購券的兌換與取消', () => {
           {
             amount: '10.00',
             prepaidDiscount: '115.00',
+            promotions: [],
             unavailable: null,
             unitPrice: '125.00',
           },

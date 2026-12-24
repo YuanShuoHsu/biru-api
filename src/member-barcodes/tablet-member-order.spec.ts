@@ -92,7 +92,7 @@ describe('平板以會員身分下單（PGlite）', () => {
 
   beforeEach(async () => {
     await client.exec(`
-      truncate "order", menu, catalog_item, coupon, organization, "user" cascade;
+      truncate "order", menu, catalog_item, coupon, promotion, organization, "user" cascade;
       insert into "user" (id, name, first_name, email, email_verified) values
         ('amy', '王小美', '小美', 'amy@example.com', true),
         ('bo', 'Bo', 'Bo', 'bo@example.com', false);
@@ -179,6 +179,40 @@ describe('平板以會員身分下單（PGlite）', () => {
     await expect(placeOrder({ memberGrantId })).rejects.toMatchObject(
       rejectsWith('tabletMemberGrantInvalid'),
     );
+  });
+
+  it('核銷後試算和送單都用會員價，沒帶授權的試算是訪客價', async () => {
+    await client.exec(`
+      insert into promotion (id, name, discount_type, discount_value, is_member_only, catalog_item_ids, catalog_section_ids) values
+        ('member-price', '{"zh-TW":"會員 8 折"}', 'percentage', 20, true, '{latte}', '{}');
+    `);
+    const memberGrantId = await grantFor('amy');
+    const quote = (
+      dto: { memberGrantId?: string; quantity?: number } = {},
+      from: PairedTablet | null = tablet,
+    ) =>
+      orders.quote(
+        SLUG,
+        { ...cart(dto.quantity), memberGrantId: dto.memberGrantId },
+        null,
+        from,
+      );
+
+    await expect(quote()).resolves.toMatchObject({ total: '100.00' });
+    await expect(quote({ memberGrantId })).resolves.toMatchObject({
+      total: '80.00',
+    });
+    await expect(quote({ memberGrantId, quantity: 2 })).rejects.toMatchObject(
+      rejectsWith('tabletMemberGrantCartChanged'),
+    );
+    await expect(quote({ memberGrantId }, null)).rejects.toMatchObject(
+      rejectsWith('tabletMemberGrantInvalid'),
+    );
+
+    await placeOrder({ memberGrantId });
+    expect(await orderRows()).toEqual([
+      { user_id: 'amy', coupon_id: null, total: '80.00' },
+    ]);
   });
 
   it('同一份授權同時送兩張單只成立一張', async () => {
