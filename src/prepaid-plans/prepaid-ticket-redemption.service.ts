@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -19,7 +19,8 @@ import {
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
 import { platformMidnight } from '../common/constants/timezone.js';
-import { coupon, userCoupon } from '../db/schema/coupons.js';
+import { ensureSystemCoupon } from '../coupons/reward-coupons.js';
+import { userCoupon } from '../db/schema/coupons.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import {
   prepaidTicket,
@@ -308,7 +309,13 @@ export class PrepaidTicketRedemptionService {
     const userId = redeemer?.userId;
     if (!userId) return;
 
-    await this.ensureOwnCupCoupon(tx);
+    await ensureSystemCoupon(tx, {
+      id: OWN_CUP_COUPON_ID,
+      code: OWN_CUP_COUPON_CODE,
+      discountType: 'fixed',
+      discountValue: OWN_CUP_DISCOUNT.toFixed(2),
+      issueTrigger: 'ownCup',
+    });
     await tx.insert(userCoupon).values(
       Array.from({ length: quantity }, () => ({
         id: randomUUID(),
@@ -318,34 +325,5 @@ export class PrepaidTicketRedemptionService {
         userId,
       })),
     );
-  }
-
-  private async ensureOwnCupCoupon(
-    tx: Pick<DrizzleDB, 'insert' | 'select'>,
-  ): Promise<void> {
-    // 代碼已被後台建立的優惠券用掉時，加上亂碼再試一次
-    for (const code of [
-      OWN_CUP_COUPON_CODE,
-      `${OWN_CUP_COUPON_CODE}-${randomBytes(3).toString('hex').toUpperCase()}`,
-    ]) {
-      await tx
-        .insert(coupon)
-        .values({
-          id: OWN_CUP_COUPON_ID,
-          code,
-          discountType: 'fixed',
-          discountValue: OWN_CUP_DISCOUNT.toFixed(2),
-          issueTrigger: 'ownCup',
-        })
-        .onConflictDoNothing();
-
-      const [found] = await tx
-        .select({ id: coupon.id })
-        .from(coupon)
-        .where(eq(coupon.id, OWN_CUP_COUPON_ID));
-      if (found) return;
-    }
-
-    throw new Error('Own-cup coupon could not be created');
   }
 }

@@ -3,11 +3,14 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import { platformDateString } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { OrderQrService } from '../orders/order-qr.service.js';
+
+import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import { WaitlistService } from './waitlist.service.js';
 
@@ -41,8 +44,8 @@ describe('WaitlistService.createTicket number after midnight', () => {
       addressRegion: '臺北市',
       postalCode: '100',
       streetAddress: '忠孝西路一段 1 號',
-      dineInTableCount: 4,
     });
+    await client.exec(diningTablesSql('store', 4));
   }, 60_000);
 
   afterAll(async () => {
@@ -60,7 +63,8 @@ describe('WaitlistService.createTicket number after midnight', () => {
       null,
       'zh-TW',
       null,
-      true,
+      undefined,
+      { organizationId: 'store', purpose: 'waitlist' } as PairedTablet,
     );
 
   const seedYesterday = (

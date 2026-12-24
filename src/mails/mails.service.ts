@@ -374,11 +374,13 @@ export class MailsService {
     {
       expiresAt,
       fromTier,
+      gifts,
       kind,
       toTier,
     }: {
       expiresAt: Date;
       fromTier: MemberTier;
+      gifts: { count: number; expiresAt: Date } | null;
       kind: 'expired' | 'refund' | 'upgraded';
       toTier: MemberTier;
     },
@@ -387,13 +389,18 @@ export class MailsService {
     const lang = this.languageFor(member.lang);
     const baseUrl = this.configService.get<string>('NEXT_URL');
     const options = { lang };
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: PLATFORM_TIMEZONE,
+    });
     const translate = {
       args: {
-        date: new Intl.DateTimeFormat(lang, {
-          dateStyle: 'medium',
-          timeZone: PLATFORM_TIMEZONE,
-        }).format(expiresAt),
+        date: dateFormat.format(expiresAt),
         fromTier: this.i18n.t(`common.memberTiers.${fromTier}`, options),
+        giftCount: gifts?.count,
+        // 到期當下即失效，寫最後可用的那天
+        giftDate:
+          gifts && dateFormat.format(new Date(gifts.expiresAt.getTime() - 1)),
         productName,
         toTier: this.i18n.t(`common.memberTiers.${toTier}`, options),
       },
@@ -409,6 +416,10 @@ export class MailsService {
       template: 'member-tier-changed',
       context: {
         action: this.i18n.t('mail.member_tier_changed.action', options),
+        gift:
+          kind === 'refund' || (kind === 'upgraded' && gifts)
+            ? this.i18n.t(`mail.member_tier_changed.${kind}.gift`, translate)
+            : null,
         home_url: `${baseUrl}/${lang}`,
         i18nLang: lang,
         intro: this.i18n.t(`mail.member_tier_changed.${kind}.intro`, translate),

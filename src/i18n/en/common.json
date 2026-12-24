@@ -251,12 +251,12 @@
     "notGrantable": "This coupon is not exclusive to your store and cannot be granted",
     "notYetValid": "This promo code is not yet valid",
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
-    "ownCupReserved": "Own-cup coupons are issued by the system and cannot be created or edited",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
     "requiredSectionMissing": "This promo code also requires an item from a specific category in the same order",
     "scheduleInvalid": "The start time must be earlier than the end time",
+    "systemReserved": "This coupon is issued by the system and cannot be created, edited or granted",
     "usedUp": "This promo code has reached its usage limit",
     "walletOnly": "This coupon can only be used from My coupons"
   },
@@ -637,7 +637,7 @@
     "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card: {text}. Edit the text and try again",
     "staffBenefitUsed": "Today's free staff meal or drink was just used on another order. Please refresh and try again",
     "statusChanged": "The order status has changed. Refresh and try again.",
-    "tableNumberOutOfRange": "The table number must be between 1 and the number of dine-in tables."
+    "tableNumberOutOfRange": "The store has no dine-in table with this number."
   },
   "organizations": {
     "memberNotFound": "That organization member was not found.",
@@ -1103,7 +1103,7 @@
   "storeLayout": {
     "duplicateTableNumber": "Table number {tableNumber} is used more than once.",
     "notFound": "This store has no floor plan yet.",
-    "tableNumberOutOfRange": "Table number {tableNumber} exceeds the store's {dineInTableCount} dine-in tables."
+    "tableNumberOutOfRange": "Table {tableNumber} isn't one of the store's tables. Add it first."
   },
   "storePhotos": {
     "storePhotoNotFound": "The store photo wasn't found. It may have been deleted"
@@ -1141,6 +1141,7 @@
       "waitlistPhoneInQueue": "This phone number is already on the waitlist.",
       "waitlistQrRequired": "Please scan the QR code in the store to take a number.",
       "waitlistQrSessionNotFound": "Please scan the QR code in the store to take a number.",
+      "waitlistReservedToday": "You already have a reservation here today, so you don't need a number. When you arrive, go to your reserved table and scan its QR code to check in.",
       "waitlistTicketNotFound": "We couldn't find this ticket. Please take a new number.",
       "waitlistTicketOffBoard": "This ticket can no longer be restored. Please take a new number.",
       "waitlistTransitionInvalid": "This ticket has changed. Please refresh the page."
@@ -1149,7 +1150,7 @@
       "waitlistClosed": "The store is closed, so the waitlist isn't open.",
       "waitlistCutoff": "It's close to closing time, so guests can no longer join the waitlist.",
       "waitlistDisabled": "The walk-in waitlist is off for this store.",
-      "waitlistGroupChanged": "The party size groups changed after this ticket ended, so it can't go back into the queue. Add the party as a new ticket.",
+      "waitlistGroupChanged": "The party size groups changed after this ticket ended, so it can't go back into the queue. Ask the guest to take a new number.",
       "waitlistGroupsInUse": "Party size groups can't change while tickets are waiting or called. Seat, skip or cancel them first.",
       "waitlistGroupsInvalid": "Party size groups must start at 1 and be continuous without overlaps.",
       "waitlistIdempotencyConflict": "The earlier attempt was already registered with different details. Check the waitlist instead of registering again.",
@@ -1157,8 +1158,9 @@
       "waitlistPhoneInQueue": "This phone number is already on the waitlist.",
       "waitlistQrRequired": "Guests must scan the QR code in the store to take a number.",
       "waitlistQrSessionNotFound": "The QR code session wasn't found or has expired.",
+      "waitlistReservedToday": "This member already has a reservation today, so they don't need a number.",
       "waitlistTicketNotFound": "The ticket wasn't found. Please refresh.",
-      "waitlistTicketOffBoard": "This ticket is no longer on today's board, so it can't go back into the queue. Add the party as a new ticket.",
+      "waitlistTicketOffBoard": "This ticket is no longer on today's board, so it can't go back into the queue. Ask the guest to take a new number.",
       "waitlistTransitionInvalid": "This ticket has changed. Please refresh."
     }
   }

@@ -497,7 +497,8 @@
     "upgraded": {
       "subject": "You've been upgraded to {toTier}",
       "title": "Congratulations on your upgrade!",
-      "intro": "Your member tier has been upgraded from {fromTier} to {toTier}."
+      "intro": "Your member tier has been upgraded from {fromTier} to {toTier}.",
+      "gift": "Your upgrade gift is now in My coupons: free drink (any 12oz drink) × {giftCount}, valid until {giftDate}. Paid extras such as a larger size are charged as usual."
     },
     "expired": {
       "subject": "Your member tier is now {toTier}",
@@ -507,7 +508,8 @@
     "refund": {
       "subject": "Your member tier is now {toTier}",
       "title": "Your member tier has changed",
-      "intro": "Cat Treats were taken back because an order was refunded or canceled, so your member tier has changed from {fromTier} to {toTier}."
+      "intro": "Cat Treats were taken back because an order was refunded or canceled, so your member tier has changed from {fromTier} to {toTier}.",
+      "gift": "If you hadn't used the gift from that upgrade yet, it has been taken back as well."
     },
     "valid_until": "Your {toTier} status is valid until {date}.",
     "action": "View my member tier",
