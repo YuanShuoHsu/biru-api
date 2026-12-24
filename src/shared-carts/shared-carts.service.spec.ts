@@ -258,6 +258,24 @@ describe('SharedCartsService', () => {
       ]);
     });
 
+    it('prices the cart with member-only promotions only for a member', async () => {
+      const quote = vi.spyOn(OrderPricingService.prototype, 'quoteOrderItems');
+
+      for (const member of [AMY, null])
+        await service.create(
+          SLUG,
+          { avatar: 'cat', mode: 'pickup', nickname: '小明' },
+          member,
+          undefined,
+          undefined,
+        );
+
+      expect(quote.mock.calls.map((args) => args.at(-1))).toEqual([
+        { isMember: true },
+        { isMember: false },
+      ]);
+    });
+
     it('does not hand out an external member image url', async () => {
       await client.exec(
         `update "user" set image = 'https://example.com/amy.png' where id = 'amy'`,
@@ -1643,6 +1661,7 @@ describe('SharedCartsService', () => {
           menuItemId: 'latte',
           modifiers: { size: ['large'] },
           participantId,
+          promotions: null,
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: 'HalfSugar',
@@ -1792,6 +1811,7 @@ describe('SharedCartsService', () => {
           menuItemId: 'latte',
           modifiers: {},
           participantId: guest.cart.me.id,
+          promotions: [],
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: null,

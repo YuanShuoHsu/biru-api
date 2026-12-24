@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
 import {
   IsBoolean,
@@ -28,3 +28,8 @@ export class SaveAttendanceLeaveTypeDto {
   requiresBalance?: boolean;
   @IsBoolean() enabled: boolean;
 }
+
+export class UpdateAttendanceLeaveTypeDto extends PartialType(
+  SaveAttendanceLeaveTypeDto,
+  { skipNullProperties: false },
+) {}

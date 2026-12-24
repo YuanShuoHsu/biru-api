@@ -36,6 +36,7 @@ const material = (overrides: object = {}) => ({
   ingredientName: { 'zh-TW': '鮮奶', en: 'Milk' },
   unitCode: 'MLT' as const,
   requiredQuantity: '200.000',
+  approximatePieces: null,
   unitPrice: 0.1,
   cost: 20,
   sortOrder: 0,
@@ -175,6 +176,38 @@ describe('RecipePdfService', () => {
       expect(drawn.some((text) => text.includes(label))).toBe(false);
     expect(drawn.some((text) => text.includes('$'))).toBe(false);
   });
+
+  it.each([
+    ['zh-TW', '160 g\n約 3 顆'],
+    ['en', '160 g\napprox. 3 eggs'],
+  ] as const)(
+    'adds the approximate number of pieces under the quantity in %s',
+    async (lang, expected) => {
+      const drawn = recordText();
+
+      await service.render(
+        STORE,
+        [
+          recipeOf({
+            recipeIngredients: [
+              material({
+                approximatePieces: {
+                  count: 3,
+                  unitText: { 'zh-TW': '顆', en: 'eggs' },
+                },
+                requiredQuantity: '160.000',
+                unitCode: 'GRM',
+              }),
+            ],
+          }),
+        ],
+        true,
+        lang,
+      );
+
+      expect(drawn).toEqual(expect.arrayContaining(expected.split('\n')));
+    },
+  );
 
   it('shows unknown costs as dashes and skips price and margin on non-menu recipes', async () => {
     const drawn = recordText();

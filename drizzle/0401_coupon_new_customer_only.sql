@@ -1,0 +1,1 @@
+ALTER TABLE "coupon" ADD COLUMN "new_customer_only" boolean DEFAULT false NOT NULL;

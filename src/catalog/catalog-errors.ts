@@ -43,6 +43,7 @@ export const catalogErrorCodes = [
   'catalogModifierRuleOwnerMismatch',
   'catalogModifierSpiceLevelRecommended',
   'catalogModifierSpiceLevelTaken',
+  'catalogModifiersTooFew',
   'catalogPromotionBlocked',
   'catalogSectionHasItems',
   'catalogSectionHasSubsections',

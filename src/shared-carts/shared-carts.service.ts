@@ -837,6 +837,8 @@ export class SharedCartsService {
       org.id,
       items,
       cart.mode,
+      null,
+      { isMember: !!member },
     );
 
     const profileOf = (person: (typeof people)[number]) => {

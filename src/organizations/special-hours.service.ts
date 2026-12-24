@@ -113,6 +113,15 @@ const closedPickup = (
     ) && !!pickupHoursError(calendar, pickupTime);
 };
 
+interface SpecialHoursRange {
+  validFrom: string;
+  validThrough: string;
+}
+
+const endsEarly = (existing: SpecialHoursRange, next: SpecialHoursRange) =>
+  existing.validThrough >= platformDateString(new Date()) &&
+  next.validFrom === existing.validFrom;
+
 @Injectable()
 export class SpecialHoursService {
   private readonly logger = new Logger(SpecialHoursService.name);
@@ -565,7 +574,8 @@ export class SpecialHoursService {
     organizationId: string,
     dto: CreateSpecialHoursDto,
   ): Promise<SpecialHoursDto> {
-    this.assertUpcomingRange(dto);
+    this.assertRange(dto);
+    this.assertNotEnded(dto);
 
     const [created] = await this.rejectOverlap(
       { ...dto, organizationId },
@@ -593,7 +603,9 @@ export class SpecialHoursService {
     if (!existing) throw notFoundError('specialHoursNotFound');
 
     const next = { ...existing, ...dto };
-    this.assertUpcomingRange(next);
+    this.assertRange(next);
+    // 進行中的可以提早結束，刪掉整筆會讓已過的公休日從損益兩平的營業日數消失
+    if (!endsEarly(existing, next)) this.assertNotEnded(next);
 
     const [updated] = await this.rejectOverlap(
       next,
@@ -621,13 +633,7 @@ export class SpecialHoursService {
     if (!deleted.length) throw notFoundError('specialHoursNotFound');
   }
 
-  private assertUpcomingRange({
-    validFrom,
-    validThrough,
-  }: {
-    validFrom: string;
-    validThrough: string;
-  }): void {
+  private assertRange({ validFrom, validThrough }: SpecialHoursRange): void {
     if (validFrom > validThrough)
       throw badRequestError('specialHoursInvalidRange');
 
@@ -635,7 +641,9 @@ export class SpecialHoursService {
     yearAfter.setUTCFullYear(yearAfter.getUTCFullYear() + 1);
     if (validThrough >= yearAfter.toISOString().slice(0, 10))
       throw badRequestError('specialHoursTooLong');
+  }
 
+  private assertNotEnded({ validThrough }: SpecialHoursRange): void {
     if (validThrough < platformDateString(new Date()))
       throw badRequestError('specialHoursEnded');
   }

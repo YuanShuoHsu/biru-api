@@ -199,6 +199,7 @@ const ACCOUNT_MAIL_SUBJECTS = {
   'after-email-verification': 'mail.after_email_verification.subject',
   'on-existing-user-sign-up': 'mail.on_existing_user_sign_up.subject',
   'on-password-reset': 'mail.on_password_reset.subject',
+  'on-two-factor-reset': 'mail.on_two_factor_reset.subject',
   'send-change-email-confirmation':
     'mail.send_change_email_confirmation.subject',
   'send-delete-account-verification':
@@ -580,6 +581,19 @@ export class MailsService {
       user,
       request,
       (home_url) => ({ sign_in_url: `${home_url}/auth/sign-in` }),
+    );
+  }
+
+  public async onTwoFactorReset({
+    user,
+  }: {
+    user: AccountMailRecipient;
+  }): Promise<void> {
+    await this.sendAccountMail(
+      'on-two-factor-reset',
+      user,
+      undefined,
+      (home_url) => ({ url: `${home_url}/auth/settings` }),
     );
   }
 

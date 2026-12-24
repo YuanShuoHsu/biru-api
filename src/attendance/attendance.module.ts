@@ -23,6 +23,8 @@ import { AttendanceParentalService } from './attendance-parental.service.js';
 import { AttendanceRequestsController } from './attendance-requests.controller.js';
 import { AttendanceRequestsService } from './attendance-requests.service.js';
 import { AttendanceShiftCsvService } from './attendance-shift-csv.service.js';
+import { AttendanceShiftDraftsController } from './attendance-shift-drafts.controller.js';
+import { AttendanceShiftDraftsService } from './attendance-shift-drafts.service.js';
 import { AttendanceShiftTypesController } from './attendance-shift-types.controller.js';
 import { AttendanceShiftTypesService } from './attendance-shift-types.service.js';
 import { AttendanceShiftsController } from './attendance-shifts.controller.js';
@@ -37,6 +39,7 @@ import { StaffBenefitsService } from './staff-benefits.service.js';
     AttendanceFoodHygieneController,
     AttendanceShiftTypesController,
     AttendanceShiftsController,
+    AttendanceShiftDraftsController,
     AttendanceAvailabilityController,
     AttendanceRequestsController,
     AttendanceLeavesController,
@@ -48,6 +51,7 @@ import { StaffBenefitsService } from './staff-benefits.service.js';
     AttendanceFoodHygieneService,
     AttendanceShiftTypesService,
     AttendanceShiftsService,
+    AttendanceShiftDraftsService,
     AttendanceShiftCsvService,
     AttendanceStaffingService,
     AttendanceAvailabilityService,

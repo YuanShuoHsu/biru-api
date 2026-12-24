@@ -1386,6 +1386,48 @@ describe('MailsService 語系', () => {
     },
   );
 
+  it.each<[Language, string, string]>([
+    [
+      'en',
+      'Two-step verification for your Biru Coffee account has been reset',
+      'An administrator reset two-step verification',
+    ],
+    [
+      'ja',
+      'Biru Coffee の2段階認証がリセットされました',
+      '管理者が Biru Coffee アカウントの2段階認証をリセットしました',
+    ],
+    [
+      'ko',
+      'Biru Coffee 2단계 인증이 재설정되었습니다',
+      '관리자가 Biru Coffee 계정의 2단계 인증을 재설정했습니다',
+    ],
+    ['zh-CN', '您的 Biru Coffee 两步验证已重置', '管理员已重置您 Biru Coffee'],
+    [
+      'zh-TW',
+      '您的 Biru Coffee 兩步驟驗證已重設',
+      '管理員已重設您 Biru Coffee',
+    ],
+  ])(
+    '重設兩步驟驗證的通知信用收件人的 %s 寄出',
+    async (lang, subject, intro) => {
+      await service.onTwoFactorReset({
+        user: { email: 'ann@example.com', lang, name: 'Ann' },
+      });
+
+      expect(vi.mocked(sendMail).mock.calls.at(-1)?.[0].to).toBe(
+        'ann@example.com',
+      );
+      expect(sent[0].subject).toBe(subject);
+      expect(sent[0].html).toContain(intro);
+      expect(sent[0].html).toContain(
+        `href="http://localhost:3000/${lang}/auth/settings"`,
+      );
+      expect(sent[0].html).toContain('href="mailto:support@example.com"');
+      expect(sent[0].html).not.toContain('mail.on_two_factor_reset');
+    },
+  );
+
   it('better-auth 的連結無法解析時不寄信', async () => {
     const calls = vi.mocked(sendMail).mock.calls.length;
 
