@@ -3,6 +3,14 @@ export const ATTENDANCE_REQUEST_SUBMITTED_EVENT =
 
 export const ATTENDANCE_REQUEST_REVIEWED_EVENT = 'attendance.request.reviewed';
 
+export const OVERTIME_REVOCATION_REQUESTED_EVENT =
+  'attendance.overtimeRevocation.requested';
+
+export const OVERTIME_REVOCATION_REVIEWED_EVENT =
+  'attendance.overtimeRevocation.reviewed';
+
+export const ATTENDANCE_SHIFTS_PUBLISHED_EVENT = 'attendance.shifts.published';
+
 export type AttendanceNotificationKind =
   | 'leave'
   | 'correction'
@@ -28,4 +36,25 @@ export interface AttendanceRequestReviewedEvent extends AttendanceNotificationSu
   reviewerUserId: string;
   status: 'approved' | 'rejected';
   reason: string;
+}
+
+interface OvertimeRevocationSubject extends Omit<
+  AttendanceNotificationSubject,
+  'kind'
+> {
+  requesterUserId: string;
+}
+
+export interface OvertimeRevocationRequestedEvent extends OvertimeRevocationSubject {
+  reason: string;
+}
+
+export interface OvertimeRevocationReviewedEvent extends OvertimeRevocationSubject {
+  status: 'approved' | 'rejected';
+}
+
+export interface AttendanceShiftsPublishedEvent {
+  organizationId: string;
+  publisherUserId: string;
+  shifts: { employeeId: string; startsAt: Date }[];
 }

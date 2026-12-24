@@ -18,11 +18,14 @@ import { Roles } from '../menus/decorators/roles.decorator.js';
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
 import { actor } from './attendance-actor.js';
+import { AttendanceAutoScheduleService } from './attendance-auto-schedule.service.js';
 import { AttendanceShiftDraftsService } from './attendance-shift-drafts.service.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
 import {
   AttendanceShiftDraftResponseDto,
   CreateAttendanceShiftDraftsDto,
+  GenerateAttendanceShiftDraftsDto,
+  GenerateAttendanceShiftDraftsResponseDto,
   PublishAttendanceShiftDraftsDto,
   UpdateAttendanceShiftDraftDto,
 } from './dto/attendance-shift-draft.dto.js';
@@ -35,6 +38,7 @@ import { AttendanceShiftRecordResponseDto } from './dto/attendance-shift-respons
 export class AttendanceShiftDraftsController {
   constructor(
     private readonly attendanceShiftDraftsService: AttendanceShiftDraftsService,
+    private readonly attendanceAutoScheduleService: AttendanceAutoScheduleService,
   ) {}
 
   @Get()
@@ -65,12 +69,30 @@ export class AttendanceShiftDraftsController {
     );
   }
 
+  @Post('generate')
+  @Roles({ shift: ['create'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '自動排出一週的班表草稿',
+    description:
+      '依人力需求預測補足已排班次與草稿不夠的時段，只排員工填了可上班時段的工作日，每日 8 小時、每週 40 小時以內；補不滿的時段建立沒有員工的草稿。重排會先移除該週舊的缺人草稿，已有員工的草稿不動。dryRun 只回傳結果。',
+  })
+  generateDrafts(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Body() dto: GenerateAttendanceShiftDraftsDto,
+  ): Promise<GenerateAttendanceShiftDraftsResponseDto> {
+    return this.attendanceAutoScheduleService.generate(
+      actor(req, session),
+      dto,
+    );
+  }
+
   @Post('publish')
   @Roles({ shift: ['create'] }, 'organizationSlug')
   @ApiOperation({
     summary: '發布班表草稿',
     description:
-      '依排班規則檢查後建立正式班次並移除草稿；任一筆不通過則整批不發布。dryRun 只檢查。',
+      '依排班規則檢查後建立正式班次、移除草稿並通知有班的員工；任一筆不通過則整批不發布。dryRun 只檢查。',
   })
   publishDrafts(
     @Req() req: AuthRequest,

@@ -38,6 +38,7 @@ export type AuditSubTable =
   | 'purchaseOrderItem'
   | 'recipeIngredient'
   | 'refund'
+  | 'reservationTable'
   | 'specialHours'
   | 'storeLayout'
   | 'takeawayPackaging';

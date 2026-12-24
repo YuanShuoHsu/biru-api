@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "Extension periods cannot overlap; each period covers 3 consecutive months.",
     "overlappingShift": "This shift overlaps an existing schedule.",
     "overtimeAgreementRequired": "Overtime and rest-day work require union or labor–management meeting consent. Enter the consent date in attendance settings first.",
+    "overtimeRevocationPending": "A manager has proposed revoking this overtime. Agree or decline first.",
     "overtimeStarted": "The overtime has already started and cannot be cancelled.",
     "parentalChildExists": "This employee already has a child with this reference. Select the existing record.",
     "parentalChildInUse": "This child is used by an event leave allowance and cannot be deleted.",
@@ -289,7 +290,7 @@
     "forbidden": "You do not have permission to access this",
     "internalServerError": "Internal server error",
     "organizationClosed": "This store is closed.",
-    "organizationHasOpenWork": "There are still {orders} unfinished orders, {unreconciledOrders} failed-payment orders whose payment result is still being checked with ECPay, and {tickets} active waitlist tickets. Complete or cancel the orders and tickets, and wait for the payment checks to finish, before closing the store.",
+    "organizationHasOpenWork": "There are still {orders} unfinished orders, {unreconciledOrders} failed-payment orders whose payment result is still being checked with ECPay, {tickets} active waitlist tickets, and {reservations} upcoming reservations. Complete or cancel the orders, tickets, and reservations, and wait for the payment checks to finish, before closing the store.",
     "organizationNotFound": "The store wasn't found.",
     "organizationReadOnly": "This store is closed. Menus, inventory, coupons, waitlist, and store settings are read-only.",
     "returnUrlNotAllowed": "This return URL is not allowed",
@@ -1050,6 +1051,8 @@
     "reservationSlotFull": "Online reservations for this time are full. Please pick another time or party size, or join the waitlist at the store",
     "reservationSlotUnavailable": "This time can't be reserved. Please choose again",
     "reservationSuspended": "Online reservations are paused for you because of missed reservations. You can still join the waitlist at the store and order",
+    "reservationTableTaken": "This table has another reservation at that time. Please choose another table",
+    "reservationTableUnknown": "There is no such table. Please add it in the table settings first",
     "reservationTransitionInvalid": "This reservation has changed. Please refresh the page"
   },
   "sharedCarts": {

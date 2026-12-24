@@ -30,6 +30,10 @@ import {
 } from './dto/attendance-request-response.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import { CreateAttendanceRequestDto } from './dto/create-attendance-request.dto.js';
+import {
+  RequestOvertimeRevocationDto,
+  ReviewOvertimeRevocationDto,
+} from './dto/overtime-revocation.dto.js';
 import { ReviewAttendanceExtraWorkDto } from './dto/review-attendance-extra-work.dto.js';
 import {
   AttendanceBatchResponseDto,
@@ -182,5 +186,40 @@ export class AttendanceRequestsController {
     @Param('id') id: string,
   ): Promise<AttendanceIdResponseDto> {
     return this.attendanceRequestsService.withdraw(actor(req, session), id);
+  }
+
+  @Post('requests/:id/revocation')
+  @Roles({ attendanceRequest: ['update'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '主管提出撤銷還沒開始的已核准加班',
+    description: '員工同意才生效；不同意或沒有回覆時維持原本的加班。',
+  })
+  requestOvertimeRevocation(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Param('id') id: string,
+    @Body() dto: RequestOvertimeRevocationDto,
+  ): Promise<AttendanceIdResponseDto> {
+    return this.attendanceRequestsService.requestOvertimeRevocation(
+      actor(req, session),
+      id,
+      dto,
+    );
+  }
+
+  @Patch('requests/:id/revocation')
+  @OrganizationMember('organizationSlug')
+  @ApiOperation({ summary: '員工同意或不同意主管提出的加班撤銷' })
+  reviewOvertimeRevocation(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Param('id') id: string,
+    @Body() dto: ReviewOvertimeRevocationDto,
+  ): Promise<AttendanceIdResponseDto> {
+    return this.attendanceRequestsService.reviewOvertimeRevocation(
+      actor(req, session),
+      id,
+      dto,
+    );
   }
 }
