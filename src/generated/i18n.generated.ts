@@ -212,6 +212,7 @@ export type I18nTranslations = {
             "overlappingOvertimeExtensions": string;
             "overlappingShift": string;
             "overtimeAgreementRequired": string;
+            "overtimeStarted": string;
             "parentalChildExists": string;
             "parentalChildInUse": string;
             "parentalChildMismatch": string;
@@ -755,6 +756,7 @@ export type I18nTranslations = {
             "unavailable": string;
         };
         "qrCards": {
+            "scanForDrinkLabels": string;
             "scanToJoinWaitlist": string;
             "scanToOrder": string;
             "table": string;
@@ -1179,6 +1181,9 @@ export type I18nTranslations = {
             "tabletNotFound": string;
             "tabletNotPaired": string;
             "tabletPurposeNotAllowed": string;
+            "tabletMemberGrantInvalid": string;
+            "tabletMemberGrantCartChanged": string;
+            "tabletMemberApprovalNotFound": string;
         };
         "waitlist": {
             "guest": {
@@ -1334,6 +1339,7 @@ export type I18nTranslations = {
                 "correction": string;
                 "overtime": string;
                 "cancellation": string;
+                "overtimeCancellation": string;
                 "extraWork": string;
                 "parentalReturn": string;
             };

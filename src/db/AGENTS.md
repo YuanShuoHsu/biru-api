@@ -18,10 +18,11 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `invoices.ts` — `invoice`、`invoiceAllowance`、`invoicePrintJob`、`invoiceFilingReminder`（每間門市、每個 owner、每期一列＝已寄申報提醒；單數月 1～15 日每天補寄還沒有這列的人，寄信失敗會連同這列一起 rollback）、`invoiceReconciliation`（每間門市每期一列：和綠界發票清單核對的張數、金額與差異，每天重算本期與前一期並覆蓋；綠界查詢失敗時保留上一次的結果）
 - `refunds.ts` — `refund`（`reason_code` 為 `customerSelfCancelled`：下單者在開始製作前自行取消預約自取，只由取消端點寫入；結果不明而對帳確認沒退成時會再退一次，不會刪掉紀錄讓訂單恢復製作）
 - `order-detail-prints.ts` — `orderDetailPrintJob`（客人要才印的消費明細，和發票共用發票印表機；排隊 5 分鐘沒印就取消）
+- `qr-card-prints.ts` — `qrCardPrintJob`（內用桌卡、現場外帶、貓速通與候位的 58×90 mm QR 小單，一張一列，和發票共用發票印表機；`lang` 是按下列印時的語系，內容在印表機來拉時才產生；排隊 30 分鐘沒印就取消）
 - `ecpay-merchants.ts` — `organizationInvoiceSetting`（統編、稅籍日期與發票特店）、`organizationPaymentMerchant`（門市自己的金流特店）：`HashKey`／`HashIV` 以 `encryptField(…, 'ecpayMerchant')` 加密，只有平台管理員能寫入，API 絕不回傳
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`）、`ecpayCallbackLog`
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見 `src/reports/AGENTS.md`）、`ingredient`、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見 `src/inventory/AGENTS.md`）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見 `src/inventory/AGENTS.md`）
-- `waitlist.ts` — `waitlistTicket`；自取與候位的時間、人數分組規則是全品牌常數（`src/common/constants/pickup.ts`、`src/waitlist/waitlist-rules.ts`），不要加回門市欄位（#842）
+- `waitlist.ts` — `waitlistTicket`；自取與候位的時間、人數分組規則是全品牌常數（`src/common/constants/pickup.ts`、`src/waitlist/waitlist-rules.ts`），不要加回門市欄位（#842）；過號報到會改變排隊位置（#745），排隊順序一律用 `queueOrder`（`src/waitlist/waitlist.service.ts`），不要直接比 `createdAt`
 - `printers.ts` — `printer`（`purpose` 目前只有發票，`name`、`is_default`、`kitchen_station_id` 留給 #696 的標籤印表機；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
 - `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null，還原時由 `src/deleted-records/set-null-references.ts` 接回仍為 null 的列，`supplier` 與 `menuItem` 亦同）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
@@ -32,7 +33,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `store-layout.ts` — `storeLayout`
 - `tablets.ts` — `tabletDevice`（`credential_hash`：裝置憑證的 SHA-256，撤銷後為 null）、`tabletPairing`（綁定代碼與輪詢密鑰的 SHA-256，10 分鐘到期，不留存到 `deleted_record`）
   — 自己發出的高熵隨機憑證只存 SHA-256，以雜湊直接查 unique 欄位（同 better-auth `one-time-token` 的 `storeToken: "hashed"`）；`isSameToken`（`src/orders/order-qr-token.ts`）只用於 HMAC 簽章與已取出那一列的密鑰。低熵代碼（綁定代碼、OTP）另需到期與限流
-- `member-barcodes.ts` — `memberBarcode`（`code`：條碼內的隨機代碼，重設時換掉，舊條碼就失效）、`memberBarcodeRedemption`（以條碼的 `nonce` 為主鍵，同一組只能核銷一次；保存 12 個月）、`tabletMemberGrant`（平板代會員下單的授權：`cart_hash` 綁住核銷時的購物車，10 分鐘到期、`used_at` 有值即用過，到期後刪除）
+- `member-barcodes.ts` — `memberBarcode`（`code`：條碼內的隨機代碼，重設時換掉，舊條碼就失效）、`memberBarcodeRedemption`（以條碼的 `nonce` 為主鍵，同一組只能核銷一次；保存 12 個月）、`tabletMemberGrant`（平板代會員下單的授權：`cart_hash` 綁住核銷時的購物車，10 分鐘到期、`used_at` 有值即用過，到期後刪除）、`tabletMemberApproval`（平板等會員在手機上核准的購物車：QR code 內容只存 SHA-256，5 分鐘到期，核准後 `member_grant_id` 指向發出的授權）
 - `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`；`donate-codes.ts` — `donateCode`（最後一次成功抓到的捐贈碼清單，開機時先載入）
   — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
 - `quant.ts` — `quantBot` 與其他 `quant*` 資料表

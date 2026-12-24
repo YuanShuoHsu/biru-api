@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "Extension periods cannot overlap; each period covers 3 consecutive months.",
     "overlappingShift": "This shift overlaps an existing schedule.",
     "overtimeAgreementRequired": "Overtime and rest-day work require union or labor–management meeting consent. Enter the consent date in attendance settings first.",
+    "overtimeStarted": "The overtime has already started and cannot be cancelled.",
     "parentalChildExists": "This employee already has a child with this reference. Select the existing record.",
     "parentalChildInUse": "This child is used by an event leave allowance and cannot be deleted.",
     "parentalChildMismatch": "The child does not match the employee or birth date.",
@@ -561,7 +562,7 @@
     "idempotencyConflict": "Your order details have changed. Please submit again.",
     "inStoreQrCodeRequired": "Please order by scanning the QR code in store.",
     "invalidTable": "This table QR code is invalid. Please scan the QR code on your table again.",
-    "invoicePrinterNotConfigured": "No invoice printer is set up, so the order details can't be printed",
+    "invoicePrinterNotConfigured": "No invoice printer is set up, so this can't be printed",
     "invoicePrinterOffline": "The invoice printer is offline. Check its power and network, then try again",
     "memberEligibleQuantityExceeded": "\"{name}\" is limited to {maxValue} per member per day. You've bought {purchased} today and can buy {remaining} more",
     "menuChanged": "The menu has changed. Please review your cart",
@@ -604,7 +605,7 @@
     "prepaidTicketMembersOnly": "Please sign in to use your prepaid vouchers",
     "prepaidTicketsInsufficient": "You do not have enough vouchers for \"{name}\". Please use fewer vouchers",
     "qrCardPdfTooLong": "The store name is too long to fit the QR code on the card. Shorten the store name and try again",
-    "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card PDF: {text}. Edit the text and try again",
+    "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card: {text}. Edit the text and try again",
     "statusChanged": "The order status has changed. Refresh and try again.",
     "tableNumberOutOfRange": "The table number must be between 1 and the number of dine-in tables."
   },
@@ -639,6 +640,7 @@
     "unavailable": "This prepaid plan cannot be bought at this store right now"
   },
   "qrCards": {
+    "scanForDrinkLabels": "Scan here for drink label info",
     "scanToJoinWaitlist": "Scan the QR code to join the waitlist",
     "scanToOrder": "Scan the QR code to order",
     "table": "Table {tableNumber}",
@@ -1062,7 +1064,10 @@
     "tabletPairingNotFound": "The pairing request wasn't found or has expired. Show a new code on the tablet",
     "tabletNotFound": "The tablet wasn't found or has already been removed",
     "tabletNotPaired": "This tablet isn't paired. Pair it again",
-    "tabletPurposeNotAllowed": "This tablet can't be used for this"
+    "tabletPurposeNotAllowed": "This tablet can't be used for this",
+    "tabletMemberGrantInvalid": "The member confirmation is no longer valid. Confirm the member again",
+    "tabletMemberGrantCartChanged": "The items have changed. Confirm the member again",
+    "tabletMemberApprovalNotFound": "This approval has expired or is already done. Get a new QR code on the tablet"
   },
   "waitlist": {
     "guest": {
