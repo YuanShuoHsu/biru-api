@@ -9,6 +9,7 @@ import {
   IsISO8601,
   IsNumber,
   IsOptional,
+  IsRFC3339,
   Matches,
   Max,
   Min,
@@ -94,4 +95,15 @@ export class SaveAttendanceSettingsDto {
   @ApiProperty({ description: '發薪日在薪資月份的次月' })
   @IsBoolean()
   paydayNextMonth: boolean;
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      '畫面讀到的 updatedAt，還沒設定過時為 null；設定之後被改過就回 409 attendanceSettingsModified',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsRFC3339()
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt?: string | null;
 }

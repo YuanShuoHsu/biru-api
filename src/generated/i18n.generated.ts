@@ -125,6 +125,7 @@ export type I18nTranslations = {
             "attendanceLeaveBalanceExportTooLarge": string;
             "attendanceLeaveCaseExportTooLarge": string;
             "attendanceParentalReturnExportTooLarge": string;
+            "attendanceSettingsModified": string;
             "attendanceShiftExportTooLarge": string;
             "availabilityDateOutOfRange": string;
             "belowMinimumWorkingAge": string;
