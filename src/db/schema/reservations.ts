@@ -58,6 +58,9 @@ export const reservation = pgTable(
     keptAt: timestamp('kept_at', { withTimezone: true }),
     seatedAt: timestamp('seated_at', { withTimezone: true }),
     remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    tableInUseNotifiedAt: timestamp('table_in_use_notified_at', {
+      withTimezone: true,
+    }),
     endedAt: timestamp('ended_at', { withTimezone: true }),
     idempotencyKey: text('idempotency_key'),
     ...timestamps,
