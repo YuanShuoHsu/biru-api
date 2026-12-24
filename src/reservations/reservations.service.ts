@@ -247,7 +247,7 @@ export class ReservationsService {
 
   async findAvailability(
     organizationSlug: string,
-    { date, partySize }: ReservationAvailabilityQueryDto,
+    { date, partySize, reservationId }: ReservationAvailabilityQueryDto,
   ): Promise<ReservationAvailabilityResponseDto> {
     const org = await this.findOrganization(organizationSlug);
     if (org.closedAt) return { slots: [] };
@@ -268,10 +268,17 @@ export class ReservationsService {
 
     const [{ combinations, tables }, occupancies] = await Promise.all([
       this.findTables(this.db, org.id),
-      this.findOccupancies(this.db, org.id, {
-        endAt: new Date(Math.max(...slots.map(({ endAt }) => endAt.getTime()))),
-        startAt: slots[0].startAt,
-      }),
+      this.findOccupancies(
+        this.db,
+        org.id,
+        {
+          endAt: new Date(
+            Math.max(...slots.map(({ endAt }) => endAt.getTime())),
+          ),
+          startAt: slots[0].startAt,
+        },
+        reservationId,
+      ),
     ]);
 
     return {
