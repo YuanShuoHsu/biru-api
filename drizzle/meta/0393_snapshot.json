@@ -1,5 +1,5 @@
 {
-  "id": "994578af-ca71-4a1a-a822-2cdb56fdaf74",
+  "id": "bbf462b0-5043-482d-acc6-8bd62de0376c",
   "prevId": "35a2e27b-8dbd-467b-aeda-87ab257bdbac",
   "version": "7",
   "dialect": "postgresql",
@@ -17408,6 +17408,12 @@
         },
         "reminded_at": {
           "name": "reminded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "table_in_use_notified_at": {
+          "name": "table_in_use_notified_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
