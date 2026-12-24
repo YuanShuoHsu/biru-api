@@ -242,7 +242,7 @@ describe('AttendanceAutoScheduleService', () => {
     ]);
   });
 
-  it('缺人草稿列在清單，指派員工後才能發布', async () => {
+  it('缺人草稿列在清單，可以改時段，指派員工後才能發布', async () => {
     const { shortStaffed } = await schedule();
     const [{ id }] = shortStaffed;
 
@@ -255,6 +255,16 @@ describe('AttendanceAutoScheduleService', () => {
     await expect(
       drafts.publishDrafts(actor, { ids: [id!] }),
     ).rejects.toMatchObject({ response: { code: 'employeeNotEnabled' } });
+
+    await drafts.updateDraft(actor, id!, {
+      startsAt: at(WEEK, '10:00'),
+      endsAt: at(WEEK, '17:00'),
+    });
+    expect((await drafts.drafts(actor, week))[0]).toMatchObject({
+      id,
+      employeeId: null,
+      startsAt: new Date(at(WEEK, '10:00')),
+    });
 
     await drafts.updateDraft(actor, id!, {
       employeeId: 'emp-amy',
