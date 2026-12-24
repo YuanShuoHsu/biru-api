@@ -132,4 +132,37 @@ describe('OrderStatsService', () => {
     expect(stats.buckets[0].revenue).toBe(50.2);
     expect(stats.previous.revenue).toBe(50.2);
   });
+
+  it('買預購券的訂單不算點餐方式，退券也不算退款品項', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('prepaid', 'Prepaid', 'prepaid', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+       insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 100)`,
+    );
+    for (const id of ['meal', 'voucher']) {
+      await addOrder(id, '2026-10-02T02:00:00Z', { sellerId: 'prepaid' });
+      await client.query(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price)
+         values ($1, $1, $1, $1, 5, 20)`,
+        [id],
+      );
+      await addRefund(`r-${id}`, id, '2026-10-02T03:00:00Z');
+      await client.query(`update refund set items = $2 where order_id = $1`, [
+        id,
+        JSON.stringify([{ menuItemName: id, orderItemId: id, quantity: 2 }]),
+      ]);
+    }
+    await client.exec(
+      `update "order" set prepaid_plan_id = 'plan' where id = 'voucher'`,
+    );
+
+    const stats = await service.getStats('prepaid', query, false);
+
+    expect(stats.buckets[0].orders).toBe(2);
+    expect(stats.modes).toEqual([{ mode: 'counter', orders: 1 }]);
+    expect(stats.refundedItems).toEqual([
+      { menuItemId: 'meal', menuItemName: 'meal', quantity: 2 },
+    ]);
+  });
 });
