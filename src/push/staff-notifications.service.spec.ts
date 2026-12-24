@@ -258,6 +258,30 @@ describe('StaffNotificationsService', () => {
       ]);
     });
 
+    it('在班員工都沒收到推播時改推 owner、admin', async () => {
+      await insertOrder('o1', 2);
+      await punch('amy', ['clockIn']);
+      pushToAdminUsers.mockResolvedValueOnce(false);
+
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-unattended:o1', userIds: ['amy'] },
+        { tag: 'order-unattended:o1', userIds: ['admin', 'owner'] },
+      ]);
+    });
+
+    it('沒人在班而 owner、admin 也沒收到時，不對同一批人再推一次', async () => {
+      await insertOrder('o1', 2);
+      pushToAdminUsers.mockResolvedValueOnce(false);
+
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-unattended:o1', userIds: ['admin', 'owner'] },
+      ]);
+    });
+
     it('一筆推播失敗不影響其他訂單', async () => {
       pushToAdminUsers.mockRejectedValueOnce(new Error('push down'));
       const logged = vi

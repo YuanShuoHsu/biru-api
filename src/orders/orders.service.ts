@@ -40,7 +40,11 @@ import type {
   EcpayIntegration,
 } from '../db/schema/ecpay-payment-attempts.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
-import { DEFAULT_LANGUAGE, type Language } from '../db/schema/enums.js';
+import {
+  type CancelReason,
+  DEFAULT_LANGUAGE,
+  type Language,
+} from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
 import type {
@@ -128,12 +132,16 @@ import {
   type OrderFiredEvent,
 } from '../events/order-fired.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
+import { badRequestError as prepaidPlanBadRequestError } from '../prepaid-plans/prepaid-plan-errors.js';
 import {
   assignPrepaidTickets,
   releasePrepaidTickets,
   reservePrepaidTickets,
 } from '../prepaid-plans/prepaid-redemptions.js';
-import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
+import {
+  ORDER_STATUS_UPDATED_EVENT,
+  type OrderStatusUpdatedEvent,
+} from '../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
@@ -165,7 +173,10 @@ import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import { type AdminOrderBoardColumnDto } from './dto/admin-order-board-response.dto.js';
-import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
+import type {
+  AdminOrderListItemResponseDto,
+  AdminOrderResponseDto,
+} from './dto/admin-order-response.dto.js';
 import type {
   CreateOrderCustomerDto,
   CreateOrderDto,
@@ -378,6 +389,18 @@ export const toOrderViewer = (
     role: session.user.role,
     hasTwoFactorSession: hasTwoFactorSession(session),
   };
+
+const isPrepaidPlanChanged = (
+  plan: Pick<PrepaidPlan, 'giftQuantity' | 'paidQuantity' | 'unitPrice'>,
+  {
+    giftQuantity = plan.giftQuantity,
+    paidQuantity = plan.paidQuantity,
+    unitPrice = plan.unitPrice,
+  }: CreatePrepaidPurchaseDto,
+): boolean =>
+  giftQuantity !== plan.giftQuantity ||
+  paidQuantity !== plan.paidQuantity ||
+  Number(unitPrice) !== Number(plan.unitPrice);
 
 const toPaymentDate = (value?: string): Date | undefined => {
   if (!value) return undefined;
@@ -1164,6 +1187,12 @@ export class OrdersService {
             )
           : null;
       if (duplicate) return { id: duplicate.id, isNew: false };
+      if (isPrepaidPlanChanged(plan, dto))
+        throw prepaidPlanBadRequestError('planChanged', {
+          giftQuantity: plan.giftQuantity,
+          paidQuantity: plan.paidQuantity,
+          unitPrice: Number(plan.unitPrice),
+        });
 
       const orderId = randomUUID();
       await tx.insert(order).values({
@@ -1222,7 +1251,7 @@ export class OrdersService {
   async listOrders(
     organizationSlug: string,
     query: OrderPaginationQueryDto = {},
-  ): Promise<{ data: AdminOrderResponseDto[]; total: number }> {
+  ): Promise<{ data: AdminOrderListItemResponseDto[]; total: number }> {
     const org = await this.getOrgBySlug(organizationSlug);
     const { limit = 10, offset = 0 } = query;
     const { orderBy, where } = this.listQuery(org.id, query);
@@ -1238,8 +1267,15 @@ export class OrdersService {
       this.db.select({ total: count() }).from(order).where(where),
     ]);
 
+    const refundedAmounts = await this.findRefundedAmounts(
+      data.map(({ id }) => id),
+    );
+
     return {
-      data: data.map(toAdminOrderWithInvoice),
+      data: data.map((found) => ({
+        ...toAdminOrderWithInvoice(found),
+        refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
+      })),
       total,
     };
   }
@@ -1255,6 +1291,7 @@ export class OrdersService {
       where,
       orderBy,
       columns: {
+        id: true,
         confirmationNumber: true,
         orderNumber: true,
         createdAt: true,
@@ -1275,6 +1312,10 @@ export class OrdersService {
       throw badRequestError('orderExportTooLarge', {
         max: ORDER_EXPORT_MAX_ROWS.toLocaleString('en'),
       });
+
+    const refundedAmounts = await this.findRefundedAmounts(
+      rows.map(({ id }) => id),
+    );
 
     await this.db.insert(auditLog).values({
       id: randomUUID(),
@@ -1306,7 +1347,10 @@ export class OrdersService {
       ),
     });
 
-    return rows;
+    return rows.map(({ id, ...row }) => ({
+      ...row,
+      refundedAmount: refundedAmounts.get(id) ?? '0.00',
+    }));
   }
 
   private listQuery(organizationId: string, query: OrderExportQueryDto) {
@@ -1838,6 +1882,7 @@ export class OrdersService {
     organizationSlug: string,
     orderIds: string[],
     toStatus: OrderStatus,
+    cancelReason?: CancelReason,
   ): Promise<AdminOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
@@ -1896,6 +1941,7 @@ export class OrdersService {
         [],
         changedOfferStock.has(current.id) ? new Set([org.id]) : undefined,
         firedOrders,
+        cancelReason,
       );
 
     return updated;
@@ -2015,6 +2061,7 @@ export class OrdersService {
     lowStock: LowStockReachedEvent[] = [],
     offerStockChanged = new Set<string>(),
     fired = new Set<string>(),
+    cancelReason?: CancelReason,
   ): void {
     for (const { id, sellerId, sharedCartId } of orders) {
       if (sharedCartId)
@@ -2027,7 +2074,8 @@ export class OrdersService {
         orderStatus: rule.toStatus,
         organizationId: sellerId,
         direction: rule.direction,
-      });
+        ...(cancelReason && { cancelReason }),
+      } satisfies OrderStatusUpdatedEvent);
 
       if (rule.recordsPayment)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: id });

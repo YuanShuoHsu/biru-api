@@ -9,6 +9,7 @@
     "attendanceLeaveBalanceExportTooLarge": "More than {max} leave balances match. Narrow the filters (for example, by employee) and export again.",
     "attendanceLeaveCaseExportTooLarge": "More than {max} event leave allowances match. Narrow the filters (for example, by date) and export again.",
     "attendanceParentalReturnExportTooLarge": "More than {max} early return requests match. Narrow the filters (for example, by employee) and export again.",
+    "attendanceSettingsModified": "The attendance settings changed after you opened them. Open them again, check the contents and make your changes once more.",
     "attendanceShiftExportTooLarge": "More than {max} shifts match. Narrow the filters (for example, by date) and export again.",
     "availabilityDateOutOfRange": "One-day exceptions must be dated from today up to one year ahead.",
     "belowMinimumWorkingAge": "The Labor Standards Act prohibits employing anyone under 15.",
@@ -631,6 +632,7 @@
     "catalogItemNotFound": "This brand catalog item was not found. Items exclusive to one store cannot have a prepaid plan",
     "inUse": "Someone has already bought this plan, so it cannot be deleted. Take it off sale instead",
     "notFound": "This prepaid plan was not found",
+    "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at TWD {unitPrice} each. Please check it and buy again.",
     "unavailable": "This prepaid plan cannot be bought at this store right now"
   },
   "qrCards": {

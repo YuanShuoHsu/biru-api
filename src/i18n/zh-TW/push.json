@@ -5,7 +5,8 @@
   },
   "order_cancelled": {
     "title": "{organizationName}：訂單已取消",
-    "body": "{orderNumber} 號訂單已由店家取消，請不用前往取餐。如需餐點，請重新下單。"
+    "body": "{orderNumber} 號訂單已由店家取消，請不用前往取餐。如需餐點，請重新下單。",
+    "body_prepaid": "{orderNumber} 號預購券訂單已由店家取消，不會發行預購券。如仍需要，請重新購買。"
   },
   "order_refunded": {
     "title": "{organizationName}：訂單退款通知",
