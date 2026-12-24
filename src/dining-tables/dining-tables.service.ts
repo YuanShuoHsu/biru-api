@@ -12,12 +12,12 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
+import { lockOrganization } from '../common/utils/organizations.js';
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import {
   diningTable,
   diningTableCombination,
 } from '../db/schema/dining-tables.js';
-import { organization } from '../db/schema/organizations.js';
 import {
   RESERVATION_ACTIVE_STATUSES,
   reservation,
@@ -57,13 +57,6 @@ const assertPartySize = ({
   if (minPartySize > maxPartySize)
     throw badRequestError('diningTablePartySizeInvalid');
 };
-
-const lockOrganization = (tx: Tx, organizationId: string) =>
-  tx
-    .select({ id: organization.id })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
-    .for('update');
 
 @Injectable()
 export class DiningTablesService {
