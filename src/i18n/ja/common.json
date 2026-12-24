@@ -331,6 +331,8 @@
     "openedShelfLifeDaysOnSourcedIngredient": "元レシピから作る食材には開封後の保存日数を設定できません",
     "packageRequired": "元レシピのない食材には、包装の価格・内容量・単位を入力してください",
     "packageUnitIncompatible": "内容量の単位と在庫単位に互換性がありません",
+    "pieceUnitNotGram": "1個あたりの目安重量は、グラムで計量する食材にのみ設定できます",
+    "pieceUnpaired": "1個あたりの目安重量と個数の単位は一緒に設定してください",
     "priceHistoryNotFound": "この食材の価格履歴が見つかりません",
     "purchaseFieldsOnSourcedIngredient": "元レシピから作る食材には、包装の価格・内容量・仕入先を設定できません",
     "purchaseOrderEmailFailed": "発注書を仕入先にメール送信できませんでした。発注書は下書きのままです。しばらくしてからもう一度お試しください",
@@ -376,6 +378,7 @@
     "recipeModifierTaken": "このオプションにはすでにレシピがあります",
     "recipeNotFound": "レシピが見つかりません。削除された可能性があります",
     "recipePdf": {
+      "approximatePieces": "約 {count} {unit}",
       "costPerServing": "1人前の原価：{cost}",
       "empty": "レシピはまだありません",
       "grossMargin": "粗利率：{rate}",

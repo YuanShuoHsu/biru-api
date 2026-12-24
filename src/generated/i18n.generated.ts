@@ -447,6 +447,8 @@ export type I18nTranslations = {
             "openedShelfLifeDaysOnSourcedIngredient": string;
             "packageRequired": string;
             "packageUnitIncompatible": string;
+            "pieceUnitNotGram": string;
+            "pieceUnpaired": string;
             "priceHistoryNotFound": string;
             "purchaseFieldsOnSourcedIngredient": string;
             "purchaseOrderEmailFailed": string;
@@ -492,6 +494,7 @@ export type I18nTranslations = {
             "recipeModifierTaken": string;
             "recipeNotFound": string;
             "recipePdf": {
+                "approximatePieces": string;
                 "costPerServing": string;
                 "empty": string;
                 "grossMargin": string;

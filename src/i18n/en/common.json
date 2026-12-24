@@ -331,6 +331,8 @@
     "openedShelfLifeDaysOnSourcedIngredient": "An ingredient made from a source recipe can't have days kept after opening",
     "packageRequired": "Enter the package price, quantity and unit for an ingredient without a source recipe",
     "packageUnitIncompatible": "The quantity unit isn't compatible with the stock unit",
+    "pieceUnitNotGram": "Only ingredients measured in grams can have an approximate weight per piece",
+    "pieceUnpaired": "Set the approximate weight per piece and the piece unit together",
     "priceHistoryNotFound": "The price history entry wasn't found for this ingredient",
     "purchaseFieldsOnSourcedIngredient": "An ingredient made from a source recipe can't have a package price, quantity or supplier",
     "purchaseOrderEmailFailed": "Could not email the purchase order to the supplier. It is still a draft; please try again later",
@@ -376,6 +378,7 @@
     "recipeModifierTaken": "This option already has a recipe",
     "recipeNotFound": "The recipe wasn't found. It may have been deleted",
     "recipePdf": {
+      "approximatePieces": "approx. {count} {unit}",
       "costPerServing": "Cost per serving: {cost}",
       "empty": "No recipes yet",
       "grossMargin": "Gross margin: {rate}",
