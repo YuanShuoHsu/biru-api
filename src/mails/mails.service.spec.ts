@@ -18,6 +18,7 @@ import { I18nModule } from 'nestjs-i18n';
 import { join } from 'node:path';
 
 import { createPGlite } from '../../test/pglite.js';
+import { PRODUCT_NAME } from '../common/constants/product.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
 import { type Language, languagesEnum } from '../db/schema/enums.js';
 import * as schema from '../db/schema/index.js';
@@ -30,6 +31,7 @@ describe('MailsService 語系', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: MailsService;
+  let options: MailerOptions;
   let sent: { subject: string; html: string }[];
   let sendMail: MailerService['sendMail'];
 
@@ -54,7 +56,8 @@ describe('MailsService 語系', () => {
             () => ({
               FALLBACK_LANGUAGE: 'zh-TW',
               MAIL_PREVIEW: 'true',
-              MAIL_USER: 'support@example.com',
+              MAIL_USER: 'smtp-user',
+              MAIL_FROM: 'support@example.com',
               NEXT_URL: 'http://localhost:3000',
             }),
           ],
@@ -71,7 +74,7 @@ describe('MailsService 語系', () => {
       .useValue({})
       .compile();
 
-    const options = moduleRef.get<MailerOptions>(MAILER_OPTIONS);
+    options = moduleRef.get<MailerOptions>(MAILER_OPTIONS);
     sendMail = vi
       .spyOn(moduleRef.get(MailerService), 'sendMail')
       .mockImplementation(
@@ -356,6 +359,12 @@ describe('MailsService 語系', () => {
     await sendVerificationEmail('en');
 
     expect(sent[0].html).not.toContain('Street Rd.');
+  });
+
+  it('寄件人用 MAIL_FROM，不用 SMTP 帳號', () => {
+    expect(options.defaults).toEqual({
+      from: `"${PRODUCT_NAME}" <support@example.com>`,
+    });
   });
 
   it('聯絡客服的連結寄到寄件信箱，不指向前台不存在的頁面', async () => {
