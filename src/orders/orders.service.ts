@@ -731,16 +731,25 @@ export class OrdersService {
 
   async quote(
     organizationSlug: string,
-    { items, mode }: OrderQuoteDto,
+    { items, memberGrantId, mode }: OrderQuoteDto,
     userId: string | null,
+    tablet: PairedTablet | null = null,
   ): Promise<OrderQuoteResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
+    if (tablet && memberGrantId) assertTabletFor(tablet, org.id, 'order');
+    const memberGrant = memberGrantId
+      ? await findTabletMemberGrant(this.db, tablet?.id, memberGrantId, {
+          items,
+          mode,
+        })
+      : null;
     return this.orderPricingService.quoteOrderItems(
       org.id,
       items,
       mode,
-      userId,
-      { isStaffEligible: true },
+      memberGrant?.userId ?? userId,
+      // 在平板用會員身分下單沒有員工折扣
+      { isStaffEligible: !memberGrant },
     );
   }
 
