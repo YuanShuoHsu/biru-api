@@ -124,6 +124,14 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { syncCustomerSerials } from '../customer-serials/customer-serials.js';
+import {
+  customerMilestone,
+  type CustomerMilestone,
+} from '../db/schema/customer-serials.js';
+import {
+  CUSTOMER_MILESTONE_EVENT,
+  type CustomerMilestoneEvent,
+} from '../events/customer-milestone.event.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
 import { paymentIntegrationOf } from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
@@ -501,10 +509,23 @@ const ADMIN_ORDER_RELATIONS = {
     },
   },
   items: true,
+  customerMilestones: {
+    columns: { organizationId: true, serial: true },
+    where: isNull(customerMilestone.revokedAt),
+  },
 } as const;
+
+const toCustomerMilestone = ({
+  organizationId,
+  serial,
+}: Pick<CustomerMilestone, 'organizationId' | 'serial'>) => ({
+  scope: organizationId === null ? ('brand' as const) : ('store' as const),
+  serial,
+});
 
 const toAdminOrderWithInvoice = <
   TOrder extends Omit<OrderResponseDto, 'invoice'> & {
+    customerMilestones: Pick<CustomerMilestone, 'organizationId' | 'serial'>[];
     invoices: (Invoice & { printJobs: InvoicePrintJob[] })[];
   },
 >(
@@ -514,6 +535,7 @@ const toAdminOrderWithInvoice = <
 
   return toAdminOrder({
     ...rest,
+    customerMilestones: found.customerMilestones.map(toCustomerMilestone),
     invoice: active && withPrintJob(active),
   });
 };
@@ -2040,9 +2062,10 @@ export class OrdersService {
 
     const changedOfferStock = new Set<string>();
     const firedOrders = new Set<string>();
-    const updated = await this.db.transaction(async (tx) => {
+    const { notices, updated } = await this.db.transaction(async (tx) => {
       const results: AdminOrderResponseDto[] = [];
-      const visits: { sellerId: string; userId: string | null }[] = [];
+      const visits: { id: string; sellerId: string; userId: string | null }[] =
+        [];
 
       for (const { current, rule } of planned) {
         const {
@@ -2068,10 +2091,25 @@ export class OrdersService {
           }),
         );
       }
-      await syncCustomerSerials(tx, visits);
+      const notices = await syncCustomerSerials(tx, visits);
 
-      return results;
+      return {
+        notices,
+        updated: results.map((result) => ({
+          ...result,
+          customerMilestones: notices
+            .filter(
+              (notice) =>
+                notice.kind === 'reached' && notice.orderId === result.id,
+            )
+            .map(toCustomerMilestone),
+        })),
+      };
     });
+    if (notices.length)
+      this.eventEmitter.emit(CUSTOMER_MILESTONE_EVENT, {
+        notices,
+      } satisfies CustomerMilestoneEvent);
 
     for (const { current, rule } of planned)
       this.emitTransitioned(

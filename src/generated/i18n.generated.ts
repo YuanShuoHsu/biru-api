@@ -2019,6 +2019,14 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "staff_customer_milestone_reached": {
+            "title": string;
+            "body": string;
+        };
+        "staff_customer_milestone_approaching": {
+            "title": string;
+            "body": string;
+        };
     };
     "validation": {
         "businessNumber": string;

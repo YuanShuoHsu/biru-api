@@ -64,7 +64,7 @@ describe('OrdersService 轉換時的點數與顧客序號', () => {
 
   beforeEach(async () => {
     await client.exec(
-      'truncate point_transaction, user_coupon, order_item, "order" cascade',
+      'truncate point_transaction, user_coupon, order_item, "order", customer_serial cascade',
     );
   });
 
@@ -111,7 +111,7 @@ describe('OrdersService 轉換時的點數與顧客序號', () => {
     expect((await points.getAllMine('amy')).balance).toBe(-15);
   });
 
-  it('取餐完成才發顧客序號，退回可取餐時收回', async () => {
+  it('取餐完成才發顧客序號並標示里程碑，退回未付款時收回', async () => {
     const holders = async () =>
       (
         await client.query<{ user_id: string | null }>(
@@ -123,10 +123,23 @@ describe('OrdersService 轉換時的點數與顧客序號', () => {
     await service.applyTransitions('biru', ['o1'], 'OrderPickupAvailable');
     await expect(holders()).resolves.toEqual([]);
 
-    await service.applyTransitions('biru', ['o1'], 'OrderDelivered');
+    const milestones = [
+      { scope: 'brand', serial: 1 },
+      { scope: 'store', serial: 1 },
+    ];
+    await expect(
+      service.applyTransitions('biru', ['o1'], 'OrderDelivered'),
+    ).resolves.toMatchObject([{ customerMilestones: milestones }]);
     await expect(holders()).resolves.toEqual(['amy']);
+    await expect(service.listOrders('biru')).resolves.toMatchObject({
+      data: [{ customerMilestones: milestones }],
+    });
 
     await service.applyTransitions('biru', ['o1'], 'OrderPickupAvailable');
+    await service.applyTransitions('biru', ['o1'], 'OrderProcessing');
+    await expect(holders()).resolves.toEqual(['amy']);
+
+    await service.applyTransitions('biru', ['o1'], 'OrderPaymentDue');
     await expect(holders()).resolves.toEqual([null]);
   });
 

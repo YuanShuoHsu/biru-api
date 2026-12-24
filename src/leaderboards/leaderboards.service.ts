@@ -22,8 +22,14 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
-import { inSerialScope } from '../customer-serials/customer-serials.js';
-import { customerSerial } from '../db/schema/customer-serials.js';
+import {
+  inMilestoneScope,
+  inSerialScope,
+} from '../customer-serials/customer-serials.js';
+import {
+  customerMilestone,
+  customerSerial,
+} from '../db/schema/customer-serials.js';
 import { order } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
 import { user } from '../db/schema/users.js';
@@ -40,12 +46,14 @@ import {
   ALL_TIME_PERIOD,
   LEADERBOARD_BOARDS,
   type LeaderboardBoard,
+  type LeaderboardMilestoneQueryDto,
   type LeaderboardQueryDto,
   type LeaderboardScope,
   type MyLeaderboardQueryDto,
 } from './dto/leaderboard-query.dto.js';
 import type {
   LeaderboardDto,
+  LeaderboardMilestoneDto,
   MyLeaderboardRankDto,
 } from './dto/leaderboard.dto.js';
 import {
@@ -169,6 +177,40 @@ export class LeaderboardsService {
         };
       }),
     };
+  }
+
+  async listMilestones({
+    scope,
+    organizationSlug,
+  }: LeaderboardMilestoneQueryDto): Promise<LeaderboardMilestoneDto[]> {
+    const sellerId = await this.sellerIdOf(scope, organizationSlug);
+    const milestones = await this.db
+      .select({
+        serial: customerMilestone.serial,
+        reachedAt: customerMilestone.reachedAt,
+        userId: user.id,
+      })
+      .from(customerMilestone)
+      .leftJoin(
+        user,
+        and(eq(user.id, customerMilestone.userId), notBanned(new Date())),
+      )
+      .where(
+        and(inMilestoneScope(sellerId), isNull(customerMilestone.revokedAt)),
+      )
+      .orderBy(asc(customerMilestone.serial));
+    const identities = await this.identities(
+      milestones.flatMap(({ userId }) => userId ?? []),
+      sellerId,
+    );
+
+    return milestones.map(({ userId, ...milestone }) => {
+      const identity = userId ? identities.get(userId) : undefined;
+      return {
+        ...milestone,
+        ...(identity ? publicIdentity(identity) : ANONYMOUS_IDENTITY),
+      };
+    });
   }
 
   private async sellerIdOf(

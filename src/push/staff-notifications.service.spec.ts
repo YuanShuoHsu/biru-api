@@ -575,4 +575,56 @@ describe('StaffNotificationsService', () => {
       expect(pushToAdminUsers).not.toHaveBeenCalled();
     });
   });
+
+  it('同一張訂單的全品牌與門市里程碑合成一則，推給當班與主管', async () => {
+    pushToAdminUsers.mockResolvedValue(true);
+    await insertOrder('A7', 1);
+    const reached = {
+      kind: 'reached' as const,
+      orderId: 'A7',
+      sellerId: ORG,
+      serial: 100,
+    };
+
+    await service.onCustomerMilestone({
+      notices: [
+        { ...reached, organizationId: null },
+        { ...reached, organizationId: ORG },
+      ],
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledTimes(1);
+    const [userIds, message] = pushToAdminUsers.mock.calls[0];
+    expect(userIds).toEqual(expect.arrayContaining(['admin', 'owner']));
+    expect(message).toMatchObject({
+      args: { orderNumber: 'A7', organizationName: '碧露', serial: '100' },
+      tag: 'customer-milestone-reached:A7:100',
+      title: 'push.staff_customer_milestone_reached.title',
+    });
+    expect(message.localizedArgs?.('zh-TW')).toEqual({
+      scopes: '全品牌和碧露',
+    });
+  });
+
+  it('快到全品牌里程碑時提醒每間營業中的門市', async () => {
+    pushToAdminUsers.mockResolvedValue(true);
+
+    await service.onCustomerMilestone({
+      notices: [
+        {
+          kind: 'approaching',
+          organizationId: null,
+          remaining: 10,
+          serial: 100,
+        },
+      ],
+    });
+
+    expect(pushedTo().map(({ tag }) => tag)).toEqual([
+      `customer-milestone-approaching:${ORG}:100`,
+    ]);
+    expect(pushToAdminUsers.mock.calls[0][1]).toMatchObject({
+      args: { remaining: '10', serial: '100' },
+    });
+  });
 });

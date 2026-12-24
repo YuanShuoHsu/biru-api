@@ -1,6 +1,7 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   check,
+  index,
   integer,
   pgTable,
   text,
@@ -9,6 +10,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
+import { order } from './orders.js';
 import { organization } from './organizations.js';
 import { user } from './users.js';
 
@@ -51,3 +53,56 @@ export const customerSerialRelations = relations(customerSerial, ({ one }) => ({
     references: [user.id],
   }),
 }));
+
+export const customerMilestone = pgTable(
+  'customer_milestone',
+  {
+    id: text('id').primaryKey(),
+    // null＝全品牌
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
+    serial: integer('serial').notNull(),
+    userId: text('user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => order.id, { onDelete: 'restrict' }),
+    reachedAt: timestamp('reached_at').notNull(),
+    // 有值＝得獎的消費全額退款，號碼已讓給下一位
+    revokedAt: timestamp('revoked_at'),
+    ...timestamps,
+  },
+  (table) => [
+    check(
+      'customer_milestone_serial_power_of_ten',
+      sql`${table.serial}::text ~ '^10*$'`,
+    ),
+    uniqueIndex('customerMilestone_organizationId_serial_idx')
+      .on(sql`COALESCE(${table.organizationId}, '')`, table.serial)
+      .where(sql`${table.revokedAt} is null`),
+    index('customerMilestone_orderId_idx').on(table.orderId),
+    index('customerMilestone_userId_idx').on(table.userId),
+  ],
+).enableRLS();
+
+export type CustomerMilestone = typeof customerMilestone.$inferSelect;
+
+export const customerMilestoneRelations = relations(
+  customerMilestone,
+  ({ one }) => ({
+    order: one(order, {
+      fields: [customerMilestone.orderId],
+      references: [order.id],
+    }),
+    organization: one(organization, {
+      fields: [customerMilestone.organizationId],
+      references: [organization.id],
+    }),
+    user: one(user, {
+      fields: [customerMilestone.userId],
+      references: [user.id],
+    }),
+  }),
+);

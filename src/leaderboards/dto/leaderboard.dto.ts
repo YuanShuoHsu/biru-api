@@ -5,6 +5,7 @@ import {
   type LeaderboardDisplay,
 } from '../../db/schema/users.js';
 
+import { LeaderboardIdentityDto } from './leaderboard-profile.dto.js';
 import {
   LEADERBOARD_BOARDS,
   LEADERBOARD_SCOPES,
@@ -31,6 +32,12 @@ export class LeaderboardEntryDto {
     type: Number,
   })
   serial: number | null;
+}
+
+export class LeaderboardMilestoneDto extends LeaderboardIdentityDto {
+  @ApiProperty({ description: '第幾位顧客', example: 100 })
+  serial: number;
+  @ApiProperty() reachedAt: Date;
 }
 
 export class LeaderboardDto {

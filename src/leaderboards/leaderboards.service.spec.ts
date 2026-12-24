@@ -285,6 +285,43 @@ describe('LeaderboardsService', () => {
     }
   });
 
+  it('里程碑得主依身分設定顯示，收回的不列，停權或刪除帳號的顯示匿名', async () => {
+    await client.exec(
+      `insert into customer_milestone (id, organization_id, serial, user_id, order_id, reached_at, revoked_at) values
+         ('brand', null, 1, 'amy', 'o0', '2026-12-01', null),
+         ('ten', 'a', 10, null, 'o0', '2026-12-03', null),
+         ('one', 'a', 1, 'amy', 'o0', '2026-12-01', null),
+         ('hundred', 'a', 100, 'eve', 'o0', '2026-12-04', null),
+         ('revoked', 'a', 10, 'bob', 'o0', '2026-12-02', now());
+       update "user" set leaderboard_display = 'name', name_moderation_status = 'passed' where id in ('amy', 'bob', 'eve');`,
+    );
+    try {
+      const anonymous = { display: 'anonymous', name: null, imageUrl: null };
+
+      await expect(
+        service.listMilestones({ scope: 'store', organizationSlug: 'a' }),
+      ).resolves.toEqual([
+        {
+          display: 'name',
+          imageUrl: null,
+          name: 'a*y',
+          reachedAt: expect.any(Date) as Date,
+          serial: 1,
+        },
+        { ...anonymous, reachedAt: expect.any(Date) as Date, serial: 10 },
+        { ...anonymous, reachedAt: expect.any(Date) as Date, serial: 100 },
+      ]);
+      await expect(
+        service.listMilestones({ scope: 'brand' }),
+      ).resolves.toMatchObject([{ name: 'a*y', serial: 1 }]);
+    } finally {
+      await client.exec(
+        `delete from customer_milestone;
+         update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending';`,
+      );
+    }
+  });
+
   it('找不到門市回 404', async () => {
     await expect(list({ organizationSlug: 'missing' })).rejects.toThrow(
       NotFoundException,
