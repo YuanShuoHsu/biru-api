@@ -2770,8 +2770,22 @@
     {
       "idx": 395,
       "version": "7",
+      "when": 1798050195409,
+      "tag": "0395_waitlist_rejoin",
+      "breakpoints": true
+    },
+    {
+      "idx": 396,
+      "version": "7",
+      "when": 1798050312225,
+      "tag": "0396_qr_card_print_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 397,
+      "version": "7",
       "when": 1798085255770,
-      "tag": "0395_reservations",
+      "tag": "0397_reservations",
       "breakpoints": true
     }
   ]

@@ -10,6 +10,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as z from 'zod';
 
 import { decryptField } from '../common/utils/field-encryption.js';
+import { withoutInvoiceBuyer } from '../common/utils/invoices.js';
 import * as schema from '../db/schema/index.js';
 
 import { authDb } from './auth-transaction.js';
@@ -180,6 +181,7 @@ const WAITLIST_TICKET_COLUMNS = {
   calledAt: true,
   confirmedAt: true,
   endedAt: true,
+  rejoinedAt: true,
   createdAt: true,
 } as const;
 
@@ -260,7 +262,7 @@ const userData = async (userId: string) => {
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
-      columns: ORDER_COLUMNS,
+      columns: { ...ORDER_COLUMNS, tabletDeviceId: true },
       with: {
         items: { columns: ORDER_ITEM_COLUMNS },
         invoices: { columns: INVOICE_COLUMNS },
@@ -393,7 +395,11 @@ const userData = async (userId: string) => {
     profile,
     accounts,
     sessions,
-    orders,
+    orders: orders.map(({ customer, invoices, tabletDeviceId, ...row }) =>
+      tabletDeviceId
+        ? { ...row, invoices: invoices.map(withoutInvoiceBuyer) }
+        : { ...row, customer, invoices },
+    ),
     orderReviews,
     pointTransactions,
     memberTier: memberTier ?? { tier: 'starter' },

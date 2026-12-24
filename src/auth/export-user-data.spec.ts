@@ -418,6 +418,36 @@ describe('POST /export-user-data', () => {
     expect(text).not.toContain('impersonation-agent');
   });
 
+  it('平板以 email 認列的訂單不含填單的人的資料', async () => {
+    const [{ id: ann }] = (
+      await client.query<{ id: string }>(
+        `select id from "user" where email = 'ann@example.com'`,
+      )
+    ).rows;
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, user_id, tablet_device_id, created_at) values
+         ('ann-tablet-order', '{"name":"填錯信箱的客人"}', 'counter', 'A002', 'Cash', 'biru', 100, $1, 'tablet', now() + interval '1 minute')`,
+      [ann],
+    );
+    await client.query(
+      `insert into invoice (id, order_id, type, carrier_type, carrier_num)
+       values ('ann-tablet-invoice', 'ann-tablet-order', 'personal', 'mobile', '/OTHER12')`,
+    );
+
+    const response = await exportData('ann', { password: PASSWORD });
+    const text = await response.text();
+    const { orders } = JSON.parse(text) as { orders: { id: string }[] };
+
+    expect(orders.map(({ id }) => id)).toEqual([
+      'ann-order',
+      'ann-tablet-order',
+    ]);
+    expect(text).not.toContain('填錯信箱的客人');
+    expect(text).not.toContain('/OTHER12');
+
+    await client.exec(`delete from "order" where id = 'ann-tablet-order'`);
+  });
+
   it('模擬登入的 session 不能下載', async () => {
     await client.query(
       `update session set impersonated_by = (select id from "user" where email = 'bo@example.com')
