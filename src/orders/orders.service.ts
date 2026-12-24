@@ -132,6 +132,7 @@ import {
   type OrderFiredEvent,
 } from '../events/order-fired.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
+import { badRequestError as prepaidPlanBadRequestError } from '../prepaid-plans/prepaid-plan-errors.js';
 import {
   assignPrepaidTickets,
   releasePrepaidTickets,
@@ -385,6 +386,18 @@ export const toOrderViewer = (
     role: session.user.role,
     hasTwoFactorSession: hasTwoFactorSession(session),
   };
+
+const isPrepaidPlanChanged = (
+  plan: Pick<PrepaidPlan, 'giftQuantity' | 'paidQuantity' | 'unitPrice'>,
+  {
+    giftQuantity = plan.giftQuantity,
+    paidQuantity = plan.paidQuantity,
+    unitPrice = plan.unitPrice,
+  }: CreatePrepaidPurchaseDto,
+): boolean =>
+  giftQuantity !== plan.giftQuantity ||
+  paidQuantity !== plan.paidQuantity ||
+  Number(unitPrice) !== Number(plan.unitPrice);
 
 const toPaymentDate = (value?: string): Date | undefined => {
   if (!value) return undefined;
@@ -1171,6 +1184,12 @@ export class OrdersService {
             )
           : null;
       if (duplicate) return { id: duplicate.id, isNew: false };
+      if (isPrepaidPlanChanged(plan, dto))
+        throw prepaidPlanBadRequestError('planChanged', {
+          giftQuantity: plan.giftQuantity,
+          paidQuantity: plan.paidQuantity,
+          unitPrice: Number(plan.unitPrice),
+        });
 
       const orderId = randomUUID();
       await tx.insert(order).values({

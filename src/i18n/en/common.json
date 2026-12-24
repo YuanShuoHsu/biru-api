@@ -631,6 +631,7 @@
     "catalogItemNotFound": "This brand catalog item was not found. Items exclusive to one store cannot have a prepaid plan",
     "inUse": "Someone has already bought this plan, so it cannot be deleted. Take it off sale instead",
     "notFound": "This prepaid plan was not found",
+    "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at TWD {unitPrice} each. Please check it and buy again.",
     "unavailable": "This prepaid plan cannot be bought at this store right now"
   },
   "qrCards": {

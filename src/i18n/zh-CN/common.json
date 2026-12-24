@@ -631,6 +631,7 @@
     "catalogItemNotFound": "找不到这个品牌商品；单店独家的商品不能创建预购券方案",
     "inUse": "已有人购买过该方案，不能删除，请改为停止销售",
     "notFound": "找不到该预购券方案",
+    "planChanged": "该方案刚刚有变动：现在是付费 {paidQuantity} 张、赠送 {giftQuantity} 张，每张 TWD {unitPrice}，请确认后再购买",
     "unavailable": "该门店目前不能购买此预购券方案"
   },
   "qrCards": {
