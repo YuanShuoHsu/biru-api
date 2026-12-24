@@ -1,11 +1,10 @@
-import { createHmac } from 'node:crypto';
-
 import { PGlite } from '@electric-sql/pglite';
 import { betterAuth } from 'better-auth/minimal';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { totpOf } from '../../test/totp.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import * as schema from '../db/schema/index.js';
 
@@ -17,26 +16,6 @@ import { hasTwoFactorSession, loginMethodOf } from './login-method.js';
 
 const BASE_URL = 'http://localhost:3001';
 const PASSWORD = 'password-1234';
-
-// https://datatracker.ietf.org/doc/html/rfc6238
-const totpOf = (base32Secret: string) => {
-  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const char of base32Secret.replace(/=+$/, ''))
-    bits += ALPHABET.indexOf(char).toString(2).padStart(5, '0');
-  const key = Buffer.from(
-    (bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)),
-  );
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const hmac = createHmac('sha1', key).update(counter).digest();
-  const offset = hmac[19] & 0xf;
-
-  return String((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
-    6,
-    '0',
-  );
-};
 
 describe('session 記錄登入方式', () => {
   let client: PGlite;

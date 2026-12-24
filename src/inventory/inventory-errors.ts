@@ -21,6 +21,8 @@ export const inventoryErrorCodes = [
   'openedShelfLifeDaysOnSourcedIngredient',
   'packageRequired',
   'packageUnitIncompatible',
+  'pieceUnitNotGram',
+  'pieceUnpaired',
   'priceHistoryNotFound',
   'purchaseFieldsOnSourcedIngredient',
   'purchaseOrderEmailFailed',

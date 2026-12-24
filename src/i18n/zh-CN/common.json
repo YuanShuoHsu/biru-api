@@ -196,6 +196,7 @@
     "catalogModifierRuleOwnerMismatch": "品牌选项只能对品牌选项设置条件；门店独家选项也可对同一门店的独家群组的选项设置条件",
     "catalogModifierSpiceLevelRecommended": "以下商品推荐的辣度是这个选项：{names}，请先改掉这些商品的推荐辣度",
     "catalogModifierSpiceLevelTaken": "此群组已有相同辣度的选项",
+    "catalogModifiersTooFew": "这个群组已关联到商品，选项少于最少选择数量会让商品无法点购。请先增加选项、调低最少选择数量，或解除关联",
     "catalogPromotionBlocked": "请先把以下独家项目升级为品牌项目：{names}",
     "catalogSectionHasItems": "此分类下还有商品，请先移动或删除",
     "catalogSectionHasSubsections": "此分类下还有子分类，请先移动或删除",
@@ -334,6 +335,8 @@
     "openedShelfLifeDaysOnSourcedIngredient": "由来源食谱制成的食材不能设置开封后的保存天数",
     "packageRequired": "没有来源食谱的食材须填写包装价格、内容量与单位",
     "packageUnitIncompatible": "内容量单位与库存单位不兼容",
+    "pieceUnitNotGram": "只有以克计量的食材才能设置每个约重",
+    "pieceUnpaired": "每个约重与个数单位必须一起设定",
     "priceHistoryNotFound": "找不到这项食材的这笔报价记录",
     "purchaseFieldsOnSourcedIngredient": "由来源食谱制成的食材不能设定包装价格、内容量或供应商",
     "purchaseOrderEmailFailed": "采购单发送给供应商失败，采购单仍是草稿，请稍后重试",
@@ -379,6 +382,7 @@
     "recipeModifierTaken": "这个选项已经有食谱了",
     "recipeNotFound": "找不到这份食谱，可能已被删除",
     "recipePdf": {
+      "approximatePieces": "约 {count} {unit}",
       "costPerServing": "每份成本：{cost}",
       "empty": "目前没有食谱",
       "grossMargin": "毛利率：{rate}",
@@ -1068,6 +1072,11 @@
     "tabletMemberGrantInvalid": "会员确认已失效，请重新确认会员",
     "tabletMemberGrantCartChanged": "餐点已变更，请重新确认会员",
     "tabletMemberApprovalNotFound": "这笔核准已过期或已完成，请在平板上重新生成二维码"
+  },
+  "users": {
+    "cannotResetOwnTwoFactor": "不能重置自己的两步验证，请由其他平台管理员操作",
+    "nothingToReset": "此账号没有启用两步验证，也没有通行密钥，不需要重置",
+    "userNotFound": "找不到该用户"
   },
   "waitlist": {
     "guest": {

@@ -1,5 +1,5 @@
 {
-  "id": "f86046e0-9ad3-43a1-a33d-83dc77b4802f",
+  "id": "e6e6af75-2204-4b41-9a34-00032d7d3694",
   "prevId": "5e4a3546-c724-40d9-a744-e63b069c0f2e",
   "version": "7",
   "dialect": "postgresql",
@@ -7068,6 +7068,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "piece_unit_text": {
+          "name": "piece_unit_text",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "piece_weight": {
+          "name": "piece_weight",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "price": {
           "name": "price",
           "type": "numeric(10, 2)",
@@ -7233,6 +7245,14 @@
         "ingredient_openedShelfLifeDays_check": {
           "name": "ingredient_openedShelfLifeDays_check",
           "value": "\"ingredient\".\"opened_shelf_life_days\" > 0"
+        },
+        "ingredient_piece_check": {
+          "name": "ingredient_piece_check",
+          "value": "(\"ingredient\".\"piece_weight\" is null) = (\"ingredient\".\"piece_unit_text\" is null)"
+        },
+        "ingredient_pieceWeight_check": {
+          "name": "ingredient_pieceWeight_check",
+          "value": "\"ingredient\".\"piece_weight\" > 0"
         }
       },
       "isRLSEnabled": true
@@ -19808,150 +19828,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.attendance_shift_draft": {
-      "name": "attendance_shift_draft",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "employee_id": {
-          "name": "employee_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "team_id": {
-          "name": "team_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day_kind": {
-          "name": "day_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "attendance_shift_draft_org_start_idx": {
-          "name": "attendance_shift_draft_org_start_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "attendance_shift_draft_employee_idx": {
-          "name": "attendance_shift_draft_employee_idx",
-          "columns": [
-            {
-              "expression": "employee_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "attendance_shift_draft_organization_id_organization_id_fk": {
-          "name": "attendance_shift_draft_organization_id_organization_id_fk",
-          "tableFrom": "attendance_shift_draft",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "attendance_shift_draft_employee_id_attendance_employee_id_fk": {
-          "name": "attendance_shift_draft_employee_id_attendance_employee_id_fk",
-          "tableFrom": "attendance_shift_draft",
-          "tableTo": "attendance_employee",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "attendance_shift_draft_team_id_team_id_fk": {
-          "name": "attendance_shift_draft_team_id_team_id_fk",
-          "tableFrom": "attendance_shift_draft",
-          "tableTo": "team",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "attendance_shift_draft_interval": {
-          "name": "attendance_shift_draft_interval",
-          "value": "\"attendance_shift_draft\".\"ends_at\" > \"attendance_shift_draft\".\"starts_at\""
-        }
-      },
       "isRLSEnabled": true
     }
   },

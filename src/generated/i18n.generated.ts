@@ -312,6 +312,7 @@ export type I18nTranslations = {
             "catalogModifierRuleOwnerMismatch": string;
             "catalogModifierSpiceLevelRecommended": string;
             "catalogModifierSpiceLevelTaken": string;
+            "catalogModifiersTooFew": string;
             "catalogPromotionBlocked": string;
             "catalogSectionHasItems": string;
             "catalogSectionHasSubsections": string;
@@ -450,6 +451,8 @@ export type I18nTranslations = {
             "openedShelfLifeDaysOnSourcedIngredient": string;
             "packageRequired": string;
             "packageUnitIncompatible": string;
+            "pieceUnitNotGram": string;
+            "pieceUnpaired": string;
             "priceHistoryNotFound": string;
             "purchaseFieldsOnSourcedIngredient": string;
             "purchaseOrderEmailFailed": string;
@@ -495,6 +498,7 @@ export type I18nTranslations = {
             "recipeModifierTaken": string;
             "recipeNotFound": string;
             "recipePdf": {
+                "approximatePieces": string;
                 "costPerServing": string;
                 "empty": string;
                 "grossMargin": string;
@@ -1185,6 +1189,11 @@ export type I18nTranslations = {
             "tabletMemberGrantCartChanged": string;
             "tabletMemberApprovalNotFound": string;
         };
+        "users": {
+            "cannotResetOwnTwoFactor": string;
+            "nothingToReset": string;
+            "userNotFound": string;
+        };
         "waitlist": {
             "guest": {
                 "waitlistClosed": string;
@@ -1244,6 +1253,17 @@ export type I18nTranslations = {
             "trouble_hint": string;
         };
         "on_password_reset": {
+            "action_button": string;
+            "address": string;
+            "intro": string;
+            "preheader": string;
+            "salutation": string;
+            "security_notice": string;
+            "subject": string;
+            "title": string;
+            "trouble_hint": string;
+        };
+        "on_two_factor_reset": {
             "action_button": string;
             "address": string;
             "intro": string;
