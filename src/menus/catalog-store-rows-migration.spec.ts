@@ -6,7 +6,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { migrateStore } from '../../test/menu-catalog-migration.js';
 import { migrationsBefore } from '../../test/migrations-before.js';
-import { createPGlite } from '../../test/pglite.js';
+import { createEmptyPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -33,7 +33,7 @@ describe(`${MIGRATION}：放寬門市列的內容欄位`, () => {
   beforeAll(async () => {
     before = migrationsBefore(MIGRATION);
     after = migrationsBefore('0375_catalog_legacy_section_links');
-    client = createPGlite();
+    client = createEmptyPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: before });
 
