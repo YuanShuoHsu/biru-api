@@ -1182,6 +1182,7 @@ export type I18nTranslations = {
             "tabletPurposeNotAllowed": string;
             "tabletMemberGrantInvalid": string;
             "tabletMemberGrantCartChanged": string;
+            "tabletMemberApprovalNotFound": string;
         };
         "waitlist": {
             "guest": {

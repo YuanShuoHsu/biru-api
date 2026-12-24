@@ -1065,7 +1065,8 @@
     "tabletNotPaired": "這台平板尚未綁定，請重新綁定",
     "tabletPurposeNotAllowed": "這台平板不能用於這項操作",
     "tabletMemberGrantInvalid": "會員確認已失效，請重新確認會員",
-    "tabletMemberGrantCartChanged": "餐點已變更，請重新確認會員"
+    "tabletMemberGrantCartChanged": "餐點已變更，請重新確認會員",
+    "tabletMemberApprovalNotFound": "這筆核准已過期或已完成，請在平板上重新產生 QR code"
   },
   "waitlist": {
     "guest": {
