@@ -1,5 +1,5 @@
 {
-  "id": "b4b43f43-ae84-4823-92e2-9f85437747e9",
+  "id": "c9fa1782-c5bc-44f7-b138-58c80c13ca96",
   "prevId": "35a2e27b-8dbd-467b-aeda-87ab257bdbac",
   "version": "7",
   "dialect": "postgresql",
@@ -3594,6 +3594,19 @@
         },
         "nutrition": {
           "name": "nutrition",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drink_facts": {
+          "name": "drink_facts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "ingredient_origins": {
+          "name": "ingredient_origins",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -12158,12 +12171,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "promotions": {
-          "name": "promotions",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "participant_avatar": {
           "name": "participant_avatar",
           "type": "text",
@@ -15073,117 +15080,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.promotion": {
-      "name": "promotion",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "discount_type": {
-          "name": "discount_type",
-          "type": "coupon_discount_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "discount_value": {
-          "name": "discount_value",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_member_only": {
-          "name": "is_member_only",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "applicable_organization_ids": {
-          "name": "applicable_organization_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "catalog_item_ids": {
-          "name": "catalog_item_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "catalog_section_ids": {
-          "name": "catalog_section_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "available_hours": {
-          "name": "available_hours",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "valid_from": {
-          "name": "valid_from",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "valid_through": {
-          "name": "valid_through",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "promotion_discount_value": {
-          "name": "promotion_discount_value",
-          "value": "\"promotion\".\"discount_value\" > 0"
-        },
-        "promotion_discount_percentage": {
-          "name": "promotion_discount_percentage",
-          "value": "\"promotion\".\"discount_type\" <> 'percentage' OR \"promotion\".\"discount_value\" <= 100"
-        }
-      },
       "isRLSEnabled": true
     },
     "public.printer": {
@@ -19366,8 +19262,7 @@
         "kitchenStation",
         "tablet",
         "catalogItemComboGroup",
-        "prepaidPlan",
-        "promotion"
+        "prepaidPlan"
       ]
     },
     "public.cash_device_event_type": {

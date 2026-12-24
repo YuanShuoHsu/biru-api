@@ -2,8 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { asc, eq, inArray } from 'drizzle-orm';
 import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
-import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import {
+  catalogItem,
+  catalogSection,
+  type CatalogItem,
+} from '../db/schema/catalog.js';
+import {
+  cupSizeEnum,
   DEFAULT_LANGUAGE,
   type Language,
   type LocalizedText,
@@ -36,6 +41,7 @@ import type {
   OrderMenuResponseDto,
 } from './dto/order-menu-response.dto.js';
 import { discountedAddOnPrice, isAddOnTarget } from './add-on.js';
+import { caffeineLevelOf, highestCaffeineLevel } from './caffeine-level.js';
 import {
   cheapestComboSurcharge,
   comboChoiceOf,
@@ -95,6 +101,22 @@ const listedDiets = (
     : (suitableForDiet?.filter(
         (diet) => !DIETS_REQUIRING_LABELS.includes(diet),
       ) ?? null);
+
+const drinkLabelsOf = ({
+  drinkFacts,
+  ingredientOrigins,
+}: Pick<CatalogItem, 'drinkFacts' | 'ingredientOrigins'>) => ({
+  drinkFacts: cupSizeEnum.enumValues.flatMap((size) =>
+    drinkFacts
+      .filter(({ cupSize }) => cupSize === size)
+      .map((facts) => ({
+        ...facts,
+        caffeineLevel: caffeineLevelOf(facts.caffeineMaxMg),
+      })),
+  ),
+  caffeineLevel: highestCaffeineLevel(drinkFacts),
+  ingredientOrigins,
+});
 
 const mapModifierGroups = (
   modifierGroups: ItemModifierGroupRow[],
@@ -399,6 +421,7 @@ export class PublicMenusService {
       recommendedSweetnessLevel: entry.item.recommendedSweetnessLevel,
       recommendedSpiceLevel: entry.item.recommendedSpiceLevel,
       fixedSpiceLevel: entry.item.fixedSpiceLevel,
+      ...drinkLabelsOf(entry.item),
       offers: offersOf(entry, soldOut),
       labels: labelsOf(entry),
       modifierGroups: modifierGroupsOf(entry.item.id),
@@ -551,6 +574,7 @@ export class PublicMenusService {
             fixedSpiceLevel: entry.item.fixedSpiceLevel,
             availableModes: entry.listing.availableModes,
             nutrition: entry.item.nutrition,
+            ...drinkLabelsOf(entry.item),
             sortOrder: entry.item.sortOrder,
             sold: salesByMenuItemId.get(entry.listing.id) || 0,
             ...comboOf(entry),
