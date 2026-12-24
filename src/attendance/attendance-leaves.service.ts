@@ -105,7 +105,10 @@ import {
 import { CreateAttendanceAnnualLeaveDeferralDto } from './dto/create-attendance-annual-leave-deferral.dto.js';
 import { CreateAttendanceLeaveCaseDto } from './dto/create-attendance-leave-case.dto.js';
 import { SaveAttendanceLeaveBalanceDto } from './dto/save-attendance-leave-balance.dto.js';
-import { SaveAttendanceLeaveTypeDto } from './dto/save-attendance-leave-type.dto.js';
+import type {
+  SaveAttendanceLeaveTypeDto,
+  UpdateAttendanceLeaveTypeDto,
+} from './dto/save-attendance-leave-type.dto.js';
 import {
   loadEmployeeHours,
   loadOneEmployeeHours,
@@ -878,7 +881,7 @@ export class AttendanceLeavesService {
 
   async saveLeaveType(
     actor: AttendanceActor,
-    dto: SaveAttendanceLeaveTypeDto,
+    dto: SaveAttendanceLeaveTypeDto | UpdateAttendanceLeaveTypeDto,
     id?: string,
     restored?: RestoredRecord,
   ) {
@@ -897,24 +900,27 @@ export class AttendanceLeavesService {
         : [];
       if (id && !current) throw notFoundError();
       const statutoryKind = current?.statutoryKind ?? 'custom';
-      if (statutoryKind === 'custom' && dto.paidPercent == null)
+      const paidPercent =
+        dto.paidPercent === undefined ? current?.paidPercent : dto.paidPercent;
+      if (statutoryKind === 'custom' && paidPercent == null)
         throw badRequestError('leavePolicyRulesRequired');
       const values =
         statutoryKind === 'custom'
           ? {
-              name: dto.name,
-              paidPercent: dto.paidPercent ?? null,
-              requiresBalance: dto.requiresBalance ?? true,
-              enabled: dto.enabled,
+              name: dto.name ?? current.name,
+              paidPercent: paidPercent ?? null,
+              requiresBalance:
+                dto.requiresBalance ?? current?.requiresBalance ?? true,
+              enabled: dto.enabled ?? current.enabled,
             }
           : {
               // 法定假別的名稱來自法規，不能被表單改掉
               name: STATUTORY_LEAVE_NAMES[statutoryKind],
               // 與法定比例相同不算優於法令，存 null 才不會被標成優於法規
               paidPercent:
-                dto.paidPercent === statutoryPaidPercent(statutoryKind)
+                paidPercent === statutoryPaidPercent(statutoryKind)
                   ? null
-                  : (dto.paidPercent ?? null),
+                  : (paidPercent ?? null),
               requiresBalance: null,
               enabled: true,
             };

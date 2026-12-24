@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
 import {
   IsIn,
@@ -58,6 +58,11 @@ export class SaveAttendanceShiftTypeDto {
   @Matches(TIME_OF_DAY)
   endTime: string;
 }
+
+export class UpdateAttendanceShiftTypeDto extends PartialType(
+  SaveAttendanceShiftTypeDto,
+  { skipNullProperties: false },
+) {}
 
 class AttendanceShiftTypeResponseDto {
   @ApiProperty() id: string;

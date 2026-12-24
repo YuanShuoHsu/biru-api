@@ -82,6 +82,7 @@ import {
   RecipeIngredientResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
+import { approximatePiecesOf } from './approximate-pieces.js';
 import {
   badRequestError,
   conflictError,
@@ -971,6 +972,10 @@ export class RecipesService {
               : Number(material.requiredQuantity) * unitPrice,
           unitPrice,
         }),
+        approximatePieces: approximatePiecesOf(
+          material.requiredQuantity,
+          source,
+        ),
         ingredientName: source.name,
         unitCode: source.unitCode,
       };
