@@ -1061,7 +1061,9 @@
     "tabletPairingNotFound": "The pairing request wasn't found or has expired. Show a new code on the tablet",
     "tabletNotFound": "The tablet wasn't found or has already been removed",
     "tabletNotPaired": "This tablet isn't paired. Pair it again",
-    "tabletPurposeNotAllowed": "This tablet can't be used for this"
+    "tabletPurposeNotAllowed": "This tablet can't be used for this",
+    "tabletMemberGrantInvalid": "The member confirmation is no longer valid. Confirm the member again",
+    "tabletMemberGrantCartChanged": "The items have changed. Confirm the member again"
   },
   "waitlist": {
     "guest": {

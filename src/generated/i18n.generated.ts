@@ -1178,6 +1178,8 @@ export type I18nTranslations = {
             "tabletNotFound": string;
             "tabletNotPaired": string;
             "tabletPurposeNotAllowed": string;
+            "tabletMemberGrantInvalid": string;
+            "tabletMemberGrantCartChanged": string;
         };
         "waitlist": {
             "guest": {

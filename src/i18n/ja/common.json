@@ -1061,7 +1061,9 @@
     "tabletPairingNotFound": "ペアリングのリクエストが見つからないか、有効期限が切れています。タブレットで新しいコードを表示してください",
     "tabletNotFound": "タブレットが見つからないか、すでに解除されています",
     "tabletNotPaired": "このタブレットはペアリングされていません。もう一度ペアリングしてください",
-    "tabletPurposeNotAllowed": "このタブレットはこの用途に使えません"
+    "tabletPurposeNotAllowed": "このタブレットはこの用途に使えません",
+    "tabletMemberGrantInvalid": "会員確認の有効期限が切れたか、使用済みです。もう一度会員を確認してください",
+    "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください"
   },
   "waitlist": {
     "guest": {
