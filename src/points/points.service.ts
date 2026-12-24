@@ -130,6 +130,7 @@ const EXPECTED_AMOUNT_PER_POINT = sql<
   string | null
 >`CASE WHEN ${order.paymentDate} IS NULL THEN ${AMOUNT_PER_POINT.toFixed(2)}::numeric ELSE ${EARN_AMOUNT_PER_POINT} END`;
 
+const IS_REWARD = sql<boolean>`${pointTransaction.type} = 'adjust' AND ${pointTransaction.adjustedBy} IS NULL`;
 const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
 
 const expiringByPlatformDay = (
@@ -1062,6 +1063,7 @@ export class PointsService {
           id: pointTransaction.id,
           createdAt: pointTransaction.createdAt,
           expiresAt,
+          isReward: IS_REWARD,
           orderId: pointTransaction.orderId,
           note: pointTransaction.note,
           confirmationNumber: order.confirmationNumber,
@@ -1269,6 +1271,7 @@ export class PointsService {
       id: created.id,
       createdAt: created.createdAt,
       expiresAt: created.expiresAt,
+      isReward: false,
       note: created.note,
       orderId: null,
       confirmationNumber: null,
@@ -1496,6 +1499,8 @@ export class PointsService {
           couponCode,
           createdAt: transaction.createdAt,
           expiresAt: transaction.expiresAt,
+          isReward:
+            transaction.type === 'adjust' && transaction.adjustedBy === null,
           orderNumber,
           organizationName,
           points: transaction.points,

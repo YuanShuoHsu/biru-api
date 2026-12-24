@@ -35,6 +35,10 @@ class PointTransactionDto {
     description: 'earn 為正；redeem、revoke 為負；adjust 正負皆可',
   })
   points: number;
+  @ApiProperty({
+    description: '排行榜或里程碑獎勵的發放與收回；type 為 adjust，不是門市調整',
+  })
+  isReward: boolean;
   @ApiProperty({ enum: pointTransactionTypeEnum.enumValues })
   type: PointTransactionType;
 }
@@ -43,6 +47,10 @@ export class OrganizationPointTransactionDto {
   @ApiProperty() id: string;
   @ApiProperty() createdAt: Date;
   @ApiPropertyOptional() expiresAt: Date | null;
+  @ApiProperty({
+    description: '排行榜或里程碑獎勵的發放與收回；type 為 adjust，沒有操作者',
+  })
+  isReward: boolean;
   @ApiPropertyOptional() orderId: string | null;
   @ApiPropertyOptional({
     description: '訂單編號',
