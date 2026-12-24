@@ -758,6 +758,27 @@ const assertEnoughChoices = (
     throw badRequestError('catalogItemComboChoicesTooFew');
 };
 
+const assertEnoughModifiers = async (
+  tx: Transaction,
+  catalogModifierGroupId: string,
+  minSelectionCount: number,
+) => {
+  if (
+    (await tx.$count(
+      catalogModifier,
+      eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
+    )) < minSelectionCount &&
+    (await tx.$count(
+      catalogItemModifierGroup,
+      eq(
+        catalogItemModifierGroup.catalogModifierGroupId,
+        catalogModifierGroupId,
+      ),
+    ))
+  )
+    throw badRequestError('catalogModifiersTooFew');
+};
+
 const selectExcludedModifierIds = async (
   tx: Transaction,
   catalogItemId: string,
@@ -2073,6 +2094,8 @@ export class CatalogService {
         .set({ ...data, updatedAt: new Date() })
         .where(eq(catalogModifierGroup.id, id))
         .returning();
+      if (updated.minSelectionCount > current.minSelectionCount)
+        await assertEnoughModifiers(tx, id, updated.minSelectionCount);
 
       return updated;
     });
@@ -2418,6 +2441,19 @@ export class CatalogService {
     ownerOrganizationId?: string,
   ): Promise<CatalogModifier & ModifierRuleIds> {
     return this.db.transaction(async (tx) => {
+      // 先鎖群組，同時刪同一群組的兩個選項時才不會各自算到對方還在
+      const [group] = await tx
+        .select({
+          id: catalogModifierGroup.id,
+          minSelectionCount: catalogModifierGroup.minSelectionCount,
+        })
+        .from(catalogModifier)
+        .innerJoin(
+          catalogModifierGroup,
+          eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+        )
+        .where(eq(catalogModifier.id, id))
+        .for('no key update', { of: catalogModifierGroup });
       const current = await lockOwnedModifier(tx, id, ownerOrganizationId);
       // 鎖住門市覆寫列，避免判斷完到刪除之間有門市替它建食譜
       await tx
@@ -2452,6 +2488,7 @@ export class CatalogService {
         .delete(catalogModifier)
         .where(eq(catalogModifier.id, id))
         .returning();
+      await assertEnoughModifiers(tx, group.id, group.minSelectionCount);
 
       return { ...deleted, ...ruleIds };
     });

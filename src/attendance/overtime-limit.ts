@@ -1,14 +1,16 @@
-import { and, eq, gt, gte, inArray, lt, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lt, ne } from 'drizzle-orm';
 
 import {
   platformDateString,
   platformMonthStart,
 } from '../common/constants/timezone.js';
 import {
+  attendanceEvent,
   attendanceRequest,
   attendanceSettings,
   attendanceShift,
   type AttendanceDayKind,
+  type ShiftBreak,
 } from '../db/schema/attendance.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -16,17 +18,21 @@ import type { Transaction } from './attendance-audit.js';
 import { badRequestError } from './attendance-errors.js';
 import {
   blockingRequestStatuses,
+  countedIntervals,
   countedRequestStatuses,
   EXTENDED_MONTHLY_OVERTIME_SECONDS,
   EXTENDED_PERIOD_OVERTIME_SECONDS,
+  intersectIntervals,
   MAX_DAILY_WORK_SECONDS,
   MAX_MONTHLY_OVERTIME_SECONDS,
   MAX_SHIFT_MS,
   OVERTIME_EXTENSION_MONTHS,
   overtimeExtensionPeriodOf,
   scheduledLeaveSeconds,
+  scheduledWorkIntervals,
   scheduledWorkSeconds,
   subtractIntervals,
+  summarizeEvents,
   totalMs,
   type ScheduledShift,
   type TimeInterval,
@@ -34,7 +40,9 @@ import {
 
 const NORMAL_DAILY_SECONDS = 8 * 3600;
 
-type PlannedShift = ScheduledShift & { id: string; dayKind: AttendanceDayKind };
+type LimitedShift = ScheduledShift & { id: string; punched?: TimeInterval[] };
+
+type PlannedShift = LimitedShift & { dayKind: AttendanceDayKind };
 
 interface PlannedOvertime {
   shiftId: string | null;
@@ -94,13 +102,27 @@ const overtimeOutsideShiftSeconds = (
 
 // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=32
 export const plannedShiftSeconds = (
-  shift: ScheduledShift & { id: string },
+  shift: LimitedShift,
   overtime: PlannedOvertime[],
   leaves: PlannedLeave[],
 ) =>
-  scheduledWorkSeconds(shift) -
-  scheduledLeaveSeconds(shift, leaves) +
-  overtimeOutsideShiftSeconds(shift, overtime);
+  shift.punched
+    ? Math.floor(
+        totalMs(
+          intersectIntervals(shift.punched, [
+            ...scheduledWorkIntervals(shift),
+            ...overtime
+              .filter(({ shiftId }) => shiftId === shift.id)
+              .map(({ startsAt, endsAt }) => ({
+                start: startsAt.getTime(),
+                end: endsAt.getTime(),
+              })),
+          ]),
+        ) / 1000,
+      )
+    : scheduledWorkSeconds(shift) -
+      scheduledLeaveSeconds(shift, leaves) +
+      overtimeOutsideShiftSeconds(shift, overtime);
 
 export const plannedWorkDays = (
   shifts: PlannedShift[],
@@ -243,6 +265,67 @@ export const loadCountedLeaves = (
       ),
     );
 
+export async function withPunchedIntervals<
+  T extends {
+    id: string;
+    endsAt: Date;
+    breaks: ShiftBreak[];
+    paidBreak: boolean;
+  },
+>(tx: Transaction, shifts: T[]): Promise<(T & { punched?: TimeInterval[] })[]> {
+  const now = new Date();
+  const endedIds = shifts
+    .filter(({ endsAt }) => endsAt <= now)
+    .map(({ id }) => id);
+  if (!endedIds.length) return shifts;
+  const events = await tx
+    .select({
+      shiftId: attendanceEvent.shiftId,
+      action: attendanceEvent.action,
+      occurredAt: attendanceEvent.occurredAt,
+      paidBreak: attendanceEvent.paidBreak,
+    })
+    .from(attendanceEvent)
+    .where(inArray(attendanceEvent.shiftId, endedIds))
+    .orderBy(asc(attendanceEvent.occurredAt));
+  const corrections = await tx
+    .select({
+      shiftId: attendanceRequest.shiftId,
+      status: attendanceRequest.status,
+      correctedEvents: attendanceRequest.correctedEvents,
+    })
+    .from(attendanceRequest)
+    .where(
+      and(
+        inArray(attendanceRequest.shiftId, endedIds),
+        eq(attendanceRequest.kind, 'correction'),
+        inArray(attendanceRequest.status, blockingRequestStatuses),
+      ),
+    )
+    .orderBy(desc(attendanceRequest.reviewedAt));
+  return shifts.map((shift) => {
+    const requests = corrections.filter(({ shiftId }) => shiftId === shift.id);
+    // 待審的補打卡代表打卡時間還沒定案，先照排定時間計算
+    if (
+      shift.endsAt > now ||
+      requests.some(({ status }) => status !== 'approved')
+    )
+      return shift;
+    const punches =
+      requests[0]?.correctedEvents ??
+      events
+        .filter(({ shiftId }) => shiftId === shift.id)
+        .map(({ action, occurredAt, paidBreak }) => ({
+          action,
+          occurredAt: occurredAt.toISOString(),
+          paidBreak,
+        }));
+    return summarizeEvents(punches, shift).state === 'completed'
+      ? { ...shift, punched: countedIntervals(punches, shift) }
+      : shift;
+  });
+}
+
 export async function loadPlannedOvertimeInputs(
   tx: Transaction,
   organizationId: string,
@@ -320,7 +403,12 @@ export async function loadPlannedOvertimeInputs(
         new Date(to.getTime() + MAX_SHIFT_MS),
       )
     : [];
-  return { limits: { agreedFrom, periods }, shifts, overtime, leaves };
+  return {
+    limits: { agreedFrom, periods },
+    shifts: await withPunchedIntervals(tx, shifts),
+    overtime,
+    leaves,
+  };
 }
 
 export async function assertRestoredHoursFit(

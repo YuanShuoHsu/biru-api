@@ -1123,7 +1123,10 @@ export class AttendanceRequestsService {
       [month],
     );
     const days = plannedWorkDays(
-      planned.shifts,
+      // 只看打卡會漏掉這次申請中沒打到卡的時段，之後補打卡就能繞過上限
+      planned.shifts.map((item) =>
+        item.id === shift.id ? { ...item, punched: undefined } : item,
+      ),
       [...planned.overtime, { shiftId: shift.id, ...interval }],
       planned.leaves,
     );
