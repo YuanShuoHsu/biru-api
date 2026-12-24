@@ -14,7 +14,6 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
-import { languagesEnum } from './enums.js';
 import { organization } from './organizations.js';
 import { printJobStatusEnum } from './printers.js';
 import { user } from './users.js';
@@ -53,7 +52,6 @@ export const reservation = pgTable(
     name: text('name'),
     phoneNumber: text('phone_number'),
     note: text('note'),
-    locale: languagesEnum('locale').notNull(),
     status: reservationStatusEnum('status').notNull().default('booked'),
     cancelReason: reservationCancelReasonEnum('cancel_reason'),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
@@ -67,8 +65,8 @@ export const reservation = pgTable(
   (table) => [
     // reservation_table 的複合外鍵要參照它，狀態才會跟著更新
     unique('reservation_id_status_unique').on(table.id, table.status),
-    uniqueIndex('reservation_organizationId_idempotencyKey_unique').on(
-      table.organizationId,
+    uniqueIndex('reservation_userId_idempotencyKey_unique').on(
+      table.userId,
       table.idempotencyKey,
     ),
     index('reservation_organizationId_serviceDate_idx').on(

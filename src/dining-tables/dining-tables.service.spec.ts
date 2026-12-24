@@ -27,8 +27,8 @@ describe('DiningTablesService（PGlite）', () => {
     { from = '+2 hours', status = 'booked', to = '+4 hours' } = {},
   ) =>
     client.exec(`
-      insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, name, locale, status, cancel_reason, cancelled_at)
-      values ('${id}', 'org', 'u1', current_date, now() + interval '${from}', now() + interval '${to}', 2, '王小明', 'zh-TW', '${status}',
+      insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, name, status, cancel_reason, cancelled_at)
+      values ('${id}', 'org', 'u1', current_date, now() + interval '${from}', now() + interval '${to}', 2, '王小明', '${status}',
         ${status === 'cancelled' ? "'customer', now()" : 'null, null'});
       ${tableNumbers
         .map(
@@ -224,8 +224,8 @@ describe('DiningTablesService（PGlite）', () => {
       await expect(book('r3', [2])).resolves.toBeDefined();
       await expect(
         client.exec(`
-          insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, locale)
-          select 'r4', 'org', 'u1', service_date, end_at, end_at + interval '2 hours', 2, 'zh-TW' from reservation where id = 'r1';
+          insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size)
+          select 'r4', 'org', 'u1', service_date, end_at, end_at + interval '2 hours', 2 from reservation where id = 'r1';
           insert into reservation_table (id, reservation_id, organization_id, table_number, start_at, end_at, status)
           select 'r4-1', 'r4', 'org', 1, start_at, end_at, status from reservation where id = 'r4';
         `),

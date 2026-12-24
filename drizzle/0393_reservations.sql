@@ -35,7 +35,6 @@ CREATE TABLE "reservation" (
 	"name" text,
 	"phone_number" text,
 	"note" text,
-	"locale" "languages" NOT NULL,
 	"status" "reservation_status" DEFAULT 'booked' NOT NULL,
 	"cancel_reason" "reservation_cancel_reason",
 	"cancelled_at" timestamp with time zone,
@@ -87,7 +86,7 @@ ALTER TABLE "reservation_table" ADD CONSTRAINT "reservation_table_organization_i
 ALTER TABLE "reservation_table" ADD CONSTRAINT "reservation_table_reservation_fk" FOREIGN KEY ("reservation_id","status") REFERENCES "public"."reservation"("id","status") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 CREATE UNIQUE INDEX "diningTable_organizationId_tableNumber_idx" ON "dining_table" USING btree ("organization_id","table_number");--> statement-breakpoint
 CREATE UNIQUE INDEX "diningTableCombination_organizationId_tableNumbers_idx" ON "dining_table_combination" USING btree ("organization_id","table_numbers");--> statement-breakpoint
-CREATE UNIQUE INDEX "reservation_organizationId_idempotencyKey_unique" ON "reservation" USING btree ("organization_id","idempotency_key");--> statement-breakpoint
+CREATE UNIQUE INDEX "reservation_userId_idempotencyKey_unique" ON "reservation" USING btree ("user_id","idempotency_key");--> statement-breakpoint
 CREATE INDEX "reservation_organizationId_serviceDate_idx" ON "reservation" USING btree ("organization_id","service_date");--> statement-breakpoint
 CREATE INDEX "reservation_userId_startAt_idx" ON "reservation" USING btree ("user_id","start_at");--> statement-breakpoint
 CREATE INDEX "reservation_booked_startAt_idx" ON "reservation" USING btree ("start_at") WHERE "reservation"."status" = 'booked';--> statement-breakpoint

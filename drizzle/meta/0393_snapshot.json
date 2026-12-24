@@ -1,5 +1,5 @@
 {
-  "id": "bbcea61f-235f-4505-a4b1-ffdfbc7598d3",
+  "id": "994578af-ca71-4a1a-a822-2cdb56fdaf74",
   "prevId": "35a2e27b-8dbd-467b-aeda-87ab257bdbac",
   "version": "7",
   "dialect": "postgresql",
@@ -17373,13 +17373,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "locale": {
-          "name": "locale",
-          "type": "languages",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
         "status": {
           "name": "status",
           "type": "reservation_status",
@@ -17447,11 +17440,11 @@
         }
       },
       "indexes": {
-        "reservation_organizationId_idempotencyKey_unique": {
-          "name": "reservation_organizationId_idempotencyKey_unique",
+        "reservation_userId_idempotencyKey_unique": {
+          "name": "reservation_userId_idempotencyKey_unique",
           "columns": [
             {
-              "expression": "organization_id",
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
