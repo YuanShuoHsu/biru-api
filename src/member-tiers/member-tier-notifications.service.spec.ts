@@ -160,6 +160,7 @@ describe('MemberTierNotificationsService', () => {
           {
             expiresAt: toExpiresAt(NOW),
             fromTier: 'starter',
+            gifts: { count: 3, expiresAt: new Date('2027-03-22T16:00:00Z') },
             kind: 'upgraded',
             toTier: 'gold',
           },

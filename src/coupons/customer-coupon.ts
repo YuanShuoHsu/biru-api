@@ -73,6 +73,7 @@ export const customerCouponMapper = async (
     discountCurrency: found.discountCurrency,
     discountType: found.discountType,
     discountValue: found.discountValue,
+    freeDrink: found.freeDrink,
     minSubtotal: found.minSubtotal,
     newCustomerOnly: found.newCustomerOnly,
     scope: found.scope,

@@ -173,11 +173,15 @@ const createService = ({
           ),
         ),
       },
+      diningTable: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ tableNumber: 7 }, { tableNumber: 12 }]),
+      },
       organization: {
         findFirst: vi.fn().mockResolvedValue({
           closedAt,
           currency: 'TWD',
-          dineInTableCount: 12,
           id: ORG_ID,
           openingHours,
         }),

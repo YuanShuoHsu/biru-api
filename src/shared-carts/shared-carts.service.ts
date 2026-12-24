@@ -40,6 +40,7 @@ import {
   type SharedCartParticipantStatus,
 } from '../db/schema/shared-carts.js';
 import { session, user, type ModerationStatus } from '../db/schema/users.js';
+import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import {
@@ -55,10 +56,7 @@ import {
   OrderPricingService,
   unavailableReasonOf,
 } from '../orders/order-pricing.service.js';
-import {
-  isOpenDineInTable,
-  verifyOrderQrSession,
-} from '../orders/order-qr-token.js';
+import { verifyOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
 
 import {
@@ -111,7 +109,6 @@ type SharedCartUser = {
 type Org = {
   closedAt: Date | null;
   currency: string;
-  dineInTableCount: number | null;
   id: string;
   qrSecret: string;
 };
@@ -489,7 +486,6 @@ export class SharedCartsService {
       columns: {
         closedAt: true,
         currency: true,
-        dineInTableCount: true,
         id: true,
       },
     });
@@ -497,7 +493,7 @@ export class SharedCartsService {
     return { ...org, qrSecret: await this.orderQrService.secretOf(org.id) };
   }
 
-  private qrTableNumber(
+  private async qrTableNumber(
     org: Org,
     qrSessionValue: string | undefined,
     mode: OrderMode,
@@ -512,7 +508,10 @@ export class SharedCartsService {
     if (mode === 'dineIn') {
       if (
         qrSession?.mode !== mode ||
-        !isOpenDineInTable(org.dineInTableCount, qrSession.tableNumber)
+        !qrSession.tableNumber ||
+        !(await findTableNumbers(this.db, org.id)).includes(
+          qrSession.tableNumber,
+        )
       )
         throw orderBadRequestError('invalidTable');
       return qrSession.tableNumber;
@@ -920,7 +919,7 @@ export class SharedCartsService {
   ) {
     const org = await this.getOrg(organizationSlug);
     if (org.closedAt) throw organizationClosedError();
-    const tableNumber = this.qrTableNumber(org, qrSessionValue, dto.mode);
+    const tableNumber = await this.qrTableNumber(org, qrSessionValue, dto.mode);
     const profile = this.profile(member, dto);
     const deviceKey =
       this.deviceKeyOf(org, cookies) ?? newSharedCartDeviceKey();
@@ -975,7 +974,7 @@ export class SharedCartsService {
   ) {
     const org = await this.getOrg(organizationSlug);
     if (org.closedAt) throw organizationClosedError();
-    this.qrTableNumber(org, qrSessionValue, dto.mode);
+    await this.qrTableNumber(org, qrSessionValue, dto.mode);
     const profile = this.profile(member, dto);
     const deviceKey =
       this.deviceKeyOf(org, cookies) ?? newSharedCartDeviceKey();

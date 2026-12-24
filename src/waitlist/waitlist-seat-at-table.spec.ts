@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import { platformDateString } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
@@ -28,7 +29,6 @@ describe('WaitlistService.seatAtTable', () => {
     addressRegion: '臺北市',
     postalCode: '100',
     streetAddress: '忠孝西路一段 1 號',
-    dineInTableCount: 4,
   };
 
   beforeAll(async () => {
@@ -47,6 +47,8 @@ describe('WaitlistService.seatAtTable', () => {
       { ...store, id: 'store', name: 'Biru', slug: 'biru' },
       { ...store, id: 'other', name: 'Other', slug: 'other' },
     ]);
+    await client.exec(diningTablesSql('store', 4));
+    await client.exec(diningTablesSql('other', 4));
     await db.insert(schema.organizationQrSecret).values([
       { organizationId: 'store', secret: 'qr-secret' },
       { organizationId: 'other', secret: 'qr-secret' },

@@ -9,6 +9,9 @@ export const MEMBER_TIER_THRESHOLDS = {
   gold: 200,
 } as const satisfies Record<MemberTier, number>;
 
+// 升到 starter 以外的每一級各送一張免費飲品券
+export const MEMBER_TIER_GIFT_VALID_DAYS = 90;
+
 export const tierRank = (tier: MemberTier): number =>
   MEMBER_TIERS.indexOf(tier);
 

@@ -49,7 +49,7 @@ export class CreateWaitlistTicketDto {
 export class StaffWaitlistTicketDto extends CreateWaitlistTicketDto {
   @ApiPropertyOptional({
     description:
-      '顧客收候位通知信的語言（email 屬於已驗證會員時改用其帳號語言）；未帶時，代客登記取請求語系、修改保留原值',
+      '顧客收候位通知信的語言（email 屬於已驗證會員時改用其帳號語言）；未帶時保留原值',
     enum: languagesEnum.enumValues,
   })
   @ValidateIf((_, value) => value !== undefined)
