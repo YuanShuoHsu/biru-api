@@ -474,6 +474,13 @@ const requiresTwoFactorSession = (path: string) =>
   (path.startsWith('/admin/') || path.startsWith('/organization/')) &&
   !TWO_FACTOR_EXEMPT_PATHS.has(path);
 
+const isStaff = async (user: { id: string; role?: string | null }) =>
+  user.role === 'admin' ||
+  !!(await authDb().query.member.findFirst({
+    where: eq(schema.member.userId, user.id),
+    columns: { id: true },
+  }));
+
 const assertAdminTwoFactorSession = async (
   ctx: Parameters<typeof getSessionFromCtx>[0],
 ) => {
@@ -483,14 +490,9 @@ const assertAdminTwoFactorSession = async (
   >(ctx);
   if (!session || hasTwoFactorSession(session)) return;
 
-  const isPlatformAdmin = session.user.role === 'admin';
   const appliesToUser = ctx.path.startsWith('/admin/')
-    ? isPlatformAdmin
-    : isPlatformAdmin ||
-      !!(await authDb().query.member.findFirst({
-        where: eq(schema.member.userId, session.user.id),
-        columns: { id: true },
-      }));
+    ? session.user.role === 'admin'
+    : await isStaff(session.user);
   if (appliesToUser)
     throw new APIError('FORBIDDEN', {
       message: 'Two-step verification is required',
@@ -510,6 +512,35 @@ const assertOtpNotEnabling = async (
       'BAD_REQUEST',
       TWO_FACTOR_ERROR_CODES.TWO_FACTOR_NOT_ENABLED,
     );
+};
+
+// https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
+const TWO_FACTOR_SETTINGS_PATHS = new Set([
+  '/two-factor/disable',
+  '/two-factor/generate-backup-codes',
+  '/two-factor/get-totp-uri',
+]);
+
+const assertTwoFactorSettingsChangeable = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx<
+    { twoFactorEnabled?: boolean | null; role?: string | null },
+    { loginMethod?: LoginMethod | null; impersonatedBy?: string | null }
+  >(ctx);
+  if (!session?.user.twoFactorEnabled || hasTwoFactorSession(session)) return;
+
+  // 換手機又沒有備用碼的會員只剩 Email 驗證碼能登入，擋下就無法重新設定
+  if (
+    session.session.loginMethod === 'emailOtp' &&
+    !(await isStaff(session.user))
+  )
+    return;
+
+  throw new APIError('FORBIDDEN', {
+    message: 'Sign in again with two-step verification to change its settings',
+    code: 'TWO_FACTOR_SETTINGS_REQUIRE_TWO_FACTOR_SIGN_IN',
+  });
 };
 
 const REVOKE_SESSION_PATHS = new Set([
@@ -610,6 +641,25 @@ export const createAuthHooks = (
       if (FRESH_SESSION_PATHS.has(ctx.path)) await assertFreshSession(ctx);
 
       if (OTP_PATHS.has(ctx.path)) await assertOtpNotEnabling(ctx);
+
+      // 信任裝置之後只用密碼登入就算通過兩步驟驗證，不能由 Email 驗證碼取得
+      if (ctx.path === '/two-factor/verify-otp')
+        return {
+          context: { body: { ...asRow(ctx.body), trustDevice: false } },
+        };
+
+      // 用 Email 驗證碼啟用的帳號沒有備用碼
+      if (
+        ctx.path === '/two-factor/enable' &&
+        asRow(ctx.body)?.method === 'otp'
+      )
+        throw APIError.from(
+          'BAD_REQUEST',
+          TWO_FACTOR_ERROR_CODES.OTP_NOT_CONFIGURED,
+        );
+
+      if (TWO_FACTOR_SETTINGS_PATHS.has(ctx.path))
+        await assertTwoFactorSettingsChangeable(ctx);
 
       if (PASSKEY_REGISTER_PATHS.has(ctx.path))
         await assertPasskeyRegistrable(ctx);

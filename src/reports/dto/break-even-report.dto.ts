@@ -183,8 +183,16 @@ export class BreakEvenReportResponseDto {
   @ApiProperty({ description: '含稅淨營業額（營收扣除退款）' })
   revenue: number;
 
-  @ApiProperty({ description: '銷項稅額：含稅淨營業額 ÷ 1.05 × 5%' })
+  @ApiProperty({
+    description: '銷項稅額：含稅淨營業額 ÷ 1.05 × 5%，加上 deemedSaleTax',
+  })
   outputTax: number;
+
+  @ApiProperty({
+    description:
+      '員工免費餐點視為銷售的銷項稅額：沒有向員工收款，由門市負擔，所以從稅前淨利扣除',
+  })
+  deemedSaleTax: number;
 
   @ApiProperty({
     description:

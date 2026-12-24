@@ -60,6 +60,7 @@ export const orderErrorCodes = [
   'prepaidTicketsInsufficient',
   'qrCardPdfTooLong',
   'qrCardPdfUnsupportedCharacter',
+  'staffBenefitUsed',
   'statusChanged',
   'tableNumberOutOfRange',
 ] as const;

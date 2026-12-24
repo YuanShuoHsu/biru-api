@@ -61,6 +61,7 @@ export const session = pgTable(
         'password',
         'trustedDevice',
         'twoFactor',
+        'emailOtp',
         'passkey',
         'social',
         'emailVerification',
