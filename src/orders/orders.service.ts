@@ -173,7 +173,10 @@ import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import { type AdminOrderBoardColumnDto } from './dto/admin-order-board-response.dto.js';
-import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
+import type {
+  AdminOrderListItemResponseDto,
+  AdminOrderResponseDto,
+} from './dto/admin-order-response.dto.js';
 import type {
   CreateOrderCustomerDto,
   CreateOrderDto,
@@ -1248,7 +1251,7 @@ export class OrdersService {
   async listOrders(
     organizationSlug: string,
     query: OrderPaginationQueryDto = {},
-  ): Promise<{ data: AdminOrderResponseDto[]; total: number }> {
+  ): Promise<{ data: AdminOrderListItemResponseDto[]; total: number }> {
     const org = await this.getOrgBySlug(organizationSlug);
     const { limit = 10, offset = 0 } = query;
     const { orderBy, where } = this.listQuery(org.id, query);
@@ -1264,8 +1267,15 @@ export class OrdersService {
       this.db.select({ total: count() }).from(order).where(where),
     ]);
 
+    const refundedAmounts = await this.findRefundedAmounts(
+      data.map(({ id }) => id),
+    );
+
     return {
-      data: data.map(toAdminOrderWithInvoice),
+      data: data.map((found) => ({
+        ...toAdminOrderWithInvoice(found),
+        refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
+      })),
       total,
     };
   }
@@ -1281,6 +1291,7 @@ export class OrdersService {
       where,
       orderBy,
       columns: {
+        id: true,
         confirmationNumber: true,
         orderNumber: true,
         createdAt: true,
@@ -1301,6 +1312,10 @@ export class OrdersService {
       throw badRequestError('orderExportTooLarge', {
         max: ORDER_EXPORT_MAX_ROWS.toLocaleString('en'),
       });
+
+    const refundedAmounts = await this.findRefundedAmounts(
+      rows.map(({ id }) => id),
+    );
 
     await this.db.insert(auditLog).values({
       id: randomUUID(),
@@ -1332,7 +1347,10 @@ export class OrdersService {
       ),
     });
 
-    return rows;
+    return rows.map(({ id, ...row }) => ({
+      ...row,
+      refundedAmount: refundedAmounts.get(id) ?? '0.00',
+    }));
   }
 
   private listQuery(organizationId: string, query: OrderExportQueryDto) {
