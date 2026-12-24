@@ -12,6 +12,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
+import { attendanceEmployee } from './attendance.js';
 import { timestamps } from './columns.helpers.js';
 import { coupon } from './coupons.js';
 import {
@@ -174,6 +175,10 @@ export const order = pgTable(
     tabletDeviceId: text('tablet_device_id').references(() => tabletDevice.id, {
       onDelete: 'restrict',
     }),
+    staffEmployeeId: text('staff_employee_id').references(
+      (): AnyPgColumn => attendanceEmployee.id,
+      { onDelete: 'restrict' },
+    ),
     // https://schema.org/customer
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',
@@ -200,6 +205,9 @@ export const order = pgTable(
       .on(table.prepaidPlanId)
       .where(sql`${table.prepaidPlanId} is not null`),
     index('order_tabletDeviceId_idx').on(table.tabletDeviceId),
+    index('order_staffEmployeeId_idx')
+      .on(table.staffEmployeeId)
+      .where(sql`${table.staffEmployeeId} is not null`),
     index('order_sellerId_pointsUnsettled_idx')
       .on(table.sellerId)
       .where(

@@ -4,8 +4,10 @@ import {
   asc,
   desc,
   eq,
+  gt,
   gte,
   inArray,
+  isNull,
   lt,
   sql,
   type SQL,
@@ -88,7 +90,7 @@ const netAmount = sql`${order.total} - COALESCE((
 
 const VALUE_OF = {
   spending: sql`SUM(${netAmount})`,
-  visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date)`,
+  visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date) FILTER (WHERE ${isNull(order.prepaidPlanId)})`,
 } satisfies Record<LeaderboardBoard, unknown>;
 
 const assertPastPeriod = (period: string) => {
@@ -105,6 +107,7 @@ const rankedOrders = (sellerId: string | undefined, period: string) => {
   return and(
     isEffectiveOrder,
     isNotFullyRefunded,
+    isNull(order.staffEmployeeId),
     notBanned(new Date()),
     sellerId === undefined ? undefined : eq(order.sellerId, sellerId),
     from && gte(COUNTED_AT, utcTimestampParam(from)),
@@ -248,6 +251,7 @@ export class LeaderboardsService {
         ? await getOrganizationIdBySlug(this.db, organizationSlug ?? '')
         : undefined;
     const value = VALUE_OF[board];
+    // https://orm.drizzle.team/docs/select#aggregations
     return this.db
       .select({
         userId: user.id,
@@ -258,6 +262,7 @@ export class LeaderboardsService {
       .innerJoin(user, eq(user.id, order.userId))
       .where(rankedOrders(sellerId, period))
       .groupBy(user.id)
+      .having(board === 'visits' ? gt(value, 0) : undefined)
       .orderBy(desc(value), asc(user.id));
   }
 

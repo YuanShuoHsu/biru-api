@@ -9,10 +9,13 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 export const refundErrorCodes = [
   'alreadyRefunded',
   'autoCaptureInProgress',
+  'cancelDeadlinePassed',
+  'cancelFailed',
   'cardRefundUnavailable',
   'invalidAmount',
   'itemNotInOrder',
   'noEcpayTransaction',
+  'notCancellable',
   'notPaid',
   'notRefundable',
   'nothingToRefund',

@@ -148,6 +148,21 @@ const instantCases: Case[] = [
     },
     ['hiredAt', 'terminatedAt', 'terminationNoticedAt'],
   ],
+  [
+    'SaveAttendanceSettingsDto',
+    SaveAttendanceSettingsDto,
+    {
+      latitude: 25,
+      longitude: 121,
+      radiusMeters: 100,
+      allowedIps: ['203.0.113.7'],
+      graceMinutes: 5,
+      overtimeExtensionPeriods: [],
+      paydayNextMonth: false,
+      expectedUpdatedAt: INSTANT,
+    },
+    ['expectedUpdatedAt'],
+  ],
 ];
 
 const caseOf = (cases: Case[], name: string) =>
@@ -276,8 +291,11 @@ describe('attendance date fields', () => {
     expect(await errorsOf(cls, rest)).toEqual([]);
   });
 
-  it('overtimeAgreedFrom 接受 null', async () => {
-    const [, cls, base] = caseOf(dateCases, 'SaveAttendanceSettingsDto');
-    expect(await errorsOf(cls, base, { overtimeAgreedFrom: null })).toEqual([]);
-  });
+  it.each(['expectedUpdatedAt', 'overtimeAgreedFrom'])(
+    '%s 接受 null',
+    async (field) => {
+      const [, cls, base] = caseOf(dateCases, 'SaveAttendanceSettingsDto');
+      expect(await errorsOf(cls, base, { [field]: null })).toEqual([]);
+    },
+  );
 });

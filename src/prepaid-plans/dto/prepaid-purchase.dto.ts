@@ -8,6 +8,15 @@ import type { LocalizedText } from '../../db/schema/enums.js';
 
 import { PrepaidTicketResponseDto } from './prepaid-plan-response.dto.js';
 
+export const prepaidIssueStatuses = [
+  'issued',
+  'issuing',
+  'failed',
+  'refunding',
+  'refunded',
+] as const;
+export type PrepaidIssueStatus = (typeof prepaidIssueStatuses)[number];
+
 export const PREPAID_PURCHASE_STRING_FILTER_FIELDS = [
   'confirmationNumber',
   'userEmail',
@@ -18,16 +27,23 @@ export const PREPAID_PURCHASE_NUMBER_FILTER_FIELDS = [
   'usableQuantity',
 ] as const;
 export const PREPAID_PURCHASE_DATE_FILTER_FIELDS = ['purchasedAt'] as const;
+export const PREPAID_PURCHASE_ENUM_FILTER_FIELDS = ['issueStatus'] as const;
 const PREPAID_PURCHASE_FILTER_FIELDS = [
   ...PREPAID_PURCHASE_STRING_FILTER_FIELDS,
   ...PREPAID_PURCHASE_NUMBER_FILTER_FIELDS,
   ...PREPAID_PURCHASE_DATE_FILTER_FIELDS,
+  ...PREPAID_PURCHASE_ENUM_FILTER_FIELDS,
+  'planName',
 ] as const;
 
 type PrepaidPurchaseFilterField =
   (typeof PREPAID_PURCHASE_FILTER_FIELDS)[number];
 
-const PREPAID_PURCHASE_SORT_FIELDS = PREPAID_PURCHASE_FILTER_FIELDS;
+const PREPAID_PURCHASE_SORT_FIELDS = [
+  ...PREPAID_PURCHASE_STRING_FILTER_FIELDS,
+  ...PREPAID_PURCHASE_NUMBER_FILTER_FIELDS,
+  ...PREPAID_PURCHASE_DATE_FILTER_FIELDS,
+] as const;
 
 type PrepaidPurchaseSortField = (typeof PREPAID_PURCHASE_SORT_FIELDS)[number];
 
@@ -94,6 +110,14 @@ export class PrepaidPurchaseDto {
   issuedAt: Date | null;
 
   @ApiProperty({
+    description:
+      '發券狀態：issued 已發行、issuing 等待綠界發行、failed 綠界拒絕發行（會自動重試）、refunding 發不出券而改為退款、退刷結果未確認、refunded 已改為退款，不再發行',
+    enum: prepaidIssueStatuses,
+    enumName: 'PrepaidIssueStatus',
+  })
+  issueStatus: PrepaidIssueStatus;
+
+  @ApiProperty({
     description: '綠界最近一次發行失敗的原因；發行完成後為 null',
     nullable: true,
     type: String,
@@ -148,7 +172,8 @@ export class PurchasedPrepaidTicketDto extends PrepaidTicketResponseDto {
   redemption: PrepaidRedemptionDto | null;
 
   @ApiProperty({
-    description: '綠界最近一次核銷、取消核銷或退券失敗的原因，系統會自動重試',
+    description:
+      '綠界最近一次核銷、取消核銷或退券失敗的原因。核銷、取消核銷與結果不明的退券會自動重試；退券被拒絕的不會，要再退一次',
     nullable: true,
     type: String,
   })

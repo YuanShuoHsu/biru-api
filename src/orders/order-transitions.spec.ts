@@ -358,6 +358,25 @@ describe('OrdersService.applyTransitions', () => {
     expect(emittedEvents(emit)).toEqual([ORDER_STATUS_UPDATED_EVENT]);
   });
 
+  it('帶取消原因時，狀態事件一併帶出原因', async () => {
+    const { emit, service } = createService({
+      current: unpaid,
+      updated: [{ ...unpaid, orderStatus: 'OrderCancelled' }],
+    });
+
+    await service.applyTransitions(
+      'slug',
+      ['o1'],
+      'OrderCancelled',
+      'storeClosed',
+    );
+
+    expect(emit).toHaveBeenCalledWith(
+      ORDER_STATUS_UPDATED_EVENT,
+      expect.objectContaining({ cancelReason: 'storeClosed' }),
+    );
+  });
+
   it('製作中推進到可取餐時，狀態事件帶出推進方向', async () => {
     const processing = { ...unpaid, orderStatus: 'OrderProcessing' as const };
     const { emit, service } = createService({

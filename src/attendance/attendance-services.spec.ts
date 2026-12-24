@@ -183,15 +183,24 @@ describe('attendance services', () => {
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
-  it('refuses to end employment before approved leave or a leave case', async () => {
-    for (const outside of [
-      [[{ id: 'request' }], []],
-      [[], [{ id: 'case' }]],
+  it('refuses to end employment before a shift, approved leave or a leave case', async () => {
+    for (const { code, outside } of [
+      {
+        code: 'employmentWindowConflict',
+        outside: [[{ id: 'shift' }], [], []],
+      },
+      {
+        code: 'employmentWindowRequestConflict',
+        outside: [[], [{ id: 'request' }], []],
+      },
+      {
+        code: 'employmentWindowRequestConflict',
+        outside: [[], [], [{ id: 'case' }]],
+      },
     ]) {
       const { db, insert } = database([
         [{ name: 'Member' }],
         [{ id: 'employee' }],
-        [],
         ...outside,
       ]);
       await expect(
@@ -209,7 +218,7 @@ describe('attendance services', () => {
           terminatedAt: '2026-02-01T00:00:00+08:00',
           terminationReason: 'resignation',
         }),
-      ).rejects.toThrow('employmentWindowConflict');
+      ).rejects.toThrow(code);
       expect(insert).not.toHaveBeenCalled();
     }
   });

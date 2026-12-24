@@ -73,11 +73,12 @@ describe('OrdersService.createOrder from a shared cart', () => {
     participant: SharedCartResult | null,
     dto = dtoOf(),
     idempotencyKey: string | null = null,
+    userId: string | null = null,
   ) =>
     orders.createOrder(
       SLUG,
       dto,
-      null,
+      userId,
       'zh-TW',
       idempotencyKey,
       counterSession(),
@@ -193,6 +194,20 @@ describe('OrdersService.createOrder from a shared cart', () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     await client.close();
+  });
+
+  it('does not apply the staff discount to a shared order', async () => {
+    await client.exec(
+      `insert into attendance_employee (id, organization_id, user_id, hired_at) values ('emp', 'org', 'amy', '2026-01-01T00:00:00+08:00');
+       insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, breaks) values ('shift', 'org', 'emp', now(), now() + interval '4 hours', '[]');`,
+    );
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    await lock(host);
+
+    await expect(submit(host, dtoOf(), null, 'amy')).resolves.toMatchObject({
+      total: '100.00',
+    });
   });
 
   it('turns the cart into one order, empties it and releases the lock', async () => {

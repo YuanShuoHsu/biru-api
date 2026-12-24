@@ -309,10 +309,18 @@ export class StaffNotificationsService {
     message: PushMessage,
     permission: PermissionRequest = { order: ['read'] },
   ): Promise<void> {
-    await this.notifications.pushToAdminUsers(
-      await this.recipients(organizationId, audience, permission),
-      message,
+    const userIds = await this.recipients(organizationId, audience, permission);
+    const pushed = await this.notifications.pushToAdminUsers(userIds, message);
+    if (pushed || audience !== 'onShift') return;
+
+    const managers = await this.recipients(
+      organizationId,
+      'managers',
+      permission,
     );
+    const others = managers.filter((userId) => !userIds.includes(userId));
+    if (others.length)
+      await this.notifications.pushToAdminUsers(others, message);
   }
 
   private async organizationsById(ids: string[]) {

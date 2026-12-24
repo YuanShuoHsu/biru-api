@@ -1,6 +1,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { drizzle } from 'drizzle-orm/pglite';
+import { eq } from 'drizzle-orm';
+import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
@@ -13,6 +14,7 @@ import { OrdersService } from './orders.service.js';
 
 describe('OrdersService 取消後才付款', () => {
   let client: PGlite;
+  let db: PgliteDatabase<typeof schema>;
   let service: OrdersService;
   const consume = vi.fn();
   const earnForOrder = vi.fn();
@@ -71,7 +73,7 @@ describe('OrdersService 取消後才付款', () => {
 
   beforeAll(async () => {
     client = createPGlite();
-    const db = drizzle(client, { schema });
+    db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new OrdersService(
       db as unknown as DrizzleDB,
@@ -136,6 +138,21 @@ describe('OrdersService 取消後才付款', () => {
       enforceStock: true,
     });
     expect(earnForOrder).toHaveBeenCalledWith(expect.anything(), 'ok');
+  });
+
+  it('通知沒帶付款時間時，以收到通知的時間為準', async () => {
+    await insertCancelled('no-date');
+    const before = Date.now();
+
+    await expect(
+      service.recordPaymentResult({ ...paid('no-date'), PaymentDate: '' }),
+    ).resolves.toBe('handled');
+
+    const [row] = await db
+      .select({ paymentDate: schema.order.paymentDate })
+      .from(schema.order)
+      .where(eq(schema.order.id, 'no-date'));
+    expect(row.paymentDate!.getTime()).toBeGreaterThanOrEqual(before);
   });
 
   it.each([

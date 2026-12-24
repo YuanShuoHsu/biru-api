@@ -153,6 +153,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
   let client: PGlite;
   let db: DrizzleDB;
   let service: EcpayOrderInvoiceService;
+  const getIssue = vi.fn();
   const invalidInvoice = vi.fn();
 
   beforeAll(async () => {
@@ -164,7 +165,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
       db,
       {} as never,
       {} as never,
-      {} as never,
+      { getIssue } as never,
       { invalidInvoice } as never,
       {} as never,
       new EventEmitter2(),
@@ -212,6 +213,87 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
         .map(({ status }) => status)
         .sort(),
     ).toEqual(statuses);
+  });
+
+  const insertInvoice = async (id: string) => {
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
+       values ($1, '{"name":"客人"}', 'dineIn', $1, 'Cash', 'biru', 100, 'OrderPaymentDue')`,
+      [id],
+    );
+    await client.query(
+      `insert into invoice (id, order_id, type, status, invoice_number, invoice_date)
+       values ($1, $1, 'personal', 'issued', 'AB12345678', now())`,
+      [id],
+    );
+  };
+
+  const issuedAtEcpay = (fields: object = {}) => ({
+    IIS_Create_Date: '2026-12-24+01:00:00',
+    IIS_Invalid_Status: '0',
+    IIS_Number: 'AB12345678',
+    IIS_Sales_Amount: 100,
+    IIS_Upload_Status: '1',
+    ...fields,
+  });
+
+  it('綠界已作廢但沒收到回覆時，查證後照樣重開', async () => {
+    await insertInvoice('timeout');
+    invalidInvoice.mockRejectedValueOnce(new Error('timeout'));
+    getIssue.mockResolvedValueOnce(issuedAtEcpay({ IIS_Invalid_Status: '1' }));
+
+    const result = await service.voidForOrder('biru', 'timeout', {
+      reason: '統編錯誤',
+    });
+
+    expect(result.status).toBe('pending');
+    expect(
+      (
+        await client.query(
+          `select status, void_reason as reason from invoice where id = 'timeout'`,
+        )
+      ).rows,
+    ).toEqual([{ reason: '統編錯誤', status: 'voided' }]);
+  });
+
+  it.each([
+    [
+      '綠界仍是有效的發票',
+      () => getIssue.mockResolvedValueOnce(issuedAtEcpay()),
+    ],
+    [
+      '也查不到綠界現況',
+      () => getIssue.mockRejectedValueOnce(new Error('timeout')),
+    ],
+  ])('作廢失敗且%s時不更動發票', async (name, arrange) => {
+    await insertInvoice(name);
+    invalidInvoice.mockRejectedValueOnce(new Error('rejected'));
+    arrange();
+
+    await expect(
+      service.voidForOrder('biru', name, { reason: '統編錯誤' }),
+    ).rejects.toThrow('rejected');
+    expect(
+      (
+        await client.query('select status from invoice where order_id = $1', [
+          name,
+        ])
+      ).rows,
+    ).toEqual([{ status: 'issued' }]);
+  });
+
+  it.each([
+    ['號碼、金額、作廢狀態都相同', {}, true],
+    ['金額不同', { IIS_Sales_Amount: 90 }, false],
+    ['號碼不同', { IIS_Number: 'AB00000000' }, false],
+    ['綠界已作廢', { IIS_Invalid_Status: '1' }, false],
+  ])('向綠界查證：%s', async (name, fields, matchesLocal) => {
+    await insertInvoice(name);
+    getIssue.mockResolvedValueOnce(issuedAtEcpay(fields));
+
+    await expect(service.verifyForOrder('biru', name)).resolves.toMatchObject({
+      matchesLocal,
+    });
   });
 
   it('全額退款時沒處理成的發票，手動作廢後不再列為待處理', async () => {
