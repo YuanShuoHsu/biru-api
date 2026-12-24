@@ -8,6 +8,7 @@ import { I18nService } from 'nestjs-i18n';
 import { join } from 'node:path';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import { maskStringArgs } from '../common/utils/i18n-literal-args.js';
+import { mailSender } from '../common/utils/mail-sender.js';
 
 import { MailsController } from './mails.controller.js';
 import { MailsService } from './mails.service.js';
@@ -38,7 +39,7 @@ import { MailsService } from './mails.service.js';
                 },
               },
           defaults: {
-            from: `"${PRODUCT_NAME}" <${config.get('MAIL_USER')}>`,
+            from: `"${PRODUCT_NAME}" <${mailSender(config)}>`,
           },
           preview: isPreview,
           template: {

@@ -6,7 +6,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { migrateStore } from '../../test/menu-catalog-migration.js';
 import { migrationsBefore } from '../../test/migrations-before.js';
-import { createPGlite } from '../../test/pglite.js';
+import { createEmptyPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -18,7 +18,7 @@ const OTHER_PROMO =
   '{"price":"70","validFrom":"2026-01-01","validThrough":"2099-12-31"}';
 
 const openDb = () => {
-  const client = createPGlite();
+  const client = createEmptyPGlite();
 
   return { client, db: drizzle(client, { schema }) };
 };

@@ -3,6 +3,7 @@
     "activeShiftExists": "Another shift is still open. Clock out or correct it first.",
     "annualLeaveDeferralInUse": "The next period has already used the deferred annual leave, so the deferral agreement cannot be revoked.",
     "annualLeaveDeferralInvalid": "A deferral agreement cannot be recorded for this annual leave year. It may already exist, the employee may have left, or the year does not exist.",
+    "annualLeaveOnDayOff": "Annual leave cannot be used for shifts on regular days off, rest days or national holidays. Ask a manager to cancel the shift, or withdraw the approved annual leave first.",
     "attendanceAnnualLeaveNoticeExportTooLarge": "More than {max} annual leave notices match. Narrow the filters (for example, by employee) and export again.",
     "attendanceEmployeeExportTooLarge": "More than {max} employees match. Narrow the filters (for example, by employment status) and export again.",
     "attendanceHolidaySubstituteExportTooLarge": "More than {max} holiday substitutes match. Narrow the filters (for example, by employee) and export again.",
@@ -456,7 +457,6 @@
     "menuItemListed": "This store already lists this item. Change its availability instead",
     "menuItemNotFound": "The item wasn't found. It may have been deleted",
     "menuNotFound": "The menu wasn't found. It may have been deleted",
-    "menuPdfTooLong": "The menu doesn't fit on one A4 page. Remove some items, descriptions or options and try again",
     "menuPdfUnsupportedCharacter": "These characters can't be printed in the menu PDF: {text}. Edit the text and try again",
     "modifierNotFound": "The option wasn't found. It may have been deleted",
     "offerNotFound": "The item's price wasn't found. It may have been deleted",
@@ -478,6 +478,7 @@
       "allergenList": "Allergens: {values}",
       "allergens": "Labels in parentheses apply only with that option. Ask our staff about allergens",
       "beefOrigin": "Beef origin: {values}",
+      "continued": "{name} (cont.)",
       "currency": "Prices in {currency}",
       "geneticallyModified": "Contains GMO",
       "incomplete": "Label information incomplete",
@@ -846,6 +847,7 @@
       "received": "Received",
       "refunded": "Refunded",
       "refundedQuantity": "Refunded quantity",
+      "remaining": "Remaining",
       "returnsAt": "Return date",
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",
@@ -1048,6 +1050,11 @@
   },
   "storePhotos": {
     "storePhotoNotFound": "The store photo wasn't found. It may have been deleted"
+  },
+  "memberBarcodes": {
+    "memberBarcodeInvalid": "The member barcode isn't valid. Scan the barcode on your phone again",
+    "memberBarcodeExpired": "The member barcode has expired. Scan the latest one on your phone",
+    "memberBarcodeUsed": "This member barcode has already been used. Scan the latest one on your phone"
   },
   "tablets": {
     "tabletPairingCodeInvalid": "The pairing code is incorrect or has expired. Check the code on the tablet and try again",

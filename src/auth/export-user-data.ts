@@ -254,6 +254,7 @@ const userData = async (userId: string) => {
     waitlistTickets,
     pushSubscriptions,
     sharedCarts,
+    memberBarcodeRedemptions,
     employees,
     memberTier,
     memberTierHistory,
@@ -302,6 +303,21 @@ const userData = async (userId: string) => {
       where: eq(schema.sharedCartParticipant.userId, userId),
       columns: SHARED_CART_PARTICIPANT_COLUMNS,
     }),
+    db
+      .select({
+        organizationId: schema.tabletDevice.organizationId,
+        usedAt: schema.memberBarcodeRedemption.createdAt,
+      })
+      .from(schema.memberBarcodeRedemption)
+      .innerJoin(
+        schema.tabletDevice,
+        eq(
+          schema.tabletDevice.id,
+          schema.memberBarcodeRedemption.tabletDeviceId,
+        ),
+      )
+      .where(eq(schema.memberBarcodeRedemption.userId, userId))
+      .orderBy(schema.memberBarcodeRedemption.createdAt),
     db.query.attendanceEmployee.findMany({
       where: eq(schema.attendanceEmployee.userId, userId),
     }),
@@ -387,6 +403,7 @@ const userData = async (userId: string) => {
     waitlistTickets,
     pushSubscriptions,
     sharedCarts,
+    memberBarcodeRedemptions,
     employment: {
       employees,
       shifts,
