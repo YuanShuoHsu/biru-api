@@ -32,6 +32,7 @@ import { LanguageResolver } from './common/resolvers/language.resolver.js';
 import { setAuthClientIpHeader } from './common/trusted-proxy.js';
 import { CouponsModule } from './coupons/coupons.module.js';
 import { CouponsService } from './coupons/coupons.service.js';
+import { DiningTablesModule } from './dining-tables/dining-tables.module.js';
 import { DonateCodesModule } from './donate-codes/donate-codes.module.js';
 import { DeletedRecordsModule } from './deleted-records/deleted-records.module.js';
 import { DrizzleModule } from './drizzle/drizzle.module.js';
@@ -64,6 +65,7 @@ import { PromotionsModule } from './promotions/promotions.module.js';
 import { PushModule } from './push/push.module.js';
 import { QuantModule } from './quant/quant.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { ReservationsModule } from './reservations/reservations.module.js';
 import { SharedCartsModule } from './shared-carts/shared-carts.module.js';
 import { StoreLayoutModule } from './store-layout/store-layout.module.js';
 import { StorePhotosModule } from './store-photos/store-photos.module.js';
@@ -126,6 +128,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     CouponsModule,
     DeletedRecordsModule,
+    DiningTablesModule,
     DonateCodesModule,
     DrizzleModule,
     EcpayModule,
@@ -169,6 +172,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     QuantModule,
     ReportsModule,
     ScheduleModule.forRoot(),
+    ReservationsModule,
     SharedCartsModule,
     StoreLayoutModule,
     StorePhotosModule,

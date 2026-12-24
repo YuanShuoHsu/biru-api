@@ -81,6 +81,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/menus/`：菜單、分類、品項、offer、加購、客製選項
 - `src/catalog/`：品牌目錄（`docs/menu-catalog.md`）：平台管理員的分類、品項與客製選項 CRUD，門市的目錄檢視
 - `src/orders/`：訂單生命週期、付款紀錄、品項銷售報表
+- `src/reservations/`：線上訂位、報到入座與未到記點；桌位與併桌組合在 `src/dining-tables/`
 - `src/shared-carts/`：前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳
 - `src/coupons/`：優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換
 - `src/points/`：會員點數交易、兌換、全品牌點數規則
@@ -91,6 +92,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/banners/`：行銷 banner（公開讀取 + 管理員 CRUD）
 - `src/store-photos/`：門市照片（公開讀取 + 管理員 CRUD）
 - `src/images/`：圖片端點、S3 相容儲存上傳與孤兒清理（見 `src/images/AGENTS.md`）
+- `src/dining-tables/`：內用桌位（桌號、人數範圍）與可併桌的組合
 - `src/donate-codes/`：發票捐贈碼查詢
 - `src/gcis/`：經濟部商工登記查詢（統一編號查詢）
 - `src/ecpay/`：金流閘道（AIO 結帳 + 發票）

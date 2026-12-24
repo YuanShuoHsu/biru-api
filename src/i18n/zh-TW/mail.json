@@ -159,6 +159,12 @@
     "rules": "請送出補打卡申請，填上實際下班時間，以免影響出勤紀錄與薪資計算。",
     "action": "前往補打卡"
   },
+  "shifts_published": {
+    "subject": "{organizationName}：您 {period} 的班表已發布",
+    "title": "新的班表已發布",
+    "intro": "{organizationName} 發布了您 {period} 的班表，共 {shiftCount} 個班。",
+    "action": "查看我的班表"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}：您的候位號碼 {ticketNumber}",
@@ -187,6 +193,63 @@
       "intro": "{organizationName} 今日因特殊營業時間不再營業，您的候位號碼 {ticketNumber}（{partySize} 位）已取消，造成不便，敬請見諒。",
       "detail": "門市說明：{note}",
       "action": "查看候位狀態"
+    },
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}：訂位成功",
+      "title": "訂位成功",
+      "intro": "您已在 {organizationName} 完成線上訂位。",
+      "action": "查看訂位"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}：訂位已更新",
+      "title": "訂位已更新",
+      "intro": "您在 {organizationName} 的訂位已改成以下內容，桌號可能和原本不同。",
+      "action": "查看訂位"
+    },
+    "reminded": {
+      "subject": "{organizationName}：{time} 的訂位快到了",
+      "title": "訂位快到了",
+      "intro": "提醒您在 {organizationName} 的訂位。請點下方按鈕回覆會準時到，或取消訂位。",
+      "action": "保留或取消訂位"
+    },
+    "cancelled": {
+      "subject": "{organizationName}：訂位已取消",
+      "title": "訂位已取消",
+      "intro": {
+        "customer": "您已取消在 {organizationName} 的訂位。",
+        "staff": "{organizationName} 已取消您的訂位。如需用餐，歡迎重新訂位或到現場候位。",
+        "storeClosed": "{organizationName} 當天因特殊營業時間不營業，您的訂位已取消，造成不便，敬請見諒。"
+      },
+      "action": "查看訂位"
+    },
+    "noShow": {
+      "subject": "{organizationName}：訂位未到通知",
+      "title": "訂位未到",
+      "intro": "您在 {organizationName} 的訂位沒有報到入座，桌位已釋出。",
+      "action": "查看訂位"
+    },
+    "details": {
+      "party_size": "人數",
+      "party_size_value": "{partySize} 位",
+      "tables": "桌號",
+      "time": "時間"
+    },
+    "notes": {
+      "changes": "開始前 2 小時內不能修改訂位。不能來時請先取消；開始前 60 分鐘內取消會記 0.5 次未到。",
+      "check_in": "到店後請直接到訂位的桌子，掃桌上的 QR code 入座；開始前 15 分鐘起可以入座。",
+      "dining_group": "2 人以上團體，客滿時限 2 小時。",
+      "dining_single": "個人用餐不限時（客滿或座位有預約時，可能會請您換到其他空位）。",
+      "hold": "遲到會保留 10 分鐘，到 {heldUntil}。",
+      "store": "門市說明：{note}"
+    },
+    "penalty": {
+      "counted": "這次記 {points} 次未到，最近 12 個月累計 {score} 次。",
+      "rules": "累計滿 2 次會暫停線上訂位 1 個月，滿 3 次以上每次暫停 3 個月。現場候位與點餐不受影響。",
+      "suspended": "您的線上訂位暫停到 {suspendedUntil}。現場候位與點餐不受影響。"
     },
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"

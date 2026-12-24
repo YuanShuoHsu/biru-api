@@ -159,6 +159,12 @@
     "rules": "Please submit a punch correction with the time you actually finished, so your attendance and pay are calculated correctly.",
     "action": "Submit a punch correction"
   },
+  "shifts_published": {
+    "subject": "{organizationName}: your schedule for {period} is out",
+    "title": "Your new schedule is out",
+    "intro": "{organizationName} published your schedule for {period}. Number of shifts: {shiftCount}.",
+    "action": "View my shifts"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}: your waitlist number is {ticketNumber}",
@@ -187,6 +193,63 @@
       "intro": "{organizationName} is closed for the rest of today due to special opening hours, so your waitlist number {ticketNumber} (party of {partySize}) has been cancelled. We're sorry for the inconvenience.",
       "detail": "Note from the store: {note}",
       "action": "View your waitlist status"
+    },
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}: Your table is reserved",
+      "title": "Your table is reserved",
+      "intro": "Your online reservation at {organizationName} is confirmed.",
+      "action": "View reservation"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}: Your reservation has been updated",
+      "title": "Reservation updated",
+      "intro": "Your reservation at {organizationName} has been changed as shown below. Your table may be different from before.",
+      "action": "View reservation"
+    },
+    "reminded": {
+      "subject": "{organizationName}: Your reservation at {time} is coming up",
+      "title": "Your reservation is coming up",
+      "intro": "This is a reminder of your reservation at {organizationName}. Please use the button below to tell us you are coming, or to cancel.",
+      "action": "Keep or cancel reservation"
+    },
+    "cancelled": {
+      "subject": "{organizationName}: Your reservation has been cancelled",
+      "title": "Reservation cancelled",
+      "intro": {
+        "customer": "You have cancelled your reservation at {organizationName}.",
+        "staff": "{organizationName} has cancelled your reservation. You are welcome to book again or join the waitlist at the store.",
+        "storeClosed": "{organizationName} is closed at that time because of special opening hours, so your reservation has been cancelled. We are sorry for the inconvenience."
+      },
+      "action": "View reservation"
+    },
+    "noShow": {
+      "subject": "{organizationName}: You missed your reservation",
+      "title": "You missed your reservation",
+      "intro": "No one checked in for your reservation at {organizationName}, so the table has been released.",
+      "action": "View reservation"
+    },
+    "details": {
+      "party_size": "Party size",
+      "party_size_value": "{partySize}",
+      "tables": "Table",
+      "time": "Time"
+    },
+    "notes": {
+      "changes": "Reservations can’t be changed within 2 hours of the start time. If you can’t come, please cancel. Cancelling within 60 minutes of the start time counts as 0.5 of a missed reservation.",
+      "check_in": "When you arrive, go straight to your table and scan the QR code on it to be seated. You can be seated from 15 minutes before the start time.",
+      "dining_group": "For parties of 2 or more, there is a 2-hour limit when the store is full.",
+      "dining_single": "There is no time limit for solo guests. When the store is full or your seat is reserved, we may ask you to move to another free seat.",
+      "hold": "If you are late, we will hold your table for 10 minutes, until {heldUntil}.",
+      "store": "Message from the store: {note}"
+    },
+    "penalty": {
+      "counted": "This counts as {points} missed. Your total over the last 12 months is {score}.",
+      "rules": "Online reservations are paused for 1 month when the total reaches 2, and for 3 months each time from 3 onwards. You can still join the waitlist at the store and order.",
+      "suspended": "Online reservations are paused for you until {suspendedUntil}. You can still join the waitlist at the store and order."
     },
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."

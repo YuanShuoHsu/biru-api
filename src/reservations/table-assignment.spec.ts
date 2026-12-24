@@ -1,4 +1,8 @@
-import { assignTables } from './table-assignment.js';
+import {
+  assignTables,
+  maxReservablePartySize,
+  occupancyDuring,
+} from './table-assignment.js';
 
 const tables = [
   { maxPartySize: 2, minPartySize: 1, tableNumber: 1 },
@@ -100,5 +104,53 @@ describe('table assignment', () => {
         reservedSeats: 5,
       }),
     ).toEqual({ tableNumbers: [1, 2] });
+  });
+});
+
+describe('occupancy during a slot', () => {
+  const at = (time: string) => new Date(`2026-12-20T${time}:00+08:00`);
+  const taken = (tableNumber: number, from: string, to: string) => ({
+    endAt: at(to),
+    startAt: at(from),
+    tableNumber,
+  });
+  const slot = { endAt: at('14:00'), startAt: at('12:00') };
+
+  it('ignores reservations that only touch the slot', () => {
+    expect(
+      occupancyDuring(
+        slot,
+        [taken(1, '10:00', '12:00'), taken(2, '14:00', '16:00')],
+        tables,
+      ),
+    ).toEqual({ occupiedTableNumbers: [], reservedSeats: 0 });
+  });
+
+  it('counts the most seats reserved at any one moment', () => {
+    expect(
+      occupancyDuring(
+        slot,
+        [
+          taken(3, '11:00', '13:00'),
+          taken(3, '13:00', '15:00'),
+          taken(1, '13:30', '15:30'),
+        ],
+        tables,
+      ),
+    ).toEqual({ occupiedTableNumbers: [3, 3, 1], reservedSeats: 6 });
+  });
+});
+
+describe('largest party that can book online', () => {
+  it('counts combinations but stays within the online share of the seats', () => {
+    expect(maxReservablePartySize({ combinations: [], tables })).toBe(6);
+    expect(maxReservablePartySize({ combinations: [[4, 6]], tables })).toBe(10);
+    expect(maxReservablePartySize({ combinations: [[3, 4, 6]], tables })).toBe(
+      6,
+    );
+  });
+
+  it('is 0 without tables', () => {
+    expect(maxReservablePartySize({ combinations: [], tables: [] })).toBe(0);
   });
 });

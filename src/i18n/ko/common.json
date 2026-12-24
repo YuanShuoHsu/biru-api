@@ -261,6 +261,15 @@
     "batchNotFound": "이 삭제 기록을 찾을 수 없습니다. 보관 기간이 지났을 수 있습니다.",
     "restoreRevokedPlatformAdmin": "복원할 수 없습니다: 이 멤버는 플랫폼 관리자로 참여했지만 해당 사용자는 더 이상 플랫폼 관리자가 아닙니다."
   },
+  "diningTables": {
+    "diningTableCombinationNotFound": "테이블 조합을 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "diningTableCombinationTaken": "같은 테이블 조합이 이미 있습니다",
+    "diningTableHasReservations": "이 테이블에 아직 끝나지 않은 예약이 {count}건 있습니다. 다른 테이블로 옮기거나 취소한 뒤 삭제해 주세요",
+    "diningTableNotFound": "테이블을 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "diningTableNumberTaken": "테이블 번호 {tableNumbers}이(가) 이미 있습니다",
+    "diningTableNumberUnknown": "이 매장에는 테이블 번호 {tableNumbers}이(가) 없습니다",
+    "diningTablePartySizeInvalid": "최소 인원은 최대 인원보다 클 수 없습니다"
+  },
   "donateCodes": {
     "listUnavailable": "지금은 기부 코드 목록을 가져올 수 없습니다. 잠시 후 다시 시도하거나 다른 영수증 유형을 선택해 주세요."
   },
@@ -1031,6 +1040,17 @@
       "other": "기타",
       "spilled": "쏟음"
     }
+  },
+  "reservations": {
+    "reservationCheckInUnavailable": "이 테이블에 지금 체크인할 수 있는 예약이 없습니다. 직원에게 문의해 주세요",
+    "reservationLimitReached": "예정된 예약은 동시에 2건까지만 가능합니다. 먼저 1건을 취소해 주세요",
+    "reservationNotFound": "예약을 찾을 수 없습니다",
+    "reservationNotModifiable": "시작 2시간 이내이거나 종료된 예약은 변경할 수 없습니다",
+    "reservationSameDayExists": "그날 이 매장에 이미 예약이 있습니다. 기존 예약을 변경해 주세요",
+    "reservationSlotFull": "이 시간대의 온라인 예약이 마감되었습니다. 시간이나 인원을 바꾸거나 매장에서 대기 등록을 해 주세요",
+    "reservationSlotUnavailable": "이 시간에는 예약할 수 없습니다. 다시 선택해 주세요",
+    "reservationSuspended": "여러 번 방문하지 않아 온라인 예약이 일시 중지되었습니다. 매장 대기와 주문은 그대로 이용할 수 있습니다",
+    "reservationTransitionInvalid": "예약 상태가 변경되었습니다. 페이지를 새로고침해 주세요"
   },
   "sharedCarts": {
     "anonymousNickname": "익명 {animal}",
