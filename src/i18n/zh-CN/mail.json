@@ -469,7 +469,8 @@
     "upgraded": {
       "subject": "您已升级为{toTier}",
       "title": "恭喜升级！",
-      "intro": "您的会员等级已从{fromTier}升级为{toTier}。"
+      "intro": "您的会员等级已从{fromTier}升级为{toTier}。",
+      "gift": "升级礼已放进您的优惠券：任一饮品（12oz）免费券 {giftCount} 张，有效至 {giftDate}。加大、加料等加价选项另计。"
     },
     "expired": {
       "subject": "您的会员等级已调整为{toTier}",
@@ -479,7 +480,8 @@
     "refund": {
       "subject": "您的会员等级已调整为{toTier}",
       "title": "会员等级已调整",
-      "intro": "因订单退款或取消而收回猫罐头，您的会员等级已从{fromTier}调整为{toTier}。"
+      "intro": "因订单退款或取消而收回猫罐头，您的会员等级已从{fromTier}调整为{toTier}。",
+      "gift": "这次升级送的升级礼如果还没使用，已一并收回。"
     },
     "valid_until": "{toTier}资格有效至 {date}。",
     "action": "查看我的会员等级",

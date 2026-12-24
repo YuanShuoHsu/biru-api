@@ -9,6 +9,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nModule, I18nService } from 'nestjs-i18n';
 import QRCode from 'qrcode';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 
 import * as schema from '../db/schema/index.js';
@@ -68,9 +69,10 @@ describe('QrCardPrintService（PGlite）', () => {
 
     await client.exec('truncate printer, organization cascade');
     await client.query(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ($1, '碧露咖啡', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', 7)`,
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, '碧露咖啡', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG],
     );
+    await client.exec(diningTablesSql(ORG, 7));
     await client.query(
       `insert into organization_qr_secret (organization_id, secret) values ($1, $2)
        on conflict (organization_id) do update set secret = excluded.secret`,
@@ -215,11 +217,11 @@ describe('QrCardPrintService（PGlite）', () => {
     ]);
   });
 
-  it('排隊期間調少桌數，超出的桌號取消，其餘照印', async () => {
+  it('排隊期間刪掉的桌號取消，其餘照印', async () => {
     const printer = await addPrinter();
     vi.spyOn(service['logger'], 'error').mockImplementation(() => undefined);
     await service.enqueueDineInTables(ORG, undefined, 'zh-TW');
-    await client.query('update organization set dine_in_table_count = 2');
+    await client.query('delete from dining_table where table_number > 2');
 
     expect(await service.poll(printer)).toHaveLength(2);
     expect((await jobs()).map(({ status }) => status).slice(0, 5)).toEqual([

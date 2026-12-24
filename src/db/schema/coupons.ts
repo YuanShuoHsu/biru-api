@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
+import { memberTierEnum } from './member-tiers.js';
 import { order } from './orders.js';
 import { prepaidTicket } from './prepaid-plans.js';
 import { user } from './users.js';
@@ -32,6 +33,7 @@ export const couponIssueTriggerEnum = pgEnum('coupon_issue_trigger', [
   'birthday',
   'spend',
   'ownCup',
+  'memberTier',
 ]);
 export type CouponIssueTrigger =
   (typeof couponIssueTriggerEnum.enumValues)[number];
@@ -44,6 +46,7 @@ export const userCouponSourceEnum = pgEnum('user_coupon_source', [
   'spend',
   'redeemed',
   'ownCup',
+  'memberTier',
 ]);
 export type UserCouponSource = (typeof userCouponSourceEnum.enumValues)[number];
 
@@ -60,6 +63,8 @@ export const coupon = pgTable(
       precision: 10,
       scale: 2,
     }).notNull(),
+    // 單點的任一飲品免費一份，只抵品項本體的價格，客製加價與加購照收
+    freeDrink: boolean('free_drink').notNull().default(false),
     isActive: boolean('is_active').notNull().default(true),
     isClaimable: boolean('is_claimable').notNull().default(false),
     isPublic: boolean('is_public').notNull().default(false),
@@ -95,9 +100,13 @@ export const userCoupon = pgTable(
       .references(() => coupon.id, { onDelete: 'cascade' }),
     expiresAt: timestamp('expires_at'),
     grantedBy: text('granted_by'),
+    // 升到哪一級送的升級禮；其他來源為 null
+    memberTier: memberTierEnum('member_tier'),
     orderId: text('order_id').references(() => order.id, {
       onDelete: 'set null',
     }),
+    // 發這張的條件已不成立，但券已用掉；用它的訂單取消時不還給會員
+    revokedAt: timestamp('revoked_at'),
     source: userCouponSourceEnum('source').notNull(),
     sourceOrderId: text('source_order_id').references(() => order.id, {
       onDelete: 'set null',

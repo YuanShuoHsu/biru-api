@@ -18,6 +18,11 @@ import { toExpiresAt } from '../points/point-expiry.js';
 
 import type { MyMemberTierDto } from './dto/my-member-tier.dto.js';
 import {
+  issueMemberTierGifts,
+  revokeMemberTierGifts,
+} from './member-tier-gifts.js';
+import {
+  MEMBER_TIER_GIFT_VALID_DAYS,
   MEMBER_TIER_THRESHOLDS,
   MEMBER_TIERS,
   tierForPoints,
@@ -182,6 +187,14 @@ export class MemberTiersService {
         ? Math.max(MEMBER_TIER_THRESHOLDS[nextTier] - qualifyingPoints, 0)
         : null,
       pointsToRetain: status ? await this.pointsToRetain(status) : null,
+      gifts: MEMBER_TIERS.filter((giftTier) => giftTier !== 'starter').map(
+        (giftTier) => ({
+          tier: giftTier,
+          name: tierName(giftTier),
+          requiredPoints: MEMBER_TIER_THRESHOLDS[giftTier],
+        }),
+      ),
+      giftValidDays: MEMBER_TIER_GIFT_VALID_DAYS,
     };
   }
 
@@ -243,5 +256,9 @@ export class MemberTiersService {
       reason,
       createdAt: now,
     });
+
+    if (reason === 'qualified')
+      await issueMemberTierGifts(tx, userId, { fromTier, toTier }, now);
+    if (reason === 'refund') await revokeMemberTierGifts(tx, userId, toTier);
   }
 }

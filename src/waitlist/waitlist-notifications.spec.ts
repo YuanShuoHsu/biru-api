@@ -81,7 +81,7 @@ describe('WaitlistNotificationsService.onUpdated', () => {
     );
   });
 
-  it('店員代客登記時，email 是會員的就用該會員的語言寄信', async () => {
+  it('email 是會員的就用該會員的語言寄信', async () => {
     await service.onUpdated({
       organizationId: 'org',
       ticket: { id: 'staff', status: 'waiting' },

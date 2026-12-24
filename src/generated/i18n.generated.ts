@@ -362,12 +362,12 @@ export type I18nTranslations = {
             "notGrantable": string;
             "notYetValid": string;
             "organizationClosed": string;
-            "ownCupReserved": string;
             "perUserLimitReached": string;
             "percentageTooHigh": string;
             "pointsOnly": string;
             "requiredSectionMissing": string;
             "scheduleInvalid": string;
+            "systemReserved": string;
             "usedUp": string;
             "walletOnly": string;
         };
@@ -1254,6 +1254,7 @@ export type I18nTranslations = {
                 "waitlistPhoneInQueue": string;
                 "waitlistQrRequired": string;
                 "waitlistQrSessionNotFound": string;
+                "waitlistReservedToday": string;
                 "waitlistTicketNotFound": string;
                 "waitlistTicketOffBoard": string;
                 "waitlistTransitionInvalid": string;
@@ -1270,6 +1271,7 @@ export type I18nTranslations = {
                 "waitlistPhoneInQueue": string;
                 "waitlistQrRequired": string;
                 "waitlistQrSessionNotFound": string;
+                "waitlistReservedToday": string;
                 "waitlistTicketNotFound": string;
                 "waitlistTicketOffBoard": string;
                 "waitlistTransitionInvalid": string;
@@ -1748,6 +1750,7 @@ export type I18nTranslations = {
                 "subject": string;
                 "title": string;
                 "intro": string;
+                "gift": string;
             };
             "expired": {
                 "subject": string;
@@ -1758,6 +1761,7 @@ export type I18nTranslations = {
                 "subject": string;
                 "title": string;
                 "intro": string;
+                "gift": string;
             };
             "valid_until": string;
             "action": string;

@@ -8,6 +8,7 @@ import {
   organizationSlugHistory,
 } from '../db/schema/organizations.js';
 import type { OrderMode } from '../db/schema/orders.js';
+import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -17,7 +18,6 @@ import type {
 } from './dto/order-qr.dto.js';
 import {
   dineInTableToken,
-  isOpenDineInTable,
   isValidQrToken,
   issueOrderQrSession,
   newQrSecret,
@@ -35,7 +35,6 @@ export class OrderQrService {
   private async getOrgBySlug(slug: string) {
     const [org] = await this.db
       .select({
-        dineInTableCount: organization.dineInTableCount,
         id: organization.id,
         secret: organizationQrSecret.secret,
       })
@@ -60,7 +59,8 @@ export class OrderQrService {
 
   async getDineInTableToken(organizationSlug: string, tableNumber: number) {
     const org = await this.getOrgBySlug(organizationSlug);
-    if (!isOpenDineInTable(org.dineInTableCount, tableNumber))
+    const tableNumbers = await findTableNumbers(this.db, org.id);
+    if (!tableNumbers.includes(tableNumber))
       throw badRequestError('tableNumberOutOfRange');
     return { token: dineInTableToken(org.id, org.secret, tableNumber) };
   }
@@ -74,7 +74,6 @@ export class OrderQrService {
   async findBySlugOrHistory(organizationSlug: string) {
     const [org] = await this.db
       .select({
-        dineInTableCount: organization.dineInTableCount,
         id: organization.id,
         secret: organizationQrSecret.secret,
         slug: organization.slug,
@@ -110,9 +109,9 @@ export class OrderQrService {
     return {
       issued:
         token &&
+        isValidQrToken(org.id, org.secret, mode, tableNumber, token) &&
         (mode !== 'dineIn' ||
-          isOpenDineInTable(org.dineInTableCount, tableNumber)) &&
-        isValidQrToken(org.id, org.secret, mode, tableNumber, token)
+          (await findTableNumbers(this.db, org.id)).includes(tableNumber!))
           ? issueOrderQrSession(
               org.id,
               org.secret,

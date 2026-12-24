@@ -31,6 +31,7 @@ import {
 import { MailsService } from '../mails/mails.service.js';
 import { toExpiresAt } from '../points/point-expiry.js';
 
+import { findIssuedMemberTierGifts } from './member-tier-gifts.js';
 import { MemberTiersService } from './member-tiers.service.js';
 import { tierRank } from './member-tiers.js';
 
@@ -174,6 +175,11 @@ export class MemberTierNotificationsService {
       await this.mails.sendMemberTierChanged(member, {
         expiresAt: toExpiresAt(createdAt),
         fromTier,
+        gifts: await findIssuedMemberTierGifts(
+          this.db,
+          member.id,
+          changes.map((change) => change.createdAt),
+        ),
         kind:
           tierRank(toTier) > tierRank(fromTier) || !downgrade
             ? 'upgraded'

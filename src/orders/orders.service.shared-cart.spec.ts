@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { order, orderItem } from '../db/schema/orders.js';
@@ -165,8 +166,9 @@ describe('OrdersService.createOrder from a shared cart', () => {
       {} as never,
     );
     await client.exec(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', 10);
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into organization_operating_type (organization_id, operating_type) values ('org', 'direct');
+       ${diningTablesSql('org', 10)}
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
        insert into catalog_item (id, name) values

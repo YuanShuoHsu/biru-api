@@ -27,6 +27,11 @@ export class CouponResponseDto {
   })
   discountType: CouponDiscountType;
   @ApiProperty() discountValue: string;
+  @ApiProperty({
+    description:
+      '單點的任一飲品免費一份：只抵品項本體的價格，客製加價與加購照收',
+  })
+  freeDrink: boolean;
   @ApiProperty() isActive: boolean;
   @ApiProperty() isClaimable: boolean;
   @ApiProperty() isPublic: boolean;
@@ -102,6 +107,11 @@ export class CustomerCouponDto {
   })
   discountType: CouponDiscountType;
   @ApiProperty() discountValue: string;
+  @ApiProperty({
+    description:
+      '單點的任一飲品免費一份：只抵品項本體的價格，客製加價與加購照收',
+  })
+  freeDrink: boolean;
   @ApiPropertyOptional() minSubtotal?: string | null;
   @ApiProperty({
     description: '限會員第一次消費使用；每人只能享一次新客優惠',

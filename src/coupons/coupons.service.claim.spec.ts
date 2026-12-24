@@ -180,6 +180,7 @@ describe('CouponsService 領券、發券與優惠券異動同時發生', () => {
   it.each([
     ['停用', 'grantInactive', { isActive: false }],
     ['過期', 'grantExpired', expired],
+    ['改成系統發放', 'systemReserved', { issueTrigger: 'memberTier' as const }],
   ])('發放時優惠券剛被%s回 %s，不發券', async (_, code, changes) => {
     await changedAfterLookup(changes);
 

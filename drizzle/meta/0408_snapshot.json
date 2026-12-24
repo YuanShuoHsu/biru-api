@@ -1,5 +1,5 @@
 {
-  "id": "26bd934b-6f7d-4bdc-a986-1dec63ab2dde",
+  "id": "9c4cd8b3-cef0-470c-868c-0b413a5d84b4",
   "prevId": "1506092f-cb17-49a7-a68a-296dbe085fe5",
   "version": "7",
   "dialect": "postgresql",
@@ -5543,6 +5543,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "free_drink": {
+          "name": "free_drink",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -5726,9 +5733,22 @@
           "primaryKey": false,
           "notNull": false
         },
+        "member_tier": {
+          "name": "member_tier",
+          "type": "member_tier",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "order_id": {
           "name": "order_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         },
@@ -6325,6 +6345,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "encrypted_hash_key": {
+          "name": "encrypted_hash_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "encrypted_hash_iv": {
+          "name": "encrypted_hash_iv",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "payment_credentials_updated_at": {
           "name": "payment_credentials_updated_at",
           "type": "timestamp",
@@ -6360,19 +6392,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "organization_payment_merchant_payment_merchant_id_ecpay_payment_merchant_merchant_id_fk": {
-          "name": "organization_payment_merchant_payment_merchant_id_ecpay_payment_merchant_merchant_id_fk",
-          "tableFrom": "organization_payment_merchant",
-          "tableTo": "ecpay_payment_merchant",
-          "columnsFrom": [
-            "payment_merchant_id"
-          ],
-          "columnsTo": [
-            "merchant_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6403,12 +6422,6 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
-        },
-        "merchant_id": {
-          "name": "merchant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "return_url": {
           "name": "return_url",
@@ -6546,19 +6559,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ecpay_payment_attempt_merchant_id_ecpay_payment_merchant_merchant_id_fk": {
-          "name": "ecpay_payment_attempt_merchant_id_ecpay_payment_merchant_merchant_id_fk",
-          "tableFrom": "ecpay_payment_attempt",
-          "tableTo": "ecpay_payment_merchant",
-          "columnsFrom": [
-            "merchant_id"
-          ],
-          "columnsTo": [
-            "merchant_id"
-          ],
-          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -21144,57 +21144,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
-    },
-    "public.ecpay_payment_merchant": {
-      "name": "ecpay_payment_merchant",
-      "schema": "",
-      "columns": {
-        "merchant_id": {
-          "name": "merchant_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "encrypted_hash_key": {
-          "name": "encrypted_hash_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "encrypted_hash_iv": {
-          "name": "encrypted_hash_iv",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "encrypted_credit_check_code": {
-          "name": "encrypted_credit_check_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -21350,7 +21299,8 @@
         "signup",
         "birthday",
         "spend",
-        "ownCup"
+        "ownCup",
+        "memberTier"
       ]
     },
     "public.coupon_scope": {
@@ -21371,7 +21321,8 @@
         "birthday",
         "spend",
         "redeemed",
-        "ownCup"
+        "ownCup",
+        "memberTier"
       ]
     },
     "public.ecpay_callback_endpoint": {
