@@ -840,6 +840,101 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
       await expect(evening()).resolves.toBeDefined();
     });
 
+    it('已結束的班沒做到的加班不佔每月上限，漏打下班卡或補打卡待審時照排定時間計算', async () => {
+      await workMonthlyLimit();
+      const ask = () => askOvertime(march(17), ['17:00', '21:00']);
+      await addPunches(march(16), ['08:55']);
+      await expect(ask()).rejects.toMatchObject(
+        failsWith('monthlyOvertimeExceeded'),
+      );
+
+      const correction = await service.createRequest(amy, {
+        correctedEvents: [
+          { action: 'clockIn', occurredAt: at(march(16), '08:55') },
+          { action: 'clockOut', occurredAt: at(march(16), '18:00') },
+        ],
+        endsAt: at(march(16), '18:00'),
+        kind: 'correction',
+        reason: '忘記打下班卡',
+        shiftId: `amy-${march(16)}`,
+        startsAt: at(march(16), '08:55'),
+      });
+      await expect(ask()).rejects.toMatchObject(
+        failsWith('monthlyOvertimeExceeded'),
+      );
+
+      await approve(correction.id);
+      await expect(ask()).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('還沒結束的班照排定時間計算每月上限', async () => {
+      await workMonthlyLimit();
+      await addPunches(march(16), ['09:00', '12:00']);
+      vi.setSystemTime(new Date(at(march(16), '12:30')));
+      await expect(
+        askOvertime(march(17), ['17:00', '21:00']),
+      ).rejects.toMatchObject(failsWith('monthlyOvertimeExceeded'));
+    });
+
+    it('實際工時只計已申請的加班，班外多打的時數不算', async () => {
+      await workMonthlyLimit();
+      await addPunches(march(16), ['07:00', '21:00']);
+      await expect(
+        askOvertime(march(17), ['17:00', '20:00']),
+      ).rejects.toMatchObject(failsWith('monthlyOvertimeExceeded'));
+      await expect(
+        askOvertime(march(17), ['17:00', '19:00']),
+      ).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('已打下班卡的班再申請加班，申請的時段仍全額計入每日與每月上限', async () => {
+      await workMonthlyLimit();
+      await addPunches(march(17), ['09:00', '17:00']);
+      await expect(
+        askOvertime(march(17), ['17:00', '23:00']),
+      ).rejects.toMatchObject(failsWith('dailyHoursExceeded'));
+      await expect(
+        askOvertime(march(17), ['17:00', '20:00']),
+      ).rejects.toMatchObject(failsWith('monthlyOvertimeExceeded'));
+    });
+
+    it('休息日早退只計實際工時，不佔滿每月上限', async () => {
+      await workMonthlyLimit();
+      await client.exec(
+        `delete from attendance_request where shift_id in ('amy-${march(16)}', 'amy-${march(13)}')`,
+      );
+      await addShift(march(14), { dayKind: 'restDay' });
+      const ask = () => askOvertime(march(17), ['17:00', '21:00']);
+      await expect(ask()).rejects.toMatchObject(
+        failsWith('monthlyOvertimeExceeded'),
+      );
+
+      await addPunches(march(14), ['09:00', '12:00']);
+      await expect(ask()).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('同一天早退的班照實際工時計算排班的每日上限', async () => {
+      await client.exec(
+        `insert into statutory_holiday (date, name) values ('2026-01-01', '開國紀念日')`,
+      );
+      await addShift(march(2));
+      const evening = () =>
+        shifts.createShifts(owner, [
+          {
+            dayKind: 'workday',
+            employeeId: 'amy',
+            endsAt: at(march(2), '22:30'),
+            startsAt: at(march(2), '17:30'),
+          },
+        ]);
+      await expect(evening()).rejects.toMatchObject(
+        failsWith('scheduledDailyHoursExceeded'),
+      );
+
+      await addPunches(march(2), ['09:00', '13:00']);
+      await expect(evening()).resolves.toBeDefined();
+    });
+
     it('撤假後當日超過 12 小時就不能核准撤假，仍可駁回', async () => {
       vi.setSystemTime(new Date(at(march(1), '00:00')));
       await addShift(march(2));
