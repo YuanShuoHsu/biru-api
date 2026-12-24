@@ -35,6 +35,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
   let service: AttendanceRequestsService;
   let shifts: AttendanceShiftsService;
   let parental: AttendanceParentalService;
+  let leaves: AttendanceLeavesService;
 
   beforeAll(async () => {
     client = createPGlite();
@@ -42,10 +43,11 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     await migrate(db as never, { migrationsFolder: './drizzle' });
     shifts = new AttendanceShiftsService(db);
     parental = new AttendanceParentalService(db, new EventEmitter2());
+    leaves = new AttendanceLeavesService(db);
     service = new AttendanceRequestsService(
       db,
       shifts,
-      new AttendanceLeavesService(db),
+      leaves,
       new EventEmitter2(),
     );
   }, 60_000);
@@ -303,6 +305,44 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
       expect(rows).toEqual([
         { employee_id: 'amy', granted_minutes: 8 * DAY_MINUTES },
       ]);
+    });
+
+    it('產假的給薪比例更正後，已核准的請假一起更新', async () => {
+      const leaveCase = {
+        employeeId: 'amy',
+        endsAt: at('2026-04-27', '00:00'),
+        eventDate: at('2026-03-02', '00:00'),
+        leaveTypeId: 'maternity',
+        reason: '生產',
+        reference: '出生證明',
+        startsAt: at('2026-03-02', '00:00'),
+      };
+      await client.exec(`
+        insert into attendance_leave_type (id, organization_id, name, statutory_kind) values ('maternity', 'org', '產假', 'maternity');
+        insert into payroll_terms (id, organization_id, employee_id, effective_from, version, terms)
+        values ('terms', 'org', 'amy', '2025-01-01', 1, '{"salaryType":"monthly","salaryCents":"3000000","allowanceCents":"0"}');
+        update attendance_employee set hired_at = '2025-12-01T00:00:00+08:00' where id = 'amy';
+      `);
+      const { id, paidPercent } = await leaves.createLeaveCase(
+        owner,
+        leaveCase,
+      );
+      expect(paidPercent).toBe(50);
+      await client.query(
+        `insert into attendance_request (id, organization_id, employee_id, kind, status, starts_at, ends_at, reason, leave_type_id, leave_case_id, leave_minutes, paid_percent)
+         values ('maternity-leave', 'org', 'amy', 'leave', 'approved', $1, $2, '生產', 'maternity', $3, $4, 50)`,
+        [leaveCase.startsAt, leaveCase.endsAt, id, 56 * 1440],
+      );
+
+      await client.exec(
+        `update attendance_employee set hired_at = '2025-01-01T00:00:00+08:00' where id = 'amy'`,
+      );
+      await leaves.updateLeaveCase(owner, id, leaveCase);
+
+      const { rows } = await client.query(
+        `select paid_percent from attendance_request where id = 'maternity-leave'`,
+      );
+      expect(rows).toEqual([{ paid_percent: 100 }]);
     });
 
     it('員工只看得到自己的申請', async () => {
