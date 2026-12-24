@@ -1,5 +1,5 @@
 {
-  "id": "6b9426ec-5230-4738-845d-f597add048b5",
+  "id": "c9fa1782-c5bc-44f7-b138-58c80c13ca96",
   "prevId": "35a2e27b-8dbd-467b-aeda-87ab257bdbac",
   "version": "7",
   "dialect": "postgresql",
@@ -3598,6 +3598,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "drink_facts": {
+          "name": "drink_facts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "ingredient_origins": {
+          "name": "ingredient_origins",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "suggested_price": {
           "name": "suggested_price",
           "type": "numeric(10, 2)",
@@ -5559,13 +5572,6 @@
           "type": "numeric(10, 2)",
           "primaryKey": false,
           "notNull": false
-        },
-        "new_customer_only": {
-          "name": "new_customer_only",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "per_user_limit": {
           "name": "per_user_limit",
