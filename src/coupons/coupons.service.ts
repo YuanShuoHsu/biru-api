@@ -42,7 +42,10 @@ import {
   type CouponIssueTrigger,
   type UserCoupon,
 } from '../db/schema/coupons.js';
-import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
+import {
+  DEFAULT_LANGUAGE,
+  type ServingTemperatureLevel,
+} from '../db/schema/enums.js';
 import { menu } from '../db/schema/menus.js';
 import {
   ORDER_TERMINAL_STATUSES,
@@ -160,6 +163,7 @@ import {
   findCouponTargetNames,
 } from './customer-coupon.js';
 import { findNewCustomerRefusal } from './new-customers.js';
+import { isSystemIssued } from './reward-coupons.js';
 
 const rethrowCodeExists = (error: unknown): never => {
   if (isUniqueViolation(error) && pgConstraint(error) === 'coupon_code_unique')
@@ -198,6 +202,7 @@ const grantRefusal = (row: Coupon, organizationId?: string) => {
       row.applicableOrganizationIds[0] !== organizationId)
   )
     return 'notGrantable';
+  if (isSystemIssued(row.issueTrigger)) return 'systemReserved';
   if (!row.isActive) return 'grantInactive';
   if (row.validThrough && row.validThrough < new Date()) return 'grantExpired';
   return null;
@@ -277,15 +282,23 @@ const isEligibleFor =
   (
     found: Pick<
       Coupon,
-      'menuItemIds' | 'menuSectionIds' | 'requiredMenuSectionIds' | 'scope'
+      | 'freeDrink'
+      | 'menuItemIds'
+      | 'menuSectionIds'
+      | 'requiredMenuSectionIds'
+      | 'scope'
     >,
   ) =>
   (item: {
     catalogItemId: string;
     comboMenuSectionIds?: string[] | null;
     menuSectionIds: string[];
+    servingTemperatureLevel?: ServingTemperatureLevel | null;
   }) =>
     found.scope === 'order' ||
+    (found.freeDrink &&
+      !!item.servingTemperatureLevel &&
+      !item.comboMenuSectionIds) ||
     !!found.menuItemIds?.includes(item.catalogItemId) ||
     // 生日券免費的那份只折單點的，不把放在同分類的整份套餐折掉
     (!(item.comboMenuSectionIds && found.requiredMenuSectionIds?.length) &&
@@ -294,6 +307,7 @@ const isEligibleFor =
 const discountedQuantities = (
   found: Pick<
     Coupon,
+    | 'freeDrink'
     | 'maxDiscountedQuantity'
     | 'menuItemIds'
     | 'menuSectionIds'
@@ -305,6 +319,7 @@ const discountedQuantities = (
     comboMenuSectionIds?: string[] | null;
     menuSectionIds: string[];
     orderQuantity: number;
+    servingTemperatureLevel?: ServingTemperatureLevel | null;
     unitPrice: string;
   }[],
 ): number[] => {
@@ -321,6 +336,21 @@ const discountedQuantities = (
   }
   return quantities;
 };
+
+// 自備杯折掉的 5 元含在 unitPrice，不能折到負的
+const discountableItems = (
+  { freeDrink }: Pick<Coupon, 'freeDrink'>,
+  items: ResolvedOrderItem[],
+) =>
+  freeDrink
+    ? items.map((item) => ({
+        ...item,
+        unitPrice: Math.min(
+          Number(item.basePrice),
+          Number(item.unitPrice),
+        ).toFixed(2),
+      }))
+    : items;
 
 const lineTotalsOf = (items: { unitPrice: string }[], quantities: number[]) =>
   items.map((item, index) => Number(item.unitPrice) * quantities[index]);
@@ -459,7 +489,7 @@ export class CouponsService {
     issueTrigger: Coupon['issueTrigger'],
     issueMinSpend: number | null,
   ): void {
-    if (issueTrigger === 'ownCup') throw badRequestError('ownCupReserved');
+    if (isSystemIssued(issueTrigger)) throw badRequestError('systemReserved');
     if (issueTrigger === 'spend' && !issueMinSpend)
       throw badRequestError('issueMinSpendRequired');
   }
@@ -1039,8 +1069,8 @@ export class CouponsService {
       where: eq(coupon.id, couponId),
     });
     if (!found) throw notFoundError('couponNotFound');
-    if (found.issueTrigger === 'ownCup')
-      throw badRequestError('ownCupReserved');
+    if (isSystemIssued(found.issueTrigger))
+      throw badRequestError('systemReserved');
 
     const pointsRedeem =
       (dto.pointsCost === undefined ? found.pointsCost : dto.pointsCost) !=
@@ -2180,11 +2210,12 @@ export class CouponsService {
         amount: Math.round(Number(found.minSubtotal)),
       });
 
-    const quantities = discountedQuantities(found, eligible);
+    const discountable = discountableItems(found, eligible);
+    const quantities = discountedQuantities(found, discountable);
     if (!hasRequiredSection(found, eligible, quantities))
       throw badRequestError('requiredSectionMissing');
 
-    const lineTotals = lineTotalsOf(eligible, quantities);
+    const lineTotals = lineTotalsOf(discountable, quantities);
     const discount = couponDiscount(found, sum(lineTotals));
     if (discount <= 0) throw badRequestError('notApplicable');
 
@@ -2468,8 +2499,12 @@ export class CouponsService {
       .where(eq(userCoupon.orderId, applied.orderId))
       .returning({
         couponId: userCoupon.couponId,
+        id: userCoupon.id,
+        revokedAt: userCoupon.revokedAt,
         sourceOrderId: userCoupon.sourceOrderId,
       });
+    if (held?.revokedAt)
+      await db.delete(userCoupon).where(eq(userCoupon.id, held.id));
     if (held?.sourceOrderId)
       await this.revokeUnearnedSpendCoupons(db, held.sourceOrderId);
 
