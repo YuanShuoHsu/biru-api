@@ -101,16 +101,19 @@ export class SpecialHoursNotificationsService {
       dates[1],
       dates[0],
     );
-    const closure = dates
-      .map((date) => specialHoursOn(specialHours, platformDateString(date)))
-      .find(
-        (rows) =>
-          rows.length &&
-          pickupHoursError(
-            openingCalendar(seller.openingHours, rows),
-            pickupTime,
-          ),
+    const isClosedWith = (rows: typeof specialHours) =>
+      !!pickupHoursError(
+        openingCalendar(seller.openingHours, rows),
+        pickupTime,
       );
+    const [onPickupDay, onPreviousDay] = dates.map((date) =>
+      specialHoursOn(specialHours, platformDateString(date)),
+    );
+    const closure = isClosedWith(onPickupDay)
+      ? onPickupDay
+      : !isClosedWith([]) && isClosedWith(onPreviousDay)
+        ? onPreviousDay
+        : [];
 
     await this.mails.sendOrderStoreClosed({
       amount,
@@ -118,7 +121,7 @@ export class SpecialHoursNotificationsService {
       currency: seller.currency,
       email,
       lang: user?.lang ?? locale,
-      note: closure?.find(({ note }) => note)?.note ?? null,
+      note: closure.find(({ note }) => note)?.note ?? null,
       orderNumber,
       organizationName: seller.name,
       pickupTime,

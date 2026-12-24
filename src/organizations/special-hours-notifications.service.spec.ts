@@ -138,6 +138,26 @@ describe('SpecialHoursNotificationsService', () => {
     );
   });
 
+  it('取餐時間本來就不在每週營業時間內時，不引用前一天的說明', async () => {
+    await client.exec(`
+      update organization set opening_hours = 'Mo-Su 18:00-02:00' where id = 'biru';
+      update organization_special_hours
+      set valid_from = '${day(1)}', valid_through = '${day(1)}', note = '員工旅遊'
+      where id = 'closed';
+    `);
+
+    await module.get(SpecialHoursNotificationsService).onRefundSettled({
+      orderId: 'card',
+      organizationId: 'biru',
+      reasonCode: 'storeClosed',
+      refundId: 'r',
+    });
+
+    expect(sendOrderStoreClosed).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ note: null }),
+    );
+  });
+
   it('凌晨取餐屬於前一天的營業時間時，引用前一天的說明', async () => {
     await client.exec(`
       update organization set opening_hours = 'Mo-Su 18:00-02:00' where id = 'biru';
