@@ -79,6 +79,8 @@ const ORDER_ITEM_COLUMNS = {
   orderQuantity: true,
   unitPrice: true,
   prepaidUnitPrice: true,
+  staffBenefit: true,
+  staffBenefitUnitPrice: true,
   promotions: true,
   priceCurrency: true,
   discount: true,
@@ -266,7 +268,10 @@ const userData = async (userId: string) => {
       columns: { ...ORDER_COLUMNS, tabletDeviceId: true },
       with: {
         items: { columns: ORDER_ITEM_COLUMNS },
-        invoices: { columns: INVOICE_COLUMNS },
+        invoices: {
+          columns: INVOICE_COLUMNS,
+          where: isNull(schema.invoice.deemedSaleAmount),
+        },
         prepaidPurchase: {
           columns: PREPAID_PURCHASE_COLUMNS,
           with: { tickets: { columns: PREPAID_TICKET_COLUMNS } },

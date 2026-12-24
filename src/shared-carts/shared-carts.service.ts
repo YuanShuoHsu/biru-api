@@ -863,8 +863,11 @@ export class SharedCartsService {
           ? new Date(cart.lastActivityAt.getTime() + SHARED_CART_TTL_MS)
           : requestExpiresAt(me),
         items: items.map((item, index) => {
-          const { prepaidDiscount: _prepaidDiscount, ...price } =
-            quote.items[index];
+          const {
+            prepaidDiscount: _prepaidDiscount,
+            staffMealDiscount: _staffMealDiscount,
+            ...price
+          } = quote.items[index];
 
           return { ...item, ...price };
         }),

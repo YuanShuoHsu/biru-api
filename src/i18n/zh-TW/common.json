@@ -540,6 +540,7 @@
       "RegularIce": "正常冰",
       "Warm": "溫"
     },
+    "staffBenefit": "員工免費額度",
     "sweetnessLevels": {
       "FullSugar": "全糖",
       "HalfSugar": "半糖",
@@ -613,6 +614,7 @@
     "prepaidTicketsInsufficient": "「{name}」可用的券不夠，請減少用券的份數",
     "qrCardPdfTooLong": "門市名稱太長，QR code 放不進卡片，請縮短門市名稱後再試",
     "qrCardPdfUnsupportedCharacter": "QR 卡片無法印出這些字元：{text}，請修改後再試",
+    "staffBenefitUsed": "今天的免費員工餐或飲料剛用在另一張訂單，請重新整理後再送出",
     "statusChanged": "訂單狀態已變更，請重新整理後再試",
     "tableNumberOutOfRange": "桌號必須介於 1 到門市內用桌數之間"
   },

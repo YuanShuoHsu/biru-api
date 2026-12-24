@@ -91,10 +91,11 @@ export const breakEvenRevenueOf = (
 const perDay = (amount: number | null, days: number) =>
   amount === null || days === 0 ? null : roundMoney(amount / days);
 
-// 用預購券兌換的品項，營收在購買預購券時已計入，品項上只剩加價；和成本一起算會讓成本率偏高
+// 用預購券兌換的品項，營收在購買預購券時已計入，員工免費的品項沒有營收，品項上都只剩加價；和成本一起算會讓成本率偏高
 export const pricedAtSale = and(
   isNull(order.prepaidPlanId),
   isNull(orderItem.prepaidUnitPrice),
+  isNull(orderItem.staffBenefit),
 );
 
 interface ItemCost {

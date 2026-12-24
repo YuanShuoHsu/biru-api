@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   StreamableFile,
@@ -62,6 +63,7 @@ import {
   UpdateAttendanceShiftDto,
 } from './dto/create-attendance-shifts.dto.js';
 import { AttendanceBatchResponseDto } from './dto/review-attendance-request.dto.js';
+import { SetMealSignatureDto } from './dto/set-meal-signature.dto.js';
 import { StaffBenefitsResponseDto } from './dto/staff-benefits-response.dto.js';
 import { StaffBenefitsService } from './staff-benefits.service.js';
 
@@ -109,6 +111,20 @@ export class AttendanceShiftsController {
     @Session() session: UserSession,
   ): Promise<StaffBenefitsResponseDto> {
     return this.staffBenefitsService.today(actor(req, session));
+  }
+
+  @Put('me/meal-signature')
+  @OrganizationMember('organizationSlug')
+  @ApiOperation({ summary: '同意或撤回以電子方式簽署就食名單' })
+  setMyMealSignature(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Body() dto: SetMealSignatureDto,
+  ): Promise<StaffBenefitsResponseDto> {
+    return this.staffBenefitsService.setMealSignature(
+      actor(req, session),
+      dto.agreed,
+    );
   }
 
   @Get('shifts')

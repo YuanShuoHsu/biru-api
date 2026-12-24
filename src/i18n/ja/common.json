@@ -540,6 +540,7 @@
       "RegularIce": "氷普通",
       "Warm": "ぬるめ"
     },
+    "staffBenefit": "従業員無料枠",
     "sweetnessLevels": {
       "FullSugar": "砂糖普通",
       "HalfSugar": "砂糖半分",
@@ -613,6 +614,7 @@
     "prepaidTicketsInsufficient": "「{name}」に使用できる前売り券が足りません。使用枚数を減らしてください",
     "qrCardPdfTooLong": "店舗名が長すぎて、QRコードがカードに収まりません。店舗名を短くしてからもう一度お試しください",
     "qrCardPdfUnsupportedCharacter": "QRカードに印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
+    "staffBenefitUsed": "本日の無料まかないまたはドリンクは、別の注文で使用されました。再読み込みしてからもう一度送信してください",
     "statusChanged": "注文のステータスが変更されました。ページを更新してもう一度お試しください",
     "tableNumberOutOfRange": "テーブル番号は 1 から店内テーブル数までの範囲で指定してください"
   },

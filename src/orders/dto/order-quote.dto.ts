@@ -1,8 +1,15 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsISO8601,
+  IsOptional,
+  IsRFC3339,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 import { orderErrorCodes, type OrderErrorCode } from '../order-errors.js';
+import { type StaffMealBlocker, staffMealBlockers } from '../staff-meals.js';
 
 import { ExpectedPointsDto } from './expected-points.dto.js';
 import { OrderItemPromotionSnapshotDto } from './order-response.dto.js';
@@ -19,6 +26,15 @@ export class OrderQuoteDto extends PickType(ExpectedPointsDto, [
   @IsString()
   @MaxLength(64)
   memberGrantId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      '自取的取餐時間（ISO 8601）；員工免費額度只限當天，不帶時當作今天取餐',
+  })
+  @IsOptional()
+  @IsRFC3339()
+  @IsISO8601({ strict: true })
+  pickupTime?: string;
 }
 
 export class OrderItemUnavailableDto {
@@ -74,6 +90,14 @@ export class OrderQuoteItemDto extends OrderItemPriceDto {
     type: String,
   })
   prepaidDiscount: string | null;
+
+  @ApiProperty({
+    description:
+      '用員工免費額度抵掉的金額；amount 已扣除。unitPrice 為 null 時為 null',
+    nullable: true,
+    type: String,
+  })
+  staffMealDiscount: string | null;
 }
 
 export class OrderQuoteResponseDto {
@@ -102,6 +126,15 @@ export class OrderQuoteResponseDto {
     type: String,
   })
   staffDiscount: string | null;
+
+  @ApiProperty({
+    description:
+      '有品項可以用員工免費額度，但缺這個條件所以沒有套用：twoFactorRequired 要用兩步驟驗證或通行金鑰重新登入，mealSignatureRequired 要先同意以電子方式簽署就食名單。其他情形為 null',
+    enum: staffMealBlockers,
+    enumName: 'StaffMealBlocker',
+    nullable: true,
+  })
+  staffMealBlockedBy: StaffMealBlocker | null;
 
   @ApiProperty({
     description:

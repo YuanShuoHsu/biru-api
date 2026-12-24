@@ -31,6 +31,8 @@ import type { Request, Response } from 'express';
 
 import { I18nLang } from 'nestjs-i18n';
 import type { Auth } from '../auth/index.js';
+import { hasTwoFactorSession } from '../auth/login-method.js';
+import { clientIp } from '../common/trusted-proxy.js';
 import {
   IN_STORE_ORDER_THROTTLE,
   IN_STORE_READ_THROTTLE,
@@ -95,6 +97,10 @@ import { OrderQrService } from './order-qr.service.js';
 import { OrdersService, toOrderViewer } from './orders.service.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 
+// 平台管理員模擬登入時不能代替本人簽署就食名單
+const canSignMeals = (session: UserSession<Auth> | null): boolean =>
+  !!session && !session.session.impersonatedBy && hasTwoFactorSession(session);
+
 @AllowAnonymous()
 @ApiTags('orders')
 @Controller('organizations/:organizationSlug/orders')
@@ -121,7 +127,7 @@ export class OrdersController {
     @Body() dto: CreateOrderDto,
     @IdempotencyKey() idempotencyKey: string | null,
     @I18nLang() lang: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<CreateOrderResponseDto> {
@@ -138,6 +144,7 @@ export class OrdersController {
       qrSessionValue,
       req.cookies as Record<string, unknown> | undefined,
       tablet,
+      canSignMeals(session) ? { ipAddress: clientIp(req) ?? null } : null,
     );
 
     const renewed = await this.orderQrService.renewSession(
@@ -155,7 +162,7 @@ export class OrdersController {
   async estimatePoints(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: ExpectedPointsDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
   ): Promise<ExpectedPointsResponseDto> {
     return this.ordersService.estimatePoints(
@@ -171,7 +178,7 @@ export class OrdersController {
   async quote(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: OrderQuoteDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
   ): Promise<OrderQuoteResponseDto> {
     const tablet = await this.findTablet(req);
@@ -180,6 +187,7 @@ export class OrdersController {
       dto,
       tablet ? null : session?.user.id || null,
       tablet,
+      canSignMeals(session),
     );
   }
 

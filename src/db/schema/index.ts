@@ -33,6 +33,7 @@ export * from './qr-card-prints.js';
 export * from './quant.js';
 export * from './refunds.js';
 export * from './shared-carts.js';
+export * from './staff-meals.js';
 export * from './store-layout.js';
 export * from './store-photos.js';
 export * from './tablets.js';
