@@ -4,6 +4,7 @@ import { MailsModule } from '../mails/mails.module.js';
 import { NotificationsModule } from '../push/notifications.module.js';
 
 import { AttendanceAnnualLeaveNoticeCsvService } from './attendance-annual-leave-notice-csv.service.js';
+import { AttendanceAutoScheduleService } from './attendance-auto-schedule.service.js';
 import { AttendanceAvailabilityController } from './attendance-availability.controller.js';
 import { AttendanceAvailabilityService } from './attendance-availability.service.js';
 import { AttendanceFoodHygieneController } from './attendance-food-hygiene.controller.js';
@@ -52,6 +53,7 @@ import { StaffBenefitsService } from './staff-benefits.service.js';
     AttendanceShiftTypesService,
     AttendanceShiftsService,
     AttendanceShiftDraftsService,
+    AttendanceAutoScheduleService,
     AttendanceShiftCsvService,
     AttendanceStaffingService,
     AttendanceAvailabilityService,
