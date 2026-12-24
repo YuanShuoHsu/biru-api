@@ -7,6 +7,7 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { AdminReservationsService } from './admin-reservations.service.js';
+import { ReservationSlipsService } from './reservation-slips.service.js';
 
 const DATE = '2026-12-20';
 const at = (time: string) => new Date(`${DATE}T${time}:00+08:00`);
@@ -14,6 +15,7 @@ const at = (time: string) => new Date(`${DATE}T${time}:00+08:00`);
 describe('AdminReservationsService（PGlite）', () => {
   let client: PGlite;
   let service: AdminReservationsService;
+  let slips: ReservationSlipsService;
 
   const emit = vi.fn();
   const book = async (
@@ -53,9 +55,14 @@ describe('AdminReservationsService（PGlite）', () => {
     client = createPGlite();
     const db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
+    slips = new ReservationSlipsService(
+      db as unknown as DrizzleDB,
+      { registerSource: vi.fn() } as never,
+    );
     service = new AdminReservationsService(
       db as unknown as DrizzleDB,
       { emit } as never,
+      slips,
     );
   }, 60_000);
 
@@ -248,6 +255,84 @@ describe('AdminReservationsService（PGlite）', () => {
         ).rejects.toMatchObject({ response: { code } });
       expect((await day()).get('r1')?.tableNumbers).toEqual([1]);
       expect(emit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('預約小單', () => {
+    const slipJobs = async () =>
+      (
+        await client.query<{ status: string }>(
+          'select status from reservation_print_job order by created_at',
+        )
+      ).rows.map(({ status }) => status);
+    const print = (id: string, status: string) =>
+      client.query(
+        `insert into reservation_print_job (id, organization_id, reservation_id, status) values ($1, 'org', $2, $3)`,
+        [`job-${id}`, id, status],
+      );
+    const voided = () =>
+      emit.mock.calls
+        .filter(([event]) => event === 'reservation.slipVoided')
+        .map(([, payload]) => payload);
+
+    it('列出小單狀態，不是已訂位的不顯示', async () => {
+      await book('r1', '12:00', '14:00', [1]);
+      await book('r2', '12:00', '14:00', [2], { userId: 'u2' });
+      await book('r3', '11:00', '13:00', [3], { status: 'seated' });
+      await print('r1', 'queued');
+      await print('r3', 'printed');
+
+      const found = await day();
+      expect(found.get('r1')?.slipStatus).toBe('pending');
+      expect(found.get('r2')?.slipStatus).toBeNull();
+      expect(found.get('r3')?.slipStatus).toBeNull();
+    });
+
+    it('印過的訂位換桌、取消、標記未到時請店員收掉原桌的牌子', async () => {
+      await book('moved', '12:00', '14:00', [1, 2]);
+      await book('cancelled', '12:00', '14:00', [3], { userId: 'u2' });
+      await book('late', '11:00', '13:00', [4]);
+      for (const id of ['moved', 'cancelled', 'late'])
+        await print(id, 'printed');
+
+      await service.move('org', 'moved', [5]);
+      await service.transition('org', 'cancelled', 'cancelled');
+      await service.transition('org', 'late', 'noShow');
+
+      expect(voided()).toEqual([
+        {
+          organizationId: 'org',
+          reservationId: 'moved',
+          startAt: at('12:00'),
+          tableNumbers: [1, 2],
+        },
+        expect.objectContaining({ reservationId: 'cancelled' }),
+        expect.objectContaining({ reservationId: 'late', tableNumbers: [4] }),
+      ]);
+      expect(await slipJobs()).toEqual(Array(3).fill('cancelled'));
+    });
+
+    it('臨時公休取消時也請店員收牌', async () => {
+      await book('r1', '12:00', '14:00', [1]);
+      await print('r1', 'printed');
+
+      await expect(service.cancelForStoreClosed('org', 'r1')).resolves.toBe(
+        true,
+      );
+
+      expect(voided()).toEqual([
+        expect.objectContaining({ reservationId: 'r1', tableNumbers: [1] }),
+      ]);
+    });
+
+    it('還沒印出的只取消列印，不用收牌', async () => {
+      await book('r1', '12:00', '14:00', [1]);
+      await print('r1', 'queued');
+
+      await service.transition('org', 'r1', 'cancelled');
+
+      expect(voided()).toEqual([]);
+      expect(await slipJobs()).toEqual(['cancelled']);
     });
   });
 

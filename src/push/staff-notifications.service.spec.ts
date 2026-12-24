@@ -220,6 +220,26 @@ describe('StaffNotificationsService', () => {
     );
   });
 
+  it('印過的預約小單失效時，請在班的店員收掉原桌的牌子', async () => {
+    await punch('amy', ['clockIn']);
+
+    await service.onReservationSlipVoided({
+      organizationId: ORG,
+      reservationId: 'r1',
+      startAt: new Date('2027-01-15T12:00:00+08:00'),
+      tableNumbers: [3],
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Array),
+      expect.objectContaining({
+        args: { organizationName: '碧露', tableNumbers: '3', time: '12:00' },
+        path: '/reservations?organization=biru',
+        tag: 'reservation-slip-voided:r1',
+      }),
+    );
+  });
+
   describe('notifyUnattendedOrders', () => {
     it('開始製作超過 60 秒、15 分鐘內且仍在製作中的訂單只推一次', async () => {
       await insertOrder('fresh', 0.5);
