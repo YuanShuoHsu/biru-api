@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "延長期間は重複できません。1 期間は連続する 3 か月です。",
     "overlappingShift": "既存シフトと重複しています。",
     "overtimeAgreementRequired": "時間外労働と休息日出勤には労働組合または労使会議の同意が必要です。先に勤怠設定で同意日を入力してください。",
+    "overtimeRevocationPending": "管理者がこの残業の取り消しを提案しています。先に同意するかどうかを回答してください。",
     "overtimeStarted": "残業がすでに始まっているため、取り消せません。",
     "parentalChildExists": "同じ識別番号の子どもが登録済みです。既存情報を選択してください。",
     "parentalChildInUse": "この子どもの情報は事由別休暇枠で使用されているため削除できません。",
@@ -287,7 +288,7 @@
     "forbidden": "このデータにアクセスする権限がありません",
     "internalServerError": "内部サーバーエラー",
     "organizationClosed": "この店舗は営業を終了しました",
-    "organizationHasOpenWork": "未完了の注文が {orders} 件、ECPay で支払い結果を確認中の支払いエラーの注文が {unreconciledOrders} 件、順番待ち中の整理券が {tickets} 枚あります。注文と整理券を完了またはキャンセルし、支払い結果の確認が終わってから閉店してください",
+    "organizationHasOpenWork": "未完了の注文が {orders} 件、ECPay で支払い結果を確認中の支払いエラーの注文が {unreconciledOrders} 件、順番待ち中の整理券が {tickets} 枚、これからの予約が {reservations} 件あります。注文・整理券・予約を完了またはキャンセルし、支払い結果の確認が終わってから閉店してください",
     "organizationNotFound": "店舗が見つかりません。",
     "organizationReadOnly": "この店舗は閉店しています。メニュー、在庫、クーポン、順番待ち、店舗設定は閲覧のみ可能です",
     "returnUrlNotAllowed": "この戻り先 URL は使用できません",
@@ -1053,6 +1054,8 @@
     "reservationSlotFull": "この時間のオンライン予約は満席です。時間か人数を変更するか、店頭で順番待ちをご利用ください",
     "reservationSlotUnavailable": "この時間は予約できません。選び直してください",
     "reservationSuspended": "ご来店のない予約が続いたため、オンライン予約を一時停止しています。店頭の順番待ちとご注文はご利用いただけます",
+    "reservationTableTaken": "このテーブルは同じ時間に別の予約があります。別のテーブルを選んでください",
+    "reservationTableUnknown": "このテーブル番号はありません。先にテーブル設定で追加してください",
     "reservationTransitionInvalid": "この予約の状態が変わりました。ページを再読み込みしてください"
   },
   "sharedCarts": {

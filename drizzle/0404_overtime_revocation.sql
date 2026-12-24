@@ -1,0 +1,4 @@
+ALTER TABLE "attendance_request" ADD COLUMN "revocation_status" text;--> statement-breakpoint
+ALTER TABLE "attendance_request" ADD COLUMN "revocation_reason" text;--> statement-breakpoint
+ALTER TABLE "attendance_request" ADD COLUMN "revocation_requested_by" text;--> statement-breakpoint
+ALTER TABLE "attendance_request" ADD CONSTRAINT "attendance_request_revocation" CHECK ("attendance_request"."revocation_status" IS NULL AND "attendance_request"."revocation_reason" IS NULL AND "attendance_request"."revocation_requested_by" IS NULL OR "attendance_request"."kind" = 'overtime' AND "attendance_request"."revocation_status" IS NOT NULL AND "attendance_request"."revocation_status" IN ('pending', 'approved', 'rejected') AND "attendance_request"."revocation_reason" IS NOT NULL AND "attendance_request"."revocation_requested_by" IS NOT NULL);

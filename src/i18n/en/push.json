@@ -77,9 +77,33 @@
     "title": "{organizationName}: your {requestName} request was {result}",
     "body": "{reviewerName} reviewed your {requestName} request ({period})."
   },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}: {reviewerName} proposed revoking your overtime",
+    "body": "{period}. It is only revoked if you agree. Without a reply, the overtime goes ahead."
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}: {employeeName} agreed to revoke the overtime",
+    "body": "{period}. The overtime is now cancelled."
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}: {employeeName} declined to revoke the overtime",
+    "body": "{period}. The overtime stays in effect."
+  },
+  "attendance_shifts_published": {
+    "title": "{organizationName}: your new schedule is out",
+    "body": "{period}. Number of shifts: {shiftCount}."
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}: a payment needs a refund",
     "body_manual": "Order {orderNumber} received {amount} by {paymentMethod} that can't be applied. Refund it on that platform, then mark it refunded in the admin.",
     "body_failed": "Order {orderNumber} received {amount} that can't be applied, and ECPay rejected the automatic refund. Refund it in ECPay, then mark it refunded in the admin."
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}: A reserved table is still in use",
+    "body": "Table {tableNumbers} is reserved for {time} but other guests are still there. Please help them move. If there are no free seats, solo guests can stay and the reserved party gets the next free table."
+  },
+  "staff_reservation_slip_voided": {
+    "title": "{organizationName}: Remove a reserved sign",
+    "body": "The {time} reservation at table {tableNumbers} has changed. Please take the reserved sign off the table. If a new slip is needed, the invoice printer prints it automatically."
   }
 }

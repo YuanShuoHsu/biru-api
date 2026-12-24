@@ -181,6 +181,18 @@ describe('AUDIT_IGNORED_COLUMNS waitlistTicket', () => {
   });
 });
 
+describe('AUDIT_IGNORED_COLUMNS reservationTable', () => {
+  it('keeps only the table number of a moved reservation', () => {
+    expect(
+      diffAuditRows(
+        undefined,
+        { reservationId: 'r1', status: 'booked', tableNumber: 5 },
+        AUDIT_IGNORED_COLUMNS.reservationTable,
+      ),
+    ).toEqual({ tableNumber: { before: null, after: 5 } });
+  });
+});
+
 describe('AUDIT_IDENTITY_COLUMNS', () => {
   const diff = (
     before: Parameters<typeof diffAuditRows>[0],

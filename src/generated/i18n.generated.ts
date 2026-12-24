@@ -212,6 +212,7 @@ export type I18nTranslations = {
             "overlappingOvertimeExtensions": string;
             "overlappingShift": string;
             "overtimeAgreementRequired": string;
+            "overtimeRevocationPending": string;
             "overtimeStarted": string;
             "parentalChildExists": string;
             "parentalChildInUse": string;
@@ -1169,6 +1170,8 @@ export type I18nTranslations = {
             "reservationSlotFull": string;
             "reservationSlotUnavailable": string;
             "reservationSuspended": string;
+            "reservationTableTaken": string;
+            "reservationTableUnknown": string;
             "reservationTransitionInvalid": string;
         };
         "sharedCarts": {
@@ -1418,7 +1421,26 @@ export type I18nTranslations = {
                 "intro": string;
                 "action": string;
             };
+            "revocation_requested": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "revocation_approved": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "revocation_rejected": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
             "reason": string;
+            "revocation_reason": string;
             "salutation": string;
             "trouble_hint": string;
         };
@@ -1427,6 +1449,12 @@ export type I18nTranslations = {
             "title": string;
             "intro": string;
             "rules": string;
+            "action": string;
+        };
+        "shifts_published": {
+            "subject": string;
+            "title": string;
+            "intro": string;
             "action": string;
         };
         "waitlist_notification": {
@@ -1457,6 +1485,63 @@ export type I18nTranslations = {
                 "intro": string;
                 "detail": string;
                 "action": string;
+            };
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "reservation_notification": {
+            "booked": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "rescheduled": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "reminded": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "cancelled": {
+                "subject": string;
+                "title": string;
+                "intro": {
+                    "customer": string;
+                    "staff": string;
+                    "storeClosed": string;
+                };
+                "action": string;
+            };
+            "noShow": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "details": {
+                "party_size": string;
+                "party_size_value": string;
+                "tables": string;
+                "time": string;
+            };
+            "notes": {
+                "changes": string;
+                "check_in": string;
+                "dining_group": string;
+                "dining_single": string;
+                "hold": string;
+                "store": string;
+            };
+            "penalty": {
+                "counted": string;
+                "rules": string;
+                "suspended": string;
             };
             "salutation": string;
             "trouble_hint": string;
@@ -1897,10 +1982,34 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "overtime_revocation_requested": {
+            "title": string;
+            "body": string;
+        };
+        "overtime_revocation_approved": {
+            "title": string;
+            "body": string;
+        };
+        "overtime_revocation_rejected": {
+            "title": string;
+            "body": string;
+        };
+        "attendance_shifts_published": {
+            "title": string;
+            "body": string;
+        };
         "staff_unmatched_payment": {
             "title": string;
             "body_manual": string;
             "body_failed": string;
+        };
+        "staff_reservation_table_in_use": {
+            "title": string;
+            "body": string;
+        };
+        "staff_reservation_slip_voided": {
+            "title": string;
+            "body": string;
         };
     };
     "validation": {

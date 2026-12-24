@@ -297,6 +297,22 @@ describe('EventsGateway protected rooms', () => {
     expect(receivedBy('a')).toEqual([['waitlistUpdated']]);
   });
 
+  it('訂位有變動時推給開著訂位頁的店員', async () => {
+    const { connect, gateway, receivedBy } = setup([
+      { id: 'staff', memberRole: 'member' },
+    ]);
+    connect('a', 'reservations:org', 'staff');
+
+    gateway.handleReservationUpdated({
+      change: 'booked',
+      organizationId: 'org',
+      reservationId: 'r1',
+    });
+    await nextTick();
+
+    expect(receivedBy('a')).toEqual([['reservationsUpdated']]);
+  });
+
   it('不是成員的平台管理員照常收到', async () => {
     const { connect, gateway, receivedBy } = setup([
       { id: 'platform', role: 'admin' },
@@ -389,6 +405,7 @@ describe('EventsGateway protected rooms', () => {
     ],
     ['leaveWaitlist', { organizationId: 'org' }, 'waitlist:org'],
     ['leavePublicWaitlist', { organizationId: 'org' }, 'public-waitlist:org'],
+    ['leaveReservations', { organizationId: 'org' }, 'reservations:org'],
     ['leaveInventory', { organizationId: 'org' }, 'inventory:org'],
   ] as const)('%s 離開 room', async (handler, body, room) => {
     const { gateway } = setup([]);
@@ -517,6 +534,7 @@ describe('EventsGateway room joins', () => {
     ['Order', { orderId: 'o1' }, 'order:o1'],
     ['OrdersBoard', { organizationId: 'org' }, 'orders-board:org'],
     ['Waitlist', { organizationId: 'org' }, 'waitlist:org'],
+    ['Reservations', { organizationId: 'org' }, 'reservations:org'],
     ['Inventory', { organizationId: 'org' }, 'inventory:org'],
     ['Tablet', tabletJoin, 'tablet:t1'],
     ['MemberBarcode', { userId: 'staff' }, 'member-barcode:staff'],
