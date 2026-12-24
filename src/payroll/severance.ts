@@ -254,7 +254,7 @@ export async function averageDailyWage(
               new Date(
                 Math.min(
                   ...leaves.map(({ request }) => request.startsAt.getTime()),
-                ),
+                ) - DAY_MS,
               ),
             ),
             lt(
@@ -262,7 +262,7 @@ export async function averageDailyWage(
               new Date(
                 Math.max(
                   ...leaves.map(({ request }) => request.endsAt.getTime()),
-                ),
+                ) + DAY_MS,
               ),
             ),
           ),
