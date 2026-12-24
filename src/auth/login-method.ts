@@ -15,7 +15,7 @@ type EndpointContext = { path?: string } | null;
 const LOGIN_METHOD_BY_PATH: Record<string, LoginMethod> = {
   '/sign-in/email': 'password',
   '/two-factor/verify-totp': 'twoFactor',
-  '/two-factor/verify-otp': 'twoFactor',
+  '/two-factor/verify-otp': 'emailOtp',
   '/two-factor/verify-backup-code': 'twoFactor',
   '/passkey/verify-authentication': 'passkey',
   '/sign-in/social': 'social',

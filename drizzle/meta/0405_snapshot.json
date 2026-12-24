@@ -1,5 +1,5 @@
 {
-  "id": "7fa1a8f7-40dd-4e74-8156-827e1eae9a91",
+  "id": "8de56fef-6c68-4811-8f66-e57cc331a41f",
   "prevId": "eddbd40c-6743-488a-8b98-08258c77d3a8",
   "version": "7",
   "dialect": "postgresql",
@@ -734,12 +734,6 @@
         },
         "termination_noticed_at": {
           "name": "termination_noticed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meal_signature_agreed_at": {
-          "name": "meal_signature_agreed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -9219,12 +9213,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "deemed_sale_amount": {
-          "name": "deemed_sale_amount",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "payment_status": {
           "name": "payment_status",
           "type": "payment_status",
@@ -9360,23 +9348,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"invoice\".\"status\" <> 'voided' and \"invoice\".\"deemed_sale_amount\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "invoice_activeDeemedSaleOrderId_idx": {
-          "name": "invoice_activeDeemedSaleOrderId_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"invoice\".\"status\" <> 'voided' and \"invoice\".\"deemed_sale_amount\" is not null",
+          "where": "\"invoice\".\"status\" <> 'voided'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -12254,19 +12226,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "staff_benefit": {
-          "name": "staff_benefit",
-          "type": "staff_benefit",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "staff_benefit_unit_price": {
-          "name": "staff_benefit_unit_price",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "participant_avatar": {
           "name": "participant_avatar",
           "type": "text",
@@ -12329,12 +12288,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "order_item_staff_benefit_complete": {
-          "name": "order_item_staff_benefit_complete",
-          "value": "(\"order_item\".\"staff_benefit\" is null) = (\"order_item\".\"staff_benefit_unit_price\" is null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.invitation": {
@@ -20878,98 +20832,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.staff_meal_signature": {
-      "name": "staff_meal_signature",
-      "schema": "",
-      "columns": {
-        "order_id": {
-          "name": "order_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "employee_id": {
-          "name": "employee_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ip_address": {
-          "name": "ip_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "content_hash": {
-          "name": "content_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "signed_at": {
-          "name": "signed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "staffMealSignature_employeeId_signedAt_idx": {
-          "name": "staffMealSignature_employeeId_signedAt_idx",
-          "columns": [
-            {
-              "expression": "employee_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "signed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "staff_meal_signature_order_id_order_id_fk": {
-          "name": "staff_meal_signature_order_id_order_id_fk",
-          "tableFrom": "staff_meal_signature",
-          "tableTo": "order",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "staff_meal_signature_employee_id_attendance_employee_id_fk": {
-          "name": "staff_meal_signature_employee_id_attendance_employee_id_fk",
-          "tableFrom": "staff_meal_signature",
-          "tableTo": "attendance_employee",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
