@@ -136,6 +136,7 @@ export const eraseOrderPersonalData = async (
         .set({
           customer: sql`jsonb_build_object('name', ${maskedCustomerName})`,
           idempotencyFingerprint: null,
+          updatedAt: sql`${order.updatedAt}`,
         })
         .where(inArray(order.id, ids))
         .returning({ id: order.id });

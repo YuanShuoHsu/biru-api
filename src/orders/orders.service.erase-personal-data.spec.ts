@@ -167,13 +167,17 @@ describe('OrdersService.erasePersonalData', () => {
 
     expect(await service.erasePersonalData()).toBe(2);
 
-    const { rows } = await client.query<{ id: string; name: string }>(
-      `select id, customer->>'name' as name from "order" where order_number in ('21', '22', '23') order by id`,
+    const { rows } = await client.query<{
+      id: string;
+      is_stale: boolean;
+      name: string;
+    }>(
+      `select id, customer->>'name' as name, updated_at < now() - interval '30 days' as is_stale from "order" where order_number in ('21', '22', '23') order by id`,
     );
     expect(rows).toEqual([
-      { id: 'stale-processing', name: '王**' },
-      { id: 'stale-ready', name: '王**' },
-      { id: 'waiting-pickup', name: '王小明' },
+      { id: 'stale-processing', is_stale: true, name: '王**' },
+      { id: 'stale-ready', is_stale: true, name: '王**' },
+      { id: 'waiting-pickup', is_stale: true, name: '王小明' },
     ]);
   });
 
