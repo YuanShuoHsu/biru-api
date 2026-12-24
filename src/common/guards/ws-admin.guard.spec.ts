@@ -36,18 +36,21 @@ describe('WsAdminGuard', () => {
     ).resolves.toBe(true);
   });
 
-  it('平台管理員的 session 沒通過兩步驟驗證時回 403 twoFactorRequired', async () => {
-    const error = await setup({
-      user: { role: 'admin', twoFactorEnabled: true },
-      session: { loginMethod: 'social' },
-    })().catch((caught: unknown) => caught);
+  it.each(['social', 'emailOtp'])(
+    '平台管理員以 %s 登入時回 403 twoFactorRequired',
+    async (loginMethod) => {
+      const error = await setup({
+        user: { role: 'admin', twoFactorEnabled: true },
+        session: { loginMethod },
+      })().catch((caught: unknown) => caught);
 
-    expect((error as ForbiddenException).getResponse()).toEqual({
-      error: 'Forbidden',
-      code: 'twoFactorRequired',
-      message: 'ja:common.exceptions.twoFactorRequired',
-    });
-  });
+      expect((error as ForbiddenException).getResponse()).toEqual({
+        error: 'Forbidden',
+        code: 'twoFactorRequired',
+        message: 'ja:common.exceptions.twoFactorRequired',
+      });
+    },
+  );
 
   it.each([
     ['非平台管理員', { user: { role: 'user' } }],

@@ -104,6 +104,7 @@ import { isConfirmedRefund } from '../orders/counted-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 import { orderTotalsOf } from '../orders/order-totals.js';
 import { staffDiscountOf } from '../orders/staff-discount.js';
+import { deemedSaleOf } from '../orders/staff-meals.js';
 import { assignPrepaidTickets } from '../prepaid-plans/prepaid-redemptions.js';
 import {
   OrderPricingService,
@@ -2062,6 +2063,7 @@ export class CouponsService {
     dto: SuggestNewCustomerOfferDto,
     sessionUserId: string | null,
     tablet: PairedTablet | null = null,
+    canSignMeals = false,
   ): Promise<SuggestNewCustomerOfferResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
     const userId = await this.findMemberId(org.id, dto, sessionUserId, tablet);
@@ -2086,10 +2088,16 @@ export class CouponsService {
       org.id,
       sessionUserId,
       items,
+      {
+        canSignMeals,
+        pickupTime: dto.pickupTime ? new Date(dto.pickupTime) : null,
+      },
     );
     let best: { code: string | null; discount: number } = {
       code: null,
-      discount: staffDiscount?.discount ?? 0,
+      discount: staffDiscount
+        ? staffDiscount.discount + deemedSaleOf(staffDiscount.items).amount
+        : 0,
     };
     for (const { code } of offers) {
       const applied = await this.getApplicableCoupon(

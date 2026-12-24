@@ -295,7 +295,7 @@
     "smtpTestFailed": "测试邮件发送失败，请检查 SMTP 设置后再试",
     "statsSinceNotMonthStart": "开始时间必须是平台时区的月初",
     "tooManyRequests": "请求过多",
-    "twoFactorRequired": "请先启用两步验证，并以两步验证或通行密钥登录后再使用后台"
+    "twoFactorRequired": "请先启用两步验证，并以身份验证器应用、备用码或通行密钥登录后再使用后台；电子邮件验证码不适用于后台"
   },
   "gcis": {
     "companyNotFound": "找不到这个统一编号的公司或商业登记资料，请手动填写名称与地址",
@@ -415,6 +415,11 @@
       "yieldQuantity": "产量：{quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "食谱 PDF 无法印出这些字符：{text}，请修改后重试",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit}（约 {count} {pieceUnit}）",
+      "separator": "："
+    },
     "recipeYieldUnpaired": "食谱的产量与单位必须一起设定",
     "shelfLifeDaysOnSourcedIngredient": "由来源食谱制成的食材以食谱的保存天数为准，请在食谱中设置",
     "sourceRecipeHasMenuItem": "已绑定菜单品项的食谱不能作为食材的来源食谱",
@@ -550,6 +555,7 @@
       "RegularIce": "正常冰",
       "Warm": "温"
     },
+    "staffBenefit": "员工免费额度",
     "sweetnessLevels": {
       "FullSugar": "全糖",
       "HalfSugar": "半糖",
@@ -623,6 +629,7 @@
     "prepaidTicketsInsufficient": "“{name}”可用的券不够，请减少用券的份数",
     "qrCardPdfTooLong": "门店名称太长，二维码放不进卡片，请缩短门店名称后重试",
     "qrCardPdfUnsupportedCharacter": "二维码卡片无法印出这些字符：{text}，请修改后重试",
+    "staffBenefitUsed": "今天的免费员工餐或饮料刚用在另一张订单，请刷新后再提交",
     "statusChanged": "订单状态已变更，请刷新后再试",
     "tableNumberOutOfRange": "桌号必须介于 1 到门店堂食桌数之间"
   },

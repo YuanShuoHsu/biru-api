@@ -1,6 +1,7 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  check,
   index,
   integer,
   jsonb,
@@ -19,6 +20,7 @@ import {
   cupSealEnum,
   languagesEnum,
   servingTemperatureLevelEnum,
+  staffBenefitEnum,
   sweetnessLevelEnum,
   type CupSeal,
   type CupSize,
@@ -279,11 +281,23 @@ export const orderItem = pgTable(
       scale: 2,
     }),
     promotions: jsonb('promotions').$type<OrderItemPromotionSnapshot[]>(),
+    staffBenefit: staffBenefitEnum('staff_benefit'),
+    // 用員工免費額度抵掉的每份時價；unit_price 只剩加價的部分
+    staffBenefitUnitPrice: numeric('staff_benefit_unit_price', {
+      precision: 10,
+      scale: 2,
+    }),
     participantAvatar: text('participant_avatar').$type<SharedCartAvatar>(),
     participantNickname: text('participant_nickname'),
     ...timestamps,
   },
-  (table) => [index('orderItem_orderId_idx').on(table.orderId)],
+  (table) => [
+    index('orderItem_orderId_idx').on(table.orderId),
+    check(
+      'order_item_staff_benefit_complete',
+      sql`(${table.staffBenefit} is null) = (${table.staffBenefitUnitPrice} is null)`,
+    ),
+  ],
 ).enableRLS();
 
 export type OrderItem = typeof orderItem.$inferSelect;
