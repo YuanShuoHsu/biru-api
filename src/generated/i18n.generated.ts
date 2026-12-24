@@ -301,6 +301,7 @@ export type I18nTranslations = {
             "catalogItemSectionOwnerMismatch": string;
             "catalogItemSpiceLevelConflict": string;
             "catalogLocalItemsDisabled": string;
+            "catalogMediaCoverRequired": string;
             "catalogModifierGroupHasFixedSpiceItem": string;
             "catalogModifierGroupInUse": string;
             "catalogModifierGroupLinked": string;
@@ -370,6 +371,7 @@ export type I18nTranslations = {
             "walletOnly": string;
         };
         "deletedRecords": {
+            "restoreCatalogMediaInvalid": string;
             "restoreCatalogOptionsInvalid": string;
             "restoreConflict": string;
             "restoreMissingReference": string;

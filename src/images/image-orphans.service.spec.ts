@@ -290,6 +290,7 @@ describe('ImageOrphansService', () => {
       'catalogSection/',
       'catalogItem/',
       'catalogModifier/',
+      'catalogMedia/',
       'ingredient/',
       'menuSection/',
       'menuItem/',
@@ -319,6 +320,61 @@ describe('ImageOrphansService', () => {
     await createService().sweep(true);
 
     expect(deletedKeys()).not.toContain('menuItem/copied.png');
+  });
+
+  it('品項媒體以欄位、已刪除的列與 7 天內從品項或選項換下的圖為參照', async () => {
+    await db.insert(schema.catalogItem).values({
+      id: 'media-item',
+      name: { 'zh-TW': '拿鐵' },
+      image: `${PUBLIC_URL}/catalogItem/cover.webp`,
+    });
+    await db.insert(schema.catalogMedia).values(
+      ['current', 'deleted'].map((id) => ({
+        id: `media-${id}`,
+        catalogItemId: 'media-item',
+        image: `${PUBLIC_URL}/catalogMedia/${id}.webp`,
+      })),
+    );
+    await db
+      .delete(schema.catalogMedia)
+      .where(sql`${schema.catalogMedia.id} = 'media-deleted'`);
+    await db.insert(schema.auditLog).values(
+      (['catalogItem', 'catalogModifier'] as const).map((resource) => ({
+        id: `audit-media-${resource}`,
+        actorName: 'Admin',
+        actorEmail: 'admin@example.com',
+        resource,
+        resourceId: 'media-item',
+        action: 'update' as const,
+        changes: {
+          image: {
+            before: `${PUBLIC_URL}/catalogMedia/${resource}.webp`,
+            after: null,
+          },
+        },
+        createdAt: sql`now() - interval '6 days'`,
+      })),
+    );
+    objects['catalogMedia/'] = [
+      'current',
+      'deleted',
+      'catalogItem',
+      'catalogModifier',
+      'orphan',
+    ].map((key) => ({ Key: `catalogMedia/${key}.webp`, LastModified: OLD }));
+
+    try {
+      const result = await createService().sweep(false);
+
+      expect(kindOf(result, 'catalogMedia')?.keys).toEqual([
+        'catalogMedia/orphan.webp',
+      ]);
+    } finally {
+      await db.delete(schema.auditLog);
+      await db
+        .delete(schema.catalogItem)
+        .where(sql`${schema.catalogItem.id} = 'media-item'`);
+    }
   });
 
   it('門市 logo 以欄位、已刪除的列與 7 天內換下的舊圖為參照，不合法的網址略過', async () => {

@@ -13,6 +13,8 @@ import {
   type SpiceLevel,
 } from '../../db/schema/enums.js';
 
+import { CatalogMediaResponseDto } from './catalog-media.dto.js';
+
 export class CatalogModifierResponseDto {
   @ApiProperty()
   id: string;
@@ -22,6 +24,12 @@ export class CatalogModifierResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
+
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
 
   @ApiProperty()
   catalogModifierGroupId: string;

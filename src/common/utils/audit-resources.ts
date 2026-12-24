@@ -16,6 +16,7 @@ import {
   catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
+  catalogMedia,
   catalogModifier,
   catalogModifierGroup,
   catalogModifierRule,
@@ -148,6 +149,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   catalogItemComboChoice,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
+  catalogMedia,
   catalogModifierRule,
   cashDeviceEvent,
   checklistTemplateItem,
@@ -213,6 +215,7 @@ export const AUDIT_IDENTITY_COLUMNS: Partial<
   catalogItemAddOn: ['addOnCatalogItemId', 'addOnCatalogSectionId'],
   catalogItemComboChoice: ['choiceCatalogItemId', 'choiceCatalogSectionId'],
   catalogItemModifierGroup: ['catalogModifierGroupId'],
+  catalogMedia: ['image'],
   checklistTemplateItem: ['label'],
   diningTable: ['tableNumber'],
   diningTableCombination: ['tableNumbers'],
@@ -299,6 +302,10 @@ const FK_LABEL_SOURCES: Partial<
   },
   equipmentMaintenanceTaskMenuItem: {
     menuItemId: LISTING_LABEL,
+  },
+  catalogMedia: {
+    catalogItemId: { table: catalogItem, column: 'name' },
+    catalogModifierId: { table: catalogModifier, column: 'displayName' },
   },
   catalogModifierRule: {
     catalogModifierId: { table: catalogModifier, column: 'displayName' },
