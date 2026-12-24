@@ -107,6 +107,7 @@ import {
 import { requireActiveEmployee, requireEmployee } from './employee-lookup.js';
 import {
   countedLeaves,
+  coversDayOffShift,
   leaveBalanceRow,
   leaveCaseUsage,
   leaveMinutes,
@@ -1274,6 +1275,13 @@ export class AttendanceRequestsService {
         ? calendarLeaveMinutes(leave.startsAt, leave.endsAt)
         : await leaveMinutes(tx, employee.id, leave.startsAt, leave.endsAt);
     if (!minutes) throw badRequestError('leaveOutsideShift');
+    // 這些日子本來就免出勤且工資照給（勞基法 §39），用特休抵等於少一天假
+    // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=39
+    if (
+      policy.statutoryKind === 'annual' &&
+      (await coversDayOffShift(tx, employee.id, leave.startsAt, leave.endsAt))
+    )
+      throw badRequestError('annualLeaveOnDayOff');
     return { medical, minutes };
   }
 

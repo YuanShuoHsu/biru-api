@@ -61,6 +61,19 @@ interface MedicalSegment {
 
 const yearOf = (time: number) =>
   toPlatformTime(new Date(time)).getUTCFullYear();
+const mergedWork = (shifts: MedicalShift[]) => {
+  const merged: TimeInterval[] = [];
+  for (const interval of shifts
+    .flatMap(scheduledWorkIntervals)
+    .sort((a, b) => a.start - b.start)) {
+    const previous = merged.at(-1);
+    if (previous && interval.start <= previous.end)
+      previous.end = Math.max(previous.end, interval.end);
+    else merged.push({ ...interval });
+  }
+  return merged;
+};
+
 export function medicalLedger(
   records: MedicalRecord[],
   shifts: MedicalShift[],
@@ -74,17 +87,10 @@ export function medicalLedger(
   let episodeEnd = -Infinity;
   let episodeUnits = 0;
   let calendarFrom = Infinity;
-  const scheduled = shifts
-    .filter((shift) => shift.dayKind === 'workday')
-    .flatMap(scheduledWorkIntervals)
-    .sort((a, b) => a.start - b.start);
-  const merged: TimeInterval[] = [];
-  for (const interval of scheduled) {
-    const previous = merged.at(-1);
-    if (previous && interval.start <= previous.end)
-      previous.end = Math.max(previous.end, interval.end);
-    else merged.push({ ...interval });
-  }
+  const scheduled = mergedWork(shifts);
+  const workdays = mergedWork(
+    shifts.filter((shift) => shift.dayKind === 'workday'),
+  );
   for (const record of ordered) {
     if (record.kind !== 'menstrual') {
       let undocumentedGap = false;
@@ -109,7 +115,7 @@ export function medicalLedger(
       if (
         undocumentedGap ||
         (record.startsAt.getTime() > episodeEnd &&
-          merged.some(
+          workdays.some(
             (interval) =>
               interval.start < record.startsAt.getTime() &&
               interval.end > episodeEnd,
@@ -132,7 +138,7 @@ export function medicalLedger(
     ) {
       const start = Math.max(day, record.startsAt.getTime()),
         end = Math.min(day + DAY_MS, record.endsAt.getTime());
-      const dailyWork = merged
+      const dailyWork = scheduled
         .map((interval) => ({
           start: Math.max(day, interval.start),
           end: Math.min(day + DAY_MS, interval.end),

@@ -193,6 +193,70 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
       );
     });
 
+    it('休息日與國定假日的班不能請特休，但可以請病假', async () => {
+      await addShift(march(6));
+      await addShift(march(7), { dayKind: 'restDay' });
+      await expect(askLeave('annual', march(7))).rejects.toMatchObject(
+        failsWith('annualLeaveOnDayOff'),
+      );
+      await expect(
+        service.createRequest(amy, {
+          endsAt: at(march(7), '17:00'),
+          kind: 'leave',
+          leaveTypeId: 'annual',
+          reason: '家裡有事',
+          startsAt: at(march(6), '09:00'),
+        }),
+      ).rejects.toMatchObject(failsWith('annualLeaveOnDayOff'));
+
+      const { id } = await askLeave('sick', march(7));
+      await expect(approve(id)).resolves.toMatchObject({
+        leaveMinutes: DAY_MINUTES,
+        paidPercent: 50,
+      });
+    });
+
+    it('已核准特休的班不能再指定為國定假日的補假日', async () => {
+      await client.exec(
+        `insert into statutory_holiday (date, name) values ('2026-03-08', '測試假日');
+         update attendance_employee set regular_leave_weekday = 0, rest_day_weekday = 6 where id = 'amy';`,
+      );
+      const shiftId = await addShift(march(9));
+      const { id } = await askLeave('annual', march(9));
+      await approve(id);
+      const substitute = () =>
+        leaves.createHolidaySubstitute(owner, {
+          employeeId: 'amy',
+          holidayDate: march(8),
+          shiftId,
+        });
+      await expect(substitute()).rejects.toMatchObject(
+        failsWith('annualLeaveOnDayOff'),
+      );
+
+      await service.withdraw(amy, id);
+      await approve(id);
+      await expect(substitute()).resolves.toHaveProperty('id');
+
+      await client.query(
+        `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind)
+         values ('evening', 'org', 'amy', $1, $2, 'holiday')`,
+        [at(march(9), '18:00'), at(march(9), '20:00')],
+      );
+      await client.exec(
+        `update attendance_shift set status = 'cancelled' where id = '${shiftId}';
+         update attendance_shift set day_kind = 'workday' where id = 'evening';`,
+      );
+      const evening = await askLeave('annual', march(9), amy, [
+        '18:00',
+        '20:00',
+      ]);
+      await approve(evening.id);
+      await expect(shifts.restoreShift(owner, shiftId)).rejects.toMatchObject(
+        failsWith('annualLeaveOnDayOff'),
+      );
+    });
+
     it('滿一年有 7 天特休，第 8 天不能核准', async () => {
       const ids: string[] = [];
       for (const day of [2, 3, 4, 5, 6, 9, 10, 11]) {

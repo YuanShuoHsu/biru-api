@@ -39,6 +39,40 @@ describe('Taiwan general payroll arithmetic', () => {
       holiday.lines.find((line) => line.code === 'holidayPay')?.amountCents,
     ).toBe('192000');
   });
+  it.each([
+    // 跨月的 8 小時班，兩個月合計為一日工資 192,000 分的一半
+    ['holiday', 0, 0, 2, 8, '24000'],
+    ['holiday', 0, 2, 6, 8, '72000'],
+    // 已出勤 8 小時，之後 2 小時病假照加班倍數的一半
+    ['holiday', 8, 0, 2, 10, '32000'],
+    ['regularLeave', 0, 0, 8, 8, '96000'],
+    ['regularLeave', 8, 0, 2, 10, '48000'],
+    ['restDay', 0, 0, 8, 8, '152000'],
+  ])(
+    'pays half the premium of a %s shift for sick leave: worked %i, offset %i, sick %i of %i hours',
+    (dayKind, worked, offset, sick, shift, expected) => {
+      const { lines } = calculatePayroll(
+        taiwan2026,
+        { ...terms, salaryType: 'monthly', salaryCents: '5760000' },
+        [
+          {
+            seconds: worked * 3600,
+            dayKind,
+            dayOffSick: {
+              seconds: sick * 3600,
+              offsetSeconds: offset * 3600,
+              paidSeconds: sick * 1800,
+              shiftSeconds: shift * 3600,
+            },
+          },
+        ],
+        0,
+      );
+      expect(
+        lines.find(({ code }) => code === 'dayOffSickPay')?.amountCents,
+      ).toBe(expected);
+    },
+  );
   it('does not deduct employer contributions from employee pay', () => {
     const result = calculatePayroll(
       taiwan2026,
