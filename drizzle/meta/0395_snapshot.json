@@ -1,5 +1,5 @@
 {
-  "id": "6b9426ec-5230-4738-845d-f597add048b5",
+  "id": "20900e09-e918-42c5-933d-fc558321dbe4",
   "prevId": "a73fa02a-8224-47e4-a820-e9aab4ef50a4",
   "version": "7",
   "dialect": "postgresql",
@@ -5572,13 +5572,6 @@
           "type": "numeric(10, 2)",
           "primaryKey": false,
           "notNull": false
-        },
-        "new_customer_only": {
-          "name": "new_customer_only",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "per_user_limit": {
           "name": "per_user_limit",
@@ -18954,6 +18947,18 @@
         },
         "ended_at": {
           "name": "ended_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "queued_after": {
+          "name": "queued_after",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rejoined_at": {
+          "name": "rejoined_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false

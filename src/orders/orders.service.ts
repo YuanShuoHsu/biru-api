@@ -68,6 +68,7 @@ import { refund } from '../db/schema/refunds.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import { catalogItem, catalogModifier } from '../db/schema/catalog.js';
 import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
+import { user } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -92,6 +93,7 @@ import { hasTwoFactorSession } from '../auth/login-method.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
+import { notBanned } from '../common/utils/users.js';
 import {
   buildFilterCondition,
   buildPhoneFilterCondition,
@@ -108,6 +110,7 @@ import {
   INVOICE_VOIDED_AT_ECPAY,
   toActiveInvoice,
   toInvoiceBuyer,
+  withoutInvoiceBuyer,
   withPrintJob,
 } from '../common/utils/invoices.js';
 import { organizationClosedError } from '../common/utils/organization-closure.js';
@@ -215,8 +218,16 @@ import type { CreatePrepaidPurchaseDto } from './dto/create-prepaid-purchase.dto
 import type { PaymentAvailabilityResponseDto } from './dto/payment-availability.dto.js';
 import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-query.dto.js';
 
+import {
+  consumeTabletMemberGrant,
+  findTabletMemberGrant,
+} from '../tablets/tablet-member-grant.js';
+
 import { isConfirmedRefund } from './counted-orders.js';
-import { isOrderCustomer } from './order-access-token.js';
+import {
+  isOrderCustomer,
+  isValidOrderAccessToken,
+} from './order-access-token.js';
 import { cancellableUntilOf } from './order-cancellation.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import {
@@ -611,16 +622,24 @@ export class OrdersService {
   private async findOrderReceipt(
     sellerId: string,
     orderId: string,
+    memberId: string | null = null,
   ): Promise<OrderReceiptResponseDto> {
-    const found = await this.db.query.order.findFirst({
+    const row = await this.db.query.order.findFirst({
       where: and(eq(order.id, orderId), eq(order.sellerId, sellerId)),
-      columns: ORDER_RECEIPT_COLUMNS,
+      columns: { ...ORDER_RECEIPT_COLUMNS, tabletDeviceId: true, userId: true },
       with: {
         invoices: { columns: ORDER_RECEIPT_INVOICE_COLUMNS },
         items: true,
       },
     });
-    if (!found) throw notFoundError('orderNotFound');
+    if (!row) throw notFoundError('orderNotFound');
+
+    const { tabletDeviceId, userId, ...rest } = row;
+    const isBuyer = !!memberId && userId === memberId;
+    const found =
+      tabletDeviceId && isBuyer
+        ? { ...rest, invoices: rest.invoices.map(withoutInvoiceBuyer) }
+        : rest;
 
     const [
       cashCollector,
@@ -644,7 +663,11 @@ export class OrdersService {
       cancellationPending: refunds?.cancellationPending ?? false,
       cashCollector,
       customerProvidedCup: ownCupOrderIds.has(found.id),
-      expectedPoints: expectedPoints.get(found.id) ?? null,
+      // 平板訂單填的 email 是不是會員，只有會員本人看得出來
+      expectedPoints:
+        tabletDeviceId && !isBuyer
+          ? null
+          : (expectedPoints.get(found.id) ?? null),
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
       refundedAmount: refunds?.refundedAmount ?? '0.00',
       returnedPayments: returnedPayments.get(found.id) ?? [],
@@ -916,6 +939,14 @@ export class OrdersService {
     });
     if (unavailableReason) throw badRequestError(unavailableReason);
 
+    const memberGrant = dto.memberGrantId
+      ? await findTabletMemberGrant(this.db, tablet?.id, dto.memberGrantId, {
+          items: dto.items ?? [],
+          mode: dto.mode,
+        })
+      : null;
+    const memberId = memberGrant?.userId ?? userId;
+
     const pickupTime = isPickup
       ? await this.resolvePickupTime(org, dto.pickupTime)
       : null;
@@ -937,7 +968,7 @@ export class OrdersService {
       sharedCartOrder?.items ?? dto.items ?? [],
       dto.mode,
       pickupTime ?? new Date(),
-      userId,
+      memberId,
     );
 
     let prepMinutes = 0;
@@ -961,7 +992,7 @@ export class OrdersService {
           org.id,
           dto.discountCode,
           orderItemsData,
-          userId,
+          memberId,
         )
       : null;
     const staffDiscount =
@@ -971,9 +1002,15 @@ export class OrdersService {
     const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
       orderTotalsOf(
         orderItemsData,
-        await assignPrepaidTickets(this.db, userId, orderItemsData),
+        await assignPrepaidTickets(this.db, memberId, orderItemsData),
         applied ?? staffDiscount,
       );
+
+    const buyerId =
+      memberId ??
+      (tablet && dto.customer.email
+        ? await this.findVerifiedMemberId(dto.customer.email)
+        : null);
 
     const orderId = randomUUID();
     const confirmationNumber = generateConfirmationNumber();
@@ -999,12 +1036,14 @@ export class OrdersService {
             : null;
         if (duplicate) return duplicate;
 
-        if (userId)
+        if (memberGrant) await consumeTabletMemberGrant(tx, memberGrant.id);
+
+        if (memberId)
           await this.orderPricingService.assertMemberEligibleQuantities(
             tx,
             org.id,
             orderItemsData,
-            userId,
+            memberId,
           );
 
         const now = new Date();
@@ -1023,7 +1062,7 @@ export class OrdersService {
             orderStatus: 'OrderPaymentDue',
             confirmationNumber,
             subtotal: subtotal.toFixed(2),
-            userId,
+            userId: buyerId,
             partySize: isDineIn ? dto.partySize : null,
             pickupTime,
             sharedCartId: sharedCartOrder?.sharedCartId ?? null,
@@ -1059,7 +1098,7 @@ export class OrdersService {
             coupon: applied.coupon,
             orderId,
             userCouponId: applied.userCouponId,
-            userId,
+            userId: memberId,
           });
 
         const items = await tx
@@ -1135,6 +1174,20 @@ export class OrdersService {
       } satisfies LowStockReachedEvent);
 
     return this.findOrderReceipt(org.id, result.id);
+  }
+
+  private async findVerifiedMemberId(email: string): Promise<string | null> {
+    const [found] = await this.db
+      .select({ id: user.id })
+      .from(user)
+      .where(
+        and(
+          eq(user.email, email.toLowerCase()),
+          eq(user.emailVerified, true),
+          notBanned(new Date()),
+        ),
+      );
+    return found?.id ?? null;
   }
 
   // 要在鎖住門市列的 transaction 內呼叫，兩張訂單才不會拿到同一號
@@ -1479,7 +1532,7 @@ export class OrdersService {
         orderBy: [desc(order.createdAt), desc(order.id)],
         limit,
         offset,
-        columns: ORDER_RECEIPT_COLUMNS,
+        columns: { ...ORDER_RECEIPT_COLUMNS, tabletDeviceId: true },
         with: {
           invoices: { columns: ORDER_RECEIPT_INVOICE_COLUMNS },
           items: true,
@@ -1520,8 +1573,12 @@ export class OrdersService {
     ]);
 
     return {
-      data: data.map((found) => ({
-        ...toActiveInvoice(found),
+      data: data.map(({ tabletDeviceId, ...found }) => ({
+        ...toActiveInvoice(
+          tabletDeviceId
+            ? { ...found, invoices: found.invoices.map(withoutInvoiceBuyer) }
+            : found,
+        ),
         cancellableUntil: refundSummaries.has(found.id)
           ? null
           : cancellableUntilOf(found),
@@ -1549,7 +1606,11 @@ export class OrdersService {
   ): Promise<OrderReceiptResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
 
-    const receipt = await this.findOrderReceipt(org.id, orderId);
+    const receipt = await this.findOrderReceipt(
+      org.id,
+      orderId,
+      isValidOrderAccessToken(orderId, accessToken) ? null : viewer?.id,
+    );
 
     const found = await this.findOrderAccess(orderId);
     if (!found || !(await this.canReadOrder(found, viewer, accessToken)))

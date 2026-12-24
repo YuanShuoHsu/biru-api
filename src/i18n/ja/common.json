@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "延長期間は重複できません。1 期間は連続する 3 か月です。",
     "overlappingShift": "既存シフトと重複しています。",
     "overtimeAgreementRequired": "時間外労働と休息日出勤には労働組合または労使会議の同意が必要です。先に勤怠設定で同意日を入力してください。",
+    "overtimeStarted": "残業がすでに始まっているため、取り消せません。",
     "parentalChildExists": "同じ識別番号の子どもが登録済みです。既存情報を選択してください。",
     "parentalChildInUse": "この子どもの情報は事由別休暇枠で使用されているため削除できません。",
     "parentalChildMismatch": "子どもの情報が従業員または生年月日と一致しません。",
@@ -563,7 +564,7 @@
     "idempotencyConflict": "注文内容が変更されました。もう一度送信してください。",
     "inStoreQrCodeRequired": "店内の QR コードを読み取ってご注文ください",
     "invalidTable": "テーブルの QR コードが無効です。テーブルの QR コードを読み取り直してください",
-    "invoicePrinterNotConfigured": "インボイスプリンターが設定されていないため、明細を印刷できません",
+    "invoicePrinterNotConfigured": "インボイスプリンターが設定されていないため、印刷できません",
     "invoicePrinterOffline": "インボイスプリンターがオフラインです。電源とネットワークを確認してからもう一度お試しください",
     "memberEligibleQuantityExceeded": "「{name}」はお一人様1日 {maxValue} 個までです。本日はすでに {purchased} 個ご購入済みのため、あと {remaining} 個ご購入いただけます",
     "menuChanged": "メニューが更新されました。カートの内容をご確認ください",
@@ -606,7 +607,7 @@
     "prepaidTicketMembersOnly": "前売り券を使用するにはログインしてください",
     "prepaidTicketsInsufficient": "「{name}」に使用できる前売り券が足りません。使用枚数を減らしてください",
     "qrCardPdfTooLong": "店舗名が長すぎて、QRコードがカードに収まりません。店舗名を短くしてからもう一度お試しください",
-    "qrCardPdfUnsupportedCharacter": "QRカードPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
+    "qrCardPdfUnsupportedCharacter": "QRカードに印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
     "statusChanged": "注文のステータスが変更されました。ページを更新してもう一度お試しください",
     "tableNumberOutOfRange": "テーブル番号は 1 から店内テーブル数までの範囲で指定してください"
   },
@@ -641,6 +642,7 @@
     "unavailable": "この店舗では現在この前売り券プランを購入できません"
   },
   "qrCards": {
+    "scanForDrinkLabels": "飲料の表示情報はこちら",
     "scanToJoinWaitlist": "QRコードを読み取って順番待ちに登録",
     "scanToOrder": "QRコードを読み取って注文",
     "table": "テーブル {tableNumber}",
@@ -1064,7 +1066,9 @@
     "tabletPairingNotFound": "ペアリングのリクエストが見つからないか、有効期限が切れています。タブレットで新しいコードを表示してください",
     "tabletNotFound": "タブレットが見つからないか、すでに解除されています",
     "tabletNotPaired": "このタブレットはペアリングされていません。もう一度ペアリングしてください",
-    "tabletPurposeNotAllowed": "このタブレットはこの用途に使えません"
+    "tabletPurposeNotAllowed": "このタブレットはこの用途に使えません",
+    "tabletMemberGrantInvalid": "会員確認の有効期限が切れたか、使用済みです。もう一度会員を確認してください",
+    "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください"
   },
   "waitlist": {
     "guest": {
