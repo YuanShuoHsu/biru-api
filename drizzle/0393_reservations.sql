@@ -41,6 +41,7 @@ CREATE TABLE "reservation" (
 	"kept_at" timestamp with time zone,
 	"seated_at" timestamp with time zone,
 	"reminded_at" timestamp with time zone,
+	"table_in_use_notified_at" timestamp with time zone,
 	"ended_at" timestamp with time zone,
 	"idempotency_key" text,
 	"created_at" timestamp DEFAULT now() NOT NULL,
