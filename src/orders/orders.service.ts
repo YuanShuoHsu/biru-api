@@ -1278,14 +1278,14 @@ export class OrdersService {
       this.db.select({ total: count() }).from(order).where(where),
     ]);
 
-    const refundedAmounts = await this.findRefundedAmounts(
+    const refundSummaries = await this.findRefundSummaries(
       data.map(({ id }) => id),
     );
 
     return {
       data: data.map((found) => ({
         ...toAdminOrderWithInvoice(found),
-        refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
+        refundedAmount: refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
       })),
       total,
     };
@@ -1324,7 +1324,7 @@ export class OrdersService {
         max: ORDER_EXPORT_MAX_ROWS.toLocaleString('en'),
       });
 
-    const refundedAmounts = await this.findRefundedAmounts(
+    const refundSummaries = await this.findRefundSummaries(
       rows.map(({ id }) => id),
     );
 
@@ -1360,7 +1360,7 @@ export class OrdersService {
 
     return rows.map(({ id, ...row }) => ({
       ...row,
-      refundedAmount: refundedAmounts.get(id) ?? '0.00',
+      refundedAmount: refundSummaries.get(id)?.refundedAmount ?? '0.00',
     }));
   }
 
