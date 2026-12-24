@@ -823,7 +823,12 @@ export class MailsService {
     status = 'approved',
   }: {
     recipient: { email: string; lang: Language };
-    direction: 'submitted' | 'reviewed';
+    direction:
+      | 'submitted'
+      | 'reviewed'
+      | 'revocation_requested'
+      | 'revocation_approved'
+      | 'revocation_rejected';
     kind: AttendanceNotificationKind;
     employeeName: string;
     organizationName: string;
@@ -880,10 +885,12 @@ export class MailsService {
         productName,
         reason:
           reason &&
-          this.i18n.t('mail.attendance_notification.reason', {
-            args: { reason },
-            lang,
-          }),
+          this.i18n.t(
+            direction === 'revocation_requested'
+              ? 'mail.attendance_notification.revocation_reason'
+              : 'mail.attendance_notification.reason',
+            { args: { reason }, lang },
+          ),
         salutation: this.i18n.t(
           'mail.attendance_notification.salutation',
           translate,

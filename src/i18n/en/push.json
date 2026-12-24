@@ -77,6 +77,18 @@
     "title": "{organizationName}: your {requestName} request was {result}",
     "body": "{reviewerName} reviewed your {requestName} request ({period})."
   },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}: {reviewerName} proposed revoking your overtime",
+    "body": "{period}. It is only revoked if you agree. Without a reply, the overtime goes ahead."
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}: {employeeName} agreed to revoke the overtime",
+    "body": "{period}. The overtime is now cancelled."
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}: {employeeName} declined to revoke the overtime",
+    "body": "{period}. The overtime stays in effect."
+  },
   "attendance_shifts_published": {
     "title": "{organizationName}: your new schedule is out",
     "body": "{period}. Number of shifts: {shiftCount}."

@@ -77,6 +77,18 @@
     "title": "{organizationName}: {requestName} 신청 결과 - {result}",
     "body": "{reviewerName} 님이 {requestName} 신청({period})을 검토했습니다."
   },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}: {reviewerName} 님이 초과 근무 철회를 제안했습니다",
+    "body": "기간: {period}. 동의해야만 철회되며, 답변하지 않으면 초과 근무가 그대로 유지됩니다."
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의했습니다",
+    "body": "기간: {period}. 이 초과 근무는 취소되었습니다."
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의하지 않았습니다",
+    "body": "기간: {period}. 초과 근무가 그대로 유지됩니다."
+  },
   "attendance_shifts_published": {
     "title": "{organizationName}: 새 근무표가 게시되었습니다",
     "body": "{period}, 근무 {shiftCount}회입니다."

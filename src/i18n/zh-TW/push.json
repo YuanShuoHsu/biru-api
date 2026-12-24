@@ -77,6 +77,18 @@
     "title": "{organizationName}：您的{requestName}申請{result}",
     "body": "{reviewerName} 已審核您的{requestName}申請（{period}）。"
   },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}：{reviewerName} 提議撤銷您的加班",
+    "body": "期間 {period}。您同意後才會撤銷，沒有回覆就照原本的加班進行。"
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}：{employeeName} 同意撤銷加班",
+    "body": "期間 {period}，這筆加班已經取消。"
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}：{employeeName} 不同意撤銷加班",
+    "body": "期間 {period}，請照原本的加班安排。"
+  },
   "attendance_shifts_published": {
     "title": "{organizationName}：新的班表已發布",
     "body": "{period}，共 {shiftCount} 個班。"

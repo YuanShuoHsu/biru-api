@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "延長期間は重複できません。1 期間は連続する 3 か月です。",
     "overlappingShift": "既存シフトと重複しています。",
     "overtimeAgreementRequired": "時間外労働と休息日出勤には労働組合または労使会議の同意が必要です。先に勤怠設定で同意日を入力してください。",
+    "overtimeRevocationPending": "管理者がこの残業の取り消しを提案しています。先に同意するかどうかを回答してください。",
     "overtimeStarted": "残業がすでに始まっているため、取り消せません。",
     "parentalChildExists": "同じ識別番号の子どもが登録済みです。既存情報を選択してください。",
     "parentalChildInUse": "この子どもの情報は事由別休暇枠で使用されているため削除できません。",
