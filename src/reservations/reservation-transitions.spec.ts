@@ -31,27 +31,37 @@ describe('staff transitions', () => {
     ]);
   });
 
-  it('do not seat a reservation of a later day or one that has ended', () => {
+  it('do not seat a reservation of a later day', () => {
     expect(
       staffTransitions(
         reservation('booked'),
         new Date('2026-12-19T12:00:00+08:00'),
       ),
     ).toEqual(['cancelled']);
+  });
+
+  it('let staff correct a no-show or a missed check-in after the reservation ends', () => {
     expect(staffTransitions(reservation('booked'), at('14:00'))).toEqual([
+      'seated',
       'noShow',
       'cancelled',
     ]);
-  });
-
-  it('let staff undo a mistaken no-show or seating until the reservation ends', () => {
     expect(staffTransitions(reservation('noShow'), at('12:30'))).toEqual([
       'seated',
     ]);
+    expect(
+      staffTransitions(
+        reservation('noShow'),
+        new Date('2027-01-05T12:00:00+08:00'),
+      ),
+    ).toEqual(['seated']);
+  });
+
+  it('let staff undo a mistaken seating until the reservation ends', () => {
     expect(staffTransitions(reservation('seated'), at('12:30'))).toEqual([
       'booked',
     ]);
-    expect(staffTransitions(reservation('noShow'), at('14:00'))).toEqual([]);
+    expect(staffTransitions(reservation('seated'), at('14:00'))).toEqual([]);
     expect(staffTransitions(reservation('cancelled'), at('12:30'))).toEqual([]);
   });
 });
