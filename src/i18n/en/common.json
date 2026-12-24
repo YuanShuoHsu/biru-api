@@ -261,6 +261,15 @@
     "batchNotFound": "This deleted record could not be found. It may be past its retention period.",
     "restoreRevokedPlatformAdmin": "Can't restore: this member joined as a platform admin, and that user is no longer a platform admin."
   },
+  "diningTables": {
+    "diningTableCombinationNotFound": "The table combination wasn't found. It may have been deleted",
+    "diningTableCombinationTaken": "This table combination already exists",
+    "diningTableHasReservations": "These tables still have {count} unfinished reservations. Move them to other tables or cancel them before deleting",
+    "diningTableNotFound": "The table wasn't found. It may have been deleted",
+    "diningTableNumberTaken": "Table number {tableNumbers} already exists",
+    "diningTableNumberUnknown": "This store has no table number {tableNumbers}",
+    "diningTablePartySizeInvalid": "The minimum party size can't be larger than the maximum"
+  },
   "donateCodes": {
     "listUnavailable": "The donation code list is unavailable right now. Please try again later or choose another invoice type."
   },
@@ -1029,6 +1038,17 @@
       "other": "Other",
       "spilled": "Spilled"
     }
+  },
+  "reservations": {
+    "reservationCheckInUnavailable": "There is no reservation to check in at this table right now. Please ask our staff",
+    "reservationLimitReached": "You can hold up to 2 upcoming reservations. Please cancel one first",
+    "reservationNotFound": "The reservation wasn't found",
+    "reservationNotModifiable": "Reservations can't be changed within 2 hours of the start time or after they end",
+    "reservationSameDayExists": "You already have a reservation at this store on that day. You can change it instead",
+    "reservationSlotFull": "Online reservations for this time are full. Please pick another time or party size, or join the waitlist at the store",
+    "reservationSlotUnavailable": "This time can't be reserved. Please choose again",
+    "reservationSuspended": "Online reservations are paused for you because of missed reservations. You can still join the waitlist at the store and order",
+    "reservationTransitionInvalid": "This reservation has changed. Please refresh the page"
   },
   "sharedCarts": {
     "anonymousNickname": "Anonymous {animal}",

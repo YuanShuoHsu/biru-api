@@ -377,6 +377,15 @@ export type I18nTranslations = {
             "batchNotFound": string;
             "restoreRevokedPlatformAdmin": string;
         };
+        "diningTables": {
+            "diningTableCombinationNotFound": string;
+            "diningTableCombinationTaken": string;
+            "diningTableHasReservations": string;
+            "diningTableNotFound": string;
+            "diningTableNumberTaken": string;
+            "diningTableNumberUnknown": string;
+            "diningTablePartySizeInvalid": string;
+        };
         "donateCodes": {
             "listUnavailable": string;
         };
@@ -1145,6 +1154,17 @@ export type I18nTranslations = {
                 "other": string;
                 "spilled": string;
             };
+        };
+        "reservations": {
+            "reservationCheckInUnavailable": string;
+            "reservationLimitReached": string;
+            "reservationNotFound": string;
+            "reservationNotModifiable": string;
+            "reservationSameDayExists": string;
+            "reservationSlotFull": string;
+            "reservationSlotUnavailable": string;
+            "reservationSuspended": string;
+            "reservationTransitionInvalid": string;
         };
         "sharedCarts": {
             "anonymousNickname": string;

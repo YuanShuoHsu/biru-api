@@ -2819,8 +2819,22 @@
     {
       "idx": 402,
       "version": "7",
+      "when": 1798113826014,
+      "tag": "0402_reservations",
+      "breakpoints": true
+    },
+    {
+      "idx": 403,
+      "version": "7",
+      "when": 1798113826015,
+      "tag": "0403_skip_two_factor_copies",
+      "breakpoints": true
+    },
+    {
+      "idx": 404,
+      "version": "7",
       "when": 1798118344636,
-      "tag": "0402_coupon_member_tier_gift",
+      "tag": "0404_coupon_member_tier_gift",
       "breakpoints": true
     }
   ]
