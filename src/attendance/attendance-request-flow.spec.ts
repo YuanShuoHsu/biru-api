@@ -35,6 +35,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
   let service: AttendanceRequestsService;
   let shifts: AttendanceShiftsService;
   let parental: AttendanceParentalService;
+  let leaves: AttendanceLeavesService;
 
   beforeAll(async () => {
     client = createPGlite();
@@ -42,10 +43,11 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     await migrate(db as never, { migrationsFolder: './drizzle' });
     shifts = new AttendanceShiftsService(db);
     parental = new AttendanceParentalService(db, new EventEmitter2());
+    leaves = new AttendanceLeavesService(db);
     service = new AttendanceRequestsService(
       db,
       shifts,
-      new AttendanceLeavesService(db),
+      leaves,
       new EventEmitter2(),
     );
   }, 60_000);
@@ -303,6 +305,71 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
       expect(rows).toEqual([
         { employee_id: 'amy', granted_minutes: 8 * DAY_MINUTES },
       ]);
+    });
+
+    it('10/1 後仍在請假期間的婚假重新儲存後改為 14 天，8 天已請完的不補', async () => {
+      const leaveCase = {
+        employeeId: 'amy',
+        endsAt: at('2026-11-20', '00:00'),
+        eventDate: at('2026-08-20', '00:00'),
+        extensionAgreed: false,
+        leaveTypeId: 'marriage',
+        reason: '結婚',
+        reference: '結婚登記',
+        startsAt: at('2026-08-20', '00:00'),
+      };
+      const { id } = await leaves.createLeaveCase(owner, leaveCase);
+      await client.query(
+        `update attendance_leave_case set granted_minutes = $2 where id = $1`,
+        [id, 8 * DAY_MINUTES],
+      );
+      await client.query(
+        `insert into attendance_request (id, organization_id, employee_id, kind, status, starts_at, ends_at, reason, leave_type_id, leave_case_id, leave_minutes)
+         values ('used', 'org', 'amy', 'leave', 'approved', $1, $2, '結婚', 'marriage', $3, $4)`,
+        [
+          at('2026-09-01', '09:00'),
+          at('2026-09-10', '17:00'),
+          id,
+          7 * DAY_MINUTES,
+        ],
+      );
+      await client.exec(
+        `insert into payroll_statement (id, organization_id, employee_id, employee_name, month, idempotency_key, status, snapshot, reason, created_by, paid_on)
+         values ('september', 'org', 'amy', 'Amy', '2026-09', 'september', 'published', '{}', '', 'owner', '2026-10-05')`,
+      );
+      await expect(
+        leaves.updateLeaveCase(owner, id, leaveCase),
+      ).resolves.toMatchObject({ grantedMinutes: 14 * DAY_MINUTES });
+
+      await client.query(
+        `update attendance_leave_case set granted_minutes = $2 where id = $1`,
+        [id, 8 * DAY_MINUTES],
+      );
+      await client.query(
+        `update attendance_request set leave_minutes = $1 where id = 'used'`,
+        [8 * DAY_MINUTES],
+      );
+      await expect(
+        leaves.updateLeaveCase(owner, id, leaveCase),
+      ).resolves.toMatchObject({ grantedMinutes: 8 * DAY_MINUTES });
+    });
+
+    it('婚假要在結婚後 3 個月內請完，雇主同意後放寬到 1 年', async () => {
+      const leaveCase = {
+        employeeId: 'amy',
+        endsAt: at('2027-10-15', '00:00'),
+        eventDate: at('2026-10-15', '00:00'),
+        leaveTypeId: 'marriage',
+        reason: '結婚',
+        reference: '結婚登記',
+        startsAt: at('2026-10-15', '00:00'),
+      };
+      await expect(
+        leaves.createLeaveCase(owner, leaveCase),
+      ).rejects.toMatchObject(failsWith('invalidLeaveCase'));
+      await expect(
+        leaves.createLeaveCase(owner, { ...leaveCase, extensionAgreed: true }),
+      ).resolves.toMatchObject({ grantedMinutes: 14 * DAY_MINUTES });
     });
 
     it('員工只看得到自己的申請', async () => {
