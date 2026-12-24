@@ -197,6 +197,63 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}：订位成功",
+      "title": "订位成功",
+      "intro": "您已在 {organizationName} 完成线上订位。",
+      "action": "查看订位"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}：订位已更新",
+      "title": "订位已更新",
+      "intro": "您在 {organizationName} 的订位已改成以下内容，桌号可能和原本不同。",
+      "action": "查看订位"
+    },
+    "reminded": {
+      "subject": "{organizationName}：{time} 的订位快到了",
+      "title": "订位快到了",
+      "intro": "提醒您在 {organizationName} 的订位。请点击下方按钮回复会准时到，或取消订位。",
+      "action": "保留或取消订位"
+    },
+    "cancelled": {
+      "subject": "{organizationName}：订位已取消",
+      "title": "订位已取消",
+      "intro": {
+        "customer": "您已取消在 {organizationName} 的订位。",
+        "staff": "{organizationName} 已取消您的订位。如需用餐，欢迎重新订位或到现场候位。",
+        "storeClosed": "{organizationName} 当天因特殊营业时间不营业，您的订位已取消，给您带来不便，敬请谅解。"
+      },
+      "action": "查看订位"
+    },
+    "noShow": {
+      "subject": "{organizationName}：订位未到通知",
+      "title": "订位未到",
+      "intro": "您在 {organizationName} 的订位没有报到入座，桌位已释出。",
+      "action": "查看订位"
+    },
+    "details": {
+      "party_size": "人数",
+      "party_size_value": "{partySize} 位",
+      "tables": "桌号",
+      "time": "时间"
+    },
+    "notes": {
+      "changes": "开始前 2 小时内不能修改订位。不能来时请先取消；开始前 60 分钟内取消会记 0.5 次未到。",
+      "check_in": "到店后请直接到订位的桌子，扫桌上的二维码入座；开始前 15 分钟起可以入座。",
+      "dining_group": "2 人以上团体，客满时限 2 小时。",
+      "dining_single": "个人用餐不限时（客满或座位有预约时，可能会请您换到其他空位）。",
+      "hold": "迟到会保留 10 分钟，到 {heldUntil}。",
+      "store": "门店说明：{note}"
+    },
+    "penalty": {
+      "counted": "这次记 {points} 次未到，最近 12 个月累计 {score} 次。",
+      "rules": "累计满 2 次会暂停线上订位 1 个月，满 3 次以上每次暂停 3 个月。现场候位与点餐不受影响。",
+      "suspended": "您的线上订位暂停到 {suspendedUntil}。现场候位与点餐不受影响。"
+    },
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "order_store_closed": {
     "subject": "{organizationName}：订单 {orderNumber} 已取消并退款",
     "title": "订单已取消并退款",

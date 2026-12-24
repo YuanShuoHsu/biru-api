@@ -34,17 +34,22 @@ import {
   organization,
   type MemberRole,
 } from '../db/schema/organizations.js';
+import type { ReservationCancelReason } from '../db/schema/reservations.js';
 import { user, type User } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   MAINTENANCE_REMINDER_DAYS,
   servingsReached,
 } from '../equipment/maintenance-due.js';
-import { I18nTranslations } from '../generated/i18n.generated.js';
+import type {
+  I18nPath,
+  I18nTranslations,
+} from '../generated/i18n.generated.js';
 import { getRefundChannel } from '../orders/order-transitions.js';
 import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
 import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
+import { GROUP_PARTY_SIZE } from '../reservations/reservation-rules.js';
 import { UAParser } from 'ua-parser-js';
 
 import { SendTestEmailDto } from './dto/send-test-email.dto.js';
@@ -2620,6 +2625,170 @@ export class MailsService {
         trouble_hint: this.i18n.t(
           'mail.waitlist_notification.trouble_hint',
           options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendReservationNotification({
+    cancelReason,
+    email,
+    endAt,
+    heldUntil,
+    kind,
+    lang: recipientLang,
+    organizationName,
+    partySize,
+    path,
+    penalty,
+    startAt,
+    storeNote,
+    tableNumbers,
+  }: {
+    cancelReason: ReservationCancelReason | null;
+    email: string;
+    endAt: Date;
+    heldUntil: Date;
+    kind: 'booked' | 'cancelled' | 'noShow' | 'reminded' | 'rescheduled';
+    lang: Language;
+    organizationName: string;
+    partySize: number;
+    path: string;
+    penalty: {
+      points: number;
+      score: number;
+      suspendedUntil: Date | null;
+    } | null;
+    startAt: Date;
+    storeNote: string | null;
+    tableNumbers: number[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const number = new Intl.NumberFormat(lang);
+    const time = new Intl.DateTimeFormat(lang, {
+      hour: '2-digit',
+      hourCycle: 'h23',
+      minute: '2-digit',
+      timeZone: PLATFORM_TIMEZONE,
+    });
+    const dateTime = new Intl.DateTimeFormat(lang, {
+      day: 'numeric',
+      hour: '2-digit',
+      hourCycle: 'h23',
+      minute: '2-digit',
+      month: 'long',
+      timeZone: PLATFORM_TIMEZONE,
+      weekday: 'short',
+      year: 'numeric',
+    });
+    const translate = {
+      args: {
+        heldUntil: time.format(heldUntil),
+        note: storeNote,
+        organizationName,
+        partySize,
+        points: penalty && number.format(penalty.points),
+        productName,
+        score: penalty && number.format(penalty.score),
+        suspendedUntil:
+          penalty?.suspendedUntil && dateTime.format(penalty.suspendedUntil),
+        time: time.format(startAt),
+      },
+      lang,
+    };
+    const upcoming = kind !== 'cancelled' && kind !== 'noShow';
+    const notes: I18nPath[] = upcoming
+      ? [
+          'mail.reservation_notification.notes.hold',
+          'mail.reservation_notification.notes.check_in',
+          partySize >= GROUP_PARTY_SIZE
+            ? 'mail.reservation_notification.notes.dining_group'
+            : 'mail.reservation_notification.notes.dining_single',
+          'mail.reservation_notification.notes.changes',
+        ]
+      : [
+          ...(storeNote
+            ? (['mail.reservation_notification.notes.store'] as const)
+            : []),
+          ...(penalty
+            ? ([
+                'mail.reservation_notification.penalty.counted',
+                penalty.suspendedUntil
+                  ? 'mail.reservation_notification.penalty.suspended'
+                  : 'mail.reservation_notification.penalty.rules',
+              ] as const)
+            : []),
+        ];
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t(
+        `mail.reservation_notification.${kind}.subject`,
+        translate,
+      ),
+      template: 'reservation-notification',
+      context: {
+        action: this.i18n.t(
+          `mail.reservation_notification.${kind}.action`,
+          translate,
+        ),
+        details: [
+          {
+            label: this.i18n.t(
+              'mail.reservation_notification.details.time',
+              translate,
+            ),
+            value: dateTime.formatRange(
+              startAt,
+              partySize >= GROUP_PARTY_SIZE ? endAt : startAt,
+            ),
+          },
+          {
+            label: this.i18n.t(
+              'mail.reservation_notification.details.party_size',
+              translate,
+            ),
+            value: this.i18n.t(
+              'mail.reservation_notification.details.party_size_value',
+              translate,
+            ),
+          },
+          ...(upcoming
+            ? [
+                {
+                  label: this.i18n.t(
+                    'mail.reservation_notification.details.tables',
+                    translate,
+                  ),
+                  value: tableNumbers.join('＋'),
+                },
+              ]
+            : []),
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t(
+          kind === 'cancelled'
+            ? `mail.reservation_notification.cancelled.intro.${cancelReason ?? 'staff'}`
+            : `mail.reservation_notification.${kind}.intro`,
+          translate,
+        ),
+        notes: notes.map((note) => this.i18n.t(note, translate)),
+        productName,
+        salutation: this.i18n.t(
+          'mail.reservation_notification.salutation',
+          translate,
+        ),
+        title: this.i18n.t(
+          `mail.reservation_notification.${kind}.title`,
+          translate,
+        ),
+        trouble_hint: this.i18n.t(
+          'mail.reservation_notification.trouble_hint',
+          translate,
         ),
         url,
       },

@@ -125,6 +125,11 @@ export const exceededHoldingLimit = (
 export const canModifyReservation = (startAt: Date, now: Date): boolean =>
   startAt.getTime() - now.getTime() >= BOOKING_LEAD_MINUTES * MINUTE_MS;
 
+/** 提醒時間前才剛成立或改期的訂位，那封信就已經提醒過，不再寄一封 */
+export const needsReminder = (startAt: Date, now: Date): boolean =>
+  startAt.getTime() - now.getTime() >
+  (REMINDER_LEAD_MINUTES + SLOT_INTERVAL_MINUTES) * MINUTE_MS;
+
 export const checkInOpensAt = (startAt: Date): Date =>
   new Date(startAt.getTime() - CHECK_IN_OPENS_MINUTES * MINUTE_MS);
 

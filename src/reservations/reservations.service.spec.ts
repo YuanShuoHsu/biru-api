@@ -477,4 +477,87 @@ describe('ReservationsService（PGlite）', () => {
       });
     });
   });
+
+  describe('提醒', () => {
+    it('到了開始前 2 小時標記一次；才剛成立的不再提醒', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      vi.setSystemTime(at('2026-12-20T09:59'));
+      await expect(service.claimDueReminders()).resolves.toEqual([]);
+
+      vi.setSystemTime(at('2026-12-20T10:00'));
+      await book('2026-12-20T12:30', { userId: 'u2' });
+      await expect(service.claimDueReminders()).resolves.toEqual([id]);
+
+      vi.setSystemTime(at('2026-12-20T10:31'));
+      await expect(service.claimDueReminders()).resolves.toEqual([]);
+    });
+
+    it('已取消或當天臨時公休的不提醒', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      await service.cancel('biru', 'u1', id);
+      await book('2026-12-20T12:00', { userId: 'u2' });
+      await client.exec(`
+        insert into organization_special_hours (id, organization_id, valid_from, valid_through)
+        values ('closed', 'org', '2026-12-20', '2026-12-20');
+      `);
+      vi.setSystemTime(at('2026-12-20T10:30'));
+
+      await expect(service.claimDueReminders()).resolves.toEqual([]);
+    });
+
+    it('改到別的時間後重新提醒', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      await service.update('biru', 'u1', id, {
+        startAt: at('2026-12-21T12:00').toISOString(),
+      });
+      vi.setSystemTime(at('2026-12-21T10:00'));
+
+      await expect(service.claimDueReminders()).resolves.toEqual([id]);
+    });
+  });
+
+  describe('未到記點', () => {
+    it('回傳這筆記幾次、累計幾次與暫停到何時；沒有記點的為 null', async () => {
+      await incident('i1', '2026-12-01T12:00:00+08:00');
+      const { id } = await book('2026-12-20T12:00');
+      await expect(service.findPenalty('u1', id)).resolves.toBeNull();
+
+      vi.setSystemTime(at('2026-12-20T11:30'));
+      await service.cancel('biru', 'u1', id);
+      await expect(service.findPenalty('u1', id)).resolves.toEqual({
+        points: 0.5,
+        score: 1.5,
+        suspendedUntil: null,
+      });
+
+      await incident('i2', '2026-12-20T11:30:00+08:00');
+      await expect(service.findPenalty('u1', 'i2')).resolves.toEqual({
+        points: 1,
+        score: 2.5,
+        suspendedUntil: at('2027-01-20T11:30'),
+      });
+    });
+  });
+
+  it('結束滿 30 天後清除姓名、電話、備註與異動紀錄中的同欄位', async () => {
+    const { id } = await book('2026-12-20T12:00');
+    await book('2026-12-20T15:00', { userId: 'u2' });
+    await client.query(
+      `insert into audit_log (id, actor_name, actor_email, organization_id, resource, resource_id, action, changes, created_at)
+       values ('a1', 'Owner', 'owner@example.com', 'org', 'reservation', $1, 'update', '{"note":{"before":null,"after":"x"},"status":{"before":"booked","after":"seated"}}', now())`,
+      [id],
+    );
+    vi.setSystemTime(at('2027-01-19T14:30'));
+
+    await expect(service.erasePersonalData()).resolves.toBe(1);
+    await expect(service.erasePersonalData()).resolves.toBe(0);
+    await expect(service.findOwn('biru', 'u1', id)).resolves.toMatchObject({
+      name: null,
+      partySize: 2,
+      phoneNumber: null,
+    });
+    expect((await client.query('select changes from audit_log')).rows).toEqual([
+      { changes: { status: { after: 'seated', before: 'booked' } } },
+    ]);
+  });
 });

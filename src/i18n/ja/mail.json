@@ -197,6 +197,63 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}：ご予約が完了しました",
+      "title": "ご予約が完了しました",
+      "intro": "{organizationName} のオンライン予約が完了しました。",
+      "action": "予約を確認する"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}：ご予約を変更しました",
+      "title": "ご予約を変更しました",
+      "intro": "{organizationName} のご予約を以下の内容に変更しました。テーブル番号が変わっている場合があります。",
+      "action": "予約を確認する"
+    },
+    "reminded": {
+      "subject": "{organizationName}：{time} のご予約が近づいています",
+      "title": "ご予約が近づいています",
+      "intro": "{organizationName} のご予約のお知らせです。下のボタンから、ご来店の確認またはキャンセルをお願いします。",
+      "action": "来店を確認・キャンセルする"
+    },
+    "cancelled": {
+      "subject": "{organizationName}：ご予約をキャンセルしました",
+      "title": "ご予約をキャンセルしました",
+      "intro": {
+        "customer": "{organizationName} のご予約をキャンセルしました。",
+        "staff": "{organizationName} がお客様のご予約をキャンセルしました。お食事をご希望の場合は、再度ご予約いただくか、店頭で順番待ちをご利用ください。",
+        "storeClosed": "{organizationName} は当日、特別営業時間のため営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
+      },
+      "action": "予約を確認する"
+    },
+    "noShow": {
+      "subject": "{organizationName}：ご来店が確認できませんでした",
+      "title": "ご来店が確認できませんでした",
+      "intro": "{organizationName} のご予約はチェックインがなかったため、テーブルを開放しました。",
+      "action": "予約を確認する"
+    },
+    "details": {
+      "party_size": "人数",
+      "party_size_value": "{partySize} 名",
+      "tables": "テーブル番号",
+      "time": "日時"
+    },
+    "notes": {
+      "changes": "開始 2 時間前を過ぎるとご予約を変更できません。ご来店いただけない場合はキャンセルしてください。開始 60 分前以降のキャンセルは、未来店 0.5 回として数えます。",
+      "check_in": "ご来店後は、ご予約のテーブルへ直接お越しいただき、テーブルの QR コードを読み取ってご着席ください。開始 15 分前からご着席いただけます。",
+      "dining_group": "2 名様以上は、満席時に 2 時間制となります。",
+      "dining_single": "お一人様のお食事に時間制限はありません（満席時や席にご予約がある場合は、ほかの空席への移動をお願いすることがあります）。",
+      "hold": "遅れる場合は 10 分間、{heldUntil} までお席をお取りします。",
+      "store": "店舗からのお知らせ：{note}"
+    },
+    "penalty": {
+      "counted": "今回は未来店 {points} 回として数えます。直近 12 か月の合計は {score} 回です。",
+      "rules": "合計が 2 回になるとオンライン予約を 1 か月、3 回以上になるとそのたびに 3 か月停止します。店頭の順番待ちとご注文はご利用いただけます。",
+      "suspended": "オンライン予約は {suspendedUntil} まで停止しています。店頭の順番待ちとご注文はご利用いただけます。"
+    },
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "order_store_closed": {
     "subject": "{organizationName}：ご注文 {orderNumber} をキャンセルし返金しました",
     "title": "ご注文をキャンセルし返金しました",
