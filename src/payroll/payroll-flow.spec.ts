@@ -342,6 +342,111 @@ describe('薪資單從試算到發布（PGlite）', () => {
     expect(amounts).not.toHaveProperty('leaveDeduction');
   });
 
+  it('休息日上班中途請病假，請假時段的加成工資給一半', async () => {
+    await hire('amy', '2026-01-01', { salaryCents: '3600000' });
+    await work('amy', '2026-03-02');
+    const shiftId = await work('amy', '2026-03-07', {
+      clocked: ['09:00', '14:00'],
+      dayKind: 'restDay',
+    });
+    await approve(
+      'amy',
+      shiftId,
+      'leave',
+      [at('2026-03-07', '14:00'), at('2026-03-07', '17:00')],
+      'sick',
+    );
+
+    // 勞動部指引的算例，時薪 150 元
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      basePay: 36000,
+      // 2 小時 ×4/3 + 3 小時 ×5/3
+      overtimePay: 1150,
+      // 3 小時 ×5/3 ×1/2
+      dayOffSickPay: 375,
+    });
+  });
+
+  it('國定假日的班整天請病假，加倍的那一份給一半；事假不給', async () => {
+    await hire('amy');
+    await work('amy', '2026-03-02');
+    const shiftId = await work('amy', '2026-03-10', {
+      clocked: null,
+      dayKind: 'holiday',
+    });
+    const leave: [string, string] = [
+      at('2026-03-10', '09:00'),
+      at('2026-03-10', '17:00'),
+    ];
+    await approve('amy', shiftId, 'leave', leave, 'sick');
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      basePay: 48000,
+      dayOffSickPay: 800,
+    });
+
+    await client.exec(
+      `update attendance_request set leave_type_id = 'personal'`,
+    );
+    expect(amountsOf(await draft('amy', '2026-03'))).not.toHaveProperty(
+      'dayOffSickPay',
+    );
+  });
+
+  it('國定假日的短班整天請病假，月薪仍以一日工資的一半計；超過 8 小時的部分照加班倍數', async () => {
+    await hire('amy');
+    await work('amy', '2026-03-02');
+    const short = await work('amy', '2026-03-10', {
+      clocked: null,
+      dayKind: 'holiday',
+      scheduled: ['09:00', '13:00'],
+    });
+    await approve(
+      'amy',
+      short,
+      'leave',
+      [at('2026-03-10', '09:00'), at('2026-03-10', '13:00')],
+      'sick',
+    );
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      dayOffSickPay: 800,
+    });
+
+    await client.exec(`
+      update attendance_shift set ends_at = '2026-03-10T18:00:00+08:00' where day_kind = 'holiday';
+      update attendance_request set ends_at = '2026-03-10T18:00:00+08:00';
+    `);
+    // 一日工資 1,600 元加第 9 小時 200 元 ×4/3，合計的一半
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      dayOffSickPay: 933.33,
+    });
+  });
+
+  it('時薪人員在國定假日的班請病假，本薪之外只加一半', async () => {
+    await hire('amy', '2026-01-01', {
+      salaryCents: '20000',
+      salaryType: 'hourly',
+    });
+    await work('amy', '2026-03-02');
+    const shiftId = await work('amy', '2026-03-10', {
+      clocked: null,
+      dayKind: 'holiday',
+    });
+    await approve(
+      'amy',
+      shiftId,
+      'leave',
+      [at('2026-03-10', '09:00'), at('2026-03-10', '17:00')],
+      'sick',
+    );
+    const { snapshot } = await draft('amy', '2026-03');
+    const cents = (code: string) =>
+      snapshot.lines.find((line) => line.code === code)?.amountCents;
+    expect([cents('basePay'), cents('dayOffSickPay')]).toEqual([
+      '320000',
+      '80000',
+    ]);
+  });
+
   it('病假核准時的給薪比例優於法令，就照該比例給薪', async () => {
     await hire('amy');
     const shiftId = await work('amy', '2026-03-05', { clocked: null });
@@ -445,4 +550,74 @@ describe('薪資單從試算到發布（PGlite）', () => {
       noticePay: 11200,
     });
   });
+
+  it.each([
+    ['月薪，平日全薪', 'monthly', 'workday', 100, [['09:00', '17:00']]],
+    ['月薪，休息日半薪', 'monthly', 'restDay', 50, [['09:00', '17:00']]],
+    ['月薪，國定假日半薪', 'monthly', 'holiday', 50, [['09:00', '17:00']]],
+    [
+      '月薪，國定假日兩頭班',
+      'monthly',
+      'holiday',
+      50,
+      [
+        ['09:00', '13:00'],
+        ['17:00', '21:00'],
+      ],
+    ],
+    ['時薪，平日全薪', 'hourly', 'workday', 100, [['09:00', '17:00']]],
+    ['時薪，休息日半薪', 'hourly', 'restDay', 50, [['09:00', '17:00']]],
+    ['時薪，國定假日十小時', 'hourly', 'holiday', 50, [['09:00', '19:00']]],
+  ] as const)(
+    '%s的病假那天，日數和工資都不計入平均工資',
+    async (_, salaryType, dayKind, paidPercent, shifts) => {
+      await hire('amy', '2026-01-01', {
+        monthlyProration: 'thirtyDays',
+        ...(salaryType === 'hourly' && { salaryCents: '20000', salaryType }),
+      });
+      for (const month of ['2026-01', '2026-02']) {
+        await work('amy', `${month}-02`);
+        await publish('amy', month);
+      }
+      await work('amy', '2026-03-02');
+      for (const [index, [from, to]] of shifts.entries()) {
+        await client.query(
+          `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind)
+           values ($1, 'org', 'amy', $2, $3, $4)`,
+          [
+            `sick-${index}`,
+            at('2026-03-10', from),
+            at('2026-03-10', to),
+            dayKind,
+          ],
+        );
+        await approve(
+          'amy',
+          `sick-${index}`,
+          'leave',
+          [at('2026-03-10', from), at('2026-03-10', to)],
+          'sick',
+        );
+      }
+      if (dayKind !== 'holiday')
+        await client.exec(`delete from statutory_holiday`);
+      await client.exec(
+        `insert into statutory_holiday (date, name) values ('2026-10-10', '國慶日')`,
+      );
+      await client.query(`update attendance_request set paid_percent = $1`, [
+        paidPercent,
+      ]);
+      await publish('amy', '2026-03');
+      await work('amy', '2026-04-01');
+      await client.query(
+        `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+        [at('2026-04-16', '00:00'), at('2026-04-13', '00:00')],
+      );
+
+      expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
+        // 時薪：四天各 1,600 元 ×60% 為日平均工資
+        severancePay: salaryType === 'monthly' ? 6986 : 4191,
+      });
+    },
+  );
 });

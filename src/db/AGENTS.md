@@ -34,6 +34,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `store-layout.ts` — `storeLayout`
 - `tablets.ts` — `tabletDevice`（`credential_hash`：裝置憑證的 SHA-256，撤銷後為 null）、`tabletPairing`（綁定代碼與輪詢密鑰的 SHA-256，10 分鐘到期，不留存到 `deleted_record`）
   — 自己發出的高熵隨機憑證只存 SHA-256，以雜湊直接查 unique 欄位（同 better-auth `one-time-token` 的 `storeToken: "hashed"`）；`isSameToken`（`src/orders/order-qr-token.ts`）只用於 HMAC 簽章與已取出那一列的密鑰。低熵代碼（綁定代碼、OTP）另需到期與限流
+- `member-barcodes.ts` — `memberBarcode`（`code`：條碼內的隨機代碼，重設時換掉，舊條碼就失效）、`memberBarcodeRedemption`（以條碼的 `nonce` 為主鍵，同一組只能核銷一次；保存 12 個月）、`tabletMemberGrant`（平板代會員下單的授權：`cart_hash` 綁住核銷時的購物車，10 分鐘到期、`used_at` 有值即用過，到期後刪除）
 - `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`；`donate-codes.ts` — `donateCode`（最後一次成功抓到的捐贈碼清單，開機時先載入）
   — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
 - `quant.ts` — `quantBot` 與其他 `quant*` 資料表

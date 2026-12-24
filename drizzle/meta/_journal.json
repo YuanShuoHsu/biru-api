@@ -2763,8 +2763,15 @@
     {
       "idx": 394,
       "version": "7",
+      "when": 1798050167801,
+      "tag": "0394_member_barcode",
+      "breakpoints": true
+    },
+    {
+      "idx": 395,
+      "version": "7",
       "when": 1798085255770,
-      "tag": "0394_reservations",
+      "tag": "0395_reservations",
       "breakpoints": true
     }
   ]
