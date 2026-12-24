@@ -32,6 +32,17 @@
     "title": "密碼已變更，{name}！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "on_two_factor_reset": {
+    "action_button": "設定兩步驟驗證",
+    "address": "{productName}",
+    "intro": "管理員已重設您 {productName} 帳號的兩步驟驗證。驗證器應用程式、備用碼與所有通行金鑰都已移除，並已登出所有裝置。請重新登入，再次設定兩步驟驗證。",
+    "preheader": "管理員已重設您 {productName} 帳號的兩步驟驗證。",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "security_notice": "如果您沒有要求重設，請立即<a href=\"{support_url}\">聯繫客服</a>。",
+    "subject": "您的 {productName} 兩步驟驗證已重設",
+    "title": "兩步驟驗證已重設，{name}！",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "organization_invitation": {
     "action_button": "接受邀請",
     "address": "{organizationName}<br />{organizationAddress}",

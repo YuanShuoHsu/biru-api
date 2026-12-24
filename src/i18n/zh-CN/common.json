@@ -1068,6 +1068,11 @@
     "tabletMemberGrantCartChanged": "餐点已变更，请重新确认会员",
     "tabletMemberApprovalNotFound": "这笔核准已过期或已完成，请在平板上重新生成二维码"
   },
+  "users": {
+    "cannotResetOwnTwoFactor": "不能重置自己的两步验证，请由其他平台管理员操作",
+    "nothingToReset": "此账号没有启用两步验证，也没有通行密钥，不需要重置",
+    "userNotFound": "找不到该用户"
+  },
   "waitlist": {
     "guest": {
       "waitlistClosed": "当前非营业时间，暂不开放取号。",

@@ -1068,6 +1068,11 @@
     "tabletMemberGrantCartChanged": "The items have changed. Confirm the member again",
     "tabletMemberApprovalNotFound": "This approval has expired or is already done. Get a new QR code on the tablet"
   },
+  "users": {
+    "cannotResetOwnTwoFactor": "You cannot reset your own two-step verification. Ask another platform admin.",
+    "nothingToReset": "This account has no two-step verification or passkeys to reset.",
+    "userNotFound": "User not found."
+  },
   "waitlist": {
     "guest": {
       "waitlistClosed": "We're closed right now, so the waitlist isn't open.",

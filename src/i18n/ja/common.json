@@ -1068,6 +1068,11 @@
     "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください",
     "tabletMemberApprovalNotFound": "この承認は期限切れか、すでに完了しています。タブレットで QR コードを再発行してください"
   },
+  "users": {
+    "cannotResetOwnTwoFactor": "自分自身の2段階認証はリセットできません。別のプラットフォーム管理者に依頼してください",
+    "nothingToReset": "このアカウントには、リセットする2段階認証もパスキーもありません",
+    "userNotFound": "ユーザーが見つかりません"
+  },
   "waitlist": {
     "guest": {
       "waitlistClosed": "営業時間外のため、受付を停止しています。",
