@@ -66,10 +66,13 @@ export class ImageStorageService {
   }
 
   requireUploaded<T extends string | null | undefined>(
-    kind: ImageKind,
+    kind: ImageKind | readonly ImageKind[],
     image: T,
   ): T {
-    if (typeof image === 'string' && !this.isAllowedUrl(kind, image))
+    if (
+      typeof image === 'string' &&
+      ![kind].flat().some((allowed) => this.isAllowedUrl(allowed, image))
+    )
       throw badRequestError('imageUrlNotAllowed');
 
     return image;

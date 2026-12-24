@@ -1245,10 +1245,18 @@ export class CatalogService {
     return new CatalogService(tx as DrizzleDB, this.imageStorage);
   }
 
-  private requireUploadedMedia(media: CatalogMediaDto[] | undefined) {
+  // 封面和媒體可以互換位置，兩種路徑的圖片都收
+  private requireUploadedImages<T extends string | null | undefined>(
+    kind: 'catalogItem' | 'catalogModifier',
+    cover: T,
+    media: CatalogMediaDto[] | undefined,
+  ): T {
+    const kinds = [kind, 'catalogMedia'] as const;
     media?.forEach(({ image }) =>
-      this.imageStorage.requireUploaded('catalogMedia', image),
+      this.imageStorage.requireUploaded(kinds, image),
     );
+
+    return this.imageStorage.requireUploaded(kinds, cover);
   }
 
   private async validateParentSection(
@@ -1503,8 +1511,7 @@ export class CatalogService {
       }),
       ownerOrganizationId,
     );
-    const image = this.imageStorage.requireUploaded('catalogItem', data.image);
-    this.requireUploadedMedia(media);
+    const image = this.requireUploadedImages('catalogItem', data.image, media);
 
     return this.db
       .transaction(async (tx) => {
@@ -1641,8 +1648,7 @@ export class CatalogService {
     const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
       (field) => data[field] !== undefined,
     );
-    const image = this.imageStorage.requireUploaded('catalogItem', data.image);
-    this.requireUploadedMedia(media);
+    const image = this.requireUploadedImages('catalogItem', data.image, media);
 
     return this.db
       .transaction(async (tx) => {
@@ -2348,11 +2354,11 @@ export class CatalogService {
       found.ownerOrganizationId !== ownerOrganizationId
     )
       throw notFoundError('catalogModifierGroupNotFound');
-    const image = this.imageStorage.requireUploaded(
+    const image = this.requireUploadedImages(
       'catalogModifier',
       data.image,
+      media,
     );
-    this.requireUploadedMedia(media);
 
     return this.db
       .transaction(async (tx) => {
@@ -2452,11 +2458,11 @@ export class CatalogService {
     }: UpdateCatalogModifierDto,
     ownerOrganizationId?: string,
   ): Promise<CatalogModifier & ModifierLinks> {
-    const image = this.imageStorage.requireUploaded(
+    const image = this.requireUploadedImages(
       'catalogModifier',
       data.image,
+      media,
     );
-    this.requireUploadedMedia(media);
 
     return this.db
       .transaction(async (tx) => {

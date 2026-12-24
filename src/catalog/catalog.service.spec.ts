@@ -519,9 +519,41 @@ describe('CatalogService', () => {
       },
     );
 
-    it('只收 catalogMedia 的上傳網址', async () => {
-      for (const image of [
+    it.each<
+      [
+        string,
+        string,
+        (fields: {
+          image?: string;
+          media?: { image: string }[];
+        }) => Promise<{ media: { imageUrl: string }[] }>,
+      ]
+    >([
+      [
+        '品項',
         storedImageUrl('catalogItem'),
+        (fields) => service.updateItem('pictured', fields),
+      ],
+      [
+        '選項',
+        storedImageUrl('catalogModifier'),
+        (fields) => service.updateModifier('pictured-pearl', fields),
+      ],
+    ])('%s的封面可以和媒體互換', async (_label, cover, update) => {
+      await update({ media: upload('a') });
+
+      const swapped = await update({
+        image: photo('a'),
+        media: [{ image: cover }],
+      });
+
+      expect(swapped).toMatchObject({ image: photo('a') });
+      expect(urls(swapped)).toEqual([cover]);
+    });
+
+    it('不收其他種類或外部的圖片網址', async () => {
+      for (const image of [
+        storedImageUrl('banner'),
         'https://example.com/a.png',
       ]) {
         const media = [{ image }];
