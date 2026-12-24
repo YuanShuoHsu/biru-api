@@ -130,6 +130,34 @@ describe('ReservationSlipsService（PGlite）', () => {
       );
     });
 
+    it('跨過午夜還在營業時，不會提早印出當天晚上的', async () => {
+      await client.query(
+        `update organization set opening_hours = 'Mo-Su 18:00-02:00'`,
+      );
+      await addPrinter();
+      await book('tonight', at('20:00', '2026-12-21'), { date: '2026-12-21' });
+
+      await expect(service.enqueueDue(at('00:30', '2026-12-21'))).resolves.toBe(
+        0,
+      );
+      await expect(service.enqueueDue(at('18:00', '2026-12-21'))).resolves.toBe(
+        1,
+      );
+    });
+
+    it('臨時提早打烊時，只印打烊前的', async () => {
+      await addPrinter();
+      await book('kept', at('10:00'));
+      await book('closed', at('16:00'), { tables: [2] });
+      await client.query(
+        `insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours) values ('s', 'org', $1, $1, 'Mo-Su 09:00-13:00')`,
+        [DATE],
+      );
+
+      await expect(service.enqueueDue()).resolves.toBe(1);
+      expect(await jobs()).toEqual([['kept', 'queued']]);
+    });
+
     it('小單作廢後重新排印', async () => {
       await addPrinter();
       await book('r1', at('12:00'));
@@ -189,6 +217,20 @@ describe('ReservationSlipsService（PGlite）', () => {
     });
   });
 
+  it('排印後改到別天的不印，當天再重新排印', async () => {
+    await addPrinter();
+    await book('r1', at('12:00', '2026-12-21'), { date: '2026-12-21' });
+    await client.exec(
+      `insert into reservation_print_job (id, organization_id, reservation_id) values ('stale', 'org', 'r1')`,
+    );
+
+    await expect(service.poll(PRINTER)).resolves.toEqual([]);
+    expect(await jobs()).toEqual([['r1', 'cancelled']]);
+    await expect(service.enqueueDue(at('09:00', '2026-12-21'))).resolves.toBe(
+      1,
+    );
+  });
+
   describe('補印', () => {
     it('再排一張；還在排隊時不重複', async () => {
       await addPrinter();
@@ -211,6 +253,17 @@ describe('ReservationSlipsService（PGlite）', () => {
       await expect(service.findStatuses(['r1'])).resolves.toEqual(
         new Map([['r1', 'pending']]),
       );
+    });
+
+    it('明天的、已經結束的都拒絕', async () => {
+      await addPrinter();
+      await book('tomorrow', at('12:00', '2026-12-21'), { date: '2026-12-21' });
+      await book('ended', at('06:00'), { tables: [2] });
+
+      for (const id of ['tomorrow', 'ended'])
+        await expect(service.reprint('org', id)).rejects.toMatchObject({
+          response: { code: 'reservationTransitionInvalid' },
+        });
     });
 
     it('發票機離線、別間門市或已取消的訂位都拒絕', async () => {
