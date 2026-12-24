@@ -197,6 +197,63 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}: 예약이 완료되었습니다",
+      "title": "예약이 완료되었습니다",
+      "intro": "{organizationName} 온라인 예약이 완료되었습니다.",
+      "action": "예약 보기"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}: 예약이 변경되었습니다",
+      "title": "예약이 변경되었습니다",
+      "intro": "{organizationName} 예약이 아래 내용으로 변경되었습니다. 테이블 번호가 이전과 다를 수 있습니다.",
+      "action": "예약 보기"
+    },
+    "reminded": {
+      "subject": "{organizationName}: {time} 예약이 곧 시작됩니다",
+      "title": "예약이 곧 시작됩니다",
+      "intro": "{organizationName} 예약을 알려 드립니다. 아래 버튼을 눌러 방문 여부를 알려 주시거나 예약을 취소해 주세요.",
+      "action": "예약 유지 또는 취소"
+    },
+    "cancelled": {
+      "subject": "{organizationName}: 예약이 취소되었습니다",
+      "title": "예약이 취소되었습니다",
+      "intro": {
+        "customer": "{organizationName} 예약을 취소하셨습니다.",
+        "staff": "{organizationName}에서 예약을 취소했습니다. 식사를 원하시면 다시 예약하시거나 매장에서 대기 등록을 해 주세요.",
+        "storeClosed": "{organizationName}은(는) 해당 시간에 특별 영업시간으로 영업하지 않아 예약이 취소되었습니다. 불편을 드려 죄송합니다."
+      },
+      "action": "예약 보기"
+    },
+    "noShow": {
+      "subject": "{organizationName}: 예약 미방문 안내",
+      "title": "예약 미방문 안내",
+      "intro": "{organizationName} 예약에 체크인하지 않으셔서 테이블이 해제되었습니다.",
+      "action": "예약 보기"
+    },
+    "details": {
+      "party_size": "인원",
+      "party_size_value": "{partySize}명",
+      "tables": "테이블 번호",
+      "time": "시간"
+    },
+    "notes": {
+      "changes": "시작 2시간 전부터는 예약을 변경할 수 없습니다. 오실 수 없으면 취소해 주세요. 시작 60분 이내에 취소하면 미방문 0.5회로 계산됩니다.",
+      "check_in": "매장에 도착하시면 예약한 테이블로 바로 가서 테이블의 QR 코드를 스캔하고 앉아 주세요. 시작 15분 전부터 앉으실 수 있습니다.",
+      "dining_group": "2인 이상은 만석일 때 이용 시간이 2시간으로 제한됩니다.",
+      "dining_single": "1인 식사는 시간제한이 없습니다(만석이거나 좌석에 예약이 있으면 다른 빈자리로 옮겨 달라고 부탁드릴 수 있습니다).",
+      "hold": "늦으실 경우 10분 동안, {heldUntil}까지 자리를 맡아 드립니다.",
+      "store": "매장 안내: {note}"
+    },
+    "penalty": {
+      "counted": "이번 예약은 미방문 {points}회로 계산되며, 최근 12개월 합계는 {score}회입니다.",
+      "rules": "합계가 2회가 되면 온라인 예약이 1개월, 3회 이상이 되면 매번 3개월 동안 중지됩니다. 매장 대기와 주문은 그대로 이용할 수 있습니다.",
+      "suspended": "온라인 예약이 {suspendedUntil}까지 중지되었습니다. 매장 대기와 주문은 그대로 이용할 수 있습니다."
+    },
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "order_store_closed": {
     "subject": "{organizationName}: 주문 {orderNumber}이(가) 취소 및 환불되었습니다",
     "title": "주문이 취소 및 환불되었습니다",

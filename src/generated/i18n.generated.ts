@@ -1155,6 +1155,17 @@ export type I18nTranslations = {
                 "spilled": string;
             };
         };
+        "reservations": {
+            "reservationCheckInUnavailable": string;
+            "reservationLimitReached": string;
+            "reservationNotFound": string;
+            "reservationNotModifiable": string;
+            "reservationSameDayExists": string;
+            "reservationSlotFull": string;
+            "reservationSlotUnavailable": string;
+            "reservationSuspended": string;
+            "reservationTransitionInvalid": string;
+        };
         "sharedCarts": {
             "anonymousNickname": string;
             "avatars": {
@@ -1447,6 +1458,63 @@ export type I18nTranslations = {
                 "intro": string;
                 "detail": string;
                 "action": string;
+            };
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "reservation_notification": {
+            "booked": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "rescheduled": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "reminded": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "cancelled": {
+                "subject": string;
+                "title": string;
+                "intro": {
+                    "customer": string;
+                    "staff": string;
+                    "storeClosed": string;
+                };
+                "action": string;
+            };
+            "noShow": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "details": {
+                "party_size": string;
+                "party_size_value": string;
+                "tables": string;
+                "time": string;
+            };
+            "notes": {
+                "changes": string;
+                "check_in": string;
+                "dining_group": string;
+                "dining_single": string;
+                "hold": string;
+                "store": string;
+            };
+            "penalty": {
+                "counted": string;
+                "rules": string;
+                "suspended": string;
             };
             "salutation": string;
             "trouble_hint": string;

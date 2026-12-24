@@ -54,11 +54,13 @@ const mergeOpenings = (openings: OpeningInterval[]): OpeningInterval[] =>
     }, []);
 
 export const reservationSlots = ({
+  nextDayOpenings = [],
   now,
   openings,
   partySize,
   serviceDate,
 }: {
+  nextDayOpenings?: OpeningInterval[];
   now: Date;
   openings: OpeningInterval[];
   partySize: number;
@@ -66,14 +68,24 @@ export const reservationSlots = ({
 }): ReservationSlot[] => {
   if (!isBookableDate(serviceDate, now)) return [];
 
+  // 跨日連續營業時團體可以用餐到隔天，單人仍只占用到當天打烊
+  const lastClosesAt = Math.max(
+    ...openings.map(({ closesAt }) => closesAt.getTime()),
+  );
+  const intervals = mergeOpenings(
+    partySize >= GROUP_PARTY_SIZE
+      ? [...openings, ...nextDayOpenings]
+      : openings,
+  );
+
   const intervalMs = SLOT_INTERVAL_MINUTES * MINUTE_MS;
   const earliest = now.getTime() + BOOKING_LEAD_MINUTES * MINUTE_MS;
   const slots: ReservationSlot[] = [];
 
-  for (const { closesAt, opensAt } of mergeOpenings(openings))
+  for (const { closesAt, opensAt } of intervals)
     for (
       let start = Math.ceil(opensAt.getTime() / intervalMs) * intervalMs;
-      start < closesAt.getTime();
+      start < Math.min(closesAt.getTime(), lastClosesAt);
       start += intervalMs
     ) {
       const startAt = new Date(start);
@@ -109,3 +121,17 @@ export const exceededHoldingLimit = (
 
   return null;
 };
+
+export const canModifyReservation = (startAt: Date, now: Date): boolean =>
+  startAt.getTime() - now.getTime() >= BOOKING_LEAD_MINUTES * MINUTE_MS;
+
+/** 提醒時間前才剛成立或改期的訂位，那封信就已經提醒過，不再寄一封 */
+export const needsReminder = (startAt: Date, now: Date): boolean =>
+  startAt.getTime() - now.getTime() >
+  (REMINDER_LEAD_MINUTES + SLOT_INTERVAL_MINUTES) * MINUTE_MS;
+
+export const checkInOpensAt = (startAt: Date): Date =>
+  new Date(startAt.getTime() - CHECK_IN_OPENS_MINUTES * MINUTE_MS);
+
+export const heldUntil = (startAt: Date): Date =>
+  new Date(startAt.getTime() + LATE_HOLD_MINUTES * MINUTE_MS);

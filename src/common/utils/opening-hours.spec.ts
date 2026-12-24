@@ -221,6 +221,24 @@ describe('opening calendar', () => {
     });
   });
 
+  it('lists each opening interval that starts on a day', () => {
+    const calendar = openingCalendar('Mo-Su 11:00-14:00,18:00-02:00', [
+      {
+        openingHours: null,
+        validFrom: '2026-09-02',
+        validThrough: '2026-09-02',
+      },
+    ]);
+    const intervalsOn = (date: string) =>
+      calendar.openingIntervals(Date.parse(date) / (24 * 60 * 60 * 1000));
+
+    expect(intervalsOn('2026-09-01')).toEqual([
+      { closesAt: at('2026-09-01T14:00'), opensAt: at('2026-09-01T11:00') },
+      { closesAt: at('2026-09-02T02:00'), opensAt: at('2026-09-01T18:00') },
+    ]);
+    expect(intervalsOn('2026-09-02')).toEqual([]);
+  });
+
   it('closes the whole day for a special entry without hours', () => {
     const calendar = openingCalendar(weekly, [
       {
