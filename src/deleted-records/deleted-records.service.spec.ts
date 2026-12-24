@@ -1419,6 +1419,31 @@ describe('DeletedRecordsService 目錄資料', () => {
     ]);
   });
 
+  it('還原自動促銷後推播給適用的門市', async () => {
+    await db.insert(schema.promotion).values({
+      id: 'tea-time',
+      applicableOrganizationIds: ['org1'],
+      catalogItemIds: ['latte'],
+      catalogSectionIds: [],
+      discountType: 'percentage',
+      discountValue: '10',
+      name: { 'zh-TW': '下午茶' },
+    });
+    await db
+      .delete(schema.promotion)
+      .where(eq(schema.promotion.id, 'tea-time'));
+    const [{ batchId }] = await db
+      .select({ batchId: deletedRecord.batchId })
+      .from(deletedRecord)
+      .where(eq(deletedRecord.recordId, 'tea-time'));
+    emit.mockClear();
+    await service.restore([batchId], admin);
+
+    expect(emit.mock.calls).toEqual([
+      ['menu.updated', { organizationId: 'org1' }],
+    ]);
+  });
+
   it('還原食譜或食譜材料後推播，點餐頁才會補回過敏原與產地', async () => {
     await db.insert(schema.ingredient).values({
       id: 'milk',

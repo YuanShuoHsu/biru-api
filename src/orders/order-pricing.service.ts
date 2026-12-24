@@ -704,6 +704,7 @@ export class OrderPricingService {
           return {
             amount: null,
             prepaidDiscount: null,
+            promotions: null,
             unavailable: unavailableReasonOf(
               resolved instanceof HttpException
                 ? resolved
@@ -717,6 +718,7 @@ export class OrderPricingService {
         return {
           amount: amount.toFixed(2),
           prepaidDiscount: (sumOrderItems([regularLine]) - amount).toFixed(2),
+          promotions: regularLine.promotions,
           unavailable: null,
           unitPrice: regularLine.unitPrice,
         };

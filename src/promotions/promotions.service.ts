@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { asc, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 
@@ -9,6 +10,10 @@ import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import { organization } from '../db/schema/organizations.js';
 import { promotion, type Promotion } from '../db/schema/promotions.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  MENU_UPDATED_EVENT,
+  type MenuUpdatedEvent,
+} from '../events/menu-updated.event.js';
 
 import type {
   CreatePromotionDto,
@@ -18,6 +23,7 @@ import type {
   PromotionListResponseDto,
   PromotionResponseDto,
 } from './dto/promotion-response.dto.js';
+import { promotionOrganizationIds } from './item-promotion.js';
 import { badRequestError, notFoundError } from './promotion-errors.js';
 
 type PromotionTerms = Pick<
@@ -36,7 +42,23 @@ const dateOf = (value: string | null | undefined) =>
 
 @Injectable()
 export class PromotionsService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  // 開著的點餐頁要重抓菜單才看得到新的促銷價
+  private async refreshMenus(
+    ...applicable: Promotion['applicableOrganizationIds'][]
+  ): Promise<void> {
+    for (const organizationId of await promotionOrganizationIds(
+      this.db,
+      applicable,
+    ))
+      this.eventEmitter.emit(MENU_UPDATED_EVENT, {
+        organizationId,
+      } satisfies MenuUpdatedEvent);
+  }
 
   private async find(where?: SQL): Promise<PromotionResponseDto[]> {
     const rows = await this.db
@@ -226,6 +248,7 @@ export class PromotionsService {
       availableHours: dto.availableHours || null,
       isActive: dto.isActive,
     });
+    await this.refreshMenus(terms.applicableOrganizationIds);
 
     return this.findOne(id);
   }
@@ -234,7 +257,7 @@ export class PromotionsService {
     id: string,
     dto: UpdatePromotionDto,
   ): Promise<PromotionResponseDto> {
-    await this.db.transaction(async (tx) => {
+    const applicable = await this.db.transaction(async (tx) => {
       const [found] = await tx
         .select()
         .from(promotion)
@@ -278,7 +301,10 @@ export class PromotionsService {
           updatedAt: new Date(),
         })
         .where(eq(promotion.id, id));
+
+      return [found.applicableOrganizationIds, terms.applicableOrganizationIds];
     });
+    await this.refreshMenus(...applicable);
 
     return this.findOne(id);
   }
@@ -287,7 +313,10 @@ export class PromotionsService {
     const [deleted] = await this.db
       .delete(promotion)
       .where(eq(promotion.id, id))
-      .returning({ id: promotion.id });
+      .returning({
+        applicableOrganizationIds: promotion.applicableOrganizationIds,
+      });
     if (!deleted) throw notFoundError('notFound');
+    await this.refreshMenus(deleted.applicableOrganizationIds);
   }
 }

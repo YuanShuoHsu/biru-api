@@ -18,6 +18,9 @@ import { menu, menuItem, offer } from '../db/schema/menus.js';
 import { promotion } from '../db/schema/promotions.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
+import type { MenuStockService } from '../inventory/menu-stock.service.js';
+import { PublicMenusService } from '../menus/menus-public.service.js';
+import type { MenuItemSalesService } from '../orders/menu-item-sales.service.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
 
 import { promotedPrice } from './item-promotion.js';
@@ -228,8 +231,14 @@ describe('下單時自動套用促銷', () => {
 
     const quoteOf = (...args: [string | null, { isMember?: boolean }?]) =>
       pricing.quoteOrderItems(ORG, [line('latte')], 'pickup', ...args);
-    await expect(quoteOf(null)).resolves.toMatchObject({ total: '120.00' });
-    await expect(quoteOf(MEMBER)).resolves.toMatchObject({ total: '108.00' });
+    await expect(quoteOf(null)).resolves.toMatchObject({
+      items: [{ promotions: [] }],
+      total: '120.00',
+    });
+    await expect(quoteOf(MEMBER)).resolves.toMatchObject({
+      items: [{ promotions: [{ discount: '12.00', promotionId: 'members' }] }],
+      total: '108.00',
+    });
     await expect(quoteOf(null, { isMember: true })).resolves.toMatchObject({
       total: '108.00',
     });
@@ -259,6 +268,53 @@ describe('下單時自動套用促銷', () => {
     await promote('skipped', values);
 
     await expect(resolve()).resolves.toMatchObject({ unitPrice: '120.00' });
+  });
+
+  it('菜單列出啟用中的促銷價，含還沒開始、不在時段內與限會員的', async () => {
+    const menus = new PublicMenusService(
+      db as unknown as DrizzleDB,
+      {
+        getSalesByMenuItemId: () => Promise.resolve(new Map()),
+      } as unknown as MenuItemSalesService,
+      { resetDailyLimits: vi.fn() } as unknown as MenuStockService,
+    );
+    await promote('off-peak', {
+      availableHours: 'Mo-Fr 14:00-17:00',
+      catalogItemIds: [],
+      catalogSectionIds: ['drinks'],
+      isMemberOnly: true,
+    });
+    await promote('later', {
+      discountType: 'fixed',
+      discountValue: '20',
+      validFrom: new Date('2027-01-01T00:00:00+08:00'),
+    });
+    await promote('ended', { validThrough: new Date('2026-12-01') });
+    await promote('disabled', { isActive: false });
+    await promote('elsewhere', { applicableOrganizationIds: ['other'] });
+    await promote('no-saving', { discountValue: '0.1' });
+    vi.setSystemTime(PEAK);
+
+    const orderMenu = await menus.findOrderMenu(ORG, 'zh-TW');
+    const offerOf = (id: string) =>
+      orderMenu?.sections
+        .flatMap(({ menuItems }) => menuItems)
+        .find((item) => item.id === `${id}-listing`)?.offers[0];
+
+    expect(offerOf('latte')).toMatchObject({
+      price: '120',
+      promotions: [
+        { id: 'later', isMemberOnly: false, price: '100.00' },
+        {
+          availableHours: 'Mo-Fr 14:00-17:00',
+          id: 'off-peak',
+          isMemberOnly: true,
+          name: 'off-peak',
+          price: '108.00',
+        },
+      ],
+    });
+    expect(offerOf('cake')?.promotions).toEqual([]);
   });
 
   it('分類的促銷含下層分類', async () => {

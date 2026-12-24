@@ -28,6 +28,36 @@ import {
 import { MenuLabelsDto } from './menu-labels.dto.js';
 import { NutritionInformationDto } from './nutrition-information.dto.js';
 
+class OrderMenuPromotionResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({ description: '依請求語系的促銷名稱' })
+  name: string;
+
+  @ApiProperty({
+    description:
+      '套用後每份的價格，不含客製與加購；一定低於 offer.price，但可能高於 priceSpecification 的價格',
+  })
+  price: string;
+
+  @ApiProperty({ description: '只有登入的會員才套用' })
+  isMemberOnly: boolean;
+
+  @ApiProperty({
+    description: '每週重複的時段，以下單時間判斷；null = 不限時段',
+    nullable: true,
+    type: String,
+  })
+  availableHours: string | null;
+
+  @ApiProperty({ nullable: true, type: Date })
+  validFrom: Date | null;
+
+  @ApiProperty({ nullable: true, type: Date })
+  validThrough: Date | null;
+}
+
 class OrderMenuOfferResponseDto {
   @ApiProperty()
   id: string;
@@ -75,6 +105,13 @@ class OrderMenuOfferResponseDto {
 
   @ApiPropertyOptional({ type: PriceSpecificationDto })
   priceSpecification: PriceSpecificationDto | null;
+
+  @ApiProperty({
+    description:
+      '啟用中的自動促銷，含還沒開始、不在時段內與只限會員的；下單只套符合條件的最低價。作為套餐選項時不套用',
+    type: [OrderMenuPromotionResponseDto],
+  })
+  promotions: OrderMenuPromotionResponseDto[];
 
   @ApiProperty()
   createdAt: Date;

@@ -1,42 +1,59 @@
-import { and, asc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 
 import { isWithinOpeningHours } from '../common/utils/opening-hours.js';
+import { organization } from '../db/schema/organizations.js';
 import { promotion, type Promotion } from '../db/schema/promotions.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
-export type ActivePromotion = Pick<
-  Promotion,
-  | 'catalogItemIds'
-  | 'catalogSectionIds'
-  | 'discountType'
-  | 'discountValue'
-  | 'id'
-  | 'name'
->;
+type PromotionTarget = { catalogItemId: string; sectionIds: string[] };
+
+// null = 全部門市
+export const promotionOrganizationIds = async (
+  db: Pick<DrizzleDB, 'select'>,
+  applicable: Promotion['applicableOrganizationIds'][],
+): Promise<string[]> =>
+  applicable.includes(null)
+    ? (await db.select({ id: organization.id }).from(organization)).map(
+        ({ id }) => id,
+      )
+    : [...new Set(applicable.flatMap((ids) => ids ?? []))];
+
+// 含還沒開始、不在時段內和只限會員的，菜單用來預告
+export const loadListedPromotions = (
+  db: Pick<DrizzleDB, 'query'>,
+  organizationId: string,
+  at: Date,
+): Promise<Promotion[]> =>
+  db.query.promotion.findMany({
+    orderBy: [asc(promotion.createdAt), asc(promotion.id)],
+    where: and(
+      eq(promotion.isActive, true),
+      or(
+        isNull(promotion.applicableOrganizationIds),
+        sql`${organizationId} = ANY(${promotion.applicableOrganizationIds})`,
+      ),
+      or(isNull(promotion.validThrough), gte(promotion.validThrough, at)),
+    ),
+  });
 
 export const loadActivePromotions = async (
   db: Pick<DrizzleDB, 'query'>,
   organizationId: string,
   { at, isMember }: { at: Date; isMember: boolean },
-): Promise<ActivePromotion[]> => {
-  const rows = await db.query.promotion.findMany({
-    orderBy: [asc(promotion.createdAt), asc(promotion.id)],
-    where: and(
-      eq(promotion.isActive, true),
-      isMember ? undefined : eq(promotion.isMemberOnly, false),
-      or(
-        isNull(promotion.applicableOrganizationIds),
-        sql`${organizationId} = ANY(${promotion.applicableOrganizationIds})`,
-      ),
-      or(isNull(promotion.validFrom), lte(promotion.validFrom, at)),
-      or(isNull(promotion.validThrough), gte(promotion.validThrough, at)),
-    ),
-  });
-
-  return rows.filter(({ availableHours }) =>
-    isWithinOpeningHours(availableHours, at),
+): Promise<Promotion[]> =>
+  (await loadListedPromotions(db, organizationId, at)).filter(
+    ({ availableHours, isMemberOnly, validFrom }) =>
+      (isMember || !isMemberOnly) &&
+      (!validFrom || validFrom <= at) &&
+      isWithinOpeningHours(availableHours, at),
   );
-};
+
+const isTargeted = (
+  { catalogItemIds, catalogSectionIds }: Promotion,
+  { catalogItemId, sectionIds }: PromotionTarget,
+): boolean =>
+  catalogItemIds.includes(catalogItemId) ||
+  catalogSectionIds.some((id) => sectionIds.includes(id));
 
 export const promotedPrice = (
   {
@@ -53,27 +70,29 @@ export const promotedPrice = (
         : Number(discountValue)),
   );
 
+export const promotionsFor = (
+  promotions: Promotion[],
+  target: PromotionTarget,
+  listPrice: number,
+): { price: number; promotion: Promotion }[] =>
+  promotions.flatMap((candidate) => {
+    const price = promotedPrice(candidate, listPrice);
+
+    return isTargeted(candidate, target) && price < listPrice
+      ? [{ price, promotion: candidate }]
+      : [];
+  });
+
 export const bestPromotionFor = (
-  promotions: ActivePromotion[],
-  {
-    catalogItemId,
-    sectionIds,
-  }: { catalogItemId: string; sectionIds: string[] },
-  prices: { listPrice: number; price: number },
-): { price: number; promotion: ActivePromotion } | null => {
-  let best: { price: number; promotion: ActivePromotion } | null = null;
-
-  for (const candidate of promotions) {
-    if (
-      !candidate.catalogItemIds.includes(catalogItemId) &&
-      !candidate.catalogSectionIds.some((id) => sectionIds.includes(id))
-    )
-      continue;
-
-    const price = promotedPrice(candidate, prices.listPrice);
-    if (price < (best?.price ?? prices.price))
-      best = { price, promotion: candidate };
-  }
-
-  return best;
-};
+  promotions: Promotion[],
+  target: PromotionTarget,
+  { listPrice, price }: { listPrice: number; price: number },
+): { price: number; promotion: Promotion } | null =>
+  promotionsFor(promotions, target, listPrice).reduce<{
+    price: number;
+    promotion: Promotion;
+  } | null>(
+    (best, candidate) =>
+      candidate.price < (best?.price ?? price) ? candidate : best,
+    null,
+  );

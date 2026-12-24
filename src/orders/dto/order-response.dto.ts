@@ -107,7 +107,7 @@ class OrderItemAddOnSnapshotDto {
   cupSeal?: CupSeal;
 }
 
-class OrderItemPromotionSnapshotDto {
+export class OrderItemPromotionSnapshotDto {
   @ApiProperty() promotionId: string;
   @ApiProperty({ description: '下單時的促銷名稱' }) promotionName: string;
   @ApiProperty({ description: '折到的品項；可能是這行的某個加購' })

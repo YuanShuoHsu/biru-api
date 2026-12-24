@@ -24,6 +24,11 @@ import {
   SALES_WINDOW_DAYS,
   getSalesWindowStart,
 } from '../orders/menu-item-sales.service.js';
+import { sectionAncestry } from '../orders/order-pricing.service.js';
+import {
+  loadListedPromotions,
+  promotionsFor,
+} from '../promotions/item-promotion.js';
 
 import type {
   OrderMenuAddOnResponseDto,
@@ -232,27 +237,32 @@ export class PublicMenusService {
     ]);
     if (!orderMenu) return null;
 
-    const [listings, sectionRows, sectionSettings, overrides, labels] =
-      await Promise.all([
-        loadListings(this.db, orderMenu.id),
-        this.db.query.catalogSection.findMany({
-          where: ownedByStore(
-            catalogSection.ownerOrganizationId,
-            organizationId,
-          ),
-          orderBy: [asc(catalogSection.sortOrder), asc(catalogSection.id)],
-        }),
-        this.db
-          .select({
-            catalogSectionId: menuSection.catalogSectionId,
-            hidden: menuSection.hidden,
-            updatedAt: menuSection.updatedAt,
-          })
-          .from(menuSection)
-          .where(eq(menuSection.menuId, orderMenu.id)),
-        loadModifierOverrides(this.db, orderMenu.id),
-        recipeLabelsOf(this.db, organizationId),
-      ]);
+    const now = new Date();
+    const [
+      listings,
+      sectionRows,
+      sectionSettings,
+      overrides,
+      labels,
+      promotions,
+    ] = await Promise.all([
+      loadListings(this.db, orderMenu.id),
+      this.db.query.catalogSection.findMany({
+        where: ownedByStore(catalogSection.ownerOrganizationId, organizationId),
+        orderBy: [asc(catalogSection.sortOrder), asc(catalogSection.id)],
+      }),
+      this.db
+        .select({
+          catalogSectionId: menuSection.catalogSectionId,
+          hidden: menuSection.hidden,
+          updatedAt: menuSection.updatedAt,
+        })
+        .from(menuSection)
+        .where(eq(menuSection.menuId, orderMenu.id)),
+      loadModifierOverrides(this.db, orderMenu.id),
+      recipeLabelsOf(this.db, organizationId),
+      loadListedPromotions(this.db, organizationId, now),
+    ]);
 
     const catalogItemIds = listings.map(({ catalogItemId }) => catalogItemId);
     const [
@@ -345,11 +355,31 @@ export class PublicMenusService {
         excludedModifierIdsOf.get(catalogItemId) ?? [],
         modifierLabels,
       );
-    const now = new Date();
     type ListedItem = (typeof listedItems)[number];
+    const listedPromotionsOf = (
+      { id: catalogItemId, catalogSectionId }: ListedItem['item'],
+      price: string | null,
+    ) =>
+      promotionsFor(
+        promotions,
+        {
+          catalogItemId,
+          sectionIds: sectionAncestry(parentSectionIdOf, catalogSectionId),
+        },
+        Number(price ?? 0),
+      ).map(({ price: promoted, promotion }) => ({
+        id: promotion.id,
+        name: localize(promotion.name, lang) || '',
+        price: promoted.toFixed(2),
+        isMemberOnly: promotion.isMemberOnly,
+        availableHours: promotion.availableHours,
+        validFrom: promotion.validFrom,
+        validThrough: promotion.validThrough,
+      }));
     const offersOf = ({ item, listing }: ListedItem, soldOut = false) =>
       listing.offers.map((row) => ({
         ...listedOffer(row, item, now),
+        promotions: listedPromotionsOf(item, listPrice(row, item)),
         menuSectionId: null,
         priceCurrency,
         ...((soldOut || !storePrice(row, item, now)) && {

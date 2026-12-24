@@ -1,4 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
@@ -8,6 +9,7 @@ import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
 import { promotion } from '../db/schema/promotions.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { MenuUpdatedEvent } from '../events/menu-updated.event.js';
 
 import type { CreatePromotionDto } from './dto/create-promotion.dto.js';
 import { PromotionsService } from './promotions.service.js';
@@ -30,12 +32,18 @@ describe('PromotionsService', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: PromotionsService;
+  const emit = vi.fn<(event: string, payload: MenuUpdatedEvent) => void>();
 
   beforeAll(async () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new PromotionsService(db as unknown as DrizzleDB);
+    service = new PromotionsService(
+      db as unknown as DrizzleDB,
+      {
+        emit,
+      } as unknown as EventEmitter2,
+    );
 
     await client.exec(
       ['dayuan', 'zhongli', 'closed']
@@ -165,6 +173,36 @@ describe('PromotionsService', () => {
       discountValue: '20.00',
       validThrough: null,
     });
+  });
+
+  it('異動後通知適用過的門市重抓菜單，不限門市時通知全部', async () => {
+    const notified = () => {
+      const ids = emit.mock.calls.map(
+        ([event, { organizationId }]) => `${event}:${organizationId}`,
+      );
+      emit.mockClear();
+      return ids.sort();
+    };
+    emit.mockClear();
+
+    const { id } = await service.create({
+      ...dto,
+      applicableOrganizationIds: ['dayuan'],
+    });
+    expect(notified()).toEqual(['menu.updated:dayuan']);
+
+    await service.update(id, { applicableOrganizationIds: ['zhongli'] });
+    expect(notified()).toEqual(['menu.updated:dayuan', 'menu.updated:zhongli']);
+
+    await service.update(id, { applicableOrganizationIds: null });
+    expect(notified()).toEqual([
+      'menu.updated:closed',
+      'menu.updated:dayuan',
+      'menu.updated:zhongli',
+    ]);
+
+    await service.remove(id);
+    expect(notified()).toHaveLength(3);
   });
 
   it('更新時和已存的欄位一起檢查', async () => {

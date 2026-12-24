@@ -63,6 +63,7 @@ import { ingredient } from '../db/schema/inventory.js';
 import { menu } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { PAYROLL_EARNING_CATEGORIES } from '../db/schema/payroll.js';
+import type { Promotion } from '../db/schema/promotions.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   MENU_UPDATED_EVENT,
@@ -74,6 +75,7 @@ import { isStorableImageDataUrl } from '../images/image-url.js';
 import { IngredientPriceHistoryService } from '../inventory/ingredient-price-history.service.js';
 import { isClosedWritable } from '../menus/guards/roles.guard.js';
 import { PayrollEarningsService } from '../payroll/payroll-earnings.service.js';
+import { promotionOrganizationIds } from '../promotions/item-promotion.js';
 import {
   asBoolean,
   asNumber,
@@ -739,6 +741,11 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
       MENU_LABEL_TABLES.has(root.tableName)
     )
       return organizationId ? [organizationId] : [];
+    if (root.tableName === 'promotion')
+      return promotionOrganizationIds(this.db, [
+        (root.data.applicable_organization_ids ??
+          null) as Promotion['applicableOrganizationIds'],
+      ]);
 
     const menuIds = restored.flatMap(({ tableName, data }) =>
       MENU_TABLES.has(tableName) && typeof data.menu_id === 'string'
