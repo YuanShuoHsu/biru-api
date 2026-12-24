@@ -73,6 +73,7 @@ import {
   WAITLIST_UPDATED_EVENT,
   type WaitlistUpdatedEvent,
 } from '../events/waitlist-updated.event.js';
+import { maskName } from '../leaderboards/leaderboard-identity.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
 import type { PublicSpecialHoursDto } from '../organizations/dto/special-hours.dto.js';
 import { assertTabletFor } from '../tablets/assert-tablet-for.js';
@@ -94,7 +95,10 @@ import type {
   NoShowWaitlistTicketDto,
   RejoinWaitlistResponseDto,
 } from './dto/rejoin-waitlist.dto.js';
-import type { SeatWaitlistTicketsResponseDto } from './dto/seat-waitlist-tickets.dto.js';
+import type {
+  CalledWaitlistTicketDto,
+  SeatWaitlistTicketsResponseDto,
+} from './dto/seat-waitlist-tickets.dto.js';
 import {
   WAITLIST_TICKET_DATE_FILTER_FIELDS,
   WAITLIST_TICKET_ENUM_FILTER_FIELDS,
@@ -136,6 +140,17 @@ import {
 
 const PHONE_SUFFIX_LENGTH = 3;
 const PUBLIC_CALLED_TICKET_LIMIT = 5;
+
+const toTabletTicket = ({
+  id,
+  number,
+  phoneNumber,
+  prefix,
+}: WaitlistTicket): NoShowWaitlistTicketDto => ({
+  id,
+  phoneSuffix: phoneNumber?.slice(-PHONE_SUFFIX_LENGTH) ?? '',
+  ticketNumber: formatTicketNumber(prefix, number),
+});
 
 const inTodayQueue = (organizationId: string, now = new Date()) =>
   and(
@@ -841,11 +856,31 @@ export class WaitlistService {
 
     return tickets
       .filter((ticket) => getRejoinUntil(ticket, now))
-      .map(({ id, number, phoneNumber, prefix }) => ({
-        id,
-        phoneSuffix: phoneNumber?.slice(-PHONE_SUFFIX_LENGTH) ?? '',
-        ticketNumber: formatTicketNumber(prefix, number),
-      }));
+      .map(toTabletTicket);
+  }
+
+  async listCalledTickets(
+    organizationSlug: string,
+    tablet: PairedTablet,
+  ): Promise<CalledWaitlistTicketDto[]> {
+    const org = await this.getOrgBySlug(organizationSlug);
+    assertTabletFor(tablet, org.id, 'order');
+
+    const rows = await this.db
+      .select({
+        // Drizzle 以第一欄是否為 null 判斷有沒有 join 到，要放不為 null 的欄位
+        member: { name: user.name, image: user.image },
+        ticket: waitlistTicket,
+      })
+      .from(waitlistTicket)
+      .leftJoin(user, eq(user.id, waitlistTicket.userId))
+      .where(and(inTodayQueue(org.id), eq(waitlistTicket.status, 'called')))
+      .orderBy(desc(waitlistTicket.calledAt));
+
+    return rows.map(({ member, ticket }) => ({
+      ...toTabletTicket(ticket),
+      member: member && { image: member.image, name: maskName(member.name) },
+    }));
   }
 
   async rejoinQueue(
@@ -933,15 +968,19 @@ export class WaitlistService {
     orderQrSessionValue: string | undefined,
     ticketIds: string[],
     userId: string | null,
+    tablet: PairedTablet | null,
   ): Promise<SeatWaitlistTicketsResponseDto> {
-    const session = await this.orderQrService.findSession(
-      organizationSlug,
-      orderQrSessionValue,
-    );
-    if (session.mode !== 'dineIn' || (!ticketIds.length && !userId))
-      return { tickets: [] };
-
     const org = await this.getOrgBySlug(organizationSlug);
+    if (tablet) assertTabletFor(tablet, org.id, 'order');
+    else {
+      const session = await this.orderQrService.findSession(
+        organizationSlug,
+        orderQrSessionValue,
+      );
+      if (session.mode !== 'dineIn') return { tickets: [] };
+    }
+    if (!ticketIds.length && !userId) return { tickets: [] };
+
     const now = new Date();
     const held = this.heldBy(org.id, ticketIds, userId);
     const seat = (where: SQL | undefined) =>
