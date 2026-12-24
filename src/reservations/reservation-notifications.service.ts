@@ -3,6 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { and, eq } from 'drizzle-orm';
 
+import { DAY_MS } from '../common/constants/timezone.js';
 import { specialHoursOn } from '../common/utils/opening-hours.js';
 import { findSpecialHours } from '../common/utils/organizations.js';
 import { reservation } from '../db/schema/reservations.js';
@@ -75,7 +76,12 @@ export class ReservationNotificationsService {
       storeNote:
         cancelReason === 'storeClosed'
           ? (specialHoursOn(
-              await findSpecialHours(this.db, organizationId, startAt, startAt),
+              await findSpecialHours(
+                this.db,
+                organizationId,
+                new Date(startAt.getTime() - DAY_MS),
+                startAt,
+              ),
               found.serviceDate,
             )[0]?.note ?? null)
           : null,

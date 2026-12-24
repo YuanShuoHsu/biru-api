@@ -385,6 +385,23 @@ describe('ReservationsService（PGlite）', () => {
         cancelPenalty: 0.5,
       });
     });
+
+    it('過了保留時間不能自己取消，由店員標記未到', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      vi.setSystemTime(at('2026-12-20T12:09'));
+      await expect(service.findOwn('biru', 'u1', id)).resolves.toMatchObject({
+        canCancel: true,
+      });
+      vi.setSystemTime(at('2026-12-20T12:10'));
+
+      await expect(service.findOwn('biru', 'u1', id)).resolves.toMatchObject({
+        canCancel: false,
+        status: 'booked',
+      });
+      await expect(service.cancel('biru', 'u1', id)).rejects.toMatchObject(
+        rejection('reservationTransitionInvalid'),
+      );
+    });
   });
 
   describe('掃桌上的 QR code', () => {
