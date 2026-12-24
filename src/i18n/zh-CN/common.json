@@ -615,7 +615,7 @@
     "qrCardPdfTooLong": "门店名称太长，二维码放不进卡片，请缩短门店名称后重试",
     "qrCardPdfUnsupportedCharacter": "二维码卡片无法印出这些字符：{text}，请修改后重试",
     "statusChanged": "订单状态已变更，请刷新后再试",
-    "tableNumberOutOfRange": "桌号必须介于 1 到门店堂食桌数之间"
+    "tableNumberOutOfRange": "门店没有这个桌号的堂食桌"
   },
   "organizations": {
     "memberNotFound": "找不到这位组织成员。",
@@ -1070,7 +1070,7 @@
   "storeLayout": {
     "duplicateTableNumber": "桌号 {tableNumber} 重复了。",
     "notFound": "这家门店还没有平面图。",
-    "tableNumberOutOfRange": "桌号 {tableNumber} 超出门店设置的堂食桌数（{dineInTableCount} 桌）。"
+    "tableNumberOutOfRange": "桌号 {tableNumber} 不在门店的桌位里，请先新增这张桌。"
   },
   "storePhotos": {
     "storePhotoNotFound": "找不到这张门店照片，可能已被删除"

@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -35,8 +36,8 @@ describe('WaitlistService staff ticket language', () => {
       addressRegion: '臺北市',
       postalCode: '100',
       streetAddress: '忠孝西路一段 1 號',
-      dineInTableCount: 4,
     });
+    await client.exec(diningTablesSql('store', 4));
   }, 60_000);
 
   afterAll(async () => {

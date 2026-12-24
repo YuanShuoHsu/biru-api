@@ -22,24 +22,29 @@ const NEVER_OPEN = 'Mo 00:00-00:01';
 const CLOSING_SOON = 'Tu 09:00-12:30';
 
 const createService = ({
-  dineInTableCount = 10,
   openingHours = ALWAYS_OPEN,
   qrSecret = QR_SECRET,
   specialHours = [],
+  tableNumbers = [1, 2],
   ticket,
 }: {
-  dineInTableCount?: number | null;
   openingHours?: string | null;
   qrSecret?: string;
   specialHours?: SpecialOpeningHours[];
+  tableNumbers?: number[];
   ticket?: Record<string, unknown>;
 }) => {
   const db = {
     query: {
-      organization: {
-        findFirst: vi
+      diningTable: {
+        findMany: vi
           .fn()
-          .mockResolvedValue({ dineInTableCount, id: 'org', openingHours }),
+          .mockResolvedValue(
+            tableNumbers.map((tableNumber) => ({ tableNumber })),
+          ),
+      },
+      organization: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'org', openingHours }),
       },
       organizationQrSecret: {
         findFirst: vi.fn().mockResolvedValue({ secret: qrSecret }),
@@ -80,16 +85,13 @@ describe('WaitlistService.createTicket', () => {
   });
 
   it.each([
-    ['waitlistDisabled', null, ALWAYS_OPEN],
-    ['waitlistClosed', 10, NEVER_OPEN],
-    ['waitlistCutoff', 10, CLOSING_SOON],
+    ['waitlistDisabled', [], ALWAYS_OPEN],
+    ['waitlistClosed', [1], NEVER_OPEN],
+    ['waitlistCutoff', [1], CLOSING_SOON],
   ])(
     'rejects with %s before asking for a QR session',
-    async (code, dineInTableCount, openingHours) => {
-      const { db, service } = createService({
-        dineInTableCount,
-        openingHours,
-      });
+    async (code, tableNumbers, openingHours) => {
+      const { db, service } = createService({ openingHours, tableNumbers });
 
       await expect(
         service.createTicket('slug', dto, null, 'zh-TW', null, false),
@@ -413,7 +415,7 @@ describe('WaitlistService.createTicket by staff', () => {
   });
 
   it('still rejects when the store has no dine-in tables', async () => {
-    const { service } = createService({ dineInTableCount: null });
+    const { service } = createService({ tableNumbers: [] });
 
     await expect(
       service.createTicket('slug', dto, null, 'zh-TW', null, true),
@@ -1092,14 +1094,12 @@ describe('WaitlistService.emitNewlyOverdue', () => {
 
 describe('WaitlistService.getSettingsBySlug', () => {
   it.each([
-    [10, true],
-    [1, true],
-    [null, false],
-    [0, false],
+    [[1, 12], true],
+    [[], false],
   ])(
     'opens the waitlist only when the store has dine-in tables (%j)',
-    async (dineInTableCount, enabled) => {
-      const { service } = createService({ dineInTableCount });
+    async (tableNumbers, enabled) => {
+      const { service } = createService({ tableNumbers });
 
       await expect(service.getSettingsBySlug('slug')).resolves.toEqual({
         cutoffMinutes: 60,

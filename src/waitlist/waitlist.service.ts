@@ -68,6 +68,7 @@ import {
   type WaitlistTicket,
   type WaitlistTicketStatus,
 } from '../db/schema/waitlist.js';
+import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   WAITLIST_UPDATED_EVENT,
@@ -231,7 +232,6 @@ export class WaitlistService {
       where: eq(organization.slug, slug),
       columns: {
         closedAt: true,
-        dineInTableCount: true,
         id: true,
         openingHours: true,
       },
@@ -289,12 +289,14 @@ export class WaitlistService {
     };
   }
 
-  private settingsOf(
-    dineInTableCount: number | null,
-  ): WaitlistSettingsResponseDto {
+  private async settingsOf(
+    organizationId: string,
+  ): Promise<WaitlistSettingsResponseDto> {
+    const tableNumbers = await findTableNumbers(this.db, organizationId);
+
     return {
       cutoffMinutes: WAITLIST_CUTOFF_MINUTES,
-      enabled: !!dineInTableCount && dineInTableCount > 0,
+      enabled: tableNumbers.length > 0,
       groups: WAITLIST_GROUPS,
     };
   }
@@ -434,10 +436,10 @@ export class WaitlistService {
     organizationId: string,
   ): Promise<WaitlistStatusResponseDto> {
     const now = new Date();
-    const [org, tickets, specialHours] = await Promise.all([
+    const [org, tickets, specialHours, settings] = await Promise.all([
       this.db.query.organization.findFirst({
         where: eq(organization.id, organizationId),
-        columns: { dineInTableCount: true, openingHours: true },
+        columns: { openingHours: true },
       }),
       this.db
         .select({
@@ -450,9 +452,9 @@ export class WaitlistService {
         .where(inTodayQueue(organizationId))
         .orderBy(desc(waitlistTicket.calledAt)),
       this.specialHoursAround(organizationId, now),
+      this.settingsOf(organizationId),
     ]);
     if (!org) throw organizationNotFoundError();
-    const settings = this.settingsOf(org.dineInTableCount);
 
     return {
       ...this.availabilityAt(org.openingHours, specialHours, now),
@@ -523,7 +525,7 @@ export class WaitlistService {
       return existing;
     };
 
-    const settings = this.settingsOf(org.dineInTableCount);
+    const settings = await this.settingsOf(org.id);
 
     const replayed = await findReplay(this.db);
     if (replayed)
@@ -1126,7 +1128,7 @@ export class WaitlistService {
     const org = await this.getOrgBySlug(organizationSlug);
     const now = new Date();
 
-    const settings = this.settingsOf(org.dineInTableCount);
+    const settings = await this.settingsOf(org.id);
     const [tickets, specialHours] = await Promise.all([
       this.db
         .select()
@@ -1323,7 +1325,7 @@ export class WaitlistService {
     organizationSlug: string,
   ): Promise<WaitlistSettingsResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
-    return this.settingsOf(org.dineInTableCount);
+    return this.settingsOf(org.id);
   }
 
   async emitNewlyOverdue(since: Date): Promise<void> {

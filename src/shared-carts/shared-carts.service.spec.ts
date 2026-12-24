@@ -10,6 +10,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
 import { FakeImageStorageService } from '../../test/fake-image-storage.js';
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItemComboChoice,
@@ -145,9 +146,10 @@ describe('SharedCartsService', () => {
       new FakeImageStorageService(),
     );
     await client.query(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ($1, 'Biru', $2, now(), 'TW', '桃園市', '大園區', '中正東路一段', 10)`,
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', $2, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG, SLUG],
     );
+    await client.exec(diningTablesSql(ORG, 10));
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('elsewhere', 'Elsewhere', 'elsewhere', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
