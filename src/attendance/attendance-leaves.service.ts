@@ -688,6 +688,16 @@ export class AttendanceLeavesService {
         .set(values)
         .where(eq(attendanceLeaveCase.id, id))
         .returning();
+      if (requests.length)
+        await tx
+          .update(attendanceRequest)
+          .set({ paidPercent: row.paidPercent })
+          .where(
+            inArray(
+              attendanceRequest.id,
+              requests.map((request) => request.id),
+            ),
+          );
       if (policy.statutoryKind === 'parental') {
         const cases = await tx
           .select()
