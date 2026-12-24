@@ -56,6 +56,7 @@ class SharedCartParticipantResponseDto extends SharedCartProfileResponseDto {
 
 class SharedCartRequestResponseDto extends SharedCartProfileResponseDto {
   requestedAt: Date;
+  expiresAt: Date;
 }
 
 class SharedCartItemResponseDto extends IntersectionType(

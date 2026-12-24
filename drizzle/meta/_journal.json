@@ -2777,8 +2777,15 @@
     {
       "idx": 396,
       "version": "7",
+      "when": 1798050312225,
+      "tag": "0396_qr_card_print_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 397,
+      "version": "7",
       "when": 1798051594361,
-      "tag": "0396_tablet_member_approval",
+      "tag": "0397_tablet_member_approval",
       "breakpoints": true
     }
   ]

@@ -1,12 +1,20 @@
 import {
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
+  Post,
   Query,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiNoContentResponse,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { I18nLang } from 'nestjs-i18n';
 
@@ -16,8 +24,13 @@ import { Roles } from '../menus/decorators/roles.decorator.js';
 
 import { DineInTableTokenResponseDto } from './dto/dine-in-table-token.dto.js';
 import { OrderQrService } from './order-qr.service.js';
-import { ApiQrCardPdf, qrCardPdfFile } from './qr-card-pdf.decorator.js';
+import {
+  ApiQrCardLang,
+  ApiQrCardPdf,
+  qrCardPdfFile,
+} from './qr-card-pdf.decorator.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
+import { QrCardPrintService } from './qr-card-print.service.js';
 
 @ApiTags('orders')
 @ApiParam({ name: 'organizationSlug', type: String })
@@ -26,6 +39,7 @@ export class DineInTablesController {
   constructor(
     private readonly orderQrService: OrderQrService,
     private readonly qrCardPdfService: QrCardPdfService,
+    private readonly qrCardPrintService: QrCardPrintService,
   ) {}
 
   @Get('pdf')
@@ -51,6 +65,33 @@ export class DineInTablesController {
         toLanguage(lang),
       ),
       'dine-in-tables',
+    );
+  }
+
+  @Post('print')
+  @HttpCode(204)
+  @Roles({ organization: ['update'] }, 'organizationSlug')
+  @ApiNoContentResponse()
+  @ApiOperation({
+    summary: '列印內用桌卡小單（58×90 mm，一桌一張，送到發票印表機）',
+  })
+  @ApiQuery({
+    name: 'tableNumber',
+    type: Number,
+    required: false,
+    description: '未帶時印出全部桌號',
+  })
+  @ApiQrCardLang()
+  printCards(
+    @OrganizationId() organizationId: string,
+    @Query('tableNumber', new ParseIntPipe({ optional: true }))
+    tableNumber: number | undefined,
+    @I18nLang() lang: string,
+  ): Promise<void> {
+    return this.qrCardPrintService.enqueueDineInTables(
+      organizationId,
+      tableNumber,
+      toLanguage(lang),
     );
   }
 

@@ -117,6 +117,7 @@
       "correction": "补打卡",
       "overtime": "加班",
       "cancellation": "撤假",
+      "overtimeCancellation": "加班取消",
       "extraWork": "排班外时数",
       "parentalReturn": "提前复职"
     },

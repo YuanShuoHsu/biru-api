@@ -14,7 +14,7 @@ export type TextStyle = {
   align?: 'left' | 'center' | 'right';
 };
 type Run = { font: string; text: string; width: number };
-type Line = { runs: Run[]; width: number; height: number };
+export type Line = { runs: Run[]; width: number; height: number };
 
 const BREAKS_AROUND = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const NO_BREAK_BEFORE = /^[\u00a0)\],、。，．：；！？）」』】〉》〕｝％・ー…]/u;
@@ -312,7 +312,7 @@ const TRAPPED_FALSE = {
 };
 
 const fonts = new Map<string, { file: Buffer; glyphs: Font }>();
-const loadFont = (name: string) => {
+export const loadFont = (name: string) => {
   const cached = fonts.get(name);
   if (cached) return cached;
 
