@@ -92,6 +92,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | BannersModule         | `src/banners/`          | 行銷 banner（公開讀取 + 管理員 CRUD）                                                          |
 | StorePhotosModule     | `src/store-photos/`     | 門市照片（公開讀取 + 管理員 CRUD）                                                             |
 | ImagesModule          | `src/images/`           | 圖片端點、S3 相容儲存上傳與孤兒清理（見 `src/images/AGENTS.md`）                               |
+| DiningTablesModule    | `src/dining-tables/`    | 內用桌位（桌號、人數範圍）與可併桌的組合                                                       |
 | DonateCodesModule     | `src/donate-codes/`     | 發票捐贈碼查詢                                                                                 |
 | GcisModule            | `src/gcis/`             | 經濟部商工登記查詢（統一編號查詢）                                                             |
 | EcpayModule           | `src/ecpay/`            | 金流閘道（AIO 結帳 + 發票）                                                                    |

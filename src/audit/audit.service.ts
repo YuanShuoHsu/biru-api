@@ -110,6 +110,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   prepaidPlan: null,
   purchaseOrder: null,
   recipe: null,
+  reservation: null,
   storePhoto: null,
   supplier: null,
   tablet: { tablet: ['read'] },

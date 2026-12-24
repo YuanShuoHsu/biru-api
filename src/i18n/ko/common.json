@@ -254,6 +254,15 @@
     "batchNotFound": "이 삭제 기록을 찾을 수 없습니다. 보관 기간이 지났을 수 있습니다.",
     "restoreRevokedPlatformAdmin": "복원할 수 없습니다: 이 멤버는 플랫폼 관리자로 참여했지만 해당 사용자는 더 이상 플랫폼 관리자가 아닙니다."
   },
+  "diningTables": {
+    "diningTableCombinationNotFound": "테이블 조합을 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "diningTableCombinationTaken": "같은 테이블 조합이 이미 있습니다",
+    "diningTableHasReservations": "이 테이블에 아직 끝나지 않은 예약이 {count}건 있습니다. 다른 테이블로 옮기거나 취소한 뒤 삭제해 주세요",
+    "diningTableNotFound": "테이블을 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "diningTableNumberTaken": "테이블 번호 {tableNumbers}이(가) 이미 있습니다",
+    "diningTableNumberUnknown": "이 매장에는 테이블 번호 {tableNumbers}이(가) 없습니다",
+    "diningTablePartySizeInvalid": "최소 인원은 최대 인원보다 클 수 없습니다"
+  },
   "donateCodes": {
     "listUnavailable": "지금은 기부 코드 목록을 가져올 수 없습니다. 잠시 후 다시 시도하거나 다른 영수증 유형을 선택해 주세요."
   },

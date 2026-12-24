@@ -254,6 +254,15 @@
     "batchNotFound": "找不到這筆刪除紀錄，可能已超過保留期限。",
     "restoreRevokedPlatformAdmin": "無法還原：這位成員是以平台管理員身分加入的，但該使用者已不是平台管理員。"
   },
+  "diningTables": {
+    "diningTableCombinationNotFound": "找不到這個併桌組合，可能已被刪除",
+    "diningTableCombinationTaken": "已有相同的併桌組合",
+    "diningTableHasReservations": "這些桌位還有 {count} 筆未結束的訂位，請先換桌或取消後再刪除",
+    "diningTableNotFound": "找不到這張桌位，可能已被刪除",
+    "diningTableNumberTaken": "桌號 {tableNumbers} 已經存在",
+    "diningTableNumberUnknown": "門市沒有桌號 {tableNumbers}",
+    "diningTablePartySizeInvalid": "最少人數不能大於最多人數"
+  },
   "donateCodes": {
     "listUnavailable": "目前無法取得捐贈碼清單，請稍後再試，或改選其他發票類型"
   },
