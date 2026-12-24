@@ -159,6 +159,12 @@
     "rules": "Please submit a punch correction with the time you actually finished, so your attendance and pay are calculated correctly.",
     "action": "Submit a punch correction"
   },
+  "shifts_published": {
+    "subject": "{organizationName}: your schedule for {period} is out",
+    "title": "Your new schedule is out",
+    "intro": "{organizationName} published your schedule for {period}. Number of shifts: {shiftCount}.",
+    "action": "View my shifts"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}: your waitlist number is {ticketNumber}",
