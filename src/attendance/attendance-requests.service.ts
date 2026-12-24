@@ -8,6 +8,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   ilike,
   inArray,
   lt,
@@ -75,7 +76,7 @@ import {
   blockingRequestStatuses,
   countedIntervals,
   countedRequestStatuses,
-  reviewedOvertimeStatuses,
+  claimedOvertimeStatuses,
   JOB_SEARCH_DAYS_PER_WEEK,
   maternalNightWork,
   maternalProtectionPeriods,
@@ -170,10 +171,23 @@ type AttendanceShiftRow = typeof attendanceShift.$inferSelect;
 const cancellationKindOf = ({ kind }: Pick<AttendanceRequestRow, 'kind'>) =>
   kind === 'overtime' ? 'overtimeCancellation' : 'cancellation';
 
-const assertOvertimeNotStarted = ({
-  startsAt,
-}: Pick<AttendanceRequestRow, 'startsAt'>) => {
+const assertOvertimeNotStarted = async (
+  tx: Transaction,
+  { shiftId, startsAt }: Pick<AttendanceRequestRow, 'shiftId' | 'startsAt'>,
+) => {
   if (startsAt <= new Date()) throw conflictError('overtimeStarted');
+  const [clockedBefore] = await tx
+    .select({ id: attendanceEvent.id })
+    .from(attendanceEvent)
+    .innerJoin(attendanceShift, eq(attendanceShift.id, attendanceEvent.shiftId))
+    .where(
+      and(
+        eq(attendanceEvent.shiftId, shiftId!),
+        gte(attendanceShift.startsAt, startsAt),
+      ),
+    )
+    .limit(1);
+  if (clockedBefore) throw conflictError('overtimeStarted');
 };
 
 @Injectable()
@@ -733,10 +747,10 @@ export class AttendanceRequestsService {
         request.status === 'cancellationPending'
           ? cancellationKindOf(request)
           : request.kind;
-      if (request.status === 'cancellationPending')
+      if (request.status === 'cancellationPending') {
         await assertNoParentalReturn(tx, request.id);
-      if (request.status === 'cancellationPending')
         return this.reviewCancellation(tx, actor, request, dto);
+      }
       if (request.status !== 'pending')
         throw conflictError('requestAlreadyReviewed');
       const reason = reviewReasonOf(dto);
@@ -879,7 +893,7 @@ export class AttendanceRequestsService {
         and(
           eq(attendanceRequest.shiftId, shift.id),
           eq(attendanceRequest.kind, 'overtime'),
-          inArray(attendanceRequest.status, reviewedOvertimeStatuses),
+          inArray(attendanceRequest.status, claimedOvertimeStatuses),
         ),
       );
     if (
@@ -958,7 +972,8 @@ export class AttendanceRequestsService {
   ) {
     const reason = reviewReasonOf(dto);
     if (dto.status === 'approved') {
-      if (request.kind === 'overtime') assertOvertimeNotStarted(request);
+      if (request.kind === 'overtime')
+        await assertOvertimeNotStarted(tx, request);
       await this.assertRequestPayrollUnlocked(tx, request);
       if (request.kind === 'leave')
         await this.restoreLeaveBalance(tx, actor, request);
@@ -1644,7 +1659,7 @@ export class AttendanceRequestsService {
       )
         throw conflictError('requestAlreadyReviewed');
       if (row.kind === 'overtime' && row.status === 'approved')
-        assertOvertimeNotStarted(row);
+        await assertOvertimeNotStarted(tx, row);
       const status =
         row.status === 'approved'
           ? ('cancellationPending' as const)

@@ -36,6 +36,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
   let shifts: AttendanceShiftsService;
   let parental: AttendanceParentalService;
   let leaves: AttendanceLeavesService;
+  const events = new EventEmitter2();
 
   beforeAll(async () => {
     client = createPGlite();
@@ -44,12 +45,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     shifts = new AttendanceShiftsService(db);
     parental = new AttendanceParentalService(db, new EventEmitter2());
     leaves = new AttendanceLeavesService(db);
-    service = new AttendanceRequestsService(
-      db,
-      shifts,
-      leaves,
-      new EventEmitter2(),
-    );
+    service = new AttendanceRequestsService(db, shifts, leaves, events);
   }, 60_000);
 
   afterAll(async () => {
@@ -91,12 +87,13 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
   const addPunches = async (
     date: string,
-    clocked: [string, string],
+    clocked: string[],
     employeeId = 'amy',
   ) => {
     const id = `${employeeId}-${date}`;
@@ -655,6 +652,44 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
         failsWith('overtimeStarted'),
       );
       await expect(reject(id)).resolves.toMatchObject({ status: 'approved' });
+    });
+
+    it('班前的加班在上班打卡後不能取消', async () => {
+      vi.setSystemTime(new Date(at(march(2), '06:00')));
+      await addShift(march(2));
+      const { id } = await askOvertime(march(2), ['07:00', '09:00']);
+      await approve(id);
+      vi.setSystemTime(new Date(at(march(2), '06:50')));
+      await addPunches(march(2), ['06:50']);
+
+      await expect(service.withdraw(amy, id)).rejects.toMatchObject(
+        failsWith('overtimeStarted'),
+      );
+    });
+
+    it('核准取消後釋出工時上限，並以加班取消通知', async () => {
+      const id = await approvedOvertime();
+      const beforeShift = () => askOvertime(march(2), ['06:00', '09:00']);
+      await expect(beforeShift()).rejects.toMatchObject(
+        failsWith('dailyHoursExceeded'),
+      );
+      const emit = vi.spyOn(events, 'emit');
+      await service.withdraw(amy, id);
+      await approve(id);
+      expect(emit.mock.calls).toEqual([
+        [
+          'attendance.request.submitted',
+          expect.objectContaining({ kind: 'overtimeCancellation' }),
+        ],
+        [
+          'attendance.request.reviewed',
+          expect.objectContaining({
+            kind: 'overtimeCancellation',
+            status: 'approved',
+          }),
+        ],
+      ]);
+      await expect(beforeShift()).resolves.toMatchObject({ status: 'pending' });
     });
 
     it('待審時已做的加班不會變成另一筆未核准的時數', async () => {

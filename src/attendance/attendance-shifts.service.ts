@@ -96,7 +96,7 @@ import {
   punchLeewayMs,
   countedIntervals,
   countedRequestStatuses,
-  reviewedOvertimeStatuses,
+  claimedOvertimeStatuses,
   maternalNightWork,
   maternalProtectionPeriods,
   designatedDayKind,
@@ -429,7 +429,7 @@ export class AttendanceShiftsService {
               eq(attendanceRequest.organizationId, actor.organizationId),
               inArray(attendanceRequest.shiftId, ids),
               eq(attendanceRequest.kind, 'overtime'),
-              inArray(attendanceRequest.status, reviewedOvertimeStatuses),
+              inArray(attendanceRequest.status, claimedOvertimeStatuses),
             ),
           ),
         this.db
