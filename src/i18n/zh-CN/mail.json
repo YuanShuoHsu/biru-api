@@ -130,7 +130,10 @@
       "cancellation": "撤假",
       "overtimeCancellation": "加班取消",
       "extraWork": "排班外时数",
-      "parentalReturn": "提前复职"
+      "parentalReturn": "提前复职",
+      "swap": "换班",
+      "release": "让班",
+      "claim": "认领空班"
     },
     "results": {
       "approved": "已批准",
@@ -166,8 +169,27 @@
       "intro": "{employeeName} 不同意撤销在 {organizationName} 的加班（{period}），请照原本的加班安排。",
       "action": "查看申请"
     },
+    "swap_requested": {
+      "subject": "{organizationName}：{employeeName} 想和您换班",
+      "title": "要和 {employeeName} 换班吗？",
+      "intro": "{employeeName} 想用自己 {offeredPeriod} 的班，换您在 {organizationName} {period} 的班。您同意后会再由主管审核；不同意或没有回复，就照原本的班表。",
+      "action": "前往回复"
+    },
+    "release_approved": {
+      "subject": "{organizationName}：您的让班申请已批准，开放同事认领",
+      "title": "已开放同事认领",
+      "intro": "{reviewerName} 已批准您让出在 {organizationName} 的班（{period}），现在开放同事认领。有人接手前，这个班仍由您负责。",
+      "action": "查看申请记录"
+    },
+    "release_filled": {
+      "subject": "{organizationName}：您让出的班已由 {employeeName} 接手",
+      "title": "您让出的班已有人接手",
+      "intro": "{employeeName} 已接手您在 {organizationName} 让出的班（{period}），这个班不再由您负责。",
+      "action": "查看我的班表"
+    },
     "reason": "审核说明：{reason}",
     "revocation_reason": "撤销原因：{reason}",
+    "swap_reason": "换班原因：{reason}",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -183,6 +205,12 @@
     "title": "新的班表已发布",
     "intro": "{organizationName} 发布了您 {period} 的班表，共 {shiftCount} 个班。",
     "action": "查看我的班表"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}：{period} 有空班可以认领",
+    "title": "有空班可以认领",
+    "intro": "{organizationName} 在 {period} 有 {shiftCount} 个空班开放认领，由主管批准后排给您。",
+    "action": "查看空班"
   },
   "waitlist_notification": {
     "joined": {

@@ -1,3 +1,5 @@
+import type { ShiftChangeKind } from '../db/schema/attendance.js';
+
 export const ATTENDANCE_REQUEST_SUBMITTED_EVENT =
   'attendance.request.submitted';
 
@@ -11,7 +13,14 @@ export const OVERTIME_REVOCATION_REVIEWED_EVENT =
 
 export const ATTENDANCE_SHIFTS_PUBLISHED_EVENT = 'attendance.shifts.published';
 
+export const SHIFT_SWAP_REQUESTED_EVENT = 'attendance.shiftSwap.requested';
+
+export const SHIFT_RELEASE_FILLED_EVENT = 'attendance.shiftRelease.filled';
+
+export const OPEN_SHIFTS_ADDED_EVENT = 'attendance.openShifts.added';
+
 export type AttendanceNotificationKind =
+  | ShiftChangeKind
   | 'leave'
   | 'correction'
   | 'overtime'
@@ -51,6 +60,32 @@ export interface OvertimeRevocationRequestedEvent extends OvertimeRevocationSubj
 
 export interface OvertimeRevocationReviewedEvent extends OvertimeRevocationSubject {
   status: 'approved' | 'rejected';
+}
+
+export interface ShiftSwapRequestedEvent extends Omit<
+  AttendanceNotificationSubject,
+  'kind'
+> {
+  requesterEmployeeId: string;
+  offered: { startsAt: Date; endsAt: Date };
+  reason: string;
+}
+
+export interface ShiftReleaseFilledEvent extends Omit<
+  AttendanceNotificationSubject,
+  'kind'
+> {
+  claimantEmployeeId: string;
+}
+
+export interface OpenShiftsAddedEvent {
+  organizationId: string;
+  addedByUserId: string;
+  shifts: {
+    releasedByEmployeeId?: string;
+    startsAt: Date;
+    teamId: string | null;
+  }[];
 }
 
 export interface AttendanceShiftsPublishedEvent {

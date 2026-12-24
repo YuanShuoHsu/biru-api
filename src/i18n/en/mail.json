@@ -130,7 +130,10 @@
       "cancellation": "leave cancellation",
       "overtimeCancellation": "overtime cancellation",
       "extraWork": "time outside schedule",
-      "parentalReturn": "early return"
+      "parentalReturn": "early return",
+      "swap": "shift swap",
+      "release": "shift release",
+      "claim": "open shift"
     },
     "results": {
       "approved": "approved",
@@ -166,8 +169,27 @@
       "intro": "{employeeName} declined to revoke the overtime at {organizationName} ({period}). Keep the overtime as approved.",
       "action": "View request"
     },
+    "swap_requested": {
+      "subject": "{organizationName}: {employeeName} wants to swap shifts with you",
+      "title": "Swap shifts with {employeeName}?",
+      "intro": "{employeeName} wants to swap their shift ({offeredPeriod}) for your shift at {organizationName} ({period}). If you agree, a manager reviews the swap. If you decline or don't reply, the schedule stays as it is.",
+      "action": "Reply"
+    },
+    "release_approved": {
+      "subject": "{organizationName}: your shift is now open for others to take",
+      "title": "Your shift is open for others to take",
+      "intro": "{reviewerName} approved releasing your shift at {organizationName} ({period}). Your coworkers can now ask to take it. Until someone does, the shift is still yours.",
+      "action": "View my requests"
+    },
+    "release_filled": {
+      "subject": "{organizationName}: {employeeName} is taking your released shift",
+      "title": "Your released shift has been taken",
+      "intro": "{employeeName} is taking the shift you released at {organizationName} ({period}). It is no longer yours.",
+      "action": "View my shifts"
+    },
     "reason": "Review note: {reason}",
     "revocation_reason": "Reason for revoking: {reason}",
+    "swap_reason": "Reason for the swap: {reason}",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
@@ -183,6 +205,12 @@
     "title": "Your new schedule is out",
     "intro": "{organizationName} published your schedule for {period}. Number of shifts: {shiftCount}.",
     "action": "View my shifts"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}: open shifts for {period}",
+    "title": "Open shifts you can take",
+    "intro": "{organizationName} has open shifts for {period}. Number of shifts: {shiftCount}. A manager approves each request.",
+    "action": "View open shifts"
   },
   "waitlist_notification": {
     "joined": {

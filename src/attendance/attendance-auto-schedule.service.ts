@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import {
   attendanceEmployee,
+  attendanceOpenShift,
   attendanceRequest,
   attendanceShift,
   attendanceShiftDraft,
@@ -377,6 +378,30 @@ export class AttendanceAutoScheduleService {
       },
     );
     const booked: BookedShift[] = [...shiftRows, ...drafts];
+    // 已開放認領的時段正在等人接，重排時不再當成缺人
+    const openGaps = (
+      await tx
+        .select()
+        .from(attendanceOpenShift)
+        .where(
+          and(
+            eq(attendanceOpenShift.organizationId, organizationId),
+            eq(attendanceOpenShift.status, 'open'),
+            isNull(attendanceOpenShift.shiftId),
+            gt(attendanceOpenShift.endsAt, nearbyFrom),
+            lt(attendanceOpenShift.startsAt, nearbyTo),
+          ),
+        )
+    ).map(({ id, teamId, startsAt, endsAt }): BookedShift => ({
+      id,
+      employeeId: '',
+      teamId,
+      startsAt,
+      endsAt,
+      breaks: scheduledBreaks({ startsAt, endsAt }),
+      paidBreak: false,
+      dayKind: 'workday',
+    }));
 
     const requests = employeeIds.length
       ? await tx
@@ -408,7 +433,7 @@ export class AttendanceAutoScheduleService {
       upcoming,
       staffHours(
         withLeaves(
-          booked,
+          [...booked, ...openGaps],
           leaves.filter(({ status }) =>
             countedRequestStatuses.some((counted) => counted === status),
           ),

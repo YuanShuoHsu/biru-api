@@ -382,7 +382,12 @@ const userData = async (userId: string) => {
         }),
         db.query.attendanceRequest.findMany({
           where: inArray(schema.attendanceRequest.employeeId, employeeIds),
-          columns: { reviewedBy: false, revocationRequestedBy: false },
+          columns: {
+            counterpartEmployeeId: false,
+            counterpartShiftId: false,
+            reviewedBy: false,
+            revocationRequestedBy: false,
+          },
           orderBy: schema.attendanceRequest.startsAt,
         }),
         db.query.attendanceLeaveCase.findMany({

@@ -2836,6 +2836,13 @@
       "when": 1798117995229,
       "tag": "0404_overtime_revocation",
       "breakpoints": true
+    },
+    {
+      "idx": 405,
+      "version": "7",
+      "when": 1798123358893,
+      "tag": "0405_shift_changes",
+      "breakpoints": true
     }
   ]
 }
