@@ -104,6 +104,7 @@ export async function assertNoAnnualLeaveOnDates(
       and(
         eq(attendanceShift.employeeId, attendanceRequest.employeeId),
         ne(attendanceShift.status, 'cancelled'),
+        eq(attendanceShift.dayKind, 'workday'),
         inArray(shiftStartDate, dates),
         lt(attendanceShift.startsAt, attendanceRequest.endsAt),
         gt(attendanceShift.endsAt, attendanceRequest.startsAt),

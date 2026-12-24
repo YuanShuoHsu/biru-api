@@ -6,7 +6,6 @@ import {
   NOTICE_TERMINATION_REASONS,
   scheduledWorkSeconds,
   SEVERANCE_TERMINATION_REASONS,
-  type ScheduledShift,
 } from '../attendance/attendance-rules.js';
 import { anniversary, isCalendarLeave } from '../attendance/leave-rules.js';
 import {
@@ -144,6 +143,34 @@ const dayRange = (from: number, to: number) => {
 
 const monthOf = (date: string) => date.slice(0, 7);
 
+const shiftDays = (
+  shifts: (typeof attendanceShift.$inferSelect)[],
+  leave: { startsAt: Date; endsAt: Date },
+) => {
+  const days = new Map<
+    string,
+    { dayKind: string; leaveSeconds: number; totalSeconds: number }
+  >();
+  for (const shift of shifts) {
+    const date = platformDateString(shift.startsAt);
+    const day = days.get(date);
+    days.set(date, {
+      dayKind: shift.dayKind,
+      leaveSeconds:
+        (day?.leaveSeconds ?? 0) +
+        scheduledWorkSeconds(
+          shift,
+          leave.startsAt.getTime(),
+          leave.endsAt.getTime(),
+        ),
+      totalSeconds: (day?.totalSeconds ?? 0) + scheduledWorkSeconds(shift),
+    });
+  }
+  return [...days]
+    .map(([date, day]) => ({ date, ...day }))
+    .filter(({ leaveSeconds }) => leaveSeconds > 0);
+};
+
 interface AverageWageInput {
   employee: typeof attendanceEmployee.$inferSelect;
   terminatedAt: Date;
@@ -214,7 +241,7 @@ export async function averageDailyWage(
       ),
     )
     .orderBy(asc(attendanceRequest.startsAt));
-  const dayOffShifts = leaves.length
+  const shifts = leaves.length
     ? await tx
         .select()
         .from(attendanceShift)
@@ -222,7 +249,6 @@ export async function averageDailyWage(
           and(
             eq(attendanceShift.employeeId, employee.id),
             ne(attendanceShift.status, 'cancelled'),
-            ne(attendanceShift.dayKind, 'workday'),
             gt(
               attendanceShift.endsAt,
               new Date(
@@ -269,46 +295,31 @@ export async function averageDailyWage(
     else {
       const terms = termsAt(request.startsAt);
       const rate = hourlyRate(terms, 0);
-      const covered = (shift: ScheduledShift) =>
-        scheduledWorkSeconds(
-          shift,
-          request.startsAt.getTime(),
-          request.endsAt.getTime(),
-        );
-      const dayOffs = dayOffShifts.filter((shift) => covered(shift) > 0);
-      const dayOffMinutes = dayOffs.reduce(
-        (sum, shift) => sum + covered(shift) / 60,
-        0,
-      );
-      addPay(
-        monthOf(dates[0]),
-        (rate.numerator *
-          BigInt(
-            Math.max(
-              0,
-              Math.round((request.leaveMinutes ?? 0) - dayOffMinutes),
-            ),
-          ) *
-          paidPercent) /
-          (rate.denominator * 60n * 100n),
-      );
-      // 這些日子的本薪照給，不隨請假的給薪比例減少
-      for (const shift of dayOffs)
+      const addSeconds = (date: string, seconds: number) =>
         addPay(
-          monthOf(platformDateString(shift.startsAt)),
-          (rate.numerator *
-            BigInt(
-              terms.salaryType === 'monthly'
-                ? Math.round(
-                    (NORMAL_DAILY_SECONDS * covered(shift)) /
-                      scheduledWorkSeconds(shift),
-                  )
-                : shift.dayKind === 'restDay'
-                  ? 0
-                  : covered(shift),
-            )) /
+          monthOf(date),
+          (rate.numerator * BigInt(Math.round(seconds))) /
             (rate.denominator * 3600n),
         );
+      const covered = shiftDays(shifts, request);
+      const dayOffs = covered.filter(({ dayKind }) => dayKind !== 'workday');
+      const paidSeconds = dayOffs.length
+        ? covered
+            .filter(({ dayKind }) => dayKind === 'workday')
+            .reduce((sum, { leaveSeconds }) => sum + leaveSeconds, 0)
+        : (request.leaveMinutes ?? 0) * 60;
+      addSeconds(dates[0], (paidSeconds * Number(paidPercent)) / 100);
+      // 這些日子的本薪照給，不隨請假的給薪比例減少
+      for (const { date, dayKind, leaveSeconds, totalSeconds } of dayOffs)
+        if (terms.salaryType === 'monthly' || dayKind !== 'restDay')
+          addSeconds(
+            date,
+            ((terms.salaryType === 'monthly'
+              ? NORMAL_DAILY_SECONDS
+              : Math.min(totalSeconds, NORMAL_DAILY_SECONDS)) *
+              leaveSeconds) /
+              totalSeconds,
+          );
     }
   }
   const wageOf = (month: string) => {

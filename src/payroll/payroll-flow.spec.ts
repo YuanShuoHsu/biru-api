@@ -552,33 +552,57 @@ describe('薪資單從試算到發布（PGlite）', () => {
   });
 
   it.each([
-    ['平日全薪', 'workday', 100],
-    ['休息日半薪', 'restDay', 50],
-    ['國定假日半薪', 'holiday', 50],
-  ])(
+    ['月薪，平日全薪', 'monthly', 'workday', 100, [['09:00', '17:00']]],
+    ['月薪，休息日半薪', 'monthly', 'restDay', 50, [['09:00', '17:00']]],
+    ['月薪，國定假日半薪', 'monthly', 'holiday', 50, [['09:00', '17:00']]],
+    [
+      '月薪，國定假日兩頭班',
+      'monthly',
+      'holiday',
+      50,
+      [
+        ['09:00', '13:00'],
+        ['17:00', '21:00'],
+      ],
+    ],
+    ['時薪，平日全薪', 'hourly', 'workday', 100, [['09:00', '17:00']]],
+    ['時薪，休息日半薪', 'hourly', 'restDay', 50, [['09:00', '17:00']]],
+    ['時薪，國定假日十小時', 'hourly', 'holiday', 50, [['09:00', '19:00']]],
+  ] as const)(
     '%s的病假那天，日數和工資都不計入平均工資',
-    async (_, dayKind, paidPercent) => {
-      await hire('amy', '2026-01-01', { monthlyProration: 'thirtyDays' });
+    async (_, salaryType, dayKind, paidPercent, shifts) => {
+      await hire('amy', '2026-01-01', {
+        monthlyProration: 'thirtyDays',
+        ...(salaryType === 'hourly' && { salaryCents: '20000', salaryType }),
+      });
       for (const month of ['2026-01', '2026-02']) {
         await work('amy', `${month}-02`);
         await publish('amy', month);
       }
       await work('amy', '2026-03-02');
-      const shiftId = await work('amy', '2026-03-10', {
-        clocked: null,
-        dayKind,
-      });
+      for (const [index, [from, to]] of shifts.entries()) {
+        await client.query(
+          `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind)
+           values ($1, 'org', 'amy', $2, $3, $4)`,
+          [
+            `sick-${index}`,
+            at('2026-03-10', from),
+            at('2026-03-10', to),
+            dayKind,
+          ],
+        );
+        await approve(
+          'amy',
+          `sick-${index}`,
+          'leave',
+          [at('2026-03-10', from), at('2026-03-10', to)],
+          'sick',
+        );
+      }
       if (dayKind !== 'holiday')
         await client.exec(`delete from statutory_holiday`);
       await client.exec(
         `insert into statutory_holiday (date, name) values ('2026-10-10', '國慶日')`,
-      );
-      await approve(
-        'amy',
-        shiftId,
-        'leave',
-        [at('2026-03-10', '09:00'), at('2026-03-10', '17:00')],
-        'sick',
       );
       await client.query(`update attendance_request set paid_percent = $1`, [
         paidPercent,
@@ -591,7 +615,8 @@ describe('薪資單從試算到發布（PGlite）', () => {
       );
 
       expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
-        severancePay: 6986,
+        // 時薪：四天各 1,600 元 ×60% 為日平均工資
+        severancePay: salaryType === 'monthly' ? 6986 : 4191,
       });
     },
   );

@@ -112,8 +112,8 @@ import {
   hygieneTrainingStatusSql,
 } from './food-hygiene-status.js';
 import { holidayDatesAmong } from './holiday-substitutes.js';
-import { anniversary } from './leave-rules.js';
 import { assertNoAnnualLeaveOnDates } from './leave-ledger.js';
+import { anniversary } from './leave-rules.js';
 import { shiftStartDate } from './shift-queries.js';
 import {
   employeeStatus,

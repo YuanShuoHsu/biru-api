@@ -237,6 +237,24 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
       await service.withdraw(amy, id);
       await approve(id);
       await expect(substitute()).resolves.toHaveProperty('id');
+
+      await client.query(
+        `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind)
+         values ('evening', 'org', 'amy', $1, $2, 'holiday')`,
+        [at(march(9), '18:00'), at(march(9), '20:00')],
+      );
+      await client.exec(
+        `update attendance_shift set status = 'cancelled' where id = '${shiftId}';
+         update attendance_shift set day_kind = 'workday' where id = 'evening';`,
+      );
+      const evening = await askLeave('annual', march(9), amy, [
+        '18:00',
+        '20:00',
+      ]);
+      await approve(evening.id);
+      await expect(shifts.restoreShift(owner, shiftId)).rejects.toMatchObject(
+        failsWith('annualLeaveOnDayOff'),
+      );
     });
 
     it('滿一年有 7 天特休，第 8 天不能核准', async () => {
