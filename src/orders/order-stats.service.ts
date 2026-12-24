@@ -9,6 +9,7 @@ import {
   exists,
   gte,
   isNotNull,
+  isNull,
   lt,
   sql,
 } from 'drizzle-orm';
@@ -207,7 +208,7 @@ export class OrderStatsService {
       this.db
         .select({ mode: order.mode, orders: count() })
         .from(order)
-        .where(inPeriod)
+        .where(and(inPeriod, isNull(order.prepaidPlanId)))
         .groupBy(order.mode),
       this.db
         .select({ paymentMethod: order.paymentMethod, orders: count() })
@@ -266,7 +267,7 @@ export class OrderStatsService {
         JOIN ${order} ON ${order.id} = ${refund.orderId}
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(${refund.items}, '[]'::jsonb)) AS refunded_item
         JOIN order_item oi ON oi.id = refunded_item.value ->> 'orderItemId'
-        WHERE ${refundsInRange(since, until)}
+        WHERE ${and(refundsInRange(since, until), isNull(order.prepaidPlanId))}
         GROUP BY 1
         ORDER BY quantity DESC, 1
         LIMIT ${REFUNDED_ITEM_LIMIT}

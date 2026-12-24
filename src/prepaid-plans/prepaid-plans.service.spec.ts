@@ -256,6 +256,43 @@ describe('預購券的方案、購買與發行', () => {
       expect((await purchase()).id).toBe((await purchase()).id);
     });
 
+    it.each([{ paidQuantity: 4 }, { giftQuantity: 2 }, { unitPrice: '90.00' }])(
+      '方案與客人確認時看到的不同（%o）就不建立訂單',
+      async (seen) => {
+        const { id, giftQuantity, paidQuantity, unitPrice } =
+          await plans.create(plan);
+        const confirmed = { ...dto, giftQuantity, paidQuantity, unitPrice };
+        const purchase = (body: typeof confirmed) =>
+          plans.purchase('biru', id, body, 'ann', 'zh-TW', null);
+
+        expect(await errorCode(purchase({ ...confirmed, ...seen }))).toBe(
+          'planChanged',
+        );
+        expect(await row(`select id from "order"`)).toBeUndefined();
+        await expect(purchase(confirmed)).resolves.toMatchObject({
+          total: '300.00',
+        });
+      },
+    );
+
+    it('訂單建立後方案才改，用同一把鍵重送仍回傳原訂單', async () => {
+      const { id, giftQuantity, paidQuantity, unitPrice } =
+        await plans.create(plan);
+      const purchase = () =>
+        plans.purchase(
+          'biru',
+          id,
+          { ...dto, giftQuantity, paidQuantity, unitPrice },
+          'ann',
+          'zh-TW',
+          'key',
+        );
+      const created = await purchase();
+      await plans.update(id, { giftQuantity: 0, unitPrice: 120 });
+
+      expect((await purchase()).id).toBe(created.id);
+    });
+
     it('沒有電子郵件也沒有電話時不能建立', async () => {
       const { id } = await plans.create(plan);
 
@@ -393,6 +430,44 @@ describe('預購券的方案、購買與發行', () => {
       expect(mine.tickets[0]).not.toHaveProperty('writeOffNo');
       expect(ecpay.issue).toHaveBeenCalledOnce();
       expect(await plans.findMine('bob')).toEqual([]);
+    });
+
+    it('「我的預購券」帶賣出的門市與訂單編號；被綠界拒絕或付款超過 1 小時還沒發行時標示延遲', async () => {
+      const id = await buyAndPay();
+      const setPurchase = async (paidMinutesAgo: number, rejected: boolean) => {
+        await client.query(
+          `update "order" set payment_date = now() - make_interval(mins => $2) where id = $1`,
+          [id, paidMinutesAgo],
+        );
+        await client.query(
+          `update prepaid_purchase set issue_requested_at = case when $2 then null else now() end, issue_error = case when $2 then '餘額不足' end where order_id = $1`,
+          [id, rejected],
+        );
+        const [mine] = await plans.findMine('ann');
+
+        return mine;
+      };
+      const { confirmation_number: confirmationNumber } = await row<{
+        confirmation_number: string;
+      }>(`select confirmation_number from "order" where id = $1`, [id]);
+
+      expect(await setPurchase(5, false)).toMatchObject({
+        confirmationNumber,
+        isIssueOverdue: false,
+        organizationName: 'Biru',
+      });
+      expect(await setPurchase(5, true)).toMatchObject({
+        isIssueOverdue: true,
+      });
+      expect(await setPurchase(61, false)).toMatchObject({
+        isIssueOverdue: true,
+      });
+
+      ecpay.findOrder.mockResolvedValue(issued(3));
+      await tickets.sync(id);
+      expect((await plans.findMine('ann'))[0]).toMatchObject({
+        isIssueOverdue: false,
+      });
     });
 
     it('同時觸發兩次只送出一次發行', async () => {

@@ -50,6 +50,7 @@ import {
   conflictError,
   notFoundError,
 } from './prepaid-plan-errors.js';
+import { isIssueOverdue } from './prepaid-ticket-issue.service.js';
 
 const TICKET_CURRENCY = 'TWD';
 
@@ -224,11 +225,15 @@ export class PrepaidPlansService {
         catalogItem: { id: catalogItem.id, name: catalogItem.name },
         paymentDate: order.paymentDate,
         orderDate: order.orderDate,
+        confirmationNumber: order.confirmationNumber,
+        organizationName: organization.name,
         issuedAt: prepaidPurchase.issuedAt,
+        isIssueOverdue: sql<boolean>`${isIssueOverdue(Date.now())}`,
         escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
       })
       .from(prepaidPurchase)
       .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
+      .innerJoin(organization, eq(organization.id, order.sellerId))
       .innerJoin(prepaidPlan, eq(prepaidPlan.id, order.prepaidPlanId))
       .innerJoin(catalogItem, eq(catalogItem.id, prepaidPlan.catalogItemId))
       .where(

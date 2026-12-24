@@ -3,6 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { eq } from 'drizzle-orm';
 
+import type { CancelReason } from '../db/schema/enums.js';
 import { order } from '../db/schema/orders.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
@@ -28,19 +29,23 @@ export class OrderCancelNotificationsService {
 
   @OnEvent(ORDER_STATUS_UPDATED_EVENT, { async: true })
   async onStatusUpdated({
+    cancelReason,
     orderId,
     orderStatus,
   }: OrderStatusUpdatedEvent): Promise<void> {
     if (orderStatus !== 'OrderCancelled') return;
 
     try {
-      await this.notifyCancelled(orderId);
+      await this.notifyCancelled(orderId, cancelReason);
     } catch (error) {
       this.logger.error(`訂單 ${orderId} 的取消通知寄送失敗`, error);
     }
   }
 
-  async notifyCancelled(orderId: string): Promise<void> {
+  async notifyCancelled(
+    orderId: string,
+    cancelReason?: CancelReason,
+  ): Promise<void> {
     const found = await this.db.query.order.findFirst({
       where: eq(order.id, orderId),
       columns: {
@@ -51,6 +56,7 @@ export class OrderCancelNotificationsService {
         paymentDate: true,
         paymentExpiredAt: true,
         paymentMethod: true,
+        prepaidPlanId: true,
       },
       with: {
         seller: { columns: { name: true, slug: true } },
@@ -61,6 +67,10 @@ export class OrderCancelNotificationsService {
 
     const { customer, locale, mode, orderNumber, seller, user } = found;
     const { email } = customer;
+    // 有 email 的公休取消由 SpecialHoursNotificationsService 寄專屬的信
+    if (cancelReason === 'storeClosed' && email) return;
+
+    const isPrepaidPurchase = !!found.prepaidPlanId;
     const organizationName = seller.name;
     const path = orderCompletePath({
       mode,
@@ -73,7 +83,9 @@ export class OrderCancelNotificationsService {
       {
         push: {
           title: 'push.order_cancelled.title',
-          body: 'push.order_cancelled.body',
+          body: isPrepaidPurchase
+            ? 'push.order_cancelled.body_prepaid'
+            : 'push.order_cancelled.body',
           args: { orderNumber, organizationName },
           path,
           tag: `order-cancelled:${orderId}`,
@@ -85,6 +97,7 @@ export class OrderCancelNotificationsService {
                 awaitingOnlinePayment:
                   !found.paymentDate && found.paymentMethod !== 'Cash',
                 email,
+                isPrepaidPurchase,
                 lang: user?.lang ?? locale,
                 orderNumber,
                 organizationName,

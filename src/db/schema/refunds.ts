@@ -35,6 +35,7 @@ export const refundReasonCodeEnum = pgEnum('refund_reason_code', [
   'longWait',
   'customerMistake',
   'customerCancelled',
+  'customerSelfCancelled',
   'storeClosed',
   'other',
 ]);

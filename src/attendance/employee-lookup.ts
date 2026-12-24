@@ -10,7 +10,7 @@ import { forbiddenError } from './attendance-errors.js';
 import { employeeStatus } from './employee-status.js';
 
 export async function findEmployee(
-  actor: AttendanceActor,
+  actor: Pick<AttendanceActor, 'organizationId' | 'userId'>,
   db: DrizzleDB | Transaction,
 ) {
   const [employee] = await db

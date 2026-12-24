@@ -156,6 +156,31 @@ describe('OrdersService.erasePersonalData', () => {
     ]);
   });
 
+  it('erases a paid order the store never marked as delivered once it is 30 days past pickup', async () => {
+    const contact = '{"name":"王小明","telephone":"+886912345678"}';
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, pickup_time, updated_at) values
+         ('stale-processing', '${contact}', 'counter', '21', 'OrderProcessing', 'Cash', 'org', 100, now() - interval '40 days', null, now() - interval '31 days'),
+         ('stale-ready', '${contact}', 'pickup', '22', 'OrderPickupAvailable', 'Cash', 'org', 100, now() - interval '40 days', now() - interval '31 days', now() - interval '31 days'),
+         ('waiting-pickup', '${contact}', 'pickup', '23', 'OrderProcessing', 'Cash', 'org', 100, now() - interval '40 days', now() + interval '1 day', now() - interval '31 days');`,
+    );
+
+    expect(await service.erasePersonalData()).toBe(2);
+
+    const { rows } = await client.query<{
+      id: string;
+      is_stale: boolean;
+      name: string;
+    }>(
+      `select id, customer->>'name' as name, updated_at < now() - interval '30 days' as is_stale from "order" where order_number in ('21', '22', '23') order by id`,
+    );
+    expect(rows).toEqual([
+      { id: 'stale-processing', is_stale: true, name: '王**' },
+      { id: 'stale-ready', is_stale: true, name: '王**' },
+      { id: 'waiting-pickup', is_stale: true, name: '王小明' },
+    ]);
+  });
+
   it('leaves an already erased order alone on the next run', async () => {
     expect(await service.erasePersonalData()).toBe(0);
   });

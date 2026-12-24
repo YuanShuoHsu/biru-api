@@ -52,7 +52,7 @@ import {
   type StoreOrderReviewPaginationQueryDto,
 } from './dto/store-order-review.dto.js';
 import { isGuestPersonalDataExpired } from './guest-personal-data.js';
-import { isValidOrderAccessToken } from './order-access-token.js';
+import { isOrderCustomer } from './order-access-token.js';
 import {
   badRequestError,
   conflictError,
@@ -158,10 +158,14 @@ export class OrderReviewsService {
         { of: order },
       );
       if (!found) throw notFoundError('orderNotFound');
-      const isCustomer =
-        isValidOrderAccessToken(orderId, accessToken) ||
-        (!!viewer && !!found.userId && found.userId === viewer.id);
-      if (!isCustomer) throw accessForbiddenError();
+      if (
+        !isOrderCustomer(
+          { id: orderId, userId: found.userId },
+          viewer,
+          accessToken,
+        )
+      )
+        throw accessForbiddenError();
       if (found.orderStatus !== 'OrderDelivered' || found.prepaidPlanId)
         throw badRequestError('orderNotDelivered');
 

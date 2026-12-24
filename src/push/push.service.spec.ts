@@ -245,10 +245,13 @@ describe('PushService', () => {
          ('done', '{"name":"客人"}', 'pickup', '2', 'Cash', 'org', 100, 'OrderDelivered', now() - interval '2 days'),
          ('just-done', '{"name":"客人"}', 'pickup', '3', 'Cash', 'org', 100, 'OrderDelivered', now()),
          ('rechecking', '{"name":"客人"}', 'pickup', '4', 'Cash', 'org', 100, 'OrderProblem', now() - interval '2 days');
+       insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status, created_at, updated_at) values
+         ('never-delivered', '{"name":"客人"}', 'counter', '5', 'Cash', 'org', 100, 'OrderPickupAvailable', now() - interval '31 days', now() - interval '31 days');
        insert into waitlist_ticket (id, organization_id, service_date, prefix, number, party_size, locale, status, ended_at) values
          ('left', 'org', current_date, 'A', 3, 2, 'zh-TW', 'cancelled', now() - interval '2 days');
        insert into push_subscription (id, endpoint, p256dh, auth, lang, app, user_id, updated_at) values
          ('guest-done', 'https://push.example.com/1', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
+         ('guest-never-delivered', 'https://push.example.com/10', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
          ('guest-left', 'https://push.example.com/2', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
          ('guest-just-done', 'https://push.example.com/6', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
          ('guest-just-seated', 'https://push.example.com/7', 'k', 'a', 'zh-TW', 'storefront', null, now() - interval '2 days'),
@@ -260,6 +263,7 @@ describe('PushService', () => {
        insert into push_subscription_target (id, subscription_id, order_id, waitlist_ticket_id) values
          ('1', 'guest-done', 'done', null),
          ('2', 'guest-left', null, 'left'),
+         ('12', 'guest-never-delivered', 'never-delivered', null),
          ('3', 'guest-just-done', 'just-done', null),
          ('4', 'guest-just-seated', null, 'seated'),
          ('5', 'guest-rechecking', 'rechecking', null),
@@ -271,7 +275,7 @@ describe('PushService', () => {
          ('11', 'guest-just-subscribed', 'done', null);`,
     );
 
-    expect(await service.purgeEnded()).toBe(2);
+    expect(await service.purgeEnded()).toBe(3);
     expect((await rows()).map(({ id }) => id).sort()).toEqual([
       'guest-just-done',
       'guest-just-seated',

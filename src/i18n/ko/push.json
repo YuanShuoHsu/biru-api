@@ -5,7 +5,8 @@
   },
   "order_cancelled": {
     "title": "{organizationName}: 주문이 취소되었습니다",
-    "body": "매장에서 {orderNumber}번 주문을 취소했습니다. 픽업하러 방문하지 않으셔도 됩니다. 원하시면 다시 주문해 주세요."
+    "body": "매장에서 {orderNumber}번 주문을 취소했습니다. 픽업하러 방문하지 않으셔도 됩니다. 원하시면 다시 주문해 주세요.",
+    "body_prepaid": "매장에서 {orderNumber}번 선불권 주문을 취소했습니다. 선불권은 발행되지 않습니다. 원하시면 다시 구매해 주세요."
   },
   "order_refunded": {
     "title": "{organizationName}: 주문 환불 안내",

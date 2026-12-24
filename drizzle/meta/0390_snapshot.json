@@ -1,5 +1,5 @@
 {
-  "id": "dc7cd13d-046b-4334-a759-c023db8447f8",
+  "id": "275fb543-fd0b-4714-acfc-944a4e7852f8",
   "prevId": "e5ecbda1-09d8-4e6d-8f3a-89b46293490f",
   "version": "7",
   "dialect": "postgresql",
@@ -11612,6 +11612,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "staff_employee_id": {
+          "name": "staff_employee_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "text",
@@ -11842,6 +11848,22 @@
           "method": "btree",
           "with": {}
         },
+        "order_staffEmployeeId_idx": {
+          "name": "order_staffEmployeeId_idx",
+          "columns": [
+            {
+              "expression": "staff_employee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"order\".\"staff_employee_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "order_sellerId_pointsUnsettled_idx": {
           "name": "order_sellerId_pointsUnsettled_idx",
           "columns": [
@@ -11990,6 +12012,19 @@
           "tableTo": "tablet_device",
           "columnsFrom": [
             "tablet_device_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "order_staff_employee_id_attendance_employee_id_fk": {
+          "name": "order_staff_employee_id_attendance_employee_id_fk",
+          "tableFrom": "order",
+          "tableTo": "attendance_employee",
+          "columnsFrom": [
+            "staff_employee_id"
           ],
           "columnsTo": [
             "id"
@@ -15513,188 +15548,6 @@
         "push_subscription_target_one_target": {
           "name": "push_subscription_target_one_target",
           "value": "num_nonnulls(\"push_subscription_target\".\"order_id\", \"push_subscription_target\".\"waitlist_ticket_id\") = 1"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.qr_card_print_job": {
-      "name": "qr_card_print_job",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "card": {
-          "name": "card",
-          "type": "qr_card",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "table_number": {
-          "name": "table_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lang": {
-          "name": "lang",
-          "type": "languages",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "print_job_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "qrCardPrintJob_organizationId_status_idx": {
-          "name": "qrCardPrintJob_organizationId_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qrCardPrintJob_inFlight_table_idx": {
-          "name": "qrCardPrintJob_inFlight_table_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lang",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "table_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"qr_card_print_job\".\"card\" = 'dineIn' and \"qr_card_print_job\".\"status\" in ('queued', 'sent')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qrCardPrintJob_inFlight_card_idx": {
-          "name": "qrCardPrintJob_inFlight_card_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lang",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "card",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"qr_card_print_job\".\"card\" <> 'dineIn' and \"qr_card_print_job\".\"status\" in ('queued', 'sent')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "qr_card_print_job_organization_id_organization_id_fk": {
-          "name": "qr_card_print_job_organization_id_organization_id_fk",
-          "tableFrom": "qr_card_print_job",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "qrCardPrintJob_tableNumber_check": {
-          "name": "qrCardPrintJob_tableNumber_check",
-          "value": "(\"qr_card_print_job\".\"card\" = 'dineIn') = (\"qr_card_print_job\".\"table_number\" is not null)"
         }
       },
       "isRLSEnabled": true
@@ -19906,16 +19759,6 @@
       "values": [
         "storefront",
         "admin"
-      ]
-    },
-    "public.qr_card": {
-      "name": "qr_card",
-      "schema": "public",
-      "values": [
-        "dineIn",
-        "counter",
-        "driveThru",
-        "waitlist"
       ]
     },
     "public.quant_ai_backtest_status": {

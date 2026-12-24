@@ -43,9 +43,11 @@ describe('OrderReviewsService (store)', () => {
          ('x1', '{}', 'pickup', '1', null, 'OrderDelivered', 'Cash', 'other', 100);
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, user_id, updated_at) values
          ('old-guest', '{"name":"王小明","email":"ming@example.com"}', 'pickup', '4', 'OrderDelivered', 'Cash', 'other', 100, null, now() - interval '31 days'),
-         ('erased-guest', '{"name":"王**"}', 'pickup', '5', 'OrderDelivered', 'Cash', 'other', 100, null, now()),
+         ('erased-guest', '{"name":"王**"}', 'pickup', '5', 'OrderPickupAvailable', 'Cash', 'other', 100, null, now()),
          ('old-member', '{"name":"Amy"}', 'pickup', '6', 'OrderDelivered', 'Cash', 'other', 100, 'amy', now() - interval '1 year'),
          ('old-open-guest', '{"name":"王小明"}', 'pickup', '7', 'OrderProcessing', 'Cash', 'other', 100, null, now() - interval '31 days');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, updated_at) values
+         ('never-delivered', '{"name":"王小明"}', 'counter', '8', 'OrderPickupAvailable', 'Cash', 'other', 100, now() - interval '40 days', now() - interval '31 days');
        insert into order_item (id, menu_item_id, menu_item_name, order_id, order_quantity, unit_price) values
          ('o1-latte', 'm1', 'Latte', 'o1', 1, 50),
          ('o1-mocha', 'm2', 'Mocha', 'o1', 1, 50);
@@ -57,7 +59,8 @@ describe('OrderReviewsService (store)', () => {
          ('r-old-guest', 'old-guest', 'other', 3, '普通', '謝謝', now(), 'staff', '2026-10-01 02:00:00'),
          ('r-erased-guest', 'erased-guest', 'other', 3, null, null, null, null, '2026-10-02 02:00:00'),
          ('r-old-member', 'old-member', 'other', 3, '普通', null, null, null, '2026-10-03 02:00:00'),
-         ('r-old-open-guest', 'old-open-guest', 'other', 3, '普通', null, null, null, '2026-10-04 02:00:00');
+         ('r-old-open-guest', 'old-open-guest', 'other', 3, '普通', null, null, null, '2026-10-04 02:00:00'),
+         ('r-never-delivered', 'never-delivered', 'other', 3, '普通', null, null, null, '2026-10-05 02:00:00');
        update order_review set submitted_at = created_at;
        update order_review set submitted_at = '2026-11-25 02:00:00' where id = 'r1';
        insert into order_review_item (id, review_id, order_item_id, liked) values
@@ -320,6 +323,7 @@ describe('OrderReviewsService (store)', () => {
       'r-erased-guest': false,
       'r-old-member': true,
       'r-old-open-guest': true,
+      'r-never-delivered': false,
     });
   });
 

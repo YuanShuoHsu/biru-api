@@ -26,14 +26,15 @@ describe('LeaderboardsService', () => {
     {
       orderStatus = 'OrderDelivered',
       sellerId = 'a',
+      prepaidPlanId = null as string | null,
       refunds = [] as { amount: number; status: string; scope?: string }[],
     } = {},
   ) => {
     const id = `o${nextId++}`;
     await client.query(
-      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, payment_date, user_id)
-       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5::timestamptz at time zone 'UTC', $6)`,
-      [id, orderStatus, sellerId, total, paymentDate, userId],
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, payment_date, user_id, prepaid_plan_id)
+       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5::timestamptz at time zone 'UTC', $6, $7)`,
+      [id, orderStatus, sellerId, total, paymentDate, userId, prepaidPlanId],
     );
     for (const { amount, status, scope = 'partial' } of refunds)
       await client.query(
@@ -303,6 +304,50 @@ describe('LeaderboardsService', () => {
     await expect(service.customerRanking('a', '2027-01')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('買預購券只算消費金額，到店兌換那天才算來店', async () => {
+    const period = '2026-09';
+    await client.exec(
+      `insert into catalog_section (id, name) values ('coffee', '{"zh-TW":"咖啡"}');
+       insert into catalog_item (id, catalog_section_id, name) values ('latte', 'coffee', '{"zh-TW":"拿鐵"}');
+       insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, gift_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 1, 100);`,
+    );
+    for (const userId of ['amy', 'bob'])
+      await addOrder(userId, 500, '2026-09-01T02:00:00Z', {
+        prepaidPlanId: 'plan',
+      });
+    await addOrder('amy', 0, '2026-09-03T02:00:00Z');
+
+    try {
+      await expect(ranks({ period })).resolves.toEqual([
+        [1, 500],
+        [1, 500],
+      ]);
+      await expect(ranks({ board: 'visits', period })).resolves.toEqual([
+        [1, 1],
+      ]);
+      await expect(
+        service.listMine('bob', {
+          scope: 'store',
+          organizationSlug: 'a',
+          period,
+        }),
+      ).resolves.toEqual([
+        { board: 'spending', rank: 1, value: 500, total: 2 },
+        { board: 'visits', rank: null, value: 0, total: 1 },
+      ]);
+      await expect(service.customerRanking('a', period)).resolves.toMatchObject(
+        [
+          { userId: 'amy', spending: 500, visits: 1, visitsRank: 1 },
+          { userId: 'bob', spending: 500, visits: 0, visitsRank: 2 },
+        ],
+      );
+    } finally {
+      await client.exec(
+        `delete from "order" where payment_date < '2026-10-01'`,
+      );
+    }
   });
 
   it('排名快取 60 秒', async () => {

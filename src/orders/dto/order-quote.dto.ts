@@ -77,12 +77,21 @@ export class OrderQuoteResponseDto {
 
   @ApiProperty({
     description:
+      '員工在自己門市有排班當天的 85 折金額；使用優惠碼時不折。不是員工、當天沒有排班或沒有折到時為 null',
+    nullable: true,
+    type: String,
+  })
+  staffDiscount: string | null;
+
+  @ApiProperty({
+    description:
       '可計價品項的 amount 合計，四捨五入到整數；不含優惠券與點數折抵',
   })
   subtotal: string;
 
   @ApiProperty({
-    description: '不用優惠券與點數時的應付金額：subtotal 扣掉 ownCupDiscount',
+    description:
+      '不用優惠券與點數時的應付金額：subtotal 扣掉 ownCupDiscount 與 staffDiscount',
   })
   total: string;
 }
