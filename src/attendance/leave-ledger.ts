@@ -58,13 +58,13 @@ export function leaveYear(date: Date) {
   return toPlatformTime(date).getUTCFullYear();
 }
 
-export async function leaveMinutes(
+const shiftsDuring = (
   tx: Transaction,
   employeeId: string,
   startsAt: Date,
   endsAt: Date,
-) {
-  const shifts = await tx
+) =>
+  tx
     .select()
     .from(attendanceShift)
     .where(
@@ -75,6 +75,24 @@ export async function leaveMinutes(
         sql`${attendanceShift.endsAt} > ${startsAt}`,
       ),
     );
+
+export async function coversDayOffShift(
+  tx: Transaction,
+  employeeId: string,
+  startsAt: Date,
+  endsAt: Date,
+) {
+  const shifts = await shiftsDuring(tx, employeeId, startsAt, endsAt);
+  return shifts.some((shift) => shift.dayKind !== 'workday');
+}
+
+export async function leaveMinutes(
+  tx: Transaction,
+  employeeId: string,
+  startsAt: Date,
+  endsAt: Date,
+) {
+  const shifts = await shiftsDuring(tx, employeeId, startsAt, endsAt);
   return Math.ceil(
     shifts.reduce(
       (total, shift) =>

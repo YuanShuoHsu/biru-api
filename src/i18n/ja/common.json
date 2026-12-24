@@ -3,6 +3,7 @@
     "activeShiftExists": "未退勤のシフトがあります。先に退勤または修正してください。",
     "annualLeaveDeferralInUse": "次の期間で繰り越した特別休暇をすでに使用しているため、繰越協定を取り消せません。",
     "annualLeaveDeferralInvalid": "この特別休暇年度には繰越協定を記録できません。既に協定がある、退職済み、または年度が存在しない可能性があります。",
+    "annualLeaveOnDayOff": "例假日・休息日・国定休日のシフトに特別休暇を使う必要はありません。責任者にシフトの取り消しを依頼してください。",
     "attendanceAnnualLeaveNoticeExportTooLarge": "条件に一致する年次有給休暇の通知が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceEmployeeExportTooLarge": "条件に一致する従業員が {max} 件を超えています。絞り込み（在籍状態など）を狭めてから再度エクスポートしてください",
     "attendanceHolidaySubstituteExportTooLarge": "条件に一致する祝日の振替休日が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",

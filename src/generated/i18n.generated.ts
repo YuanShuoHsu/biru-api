@@ -119,6 +119,7 @@ export type I18nTranslations = {
             "activeShiftExists": string;
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
+            "annualLeaveOnDayOff": string;
             "attendanceAnnualLeaveNoticeExportTooLarge": string;
             "attendanceEmployeeExportTooLarge": string;
             "attendanceHolidaySubstituteExportTooLarge": string;

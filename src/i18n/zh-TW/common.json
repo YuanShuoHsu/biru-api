@@ -3,6 +3,7 @@
     "activeShiftExists": "還有尚未下班的班次，請先完成下班或補卡。",
     "annualLeaveDeferralInUse": "下一期已經用掉遞延的特休時數，無法撤銷遞延協議。",
     "annualLeaveDeferralInvalid": "這個特休年度無法記錄遞延協議，可能已有協議、已離職或年度不存在。",
+    "annualLeaveOnDayOff": "例假、休息日與國定假日的班不需要用特休，請主管取消該班次即可。",
     "attendanceAnnualLeaveNoticeExportTooLarge": "符合條件的特休通知超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",
     "attendanceEmployeeExportTooLarge": "符合條件的員工超過 {max} 筆，請縮小篩選範圍（例如任職狀態）後再匯出",
     "attendanceHolidaySubstituteExportTooLarge": "符合條件的國定假日補假超過 {max} 筆，請縮小篩選範圍（例如員工）後再匯出",

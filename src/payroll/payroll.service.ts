@@ -1168,6 +1168,10 @@ export class PayrollService {
       }
     >();
     const intervalsByDay = new Map<string, TimeInterval[]>();
+    const dayOffSickByDay = new Map<
+      string,
+      { intervals: TimeInterval[]; paidSeconds: number }
+    >();
     let leaveDeductionSeconds = 0;
     let attendanceDeductibleLeaveSeconds = 0;
     const absenceByDay = new Map<string, number>();
@@ -1296,7 +1300,18 @@ export class PayrollService {
               leaveDeductionSeconds += Math.round(
                 seconds - paid - calendarScheduledDeduction,
               );
-            paidLeaveSeconds += Math.round(paid);
+            if (
+              shift.dayKind !== 'workday' &&
+              policy &&
+              isMedicalLeave(policy.statutoryKind)
+            ) {
+              const date = platformDateString(shift.startsAt);
+              const sick = dayOffSickByDay.get(date);
+              dayOffSickByDay.set(date, {
+                intervals: [...(sick?.intervals ?? []), overlap],
+                paidSeconds: (sick?.paidSeconds ?? 0) + paid,
+              });
+            } else paidLeaveSeconds += Math.round(paid);
           }
         }
       }
@@ -1433,6 +1448,10 @@ export class PayrollService {
     }
     for (const [key, intervals] of intervalsByDay)
       Object.assign(days.get(key)!, periodWork(intervals, start, end));
+    for (const [key, { intervals, paidSeconds }] of dayOffSickByDay)
+      Object.assign(days.get(key)!, {
+        dayOffSick: { ...periodWork(intervals, start, end), paidSeconds },
+      });
     let absenceSeconds = 0;
     let childcareReductionSecondsTotal = 0;
     for (const [key, absence] of absenceByDay) {
@@ -1860,7 +1879,7 @@ export class PayrollService {
         .update(
           JSON.stringify({
             // 改到計算結果就要換版號，否則覆核過的舊草稿會以舊算法通過發布
-            calculationVersion: 'statutory-automation-7',
+            calculationVersion: 'statutory-automation-8',
             overtimeAgreedFrom,
             overtimeExtensionPeriods,
             occupationalAccidentRateMicros,

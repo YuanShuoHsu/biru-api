@@ -193,6 +193,29 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
       );
     });
 
+    it('休息日與國定假日的班不能請特休，但可以請病假', async () => {
+      await addShift(march(6));
+      await addShift(march(7), { dayKind: 'restDay' });
+      await expect(askLeave('annual', march(7))).rejects.toMatchObject(
+        failsWith('annualLeaveOnDayOff'),
+      );
+      await expect(
+        service.createRequest(amy, {
+          endsAt: at(march(7), '17:00'),
+          kind: 'leave',
+          leaveTypeId: 'annual',
+          reason: '家裡有事',
+          startsAt: at(march(6), '09:00'),
+        }),
+      ).rejects.toMatchObject(failsWith('annualLeaveOnDayOff'));
+
+      const { id } = await askLeave('sick', march(7));
+      await expect(approve(id)).resolves.toMatchObject({
+        leaveMinutes: DAY_MINUTES,
+        paidPercent: 50,
+      });
+    });
+
     it('滿一年有 7 天特休，第 8 天不能核准', async () => {
       const ids: string[] = [];
       for (const day of [2, 3, 4, 5, 6, 9, 10, 11]) {

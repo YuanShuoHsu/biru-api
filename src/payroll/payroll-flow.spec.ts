@@ -342,6 +342,82 @@ describe('薪資單從試算到發布（PGlite）', () => {
     expect(amounts).not.toHaveProperty('leaveDeduction');
   });
 
+  it('休息日上班中途請病假，請假時段的加成工資給一半', async () => {
+    await hire('amy', '2026-01-01', { salaryCents: '3600000' });
+    await work('amy', '2026-03-02');
+    const shiftId = await work('amy', '2026-03-07', {
+      clocked: ['09:00', '14:00'],
+      dayKind: 'restDay',
+    });
+    await approve(
+      'amy',
+      shiftId,
+      'leave',
+      [at('2026-03-07', '14:00'), at('2026-03-07', '17:00')],
+      'sick',
+    );
+
+    // 勞動部指引的算例，時薪 150 元
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      basePay: 36000,
+      // 2 小時 ×4/3 + 3 小時 ×5/3
+      overtimePay: 1150,
+      // 3 小時 ×5/3 ×1/2
+      dayOffSickPay: 375,
+    });
+  });
+
+  it('國定假日的班整天請病假，加倍的那一份給一半；事假不給', async () => {
+    await hire('amy');
+    await work('amy', '2026-03-02');
+    const shiftId = await work('amy', '2026-03-10', {
+      clocked: null,
+      dayKind: 'holiday',
+    });
+    const leave: [string, string] = [
+      at('2026-03-10', '09:00'),
+      at('2026-03-10', '17:00'),
+    ];
+    await approve('amy', shiftId, 'leave', leave, 'sick');
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      basePay: 48000,
+      dayOffSickPay: 800,
+    });
+
+    await client.exec(
+      `update attendance_request set leave_type_id = 'personal'`,
+    );
+    expect(amountsOf(await draft('amy', '2026-03'))).not.toHaveProperty(
+      'dayOffSickPay',
+    );
+  });
+
+  it('時薪人員在國定假日的班請病假，本薪之外只加一半', async () => {
+    await hire('amy', '2026-01-01', {
+      salaryCents: '20000',
+      salaryType: 'hourly',
+    });
+    await work('amy', '2026-03-02');
+    const shiftId = await work('amy', '2026-03-10', {
+      clocked: null,
+      dayKind: 'holiday',
+    });
+    await approve(
+      'amy',
+      shiftId,
+      'leave',
+      [at('2026-03-10', '09:00'), at('2026-03-10', '17:00')],
+      'sick',
+    );
+    const { snapshot } = await draft('amy', '2026-03');
+    const cents = (code: string) =>
+      snapshot.lines.find((line) => line.code === code)?.amountCents;
+    expect([cents('basePay'), cents('dayOffSickPay')]).toEqual([
+      '320000',
+      '80000',
+    ]);
+  });
+
   it('病假核准時的給薪比例優於法令，就照該比例給薪', async () => {
     await hire('amy');
     const shiftId = await work('amy', '2026-03-05', { clocked: null });
