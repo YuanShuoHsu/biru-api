@@ -629,6 +629,89 @@ describe('IngredientsService labels', () => {
   });
 });
 
+describe('IngredientsService pieces', () => {
+  let client: PGlite;
+  let service: IngredientsService;
+
+  const dto = {
+    eligibleQuantity: '400',
+    eligibleQuantityUnitCode: 'GRM' as const,
+    name: { 'zh-TW': '雞蛋' },
+    price: '130',
+    unitCode: 'GRM' as const,
+  };
+  const pieces = { pieceUnitText: { 'zh-TW': '顆' }, pieceWeight: '55' };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+       values ('${ORG}', 'biru', 'biru', now(), 'TW', '中壢區', '桃園市', '中正路')`,
+    );
+    service = new IngredientsService(
+      db as unknown as DrizzleDB,
+      { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
+      new FakeImageStorageService(),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('每個約重與個數單位可以一起設定、分開修改、一起清除', async () => {
+    const { id } = await service.create(ORG, { ...dto, ...pieces });
+    expect(await service.findOne(id)).toMatchObject({
+      ...pieces,
+      pieceWeight: '55.000',
+    });
+
+    expect(await service.update(id, { pieceWeight: '60' })).toMatchObject({
+      ...pieces,
+      pieceWeight: '60.000',
+    });
+
+    const cleared = { pieceUnitText: null, pieceWeight: null };
+    expect(await service.update(id, cleared)).toMatchObject(cleared);
+  });
+
+  it('只設定或只清除其中一個時回 400 pieceUnpaired', async () => {
+    await expect(
+      service.create(ORG, { ...dto, pieceWeight: '55' }),
+    ).rejects.toMatchObject({ response: { code: 'pieceUnpaired' } });
+
+    const { id } = await service.create(ORG, { ...dto, ...pieces });
+    await expect(
+      service.update(id, { pieceUnitText: null }),
+    ).rejects.toMatchObject({ response: { code: 'pieceUnpaired' } });
+  });
+
+  it('不以公克計量的食材不能設定，改用個計量時要一起清除', async () => {
+    const counted = {
+      eligibleQuantityUnitCode: 'H87' as const,
+      unitCode: 'H87' as const,
+    };
+    await expect(
+      service.create(ORG, { ...dto, ...counted, ...pieces }),
+    ).rejects.toMatchObject({ response: { code: 'pieceUnitNotGram' } });
+
+    const { id } = await service.create(ORG, { ...dto, ...pieces });
+    await expect(service.update(id, counted)).rejects.toMatchObject({
+      response: { code: 'pieceUnitNotGram' },
+    });
+    expect(
+      await service.update(id, {
+        ...counted,
+        pieceUnitText: null,
+        pieceWeight: null,
+      }),
+    ).toMatchObject({ pieceWeight: null, unitCode: 'H87' });
+  });
+});
+
 describe('IngredientsService image', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;

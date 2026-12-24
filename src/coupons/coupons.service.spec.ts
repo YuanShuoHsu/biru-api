@@ -52,6 +52,7 @@ const baseCoupon: Partial<Coupon> = {
   menuItemIds: null,
   menuSectionIds: null,
   minSubtotal: null,
+  newCustomerOnly: false,
   perUserLimit: null,
   pointsCost: null,
   requiredMenuSectionIds: null,

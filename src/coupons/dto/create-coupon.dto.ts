@@ -145,6 +145,14 @@ export class CreateCouponDto {
   @Max(99999999.99)
   minSubtotal?: number | null;
 
+  @ApiPropertyOptional({
+    description:
+      '限會員第一次消費使用；每人只能享一次新客優惠。點數兌換券與滿額券一律為 false',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  newCustomerOnly?: boolean;
+
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsInt()

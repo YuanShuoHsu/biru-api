@@ -74,6 +74,7 @@ export const customerCouponMapper = async (
     discountType: found.discountType,
     discountValue: found.discountValue,
     minSubtotal: found.minSubtotal,
+    newCustomerOnly: found.newCustomerOnly,
     scope: found.scope,
     ...(found.scope === 'item' && {
       maxDiscountedQuantity: found.maxDiscountedQuantity,

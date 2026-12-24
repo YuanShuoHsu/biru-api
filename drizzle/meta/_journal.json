@@ -2791,8 +2791,36 @@
     {
       "idx": 398,
       "version": "7",
-      "when": 1798085255770,
-      "tag": "0398_reservations",
+      "when": 1798083580097,
+      "tag": "0398_ingredient_pieces",
+      "breakpoints": true
+    },
+    {
+      "idx": 399,
+      "version": "7",
+      "when": 1798083789604,
+      "tag": "0399_attendance_shift_draft",
+      "breakpoints": true
+    },
+    {
+      "idx": 400,
+      "version": "7",
+      "when": 1798083789605,
+      "tag": "0400_promotions",
+      "breakpoints": true
+    },
+    {
+      "idx": 401,
+      "version": "7",
+      "when": 1798083789606,
+      "tag": "0401_coupon_new_customer_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 402,
+      "version": "7",
+      "when": 1798113826014,
+      "tag": "0402_reservations",
       "breakpoints": true
     }
   ]

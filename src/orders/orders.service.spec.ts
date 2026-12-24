@@ -39,6 +39,7 @@ const resolvedItems = [
     id: 'i1',
     leadTimeMinutes: 0,
     menuItemId: 'm1',
+    promotions: [],
     orderQuantity: 2,
     unitPrice: '60.00',
   },
@@ -46,6 +47,7 @@ const resolvedItems = [
     id: 'i2',
     leadTimeMinutes: 0,
     menuItemId: 'm2',
+    promotions: [],
     orderQuantity: 1,
     unitPrice: '35.50',
   },
@@ -1298,10 +1300,15 @@ describe('OrdersService.estimatePoints', () => {
   const dto = { items: [], mode: 'pickup' as const };
 
   it('沒帶優惠碼時以品項小計估點', async () => {
-    const { couponsService, pointsService, service } = createService();
+    const { couponsService, orderPricingService, pointsService, service } =
+      createService();
 
     await expect(service.estimatePoints('slug', dto, null)).resolves.toEqual({
       expectedPoints: 155,
+    });
+    // 估的是登入後可得的點數，沒登入也用會員價
+    expect(orderPricingService.resolveOrderItems.mock.calls[0].at(-1)).toEqual({
+      isMember: true,
     });
     expect(couponsService.getApplicableCoupon).not.toHaveBeenCalled();
     expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 0);
