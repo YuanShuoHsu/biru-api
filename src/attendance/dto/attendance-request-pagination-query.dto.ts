@@ -9,6 +9,7 @@ export const ATTENDANCE_REQUEST_STRING_FILTER_FIELDS = [
   'employeeEmail',
   'reason',
   'reviewReason',
+  'revocationReason',
 ] as const;
 
 export const ATTENDANCE_REQUEST_DATE_FILTER_FIELDS = [

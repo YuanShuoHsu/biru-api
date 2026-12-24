@@ -212,6 +212,7 @@ export type I18nTranslations = {
             "overlappingOvertimeExtensions": string;
             "overlappingShift": string;
             "overtimeAgreementRequired": string;
+            "overtimeRevocationPending": string;
             "overtimeStarted": string;
             "parentalChildExists": string;
             "parentalChildInUse": string;
@@ -1417,7 +1418,26 @@ export type I18nTranslations = {
                 "intro": string;
                 "action": string;
             };
+            "revocation_requested": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "revocation_approved": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "revocation_rejected": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
             "reason": string;
+            "revocation_reason": string;
             "salutation": string;
             "trouble_hint": string;
         };
@@ -1956,6 +1976,18 @@ export type I18nTranslations = {
             "body": string;
         };
         "attendance_reviewed": {
+            "title": string;
+            "body": string;
+        };
+        "overtime_revocation_requested": {
+            "title": string;
+            "body": string;
+        };
+        "overtime_revocation_approved": {
+            "title": string;
+            "body": string;
+        };
+        "overtime_revocation_rejected": {
             "title": string;
             "body": string;
         };

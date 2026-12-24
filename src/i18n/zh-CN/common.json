@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "延长工时期间不可重叠，每期为连续 3 个月。",
     "overlappingShift": "班次与现有排班重叠，请调整时间。",
     "overtimeAgreementRequired": "尚未取得工会或劳资会议同意延长工时，不得安排加班或休息日出勤；请先在出勤设置填写同意日。",
+    "overtimeRevocationPending": "主管已提出撤销这笔加班，请先回复同意或不同意。",
     "overtimeStarted": "加班已开始，不能取消。",
     "parentalChildExists": "此员工已有相同识别编号的子女资料，请选用现有资料。",
     "parentalChildInUse": "此子女资料已被事件假额度使用，无法删除。",
