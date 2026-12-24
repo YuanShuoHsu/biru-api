@@ -1017,6 +1017,51 @@ export class MailsService {
     });
   }
 
+  public async sendShiftsPublished({
+    recipient: { email, lang },
+    organizationName,
+    path,
+    period,
+    shiftCount,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    path: string;
+    period: string;
+    shiftCount: string;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: { organizationName, period, productName, shiftCount },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.shifts_published.subject', translate),
+      template: 'attendance-notification',
+      context: {
+        action: this.i18n.t('mail.shifts_published.action', options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.shifts_published.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.attendance_notification.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.shifts_published.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.attendance_notification.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
   public async sendUnmatchedPaymentRefund({
     alert,
     path,
