@@ -492,6 +492,7 @@ describe('預購券的兌換與取消', () => {
             amount: '10.00',
             prepaidDiscount: '115.00',
             promotions: [],
+            staffMealDiscount: '0.00',
             unavailable: null,
             unitPrice: '125.00',
           },
@@ -499,6 +500,7 @@ describe('預購券的兌換與取消', () => {
         ownCupCouponQuantity: 0,
         ownCupDiscount: '5.00',
         staffDiscount: null,
+        staffMealBlockedBy: null,
         subtotal: '10.00',
         total: '5.00',
       });

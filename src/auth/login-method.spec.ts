@@ -77,6 +77,30 @@ describe('session 記錄登入方式', () => {
       )
     ).rows.map((row) => row.login_method);
 
+  const enableTwoFactor = async (cookie: string) => {
+    const { backupCodes, totpURI } = (await (
+      await request('/two-factor/enable', { password: PASSWORD }, cookie)
+    ).json()) as { backupCodes: string[]; totpURI: string };
+    const response = await request(
+      '/two-factor/verify-totp',
+      { code: totpOf(new URL(totpURI).searchParams.get('secret')!) },
+      cookie,
+    );
+    expect(response.status).toBe(200);
+
+    return backupCodes;
+  };
+
+  const signInOnTrustedDevice = async (email: string, verified: Response) =>
+    request(
+      '/sign-in/email',
+      { email, password: PASSWORD },
+      cookieOf(verified)
+        .split('; ')
+        .filter((value) => value.includes('trust_device'))
+        .join('; '),
+    );
+
   const verifyOtp = async (challenge: string, trustDevice: boolean) => {
     sendTwoFactorOtp.mockClear();
     await request('/two-factor/send-otp', {}, challenge);
@@ -122,15 +146,7 @@ describe('session 記錄登入方式', () => {
     );
     expect(await loginMethods(email)).toEqual(['password']);
 
-    expect(
-      (
-        await request(
-          '/two-factor/enable',
-          { password: PASSWORD, method: 'otp' },
-          cookie,
-        )
-      ).status,
-    ).toBe(200);
+    await enableTwoFactor(cookie);
 
     expect(await loginMethods(email)).toEqual(['password']);
   });
@@ -140,10 +156,30 @@ describe('session 記錄登入方式', () => {
     const cookie = cookieOf(
       await request('/sign-in/email', { email, password: PASSWORD }),
     );
-    await request(
-      '/two-factor/enable',
-      { password: PASSWORD, method: 'otp' },
-      cookie,
+    const [code] = await enableTwoFactor(cookie);
+    await client.query(
+      `delete from session where user_id = (select id from "user" where email = $1)`,
+      [email],
+    );
+
+    const verified = await request(
+      '/two-factor/verify-backup-code',
+      { code, trustDevice: true },
+      cookieOf(await request('/sign-in/email', { email, password: PASSWORD })),
+    );
+    expect(verified.status).toBe(200);
+    expect(await loginMethods(email)).toEqual(['twoFactor']);
+
+    const trusted = await signInOnTrustedDevice(email, verified);
+    expect(await trusted.json()).not.toHaveProperty('twoFactorRedirect');
+
+    expect(await loginMethods(email)).toEqual(['twoFactor', 'trustedDevice']);
+  });
+
+  it('Email 驗證碼記為 emailOtp，要求信任裝置也不建立信任', async () => {
+    const email = await signUp('hal');
+    await enableTwoFactor(
+      cookieOf(await request('/sign-in/email', { email, password: PASSWORD })),
     );
     await client.query(
       `delete from session where user_id = (select id from "user" where email = $1)`,
@@ -154,20 +190,19 @@ describe('session 記錄登入方式', () => {
       cookieOf(await request('/sign-in/email', { email, password: PASSWORD })),
       true,
     );
+
     expect(verified.status).toBe(200);
-    expect(await loginMethods(email)).toEqual(['twoFactor']);
-
-    const trusted = await request(
-      '/sign-in/email',
-      { email, password: PASSWORD },
-      cookieOf(verified)
-        .split('; ')
-        .filter((value) => value.includes('trust_device'))
-        .join('; '),
+    expect(await loginMethods(email)).toEqual(['emailOtp']);
+    expect(cookieOf(verified)).not.toContain('trust_device');
+    const { rows } = await client.query(
+      `select 1 from verification
+       where identifier like 'trust-device-%'
+         and value = (select id from "user" where email = $1)`,
+      [email],
     );
-    expect(await trusted.json()).not.toHaveProperty('twoFactorRedirect');
-
-    expect(await loginMethods(email)).toEqual(['twoFactor', 'trustedDevice']);
+    expect(rows).toEqual([]);
+    const again = await signInOnTrustedDevice(email, verified);
+    expect(await again.json()).toMatchObject({ twoFactorRedirect: true });
   });
 
   it('帶 session 驗證 TOTP 啟用兩步驟驗證時，沿用原本的登入方式', async () => {
@@ -202,9 +237,7 @@ describe('session 記錄登入方式', () => {
     await client.query(`update "user" set role = 'admin' where email = $1`, [
       adminEmail,
     ]);
-    await request(
-      '/two-factor/enable',
-      { password: PASSWORD, method: 'otp' },
+    const [code] = await enableTwoFactor(
       cookieOf(
         await request('/sign-in/email', {
           email: adminEmail,
@@ -213,14 +246,15 @@ describe('session 記錄登入方式', () => {
       ),
     );
     const adminCookie = cookieOf(
-      await verifyOtp(
+      await request(
+        '/two-factor/verify-backup-code',
+        { code },
         cookieOf(
           await request('/sign-in/email', {
             email: adminEmail,
             password: PASSWORD,
           }),
         ),
-        false,
       ),
     );
     const memberEmail = await signUp('eve');
@@ -282,6 +316,7 @@ describe('session 記錄登入方式', () => {
     ['/callback/google', 'social'],
     ['/sign-in/social', 'social'],
     ['/passkey/verify-authentication', 'passkey'],
+    ['/two-factor/verify-otp', 'emailOtp'],
     ['/two-factor/verify-totp', 'twoFactor'],
     ['/two-factor/verify-backup-code', 'twoFactor'],
     ['/verify-email', 'emailVerification'],
@@ -302,6 +337,7 @@ describe('hasTwoFactorSession', () => {
   it.each([
     ['twoFactor', true],
     ['passkey', true],
+    ['emailOtp', false],
     ['password', false],
     ['social', false],
     [null, false],

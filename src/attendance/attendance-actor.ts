@@ -10,7 +10,7 @@ export interface AttendanceActor {
 
 export const actor = (
   req: AuthRequest,
-  session: UserSession,
+  session: { user: Pick<UserSession['user'], 'id'> },
 ): AttendanceActor => ({
   organizationId: req.organizationId!,
   userId: session.user.id,

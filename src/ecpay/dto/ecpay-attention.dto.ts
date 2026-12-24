@@ -22,6 +22,7 @@ const ECPAY_ATTENTION_TYPES = [
   'callbackFailed',
   'unmatchedPayment',
   'prepaidNotIssued',
+  'staffMealInvoiceNotCorrected',
 ] as const;
 export type EcpayAttentionType = (typeof ECPAY_ATTENTION_TYPES)[number];
 
@@ -82,7 +83,8 @@ export class EcpayAttentionItemDto {
 - paymentProblem：綠界回報付款異常
 - callbackFailed：綠界通知驗簽失敗或處理失敗
 - unmatchedPayment：已收款但沒有認列進訂單，需要退回
-- prepaidNotIssued：預購券已付款，但綠界拒絕發行，或超過 1 小時還沒發行完成`,
+- prepaidNotIssued：預購券已付款，但綠界拒絕發行，或超過 1 小時還沒發行完成
+- staffMealInvoiceNotCorrected：員工免費餐點已退掉或取消，但視為銷售的發票超過 1 小時還沒作廢或重開`,
     enum: ECPAY_ATTENTION_TYPES,
     enumName: 'EcpayAttentionType',
   })

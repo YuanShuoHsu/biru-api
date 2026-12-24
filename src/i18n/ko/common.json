@@ -296,7 +296,7 @@
     "smtpTestFailed": "테스트 이메일을 보내지 못했습니다. SMTP 설정을 확인한 후 다시 시도해 주세요",
     "statsSinceNotMonthStart": "시작 시간은 플랫폼 시간대 기준 매월 1일이어야 합니다",
     "tooManyRequests": "요청이 너무 많습니다",
-    "twoFactorRequired": "관리자 화면을 사용하려면 2단계 인증을 활성화하고 2단계 인증 또는 패스키로 로그인하세요"
+    "twoFactorRequired": "관리자 화면을 사용하려면 2단계 인증을 활성화하고 인증 앱, 백업 코드 또는 패스키로 로그인하세요. 관리자 화면에서는 이메일 인증 코드를 사용할 수 없습니다"
   },
   "gcis": {
     "companyNotFound": "이 사업자 등록번호에 해당하는 회사 또는 상업 등록 정보를 찾을 수 없습니다. 상호와 주소를 직접 입력해 주세요",
@@ -416,6 +416,11 @@
       "yieldQuantity": "완성량: {quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "레시피 PDF로 인쇄할 수 없는 문자가 있습니다: {text}. 텍스트를 수정한 뒤 다시 시도해 주세요",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit} (약 {count} {pieceUnit})",
+      "separator": " : "
+    },
     "recipeYieldUnpaired": "레시피의 생산량과 단위를 함께 설정하세요",
     "shelfLifeDaysOnSourcedIngredient": "원본 레시피로 만드는 재료의 보관 일수는 레시피를 따르므로 레시피에서 설정하세요",
     "sourceRecipeHasMenuItem": "메뉴 품목에 연결된 레시피는 재료의 원본 레시피로 사용할 수 없습니다",
@@ -551,6 +556,7 @@
       "RegularIce": "얼음 보통",
       "Warm": "따뜻하게"
     },
+    "staffBenefit": "직원 무료 제공",
     "sweetnessLevels": {
       "FullSugar": "설탕 보통",
       "HalfSugar": "설탕 절반",
@@ -625,6 +631,7 @@
     "prepaidTicketsInsufficient": "\"{name}\"에 사용할 수 있는 선불권이 부족합니다. 사용 수량을 줄여 주세요",
     "qrCardPdfTooLong": "매장 이름이 너무 길어 QR 코드가 카드에 들어가지 않습니다. 매장 이름을 줄인 뒤 다시 시도해 주세요",
     "qrCardPdfUnsupportedCharacter": "QR 카드에 인쇄할 수 없는 문자가 있습니다: {text}. 텍스트를 수정한 뒤 다시 시도해 주세요",
+    "staffBenefitUsed": "오늘의 무료 직원 식사 또는 음료가 방금 다른 주문에 사용되었습니다. 새로고침한 후 다시 주문해 주세요",
     "statusChanged": "주문 상태가 변경되었습니다. 새로고침 후 다시 시도하세요",
     "tableNumberOutOfRange": "테이블 번호는 1부터 매장 테이블 수 사이여야 합니다"
   },

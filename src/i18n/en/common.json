@@ -296,7 +296,7 @@
     "smtpTestFailed": "The test email could not be sent. Check the SMTP settings and try again.",
     "statsSinceNotMonthStart": "The start time must be the first day of a month in the platform time zone.",
     "tooManyRequests": "Too many requests",
-    "twoFactorRequired": "Turn on two-step verification, then sign in with it or a passkey to use the admin."
+    "twoFactorRequired": "Turn on two-step verification, then sign in with your authenticator app, a backup code, or a passkey to use the admin. Email codes aren't accepted for the admin."
   },
   "gcis": {
     "companyNotFound": "No company or business registration was found for this tax ID number. Please enter the name and address.",
@@ -416,6 +416,11 @@
       "yieldQuantity": "Yield: {quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "These characters can't be printed in the recipe PDF: {text}. Edit the text and try again",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit} (approx. {count} {pieceUnit})",
+      "separator": " : "
+    },
     "recipeYieldUnpaired": "Set the recipe's yield quantity and unit together",
     "shelfLifeDaysOnSourcedIngredient": "An ingredient made from a source recipe takes its shelf life from the recipe; set it on the recipe instead",
     "sourceRecipeHasMenuItem": "A recipe linked to a menu item can't be an ingredient's source recipe",
@@ -551,6 +556,7 @@
       "RegularIce": "Regular ice",
       "Warm": "Warm"
     },
+    "staffBenefit": "Free staff meal",
     "sweetnessLevels": {
       "FullSugar": "Full sugar",
       "HalfSugar": "Half sugar",
@@ -625,6 +631,7 @@
     "prepaidTicketsInsufficient": "You do not have enough vouchers for \"{name}\". Please use fewer vouchers",
     "qrCardPdfTooLong": "The store name is too long to fit the QR code on the card. Shorten the store name and try again",
     "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card: {text}. Edit the text and try again",
+    "staffBenefitUsed": "Today's free staff meal or drink was just used on another order. Please refresh and try again",
     "statusChanged": "The order status has changed. Refresh and try again.",
     "tableNumberOutOfRange": "The table number must be between 1 and the number of dine-in tables."
   },
