@@ -8,7 +8,7 @@ import { migrationsBefore } from '../../test/migrations-before.js';
 import { createEmptyPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 
-const MIGRATION = '0400_skip_two_factor_copies';
+const MIGRATION = '0401_skip_two_factor_copies';
 
 describe(`${MIGRATION}：清除停用兩步驟驗證留下的副本`, () => {
   let client: PGlite;

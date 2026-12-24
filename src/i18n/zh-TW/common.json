@@ -643,6 +643,17 @@
     "planChanged": "這個方案剛剛改了：現在是付費 {paidQuantity} 張、贈送 {giftQuantity} 張，每張 TWD {unitPrice}，請確認後再購買",
     "unavailable": "這間門市目前不能購買這個預購券方案"
   },
+  "promotions": {
+    "applicableOrganizationNotFound": "找不到部分所選門市，可能已被刪除",
+    "exclusiveTarget": "指定單店獨家的品項或分類時，只能適用該門市",
+    "fixedValueNotInteger": "折抵金額必須是整數",
+    "notFound": "找不到這個促銷，可能已被刪除",
+    "organizationClosed": "所選門市已停業，無法設為適用門市",
+    "percentageTooHigh": "折扣百分比不能超過 100",
+    "scheduleInvalid": "開始時間必須早於結束時間",
+    "targetNotFound": "找不到所選的品項或分類，請重新整理後再選",
+    "targetsRequired": "請選擇適用品項或適用分類"
+  },
   "qrCards": {
     "scanForDrinkLabels": "掃描此處可獲得標示資訊",
     "scanToJoinWaitlist": "掃描 QR code 取號候位",

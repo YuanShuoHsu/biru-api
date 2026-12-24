@@ -79,6 +79,7 @@ const ORDER_ITEM_COLUMNS = {
   orderQuantity: true,
   unitPrice: true,
   prepaidUnitPrice: true,
+  promotions: true,
   priceCurrency: true,
   discount: true,
   addOns: true,

@@ -174,10 +174,12 @@ export class OrdersController {
     @Session() session: UserSession | null,
     @Req() req: Request,
   ): Promise<OrderQuoteResponseDto> {
+    const tablet = await this.findTablet(req);
     return this.ordersService.quote(
       organizationSlug,
       dto,
-      (await this.findTablet(req)) ? null : session?.user.id || null,
+      tablet ? null : session?.user.id || null,
+      tablet,
     );
   }
 
