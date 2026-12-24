@@ -572,7 +572,6 @@ export type I18nTranslations = {
             "menuItemListed": string;
             "menuItemNotFound": string;
             "menuNotFound": string;
-            "menuPdfTooLong": string;
             "menuPdfUnsupportedCharacter": string;
             "modifierNotFound": string;
             "offerNotFound": string;
@@ -594,6 +593,7 @@ export type I18nTranslations = {
                 "allergenList": string;
                 "allergens": string;
                 "beefOrigin": string;
+                "continued": string;
                 "currency": string;
                 "geneticallyModified": string;
                 "incomplete": string;
