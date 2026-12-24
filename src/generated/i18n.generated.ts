@@ -1397,8 +1397,10 @@ export type I18nTranslations = {
             "subject": string;
             "title": string;
             "intro": string;
+            "intro_prepaid": string;
             "payment_hint": string;
             "reorder_hint": string;
+            "reorder_hint_prepaid": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;
@@ -1745,6 +1747,7 @@ export type I18nTranslations = {
         "order_cancelled": {
             "title": string;
             "body": string;
+            "body_prepaid": string;
         };
         "order_refunded": {
             "title": string;

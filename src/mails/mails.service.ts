@@ -2669,6 +2669,7 @@ export class MailsService {
   public async sendOrderCancelled({
     awaitingOnlinePayment,
     email,
+    isPrepaidPurchase,
     lang: recipientLang,
     orderNumber,
     organizationName,
@@ -2676,6 +2677,7 @@ export class MailsService {
   }: {
     awaitingOnlinePayment: boolean;
     email: string;
+    isPrepaidPurchase: boolean;
     lang: Language | null;
     orderNumber: string;
     organizationName: string;
@@ -2701,9 +2703,19 @@ export class MailsService {
           this.i18n.t('mail.order_cancelled.payment_hint', options),
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.order_cancelled.intro', translate),
+        intro: this.i18n.t(
+          isPrepaidPurchase
+            ? 'mail.order_cancelled.intro_prepaid'
+            : 'mail.order_cancelled.intro',
+          translate,
+        ),
         productName,
-        refund_hint: this.i18n.t('mail.order_cancelled.reorder_hint', options),
+        refund_hint: this.i18n.t(
+          isPrepaidPurchase
+            ? 'mail.order_cancelled.reorder_hint_prepaid'
+            : 'mail.order_cancelled.reorder_hint',
+          options,
+        ),
         salutation: this.i18n.t('mail.order_cancelled.salutation', translate),
         title: this.i18n.t('mail.order_cancelled.title', options),
         trouble_hint: this.i18n.t('mail.order_cancelled.trouble_hint', options),

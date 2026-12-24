@@ -56,6 +56,7 @@ export class OrderCancelNotificationsService {
         paymentDate: true,
         paymentExpiredAt: true,
         paymentMethod: true,
+        prepaidPlanId: true,
       },
       with: {
         seller: { columns: { name: true, slug: true } },
@@ -69,6 +70,7 @@ export class OrderCancelNotificationsService {
     // 有 email 的公休取消由 SpecialHoursNotificationsService 寄專屬的信
     if (cancelReason === 'storeClosed' && email) return;
 
+    const isPrepaidPurchase = !!found.prepaidPlanId;
     const organizationName = seller.name;
     const path = orderCompletePath({
       mode,
@@ -81,7 +83,9 @@ export class OrderCancelNotificationsService {
       {
         push: {
           title: 'push.order_cancelled.title',
-          body: 'push.order_cancelled.body',
+          body: isPrepaidPurchase
+            ? 'push.order_cancelled.body_prepaid'
+            : 'push.order_cancelled.body',
           args: { orderNumber, organizationName },
           path,
           tag: `order-cancelled:${orderId}`,
@@ -93,6 +97,7 @@ export class OrderCancelNotificationsService {
                 awaitingOnlinePayment:
                   !found.paymentDate && found.paymentMethod !== 'Cash',
                 email,
+                isPrepaidPurchase,
                 lang: user?.lang ?? locale,
                 orderNumber,
                 organizationName,
