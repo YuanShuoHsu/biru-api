@@ -62,7 +62,7 @@ describe('每天凌晨 3 點清除過期資料', () => {
     vi.useRealTimers();
   });
 
-  it('只清除過期的登入、驗證碼和平板綁定代碼', async () => {
+  it('只清除過期的登入、驗證碼、平板綁定代碼和平板會員授權', async () => {
     await client.exec(`
       insert into session (id, user_id, token, expires_at, updated_at) values
         ('expired', 'amy', 'a', '2026-12-23T18:59:59', now()),
@@ -73,6 +73,11 @@ describe('每天凌晨 3 點清除過期資料', () => {
       insert into tablet_pairing (id, code_hash, poll_secret_hash, expires_at) values
         ('expired', 'a', 'a', '2026-12-23T18:59:59'),
         ('valid', 'b', 'b', '2026-12-23T19:00:01');
+      insert into tablet_device (id, organization_id, name, purpose) values
+        ('tablet', 'biru', '點餐平板', 'order');
+      insert into tablet_member_grant (id, tablet_device_id, user_id, cart_hash, expires_at) values
+        ('expired', 'tablet', 'amy', 'a', '2026-12-23T18:59:59'),
+        ('valid', 'tablet', 'amy', 'b', '2026-12-23T19:00:01');
     `);
 
     await service.handleCleanupCron();
@@ -80,6 +85,25 @@ describe('每天凌晨 3 點清除過期資料', () => {
     expect(await idsIn('session')).toEqual(['valid']);
     expect(await idsIn('verification')).toEqual(['valid']);
     expect(await idsIn('tablet_pairing')).toEqual(['valid']);
+    expect(await idsIn('tablet_member_grant')).toEqual(['valid']);
+  });
+
+  it('會員條碼核銷紀錄保存一年', async () => {
+    await client.exec(`
+      insert into tablet_device (id, organization_id, name, purpose) values
+        ('tablet', 'biru', '點餐平板', 'order');
+      insert into member_barcode_redemption (nonce, user_id, tablet_device_id, created_at) values
+        ('expired', 'amy', 'tablet', '2025-12-23T15:59:59'),
+        ('kept', 'amy', 'tablet', '2025-12-23T16:00:00');
+    `);
+
+    await service.handleMemberBarcodeRedemptionRetentionCron();
+
+    const { rows } = await client.query(
+      'select nonce from member_barcode_redemption',
+    );
+    expect(rows).toEqual([{ nonce: 'kept' }]);
+    expect(await deletedRecords()).toBe(0);
   });
 
   // 期限算到台灣時間當天零點；沒有時區的欄位存 UTC

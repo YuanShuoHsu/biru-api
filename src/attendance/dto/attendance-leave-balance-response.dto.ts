@@ -21,6 +21,7 @@ class AttendanceLeaveBalanceResponseDto {
   @ApiProperty() year: number;
   @ApiProperty() grantedMinutes: number;
   @ApiProperty() usedMinutes: number;
+  @ApiProperty() remainingMinutes: number;
   @ApiProperty() statutory: boolean;
   @ApiPropertyOptional() startsAt: Date | null;
   @ApiPropertyOptional() endsAt: Date | null;

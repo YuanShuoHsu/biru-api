@@ -43,6 +43,7 @@ type PdfLabel =
   | 'allergenList'
   | 'allergens'
   | 'beefOrigin'
+  | 'continued'
   | 'currency'
   | 'geneticallyModified'
   | 'incomplete'
@@ -70,6 +71,7 @@ const BLOCK_GAP = mm(8);
 const ITEM_GAP = mm(3);
 const COLUMN_GAP = mm(12);
 const NOTE_GAP = mm(6);
+const PAGE_NUMBER_Y = mm(10);
 const LOGO_WIDTH = mm(26);
 const LOGO_GAP = mm(6);
 // 固定辣度用辣椒數表示，不辣不畫
@@ -112,6 +114,70 @@ const isPriceVariable = ({ comboGroups }: Item) =>
   );
 
 type FontText = ReturnType<typeof createFontText>;
+
+type Row = {
+  gap: number;
+  height: number;
+  draw: (x: number, top: number) => void;
+};
+type SectionLayout = {
+  heading: (continued: boolean) => Row[];
+  blocks: Row[][];
+};
+
+const heightOf = (rows: Row[]) =>
+  rows.reduce((sum, { gap, height }) => sum + gap + height, 0);
+const sectionGap = (column: Row[]): Row[] =>
+  column.length > 0 ? [{ gap: BLOCK_GAP, height: 0, draw: () => {} }] : [];
+const stackOf = (sections: SectionLayout[]) =>
+  sections.reduce<Row[]>(
+    (column, { heading, blocks }) => [
+      ...column,
+      ...sectionGap(column),
+      ...heading(false),
+      ...blocks.flat(),
+    ],
+    [],
+  );
+
+const flowColumns = (sections: SectionLayout[], columnHeight: number) => {
+  const columns: Row[][] = [[]];
+  for (const { heading, blocks } of sections) {
+    let continued = false;
+    let pendingHeading = true;
+    const queue = [...blocks];
+    for (let block = queue.shift(); block; block = queue.shift()) {
+      const column = columns[columns.length - 1];
+      const lead = pendingHeading
+        ? [...sectionGap(column), ...heading(continued)]
+        : [];
+      const room = columnHeight - heightOf([...column, ...lead]);
+      if (heightOf(block) > room && column.length > 0) {
+        columns.push([]);
+        pendingHeading = true;
+        queue.unshift(block);
+        continue;
+      }
+
+      // 一整欄也放不下的品項逐行接到下一欄；每欄至少放一行，才不會無限換欄
+      let fitting = 1;
+      while (
+        fitting < block.length &&
+        heightOf(block.slice(0, fitting + 1)) <= room
+      )
+        fitting += 1;
+      column.push(...lead, ...block.slice(0, fitting));
+      continued = true;
+      pendingHeading = fitting < block.length;
+      if (pendingHeading) {
+        columns.push([]);
+        const [next, ...rest] = block.slice(fitting);
+        queue.unshift([{ ...next, gap: ITEM_GAP }, ...rest]);
+      }
+    }
+  }
+  return columns;
+};
 
 const drawStoreHeader = (
   doc: PDFKit.PDFDocument,
@@ -346,7 +412,8 @@ export class MenuPdfService {
     const currencyName =
       new Intl.DisplayNames([lang], { type: 'currency' }).of(menu.currency) ??
       menu.currency;
-    style(REGULAR, px(11), MUTED);
+    const footerStyle = () => style(REGULAR, px(11), MUTED);
+    footerStyle();
     const currencyNote = layout(t('currency', { currency: currencyName }), {
       width,
     });
@@ -376,10 +443,10 @@ export class MenuPdfService {
       ),
     ].sort((a, b) => CHILI_COUNT[a] - CHILI_COUNT[b]);
     let legendY = footerY;
+    let drawLegend = () => {};
     if (legendLevels.length > 0) {
       const legendSize = px(11);
       const chiliSize = legendSize * 0.85;
-      style(REGULAR, legendSize, MUTED);
       const legendTitle = layout(t('spiceLegend'), { width });
       // 標題與每個等級各為一段，放不下就換行，不拆開同一段
       const pieces = [
@@ -415,45 +482,61 @@ export class MenuPdfService {
       );
       legendY =
         footerY - mm(2) - rowHeights.reduce((sum, height) => sum + height, 0);
-      let rowTop = legendY;
-      rows.forEach((row, index) => {
-        let x = MARGIN_X;
-        for (const piece of row) {
-          drawChilies(
-            piece.count,
-            x,
-            rowTop + (rowHeights[index] - chiliSize) / 2,
-            chiliSize,
-          );
-          drawLines(piece.text.lines, x + piece.iconWidth, rowTop, { width });
-          x += piece.width + mm(3);
-        }
-        rowTop += rowHeights[index];
-      });
+      drawLegend = () => {
+        let rowTop = legendY;
+        rows.forEach((row, index) => {
+          let x = MARGIN_X;
+          for (const piece of row) {
+            drawChilies(
+              piece.count,
+              x,
+              rowTop + (rowHeights[index] - chiliSize) / 2,
+              chiliSize,
+            );
+            footerStyle();
+            drawLines(piece.text.lines, x + piece.iconWidth, rowTop, { width });
+            x += piece.width + mm(3);
+          }
+          rowTop += rowHeights[index];
+        });
+      };
     }
-    drawLines(currencyNote.lines, MARGIN_X, footerY, { width });
-    drawLines(
-      allergenNote.lines,
-      MARGIN_X + currencyWidth + COLUMN_GAP,
-      footerY,
-      allergenNoteStyle,
-    );
-
-    let y = drawStoreHeader(doc, fontText, storeName, width);
-    const paragraph = (
-      text: string,
-      x: number,
-      textStyle: TextStyle,
-      draw = true,
-    ) => {
-      const { lines, height } = layout(text, textStyle);
-      if (draw) drawLines(lines, x, y, textStyle);
-      y += height;
+    const drawFrame = () => {
+      drawLegend();
+      footerStyle();
+      drawLines(currencyNote.lines, MARGIN_X, footerY, { width });
+      drawLines(
+        allergenNote.lines,
+        MARGIN_X + currencyWidth + COLUMN_GAP,
+        footerY,
+        allergenNoteStyle,
+      );
+      return drawStoreHeader(doc, fontText, storeName, width);
     };
 
     const columnWidth = (width - COLUMN_GAP) / 2;
-    const columnTop = y + BLOCK_GAP;
+    const columnTop = drawFrame() + BLOCK_GAP;
     const columnHeight = legendY - BLOCK_GAP - columnTop;
+
+    const textRows = (
+      text: string,
+      gap: number,
+      applyStyle: () => void,
+      textStyle: TextStyle = { width: columnWidth },
+    ): Row[] => {
+      applyStyle();
+      return layout(text, textStyle).lines.map((line, index) => ({
+        gap: index === 0 ? gap : 0,
+        height: line.height,
+        draw: (x, top) => {
+          applyStyle();
+          drawLines([line], x, top, textStyle);
+        },
+      }));
+    };
+    const noteStyle = () => style(REGULAR, px(12.5), MUTED);
+    const legalStyle = () => style(REGULAR, LEGAL_NOTE_SIZE, INK);
+    const itemStyle = () => style(REGULAR, px(16), INK);
 
     const notesOf = (item: Item) => {
       const addOnItems = [
@@ -591,34 +674,30 @@ export class MenuPdfService {
       };
     };
 
-    const drawSection = (
-      section: Section,
-      x: number,
-      top: number,
-      draw: boolean,
-    ) => {
-      y = top;
-      style(BOLD, px(15), BLUE_GREY);
-      paragraph(
-        section.name,
-        x,
-        { width: columnWidth, characterSpacing: px(15) * 0.3 },
-        draw,
-      );
-      y += mm(2);
-      if (draw)
-        doc
-          .strokeColor(BLUE_GREY)
-          .lineWidth(px(1))
-          .moveTo(x, y)
-          .lineTo(x + columnWidth, y)
-          .stroke();
-      y += px(1);
-      if (section.description) {
-        y += ITEM_GAP;
-        style(REGULAR, px(12.5), MUTED);
-        paragraph(section.description, x, { width: columnWidth }, draw);
-      }
+    const layoutSection = (section: Section): SectionLayout => {
+      const heading = (continued: boolean): Row[] => [
+        ...textRows(
+          continued ? t('continued', { name: section.name }) : section.name,
+          0,
+          () => style(BOLD, px(15), BLUE_GREY),
+          { width: columnWidth, characterSpacing: px(15) * 0.3 },
+        ),
+        {
+          gap: mm(2),
+          height: px(1),
+          draw: (x, top) => {
+            doc
+              .strokeColor(BLUE_GREY)
+              .lineWidth(px(1))
+              .moveTo(x, top)
+              .lineTo(x + columnWidth, top)
+              .stroke();
+          },
+        },
+        ...(section.description && !continued
+          ? textRows(section.description, ITEM_GAP, noteStyle)
+          : []),
+      ];
 
       const itemNotes = section.menuItems.map((item) => [
         ...new Set(notesOf(item)),
@@ -630,8 +709,7 @@ export class MenuPdfService {
             )
           : [];
 
-      for (const [index, item] of section.menuItems.entries()) {
-        y += ITEM_GAP;
+      const blocks = section.menuItems.map((item, index): Row[] => {
         const listPrice = item.offers[0]?.price;
         const startingPrice = price.format(
           Number(listPrice) + (cheapestComboSurcharge(item.comboGroups) ?? 0),
@@ -641,7 +719,7 @@ export class MenuPdfService {
           : isPriceVariable(item)
             ? t('priceFrom', { price: startingPrice })
             : startingPrice;
-        style(REGULAR, px(16), INK);
+        itemStyle();
         const priceStyle: TextStyle = { width: columnWidth, align: 'right' };
         const priceLayout = layout(priceText, priceStyle);
         const chilies = fixedChilies(item);
@@ -655,82 +733,97 @@ export class MenuPdfService {
             mm(4) -
             chiliSpace,
         });
-        if (draw) {
-          drawLines(priceLayout.lines, x, y, priceStyle);
-          drawLines(name.lines, x, y, { width: columnWidth });
-          const lastLine = name.lines.at(-1);
-          if (chilies > 0 && lastLine) {
-            const lastTop = y + name.height - lastLine.height;
-            drawChilies(
-              chilies,
-              x + lastLine.width + mm(1.5),
-              lastTop + (lastLine.height - chiliSize) / 2,
-              chiliSize,
-            );
-          }
-        }
-        y += Math.max(priceLayout.height, name.height);
-
         const notes = itemNotes[index].filter(
           (note) => !sharedNotes.includes(note),
         );
         const labels = labelsOf(item, lang);
-        style(REGULAR, px(12.5), MUTED);
-        for (const text of [
-          item.description,
-          notes.join('\n'),
-          labels.voluntary,
-          ...(lang === LEGAL_LANGUAGE ? [] : labels.legal),
-        ]) {
-          if (!text) continue;
-          y += mm(1);
-          paragraph(text, x, { width: columnWidth }, draw);
-        }
-        style(REGULAR, LEGAL_NOTE_SIZE, INK);
-        for (const text of lang === LEGAL_LANGUAGE
-          ? labels.legal
-          : labelsOf(item, LEGAL_LANGUAGE).legal) {
-          y += mm(1);
-          paragraph(text, x, { width: columnWidth }, draw);
-        }
-      }
+        const legalLabels =
+          lang === LEGAL_LANGUAGE
+            ? labels.legal
+            : labelsOf(item, LEGAL_LANGUAGE).legal;
 
-      if (sharedNotes.length > 0) {
-        y += NOTE_GAP;
-        style(REGULAR, px(12.5), MUTED);
-        paragraph(sharedNotes.join('\n'), x, { width: columnWidth }, draw);
-      }
+        return [
+          {
+            gap: ITEM_GAP,
+            height: Math.max(priceLayout.height, name.height),
+            draw: (x, top) => {
+              itemStyle();
+              drawLines(priceLayout.lines, x, top, priceStyle);
+              drawLines(name.lines, x, top, { width: columnWidth });
+              const lastLine = name.lines.at(-1);
+              if (chilies > 0 && lastLine) {
+                const lastTop = top + name.height - lastLine.height;
+                drawChilies(
+                  chilies,
+                  x + lastLine.width + mm(1.5),
+                  lastTop + (lastLine.height - chiliSize) / 2,
+                  chiliSize,
+                );
+              }
+            },
+          },
+          ...[
+            item.description,
+            notes.join('\n'),
+            labels.voluntary,
+            ...(lang === LEGAL_LANGUAGE ? [] : labels.legal),
+          ].flatMap((text) => (text ? textRows(text, mm(1), noteStyle) : [])),
+          ...legalLabels.flatMap((text) => textRows(text, mm(1), legalStyle)),
+        ];
+      });
 
-      return y - top;
+      return {
+        heading,
+        blocks:
+          sharedNotes.length > 0
+            ? [...blocks, textRows(sharedNotes.join('\n'), NOTE_GAP, noteStyle)]
+            : blocks,
+      };
     };
 
-    const heights = menu.sections.map((section) =>
-      drawSection(section, MARGIN_X, 0, false),
-    );
-    const stackHeight = (stack: number[]) =>
-      stack.reduce((sum, height) => sum + height + BLOCK_GAP, -BLOCK_GAP);
-    const [split, tallest] = heights.reduce<[number, number]>(
+    const sections = menu.sections.map(layoutSection);
+    const [split, tallest] = sections.reduce<[number, number]>(
       (best, _, index) => {
         const height = Math.max(
-          stackHeight(heights.slice(0, index)),
-          stackHeight(heights.slice(index)),
+          heightOf(stackOf(sections.slice(0, index))),
+          heightOf(stackOf(sections.slice(index))),
         );
         return height < best[1] ? [index, height] : best;
       },
-      [heights.length, stackHeight(heights)],
+      [sections.length, heightOf(stackOf(sections))],
     );
-    if (tallest > columnHeight) throw badRequestError('menuPdfTooLong');
+    const columns =
+      tallest > columnHeight
+        ? flowColumns(sections, columnHeight)
+        : [stackOf(sections.slice(0, split)), stackOf(sections.slice(split))];
 
-    [menu.sections.slice(0, split), menu.sections.slice(split)].forEach(
-      (column, index) => {
-        const x = MARGIN_X + index * (columnWidth + COLUMN_GAP);
-        column.reduce(
-          (top, section) =>
-            top + drawSection(section, x, top, true) + BLOCK_GAP,
-          columnTop,
+    const pageCount = Math.ceil(columns.length / 2);
+    for (let page = 0; page < pageCount; page += 1) {
+      if (page > 0) {
+        doc.addPage();
+        drawFrame();
+      }
+      if (pageCount > 1) {
+        footerStyle();
+        const pageNumberStyle: TextStyle = { width, align: 'center' };
+        drawLines(
+          layout(`${page + 1} / ${pageCount}`, pageNumberStyle).lines,
+          MARGIN_X,
+          pageHeight - PAGE_NUMBER_Y,
+          pageNumberStyle,
         );
-      },
-    );
+      }
+      for (const [index, column] of columns
+        .slice(page * 2, page * 2 + 2)
+        .entries()) {
+        const x = MARGIN_X + index * (columnWidth + COLUMN_GAP);
+        let top = columnTop;
+        for (const { gap, height, draw } of column) {
+          draw(x, top + gap);
+          top += gap + height;
+        }
+      }
+    }
 
     doc.end();
 
