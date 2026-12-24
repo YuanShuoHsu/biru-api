@@ -1,5 +1,5 @@
 {
-  "id": "20900e09-e918-42c5-933d-fc558321dbe4",
+  "id": "c9fa1782-c5bc-44f7-b138-58c80c13ca96",
   "prevId": "35a2e27b-8dbd-467b-aeda-87ab257bdbac",
   "version": "7",
   "dialect": "postgresql",
@@ -3594,6 +3594,19 @@
         },
         "nutrition": {
           "name": "nutrition",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drink_facts": {
+          "name": "drink_facts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "ingredient_origins": {
+          "name": "ingredient_origins",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -18934,18 +18947,6 @@
         },
         "ended_at": {
           "name": "ended_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "queued_after": {
-          "name": "queued_after",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rejoined_at": {
-          "name": "rejoined_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
