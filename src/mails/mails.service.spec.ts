@@ -1861,4 +1861,98 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).not.toMatch(/<p\b[^>]*>\s*<\/p>/);
     expect(paragraphs(sent[1].html)).toBe(paragraphs(sent[0].html)! - 1);
   });
+
+  describe('訂位通知', () => {
+    const notice = {
+      cancelReason: null,
+      email: 'amy@example.com',
+      endAt: new Date('2027-01-15T14:00:00+08:00'),
+      heldUntil: new Date('2027-01-15T12:10:00+08:00'),
+      lang: 'zh-TW' as const,
+      organizationName: '<i>Biru</i>',
+      partySize: 6,
+      path: '/reservations/biru/r1',
+      penalty: null,
+      startAt: new Date('2027-01-15T12:00:00+08:00'),
+      storeNote: null,
+      tableNumbers: [1, 2],
+    };
+
+    it.each(languagesEnum.enumValues)(
+      '%s 的每一種通知都有翻譯，沒有留下未代入的參數',
+      async (lang) => {
+        const penalty = {
+          points: 0.5,
+          score: 2,
+          suspendedUntil: new Date('2027-02-15T12:00:00+08:00'),
+        };
+        for (const kind of ['booked', 'rescheduled', 'reminded'] as const)
+          for (const partySize of [1, 2])
+            await service.sendReservationNotification({
+              ...notice,
+              kind,
+              lang,
+              partySize,
+            });
+        for (const cancelReason of schema.reservationCancelReasonEnum
+          .enumValues)
+          await service.sendReservationNotification({
+            ...notice,
+            cancelReason,
+            kind: 'cancelled',
+            lang,
+            storeNote: '颱風停業',
+          });
+        for (const suspendedUntil of [null, penalty.suspendedUntil])
+          await service.sendReservationNotification({
+            ...notice,
+            kind: 'noShow',
+            lang,
+            penalty: { ...penalty, suspendedUntil },
+          });
+
+        expect(sent).toHaveLength(11);
+        for (const { html, subject } of sent) {
+          const text = `${subject}${html.replace(/<style[\s\S]*?<\/style>/g, '')}`;
+          expect(text).not.toMatch(/reservation_notification|\{\w+\}/);
+          expect(html).not.toContain('<i>Biru</i>');
+        }
+      },
+    );
+
+    it('成立信寫明時間、人數、桌號、保留時間與用餐時間規則', async () => {
+      await service.sendReservationNotification({ ...notice, kind: 'booked' });
+
+      const [{ html, subject }] = sent;
+      expect(subject).toBe('<i>Biru</i>：訂位成功');
+      expect(html).toContain('2027/1/15（週五）');
+      expect(html).toMatch(/12:00.{1,3}14:00/);
+      expect(html).toContain('6 位');
+      expect(html).toContain('1＋2');
+      expect(html).toContain('到 12:10。');
+      expect(html).toContain('2 人以上團體，客滿時限 2 小時。');
+      expect(html).toContain(
+        'http://localhost:3000/zh-TW/reservations/biru/r1',
+      );
+    });
+
+    it('取消與未到的信不寫桌號與入座規則，有記點才寫累計次數', async () => {
+      await service.sendReservationNotification({
+        ...notice,
+        cancelReason: 'customer',
+        kind: 'cancelled',
+      });
+      await service.sendReservationNotification({
+        ...notice,
+        kind: 'noShow',
+        penalty: { points: 1, score: 1, suspendedUntil: null },
+      });
+
+      expect(sent[0].html).not.toContain('桌號');
+      expect(sent[0].html).not.toContain('累計');
+      expect(sent[1].html).not.toContain('遲到');
+      expect(sent[1].html).toContain('最近 12 個月累計 1 次');
+      expect(sent[1].html).toContain('累計滿 2 次會暫停線上訂位 1 個月');
+    });
+  });
 });

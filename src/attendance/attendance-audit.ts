@@ -92,6 +92,14 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'request.withdraw': { resource: 'attendanceRequest', action: 'withdraw' },
   'leave.cancelReview': { resource: 'attendanceRequest', action: 'review' },
   'overtime.cancelReview': { resource: 'attendanceRequest', action: 'review' },
+  'overtime.revocationRequest': {
+    resource: 'attendanceRequest',
+    action: 'request',
+  },
+  'overtime.revocationReview': {
+    resource: 'attendanceRequest',
+    action: 'review',
+  },
   'leave.medicalReview': { resource: 'attendanceRequest', action: 'review' },
   'shift.create': { resource: 'shift', action: 'create' },
   'shift.update': { resource: 'shift', action: 'update' },

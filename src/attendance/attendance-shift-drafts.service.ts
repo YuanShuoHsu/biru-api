@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +27,10 @@ import {
   conflictError,
   notFoundError,
 } from './attendance-errors.js';
+import {
+  ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
+  type AttendanceShiftsPublishedEvent,
+} from './attendance-notification.events.js';
 import { MAX_SHIFT_MS } from './attendance-rules.js';
 import {
   assertCalendarRange,
@@ -39,7 +44,7 @@ import type { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-
 import type { CreateAttendanceShiftDto } from './dto/create-attendance-shifts.dto.js';
 import { parseInterval } from './shift-intervals.js';
 
-const draftFields = ({
+export const draftFields = ({
   employeeId,
   teamId,
   startsAt,
@@ -50,11 +55,16 @@ const draftFields = ({
   'dayKind' | 'employeeId' | 'endsAt' | 'startsAt' | 'teamId'
 >) => ({ employeeId, teamId, startsAt, endsAt, dayKind });
 
+type DraftInput = Omit<CreateAttendanceShiftDto, 'employeeId'> & {
+  employeeId: string | null;
+};
+
 @Injectable()
 export class AttendanceShiftDraftsService {
   constructor(
     @Inject(DRIZZLE) private db: DrizzleDB,
     private readonly attendanceShiftsService: AttendanceShiftsService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async drafts(
@@ -65,7 +75,7 @@ export class AttendanceShiftDraftsService {
     return this.db
       .select({
         id: attendanceShiftDraft.id,
-        employeeId: attendanceEmployee.id,
+        employeeId: attendanceShiftDraft.employeeId,
         employeeName: user.name,
         employeeEmail: user.email,
         teamId: attendanceShiftDraft.teamId,
@@ -76,11 +86,11 @@ export class AttendanceShiftDraftsService {
         createdAt: attendanceShiftDraft.createdAt,
       })
       .from(attendanceShiftDraft)
-      .innerJoin(
+      .leftJoin(
         attendanceEmployee,
         eq(attendanceEmployee.id, attendanceShiftDraft.employeeId),
       )
-      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .leftJoin(user, eq(user.id, attendanceEmployee.userId))
       .leftJoin(team, eq(team.id, attendanceShiftDraft.teamId))
       .where(
         and(
@@ -125,7 +135,6 @@ export class AttendanceShiftDraftsService {
       const [draft] = await this.lockDrafts(tx, actor, [id]);
       if (!draft) throw notFoundError();
       const nextEmployeeId = employeeId ?? draft.employeeId;
-      if (!nextEmployeeId) throw badRequestError('employeeNotEnabled');
       const keepsDayKind =
         nextEmployeeId === draft.employeeId &&
         platformDateString(new Date(interval.startsAt)) ===
@@ -180,7 +189,7 @@ export class AttendanceShiftDraftsService {
     actor: AttendanceActor,
     { ids, dryRun = false }: PublishAttendanceShiftDraftsDto,
   ) {
-    return this.db.transaction(async (tx) => {
+    const published = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const drafts = await this.lockDrafts(tx, actor, ids);
       if (drafts.length !== ids.length)
@@ -224,6 +233,16 @@ export class AttendanceShiftDraftsService {
       );
       return shifts;
     });
+    if (!dryRun)
+      this.events.emit(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, {
+        organizationId: actor.organizationId,
+        publisherUserId: actor.userId,
+        shifts: published.map(({ employeeId, startsAt }) => ({
+          employeeId,
+          startsAt,
+        })),
+      } satisfies AttendanceShiftsPublishedEvent);
+    return published;
   }
 
   private lockDrafts(tx: Transaction, actor: AttendanceActor, ids: string[]) {
@@ -244,9 +263,11 @@ export class AttendanceShiftDraftsService {
   private async prepare(
     tx: Transaction,
     actor: AttendanceActor,
-    dtos: CreateAttendanceShiftDto[],
+    dtos: DraftInput[],
   ) {
-    const employeeIds = [...new Set(dtos.map(({ employeeId }) => employeeId))];
+    const employeeIds = [
+      ...new Set(dtos.flatMap(({ employeeId }) => employeeId ?? [])),
+    ];
     const employees = await tx
       .select({ id: attendanceEmployee.id })
       .from(attendanceEmployee)

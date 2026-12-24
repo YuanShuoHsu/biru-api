@@ -5,6 +5,7 @@ import { EcpayModule } from '../ecpay/ecpay.module.js';
 import { ImagesModule } from '../images/images.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
+import { ReservationsModule } from '../reservations/reservations.module.js';
 import { WaitlistModule } from '../waitlist/waitlist.module.js';
 
 import { MyOrganizationStatsController } from './my-organization-stats.controller.js';
@@ -28,6 +29,7 @@ import { SpecialHoursService } from './special-hours.service.js';
     ImagesModule,
     MailsModule,
     OrdersModule,
+    ReservationsModule,
     WaitlistModule,
   ],
   controllers: [

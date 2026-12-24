@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "延长工时期间不可重叠，每期为连续 3 个月。",
     "overlappingShift": "班次与现有排班重叠，请调整时间。",
     "overtimeAgreementRequired": "尚未取得工会或劳资会议同意延长工时，不得安排加班或休息日出勤；请先在出勤设置填写同意日。",
+    "overtimeRevocationPending": "主管已提出撤销这笔加班，请先回复同意或不同意。",
     "overtimeStarted": "加班已开始，不能取消。",
     "parentalChildExists": "此员工已有相同识别编号的子女资料，请选用现有资料。",
     "parentalChildInUse": "此子女资料已被事件假额度使用，无法删除。",
@@ -287,7 +288,7 @@
     "forbidden": "你没有权限访问此数据",
     "internalServerError": "内部服务器错误",
     "organizationClosed": "此门店已停止营业",
-    "organizationHasOpenWork": "尚有 {orders} 笔未完成的订单、{unreconciledOrders} 笔仍在向绿界确认付款结果的异常订单、{tickets} 张排队中的号码牌，请先完成或取消订单与号码牌，并等付款结果确认完毕后再停业",
+    "organizationHasOpenWork": "尚有 {orders} 笔未完成的订单、{unreconciledOrders} 笔仍在向绿界确认付款结果的异常订单、{tickets} 张排队中的号码牌、{reservations} 笔还没开始的订位，请先完成或取消订单、号码牌与订位，并等付款结果确认完毕后再停业",
     "organizationNotFound": "找不到此门店。",
     "organizationReadOnly": "此门店已停业，菜单、库存、优惠券、排队与店家设置仅供查看",
     "returnUrlNotAllowed": "不允许使用此返回网址",
@@ -1050,6 +1051,8 @@
     "reservationSlotFull": "这个时段的线上订位已满，请换时段或人数，也可以到现场候位",
     "reservationSlotUnavailable": "这个时段不能订位，请重新选择",
     "reservationSuspended": "因多次未到，目前暂停线上订位；现场候位与点餐不受影响",
+    "reservationTableTaken": "这张桌在这个时段有其他订位，请换另一张",
+    "reservationTableUnknown": "没有这个桌号，请先到桌位设置新增",
     "reservationTransitionInvalid": "这笔订位的状态已经改变，请刷新页面"
   },
   "sharedCarts": {

@@ -164,6 +164,15 @@ export const attendanceRequestStatus = pgEnum('attendance_request_status', [
   'cancelled',
 ]);
 
+export const OVERTIME_REVOCATION_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+] as const;
+
+export type OvertimeRevocationStatus =
+  (typeof OVERTIME_REVOCATION_STATUSES)[number];
+
 export const attendanceEmployee = pgTable(
   'attendance_employee',
   {
@@ -448,6 +457,10 @@ export const attendanceRequest = pgTable(
     reviewedBy: text('reviewed_by'),
     reviewReason: text('review_reason'),
     emergency: jsonb('emergency').$type<EmergencyWork>(),
+    revocationStatus:
+      text('revocation_status').$type<OvertimeRevocationStatus>(),
+    revocationReason: text('revocation_reason'),
+    revocationRequestedBy: text('revocation_requested_by'),
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -459,6 +472,10 @@ export const attendanceRequest = pgTable(
     index('attendance_request_shift_idx').on(t.shiftId, t.reviewedAt),
     index('attendance_request_leave_case_idx').on(t.leaveCaseId),
     check('attendance_request_interval', sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      'attendance_request_revocation',
+      sql`${t.revocationStatus} IS NULL AND ${t.revocationReason} IS NULL AND ${t.revocationRequestedBy} IS NULL OR ${t.kind} = 'overtime' AND ${t.revocationStatus} IS NOT NULL AND ${t.revocationStatus} IN ('pending', 'approved', 'rejected') AND ${t.revocationReason} IS NOT NULL AND ${t.revocationRequestedBy} IS NOT NULL`,
+    ),
   ],
 ).enableRLS();
 

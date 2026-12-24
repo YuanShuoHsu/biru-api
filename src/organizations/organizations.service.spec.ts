@@ -526,11 +526,20 @@ describe('OrganizationsService.setClosed', () => {
   let client: PGlite;
   let service: OrganizationsService;
 
-  const openWork = (orders: number, unreconciledOrders: number) => ({
+  const openWork = (
+    orders: number,
+    unreconciledOrders: number,
+    reservations = 0,
+  ) => ({
     response: {
       code: 'organizationHasOpenWork',
       message: expect.stringContaining(
-        JSON.stringify({ orders, unreconciledOrders, tickets: 0 }),
+        JSON.stringify({
+          orders,
+          unreconciledOrders,
+          tickets: 0,
+          reservations,
+        }),
       ),
     },
     status: 409,
@@ -605,6 +614,25 @@ describe('OrganizationsService.setClosed', () => {
     await insertOrder('delivered', 'OrderDelivered');
     await insertOrder('cancelled', 'OrderCancelled');
 
+    await expect(service.setClosed('biru', true)).resolves.toMatchObject({
+      closedAt: expect.any(Date),
+    });
+  });
+
+  it('還沒開始的訂位會擋下停業，已結束或已取消的不擋', async () => {
+    await client.exec(`
+      insert into "user" (id, name, first_name, email) values ('amy', 'Amy', 'Amy', 'amy@example.com');
+      insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, status, cancel_reason, cancelled_at) values
+        ('upcoming', 'biru', 'amy', current_date, now() + interval '1 hour', now() + interval '3 hours', 2, 'booked', null, null),
+        ('ended', 'biru', 'amy', current_date, now() - interval '3 hours', now() - interval '1 hour', 2, 'booked', null, null),
+        ('cancelled', 'biru', 'amy', current_date, now() + interval '1 hour', now() + interval '3 hours', 2, 'cancelled', 'customer', now());
+    `);
+
+    await expect(service.setClosed('biru', true)).rejects.toMatchObject(
+      openWork(0, 0, 1),
+    );
+
+    await client.exec(`delete from reservation where id = 'upcoming'`);
     await expect(service.setClosed('biru', true)).resolves.toMatchObject({
       closedAt: expect.any(Date),
     });
