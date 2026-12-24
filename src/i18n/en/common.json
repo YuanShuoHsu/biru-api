@@ -646,6 +646,17 @@
     "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at TWD {unitPrice} each. Please check it and buy again.",
     "unavailable": "This prepaid plan cannot be bought at this store right now"
   },
+  "promotions": {
+    "applicableOrganizationNotFound": "Some of the selected stores were not found. They may have been deleted",
+    "exclusiveTarget": "Items or categories exclusive to one store can only be used in a promotion for that store",
+    "fixedValueNotInteger": "The amount off must be a whole number",
+    "notFound": "This promotion was not found. It may have been deleted",
+    "organizationClosed": "A selected store has closed, so the promotion cannot apply to it",
+    "percentageTooHigh": "The percentage off cannot exceed 100",
+    "scheduleInvalid": "The start time must be before the end time",
+    "targetNotFound": "The selected items or categories were not found. Refresh and select them again",
+    "targetsRequired": "Select the items or categories this promotion applies to"
+  },
   "qrCards": {
     "scanForDrinkLabels": "Scan here for drink label info",
     "scanToJoinWaitlist": "Scan the QR code to join the waitlist",

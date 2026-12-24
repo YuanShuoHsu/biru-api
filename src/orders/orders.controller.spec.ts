@@ -73,6 +73,7 @@ describe('OrdersController 店內平板', () => {
       await controller.quote('biru', cart, session, req);
       await controller.estimatePoints('biru', cart, session, req);
       expect(quote.mock.lastCall?.[2]).toBe(isTablet ? null : 'user');
+      expect(quote.mock.lastCall?.[3]).toBe(isTablet ? tablet : null);
       expect(estimatePoints.mock.lastCall?.[2]).toBe(isTablet ? null : 'user');
       expect(createOrder.mock.lastCall?.[7]).toBe(isTablet ? tablet : null);
     },
