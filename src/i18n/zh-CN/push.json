@@ -5,7 +5,8 @@
   },
   "order_cancelled": {
     "title": "{organizationName}：订单已取消",
-    "body": "{orderNumber} 号订单已由店家取消，请不用前往取餐。如需餐点，请重新下单。"
+    "body": "{orderNumber} 号订单已由店家取消，请不用前往取餐。如需餐点，请重新下单。",
+    "body_prepaid": "{orderNumber} 号预购券订单已由店家取消，不会发行预购券。如仍需要，请重新购买。"
   },
   "order_refunded": {
     "title": "{organizationName}：订单退款通知",
