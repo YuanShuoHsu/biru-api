@@ -127,6 +127,7 @@
     "scheduledDailyHoursExceeded": "排班連同加班，當日工時將超過 12 小時。",
     "settingsRequired": "請先由店家 owner 完成定位與 IP 設定。",
     "shiftError": "{shift}：{message}",
+    "shiftDraftsModified": "有草稿在您開啟後已被修改、刪除或發布，請重新整理後再發布。",
     "shiftHasCorrection": "這個班次已有核准的補卡，不能再次申請。",
     "shiftHasRecords": "班次已有打卡或申請紀錄，不能直接取消。",
     "shiftRequired": "這類申請必須指定班次。",

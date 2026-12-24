@@ -868,20 +868,29 @@ export class AttendanceShiftsService {
   ) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const values = await this.prepareShifts(tx, actor, dtos);
-      if (dryRun)
-        return values.map((value) => ({
-          ...value,
-          status: 'scheduled' as const,
-          createdAt: new Date(),
-        }));
-      return this.insertShifts(
-        tx,
-        actor,
-        values,
-        dtos as unknown as Record<string, unknown>[],
-      );
+      return this.createShiftsIn(tx, actor, dtos, dryRun);
     });
+  }
+
+  async createShiftsIn(
+    tx: Transaction,
+    actor: AttendanceActor,
+    dtos: CreateAttendanceShiftDto[],
+    dryRun: boolean,
+  ) {
+    const values = await this.prepareShifts(tx, actor, dtos);
+    if (dryRun)
+      return values.map((value) => ({
+        ...value,
+        status: 'scheduled' as const,
+        createdAt: new Date(),
+      }));
+    return this.insertShifts(
+      tx,
+      actor,
+      values,
+      dtos as unknown as Record<string, unknown>[],
+    );
   }
 
   async copyWeek(

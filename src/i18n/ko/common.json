@@ -127,6 +127,7 @@
     "scheduledDailyHoursExceeded": "근무와 연장 근무를 합치면 하루 근무가 12시간을 넘게 됩니다.",
     "settingsRequired": "소유자가 먼저 위치와 IP를 설정해야 합니다.",
     "shiftError": "{shift}: {message}",
+    "shiftDraftsModified": "열어 본 뒤에 수정, 삭제 또는 게시된 초안이 있습니다. 새로고침한 뒤 다시 게시해 주세요.",
     "shiftHasCorrection": "이 근무에는 승인된 정정이 있어 다시 신청할 수 없습니다.",
     "shiftHasRecords": "출근 또는 신청 기록이 있어 근무를 취소할 수 없습니다.",
     "shiftRequired": "이 신청 유형에는 근무 지정이 필요합니다.",

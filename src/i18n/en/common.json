@@ -127,6 +127,7 @@
     "scheduledDailyHoursExceeded": "Scheduled hours plus overtime would push the day past 12 working hours.",
     "settingsRequired": "The store owner must configure location and IP settings first.",
     "shiftError": "{shift}: {message}",
+    "shiftDraftsModified": "Some drafts were changed, deleted or published after you opened them. Refresh the page and publish again.",
     "shiftHasCorrection": "This shift already has an approved correction.",
     "shiftHasRecords": "This shift has attendance or request records and cannot be cancelled.",
     "shiftRequired": "This request kind requires a shift.",
