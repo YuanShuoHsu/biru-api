@@ -3,6 +3,7 @@
     "activeShiftExists": "종료되지 않은 근무가 있습니다. 먼저 퇴근 또는 정정하세요.",
     "annualLeaveDeferralInUse": "다음 기간에 이월된 연차를 이미 사용하여 이월 합의를 철회할 수 없습니다.",
     "annualLeaveDeferralInvalid": "이 연차 연도에는 이월 합의를 기록할 수 없습니다. 이미 합의가 있거나, 퇴직했거나, 해당 연도가 없을 수 있습니다.",
+    "annualLeaveOnDayOff": "정기 휴일, 휴무일, 공휴일 근무에는 연차를 사용할 수 없습니다. 관리자가 근무를 취소하거나, 이미 승인된 연차를 먼저 철회하세요.",
     "attendanceAnnualLeaveNoticeExportTooLarge": "조건에 맞는 연차휴가 통지가 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceEmployeeExportTooLarge": "조건에 맞는 직원이 {max}건을 초과합니다. 필터 범위(예: 재직 상태)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceHolidaySubstituteExportTooLarge": "조건에 맞는 공휴일 대체휴일이 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
