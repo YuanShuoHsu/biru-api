@@ -1294,6 +1294,10 @@ export class OrdersService {
         max: ORDER_EXPORT_MAX_ROWS.toLocaleString('en'),
       });
 
+    const refundedAmounts = await this.findRefundedAmounts(
+      rows.map(({ id }) => id),
+    );
+
     await this.db.insert(auditLog).values({
       id: randomUUID(),
       actorId: actor.id,
@@ -1323,10 +1327,6 @@ export class OrdersService {
           .map(([field, value]) => [field, { before: null, after: value }]),
       ),
     });
-
-    const refundedAmounts = await this.findRefundedAmounts(
-      rows.map(({ id }) => id),
-    );
 
     return rows.map(({ id, ...row }) => ({
       ...row,
