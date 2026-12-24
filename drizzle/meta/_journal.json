@@ -2749,8 +2749,15 @@
     {
       "idx": 392,
       "version": "7",
-      "when": 1798049968484,
-      "tag": "0392_member_barcode",
+      "when": 1798050167799,
+      "tag": "0392_refund_customer_self_cancelled",
+      "breakpoints": true
+    },
+    {
+      "idx": 393,
+      "version": "7",
+      "when": 1798050167800,
+      "tag": "0393_member_barcode",
       "breakpoints": true
     }
   ]

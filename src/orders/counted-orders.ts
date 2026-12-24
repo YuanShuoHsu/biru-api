@@ -43,7 +43,7 @@ export const isNotFullyRefunded = sql`NOT EXISTS (
   WHERE ${and(eq(refund.orderId, order.id), eq(refund.scope, 'full'), isConfirmedRefund)}
 )`;
 
-// 綠界回調未帶 PaymentDate 時 payment_date 會是 null，退回下單時間
+// 舊訂單的 payment_date 可能是 null（當時綠界回調未帶 PaymentDate），退回下單時間
 export const COUNTED_AT = sql`COALESCE(${order.paymentDate}, ${order.orderDate})`;
 
 // 銷售依計入時間、退款依退款時間各自歸期，與營收的退款口徑一致；退款列為負份數

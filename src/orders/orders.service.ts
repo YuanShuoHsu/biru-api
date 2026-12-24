@@ -29,7 +29,6 @@ import {
   notInArray,
   or,
   sql,
-  sum,
 } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
@@ -217,7 +216,8 @@ import type { PaymentAvailabilityResponseDto } from './dto/payment-availability.
 import type { UserOrderPaginationQueryDto } from './dto/user-order-pagination-query.dto.js';
 
 import { isConfirmedRefund } from './counted-orders.js';
-import { isValidOrderAccessToken } from './order-access-token.js';
+import { isOrderCustomer } from './order-access-token.js';
+import { cancellableUntilOf } from './order-cancellation.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import {
   eraseOrderPersonalData,
@@ -626,41 +626,52 @@ export class OrdersService {
       cashCollector,
       expectedPoints,
       ownCupOrderIds,
-      refundedAmounts,
+      refundSummaries,
       returnedPayments,
     ] = await Promise.all([
       found.paymentMethod === 'Cash' ? this.findCashCollector(sellerId) : null,
       this.pointsService.expectedPoints([found.id]),
       this.ownCupOrderIdsOf([found.id]),
-      this.findRefundedAmounts([found.id]),
+      this.findRefundSummaries([found.id]),
       this.findReturnedPayments([found.id]),
     ]);
 
+    const refunds = refundSummaries.get(found.id);
+
     return {
       ...toActiveInvoice(found),
+      cancellableUntil: refunds ? null : cancellableUntilOf(found),
+      cancellationPending: refunds?.cancellationPending ?? false,
       cashCollector,
       customerProvidedCup: ownCupOrderIds.has(found.id),
       expectedPoints: expectedPoints.get(found.id) ?? null,
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
-      refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
+      refundedAmount: refunds?.refundedAmount ?? '0.00',
       returnedPayments: returnedPayments.get(found.id) ?? [],
     };
   }
 
-  private async findRefundedAmounts(
+  private async findRefundSummaries(
     orderIds: string[],
-  ): Promise<Map<string, string>> {
+  ): Promise<
+    Map<string, { cancellationPending: boolean; refundedAmount: string }>
+  > {
     if (!orderIds.length) return new Map();
 
     const rows = await this.db
-      .select({ amount: sum(refund.amount), orderId: refund.orderId })
+      .select({
+        cancellationPending: sql<boolean>`coalesce(bool_or(${and(
+          eq(refund.reasonCode, 'customerSelfCancelled'),
+          ne(refund.status, 'settled'),
+        )}), false)`,
+        orderId: refund.orderId,
+        refundedAmount: sql<string>`coalesce(sum(${refund.amount}) filter (where ${isConfirmedRefund}), 0.00)`,
+      })
       .from(refund)
-      .where(and(inArray(refund.orderId, orderIds), isConfirmedRefund))
+      .where(inArray(refund.orderId, orderIds))
       .groupBy(refund.orderId);
 
-    return new Map(
-      rows.map(({ amount, orderId }) => [orderId, amount ?? '0.00']),
-    );
+    return new Map(rows.map(({ orderId, ...summary }) => [orderId, summary]));
   }
 
   private async findReturnedPayments(
@@ -1498,19 +1509,24 @@ export class OrdersService {
       cashCollectors,
       expectedPoints,
       ownCupOrderIds,
-      refundedAmounts,
+      refundSummaries,
       returnedPayments,
     ] = await Promise.all([
       this.findCashCollectors(cashSellerIds),
       this.pointsService.expectedPoints(orderIds),
       this.ownCupOrderIdsOf(orderIds),
-      this.findRefundedAmounts(orderIds),
+      this.findRefundSummaries(orderIds),
       this.findReturnedPayments(orderIds),
     ]);
 
     return {
       data: data.map((found) => ({
         ...toActiveInvoice(found),
+        cancellableUntil: refundSummaries.has(found.id)
+          ? null
+          : cancellableUntilOf(found),
+        cancellationPending:
+          refundSummaries.get(found.id)?.cancellationPending ?? false,
         cashCollector:
           found.paymentMethod === 'Cash'
             ? (cashCollectors.get(found.seller.id) ?? null)
@@ -1518,7 +1534,7 @@ export class OrdersService {
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
         paymentIntegration: paymentIntegrationOf(found.paymentMethod),
-        refundedAmount: refundedAmounts.get(found.id) ?? '0.00',
+        refundedAmount: refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
         returnedPayments: returnedPayments.get(found.id) ?? [],
       })),
       total,
@@ -1535,10 +1551,20 @@ export class OrdersService {
 
     const receipt = await this.findOrderReceipt(org.id, orderId);
 
-    if (!(await this.canReadOrderById(orderId, viewer, accessToken)))
+    const found = await this.findOrderAccess(orderId);
+    if (!found || !(await this.canReadOrder(found, viewer, accessToken)))
       throw accessForbiddenError();
 
-    return receipt;
+    return isOrderCustomer(found, viewer, accessToken)
+      ? receipt
+      : { ...receipt, cancellableUntil: null };
+  }
+
+  private findOrderAccess(orderId: string) {
+    return this.db.query.order.findFirst({
+      where: eq(order.id, orderId),
+      columns: { id: true, sellerId: true, userId: true },
+    });
   }
 
   async canReadOrderById(
@@ -1546,10 +1572,7 @@ export class OrdersService {
     viewer: OrderViewer | null,
     accessToken: string | null,
   ): Promise<boolean> {
-    const found = await this.db.query.order.findFirst({
-      where: eq(order.id, orderId),
-      columns: { id: true, sellerId: true, userId: true },
-    });
+    const found = await this.findOrderAccess(orderId);
 
     return !!found && (await this.canReadOrder(found, viewer, accessToken));
   }
@@ -1563,9 +1586,9 @@ export class OrdersService {
     viewer: OrderViewer | null,
     accessToken: string | null,
   ): Promise<boolean> {
-    if (isValidOrderAccessToken(id, accessToken)) return true;
+    if (isOrderCustomer({ id, userId: ownerId }, viewer, accessToken))
+      return true;
     if (!viewer) return false;
-    if (ownerId === viewer.id) return true;
     if (!viewer.hasTwoFactorSession) return false;
     if (viewer.role === 'admin') return true;
 
@@ -2356,7 +2379,7 @@ export class OrdersService {
               tradeNo: body.TradeNo,
               ...(succeeded && {
                 authorizationNo: body.gwsr || undefined,
-                paymentDate: toPaymentDate(body.PaymentDate),
+                paymentDate: toPaymentDate(body.PaymentDate) ?? new Date(),
                 paymentMethodId: body.card4no || undefined,
               }),
             },
