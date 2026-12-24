@@ -2738,6 +2738,13 @@
       "when": 1798049563534,
       "tag": "0390_order_staff_employee",
       "breakpoints": true
+    },
+    {
+      "idx": 391,
+      "version": "7",
+      "when": 1798049800000,
+      "tag": "0391_store_layout_kitchen_plan",
+      "breakpoints": true
     }
   ]
 }
