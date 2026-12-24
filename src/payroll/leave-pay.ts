@@ -9,7 +9,7 @@ import { payrollTerms } from '../db/schema/payroll.js';
 import { insurableWages, precedingMonths } from './insurable-wages.js';
 import { recurringAllowanceCents } from './payroll-calculation.js';
 
-const NORMAL_DAILY_SECONDS = 8 * 3600;
+export const NORMAL_DAILY_SECONDS = 8 * 3600;
 
 const AVERAGE_WAGE_MONTHS = 6;
 

@@ -76,6 +76,10 @@ export class WaitlistTicketDetailResponseDto extends WaitlistTicketResponseDto {
     example: 'B003',
   })
   currentTicketNumber: string | null;
+  @ApiPropertyOptional({
+    description: '過號後可以回來報到的期限，不能報到為 null',
+  })
+  rejoinUntil: Date | null;
 }
 
 export class AdminWaitlistTicketDto extends WaitlistTicketResponseDto {

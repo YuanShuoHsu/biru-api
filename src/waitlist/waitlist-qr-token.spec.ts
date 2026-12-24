@@ -35,6 +35,14 @@ describe('waitlist QR token', () => {
     expect(verifyWaitlistQrSession('org', 'secret', value)).toBeNull();
   });
 
+  it('accepts a session issued before the scan time was recorded', () => {
+    const { value } = issueWaitlistQrSession('org', 'secret', null);
+
+    expect(verifyWaitlistQrSession('org', 'secret', value)).toMatchObject({
+      scannedAt: null,
+    });
+  });
+
   it.each([
     ['a missing cookie', undefined],
     ['a non-string cookie', { value: 'x' }],

@@ -43,6 +43,7 @@ const ATTENDANCE_AUDIT_RETENTION_MONTHS = 60;
 // 食品良好衛生規範準則 §11 至少保存五年；健康檢查是特種個資，期滿即刪除（個資法 §11）
 // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=11
 const HEALTH_CHECK_RETENTION_MONTHS = 60;
+const MEMBER_BARCODE_REDEMPTION_RETENTION_MONTHS = 12;
 
 @Injectable()
 export class TasksService {
@@ -522,6 +523,7 @@ export class TasksService {
       { label: 'Sessions', table: schema.session },
       { label: 'Verifications', table: schema.verification },
       { label: 'Tablet pairings', table: schema.tabletPairing },
+      { label: 'Tablet member grants', table: schema.tabletMemberGrant },
     ];
 
     const now = new Date();
@@ -679,13 +681,26 @@ export class TasksService {
     );
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleMemberBarcodeRedemptionRetentionCron() {
+    await this.purge(
+      '會員條碼核銷紀錄',
+      schema.memberBarcodeRedemption,
+      anniversary(new Date(), -MEMBER_BARCODE_REDEMPTION_RETENTION_MONTHS),
+    );
+  }
+
   private async purge(
     label: string,
     table:
       | typeof schema.auditLog
       | typeof schema.ecpayCallbackLog
       | typeof schema.attendanceAudit
-      | typeof schema.attendanceHealthCheck,
+      | typeof schema.attendanceHealthCheck
+      | typeof schema.memberBarcodeRedemption,
     cutoff: Date,
   ): Promise<void> {
     try {

@@ -24,7 +24,8 @@ export const WAITLIST_CUTOFF_MINUTES = 60;
 export const CALLED_HOLD_MINUTES = 10;
 export const NEAR_TURN_AHEAD_COUNT = 2;
 export const NEAR_TURN_ASK_TTL_MINUTES = 30;
-export const NO_SHOW_RETURN_MINUTES = 30;
+export const REJOIN_AHEAD_COUNT = 2;
+const NO_SHOW_RETURN_MINUTES = 30;
 const CONFIRMED_HOLD_MINUTES = 20;
 const STALE_TICKET_MIN_AGE_MS = 3 * 60 * 60 * 1000;
 const STALE_TICKET_MAX_AGE_MS = DAY_MS;
@@ -150,3 +151,20 @@ export const getHoldUntil = ({
             1000,
       )
     : null;
+
+export const getRejoinUntil = (
+  {
+    endedAt,
+    rejoinedAt,
+    status,
+  }: Pick<WaitlistTicket, 'endedAt' | 'rejoinedAt' | 'status'>,
+  at: Date,
+): Date | null => {
+  if (status !== 'noShow' || !endedAt || rejoinedAt) return null;
+
+  const rejoinUntil = new Date(
+    endedAt.getTime() + NO_SHOW_RETURN_MINUTES * 60 * 1000,
+  );
+
+  return rejoinUntil >= at ? rejoinUntil : null;
+};

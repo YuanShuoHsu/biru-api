@@ -29,6 +29,12 @@ interface PayrollWorkDay {
   parentalScheduledSeconds?: number;
   offsetSeconds?: number;
   totalSeconds?: number;
+  dayOffSick?: {
+    seconds: number;
+    offsetSeconds: number;
+    paidSeconds: number;
+    shiftSeconds: number;
+  };
 }
 
 export const roundRatio = (numerator: bigint, denominator: bigint) =>
@@ -93,6 +99,49 @@ export function hourlyRate(
     denominator: seconds,
   };
 }
+
+// https://www.mol.gov.tw/1607/28690/2282/2284/2290/7163/post
+const dayOffSickPremiumSeconds = (
+  { dayKind, dayOffSick, seconds, totalSeconds }: PayrollWorkDay,
+  salaryType: PayrollTerms['salaryType'],
+): Ratio => {
+  if (!dayOffSick?.seconds) return ratio(0n);
+  const worked = totalSeconds ?? seconds;
+  const from = worked + dayOffSick.offsetSeconds;
+  const band = (start: number, end: number) =>
+    BigInt(
+      Math.max(
+        0,
+        Math.min(from + dayOffSick.seconds, end) - Math.max(from, start),
+      ),
+    );
+  const paid = (premium: Ratio) =>
+    ratio(
+      premium.numerator * BigInt(Math.round(dayOffSick.paidSeconds)),
+      premium.denominator * BigInt(dayOffSick.seconds),
+    );
+  if (dayKind === 'restDay')
+    return paid(
+      ratio(band(0, 2 * 3600) * 4n + band(2 * 3600, 12 * 3600) * 5n, 3n),
+    );
+  const overtime =
+    dayKind === 'regularLeave'
+      ? ratio(band(8 * 3600, 12 * 3600) * 2n)
+      : ratio(
+          band(8 * 3600, 10 * 3600) * 4n + band(10 * 3600, 12 * 3600) * 5n,
+          3n,
+        );
+  if (worked > 0) return paid(overtime);
+  const normalDay = Math.min(dayOffSick.shiftSeconds, 8 * 3600);
+  return paid(
+    addRatios(
+      overtime,
+      salaryType === 'monthly'
+        ? ratio(band(0, 8 * 3600) * 8n * 3600n, BigInt(normalDay))
+        : ratio(band(0, 8 * 3600)),
+    ),
+  );
+};
 
 export function calculatePayroll(
   rules: TaiwanRuleSet,
@@ -252,6 +301,13 @@ export function calculatePayroll(
     hourlyNumerator * BigInt(holidaySeconds),
     hourlyDenominator * 3600n,
   );
+  const sickPremium = addRatios(
+    ...days.map((day) => dayOffSickPremiumSeconds(day, terms.salaryType)),
+  );
+  const exactDayOffSickPay = ratio(
+    hourlyNumerator * sickPremium.numerator,
+    hourlyDenominator * sickPremium.denominator * 3600n,
+  );
   const exactLeaveDeduction = addRatios(
     ratio(BigInt(fraction.calendarLeaveDeductionCents ?? '0')),
     ratio(
@@ -281,6 +337,7 @@ export function calculatePayroll(
   const mealAllowance = roundCents(exactMealAllowance);
   const overtime = roundCents(exactOvertime);
   const holidayPay = roundCents(exactHolidayPay);
+  const dayOffSickPay = roundCents(exactDayOffSickPay);
   const calendarLeavePay = BigInt(fraction.calendarLeavePayCents ?? '0');
   const injuryCompensation = BigInt(fraction.injuryCompensationCents ?? '0');
   const annualLeavePayouts = (fraction.annualLeavePayouts ?? []).map(
@@ -316,6 +373,14 @@ export function calculatePayroll(
       code: 'holidayPay',
       amountCents: holidayPay.toString(),
       seconds: holidaySeconds,
+    },
+    {
+      code: 'dayOffSickPay',
+      amountCents: dayOffSickPay.toString(),
+      seconds: days.reduce(
+        (sum, day) => sum + (day.dayOffSick?.seconds ?? 0),
+        0,
+      ),
     },
     { code: 'allowance', amountCents: paidAllowance.toString() },
     {
@@ -359,6 +424,7 @@ export function calculatePayroll(
         : MEAL_ALLOWANCE_EXEMPT_CENTS) +
       otherWage +
       annualLeavePay +
+      dayOffSickPay +
       calendarLeavePay -
       leaveDeduction -
       absenceDeduction -
@@ -409,6 +475,7 @@ export function calculatePayroll(
     exactMealAllowance,
     exactOvertime,
     exactHolidayPay,
+    exactDayOffSickPay,
     negateRatio(exactLeaveDeduction),
     negateRatio(exactAbsenceDeduction),
     negateRatio(exactChildcareReductionDeduction),

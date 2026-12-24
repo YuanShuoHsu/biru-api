@@ -1,9 +1,10 @@
-import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import {
   countedRequestStatuses,
   NOTICE_TERMINATION_REASONS,
+  scheduledWorkSeconds,
   SEVERANCE_TERMINATION_REASONS,
 } from '../attendance/attendance-rules.js';
 import { anniversary, isCalendarLeave } from '../attendance/leave-rules.js';
@@ -17,6 +18,7 @@ import {
   attendanceLeaveCase,
   attendanceLeaveType,
   attendanceRequest,
+  attendanceShift,
   type attendanceEmployee,
   type AttendanceTerminationReason,
   type StatutoryLeaveKind,
@@ -27,6 +29,7 @@ import {
   type WithholdingTable,
 } from '../db/schema/payroll.js';
 
+import { NORMAL_DAILY_SECONDS } from './leave-pay.js';
 import { hourlyRate, recurringAllowanceCents } from './payroll-calculation.js';
 
 export const NEW_PENSION_SYSTEM_START = new Date('2005-07-01T00:00:00+08:00');
@@ -140,6 +143,34 @@ const dayRange = (from: number, to: number) => {
 
 const monthOf = (date: string) => date.slice(0, 7);
 
+const shiftDays = (
+  shifts: (typeof attendanceShift.$inferSelect)[],
+  leave: { startsAt: Date; endsAt: Date },
+) => {
+  const days = new Map<
+    string,
+    { dayKind: string; leaveSeconds: number; totalSeconds: number }
+  >();
+  for (const shift of shifts) {
+    const date = platformDateString(shift.startsAt);
+    const day = days.get(date);
+    days.set(date, {
+      dayKind: shift.dayKind,
+      leaveSeconds:
+        (day?.leaveSeconds ?? 0) +
+        scheduledWorkSeconds(
+          shift,
+          leave.startsAt.getTime(),
+          leave.endsAt.getTime(),
+        ),
+      totalSeconds: (day?.totalSeconds ?? 0) + scheduledWorkSeconds(shift),
+    });
+  }
+  return [...days]
+    .map(([date, day]) => ({ date, ...day }))
+    .filter(({ leaveSeconds }) => leaveSeconds > 0);
+};
+
 interface AverageWageInput {
   employee: typeof attendanceEmployee.$inferSelect;
   terminatedAt: Date;
@@ -210,6 +241,34 @@ export async function averageDailyWage(
       ),
     )
     .orderBy(asc(attendanceRequest.startsAt));
+  const shifts = leaves.length
+    ? await tx
+        .select()
+        .from(attendanceShift)
+        .where(
+          and(
+            eq(attendanceShift.employeeId, employee.id),
+            ne(attendanceShift.status, 'cancelled'),
+            gt(
+              attendanceShift.endsAt,
+              new Date(
+                Math.min(
+                  ...leaves.map(({ request }) => request.startsAt.getTime()),
+                ) - DAY_MS,
+              ),
+            ),
+            lt(
+              attendanceShift.startsAt,
+              new Date(
+                Math.max(
+                  ...leaves.map(({ request }) => request.endsAt.getTime()),
+                ) + DAY_MS,
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(attendanceShift.startsAt))
+    : [];
   const excludedDates = new Set<string>();
   const excludedPay = new Map<string, bigint>();
   const addPay = (month: string, cents: bigint) =>
@@ -234,12 +293,33 @@ export async function averageDailyWage(
           (BigInt(dailyPayCents ?? '0') * paidPercent) / 100n,
         );
     else {
-      const rate = hourlyRate(termsAt(request.startsAt), 0);
-      addPay(
-        monthOf(dates[0]),
-        (rate.numerator * BigInt(request.leaveMinutes ?? 0) * paidPercent) /
-          (rate.denominator * 60n * 100n),
-      );
+      const terms = termsAt(request.startsAt);
+      const rate = hourlyRate(terms, 0);
+      const addSeconds = (date: string, seconds: number) =>
+        addPay(
+          monthOf(date),
+          (rate.numerator * BigInt(Math.round(seconds))) /
+            (rate.denominator * 3600n),
+        );
+      const covered = shiftDays(shifts, request);
+      const dayOffs = covered.filter(({ dayKind }) => dayKind !== 'workday');
+      const paidSeconds = dayOffs.length
+        ? covered
+            .filter(({ dayKind }) => dayKind === 'workday')
+            .reduce((sum, { leaveSeconds }) => sum + leaveSeconds, 0)
+        : (request.leaveMinutes ?? 0) * 60;
+      addSeconds(dates[0], (paidSeconds * Number(paidPercent)) / 100);
+      // 這些日子的本薪照給，不隨請假的給薪比例減少
+      for (const { date, dayKind, leaveSeconds, totalSeconds } of dayOffs)
+        if (terms.salaryType === 'monthly' || dayKind !== 'restDay')
+          addSeconds(
+            date,
+            ((terms.salaryType === 'monthly'
+              ? NORMAL_DAILY_SECONDS
+              : Math.min(totalSeconds, NORMAL_DAILY_SECONDS)) *
+              leaveSeconds) /
+              totalSeconds,
+          );
     }
   }
   const wageOf = (month: string) => {
@@ -254,7 +334,8 @@ export async function averageDailyWage(
       line('injuryCompensation') -
       line('severancePay') -
       line('noticePay') -
-      line('bonus')
+      line('bonus') -
+      line('dayOffSickPay')
     );
   };
   let totalCents = 0n;

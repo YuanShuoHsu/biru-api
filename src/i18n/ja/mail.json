@@ -117,6 +117,7 @@
       "correction": "打刻修正",
       "overtime": "残業",
       "cancellation": "休暇取消",
+      "overtimeCancellation": "残業の取消",
       "extraWork": "シフト外の時間",
       "parentalReturn": "早期復職"
     },

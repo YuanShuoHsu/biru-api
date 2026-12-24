@@ -13,7 +13,7 @@ import {
   FakeImageStorageService,
   storedImageUrl,
 } from '../../test/fake-image-storage.js';
-import { createPGlite } from '../../test/pglite.js';
+import { createEmptyPGlite, createPGlite } from '../../test/pglite.js';
 import {
   PICKUP_ADVANCE_DAYS,
   PICKUP_RULES,
@@ -819,7 +819,7 @@ describe('OrganizationsService 經營型態', () => {
     );
     await writeFile(journalPath, JSON.stringify(journal));
 
-    client = createPGlite();
+    client = createEmptyPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: migrationsBefore });
     await insertOrganization('existing');

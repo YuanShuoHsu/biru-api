@@ -1,25 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable } from '@nestjs/common';
 
-import { eq } from 'drizzle-orm';
-import { I18nService } from 'nestjs-i18n';
 import QRCode from 'qrcode';
 
 import { PRODUCT_NAME } from '../common/constants/product.js';
-import {
-  type LiteralArgsI18n,
-  withLiteralArgs,
-} from '../common/utils/i18n-literal-args.js';
-import { organizationNotFoundError } from '../common/utils/organizations.js';
 import type { Language } from '../db/schema/enums.js';
-import {
-  organization,
-  organizationQrSecret,
-  organizationWifi,
-} from '../db/schema/organizations.js';
-import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
 import {
   BLUE_GREY,
   BOLD,
@@ -32,24 +16,10 @@ import {
   px,
   REGULAR,
 } from '../menus/menu-pdf-layout.js';
-import { waitlistQrToken } from '../waitlist/waitlist-qr-token.js';
 
 import { badRequestError } from './order-errors.js';
-import { ORDER_PAGE_MODES } from './order-page-modes.js';
-import {
-  dineInTableToken,
-  isOpenDineInTable,
-  orderModeToken,
-  type ModeTokenOrderMode,
-} from './order-qr-token.js';
-
-type Card = {
-  title: string;
-  subtitle?: string;
-  url: string;
-  instruction: string;
-  wifi?: string[];
-};
+import type { ModeTokenOrderMode } from './order-qr-token.js';
+import { type QrCard, QrCardsService } from './qr-cards.service.js';
 
 const MARGIN = mm(10);
 const GAP = mm(5);
@@ -60,81 +30,21 @@ const QR_QUIET_MODULES = 4;
 
 @Injectable()
 export class QrCardPdfService {
-  private readonly i18n: LiteralArgsI18n<I18nTranslations>;
-
-  constructor(
-    @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    i18n: I18nService<I18nTranslations>,
-    private readonly configService: ConfigService,
-  ) {
-    this.i18n = withLiteralArgs(i18n);
-  }
-
-  private async storeOf(organizationId: string) {
-    const [store] = await this.db
-      .select({
-        dineInTableCount: organization.dineInTableCount,
-        id: organization.id,
-        name: organization.name,
-        secret: organizationQrSecret.secret,
-        slug: organization.slug,
-        ssid: organizationWifi.ssid,
-        password: organizationWifi.password,
-      })
-      .from(organization)
-      .innerJoin(
-        organizationQrSecret,
-        eq(organizationQrSecret.organizationId, organization.id),
-      )
-      .leftJoin(
-        organizationWifi,
-        eq(organizationWifi.organizationId, organization.id),
-      )
-      .where(eq(organization.id, organizationId));
-    if (!store) throw organizationNotFoundError();
-    return store;
-  }
-
-  private orderUrl(slug: string, mode: string, search: Record<string, string>) {
-    return `${this.configService.getOrThrow<string>('NEXT_URL')}/order/${mode}/${encodeURIComponent(slug)}?${new URLSearchParams(search)}`;
-  }
+  constructor(private readonly qrCardsService: QrCardsService) {}
 
   async dineInTables(
     organizationId: string,
     tableNumber: number | undefined,
     lang: Language,
   ): Promise<Buffer> {
-    const store = await this.storeOf(organizationId);
-    const tables =
-      tableNumber !== undefined
-        ? [tableNumber]
-        : Array.from({ length: store.dineInTableCount ?? 0 }, (_, i) => i + 1);
-    if (
-      tables.length === 0 ||
-      !tables.every((table) => isOpenDineInTable(store.dineInTableCount, table))
-    )
-      throw badRequestError('tableNumberOutOfRange');
-
-    const wifi = [
-      store.ssid && this.t('qrCards.wifiName', lang, { ssid: store.ssid }),
-      store.ssid &&
-        store.password &&
-        this.t('qrCards.wifiPassword', lang, { password: store.password }),
-    ].filter((line): line is string => !!line);
+    const store = await this.qrCardsService.storeOf(organizationId);
 
     return this.render(
       store.name,
       lang,
-      tables.map((table) => ({
-        title: this.t('orderModes.dineIn', lang),
-        subtitle: this.t('qrCards.table', lang, { tableNumber: String(table) }),
-        url: this.orderUrl(store.slug, ORDER_PAGE_MODES.dineIn, {
-          tableNumber: String(table),
-          tableToken: dineInTableToken(store.id, store.secret, table),
-        }),
-        instruction: this.t('qrCards.scanToOrder', lang),
-        wifi,
-      })),
+      this.qrCardsService
+        .tableNumbersOf(store, tableNumber)
+        .map((table) => this.qrCardsService.dineInTable(store, table, lang)),
     );
   }
 
@@ -143,43 +53,25 @@ export class QrCardPdfService {
     mode: ModeTokenOrderMode,
     lang: Language,
   ): Promise<Buffer> {
-    const store = await this.storeOf(organizationId);
+    const store = await this.qrCardsService.storeOf(organizationId);
+
     return this.render(store.name, lang, [
-      {
-        title: this.t(`orderModes.${mode}`, lang),
-        url: this.orderUrl(store.slug, ORDER_PAGE_MODES[mode], {
-          modeToken: orderModeToken(store.id, store.secret, mode),
-        }),
-        instruction: this.t('qrCards.scanToOrder', lang),
-      },
+      this.qrCardsService.orderMode(store, mode, lang),
     ]);
   }
 
   async waitlist(organizationId: string, lang: Language): Promise<Buffer> {
-    const store = await this.storeOf(organizationId);
-    return this.render(store.name, lang, [
-      {
-        title: this.t('qrCards.waitlist', lang),
-        url: `${this.configService.getOrThrow<string>('NEXT_URL')}/api/organizations/${encodeURIComponent(store.slug)}/waitlist/qr?${new URLSearchParams({ token: waitlistQrToken(store.id, store.secret) })}`,
-        instruction: this.t('qrCards.scanToJoinWaitlist', lang),
-      },
-    ]);
-  }
+    const store = await this.qrCardsService.storeOf(organizationId);
 
-  private t(
-    key:
-      | `orderModes.${'counter' | 'dineIn' | 'driveThru'}`
-      | `qrCards.${keyof I18nTranslations['common']['qrCards']}`,
-    lang: Language,
-    args?: Record<string, string>,
-  ) {
-    return this.i18n.t(`common.${key}`, { lang, args });
+    return this.render(store.name, lang, [
+      this.qrCardsService.waitlist(store, lang),
+    ]);
   }
 
   private render(
     storeName: string,
     lang: Language,
-    cards: Card[],
+    cards: QrCard[],
   ): Promise<Buffer> {
     const { doc, output } = createPdfDocument('A6', storeName, lang);
     const { width: pageWidth, height: pageHeight } = doc.page;

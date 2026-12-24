@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
+    globalSetup: './test/pglite-snapshot.ts',
     include: ['**/*.e2e-spec.ts'],
   },
 });
