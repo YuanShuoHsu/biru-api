@@ -731,6 +731,10 @@ export class OrdersService {
       org.id,
       dto.items,
       dto.mode,
+      null,
+      null,
+      // 估的是登入會員可得的點數，還沒登入的人也用會員價算
+      { isMember: true },
     );
     if (
       !dto.discountCode &&
@@ -1078,6 +1082,7 @@ export class OrdersService {
               orderQuantity: i.orderQuantity,
               prepaidUnitPrice: i.prepaidUnitPrice,
               priceCurrency: i.priceCurrency,
+              promotions: i.promotions.length ? i.promotions : null,
               servingTemperatureLevel: i.servingTemperatureLevel,
               sweetnessLevel: i.sweetnessLevel,
               unitPrice: i.unitPrice,

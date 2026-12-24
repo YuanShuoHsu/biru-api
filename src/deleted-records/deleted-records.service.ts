@@ -228,6 +228,7 @@ const AUDIT_TARGETS: Partial<
   kitchen_station: { resource: 'kitchenStation' },
   operating_cost: { resource: 'operatingCost' },
   prepaid_plan: { resource: 'prepaidPlan' },
+  promotion: { resource: 'promotion' },
   catalog_item: { resource: 'catalogItem' },
   catalog_item_add_on: { resource: 'catalogItemAddOn' },
   catalog_item_combo_group: { resource: 'catalogItemComboGroup' },

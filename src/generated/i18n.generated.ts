@@ -752,6 +752,17 @@ export type I18nTranslations = {
             "planChanged": string;
             "unavailable": string;
         };
+        "promotions": {
+            "applicableOrganizationNotFound": string;
+            "exclusiveTarget": string;
+            "fixedValueNotInteger": string;
+            "notFound": string;
+            "organizationClosed": string;
+            "percentageTooHigh": string;
+            "scheduleInvalid": string;
+            "targetNotFound": string;
+            "targetsRequired": string;
+        };
         "qrCards": {
             "scanToJoinWaitlist": string;
             "scanToOrder": string;

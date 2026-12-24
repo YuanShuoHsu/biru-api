@@ -69,6 +69,7 @@ import {
 } from '../../db/schema/organizations.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
+import { promotion } from '../../db/schema/promotions.js';
 import { printer } from '../../db/schema/printers.js';
 import { refund } from '../../db/schema/refunds.js';
 import { storeLayout } from '../../db/schema/store-layout.js';
@@ -133,6 +134,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   tablet: tabletDevice,
   catalogItemComboGroup,
   prepaidPlan,
+  promotion,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -275,6 +277,11 @@ const FK_LABEL_SOURCES: Partial<
   },
   prepaidPlan: {
     catalogItemId: { table: catalogItem, column: 'name' },
+  },
+  promotion: {
+    applicableOrganizationIds: { table: organization, column: 'name' },
+    catalogItemIds: { table: catalogItem, column: 'name' },
+    catalogSectionIds: { table: catalogSection, column: 'name' },
   },
   catalogItemExcludedModifier: {
     catalogItemId: { table: catalogItem, column: 'name' },

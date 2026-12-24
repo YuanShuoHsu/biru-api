@@ -636,6 +636,17 @@
     "planChanged": "このプランは変更されました。現在は有料 {paidQuantity} 枚・プレゼント {giftQuantity} 枚、1枚 TWD {unitPrice} です。確認してからもう一度購入してください",
     "unavailable": "この店舗では現在この前売り券プランを購入できません"
   },
+  "promotions": {
+    "applicableOrganizationNotFound": "選択した店舗の一部が見つかりません。削除された可能性があります",
+    "exclusiveTarget": "店舗限定の商品やカテゴリーを指定する場合は、その店舗のみに適用できます",
+    "fixedValueNotInteger": "割引金額は整数で入力してください",
+    "notFound": "このプロモーションが見つかりません。削除された可能性があります",
+    "organizationClosed": "選択した店舗は閉店しているため、適用店舗に設定できません",
+    "percentageTooHigh": "割引率は 100 を超えることはできません",
+    "scheduleInvalid": "開始日時は終了日時より前にしてください",
+    "targetNotFound": "選択した商品またはカテゴリーが見つかりません。再読み込みしてからもう一度選択してください",
+    "targetsRequired": "対象の商品またはカテゴリーを選択してください"
+  },
   "qrCards": {
     "scanToJoinWaitlist": "QRコードを読み取って順番待ちに登録",
     "scanToOrder": "QRコードを読み取って注文",

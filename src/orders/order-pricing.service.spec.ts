@@ -263,6 +263,7 @@ const createService = (
         ),
       },
       catalogItemComboGroup: { findMany: vi.fn().mockResolvedValue([]) },
+      promotion: { findMany: vi.fn().mockResolvedValue([]) },
       takeawayPackaging: { findFirst: findTakeawayPackaging },
       offer: {
         findMany: vi.fn().mockResolvedValue(

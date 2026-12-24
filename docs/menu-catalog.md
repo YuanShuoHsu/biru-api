@@ -155,6 +155,7 @@
   1. 門市自己的促銷價 `offer.price_specification` 在期間內、且不高於原價（`offer.price ?? suggested_price`）就用它；品牌調降建議售價後高於原價的，略過並在上架頁標示未套用；
   2. 否則 `offer.price` 有值就用它，品牌促銷不套用（避免品牌促銷價高於門市自訂的原價）；
   3. `offer.price` 為 null 時，品牌促銷價 `catalog_item.price_specification` 在期間內就用它，否則用 `suggested_price`。
+  下單時再和自動促銷（`promotion`，`src/promotions/item-promotion.ts`）比：以原價（`offer.price ?? suggested_price`）折後的金額取最低的一個，比上面的價格低才套用。加購價也這樣比；套餐只折套餐本身，選項的加價不折。
 
   也就是 `activePromoPrice(offer.price_specification) ?? offer.price ?? activePromoPrice(catalog_item.price_specification) ?? suggested_price`，期間判斷沿用 `activePromoPrice`（`order-pricing.service.ts:71-`）。
   門市的 `offer.price` 與 `offer.price_specification` 寫入都受 `allow_local_pricing` 管制；關閉的門市不能自訂促銷價，但會自動套用品牌促銷，不需要另外的開關（見問題 16）。

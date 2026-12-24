@@ -25,6 +25,7 @@ export * from './organizations.js';
 export * from './payroll.js';
 export * from './points.js';
 export * from './prepaid-plans.js';
+export * from './promotions.js';
 export * from './printers.js';
 export * from './push.js';
 export * from './quant.js';
