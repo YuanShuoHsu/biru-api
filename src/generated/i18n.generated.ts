@@ -72,6 +72,7 @@ export type I18nTranslations = {
         "TOTP_NOT_ENABLED": string;
         "TWO_FACTOR_NOT_ENABLED": string;
         "TWO_FACTOR_REQUIRED": string;
+        "TWO_FACTOR_SETTINGS_REQUIRE_TWO_FACTOR_SIGN_IN": string;
         "UNABLE_TO_CREATE_SESSION": string;
         "UNAUTHORIZED": string;
         "UNKNOWN_ERROR": string;
@@ -533,6 +534,11 @@ export type I18nTranslations = {
                 "yieldQuantity": string;
             };
             "recipePdfUnsupportedCharacter": string;
+            "recipeRatio": {
+                "material": string;
+                "materialWithPieces": string;
+                "separator": string;
+            };
             "recipeYieldUnpaired": string;
             "shelfLifeDaysOnSourcedIngredient": string;
             "sourceRecipeHasMenuItem": string;
@@ -668,6 +674,7 @@ export type I18nTranslations = {
                 "RegularIce": string;
                 "Warm": string;
             };
+            "staffBenefit": string;
             "sweetnessLevels": {
                 "FullSugar": string;
                 "HalfSugar": string;
@@ -741,6 +748,7 @@ export type I18nTranslations = {
             "prepaidTicketsInsufficient": string;
             "qrCardPdfTooLong": string;
             "qrCardPdfUnsupportedCharacter": string;
+            "staffBenefitUsed": string;
             "statusChanged": string;
             "tableNumberOutOfRange": string;
         };

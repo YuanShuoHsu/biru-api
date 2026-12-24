@@ -200,6 +200,7 @@ describe('限購的會員今日已買', () => {
       orderQuantity = 1,
     ): ResolvedOrderItem => ({
       addOns: [],
+      basePrice: '100.00',
       catalogItemId: menuItemId,
       comboMenuSectionIds: null,
       cupSeal: null,
@@ -274,6 +275,7 @@ describe('限購的會員今日已買', () => {
     const service = new OrderPricingService(db as unknown as DrizzleDB);
     const line = (orderQuantity: number): ResolvedOrderItem => ({
       addOns: [],
+      basePrice: '30.00',
       catalogItemId: 'tea',
       comboMenuSectionIds: null,
       cupSeal: null,

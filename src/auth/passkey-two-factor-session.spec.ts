@@ -114,7 +114,7 @@ describe('新增通行金鑰', () => {
     await client.close();
   });
 
-  it.each(['social', 'emailVerification'])(
+  it.each(['social', 'emailVerification', 'emailOtp'])(
     '啟用兩步驟驗證的帳號以 %s 登入時要先以兩步驟驗證重新登入',
     async (loginMethod) => {
       const response = await registerOptions(

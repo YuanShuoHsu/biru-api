@@ -36,16 +36,21 @@ import { RecipeIngredientPaginationQueryDto } from './dto/recipe-ingredient-pagi
 import {
   RecipeIngredientListResponseDto,
   RecipeIngredientResponseDto,
+  RecipeRatioTextResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
 import { recipePdfName } from './recipe-pdf.service.js';
+import { RecipeRatioTextService } from './recipe-ratio-text.service.js';
 import { RecipesService } from './recipes.service.js';
 
 @ApiTags('inventory')
 @UseInterceptors(MenuEventsInterceptor)
 @Controller('recipes/:recipeId')
 export class RecipesController {
-  constructor(private readonly recipesService: RecipesService) {}
+  constructor(
+    private readonly recipeRatioTextService: RecipeRatioTextService,
+    private readonly recipesService: RecipesService,
+  ) {}
 
   @Get()
   @Roles({ inventory: ['read'] }, 'recipeId')
@@ -74,6 +79,21 @@ export class RecipesController {
       ),
       recipePdfName(recipeId),
     );
+  }
+
+  @Get('ratio-text')
+  @Roles({ inventory: ['read'] }, 'recipeId')
+  @ApiOperation({ summary: '取得食譜比例小抄的文字' })
+  async ratioText(
+    @Param('recipeId') recipeId: string,
+    @I18nLang() lang: string,
+  ): Promise<RecipeRatioTextResponseDto> {
+    return {
+      text: await this.recipeRatioTextService.render(
+        recipeId,
+        toLanguage(lang),
+      ),
+    };
   }
 
   @Patch()

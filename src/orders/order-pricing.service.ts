@@ -24,6 +24,7 @@ import {
   type CupSeal,
   type LocalizedText,
   type ServingTemperatureLevel,
+  type StaffBenefit,
   type SweetnessLevel,
 } from '../db/schema/enums.js';
 import type { ItemAvailability } from '../db/schema/menus.js';
@@ -83,6 +84,7 @@ import {
 import { orderTotalsOf } from './order-totals.js';
 import { itemLeadTimeMinutes } from './prep-estimate.js';
 import { staffDiscountOf } from './staff-discount.js';
+import type { StaffOrderContext } from './staff-meals.js';
 
 export const sectionAncestry = (
   parentSectionIdOf: Map<string, string | null>,
@@ -268,6 +270,8 @@ const isClientError = (error: unknown): error is HttpException =>
 export interface ResolvedOrderItem {
   id: string;
   addOns: OrderItemAddOnSnapshot[];
+  // 品項本身的售價，不含選項與加購
+  basePrice: string;
   catalogItemId: string;
   // 套餐選到的品項所屬分類；不是套餐時為 null
   comboMenuSectionIds: string[] | null;
@@ -285,6 +289,9 @@ export interface ResolvedOrderItem {
   priceCurrency: string;
   promotions: OrderItemPromotionSnapshot[];
   servingTemperatureLevel: ServingTemperatureLevel | null;
+  staffBenefit?: StaffBenefit;
+  // 用員工免費額度抵掉的每份時價；unitPrice 只剩加價
+  staffBenefitUnitPrice?: string;
   sweetnessLevel: SweetnessLevel | null;
   unitPrice: string;
 }
@@ -646,8 +653,8 @@ export class OrderPricingService {
     userId: string | null = null,
     {
       isMember = !!userId,
-      isStaffEligible = false,
-    }: { isMember?: boolean; isStaffEligible?: boolean } = {},
+      staffContext = null,
+    }: { isMember?: boolean; staffContext?: StaffOrderContext | null } = {},
   ): Promise<OrderQuoteResponseDto> {
     const resolveLines = (requested: CreateOrderItemDto[]) =>
       requested.length
@@ -685,11 +692,26 @@ export class OrderPricingService {
     const available = lines.flatMap((resolved) =>
       resolved instanceof HttpException ? [] : resolved,
     );
-    const staffDiscount = isStaffEligible
-      ? await staffDiscountOf(this.db, organizationId, userId, available)
+    const staffDiscount = staffContext
+      ? await staffDiscountOf(
+          this.db,
+          organizationId,
+          userId,
+          available,
+          staffContext,
+        )
       : null;
+    const staffMealDiscountOf = (resolved: ResolvedOrderItem[]) =>
+      sumOrderItems(
+        (staffDiscount?.items ?? []).flatMap(
+          ({ id, orderQuantity, staffBenefitUnitPrice }) =>
+            staffBenefitUnitPrice && resolved.some((line) => line.id === id)
+              ? [{ orderQuantity, unitPrice: staffBenefitUnitPrice }]
+              : [],
+        ),
+      );
     const totals = orderTotalsOf(
-      available,
+      staffDiscount?.items ?? available,
       assigned instanceof HttpException ? [] : assigned,
       staffDiscount,
     );
@@ -705,6 +727,7 @@ export class OrderPricingService {
             amount: null,
             prepaidDiscount: null,
             promotions: null,
+            staffMealDiscount: null,
             unavailable: unavailableReasonOf(
               resolved instanceof HttpException
                 ? resolved
@@ -714,11 +737,13 @@ export class OrderPricingService {
           };
 
         const amount = sumOrderItems(resolved);
+        const staffMealDiscount = staffMealDiscountOf(resolved);
 
         return {
-          amount: amount.toFixed(2),
+          amount: (amount - staffMealDiscount).toFixed(2),
           prepaidDiscount: (sumOrderItems([regularLine]) - amount).toFixed(2),
           promotions: regularLine.promotions,
+          staffMealDiscount: staffMealDiscount.toFixed(2),
           unavailable: null,
           unitPrice: regularLine.unitPrice,
         };
@@ -726,6 +751,7 @@ export class OrderPricingService {
       ownCupCouponQuantity: totals.ownCupCouponQuantity,
       ownCupDiscount: totals.ownCupDiscount.toFixed(2),
       staffDiscount: staffDiscount?.discount.toFixed(2) ?? null,
+      staffMealBlockedBy: staffDiscount?.mealBlockedBy ?? null,
       subtotal: totals.subtotal.toFixed(2),
       total: totals.total.toFixed(2),
     };
@@ -1081,6 +1107,7 @@ export class OrderPricingService {
                 : [],
             )
           : null,
+        basePrice: itemPrice.toFixed(2),
         unitPrice: Math.max(0, unitPrice).toFixed(2),
         // 訂單成立當下的幣別快照；店家日後改幣別不影響已成立的訂單
         priceCurrency,

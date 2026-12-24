@@ -57,6 +57,7 @@ describe('AdminGuard', () => {
     ['未啟用兩步驟驗證', { twoFactorEnabled: false }, 'twoFactor'],
     ['以密碼登入', { twoFactorEnabled: true }, 'password'],
     ['以 Google 登入', { twoFactorEnabled: true }, 'social'],
+    ['以 Email 驗證碼登入', { twoFactorEnabled: true }, 'emailOtp'],
     ['沒有登入方式', { twoFactorEnabled: true }, null],
   ])('平台管理員%s時回 403 twoFactorRequired', async (_, user, loginMethod) => {
     const error = await setup({

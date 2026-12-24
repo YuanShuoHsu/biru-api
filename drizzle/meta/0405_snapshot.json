@@ -1,5 +1,5 @@
 {
-  "id": "9b5e0942-e18d-4644-8dd4-db5a4ad69ce2",
+  "id": "8de56fef-6c68-4811-8f66-e57cc331a41f",
   "prevId": "eddbd40c-6743-488a-8b98-08258c77d3a8",
   "version": "7",
   "dialect": "postgresql",
@@ -20839,145 +20839,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
-    },
-    "public.catalog_media": {
-      "name": "catalog_media",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "catalog_item_id": {
-          "name": "catalog_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "catalog_modifier_id": {
-          "name": "catalog_modifier_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "type": {
-          "name": "type",
-          "type": "catalog_media_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'image'"
-        },
-        "image": {
-          "name": "image",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "catalogMedia_catalogItemId_idx": {
-          "name": "catalogMedia_catalogItemId_idx",
-          "columns": [
-            {
-              "expression": "catalog_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "catalogMedia_catalogModifierId_idx": {
-          "name": "catalogMedia_catalogModifierId_idx",
-          "columns": [
-            {
-              "expression": "catalog_modifier_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "catalog_media_catalog_item_id_catalog_item_id_fk": {
-          "name": "catalog_media_catalog_item_id_catalog_item_id_fk",
-          "tableFrom": "catalog_media",
-          "tableTo": "catalog_item",
-          "columnsFrom": [
-            "catalog_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "catalog_media_catalog_modifier_id_catalog_modifier_id_fk": {
-          "name": "catalog_media_catalog_modifier_id_catalog_modifier_id_fk",
-          "tableFrom": "catalog_media",
-          "tableTo": "catalog_modifier",
-          "columnsFrom": [
-            "catalog_modifier_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "catalogMedia_one_owner": {
-          "name": "catalogMedia_one_owner",
-          "value": "num_nonnulls(\"catalog_media\".\"catalog_item_id\", \"catalog_media\".\"catalog_modifier_id\") = 1"
-        },
-        "catalogMedia_url": {
-          "name": "catalogMedia_url",
-          "value": "(\"catalog_media\".\"type\" = 'image') = (\"catalog_media\".\"url\" IS NULL)"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -21091,15 +20952,6 @@
       "values": [
         "active",
         "inactive"
-      ]
-    },
-    "public.catalog_media_type": {
-      "name": "catalog_media_type",
-      "schema": "public",
-      "values": [
-        "image",
-        "video",
-        "model"
       ]
     },
     "public.catalog_modifier_rule_kind": {

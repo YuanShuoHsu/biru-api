@@ -38,6 +38,7 @@ import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { isEffectiveOrder } from '../../orders/counted-orders.js';
 import { isProblemAwaitingRecheck } from '../../orders/problem-recheck.js';
+import { isDeemedSaleOutdated } from '../../orders/staff-meals.js';
 import { isIssueOverdue } from '../../prepaid-plans/prepaid-ticket-issue.service.js';
 
 const SETTLE_GRACE_MS = 30 * 60 * 1000;
@@ -129,6 +130,7 @@ export class EcpayAttentionService {
           occurredAt: invoice.createdAt,
           orderId: order.id,
           orderNumber: order.orderNumber,
+          deemedSaleAmount: invoice.deemedSaleAmount,
           status: sql<keyof typeof INVOICE_ATTENTION_TYPES>`${invoice.status}`,
         })
         .from(invoice)
@@ -140,6 +142,12 @@ export class EcpayAttentionService {
               and(
                 eq(invoice.status, 'issued'),
                 eq(order.orderStatus, 'OrderCancelled'),
+                isNull(invoice.deemedSaleAmount),
+              ),
+              and(
+                eq(invoice.status, 'issued'),
+                lt(invoice.createdAt, issueStale),
+                isDeemedSaleOutdated(),
               ),
               and(
                 lt(invoice.createdAt, issueStale),
@@ -314,10 +322,13 @@ export class EcpayAttentionService {
           ? ('invoiceSettlementFailed' as const)
           : ('refundUnconfirmed' as const),
       })),
-      ...invoices.map(({ status, ...rest }) => ({
+      ...invoices.map(({ deemedSaleAmount, status, ...rest }) => ({
         ...rest,
         detail: null,
-        type: INVOICE_ATTENTION_TYPES[status],
+        type:
+          deemedSaleAmount !== null && status === 'issued'
+            ? ('staffMealInvoiceNotCorrected' as const)
+            : INVOICE_ATTENTION_TYPES[status],
       })),
       ...unknownPrints.map((row) => ({
         ...row,

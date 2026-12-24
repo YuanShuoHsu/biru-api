@@ -157,6 +157,7 @@ describe('RolesGuard', () => {
     ['two-step verification is off', { twoFactorEnabled: false }],
     ['the session signed in with a password', { loginMethod: 'password' }],
     ['the session signed in with Google', { loginMethod: 'social' }],
+    ['the session signed in with an email code', { loginMethod: 'emailOtp' }],
     ['the session has no login method', { loginMethod: null }],
   ])(
     'requires two-step verification from a member and a platform admin when %s',
