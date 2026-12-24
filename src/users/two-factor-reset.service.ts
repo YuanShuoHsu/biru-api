@@ -2,7 +2,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 
-import { and, eq, like, or, sql } from 'drizzle-orm';
+import { and, eq, like, or } from 'drizzle-orm';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { runInAuthTransaction } from '../auth/auth-transaction.js';
@@ -57,10 +57,6 @@ export class TwoFactorResetService {
       .delete(passkey)
       .where(eq(passkey.userId, userId))
       .returning({ id: passkey.id });
-    // 驗證器金鑰與備用碼不能在 deleted_record 多留一份
-    await tx.execute(
-      sql`SELECT set_config('app.skip_deleted_record', 'on', true)`,
-    );
     const removedTwoFactors = await tx
       .delete(twoFactor)
       .where(eq(twoFactor.userId, userId))

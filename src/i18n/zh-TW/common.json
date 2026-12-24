@@ -1044,6 +1044,17 @@
       "spilled": "打翻"
     }
   },
+  "reservations": {
+    "reservationCheckInUnavailable": "這張桌現在沒有可以報到的訂位，請洽店員",
+    "reservationLimitReached": "最多只能同時保留 2 筆還沒開始的訂位，請先取消其中一筆",
+    "reservationNotFound": "找不到這筆訂位",
+    "reservationNotModifiable": "開始前 2 小時內或已結束的訂位不能修改",
+    "reservationSameDayExists": "你當天在這間門市已經有訂位，可以直接修改那一筆",
+    "reservationSlotFull": "這個時段的線上訂位已滿，請換時段或人數，也可以到現場候位",
+    "reservationSlotUnavailable": "這個時段不能訂位，請重新選擇",
+    "reservationSuspended": "因多次未到，目前暫停線上訂位；現場候位與點餐不受影響",
+    "reservationTransitionInvalid": "這筆訂位的狀態已經改變，請重新整理"
+  },
   "sharedCarts": {
     "anonymousNickname": "匿名{animal}",
     "avatars": {
