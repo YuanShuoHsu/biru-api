@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import {
   and,
@@ -21,6 +21,7 @@ import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
 import { printer } from '../db/schema/printers.js';
 import {
+  type Reservation,
   reservation,
   reservationPrintJob,
   reservationTable,
@@ -45,6 +46,18 @@ import { LATE_HOLD_MINUTES, maskName } from './reservation-rules.js';
 import { createReservationSlips } from './reservation-slip.js';
 import { closedBySpecialHours } from './special-hours-closure.js';
 
+const isPrintable = (
+  {
+    endAt,
+    serviceDate,
+    status,
+  }: Pick<Reservation, 'endAt' | 'serviceDate' | 'status'>,
+  now: Date,
+): boolean =>
+  status === 'booked' &&
+  now < endAt &&
+  currentServiceDates(now).includes(serviceDate);
+
 type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
 
 const MINUTE_MS = 60_000;
@@ -61,6 +74,12 @@ const inFlightOnly = {
   target: reservationPrintJob.reservationId,
   where: inArray(reservationPrintJob.status, ['queued', 'sent']),
 };
+
+// 前一個營業日跨過午夜的訂位，日期仍是前一天
+const currentServiceDates = (now: Date): string[] => [
+  platformDateString(now),
+  platformDateString(new Date(now.getTime() - DAY_MS)),
+];
 
 /**
  * 訂位取消、未到、改時間或換桌前呼叫，讓舊的小單失效；仍是已訂位的會重新印一張。
@@ -108,6 +127,8 @@ export const voidReservationSlips = async (
 
 @Injectable()
 export class ReservationSlipsService implements PrintJobSource {
+  private readonly logger = new Logger(ReservationSlipsService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     printersService: PrintersService,
@@ -120,11 +141,7 @@ export class ReservationSlipsService implements PrintJobSource {
     const due = await this.db.query.reservation.findMany({
       where: and(
         eq(reservation.status, 'booked'),
-        // 前一個營業日跨過午夜的訂位，日期仍是前一天
-        inArray(reservation.serviceDate, [
-          platformDateString(now),
-          platformDateString(new Date(now.getTime() - DAY_MS)),
-        ]),
+        inArray(reservation.serviceDate, currentServiceDates(now)),
         gt(
           reservation.startAt,
           new Date(now.getTime() - LATE_HOLD_MINUTES * MINUTE_MS),
@@ -157,6 +174,7 @@ export class ReservationSlipsService implements PrintJobSource {
         id: true,
         organizationId: true,
         partySize: true,
+        serviceDate: true,
         startAt: true,
       },
       with: { organization: { columns: { openingHours: true } } },
@@ -175,8 +193,11 @@ export class ReservationSlipsService implements PrintJobSource {
         const special = specialHours.get(organizationId) ?? [];
 
         return (
-          openingCalendar(openingHours, special).isOpenAt(now) &&
-          !closedBySpecialHours(openingHours, special)(found)
+          openingCalendar(openingHours, special)
+            .openingIntervals(Date.parse(found.serviceDate) / DAY_MS)
+            .some(
+              ({ closesAt, opensAt }) => opensAt <= now && now < closesAt,
+            ) && !closedBySpecialHours(openingHours, special)(found)
         );
       },
     );
@@ -204,10 +225,10 @@ export class ReservationSlipsService implements PrintJobSource {
         eq(reservation.id, reservationId),
         eq(reservation.organizationId, organizationId),
       ),
-      columns: { status: true },
+      columns: { endAt: true, serviceDate: true, status: true },
     });
     if (!found) throw notFoundError('reservationNotFound');
-    if (found.status !== 'booked')
+    if (!isPrintable(found, new Date()))
       throw conflictError('reservationTransitionInvalid');
 
     await assertInvoicePrinterOnline(this.db, organizationId);
@@ -259,7 +280,11 @@ export class ReservationSlipsService implements PrintJobSource {
     if (!ids.length) return [];
 
     const jobs = await this.db.query.reservationPrintJob.findMany({
-      where: inArray(reservationPrintJob.id, ids),
+      // 領取後訂位可能剛改時間或取消，小單已經作廢
+      where: and(
+        inArray(reservationPrintJob.id, ids),
+        eq(reservationPrintJob.status, 'sent'),
+      ),
       columns: { id: true },
       with: {
         organization: { columns: { name: true } },
@@ -268,6 +293,7 @@ export class ReservationSlipsService implements PrintJobSource {
             endAt: true,
             name: true,
             partySize: true,
+            serviceDate: true,
             startAt: true,
             status: true,
           },
@@ -276,29 +302,40 @@ export class ReservationSlipsService implements PrintJobSource {
       },
       orderBy: asc(reservationPrintJob.createdAt),
     });
+    if (!jobs.length) return [];
+
     const slipOf = createReservationSlips(jobs[0].organization.name);
     const now = new Date();
     const entries: PrintEntry[] = [];
 
     for (const { id, reservation: found } of jobs) {
-      if (found.status === 'booked' && now < found.endAt) {
-        entries.push({
-          id,
-          receipt: slipOf({
-            maskedName: found.name && maskName(found.name),
-            partySize: found.partySize,
-            tableNumbers: found.tables
-              .map(({ tableNumber }) => tableNumber)
-              .toSorted((a, b) => a - b),
-            time: platformClock(found.startAt),
-          }),
-        });
-        continue;
+      const printable = isPrintable(found, now);
+      try {
+        if (printable) {
+          entries.push({
+            id,
+            receipt: slipOf({
+              maskedName: found.name && maskName(found.name),
+              partySize: found.partySize,
+              tableNumbers: found.tables
+                .map(({ tableNumber }) => tableNumber)
+                .toSorted((a, b) => a - b),
+              time: platformClock(found.startAt),
+            }),
+          });
+          continue;
+        }
+      } catch (error) {
+        this.logger.error(
+          `預約小單 ${id} 無法產生`,
+          error instanceof Error ? error.stack : String(error),
+        );
       }
 
+      // 產生失敗的不能取消，否則每分鐘都會重新排印
       await this.db
         .update(reservationPrintJob)
-        .set({ finishedAt: now, status: 'cancelled' })
+        .set({ finishedAt: now, status: printable ? 'unknown' : 'cancelled' })
         .where(eq(reservationPrintJob.id, id));
     }
 

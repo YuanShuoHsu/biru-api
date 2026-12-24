@@ -52,6 +52,16 @@ describe('createReservationSlips', () => {
     expect(rows.slice(-8)).toEqual(Array(8).fill(0));
   });
 
+  it.each(['碧露☕️', '碧露咖啡'.repeat(50)])(
+    '店名印不出來或太長時省略店名，其他照印（%s）',
+    (storeName) => {
+      const receipt = createReservationSlips(storeName)(slip);
+
+      expect(receipt).not.toBe(slipOf(slip));
+      expect(imageOf(receipt).rows.slice(-8)).toEqual(Array(8).fill(0));
+    },
+  );
+
   it('姓名有字型沒有的字時只印人數', () => {
     expect(slipOf({ ...slip, maskedName: '😀＊＊' })).toBe(
       slipOf({ ...slip, maskedName: null }),

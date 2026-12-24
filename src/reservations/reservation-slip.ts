@@ -27,6 +27,7 @@ export interface ReservationSlip {
 const TITLE = '預約席 RESERVED';
 const TITLE_SIZE = 44;
 const TITLE_PADDING = DOTS_PER_MM;
+const STORE_MAX_HEIGHT = 200;
 
 const TABLE_SIZES = [120, 88, 64, 48];
 const TIME_SIZE = 96;
@@ -49,6 +50,19 @@ export const createReservationSlips = (storeName: string) => {
     );
 
     return blocks.find(({ lines }) => lines.length === 1) ?? blocks.at(-1)!;
+  };
+
+  // 店名有字型印不出來的字、或長到擠掉其他內容時省略，桌號和時間一定要印出來
+  const storeBlock = (): Block | null => {
+    try {
+      const block = blockOf(storeName, BOLD, 26, IMAGE_DOTS - HEADER_X);
+
+      return block.height <= STORE_MAX_HEIGHT ? block : null;
+    } catch (error) {
+      if (!(error instanceof UnsupportedCharacterError)) throw error;
+
+      return null;
+    }
   };
 
   // 姓名有字型印不出來的字時只印人數，不能讓整張小單印不出來
@@ -75,16 +89,17 @@ export const createReservationSlips = (storeName: string) => {
     const bitmap = createBitmap(IMAGE_DOTS, SLIP_DOTS);
 
     const logoBottom = drawLogo(bitmap);
-    const store = blockOf(storeName, BOLD, 26, IMAGE_DOTS - HEADER_X);
-    drawBlock(
-      bitmap,
-      store,
-      HEADER_X,
-      Math.max(0, Math.round((logoBottom - store.height) / 2)),
-    );
+    const store = storeBlock();
+    if (store)
+      drawBlock(
+        bitmap,
+        store,
+        HEADER_X,
+        Math.max(0, Math.round((logoBottom - store.height) / 2)),
+      );
 
     const title = centered(TITLE, TITLE_SIZE);
-    const titleTop = Math.ceil(Math.max(logoBottom, store.height));
+    const titleTop = Math.ceil(Math.max(logoBottom, store?.height ?? 0));
     const titleHeight = Math.ceil(title.height) + TITLE_PADDING * 2;
     drawBlock(bitmap, title, 0, titleTop + TITLE_PADDING, IMAGE_DOTS);
     invertRect(bitmap, 0, titleTop, IMAGE_DOTS, titleHeight);

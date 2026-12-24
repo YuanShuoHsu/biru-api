@@ -292,24 +292,29 @@ export class AdminReservationsService {
     id: string,
   ): Promise<boolean> {
     const now = new Date();
-    const [cancelled] = await this.db
-      .update(reservation)
-      .set({
-        cancelledAt: now,
-        cancelReason: 'storeClosed',
-        endedAt: now,
-        status: 'cancelled',
-      })
-      .where(
-        and(
-          eq(reservation.id, id),
-          eq(reservation.organizationId, organizationId),
-          eq(reservation.status, 'booked'),
-        ),
-      )
-      .returning({ id: reservation.id });
+    const cancelled = await this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(reservation)
+        .set({
+          cancelledAt: now,
+          cancelReason: 'storeClosed',
+          endedAt: now,
+          status: 'cancelled',
+        })
+        .where(
+          and(
+            eq(reservation.id, id),
+            eq(reservation.organizationId, organizationId),
+            eq(reservation.status, 'booked'),
+          ),
+        )
+        .returning({ id: reservation.id });
+
+      return updated && { slipVoided: await voidReservationSlips(tx, id) };
+    });
     if (!cancelled) return false;
 
+    this.emitSlipVoided(cancelled.slipVoided);
     this.emit('cancelled', { id, organizationId });
 
     return true;
