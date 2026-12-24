@@ -100,7 +100,7 @@ export class CreateCouponDto {
     // 把 $ref 展開成 inline union,前端就拿不到共用的 enum 常數
     enumSchema: {
       description:
-        '自動發放觸發：signup 註冊禮／birthday 生日月／spend 單筆滿額／ownCup 用預購券時自備杯（系統建立，不能自訂）',
+        '自動發放觸發：signup 註冊禮／birthday 生日月／spend 單筆滿額／ownCup 用預購券時自備杯、memberTier 會員升級禮（這兩種由系統建立，不能自訂）',
     },
     nullable: true,
   })

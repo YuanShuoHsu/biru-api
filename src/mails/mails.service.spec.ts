@@ -553,6 +553,7 @@ describe('MailsService 語系', () => {
       await service.sendMemberTierChanged(member, {
         expiresAt,
         fromTier: 'starter',
+        gifts: { count: 3, expiresAt: new Date('2027-03-22T16:00:00Z') },
         kind: 'upgraded',
         toTier: 'gold',
       });
@@ -560,6 +561,7 @@ describe('MailsService 語系', () => {
       expect(sent[0].subject).toBe("You've been upgraded to Cat Alien");
       expect(sent[0].html).toContain('from Kitten to Cat Alien');
       expect(sent[0].html).toContain('valid until Dec 22, 2027');
+      expect(sent[0].html).toContain('× 3, valid until Mar 22, 2027');
       expect(sent[0].html).toContain(
         'href="http://localhost:3000/en/auth/points/transactions"',
       );
@@ -570,11 +572,13 @@ describe('MailsService 語系', () => {
       await service.sendMemberTierChanged(member, {
         expiresAt,
         fromTier: 'bronze',
+        gifts: null,
         kind: 'refund',
         toTier: 'starter',
       });
 
       expect(sent[0].html).toContain('refunded or canceled');
+      expect(sent[0].html).toContain('taken back as well');
       expect(sent[0].html).not.toContain('valid until');
     });
 
@@ -585,6 +589,7 @@ describe('MailsService 語系', () => {
         service.sendMemberTierChanged(member, {
           expiresAt,
           fromTier: 'gold',
+          gifts: null,
           kind: 'expired',
           toTier: 'silver',
         }),

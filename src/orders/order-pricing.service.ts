@@ -268,6 +268,8 @@ const isClientError = (error: unknown): error is HttpException =>
 export interface ResolvedOrderItem {
   id: string;
   addOns: OrderItemAddOnSnapshot[];
+  // 品項本身的單價（已含促銷），不含客製加價與加購；用預購券時為 0
+  basePrice: string;
   catalogItemId: string;
   // 套餐選到的品項所屬分類；不是套餐時為 null
   comboMenuSectionIds: string[] | null;
@@ -1058,13 +1060,15 @@ export class OrderPricingService {
           throw optionsInvalid(item);
       }
 
+      const basePrice = isPrepaid ? 0 : itemPrice;
       const unitPrice =
-        (isPrepaid ? 0 : itemPrice) +
+        basePrice +
         sumModifierAdjustments(itemModifiers) +
         addOns.reduce((sum, { amount }) => sum + amount, 0);
 
       return {
         id: randomUUID(),
+        basePrice: basePrice.toFixed(2),
         leadTimeMinutes: itemLeadTimeMinutes(
           leadTimeOf,
           item.id,

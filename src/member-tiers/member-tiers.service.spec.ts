@@ -1,10 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
 import { Logger } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { userCoupon } from '../db/schema/coupons.js';
 import * as schema from '../db/schema/index.js';
 import {
   memberTierHistory,
@@ -115,6 +116,12 @@ describe('MemberTiersService', () => {
         nextTierName: 'bronze',
         pointsToNextTier: 40,
         pointsToRetain: null,
+        gifts: [
+          { tier: 'bronze', name: 'bronze', requiredPoints: 40 },
+          { tier: 'silver', name: 'silver', requiredPoints: 100 },
+          { tier: 'gold', name: 'gold', requiredPoints: 200 },
+        ],
+        giftValidDays: 90,
       });
     });
 
@@ -337,6 +344,125 @@ describe('MemberTiersService', () => {
 
       expect(await statusOf()).toBeUndefined();
       expect(await history()).toEqual([]);
+    });
+  });
+
+  describe('升級禮', () => {
+    const gifts = async () =>
+      (
+        await db
+          .select()
+          .from(userCoupon)
+          .where(eq(userCoupon.userId, USER))
+          .orderBy(asc(userCoupon.memberTier))
+      ).map(({ memberTier, revokedAt, usedAt }) =>
+        [memberTier, usedAt && 'used', revokedAt && 'revoked']
+          .filter(Boolean)
+          .join(':'),
+      );
+    const markUsed = (memberTier: MemberTier) =>
+      db
+        .update(userCoupon)
+        .set({ usedAt: new Date() })
+        .where(eq(userCoupon.memberTier, memberTier));
+    const revokePoints = async (points: number) => {
+      await addPoints(-points, { type: 'revoke' });
+      await refund(points);
+    };
+
+    it('升級送一張免費飲品券，含升級日後 90 天內有效', async () => {
+      await addPoints(40);
+
+      await upgrade();
+      await upgrade();
+
+      await expect(
+        db.query.userCoupon.findMany({ with: { coupon: true } }),
+      ).resolves.toMatchObject([
+        {
+          coupon: { freeDrink: true, issueTrigger: 'memberTier' },
+          expiresAt: new Date('2027-03-02T16:00:00Z'),
+          memberTier: 'bronze',
+          source: 'memberTier',
+          usedAt: null,
+          userId: USER,
+        },
+      ]);
+    });
+
+    it('一次跨多級時，經過的每一級各送一張', async () => {
+      await addPoints(200);
+
+      await upgrade();
+
+      expect(await gifts()).toEqual(['bronze', 'silver', 'gold']);
+    });
+
+    it('到期降級不收回，12 個月內升回同一級不再送，滿 12 個月後再送', async () => {
+      await addPoints(100);
+      await upgrade();
+      const downgrade = async () => {
+        await db
+          .update(memberTierStatus)
+          .set({ expiresAt: OUT_OF_WINDOW, tier: 'silver' });
+        await db.delete(pointTransaction);
+        await service.expireDue();
+      };
+
+      await downgrade();
+      expect((await statusOf())?.tier).toBe('bronze');
+      await addPoints(100, { expiresAt: new Date('2029-01-01T00:00:00Z') });
+      await upgrade();
+      expect((await statusOf())?.tier).toBe('silver');
+      expect(await gifts()).toEqual(['bronze', 'silver']);
+
+      await downgrade();
+      vi.setSystemTime(new Date('2027-12-03T04:00:00Z'));
+      await addPoints(100, { expiresAt: new Date('2029-01-01T00:00:00Z') });
+      await upgrade();
+      expect(await gifts()).toEqual(['bronze', 'silver', 'silver']);
+    });
+
+    it('退款降級時收回那一級沒用過的，保留仍達標的', async () => {
+      await addPoints(100);
+      await upgrade();
+
+      await revokePoints(50);
+
+      expect(await gifts()).toEqual(['bronze']);
+
+      await addPoints(50);
+      await upgrade();
+
+      expect(await gifts()).toEqual(['bronze', 'silver']);
+    });
+
+    it('退款降級時已用掉的不追回，只標記；再升級就取消標記，不重複送', async () => {
+      await addPoints(40);
+      await upgrade();
+      await markUsed('bronze');
+
+      await revokePoints(40);
+      expect(await gifts()).toEqual(['bronze:used:revoked']);
+
+      await addPoints(40);
+      await upgrade();
+      expect(await gifts()).toEqual(['bronze:used']);
+    });
+
+    it('代碼已被別張優惠券用掉時改用別的代碼', async () => {
+      await client.exec(`
+        truncate coupon cascade;
+        insert into coupon (id, code, discount_type, discount_value) values ('taken', 'freedrink', 'fixed', 10);
+      `);
+      await addPoints(40);
+
+      await upgrade();
+
+      const [{ coupon }] = await db.query.userCoupon.findMany({
+        with: { coupon: true },
+      });
+      expect(coupon.code).toMatch(/^FREEDRINK-[0-9A-F]{6}$/);
     });
   });
 

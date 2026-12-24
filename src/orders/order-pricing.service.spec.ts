@@ -639,6 +639,7 @@ describe('OrderPricingService.resolveOrderItems', () => {
           priceAdjustment: '-5.00',
         }),
       ]);
+      expect(item.basePrice).toBe('100.00');
       expect(item.unitPrice).toBe('95.00');
     });
 

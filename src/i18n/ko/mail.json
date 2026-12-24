@@ -387,7 +387,8 @@
     "upgraded": {
       "subject": "회원 등급이 {toTier}(으)로 올랐습니다",
       "title": "등급 상승을 축하합니다!",
-      "intro": "회원 등급이 {fromTier}에서 {toTier}(으)로 올랐습니다."
+      "intro": "회원 등급이 {fromTier}에서 {toTier}(으)로 올랐습니다.",
+      "gift": "등급 상승 선물을 '내 쿠폰'에 넣어 드렸습니다: 음료(12oz) 무료 쿠폰 {giftCount}장, {giftDate}까지 사용할 수 있습니다. 사이즈 업, 토핑 등 추가 요금은 별도입니다."
     },
     "expired": {
       "subject": "회원 등급이 {toTier}(으)로 변경되었습니다",
@@ -397,7 +398,8 @@
     "refund": {
       "subject": "회원 등급이 {toTier}(으)로 변경되었습니다",
       "title": "회원 등급이 변경되었습니다",
-      "intro": "주문 환불 또는 취소로 고양이 캔이 회수되어 회원 등급이 {fromTier}에서 {toTier}(으)로 변경되었습니다."
+      "intro": "주문 환불 또는 취소로 고양이 캔이 회수되어 회원 등급이 {fromTier}에서 {toTier}(으)로 변경되었습니다.",
+      "gift": "해당 등급 상승으로 받은 선물을 아직 사용하지 않으셨다면 함께 회수되었습니다."
     },
     "valid_until": "{toTier} 등급은 {date}까지 유효합니다.",
     "action": "내 회원 등급 보기",

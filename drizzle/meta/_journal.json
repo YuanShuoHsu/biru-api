@@ -2815,6 +2815,13 @@
       "when": 1798083789606,
       "tag": "0401_coupon_new_customer_only",
       "breakpoints": true
+    },
+    {
+      "idx": 402,
+      "version": "7",
+      "when": 1798118344636,
+      "tag": "0402_coupon_member_tier_gift",
+      "breakpoints": true
     }
   ]
 }

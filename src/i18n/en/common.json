@@ -244,12 +244,12 @@
     "notGrantable": "This coupon is not exclusive to your store and cannot be granted",
     "notYetValid": "This promo code is not yet valid",
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
-    "ownCupReserved": "Own-cup coupons are issued by the system and cannot be created or edited",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
     "requiredSectionMissing": "This promo code also requires an item from a specific category in the same order",
     "scheduleInvalid": "The start time must be earlier than the end time",
+    "systemReserved": "This coupon is issued by the system and cannot be created or edited",
     "usedUp": "This promo code has reached its usage limit",
     "walletOnly": "This coupon can only be used from My coupons"
   },

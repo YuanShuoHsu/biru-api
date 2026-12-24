@@ -150,6 +150,7 @@ const POINT_TRANSACTION_COLUMNS = {
 const USER_COUPON_COLUMNS = {
   id: true,
   source: true,
+  memberTier: true,
   sourceOrderId: true,
   orderId: true,
   usedAt: true,
@@ -162,6 +163,7 @@ const COUPON_COLUMNS = {
   discountType: true,
   discountValue: true,
   discountCurrency: true,
+  freeDrink: true,
   validFrom: true,
   validThrough: true,
 } as const;

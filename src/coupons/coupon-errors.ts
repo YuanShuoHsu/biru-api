@@ -34,12 +34,12 @@ export const couponErrorCodes = [
   'notGrantable',
   'notYetValid',
   'organizationClosed',
-  'ownCupReserved',
   'perUserLimitReached',
   'percentageTooHigh',
   'pointsOnly',
   'requiredSectionMissing',
   'scheduleInvalid',
+  'systemReserved',
   'usedUp',
   'walletOnly',
 ] as const;

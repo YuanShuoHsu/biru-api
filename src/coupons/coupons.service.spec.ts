@@ -239,6 +239,68 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
     });
   });
 
+  describe('免費飲品', () => {
+    const drink = (
+      catalogItemId: string,
+      basePrice: string,
+      unitPrice: string,
+      overrides: Partial<ResolvedOrderItem> = {},
+    ) =>
+      ({
+        basePrice,
+        catalogItemId,
+        comboMenuSectionIds: null,
+        menuSectionIds: [],
+        orderQuantity: 1,
+        servingTemperatureLevel: 'Hot',
+        unitPrice,
+        ...overrides,
+      }) as unknown as ResolvedOrderItem;
+    const cake = drink('cake', '150.00', '150.00', {
+      servingTemperatureLevel: null,
+    });
+    const freeDrink = {
+      discountType: 'percentage' as const,
+      discountValue: '100',
+      freeDrink: true,
+      maxDiscountedQuantity: 1,
+      scope: 'item' as const,
+    };
+
+    it('只抵一杯飲品本體的價格，加價照收，不折餐點', async () => {
+      const { discount, itemDiscounts } = await applicableOf(freeDrink, 'TWD', [
+        cake,
+        drink('latte', '100.00', '135.00', { orderQuantity: 2 }),
+      ]);
+
+      expect(discount).toBe(100);
+      expect(itemDiscounts).toEqual([0, 100]);
+    });
+
+    it('取本體價格最高的那杯，不看加價後的單價', async () => {
+      const { itemDiscounts } = await applicableOf(freeDrink, 'TWD', [
+        drink('tea', '60.00', '160.00'),
+        drink('latte', '100.00', '100.00'),
+      ]);
+
+      expect(itemDiscounts).toEqual([0, 100]);
+    });
+
+    it('自備杯已折 5 元時不會折成負的', async () => {
+      const { discount } = await applicableOf(freeDrink, 'TWD', [
+        drink('latte', '100.00', '95.00'),
+      ]);
+
+      expect(discount).toBe(95);
+    });
+
+    it('沒有單點飲品時拒絕', async () => {
+      await expect(
+        applicableOf(freeDrink, 'TWD', [cake]),
+      ).rejects.toMatchObject({ response: { code: 'notApplicable' } });
+    });
+  });
+
   describe('同單需含分類', () => {
     const line = (
       catalogItemId: string,
