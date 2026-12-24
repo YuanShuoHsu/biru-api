@@ -5,7 +5,8 @@
   },
   "order_cancelled": {
     "title": "{organizationName}：ご注文がキャンセルされました",
-    "body": "{orderNumber} 番のご注文は店舗によりキャンセルされました。受け取りのためのご来店は不要です。ご希望の場合は、改めてご注文ください。"
+    "body": "{orderNumber} 番のご注文は店舗によりキャンセルされました。受け取りのためのご来店は不要です。ご希望の場合は、改めてご注文ください。",
+    "body_prepaid": "{orderNumber} 番の前売り券のご注文は店舗によりキャンセルされました。前売り券は発行されません。ご希望の場合は、改めてご購入ください。"
   },
   "order_refunded": {
     "title": "{organizationName}：ご注文の返金のお知らせ",

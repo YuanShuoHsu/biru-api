@@ -169,6 +169,18 @@ describe('AUDIT_IGNORED_COLUMNS order', () => {
   });
 });
 
+describe('AUDIT_IGNORED_COLUMNS waitlistTicket', () => {
+  it('leaves the fingerprint of the registration out of a waitlist ticket diff', () => {
+    expect(
+      diffAuditRows(
+        undefined,
+        { idempotencyFingerprint: 'hash', partySize: 2 },
+        AUDIT_IGNORED_COLUMNS.waitlistTicket,
+      ),
+    ).toEqual({ partySize: { before: null, after: 2 } });
+  });
+});
+
 describe('AUDIT_IDENTITY_COLUMNS', () => {
   const diff = (
     before: Parameters<typeof diffAuditRows>[0],

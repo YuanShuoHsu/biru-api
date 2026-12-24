@@ -49,6 +49,7 @@ import type {
 } from './dto/prepaid-refund.dto.js';
 import { findTicketStatus } from './find-ticket-status.js';
 import { REDEEMABLE_TICKET } from './prepaid-redemptions.js';
+import { ISSUE_STOPPED } from './prepaid-ticket-issue.service.js';
 
 const RETRY_INTERVAL_MS = 5 * 60 * 1000;
 // 綠界的票券狀態最晚隔天更新，過了還是未使用就代表真的沒退
@@ -94,10 +95,11 @@ export class PrepaidTicketRefundService {
     organizationSlug: string,
     orderId: string,
   ): Promise<PrepaidRefundPreviewDto> {
-    const { escrowExpiresOn, issuedAt } = await this.findPurchase(
-      organizationSlug,
-      orderId,
-    );
+    const { escrowExpiresOn, isIssueStopped, issuedAt } =
+      await this.findPurchase(organizationSlug, orderId);
+    if (!issuedAt && !isIssueStopped)
+      throw conflictError('prepaidTicketsIssuing');
+
     const { total, unitPrice } = await this.findSoldTickets(this.db, orderId);
     if (!issuedAt)
       return {
@@ -187,6 +189,7 @@ export class PrepaidTicketRefundService {
     const [found] = await this.db
       .select({
         escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
+        isIssueStopped: sql<boolean>`${ISSUE_STOPPED}`,
         issuedAt: prepaidPurchase.issuedAt,
       })
       .from(prepaidPurchase)

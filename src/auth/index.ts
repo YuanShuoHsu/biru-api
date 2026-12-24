@@ -488,6 +488,11 @@ export const createAuth = (
       },
     },
     hooks: createAuthHooks(authI18n.localizeError, nameModeration),
+    // https://better-auth.com/docs/reference/options#onapierror
+    // 少了 oauth 參數，前台不會顯示錯誤
+    onAPIError: {
+      errorURL: `${process.env.NEXT_URL}/auth/sign-in?oauth=google`,
+    },
     plugins: [
       adminPlugin(),
       twoFactor({
