@@ -1,6 +1,8 @@
 import {
   ATTENDANCE_DAY_KINDS,
   type AttendanceDayKind,
+  OVERTIME_REVOCATION_STATUSES,
+  type OvertimeRevocationStatus,
   STATUTORY_LEAVE_KINDS,
   type StatutoryLeaveKind,
 } from '../../db/schema/attendance.js';
@@ -54,6 +56,15 @@ export class AttendanceRequestResponseDto {
   @ApiProperty() endsAt: Date;
   @ApiProperty() reason: string;
   @ApiPropertyOptional() reviewReason: string | null;
+  @ApiPropertyOptional({
+    enum: OVERTIME_REVOCATION_STATUSES,
+    enumName: 'OvertimeRevocationStatus',
+    nullable: true,
+    description: '主管提出撤銷已核准的加班；員工同意前維持原本的加班',
+  })
+  revocationStatus: OvertimeRevocationStatus | null;
+  @ApiPropertyOptional() revocationReason: string | null;
+  @ApiPropertyOptional() revocationRequestedBy: string | null;
   @ApiPropertyOptional() leaveTypeId: string | null;
   @ApiPropertyOptional() leaveTypeName: string | null;
   @ApiPropertyOptional({

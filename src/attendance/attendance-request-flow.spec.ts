@@ -744,6 +744,166 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     });
   });
 
+  describe('主管提出撤銷已核准的加班', () => {
+    const reason = '客人取消包場';
+
+    beforeEach(async () => {
+      await client.exec(
+        `insert into statutory_holiday (date, name) values ('2026-01-01', '開國紀念日');
+         insert into "user" (id, name, first_name, email, lang) values ('admin', 'Admin', 'Admin', 'admin@example.com', 'zh-TW');
+         insert into member (id, organization_id, user_id, role, created_at) values ('m-admin', 'org', 'admin', 'admin', now());
+         insert into attendance_employee (id, organization_id, user_id, birth_date, hired_at) values ('owner', 'org', 'owner', '1990-01-01', '2025-01-01T00:00:00+08:00');`,
+      );
+      vi.setSystemTime(new Date(at(march(2), '08:30')));
+    });
+
+    const approvedOvertime = async () => {
+      await addShift(march(2));
+      const { id } = await askOvertime(march(2));
+      await approve(id);
+      return id;
+    };
+    const requestOf = async (id: string) =>
+      (await service.requests(owner, {}, false)).data.find(
+        (request) => request.id === id,
+      );
+
+    it('員工同意後才撤銷，釋出工時上限，班次也能取消', async () => {
+      const id = await approvedOvertime();
+      const emit = vi.spyOn(events, 'emit');
+      await service.requestOvertimeRevocation(owner, id, { reason });
+      expect(await requestOf(id)).toMatchObject({
+        revocationReason: reason,
+        revocationRequestedBy: 'owner',
+        revocationStatus: 'pending',
+        status: 'approved',
+      });
+      const beforeShift = () => askOvertime(march(2), ['06:00', '09:00']);
+      await expect(beforeShift()).rejects.toMatchObject(
+        failsWith('dailyHoursExceeded'),
+      );
+
+      await service.reviewOvertimeRevocation(amy, id, { status: 'approved' });
+      expect(await requestOf(id)).toMatchObject({
+        revocationStatus: 'approved',
+        status: 'cancelled',
+      });
+      expect(emit.mock.calls).toEqual([
+        [
+          'attendance.overtimeRevocation.requested',
+          expect.objectContaining({
+            employeeId: 'amy',
+            reason,
+            requesterUserId: 'owner',
+          }),
+        ],
+        [
+          'attendance.overtimeRevocation.reviewed',
+          expect.objectContaining({
+            requesterUserId: 'owner',
+            status: 'approved',
+          }),
+        ],
+      ]);
+      const { rows } = await client.query(
+        `select action, actor_id, changes from attendance_audit where resource_id = $1 and action like 'overtime.%' order by created_at`,
+        [id],
+      );
+      expect(rows).toEqual([
+        {
+          action: 'overtime.revocationRequest',
+          actor_id: 'owner',
+          changes: { revocationReason: reason },
+        },
+        {
+          action: 'overtime.revocationReview',
+          actor_id: 'amy',
+          changes: { status: 'approved' },
+        },
+      ]);
+      const { id: retry } = await beforeShift();
+      await service.withdraw(amy, retry);
+      await expect(
+        shifts.cancelShift(owner, `amy-${march(2)}`, { reason }),
+      ).resolves.toBeDefined();
+    });
+
+    it('員工不同意就維持原本的加班，主管可以再提一次', async () => {
+      const id = await approvedOvertime();
+      await service.requestOvertimeRevocation(owner, id, { reason });
+      await expect(
+        service.requestOvertimeRevocation(owner, id, { reason }),
+      ).rejects.toMatchObject(failsWith('overtimeRevocationPending'));
+
+      await service.reviewOvertimeRevocation(amy, id, { status: 'rejected' });
+      expect(await requestOf(id)).toMatchObject({
+        revocationStatus: 'rejected',
+        status: 'approved',
+      });
+      await expect(
+        service.reviewOvertimeRevocation(amy, id, { status: 'approved' }),
+      ).rejects.toMatchObject(failsWith('requestAlreadyReviewed'));
+
+      await service.requestOvertimeRevocation(owner, id, { reason });
+      expect(await requestOf(id)).toMatchObject({
+        revocationStatus: 'pending',
+      });
+    });
+
+    it('等員工回覆時，員工要先回覆才能自己申請取消', async () => {
+      const id = await approvedOvertime();
+      await service.requestOvertimeRevocation(owner, id, { reason });
+      await expect(service.withdraw(amy, id)).rejects.toMatchObject(
+        failsWith('overtimeRevocationPending'),
+      );
+    });
+
+    it('加班開始後不能提出，沒回覆的也不能再同意', async () => {
+      const id = await approvedOvertime();
+      vi.setSystemTime(new Date(at(march(2), '17:00')));
+      await expect(
+        service.requestOvertimeRevocation(owner, id, { reason }),
+      ).rejects.toMatchObject(failsWith('overtimeStarted'));
+
+      vi.setSystemTime(new Date(at(march(2), '16:00')));
+      await service.requestOvertimeRevocation(owner, id, { reason });
+      vi.setSystemTime(new Date(at(march(2), '17:30')));
+      await expect(
+        service.reviewOvertimeRevocation(amy, id, { status: 'approved' }),
+      ).rejects.toMatchObject(failsWith('overtimeStarted'));
+      expect(await requestOf(id)).toMatchObject({ status: 'approved' });
+    });
+
+    it('只有本人能回覆，主管不能對自己的加班提出', async () => {
+      const id = await approvedOvertime();
+      await expect(
+        service.requestOvertimeRevocation({ ...amy, role: 'admin' }, id, {
+          reason,
+        }),
+      ).rejects.toMatchObject(failsWith('cannotReviewSelf'));
+      await service.requestOvertimeRevocation(owner, id, { reason });
+      for (const other of [bob, owner])
+        await expect(
+          service.reviewOvertimeRevocation(other, id, { status: 'approved' }),
+        ).rejects.toMatchObject(failsWith('notFound'));
+    });
+
+    it('還沒核准的加班與已核准的請假不能提出', async () => {
+      await addShift(march(2));
+      const { id } = await askOvertime(march(2));
+      await expect(
+        service.requestOvertimeRevocation(owner, id, { reason }),
+      ).rejects.toMatchObject(failsWith('requestAlreadyReviewed'));
+
+      await addShift(march(3));
+      const leave = await askLeave('personal', march(3));
+      await approve(leave.id);
+      await expect(
+        service.requestOvertimeRevocation(owner, leave.id, { reason }),
+      ).rejects.toMatchObject(failsWith('notFound'));
+    });
+  });
+
   describe('工時上限只算實際會上的時數', () => {
     const afternoonLeave = (date: string) =>
       askLeave('personal', date, amy, ['13:00', '17:00']);

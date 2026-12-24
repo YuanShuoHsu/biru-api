@@ -77,6 +77,18 @@
     "title": "{organizationName}：您的{requestName}申請{result}",
     "body": "{reviewerName} 已審核您的{requestName}申請（{period}）。"
   },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}：{reviewerName} 提議撤銷您的加班",
+    "body": "期間 {period}。您同意後才會撤銷，沒有回覆就照原本的加班進行。"
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}：{employeeName} 同意撤銷加班",
+    "body": "期間 {period}，這筆加班已經取消。"
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}：{employeeName} 不同意撤銷加班",
+    "body": "期間 {period}，請照原本的加班安排。"
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}：有一筆款項要退回",
     "body_manual": "訂單 {orderNumber} 收到不能認列的 {amount}（{paymentMethod}），請到該平台退款後在後台按已退款。",

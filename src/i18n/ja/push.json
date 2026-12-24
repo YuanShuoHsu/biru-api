@@ -77,6 +77,18 @@
     "title": "{organizationName}：{requestName}の申請が{result}",
     "body": "{reviewerName} さんがあなたの{requestName}申請（{period}）を審査しました。"
   },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}：{reviewerName} さんが残業の取り消しを提案しました",
+    "body": "期間：{period}。同意した場合のみ取り消されます。回答がない場合、残業はそのまま有効です。"
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}：{employeeName} さんが残業の取り消しに同意しました",
+    "body": "期間：{period}。この残業は取り消されました。"
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}：{employeeName} さんは残業の取り消しに同意しませんでした",
+    "body": "期間：{period}。残業はそのまま有効です。"
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}：返金が必要な入金があります",
     "body_manual": "注文 {orderNumber} に充当できない {amount}（{paymentMethod}）の入金がありました。該当の決済サービスで返金し、管理画面で返金済みにしてください。",

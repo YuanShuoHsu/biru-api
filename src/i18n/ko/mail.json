@@ -148,7 +148,26 @@
       "intro": "{reviewerName} 님이 {organizationName}의 {requestName} 신청({period})을 검토했습니다. 결과: {result}.",
       "action": "신청 내역 보기"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}: {reviewerName} 님이 초과 근무 철회를 제안했습니다",
+      "title": "이 초과 근무를 철회할까요?",
+      "intro": "{reviewerName} 님이 {organizationName}의 초과 근무({period}) 철회를 제안했습니다. 동의해야만 철회됩니다. 동의하지 않거나 답변하지 않으면 승인된 초과 근무가 그대로 유지됩니다.",
+      "action": "답변하기"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의했습니다",
+      "title": "초과 근무가 철회되었습니다",
+      "intro": "{employeeName} 님이 {organizationName}의 초과 근무({period}) 철회에 동의했습니다. 이 초과 근무는 취소되었습니다.",
+      "action": "신청 보기"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의하지 않았습니다",
+      "title": "초과 근무가 그대로 유지됩니다",
+      "intro": "{employeeName} 님이 {organizationName}의 초과 근무({period}) 철회에 동의하지 않았습니다. 승인된 초과 근무대로 진행하세요.",
+      "action": "신청 보기"
+    },
     "reason": "검토 의견: {reason}",
+    "revocation_reason": "철회 사유: {reason}",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우, 아래 URL을 복사하여 브라우저에 붙여넣어 주세요."
   },

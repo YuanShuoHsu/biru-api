@@ -148,7 +148,26 @@
       "intro": "{reviewerName} さんが {organizationName} での{requestName}の申請（{period}）を審査しました。結果：{result}。",
       "action": "申請履歴を見る"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}：{reviewerName} さんが残業の取り消しを提案しました",
+      "title": "この残業を取り消しますか？",
+      "intro": "{reviewerName} さんが {organizationName} での残業（{period}）の取り消しを提案しました。同意した場合のみ取り消されます。同意しない場合や回答がない場合は、承認済みの残業がそのまま有効です。",
+      "action": "回答する"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}：{employeeName} さんが残業の取り消しに同意しました",
+      "title": "残業を取り消しました",
+      "intro": "{employeeName} さんが {organizationName} での残業（{period}）の取り消しに同意しました。この残業は取り消されました。",
+      "action": "申請を見る"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}：{employeeName} さんは残業の取り消しに同意しませんでした",
+      "title": "残業はそのまま有効です",
+      "intro": "{employeeName} さんは {organizationName} での残業（{period}）の取り消しに同意しませんでした。承認済みの残業のとおりに進めてください。",
+      "action": "申請を見る"
+    },
     "reason": "審査コメント：{reason}",
+    "revocation_reason": "取り消しの理由：{reason}",
     "salutation": "ありがとうございます。<br>{productName} チーム",
     "trouble_hint": "上記のボタンをクリックできない場合は、以下のURLをコピーしてブラウザに貼り付けてください。"
   },

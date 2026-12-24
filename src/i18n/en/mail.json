@@ -148,7 +148,26 @@
       "intro": "{reviewerName} reviewed your {requestName} request at {organizationName} ({period}). Result: {result}.",
       "action": "View my requests"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}: {reviewerName} proposed revoking your overtime",
+      "title": "Revoke this overtime?",
+      "intro": "{reviewerName} proposed revoking your overtime at {organizationName} ({period}). It is only revoked if you agree. If you decline or don't reply, the overtime goes ahead as approved.",
+      "action": "Reply"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}: {employeeName} agreed to revoke the overtime",
+      "title": "The overtime has been revoked",
+      "intro": "{employeeName} agreed to revoke the overtime at {organizationName} ({period}). It is now cancelled.",
+      "action": "View request"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}: {employeeName} declined to revoke the overtime",
+      "title": "The overtime stays in effect",
+      "intro": "{employeeName} declined to revoke the overtime at {organizationName} ({period}). Keep the overtime as approved.",
+      "action": "View request"
+    },
     "reason": "Review note: {reason}",
+    "revocation_reason": "Reason for revoking: {reason}",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
