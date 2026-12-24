@@ -9,6 +9,7 @@
     "attendanceLeaveBalanceExportTooLarge": "조건에 맞는 휴가 잔여량이 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceLeaveCaseExportTooLarge": "조건에 맞는 사유별 휴가 한도가 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
     "attendanceParentalReturnExportTooLarge": "조건에 맞는 조기 복직 신청이 {max}건을 초과합니다. 필터 범위(예: 직원)를 좁힌 뒤 다시 내보내 주세요",
+    "attendanceSettingsModified": "근태 설정은 열어 본 뒤에 변경되었습니다. 다시 열어 내용을 확인한 뒤 다시 수정해 주세요.",
     "attendanceShiftExportTooLarge": "조건에 맞는 근무가 {max}건을 초과합니다. 필터 범위(예: 날짜)를 좁힌 뒤 다시 내보내 주세요",
     "availabilityDateOutOfRange": "단일 예외 날짜는 오늘부터 1년 이내여야 합니다.",
     "belowMinimumWorkingAge": "근로기준법에 따라 15세 미만을 고용할 수 없습니다.",

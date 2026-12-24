@@ -9,6 +9,7 @@
     "attendanceLeaveBalanceExportTooLarge": "符合条件的休假额度超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
     "attendanceLeaveCaseExportTooLarge": "符合条件的事件假额度超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "attendanceParentalReturnExportTooLarge": "符合条件的提前复职申请超过 {max} 条，请缩小筛选范围（例如员工）后再导出",
+    "attendanceSettingsModified": "出勤设置在您打开后已被修改，请重新打开、确认内容后再修改一次。",
     "attendanceShiftExportTooLarge": "符合条件的班表超过 {max} 条，请缩小筛选范围（例如日期）后再导出",
     "availabilityDateOutOfRange": "单日例外的日期须在今天起一年内。",
     "belowMinimumWorkingAge": "依劳基法不得雇用未满 15 岁的人。",

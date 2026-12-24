@@ -9,6 +9,7 @@
     "attendanceLeaveBalanceExportTooLarge": "条件に一致する休暇残数が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
     "attendanceLeaveCaseExportTooLarge": "条件に一致する事由別休暇枠が {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
     "attendanceParentalReturnExportTooLarge": "条件に一致する早期復職申請が {max} 件を超えています。絞り込み（従業員など）を狭めてから再度エクスポートしてください",
+    "attendanceSettingsModified": "勤怠設定は開いた後に更新されました。もう一度開いて内容を確認してから、変更し直してください。",
     "attendanceShiftExportTooLarge": "条件に一致するシフトが {max} 件を超えています。絞り込み（日付など）を狭めてから再度エクスポートしてください",
     "availabilityDateOutOfRange": "単日の例外は今日から1年以内の日付にしてください。",
     "belowMinimumWorkingAge": "労働基準法により 15 歳未満の者を雇用することはできません。",
