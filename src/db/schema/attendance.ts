@@ -223,6 +223,11 @@ export const attendanceEmployee = pgTable(
     terminationNoticedAt: timestamp('termination_noticed_at', {
       withTimezone: true,
     }),
+    // 同意以電子方式簽署就食名單的時間；員工可隨時撤回
+    // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=J0080037&flno=5
+    mealSignatureAgreedAt: timestamp('meal_signature_agreed_at', {
+      withTimezone: true,
+    }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

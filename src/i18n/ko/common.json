@@ -550,6 +550,7 @@
       "RegularIce": "얼음 보통",
       "Warm": "따뜻하게"
     },
+    "staffBenefit": "직원 무료 제공",
     "sweetnessLevels": {
       "FullSugar": "설탕 보통",
       "HalfSugar": "설탕 절반",
@@ -623,6 +624,7 @@
     "prepaidTicketsInsufficient": "\"{name}\"에 사용할 수 있는 선불권이 부족합니다. 사용 수량을 줄여 주세요",
     "qrCardPdfTooLong": "매장 이름이 너무 길어 QR 코드가 카드에 들어가지 않습니다. 매장 이름을 줄인 뒤 다시 시도해 주세요",
     "qrCardPdfUnsupportedCharacter": "QR 카드에 인쇄할 수 없는 문자가 있습니다: {text}. 텍스트를 수정한 뒤 다시 시도해 주세요",
+    "staffBenefitUsed": "오늘의 무료 직원 식사 또는 음료가 방금 다른 주문에 사용되었습니다. 새로고침한 후 다시 주문해 주세요",
     "statusChanged": "주문 상태가 변경되었습니다. 새로고침 후 다시 시도하세요",
     "tableNumberOutOfRange": "테이블 번호는 1부터 매장 테이블 수 사이여야 합니다"
   },

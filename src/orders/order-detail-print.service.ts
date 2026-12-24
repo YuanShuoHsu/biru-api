@@ -176,6 +176,9 @@ export class OrderDetailPrintService implements PrintJobSource {
             item.prepaidUnitPrice
               ? this.i18n.t('common.orderDetails.prepaid', { lang })
               : '',
+            item.staffBenefit
+              ? this.i18n.t('common.orderDetails.staffBenefit', { lang })
+              : '',
             this.describe(item).join(' / '),
             ...(item.addOns ?? []).map((addOn) =>
               [

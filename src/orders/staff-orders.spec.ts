@@ -15,7 +15,10 @@ import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import { OrderFiringService } from './order-firing.service.js';
-import { OrderPricingService } from './order-pricing.service.js';
+import {
+  OrderPricingService,
+  type ResolvedOrderItem,
+} from './order-pricing.service.js';
 import { issueOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { OrdersService } from './orders.service.js';
@@ -212,15 +215,17 @@ describe('員工在自己門市點餐', () => {
       unitPrice: '50.00',
     };
 
+    const itemsOf = (...lines: object[]) => lines as ResolvedOrderItem[];
+
     await expect(
-      staffDiscountOf(db, ORG, 'amy', [covered, paid]),
-    ).resolves.toEqual({
+      staffDiscountOf(db, ORG, 'amy', itemsOf(covered, paid)),
+    ).resolves.toMatchObject({
       discount: 8,
       employeeId: 'emp',
       itemDiscounts: [0, 8],
     });
     await expect(
-      staffDiscountOf(db, ORG, 'amy', [covered]),
+      staffDiscountOf(db, ORG, 'amy', itemsOf(covered)),
     ).resolves.toBeNull();
   });
 

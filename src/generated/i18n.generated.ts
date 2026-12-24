@@ -667,6 +667,7 @@ export type I18nTranslations = {
                 "RegularIce": string;
                 "Warm": string;
             };
+            "staffBenefit": string;
             "sweetnessLevels": {
                 "FullSugar": string;
                 "HalfSugar": string;
@@ -740,6 +741,7 @@ export type I18nTranslations = {
             "prepaidTicketsInsufficient": string;
             "qrCardPdfTooLong": string;
             "qrCardPdfUnsupportedCharacter": string;
+            "staffBenefitUsed": string;
             "statusChanged": string;
             "tableNumberOutOfRange": string;
         };

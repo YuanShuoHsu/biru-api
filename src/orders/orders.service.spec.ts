@@ -1291,7 +1291,7 @@ describe('OrdersService.quote', () => {
       [],
       'pickup',
       'ann',
-      { isStaffEligible: true },
+      { staffContext: { canSignMeals: false, pickupTime: null } },
     );
   });
 });

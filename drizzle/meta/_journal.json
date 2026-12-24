@@ -2843,6 +2843,13 @@
       "when": 1798117995230,
       "tag": "0405_reset_two_factor_logins",
       "breakpoints": true
+    },
+    {
+      "idx": 406,
+      "version": "7",
+      "when": 1798118051078,
+      "tag": "0406_staff_meals",
+      "breakpoints": true
     }
   ]
 }

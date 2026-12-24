@@ -550,6 +550,7 @@
       "RegularIce": "Regular ice",
       "Warm": "Warm"
     },
+    "staffBenefit": "Free staff meal",
     "sweetnessLevels": {
       "FullSugar": "Full sugar",
       "HalfSugar": "Half sugar",
@@ -623,6 +624,7 @@
     "prepaidTicketsInsufficient": "You do not have enough vouchers for \"{name}\". Please use fewer vouchers",
     "qrCardPdfTooLong": "The store name is too long to fit the QR code on the card. Shorten the store name and try again",
     "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card: {text}. Edit the text and try again",
+    "staffBenefitUsed": "Today's free staff meal or drink was just used on another order. Please refresh and try again",
     "statusChanged": "The order status has changed. Refresh and try again.",
     "tableNumberOutOfRange": "The table number must be between 1 and the number of dine-in tables."
   },
