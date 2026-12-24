@@ -1,0 +1,1 @@
+ALTER TYPE "public"."refund_reason_code" ADD VALUE 'customerSelfCancelled' BEFORE 'storeClosed';

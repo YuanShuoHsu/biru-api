@@ -23,3 +23,11 @@ export const isValidOrderAccessToken = (
   const actual = Buffer.from(token);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 };
+
+export const isOrderCustomer = (
+  { id, userId }: { id: string; userId: string | null },
+  viewer: { id: string } | null,
+  accessToken: string | null,
+): boolean =>
+  isValidOrderAccessToken(id, accessToken) ||
+  (!!viewer && !!userId && userId === viewer.id);

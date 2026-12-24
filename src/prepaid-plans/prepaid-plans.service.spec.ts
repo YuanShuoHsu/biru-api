@@ -203,6 +203,27 @@ describe('預購券的方案、購買與發行', () => {
       expect((await plans.findForOrganization('biru')).data).toEqual([]);
     });
 
+    it('品牌停止供應品項後不開放購買，方案列表標出停止供應', async () => {
+      const { id } = await plans.create(plan);
+      expect((await plans.findAll()).data).toMatchObject([
+        { id, isActive: true, isCatalogItemDiscontinued: false },
+      ]);
+
+      await client.exec(
+        `update catalog_item set discontinued = true where id = 'latte'`,
+      );
+      const { data } = await plans.findAll();
+      const purchasable = await plans.findForOrganization('biru');
+      await client.exec(
+        `update catalog_item set discontinued = false where id = 'latte'`,
+      );
+
+      expect(data).toMatchObject([
+        { id, isActive: true, isCatalogItemDiscontinued: true },
+      ]);
+      expect(purchasable.data).toEqual([]);
+    });
+
     it('沒有設定綠界票券金鑰時不能買', async () => {
       const { id } = await plans.create(plan);
       ecpay.isAvailable = false;

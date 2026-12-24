@@ -26,7 +26,7 @@ import {
 } from '../../db/schema/refunds.js';
 
 const STAFF_REFUND_REASON_CODES = refundReasonCodeEnum.enumValues.filter(
-  (code) => code !== 'storeClosed',
+  (code) => code !== 'customerSelfCancelled' && code !== 'storeClosed',
 );
 
 class RefundItemInputDto {

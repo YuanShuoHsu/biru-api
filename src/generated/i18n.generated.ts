@@ -155,6 +155,7 @@ export type I18nTranslations = {
             "employmentInsuranceIneligible": string;
             "employmentInsuranceRequired": string;
             "employmentWindowConflict": string;
+            "employmentWindowRequestConflict": string;
             "foreignTaxIdentityRequired": string;
             "futureCorrection": string;
             "futureRecordDate": string;
@@ -814,10 +815,13 @@ export type I18nTranslations = {
             "allowanceExceeded": string;
             "alreadyRefunded": string;
             "autoCaptureInProgress": string;
+            "cancelDeadlinePassed": string;
+            "cancelFailed": string;
             "cardRefundUnavailable": string;
             "invalidAmount": string;
             "itemNotInOrder": string;
             "noEcpayTransaction": string;
+            "notCancellable": string;
             "notPaid": string;
             "notRefundable": string;
             "nothingToRefund": string;
