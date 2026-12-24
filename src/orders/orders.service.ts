@@ -216,6 +216,7 @@ import { isProblemAwaitingRecheck } from './problem-recheck.js';
 import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
+import { staffDiscountOf } from './staff-discount.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -693,6 +694,7 @@ export class OrdersService {
       items,
       mode,
       userId,
+      { isStaffEligible: true },
     );
   }
 
@@ -707,6 +709,12 @@ export class OrdersService {
       dto.items,
       dto.mode,
     );
+    if (
+      !dto.discountCode &&
+      (await staffDiscountOf(this.db, org.id, userId, items))
+    )
+      return { expectedPoints: 0 };
+
     // 無效優惠碼當作沒折扣，否則這個不限流的端點會變成猜優惠碼的入口
     const applied = dto.discountCode
       ? await this.couponsService
@@ -933,11 +941,15 @@ export class OrdersService {
           userId,
         )
       : null;
+    const staffDiscount =
+      dto.discountCode || sharedCartOrder
+        ? null
+        : await staffDiscountOf(this.db, org.id, userId, orderItemsData);
     const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
       orderTotalsOf(
         orderItemsData,
         await assignPrepaidTickets(this.db, userId, orderItemsData),
-        applied,
+        applied ?? staffDiscount,
       );
 
     const orderId = randomUUID();
@@ -992,6 +1004,7 @@ export class OrdersService {
             partySize: isDineIn ? dto.partySize : null,
             pickupTime,
             sharedCartId: sharedCartOrder?.sharedCartId ?? null,
+            staffEmployeeId: staffDiscount?.employeeId ?? null,
             tableNumber: isDineIn ? dto.tableNumber : null,
             tabletDeviceId: tablet?.id ?? null,
             ...(discount > 0 && {

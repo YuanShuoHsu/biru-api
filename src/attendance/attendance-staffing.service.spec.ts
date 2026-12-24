@@ -226,6 +226,43 @@ describe('AttendanceStaffingService', () => {
     });
   });
 
+  it('近 8 週的班扣掉已核准的請假，請假的人不算進每人每小時的出餐量，其他門市借用的全品牌產能也一樣', async () => {
+    for (let week = 1; week <= 8; week++) {
+      const start = MONDAY_NINE - week * 7 * DAY_MS;
+      await client.query(
+        `insert into attendance_request (id, organization_id, employee_id, kind, status, starts_at, ends_at, reason)
+         values ($1, 'org', 'emp-dan', 'leave', 'approved', $2, $3, '')`,
+        [
+          `past-leave-${week}`,
+          new Date(start).toISOString(),
+          new Date(start + 120 * MINUTE_MS).toISOString(),
+        ],
+      );
+    }
+
+    try {
+      const { days } = await service.forecast(actorOf('org'), {
+        week: '2026-12-21',
+      });
+
+      expect(days[0].hours[0]).toMatchObject({
+        forecastOrders: 18,
+        ordersPerStaff: 15.4,
+      });
+      const fresh = await service.forecast(actorOf('fresh'), {
+        week: '2026-12-21',
+      });
+      expect(fresh.days[0].hours[0]).toMatchObject({
+        capacitySource: 'brand',
+        ordersPerStaff: 15.4,
+      });
+    } finally {
+      await client.exec(
+        `delete from attendance_request where id like 'past-leave-%'`,
+      );
+    }
+  });
+
   it('新店沒有資料時改用全品牌的單量與產能，全品牌也沒有單量時只排最低人數', async () => {
     const { days } = await service.forecast(actorOf('fresh'), {
       week: '2026-12-21',

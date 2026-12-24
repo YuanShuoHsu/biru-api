@@ -84,8 +84,20 @@ const leaveSeconds = (
     })),
   );
 
+const withLeaves = <T extends { employeeId: string }>(
+  shifts: T[],
+  leaves: (Leave & { employeeId: string })[],
+) => {
+  const leavesByEmployee = groupBy(leaves, (leave) => leave.employeeId);
+
+  return shifts.map((shift) => ({
+    ...shift,
+    leaves: leavesByEmployee.get(shift.employeeId) ?? [],
+  }));
+};
+
 const staffHours = (
-  shifts: (ScheduledShift & { teamId: string | null; leaves?: Leave[] })[],
+  shifts: (ScheduledShift & { teamId: string | null; leaves: Leave[] })[],
 ) => {
   const total = new Map<number, number>();
   const byTeam = new Map<string, number>();
@@ -98,7 +110,7 @@ const staffHours = (
       const [from, to] = [hourStart(hour), hourStart(hour + 1)];
       const hours =
         (scheduledWorkSeconds(shift, from, to) -
-          leaveSeconds(shift, shift.leaves ?? [], from, to)) /
+          leaveSeconds(shift, shift.leaves, from, to)) /
         3600;
       add(total, hour, hours);
       if (shift.teamId) add(byTeam, `${shift.teamId}:${hour}`, hours);
@@ -134,7 +146,7 @@ export class AttendanceStaffingService {
       );
   }
 
-  private leaves(organizationId: string, from: number, to: number) {
+  private leaves(from: number, to: number, organizationId?: string) {
     return this.db
       .select({
         employeeId: attendanceRequest.employeeId,
@@ -144,7 +156,9 @@ export class AttendanceStaffingService {
       .from(attendanceRequest)
       .where(
         and(
-          eq(attendanceRequest.organizationId, organizationId),
+          organizationId
+            ? eq(attendanceRequest.organizationId, organizationId)
+            : undefined,
           eq(attendanceRequest.kind, 'leave'),
           inArray(attendanceRequest.status, countedRequestStatuses),
           gt(attendanceRequest.endsAt, new Date(from)),
@@ -239,22 +253,25 @@ export class AttendanceStaffingService {
     const isOpen = (hour: number) =>
       calendar.isOpenAt(new Date(middleOf(hour)));
 
-    const [storeRows, shifts, weekShifts, weekLeaves, teams] =
+    const [historyFrom, historyTo] = [
+      Math.min(hourStart(fromHour), capacityFrom),
+      Math.max(hourStart(toHour), now),
+    ];
+    const [storeRows, shifts, leaves, weekShifts, weekLeaves, teams] =
       await Promise.all([
         loadHourlyOrders(this.db, organizationId, fromDay, toDay, {
           at: order.readyAt,
           where: isCountedOrder,
         }),
-        this.shifts(
-          Math.min(hourStart(fromHour), capacityFrom),
-          Math.max(hourStart(toHour), now),
-        ),
+        this.shifts(historyFrom, historyTo),
+        this.leaves(historyFrom, historyTo),
         this.shifts(hourStart(candidates[0]), weekTo + DAY_MS, organizationId),
-        this.leaves(organizationId, hourStart(candidates[0]), weekTo + DAY_MS),
+        this.leaves(hourStart(candidates[0]), weekTo + DAY_MS, organizationId),
         this.teams(organizationId, hourStart(firstDay * 24), weekTo),
       ]);
-    const shiftsByStore = new Map<string, typeof shifts>();
-    for (const shift of shifts) {
+    const staffedShifts = withLeaves(shifts, leaves);
+    const shiftsByStore = new Map<string, typeof staffedShifts>();
+    for (const shift of staffedShifts) {
       const storeShifts = shiftsByStore.get(shift.organizationId);
       if (storeShifts) storeShifts.push(shift);
       else shiftsByStore.set(shift.organizationId, [shift]);
@@ -270,13 +287,7 @@ export class AttendanceStaffingService {
     const storeOrders = new Map(storeRows.map((row) => [row.hour, row]));
     const brandOrders = new Map(brandRows.map((row) => [row.hour, row]));
     const storeStaff = staffHours(shiftsByStore.get(organizationId) ?? []);
-    const leavesByEmployee = groupBy(weekLeaves, (leave) => leave.employeeId);
-    const scheduled = staffHours(
-      weekShifts.map((shift) => ({
-        ...shift,
-        leaves: leavesByEmployee.get(shift.employeeId),
-      })),
-    );
+    const scheduled = staffHours(withLeaves(weekShifts, weekLeaves));
 
     const pacesOf = async (stores: string[]) => {
       if (!stores.length) return [];

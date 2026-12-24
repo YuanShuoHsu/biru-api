@@ -32,6 +32,7 @@ import {
 } from './dto/catalog-item-combo-group-response.dto.js';
 import {
   CatalogItemListResponseDto,
+  CatalogItemReferenceListResponseDto,
   CatalogItemResponseDto,
 } from './dto/catalog-item-response.dto.js';
 import {
@@ -207,6 +208,17 @@ export class AdminCatalogController {
     @Param('catalogItemId') catalogItemId: string,
   ): Promise<CatalogItemListingListResponseDto> {
     const data = await this.storeCatalogService.listings(catalogItemId);
+
+    return { data, total: data.length };
+  }
+
+  @Get('items/:catalogItemId/combos')
+  @ApiOperation({ summary: '取得把這個目錄品項列為選項的套餐' })
+  @ApiOkResponse({ type: CatalogItemReferenceListResponseDto })
+  async findItemCombos(
+    @Param('catalogItemId') catalogItemId: string,
+  ): Promise<CatalogItemReferenceListResponseDto> {
+    const data = await this.catalogService.combosOffering(catalogItemId);
 
     return { data, total: data.length };
   }
