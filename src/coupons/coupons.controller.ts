@@ -8,6 +8,8 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import type { Request } from 'express';
 
+import type { Auth } from '../auth/index.js';
+import { canSignAsUser } from '../auth/login-method.js';
 import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
@@ -72,7 +74,7 @@ export class CouponsController {
   async suggestNewCustomerOffer(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: SuggestNewCustomerOfferDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
   ): Promise<SuggestNewCustomerOfferResponseDto> {
     return this.couponsService.suggestNewCustomerOffer(
@@ -80,6 +82,7 @@ export class CouponsController {
       dto,
       session?.user.id || null,
       await this.findGrantTablet(dto, req),
+      canSignAsUser(session),
     );
   }
 

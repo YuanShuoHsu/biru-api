@@ -15,7 +15,7 @@ import { authDatabase, createAuth } from './index.js';
 const BASE_URL = 'http://localhost:3001';
 const PASSWORD = 'password-1234';
 
-describe('後台用到的 admin／organization plugin 端點', () => {
+describe('需要通過兩步驟驗證的 plugin 端點', () => {
   let client: PGlite;
   let db: Transaction;
   let auth: ReturnType<typeof betterAuth>;
@@ -44,11 +44,11 @@ describe('後台用到的 admin／organization plugin 端點', () => {
   const codeOf = async (response: Response) =>
     ((await response.json()) as { code?: string } | null)?.code;
 
-  const passTwoFactor = (name: string) =>
+  const setLoginMethod = (name: string, loginMethod: string | null) =>
     client.query(
-      `update session set login_method = 'twoFactor'
+      `update session set login_method = $2
        where user_id = (select id from "user" where email = $1)`,
-      [`${name}@example.com`],
+      [`${name}@example.com`, loginMethod],
     );
 
   beforeAll(async () => {
@@ -179,8 +179,8 @@ describe('後台用到的 admin／organization plugin 端點', () => {
   });
 
   it('通過兩步驟驗證後照常呼叫', async () => {
-    await passTwoFactor('admin');
-    await passTwoFactor('owner');
+    await setLoginMethod('admin', 'twoFactor');
+    await setLoginMethod('owner', 'twoFactor');
 
     expect(
       (await request('/admin/list-users', { cookie: cookies.admin })).status,
@@ -193,5 +193,63 @@ describe('後台用到的 admin／organization plugin 端點', () => {
         })
       ).status,
     ).toBe(200);
+  });
+
+  describe.each([
+    ['/two-factor/disable', 'INVALID_PASSWORD'],
+    ['/two-factor/generate-backup-codes', 'INVALID_PASSWORD'],
+    ['/two-factor/get-totp-uri', 'TOTP_NOT_ENABLED'],
+  ])('%s', (path, passed) => {
+    // 送錯的密碼，通過登入方式的檢查後由 plugin 自己回 passed，不會真的改到設定
+    const submit = async (name: string, loginMethod: string | null) => {
+      await setLoginMethod(name, loginMethod);
+
+      return codeOf(
+        await request(path, {
+          body: { password: 'wrong-password' },
+          cookie: cookies[name],
+        }),
+      );
+    };
+
+    beforeAll(async () => {
+      await client.query(`update "user" set two_factor_enabled = true`);
+    });
+
+    it.each(['password', 'social', 'emailVerification', null])(
+      '以 %s 登入時一律擋下',
+      async (loginMethod) => {
+        for (const name of ['admin', 'owner', 'customer'])
+          expect(await submit(name, loginMethod)).toBe(
+            'TWO_FACTOR_SETTINGS_REQUIRE_TWO_FACTOR_SIGN_IN',
+          );
+      },
+    );
+
+    it('以 Email 驗證碼登入時擋下平台管理員與門市成員，放行一般會員', async () => {
+      for (const name of ['admin', 'owner'])
+        expect(await submit(name, 'emailOtp')).toBe(
+          'TWO_FACTOR_SETTINGS_REQUIRE_TWO_FACTOR_SIGN_IN',
+        );
+      expect(await submit('customer', 'emailOtp')).toBe(passed);
+    });
+
+    it.each(['twoFactor', 'trustedDevice', 'passkey'])(
+      '以 %s 登入時放行',
+      async (loginMethod) => {
+        for (const name of ['admin', 'owner', 'customer'])
+          expect(await submit(name, loginMethod)).toBe(passed);
+      },
+    );
+
+    it('還沒啟用兩步驟驗證的帳號不受影響', async () => {
+      await client.query(
+        `update "user" set two_factor_enabled = false where email = 'customer@example.com'`,
+      );
+
+      expect(await submit('customer', 'password')).not.toBe(
+        'TWO_FACTOR_SETTINGS_REQUIRE_TWO_FACTOR_SIGN_IN',
+      );
+    });
   });
 });

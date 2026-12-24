@@ -19,6 +19,7 @@ import { PurchaseOrdersController } from './purchase-orders.controller.js';
 import { PurchaseOrdersService } from './purchase-orders.service.js';
 import { RecipeImportService } from './recipe-import.service.js';
 import { RecipePdfService } from './recipe-pdf.service.js';
+import { RecipeRatioTextService } from './recipe-ratio-text.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
 import { SupplierImportService } from './supplier-import.service.js';
@@ -51,6 +52,7 @@ import { TakeawayPackagingService } from './takeaway-packaging.service.js';
     PurchaseOrdersService,
     RecipeImportService,
     RecipePdfService,
+    RecipeRatioTextService,
     RecipesService,
     SupplierImportService,
     SuppliersService,

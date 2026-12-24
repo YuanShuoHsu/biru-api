@@ -189,6 +189,13 @@ export class InvoicePeriodReportResponseDto {
   })
   voided: InvoicePeriodTotalsDto;
 
+  @ApiProperty({
+    description:
+      'issued 中未作廢、員工免費餐點視為銷售以門市自己為買受人的發票；計入銷售額，但扣抵聯不能申報扣抵',
+    type: InvoicePeriodTotalsDto,
+  })
+  deemedSales: InvoicePeriodTotalsDto;
+
   @ApiProperty({ description: '期內開立的折讓', type: InvoicePeriodTotalsDto })
   allowances: InvoicePeriodTotalsDto;
 

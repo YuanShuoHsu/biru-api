@@ -240,6 +240,7 @@ import { verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
 import { staffDiscountOf } from './staff-discount.js';
+import { recordStaffMeals } from './staff-meals.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -470,6 +471,7 @@ const ORDER_RECEIPT_INVOICE_COLUMNS = {
   donateCode: true,
   paymentStatus: true,
   status: true,
+  deemedSaleAmount: true,
   invoiceNumber: true,
   invoiceDate: true,
   randomNumber: true,
@@ -732,9 +734,10 @@ export class OrdersService {
 
   async quote(
     organizationSlug: string,
-    { items, memberGrantId, mode }: OrderQuoteDto,
+    { items, memberGrantId, mode, pickupTime }: OrderQuoteDto,
     userId: string | null,
     tablet: PairedTablet | null = null,
+    canSignMeals = false,
   ): Promise<OrderQuoteResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
     if (tablet && memberGrantId) assertTabletFor(tablet, org.id, 'order');
@@ -750,7 +753,14 @@ export class OrdersService {
       mode,
       memberGrant?.userId ?? userId,
       // 在平板用會員身分下單沒有員工折扣
-      { isStaffEligible: !memberGrant },
+      {
+        staffContext: memberGrant
+          ? null
+          : {
+              canSignMeals,
+              pickupTime: pickupTime ? new Date(pickupTime) : null,
+            },
+      },
     );
   }
 
@@ -885,6 +895,7 @@ export class OrdersService {
     qrSessionValue?: string,
     sharedCartCookies?: SharedCartCookies,
     tablet: PairedTablet | null = null,
+    mealSigner: { ipAddress: string | null } | null = null,
   ): Promise<OrderReceiptResponseDto> {
     if (
       paymentIntegrationOf(dto.payment) === 'embedded' &&
@@ -982,7 +993,7 @@ export class OrdersService {
 
     await this.menuStockService.resetDailyLimits(org.id);
 
-    const orderItemsData = await this.orderPricingService.resolveOrderItems(
+    const requestedItems = await this.orderPricingService.resolveOrderItems(
       org.id,
       sharedCartOrder?.items ?? dto.items ?? [],
       dto.mode,
@@ -994,7 +1005,7 @@ export class OrdersService {
     if (pickupTime) {
       prepMinutes = await this.prepEstimateService.prepMinutesWith(
         org.id,
-        orderPrepMinutes(orderItemsData.map((i) => i.leadTimeMinutes)),
+        orderPrepMinutes(requestedItems.map((i) => i.leadTimeMinutes)),
       );
       if (
         pickupTime.getTime() <
@@ -1003,21 +1014,25 @@ export class OrdersService {
         throw badRequestError('pickupTooSoon');
     }
 
-    const subtotal = Math.round(sumOrderItems(orderItemsData));
-    if (subtotal > MAX_ORDER_AMOUNT)
-      throw badRequestError('orderTotalTooLarge');
     const applied = dto.discountCode
       ? await this.couponsService.getApplicableCoupon(
           org.id,
           dto.discountCode,
-          orderItemsData,
+          requestedItems,
           memberId,
         )
       : null;
     const staffDiscount =
       dto.discountCode || sharedCartOrder
         ? null
-        : await staffDiscountOf(this.db, org.id, userId, orderItemsData);
+        : await staffDiscountOf(this.db, org.id, userId, requestedItems, {
+            canSignMeals: !!mealSigner,
+            pickupTime,
+          });
+    const orderItemsData = staffDiscount?.items ?? requestedItems;
+    const subtotal = Math.round(sumOrderItems(orderItemsData));
+    if (subtotal > MAX_ORDER_AMOUNT)
+      throw badRequestError('orderTotalTooLarge');
     const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
       orderTotalsOf(
         orderItemsData,
@@ -1137,6 +1152,8 @@ export class OrdersService {
               prepaidUnitPrice: i.prepaidUnitPrice,
               priceCurrency: i.priceCurrency,
               promotions: i.promotions.length ? i.promotions : null,
+              staffBenefit: i.staffBenefit,
+              staffBenefitUnitPrice: i.staffBenefitUnitPrice,
               servingTemperatureLevel: i.servingTemperatureLevel,
               sweetnessLevel: i.sweetnessLevel,
               unitPrice: i.unitPrice,
@@ -1146,6 +1163,17 @@ export class OrdersService {
           .returning();
 
         await reservePrepaidTickets(tx, tickets, orderItemsData);
+
+        if (staffDiscount?.mealClaim)
+          await recordStaffMeals(tx, {
+            available: staffDiscount.availableBenefits,
+            buyerName: org.name,
+            claim: staffDiscount.mealClaim,
+            employeeId: staffDiscount.employeeId,
+            ipAddress: mealSigner?.ipAddress ?? null,
+            items: orderItemsData,
+            orderId,
+          });
 
         ({ lowStock, offerStockChanged } =
           await this.inventoryTransactionsService.consume(orderId, tx, {
@@ -1181,6 +1209,9 @@ export class OrdersService {
         orderStatus: result.orderStatus,
         organizationId: org.id,
       });
+      // 沒有要付的錢就不會有付款事件，視為銷售的發票由這裡觸發開立
+      if (staffDiscount?.mealClaim && total <= 0)
+        this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: result.id });
       if (sharedCartOrder)
         this.eventEmitter.emit(SHARED_CART_UPDATED_EVENT, {
           sharedCartId: sharedCartOrder.sharedCartId,
@@ -2670,7 +2701,7 @@ export class OrdersService {
       );
     else if (succeeded && found.orderStatus === 'OrderProblem')
       this.logger.error(
-        `綠界回報已付款但訂單為異常，用了優惠券 ${found.discountCode} 所以不自動補正，需人工確認券的使用狀態：${body.MerchantTradeNo}`,
+        `綠界回報已付款但訂單為異常，用了優惠券（${found.discountCode ?? '無'}）、預購券或員工免費額度所以不自動補正，需人工確認使用狀態：${body.MerchantTradeNo}`,
       );
     else
       this.logger.error(
