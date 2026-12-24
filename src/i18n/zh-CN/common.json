@@ -37,6 +37,7 @@
     "employmentInsuranceIneligible": "此员工的法定身份不适用就业保险，请改为仅劳保或都不保。",
     "employmentInsuranceRequired": "此员工依法应参加就业保险；若属法定排除对象，请选择就保不适用原因。",
     "employmentWindowConflict": "任职期间之外已排定班次，请先调整排班。",
+    "employmentWindowRequestConflict": "任职期间之外还有请假、加班等申请或事件假额度，请先取消或调整。",
     "foreignTaxIdentityRequired": "外籍员工须填写居住地国与税务识别码（无则填 NOTIN）。",
     "futureCorrection": "补卡时间不能晚于现在。",
     "futureRecordDate": "记录日期不能晚于今天。",

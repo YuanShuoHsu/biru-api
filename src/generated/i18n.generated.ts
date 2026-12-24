@@ -153,6 +153,7 @@ export type I18nTranslations = {
             "employmentInsuranceIneligible": string;
             "employmentInsuranceRequired": string;
             "employmentWindowConflict": string;
+            "employmentWindowRequestConflict": string;
             "foreignTaxIdentityRequired": string;
             "futureCorrection": string;
             "futureRecordDate": string;
