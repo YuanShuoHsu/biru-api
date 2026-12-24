@@ -105,7 +105,11 @@ export const reservePrepaidTickets = async (
   )) {
     const [reserved] = await tx
       .update(prepaidTicket)
-      .set({ ownCupCouponQuantity, redemptionItemId: orderItemId })
+      .set({
+        ownCupCouponQuantity,
+        redemptionItemId: orderItemId,
+        settleError: null,
+      })
       .where(and(eq(prepaidTicket.id, id), REDEEMABLE_TICKET))
       .returning({ id: prepaidTicket.id });
     if (!reserved)

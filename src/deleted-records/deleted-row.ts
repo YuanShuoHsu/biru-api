@@ -1,5 +1,5 @@
-import { getTableColumns, getTableName, is } from 'drizzle-orm';
-import { PgTable } from 'drizzle-orm/pg-core';
+import { type Column, getTableColumns, getTableName, is } from 'drizzle-orm';
+import { PgTable, PgTimestamp } from 'drizzle-orm/pg-core';
 
 import * as schema from '../db/schema/index.js';
 
@@ -9,7 +9,12 @@ const TABLES_BY_NAME = new Map<string, PgTable>(
   ),
 );
 
-// deleted_record 存的是 to_jsonb(OLD)，鍵是資料庫欄位名；轉回 Drizzle 欄位名
+const fromJson = (column: Column, value: unknown) =>
+  is(column, PgTimestamp) && typeof value === 'string'
+    ? column.mapFromDriverValue(value).toISOString()
+    : value;
+
+// deleted_record 存的是 to_jsonb(OLD)，鍵是資料庫欄位名，不帶時區的時間也沒有 Z；轉回 Drizzle 的欄位名與 ISO 時間
 export const toCamelRow = (
   tableName: string,
   data: Record<string, unknown>,
@@ -20,7 +25,7 @@ export const toCamelRow = (
   return Object.fromEntries(
     Object.entries(getTableColumns(table)).map(([key, column]) => [
       key,
-      data[column.name],
+      fromJson(column, data[column.name]),
     ]),
   );
 };

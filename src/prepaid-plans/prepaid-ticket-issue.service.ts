@@ -4,7 +4,18 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
-import { and, eq, gte, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import { catalogItem } from '../db/schema/catalog.js';
@@ -35,6 +46,21 @@ const MINUTE_MS = 60 * 1000;
 // 綠界約 5 分鐘內發行完；超過就放慢查詢，也才重送被拒絕或查不到的發行
 const ISSUE_GRACE_MS = 10 * MINUTE_MS;
 const SLOW_CHECK_INTERVAL_MS = 30 * MINUTE_MS;
+const ISSUE_OVERDUE_MS = 60 * MINUTE_MS;
+
+// 送出過發行但還沒有結果的不算，否則會退了款又拿到券
+export const ISSUE_STOPPED: SQL = and(
+  isNull(prepaidPurchase.issuedAt),
+  isNull(prepaidPurchase.issueRequestedAt),
+  isNotNull(prepaidPurchase.issueError),
+)!;
+
+export const isIssueOverdue = (now: number): SQL =>
+  and(
+    isNull(prepaidPurchase.issuedAt),
+    isNull(prepaidPurchase.refundId),
+    or(ISSUE_STOPPED, lt(order.paymentDate, new Date(now - ISSUE_OVERDUE_MS))),
+  )!;
 
 const toDate = (value: string | null): string | null => {
   const [, year, month, day] =

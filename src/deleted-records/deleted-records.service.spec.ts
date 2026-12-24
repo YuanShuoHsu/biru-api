@@ -90,6 +90,33 @@ describe('DeletedRecordsService.restore', () => {
     await db.delete(deletedRecord);
   });
 
+  it('還原寫入的異動紀錄，時間與一般異動紀錄一樣是帶 Z 的 UTC', async () => {
+    const startsAt = new Date('2026-12-24T16:00:00.000Z');
+    await db.insert(banner).values({ id: 'b-time', image: 'banner', startsAt });
+    await db.delete(banner);
+    const [{ batchId }] = await db.select().from(deletedRecord);
+
+    await service.restore([batchId], {
+      id: 'admin',
+      name: 'admin',
+      email: 'admin@example.com',
+    });
+
+    const [audit] = await db
+      .select({ changes: schema.auditLog.changes })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.resourceId, 'b-time'));
+    expect(audit.changes.startsAt).toEqual({
+      before: null,
+      after: startsAt.toISOString(),
+    });
+    expect(await db.select({ startsAt: banner.startsAt }).from(banner)).toEqual(
+      [{ startsAt }],
+    );
+    await db.delete(banner);
+    await db.delete(deletedRecord);
+  });
+
   it('還原 commit 後才失敗的異動紀錄不會讓請求失敗', async () => {
     await db.insert(banner).values({ id: 'b1', image: 'banner' });
     await db.delete(banner);
