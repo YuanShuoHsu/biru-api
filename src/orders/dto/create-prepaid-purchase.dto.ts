@@ -1,7 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
-import { IsDefined, ValidateNested } from 'class-validator';
+import {
+  IsDefined,
+  IsInt,
+  IsNumberString,
+  IsOptional,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 
 import {
   CreateOrderCustomerDto,
@@ -23,4 +30,27 @@ export class CreatePrepaidPurchaseDto {
   @ValidateNested()
   @Type(() => CreateOrderInvoiceDto)
   invoice: CreateOrderInvoiceDto;
+
+  @ApiPropertyOptional({
+    description: '顧客確認時看到的付費張數；與方案目前的不同就拒絕購買',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  paidQuantity?: number;
+
+  @ApiPropertyOptional({
+    description: '顧客確認時看到的贈送張數；與方案目前的不同就拒絕購買',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  giftQuantity?: number;
+
+  @ApiPropertyOptional({
+    description: '顧客確認時看到的每張售價；與方案目前的不同就拒絕購買',
+  })
+  @IsOptional()
+  @IsNumberString()
+  unitPrice?: string;
 }

@@ -11,6 +11,7 @@ export const prepaidPlanErrorCodes = [
   'catalogItemNotFound',
   'inUse',
   'notFound',
+  'planChanged',
   'unavailable',
 ] as const;
 

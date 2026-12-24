@@ -747,6 +747,7 @@ export type I18nTranslations = {
             "catalogItemNotFound": string;
             "inUse": string;
             "notFound": string;
+            "planChanged": string;
             "unavailable": string;
         };
         "qrCards": {
