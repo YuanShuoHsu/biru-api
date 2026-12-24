@@ -395,6 +395,44 @@ describe('預購券的方案、購買與發行', () => {
       expect(await plans.findMine('bob')).toEqual([]);
     });
 
+    it('「我的預購券」帶賣出的門市與訂單編號；被綠界拒絕或付款超過 1 小時還沒發行時標示延遲', async () => {
+      const id = await buyAndPay();
+      const setPurchase = async (paidMinutesAgo: number, rejected: boolean) => {
+        await client.query(
+          `update "order" set payment_date = now() - make_interval(mins => $2) where id = $1`,
+          [id, paidMinutesAgo],
+        );
+        await client.query(
+          `update prepaid_purchase set issue_requested_at = case when $2 then null else now() end, issue_error = case when $2 then '餘額不足' end where order_id = $1`,
+          [id, rejected],
+        );
+        const [mine] = await plans.findMine('ann');
+
+        return mine;
+      };
+      const { confirmation_number: confirmationNumber } = await row<{
+        confirmation_number: string;
+      }>(`select confirmation_number from "order" where id = $1`, [id]);
+
+      expect(await setPurchase(5, false)).toMatchObject({
+        confirmationNumber,
+        isIssueOverdue: false,
+        organizationName: 'Biru',
+      });
+      expect(await setPurchase(5, true)).toMatchObject({
+        isIssueOverdue: true,
+      });
+      expect(await setPurchase(61, false)).toMatchObject({
+        isIssueOverdue: true,
+      });
+
+      ecpay.findOrder.mockResolvedValue(issued(3));
+      await tickets.sync(id);
+      expect((await plans.findMine('ann'))[0]).toMatchObject({
+        isIssueOverdue: false,
+      });
+    });
+
     it('同時觸發兩次只送出一次發行', async () => {
       const id = await buyAndPay();
       ecpay.findOrder.mockResolvedValue({ ...issued(0), status: 'processing' });

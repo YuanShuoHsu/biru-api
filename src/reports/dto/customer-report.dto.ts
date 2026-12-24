@@ -64,7 +64,9 @@ export class CustomerReportRowDto {
   @ApiProperty({ description: '消費金額名次，同分同名次（1、1、3）' })
   spendingRank: number;
 
-  @ApiProperty({ description: '來店天數：有效訂單的台北曆日數' })
+  @ApiProperty({
+    description: '來店天數：有效訂單的台北曆日數，線上買預購券的訂單不算',
+  })
   visits: number;
 
   @ApiProperty({ description: '來店天數名次，同分同名次（1、1、3）' })

@@ -319,6 +319,47 @@ describe('薪資單從試算到發布（PGlite）', () => {
     });
   });
 
+  it('請假的班排在國定假日或休息日時，月薪的本薪照給', async () => {
+    await hire('amy');
+    await work('amy', '2026-03-02');
+    for (const [date, dayKind, leaveTypeId] of [
+      ['2026-03-07', 'restDay', 'personal'],
+      ['2026-03-10', 'holiday', 'personal'],
+      ['2026-03-14', 'restDay', 'sick'],
+    ]) {
+      const shiftId = await work('amy', date, { clocked: null, dayKind });
+      await approve(
+        'amy',
+        shiftId,
+        'leave',
+        [at(date, '09:00'), at(date, '17:00')],
+        leaveTypeId,
+      );
+    }
+
+    const amounts = amountsOf(await draft('amy', '2026-03'));
+    expect(amounts).toMatchObject({ basePay: 48000 });
+    expect(amounts).not.toHaveProperty('leaveDeduction');
+  });
+
+  it('病假核准時的給薪比例優於法令，就照該比例給薪', async () => {
+    await hire('amy');
+    const shiftId = await work('amy', '2026-03-05', { clocked: null });
+    await approve(
+      'amy',
+      shiftId,
+      'leave',
+      [at('2026-03-05', '09:00'), at('2026-03-05', '17:00')],
+      'sick',
+    );
+    await client.exec(`update attendance_request set paid_percent = 80`);
+
+    // 日薪 1,600 元 ×20%
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      leaveDeduction: 320,
+    });
+  });
+
   it('育兒減少的工時不給薪，但不影響全勤獎金', async () => {
     await hire('amy', '2026-01-01', {
       attendanceBonusCents: '240000',
