@@ -112,6 +112,7 @@ import {
   hygieneTrainingStatusSql,
 } from './food-hygiene-status.js';
 import { holidayDatesAmong } from './holiday-substitutes.js';
+import { assertNoAnnualLeaveOnDates } from './leave-ledger.js';
 import { anniversary } from './leave-rules.js';
 import { shiftStartDate } from './shift-queries.js';
 import {
@@ -904,7 +905,8 @@ export class AttendanceEmployeesService {
             .limit(1);
           if (substituted) throw conflictError('indigenousHolidayInUse');
         }
-        if (addedHolidays.length)
+        if (addedHolidays.length) {
+          await assertNoAnnualLeaveOnDates(tx, current.id, addedHolidays);
           await tx
             .update(attendanceShift)
             .set({ dayKind: 'holiday' })
@@ -915,6 +917,7 @@ export class AttendanceEmployeesService {
                 inArray(shiftStartDate, addedHolidays),
               ),
             );
+        }
         if (revertedDates.length)
           await tx
             .update(attendanceShift)

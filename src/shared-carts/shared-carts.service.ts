@@ -167,6 +167,9 @@ const activeSince = (now = Date.now()) => new Date(now - SHARED_CART_TTL_MS);
 const requestedSince = (now = Date.now()) =>
   new Date(now - SHARED_CART_REQUEST_TTL_MS);
 
+const requestExpiresAt = ({ requestedAt }: { requestedAt: Date }) =>
+  new Date(requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS);
+
 const checkoutLockedSince = () =>
   new Date(Date.now() - SHARED_CART_CHECKOUT_LOCK_MS);
 
@@ -856,7 +859,7 @@ export class SharedCartsService {
         code: isActive ? cart.code : null,
         expiresAt: isActive
           ? new Date(cart.lastActivityAt.getTime() + SHARED_CART_TTL_MS)
-          : new Date(me.requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS),
+          : requestExpiresAt(me),
         items: items.map((item, index) => {
           const { prepaidDiscount: _prepaidDiscount, ...price } =
             quote.items[index];
@@ -872,9 +875,7 @@ export class SharedCartsService {
         outgoingRequest:
           active && pending
             ? {
-                expiresAt: new Date(
-                  pending.requestedAt.getTime() + SHARED_CART_REQUEST_TTL_MS,
-                ),
+                expiresAt: requestExpiresAt(pending),
                 requestedAt: pending.requestedAt,
               }
             : null,
@@ -889,6 +890,7 @@ export class SharedCartsService {
           .filter(({ status }) => status === 'pending')
           .map((person) => ({
             ...profileOf(person),
+            expiresAt: requestExpiresAt(person),
             requestedAt: person.requestedAt,
           })),
         subtotal: quote.subtotal,

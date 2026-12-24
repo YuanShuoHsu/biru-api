@@ -2,8 +2,11 @@
 name: E2E
 
 on:
+  # 草稿 PR 不跑前後台的測試，標成可審（ready_for_review）時才跑
+  # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request
   pull_request:
     branches: [develop, master]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [develop]
 

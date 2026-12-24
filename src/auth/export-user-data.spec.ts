@@ -208,6 +208,15 @@ describe('POST /export-user-data', () => {
       [ann, bo],
     );
     await client.query(
+      `insert into tablet_device (id, organization_id, name, purpose, credential_hash) values ('tablet', 'biru', '點餐平板', 'order', 'hash')`,
+    );
+    await client.query(
+      `insert into member_barcode_redemption (nonce, user_id, tablet_device_id, created_at) values
+         ('ann-nonce', $1, 'tablet', '2026-12-01T04:00:00'),
+         ('bo-nonce', $2, 'tablet', '2026-12-02T04:00:00')`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into attendance_employee (id, organization_id, user_id, hired_at) values
          ('ann-employee', 'biru', $1, '2026-01-01T00:00:00Z'),
          ('bo-employee', 'biru', $2, '2026-01-01T00:00:00Z')`,
@@ -358,6 +367,9 @@ describe('POST /export-user-data', () => {
         { id: 'ann-push', targets: [{ orderId: 'ann-order' }] },
       ],
       sharedCarts: [{ id: 'ann-participant', nickname: 'Ann' }],
+      memberBarcodeRedemptions: [
+        { organizationId: 'biru', usedAt: '2026-12-01T04:00:00.000Z' },
+      ],
       employment: {
         employees: [{ id: 'ann-employee' }],
         shifts: [{ id: 'ann-shift' }],
@@ -412,6 +424,36 @@ describe('POST /export-user-data', () => {
     expect(text).not.toContain('ann-draft-payslip');
     expect(text).not.toContain('B223456789');
     expect(text).not.toContain('impersonation-agent');
+  });
+
+  it('平板以 email 認列的訂單不含填單的人的資料', async () => {
+    const [{ id: ann }] = (
+      await client.query<{ id: string }>(
+        `select id from "user" where email = 'ann@example.com'`,
+      )
+    ).rows;
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, user_id, tablet_device_id, created_at) values
+         ('ann-tablet-order', '{"name":"填錯信箱的客人"}', 'counter', 'A002', 'Cash', 'biru', 100, $1, 'tablet', now() + interval '1 minute')`,
+      [ann],
+    );
+    await client.query(
+      `insert into invoice (id, order_id, type, carrier_type, carrier_num)
+       values ('ann-tablet-invoice', 'ann-tablet-order', 'personal', 'mobile', '/OTHER12')`,
+    );
+
+    const response = await exportData('ann', { password: PASSWORD });
+    const text = await response.text();
+    const { orders } = JSON.parse(text) as { orders: { id: string }[] };
+
+    expect(orders.map(({ id }) => id)).toEqual([
+      'ann-order',
+      'ann-tablet-order',
+    ]);
+    expect(text).not.toContain('填錯信箱的客人');
+    expect(text).not.toContain('/OTHER12');
+
+    await client.exec(`delete from "order" where id = 'ann-tablet-order'`);
   });
 
   it('模擬登入的 session 不能下載', async () => {

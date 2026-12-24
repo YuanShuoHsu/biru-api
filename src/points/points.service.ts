@@ -53,7 +53,9 @@ import {
   platformMidnight,
 } from '../common/constants/timezone.js';
 import {
+  applicableToOrganization,
   usableAtOpenStore,
+  usableInCurrency,
   walletCouponUnexpired,
   withinCapacity,
   withinValidity,
@@ -68,7 +70,10 @@ import {
   type NullsAs,
   orderByDirection,
 } from '../common/utils/data-grid-sort.js';
-import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
+import {
+  getOrganizationCurrency,
+  getOrganizationIdBySlug,
+} from '../common/utils/organizations.js';
 
 import {
   badRequestError as couponBadRequestError,
@@ -1277,6 +1282,51 @@ export class PointsService {
     };
   }
 
+  private findRedeemables(userId: string, ...conditions: (SQL | undefined)[]) {
+    return this.db.query.coupon.findMany({
+      where: and(
+        eq(coupon.isActive, true),
+        isNotNull(coupon.pointsCost),
+        usableAtOpenStore(),
+        withinCapacity(),
+        withinValidity(),
+        or(
+          isNull(coupon.perUserLimit),
+          sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
+        ),
+        ...conditions,
+      ),
+      orderBy: [asc(coupon.pointsCost)],
+    });
+  }
+
+  async findRedeemableAt(
+    organizationId: string,
+    userId: string,
+  ): Promise<Pick<MyPointsDto, 'balance' | 'redeemableCoupons'>> {
+    const currency = await getOrganizationCurrency(this.db, organizationId);
+    const [[{ balance }], redeemables] = await Promise.all([
+      this.db
+        .select({ balance: this.balance() })
+        .from(pointTransaction)
+        .where(eq(pointTransaction.userId, userId)),
+      this.findRedeemables(
+        userId,
+        applicableToOrganization(organizationId),
+        usableInCurrency(currency),
+      ),
+    ]);
+    const toCustomerCoupon = await customerCouponMapper(this.db, redeemables);
+
+    return {
+      balance,
+      redeemableCoupons: redeemables.map((c) => ({
+        ...toCustomerCoupon(c),
+        pointsCost: c.pointsCost!,
+      })),
+    };
+  }
+
   async getAllMine(
     userId: string,
     query: PointsPaginationQueryDto = {},
@@ -1317,20 +1367,7 @@ export class PointsService {
         .from(pointTransaction)
         .where(eq(pointTransaction.userId, userId)),
       this.expiringLots([userId]),
-      this.db.query.coupon.findMany({
-        where: and(
-          eq(coupon.isActive, true),
-          isNotNull(coupon.pointsCost),
-          usableAtOpenStore(),
-          withinCapacity(),
-          withinValidity(),
-          or(
-            isNull(coupon.perUserLimit),
-            sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
-          ),
-        ),
-        orderBy: [asc(coupon.pointsCost)],
-      }),
+      this.findRedeemables(userId),
     ]);
 
     const applicableIds = [

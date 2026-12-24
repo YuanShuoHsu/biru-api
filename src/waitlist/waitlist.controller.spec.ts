@@ -2,9 +2,11 @@ import type { Request, Response } from 'express';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 import type { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
+import type { QrCardPrintService } from '../orders/qr-card-print.service.js';
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
 import type { TabletsService } from '../tablets/tablets.service.js';
 
+import { WAITLIST_QR_SESSION_COOKIE } from './waitlist-qr-token.js';
 import { WaitlistController } from './waitlist.controller.js';
 import type { WaitlistService } from './waitlist.service.js';
 
@@ -12,6 +14,7 @@ describe('WaitlistController.createTicketByStaff', () => {
   const createTicket = vi.fn().mockResolvedValue({});
   const controller = new WaitlistController(
     {} as QrCardPdfService,
+    {} as QrCardPrintService,
     {} as TabletsService,
     { createTicket } as unknown as WaitlistService,
   );
@@ -56,6 +59,7 @@ describe('WaitlistController.createTicket', () => {
   const createTicket = vi.fn().mockResolvedValue({});
   const controller = new WaitlistController(
     {} as QrCardPdfService,
+    {} as QrCardPrintService,
     {
       findByCredential: vi.fn((credential: unknown) =>
         Promise.resolve(credential === 'paired' ? tablet : null),
@@ -92,6 +96,49 @@ describe('WaitlistController.createTicket', () => {
         null,
         false,
         undefined,
+        expectedTablet,
+      );
+    },
+  );
+});
+
+describe('WaitlistController.rejoin', () => {
+  const tablet = { id: 'tablet' };
+  const rejoinQueue = vi.fn().mockResolvedValue({ ticket: null });
+  const controller = new WaitlistController(
+    {} as QrCardPdfService,
+    {} as QrCardPrintService,
+    {
+      findByCredential: vi.fn((credential: unknown) =>
+        Promise.resolve(credential === 'paired' ? tablet : null),
+      ),
+    } as unknown as TabletsService,
+    { rejoinQueue } as unknown as WaitlistService,
+  );
+
+  it.each([
+    ['paired', null, tablet],
+    [undefined, 'user', null],
+  ])(
+    'tablet credential %s rejoins as user %s',
+    async (credential, userId, expectedTablet) => {
+      await controller.rejoin(
+        'biru',
+        { ticketIds: ['ticket'] },
+        { user: { id: 'user' } } as UserSession,
+        {
+          cookies: {
+            [TABLET_DEVICE_COOKIE]: credential,
+            [WAITLIST_QR_SESSION_COOKIE]: 'qr-session',
+          },
+        } as unknown as Request,
+      );
+
+      expect(rejoinQueue).toHaveBeenLastCalledWith(
+        'biru',
+        ['ticket'],
+        userId,
+        'qr-session',
         expectedTablet,
       );
     },

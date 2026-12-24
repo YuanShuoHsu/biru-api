@@ -8,6 +8,7 @@ export type AttendanceNotificationKind =
   | 'correction'
   | 'overtime'
   | 'cancellation'
+  | 'overtimeCancellation'
   | 'extraWork'
   | 'parentalReturn';
 
