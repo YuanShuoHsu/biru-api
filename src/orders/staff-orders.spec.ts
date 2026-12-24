@@ -9,7 +9,9 @@ import { CouponsService } from '../coupons/coupons.service.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { LeaderboardsService } from '../leaderboards/leaderboards.service.js';
+import { MemberBarcodesService } from '../member-barcodes/member-barcodes.service.js';
 import { PointsService } from '../points/points.service.js';
+import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import { OrderFiringService } from './order-firing.service.js';
@@ -273,6 +275,35 @@ describe('員工在自己門市點餐', () => {
       coupons.suggestNewCustomerOffer(SLUG, { items, mode: 'pickup' }, 'amy');
 
     await expect(suggest()).resolves.toEqual({ code: null });
+
+    // 平板掃條碼下單沒有員工折扣
+    const tablet: PairedTablet = {
+      id: 'tablet',
+      name: '點餐平板',
+      purpose: 'order',
+      organizationId: ORG,
+      organizationSlug: SLUG,
+      organizationName: 'Biru',
+      dineInTableCount: null,
+    };
+    await client.exec(
+      `insert into tablet_device (id, organization_id, name, purpose) values ('tablet', '${ORG}', '點餐平板', 'order')`,
+    );
+    const barcodes = new MemberBarcodesService(db, new EventEmitter2());
+    const { token } = await barcodes.issue('amy');
+    const cart = { items, mode: 'pickup' as const };
+    const { id: memberGrantId } = await barcodes.redeem(tablet, {
+      ...cart,
+      token,
+    });
+    await expect(
+      coupons.suggestNewCustomerOffer(
+        SLUG,
+        { ...cart, memberGrantId },
+        null,
+        tablet,
+      ),
+    ).resolves.toEqual({ code: 'HELLO' });
 
     await client.exec(
       `update coupon set discount_value = 30 where id = 'hello'`,

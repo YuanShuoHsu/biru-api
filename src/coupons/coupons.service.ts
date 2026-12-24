@@ -2050,8 +2050,13 @@ export class CouponsService {
       userId,
     );
 
-    // 套用優惠券就沒有員工折扣，折得比較少時不預設選
-    const staffDiscount = await staffDiscountOf(this.db, org.id, userId, items);
+    // 套用優惠券就沒有員工折扣，折得比較少時不預設選；平板掃條碼的會員沒有員工折扣
+    const staffDiscount = await staffDiscountOf(
+      this.db,
+      org.id,
+      sessionUserId,
+      items,
+    );
     let best: { code: string | null; discount: number } = {
       code: null,
       discount: staffDiscount?.discount ?? 0,
