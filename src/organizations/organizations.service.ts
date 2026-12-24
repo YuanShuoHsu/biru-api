@@ -97,6 +97,8 @@ const upcomingSpecialHoursWindow = () => {
   };
 };
 
+type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
+
 @Injectable()
 export class OrganizationsService {
   constructor(
@@ -301,94 +303,92 @@ export class OrganizationsService {
     return rows.map(({ id }) => id);
   }
 
+  private async assertNoOpenWork(
+    tx: Tx,
+    organizationId: string,
+  ): Promise<void> {
+    const [
+      [{ orders }],
+      [{ unreconciledOrders }],
+      [{ tickets }],
+      [{ reservations }],
+    ] = await Promise.all([
+      tx
+        .select({ orders: count() })
+        .from(order)
+        .where(
+          and(
+            eq(order.sellerId, organizationId),
+            inArray(order.orderStatus, [
+              'OrderPaymentDue',
+              'OrderProcessing',
+              'OrderPickupAvailable',
+            ]),
+          ),
+        ),
+      tx
+        .select({ unreconciledOrders: count() })
+        .from(order)
+        .where(
+          and(
+            eq(order.sellerId, organizationId),
+            isProblemAwaitingRecheck(Date.now()),
+            // 帶券的異常單查到已付款也不會自動轉回製作中，等不到結果，不擋停業
+            isNull(order.discountCode),
+          ),
+        ),
+      tx
+        .select({ tickets: count() })
+        .from(waitlistTicket)
+        .where(
+          and(
+            eq(waitlistTicket.organizationId, organizationId),
+            inArray(waitlistTicket.status, [...WAITLIST_ACTIVE_STATUSES]),
+          ),
+        ),
+      tx
+        .select({ reservations: count() })
+        .from(reservation)
+        .where(
+          and(
+            eq(reservation.organizationId, organizationId),
+            eq(reservation.status, 'booked'),
+            gt(reservation.endAt, new Date()),
+          ),
+        ),
+    ]);
+    if (orders || unreconciledOrders || tickets || reservations)
+      throw organizationHasOpenWorkError(
+        orders,
+        unreconciledOrders,
+        tickets,
+        reservations,
+      );
+  }
+
   async setClosed(
     organizationId: string,
     closed: boolean,
   ): Promise<OrganizationWithPickupRules> {
-    if (closed) {
-      const current = await this.db.query.organization.findFirst({
-        where: eq(organization.id, organizationId),
-      });
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(organization)
+        .where(eq(organization.id, organizationId))
+        .for('no key update');
       if (!current) throw organizationNotFoundError();
-      if (current.closedAt) return withPickupRules(current);
+      if (closed && current.closedAt) return withPickupRules(current);
 
-      const [
-        [{ orders }],
-        [{ unreconciledOrders }],
-        [{ tickets }],
-        [{ reservations }],
-      ] = await Promise.all([
-        this.db
-          .select({ orders: count() })
-          .from(order)
-          .where(
-            and(
-              eq(order.sellerId, organizationId),
-              inArray(order.orderStatus, [
-                'OrderPaymentDue',
-                'OrderProcessing',
-                'OrderPickupAvailable',
-              ]),
-            ),
-          ),
-        this.db
-          .select({ unreconciledOrders: count() })
-          .from(order)
-          .where(
-            and(
-              eq(order.sellerId, organizationId),
-              isProblemAwaitingRecheck(Date.now()),
-              // 帶券的異常單查到已付款也不會自動轉回製作中，等不到結果，不擋停業
-              isNull(order.discountCode),
-            ),
-          ),
-        this.db
-          .select({ tickets: count() })
-          .from(waitlistTicket)
-          .where(
-            and(
-              eq(waitlistTicket.organizationId, organizationId),
-              inArray(waitlistTicket.status, [...WAITLIST_ACTIVE_STATUSES]),
-            ),
-          ),
-        this.db
-          .select({ reservations: count() })
-          .from(reservation)
-          .where(
-            and(
-              eq(reservation.organizationId, organizationId),
-              eq(reservation.status, 'booked'),
-              gt(reservation.endAt, new Date()),
-            ),
-          ),
-      ]);
-      if (orders || unreconciledOrders || tickets || reservations)
-        throw organizationHasOpenWorkError(
-          orders,
-          unreconciledOrders,
-          tickets,
-          reservations,
-        );
-    }
+      if (closed) await this.assertNoOpenWork(tx, organizationId);
 
-    const [updated] = await this.db
-      .update(organization)
-      .set({ closedAt: closed ? new Date() : null })
-      .where(
-        and(
-          eq(organization.id, organizationId),
-          closed ? isNull(organization.closedAt) : undefined,
-        ),
-      )
-      .returning();
-    if (updated) return withPickupRules(updated);
+      const [updated] = await tx
+        .update(organization)
+        .set({ closedAt: closed ? new Date() : null })
+        .where(eq(organization.id, organizationId))
+        .returning();
 
-    const current = await this.db.query.organization.findFirst({
-      where: eq(organization.id, organizationId),
+      return withPickupRules(updated);
     });
-    if (!current) throw organizationNotFoundError();
-
-    return withPickupRules(current);
   }
 
   async setMenuSettings(
