@@ -521,6 +521,9 @@ describe('預購券退券', () => {
         `update prepaid_purchase set issue_requested_at = ${requestedAt}, issue_error = ${error}`,
       );
 
+      expect(await errorOf(refunds.preview('biru', 'buy'))).toBe(
+        'prepaidTicketsIssuing',
+      );
       expect(await errorOf(refund())).toBe('prepaidTicketsIssuing');
       expect(await refundRows()).toEqual([]);
     });

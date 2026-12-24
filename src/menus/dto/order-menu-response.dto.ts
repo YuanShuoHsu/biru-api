@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import {
+  DrinkFactsDto,
+  IngredientOriginsDto,
+} from '../../catalog/dto/drink-facts.dto.js';
+import {
   itemAvailabilityEnum,
   type ItemAvailability,
 } from '../../db/schema/menus.js';
@@ -19,6 +23,8 @@ import {
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
+
+import { CAFFEINE_LEVELS, type CaffeineLevel } from '../caffeine-level.js';
 
 import {
   EligibleQuantityDto,
@@ -224,6 +230,17 @@ class OrderMenuModifierGroupResponseDto {
   updatedAt: Date;
 }
 
+class OrderMenuDrinkFactsResponseDto extends DrinkFactsDto {
+  @ApiProperty({
+    description:
+      '咖啡因紅黃綠等級，依 caffeineMaxMg：100 毫克以下綠、101 到 200 黃、201 以上紅；0 或還沒填時為 null',
+    enum: CAFFEINE_LEVELS,
+    enumName: 'CaffeineLevel',
+    nullable: true,
+  })
+  caffeineLevel: CaffeineLevel | null;
+}
+
 class OrderMenuOptionItemResponseDto {
   @ApiProperty()
   id: string;
@@ -297,6 +314,27 @@ class OrderMenuOptionItemResponseDto {
     nullable: true,
   })
   fixedSpiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
+    description: '飲品各杯型的標示，依杯型由小到大；空陣列為沒有標示',
+    type: [OrderMenuDrinkFactsResponseDto],
+  })
+  drinkFacts: OrderMenuDrinkFactsResponseDto[];
+
+  @ApiProperty({
+    description: '各杯型中最高的咖啡因等級',
+    enum: CAFFEINE_LEVELS,
+    enumName: 'CaffeineLevel',
+    nullable: true,
+  })
+  caffeineLevel: CaffeineLevel | null;
+
+  @ApiProperty({
+    description: '茶、咖啡原料的原產地；不含茶和咖啡或還沒填時為 null',
+    nullable: true,
+    type: IngredientOriginsDto,
+  })
+  ingredientOrigins: IngredientOriginsDto | null;
 
   @ApiProperty({ type: MenuLabelsDto, description: '由品項的食譜推算' })
   labels: MenuLabelsDto;
@@ -504,6 +542,27 @@ class OrderMenuItemResponseDto {
       '近期售出數量（含被加購的次數）減去同期退款份數；退款多於售出時為負數',
   })
   sold: number;
+
+  @ApiProperty({
+    description: '飲品各杯型的標示，依杯型由小到大；空陣列為沒有標示',
+    type: [OrderMenuDrinkFactsResponseDto],
+  })
+  drinkFacts: OrderMenuDrinkFactsResponseDto[];
+
+  @ApiProperty({
+    description: '各杯型中最高的咖啡因等級',
+    enum: CAFFEINE_LEVELS,
+    enumName: 'CaffeineLevel',
+    nullable: true,
+  })
+  caffeineLevel: CaffeineLevel | null;
+
+  @ApiProperty({
+    description: '茶、咖啡原料的原產地；不含茶和咖啡或還沒填時為 null',
+    nullable: true,
+    type: IngredientOriginsDto,
+  })
+  ingredientOrigins: IngredientOriginsDto | null;
 
   @ApiProperty({ type: MenuLabelsDto, description: '由品項的食譜推算' })
   labels: MenuLabelsDto;

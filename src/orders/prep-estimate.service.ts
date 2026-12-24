@@ -10,7 +10,6 @@ import {
   inArray,
   isNull,
   ne,
-  sql,
 } from 'drizzle-orm';
 
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -27,6 +26,7 @@ import type {
   PrepTimeResponseDto,
 } from './dto/prep-estimate-response.dto.js';
 import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
+import { PREP_STARTED_AT } from './order-firing.js';
 import {
   type ObservedPace,
   type QueuedOrder,
@@ -215,10 +215,7 @@ export class PrepEstimateService {
     const ready = await db
       .select({
         readyAt: order.readyAt,
-        startedAt:
-          sql`COALESCE(${order.paymentDate}, ${order.orderDate})`.mapWith(
-            order.orderDate,
-          ),
+        startedAt: PREP_STARTED_AT,
       })
       .from(order)
       .where(

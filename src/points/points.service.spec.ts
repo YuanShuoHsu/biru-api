@@ -1288,6 +1288,46 @@ describe('PointsService.findAllForOrganization', () => {
     ).toEqual({ ids: ['a2', 'a1', 'a3'], total: 3 });
   });
 
+  it('退款收回的列沒有到期日，篩選與排序也一致', async () => {
+    const expiresAt = new Date('2026-12-31T00:00:00Z');
+    const createdAt = new Date('2026-02-01T00:00:00Z');
+    await db.insert(pointTransaction).values(
+      [
+        { id: 'earn', points: 10, type: 'earn' as const },
+        { id: 'revoke', points: -4, type: 'revoke' as const },
+      ].map((row) => ({
+        createdAt,
+        expiresAt,
+        organizationId: ORG,
+        userId: 'amy',
+        ...row,
+      })),
+    );
+
+    const rows = async (
+      query: Parameters<typeof service.findAllForOrganization>[1],
+    ) =>
+      (await service.findAllForOrganization('biru', query)).data.map(
+        ({ expiresAt, id }) => [id, expiresAt],
+      );
+
+    for (const sortDirection of ['asc', 'desc'] as const)
+      expect(await rows({ sortBy: 'expiresAt', sortDirection })).toEqual([
+        ['earn', expiresAt],
+        ['revoke', null],
+      ]);
+    expect(
+      await rows({ filterField: 'expiresAt', filterOperator: 'isEmpty' }),
+    ).toEqual([['revoke', null]]);
+    expect(
+      await rows({
+        filterField: 'expiresAt',
+        filterOperator: 'is',
+        filterValue: '2026-12-31',
+      }),
+    ).toEqual([['earn', expiresAt]]);
+  });
+
   it('收回本店已取消訂單的點數，且不列出他店與品牌層的明細', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await addPaidOrder('o2', OTHER_ORG, 'amy');

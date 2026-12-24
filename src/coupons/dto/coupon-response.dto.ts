@@ -167,6 +167,10 @@ export class MyCouponResponseDto extends UserCouponResponseDto {
     type: [String],
   })
   applicableOrganizationSlugs?: string[] | null;
+  @ApiProperty({
+    description: '限定的店家都已停業，這張券用不了；全部店家通用時為 false',
+  })
+  applicableOrganizationsClosed: boolean;
 }
 
 export class MyClaimableCouponDto extends CustomerCouponDto {
@@ -212,7 +216,7 @@ class CouponRecipientResponseDto {
   @ApiPropertyOptional({ nullable: true }) usedAt?: Date | null;
   @ApiProperty({
     description:
-      '實際到期時間：券自己的到期日與優惠券使用期限取較早者；都沒有時為 null',
+      '最後可用的時刻：券自己的到期日（到期當下即失效，取前 1 毫秒）與優惠券使用期限取較早者；都沒有時為 null',
     nullable: true,
     type: Date,
   })
