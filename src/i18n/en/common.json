@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "Extension periods cannot overlap; each period covers 3 consecutive months.",
     "overlappingShift": "This shift overlaps an existing schedule.",
     "overtimeAgreementRequired": "Overtime and rest-day work require union or labor–management meeting consent. Enter the consent date in attendance settings first.",
+    "overtimeRevocationPending": "A manager has proposed revoking this overtime. Agree or decline first.",
     "overtimeStarted": "The overtime has already started and cannot be cancelled.",
     "parentalChildExists": "This employee already has a child with this reference. Select the existing record.",
     "parentalChildInUse": "This child is used by an event leave allowance and cannot be deleted.",

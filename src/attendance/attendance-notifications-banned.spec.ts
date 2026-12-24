@@ -175,6 +175,54 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
     ]);
   });
 
+  const revocation = (requesterUserId = 'owner') => ({
+    organizationId: ORG,
+    employeeId: 'emp-amy',
+    startsAt: new Date(now.getTime() + DAY),
+    endsAt: new Date(now.getTime() + 2 * DAY),
+    requesterUserId,
+  });
+
+  it('主管提出撤銷加班時通知員工，附上原因', async () => {
+    await service.onRevocationRequested({
+      ...revocation(),
+      reason: '客人取消包場',
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledWith(
+      ['amy'],
+      expect.objectContaining({
+        title: 'push.overtime_revocation_requested.title',
+        path: '/attendance/mine/requests?organization=biru',
+      }),
+    );
+    expect(sendAttendanceNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        direction: 'revocation_requested',
+        reason: '客人取消包場',
+        recipient: expect.objectContaining({ email: 'amy@example.com' }),
+        reviewerName: 'Owner',
+      }),
+    );
+  });
+
+  it('員工回覆後通知提出的主管，停權中的不寄', async () => {
+    await service.onRevocationReviewed({
+      ...revocation('banned'),
+      status: 'rejected',
+    });
+    expect(sendAttendanceNotification).not.toHaveBeenCalled();
+
+    await service.onRevocationReviewed({ ...revocation(), status: 'rejected' });
+    expect(sendAttendanceNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        direction: 'revocation_rejected',
+        path: '/attendance/schedule/reviews?organization=biru',
+        recipient: expect.objectContaining({ email: 'owner@example.com' }),
+      }),
+    );
+  });
+
   it('發布班表時每位員工只收到一則，略過發布者本人與停權中的員工', async () => {
     await client.exec(
       `insert into attendance_employee (id, organization_id, user_id, hired_at) values
