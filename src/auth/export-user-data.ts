@@ -188,6 +188,24 @@ const WAITLIST_TICKET_COLUMNS = {
   createdAt: true,
 } as const;
 
+const RESERVATION_COLUMNS = {
+  id: true,
+  organizationId: true,
+  serviceDate: true,
+  startAt: true,
+  endAt: true,
+  partySize: true,
+  name: true,
+  phoneNumber: true,
+  note: true,
+  status: true,
+  cancelReason: true,
+  keptAt: true,
+  seatedAt: true,
+  endedAt: true,
+  createdAt: true,
+} as const;
+
 const PUSH_SUBSCRIPTION_COLUMNS = {
   id: true,
   app: true,
@@ -256,6 +274,7 @@ const userData = async (userId: string) => {
     pointTransactions,
     coupons,
     waitlistTickets,
+    reservations,
     pushSubscriptions,
     sharedCarts,
     memberBarcodeRedemptions,
@@ -300,6 +319,11 @@ const userData = async (userId: string) => {
       where: eq(schema.waitlistTicket.userId, userId),
       columns: WAITLIST_TICKET_COLUMNS,
       orderBy: schema.waitlistTicket.createdAt,
+    }),
+    db.query.reservation.findMany({
+      where: eq(schema.reservation.userId, userId),
+      columns: RESERVATION_COLUMNS,
+      orderBy: schema.reservation.createdAt,
     }),
     db.query.pushSubscription.findMany({
       where: eq(schema.pushSubscription.userId, userId),
@@ -417,6 +441,7 @@ const userData = async (userId: string) => {
     memberTierHistory,
     coupons,
     waitlistTickets,
+    reservations,
     pushSubscriptions,
     sharedCarts,
     memberBarcodeRedemptions,
