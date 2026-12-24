@@ -8,7 +8,7 @@ import { I18nContext } from 'nestjs-i18n';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
-import { ORDER_ENDED_STATUSES, order } from '../db/schema/orders.js';
+import { order } from '../db/schema/orders.js';
 import { pushSubscription, pushSubscriptionTarget } from '../db/schema/push.js';
 import {
   WAITLIST_ENDED_STATUSES,
@@ -16,6 +16,7 @@ import {
 } from '../db/schema/waitlist.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
+import { isEndedOrder } from '../orders/guest-personal-data.js';
 import { OrdersService, type OrderViewer } from '../orders/orders.service.js';
 import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
@@ -119,7 +120,7 @@ export class PushService {
               .from(order)
               .where(
                 and(
-                  inArray(order.orderStatus, [...ORDER_ENDED_STATUSES]),
+                  isEndedOrder(new Date(now)),
                   lt(order.updatedAt, settled),
                   sql`NOT (${isProblemAwaitingRecheck(now)})`,
                 ),
