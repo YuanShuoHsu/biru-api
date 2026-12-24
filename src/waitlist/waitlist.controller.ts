@@ -66,6 +66,7 @@ import {
   RejoinWaitlistResponseDto,
 } from './dto/rejoin-waitlist.dto.js';
 import {
+  CalledWaitlistTicketDto,
   SeatWaitlistTicketsDto,
   SeatWaitlistTicketsResponseDto,
 } from './dto/seat-waitlist-tickets.dto.js';
@@ -297,6 +298,16 @@ export class WaitlistController {
     return this.waitlistService.listNoShowTickets(organizationSlug, tablet);
   }
 
+  @Get('tickets/called')
+  @RequireTablet('order')
+  @ApiOperation({ summary: '已叫號、還沒入座的號碼牌（門市的點餐平板）' })
+  listCalledTickets(
+    @Param('organizationSlug') organizationSlug: string,
+    @CurrentTablet() tablet: AuthenticatedTablet,
+  ): Promise<CalledWaitlistTicketDto[]> {
+    return this.waitlistService.listCalledTickets(organizationSlug, tablet);
+  }
+
   @Get('stats')
   @Roles({ waitlist: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '候位統計' })
@@ -375,21 +386,26 @@ export class WaitlistController {
     [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
   })
   @ApiOperation({
-    summary: '顧客掃內用桌號 QR code 後入座',
+    summary: '顧客掃內用桌號 QR code，或在點餐平板點選號碼後入座',
     description:
-      '須持有該門市的內用桌號點餐 QR session；把已叫號的號碼牌標成入座；沒有已叫號的，而最後結束的一張是 30 分鐘內過號、且沒有其他進行中的號碼牌，就把那張標成入座（報到過一次又過號的不算）',
+      '須持有該門市的內用桌號點餐 QR session，或由該門市的點餐平板送出；把已叫號的號碼牌標成入座；沒有已叫號的，而最後結束的一張是 30 分鐘內過號、且沒有其他進行中的號碼牌，就把那張標成入座（報到過一次又過號的不算）',
   })
-  seatAtTable(
+  async seatAtTable(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: SeatWaitlistTicketsDto,
     @Session() session: UserSession | null,
     @Req() req: Request,
   ): Promise<SeatWaitlistTicketsResponseDto> {
+    const tablet = await this.tabletsService.findByCredential(
+      req.cookies?.[TABLET_DEVICE_COOKIE],
+    );
+
     return this.waitlistService.seatAtTable(
       organizationSlug,
       req.cookies?.[ORDER_QR_SESSION_COOKIE] as string | undefined,
       dto.ticketIds,
-      session?.user.id || null,
+      tablet ? null : session?.user.id || null,
+      tablet,
     );
   }
 
