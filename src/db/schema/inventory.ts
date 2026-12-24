@@ -138,6 +138,8 @@ export const ingredient = pgTable(
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
+    pieceUnitText: jsonb('piece_unit_text').$type<LocalizedText>(),
+    pieceWeight: numeric('piece_weight', { precision: 12, scale: 3 }),
     price: numeric('price', { precision: 10, scale: 2 }),
     // https://orm.drizzle.team/docs/indexes-constraints#foreign-key
     recipeId: text('recipe_id').references((): AnyPgColumn => recipe.id, {
@@ -162,6 +164,11 @@ export const ingredient = pgTable(
       'ingredient_openedShelfLifeDays_check',
       sql`${table.openedShelfLifeDays} > 0`,
     ),
+    check(
+      'ingredient_piece_check',
+      sql`(${table.pieceWeight} is null) = (${table.pieceUnitText} is null)`,
+    ),
+    check('ingredient_pieceWeight_check', sql`${table.pieceWeight} > 0`),
   ],
 ).enableRLS();
 

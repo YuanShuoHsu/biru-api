@@ -334,6 +334,8 @@
     "openedShelfLifeDaysOnSourcedIngredient": "由来源食谱制成的食材不能设置开封后的保存天数",
     "packageRequired": "没有来源食谱的食材须填写包装价格、内容量与单位",
     "packageUnitIncompatible": "内容量单位与库存单位不兼容",
+    "pieceUnitNotGram": "只有以克计量的食材才能设置每个约重",
+    "pieceUnpaired": "每个约重与个数单位必须一起设定",
     "priceHistoryNotFound": "找不到这项食材的这笔报价记录",
     "purchaseFieldsOnSourcedIngredient": "由来源食谱制成的食材不能设定包装价格、内容量或供应商",
     "purchaseOrderEmailFailed": "采购单发送给供应商失败，采购单仍是草稿，请稍后重试",
@@ -379,6 +381,7 @@
     "recipeModifierTaken": "这个选项已经有食谱了",
     "recipeNotFound": "找不到这份食谱，可能已被删除",
     "recipePdf": {
+      "approximatePieces": "约 {count} {unit}",
       "costPerServing": "每份成本：{cost}",
       "empty": "目前没有食谱",
       "grossMargin": "毛利率：{rate}",

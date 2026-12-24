@@ -34,6 +34,7 @@ import {
 import {
   IsLocalizedText,
   IsCompleteLocalizedText,
+  MaxLocalizedTextLength,
 } from '../../common/decorators/is-localized-text.decorator.js';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
@@ -184,6 +185,28 @@ export class CreateIngredientDto {
   @Min(1)
   @Max(3650)
   openedShelfLifeDays?: number | null;
+
+  @ApiPropertyOptional({
+    example: '55.000',
+    description:
+      '每個約重（g），食譜據此顯示約略個數，不影響庫存與成本；與 pieceUnitText 同時有值或同時為 null，且 unitCode 要是 GRM',
+  })
+  @IsOptional()
+  @Matches(/^(?!0+(\.0+)?$)\d{1,9}(\.\d{1,3})?$/)
+  @IsNumberString()
+  pieceWeight?: string | null;
+
+  @ApiPropertyOptional({
+    type: LocalizedTextDto,
+    nullable: true,
+    example: { 'zh-TW': '顆', en: 'eggs' },
+    description: '約略個數的單位',
+  })
+  @IsOptional()
+  @IsLocalizedText()
+  @IsCompleteLocalizedText()
+  @MaxLocalizedTextLength(20)
+  pieceUnitText?: LocalizedText | null;
 
   @ApiPropertyOptional({ description: '採購連結' })
   @IsOptional()
