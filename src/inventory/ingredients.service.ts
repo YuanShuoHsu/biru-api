@@ -67,7 +67,10 @@ import {
 } from './dto/ingredient-pagination-query.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
-import { sourcedIngredientFieldErrors } from './ingredient-rules.js';
+import {
+  pieceErrorCode,
+  sourcedIngredientFieldErrors,
+} from './ingredient-rules.js';
 import {
   badRequestError,
   conflictError,
@@ -389,6 +392,7 @@ export class IngredientsService {
     );
 
     this.assertCompatibleUnitCode(dto);
+    this.assertPieces(dto);
     await this.assertSupplierInOrganization(dto.supplierId, organizationId);
     if (dto.recipeId)
       await this.assertSourceRecipe(organizationId, dto.recipeId, dto.unitCode);
@@ -448,6 +452,8 @@ export class IngredientsService {
         eligibleQuantity: ingredient.eligibleQuantity,
         eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
         organizationId: ingredient.organizationId,
+        pieceUnitText: ingredient.pieceUnitText,
+        pieceWeight: ingredient.pieceWeight,
         price: ingredient.price,
         priceCurrency: organization.currency,
         recipeId: ingredient.recipeId,
@@ -473,6 +479,7 @@ export class IngredientsService {
       throw badRequestError('packageRequired');
 
     if (!linking) this.assertCompatibleUnitCode(merged);
+    this.assertPieces(merged);
     await this.assertSupplierInOrganization(
       dto.supplierId,
       existing.organizationId,
@@ -616,6 +623,11 @@ export class IngredientsService {
   ): void {
     const [invalid] = sourcedIngredientFieldErrors(fields);
     if (invalid) throw badRequestError(invalid.code);
+  }
+
+  private assertPieces(fields: Parameters<typeof pieceErrorCode>[0]): void {
+    const code = pieceErrorCode(fields);
+    if (code) throw badRequestError(code);
   }
 
   private async assertSourceRecipe(

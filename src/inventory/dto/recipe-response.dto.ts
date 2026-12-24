@@ -5,6 +5,11 @@ import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
 import type { UnitCode } from '../../db/schema/inventory.js';
 
+export class ApproximatePiecesDto {
+  @ApiProperty() count: number;
+  @ApiProperty({ type: LocalizedTextDto }) unitText: LocalizedText;
+}
+
 export class RecipeIngredientResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() recipeId: string;
@@ -13,6 +18,12 @@ export class RecipeIngredientResponseDto {
   @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
   unitCode: UnitCode;
   @ApiProperty() requiredQuantity: string;
+  @ApiProperty({
+    type: ApproximatePiecesDto,
+    nullable: true,
+    description: '用量約等於幾個；食材沒設定每個約重時為 null',
+  })
+  approximatePieces: ApproximatePiecesDto | null;
   @ApiPropertyOptional({ description: '無 purchasing 權限時不回傳' })
   unitPrice?: number | null;
   @ApiPropertyOptional({
