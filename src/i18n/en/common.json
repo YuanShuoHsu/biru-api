@@ -1041,6 +1041,17 @@
       "spilled": "Spilled"
     }
   },
+  "reservations": {
+    "reservationCheckInUnavailable": "There is no reservation to check in at this table right now. Please ask our staff",
+    "reservationLimitReached": "You can hold up to 2 upcoming reservations. Please cancel one first",
+    "reservationNotFound": "The reservation wasn't found",
+    "reservationNotModifiable": "Reservations can't be changed within 2 hours of the start time or after they end",
+    "reservationSameDayExists": "You already have a reservation at this store on that day. You can change it instead",
+    "reservationSlotFull": "Online reservations for this time are full. Please pick another time or party size, or join the waitlist at the store",
+    "reservationSlotUnavailable": "This time can't be reserved. Please choose again",
+    "reservationSuspended": "Online reservations are paused for you because of missed reservations. You can still join the waitlist at the store and order",
+    "reservationTransitionInvalid": "This reservation has changed. Please refresh the page"
+  },
   "sharedCarts": {
     "anonymousNickname": "Anonymous {animal}",
     "avatars": {

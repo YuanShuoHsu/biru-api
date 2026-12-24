@@ -7,6 +7,7 @@ import { createPGlite } from '../../test/pglite.js';
 import { banner } from '../db/schema/banners.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
 import * as schema from '../db/schema/index.js';
+import { twoFactor, user } from '../db/schema/users.js';
 
 describe('record_deleted_row trigger', () => {
   let client: PGlite;
@@ -48,5 +49,36 @@ describe('record_deleted_row trigger', () => {
       .from(deletedRecord)
       .where(eq(deletedRecord.recordId, 'b-search-path'));
     expect(rows).toEqual([{ tableName: 'banner' }]);
+  });
+
+  it('帳號還在時刪掉的兩步驟驗證不留存，隨帳號一起刪除才留存', async () => {
+    const copies = async () =>
+      (
+        await db
+          .select({ tableName: deletedRecord.tableName })
+          .from(deletedRecord)
+          .where(eq(deletedRecord.recordId, 'tf'))
+      ).map(({ tableName }) => tableName);
+    const enable = () =>
+      db.insert(twoFactor).values({
+        id: 'tf',
+        backupCodes: 'codes',
+        secret: 'secret',
+        userId: 'ann',
+      });
+    await db.insert(user).values({
+      id: 'ann',
+      email: 'ann@example.com',
+      firstName: 'Ann',
+      name: 'Ann',
+    });
+
+    await enable();
+    await db.delete(twoFactor).where(eq(twoFactor.userId, 'ann'));
+    expect(await copies()).toEqual([]);
+
+    await enable();
+    await db.delete(user).where(eq(user.id, 'ann'));
+    expect(await copies()).toEqual(['two_factor']);
   });
 });

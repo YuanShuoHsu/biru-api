@@ -1041,6 +1041,17 @@
       "spilled": "打翻"
     }
   },
+  "reservations": {
+    "reservationCheckInUnavailable": "这张桌现在没有可以报到的订位，请联系店员",
+    "reservationLimitReached": "最多只能同时保留 2 笔还没开始的订位，请先取消其中一笔",
+    "reservationNotFound": "找不到这笔订位",
+    "reservationNotModifiable": "开始前 2 小时内或已结束的订位不能修改",
+    "reservationSameDayExists": "你当天在这家门店已经有订位，可以直接修改那一笔",
+    "reservationSlotFull": "这个时段的线上订位已满，请换时段或人数，也可以到现场候位",
+    "reservationSlotUnavailable": "这个时段不能订位，请重新选择",
+    "reservationSuspended": "因多次未到，目前暂停线上订位；现场候位与点餐不受影响",
+    "reservationTransitionInvalid": "这笔订位的状态已经改变，请刷新页面"
+  },
   "sharedCarts": {
     "anonymousNickname": "匿名{animal}",
     "avatars": {

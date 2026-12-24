@@ -203,6 +203,7 @@ export interface OpeningCalendar {
   isOpenAt: (at: Date) => boolean;
   isOpenOn: (dayNumber: number) => boolean;
   minutesUntilClose: (at: Date, enough?: number) => number;
+  openingIntervals: (dayNumber: number) => { closesAt: Date; opensAt: Date }[];
   openingSpan: (
     dayNumber: number,
   ) => { closesAt: number; opensAt: number } | null;
@@ -296,6 +297,12 @@ export const openingCalendar = (
         cursor = new Date(cursor.getTime() + minutes * 60_000);
       }
     },
+
+    openingIntervals: (dayNumber) =>
+      schedulesOn(dayNumber).map((schedule) => ({
+        closesAt: new Date(timeOn(dayNumber, endOf(schedule))),
+        opensAt: new Date(timeOn(dayNumber, schedule.startMinutes)),
+      })),
 
     openingSpan: (dayNumber) => {
       const schedules = schedulesOn(dayNumber);

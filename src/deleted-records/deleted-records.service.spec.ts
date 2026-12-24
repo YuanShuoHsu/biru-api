@@ -918,6 +918,41 @@ describe('DeletedRecordsService 還原平台管理員身分加入的成員', () 
     ).toEqual([{ teamId: otherTeam }]);
   });
 
+  it('刪除的使用者還原後，兩步驟驗證的設定也回來', async () => {
+    const userId = uuidv4();
+    await db.insert(schema.user).values({
+      id: userId,
+      name: 'secured',
+      email: `${userId}@example.com`,
+      firstName: 'secured',
+      twoFactorEnabled: true,
+    });
+    await db.insert(schema.twoFactor).values({
+      id: uuidv4(),
+      backupCodes: 'codes',
+      secret: 'secret',
+      userId,
+    });
+    await db.delete(schema.user).where(eq(schema.user.id, userId));
+    const [{ batchId }] = await db
+      .select({ batchId: deletedRecord.batchId })
+      .from(deletedRecord)
+      .where(eq(deletedRecord.recordId, userId));
+
+    await service.restore([batchId], actor);
+
+    expect(
+      await db.query.user.findFirst({
+        where: eq(schema.user.id, userId),
+        columns: { twoFactorEnabled: true },
+        with: { twoFactors: { columns: { backupCodes: true, secret: true } } },
+      }),
+    ).toEqual({
+      twoFactorEnabled: true,
+      twoFactors: [{ backupCodes: 'codes', secret: 'secret' }],
+    });
+  });
+
   it('批次根為已撤銷平台管理員的團隊成員且其成員同在批次時回 409', async () => {
     const teamId = await createStore(uuidv4());
     const [{ organizationId }] = await db
