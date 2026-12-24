@@ -1048,6 +1048,8 @@
     "reservationSlotFull": "這個時段的線上訂位已滿，請換時段或人數，也可以到現場候位",
     "reservationSlotUnavailable": "這個時段不能訂位，請重新選擇",
     "reservationSuspended": "因多次未到，目前暫停線上訂位；現場候位與點餐不受影響",
+    "reservationTableTaken": "這張桌在這個時段有其他訂位，請換另一張",
+    "reservationTableUnknown": "沒有這個桌號，請先到桌位設定新增",
     "reservationTransitionInvalid": "這筆訂位的狀態已經改變，請重新整理"
   },
   "sharedCarts": {

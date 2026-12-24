@@ -85,5 +85,9 @@
     "title": "{organizationName}: 환불해야 할 결제가 있습니다",
     "body_manual": "주문 {orderNumber}에 반영할 수 없는 {amount}({paymentMethod}) 결제가 들어왔습니다. 해당 결제 서비스에서 환불한 뒤 관리자 페이지에서 환불 완료로 표시해 주세요.",
     "body_failed": "주문 {orderNumber}에 반영할 수 없는 {amount} 결제가 들어왔고, 자동 환불을 ECPay가 거절했습니다. ECPay에서 환불한 뒤 관리자 페이지에서 환불 완료로 표시해 주세요."
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}: 예약 테이블에 다른 손님이 있습니다",
+    "body": "{time}에 예약된 {tableNumbers}번 테이블에 다른 손님이 있습니다. 자리 이동을 도와주세요. 빈자리가 없으면 1인 손님은 그대로 두고 예약 손님을 가장 먼저 안내합니다."
   }
 }

@@ -13,7 +13,7 @@ import { DINE_IN_MAX_TABLE_COUNT } from '../../common/constants/dine-in.js';
 import { IdsDto } from '../../common/dto/ids.dto.js';
 
 const MAX_TABLES_PER_REQUEST = 100;
-const MAX_COMBINED_TABLES = 10;
+export const MAX_COMBINED_TABLES = 10;
 const MAX_TABLE_SEATS = 50;
 
 class DiningTablePartySizeDto extends IdsDto {

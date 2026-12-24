@@ -32,6 +32,8 @@ import type { OrderStatusUpdatedEvent } from './order-status-updated.event.js';
 import { ORDER_STATUS_UPDATED_EVENT } from './order-status-updated.event.js';
 import type { OrderUpdatedEvent } from './order-updated.event.js';
 import { ORDER_UPDATED_EVENT } from './order-updated.event.js';
+import type { ReservationUpdatedEvent } from './reservation-updated.event.js';
+import { RESERVATION_UPDATED_EVENT } from './reservation-updated.event.js';
 import type { SharedCartUpdatedEvent } from './shared-cart-updated.event.js';
 import { SHARED_CART_UPDATED_EVENT } from './shared-cart-updated.event.js';
 import type { TabletRevokedEvent } from './tablet-revoked.event.js';
@@ -80,6 +82,9 @@ const PREP_ESTIMATE_ROOM_PREFIXES = [
 const waitlistRoom = (organizationId: string) => `waitlist:${organizationId}`;
 const publicWaitlistRoom = (organizationId: string) =>
   `public-waitlist:${organizationId}`;
+
+const reservationsRoom = (organizationId: string) =>
+  `reservations:${organizationId}`;
 
 const inventoryRoom = (organizationId: string) => `inventory:${organizationId}`;
 
@@ -135,6 +140,7 @@ const ROOM_REQUESTS = new Map<
   ['PublicOrdersBoard', byOrganization(publicOrdersBoardRoom)],
   ['Waitlist', byOrganization(waitlistRoom)],
   ['PublicWaitlist', byOrganization(publicWaitlistRoom)],
+  ['Reservations', byOrganization(reservationsRoom)],
   ['Inventory', byOrganization(inventoryRoom)],
   ['SharedCart', byOrganization(sharedCartsRequest)],
   ['Tablet', byAccessToken('tabletId', tabletRoom)],
@@ -487,6 +493,42 @@ export class EventsGateway implements OnGatewayConnection {
     @MessageBody() { organizationId }: JoinOrdersBoardDto,
   ) {
     await this.leaveUnlessRequestedAgain(client, waitlistRoom(organizationId));
+  }
+
+  @OnEvent(RESERVATION_UPDATED_EVENT)
+  handleReservationUpdated({ organizationId }: ReservationUpdatedEvent) {
+    void this.emitToAuthorized(
+      reservationsRoom(organizationId),
+      organizationId,
+      { reservation: ['read'] },
+      'reservationsUpdated',
+    );
+  }
+
+  @SubscribeMessage('joinReservations')
+  joinReservations(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { organizationId }: JoinOrdersBoardDto,
+    @I18n() i18n: I18nContext<I18nTranslations>,
+  ) {
+    return this.joinStoreRoom(
+      client,
+      organizationId,
+      reservationsRoom(organizationId),
+      { reservation: ['read'] },
+      i18n,
+    );
+  }
+
+  @SubscribeMessage('leaveReservations')
+  async leaveReservations(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { organizationId }: JoinOrdersBoardDto,
+  ) {
+    await this.leaveUnlessRequestedAgain(
+      client,
+      reservationsRoom(organizationId),
+    );
   }
 
   @SubscribeMessage('joinInventory')

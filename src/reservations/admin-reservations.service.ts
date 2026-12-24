@@ -1,0 +1,383 @@
+import { randomUUID } from 'node:crypto';
+
+import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+
+import { and, asc, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
+
+import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
+import {
+  findSpecialHours,
+  lockOrganization,
+} from '../common/utils/organizations.js';
+import { pgErrorCode } from '../common/utils/pg-errors.js';
+import { diningTable } from '../db/schema/dining-tables.js';
+import { organization } from '../db/schema/organizations.js';
+import {
+  type Reservation,
+  reservation,
+  reservationTable,
+} from '../db/schema/reservations.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  RESERVATION_UPDATED_EVENT,
+  type ReservationChange,
+  type ReservationUpdatedEvent,
+} from '../events/reservation-updated.event.js';
+
+import type {
+  AdminReservationDto,
+  AdminReservationsResponseDto,
+  ReservedTableDto,
+} from './dto/admin-reservation.dto.js';
+import {
+  badRequestError,
+  conflictError,
+  notFoundError,
+} from './reservation-errors.js';
+import {
+  checkInOpensAt,
+  GROUP_DINING_MINUTES,
+  heldUntil,
+  LATE_HOLD_MINUTES,
+  TABLE_IN_USE_NOTICE_MINUTES,
+} from './reservation-rules.js';
+import {
+  isOverdue,
+  type StaffReservationStatus,
+  staffTransitions,
+} from './reservation-transitions.js';
+import { closedBySpecialHours } from './special-hours-closure.js';
+import { findTablesInUse } from './tables-in-use.js';
+
+type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
+
+const MINUTE_MS = 60_000;
+
+const sortedTableNumbers = (tables: { tableNumber: number }[]) =>
+  tables.map(({ tableNumber }) => tableNumber).toSorted((a, b) => a - b);
+
+// 桌位在同一時段已經有其他訂位時，資料庫的 EXCLUDE 會擋下
+const rejectTaken = (error: unknown): never => {
+  if (pgErrorCode(error) === '23P01')
+    throw conflictError('reservationTableTaken');
+  throw error;
+};
+
+@Injectable()
+export class AdminReservationsService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  private emit(
+    change: ReservationChange,
+    { id, organizationId }: { id: string; organizationId: string },
+  ): void {
+    this.eventEmitter.emit(RESERVATION_UPDATED_EVENT, {
+      change,
+      organizationId,
+      reservationId: id,
+    } satisfies ReservationUpdatedEvent);
+  }
+
+  async findDay(
+    organizationId: string,
+    date?: string,
+  ): Promise<AdminReservationsResponseDto> {
+    const now = new Date();
+    const serviceDate = date ?? platformDateString(now);
+    const dayStart = new Date(serviceDate);
+    const [org, reservations, specialHours, isTableInUse] = await Promise.all([
+      this.db.query.organization.findFirst({
+        where: eq(organization.id, organizationId),
+        columns: { openingHours: true },
+      }),
+      this.db.query.reservation.findMany({
+        where: and(
+          eq(reservation.organizationId, organizationId),
+          eq(reservation.serviceDate, serviceDate),
+        ),
+        with: { tables: { columns: { tableNumber: true } } },
+        orderBy: [asc(reservation.startAt), asc(reservation.createdAt)],
+      }),
+      findSpecialHours(
+        this.db,
+        organizationId,
+        new Date(dayStart.getTime() - DAY_MS),
+        new Date(dayStart.getTime() + 2 * DAY_MS),
+      ),
+      findTablesInUse(this.db, [organizationId], now),
+    ]);
+    const closed = closedBySpecialHours(
+      org?.openingHours ?? null,
+      specialHours,
+    );
+
+    return {
+      date: serviceDate,
+      reservations: reservations.map(({ tables, ...row }) => {
+        const tableNumbers = sortedTableNumbers(tables);
+
+        return {
+          availableTransitions: staffTransitions(row, now),
+          cancelReason: row.cancelReason,
+          checkInOpensAt: checkInOpensAt(row.startAt),
+          closedBySpecialHours: row.status === 'booked' && closed(row),
+          endAt: row.endAt,
+          heldUntil: heldUntil(row.startAt),
+          id: row.id,
+          keptAt: row.keptAt,
+          name: row.name,
+          note: row.note,
+          overdue: isOverdue(row, now),
+          partySize: row.partySize,
+          phoneNumber: row.phoneNumber,
+          seatedAt: row.seatedAt,
+          serviceDate: row.serviceDate,
+          startAt: row.startAt,
+          status: row.status,
+          tableInUse: isTableInUse({ ...row, tableNumbers }),
+          tableNumbers,
+        } satisfies AdminReservationDto;
+      }),
+    };
+  }
+
+  async findTables(organizationId: string): Promise<ReservedTableDto[]> {
+    const now = new Date();
+    const [tables, reserved] = await Promise.all([
+      this.db.query.diningTable.findMany({
+        where: eq(diningTable.organizationId, organizationId),
+        columns: { maxPartySize: true, minPartySize: true, tableNumber: true },
+        orderBy: asc(diningTable.tableNumber),
+      }),
+      this.db
+        .select({
+          endAt: reservationTable.endAt,
+          serviceDate: reservation.serviceDate,
+          startAt: reservationTable.startAt,
+          status: reservationTable.status,
+          tableNumber: reservationTable.tableNumber,
+        })
+        .from(reservationTable)
+        .innerJoin(
+          reservation,
+          eq(reservation.id, reservationTable.reservationId),
+        )
+        .where(
+          and(
+            eq(reservationTable.organizationId, organizationId),
+            inArray(reservationTable.status, ['booked', 'seated']),
+            gt(reservationTable.endAt, now),
+            lte(reservation.serviceDate, platformDateString(now)),
+          ),
+        )
+        .orderBy(asc(reservationTable.startAt)),
+    ]);
+
+    return tables.map((table) => {
+      const own = reserved.filter(
+        ({ tableNumber }) => tableNumber === table.tableNumber,
+      );
+      const nextStartAt =
+        own.find(({ status }) => status === 'booked')?.startAt ?? null;
+      const seatedUntil =
+        own.find(({ status }) => status === 'seated')?.endAt ?? null;
+
+      return {
+        ...table,
+        nextStartAt,
+        seatedUntil,
+        walkIn: seatedUntil
+          ? 'unavailable'
+          : !nextStartAt
+            ? 'any'
+            : nextStartAt.getTime() - now.getTime() >=
+                GROUP_DINING_MINUTES * MINUTE_MS
+              ? 'group'
+              : 'unavailable',
+      };
+    });
+  }
+
+  /** 和客人訂位排隊處理，並以鎖定後的時間與狀態為準 */
+  private async lock(
+    tx: Tx,
+    organizationId: string,
+    id: string,
+  ): Promise<Reservation> {
+    await lockOrganization(tx, organizationId);
+    const [locked] = await tx
+      .select()
+      .from(reservation)
+      .where(
+        and(
+          eq(reservation.id, id),
+          eq(reservation.organizationId, organizationId),
+        ),
+      )
+      .for('update');
+    if (!locked) throw notFoundError('reservationNotFound');
+
+    return locked;
+  }
+
+  async transition(
+    organizationId: string,
+    id: string,
+    status: StaffReservationStatus,
+  ): Promise<void> {
+    const now = new Date();
+    await this.db
+      .transaction(async (tx) => {
+        const locked = await this.lock(tx, organizationId, id);
+        if (!staffTransitions(locked, now).includes(status))
+          throw conflictError('reservationTransitionInvalid');
+
+        await tx
+          .update(reservation)
+          .set({
+            cancelledAt: status === 'cancelled' ? now : null,
+            cancelReason: status === 'cancelled' ? 'staff' : null,
+            endedAt: status === 'cancelled' || status === 'noShow' ? now : null,
+            seatedAt:
+              status === 'seated'
+                ? now < locked.endAt
+                  ? now
+                  : locked.startAt
+                : null,
+            status,
+          })
+          .where(eq(reservation.id, id));
+      })
+      .catch(rejectTaken);
+
+    this.emit(status === 'booked' ? 'restored' : status, {
+      id,
+      organizationId,
+    });
+  }
+
+  async move(
+    organizationId: string,
+    id: string,
+    tableNumbers: number[],
+  ): Promise<void> {
+    await this.db
+      .transaction(async (tx) => {
+        const { endAt, startAt, status } = await this.lock(
+          tx,
+          organizationId,
+          id,
+        );
+        if (
+          (status !== 'booked' && status !== 'seated') ||
+          endAt.getTime() <= Date.now()
+        )
+          throw conflictError('reservationTransitionInvalid');
+
+        const known = await tx.query.diningTable.findMany({
+          where: and(
+            eq(diningTable.organizationId, organizationId),
+            inArray(diningTable.tableNumber, tableNumbers),
+          ),
+          columns: { id: true },
+        });
+        if (known.length !== tableNumbers.length)
+          throw badRequestError('reservationTableUnknown');
+
+        await tx
+          .delete(reservationTable)
+          .where(eq(reservationTable.reservationId, id));
+        await tx.insert(reservationTable).values(
+          tableNumbers.map((tableNumber) => ({
+            endAt,
+            id: randomUUID(),
+            organizationId,
+            reservationId: id,
+            startAt,
+            status,
+            tableNumber,
+          })),
+        );
+        await tx
+          .update(reservation)
+          .set({ tableInUseNotifiedAt: null })
+          .where(eq(reservation.id, id));
+      })
+      .catch(rejectTaken);
+
+    this.emit('moved', { id, organizationId });
+  }
+
+  /** 剛過遲到保留時間的訂位，讓開著的訂位頁重新整理出「已逾時」 */
+  async emitNewlyOverdue(since: Date): Promise<void> {
+    const holdMs = LATE_HOLD_MINUTES * MINUTE_MS;
+    const overdue = await this.db.query.reservation.findMany({
+      where: and(
+        eq(reservation.status, 'booked'),
+        gt(reservation.startAt, new Date(since.getTime() - holdMs)),
+        lte(reservation.startAt, new Date(Date.now() - holdMs)),
+      ),
+      columns: { id: true, organizationId: true },
+    });
+
+    for (const found of overdue) this.emit('overdue', found);
+  }
+
+  /** 快開始但桌上還有其他客人、還沒通知過店員的訂位，標記為已通知 */
+  async claimTablesInUse() {
+    const now = new Date();
+    const upcoming = await this.db.query.reservation.findMany({
+      where: and(
+        eq(reservation.status, 'booked'),
+        isNull(reservation.tableInUseNotifiedAt),
+        gt(reservation.endAt, now),
+        lte(
+          reservation.startAt,
+          new Date(now.getTime() + TABLE_IN_USE_NOTICE_MINUTES * MINUTE_MS),
+        ),
+      ),
+      with: { tables: { columns: { tableNumber: true } } },
+    });
+    const isTableInUse = await findTablesInUse(
+      this.db,
+      [...new Set(upcoming.map(({ organizationId }) => organizationId))],
+      now,
+    );
+    const due = upcoming
+      .map(({ tables, ...row }) => ({
+        ...row,
+        tableNumbers: sortedTableNumbers(tables),
+      }))
+      .filter(isTableInUse);
+    if (!due.length) return [];
+
+    const claimed = await this.db
+      .update(reservation)
+      .set({ tableInUseNotifiedAt: now })
+      .where(
+        and(
+          inArray(
+            reservation.id,
+            due.map(({ id }) => id),
+          ),
+          eq(reservation.status, 'booked'),
+          isNull(reservation.tableInUseNotifiedAt),
+        ),
+      )
+      .returning({ id: reservation.id });
+    const claimedIds = new Set(claimed.map(({ id }) => id));
+    const notified = due.filter(({ id }) => claimedIds.has(id));
+    for (const found of notified) this.emit('tableInUse', found);
+
+    return notified.map(({ id, organizationId, startAt, tableNumbers }) => ({
+      id,
+      organizationId,
+      startAt,
+      tableNumbers,
+    }));
+  }
+}

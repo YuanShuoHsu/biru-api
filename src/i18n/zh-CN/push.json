@@ -85,5 +85,9 @@
     "title": "{organizationName}：有一笔款项要退回",
     "body_manual": "订单 {orderNumber} 收到不能认列的 {amount}（{paymentMethod}），请到该平台退款后在后台按已退款。",
     "body_failed": "订单 {orderNumber} 收到不能认列的 {amount}，自动退刷被绿界拒绝，请到绿界后台退刷后在后台按已退款。"
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}：订位桌还有其他客人",
+    "body": "{time} 有订位的 {tableNumbers} 号桌还有其他客人，请协助换位。没有空位时个人客人不用离开，订位客人排第一顺位。"
   }
 }

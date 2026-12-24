@@ -1048,6 +1048,8 @@
     "reservationSlotFull": "Online reservations for this time are full. Please pick another time or party size, or join the waitlist at the store",
     "reservationSlotUnavailable": "This time can't be reserved. Please choose again",
     "reservationSuspended": "Online reservations are paused for you because of missed reservations. You can still join the waitlist at the store and order",
+    "reservationTableTaken": "This table has another reservation at that time. Please choose another table",
+    "reservationTableUnknown": "There is no such table. Please add it in the table settings first",
     "reservationTransitionInvalid": "This reservation has changed. Please refresh the page"
   },
   "sharedCarts": {
