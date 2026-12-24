@@ -28,7 +28,8 @@ export const firingSet = (fireAt: Date, now: Date) => ({
 export const awaitingFire = () =>
   and(eq(order.orderStatus, 'OrderProcessing'), isNull(order.firedAt))!;
 
+// 還沒到開工時間就標為可取餐的預約單，fired_at 是做完的時間
 export const PREP_STARTED_AT =
-  sql`COALESCE(${order.firedAt}, ${order.paymentDate}, ${order.orderDate})`.mapWith(
+  sql`COALESCE(CASE WHEN ${order.firedAt} >= ${order.fireAt} THEN ${order.firedAt} END, ${order.paymentDate}, ${order.orderDate})`.mapWith(
     order.orderDate,
   );

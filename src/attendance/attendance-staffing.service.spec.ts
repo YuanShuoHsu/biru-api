@@ -265,7 +265,7 @@ describe('AttendanceStaffingService', () => {
 
   it('前一天付款的預約單，每人每小時的出餐量從開始製作起算', async () => {
     await client.exec(
-      `update "order" set fired_at = order_date, payment_date = order_date - interval '1 day'`,
+      `update "order" set fire_at = order_date, fired_at = order_date, payment_date = order_date - interval '1 day'`,
     );
 
     try {
@@ -276,7 +276,7 @@ describe('AttendanceStaffingService', () => {
       expect(days[0].hours[0]).toMatchObject({ ordersPerStaff: 11.8 });
     } finally {
       await client.exec(
-        `update "order" set fired_at = null, payment_date = null`,
+        `update "order" set fire_at = null, fired_at = null, payment_date = null`,
       );
     }
   });
