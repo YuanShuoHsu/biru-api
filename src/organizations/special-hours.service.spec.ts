@@ -155,6 +155,40 @@ describe('SpecialHoursService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('進行中的可以把結束日縮短到今天以前，不能同時改開始日，已結束的不能再改', async () => {
+    const created = await service.create('biru', {
+      validFrom: day(0),
+      validThrough: day(3),
+      openingHours: null,
+    });
+    vi.useFakeTimers({
+      now: Date.now() + 2 * DAY_MS,
+      toFake: ['Date'],
+    });
+    const yesterday = platformDateString(new Date(Date.now() - DAY_MS));
+    try {
+      await expect(
+        service.update('biru', created.id, {
+          validFrom: yesterday,
+          validThrough: yesterday,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'specialHoursEnded' } });
+      await expect(
+        service.update('biru', created.id, { validThrough: yesterday }),
+      ).resolves.toMatchObject({
+        validFrom: created.validFrom,
+        validThrough: yesterday,
+      });
+      await expect(
+        service.update('biru', created.id, {
+          validThrough: created.validFrom,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'specialHoursEnded' } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('區間最長一年，到隔年同一天就回 400 並帶 specialHoursTooLong', async () => {
     const create = (validFrom: string, validThrough: string) =>
       service.create('biru', {
