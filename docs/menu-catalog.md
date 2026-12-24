@@ -80,17 +80,19 @@
 
 **`catalog_item`**
 
-| 欄位                              | 型別                                                   | 可空 | 說明                                                               |
-| --------------------------------- | ------------------------------------------------------ | ---- | ------------------------------------------------------------------ |
-| `id`                              | text PK                                                | 否   | 搬移時等於來源 `menu_item.id`                                      |
-| `owner_organization_id`           | text → `organization`                                  | 是   | `on delete cascade`                                                |
-| `catalog_section_id`              | text → `catalog_section`                               | 是   | `on delete cascade`，比照 `menus.ts:138-140`                       |
-| `name`、`description`、`image`    | 同 `menu_item`                                         |      |                                                                    |
-| `suitable_for_diet` … `nutrition` | 同 `menu_item`（`menus.ts:144-165`），含兩個甜度 check |      | `available_modes` 不搬，留在門市                                   |
-| `suggested_price`                 | numeric(10,2)                                          | 是   | 建議售價；門市沒有自訂售價時使用                                   |
-| `price_specification`             | jsonb `PriceSpecification`（`menus.ts:197-202`）       | 是   | 品牌促銷價；只套用在跟隨品牌售價的門市（見「門市層級」的門市售價） |
-| `discontinued`                    | boolean default false                                  | 否   | 品牌「停止供應」，所有門市一起下架                                 |
-| `sort_order`                      | integer default 0                                      | 否   |                                                                    |
+| 欄位                              | 型別                                                   | 可空 | 說明                                                                               |
+| --------------------------------- | ------------------------------------------------------ | ---- | ---------------------------------------------------------------------------------- |
+| `id`                              | text PK                                                | 否   | 搬移時等於來源 `menu_item.id`                                                      |
+| `owner_organization_id`           | text → `organization`                                  | 是   | `on delete cascade`                                                                |
+| `catalog_section_id`              | text → `catalog_section`                               | 是   | `on delete cascade`，比照 `menus.ts:138-140`                                       |
+| `name`、`description`、`image`    | 同 `menu_item`                                         |      |                                                                                    |
+| `suitable_for_diet` … `nutrition` | 同 `menu_item`（`menus.ts:144-165`），含兩個甜度 check |      | `available_modes` 不搬，留在門市                                                   |
+| `drink_facts`                     | jsonb default `[]`                                     | 否   | 飲品各杯型整杯咖啡因、糖量與熱量的最高值；選項不另記，填的是含加料的最高值（#445） |
+| `ingredient_origins`              | jsonb                                                  | 是   | 茶、咖啡原料的原產地（國），依含量由高到低；不從食材推算                           |
+| `suggested_price`                 | numeric(10,2)                                          | 是   | 建議售價；門市沒有自訂售價時使用                                                   |
+| `price_specification`             | jsonb `PriceSpecification`（`menus.ts:197-202`）       | 是   | 品牌促銷價；只套用在跟隨品牌售價的門市（見「門市層級」的門市售價）                 |
+| `discontinued`                    | boolean default false                                  | 否   | 品牌「停止供應」，所有門市一起下架                                                 |
+| `sort_order`                      | integer default 0                                      | 否   |                                                                                    |
 
 索引：`owner_organization_id`、`catalog_section_id`。
 服務層規則：品項的分類必須是品牌分類，或與品項同一個擁有者的獨家分類。

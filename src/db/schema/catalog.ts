@@ -24,6 +24,7 @@ import {
   staffBenefitEnum,
   sweetnessEnum,
   sweetnessLevelEnum,
+  type CupSize,
   type LocalizedText,
 } from './enums.js';
 import type { NutritionInformation, PriceSpecification } from './menus.js';
@@ -61,6 +62,15 @@ export const catalogSection = pgTable(
 ).enableRLS();
 
 export type CatalogSection = typeof catalogSection.$inferSelect;
+
+export type DrinkFacts = {
+  cupSize: CupSize;
+  caffeineMaxMg: number | null;
+  sugarMaxG: number | null;
+  caloriesMaxKcal: number | null;
+};
+
+export type IngredientOrigins = Partial<Record<'tea' | 'coffee', string[]>>;
 
 // https://schema.org/MenuItem
 export const catalogItem = pgTable(
@@ -100,6 +110,11 @@ export const catalogItem = pgTable(
     // 不能調辣度的辣味品項的辣度；有值時品項不能連結辣度群組
     fixedSpiceLevel: spiceLevelEnum('fixed_spice_level'),
     nutrition: jsonb('nutrition').$type<NutritionInformation>(),
+    drinkFacts: jsonb('drink_facts')
+      .notNull()
+      .default([])
+      .$type<DrinkFacts[]>(),
+    ingredientOrigins: jsonb('ingredient_origins').$type<IngredientOrigins>(),
     suggestedPrice: numeric('suggested_price', { precision: 10, scale: 2 }),
     priceSpecification: jsonb(
       'price_specification',
