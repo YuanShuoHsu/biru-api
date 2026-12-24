@@ -2756,8 +2756,15 @@
     {
       "idx": 393,
       "version": "7",
+      "when": 1798050167800,
+      "tag": "0393_catalog_item_drink_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 394,
+      "version": "7",
       "when": 1798050312225,
-      "tag": "0393_qr_card_print_job",
+      "tag": "0394_qr_card_print_job",
       "breakpoints": true
     }
   ]
