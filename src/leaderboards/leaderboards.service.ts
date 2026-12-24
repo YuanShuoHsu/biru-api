@@ -22,6 +22,8 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
+import { inSerialScope } from '../customer-serials/customer-serials.js';
+import { customerSerial } from '../db/schema/customer-serials.js';
 import { order } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
 import { user } from '../db/schema/users.js';
@@ -66,6 +68,7 @@ export interface CustomerRanking {
   spendingRank: number;
   visits: number;
   visitsRank: number;
+  serial: number | null;
 }
 
 const RANKING_TTL_MS = 60_000;
@@ -102,14 +105,14 @@ const assertPastPeriod = (period: string) => {
     });
 };
 
-const rankedOrders = (sellerId: string | undefined, period: string) => {
+const rankedOrders = (sellerId: string | null, period: string) => {
   const { from, to } = periodRange(period);
   return and(
     isEffectiveOrder,
     isNotFullyRefunded,
     isNull(order.staffEmployeeId),
     notBanned(new Date()),
-    sellerId === undefined ? undefined : eq(order.sellerId, sellerId),
+    sellerId === null ? undefined : eq(order.sellerId, sellerId),
     from && gte(COUNTED_AT, utcTimestampParam(from)),
     to && lt(COUNTED_AT, utcTimestampParam(to)),
   );
@@ -117,6 +120,9 @@ const rankedOrders = (sellerId: string | undefined, period: string) => {
 
 const rankOf = (value: SQL) =>
   sql<number>`RANK() OVER (ORDER BY ${value} DESC)`.mapWith(Number);
+
+const isSerialOf = (sellerId: string | null) =>
+  and(eq(customerSerial.userId, user.id), inSerialScope(sellerId));
 
 @Injectable()
 export class LeaderboardsService {
@@ -140,7 +146,10 @@ export class LeaderboardsService {
   }: LeaderboardQueryDto): Promise<LeaderboardDto> {
     const members = await this.ranking(board, scope, organizationSlug, period);
     const page = members.slice(offset, offset + limit);
-    const identities = await this.identities(page.map(({ userId }) => userId));
+    const identities = await this.identities(
+      page.map(({ userId }) => userId),
+      await this.sellerIdOf(scope, organizationSlug),
+    );
 
     return {
       period,
@@ -149,20 +158,37 @@ export class LeaderboardsService {
       total: members.length,
       data: page.map(({ userId, rank, value }) => {
         const identity = identities.get(userId);
+        const shown = identity ? publicIdentity(identity) : ANONYMOUS_IDENTITY;
         return {
           rank,
           value,
-          ...(identity ? publicIdentity(identity) : ANONYMOUS_IDENTITY),
-          serial: null,
+          ...shown,
+          // 早期號碼容易認出是誰，匿名時不公開
+          serial:
+            shown.display === 'anonymous' ? null : (identity?.serial ?? null),
         };
       }),
     };
   }
 
-  private async identities(userIds: string[]) {
+  private async sellerIdOf(
+    scope: LeaderboardScope,
+    organizationSlug: string | undefined,
+  ): Promise<string | null> {
+    return scope === 'store'
+      ? getOrganizationIdBySlug(this.db, organizationSlug ?? '')
+      : null;
+  }
+
+  private async identities(userIds: string[], sellerId: string | null) {
     const rows = await this.db
-      .select({ id: user.id, ...leaderboardIdentityColumns })
+      .select({
+        id: user.id,
+        serial: customerSerial.serial,
+        ...leaderboardIdentityColumns,
+      })
       .from(user)
+      .leftJoin(customerSerial, isSerialOf(sellerId))
       .where(inArray(user.id, userIds));
     return new Map(
       rows.map(({ id, ...row }) => [
@@ -246,10 +272,7 @@ export class LeaderboardsService {
     organizationSlug: string | undefined,
     period: string,
   ): Promise<RankedMember[]> {
-    const sellerId =
-      scope === 'store'
-        ? await getOrganizationIdBySlug(this.db, organizationSlug ?? '')
-        : undefined;
+    const sellerId = await this.sellerIdOf(scope, organizationSlug);
     const value = VALUE_OF[board];
     // https://orm.drizzle.team/docs/select#aggregations
     return this.db
@@ -267,7 +290,7 @@ export class LeaderboardsService {
   }
 
   async customerRanking(
-    sellerId: string | undefined,
+    sellerId: string | null,
     period: string,
   ): Promise<CustomerRanking[]> {
     assertPastPeriod(period);
@@ -280,11 +303,13 @@ export class LeaderboardsService {
         spendingRank: rankOf(VALUE_OF.spending),
         visits: sql<number>`${VALUE_OF.visits}`.mapWith(Number),
         visitsRank: rankOf(VALUE_OF.visits),
+        serial: customerSerial.serial,
       })
       .from(order)
       .innerJoin(user, eq(user.id, order.userId))
+      .leftJoin(customerSerial, isSerialOf(sellerId))
       .where(rankedOrders(sellerId, period))
-      .groupBy(user.id)
+      .groupBy(user.id, customerSerial.serial)
       .orderBy(desc(VALUE_OF.spending), asc(user.id));
   }
 }

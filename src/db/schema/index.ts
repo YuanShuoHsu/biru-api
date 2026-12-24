@@ -5,6 +5,7 @@ export * from './cash-devices.js';
 export * from './catalog.js';
 export * from './checklists.js';
 export * from './coupons.js';
+export * from './customer-serials.js';
 export * from './deleted-records.js';
 export * from './dining-tables.js';
 export * from './donate-codes.js';

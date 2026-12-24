@@ -167,6 +167,12 @@ describe('POST /export-user-data', () => {
       [ann, bo],
     );
     await client.query(
+      `insert into customer_serial (id, serial, user_id, issued_at) values
+         ('ann-serial', 1, $1, '2026-03-01'),
+         ('bo-serial', 2, $2, '2026-03-02')`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into account (id, account_id, provider_id, user_id, access_token, refresh_token, id_token, updated_at)
        values ('ann-google', 'google-sub', 'google', $1, 'google-access-token', 'google-refresh-token', 'google-id-token', now())`,
       [ann],
@@ -360,6 +366,7 @@ describe('POST /export-user-data', () => {
       memberTierHistory: [
         { fromTier: 'starter', toTier: 'bronze', reason: 'qualified' },
       ],
+      customerSerials: [{ organizationId: null, serial: 1 }],
       coupons: [],
       waitlistTickets: [],
       reservations: [{ id: 'ann-reservation', partySize: 2, name: 'Ann' }],

@@ -411,6 +411,7 @@ describe('ReportCsvService', () => {
           spendingRank: 1,
           visits: 2,
           visitsRank: 1,
+          serial: 12,
         },
         {
           userId: 'bob',
@@ -420,6 +421,7 @@ describe('ReportCsvService', () => {
           spendingRank: 2,
           visits: 1,
           visitsRank: 2,
+          serial: null,
         },
       ],
     });
@@ -427,9 +429,9 @@ describe('ReportCsvService', () => {
     await expect(
       service.customers(undefined, { period: '2026-12' }),
     ).resolves.toBe(
-      '\uFEFF顧客姓名,顧客電子信箱,淨消費金額,消費金額名次,來店天數,來店天數名次\r\n' +
-        "'=Amy,amy@example.com,300,1,2,1\r\n" +
-        'Bob,bob@example.com,280.5,2,1,2\r\n',
+      '\uFEFF顧客姓名,顧客電子信箱,淨消費金額,消費金額名次,來店天數,來店天數名次,顧客序號\r\n' +
+        "'=Amy,amy@example.com,300,1,2,1,12\r\n" +
+        'Bob,bob@example.com,280.5,2,1,2,\r\n',
     );
     expect(customerReportService.getCustomerReport).toHaveBeenCalledWith(
       undefined,

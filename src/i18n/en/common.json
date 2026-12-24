@@ -890,6 +890,7 @@
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",
       "reviewReason": "Review reason",
+      "serial": "Customer number",
       "settlement": "Unused leave",
       "shiftEndsAt": "Shift end",
       "shiftStartsAt": "Shift start",

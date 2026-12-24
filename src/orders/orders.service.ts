@@ -123,6 +123,7 @@ import { openingCalendar } from '../common/utils/opening-hours.js';
 import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { CouponsService } from '../coupons/coupons.service.js';
+import { syncCustomerSerials } from '../customer-serials/customer-serials.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
 import { paymentIntegrationOf } from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
@@ -2041,6 +2042,7 @@ export class OrdersService {
     const firedOrders = new Set<string>();
     const updated = await this.db.transaction(async (tx) => {
       const results: AdminOrderResponseDto[] = [];
+      const visits: { sellerId: string; userId: string | null }[] = [];
 
       for (const { current, rule } of planned) {
         const {
@@ -2058,6 +2060,7 @@ export class OrdersService {
 
         if (offerStockChanged.size) changedOfferStock.add(current.id);
         for (const id of fired) firedOrders.add(id);
+        if (rule.changesCustomerSerial) visits.push(updated);
         results.push(
           toAdminOrder({
             ...current,
@@ -2065,6 +2068,7 @@ export class OrdersService {
           }),
         );
       }
+      await syncCustomerSerials(tx, visits);
 
       return results;
     });

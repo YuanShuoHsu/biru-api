@@ -1007,6 +1007,7 @@ export type I18nTranslations = {
                 "revenue": string;
                 "revenueExcludingTax": string;
                 "reviewReason": string;
+                "serial": string;
                 "settlement": string;
                 "shiftEndsAt": string;
                 "shiftStartsAt": string;

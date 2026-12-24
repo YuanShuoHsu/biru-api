@@ -96,6 +96,7 @@ import { CRON_ENABLED } from '../../common/constants/cron.js';
 import { toActiveInvoice } from '../../common/utils/invoices.js';
 import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { CouponsService } from '../../coupons/coupons.service.js';
+import { syncCustomerSerials } from '../../customer-serials/customer-serials.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
@@ -503,8 +504,13 @@ export class EcpayOrderRefundService {
 
     let offerStockChanged = false;
     const settled = await this.db.transaction(async (tx) => {
-      const [{ orderStatus, total }] = await tx
-        .select({ orderStatus: order.orderStatus, total: order.total })
+      const [{ orderStatus, sellerId, total, userId }] = await tx
+        .select({
+          orderStatus: order.orderStatus,
+          sellerId: order.sellerId,
+          total: order.total,
+          userId: order.userId,
+        })
         .from(order)
         .where(eq(order.id, claimed.orderId))
         .for('update');
@@ -576,6 +582,8 @@ export class EcpayOrderRefundService {
         .update(refund)
         .set({ status: 'settled' })
         .where(eq(refund.id, claimed.id));
+
+      if (plan.isFull) await syncCustomerSerials(tx, [{ sellerId, userId }]);
 
       return true;
     });
