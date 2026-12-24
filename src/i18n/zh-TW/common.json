@@ -38,6 +38,7 @@
     "employmentInsuranceIneligible": "此員工的法定身分不適用就業保險，請改為僅勞保或都不保。",
     "employmentInsuranceRequired": "此員工依法應參加就業保險；若屬法定排除對象，請選擇就保不適用原因。",
     "employmentWindowConflict": "任職期間之外已排定班次，請先調整班表。",
+    "employmentWindowRequestConflict": "任職期間之外還有請假、加班等申請或事件假額度，無法變更到職日或離職日。",
     "foreignTaxIdentityRequired": "外籍員工須填寫居住地國與稅務識別碼（無則填 NOTIN）。",
     "futureCorrection": "補卡時間不能晚於現在。",
     "futureRecordDate": "紀錄日期不能晚於今天。",

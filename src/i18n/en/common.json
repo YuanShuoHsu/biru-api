@@ -38,6 +38,7 @@
     "employmentInsuranceIneligible": "Employment insurance doesn't apply to this employee's legal status. Choose labor insurance only or none.",
     "employmentInsuranceRequired": "This employee must be covered by employment insurance. If a statutory exclusion applies, select an exemption.",
     "employmentWindowConflict": "Shifts are scheduled outside the employment window. Adjust the schedule first.",
+    "employmentWindowRequestConflict": "Leave, overtime or other requests, or an event leave allowance, fall outside the employment window, so the hire or termination date cannot be changed.",
     "foreignTaxIdentityRequired": "Foreign employees need a country of residence and tax ID (NOTIN if none).",
     "futureCorrection": "Corrected times cannot be in the future.",
     "futureRecordDate": "The record date cannot be in the future.",
