@@ -14,6 +14,7 @@ import { openingCalendar } from '../common/utils/opening-hours.js';
 import { organizationClosedError } from '../common/utils/organization-closure.js';
 import {
   findSpecialHours,
+  lockOrganization,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import {
@@ -309,21 +310,15 @@ export class ReservationsService {
   }
 
   // 門市與會員都鎖住，同一張桌、同一位會員的持有上限才不會被同時送出的訂位越過
-  private async lockForBooking(
-    tx: Tx,
-    organizationId: string,
-    userId: string,
-  ): Promise<void> {
-    await tx
-      .select({ id: organization.id })
-      .from(organization)
-      .where(eq(organization.id, organizationId))
-      .for('no key update');
+  private async lockForBooking(tx: Tx, organizationId: string, userId: string) {
+    const locked = await lockOrganization(tx, organizationId);
     await tx
       .select({ id: user.id })
       .from(user)
       .where(eq(user.id, userId))
       .for('no key update');
+
+    return locked;
   }
 
   private async plan(
@@ -426,10 +421,14 @@ export class ReservationsService {
     { name, note, partySize, phoneNumber, startAt }: CreateReservationDto,
     idempotencyKey: string | null,
   ): Promise<ReservationResponseDto> {
-    const org = await this.findOrganization(organizationSlug);
+    const { id: organizationId } =
+      await this.findOrganization(organizationSlug);
 
     const { created, id } = await this.db.transaction(async (tx) => {
-      await this.lockForBooking(tx, org.id, userId);
+      const org = {
+        id: organizationId,
+        ...(await this.lockForBooking(tx, organizationId, userId)),
+      };
 
       const replayed =
         idempotencyKey &&
@@ -478,7 +477,7 @@ export class ReservationsService {
       return { created: true, id };
     });
 
-    if (created) this.emit('booked', { id, organizationId: org.id });
+    if (created) this.emit('booked', { id, organizationId });
 
     return this.findOwn(organizationSlug, userId, id);
   }
@@ -489,18 +488,26 @@ export class ReservationsService {
     id: string,
     { note, startAt, ...changes }: UpdateReservationDto,
   ): Promise<ReservationResponseDto> {
-    const org = await this.findOrganization(organizationSlug);
+    const { id: organizationId } =
+      await this.findOrganization(organizationSlug);
 
     const rescheduled = await this.db.transaction(async (tx) => {
-      await this.lockForBooking(tx, org.id, userId);
+      const org = {
+        id: organizationId,
+        ...(await this.lockForBooking(tx, organizationId, userId)),
+      };
 
-      const existing = await tx.query.reservation.findFirst({
-        where: and(
-          eq(reservation.id, id),
-          eq(reservation.organizationId, org.id),
-          eq(reservation.userId, userId),
-        ),
-      });
+      const [existing] = await tx
+        .select()
+        .from(reservation)
+        .where(
+          and(
+            eq(reservation.id, id),
+            eq(reservation.organizationId, organizationId),
+            eq(reservation.userId, userId),
+          ),
+        )
+        .for('update');
       if (!existing) throw notFoundError('reservationNotFound');
 
       const now = new Date();
@@ -560,7 +567,7 @@ export class ReservationsService {
       return true;
     });
 
-    if (rescheduled) this.emit('rescheduled', { id, organizationId: org.id });
+    if (rescheduled) this.emit('rescheduled', { id, organizationId });
 
     return this.findOwn(organizationSlug, userId, id);
   }
@@ -586,7 +593,7 @@ export class ReservationsService {
     const booked = row.status === 'booked';
 
     return {
-      canCancel: booked,
+      canCancel: booked && now < heldUntil(row.startAt),
       canModify: booked && canModifyReservation(row.startAt, now),
       cancelPenalty: booked
         ? noShowPoints({
@@ -655,8 +662,16 @@ export class ReservationsService {
     id: string,
     change: 'cancelled' | 'kept',
   ): Promise<ReservationResponseDto> {
-    const { organizationId } = await this.findRow(id, userId, organizationSlug);
+    const { organizationId, startAt } = await this.findRow(
+      id,
+      userId,
+      organizationSlug,
+    );
     const now = new Date();
+    // 過了保留時間由店員確認後標記未到，客人不能改用取消少記點
+    if (now >= heldUntil(startAt))
+      throw conflictError('reservationTransitionInvalid');
+
     const [updated] = await this.db
       .update(reservation)
       .set(
