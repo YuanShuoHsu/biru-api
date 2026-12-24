@@ -498,6 +498,7 @@ export class TasksService {
       { label: 'Verifications', table: schema.verification },
       { label: 'Tablet pairings', table: schema.tabletPairing },
       { label: 'Tablet member grants', table: schema.tabletMemberGrant },
+      { label: 'Tablet member approvals', table: schema.tabletMemberApproval },
     ];
 
     const now = new Date();

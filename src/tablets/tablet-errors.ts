@@ -15,6 +15,7 @@ export const tabletErrorCodes = [
   'tabletPurposeNotAllowed',
   'tabletMemberGrantInvalid',
   'tabletMemberGrantCartChanged',
+  'tabletMemberApprovalNotFound',
 ] as const;
 
 type TabletErrorCode = (typeof tabletErrorCodes)[number];
@@ -34,7 +35,10 @@ export const badRequestError = (
 export const notFoundError = (
   code: Extract<
     TabletErrorCode,
-    'tabletPairingCodeInvalid' | 'tabletPairingNotFound' | 'tabletNotFound'
+    | 'tabletPairingCodeInvalid'
+    | 'tabletPairingNotFound'
+    | 'tabletNotFound'
+    | 'tabletMemberApprovalNotFound'
   >,
 ) => new NotFoundException({ error: 'Not Found', ...errorBody(code) });
 

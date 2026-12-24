@@ -1085,7 +1085,8 @@
     "tabletNotPaired": "このタブレットはペアリングされていません。もう一度ペアリングしてください",
     "tabletPurposeNotAllowed": "このタブレットはこの用途に使えません",
     "tabletMemberGrantInvalid": "会員確認の有効期限が切れたか、使用済みです。もう一度会員を確認してください",
-    "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください"
+    "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください",
+    "tabletMemberApprovalNotFound": "この承認は期限切れか、すでに完了しています。タブレットで QR コードを再発行してください"
   },
   "waitlist": {
     "guest": {
