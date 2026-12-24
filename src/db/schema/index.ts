@@ -29,6 +29,7 @@ export * from './prepaid-plans.js';
 export * from './promotions.js';
 export * from './printers.js';
 export * from './push.js';
+export * from './qr-card-prints.js';
 export * from './quant.js';
 export * from './refunds.js';
 export * from './shared-carts.js';

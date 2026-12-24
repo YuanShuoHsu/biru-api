@@ -2770,8 +2770,29 @@
     {
       "idx": 395,
       "version": "7",
+      "when": 1798050195409,
+      "tag": "0395_waitlist_rejoin",
+      "breakpoints": true
+    },
+    {
+      "idx": 396,
+      "version": "7",
+      "when": 1798050312225,
+      "tag": "0396_qr_card_print_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 397,
+      "version": "7",
+      "when": 1798051594361,
+      "tag": "0397_tablet_member_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 398,
+      "version": "7",
       "when": 1798083690328,
-      "tag": "0395_promotions",
+      "tag": "0398_promotions",
       "breakpoints": true
     }
   ]

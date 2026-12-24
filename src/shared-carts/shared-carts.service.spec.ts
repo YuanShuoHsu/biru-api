@@ -1108,9 +1108,14 @@ describe('SharedCartsService', () => {
           id: guest.cart.me.id,
           image: null,
           nickname: '小華',
+          expiresAt: expect.any(Date),
           requestedAt: expect.any(Date),
         },
       ]);
+      const [{ expiresAt, requestedAt }] = cart.requests;
+      expect(expiresAt.getTime() - requestedAt.getTime()).toBe(
+        SHARED_CART_REQUEST_TTL_MS,
+      );
 
       const approved = await service.approveRequest(
         SLUG,
@@ -1558,6 +1563,7 @@ describe('SharedCartsService', () => {
       await signOutAmy();
       expect(await requestSeenByHost()).toEqual({
         ...anonymous(asked.cart.me.id),
+        expiresAt: expect.any(Date),
         requestedAt: expect.any(Date),
       });
     });
