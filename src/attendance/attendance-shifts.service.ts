@@ -138,6 +138,7 @@ import {
   loadAgreedHolidays,
   loadHolidaySubstitutes,
 } from './holiday-substitutes.js';
+import { assertNoAnnualLeaveOnDates } from './leave-ledger.js';
 import {
   loadCountedLeaves,
   loadPlannedOvertimeInputs,
@@ -1771,7 +1772,10 @@ export class AttendanceShiftsService {
         .select({ id: attendanceHolidaySubstitute.id })
         .from(attendanceHolidaySubstitute)
         .where(eq(attendanceHolidaySubstitute.shiftId, id));
-      if (substitute)
+      if (substitute) {
+        await assertNoAnnualLeaveOnDates(tx, shift.employeeId, [
+          platformDateString(shift.startsAt),
+        ]);
         await this.setOtherSameDayShiftsKind(
           tx,
           actor,
@@ -1779,6 +1783,7 @@ export class AttendanceShiftsService {
           'workday',
           'holiday',
         );
+      }
       const [{ breaks, dayKind }] = await this.prepareRestore(tx, actor, shift);
       await tx
         .update(attendanceShift)

@@ -76,6 +76,7 @@ describe('AttendanceLeavesService.exportLeaveBalances', () => {
         year: 2026,
         grantedMinutes: 480,
         usedMinutes: 120,
+        remainingMinutes: 360,
       }),
       expect.objectContaining({ id: 'ben-birthday', employeeName: 'Ben' }),
       expect.objectContaining({ id: 'ben-volunteer', employeeName: 'Ben' }),
@@ -97,6 +98,60 @@ describe('AttendanceLeavesService.exportLeaveBalances', () => {
 
     expect(rows.map(({ id }) => id)).toEqual(['ben-volunteer', 'amy-birthday']);
     expect(data).toEqual(rows);
+  });
+
+  it('依剩餘額度篩選與排序', async () => {
+    const rows = await service.exportLeaveBalances(actor, {
+      filterField: 'remainingMinutes',
+      filterOperator: '>',
+      filterValue: '360',
+      sortBy: 'remainingMinutes',
+      sortDirection: 'desc',
+    });
+
+    expect(
+      rows.map(({ id, remainingMinutes }) => [id, remainingMinutes]),
+    ).toEqual([
+      ['ben-birthday', 480],
+      ['ben-volunteer', 480],
+    ]);
+  });
+
+  it('家庭照顧假的剩餘額度不超過事假的剩餘額度', async () => {
+    await client.exec(
+      `insert into attendance_leave_type (id, organization_id, name, statutory_kind, paid_percent, requires_balance) values
+         ('personal', 'org', 'Personal', 'personal', null, null),
+         ('family-care', 'org', 'Family care', 'familyCare', null, null);
+       insert into attendance_request (id, organization_id, employee_id, kind, status, starts_at, ends_at, reason, leave_minutes, leave_type_id) values
+         ('personal-leave', 'org', 'emp-amy', 'leave', 'approved', now(), now() + interval '1 hour', 'x', 6240, 'personal');`,
+    );
+
+    try {
+      const rows = await service.exportLeaveBalances(actor, {
+        filterField: 'employeeEmail',
+        filterOperator: 'equals',
+        filterValue: 'amy@example.com',
+      });
+      const balanceOf = (kind: string) =>
+        rows.find(
+          ({ leaveTypeStatutoryKind }) => leaveTypeStatutoryKind === kind,
+        );
+
+      expect(balanceOf('personal')).toMatchObject({
+        grantedMinutes: 6720,
+        remainingMinutes: 480,
+      });
+      expect(balanceOf('familyCare')).toMatchObject({
+        grantedMinutes: 3360,
+        usedMinutes: 0,
+        remainingMinutes: 480,
+      });
+    } finally {
+      await client.exec(
+        `delete from attendance_request where id = 'personal-leave';
+         delete from attendance_leave_type where id in ('personal', 'family-care');`,
+      );
+    }
   });
 
   it.each([

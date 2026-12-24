@@ -119,6 +119,7 @@ export type I18nTranslations = {
             "activeShiftExists": string;
             "annualLeaveDeferralInUse": string;
             "annualLeaveDeferralInvalid": string;
+            "annualLeaveOnDayOff": string;
             "attendanceAnnualLeaveNoticeExportTooLarge": string;
             "attendanceEmployeeExportTooLarge": string;
             "attendanceHolidaySubstituteExportTooLarge": string;
@@ -575,7 +576,6 @@ export type I18nTranslations = {
             "menuItemListed": string;
             "menuItemNotFound": string;
             "menuNotFound": string;
-            "menuPdfTooLong": string;
             "menuPdfUnsupportedCharacter": string;
             "modifierNotFound": string;
             "offerNotFound": string;
@@ -597,6 +597,7 @@ export type I18nTranslations = {
                 "allergenList": string;
                 "allergens": string;
                 "beefOrigin": string;
+                "continued": string;
                 "currency": string;
                 "geneticallyModified": string;
                 "incomplete": string;
@@ -965,6 +966,7 @@ export type I18nTranslations = {
                 "received": string;
                 "refunded": string;
                 "refundedQuantity": string;
+                "remaining": string;
                 "returnsAt": string;
                 "revenue": string;
                 "revenueExcludingTax": string;
@@ -1167,6 +1169,11 @@ export type I18nTranslations = {
         };
         "storePhotos": {
             "storePhotoNotFound": string;
+        };
+        "memberBarcodes": {
+            "memberBarcodeInvalid": string;
+            "memberBarcodeExpired": string;
+            "memberBarcodeUsed": string;
         };
         "tablets": {
             "tabletPairingCodeInvalid": string;
