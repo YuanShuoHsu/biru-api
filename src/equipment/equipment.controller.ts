@@ -36,6 +36,7 @@ import {
   EquipmentMaintenanceDueQueryDto,
   EquipmentMaintenanceDueResponseDto,
   EquipmentMaintenanceTaskResponseDto,
+  EquipmentPaginationQueryDto,
   EquipmentQueryDto,
   EquipmentResponseDto,
   UpdateEquipmentDto,
@@ -55,7 +56,7 @@ export class EquipmentController {
   @ApiOperation({ summary: '查詢門市設備與其保養項目' })
   findAll(
     @OrganizationId() organizationId: string,
-    @Query() query: EquipmentQueryDto,
+    @Query() query: EquipmentPaginationQueryDto,
   ): Promise<EquipmentListResponseDto> {
     return this.equipmentService.findAll(organizationId, query);
   }

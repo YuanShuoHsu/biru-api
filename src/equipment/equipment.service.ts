@@ -9,6 +9,7 @@ import {
   eq,
   exists,
   getTableColumns,
+  ilike,
   inArray,
   lt,
   lte,
@@ -19,6 +20,11 @@ import {
 } from 'drizzle-orm';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import {
+  buildQuickFilterCondition,
+  escapeLike,
+  localTimeText,
+} from '../common/utils/data-grid-filters.js';
 import {
   isForeignKeyViolation,
   pgConstraint,
@@ -47,6 +53,7 @@ import type {
   EquipmentMaintenanceDueQueryDto,
   EquipmentMaintenanceDueResponseDto,
   EquipmentMaintenanceTaskResponseDto,
+  EquipmentPaginationQueryDto,
   EquipmentQueryDto,
   EquipmentResponseDto,
   UpdateEquipmentDto,
@@ -90,10 +97,31 @@ export class EquipmentService {
 
   async findAll(
     organizationId: string,
-    { limit = 10, offset = 0 }: EquipmentQueryDto = {},
+    {
+      limit = 10,
+      offset = 0,
+      quickFilterValue,
+    }: EquipmentPaginationQueryDto = {},
     now = new Date(),
   ): Promise<EquipmentListResponseDto> {
-    const where = eq(equipment.organizationId, organizationId);
+    const where = and(
+      eq(equipment.organizationId, organizationId),
+      buildQuickFilterCondition({
+        fieldMap: {},
+        quickFilterEnums: undefined,
+        quickFilterValue,
+        textConditions: (value) =>
+          [
+            equipment.name,
+            equipment.brand,
+            equipment.model,
+            sql`to_char(${equipment.purchasedOn}, 'YYYY/MM/DD')`,
+            equipment.note,
+            localTimeText(equipment.createdAt),
+            localTimeText(equipment.updatedAt),
+          ].map((column) => ilike(column, `%${escapeLike(value)}%`)),
+      }),
+    );
     const hasOverdueTask = exists(
       this.db
         .select({ id: equipmentMaintenanceTask.id })

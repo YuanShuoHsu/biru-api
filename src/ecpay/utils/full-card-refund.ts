@@ -16,7 +16,8 @@ export type EcpayDoAction =
 
 export type FullCardRefundPlan = EcpayDoAction[] | 'refunded' | 'unclear';
 
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 
 const AUTO_CAPTURE_START_MINUTE = 20 * 60 + 15;
 const AUTO_CAPTURE_END_MINUTE = 20 * 60 + 30;
@@ -69,6 +70,13 @@ export const isAutoCaptureWindow = (now: Date): boolean => {
     minute >= AUTO_CAPTURE_START_MINUTE && minute <= AUTO_CAPTURE_END_MINUTE
   );
 };
+
+export const beforeAutoCapture = (at: Date): Date =>
+  isAutoCaptureWindow(at)
+    ? new Date(
+        platformMidnight(at.getTime()) + AUTO_CAPTURE_START_MINUTE * MINUTE_MS,
+      )
+    : at;
 
 // https://developers.ecpay.com.tw/9073
 export const refundableWithoutQueryAt = (paidAt: Date): number =>

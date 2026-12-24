@@ -80,17 +80,19 @@
 
 **`catalog_item`**
 
-| 欄位                              | 型別                                                   | 可空 | 說明                                                               |
-| --------------------------------- | ------------------------------------------------------ | ---- | ------------------------------------------------------------------ |
-| `id`                              | text PK                                                | 否   | 搬移時等於來源 `menu_item.id`                                      |
-| `owner_organization_id`           | text → `organization`                                  | 是   | `on delete cascade`                                                |
-| `catalog_section_id`              | text → `catalog_section`                               | 是   | `on delete cascade`，比照 `menus.ts:138-140`                       |
-| `name`、`description`、`image`    | 同 `menu_item`                                         |      |                                                                    |
-| `suitable_for_diet` … `nutrition` | 同 `menu_item`（`menus.ts:144-165`），含兩個甜度 check |      | `available_modes` 不搬，留在門市                                   |
-| `suggested_price`                 | numeric(10,2)                                          | 是   | 建議售價；門市沒有自訂售價時使用                                   |
-| `price_specification`             | jsonb `PriceSpecification`（`menus.ts:197-202`）       | 是   | 品牌促銷價；只套用在跟隨品牌售價的門市（見「門市層級」的門市售價） |
-| `discontinued`                    | boolean default false                                  | 否   | 品牌「停止供應」，所有門市一起下架                                 |
-| `sort_order`                      | integer default 0                                      | 否   |                                                                    |
+| 欄位                              | 型別                                                   | 可空 | 說明                                                                               |
+| --------------------------------- | ------------------------------------------------------ | ---- | ---------------------------------------------------------------------------------- |
+| `id`                              | text PK                                                | 否   | 搬移時等於來源 `menu_item.id`                                                      |
+| `owner_organization_id`           | text → `organization`                                  | 是   | `on delete cascade`                                                                |
+| `catalog_section_id`              | text → `catalog_section`                               | 是   | `on delete cascade`，比照 `menus.ts:138-140`                                       |
+| `name`、`description`、`image`    | 同 `menu_item`                                         |      |                                                                                    |
+| `suitable_for_diet` … `nutrition` | 同 `menu_item`（`menus.ts:144-165`），含兩個甜度 check |      | `available_modes` 不搬，留在門市                                                   |
+| `drink_facts`                     | jsonb default `[]`                                     | 否   | 飲品各杯型整杯咖啡因、糖量與熱量的最高值；選項不另記，填的是含加料的最高值（#445） |
+| `ingredient_origins`              | jsonb                                                  | 是   | 茶、咖啡原料的原產地（國），依含量由高到低；不從食材推算                           |
+| `suggested_price`                 | numeric(10,2)                                          | 是   | 建議售價；門市沒有自訂售價時使用                                                   |
+| `price_specification`             | jsonb `PriceSpecification`（`menus.ts:197-202`）       | 是   | 品牌促銷價；只套用在跟隨品牌售價的門市（見「門市層級」的門市售價）                 |
+| `discontinued`                    | boolean default false                                  | 否   | 品牌「停止供應」，所有門市一起下架                                                 |
+| `sort_order`                      | integer default 0                                      | 否   |                                                                                    |
 
 索引：`owner_organization_id`、`catalog_section_id`。
 服務層規則：品項的分類必須是品牌分類，或與品項同一個擁有者的獨家分類。
@@ -152,7 +154,7 @@
 - **上架**＝有 `menu_item` 列且它的 `offer.availability` 不是 `Discontinued`。**下架**＝把 `availability` 設成 `Discontinued`，上架列、售價、工作站、食譜都保留，重新上架就是改回 `InStock`，id 不變（點餐菜單本來就據此隱藏，`menus-public.service.ts:50-54`、`:233`）。**移除上架列**是另一個動作，會讓該列的食譜失去綁定（`recipe.menu_item_id` set null，`inventory.ts:148-150`），重新上架會得到新的 id；介面上只在需要清理時提供（見問題 17）。
 - **下架權限**：設成 `Discontinued` 或從 `Discontinued` 改回，需要 `menu: ['update']`；只有 `itemAvailability` 的角色（`member`，`src/auth/permissions.ts:94-101`）只能在 `InStock` 與 `SoldOut` 之間切換，品項或選項已下架時不能改。兩個供應狀態端點與 PR 5c 的選項 `/availability` 都在服務檢查，不加欄位、不改 `permissions.ts`（見問題 17）。
 - **門市售價**＝`offer.price`，null 代表跟隨品牌，用 `catalog_item.suggested_price`。促銷價與售價來自同一個來源：
-  1. 門市自己的促銷價 `offer.price_specification` 在期間內就用它；
+  1. 門市自己的促銷價 `offer.price_specification` 在期間內、且不高於原價（`offer.price ?? suggested_price`）就用它；品牌調降建議售價後高於原價的，略過並在上架頁標示未套用；
   2. 否則 `offer.price` 有值就用它，品牌促銷不套用（避免品牌促銷價高於門市自訂的原價）；
   3. `offer.price` 為 null 時，品牌促銷價 `catalog_item.price_specification` 在期間內就用它，否則用 `suggested_price`。
 

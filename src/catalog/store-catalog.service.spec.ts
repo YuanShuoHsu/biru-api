@@ -203,9 +203,38 @@ describe('StoreCatalogService', () => {
       listed: true,
       offer: null,
       labels: UNDERIVABLE_LABELS,
+      promoPriceIgnored: false,
     });
     expect(byId.get('bagel')?.listing).toBeNull();
     expect(byId.get('local-tea')?.listing).toBeNull();
+  });
+
+  it('flags a promo price above the suggested price as ignored', async () => {
+    const ignoredWith = async (price: string) => {
+      await db
+        .update(offer)
+        .set({
+          priceSpecification: {
+            price,
+            validFrom: '2026-01-01',
+            validThrough: '2099-12-31',
+          },
+        })
+        .where(eq(offer.id, 'offer-americano'));
+      const { data } = await service.items(ORG, { limit: 100 });
+      return data.find(({ id }) => id === 'americano')?.listing
+        ?.promoPriceIgnored;
+    };
+
+    try {
+      expect(await ignoredWith('80.00')).toBe(false);
+      expect(await ignoredWith('95.00')).toBe(true);
+    } finally {
+      await db
+        .update(offer)
+        .set({ priceSpecification: null })
+        .where(eq(offer.id, 'offer-americano'));
+    }
   });
 
   it('derives the menu labels of a listing from the store’s recipe', async () => {

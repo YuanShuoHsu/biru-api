@@ -1214,7 +1214,7 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
 
 describe('OrderPricingService.quoteOrderItems', () => {
   it('每列回傳單價與小計，點不了的列回傳原因且不計入合計', async () => {
-    const service = createService([latte], [], { price: '100.25' });
+    const service = createService([latte], [], { price: '99.75' });
 
     await expect(
       service.quoteOrderItems(
@@ -1229,10 +1229,10 @@ describe('OrderPricingService.quoteOrderItems', () => {
     ).resolves.toEqual({
       items: [
         {
-          amount: '200.50',
+          amount: '199.50',
           prepaidDiscount: '0.00',
           unavailable: null,
-          unitPrice: '100.25',
+          unitPrice: '99.75',
         },
         {
           amount: null,
@@ -1244,17 +1244,17 @@ describe('OrderPricingService.quoteOrderItems', () => {
           unitPrice: null,
         },
         {
-          amount: '100.25',
+          amount: '99.75',
           prepaidDiscount: '0.00',
           unavailable: null,
-          unitPrice: '100.25',
+          unitPrice: '99.75',
         },
       ],
       ownCupCouponQuantity: 0,
       ownCupDiscount: '0.00',
       staffDiscount: null,
-      subtotal: '301.00',
-      total: '301.00',
+      subtotal: '299.00',
+      total: '299.00',
     });
   });
 

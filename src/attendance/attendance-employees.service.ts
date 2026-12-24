@@ -720,8 +720,9 @@ export class AttendanceEmployeesService {
             ),
           )
           .limit(1);
-        if (outsideShift || outsideRequest || outsideCase)
-          throw conflictError('employmentWindowConflict');
+        if (outsideShift) throw conflictError('employmentWindowConflict');
+        if (outsideRequest || outsideCase)
+          throw conflictError('employmentWindowRequestConflict');
         if (
           terminatedAt &&
           (dto.terminationReason === 'layoff' ||

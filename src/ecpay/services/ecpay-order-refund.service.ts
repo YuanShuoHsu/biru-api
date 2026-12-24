@@ -259,6 +259,7 @@ export class EcpayOrderRefundService {
     orderId: string,
     dto: CreateOrderRefundDto,
     operatorId?: string,
+    assertLocked?: (tx: Pick<DrizzleDB, 'select'>) => Promise<void>,
   ): Promise<OrderRefundDto> {
     const found = await this.findRefundableOrder(organizationSlug, orderId);
 
@@ -274,6 +275,7 @@ export class EcpayOrderRefundService {
         .for('update');
 
       if (!locked) throw notFoundError('orderNotFound');
+      await assertLocked?.(tx);
       if (!locked.paymentDate) throw conflictError('notPaid');
       if (locked.orderStatus === 'OrderReturned')
         throw conflictError('alreadyRefunded');
@@ -948,7 +950,12 @@ export class EcpayOrderRefundService {
     }
 
     const ambiguous = await this.db
-      .select({ id: refund.id, amount: refund.amount, orderId: refund.orderId })
+      .select({
+        id: refund.id,
+        amount: refund.amount,
+        orderId: refund.orderId,
+        reasonCode: refund.reasonCode,
+      })
       .from(refund)
       .where(
         and(
@@ -978,7 +985,7 @@ export class EcpayOrderRefundService {
   }
 
   private async reconcilePending(
-    pending: { amount: string; id: string; orderId: string }[],
+    pending: Pick<Refund, 'amount' | 'id' | 'orderId' | 'reasonCode'>[],
   ): Promise<{ id: string; orderId: string }[]> {
     if (!this.ecpayQueryCreditDetailService.isAvailable) return pending;
     if (Date.now() < this.rateLimitedUntil) return pending;
@@ -1013,11 +1020,9 @@ export class EcpayOrderRefundService {
     return unresolved;
   }
 
-  private async resolvePending(row: {
-    amount: string;
-    id: string;
-    orderId: string;
-  }): Promise<boolean> {
+  private async resolvePending(
+    row: Pick<Refund, 'amount' | 'id' | 'orderId' | 'reasonCode'>,
+  ): Promise<boolean> {
     const data = await this.db.query.order.findFirst({
       where: eq(order.id, row.orderId),
       with: { invoices: true },
@@ -1037,7 +1042,14 @@ export class EcpayOrderRefundService {
 
     const refunded =
       Number(row.amount) === Math.round(Number(found.total))
-        ? await this.finishFullRefund(found, value)
+        ? await this.finishFullRefund(
+            found,
+            value,
+            // 顧客以為已經取消，沒退成就要再退一次，不能當作沒取消而開始製作
+            row.reasonCode === 'customerSelfCancelled' &&
+              found.orderStatus === 'OrderProcessing' &&
+              !found.firedAt,
+          )
         : await this.isPartialRefundDone(row, value);
 
     if (refunded) {
@@ -1078,12 +1090,13 @@ export class EcpayOrderRefundService {
       tradeNo: string | null;
     },
     value: QueryCreditDetailEcpayValueDto,
+    resend: boolean,
   ): Promise<boolean | undefined> {
     const amount = Math.round(Number(found.total));
     const plan = planFullCardRefund(value, amount);
     if (plan === 'unclear') return undefined;
     if (plan === 'refunded') return true;
-    if (!isCaptureCancelled(value)) return false;
+    if (!resend && !isCaptureCancelled(value)) return false;
 
     if (
       !found.merchantTradeNo ||
