@@ -40,7 +40,11 @@ import type {
   EcpayIntegration,
 } from '../db/schema/ecpay-payment-attempts.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
-import { DEFAULT_LANGUAGE, type Language } from '../db/schema/enums.js';
+import {
+  type CancelReason,
+  DEFAULT_LANGUAGE,
+  type Language,
+} from '../db/schema/enums.js';
 import type { Invoice, InvoicePrintJob } from '../db/schema/invoices.js';
 import { invoice, invoicePrintJob } from '../db/schema/invoices.js';
 import type {
@@ -133,7 +137,10 @@ import {
   releasePrepaidTickets,
   reservePrepaidTickets,
 } from '../prepaid-plans/prepaid-redemptions.js';
-import { ORDER_STATUS_UPDATED_EVENT } from '../events/order-status-updated.event.js';
+import {
+  ORDER_STATUS_UPDATED_EVENT,
+  type OrderStatusUpdatedEvent,
+} from '../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
@@ -1838,6 +1845,7 @@ export class OrdersService {
     organizationSlug: string,
     orderIds: string[],
     toStatus: OrderStatus,
+    cancelReason?: CancelReason,
   ): Promise<AdminOrderResponseDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
 
@@ -1896,6 +1904,7 @@ export class OrdersService {
         [],
         changedOfferStock.has(current.id) ? new Set([org.id]) : undefined,
         firedOrders,
+        cancelReason,
       );
 
     return updated;
@@ -2015,6 +2024,7 @@ export class OrdersService {
     lowStock: LowStockReachedEvent[] = [],
     offerStockChanged = new Set<string>(),
     fired = new Set<string>(),
+    cancelReason?: CancelReason,
   ): void {
     for (const { id, sellerId, sharedCartId } of orders) {
       if (sharedCartId)
@@ -2027,7 +2037,8 @@ export class OrdersService {
         orderStatus: rule.toStatus,
         organizationId: sellerId,
         direction: rule.direction,
-      });
+        ...(cancelReason && { cancelReason }),
+      } satisfies OrderStatusUpdatedEvent);
 
       if (rule.recordsPayment)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: id });

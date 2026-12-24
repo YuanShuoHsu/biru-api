@@ -87,6 +87,25 @@ describe('OrderCancelNotificationsService', () => {
     });
   });
 
+  it('公休取消已有專屬的信，不重複通知；沒留 email 收不到那封信時才推播', async () => {
+    const cancelForStoreClosed = () =>
+      service.onStatusUpdated({
+        cancelReason: 'storeClosed',
+        orderId: 'o1',
+        orderStatus: 'OrderCancelled',
+        organizationId: 'org',
+      });
+
+    await cancelForStoreClosed();
+    expect(notify).not.toHaveBeenCalled();
+
+    await client.exec(
+      `update "order" set customer = '{"name":"客人"}' where id = 'o1'`,
+    );
+    await cancelForStoreClosed();
+    expect(notify).toHaveBeenCalledOnce();
+  });
+
   it('逾時未付款自動取消的不通知', async () => {
     await client.exec(
       `update "order" set payment_expired_at = now() where id = 'o1'`,
