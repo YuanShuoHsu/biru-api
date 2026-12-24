@@ -129,6 +129,7 @@
     "scheduledDailyHoursExceeded": "シフトと残業を合わせると、1 日の労働時間が 12 時間を超えます。",
     "settingsRequired": "オーナーが位置情報とIPを設定する必要があります。",
     "shiftError": "{shift}：{message}",
+    "shiftDraftsModified": "開いた後に変更・削除・公開された下書きがあります。再読み込みしてから、もう一度公開してください。",
     "shiftHasCorrection": "このシフトには承認済みの打刻修正があるため再申請できません。",
     "shiftHasRecords": "打刻または申請があるためシフトを取り消せません。",
     "shiftRequired": "この種類の申請にはシフトの指定が必要です。",
@@ -195,6 +196,7 @@
     "catalogModifierRuleOwnerMismatch": "ブランドのオプションに設定できる条件はブランドのオプションのみ、店舗限定オプションでは同じ店舗の限定グループのオプションも指定できます",
     "catalogModifierSpiceLevelRecommended": "次の商品がこのオプションの辛さをおすすめにしています：{names}。先にこれらの商品のおすすめの辛さを変更してください",
     "catalogModifierSpiceLevelTaken": "このグループには同じ辛さのオプションがすでにあります",
+    "catalogModifiersTooFew": "このグループは商品に紐付いており、オプションが最小選択数より少ないと商品を注文できなくなります。先にオプションを増やすか、最小選択数を減らすか、紐付けを解除してください",
     "catalogPromotionBlocked": "先に次の店舗限定項目をブランド項目に昇格してください：{names}",
     "catalogSectionHasItems": "このカテゴリにはまだ商品があります。先に移動または削除してください",
     "catalogSectionHasSubsections": "このカテゴリにはまだサブカテゴリがあります。先に移動または削除してください",
@@ -222,9 +224,11 @@
     "couponNotFound": "クーポンが見つかりません。削除された可能性があります",
     "currencyMixed": "選択した店舗の通貨が異なるため、1 枚のクーポンを共用できません。通貨ごとに別のクーポンを作成してください。",
     "expired": "クーポンコードの有効期限が切れています",
+    "firstPurchaseCompleted": "この特典は初回のご注文限定です",
     "fixedValueNotInteger": "定額割引は整数で入力してください",
     "grantExpired": "このクーポンは有効期限が切れているため、配布できません",
     "grantInactive": "このクーポンは無効になっているため、配布できません",
+    "grantNotNewCustomer": "この会員は初回のご注文が完了しているか、新規のお客様向け特典を使用済みのため、配布できません",
     "inUse": "このクーポンはすでにお客様が受け取ったか使用したため削除できません。無効化してください。",
     "issueMinSpendRequired": "金額達成特典には達成金額の設定が必要です",
     "itemScopeExclusiveTarget": "店舗限定の商品またはカテゴリを指定したクーポンは、その店舗のみに適用できます",
@@ -233,6 +237,7 @@
     "memberNotFound": "このメールアドレスの会員が見つかりません",
     "memberOnly": "このクーポンコードは会員限定です",
     "minSubtotal": "このクーポンコードは{amount}以上のご注文でご利用いただけます",
+    "newCustomerOfferUsed": "別のご注文で新規のお客様向け特典を使用済みです。お一人様1回限りです",
     "notApplicable": "このクーポンコードはカート内の商品には適用されません",
     "notApplicableHere": "このクーポンコードはこの店舗ではご利用いただけません",
     "notFound": "クーポンコードが無効です",
@@ -342,6 +347,8 @@
     "openedShelfLifeDaysOnSourcedIngredient": "元レシピから作る食材には開封後の保存日数を設定できません",
     "packageRequired": "元レシピのない食材には、包装の価格・内容量・単位を入力してください",
     "packageUnitIncompatible": "内容量の単位と在庫単位に互換性がありません",
+    "pieceUnitNotGram": "1個あたりの目安重量は、グラムで計量する食材にのみ設定できます",
+    "pieceUnpaired": "1個あたりの目安重量と個数の単位は一緒に設定してください",
     "priceHistoryNotFound": "この食材の価格履歴が見つかりません",
     "purchaseFieldsOnSourcedIngredient": "元レシピから作る食材には、包装の価格・内容量・仕入先を設定できません",
     "purchaseOrderEmailFailed": "発注書を仕入先にメール送信できませんでした。発注書は下書きのままです。しばらくしてからもう一度お試しください",
@@ -387,6 +394,7 @@
     "recipeModifierTaken": "このオプションにはすでにレシピがあります",
     "recipeNotFound": "レシピが見つかりません。削除された可能性があります",
     "recipePdf": {
+      "approximatePieces": "約 {count} {unit}",
       "costPerServing": "1人前の原価：{cost}",
       "empty": "レシピはまだありません",
       "grossMargin": "粗利率：{rate}",
@@ -646,6 +654,17 @@
     "notFound": "この前売り券プランが見つかりません",
     "planChanged": "このプランは変更されました。現在は有料 {paidQuantity} 枚・プレゼント {giftQuantity} 枚、1枚 TWD {unitPrice} です。確認してからもう一度購入してください",
     "unavailable": "この店舗では現在この前売り券プランを購入できません"
+  },
+  "promotions": {
+    "applicableOrganizationNotFound": "選択した店舗の一部が見つかりません。削除された可能性があります",
+    "exclusiveTarget": "店舗限定の商品やカテゴリーを指定する場合は、その店舗のみに適用できます",
+    "fixedValueNotInteger": "割引金額は整数で入力してください",
+    "notFound": "このプロモーションが見つかりません。削除された可能性があります",
+    "organizationClosed": "選択した店舗は閉店しているため、適用店舗に設定できません",
+    "percentageTooHigh": "割引率は 100 を超えることはできません",
+    "scheduleInvalid": "開始日時は終了日時より前にしてください",
+    "targetNotFound": "選択した商品またはカテゴリーが見つかりません。再読み込みしてからもう一度選択してください",
+    "targetsRequired": "対象の商品またはカテゴリーを選択してください"
   },
   "qrCards": {
     "scanForDrinkLabels": "飲料の表示情報はこちら",
@@ -1087,6 +1106,11 @@
     "tabletMemberGrantInvalid": "会員確認の有効期限が切れたか、使用済みです。もう一度会員を確認してください",
     "tabletMemberGrantCartChanged": "商品が変更されました。もう一度会員を確認してください",
     "tabletMemberApprovalNotFound": "この承認は期限切れか、すでに完了しています。タブレットで QR コードを再発行してください"
+  },
+  "users": {
+    "cannotResetOwnTwoFactor": "自分自身の2段階認証はリセットできません。別のプラットフォーム管理者に依頼してください",
+    "nothingToReset": "このアカウントには、リセットする2段階認証もパスキーもありません",
+    "userNotFound": "ユーザーが見つかりません"
   },
   "waitlist": {
     "guest": {

@@ -107,6 +107,17 @@ class OrderItemAddOnSnapshotDto {
   cupSeal?: CupSeal;
 }
 
+export class OrderItemPromotionSnapshotDto {
+  @ApiProperty() promotionId: string;
+  @ApiProperty({ description: '下單時的促銷名稱' }) promotionName: string;
+  @ApiProperty({ description: '折到的品項；可能是這行的某個加購' })
+  menuItemId: string;
+  @ApiProperty({
+    description: '每份比沒有這個促銷時少收的金額，已從 unitPrice 扣掉',
+  })
+  discount: string;
+}
+
 export class OrderItemResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() orderId: string;
@@ -118,6 +129,11 @@ export class OrderItemResponseDto {
       '用預購券抵掉的品項單價，不含在 unitPrice 裡；沒有用券時為 null',
   })
   prepaidUnitPrice?: string | null;
+  @ApiPropertyOptional({
+    description: '自動套用的促銷；沒有套用時為 null',
+    type: [OrderItemPromotionSnapshotDto],
+  })
+  promotions?: OrderItemPromotionSnapshotDto[] | null;
   @ApiPropertyOptional() priceCurrency?: string | null;
   @ApiProperty() orderQuantity: number;
   @ApiPropertyOptional({

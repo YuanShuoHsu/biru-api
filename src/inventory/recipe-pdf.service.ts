@@ -174,9 +174,19 @@ export class RecipePdfService {
       header();
       for (const material of entry.recipeIngredients) {
         const unit = unitOf(material.unitCode);
+        const pieces = material.approximatePieces;
         tableRow([
           localize(material.ingredientName, lang) ?? '',
-          `${quantity.format(Number(material.requiredQuantity))} ${unit}`,
+          [
+            `${quantity.format(Number(material.requiredQuantity))} ${unit}`,
+            pieces &&
+              t('approximatePieces', {
+                count: quantity.format(pieces.count),
+                unit: localize(pieces.unitText, lang) ?? '',
+              }),
+          ]
+            .filter(Boolean)
+            .join('\n'),
           ...(canReadPurchasing
             ? [
                 material.unitPrice == null

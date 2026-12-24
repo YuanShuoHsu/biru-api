@@ -32,6 +32,17 @@
     "title": "密码已更改，{name}！",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "on_two_factor_reset": {
+    "action_button": "设置两步验证",
+    "address": "{productName}",
+    "intro": "管理员已重置您 {productName} 账号的两步验证。身份验证器应用、备用码与所有通行密钥都已移除，并已登出所有设备。请重新登录，再次设置两步验证。",
+    "preheader": "管理员已重置您 {productName} 账号的两步验证。",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "security_notice": "如果您没有要求重置，请立即<a href=\"{support_url}\">联系客服</a>。",
+    "subject": "您的 {productName} 两步验证已重置",
+    "title": "两步验证已重置，{name}！",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "organization_invitation": {
     "action_button": "接受邀请",
     "address": "{organizationName}<br />{organizationAddress}",

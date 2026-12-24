@@ -70,7 +70,10 @@ import {
 import { CreateAttendanceAnnualLeaveDeferralDto } from './dto/create-attendance-annual-leave-deferral.dto.js';
 import { CreateAttendanceLeaveCaseDto } from './dto/create-attendance-leave-case.dto.js';
 import { SaveAttendanceLeaveBalanceDto } from './dto/save-attendance-leave-balance.dto.js';
-import { SaveAttendanceLeaveTypeDto } from './dto/save-attendance-leave-type.dto.js';
+import {
+  SaveAttendanceLeaveTypeDto,
+  UpdateAttendanceLeaveTypeDto,
+} from './dto/save-attendance-leave-type.dto.js';
 
 @ApiTags('attendance')
 @ApiParam({ name: 'organizationSlug', type: String })
@@ -222,7 +225,7 @@ export class AttendanceLeavesController {
     @Req() req: AuthRequest,
     @Session() session: UserSession,
     @Param('id') id: string,
-    @Body() dto: SaveAttendanceLeaveTypeDto,
+    @Body() dto: UpdateAttendanceLeaveTypeDto,
   ): Promise<AttendanceLeaveTypeResponseDto> {
     return this.attendanceLeavesService.saveLeaveType(
       actor(req, session),

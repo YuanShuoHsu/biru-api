@@ -32,6 +32,17 @@
     "title": "Password changed, {name}!",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "on_two_factor_reset": {
+    "action_button": "Set Up Two-Step Verification",
+    "address": "{productName}",
+    "intro": "An administrator reset two-step verification for your {productName} account. Your authenticator app, backup codes and all passkeys were removed, and you were signed out on every device. Sign in again and set up two-step verification.",
+    "preheader": "Two-step verification for your {productName} account was reset by an administrator.",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "security_notice": "If you did not ask for this reset, please <a href=\"{support_url}\">contact support</a> immediately.",
+    "subject": "Two-step verification for your {productName} account has been reset",
+    "title": "Two-step verification reset, {name}!",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "organization_invitation": {
     "action_button": "Accept Invitation",
     "address": "{organizationName}<br />{organizationAddress}",

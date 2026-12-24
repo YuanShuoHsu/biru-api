@@ -317,6 +317,41 @@ describe('RecipesService', () => {
     ).toEqual(['milk', 'beans']);
   });
 
+  it('材料列表與詳細資料依每個約重帶出約略個數，沒設定的食材為 null', async () => {
+    const unitText = { 'zh-TW': '顆' };
+    await db.insert(ingredient).values({
+      id: 'egg',
+      name: { 'zh-TW': '雞蛋' },
+      organizationId: ORG,
+      pieceUnitText: unitText,
+      pieceWeight: '55',
+      unitCode: 'GRM',
+    });
+    const { id: recipeId } = await service.create(ORG, {
+      menuItemId: null,
+      name: { 'zh-TW': '巴斯克蛋糕' },
+    });
+    const created = await service.createIngredient(recipeId, {
+      ingredientId: 'egg',
+      requiredQuantity: '160',
+    });
+    await service.createIngredient(recipeId, {
+      ingredientId: 'milk',
+      requiredQuantity: '150',
+    });
+
+    const approximatePieces = { count: 3, unitText };
+    expect(created).toMatchObject({ approximatePieces });
+    for (const materials of [
+      (await service.findAllIngredients(recipeId, {}, false)).data,
+      (await service.findOne(recipeId)).recipeIngredients,
+    ])
+      expect(materials).toMatchObject([
+        { ingredientId: 'egg', approximatePieces },
+        { ingredientId: 'milk', approximatePieces: null },
+      ]);
+  });
+
   it('空的更新不寫入，回傳現有的食譜與材料；找不到時回 404', async () => {
     const unchanged = await service.update('latte', {});
     expect(unchanged).toMatchObject({ id: 'latte', menuItemId: 'latte-item' });

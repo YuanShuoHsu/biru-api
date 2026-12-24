@@ -147,6 +147,7 @@ import {
   overtimeLimitViolation,
   plannedShiftSeconds,
   plannedWorkDays,
+  withPunchedIntervals,
 } from './overtime-limit.js';
 import { parseInterval, scheduledBreaks } from './shift-intervals.js';
 import { shiftStartDate, unfinishedShift } from './shift-queries.js';
@@ -867,20 +868,29 @@ export class AttendanceShiftsService {
   ) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const values = await this.prepareShifts(tx, actor, dtos);
-      if (dryRun)
-        return values.map((value) => ({
-          ...value,
-          status: 'scheduled' as const,
-          createdAt: new Date(),
-        }));
-      return this.insertShifts(
-        tx,
-        actor,
-        values,
-        dtos as unknown as Record<string, unknown>[],
-      );
+      return this.createShiftsIn(tx, actor, dtos, dryRun);
     });
+  }
+
+  async createShiftsIn(
+    tx: Transaction,
+    actor: AttendanceActor,
+    dtos: CreateAttendanceShiftDto[],
+    dryRun: boolean,
+  ) {
+    const values = await this.prepareShifts(tx, actor, dtos);
+    if (dryRun)
+      return values.map((value) => ({
+        ...value,
+        status: 'scheduled' as const,
+        createdAt: new Date(),
+      }));
+    return this.insertShifts(
+      tx,
+      actor,
+      values,
+      dtos as unknown as Record<string, unknown>[],
+    );
   }
 
   async copyWeek(
@@ -1202,26 +1212,29 @@ export class AttendanceShiftsService {
       platformDateString(new Date(nearbyFrom)),
       platformDateString(new Date(nearbyTo)),
     );
-    const existingShifts = await tx
-      .select({
-        id: attendanceShift.id,
-        employeeId: attendanceShift.employeeId,
-        startsAt: attendanceShift.startsAt,
-        endsAt: attendanceShift.endsAt,
-        breaks: attendanceShift.breaks,
-        paidBreak: attendanceShift.paidBreak,
-        dayKind: attendanceShift.dayKind,
-      })
-      .from(attendanceShift)
-      .where(
-        and(
-          inArray(attendanceShift.employeeId, employeeIds),
-          ne(attendanceShift.status, 'cancelled'),
-          excludeReplaced,
-          gte(attendanceShift.startsAt, new Date(nearbyFrom)),
-          lt(attendanceShift.startsAt, new Date(nearbyTo)),
+    const existingShifts = await withPunchedIntervals(
+      tx,
+      await tx
+        .select({
+          id: attendanceShift.id,
+          employeeId: attendanceShift.employeeId,
+          startsAt: attendanceShift.startsAt,
+          endsAt: attendanceShift.endsAt,
+          breaks: attendanceShift.breaks,
+          paidBreak: attendanceShift.paidBreak,
+          dayKind: attendanceShift.dayKind,
+        })
+        .from(attendanceShift)
+        .where(
+          and(
+            inArray(attendanceShift.employeeId, employeeIds),
+            ne(attendanceShift.status, 'cancelled'),
+            excludeReplaced,
+            gte(attendanceShift.startsAt, new Date(nearbyFrom)),
+            lt(attendanceShift.startsAt, new Date(nearbyTo)),
+          ),
         ),
-      );
+    );
     const existingShiftIds = existingShifts.map(({ id }) => id);
     const existingOvertime = existingShiftIds.length
       ? await tx
