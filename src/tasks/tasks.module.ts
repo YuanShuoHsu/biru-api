@@ -7,6 +7,7 @@ import { DeletedRecordsModule } from '../deleted-records/deleted-records.module.
 import { EquipmentModule } from '../equipment/equipment.module.js';
 import { ImagesModule } from '../images/images.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { LeaderboardsModule } from '../leaderboards/leaderboards.module.js';
 import { MemberTiersModule } from '../member-tiers/member-tiers.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PayrollModule } from '../payroll/payroll.module.js';
@@ -30,6 +31,7 @@ import { TasksService } from './tasks.service.js';
     EquipmentModule,
     ImagesModule,
     InventoryModule,
+    LeaderboardsModule,
     MemberTiersModule,
     OrdersModule,
     PayrollModule,

@@ -2878,6 +2878,13 @@
       "when": 1798134990170,
       "tag": "0410_customer_milestone",
       "breakpoints": true
+    },
+    {
+      "idx": 411,
+      "version": "7",
+      "when": 1798135545973,
+      "tag": "0411_leaderboard_settlement",
+      "breakpoints": true
     }
   ]
 }

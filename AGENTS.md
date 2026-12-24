@@ -89,7 +89,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/prepaid-plans/`：預購券（寄杯、餐券）：方案、購買、發行、核銷、退券與綠界票券通知
 - `src/promotions/`：自動促銷：平台管理員設定的品項折扣（會員限定、每週時段），門市只能查看
 - `src/member-tiers/`：會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`
-- `src/leaderboards/`：會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）與 `users/me/leaderboards`
+- `src/leaderboards/`：會員排行榜（消費金額、來店天數；品牌或門市、月份或歷來）、每月結算與 `users/me/leaderboards`
 - `src/banners/`：行銷 banner（公開讀取 + 管理員 CRUD）
 - `src/store-photos/`：門市照片（公開讀取 + 管理員 CRUD）
 - `src/images/`：圖片端點、S3 相容儲存上傳與孤兒清理（見 `src/images/AGENTS.md`）

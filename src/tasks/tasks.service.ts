@@ -18,6 +18,7 @@ import { InventoryNotificationsService } from '../inventory/inventory-notificati
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import { PurchaseOrdersService } from '../inventory/purchase-orders.service.js';
+import { LeaderboardSettlementService } from '../leaderboards/leaderboard-settlement.service.js';
 import { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
@@ -79,6 +80,7 @@ export class TasksService {
     private readonly reservationsService: ReservationsService,
     private readonly reservationNotificationsService: ReservationNotificationsService,
     private readonly reservationSlipsService: ReservationSlipsService,
+    private readonly leaderboardSettlementService: LeaderboardSettlementService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -186,6 +188,22 @@ export class TasksService {
       if (members) this.logger.log(`為 ${members} 位當月壽星發放生日券`);
     } catch (error) {
       this.logger.error('發放生日券失敗', error);
+    }
+  }
+
+  // 每天檢查上個月結算了沒，1 日當天失敗或停機時隔天補上
+  @Cron('10 0 * * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleLeaderboardSettlementCron() {
+    try {
+      const settled =
+        await this.leaderboardSettlementService.settlePreviousMonth();
+
+      if (settled) this.logger.log(`結算 ${settled} 個上個月的排行榜`);
+    } catch (error) {
+      this.logger.error('結算排行榜失敗', error);
     }
   }
 

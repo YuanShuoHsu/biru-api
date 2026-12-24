@@ -285,6 +285,7 @@ const userData = async (userId: string) => {
     memberTierHistory,
     customerSerials,
     customerMilestones,
+    leaderboardResults,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
@@ -381,6 +382,27 @@ const userData = async (userId: string) => {
       },
       orderBy: schema.customerMilestone.reachedAt,
     }),
+    db
+      .select({
+        organizationId: schema.leaderboardSettlement.organizationId,
+        period: schema.leaderboardSettlement.period,
+        board: schema.leaderboardSettlement.board,
+        rank: schema.leaderboardSnapshot.rank,
+        value: schema.leaderboardSnapshot.value,
+      })
+      .from(schema.leaderboardSnapshot)
+      .innerJoin(
+        schema.leaderboardSettlement,
+        eq(
+          schema.leaderboardSettlement.id,
+          schema.leaderboardSnapshot.settlementId,
+        ),
+      )
+      .where(eq(schema.leaderboardSnapshot.userId, userId))
+      .orderBy(
+        schema.leaderboardSettlement.period,
+        schema.leaderboardSettlement.board,
+      ),
   ]);
 
   const employeeIds = employees.map(({ id }) => id);
@@ -461,6 +483,7 @@ const userData = async (userId: string) => {
     memberTierHistory,
     customerSerials,
     customerMilestones,
+    leaderboardResults,
     coupons,
     waitlistTickets,
     reservations,

@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
+import type { LeaderboardBoard } from '../../db/schema/leaderboards.js';
 import {
   leaderboardDisplayEnum,
   type LeaderboardDisplay,
@@ -9,7 +10,6 @@ import { LeaderboardIdentityDto } from './leaderboard-profile.dto.js';
 import {
   LEADERBOARD_BOARDS,
   LEADERBOARD_SCOPES,
-  type LeaderboardBoard,
   type LeaderboardScope,
 } from './leaderboard-query.dto.js';
 
