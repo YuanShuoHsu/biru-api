@@ -117,6 +117,7 @@
       "correction": "punch correction",
       "overtime": "overtime",
       "cancellation": "leave cancellation",
+      "overtimeCancellation": "overtime cancellation",
       "extraWork": "time outside schedule",
       "parentalReturn": "early return"
     },

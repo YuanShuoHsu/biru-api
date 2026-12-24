@@ -117,6 +117,7 @@
       "correction": "출퇴근 정정",
       "overtime": "초과 근무",
       "cancellation": "휴가 취소",
+      "overtimeCancellation": "초과 근무 취소",
       "extraWork": "근무표 밖 시간",
       "parentalReturn": "조기 복직"
     },

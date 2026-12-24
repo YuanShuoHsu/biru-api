@@ -96,6 +96,7 @@
     "overlappingOvertimeExtensions": "延長工時期間不可重疊，每期為連續 3 個月。",
     "overlappingShift": "班次與既有排班重疊，請調整時間。",
     "overtimeAgreementRequired": "尚未取得工會或勞資會議同意延長工時，不得安排加班或休息日出勤；請先在出勤設定填寫同意日。",
+    "overtimeStarted": "加班已開始，不能取消。",
     "parentalChildExists": "此員工已有相同識別編號的子女資料，請選用既有資料。",
     "parentalChildInUse": "此子女資料已被事件假額度使用，無法刪除。",
     "parentalChildMismatch": "子女資料與員工或出生日期不符。",
@@ -563,7 +564,7 @@
     "idempotencyConflict": "訂單內容已變更，請再送出一次。",
     "inStoreQrCodeRequired": "請掃描店內的 QR code 點餐",
     "invalidTable": "桌號 QR code 無效，請重新掃描桌上的 QR code",
-    "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印明細",
+    "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印",
     "invoicePrinterOffline": "發票印表機離線，請確認電源與網路後再試一次",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限購 {maxValue} 份，你今天已買 {purchased} 份，還可以買 {remaining} 份",
     "menuChanged": "菜單已更新，請重新確認購物車內容",
@@ -606,7 +607,7 @@
     "prepaidTicketMembersOnly": "請先登入會員，才能使用寄杯或餐券",
     "prepaidTicketsInsufficient": "「{name}」可用的券不夠，請減少用券的份數",
     "qrCardPdfTooLong": "門市名稱太長，QR code 放不進卡片，請縮短門市名稱後再試",
-    "qrCardPdfUnsupportedCharacter": "QR 卡片 PDF 無法印出這些字元：{text}，請修改後再試",
+    "qrCardPdfUnsupportedCharacter": "QR 卡片無法印出這些字元：{text}，請修改後再試",
     "statusChanged": "訂單狀態已變更，請重新整理後再試",
     "tableNumberOutOfRange": "桌號必須介於 1 到門市內用桌數之間"
   },
@@ -641,6 +642,7 @@
     "unavailable": "這間門市目前不能購買這個預購券方案"
   },
   "qrCards": {
+    "scanForDrinkLabels": "掃描此處可獲得標示資訊",
     "scanToJoinWaitlist": "掃描 QR code 取號候位",
     "scanToOrder": "掃描 QR code 開始點餐",
     "table": "桌號 {tableNumber}",
@@ -1064,7 +1066,10 @@
     "tabletPairingNotFound": "找不到配對請求或已過期，請在平板上重新產生代碼",
     "tabletNotFound": "找不到平板或已解除綁定",
     "tabletNotPaired": "這台平板尚未綁定，請重新綁定",
-    "tabletPurposeNotAllowed": "這台平板不能用於這項操作"
+    "tabletPurposeNotAllowed": "這台平板不能用於這項操作",
+    "tabletMemberGrantInvalid": "會員確認已失效，請重新確認會員",
+    "tabletMemberGrantCartChanged": "餐點已變更，請重新確認會員",
+    "tabletMemberApprovalNotFound": "這筆核准已過期或已完成，請在平板上重新產生 QR code"
   },
   "waitlist": {
     "guest": {
