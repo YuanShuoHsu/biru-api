@@ -637,6 +637,7 @@
     "unavailable": "這間門市目前不能購買這個預購券方案"
   },
   "qrCards": {
+    "scanForDrinkLabels": "掃描此處可獲得標示資訊",
     "scanToJoinWaitlist": "掃描 QR code 取號候位",
     "scanToOrder": "掃描 QR code 開始點餐",
     "table": "桌號 {tableNumber}",

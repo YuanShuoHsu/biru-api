@@ -8,7 +8,7 @@ import type { QrCard } from './qr-cards.service.js';
 const TOKEN = 'k3J9sLxQ2vN7bTfYwR8mZcHdPq5uEaGi1oS4tXyVnB0';
 
 const card: QrCard = {
-  instruction: '掃描 QR code 開始點餐',
+  instruction: '掃描 QR code 開始點餐\n掃描此處可獲得標示資訊',
   subtitle: '桌號 12',
   title: '內用',
   url: `https://www.birucoffee.com/order/dine-in/dayuan?tableNumber=12&tableToken=${TOKEN}`,
@@ -90,10 +90,30 @@ describe('createQrCardSlips', () => {
   });
 
   it.each([
-    ['en', 'Biru Coffee', 'Meow-thru', 'Scan the QR code to order'],
-    ['ja', '碧露コーヒー', 'ニャンスルー', 'QRコードを読み取って注文'],
-    ['ko', '비루 커피', '냥스루', 'QR 코드를 스캔해 주문하세요'],
-    ['zh-CN', '碧露咖啡', '猫速通', '扫描二维码开始点餐'],
+    [
+      'en',
+      'Biru Coffee',
+      'Meow-thru',
+      'Scan the QR code to order\nScan here for drink label info\n掃描此處可獲得標示資訊',
+    ],
+    [
+      'ja',
+      '碧露コーヒー',
+      'ニャンスルー',
+      'QRコードを読み取って注文\n飲料の表示情報はこちら\n掃描此處可獲得標示資訊',
+    ],
+    [
+      'ko',
+      '비루 커피',
+      '냥스루',
+      'QR 코드를 스캔해 주문하세요\n여기에서 음료 표시 정보를 확인하세요\n掃描此處可獲得標示資訊',
+    ],
+    [
+      'zh-CN',
+      '碧露咖啡',
+      '猫速通',
+      '扫描二维码开始点餐\n扫描此处可获得标示信息\n掃描此處可獲得標示資訊',
+    ],
   ] as const)(
     'draws %s text itself instead of relying on the printer fonts',
     (lang, storeName, title, instruction) => {

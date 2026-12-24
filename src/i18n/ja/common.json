@@ -637,6 +637,7 @@
     "unavailable": "この店舗では現在この前売り券プランを購入できません"
   },
   "qrCards": {
+    "scanForDrinkLabels": "飲料の表示情報はこちら",
     "scanToJoinWaitlist": "QRコードを読み取って順番待ちに登録",
     "scanToOrder": "QRコードを読み取って注文",
     "table": "テーブル {tableNumber}",

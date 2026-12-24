@@ -637,6 +637,7 @@
     "unavailable": "该门店目前不能购买此预购券方案"
   },
   "qrCards": {
+    "scanForDrinkLabels": "扫描此处可获得标示信息",
     "scanToJoinWaitlist": "扫描二维码排队取号",
     "scanToOrder": "扫描二维码开始点餐",
     "table": "桌号 {tableNumber}",

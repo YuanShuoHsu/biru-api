@@ -160,6 +160,24 @@ describe('QrCardPdfService', () => {
     );
   });
 
+  it('says in Chinese under the ordering QR codes that they lead to the drink labels', async () => {
+    const cards = new QrCardsService(db, i18n, configService);
+    const store = await cards.storeOf('org-1');
+
+    for (const lang of languagesEnum.enumValues) {
+      for (const { instruction } of [
+        cards.dineInTable(store, 1, lang),
+        cards.orderMode(store, 'counter', lang),
+        cards.orderMode(store, 'driveThru', lang),
+      ]) {
+        const lines = instruction.split('\n');
+        expect(lines).toHaveLength(lang === 'zh-TW' ? 2 : 3);
+        expect(lines.at(-1)).toBe('掃描此處可獲得標示資訊');
+      }
+      expect(cards.waitlist(store, lang).instruction).not.toContain('\n');
+    }
+  });
+
   it.each([
     ['a table past the table count', 4, 3],
     ['table 0', 0, 3],

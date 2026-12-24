@@ -637,6 +637,7 @@
     "unavailable": "This prepaid plan cannot be bought at this store right now"
   },
   "qrCards": {
+    "scanForDrinkLabels": "Scan here for drink label info",
     "scanToJoinWaitlist": "Scan the QR code to join the waitlist",
     "scanToOrder": "Scan the QR code to order",
     "table": "Table {tableNumber}",

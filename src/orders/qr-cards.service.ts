@@ -29,6 +29,10 @@ import {
   type ModeTokenOrderMode,
 } from './order-qr-token.js';
 
+// 飲料標示在點餐頁，QR code 上方或下方要以中文註明「掃描此處可獲得標示資訊」或等同意義字樣
+// https://www.mohw.gov.tw/dl-77733-4fa783c8-9a5a-4c54-a991-d10339576237.html
+const LEGAL_LANGUAGE: Language = 'zh-TW';
+
 export type QrCard = {
   title: string;
   subtitle?: string;
@@ -105,7 +109,7 @@ export class QrCardsService {
         tableNumber: String(table),
         tableToken: dineInTableToken(store.id, store.secret, table),
       }),
-      instruction: this.t('qrCards.scanToOrder', lang),
+      instruction: this.orderInstruction(lang),
       wifi: [
         store.ssid && this.t('qrCards.wifiName', lang, { ssid: store.ssid }),
         store.ssid &&
@@ -125,7 +129,7 @@ export class QrCardsService {
       url: this.orderUrl(store.slug, ORDER_PAGE_MODES[mode], {
         modeToken: orderModeToken(store.id, store.secret, mode),
       }),
-      instruction: this.t('qrCards.scanToOrder', lang),
+      instruction: this.orderInstruction(lang),
     };
   }
 
@@ -135,6 +139,16 @@ export class QrCardsService {
       url: `${this.configService.getOrThrow<string>('NEXT_URL')}/api/organizations/${encodeURIComponent(store.slug)}/waitlist/qr?${new URLSearchParams({ token: waitlistQrToken(store.id, store.secret) })}`,
       instruction: this.t('qrCards.scanToJoinWaitlist', lang),
     };
+  }
+
+  private orderInstruction(lang: Language) {
+    const labelLines = new Set(
+      [lang, LEGAL_LANGUAGE].map((language) =>
+        this.t('qrCards.scanForDrinkLabels', language),
+      ),
+    );
+
+    return [this.t('qrCards.scanToOrder', lang), ...labelLines].join('\n');
   }
 
   private t(
