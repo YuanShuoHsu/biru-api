@@ -1167,6 +1167,11 @@ export type I18nTranslations = {
         "storePhotos": {
             "storePhotoNotFound": string;
         };
+        "memberBarcodes": {
+            "memberBarcodeInvalid": string;
+            "memberBarcodeExpired": string;
+            "memberBarcodeUsed": string;
+        };
         "tablets": {
             "tabletPairingCodeInvalid": string;
             "tabletPairingNotFound": string;

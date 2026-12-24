@@ -2759,6 +2759,13 @@
       "when": 1798050167800,
       "tag": "0393_catalog_item_drink_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 394,
+      "version": "7",
+      "when": 1798050167801,
+      "tag": "0394_member_barcode",
+      "breakpoints": true
     }
   ]
 }
