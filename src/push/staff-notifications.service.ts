@@ -6,7 +6,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { and, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 
 import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
-import { DAY_MS, PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
+import { DAY_MS, platformClock } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
 import { notBanned } from '../common/utils/users.js';
@@ -34,6 +34,10 @@ import {
   ORDER_STATUS_UPDATED_EVENT,
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
+import {
+  RESERVATION_SLIP_VOIDED_EVENT,
+  type ReservationSlipVoidedEvent,
+} from '../events/reservation-slip-voided.event.js';
 import { localize } from '../menus/menus-public.service.js';
 import { PrintersService } from '../printers/printers.service.js';
 import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
@@ -190,11 +194,7 @@ export class StaffNotificationsService {
           args: {
             organizationName: name,
             tableNumbers: tableNumbers.join('＋'),
-            time: new Intl.DateTimeFormat('en-GB', {
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: PLATFORM_TIMEZONE,
-            }).format(startAt),
+            time: platformClock(startAt),
           },
           path: `/reservations?${organizationQuery(slug)}`,
           tag: `reservation-table-in-use:${id}`,
@@ -205,6 +205,39 @@ export class StaffNotificationsService {
     }
 
     return inUse.length;
+  }
+
+  @OnEvent(RESERVATION_SLIP_VOIDED_EVENT, { async: true })
+  async onReservationSlipVoided({
+    organizationId,
+    reservationId,
+    startAt,
+    tableNumbers,
+  }: ReservationSlipVoidedEvent): Promise<void> {
+    try {
+      const { name, slug } = (
+        await this.organizationsById([organizationId])
+      ).get(organizationId)!;
+      await this.push(
+        organizationId,
+        'onShift',
+        {
+          title: 'push.staff_reservation_slip_voided.title',
+          body: 'push.staff_reservation_slip_voided.body',
+          args: {
+            organizationName: name,
+            tableNumbers: tableNumbers.join('＋'),
+            time: platformClock(startAt),
+          },
+          path: `/reservations?${organizationQuery(slug)}`,
+          tag: `reservation-slip-voided:${reservationId}`,
+          ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+        },
+        { reservation: ['read'] },
+      );
+    } catch (error) {
+      this.logger.error(error);
+    }
   }
 
   @OnEvent(ORDER_STATUS_UPDATED_EVENT, { async: true })

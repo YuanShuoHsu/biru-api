@@ -539,6 +539,50 @@ describe('ReservationsService（PGlite）', () => {
     });
   });
 
+  describe('已印出的預約小單', () => {
+    const bookPrinted = async () => {
+      const { id } = await book('2026-12-20T12:00');
+      await client.query(
+        `insert into reservation_print_job (id, organization_id, reservation_id, status) values ('job', 'org', $1, 'printed')`,
+        [id],
+      );
+
+      return id;
+    };
+    const voided = () =>
+      emit.mock.calls
+        .filter(([event]) => event === 'reservation.slipVoided')
+        .map(([, payload]) => payload);
+
+    it.each([
+      ['改人數', { partySize: 3 }],
+      ['改成遮罩後不同的姓名', { name: '陳小明' }],
+    ])('%s時請店員收掉', async (_, changes) => {
+      const id = await bookPrinted();
+
+      await service.update('biru', 'u1', id, changes);
+
+      expect(voided()).toEqual([
+        {
+          organizationId: 'org',
+          reservationId: id,
+          startAt: at('2026-12-20T12:00'),
+          tableNumbers: [1],
+        },
+      ]);
+    });
+
+    it('取消時請店員收掉；小單上的內容沒變時不用', async () => {
+      const id = await bookPrinted();
+
+      await service.update('biru', 'u1', id, { name: '王大明', note: '靠窗' });
+      expect(voided()).toEqual([]);
+
+      await service.cancel('biru', 'u1', id);
+      expect(voided()).toHaveLength(1);
+    });
+  });
+
   it('結束滿 30 天後清除姓名、電話、備註與異動紀錄中的同欄位', async () => {
     const { id } = await book('2026-12-20T12:00');
     await book('2026-12-20T15:00', { userId: 'u2' });

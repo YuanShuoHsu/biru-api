@@ -20,6 +20,10 @@ import {
 } from '../db/schema/reservations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
+  RESERVATION_SLIP_VOIDED_EVENT,
+  type ReservationSlipVoidedEvent,
+} from '../events/reservation-slip-voided.event.js';
+import {
   RESERVATION_UPDATED_EVENT,
   type ReservationChange,
   type ReservationUpdatedEvent,
@@ -42,6 +46,10 @@ import {
   LATE_HOLD_MINUTES,
   TABLE_IN_USE_NOTICE_MINUTES,
 } from './reservation-rules.js';
+import {
+  ReservationSlipsService,
+  voidReservationSlips,
+} from './reservation-slips.service.js';
 import {
   isOverdue,
   type StaffReservationStatus,
@@ -69,6 +77,7 @@ export class AdminReservationsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly eventEmitter: EventEmitter2,
+    private readonly reservationSlipsService: ReservationSlipsService,
   ) {}
 
   private emit(
@@ -80,6 +89,10 @@ export class AdminReservationsService {
       organizationId,
       reservationId: id,
     } satisfies ReservationUpdatedEvent);
+  }
+
+  private emitSlipVoided(voided: ReservationSlipVoidedEvent | null): void {
+    if (voided) this.eventEmitter.emit(RESERVATION_SLIP_VOIDED_EVENT, voided);
   }
 
   async findDay(
@@ -110,6 +123,9 @@ export class AdminReservationsService {
       ),
       findTablesInUse(this.db, [organizationId], now),
     ]);
+    const slips = await this.reservationSlipsService.findStatuses(
+      reservations.map(({ id }) => id),
+    );
     const closed = closedBySpecialHours(
       org?.openingHours ?? null,
       specialHours,
@@ -136,6 +152,8 @@ export class AdminReservationsService {
           phoneNumber: row.phoneNumber,
           seatedAt: row.seatedAt,
           serviceDate: row.serviceDate,
+          slipStatus:
+            row.status === 'booked' ? (slips.get(row.id) ?? null) : null,
           startAt: row.startAt,
           status: row.status,
           tableInUse: isTableInUse({ ...row, tableNumbers }),
@@ -230,11 +248,16 @@ export class AdminReservationsService {
     status: StaffReservationStatus,
   ): Promise<void> {
     const now = new Date();
-    await this.db
+    const voided = await this.db
       .transaction(async (tx) => {
         const locked = await this.lock(tx, organizationId, id);
         if (!staffTransitions(locked, now).includes(status))
           throw conflictError('reservationTransitionInvalid');
+
+        const voided =
+          status === 'cancelled' || status === 'noShow'
+            ? await voidReservationSlips(tx, id)
+            : null;
 
         await tx
           .update(reservation)
@@ -251,13 +274,50 @@ export class AdminReservationsService {
             status,
           })
           .where(eq(reservation.id, id));
+
+        return voided;
       })
       .catch(rejectTaken);
 
+    this.emitSlipVoided(voided);
     this.emit(status === 'booked' ? 'restored' : status, {
       id,
       organizationId,
     });
+  }
+
+  /** 臨時公休取消訂位，客人不記點；已經不是已訂位時回傳 false */
+  async cancelForStoreClosed(
+    organizationId: string,
+    id: string,
+  ): Promise<boolean> {
+    const now = new Date();
+    const cancelled = await this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(reservation)
+        .set({
+          cancelledAt: now,
+          cancelReason: 'storeClosed',
+          endedAt: now,
+          status: 'cancelled',
+        })
+        .where(
+          and(
+            eq(reservation.id, id),
+            eq(reservation.organizationId, organizationId),
+            eq(reservation.status, 'booked'),
+          ),
+        )
+        .returning({ id: reservation.id });
+
+      return updated && { slipVoided: await voidReservationSlips(tx, id) };
+    });
+    if (!cancelled) return false;
+
+    this.emitSlipVoided(cancelled.slipVoided);
+    this.emit('cancelled', { id, organizationId });
+
+    return true;
   }
 
   async move(
@@ -265,7 +325,7 @@ export class AdminReservationsService {
     id: string,
     tableNumbers: number[],
   ): Promise<void> {
-    await this.db
+    const voided = await this.db
       .transaction(async (tx) => {
         const { endAt, startAt, status } = await this.lock(
           tx,
@@ -288,6 +348,7 @@ export class AdminReservationsService {
         if (known.length !== tableNumbers.length)
           throw badRequestError('reservationTableUnknown');
 
+        const voided = await voidReservationSlips(tx, id);
         await tx
           .delete(reservationTable)
           .where(eq(reservationTable.reservationId, id));
@@ -306,9 +367,12 @@ export class AdminReservationsService {
           .update(reservation)
           .set({ tableInUseNotifiedAt: null })
           .where(eq(reservation.id, id));
+
+        return status === 'booked' ? voided : null;
       })
       .catch(rejectTaken);
 
+    this.emitSlipVoided(voided);
     this.emit('moved', { id, organizationId });
   }
 
