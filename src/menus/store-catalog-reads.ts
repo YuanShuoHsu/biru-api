@@ -28,7 +28,7 @@ import { orderModeEnum } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { toModifierRules, type ModifierRules } from './modifier-rules.js';
-import { activePromoPrice } from './store-price.js';
+import { activePromoPrice, storePriceSpecification } from './store-price.js';
 
 type Db = Pick<DrizzleDB, 'query' | 'select'>;
 type Select = Pick<DrizzleDB, 'select'>;
@@ -93,18 +93,20 @@ export const listedOffer = <Row extends Offer>(
   row: Row,
   catalogRow: CatalogPrice,
   at: Date,
-): Row =>
-  row.price === null
-    ? {
-        ...row,
-        price: nestedNumeric(catalogRow.suggestedPrice),
-        priceSpecification:
-          activePromoPrice(row.priceSpecification, at) === null &&
-          activePromoPrice(catalogRow.priceSpecification, at) !== null
-            ? catalogRow.priceSpecification
-            : (row.priceSpecification ?? catalogRow.priceSpecification),
-      }
-    : row;
+): Row => {
+  const priceSpecification = storePriceSpecification(row, catalogRow);
+  if (row.price !== null) return { ...row, priceSpecification };
+
+  return {
+    ...row,
+    price: nestedNumeric(catalogRow.suggestedPrice),
+    priceSpecification:
+      activePromoPrice(priceSpecification, at) === null &&
+      activePromoPrice(catalogRow.priceSpecification, at) !== null
+        ? catalogRow.priceSpecification
+        : (priceSpecification ?? catalogRow.priceSpecification),
+  };
+};
 
 export const loadModifierOverrides = async (
   db: Db,
