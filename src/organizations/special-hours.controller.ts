@@ -113,7 +113,7 @@ export class SpecialHoursController {
   @ApiOkResponse({ type: SpecialHoursProcessResponseDto })
   @ApiOperation({
     summary:
-      '取消並通知預覽中仍受影響的項目：綠界付款的自取訂單全額退款並寄信、未付款的取消、今天的候位號碼取消並寄信；逐筆回傳結果，失敗的維持原狀可再送一次',
+      '取消並通知預覽中仍受影響的項目：綠界付款的自取訂單全額退款並寄信、未付款的取消並寄信、今天的候位號碼取消並寄信；逐筆回傳結果，失敗的維持原狀可再送一次',
   })
   processAffected(
     @Param('organizationSlug') organizationSlug: string,

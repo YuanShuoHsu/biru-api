@@ -324,6 +324,73 @@ describe('預購券的報表與會員查詢', () => {
       ]);
     });
 
+    it('標出發券狀態，等待綠界發行與已改為退款的不能退', async () => {
+      await buy('issued');
+      for (const id of [
+        'issuing',
+        'requested',
+        'failed',
+        'refunding',
+        'refunded',
+      ])
+        await buy(id, { issued: false });
+      await client.exec(
+        `update prepaid_purchase set issue_error = null where order_id = 'issuing';
+         update prepaid_purchase set issue_requested_at = now() where order_id = 'requested';`,
+      );
+      await refund('refunding', [], '2026-12-01', 'pending');
+      await refund('refunded', [], '2026-12-01');
+      await client.exec(
+        `update prepaid_purchase set refund_id = 'refund-' || order_id where order_id in ('refunding', 'refunded')`,
+      );
+
+      const { data } = await purchases.findAll('a');
+
+      expect(
+        Object.fromEntries(
+          data.map(({ issueStatus, orderId, refundable }) => [
+            orderId,
+            [issueStatus, refundable],
+          ]),
+        ),
+      ).toEqual({
+        failed: ['failed', true],
+        issued: ['issued', true],
+        issuing: ['issuing', false],
+        refunded: ['refunded', false],
+        refunding: ['refunding', false],
+        requested: ['issuing', false],
+      });
+      expect(
+        await idsOf('a', {
+          filterField: 'issueStatus',
+          filterOperator: 'is',
+          filterValue: 'issuing',
+        }),
+      ).toEqual(['requested', 'issuing']);
+      expect(
+        await idsOf('a', { quickFilterEnums: ['issueStatus:refunded'] }),
+      ).toEqual(['refunded']);
+    });
+
+    it('可以用方案名稱篩選與搜尋', async () => {
+      await buy('buy');
+
+      for (const [name, ids] of [
+        ['寄杯', ['buy']],
+        ['餐券', []],
+      ] as const) {
+        expect(await idsOf('a', { quickFilterValue: name })).toEqual(ids);
+        expect(
+          await idsOf('a', {
+            filterField: 'planName',
+            filterOperator: 'contains',
+            filterValue: name,
+          }),
+        ).toEqual(ids);
+      }
+    });
+
     it('可以搜尋、篩選與排序；會員帳號不在時仍列出', async () => {
       await buy('one');
       await buy('two', { paidAt: '2026-10-06', userId: 'bob' });

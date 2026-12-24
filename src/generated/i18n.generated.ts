@@ -125,6 +125,7 @@ export type I18nTranslations = {
             "attendanceLeaveBalanceExportTooLarge": string;
             "attendanceLeaveCaseExportTooLarge": string;
             "attendanceParentalReturnExportTooLarge": string;
+            "attendanceSettingsModified": string;
             "attendanceShiftExportTooLarge": string;
             "availabilityDateOutOfRange": string;
             "belowMinimumWorkingAge": string;
@@ -153,6 +154,7 @@ export type I18nTranslations = {
             "employmentInsuranceIneligible": string;
             "employmentInsuranceRequired": string;
             "employmentWindowConflict": string;
+            "employmentWindowRequestConflict": string;
             "foreignTaxIdentityRequired": string;
             "futureCorrection": string;
             "futureRecordDate": string;
@@ -747,6 +749,7 @@ export type I18nTranslations = {
             "catalogItemNotFound": string;
             "inUse": string;
             "notFound": string;
+            "planChanged": string;
             "unavailable": string;
         };
         "qrCards": {
@@ -811,10 +814,13 @@ export type I18nTranslations = {
             "allowanceExceeded": string;
             "alreadyRefunded": string;
             "autoCaptureInProgress": string;
+            "cancelDeadlinePassed": string;
+            "cancelFailed": string;
             "cardRefundUnavailable": string;
             "invalidAmount": string;
             "itemNotInOrder": string;
             "noEcpayTransaction": string;
+            "notCancellable": string;
             "notPaid": string;
             "notRefundable": string;
             "nothingToRefund": string;
@@ -1404,8 +1410,10 @@ export type I18nTranslations = {
             "subject": string;
             "title": string;
             "intro": string;
+            "intro_prepaid": string;
             "payment_hint": string;
             "reorder_hint": string;
+            "reorder_hint_prepaid": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;
@@ -1752,6 +1760,7 @@ export type I18nTranslations = {
         "order_cancelled": {
             "title": string;
             "body": string;
+            "body_prepaid": string;
         };
         "order_refunded": {
             "title": string;

@@ -34,7 +34,8 @@ describe('WaitlistService.erasePersonalData', () => {
          ('old-waiting', 'store', '2026-01-01', 'A', 4, 2, 'Dee', '+886912345670', null, 'zh-TW', 'waiting', null, now() - interval '40 days', null);
        insert into audit_log (id, actor_name, actor_email, organization_id, resource, resource_id, action, changes, created_at) values
          ('audit-old', 'Owner', 'owner@example.com', 'store', 'waitlistTicket', 'old-seated', 'update', '{"name":{"before":"Amy","after":"Amy Lee"},"partySize":{"before":2,"after":3}}', now()),
-         ('audit-recent', 'Owner', 'owner@example.com', 'store', 'waitlistTicket', 'recently-ended', 'update', '{"name":{"before":"Cy","after":"Cyd"}}', now());`,
+         ('audit-recent', 'Owner', 'owner@example.com', 'store', 'waitlistTicket', 'recently-ended', 'update', '{"name":{"before":"Cy","after":"Cyd"}}', now()),
+         ('audit-recent-created', 'Owner', 'owner@example.com', 'store', 'waitlistTicket', 'recently-ended', 'create', '{"idempotencyFingerprint":{"before":null,"after":"hash"},"partySize":{"before":null,"after":2}}', now());`,
     );
   }, 60_000);
 
@@ -87,6 +88,10 @@ describe('WaitlistService.erasePersonalData', () => {
       {
         id: 'audit-recent',
         changes: { name: { before: 'Cy', after: 'Cyd' } },
+      },
+      {
+        id: 'audit-recent-created',
+        changes: { partySize: { before: null, after: 2 } },
       },
     ]);
 

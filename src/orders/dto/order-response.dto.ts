@@ -278,6 +278,19 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
 ] as const) {
   @ApiProperty({
     description:
+      '下單者可以自行取消到什麼時候；不能自行取消（不是預約自取、付款方式不能自動退款、已過截止時間、已開始製作、有退款紀錄，或查詢者不是下單者）時為 null',
+    nullable: true,
+    type: Date,
+  })
+  cancellableUntil: Date | null;
+
+  @ApiProperty({
+    description: '下單者已自行取消，還在確認款項是否退回',
+  })
+  cancellationPending: boolean;
+
+  @ApiProperty({
+    description:
       '現金由誰收：cashDevice 為現金機台，staff 為店員（門市沒有登記現金機台）。不是付現，或門市的現金機台都停用時為 null',
     enum: cashCollectors,
     enumName: 'CashCollector',

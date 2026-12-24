@@ -212,6 +212,7 @@ export class SpecialHoursService {
         organizationSlug,
         [id],
         'OrderCancelled',
+        'storeClosed',
       );
 
       return 'cancelled';

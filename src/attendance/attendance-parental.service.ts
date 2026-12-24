@@ -80,6 +80,7 @@ import {
 } from './dto/review-attendance-request.dto.js';
 import { findEmployeeById, requireEmployee } from './employee-lookup.js';
 import { anniversary, calendarLeaveMinutes } from './leave-rules.js';
+import { assertRestoredHoursFit } from './overtime-limit.js';
 import { parentalLeaveErrors } from './parental-leave.js';
 import {
   assertNoParentalReturn,
@@ -734,6 +735,15 @@ export class AttendanceParentalService {
             ),
           })
           .where(eq(attendanceRequest.id, row.request.id));
+        await assertRestoredHoursFit(
+          tx,
+          actor.organizationId,
+          row.change.employeeId,
+          {
+            startsAt: row.change.returnsAt,
+            endsAt: row.change.originalEndsAt,
+          },
+        );
       }
       const [result] = await tx
         .update(attendanceParentalReturn)

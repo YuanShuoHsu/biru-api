@@ -168,7 +168,7 @@ export const effectivePaidPercent = (
 
 export const eventLeaveDays = {
   parental: 731,
-  marriage: 8,
+  marriage: 14,
   funeral8: 8,
   funeral6: 6,
   funeral3: 3,
@@ -189,6 +189,14 @@ export function isEventLeave(
 export function requiresMedicalCertificate(kind: StatutoryLeaveKind) {
   return kind === 'hospitalSick' || kind === 'pregnancyRest';
 }
+
+// https://www.mol.gov.tw/1607/28162/28166/90735/99106/post
+export const MARRIAGE_LEAVE_EXTENDED_FROM = new Date(
+  '2026-10-01T00:00:00+08:00',
+);
+
+export const marriageLeaveDays = (endsAt: Date) =>
+  endsAt > MARRIAGE_LEAVE_EXTENDED_FROM ? eventLeaveDays.marriage : 8;
 
 export const hasStatutoryQuota = (kind: StatutoryLeaveKind) =>
   kind !== 'custom' &&
@@ -225,12 +233,13 @@ export function eventLeaveEntitlement(
   hiredAt: Date,
   startsAt: Date,
   weeklyMinutes: number,
+  days: number = eventLeaveDays[kind],
 ) {
   const calendar = isCalendarLeave(kind);
   return {
     grantedMinutes: calendar
-      ? eventLeaveDays[kind] * 1440
-      : Math.ceil((eventLeaveDays[kind] * 480 * weeklyMinutes) / 2400),
+      ? days * 1440
+      : Math.ceil((days * 480 * weeklyMinutes) / 2400),
     paidPercent:
       kind === 'parental' || kind === 'miscarriage7' || kind === 'miscarriage5'
         ? 0

@@ -13,7 +13,10 @@ describe('CreateOrderRefundDto', () => {
     expect(await errorsOf('wrongItem')).toEqual([]);
   });
 
-  it('storeClosed 只由系統處理門市公休時使用，店員不能手動選', async () => {
-    expect(await errorsOf('storeClosed')).toEqual(['reasonCode']);
-  });
+  it.each(['customerSelfCancelled', 'storeClosed'])(
+    '%s 只由系統使用，店員不能手動選',
+    async (reasonCode) => {
+      expect(await errorsOf(reasonCode)).toEqual(['reasonCode']);
+    },
+  );
 });
