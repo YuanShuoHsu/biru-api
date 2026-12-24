@@ -1025,6 +1025,8 @@
     "reservationSlotFull": "这个时段的线上订位已满，请换时段或人数，也可以到现场候位",
     "reservationSlotUnavailable": "这个时段不能订位，请重新选择",
     "reservationSuspended": "因多次未到，目前暂停线上订位；现场候位与点餐不受影响",
+    "reservationTableTaken": "这张桌在这个时段有其他订位，请换另一张",
+    "reservationTableUnknown": "没有这个桌号，请先到桌位设置新增",
     "reservationTransitionInvalid": "这笔订位的状态已经改变，请刷新页面"
   },
   "sharedCarts": {

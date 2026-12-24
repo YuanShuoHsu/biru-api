@@ -1141,6 +1141,8 @@ export type I18nTranslations = {
             "reservationSlotFull": string;
             "reservationSlotUnavailable": string;
             "reservationSuspended": string;
+            "reservationTableTaken": string;
+            "reservationTableUnknown": string;
             "reservationTransitionInvalid": string;
         };
         "sharedCarts": {
@@ -1905,6 +1907,10 @@ export type I18nTranslations = {
             "title": string;
             "body_manual": string;
             "body_failed": string;
+        };
+        "staff_reservation_table_in_use": {
+            "title": string;
+            "body": string;
         };
     };
     "validation": {

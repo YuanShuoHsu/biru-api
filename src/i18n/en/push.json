@@ -81,5 +81,9 @@
     "title": "{organizationName}: a payment needs a refund",
     "body_manual": "Order {orderNumber} received {amount} by {paymentMethod} that can't be applied. Refund it on that platform, then mark it refunded in the admin.",
     "body_failed": "Order {orderNumber} received {amount} that can't be applied, and ECPay rejected the automatic refund. Refund it in ECPay, then mark it refunded in the admin."
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}: A reserved table is still in use",
+    "body": "Table {tableNumbers} is reserved for {time} but other guests are still there. Please help them move. If there are no free seats, solo guests can stay and the reserved party gets the next free table."
   }
 }

@@ -1,0 +1,111 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseEnumPipe,
+  Patch,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiConflictResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+
+import { Audit } from '../common/decorators/audit.decorator.js';
+import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
+import { Roles } from '../menus/decorators/roles.decorator.js';
+
+import { AdminReservationsService } from './admin-reservations.service.js';
+import {
+  AdminReservationsQueryDto,
+  AdminReservationsResponseDto,
+  MoveReservationDto,
+  ReservedTableDto,
+} from './dto/admin-reservation.dto.js';
+import { ReservationErrorResponseDto } from './dto/reservation.dto.js';
+import {
+  STAFF_RESERVATION_STATUSES,
+  type StaffReservationStatus,
+} from './reservation-transitions.js';
+
+@ApiTags('reservations')
+@ApiParam({ name: 'organizationSlug', type: String })
+@Controller('organizations/:organizationSlug/reservations/admin')
+export class AdminReservationsController {
+  constructor(
+    private readonly adminReservationsService: AdminReservationsService,
+  ) {}
+
+  @Get()
+  @Roles({ reservation: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '後台某個營業日的訂位' })
+  @ApiOkResponse({ type: AdminReservationsResponseDto })
+  findDay(
+    @OrganizationId() organizationId: string,
+    @Query() { date }: AdminReservationsQueryDto,
+  ): Promise<AdminReservationsResponseDto> {
+    return this.adminReservationsService.findDay(organizationId, date);
+  }
+
+  @Get('tables')
+  @Roles({ reservation: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '每張桌今天的下一筆訂位，與現在能不能安排現場客人' })
+  @ApiOkResponse({ type: ReservedTableDto, isArray: true })
+  findTables(
+    @OrganizationId() organizationId: string,
+  ): Promise<ReservedTableDto[]> {
+    return this.adminReservationsService.findTables(organizationId);
+  }
+
+  @Patch(':reservationId/tables')
+  @HttpCode(204)
+  @Roles({ reservation: ['update'] }, 'organizationSlug')
+  @Audit('reservation', { param: 'reservationId' })
+  @ApiOperation({
+    summary: '換桌',
+    description: '還沒入座的會寄信告訴客人新的桌號',
+  })
+  @ApiNoContentResponse()
+  @ApiConflictResponse({ type: ReservationErrorResponseDto })
+  move(
+    @OrganizationId() organizationId: string,
+    @Param('reservationId') reservationId: string,
+    @Body() { tableNumbers }: MoveReservationDto,
+  ): Promise<void> {
+    return this.adminReservationsService.move(
+      organizationId,
+      reservationId,
+      tableNumbers,
+    );
+  }
+
+  @Patch(':reservationId/transitions/:status')
+  @HttpCode(204)
+  @Roles({ reservation: ['update'] }, 'organizationSlug')
+  @Audit('reservation', { param: 'reservationId' })
+  @ApiOperation({
+    summary: '入座／未到／取消',
+    description:
+      '超過遲到保留時間才能標記未到，標記後記點並通知客人；未到可以補入座，誤按入座可以退回已訂位',
+  })
+  @ApiNoContentResponse()
+  @ApiConflictResponse({ type: ReservationErrorResponseDto })
+  transition(
+    @OrganizationId() organizationId: string,
+    @Param('reservationId') reservationId: string,
+    @Param('status', new ParseEnumPipe(STAFF_RESERVATION_STATUSES))
+    status: StaffReservationStatus,
+  ): Promise<void> {
+    return this.adminReservationsService.transition(
+      organizationId,
+      reservationId,
+      status,
+    );
+  }
+}

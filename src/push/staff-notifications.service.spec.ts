@@ -14,6 +14,7 @@ import { printer } from '../db/schema/printers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { EventsGateway } from '../events/events.gateway.js';
 import { PrintersService } from '../printers/printers.service.js';
+import type { AdminReservationsService } from '../reservations/admin-reservations.service.js';
 
 import type { NotificationsService } from './notifications.service.js';
 import { StaffNotificationsService } from './staff-notifications.service.js';
@@ -70,6 +71,8 @@ describe('StaffNotificationsService', () => {
       );
   };
 
+  const claimTablesInUse = vi.fn();
+
   const insertOrder = (id: string, firedMinutesAgo: number, at = OPEN_AT) =>
     db.insert(order).values({
       customer: { name: '客人' },
@@ -120,6 +123,7 @@ describe('StaffNotificationsService', () => {
           getOrThrow: () => 'https://api.example.com',
         } as unknown as ConfigService,
       ),
+      { claimTablesInUse } as unknown as AdminReservationsService,
     );
   }, 120_000);
 
@@ -192,6 +196,28 @@ describe('StaffNotificationsService', () => {
         { tag: 'order-unattended:o1', userIds: ['cat'] },
       ]);
     });
+  });
+
+  it('訂位桌還有其他客人時推給在班的店員，寫明時間與桌號', async () => {
+    await punch('amy', ['clockIn']);
+    claimTablesInUse.mockResolvedValue([
+      {
+        id: 'r1',
+        organizationId: ORG,
+        startAt: new Date('2027-01-15T12:00:00+08:00'),
+        tableNumbers: [1, 2],
+      },
+    ]);
+
+    await expect(service.notifyReservedTablesInUse()).resolves.toBe(1);
+    expect(pushToAdminUsers).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Array),
+      expect.objectContaining({
+        args: { organizationName: '碧露', tableNumbers: '1＋2', time: '12:00' },
+        path: '/reservations?organization=biru',
+        tag: 'reservation-table-in-use:r1',
+      }),
+    );
   });
 
   describe('notifyUnattendedOrders', () => {

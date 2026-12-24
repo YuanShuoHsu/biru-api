@@ -81,5 +81,9 @@
     "title": "{organizationName}：返金が必要な入金があります",
     "body_manual": "注文 {orderNumber} に充当できない {amount}（{paymentMethod}）の入金がありました。該当の決済サービスで返金し、管理画面で返金済みにしてください。",
     "body_failed": "注文 {orderNumber} に充当できない {amount} の入金があり、自動返金を ECPay が拒否しました。ECPay で返金し、管理画面で返金済みにしてください。"
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}：予約テーブルに別のお客様がいます",
+    "body": "{time} にご予約の {tableNumbers} 番テーブルに別のお客様がいます。お席の移動をお手伝いください。空席がない場合、お一人様はそのままで、ご予約のお客様を最優先でご案内します。"
   }
 }

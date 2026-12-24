@@ -9,12 +9,24 @@ import { reservation } from '../db/schema/reservations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   RESERVATION_UPDATED_EVENT,
+  type ReservationChange,
   type ReservationUpdatedEvent,
 } from '../events/reservation-updated.event.js';
 import { MailsService } from '../mails/mails.service.js';
 
 import { heldUntil } from './reservation-rules.js';
 import { ReservationsService } from './reservations.service.js';
+
+type NoticeKind =
+  'booked' | 'cancelled' | 'noShow' | 'reminded' | 'rescheduled';
+
+const NOTICE_KINDS: Partial<Record<ReservationChange, NoticeKind>> = {
+  booked: 'booked',
+  cancelled: 'cancelled',
+  moved: 'rescheduled',
+  noShow: 'noShow',
+  rescheduled: 'rescheduled',
+};
 
 @Injectable()
 export class ReservationNotificationsService {
@@ -26,10 +38,7 @@ export class ReservationNotificationsService {
     private readonly reservationsService: ReservationsService,
   ) {}
 
-  private async send(
-    reservationId: string,
-    kind: 'booked' | 'cancelled' | 'noShow' | 'reminded' | 'rescheduled',
-  ): Promise<void> {
+  private async send(reservationId: string, kind: NoticeKind): Promise<void> {
     const found = await this.db.query.reservation.findFirst({
       where: and(
         eq(reservation.id, reservationId),
@@ -81,10 +90,11 @@ export class ReservationNotificationsService {
     change,
     reservationId,
   }: ReservationUpdatedEvent): Promise<void> {
-    if (change === 'kept' || change === 'seated') return;
+    const kind = NOTICE_KINDS[change];
+    if (!kind) return;
 
     try {
-      await this.send(reservationId, change);
+      await this.send(reservationId, kind);
     } catch (error) {
       this.logger.error(error);
     }
