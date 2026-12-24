@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { randomUUID } from 'node:crypto';
 
 import { and, eq } from 'drizzle-orm';
 import QRCode from 'qrcode';
@@ -9,7 +8,6 @@ import { notBanned } from '../common/utils/users.js';
 import {
   memberBarcode,
   memberBarcodeRedemption,
-  tabletMemberGrant,
 } from '../db/schema/member-barcodes.js';
 import { organization } from '../db/schema/organizations.js';
 import { tabletDevice } from '../db/schema/tablets.js';
@@ -20,7 +18,7 @@ import {
   type MemberBarcodeUsedEvent,
 } from '../events/member-barcode-used.event.js';
 import { maskName } from '../leaderboards/leaderboard-identity.js';
-import { memberGrantCartHash } from '../tablets/member-grant-cart.js';
+import { issueTabletMemberGrant } from '../tablets/tablet-member-grant.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import type {
@@ -36,8 +34,6 @@ import {
   newMemberCode,
   readMemberBarcode,
 } from './member-barcode-token.js';
-
-const GRANT_TTL_MS = 10 * 60 * 1000;
 
 @Injectable()
 export class MemberBarcodesService {
@@ -136,19 +132,10 @@ export class MemberBarcodesService {
         .returning({ nonce: memberBarcodeRedemption.nonce });
       if (!redeemed) throw badRequestError('memberBarcodeUsed');
 
-      const [grant] = await tx
-        .insert(tabletMemberGrant)
-        .values({
-          id: randomUUID(),
-          tabletDeviceId: tablet.id,
-          userId: member.id,
-          cartHash: memberGrantCartHash({ items, mode }),
-          expiresAt: new Date(Date.now() + GRANT_TTL_MS),
-        })
-        .returning({
-          id: tabletMemberGrant.id,
-          expiresAt: tabletMemberGrant.expiresAt,
-        });
+      const grant = await issueTabletMemberGrant(tx, tablet.id, member.id, {
+        items,
+        mode,
+      });
 
       return { grant, member };
     });
