@@ -37,7 +37,7 @@ describe('ReservationNotificationsService（PGlite）', () => {
       insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, status, cancel_reason, cancelled_at) values
         ('booked', 'org', 'amy', '2027-01-14', '2027-01-14T12:00+08:00', '2027-01-14T14:00+08:00', 6, 'booked', null, null),
         ('customer', 'org', 'amy', '2027-01-15', '2027-01-15T12:00+08:00', '2027-01-15T14:00+08:00', 2, 'cancelled', 'customer', now()),
-        ('storeClosed', 'org', 'amy', '2027-01-15', '2027-01-15T12:00+08:00', '2027-01-15T14:00+08:00', 2, 'cancelled', 'storeClosed', now());
+        ('storeClosed', 'org', 'amy', '2027-01-15', '2027-01-16T01:00+08:00', '2027-01-16T03:00+08:00', 2, 'cancelled', 'storeClosed', now());
       insert into reservation_table (id, reservation_id, organization_id, table_number, start_at, end_at, status) values
         ('t2', 'booked', 'org', 2, '2027-01-14T12:00+08:00', '2027-01-14T14:00+08:00', 'booked'),
         ('t1', 'booked', 'org', 1, '2027-01-14T12:00+08:00', '2027-01-14T14:00+08:00', 'booked');

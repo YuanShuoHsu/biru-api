@@ -6,11 +6,18 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, asc, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
 
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
-import { findSpecialHours } from '../common/utils/organizations.js';
+import {
+  findSpecialHours,
+  lockOrganization,
+} from '../common/utils/organizations.js';
 import { pgErrorCode } from '../common/utils/pg-errors.js';
 import { diningTable } from '../db/schema/dining-tables.js';
 import { organization } from '../db/schema/organizations.js';
-import { reservation, reservationTable } from '../db/schema/reservations.js';
+import {
+  type Reservation,
+  reservation,
+  reservationTable,
+} from '../db/schema/reservations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   RESERVATION_UPDATED_EVENT,
@@ -43,6 +50,8 @@ import {
 import { closedBySpecialHours } from './special-hours-closure.js';
 import { findTablesInUse } from './tables-in-use.js';
 
+type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
+
 const MINUTE_MS = 60_000;
 
 const sortedTableNumbers = (tables: { tableNumber: number }[]) =>
@@ -71,18 +80,6 @@ export class AdminReservationsService {
       organizationId,
       reservationId: id,
     } satisfies ReservationUpdatedEvent);
-  }
-
-  private async findOne(organizationId: string, id: string) {
-    const found = await this.db.query.reservation.findFirst({
-      where: and(
-        eq(reservation.id, id),
-        eq(reservation.organizationId, organizationId),
-      ),
-    });
-    if (!found) throw notFoundError('reservationNotFound');
-
-    return found;
   }
 
   async findDay(
@@ -205,33 +202,57 @@ export class AdminReservationsService {
     });
   }
 
+  /** 和客人訂位排隊處理，並以鎖定後的時間與狀態為準 */
+  private async lock(
+    tx: Tx,
+    organizationId: string,
+    id: string,
+  ): Promise<Reservation> {
+    await lockOrganization(tx, organizationId);
+    const [locked] = await tx
+      .select()
+      .from(reservation)
+      .where(
+        and(
+          eq(reservation.id, id),
+          eq(reservation.organizationId, organizationId),
+        ),
+      )
+      .for('update');
+    if (!locked) throw notFoundError('reservationNotFound');
+
+    return locked;
+  }
+
   async transition(
     organizationId: string,
     id: string,
     status: StaffReservationStatus,
   ): Promise<void> {
     const now = new Date();
-    const existing = await this.findOne(organizationId, id);
-    if (!staffTransitions(existing, now).includes(status))
-      throw conflictError('reservationTransitionInvalid');
+    await this.db
+      .transaction(async (tx) => {
+        const locked = await this.lock(tx, organizationId, id);
+        if (!staffTransitions(locked, now).includes(status))
+          throw conflictError('reservationTransitionInvalid');
 
-    const [updated] = await this.db
-      .update(reservation)
-      .set({
-        cancelledAt: status === 'cancelled' ? now : null,
-        cancelReason: status === 'cancelled' ? 'staff' : null,
-        endedAt: status === 'cancelled' || status === 'noShow' ? now : null,
-        seatedAt: status === 'seated' ? now : null,
-        status,
+        await tx
+          .update(reservation)
+          .set({
+            cancelledAt: status === 'cancelled' ? now : null,
+            cancelReason: status === 'cancelled' ? 'staff' : null,
+            endedAt: status === 'cancelled' || status === 'noShow' ? now : null,
+            seatedAt: status === 'seated' ? now : null,
+            status,
+          })
+          .where(eq(reservation.id, id));
       })
-      .where(
-        and(eq(reservation.id, id), eq(reservation.status, existing.status)),
-      )
-      .returning({ id: reservation.id })
       .catch(rejectTaken);
-    if (!updated) throw conflictError('reservationTransitionInvalid');
 
-    this.emit(status === 'booked' ? 'restored' : status, existing);
+    this.emit(status === 'booked' ? 'restored' : status, {
+      id,
+      organizationId,
+    });
   }
 
   /** 臨時公休取消訂位，客人不記點；已經不是已訂位時回傳 false */
@@ -268,33 +289,28 @@ export class AdminReservationsService {
     id: string,
     tableNumbers: number[],
   ): Promise<void> {
-    const existing = await this.findOne(organizationId, id);
-    const { endAt, startAt, status } = existing;
-    if (
-      (status !== 'booked' && status !== 'seated') ||
-      endAt.getTime() <= Date.now()
-    )
-      throw conflictError('reservationTransitionInvalid');
-
-    const known = await this.db.query.diningTable.findMany({
-      where: and(
-        eq(diningTable.organizationId, organizationId),
-        inArray(diningTable.tableNumber, tableNumbers),
-      ),
-      columns: { id: true },
-    });
-    if (known.length !== tableNumbers.length)
-      throw badRequestError('reservationTableUnknown');
-
     await this.db
       .transaction(async (tx) => {
-        const [locked] = await tx
-          .select({ status: reservation.status })
-          .from(reservation)
-          .where(eq(reservation.id, id))
-          .for('update');
-        if (locked?.status !== status)
+        const { endAt, startAt, status } = await this.lock(
+          tx,
+          organizationId,
+          id,
+        );
+        if (
+          (status !== 'booked' && status !== 'seated') ||
+          endAt.getTime() <= Date.now()
+        )
           throw conflictError('reservationTransitionInvalid');
+
+        const known = await tx.query.diningTable.findMany({
+          where: and(
+            eq(diningTable.organizationId, organizationId),
+            inArray(diningTable.tableNumber, tableNumbers),
+          ),
+          columns: { id: true },
+        });
+        if (known.length !== tableNumbers.length)
+          throw badRequestError('reservationTableUnknown');
 
         await tx
           .delete(reservationTable)
@@ -317,7 +333,7 @@ export class AdminReservationsService {
       })
       .catch(rejectTaken);
 
-    this.emit('moved', existing);
+    this.emit('moved', { id, organizationId });
   }
 
   /** 剛過遲到保留時間的訂位，讓開著的訂位頁重新整理出「已逾時」 */
