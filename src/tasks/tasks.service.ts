@@ -31,6 +31,10 @@ import { PushService } from '../push/push.service.js';
 import { StaffNotificationsService } from '../push/staff-notifications.service.js';
 import { InvoiceNotificationsService } from '../reports/invoice-notifications.service.js';
 import { InvoiceReconciliationService } from '../reports/invoice-reconciliation.service.js';
+import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
+import { ReservationNotificationsService } from '../reservations/reservation-notifications.service.js';
+import { ReservationSlipsService } from '../reservations/reservation-slips.service.js';
+import { ReservationsService } from '../reservations/reservations.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
@@ -71,6 +75,10 @@ export class TasksService {
     private readonly memberTierNotificationsService: MemberTierNotificationsService,
     private readonly checklistRemindersService: ChecklistRemindersService,
     private readonly invoiceReconciliationService: InvoiceReconciliationService,
+    private readonly adminReservationsService: AdminReservationsService,
+    private readonly reservationsService: ReservationsService,
+    private readonly reservationNotificationsService: ReservationNotificationsService,
+    private readonly reservationSlipsService: ReservationSlipsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -84,6 +92,22 @@ export class TasksService {
       this.lastOverdueCheck = checkedAt;
     } catch (error) {
       this.logger.error('處理逾時候位號碼牌失敗', error);
+    }
+  }
+
+  private lastReservationOverdueCheck = new Date();
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async handleReservationOverdueCron() {
+    const checkedAt = new Date();
+
+    try {
+      await this.adminReservationsService.emitNewlyOverdue(
+        this.lastReservationOverdueCheck,
+      );
+      this.lastReservationOverdueCheck = checkedAt;
+    } catch (error) {
+      this.logger.error('處理逾時訂位失敗', error);
     }
   }
 
@@ -104,6 +128,39 @@ export class TasksService {
       if (notified) this.logger.log(`推播 ${notified} 台離線的發票機`);
     } catch (error) {
       this.logger.error('推播離線的發票機失敗', error);
+    }
+    try {
+      const notified =
+        await this.staffNotificationsService.notifyReservedTablesInUse();
+
+      if (notified) this.logger.log(`推播 ${notified} 筆訂位桌還有其他客人`);
+    } catch (error) {
+      this.logger.error('推播訂位桌還有其他客人失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  async handleReservationSlipsCron() {
+    try {
+      const enqueued = await this.reservationSlipsService.enqueueDue();
+
+      if (enqueued) this.logger.log(`排印 ${enqueued} 張預約小單`);
+    } catch (error) {
+      this.logger.error('排印預約小單失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
+  async handleReservationRemindersCron() {
+    try {
+      const reminded = await this.reservationNotificationsService.remindDue();
+
+      if (reminded) this.logger.log(`寄出 ${reminded} 封訂位提醒`);
+    } catch (error) {
+      this.logger.error('寄送訂位提醒失敗', error);
     }
   }
 
@@ -513,6 +570,20 @@ export class TasksService {
       if (erased) this.logger.log(`清除 ${erased} 張已結束候位號碼牌的個資`);
     } catch (error) {
       this.logger.error('清除候位個資失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleReservationPersonalDataCron() {
+    try {
+      const erased = await this.reservationsService.erasePersonalData();
+
+      if (erased) this.logger.log(`清除 ${erased} 筆已結束訂位的個資`);
+    } catch (error) {
+      this.logger.error('清除訂位個資失敗', error);
     }
   }
 

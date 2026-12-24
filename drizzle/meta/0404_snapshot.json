@@ -1,5 +1,5 @@
 {
-  "id": "9c4cd8b3-cef0-470c-868c-0b413a5d84b4",
+  "id": "eddbd40c-6743-488a-8b98-08258c77d3a8",
   "prevId": "d368a857-a67b-4223-a29e-493a3c9c02b5",
   "version": "7",
   "dialect": "postgresql",
@@ -2276,6 +2276,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "revocation_status": {
+          "name": "revocation_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revocation_reason": {
+          "name": "revocation_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revocation_requested_by": {
+          "name": "revocation_requested_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reviewed_at": {
           "name": "reviewed_at",
           "type": "timestamp with time zone",
@@ -2444,6 +2462,10 @@
         "attendance_request_interval": {
           "name": "attendance_request_interval",
           "value": "\"attendance_request\".\"ends_at\" > \"attendance_request\".\"starts_at\""
+        },
+        "attendance_request_revocation": {
+          "name": "attendance_request_revocation",
+          "value": "\"attendance_request\".\"revocation_status\" IS NULL AND \"attendance_request\".\"revocation_reason\" IS NULL AND \"attendance_request\".\"revocation_requested_by\" IS NULL OR \"attendance_request\".\"kind\" = 'overtime' AND \"attendance_request\".\"revocation_status\" IS NOT NULL AND \"attendance_request\".\"revocation_status\" IN ('pending', 'approved', 'rejected') AND \"attendance_request\".\"revocation_reason\" IS NOT NULL AND \"attendance_request\".\"revocation_requested_by\" IS NOT NULL"
         }
       },
       "isRLSEnabled": true
@@ -5515,13 +5537,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "free_drink": {
-          "name": "free_drink",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -5705,22 +5720,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "member_tier": {
-          "name": "member_tier",
-          "type": "member_tier",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
         "order_id": {
           "name": "order_id",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         },
@@ -20992,8 +20994,7 @@
         "signup",
         "birthday",
         "spend",
-        "ownCup",
-        "memberTier"
+        "ownCup"
       ]
     },
     "public.coupon_scope": {
@@ -21014,8 +21015,7 @@
         "birthday",
         "spend",
         "redeemed",
-        "ownCup",
-        "memberTier"
+        "ownCup"
       ]
     },
     "public.ecpay_callback_endpoint": {

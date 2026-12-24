@@ -172,3 +172,17 @@ export const reservationTableRelations = relations(
     }),
   }),
 );
+
+export const reservationPrintJobRelations = relations(
+  reservationPrintJob,
+  ({ one }) => ({
+    organization: one(organization, {
+      fields: [reservationPrintJob.organizationId],
+      references: [organization.id],
+    }),
+    reservation: one(reservation, {
+      fields: [reservationPrintJob.reservationId],
+      references: [reservation.id],
+    }),
+  }),
+);

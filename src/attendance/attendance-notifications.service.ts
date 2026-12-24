@@ -39,11 +39,20 @@ import { NotificationsService } from '../push/notifications.service.js';
 import {
   ATTENDANCE_REQUEST_REVIEWED_EVENT,
   ATTENDANCE_REQUEST_SUBMITTED_EVENT,
+  ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
+  OVERTIME_REVOCATION_REQUESTED_EVENT,
+  OVERTIME_REVOCATION_REVIEWED_EVENT,
   type AttendanceRequestReviewedEvent,
   type AttendanceRequestSubmittedEvent,
+  type AttendanceShiftsPublishedEvent,
+  type OvertimeRevocationRequestedEvent,
+  type OvertimeRevocationReviewedEvent,
 } from './attendance-notification.events.js';
 import { punchLeewayMs } from './attendance-rules.js';
-import { AttendanceShiftsService } from './attendance-shifts.service.js';
+import {
+  AttendanceShiftsService,
+  groupBy,
+} from './attendance-shifts.service.js';
 import { loadEmployeeHours, weeklyMinutesOf } from './employee-hours.js';
 import {
   healthCheckStatusSql,
@@ -81,6 +90,12 @@ const formatPeriod = (lang: Language, startsAt: Date, endsAt: Date) =>
     timeStyle: 'short',
     timeZone: PLATFORM_TIMEZONE,
   }).formatRange(startsAt, endsAt);
+
+const formatDateRange = (lang: Language, from: Date, to: Date) =>
+  new Intl.DateTimeFormat(lang, {
+    dateStyle: 'medium',
+    timeZone: PLATFORM_TIMEZONE,
+  }).formatRange(from, to);
 
 @Injectable()
 export class AttendanceNotificationsService {
@@ -442,6 +457,166 @@ export class AttendanceNotificationsService {
     } catch (error) {
       this.logger.error(error);
     }
+  }
+
+  @OnEvent(OVERTIME_REVOCATION_REQUESTED_EVENT, { async: true })
+  async onRevocationRequested(event: OvertimeRevocationRequestedEvent) {
+    try {
+      const context = await this.context(
+        event.organizationId,
+        event.employeeId,
+      );
+      if (
+        !context?.employee.mailable ||
+        context.employee.userId === event.requesterUserId
+      )
+        return;
+      const [requester] = await this.db
+        .select({ name: user.name })
+        .from(user)
+        .where(eq(user.id, event.requesterUserId));
+      await this.notifyRevocation(event, 'requested', {
+        employeeName: context.employee.name,
+        organizationName: context.store.name,
+        path: `${MY_REQUESTS_PAGE}?organization=${context.store.slug}`,
+        reason: event.reason,
+        recipient: { ...context.employee, id: context.employee.userId },
+        reviewerName: requester?.name ?? '',
+      });
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  @OnEvent(OVERTIME_REVOCATION_REVIEWED_EVENT, { async: true })
+  async onRevocationReviewed(event: OvertimeRevocationReviewedEvent) {
+    try {
+      const context = await this.context(
+        event.organizationId,
+        event.employeeId,
+      );
+      if (!context || context.employee.userId === event.requesterUserId) return;
+      const [requester] = await this.db
+        .select({
+          id: user.id,
+          email: user.email,
+          lang: user.lang,
+          name: user.name,
+        })
+        .from(user)
+        .where(and(eq(user.id, event.requesterUserId), notBanned(new Date())));
+      if (!requester) return;
+      await this.notifyRevocation(event, event.status, {
+        employeeName: context.employee.name,
+        organizationName: context.store.name,
+        path: `${REVIEW_PAGES.default}?organization=${context.store.slug}`,
+        recipient: requester,
+        reviewerName: requester.name,
+      });
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  private async notifyRevocation(
+    {
+      employeeId,
+      startsAt,
+      endsAt,
+    }: OvertimeRevocationRequestedEvent | OvertimeRevocationReviewedEvent,
+    stage: 'requested' | 'approved' | 'rejected',
+    {
+      path,
+      reason,
+      recipient,
+      ...args
+    }: {
+      employeeName: string;
+      organizationName: string;
+      path: string;
+      reason?: string;
+      recipient: { email: string; id: string; lang: Language };
+      reviewerName: string;
+    },
+  ) {
+    const pushed = await this.notifications.pushToAdminUsers([recipient.id], {
+      title: `push.overtime_revocation_${stage}.title`,
+      body: `push.overtime_revocation_${stage}.body`,
+      args,
+      localizedArgs: (lang) => ({
+        period: formatPeriod(lang, startsAt, endsAt),
+      }),
+      path,
+      tag: `overtime-revocation:${employeeId}:${startsAt.toISOString()}`,
+      ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+    });
+    if (pushed) return;
+    await this.mails.sendAttendanceNotification({
+      ...args,
+      recipient,
+      direction: `revocation_${stage}`,
+      kind: 'overtime',
+      path,
+      reason,
+      startsAt,
+      endsAt,
+    });
+  }
+
+  @OnEvent(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, { async: true })
+  async onShiftsPublished({
+    organizationId,
+    publisherUserId,
+    shifts,
+  }: AttendanceShiftsPublishedEvent) {
+    await Promise.all(
+      [...groupBy(shifts, ({ employeeId }) => employeeId)].map(
+        async ([employeeId, employeeShifts]) => {
+          try {
+            const context = await this.context(organizationId, employeeId);
+            if (
+              !context?.employee.mailable ||
+              context.employee.userId === publisherUserId
+            )
+              return;
+            const starts = employeeShifts
+              .map(({ startsAt }) => startsAt)
+              .sort((a, b) => a.getTime() - b.getTime());
+            const [firstDate, lastDate] = [starts[0], starts.at(-1)!];
+            const shiftCount = String(starts.length);
+            const path = `${MY_SHIFTS_PAGE}?organization=${context.store.slug}`;
+            const pushed = await this.notifications.pushToAdminUsers(
+              [context.employee.userId],
+              {
+                title: 'push.attendance_shifts_published.title',
+                body: 'push.attendance_shifts_published.body',
+                args: { organizationName: context.store.name, shiftCount },
+                localizedArgs: (lang) => ({
+                  period: formatDateRange(lang, firstDate, lastDate),
+                }),
+                path,
+                tag: `attendance-shifts-published:${employeeId}:${firstDate.toISOString()}`,
+                ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+              },
+            );
+            if (pushed) return;
+            await this.mails.sendShiftsPublished({
+              recipient: context.employee,
+              organizationName: context.store.name,
+              path,
+              period: formatDateRange(
+                context.employee.lang,
+                firstDate,
+                lastDate,
+              ),
+              shiftCount,
+            });
+          } catch (error) {
+            this.logger.error(error);
+          }
+        },
+      ),
+    );
   }
 
   async notifyFoodHygieneDigest(now = new Date()): Promise<number> {

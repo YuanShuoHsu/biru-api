@@ -74,15 +74,17 @@ export class SpecialHoursController {
   @ApiOkResponse({ type: SpecialHoursAffectedDto })
   @ApiOperation({
     summary:
-      '依目前的特殊營業日列出受影響的自取訂單與今天的候位號碼；只列出有更新權限的類別',
+      '依目前的特殊營業日列出受影響的自取訂單、訂位與今天的候位號碼；只列出有更新權限的類別',
   })
   findAffected(
     @Param('organizationSlug') organizationSlug: string,
     @HasPermission({ order: ['update'] }) orders: boolean,
     @HasPermission({ waitlist: ['update'] }) waitlist: boolean,
+    @HasPermission({ reservation: ['update'] }) reservations: boolean,
   ): Promise<SpecialHoursAffectedDto> {
     return this.specialHoursService.findAffected(organizationSlug, {
       orders,
+      reservations,
       waitlist,
     });
   }
@@ -103,6 +105,7 @@ export class SpecialHoursController {
       idSource: { column: 'orderId', body: 'orderIds' },
     },
     { resource: 'waitlistTicket', idSource: { body: 'ticketIds' } },
+    { resource: 'reservation', idSource: { body: 'reservationIds' } },
   )
   @ApiHeader({
     description:
@@ -113,20 +116,21 @@ export class SpecialHoursController {
   @ApiOkResponse({ type: SpecialHoursProcessResponseDto })
   @ApiOperation({
     summary:
-      '取消並通知預覽中仍受影響的項目：綠界付款的自取訂單全額退款並寄信、未付款的取消並寄信、今天的候位號碼取消並寄信；逐筆回傳結果，失敗的維持原狀可再送一次',
+      '取消並通知預覽中仍受影響的項目：綠界付款的自取訂單全額退款並寄信、未付款的取消並寄信、訂位與今天的候位號碼取消並寄信；逐筆回傳結果，失敗的維持原狀可再送一次',
   })
   processAffected(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: ProcessSpecialHoursAffectedDto,
     @HasPermission({ order: ['update'], refund: ['create'] }) orders: boolean,
     @HasPermission({ waitlist: ['update'] }) waitlist: boolean,
+    @HasPermission({ reservation: ['update'] }) reservations: boolean,
     @IdempotencyKey() idempotencyKey: string | null,
     @Session() session: UserSession | null,
   ): Promise<SpecialHoursProcessResponseDto> {
     return this.specialHoursService.processAffected(
       organizationSlug,
       dto,
-      { orders, waitlist },
+      { orders, reservations, waitlist },
       session?.user.id,
       idempotencyKey,
     );

@@ -148,7 +148,26 @@
       "intro": "{reviewerName} 已审核您在 {organizationName} 的{requestName}申请（{period}），结果：{result}。",
       "action": "查看申请记录"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}：{reviewerName} 提议撤销您的加班",
+      "title": "要撤销这笔加班吗？",
+      "intro": "{reviewerName} 提议撤销您在 {organizationName} 的加班（{period}）。您同意后才会撤销；不同意或没有回复，就照原本的加班进行。",
+      "action": "前往回复"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}：{employeeName} 同意撤销加班",
+      "title": "加班已撤销",
+      "intro": "{employeeName} 同意撤销在 {organizationName} 的加班（{period}），这笔加班已经取消。",
+      "action": "查看申请"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}：{employeeName} 不同意撤销加班",
+      "title": "加班维持不变",
+      "intro": "{employeeName} 不同意撤销在 {organizationName} 的加班（{period}），请照原本的加班安排。",
+      "action": "查看申请"
+    },
     "reason": "审核说明：{reason}",
+    "revocation_reason": "撤销原因：{reason}",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -158,6 +177,12 @@
     "intro": "您在 {organizationName} {period} 的班次有上班打卡，但没有下班打卡，而且已经超过可以打卡的时间。",
     "rules": "请提交补打卡申请，填写实际下班时间，以免影响出勤记录与薪资计算。",
     "action": "前往补打卡"
+  },
+  "shifts_published": {
+    "subject": "{organizationName}：您 {period} 的班表已发布",
+    "title": "新的班表已发布",
+    "intro": "{organizationName} 发布了您 {period} 的班表，共 {shiftCount} 个班。",
+    "action": "查看我的班表"
   },
   "waitlist_notification": {
     "joined": {
@@ -187,6 +212,63 @@
       "intro": "{organizationName} 今日因特殊营业时间不再营业，您的排队号码 {ticketNumber}（{partySize} 位）已取消，造成不便，敬请谅解。",
       "detail": "门店说明：{note}",
       "action": "查看排队状态"
+    },
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}：订位成功",
+      "title": "订位成功",
+      "intro": "您已在 {organizationName} 完成线上订位。",
+      "action": "查看订位"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}：订位已更新",
+      "title": "订位已更新",
+      "intro": "您在 {organizationName} 的订位已改成以下内容，桌号可能和原本不同。",
+      "action": "查看订位"
+    },
+    "reminded": {
+      "subject": "{organizationName}：{time} 的订位快到了",
+      "title": "订位快到了",
+      "intro": "提醒您在 {organizationName} 的订位。请点击下方按钮回复会准时到，或取消订位。",
+      "action": "保留或取消订位"
+    },
+    "cancelled": {
+      "subject": "{organizationName}：订位已取消",
+      "title": "订位已取消",
+      "intro": {
+        "customer": "您已取消在 {organizationName} 的订位。",
+        "staff": "{organizationName} 已取消您的订位。如需用餐，欢迎重新订位或到现场候位。",
+        "storeClosed": "{organizationName} 当天因特殊营业时间不营业，您的订位已取消，给您带来不便，敬请谅解。"
+      },
+      "action": "查看订位"
+    },
+    "noShow": {
+      "subject": "{organizationName}：订位未到通知",
+      "title": "订位未到",
+      "intro": "您在 {organizationName} 的订位没有报到入座，桌位已释出。",
+      "action": "查看订位"
+    },
+    "details": {
+      "party_size": "人数",
+      "party_size_value": "{partySize} 位",
+      "tables": "桌号",
+      "time": "时间"
+    },
+    "notes": {
+      "changes": "开始前 2 小时内不能修改订位。不能来时请先取消；开始前 60 分钟内取消会记 0.5 次未到。",
+      "check_in": "到店后请直接到订位的桌子，扫桌上的二维码入座；开始前 15 分钟起可以入座。",
+      "dining_group": "2 人以上团体，客满时限 2 小时。",
+      "dining_single": "个人用餐不限时（客满或座位有预约时，可能会请您换到其他空位）。",
+      "hold": "迟到会保留 10 分钟，到 {heldUntil}。",
+      "store": "门店说明：{note}"
+    },
+    "penalty": {
+      "counted": "这次记 {points} 次未到，最近 12 个月累计 {score} 次。",
+      "rules": "累计满 2 次会暂停线上订位 1 个月，满 3 次以上每次暂停 3 个月。现场候位与点餐不受影响。",
+      "suspended": "您的线上订位暂停到 {suspendedUntil}。现场候位与点餐不受影响。"
     },
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
