@@ -7,6 +7,7 @@ import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
+import { EcpayAttentionService } from './ecpay-attention.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 import { EcpayStaffMealInvoiceService } from './ecpay-staff-meal-invoice.service.js';
 
@@ -19,6 +20,7 @@ const ORG = 'org';
 
 describe('員工餐視為銷售的發票（PGlite）', () => {
   let client: PGlite;
+  let db: DrizzleDB;
   let invoices: EcpayOrderInvoiceService;
   let staffMeals: EcpayStaffMealInvoiceService;
   const issueInvoice = vi.fn();
@@ -29,7 +31,7 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    const db = pglite as unknown as DrizzleDB;
+    db = pglite as unknown as DrizzleDB;
     invoices = new EcpayOrderInvoiceService(
       db,
       { issueInvoice } as never,
@@ -191,6 +193,60 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
     expect(await rows()).toMatchObject([
       { status: 'voided', amount: '440.00' },
       { status: 'issued', amount: '200.00' },
+    ]);
+  });
+
+  it('沒開出來的發票在免費份數全退後由排程作廢，不再佔待開立名額', async () => {
+    await refundOf('meal', 1);
+    await refundOf('drinks', 2);
+    await client.exec(
+      `update invoice set updated_at = now() - interval '11 minutes'`,
+    );
+
+    await staffMeals.retry();
+
+    expect(await rows()).toMatchObject([
+      { status: 'voided', reason: '員工餐取消' },
+    ]);
+    expect(invalidInvoice).not.toHaveBeenCalled();
+  });
+
+  it('比重開的發票更早建立、之後才確認的退款也會更正，金額已相符的不再處理', async () => {
+    await invoices.handleOrderPaid({ orderId: 'order' });
+    await refundOf('drinks', 1);
+    await client.exec(
+      `update refund set created_at = now() - interval '1 day';
+       update invoice set updated_at = now() - interval '11 minutes';`,
+    );
+    issueInvoice.mockClear();
+
+    await staffMeals.retry();
+    await client.exec(
+      `update invoice set updated_at = now() - interval '11 minutes'`,
+    );
+    await staffMeals.retry();
+
+    expect(issueInvoice).toHaveBeenCalledOnce();
+    expect(await rows()).toMatchObject([
+      { status: 'voided', amount: '440.00' },
+      { status: 'issued', amount: '340.00' },
+    ]);
+  });
+
+  it('退掉免費份數後一小時還沒更正的發票列為待處理', async () => {
+    const attention = async () =>
+      (await new EcpayAttentionService(db).findByOrganization('biru')).map(
+        ({ orderId, type }) => ({ orderId, type }),
+      );
+    await invoices.handleOrderPaid({ orderId: 'order' });
+    await client.exec(
+      `update invoice set created_at = now() - interval '2 hours'`,
+    );
+    expect(await attention()).toEqual([]);
+
+    await refundOf('meal', 1);
+    expect(await attention()).toEqual([
+      { orderId: 'order', type: 'invoiceNotVoided' },
     ]);
   });
 

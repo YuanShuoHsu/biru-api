@@ -38,6 +38,7 @@ import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { isEffectiveOrder } from '../../orders/counted-orders.js';
 import { isProblemAwaitingRecheck } from '../../orders/problem-recheck.js';
+import { isDeemedSaleOutdated } from '../../orders/staff-meals.js';
 import { isIssueOverdue } from '../../prepaid-plans/prepaid-ticket-issue.service.js';
 
 const SETTLE_GRACE_MS = 30 * 60 * 1000;
@@ -140,6 +141,11 @@ export class EcpayAttentionService {
               and(
                 eq(invoice.status, 'issued'),
                 eq(order.orderStatus, 'OrderCancelled'),
+              ),
+              and(
+                eq(invoice.status, 'issued'),
+                lt(invoice.createdAt, issueStale),
+                isDeemedSaleOutdated(),
               ),
               and(
                 lt(invoice.createdAt, issueStale),

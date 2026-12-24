@@ -71,3 +71,9 @@ export const hasTwoFactorSession = ({
   (!!session.impersonatedBy || !!user.twoFactorEnabled) &&
   !!session.loginMethod &&
   TWO_FACTOR_LOGIN_METHODS.has(session.loginMethod);
+
+// 電子簽署要由本人以兩步驟驗證或通行金鑰登入，平台管理員模擬登入時不能代簽
+export const canSignAsUser = (
+  session: Parameters<typeof hasTwoFactorSession>[0] | null,
+): boolean =>
+  !!session && !session.session.impersonatedBy && hasTwoFactorSession(session);

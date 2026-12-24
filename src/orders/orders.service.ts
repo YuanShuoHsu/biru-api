@@ -2695,7 +2695,7 @@ export class OrdersService {
       );
     else if (succeeded && found.orderStatus === 'OrderProblem')
       this.logger.error(
-        `綠界回報已付款但訂單為異常，用了優惠券 ${found.discountCode} 所以不自動補正，需人工確認券的使用狀態：${body.MerchantTradeNo}`,
+        `綠界回報已付款但訂單為異常，用了優惠券（${found.discountCode ?? '無'}）、預購券或員工免費額度所以不自動補正，需人工確認使用狀態：${body.MerchantTradeNo}`,
       );
     else
       this.logger.error(

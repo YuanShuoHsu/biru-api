@@ -1,17 +1,6 @@
 import { randomUUID } from 'crypto';
 
-import {
-  and,
-  asc,
-  eq,
-  exists,
-  gte,
-  isNotNull,
-  lt,
-  ne,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, lt, ne, or } from 'drizzle-orm';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -21,7 +10,7 @@ import { CRON_ENABLED } from '../../common/constants/cron.js';
 import { activeDeemedSaleInvoiceOf } from '../../common/utils/invoices.js';
 import { utcTimestampParam } from '../../common/utils/stats-buckets.js';
 import { type Invoice, invoice } from '../../db/schema/invoices.js';
-import { order, orderItem } from '../../db/schema/orders.js';
+import { order } from '../../db/schema/orders.js';
 import { refund } from '../../db/schema/refunds.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
@@ -34,7 +23,10 @@ import {
   type RefundSettledEvent,
 } from '../../events/refund-settled.event.js';
 import { isConfirmedRefund } from '../../orders/counted-orders.js';
-import { deemedSaleOf } from '../../orders/staff-meals.js';
+import {
+  deemedSaleOf,
+  isDeemedSaleOutdated,
+} from '../../orders/staff-meals.js';
 
 import { QUERY_INTERVAL_MS, sleep, toInvoiceDateText } from '../utils/ecpay.js';
 import { earliestVoidableInvoiceDate } from '../utils/refund-plan.js';
@@ -75,58 +67,40 @@ export class EcpayStaffMealInvoiceService {
   @Cron(CronExpression.EVERY_10_MINUTES, { disabled: !CRON_ENABLED })
   async retry(): Promise<void> {
     const candidates = await this.db
-      .select({ orderId: invoice.orderId })
+      .select({ id: invoice.id, orderId: invoice.orderId })
       .from(invoice)
       .innerJoin(order, eq(order.id, invoice.orderId))
       .where(
         and(
           isNotNull(invoice.deemedSaleAmount),
-          eq(invoice.status, 'issued'),
-          gte(
-            invoice.invoiceDate,
-            utcTimestampParam(earliestVoidableInvoiceDate(new Date())),
+          or(
+            eq(invoice.status, 'pending'),
+            and(
+              eq(invoice.status, 'issued'),
+              gte(
+                invoice.invoiceDate,
+                utcTimestampParam(earliestVoidableInvoiceDate(new Date())),
+              ),
+            ),
           ),
           lt(
             invoice.updatedAt,
             utcTimestampParam(new Date(Date.now() - RETRY_DELAY_MS)),
           ),
-          or(
-            eq(order.orderStatus, 'OrderCancelled'),
-            eq(order.orderStatus, 'OrderReturned'),
-            exists(
-              this.db
-                .select({ id: refund.id })
-                .from(refund)
-                .where(
-                  and(
-                    eq(refund.orderId, order.id),
-                    isConfirmedRefund,
-                    // 重開的發票已扣掉先前退的份數
-                    gte(refund.createdAt, invoice.createdAt),
-                    exists(
-                      this.db
-                        .select({ id: orderItem.id })
-                        .from(orderItem)
-                        .where(
-                          and(
-                            eq(orderItem.orderId, order.id),
-                            isNotNull(orderItem.staffBenefit),
-                            sql`${refund.items} @> jsonb_build_array(jsonb_build_object('orderItemId', ${orderItem.id}))`,
-                          ),
-                        ),
-                    ),
-                  ),
-                ),
-            ),
-          ),
+          isDeemedSaleOutdated(),
         ),
       )
       .orderBy(asc(invoice.updatedAt))
       .limit(RETRY_BATCH_SIZE);
 
-    for (const [index, { orderId }] of candidates.entries()) {
+    for (const [index, { id, orderId }] of candidates.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
+      // 一直失敗的排到最後，下一輪輪到其他發票
+      await this.db
+        .update(invoice)
+        .set({ updatedAt: new Date() })
+        .where(eq(invoice.id, id));
       await this.settleQuietly(orderId);
     }
   }

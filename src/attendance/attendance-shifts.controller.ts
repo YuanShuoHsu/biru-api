@@ -9,6 +9,7 @@ import {
   Query,
   Req,
   StreamableFile,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiOkResponse,
@@ -20,6 +21,7 @@ import {
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
+import type { Auth } from '../auth/index.js';
 import { IdsDto } from '../common/dto/ids.dto.js';
 import { clientIp } from '../common/trusted-proxy.js';
 import {
@@ -118,9 +120,12 @@ export class AttendanceShiftsController {
   @ApiOperation({ summary: '同意或撤回以電子方式簽署就食名單' })
   setMyMealSignature(
     @Req() req: AuthRequest,
-    @Session() session: UserSession,
+    @Session() session: UserSession<Auth>,
     @Body() dto: SetMealSignatureDto,
   ): Promise<StaffBenefitsResponseDto> {
+    // 平台管理員模擬登入時不能代替本人同意
+    if (session.session.impersonatedBy) throw new ForbiddenException();
+
     return this.staffBenefitsService.setMealSignature(
       actor(req, session),
       dto.agreed,

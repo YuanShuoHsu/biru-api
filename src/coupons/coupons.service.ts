@@ -2033,6 +2033,7 @@ export class CouponsService {
     dto: SuggestNewCustomerOfferDto,
     sessionUserId: string | null,
     tablet: PairedTablet | null = null,
+    canSignMeals = false,
   ): Promise<SuggestNewCustomerOfferResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
     const userId = await this.findMemberId(org.id, dto, sessionUserId, tablet);
@@ -2057,7 +2058,10 @@ export class CouponsService {
       org.id,
       sessionUserId,
       items,
-      { canSignMeals: true },
+      {
+        canSignMeals,
+        pickupTime: dto.pickupTime ? new Date(dto.pickupTime) : null,
+      },
     );
     let best: { code: string | null; discount: number } = {
       code: null,

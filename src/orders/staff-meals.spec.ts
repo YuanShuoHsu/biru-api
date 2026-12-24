@@ -333,6 +333,18 @@ describe('員工用免費額度點餐', () => {
     expect(await quote([item('tea')])).toMatchObject({ total: '0.00' });
   });
 
+  it('用掉員工餐後班次縮短成沒有員工餐，不影響還沒用的飲料', async () => {
+    await employ();
+    await placeOrder([item('carbonara')]);
+    await client.exec(
+      `update attendance_shift set ends_at = starts_at + interval '4 hours'`,
+    );
+
+    await expect(placeOrder([item('latte')])).resolves.toMatchObject({
+      total: '0.00',
+    });
+  });
+
   it('兩張訂單同時送出時只有一張用得到額度', async () => {
     await employ({ hours: 4 });
 

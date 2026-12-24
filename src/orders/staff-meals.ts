@@ -8,6 +8,7 @@ import {
   isNotNull,
   lt,
   notInArray,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 
@@ -17,7 +18,7 @@ import { sumOrderItems } from '../common/utils/order-items.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { catalogSection } from '../db/schema/catalog.js';
 import { organizationInvoiceSetting } from '../db/schema/ecpay-merchants.js';
-import type { StaffBenefit } from '../db/schema/enums.js';
+import { type StaffBenefit, staffBenefitEnum } from '../db/schema/enums.js';
 import { invoice } from '../db/schema/invoices.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { refund, type RefundItemSnapshot } from '../db/schema/refunds.js';
@@ -61,22 +62,37 @@ const today = () => {
   return { end: new Date(start + DAY_MS), start: new Date(start) };
 };
 
+export const holdsStaffMeals = (): SQL =>
+  sql`EXISTS (SELECT 1 FROM ${orderItem} WHERE ${orderItem.orderId} = ${order.id} AND ${orderItem.staffBenefit} IS NOT NULL)`;
+
+const refundedQuantity = (): SQL => sql`COALESCE((
+  SELECT SUM((item.value ->> 'quantity')::int)
+  FROM ${refund}, jsonb_array_elements(COALESCE(${refund.items}, '[]'::jsonb)) AS item
+  WHERE ${and(eq(refund.orderId, orderItem.orderId), isConfirmedRefund)}
+    AND item.value ->> 'orderItemId' = ${orderItem.id}
+), 0)`;
+
+// 退款或取消後，視為銷售的發票還沒更正成剩下份數的金額
+export const isDeemedSaleOutdated = (): SQL =>
+  sql`${invoice.deemedSaleAmount} <> CASE
+    WHEN ${inArray(order.orderStatus, ['OrderCancelled', 'OrderReturned'])} THEN 0
+    ELSE COALESCE((
+      SELECT ROUND(SUM((${orderItem.orderQuantity} - ${refundedQuantity()}) * ${orderItem.staffBenefitUnitPrice}))
+      FROM ${orderItem}
+      WHERE ${orderItem.orderId} = ${order.id}
+    ), 0)
+  END`;
+
 export const staffBenefitsUsedToday = async (
   db: Pick<DrizzleDB, 'select'>,
   employeeId: string,
 ): Promise<StaffBenefitCounts> => {
   const { end, start } = today();
-  const refundedQuantity = sql`COALESCE((
-    SELECT SUM((item.value ->> 'quantity')::int)
-    FROM ${refund}, jsonb_array_elements(COALESCE(${refund.items}, '[]'::jsonb)) AS item
-    WHERE ${and(eq(refund.orderId, orderItem.orderId), isConfirmedRefund)}
-      AND item.value ->> 'orderItemId' = ${orderItem.id}
-  ), 0)`;
   const rows = await db
     .select({
       staffBenefit: orderItem.staffBenefit,
       quantity:
-        sql<number>`SUM(${orderItem.orderQuantity} - ${refundedQuantity})`.mapWith(
+        sql<number>`SUM(${orderItem.orderQuantity} - ${refundedQuantity()})`.mapWith(
           Number,
         ),
     })
@@ -291,7 +307,11 @@ export const recordStaffMeals = async (
 ): Promise<void> => {
   // 這張訂單的品項已寫入，用量含這一張
   const used = await staffBenefitsUsedToday(tx, employeeId);
-  if (used.drink > available.drink || used.meal > available.meal)
+  if (
+    staffBenefitEnum.enumValues.some(
+      (benefit) => claim.counts[benefit] && used[benefit] > available[benefit],
+    )
+  )
     throw conflictError('staffBenefitUsed');
 
   const signedAt = new Date();
