@@ -132,6 +132,7 @@ import {
 import { parentalLeaveErrors, parentalMode } from './parental-leave.js';
 import { assertNoParentalReturn } from './parental-ledger.js';
 import {
+  assertRestoredHoursFit,
   loadPlannedOvertimeInputs,
   overtimeLimitViolation,
   plannedWorkDays,
@@ -988,6 +989,13 @@ export class AttendanceRequestsService {
       })
       .where(eq(attendanceRequest.id, request.id))
       .returning();
+    if (status === 'cancelled')
+      await assertRestoredHoursFit(
+        tx,
+        actor.organizationId,
+        request.employeeId,
+        request,
+      );
     await writeAudit(tx, actor, 'leave.cancelReview', request.id, {
       status,
       reason,
@@ -1073,10 +1081,11 @@ export class AttendanceRequestsService {
       shift.employeeId,
       [month],
     );
-    const days = plannedWorkDays(planned.shifts, [
-      ...planned.overtime,
-      { shiftId: shift.id, ...interval },
-    ]);
+    const days = plannedWorkDays(
+      planned.shifts,
+      [...planned.overtime, { shiftId: shift.id, ...interval }],
+      planned.leaves,
+    );
     if (
       shift.dayKind !== 'regularLeave' &&
       days.some(

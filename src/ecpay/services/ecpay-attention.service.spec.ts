@@ -274,3 +274,73 @@ describe('EcpayAttentionService 列印結果不明的發票', () => {
     ]);
   });
 });
+
+describe('EcpayAttentionService 付了錢還沒發行的預購券', () => {
+  let client: PGlite;
+  let service: EcpayAttentionService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new EcpayAttentionService(db as unknown as DrizzleDB);
+
+    for (const [id, slug] of [
+      [ORG, 'biru'],
+      ['other', 'other'],
+    ])
+      await client.query(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $2, $2, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+        [id, slug],
+      );
+    for (const [id, sellerId, orderStatus, paidAgo, issue] of [
+      ['rejected', ORG, 'OrderDelivered', '5 minutes', 'rejected'],
+      ['stuck', ORG, 'OrderDelivered', '2 hours', 'requested'],
+      ['just-paid', ORG, 'OrderDelivered', '5 minutes', 'requested'],
+      ['unpaid', ORG, 'OrderPaymentDue', null, 'requested'],
+      ['issued', ORG, 'OrderDelivered', '2 hours', 'issued'],
+      ['refunded', ORG, 'OrderReturned', '2 hours', 'rejected'],
+      ['refunding', ORG, 'OrderDelivered', '2 hours', 'refunding'],
+      ['other-org', 'other', 'OrderDelivered', '2 hours', 'rejected'],
+    ]) {
+      await client.query(
+        `insert into "order" (id, customer, mode, order_number, confirmation_number, payment_method, seller_id, subtotal, payment_date, order_status, reconciled_at)
+         values ($1, '{"name":"客人"}', 'pickup', '7', $1, 'Credit', $2, 100, now() - $3::interval, $4, now())`,
+        [id, sellerId, paidAgo, orderStatus],
+      );
+      if (issue === 'refunding')
+        await client.query(
+          `insert into refund (id, order_id, amount, scope, channel, status, reason_code, invoice_action)
+           values ($1, $1, 100, 'full', 'ecpay', 'pending', 'other', 'none')`,
+          [id],
+        );
+      await client.query(
+        `insert into prepaid_purchase (order_id, gift_quantity, issue_requested_at, issue_error, issued_at, refund_id)
+         values ($1, 0, case when $2 = 'requested' then now() end, case when $2 in ('rejected', 'refunding') then '餘額不足' end, case when $2 = 'issued' then now() end, case when $2 = 'refunding' then $1 end)`,
+        [id, issue],
+      );
+    }
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('只列出本店被綠界拒絕或超過 1 小時的，不列剛付款、未付款、已發行、已退款與退款中的', async () => {
+    const items = await service.findByOrganization('biru');
+
+    expect(items.filter(({ type }) => type === 'prepaidNotIssued')).toEqual(
+      [
+        ['rejected', '餘額不足'],
+        ['stuck', null],
+      ].map(([id, detail]) => ({
+        confirmationNumber: id,
+        detail,
+        occurredAt: expect.any(Date),
+        orderId: id,
+        orderNumber: '7',
+        type: 'prepaidNotIssued',
+      })),
+    );
+  });
+});

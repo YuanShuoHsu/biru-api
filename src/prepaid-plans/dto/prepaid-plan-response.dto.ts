@@ -19,6 +19,10 @@ export class PrepaidPlanResponseDto {
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
   @ApiProperty({ type: PrepaidPlanCatalogItemDto })
   catalogItem: PrepaidPlanCatalogItemDto;
+  @ApiProperty({
+    description: '品牌已停止供應這個商品；開放購買的方案也買不到',
+  })
+  isCatalogItemDiscontinued: boolean;
   @ApiProperty() paidQuantity: number;
   @ApiProperty() giftQuantity: number;
   @ApiProperty() unitPrice: string;
@@ -70,12 +74,21 @@ export class MyPrepaidPurchaseResponseDto {
   @ApiProperty({ type: PrepaidPlanCatalogItemDto })
   catalogItem: PrepaidPlanCatalogItemDto;
   @ApiProperty() purchasedAt: Date;
+  @ApiProperty({ nullable: true, type: String })
+  confirmationNumber: string | null;
+  @ApiProperty({ description: '賣出的門市；只有這間門市能退券' })
+  organizationName: string;
   @ApiProperty({
     description: '票券發行完成的時間；null 表示綠界還在發行，通常 5 分鐘內完成',
     nullable: true,
     type: Date,
   })
   issuedAt: Date | null;
+  @ApiProperty({
+    description:
+      '綠界拒絕發行，或付款超過 1 小時還沒發行完成；仍會自動重試，賣出的門市已收到提醒',
+  })
+  isIssueOverdue: boolean;
   @ApiProperty({
     description: '價金保管到期日；過了這天券仍可使用',
     nullable: true,

@@ -3,6 +3,7 @@ import {
   annualLeavePeriod,
   calendarLeaveMinutes,
   eventLeaveEntitlement,
+  marriageLeaveDays,
   statutoryLeavePeriod,
 } from './leave-rules.js';
 
@@ -68,7 +69,7 @@ describe('Taiwan statutory leave periods', () => {
 
 describe('Event leave entitlements', () => {
   it.each([
-    ['marriage', 8],
+    ['marriage', 14],
     ['funeral8', 8],
     ['funeral6', 6],
     ['funeral3', 3],
@@ -87,6 +88,10 @@ describe('Event leave entitlements', () => {
       ).toEqual({ grantedMinutes: days * 240, paidPercent: 100 });
     },
   );
+  it('grants 14 marriage leave days when the leave can still be taken after 2026-10-01', () => {
+    expect(marriageLeaveDays(new Date('2026-10-01T00:00:00+08:00'))).toBe(8);
+    expect(marriageLeaveDays(new Date('2026-10-02T00:00:00+08:00'))).toBe(14);
+  });
   it('uses full calendar days for maternity and applies the six-month boundary', () => {
     const hired = new Date('2025-09-01T00:00:00+08:00');
     expect(

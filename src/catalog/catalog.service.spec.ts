@@ -426,6 +426,95 @@ describe('CatalogService', () => {
     });
   });
 
+  describe('drink facts', () => {
+    const facts = (cupSize: '12oz' | '16oz') => ({
+      cupSize,
+      caffeineMaxMg: 0,
+      sugarMaxG: 25,
+      caloriesMaxKcal: 109,
+    });
+    const missingOf = async (id: string) =>
+      (await service.items('drinks')).find((item) => item.id === id)
+        ?.drinkFactsMissing;
+
+    beforeEach(async () => {
+      await db
+        .insert(catalogModifierGroup)
+        .values({ id: 'cup', displayName: name('杯型') });
+      await db.insert(catalogModifier).values([
+        {
+          id: 'regular-cup',
+          catalogModifierGroupId: 'cup',
+          displayName: name('中杯'),
+          cupSize: '12oz',
+        },
+        {
+          id: 'large-cup',
+          catalogModifierGroupId: 'cup',
+          displayName: name('大杯'),
+          cupSize: '16oz',
+        },
+      ]);
+    });
+
+    afterEach(async () => {
+      await db.delete(catalogModifierGroup);
+    });
+
+    it('寫入最高值與產地，更新其他欄位時保留，產地維持填寫的順序', async () => {
+      const ingredientOrigins = { tea: ['JP'], coffee: ['CO', 'BR'] };
+      const created = await service.createItem('drinks', {
+        name: name('拿鐵'),
+        drinkFacts: [facts('12oz')],
+        ingredientOrigins,
+      });
+      const renamed = await service.updateItem(created.id, {
+        name: name('那堤'),
+      });
+      expect(renamed).toMatchObject({
+        drinkFacts: [facts('12oz')],
+        ingredientOrigins,
+      });
+
+      const cleared = await service.updateItem(created.id, {
+        drinkFacts: [],
+        ingredientOrigins: null,
+      });
+      expect(cleared).toMatchObject({
+        drinkFacts: [],
+        ingredientOrigins: null,
+      });
+    });
+
+    it('客人能選的每個杯型都填滿才算填好，餐點不用填', async () => {
+      const { id } = await service.createItem('drinks', {
+        name: name('拿鐵'),
+        servingTemperatures: ['Iced'],
+        modifierGroupIds: ['cup'],
+      });
+      const meal = await service.createItem('drinks', { name: name('薯條') });
+      expect(await missingOf(id)).toBe(true);
+      expect(await missingOf(meal.id)).toBe(false);
+
+      await service.updateItem(id, { drinkFacts: [facts('12oz')] });
+      expect(await missingOf(id)).toBe(true);
+
+      await service.updateItem(id, { excludedModifierIds: ['large-cup'] });
+      expect(await missingOf(id)).toBe(false);
+
+      await service.updateItem(id, {
+        excludedModifierIds: [],
+        drinkFacts: [facts('12oz'), { ...facts('16oz'), caffeineMaxMg: null }],
+      });
+      expect(await missingOf(id)).toBe(true);
+
+      await service.updateItem(id, {
+        drinkFacts: [facts('12oz'), facts('16oz')],
+      });
+      expect(await missingOf(id)).toBe(false);
+    });
+  });
+
   describe('spice levels', () => {
     beforeEach(async () => {
       await db.insert(catalogModifierGroup).values([
@@ -1911,6 +2000,23 @@ describe('CatalogService', () => {
         choices: Parameters<typeof service.createComboGroup>[1]['choices'],
         catalogItemId = 'set',
       ) => service.createComboGroup(catalogItemId, { displayName, choices });
+
+      it('列出把品項列為選項的套餐，同一套餐只列一次，以分類提供的不算', async () => {
+        await createGroup([{ catalogItemId: 'tea' }]);
+        await createGroup([{ catalogItemId: 'tea' }]);
+        await createGroup([{ catalogItemId: 'latte' }], 'local-set');
+
+        expect(await service.combosOffering('tea')).toEqual([
+          { id: 'set', name: name('早餐套餐') },
+        ]);
+        await createGroup([{ catalogSectionId: 'coffee' }]);
+        expect(await service.combosOffering('latte')).toEqual([
+          { id: 'local-set', name: name('本店套餐') },
+        ]);
+        await expect(service.combosOffering('missing')).rejects.toMatchObject({
+          response: { code: 'catalogItemNotFound' },
+        });
+      });
 
       it('建立時套用預設數量，依序寫入選項，新群組排最前面，列表依排序回傳', async () => {
         const drinks = await createGroup([

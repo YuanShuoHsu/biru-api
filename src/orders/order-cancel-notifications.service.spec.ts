@@ -80,11 +80,53 @@ describe('OrderCancelNotificationsService', () => {
     expect(sendOrderCancelled).toHaveBeenCalledExactlyOnceWith({
       awaitingOnlinePayment: true,
       email: 'amy@example.com',
+      isPrepaidPurchase: false,
       lang: 'ja',
       orderNumber: '12',
       organizationName: 'Biru',
       path,
     });
+  });
+
+  it('公休取消已有專屬的信，不重複通知；沒留 email 收不到那封信時才推播', async () => {
+    const cancelForStoreClosed = () =>
+      service.onStatusUpdated({
+        cancelReason: 'storeClosed',
+        orderId: 'o1',
+        orderStatus: 'OrderCancelled',
+        organizationId: 'org',
+      });
+
+    await cancelForStoreClosed();
+    expect(notify).not.toHaveBeenCalled();
+
+    await client.exec(
+      `update "order" set customer = '{"name":"客人"}' where id = 'o1'`,
+    );
+    await cancelForStoreClosed();
+    expect(notify).toHaveBeenCalledOnce();
+  });
+
+  it('買預購券的訂單不提取餐', async () => {
+    await client.exec(`
+      insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}') on conflict do nothing;
+      insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 100) on conflict do nothing;
+      update "order" set prepaid_plan_id = 'plan' where id = 'o1';
+    `);
+
+    await updateStatus('OrderCancelled');
+
+    expect(notify).toHaveBeenCalledExactlyOnceWith(
+      { orderId: 'o1' },
+      expect.objectContaining({
+        push: expect.objectContaining({
+          body: 'push.order_cancelled.body_prepaid',
+        }),
+      }),
+    );
+    expect(sendOrderCancelled).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ isPrepaidPurchase: true }),
+    );
   });
 
   it('逾時未付款自動取消的不通知', async () => {
