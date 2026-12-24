@@ -49,12 +49,22 @@ import { ORDER_QR_SESSION_COOKIE } from '../orders/order-qr-token.js';
 import { QrCardPdfService } from '../orders/qr-card-pdf.service.js';
 import { QrCardPrintService } from '../orders/qr-card-print.service.js';
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
+import {
+  type AuthenticatedTablet,
+  CurrentTablet,
+  RequireTablet,
+} from '../tablets/tablet-device.guard.js';
 import { TabletsService } from '../tablets/tablets.service.js';
 
 import {
   CreateWaitlistTicketDto,
   StaffWaitlistTicketDto,
 } from './dto/create-waitlist-ticket.dto.js';
+import {
+  NoShowWaitlistTicketDto,
+  RejoinWaitlistDto,
+  RejoinWaitlistResponseDto,
+} from './dto/rejoin-waitlist.dto.js';
 import {
   SeatWaitlistTicketsDto,
   SeatWaitlistTicketsResponseDto,
@@ -277,6 +287,16 @@ export class WaitlistController {
     return this.waitlistService.listTickets(organizationSlug, query);
   }
 
+  @Get('tickets/no-show')
+  @RequireTablet('waitlist')
+  @ApiOperation({ summary: '還能報到的過號號碼牌（門市的候位取號平板）' })
+  listNoShowTickets(
+    @Param('organizationSlug') organizationSlug: string,
+    @CurrentTablet() tablet: AuthenticatedTablet,
+  ): Promise<NoShowWaitlistTicketDto[]> {
+    return this.waitlistService.listNoShowTickets(organizationSlug, tablet);
+  }
+
   @Get('stats')
   @Roles({ waitlist: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '候位統計' })
@@ -320,6 +340,35 @@ export class WaitlistController {
     return this.waitlistService.confirmTicket(organizationSlug, ticketId);
   }
 
+  @Post('tickets/rejoin')
+  @Throttle({
+    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
+    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
+  })
+  @ApiOperation({
+    summary: '過號的顧客回到店內報到，重新排隊',
+    description:
+      '須在過號後重新掃描門市現場候位 QR code，或由該門市的候位取號平板送出；帶來的號碼牌中最後結束的一張是 30 分鐘內過號、還沒報到過、且沒有其他進行中的號碼牌時，排到同組等候中的第 2 組之後，否則 ticket 為 null',
+  })
+  async rejoin(
+    @Param('organizationSlug') organizationSlug: string,
+    @Body() dto: RejoinWaitlistDto,
+    @Session() session: UserSession | null,
+    @Req() req: Request,
+  ): Promise<RejoinWaitlistResponseDto> {
+    const tablet = await this.tabletsService.findByCredential(
+      req.cookies?.[TABLET_DEVICE_COOKIE],
+    );
+
+    return this.waitlistService.rejoinQueue(
+      organizationSlug,
+      dto.ticketIds,
+      tablet ? null : session?.user.id || null,
+      req.cookies?.[WAITLIST_QR_SESSION_COOKIE],
+      tablet,
+    );
+  }
+
   @Post('tickets/seat')
   @Throttle({
     [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
@@ -328,7 +377,7 @@ export class WaitlistController {
   @ApiOperation({
     summary: '顧客掃內用桌號 QR code 後入座',
     description:
-      '須持有該門市的內用桌號點餐 QR session；把已叫號的號碼牌標成入座；沒有已叫號的，而最後結束的一張是 30 分鐘內過號、且沒有其他進行中的號碼牌，就把那張標成入座',
+      '須持有該門市的內用桌號點餐 QR session；把已叫號的號碼牌標成入座；沒有已叫號的，而最後結束的一張是 30 分鐘內過號、且沒有其他進行中的號碼牌，就把那張標成入座（報到過一次又過號的不算）',
   })
   seatAtTable(
     @Param('organizationSlug') organizationSlug: string,
