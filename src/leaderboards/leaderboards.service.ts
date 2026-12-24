@@ -4,6 +4,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNull,
@@ -89,7 +90,7 @@ const netAmount = sql`${order.total} - COALESCE((
 
 const VALUE_OF = {
   spending: sql`SUM(${netAmount})`,
-  visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date)`,
+  visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date) FILTER (WHERE ${isNull(order.prepaidPlanId)})`,
 } satisfies Record<LeaderboardBoard, unknown>;
 
 const assertPastPeriod = (period: string) => {
@@ -250,6 +251,7 @@ export class LeaderboardsService {
         ? await getOrganizationIdBySlug(this.db, organizationSlug ?? '')
         : undefined;
     const value = VALUE_OF[board];
+    // https://orm.drizzle.team/docs/select#aggregations
     return this.db
       .select({
         userId: user.id,
@@ -260,6 +262,7 @@ export class LeaderboardsService {
       .innerJoin(user, eq(user.id, order.userId))
       .where(rankedOrders(sellerId, period))
       .groupBy(user.id)
+      .having(board === 'visits' ? gt(value, 0) : undefined)
       .orderBy(desc(value), asc(user.id));
   }
 
