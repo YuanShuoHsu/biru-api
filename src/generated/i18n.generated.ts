@@ -532,6 +532,11 @@ export type I18nTranslations = {
                 "yieldQuantity": string;
             };
             "recipePdfUnsupportedCharacter": string;
+            "recipeRatio": {
+                "material": string;
+                "materialWithPieces": string;
+                "separator": string;
+            };
             "recipeYieldUnpaired": string;
             "shelfLifeDaysOnSourcedIngredient": string;
             "sourceRecipeHasMenuItem": string;

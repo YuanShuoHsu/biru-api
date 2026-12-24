@@ -415,6 +415,11 @@
       "yieldQuantity": "出来上がり量：{quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "レシピPDFで印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit}（約 {count} {pieceUnit}）",
+      "separator": "："
+    },
     "recipeYieldUnpaired": "レシピの出来高と単位は一緒に設定してください",
     "shelfLifeDaysOnSourcedIngredient": "元レシピから作る食材の保存日数はレシピから取るため、レシピ側で設定してください",
     "sourceRecipeHasMenuItem": "メニュー品目に紐づいたレシピは食材の元レシピにできません",

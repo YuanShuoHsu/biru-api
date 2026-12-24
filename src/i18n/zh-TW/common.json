@@ -415,6 +415,11 @@
       "yieldQuantity": "產量：{quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "食譜 PDF 無法印出這些字元：{text}，請修改後再試",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit}（約 {count} {pieceUnit}）",
+      "separator": "："
+    },
     "recipeYieldUnpaired": "食譜的產量與單位必須一起設定",
     "shelfLifeDaysOnSourcedIngredient": "由來源食譜製成的食材以食譜的保存天數為準，請在食譜設定",
     "sourceRecipeHasMenuItem": "已綁定菜單品項的食譜不能作為食材的來源食譜",

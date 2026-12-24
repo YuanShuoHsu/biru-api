@@ -2850,6 +2850,13 @@
       "when": 1798118051078,
       "tag": "0406_staff_meals",
       "breakpoints": true
+    },
+    {
+      "idx": 407,
+      "version": "7",
+      "when": 1798118051079,
+      "tag": "0407_manual_print_job",
+      "breakpoints": true
     }
   ]
 }

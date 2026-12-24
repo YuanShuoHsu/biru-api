@@ -415,6 +415,11 @@
       "yieldQuantity": "Yield: {quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "These characters can't be printed in the recipe PDF: {text}. Edit the text and try again",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit} (approx. {count} {pieceUnit})",
+      "separator": " : "
+    },
     "recipeYieldUnpaired": "Set the recipe's yield quantity and unit together",
     "shelfLifeDaysOnSourcedIngredient": "An ingredient made from a source recipe takes its shelf life from the recipe; set it on the recipe instead",
     "sourceRecipeHasMenuItem": "A recipe linked to a menu item can't be an ingredient's source recipe",
