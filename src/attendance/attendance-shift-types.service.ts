@@ -42,6 +42,7 @@ import {
   ATTENDANCE_SHIFT_TYPE_FILTER_FIELDS,
   type AttendanceShiftTypePaginationQueryDto,
   type SaveAttendanceShiftTypeDto,
+  type UpdateAttendanceShiftTypeDto,
 } from './dto/attendance-shift-type.dto.js';
 import { scheduledBreaks } from './shift-intervals.js';
 
@@ -141,7 +142,7 @@ export class AttendanceShiftTypesService {
   async updateShiftType(
     actor: AttendanceActor,
     id: string,
-    dto: SaveAttendanceShiftTypeDto,
+    dto: UpdateAttendanceShiftTypeDto,
   ) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
@@ -150,7 +151,16 @@ export class AttendanceShiftTypesService {
         actor,
         id,
       );
-      const values = await this.prepare(tx, actor.organizationId, dto, id);
+      const values = await this.prepare(
+        tx,
+        actor.organizationId,
+        {
+          name: dto.name ?? name,
+          startTime: dto.startTime ?? startTime,
+          endTime: dto.endTime ?? endTime,
+        },
+        id,
+      );
       await tx
         .update(attendanceShiftType)
         .set(values)

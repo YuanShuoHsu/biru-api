@@ -69,6 +69,7 @@ export const coupon = pgTable(
     menuItemIds: text('menu_item_ids').array(),
     menuSectionIds: text('menu_section_ids').array(),
     minSubtotal: numeric('min_subtotal', { precision: 10, scale: 2 }),
+    newCustomerOnly: boolean('new_customer_only').notNull().default(false),
     perUserLimit: integer('per_user_limit'),
     // 兌換所需點數；null = 不可用點數兌換
     pointsCost: integer('points_cost'),

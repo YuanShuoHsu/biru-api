@@ -24,6 +24,7 @@ import {
   AttendanceShiftTypePaginationQueryDto,
   AttendanceShiftTypesResponseDto,
   SaveAttendanceShiftTypeDto,
+  UpdateAttendanceShiftTypeDto,
 } from './dto/attendance-shift-type.dto.js';
 
 @ApiTags('attendance')
@@ -72,7 +73,7 @@ export class AttendanceShiftTypesController {
     @Req() req: AuthRequest,
     @Session() session: UserSession,
     @Param('id') id: string,
-    @Body() dto: SaveAttendanceShiftTypeDto,
+    @Body() dto: UpdateAttendanceShiftTypeDto,
   ): Promise<AttendanceIdResponseDto> {
     return this.attendanceShiftTypesService.updateShiftType(
       actor(req, session),

@@ -1,13 +1,25 @@
-import { ApiProperty, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 import { orderErrorCodes, type OrderErrorCode } from '../order-errors.js';
 
 import { ExpectedPointsDto } from './expected-points.dto.js';
+import { OrderItemPromotionSnapshotDto } from './order-response.dto.js';
 
 export class OrderQuoteDto extends PickType(ExpectedPointsDto, [
   'items',
   'mode',
-] as const) {}
+] as const) {
+  @ApiPropertyOptional({
+    description:
+      '點餐平板核銷會員條碼取得的授權：以該會員的身分計價，和送單時相同。只能在取得它的平板使用，items 與 mode 須與核銷時相同',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  memberGrantId?: string;
+}
 
 export class OrderItemUnavailableDto {
   @ApiProperty({
@@ -37,6 +49,14 @@ export class OrderItemPriceDto {
     type: String,
   })
   amount: string | null;
+
+  @ApiProperty({
+    description:
+      '已算進 unitPrice 的自動促銷，用預購券的份數不套用；沒有套用時為空陣列，unitPrice 為 null 時為 null',
+    nullable: true,
+    type: [OrderItemPromotionSnapshotDto],
+  })
+  promotions: OrderItemPromotionSnapshotDto[] | null;
 
   @ApiProperty({
     description: 'unitPrice 為 null 的原因；能計價時為 null',
