@@ -43,13 +43,26 @@ export const listPrice = (
   catalogRow: Pick<PricedRow, 'suggestedPrice'> | undefined,
 ): string | null => offerRow?.price ?? catalogRow?.suggestedPrice ?? null;
 
+// 門市促銷價只在門市儲存時檢查過，品牌之後調降建議售價會讓它高於原價
+export const storePriceSpecification = (
+  offerRow: PricedRow | undefined,
+  catalogRow: Pick<PricedRow, 'suggestedPrice'> | undefined,
+): PriceSpecification | null => {
+  const priceSpecification = offerRow?.priceSpecification ?? null;
+  const price = listPrice(offerRow, catalogRow);
+
+  return price !== null && Number(priceSpecification?.price) > Number(price)
+    ? null
+    : priceSpecification;
+};
+
 // 門市價格沒填時退回品牌建議價；促銷價各自優先於同一層的原價
 export const storePrice = (
   offerRow: PricedRow | undefined,
   catalogRow: PricedRow | undefined,
   at: Date,
 ): string | null =>
-  activePromoPrice(offerRow?.priceSpecification, at) ??
+  activePromoPrice(storePriceSpecification(offerRow, catalogRow), at) ??
   offerRow?.price ??
   activePromoPrice(catalogRow?.priceSpecification, at) ??
   catalogRow?.suggestedPrice ??
