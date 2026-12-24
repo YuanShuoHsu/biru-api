@@ -1997,17 +1997,7 @@ export class CouponsService {
     tablet: PairedTablet | null = null,
   ): Promise<ValidateCouponResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
-    if (tablet) assertTabletFor(tablet, org.id, 'order');
-    const userId = dto.memberGrantId
-      ? (
-          await findTabletMemberGrant(
-            this.db,
-            tablet?.id,
-            dto.memberGrantId,
-            dto,
-          )
-        ).userId
-      : sessionUserId;
+    const userId = await this.findMemberId(org.id, dto, sessionUserId, tablet);
     const items = await this.orderPricingService.resolveOrderItems(
       org.id,
       dto.items,
@@ -2039,19 +2029,23 @@ export class CouponsService {
 
   async suggestNewCustomerOffer(
     organizationSlug: string,
-    { items: orderItems, mode }: SuggestNewCustomerOfferDto,
-    userId: string,
+    dto: SuggestNewCustomerOfferDto,
+    sessionUserId: string | null,
+    tablet: PairedTablet | null = null,
   ): Promise<SuggestNewCustomerOfferResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+    const userId = await this.findMemberId(org.id, dto, sessionUserId, tablet);
+    if (!userId) return { code: null };
+
     const offers = (await this.getAvailable(organizationSlug, userId)).filter(
       (c) => c.newCustomerOnly,
     );
     if (offers.length === 0) return { code: null };
 
-    const org = await this.getOrgBySlug(organizationSlug);
     const items = await this.orderPricingService.resolveOrderItems(
       org.id,
-      orderItems,
-      mode,
+      dto.items,
+      dto.mode,
       null,
       userId,
     );
@@ -2077,6 +2071,24 @@ export class CouponsService {
     }
 
     return { code: best.code };
+  }
+
+  private async findMemberId(
+    organizationId: string,
+    dto: SuggestNewCustomerOfferDto,
+    sessionUserId: string | null,
+    tablet: PairedTablet | null,
+  ): Promise<string | null> {
+    if (tablet) assertTabletFor(tablet, organizationId, 'order');
+    if (!dto.memberGrantId) return sessionUserId;
+
+    const { userId } = await findTabletMemberGrant(
+      this.db,
+      tablet?.id,
+      dto.memberGrantId,
+      dto,
+    );
+    return userId;
   }
 
   async getApplicableCoupon(

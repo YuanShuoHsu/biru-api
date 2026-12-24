@@ -13,7 +13,10 @@ import {
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
 import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
-import { TabletsService } from '../tablets/tablets.service.js';
+import {
+  type PairedTablet,
+  TabletsService,
+} from '../tablets/tablets.service.js';
 
 import { CouponsService } from './coupons.service.js';
 import {
@@ -55,25 +58,28 @@ export class CouponsController {
       organizationSlug,
       dto,
       session?.user.id || null,
-      dto.memberGrantId
-        ? await this.tabletsService.findByCredential(
-            req.cookies?.[TABLET_DEVICE_COOKIE],
-          )
-        : null,
+      await this.findGrantTablet(dto, req),
     );
   }
 
   @Post('new-customer-suggestion')
+  @AllowAnonymous()
+  @Throttle({
+    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
+    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
+  })
   @ApiOperation({ summary: '結帳頁預設選用的新客優惠' })
-  suggestNewCustomerOffer(
+  async suggestNewCustomerOffer(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: SuggestNewCustomerOfferDto,
-    @Session() session: UserSession,
+    @Session() session: UserSession | null,
+    @Req() req: Request,
   ): Promise<SuggestNewCustomerOfferResponseDto> {
     return this.couponsService.suggestNewCustomerOffer(
       organizationSlug,
       dto,
-      session.user.id,
+      session?.user.id || null,
+      await this.findGrantTablet(dto, req),
     );
   }
 
@@ -110,5 +116,16 @@ export class CouponsController {
     @Session() session: UserSession,
   ): Promise<UserCouponResponseDto[]> {
     return this.couponsService.getMine(organizationSlug, session.user.id);
+  }
+
+  private async findGrantTablet(
+    { memberGrantId }: Pick<ValidateCouponDto, 'memberGrantId'>,
+    req: Request,
+  ): Promise<PairedTablet | null> {
+    return memberGrantId
+      ? this.tabletsService.findByCredential(
+          req.cookies?.[TABLET_DEVICE_COOKIE],
+        )
+      : null;
   }
 }

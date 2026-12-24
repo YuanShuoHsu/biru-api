@@ -4,6 +4,7 @@ import { ValidateCouponDto } from './validate-coupon.dto.js';
 
 export class SuggestNewCustomerOfferDto extends PickType(ValidateCouponDto, [
   'items',
+  'memberGrantId',
   'mode',
 ]) {}
 

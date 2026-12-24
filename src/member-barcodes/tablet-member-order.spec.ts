@@ -181,6 +181,40 @@ describe('平板以會員身分下單（PGlite）', () => {
     );
   });
 
+  it('預設選用會員的新客優惠，出餐後不再列出也不能用', async () => {
+    await client.exec(
+      `insert into coupon (id, code, discount_type, discount_value, is_public, new_customer_only) values ('welcome', 'WELCOME', 'fixed', 40, true, true)`,
+    );
+    const suggest = (
+      memberGrantId?: string,
+      from: PairedTablet | null = tablet,
+    ) =>
+      coupons.suggestNewCustomerOffer(
+        SLUG,
+        { ...cart(), memberGrantId },
+        null,
+        from,
+      );
+    const memberGrantId = await grantFor('amy');
+
+    await expect(suggest(memberGrantId)).resolves.toEqual({ code: 'WELCOME' });
+    await expect(suggest()).resolves.toEqual({ code: null });
+    await expect(suggest(memberGrantId, null)).rejects.toMatchObject(
+      rejectsWith('tabletMemberGrantInvalid'),
+    );
+
+    await placeOrder({ discountCode: 'WELCOME', memberGrantId });
+    await client.exec(`update "order" set order_status = 'OrderDelivered'`);
+    const nextGrantId = await grantFor('amy');
+
+    await expect(suggest(nextGrantId)).resolves.toEqual({ code: null });
+    const { coupons: listed } = await benefits.find(tablet, nextGrantId);
+    expect(listed.map(({ code }) => code)).toEqual(['WALLET']);
+    await expect(
+      placeOrder({ discountCode: 'WELCOME', memberGrantId: nextGrantId }),
+    ).rejects.toMatchObject(rejectsWith('firstPurchaseCompleted'));
+  });
+
   it('同一份授權同時送兩張單只成立一張', async () => {
     const memberGrantId = await grantFor('amy');
 
