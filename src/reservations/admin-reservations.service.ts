@@ -234,6 +234,35 @@ export class AdminReservationsService {
     this.emit(status === 'booked' ? 'restored' : status, existing);
   }
 
+  /** 臨時公休取消訂位，客人不記點；已經不是已訂位時回傳 false */
+  async cancelForStoreClosed(
+    organizationId: string,
+    id: string,
+  ): Promise<boolean> {
+    const now = new Date();
+    const [cancelled] = await this.db
+      .update(reservation)
+      .set({
+        cancelledAt: now,
+        cancelReason: 'storeClosed',
+        endedAt: now,
+        status: 'cancelled',
+      })
+      .where(
+        and(
+          eq(reservation.id, id),
+          eq(reservation.organizationId, organizationId),
+          eq(reservation.status, 'booked'),
+        ),
+      )
+      .returning({ id: reservation.id });
+    if (!cancelled) return false;
+
+    this.emit('cancelled', { id, organizationId });
+
+    return true;
+  }
+
   async move(
     organizationId: string,
     id: string,

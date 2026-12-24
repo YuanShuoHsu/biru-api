@@ -6,6 +6,7 @@ import {
   count,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNull,
@@ -23,6 +24,7 @@ import {
   organizationWifi,
 } from '../db/schema/organizations.js';
 import { order } from '../db/schema/orders.js';
+import { reservation } from '../db/schema/reservations.js';
 import { user } from '../db/schema/users.js';
 import {
   WAITLIST_ACTIVE_STATUSES,
@@ -310,44 +312,63 @@ export class OrganizationsService {
       if (!current) throw organizationNotFoundError();
       if (current.closedAt) return withPickupRules(current);
 
-      const [[{ orders }], [{ unreconciledOrders }], [{ tickets }]] =
-        await Promise.all([
-          this.db
-            .select({ orders: count() })
-            .from(order)
-            .where(
-              and(
-                eq(order.sellerId, organizationId),
-                inArray(order.orderStatus, [
-                  'OrderPaymentDue',
-                  'OrderProcessing',
-                  'OrderPickupAvailable',
-                ]),
-              ),
+      const [
+        [{ orders }],
+        [{ unreconciledOrders }],
+        [{ tickets }],
+        [{ reservations }],
+      ] = await Promise.all([
+        this.db
+          .select({ orders: count() })
+          .from(order)
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              inArray(order.orderStatus, [
+                'OrderPaymentDue',
+                'OrderProcessing',
+                'OrderPickupAvailable',
+              ]),
             ),
-          this.db
-            .select({ unreconciledOrders: count() })
-            .from(order)
-            .where(
-              and(
-                eq(order.sellerId, organizationId),
-                isProblemAwaitingRecheck(Date.now()),
-                // 帶券的異常單查到已付款也不會自動轉回製作中，等不到結果，不擋停業
-                isNull(order.discountCode),
-              ),
+          ),
+        this.db
+          .select({ unreconciledOrders: count() })
+          .from(order)
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              isProblemAwaitingRecheck(Date.now()),
+              // 帶券的異常單查到已付款也不會自動轉回製作中，等不到結果，不擋停業
+              isNull(order.discountCode),
             ),
-          this.db
-            .select({ tickets: count() })
-            .from(waitlistTicket)
-            .where(
-              and(
-                eq(waitlistTicket.organizationId, organizationId),
-                inArray(waitlistTicket.status, [...WAITLIST_ACTIVE_STATUSES]),
-              ),
+          ),
+        this.db
+          .select({ tickets: count() })
+          .from(waitlistTicket)
+          .where(
+            and(
+              eq(waitlistTicket.organizationId, organizationId),
+              inArray(waitlistTicket.status, [...WAITLIST_ACTIVE_STATUSES]),
             ),
-        ]);
-      if (orders || unreconciledOrders || tickets)
-        throw organizationHasOpenWorkError(orders, unreconciledOrders, tickets);
+          ),
+        this.db
+          .select({ reservations: count() })
+          .from(reservation)
+          .where(
+            and(
+              eq(reservation.organizationId, organizationId),
+              eq(reservation.status, 'booked'),
+              gt(reservation.endAt, new Date()),
+            ),
+          ),
+      ]);
+      if (orders || unreconciledOrders || tickets || reservations)
+        throw organizationHasOpenWorkError(
+          orders,
+          unreconciledOrders,
+          tickets,
+          reservations,
+        );
     }
 
     const [updated] = await this.db
