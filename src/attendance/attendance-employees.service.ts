@@ -1048,7 +1048,10 @@ export class AttendanceEmployeesService {
     return row;
   }
 
-  async saveSettings(actor: AttendanceActor, dto: SaveAttendanceSettingsDto) {
+  async saveSettings(
+    actor: AttendanceActor,
+    { expectedUpdatedAt, ...dto }: SaveAttendanceSettingsDto,
+  ) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       if (hasOverlappingOvertimeExtensions(dto.overtimeExtensionPeriods))
@@ -1066,6 +1069,14 @@ export class AttendanceEmployeesService {
         .select()
         .from(attendanceSettings)
         .where(eq(attendanceSettings.organizationId, actor.organizationId));
+      if (
+        expectedUpdatedAt !== undefined &&
+        current?.updatedAt.getTime() !==
+          (expectedUpdatedAt === null
+            ? undefined
+            : Date.parse(expectedUpdatedAt))
+      )
+        throw conflictError('attendanceSettingsModified');
       const voluntaryLaborInsuranceFrom =
         dto.voluntaryLaborInsuranceFrom ?? null;
       const changedFrom = [

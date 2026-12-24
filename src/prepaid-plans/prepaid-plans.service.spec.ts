@@ -277,6 +277,43 @@ describe('預購券的方案、購買與發行', () => {
       expect((await purchase()).id).toBe((await purchase()).id);
     });
 
+    it.each([{ paidQuantity: 4 }, { giftQuantity: 2 }, { unitPrice: '90.00' }])(
+      '方案與客人確認時看到的不同（%o）就不建立訂單',
+      async (seen) => {
+        const { id, giftQuantity, paidQuantity, unitPrice } =
+          await plans.create(plan);
+        const confirmed = { ...dto, giftQuantity, paidQuantity, unitPrice };
+        const purchase = (body: typeof confirmed) =>
+          plans.purchase('biru', id, body, 'ann', 'zh-TW', null);
+
+        expect(await errorCode(purchase({ ...confirmed, ...seen }))).toBe(
+          'planChanged',
+        );
+        expect(await row(`select id from "order"`)).toBeUndefined();
+        await expect(purchase(confirmed)).resolves.toMatchObject({
+          total: '300.00',
+        });
+      },
+    );
+
+    it('訂單建立後方案才改，用同一把鍵重送仍回傳原訂單', async () => {
+      const { id, giftQuantity, paidQuantity, unitPrice } =
+        await plans.create(plan);
+      const purchase = () =>
+        plans.purchase(
+          'biru',
+          id,
+          { ...dto, giftQuantity, paidQuantity, unitPrice },
+          'ann',
+          'zh-TW',
+          'key',
+        );
+      const created = await purchase();
+      await plans.update(id, { giftQuantity: 0, unitPrice: 120 });
+
+      expect((await purchase()).id).toBe(created.id);
+    });
+
     it('沒有電子郵件也沒有電話時不能建立', async () => {
       const { id } = await plans.create(plan);
 

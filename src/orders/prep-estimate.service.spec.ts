@@ -189,6 +189,41 @@ describe('PrepEstimateService', () => {
     await expect(service.prepMinutesWith('busy', 30)).resolves.toBeCloseTo(31);
   });
 
+  it.each([
+    ['從開始製作起算，不含付款後等到開工的時間', 'started', 2, 32],
+    ['還沒到開工時間就做完時從付款起算，不當成沒花時間', 'early', -60, 35],
+  ])(
+    '預約單的出餐速率%s',
+    async (_, sellerId, fireAtMinutesBeforeReady, expected) => {
+      await client.query(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+           ($1, $1, $1, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+        [sellerId],
+      );
+      await addOrder(`${sellerId}-making`, 'OrderProcessing', [], { sellerId });
+      for (const minutesAgo of [25, 20, 15, 10, 5]) {
+        const readyAt = Date.now() - minutesAgo * 60 * 1000;
+        const fireAt = readyAt - fireAtMinutesBeforeReady * 60 * 1000;
+        await client.query(
+          `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, payment_date, fire_at, fired_at, ready_at)
+           values ($1, '{"name":"客人"}', 'pickup', '1', 'OrderDelivered', 'Credit', $2, 100, $3, $4, $5, $6)`,
+          [
+            `${sellerId}-ready-${minutesAgo}`,
+            sellerId,
+            new Date(readyAt - 3 * 60 * 60 * 1000).toISOString(),
+            new Date(fireAt).toISOString(),
+            new Date(Math.min(fireAt, readyAt)).toISOString(),
+            new Date(readyAt).toISOString(),
+          ],
+        );
+      }
+
+      await expect(service.prepMinutesWith(sellerId, 30)).resolves.toBeCloseTo(
+        expected,
+      );
+    },
+  );
+
   it('各品項回估算採用的備餐時間，與近 14 天本店非預約已出餐訂單的製作時間中位數', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values

@@ -263,6 +263,24 @@ describe('AttendanceStaffingService', () => {
     }
   });
 
+  it('前一天付款的預約單，每人每小時的出餐量從開始製作起算', async () => {
+    await client.exec(
+      `update "order" set fire_at = order_date, fired_at = order_date, payment_date = order_date - interval '1 day'`,
+    );
+
+    try {
+      const { days } = await service.forecast(actorOf('org'), {
+        week: '2026-12-21',
+      });
+
+      expect(days[0].hours[0]).toMatchObject({ ordersPerStaff: 11.8 });
+    } finally {
+      await client.exec(
+        `update "order" set fire_at = null, fired_at = null, payment_date = null`,
+      );
+    }
+  });
+
   it('新店沒有資料時改用全品牌的單量與產能，全品牌也沒有單量時只排最低人數', async () => {
     const { days } = await service.forecast(actorOf('fresh'), {
       week: '2026-12-21',

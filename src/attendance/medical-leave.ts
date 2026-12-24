@@ -41,6 +41,7 @@ export interface MedicalRecord {
   kind: MedicalKind;
   startsAt: Date;
   endsAt: Date;
+  paidPercent?: number | null;
 }
 
 interface MedicalShift extends ScheduledShift {
@@ -197,6 +198,12 @@ export function medicalLedger(
       menstrualDays: Set<number>;
     }
   >();
+  const paidFractions = new Map(
+    records.map(({ id, paidPercent }) => [
+      id,
+      Math.max(0.5, (paidPercent ?? 0) / 100),
+    ]),
+  );
   const paidSegments: MedicalSegment[] = [];
   for (const segment of segments) {
     const year = years.get(segment.year) ?? {
@@ -208,8 +215,9 @@ export function medicalLedger(
     years.set(segment.year, year);
     if (segment.kind === 'menstrual')
       year.menstrualDays.add(platformMidnight(segment.start));
+    const paidFraction = paidFractions.get(segment.requestId)!;
     const exempt = segment.kind === 'menstrual' && year.menstrualDays.size <= 3;
-    if (exempt) paidSegments.push({ ...segment, paidFraction: 0.5 });
+    if (exempt) paidSegments.push({ ...segment, paidFraction });
     else {
       const paidUnits = Math.min(segment.units, Math.max(0, 30 - year.paid));
       const paidEnd =
@@ -220,7 +228,7 @@ export function medicalLedger(
           ...segment,
           end: paidEnd,
           units: paidUnits,
-          paidFraction: 0.5,
+          paidFraction,
         });
       if (paidEnd < segment.end)
         paidSegments.push({
