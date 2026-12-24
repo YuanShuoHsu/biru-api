@@ -1,5 +1,5 @@
 {
-  "id": "d368a857-a67b-4223-a29e-493a3c9c02b5",
+  "id": "6b9426ec-5230-4738-845d-f597add048b5",
   "prevId": "b4b43f43-ae84-4823-92e2-9f85437747e9",
   "version": "7",
   "dialect": "postgresql",
@@ -5572,6 +5572,13 @@
           "type": "numeric(10, 2)",
           "primaryKey": false,
           "notNull": false
+        },
+        "new_customer_only": {
+          "name": "new_customer_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "per_user_limit": {
           "name": "per_user_limit",

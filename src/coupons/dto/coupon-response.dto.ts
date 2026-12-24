@@ -10,6 +10,10 @@ import {
   type CouponScope,
   type UserCouponSource,
 } from '../../db/schema/coupons.js';
+import {
+  NEW_CUSTOMER_REFUSALS,
+  type NewCustomerRefusal,
+} from '../new-customers.js';
 
 export class CouponResponseDto {
   @ApiProperty() id: string;
@@ -51,6 +55,7 @@ export class CouponResponseDto {
   })
   menuSectionNames?: string[] | null;
   @ApiPropertyOptional() minSubtotal?: string | null;
+  @ApiProperty() newCustomerOnly: boolean;
   @ApiPropertyOptional() perUserLimit?: number | null;
   @ApiPropertyOptional() pointsCost?: number | null;
   @ApiPropertyOptional({ type: [String] })
@@ -98,6 +103,10 @@ export class CustomerCouponDto {
   discountType: CouponDiscountType;
   @ApiProperty() discountValue: string;
   @ApiPropertyOptional() minSubtotal?: string | null;
+  @ApiProperty({
+    description: '限會員第一次消費使用；每人只能享一次新客優惠',
+  })
+  newCustomerOnly: boolean;
   @ApiProperty({ enum: couponScopeEnum.enumValues, enumName: 'CouponScope' })
   scope: CouponScope;
   @ApiPropertyOptional({
@@ -171,6 +180,14 @@ export class MyCouponResponseDto extends UserCouponResponseDto {
     description: '限定的店家都已停業，這張券用不了；全部店家通用時為 false',
   })
   applicableOrganizationsClosed: boolean;
+  @ApiProperty({
+    description:
+      '沒用過的新客優惠現在不能用的原因：firstPurchaseCompleted 已完成首次消費／newCustomerOfferUsed 另一張訂單已使用新客優惠；null = 不受限。訂單取消或全額退款後會恢復',
+    enum: NEW_CUSTOMER_REFUSALS,
+    enumName: 'NewCustomerRefusal',
+    nullable: true,
+  })
+  newCustomerRefusal: NewCustomerRefusal | null;
 }
 
 export class MyClaimableCouponDto extends CustomerCouponDto {
