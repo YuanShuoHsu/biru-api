@@ -119,6 +119,7 @@ import {
 } from './holiday-substitutes.js';
 import {
   annualLeaveDeferrals,
+  assertNoAnnualLeaveOnDates,
   countedLeaves,
   statutoryBalance,
 } from './leave-ledger.js';
@@ -1848,6 +1849,9 @@ export class AttendanceLeavesService {
         shift.dayKind !== 'workday'
       )
         throw badRequestError('holidaySubstituteInvalid');
+      await assertNoAnnualLeaveOnDates(tx, employee.id, [
+        platformDateString(shift.startsAt),
+      ]);
       await assertPayrollUnlocked(
         tx,
         actor.organizationId,

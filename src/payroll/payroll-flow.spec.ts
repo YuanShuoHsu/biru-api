@@ -392,6 +392,35 @@ describe('薪資單從試算到發布（PGlite）', () => {
     );
   });
 
+  it('國定假日的短班整天請病假，月薪仍以一日工資的一半計；超過 8 小時的部分照加班倍數', async () => {
+    await hire('amy');
+    await work('amy', '2026-03-02');
+    const short = await work('amy', '2026-03-10', {
+      clocked: null,
+      dayKind: 'holiday',
+      scheduled: ['09:00', '13:00'],
+    });
+    await approve(
+      'amy',
+      short,
+      'leave',
+      [at('2026-03-10', '09:00'), at('2026-03-10', '13:00')],
+      'sick',
+    );
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      dayOffSickPay: 800,
+    });
+
+    await client.exec(`
+      update attendance_shift set ends_at = '2026-03-10T18:00:00+08:00' where day_kind = 'holiday';
+      update attendance_request set ends_at = '2026-03-10T18:00:00+08:00';
+    `);
+    // 一日工資 1,600 元加第 9 小時 200 元 ×4/3，合計的一半
+    expect(amountsOf(await draft('amy', '2026-03'))).toMatchObject({
+      dayOffSickPay: 933.33,
+    });
+  });
+
   it('時薪人員在國定假日的班請病假，本薪之外只加一半', async () => {
     await hire('amy', '2026-01-01', {
       salaryCents: '20000',
@@ -521,4 +550,49 @@ describe('薪資單從試算到發布（PGlite）', () => {
       noticePay: 11200,
     });
   });
+
+  it.each([
+    ['平日全薪', 'workday', 100],
+    ['休息日半薪', 'restDay', 50],
+    ['國定假日半薪', 'holiday', 50],
+  ])(
+    '%s的病假那天，日數和工資都不計入平均工資',
+    async (_, dayKind, paidPercent) => {
+      await hire('amy', '2026-01-01', { monthlyProration: 'thirtyDays' });
+      for (const month of ['2026-01', '2026-02']) {
+        await work('amy', `${month}-02`);
+        await publish('amy', month);
+      }
+      await work('amy', '2026-03-02');
+      const shiftId = await work('amy', '2026-03-10', {
+        clocked: null,
+        dayKind,
+      });
+      if (dayKind !== 'holiday')
+        await client.exec(`delete from statutory_holiday`);
+      await client.exec(
+        `insert into statutory_holiday (date, name) values ('2026-10-10', '國慶日')`,
+      );
+      await approve(
+        'amy',
+        shiftId,
+        'leave',
+        [at('2026-03-10', '09:00'), at('2026-03-10', '17:00')],
+        'sick',
+      );
+      await client.query(`update attendance_request set paid_percent = $1`, [
+        paidPercent,
+      ]);
+      await publish('amy', '2026-03');
+      await work('amy', '2026-04-01');
+      await client.query(
+        `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+        [at('2026-04-16', '00:00'), at('2026-04-13', '00:00')],
+      );
+
+      expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
+        severancePay: 6986,
+      });
+    },
+  );
 });

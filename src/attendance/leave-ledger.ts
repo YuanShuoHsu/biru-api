@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, lt, ne, sql } from 'drizzle-orm';
 
 import {
   platformDateString,
@@ -17,7 +17,7 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type { Transaction } from './attendance-audit.js';
-import { badRequestError } from './attendance-errors.js';
+import { badRequestError, conflictError } from './attendance-errors.js';
 import {
   countedRequestStatuses,
   scheduledWorkSeconds,
@@ -34,6 +34,7 @@ import {
   statutoryLeavePeriod,
 } from './leave-rules.js';
 import { isMedicalLeave, loadMedicalLedger } from './medical-leave.js';
+import { shiftStartDate } from './shift-queries.js';
 
 export async function leaveBalanceRow(
   tx: Transaction,
@@ -84,6 +85,39 @@ export async function coversDayOffShift(
 ) {
   const shifts = await shiftsDuring(tx, employeeId, startsAt, endsAt);
   return shifts.some((shift) => shift.dayKind !== 'workday');
+}
+
+export async function assertNoAnnualLeaveOnDates(
+  tx: Transaction,
+  employeeId: string,
+  dates: string[],
+) {
+  const [taken] = await tx
+    .select({ id: attendanceRequest.id })
+    .from(attendanceRequest)
+    .innerJoin(
+      attendanceLeaveType,
+      eq(attendanceLeaveType.id, attendanceRequest.leaveTypeId),
+    )
+    .innerJoin(
+      attendanceShift,
+      and(
+        eq(attendanceShift.employeeId, attendanceRequest.employeeId),
+        ne(attendanceShift.status, 'cancelled'),
+        inArray(shiftStartDate, dates),
+        lt(attendanceShift.startsAt, attendanceRequest.endsAt),
+        gt(attendanceShift.endsAt, attendanceRequest.startsAt),
+      ),
+    )
+    .where(
+      and(
+        eq(attendanceRequest.employeeId, employeeId),
+        eq(attendanceLeaveType.statutoryKind, 'annual'),
+        inArray(attendanceRequest.status, countedRequestStatuses),
+      ),
+    )
+    .limit(1);
+  if (taken) throw conflictError('annualLeaveOnDayOff');
 }
 
 export async function leaveMinutes(

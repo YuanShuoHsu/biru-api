@@ -216,6 +216,29 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
       });
     });
 
+    it('已核准特休的班不能再指定為國定假日的補假日', async () => {
+      await client.exec(
+        `insert into statutory_holiday (date, name) values ('2026-03-08', '測試假日');
+         update attendance_employee set regular_leave_weekday = 0, rest_day_weekday = 6 where id = 'amy';`,
+      );
+      const shiftId = await addShift(march(9));
+      const { id } = await askLeave('annual', march(9));
+      await approve(id);
+      const substitute = () =>
+        leaves.createHolidaySubstitute(owner, {
+          employeeId: 'amy',
+          holidayDate: march(8),
+          shiftId,
+        });
+      await expect(substitute()).rejects.toMatchObject(
+        failsWith('annualLeaveOnDayOff'),
+      );
+
+      await service.withdraw(amy, id);
+      await approve(id);
+      await expect(substitute()).resolves.toHaveProperty('id');
+    });
+
     it('滿一年有 7 天特休，第 8 天不能核准', async () => {
       const ids: string[] = [];
       for (const day of [2, 3, 4, 5, 6, 9, 10, 11]) {

@@ -1450,7 +1450,13 @@ export class PayrollService {
       Object.assign(days.get(key)!, periodWork(intervals, start, end));
     for (const [key, { intervals, paidSeconds }] of dayOffSickByDay)
       Object.assign(days.get(key)!, {
-        dayOffSick: { ...periodWork(intervals, start, end), paidSeconds },
+        dayOffSick: {
+          ...periodWork(intervals, start, end),
+          paidSeconds,
+          shiftSeconds: shifts
+            .filter((shift) => platformDateString(shift.startsAt) === key)
+            .reduce((sum, shift) => sum + scheduledWorkSeconds(shift), 0),
+        },
       });
     let absenceSeconds = 0;
     let childcareReductionSecondsTotal = 0;
@@ -1819,7 +1825,7 @@ export class PayrollService {
               terminationAnnualPay -
               injuryCompensation -
               wages.lines
-                .filter(({ code }) => code === 'bonus')
+                .filter(({ code }) => ['bonus', 'dayOffSickPay'].includes(code))
                 .reduce(
                   (sum, { amountCents }) => sum + BigInt(amountCents),
                   0n,

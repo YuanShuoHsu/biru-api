@@ -1,10 +1,12 @@
-import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import {
   countedRequestStatuses,
   NOTICE_TERMINATION_REASONS,
+  scheduledWorkSeconds,
   SEVERANCE_TERMINATION_REASONS,
+  type ScheduledShift,
 } from '../attendance/attendance-rules.js';
 import { anniversary, isCalendarLeave } from '../attendance/leave-rules.js';
 import {
@@ -17,6 +19,7 @@ import {
   attendanceLeaveCase,
   attendanceLeaveType,
   attendanceRequest,
+  attendanceShift,
   type attendanceEmployee,
   type AttendanceTerminationReason,
   type StatutoryLeaveKind,
@@ -27,6 +30,7 @@ import {
   type WithholdingTable,
 } from '../db/schema/payroll.js';
 
+import { NORMAL_DAILY_SECONDS } from './leave-pay.js';
 import { hourlyRate, recurringAllowanceCents } from './payroll-calculation.js';
 
 export const NEW_PENSION_SYSTEM_START = new Date('2005-07-01T00:00:00+08:00');
@@ -210,6 +214,35 @@ export async function averageDailyWage(
       ),
     )
     .orderBy(asc(attendanceRequest.startsAt));
+  const dayOffShifts = leaves.length
+    ? await tx
+        .select()
+        .from(attendanceShift)
+        .where(
+          and(
+            eq(attendanceShift.employeeId, employee.id),
+            ne(attendanceShift.status, 'cancelled'),
+            ne(attendanceShift.dayKind, 'workday'),
+            gt(
+              attendanceShift.endsAt,
+              new Date(
+                Math.min(
+                  ...leaves.map(({ request }) => request.startsAt.getTime()),
+                ),
+              ),
+            ),
+            lt(
+              attendanceShift.startsAt,
+              new Date(
+                Math.max(
+                  ...leaves.map(({ request }) => request.endsAt.getTime()),
+                ),
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(attendanceShift.startsAt))
+    : [];
   const excludedDates = new Set<string>();
   const excludedPay = new Map<string, bigint>();
   const addPay = (month: string, cents: bigint) =>
@@ -234,12 +267,48 @@ export async function averageDailyWage(
           (BigInt(dailyPayCents ?? '0') * paidPercent) / 100n,
         );
     else {
-      const rate = hourlyRate(termsAt(request.startsAt), 0);
+      const terms = termsAt(request.startsAt);
+      const rate = hourlyRate(terms, 0);
+      const covered = (shift: ScheduledShift) =>
+        scheduledWorkSeconds(
+          shift,
+          request.startsAt.getTime(),
+          request.endsAt.getTime(),
+        );
+      const dayOffs = dayOffShifts.filter((shift) => covered(shift) > 0);
+      const dayOffMinutes = dayOffs.reduce(
+        (sum, shift) => sum + covered(shift) / 60,
+        0,
+      );
       addPay(
         monthOf(dates[0]),
-        (rate.numerator * BigInt(request.leaveMinutes ?? 0) * paidPercent) /
+        (rate.numerator *
+          BigInt(
+            Math.max(
+              0,
+              Math.round((request.leaveMinutes ?? 0) - dayOffMinutes),
+            ),
+          ) *
+          paidPercent) /
           (rate.denominator * 60n * 100n),
       );
+      // 這些日子的本薪照給，不隨請假的給薪比例減少
+      for (const shift of dayOffs)
+        addPay(
+          monthOf(platformDateString(shift.startsAt)),
+          (rate.numerator *
+            BigInt(
+              terms.salaryType === 'monthly'
+                ? Math.round(
+                    (NORMAL_DAILY_SECONDS * covered(shift)) /
+                      scheduledWorkSeconds(shift),
+                  )
+                : shift.dayKind === 'restDay'
+                  ? 0
+                  : covered(shift),
+            )) /
+            (rate.denominator * 3600n),
+        );
     }
   }
   const wageOf = (month: string) => {
@@ -254,7 +323,8 @@ export async function averageDailyWage(
       line('injuryCompensation') -
       line('severancePay') -
       line('noticePay') -
-      line('bonus')
+      line('bonus') -
+      line('dayOffSickPay')
     );
   };
   let totalCents = 0n;
