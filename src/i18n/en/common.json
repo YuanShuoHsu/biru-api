@@ -464,6 +464,7 @@
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted"
   },
   "leaderboards": {
+    "gameRunRejected": "This run's score can't be added to the leaderboard. Please play again",
     "leaderboardConsentRequired": "Please review and agree to what will be shown before showing your name or nickname",
     "leaderboardNicknameRequired": "Please set a nickname before choosing to show it",
     "leaderboardNicknameReserved": "Nicknames can't contain words related to the store or staff. Please choose another nickname"

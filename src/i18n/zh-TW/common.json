@@ -464,6 +464,7 @@
     "kitchenStationNotFound": "找不到這個工作站，可能已被刪除"
   },
   "leaderboards": {
+    "gameRunRejected": "這一局的成績不能送上排行榜，請再玩一次",
     "leaderboardConsentRequired": "公開名稱或暱稱前，請先確認並同意公開的內容",
     "leaderboardNicknameRequired": "選擇以暱稱顯示前，請先設定暱稱",
     "leaderboardNicknameReserved": "暱稱不能含有店家或官方相關的字詞，請換一個暱稱"

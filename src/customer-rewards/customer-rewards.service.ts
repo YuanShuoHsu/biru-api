@@ -359,7 +359,7 @@ export class CustomerRewardsService {
         ({ board, couponCode, organizationName, points, period, ...row }) => {
           const reward = { couponCode, organizationName, points };
           if (row.serial !== null) return [{ ...reward, serial: row.serial }];
-          return board && period && row.rank !== null
+          return board && board !== 'game' && period && row.rank !== null
             ? [{ ...reward, board, period, rank: row.rank }]
             : [];
         },

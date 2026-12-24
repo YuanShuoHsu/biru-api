@@ -27,7 +27,8 @@ describe('LeaderboardQueryDto', () => {
     expect(await errorsOf({ ...base, period: '2026-12all' })).toEqual([
       'period',
     ]);
-    expect(await errorsOf({ ...base, board: 'game' })).toEqual(['board']);
+    expect(await errorsOf({ ...base, board: 'game' })).toEqual([]);
+    expect(await errorsOf({ ...base, board: 'points' })).toEqual(['board']);
   });
 
   it('我的名次不收 board 與分頁', async () => {

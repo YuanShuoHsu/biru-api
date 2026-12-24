@@ -14,8 +14,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import type { LeaderboardBoard } from '../../db/schema/leaderboards.js';
-import { LEADERBOARD_BOARDS } from '../../leaderboards/dto/leaderboard-query.dto.js';
+import {
+  REWARD_BOARDS,
+  type RewardBoard,
+} from '../../db/schema/leaderboards.js';
 
 export const CUSTOMER_REWARD_TYPES = ['points', 'coupon'] as const;
 export type CustomerRewardType = (typeof CUSTOMER_REWARD_TYPES)[number];
@@ -49,9 +51,9 @@ class CustomerRewardPrizeDto {
 }
 
 export class LeaderboardRewardInputDto extends CustomerRewardPrizeDto {
-  @ApiProperty({ enum: LEADERBOARD_BOARDS, enumName: 'LeaderboardBoard' })
-  @IsIn(LEADERBOARD_BOARDS)
-  board: LeaderboardBoard;
+  @ApiProperty({ enum: REWARD_BOARDS, enumName: 'RewardBoard' })
+  @IsIn(REWARD_BOARDS)
+  board: RewardBoard;
 
   @ApiProperty({
     description: '前幾名；同一個榜有多級時，每位得獎者只領名次對應的那一級',
@@ -116,8 +118,8 @@ class CustomerRewardPrizeResponseDto {
 }
 
 export class LeaderboardRewardDto extends CustomerRewardPrizeResponseDto {
-  @ApiProperty({ enum: LEADERBOARD_BOARDS, enumName: 'LeaderboardBoard' })
-  board: LeaderboardBoard;
+  @ApiProperty({ enum: REWARD_BOARDS, enumName: 'RewardBoard' })
+  board: RewardBoard;
   @ApiProperty() maxRank: number;
 }
 

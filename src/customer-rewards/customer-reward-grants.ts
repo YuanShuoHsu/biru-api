@@ -8,7 +8,7 @@ import {
   customerRewardGrant,
   customerRewardSetting,
 } from '../db/schema/customer-rewards.js';
-import type { LeaderboardBoard } from '../db/schema/leaderboards.js';
+import type { RewardBoard } from '../db/schema/leaderboards.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 export const DEFAULT_MILESTONE_NOTICE_REMAINING = 10;
@@ -72,7 +72,7 @@ export const recordLeaderboardRewards = async (
     settlementId,
     userIds,
   }: {
-    board: LeaderboardBoard;
+    board: RewardBoard;
     organizationId: string | null;
     settlementId: string;
     userIds: string[];

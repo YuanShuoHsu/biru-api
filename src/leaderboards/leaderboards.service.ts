@@ -216,6 +216,11 @@ export class LeaderboardsService {
     );
   }
 
+  forget(board: LeaderboardBoard): void {
+    for (const key of this.rankings.keys())
+      if (key.startsWith(`${board}:`)) this.rankings.delete(key);
+  }
+
   private async ranking(
     board: LeaderboardBoard,
     scope: LeaderboardScope,

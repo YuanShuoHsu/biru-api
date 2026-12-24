@@ -328,18 +328,20 @@ describe('LeaderboardsService', () => {
     );
   });
 
-  it('我的名次涵蓋兩個榜，沒上榜為 null', async () => {
+  it('我的名次涵蓋每個榜，沒上榜為 null', async () => {
     await expect(
       service.listMine('cara', { scope: 'store', organizationSlug: 'a' }),
     ).resolves.toEqual([
       { board: 'spending', rank: 3, value: 280, total: 4 },
       { board: 'visits', rank: 1, value: 2, total: 4 },
+      { board: 'game', rank: null, value: 0, total: 0 },
     ]);
     await expect(
       service.listMine('dan', { scope: 'store', organizationSlug: 'a' }),
     ).resolves.toEqual([
       { board: 'spending', rank: null, value: 0, total: 4 },
       { board: 'visits', rank: null, value: 0, total: 4 },
+      { board: 'game', rank: null, value: 0, total: 0 },
     ]);
   });
 
@@ -415,6 +417,7 @@ describe('LeaderboardsService', () => {
       ).resolves.toEqual([
         { board: 'spending', rank: 1, value: 500, total: 2 },
         { board: 'visits', rank: null, value: 0, total: 1 },
+        { board: 'game', rank: null, value: 0, total: 0 },
       ]);
       await expect(service.customerRanking('a', period)).resolves.toMatchObject(
         [

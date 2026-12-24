@@ -581,6 +581,7 @@ export type I18nTranslations = {
             "kitchenStationNotFound": string;
         };
         "leaderboards": {
+            "gameRunRejected": string;
             "leaderboardConsentRequired": string;
             "leaderboardNicknameRequired": string;
             "leaderboardNicknameReserved": string;

@@ -18,7 +18,9 @@ export const LEADERBOARD_DISPLAYS = leaderboardDisplayEnum.enumValues;
 export class LeaderboardEntryDto {
   @ApiProperty({ description: '同分同名次（1、1、3）' })
   rank: number;
-  @ApiProperty({ description: 'spending：淨消費金額；visits：來店天數' })
+  @ApiProperty({
+    description: 'spending：淨消費金額；visits：來店天數；game：小遊戲最高分',
+  })
   value: number;
   @ApiProperty({ enum: LEADERBOARD_DISPLAYS, enumName: 'LeaderboardDisplay' })
   display: LeaderboardDisplay;

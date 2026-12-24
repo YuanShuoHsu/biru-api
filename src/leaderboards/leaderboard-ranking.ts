@@ -3,8 +3,10 @@ import {
   asc,
   desc,
   eq,
+  exists,
   gt,
   gte,
+  isNotNull,
   isNull,
   lt,
   sql,
@@ -18,6 +20,7 @@ import {
 } from '../common/constants/timezone.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
+import { gameRun } from '../db/schema/game-runs.js';
 import type { LeaderboardBoard } from '../db/schema/leaderboards.js';
 import { order } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
@@ -59,7 +62,7 @@ const netAmount = sql`${order.total} - COALESCE((
 export const VALUE_OF = {
   spending: sql`SUM(${netAmount})`,
   visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date) FILTER (WHERE ${isNull(order.prepaidPlanId)})`,
-} satisfies Record<LeaderboardBoard, unknown>;
+} satisfies Record<Exclude<LeaderboardBoard, 'game'>, unknown>;
 
 export const rankedOrders = (sellerId: string | null, period: string) => {
   const { from, to } = periodRange(period);
@@ -77,6 +80,47 @@ export const rankedOrders = (sellerId: string | null, period: string) => {
 export const rankOf = (value: SQL) =>
   sql<number>`RANK() OVER (ORDER BY ${value} DESC)`.mapWith(Number);
 
+const selectGameRanking = (
+  db: Pick<DrizzleDB, 'select'>,
+  sellerId: string | null,
+  period: string,
+) => {
+  const { from, to } = periodRange(period);
+  const value = sql`MAX(${gameRun.score})`;
+  return db
+    .select({
+      userId: user.id,
+      rank: rankOf(value),
+      value: sql<number>`${value}`.mapWith(Number),
+    })
+    .from(gameRun)
+    .innerJoin(user, eq(user.id, gameRun.userId))
+    .where(
+      and(
+        isNotNull(gameRun.submittedAt),
+        notBanned(new Date()),
+        from && gte(gameRun.submittedAt, from),
+        to && lt(gameRun.submittedAt, to),
+        // 遊戲沒有門市，門市榜只列在那裡消費過的會員
+        sellerId === null
+          ? undefined
+          : exists(
+              db
+                .select({ id: order.id })
+                .from(order)
+                .where(
+                  and(
+                    eq(order.userId, user.id),
+                    rankedOrders(sellerId, ALL_TIME_PERIOD),
+                  ),
+                ),
+            ),
+      ),
+    )
+    .groupBy(user.id)
+    .orderBy(desc(value), asc(user.id));
+};
+
 // https://orm.drizzle.team/docs/select#aggregations
 export const selectRanking = (
   db: Pick<DrizzleDB, 'select'>,
@@ -84,6 +128,8 @@ export const selectRanking = (
   sellerId: string | null,
   period: string,
 ) => {
+  if (board === 'game') return selectGameRanking(db, sellerId, period);
+
   const value = VALUE_OF[board];
   return (
     db

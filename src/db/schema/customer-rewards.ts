@@ -12,7 +12,11 @@ import {
 import { timestamps } from './columns.helpers.js';
 import { coupon, userCoupon } from './coupons.js';
 import { customerMilestone } from './customer-serials.js';
-import { leaderboardBoardEnum, leaderboardSettlement } from './leaderboards.js';
+import {
+  leaderboardBoardEnum,
+  leaderboardSettlement,
+  type RewardBoard,
+} from './leaderboards.js';
 import { organization } from './organizations.js';
 import { pointTransaction } from './points.js';
 import { user } from './users.js';
@@ -53,7 +57,7 @@ export const customerReward = pgTable(
       .notNull()
       .references(() => customerRewardSetting.id, { onDelete: 'cascade' }),
     // 月榜獎勵：前 max_rank 名
-    board: leaderboardBoardEnum('board'),
+    board: leaderboardBoardEnum('board').$type<RewardBoard>(),
     maxRank: integer('max_rank'),
     // 里程碑獎勵：第幾位顧客
     milestoneSerial: integer('milestone_serial'),

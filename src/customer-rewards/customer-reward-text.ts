@@ -1,7 +1,7 @@
 import { BRAND_SCOPE_NAME } from '../common/constants/brand-scope.js';
 import type { LiteralArgsI18n } from '../common/utils/i18n-literal-args.js';
 import type { Language } from '../db/schema/enums.js';
-import type { LeaderboardBoard } from '../db/schema/leaderboards.js';
+import type { RewardBoard } from '../db/schema/leaderboards.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
 export type CustomerRewardNotice = {
@@ -9,9 +9,7 @@ export type CustomerRewardNotice = {
   // null＝全品牌
   organizationName: string | null;
   points: number | null;
-} & (
-  { board: LeaderboardBoard; period: string; rank: number } | { serial: number }
-);
+} & ({ board: RewardBoard; period: string; rank: number } | { serial: number });
 
 export const customerRewardLines = (
   i18n: LiteralArgsI18n<I18nTranslations>,
