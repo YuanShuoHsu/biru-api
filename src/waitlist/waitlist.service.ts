@@ -8,6 +8,7 @@ import {
   count,
   desc,
   eq,
+  gt,
   gte,
   ilike,
   inArray,
@@ -58,6 +59,7 @@ import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import type { CancelReason, Language } from '../db/schema/enums.js';
 import { organization } from '../db/schema/organizations.js';
+import { reservation } from '../db/schema/reservations.js';
 import { auditLog } from '../db/schema/audit.js';
 import { user } from '../db/schema/users.js';
 import {
@@ -68,6 +70,7 @@ import {
   type WaitlistTicket,
   type WaitlistTicketStatus,
 } from '../db/schema/waitlist.js';
+import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   WAITLIST_UPDATED_EVENT,
@@ -76,6 +79,7 @@ import {
 import { maskName } from '../leaderboards/leaderboard-identity.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
 import type { PublicSpecialHoursDto } from '../organizations/dto/special-hours.dto.js';
+import { LATE_HOLD_MINUTES } from '../reservations/reservation-rules.js';
 import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
 
@@ -231,7 +235,6 @@ export class WaitlistService {
       where: eq(organization.slug, slug),
       columns: {
         closedAt: true,
-        dineInTableCount: true,
         id: true,
         openingHours: true,
       },
@@ -289,12 +292,14 @@ export class WaitlistService {
     };
   }
 
-  private settingsOf(
-    dineInTableCount: number | null,
-  ): WaitlistSettingsResponseDto {
+  private async settingsOf(
+    organizationId: string,
+  ): Promise<WaitlistSettingsResponseDto> {
+    const tableNumbers = await findTableNumbers(this.db, organizationId);
+
     return {
       cutoffMinutes: WAITLIST_CUTOFF_MINUTES,
-      enabled: !!dineInTableCount && dineInTableCount > 0,
+      enabled: tableNumbers.length > 0,
       groups: WAITLIST_GROUPS,
     };
   }
@@ -434,10 +439,10 @@ export class WaitlistService {
     organizationId: string,
   ): Promise<WaitlistStatusResponseDto> {
     const now = new Date();
-    const [org, tickets, specialHours] = await Promise.all([
+    const [org, tickets, specialHours, settings] = await Promise.all([
       this.db.query.organization.findFirst({
         where: eq(organization.id, organizationId),
-        columns: { dineInTableCount: true, openingHours: true },
+        columns: { openingHours: true },
       }),
       this.db
         .select({
@@ -450,9 +455,9 @@ export class WaitlistService {
         .where(inTodayQueue(organizationId))
         .orderBy(desc(waitlistTicket.calledAt)),
       this.specialHoursAround(organizationId, now),
+      this.settingsOf(organizationId),
     ]);
     if (!org) throw organizationNotFoundError();
-    const settings = this.settingsOf(org.dineInTableCount);
 
     return {
       ...this.availabilityAt(org.openingHours, specialHours, now),
@@ -493,7 +498,6 @@ export class WaitlistService {
     userId: string | null,
     locale: Language,
     idempotencyKey: string | null,
-    byStaff: boolean,
     qrSessionValue?: unknown,
     tablet: PairedTablet | null = null,
   ): Promise<WaitlistTicketResponseDto> {
@@ -515,36 +519,29 @@ export class WaitlistService {
         existing?.idempotencyFingerprint &&
         existing.idempotencyFingerprint !== idempotencyFingerprint
       )
-        throw conflictError(
-          'waitlistIdempotencyConflict',
-          byStaff ? 'staff' : 'guest',
-          { ticketId: existing.id },
-        );
+        throw conflictError('waitlistIdempotencyConflict', 'guest', {
+          ticketId: existing.id,
+        });
       return existing;
     };
 
-    const settings = this.settingsOf(org.dineInTableCount);
+    const settings = await this.settingsOf(org.id);
 
     const replayed = await findReplay(this.db);
     if (replayed)
       return this.toTicketResponse(replayed, await this.countAhead(replayed));
 
     if (org.closedAt) throw organizationClosedError();
-    if (!settings.enabled)
-      throw badRequestError('waitlistDisabled', byStaff ? 'staff' : 'guest');
-    // 營業時間與打烊前停止取號只限制顧客自助取號，店員代客登記不受限
-    if (!byStaff) {
-      const now = new Date();
-      const { cutoff, open } = this.availabilityAt(
-        org.openingHours,
-        await this.specialHoursAround(org.id, now),
-        now,
-      );
-      if (!open) throw badRequestError('waitlistClosed', 'guest');
-      if (cutoff) throw badRequestError('waitlistCutoff', 'guest');
-    }
+    if (!settings.enabled) throw badRequestError('waitlistDisabled', 'guest');
+    const now = new Date();
+    const { cutoff, open } = this.availabilityAt(
+      org.openingHours,
+      await this.specialHoursAround(org.id, now),
+      now,
+    );
+    if (!open) throw badRequestError('waitlistClosed', 'guest');
+    if (cutoff) throw badRequestError('waitlistCutoff', 'guest');
     if (
-      !byStaff &&
       !tablet &&
       !verifyWaitlistQrSession(
         org.id,
@@ -555,11 +552,10 @@ export class WaitlistService {
       throw badRequestError('waitlistQrRequired', 'guest');
 
     const group = findGroup(settings.groups, dto.partySize);
-    if (!group)
-      throw badRequestError(
-        'waitlistPartySizeUnavailable',
-        byStaff ? 'staff' : 'guest',
-      );
+    if (!group) throw badRequestError('waitlistPartySizeUnavailable', 'guest');
+
+    if (userId && (await this.hasReservationToday(org.id, userId, now)))
+      throw conflictError('waitlistReservedToday', 'guest');
 
     const { created, ticket } = await this.db.transaction(async (tx) => {
       await tx
@@ -580,11 +576,7 @@ export class WaitlistService {
         ),
         columns: { id: true },
       });
-      if (inQueue)
-        throw conflictError(
-          'waitlistPhoneInQueue',
-          byStaff ? 'staff' : 'guest',
-        );
+      if (inQueue) throw conflictError('waitlistPhoneInQueue', 'guest');
 
       // 號碼要接在看板上所有號碼之後，只算今天的話跨午夜會出現兩張同號
       const [{ value: lastNumber }] = await tx
@@ -625,6 +617,32 @@ export class WaitlistService {
       this.emitUpdated(org.id, { id: ticket.id, status: ticket.status });
 
     return this.toTicketResponse(ticket, await this.countAhead(ticket));
+  }
+
+  // 前一個營業日跨過午夜的訂位，日期仍是前一天；超過遲到保留時間的可以改用候位
+  private async hasReservationToday(
+    organizationId: string,
+    userId: string,
+    now: Date,
+  ): Promise<boolean> {
+    const reserved = await this.db.query.reservation.findFirst({
+      where: and(
+        eq(reservation.organizationId, organizationId),
+        eq(reservation.userId, userId),
+        eq(reservation.status, 'booked'),
+        inArray(reservation.serviceDate, [
+          platformDateString(now),
+          platformDateString(new Date(now.getTime() - DAY_MS)),
+        ]),
+        gt(
+          reservation.startAt,
+          new Date(now.getTime() - LATE_HOLD_MINUTES * 60_000),
+        ),
+      ),
+      columns: { id: true },
+    });
+
+    return !!reserved;
   }
 
   private async getCurrentTicketNumber(
@@ -1126,7 +1144,7 @@ export class WaitlistService {
     const org = await this.getOrgBySlug(organizationSlug);
     const now = new Date();
 
-    const settings = this.settingsOf(org.dineInTableCount);
+    const settings = await this.settingsOf(org.id);
     const [tickets, specialHours] = await Promise.all([
       this.db
         .select()
@@ -1323,7 +1341,7 @@ export class WaitlistService {
     organizationSlug: string,
   ): Promise<WaitlistSettingsResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
-    return this.settingsOf(org.dineInTableCount);
+    return this.settingsOf(org.id);
   }
 
   async emitNewlyOverdue(since: Date): Promise<void> {

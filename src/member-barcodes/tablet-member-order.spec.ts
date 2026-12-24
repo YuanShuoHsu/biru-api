@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import * as schema from '../db/schema/index.js';
@@ -96,10 +97,11 @@ describe('平板以會員身分下單（PGlite）', () => {
       insert into "user" (id, name, first_name, email, email_verified) values
         ('amy', '王小美', '小美', 'amy@example.com', true),
         ('bo', 'Bo', 'Bo', 'bo@example.com', false);
-      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours, dine_in_table_count) values
-        ('org', 'Biru', '${SLUG}', now(), ${ADDRESS}, 8),
-        ('other', 'Other', 'other', now(), ${ADDRESS}, 8);
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values
+        ('org', 'Biru', '${SLUG}', now(), ${ADDRESS}),
+        ('other', 'Other', 'other', now(), ${ADDRESS});
       insert into organization_qr_secret (organization_id, secret) values ('org', 'qr-secret');
+      ${diningTablesSql('org', 8)}
       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
       insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
       insert into menu_item (id, menu_id, catalog_item_id) values ('latte', 'menu', 'latte');

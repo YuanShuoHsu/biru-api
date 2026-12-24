@@ -46,7 +46,6 @@ const configService = {
 } as unknown as ConfigService;
 
 const storeOf = (overrides: object = {}) => ({
-  dineInTableCount: 3,
   id: 'org-1',
   name: '碧露 信義店',
   secret: 'qr-secret',
@@ -55,6 +54,9 @@ const storeOf = (overrides: object = {}) => ({
   password: null,
   ...overrides,
 });
+
+const tablesOf = (tableNumbers: number[]) =>
+  tableNumbers.map((tableNumber) => ({ tableNumber }));
 
 const contentOf = (pdf: Buffer) => {
   const raw = pdf.toString('latin1');
@@ -94,7 +96,9 @@ const recordText = () => {
 describe('QrCardPdfService', () => {
   const where = vi.fn();
   const join = { innerJoin: () => join, leftJoin: () => join, where };
+  const findTables = vi.fn();
   const db = {
+    query: { diningTable: { findMany: findTables } },
     select: () => ({ from: () => join }),
   } as unknown as DrizzleDB;
   const service = new QrCardPdfService(
@@ -104,6 +108,7 @@ describe('QrCardPdfService', () => {
   beforeEach(() => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
     where.mockResolvedValue([storeOf()]);
+    findTables.mockResolvedValue(tablesOf([1, 2, 3]));
   });
 
   afterEach(() => {
@@ -179,11 +184,10 @@ describe('QrCardPdfService', () => {
   });
 
   it.each([
-    ['a table past the table count', 4, 3],
-    ['table 0', 0, 3],
-    ['a store without dine-in tables', undefined, null],
-  ])('refuses %s', async (_, tableNumber, dineInTableCount) => {
-    where.mockResolvedValue([storeOf({ dineInTableCount })]);
+    ['a table the store does not have', 4, [1, 2, 3, 5]],
+    ['a store without dine-in tables', undefined, []],
+  ])('refuses %s', async (_, tableNumber, tableNumbers) => {
+    findTables.mockResolvedValue(tablesOf(tableNumbers));
 
     const error: unknown = await service
       .dineInTables('org-1', tableNumber, 'zh-TW')

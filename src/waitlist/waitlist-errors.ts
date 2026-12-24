@@ -18,6 +18,7 @@ export const waitlistErrorCodes = [
   'waitlistPhoneInQueue',
   'waitlistQrRequired',
   'waitlistQrSessionNotFound',
+  'waitlistReservedToday',
   'waitlistTicketNotFound',
   'waitlistTicketOffBoard',
   'waitlistTransitionInvalid',

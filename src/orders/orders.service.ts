@@ -69,6 +69,7 @@ import { kitchenStation } from '../db/schema/kitchen-stations.js';
 import { catalogItem, catalogModifier } from '../db/schema/catalog.js';
 import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
 import { user } from '../db/schema/users.js';
+import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -235,7 +236,7 @@ import {
   personalDataCutoff,
 } from './guest-personal-data.js';
 import { isProblemAwaitingRecheck } from './problem-recheck.js';
-import { isOpenDineInTable, verifyOrderQrSession } from './order-qr-token.js';
+import { verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
 import { staffDiscountOf } from './staff-discount.js';
@@ -910,11 +911,16 @@ export class OrdersService {
 
     const org = await this.getOrgBySlug(organizationSlug);
 
+    const isOpenTable =
+      isDineIn &&
+      !!dto.tableNumber &&
+      (await findTableNumbers(this.db, org.id)).includes(dto.tableNumber);
+
     if (tablet) {
       assertTabletFor(tablet, org.id, 'order');
       if (!isDineIn && dto.mode !== 'counter')
         throw badRequestError('modeUnavailableOnTablet');
-      if (isDineIn && !isOpenDineInTable(org.dineInTableCount, dto.tableNumber))
+      if (isDineIn && !isOpenTable)
         throw badRequestError('tableNumberOutOfRange');
     }
 
@@ -927,7 +933,7 @@ export class OrdersService {
       isDineIn &&
       (!hasQrSession ||
         qrSession.tableNumber !== dto.tableNumber ||
-        !isOpenDineInTable(org.dineInTableCount, dto.tableNumber))
+        !isOpenTable)
     )
       throw badRequestError('invalidTable');
 
