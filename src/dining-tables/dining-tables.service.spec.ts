@@ -68,6 +68,24 @@ describe('DiningTablesService（PGlite）', () => {
     await expect(numbers('other')).resolves.toEqual([1]);
   });
 
+  it('內用桌數跟著最大的桌號走，全部刪除後不開放內用', async () => {
+    const tableCount = async () =>
+      (
+        await client.query<{ dine_in_table_count: number | null }>(
+          `select dine_in_table_count from organization where id = 'org'`,
+        )
+      ).rows[0].dine_in_table_count;
+
+    await service.create('org', { ...seats, tableNumbers: [1, 2, 12] });
+    await expect(tableCount()).resolves.toBe(12);
+
+    await service.remove('org', await idsOf(12));
+    await expect(tableCount()).resolves.toBe(2);
+
+    await service.remove('org', await idsOf(1, 2));
+    await expect(tableCount()).resolves.toBeNull();
+  });
+
   it('有桌號已存在時整批不新增', async () => {
     await service.create('org', { ...seats, tableNumbers: [1, 2] });
 
