@@ -44,7 +44,7 @@ import type { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-
 import type { CreateAttendanceShiftDto } from './dto/create-attendance-shifts.dto.js';
 import { parseInterval } from './shift-intervals.js';
 
-const draftFields = ({
+export const draftFields = ({
   employeeId,
   teamId,
   startsAt,
@@ -54,6 +54,10 @@ const draftFields = ({
   typeof attendanceShiftDraft.$inferSelect,
   'dayKind' | 'employeeId' | 'endsAt' | 'startsAt' | 'teamId'
 >) => ({ employeeId, teamId, startsAt, endsAt, dayKind });
+
+type DraftInput = Omit<CreateAttendanceShiftDto, 'employeeId'> & {
+  employeeId: string | null;
+};
 
 @Injectable()
 export class AttendanceShiftDraftsService {
@@ -71,7 +75,7 @@ export class AttendanceShiftDraftsService {
     return this.db
       .select({
         id: attendanceShiftDraft.id,
-        employeeId: attendanceEmployee.id,
+        employeeId: attendanceShiftDraft.employeeId,
         employeeName: user.name,
         employeeEmail: user.email,
         teamId: attendanceShiftDraft.teamId,
@@ -82,11 +86,11 @@ export class AttendanceShiftDraftsService {
         createdAt: attendanceShiftDraft.createdAt,
       })
       .from(attendanceShiftDraft)
-      .innerJoin(
+      .leftJoin(
         attendanceEmployee,
         eq(attendanceEmployee.id, attendanceShiftDraft.employeeId),
       )
-      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .leftJoin(user, eq(user.id, attendanceEmployee.userId))
       .leftJoin(team, eq(team.id, attendanceShiftDraft.teamId))
       .where(
         and(
@@ -131,7 +135,6 @@ export class AttendanceShiftDraftsService {
       const [draft] = await this.lockDrafts(tx, actor, [id]);
       if (!draft) throw notFoundError();
       const nextEmployeeId = employeeId ?? draft.employeeId;
-      if (!nextEmployeeId) throw badRequestError('employeeNotEnabled');
       const keepsDayKind =
         nextEmployeeId === draft.employeeId &&
         platformDateString(new Date(interval.startsAt)) ===
@@ -260,9 +263,11 @@ export class AttendanceShiftDraftsService {
   private async prepare(
     tx: Transaction,
     actor: AttendanceActor,
-    dtos: CreateAttendanceShiftDto[],
+    dtos: DraftInput[],
   ) {
-    const employeeIds = [...new Set(dtos.map(({ employeeId }) => employeeId))];
+    const employeeIds = [
+      ...new Set(dtos.flatMap(({ employeeId }) => employeeId ?? [])),
+    ];
     const employees = await tx
       .select({ id: attendanceEmployee.id })
       .from(attendanceEmployee)

@@ -212,7 +212,7 @@ export class AttendanceAvailabilityService {
     });
   }
 
-  private async load(
+  async load(
     db: DrizzleDB | Transaction,
     employeeIds: string[],
     today = platformDateString(new Date()),
