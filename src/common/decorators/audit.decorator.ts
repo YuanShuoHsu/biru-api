@@ -23,6 +23,8 @@ export type AuditSubTable =
   | 'catalogModifierRule'
   | 'cashDeviceEvent'
   | 'checklistTemplateItem'
+  | 'diningTable'
+  | 'diningTableCombination'
   | 'equipmentMaintenanceTaskMenuItem'
   | 'invoiceSetting'
   | 'manualPrintJob'

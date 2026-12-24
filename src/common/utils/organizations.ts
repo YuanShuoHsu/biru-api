@@ -49,6 +49,24 @@ export const getOrganizationCurrency = async (
   return row.currency;
 };
 
+/** 同一間門市的桌位、訂位與停業要排隊處理，回傳鎖定後的最新設定 */
+export const lockOrganization = async (
+  tx: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+): Promise<{ closedAt: Date | null; openingHours: string | null }> => {
+  const [locked] = await tx
+    .select({
+      closedAt: organization.closedAt,
+      openingHours: organization.openingHours,
+    })
+    .from(organization)
+    .where(eq(organization.id, organizationId))
+    .for('no key update');
+  if (!locked) throw organizationNotFoundError();
+
+  return locked;
+};
+
 export const overlappingSpecialHours = (from: Date, through: Date) =>
   and(
     lte(organizationSpecialHours.validFrom, platformDateString(through)),
