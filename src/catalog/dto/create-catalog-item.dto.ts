@@ -42,6 +42,11 @@ import type { NutritionInformation } from '../../db/schema/menus.js';
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
 
+import {
+  CATALOG_MEDIA_DESCRIPTION,
+  CatalogMediaDto,
+  MAX_CATALOG_MEDIA,
+} from './catalog-media.dto.js';
 import { DrinkFactsDto, IngredientOriginsDto } from './drink-facts.dto.js';
 
 const servingTemperatureOrder = (value: ServingTemperature) => {
@@ -114,6 +119,19 @@ export class CreateCatalogItemDto {
   @IsOptional()
   @IsString()
   image?: string | null;
+
+  @ApiPropertyOptional({
+    description: CATALOG_MEDIA_DESCRIPTION,
+    maxItems: MAX_CATALOG_MEDIA,
+    type: [CatalogMediaDto],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(MAX_CATALOG_MEDIA)
+  @ArrayUnique(({ image }: CatalogMediaDto) => image)
+  @ValidateNested({ each: true })
+  @Type(() => CatalogMediaDto)
+  media?: CatalogMediaDto[];
 
   @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
   @IsOptional()

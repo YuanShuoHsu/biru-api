@@ -32,6 +32,7 @@ export const catalogErrorCodes = [
   'catalogItemSectionOwnerMismatch',
   'catalogItemSpiceLevelConflict',
   'catalogLocalItemsDisabled',
+  'catalogMediaCoverRequired',
   'catalogModifierGroupHasFixedSpiceItem',
   'catalogModifierGroupInUse',
   'catalogModifierGroupLinked',

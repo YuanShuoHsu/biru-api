@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { asc, eq, inArray } from 'drizzle-orm';
 import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
+import type { CatalogMediaResponseDto } from '../catalog/dto/catalog-media.dto.js';
 import {
   catalogItem,
   catalogSection,
@@ -57,6 +58,7 @@ import {
   loadExcludedModifierIds,
   loadItemModifierGroups,
   loadListings,
+  loadMedia,
   loadModifierOverrides,
   loadModifierRules,
   ownedByStore,
@@ -126,6 +128,7 @@ const mapModifierGroups = (
   modifierRules: ModifierRules,
   excludedModifierIds: string[],
   modifierLabels: Map<string, RecipeLabels>,
+  mediaOf: Map<string, CatalogMediaResponseDto[]>,
 ) => {
   const groups = modifierGroups.map(
     ({ sortOrder, catalogModifierGroup: group }) => ({
@@ -174,6 +177,7 @@ const mapModifierGroups = (
           modifierGroupId: mod.modifierGroupId,
           displayName: localize(mod.displayName, lang) || '',
           imageUrl: mod.image,
+          media: mediaOf.get(mod.id) ?? [],
           priceAdjustment: mod.priceAdjustment,
           ownCupDiscount: mod.customerProvidedCup ? OWN_CUP_DISCOUNT : null,
           priceCurrency,
@@ -305,12 +309,16 @@ export class PublicMenusService {
       loadComboGroups(this.db, catalogItemIds),
       loadExcludedModifierIds(this.db, catalogItemIds),
     ]);
-    const modifierRules = await loadModifierRules(this.db, [
+    const catalogModifierIds = [
       ...new Set(
         itemModifierGroups.flatMap(({ catalogModifierGroup }) =>
           catalogModifierGroup.modifiers.map(({ id }) => id),
         ),
       ),
+    ];
+    const [modifierRules, mediaOf] = await Promise.all([
+      loadModifierRules(this.db, catalogModifierIds),
+      loadMedia(this.db, catalogItemIds, catalogModifierIds),
     ]);
 
     const priceCurrency = orderMenu.organization.currency;
@@ -376,6 +384,7 @@ export class PublicMenusService {
         modifierRules,
         excludedModifierIdsOf.get(catalogItemId) ?? [],
         modifierLabels,
+        mediaOf,
       );
     type ListedItem = (typeof listedItems)[number];
     const listedPromotionsOf = (
@@ -412,6 +421,7 @@ export class PublicMenusService {
       id: entry.listing.id,
       name: localize(entry.item.name, lang) || '',
       imageUrl: entry.item.image,
+      media: mediaOf.get(entry.item.id) ?? [],
       availableModes: entry.listing.availableModes,
       servingTemperatures: entry.item.servingTemperatures,
       recommendedServingTemperatureLevel:
@@ -563,6 +573,7 @@ export class PublicMenusService {
             name: localize(entry.item.name, lang) || '',
             description: localize(entry.item.description, lang),
             imageUrl: entry.item.image,
+            media: mediaOf.get(entry.item.id) ?? [],
             suitableForDiet: listedDiets(entry.item, labelsOf(entry)),
             servingTemperatures: entry.item.servingTemperatures,
             recommendedServingTemperatureLevel:

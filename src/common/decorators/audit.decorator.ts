@@ -20,6 +20,7 @@ export type AuditSubTable =
   | 'catalogItemComboChoice'
   | 'catalogItemExcludedModifier'
   | 'catalogItemModifierGroup'
+  | 'catalogMedia'
   | 'catalogModifierRule'
   | 'cashDeviceEvent'
   | 'checklistTemplateItem'
