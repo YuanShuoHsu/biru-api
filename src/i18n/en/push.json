@@ -129,5 +129,9 @@
   "staff_customer_milestone_approaching": {
     "title": "{organizationName}: customer no. {serial} is close",
     "body": "{remaining} more new customers until no. {serial} for {scopes}. Get ready to celebrate."
+  },
+  "customer_reward": {
+    "title": "Congratulations, you've earned a reward!",
+    "body": "{rewards}"
   }
 }

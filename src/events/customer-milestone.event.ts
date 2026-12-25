@@ -7,6 +7,7 @@ export type CustomerMilestoneNotice = {
 } & (
   | { kind: 'reached'; orderId: string; sellerId: string }
   | { kind: 'approaching'; remaining: number }
+  | { kind: 'revoked' }
 );
 
 export interface CustomerMilestoneEvent {

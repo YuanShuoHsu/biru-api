@@ -8,6 +8,7 @@ import { ChecklistRemindersService } from '../checklists/checklist-reminders.ser
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { CouponsService } from '../coupons/coupons.service.js';
+import { CustomerRewardsService } from '../customer-rewards/customer-rewards.service.js';
 import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
@@ -81,6 +82,7 @@ export class TasksService {
     private readonly reservationNotificationsService: ReservationNotificationsService,
     private readonly reservationSlipsService: ReservationSlipsService,
     private readonly leaderboardSettlementService: LeaderboardSettlementService,
+    private readonly customerRewardsService: CustomerRewardsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -204,6 +206,26 @@ export class TasksService {
       if (settled) this.logger.log(`結算 ${settled} 個上個月的排行榜`);
     } catch (error) {
       this.logger.error('結算排行榜失敗', error);
+    }
+    try {
+      const issued = await this.customerRewardsService.issuePending();
+
+      if (issued) this.logger.log(`發放 ${issued} 份排行榜或里程碑獎勵`);
+    } catch (error) {
+      this.logger.error('發放獎勵失敗', error);
+    }
+  }
+
+  // 補上里程碑當下沒處理完的，並在白天寄出得獎通知
+  @Cron('5 10-20 * * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleCustomerRewardsCron() {
+    try {
+      await this.customerRewardsService.processPending();
+    } catch (error) {
+      this.logger.error('處理獎勵失敗', error);
     }
   }
 

@@ -129,5 +129,9 @@
   "staff_customer_milestone_approaching": {
     "title": "{organizationName}：快到第 {serial} 位顧客了",
     "body": "{scopes}再 {remaining} 位新顧客就是第 {serial} 位，請準備頒獎。"
+  },
+  "customer_reward": {
+    "title": "恭喜，您獲得獎勵！",
+    "body": "{rewards}"
   }
 }

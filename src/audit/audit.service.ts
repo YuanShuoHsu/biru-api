@@ -86,6 +86,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   catalogSection: null,
   checklistTemplate: null,
   coupon: null,
+  customerRewardSetting: { customerReward: ['read'] },
   equipment: null,
   equipmentMaintenanceLog: null,
   equipmentMaintenanceTask: null,

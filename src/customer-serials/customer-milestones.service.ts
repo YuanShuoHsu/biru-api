@@ -3,6 +3,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 
 import { auditLog } from '../db/schema/audit.js';
+import { coupon } from '../db/schema/coupons.js';
+import { customerRewardGrant } from '../db/schema/customer-rewards.js';
 import { customerMilestone } from '../db/schema/customer-serials.js';
 import { order, type OrderStatus } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
@@ -36,11 +38,23 @@ export class CustomerMilestonesService {
         orderNumber: order.orderNumber,
         confirmationNumber: order.confirmationNumber,
         organizationName: organization.name,
+        reward: {
+          points: customerRewardGrant.points,
+          couponCode: coupon.code,
+          issuedAt: customerRewardGrant.issuedAt,
+          revokedAt: customerRewardGrant.revokedAt,
+        },
+        rewardGrantId: customerRewardGrant.id,
       })
       .from(customerMilestone)
       .innerJoin(order, eq(order.id, customerMilestone.orderId))
       .innerJoin(organization, eq(organization.id, order.sellerId))
       .leftJoin(user, eq(user.id, customerMilestone.userId))
+      .leftJoin(
+        customerRewardGrant,
+        eq(customerRewardGrant.milestoneId, customerMilestone.id),
+      )
+      .leftJoin(coupon, eq(coupon.id, customerRewardGrant.couponId))
       .where(
         sellerId === null
           ? undefined
@@ -54,11 +68,14 @@ export class CustomerMilestonesService {
       records.map(({ orderId }) => orderId),
     );
 
-    return records.map(({ organizationId, ...record }) => ({
-      ...record,
-      scope: organizationId === null ? 'brand' : 'store',
-      orderChanges: changes.get(record.orderId) ?? [],
-    }));
+    return records.map(
+      ({ organizationId, reward, rewardGrantId, ...record }) => ({
+        ...record,
+        reward: rewardGrantId ? reward : null,
+        scope: organizationId === null ? 'brand' : 'store',
+        orderChanges: changes.get(record.orderId) ?? [],
+      }),
+    );
   }
 
   private async orderChanges(orderIds: string[]) {

@@ -129,5 +129,9 @@
   "staff_customer_milestone_approaching": {
     "title": "{organizationName}：もうすぐ {serial} 人目のお客様",
     "body": "{scopes}であと {remaining} 人の新しいお客様で {serial} 人目です。お祝いの準備をお願いします。"
+  },
+  "customer_reward": {
+    "title": "おめでとうございます！特典を獲得しました",
+    "body": "{rewards}"
   }
 }

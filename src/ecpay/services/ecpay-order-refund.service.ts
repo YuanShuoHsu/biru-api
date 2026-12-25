@@ -101,6 +101,11 @@ import { toActiveInvoice } from '../../common/utils/invoices.js';
 import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { CouponsService } from '../../coupons/coupons.service.js';
 import { syncCustomerSerials } from '../../customer-serials/customer-serials.js';
+import {
+  CUSTOMER_MILESTONE_EVENT,
+  type CustomerMilestoneEvent,
+  type CustomerMilestoneNotice,
+} from '../../events/customer-milestone.event.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
@@ -525,6 +530,7 @@ export class EcpayOrderRefundService {
     }
 
     let offerStockChanged = false;
+    let milestoneNotices: CustomerMilestoneNotice[] = [];
     const settled = await this.db.transaction(async (tx) => {
       const [{ orderStatus, sellerId, total, userId }] = await tx
         .select({
@@ -606,13 +612,18 @@ export class EcpayOrderRefundService {
         .where(eq(refund.id, claimed.id));
 
       if (plan.isFull)
-        await syncCustomerSerials(tx, [
+        milestoneNotices = await syncCustomerSerials(tx, [
           { id: claimed.orderId, sellerId, userId },
         ]);
 
       return true;
     });
     if (!settled) return;
+
+    if (milestoneNotices.length)
+      this.eventEmitter.emit(CUSTOMER_MILESTONE_EVENT, {
+        notices: milestoneNotices,
+      } satisfies CustomerMilestoneEvent);
 
     if (plan.isFull) {
       this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {

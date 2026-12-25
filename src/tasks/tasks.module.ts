@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AttendanceModule } from '../attendance/attendance.module.js';
 import { ChecklistsModule } from '../checklists/checklists.module.js';
 import { CouponsModule } from '../coupons/coupons.module.js';
+import { CustomerRewardsModule } from '../customer-rewards/customer-rewards.module.js';
 import { DeletedRecordsModule } from '../deleted-records/deleted-records.module.js';
 import { EquipmentModule } from '../equipment/equipment.module.js';
 import { ImagesModule } from '../images/images.module.js';
@@ -27,6 +28,7 @@ import { TasksService } from './tasks.service.js';
     AttendanceModule,
     ChecklistsModule,
     CouponsModule,
+    CustomerRewardsModule,
     DeletedRecordsModule,
     EquipmentModule,
     ImagesModule,

@@ -373,8 +373,10 @@ export type I18nTranslations = {
             "percentageTooHigh": string;
             "pointsOnly": string;
             "requiredSectionMissing": string;
+            "rewardNewCustomerOnly": string;
             "scheduleInvalid": string;
             "systemReserved": string;
+            "usedAsReward": string;
             "usedUp": string;
             "walletOnly": string;
         };
@@ -1814,6 +1816,33 @@ export type I18nTranslations = {
             "intro": string;
             "action": string;
         };
+        "customer_reward": {
+            "issued": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "revoked": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "line": {
+                "leaderboard": string;
+                "milestone": string;
+            };
+            "board": {
+                "spending": string;
+                "visits": string;
+            };
+            "prize": {
+                "points": string;
+                "coupon": string;
+            };
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "marketing": {
             "salutation": string;
             "trouble_hint": string;
@@ -2082,6 +2111,10 @@ export type I18nTranslations = {
             "body": string;
         };
         "staff_customer_milestone_approaching": {
+            "title": string;
+            "body": string;
+        };
+        "customer_reward": {
             "title": string;
             "body": string;
         };

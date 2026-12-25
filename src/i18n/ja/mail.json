@@ -522,6 +522,33 @@
     "intro": "「{tier}」の有効期限は {date} です。それまでにねこ缶をあと {points} 個（約 {amount} のご利用）獲得すると、「{tier}」を維持できます。",
     "action": "自分の会員ランクを見る"
   },
+  "customer_reward": {
+    "issued": {
+      "subject": "おめでとうございます！特典を獲得しました",
+      "title": "おめでとうございます！",
+      "intro": "いつも {productName} をご利用いただきありがとうございます。会員アカウントに特典を追加しました。"
+    },
+    "revoked": {
+      "subject": "節目の特典を取り消しました",
+      "title": "節目の特典の取り消し",
+      "intro": "特典の対象となったご注文が全額返金されたため、次の特典を取り消しました。使用済みのクーポンには影響ありません。使用済みのねこ缶は、今後獲得するねこ缶から差し引かれます。"
+    },
+    "line": {
+      "leaderboard": "{scope} {month} {board}ランキング {rank} 位：{prize}",
+      "milestone": "{scope} {serial} 人目のお客様：{prize}"
+    },
+    "board": {
+      "spending": "ご利用金額",
+      "visits": "来店日数"
+    },
+    "prize": {
+      "points": "ねこ缶 {points} 個",
+      "coupon": "クーポン {code}"
+    },
+    "action": "特典を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "marketing": {
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。",

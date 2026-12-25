@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import { recordLeaderboardRewards } from '../customer-rewards/customer-reward-grants.js';
 import {
   leaderboardBoardEnum,
   leaderboardSettlement,
@@ -64,6 +65,13 @@ export class LeaderboardSettlementService {
             ...member,
           })),
         );
+
+      await recordLeaderboardRewards(tx, {
+        board,
+        organizationId,
+        settlementId: settlement.id,
+        userIds: members.map(({ userId }) => userId),
+      });
 
       return true;
     });

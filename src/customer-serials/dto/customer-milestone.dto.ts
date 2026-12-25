@@ -31,6 +31,25 @@ export class CustomerMilestoneOrderChangeDto {
   @ApiProperty() createdAt: Date;
 }
 
+export class CustomerMilestoneRewardDto {
+  @ApiProperty({ nullable: true, type: Number })
+  points: number | null;
+  @ApiProperty({ nullable: true, type: String })
+  couponCode: string | null;
+  @ApiProperty({
+    description: '發給會員的時間；優惠券暫時不能發時為 null，之後會再試',
+    nullable: true,
+    type: Date,
+  })
+  issuedAt: Date | null;
+  @ApiProperty({
+    description: '因全額退款收回的時間',
+    nullable: true,
+    type: Date,
+  })
+  revokedAt: Date | null;
+}
+
 export class CustomerMilestoneRecordDto extends CustomerMilestoneDto {
   @ApiProperty() id: string;
   @ApiProperty() reachedAt: Date;
@@ -53,6 +72,12 @@ export class CustomerMilestoneRecordDto extends CustomerMilestoneDto {
   @ApiProperty({ nullable: true, type: String })
   confirmationNumber: string | null;
   @ApiProperty() organizationName: string;
+  @ApiProperty({
+    description: '達到當下設定的獎勵；沒設定獎勵為 null',
+    nullable: true,
+    type: CustomerMilestoneRewardDto,
+  })
+  reward: CustomerMilestoneRewardDto | null;
   @ApiProperty({
     description:
       '得獎訂單的狀態變更與操作者，由舊到新；和異動紀錄一樣保存 12 個月',

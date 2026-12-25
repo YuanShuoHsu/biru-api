@@ -6,6 +6,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { and, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 
 import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
+import { BRAND_SCOPE_NAME } from '../common/constants/brand-scope.js';
 import { DAY_MS, platformClock } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
@@ -16,7 +17,6 @@ import {
   attendanceEvent,
   attendanceShift,
 } from '../db/schema/attendance.js';
-import type { LocalizedText } from '../db/schema/enums.js';
 import { order } from '../db/schema/orders.js';
 import {
   member,
@@ -61,14 +61,6 @@ const ON_SHIFT_ACTIONS: AttendanceEventAction[] = ['clockIn', 'breakEnd'];
 const ON_SHIFT_GRACE_MS = 30 * 60_000;
 const PRINTER_OPENING_GRACE_MS = 15 * 60_000;
 const MANAGER_ROLES: MemberRole[] = ['owner', 'admin'];
-
-const BRAND_SCOPE_NAME: LocalizedText = {
-  en: 'All stores',
-  ja: '全店舗',
-  ko: '전 매장',
-  'zh-CN': '全品牌',
-  'zh-TW': '全品牌',
-};
 
 type Audience = 'onShift' | 'managers' | 'onShiftAndManagers';
 
@@ -330,8 +322,11 @@ export class StaffNotificationsService {
 
   // 同一張訂單可能同時是全品牌與門市的里程碑，合成一則
   @OnEvent(CUSTOMER_MILESTONE_EVENT, { async: true })
-  async onCustomerMilestone({ notices }: CustomerMilestoneEvent) {
+  async onCustomerMilestone(event: CustomerMilestoneEvent) {
     try {
+      const notices = event.notices.filter(
+        (notice) => notice.kind !== 'revoked',
+      );
       const openStores = notices.some(
         ({ kind, organizationId }) =>
           kind === 'approaching' && organizationId === null,
@@ -347,7 +342,7 @@ export class StaffNotificationsService {
         string,
         {
           brand: boolean;
-          notice: CustomerMilestoneNotice;
+          notice: Exclude<CustomerMilestoneNotice, { kind: 'revoked' }>;
           store: boolean;
           storeId: string;
         }

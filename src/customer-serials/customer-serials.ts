@@ -15,6 +15,10 @@ import type { PgColumn } from 'drizzle-orm/pg-core';
 
 import { notBanned } from '../common/utils/users.js';
 import {
+  milestoneNoticeRemaining,
+  recordMilestoneReward,
+} from '../customer-rewards/customer-reward-grants.js';
+import {
   customerMilestone,
   customerSerial,
 } from '../db/schema/customer-serials.js';
@@ -26,8 +30,6 @@ import {
   isEffectiveOrder,
   isNotFullyRefunded,
 } from '../orders/counted-orders.js';
-
-const MILESTONE_NOTICE_REMAINING = 10;
 
 type Tx = Pick<DrizzleDB, 'execute' | 'insert' | 'select' | 'update'>;
 type Visit = Pick<Order, 'id' | 'sellerId' | 'userId'>;
@@ -104,19 +106,28 @@ const issueSerial = async (
   }
 
   if (isMilestone(serial)) {
+    const milestoneId = randomUUID();
     await tx.insert(customerMilestone).values({
-      id: randomUUID(),
+      id: milestoneId,
       orderId,
       organizationId,
       reachedAt: issuedAt,
       serial,
       userId,
     });
+    await recordMilestoneReward(tx, {
+      milestoneId,
+      organizationId,
+      serial,
+      userId,
+    });
     return [{ kind: 'reached', orderId, organizationId, sellerId, serial }];
   }
 
+  if (vacant) return [];
+
   const next = nextMilestone(serial);
-  return !vacant && next - serial === MILESTONE_NOTICE_REMAINING
+  return next - serial === (await milestoneNoticeRemaining(tx, organizationId))
     ? [
         {
           kind: 'approaching',
@@ -168,7 +179,7 @@ const syncSerial = async (
     .update(customerSerial)
     .set({ userId: null })
     .where(eq(customerSerial.id, held.id));
-  await tx
+  const revoked = await tx
     .update(customerMilestone)
     .set({ revokedAt: new Date() })
     .where(
@@ -177,8 +188,13 @@ const syncSerial = async (
         eq(customerMilestone.serial, held.serial),
         isNull(customerMilestone.revokedAt),
       ),
-    );
-  return [];
+    )
+    .returning({ serial: customerMilestone.serial });
+  return revoked.map(({ serial }) => ({
+    kind: 'revoked',
+    organizationId,
+    serial,
+  }));
 };
 
 // 所有門市共用一把鎖，並在 transaction 最後才呼叫：拿到鎖之後不再等訂單或庫存的鎖，才不會互相卡死

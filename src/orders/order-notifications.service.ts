@@ -1,6 +1,17 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { type SQL, and, asc, eq, gte, inArray, lt, lte, or } from 'drizzle-orm';
+import {
+  type SQL,
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  or,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { isAuthorized } from '../auth/permissions.js';
@@ -45,6 +56,8 @@ const yesterdayOf = (now: Date) => {
 const adjustedBetween = (since: Date, until: Date) =>
   and(
     eq(pointTransaction.type, 'adjust'),
+    // 排行榜和里程碑獎勵由系統發，不是人工調整
+    isNotNull(pointTransaction.adjustedBy),
     gte(pointTransaction.createdAt, utcTimestampParam(since)),
     lt(pointTransaction.createdAt, utcTimestampParam(until)),
   );

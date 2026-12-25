@@ -597,6 +597,48 @@ describe('MailsService 語系', () => {
     });
   });
 
+  describe('sendCustomerReward', () => {
+    const prize = { couponCode: null, organizationName: null, points: 1200 };
+
+    it('每份獎勵一行，用會員的 lang 寫範圍、名次與獎勵', async () => {
+      await service.sendCustomerReward(
+        { email: 'invitee@example.com', lang: 'zh-TW' },
+        'issued',
+        [
+          { ...prize, board: 'visits', period: '2026-12', rank: 2 },
+          {
+            couponCode: 'THANKS',
+            organizationName: 'A 店',
+            points: null,
+            serial: 1000,
+          },
+        ],
+      );
+
+      expect(sent[0].subject).toBe('恭喜，您獲得獎勵！');
+      expect(sent[0].html).toContain(
+        '全品牌 2026年12月 來店天數排行榜第 2 名：1,200 個貓罐頭',
+      );
+      expect(sent[0].html).toContain('A 店第 1,000 位顧客：優惠券 THANKS');
+      expect(sent[0].html).toContain(
+        'href="http://localhost:3000/zh-TW/auth/coupons"',
+      );
+    });
+
+    it('收回時說明是全額退款造成', async () => {
+      await service.sendCustomerReward(
+        { email: 'invitee@example.com', lang: 'en' },
+        'revoked',
+        [{ ...prize, serial: 10 }],
+      );
+
+      expect(sent[0].html).toContain('fully refunded');
+      expect(sent[0].html).toContain(
+        'Customer No. 10 of All stores: 1,200 Cat Treats',
+      );
+    });
+  });
+
   describe('sendMemberTierRetentionReminder', () => {
     const remind = (userId: string) =>
       service.sendMemberTierRetentionReminder({
