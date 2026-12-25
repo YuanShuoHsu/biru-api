@@ -94,6 +94,22 @@
     "title": "{organizationName}: your new schedule is out",
     "body": "{period}. Number of shifts: {shiftCount}."
   },
+  "shift_swap_requested": {
+    "title": "{organizationName}: {employeeName} wants to swap shifts with you",
+    "body": "Their shift ({offeredPeriod}) for yours ({period}). If you agree, a manager reviews the swap."
+  },
+  "shift_release_approved": {
+    "title": "{organizationName}: your shift is open for others to take",
+    "body": "{period}. Until someone takes it, the shift is still yours."
+  },
+  "shift_release_filled": {
+    "title": "{organizationName}: {employeeName} is taking your released shift",
+    "body": "{period}. This shift is no longer yours."
+  },
+  "open_shifts_available": {
+    "title": "{organizationName}: open shifts you can take",
+    "body": "{period}. Number of shifts: {shiftCount}."
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}: a payment needs a refund",
     "body_manual": "Order {orderNumber} received {amount} by {paymentMethod} that can't be applied. Refund it on that platform, then mark it refunded in the admin.",

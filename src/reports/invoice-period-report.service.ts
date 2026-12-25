@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import {
   and,
+  asc,
   desc,
   eq,
   exists,
@@ -24,7 +25,9 @@ import {
   invoiceReconciliation,
 } from '../db/schema/invoices.js';
 import type { InvoiceStatus, InvoiceType } from '../db/schema/invoices.js';
+import { organizationInvoiceSetting } from '../db/schema/ecpay-merchants.js';
 import { order } from '../db/schema/orders.js';
+import { member, organization } from '../db/schema/organizations.js';
 import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -41,6 +44,7 @@ import {
 
 import type {
   InvoiceAnomalyDto,
+  InvoiceReconciliationDto,
   InvoicePeriodReportResponseDto,
   InvoicePeriodTotalsDto,
 } from './dto/invoice-period-report.dto.js';
@@ -113,15 +117,24 @@ export const salesAmount = sql<string>`coalesce(${invoice.deemedSaleAmount}, rou
 
 type InPeriod = ReturnType<typeof periodRange>['inPeriod'];
 
-const issuedInPeriod = (organizationId: string, inPeriod: InPeriod) =>
+const issuedInPeriod = (organizationIds: string[], inPeriod: InPeriod) =>
   and(
-    eq(order.sellerId, organizationId),
+    inArray(order.sellerId, organizationIds),
     inArray(invoice.status, ['issued', 'voided']),
     inPeriod(invoice.invoiceDate),
   );
 
-const allowancesInPeriod = (organizationId: string, inPeriod: InPeriod) =>
-  and(eq(order.sellerId, organizationId), inPeriod(invoiceAllowance.issuedAt));
+const allowancesInPeriod = (organizationIds: string[], inPeriod: InPeriod) =>
+  and(
+    inArray(order.sellerId, organizationIds),
+    inPeriod(invoiceAllowance.issuedAt),
+  );
+
+export interface TaxpayerStore {
+  id: string;
+  name: string;
+  slug: string;
+}
 
 export interface InvoiceDetailRow {
   kind: 'invoice' | 'allowance';
@@ -131,6 +144,7 @@ export interface InvoiceDetailRow {
   type: InvoiceType;
   customerIdentifier: string | null;
   confirmationNumber: string | null;
+  storeName: string;
   amount: number;
   tax: number | null;
   status: InvoiceStatus | null;
@@ -151,20 +165,105 @@ const byCountedAt = (a: InvoiceAnomalyDto, b: InvoiceAnomalyDto) =>
   a.countedAt.getTime() - b.countedAt.getTime() ||
   a.orderNumber.localeCompare(b.orderNumber);
 
+type ReconciliationDifference = InvoiceReconciliationDto['differences'][number];
+
+const differenceKey = ({ invoiceNumber, kind }: ReconciliationDifference) =>
+  `${kind}:${invoiceNumber}`;
+
+const mergeReconciliations = (
+  rows: InvoiceReconciliationDto[],
+): InvoiceReconciliationDto | null =>
+  rows.length
+    ? rows.reduce((merged, row) => {
+        const seen = new Set(merged.differences.map(differenceKey));
+
+        return {
+          checkedThrough:
+            row.checkedThrough < merged.checkedThrough
+              ? row.checkedThrough
+              : merged.checkedThrough,
+          checkedAt:
+            row.checkedAt < merged.checkedAt ? row.checkedAt : merged.checkedAt,
+          biruCount: merged.biruCount + row.biruCount,
+          biruAmount: merged.biruAmount + row.biruAmount,
+          ecpayCount: merged.ecpayCount + row.ecpayCount,
+          ecpayAmount: merged.ecpayAmount + row.ecpayAmount,
+          // 對不到訂單的發票列在每間用同一個特店的門市，合併時只留一筆
+          differences: [
+            ...merged.differences,
+            ...row.differences.filter(
+              (difference) => !seen.has(differenceKey(difference)),
+            ),
+          ].sort((a, b) => a.invoiceNumber.localeCompare(b.invoiceNumber)),
+        };
+      })
+    : null;
+
 @Injectable()
 export class InvoicePeriodReportService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  async getInvoicePeriodReport(
+  /** 營業稅以統一編號申報：同統編的門市一起彙總，但只含這位使用者看得到報表的門市 */
+  async findTaxpayerStores(
     organizationId: string,
+    viewer: { id: string; isPlatformAdmin: boolean },
+  ): Promise<TaxpayerStore[]> {
+    const setting = await this.db.query.organizationInvoiceSetting.findFirst({
+      where: eq(organizationInvoiceSetting.organizationId, organizationId),
+      columns: { taxId: true },
+    });
+
+    return this.db
+      .select({
+        id: organization.id,
+        name: organization.name,
+        slug: organization.slug,
+      })
+      .from(organization)
+      .leftJoin(
+        organizationInvoiceSetting,
+        eq(organizationInvoiceSetting.organizationId, organization.id),
+      )
+      .where(
+        or(
+          eq(organization.id, organizationId),
+          setting?.taxId
+            ? and(
+                eq(organizationInvoiceSetting.taxId, setting.taxId),
+                // 統編由各門市 owner 自己填，不能靠填別店的統編看到別店的發票
+                viewer.isPlatformAdmin
+                  ? undefined
+                  : exists(
+                      this.db
+                        .select({ id: member.id })
+                        .from(member)
+                        .where(
+                          and(
+                            eq(member.organizationId, organization.id),
+                            eq(member.userId, viewer.id),
+                            eq(member.role, 'owner'),
+                          ),
+                        ),
+                    ),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(asc(organization.createdAt), asc(organization.id));
+  }
+
+  async getInvoicePeriodReport(
+    stores: TaxpayerStore[],
     period: string,
   ): Promise<InvoicePeriodReportResponseDto> {
+    const organizationIds = stores.map(({ id }) => id);
     const { since, until, inPeriod } = periodRange(period);
 
     const anomalyColumns = {
       orderId: order.id,
       confirmationNumber: order.confirmationNumber,
       orderNumber: order.orderNumber,
+      organizationId: order.sellerId,
       total: order.total,
       countedAt: sql<Date>`${COUNTED_AT}`.mapWith(order.orderDate),
       invoiceStatus: sql<InvoiceStatus | null>`(${this.db
@@ -185,7 +284,7 @@ export class InvoicePeriodReportService {
           .select(totalsOf(salesAmount))
           .from(invoice)
           .innerJoin(order, eq(order.id, invoice.orderId))
-          .where(issuedInPeriod(organizationId, inPeriod))
+          .where(issuedInPeriod(organizationIds, inPeriod))
           .groupBy(isCompanyInvoice),
         this.db
           .select(totalsOf(salesAmount))
@@ -193,7 +292,7 @@ export class InvoicePeriodReportService {
           .innerJoin(order, eq(order.id, invoice.orderId))
           .where(
             and(
-              eq(order.sellerId, organizationId),
+              inArray(order.sellerId, organizationIds),
               eq(invoice.status, 'issued'),
               isNotNull(invoice.deemedSaleAmount),
               inPeriod(invoice.invoiceDate),
@@ -206,7 +305,7 @@ export class InvoicePeriodReportService {
           .innerJoin(order, eq(order.id, invoice.orderId))
           .where(
             and(
-              eq(order.sellerId, organizationId),
+              inArray(order.sellerId, organizationIds),
               eq(invoice.status, 'voided'),
               inPeriod(invoice.invoiceDate),
             ),
@@ -217,14 +316,14 @@ export class InvoicePeriodReportService {
           .from(invoiceAllowance)
           .innerJoin(invoice, eq(invoice.id, invoiceAllowance.invoiceId))
           .innerJoin(order, eq(order.id, invoice.orderId))
-          .where(allowancesInPeriod(organizationId, inPeriod))
+          .where(allowancesInPeriod(organizationIds, inPeriod))
           .groupBy(isCompanyInvoice),
         this.db
           .select(anomalyColumns)
           .from(order)
           .where(
             and(
-              eq(order.sellerId, organizationId),
+              inArray(order.sellerId, organizationIds),
               inPeriod(COUNTED_AT),
               isCountedOrder,
               ne(order.orderStatus, 'OrderReturned'),
@@ -270,7 +369,7 @@ export class InvoicePeriodReportService {
           .innerJoin(order, eq(order.id, refund.orderId))
           .where(
             and(
-              eq(order.sellerId, organizationId),
+              inArray(order.sellerId, organizationIds),
               or(
                 eq(refund.invoiceAction, 'failed'),
                 isNotNull(refund.invoiceError),
@@ -280,13 +379,18 @@ export class InvoicePeriodReportService {
           ),
       ]);
 
-    const reconciliation = await this.db.query.invoiceReconciliation.findFirst({
+    const reconciliations = await this.db.query.invoiceReconciliation.findMany({
       where: and(
-        eq(invoiceReconciliation.organizationId, organizationId),
+        inArray(invoiceReconciliation.organizationId, organizationIds),
         eq(invoiceReconciliation.period, period),
       ),
-      columns: { id: false, organizationId: false, period: false },
+      columns: { id: false, period: false },
     });
+    const slugs = new Map(stores.map(({ id, slug }) => [id, slug]));
+    const withStore = <T extends { organizationId: string }>({
+      organizationId,
+      ...row
+    }: T) => ({ ...row, organizationSlug: slugs.get(organizationId)! });
 
     const issuedSplit = splitTotals(issued);
     const voidedSplit = splitTotals(voided);
@@ -299,6 +403,7 @@ export class InvoicePeriodReportService {
       period,
       since,
       until,
+      stores: stores.map(({ name, slug }) => ({ name, slug })),
       issued: issuedTotals,
       voided: voidedTotals,
       allowances: allowanceTotals,
@@ -317,25 +422,34 @@ export class InvoicePeriodReportService {
         ),
       },
       anomalies: [
-        ...notIssued.map((row) => ({
+        ...notIssued.map(withStore).map((row) => ({
           ...row,
           total: Number(row.total),
           kind: 'notIssued' as const,
           refundId: null,
           error: null,
         })),
-        ...failedRefunds.map((row) => ({
+        ...failedRefunds.map(withStore).map((row) => ({
           ...row,
           total: Number(row.total),
           kind: 'refundInvoiceFailed' as const,
         })),
       ].sort(byCountedAt),
-      reconciliation: reconciliation ?? null,
+      reconciliation: mergeReconciliations(
+        reconciliations.map(({ organizationId, differences, ...row }) => ({
+          ...row,
+          differences: differences.map((difference) => ({
+            ...difference,
+            organizationSlug:
+              difference.orderId === null ? null : slugs.get(organizationId)!,
+          })),
+        })),
+      ),
     };
   }
 
   async getInvoiceDetails(
-    organizationId: string,
+    organizationIds: string[],
     period: string,
   ): Promise<InvoiceDetailRow[]> {
     const { inPeriod } = periodRange(period);
@@ -344,6 +458,7 @@ export class InvoicePeriodReportService {
       type: invoice.type,
       customerIdentifier: invoice.customerIdentifier,
       confirmationNumber: order.confirmationNumber,
+      storeName: organization.name,
     };
 
     const [invoices, allowances] = await Promise.all([
@@ -357,7 +472,8 @@ export class InvoicePeriodReportService {
         })
         .from(invoice)
         .innerJoin(order, eq(order.id, invoice.orderId))
-        .where(issuedInPeriod(organizationId, inPeriod)),
+        .innerJoin(organization, eq(organization.id, order.sellerId))
+        .where(issuedInPeriod(organizationIds, inPeriod)),
       this.db
         .select({
           ...invoiceColumns,
@@ -368,7 +484,8 @@ export class InvoicePeriodReportService {
         .from(invoiceAllowance)
         .innerJoin(invoice, eq(invoice.id, invoiceAllowance.invoiceId))
         .innerJoin(order, eq(order.id, invoice.orderId))
-        .where(allowancesInPeriod(organizationId, inPeriod)),
+        .innerJoin(organization, eq(organization.id, order.sellerId))
+        .where(allowancesInPeriod(organizationIds, inPeriod)),
     ]);
 
     return [

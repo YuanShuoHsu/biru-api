@@ -6,6 +6,7 @@ import {
   ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
@@ -191,15 +192,16 @@ export class ReportsController {
   @Roles({ operatingCost: ['read'] }, 'organizationSlug')
   @ApiOperation({
     summary:
-      '查詢發票期別報表：雙月期的開立、作廢、折讓彙總，以及未開立與退款發票處理失敗的訂單',
+      '查詢發票期別報表：依統一編號彙總雙月期的開立、作廢、折讓彙總，以及未開立與退款發票處理失敗的訂單',
   })
   @ApiOkResponse({ type: InvoicePeriodReportResponseDto })
-  findInvoices(
+  async findInvoices(
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
     @Query() query: InvoicePeriodReportQueryDto,
   ): Promise<InvoicePeriodReportResponseDto> {
     return this.invoicePeriodReportService.getInvoicePeriodReport(
-      organizationId,
+      await this.taxpayerStores(organizationId, session),
       query.period,
     );
   }
@@ -212,13 +214,24 @@ export class ReportsController {
   })
   @ApiProduces('text/csv')
   @ApiOkResponse({ schema: { type: 'string' } })
-  exportInvoices(
+  async exportInvoices(
     @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
     @Query() query: InvoicePeriodReportQueryDto,
   ): Promise<StreamableFile> {
-    return this.reportCsvService
-      .invoices(organizationId, query.period)
-      .then((csv) => csvFile(csv, `invoices-${query.period}.csv`));
+    const csv = await this.reportCsvService.invoices(
+      await this.taxpayerStores(organizationId, session),
+      query.period,
+    );
+
+    return csvFile(csv, `invoices-${query.period}.csv`);
+  }
+
+  private taxpayerStores(organizationId: string, { user }: UserSession) {
+    return this.invoicePeriodReportService.findTaxpayerStores(organizationId, {
+      id: user.id,
+      isPlatformAdmin: user.role === 'admin',
+    });
   }
 
   @Get('menu-engineering')

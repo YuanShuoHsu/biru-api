@@ -94,6 +94,22 @@
     "title": "{organizationName}：新しいシフトが公開されました",
     "body": "{period}、全 {shiftCount} 回です。"
   },
+  "shift_swap_requested": {
+    "title": "{organizationName}：{employeeName} さんがシフトの交換を希望しています",
+    "body": "相手のシフト（{offeredPeriod}）とあなたのシフト（{period}）の交換です。同意すると責任者が審査します。"
+  },
+  "shift_release_approved": {
+    "title": "{organizationName}：譲渡するシフトの募集を開始しました",
+    "body": "期間：{period}。引き受ける人が決まるまでは、引き続きあなたの担当です。"
+  },
+  "shift_release_filled": {
+    "title": "{organizationName}：{employeeName} さんがあなたのシフトを引き受けました",
+    "body": "期間：{period}。このシフトはあなたの担当ではなくなりました。"
+  },
+  "open_shifts_available": {
+    "title": "{organizationName}：引き受けられる空きシフトがあります",
+    "body": "{period}、全 {shiftCount} 回です。"
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}：返金が必要な入金があります",
     "body_manual": "注文 {orderNumber} に充当できない {amount}（{paymentMethod}）の入金がありました。該当の決済サービスで返金し、管理画面で返金済みにしてください。",

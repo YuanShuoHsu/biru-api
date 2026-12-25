@@ -12,6 +12,7 @@ import {
   inArray,
   lt,
   ne,
+  notInArray,
   or,
   sql,
   type Column,
@@ -47,6 +48,7 @@ import {
   attendanceRequest,
   attendanceSettings,
   attendanceShift,
+  SHIFT_CHANGE_KINDS,
   statutoryHoliday,
   type AttendanceEmploymentType,
 } from '../db/schema/attendance.js';
@@ -700,6 +702,10 @@ export class AttendanceEmployeesService {
                 'approved',
                 'cancellationPending',
               ]),
+              or(
+                notInArray(attendanceRequest.kind, [...SHIFT_CHANGE_KINDS]),
+                eq(attendanceRequest.status, 'pending'),
+              ),
               outsideWindow(
                 attendanceRequest.startsAt,
                 attendanceRequest.endsAt,

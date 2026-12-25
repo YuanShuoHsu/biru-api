@@ -72,7 +72,12 @@ describe('InvoiceReconciliationService.reconcile', () => {
     listIssued.mockResolvedValueOnce(current).mockResolvedValueOnce(previous);
 
   const reconciliationOf = async (store = 'org', period = '2026-11') =>
-    (await report.getInvoicePeriodReport(store, period)).reconciliation;
+    (
+      await report.getInvoicePeriodReport(
+        [{ id: store, name: store, slug: store }],
+        period,
+      )
+    ).reconciliation;
 
   beforeAll(async () => {
     client = createPGlite();
