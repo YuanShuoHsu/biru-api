@@ -176,6 +176,15 @@ describe('POST /export-user-data', () => {
       `insert into customer_milestone (id, serial, user_id, order_id, reached_at) values ('ann-milestone', 1, $1, 'ann-order', '2026-03-01')`,
       [ann],
     );
+    await client.exec(
+      `insert into leaderboard_settlement (id, board, period) values ('settled', 'spending', '2026-03')`,
+    );
+    await client.query(
+      `insert into leaderboard_snapshot (id, settlement_id, user_id, rank, value) values
+         ('ann-rank', 'settled', $1, 1, 100),
+         ('bo-rank', 'settled', $2, 2, 50)`,
+      [ann, bo],
+    );
     await client.query(
       `insert into account (id, account_id, provider_id, user_id, access_token, refresh_token, id_token, updated_at)
        values ('ann-google', 'google-sub', 'google', $1, 'google-access-token', 'google-refresh-token', 'google-id-token', now())`,
@@ -372,6 +381,15 @@ describe('POST /export-user-data', () => {
       ],
       customerSerials: [{ organizationId: null, serial: 1 }],
       customerMilestones: [{ orderId: 'ann-order', serial: 1 }],
+      leaderboardResults: [
+        {
+          organizationId: null,
+          period: '2026-03',
+          board: 'spending',
+          rank: 1,
+          value: 100,
+        },
+      ],
       coupons: [],
       waitlistTickets: [],
       reservations: [{ id: 'ann-reservation', partySize: 2, name: 'Ann' }],

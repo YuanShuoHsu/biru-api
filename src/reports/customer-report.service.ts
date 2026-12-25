@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import {
-  currentPeriod,
-  LeaderboardsService,
-} from '../leaderboards/leaderboards.service.js';
+import { currentPeriod } from '../leaderboards/leaderboard-ranking.js';
+import { LeaderboardsService } from '../leaderboards/leaderboards.service.js';
 
 import {
   CUSTOMER_REPORT_NUMBER_FILTER_FIELDS,
