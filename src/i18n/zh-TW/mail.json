@@ -538,6 +538,7 @@
     "allowances": "折讓：{count} 張，{amount}",
     "net": "淨額：{amount}（稅額 {tax}）",
     "no_sales": "本期沒有開立發票或折讓，仍須辦理零申報。",
+    "closed_store": "{organizationName} 在系統裡已停業。已向國稅局核備停業或註銷稅籍時，請到後台門市的「稅籍」頁填上日期，之後就不會再寄這封信。",
     "anomalies": "待處理異常：{count} 筆",
     "anomaly_item": "訂單 {orderNumber}：{kind}",
     "anomaly_kinds": {

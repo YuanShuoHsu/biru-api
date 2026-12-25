@@ -1048,6 +1048,7 @@ export type I18nTranslations = {
                 "wasteReason": string;
                 "workedHours": string;
                 "year": string;
+                "store": string;
             };
             "dayKinds": {
                 "holiday": string;
@@ -1826,6 +1827,7 @@ export type I18nTranslations = {
             "allowances": string;
             "net": string;
             "no_sales": string;
+            "closed_store": string;
             "anomalies": string;
             "anomaly_item": string;
             "anomaly_kinds": {

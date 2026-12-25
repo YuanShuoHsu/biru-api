@@ -538,6 +538,7 @@
     "allowances": "折让：{count} 张，{amount}",
     "net": "净额：{amount}（税额 {tax}）",
     "no_sales": "本期没有开立发票或折让，仍须办理零申报。",
+    "closed_store": "{organizationName} 在系统里已停业。已向税务机关核备停业或注销税籍时，请到后台门店的「税籍」页填上日期，之后就不会再寄这封信。",
     "anomalies": "待处理异常：{count} 笔",
     "anomaly_item": "订单 {orderNumber}：{kind}",
     "anomaly_kinds": {

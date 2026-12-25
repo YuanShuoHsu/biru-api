@@ -38,6 +38,8 @@ export class InvoicePeriodTotalsDto extends InvoicePeriodAmountDto {
 }
 
 export class InvoiceAnomalyDto {
+  @ApiProperty({ description: '訂單所屬門市的代稱' }) organizationSlug: string;
+
   @ApiProperty() orderId: string;
 
   @ApiProperty({ description: '訂單編號', nullable: true, type: String })
@@ -95,6 +97,13 @@ class InvoiceReconciliationDifferenceDto implements InvoiceReconciliationDiffere
   @ApiProperty() invoiceNumber: string;
 
   @ApiProperty({
+    description: '訂單所屬門市的代稱；對不到訂單時為 null',
+    nullable: true,
+    type: String,
+  })
+  organizationSlug: string | null;
+
+  @ApiProperty({
     description:
       '對應的訂單；missingInBiru 對不到訂單時為 null，因為發票特店由各門市共用，這筆會列在每間門市',
     nullable: true,
@@ -134,7 +143,7 @@ class InvoiceReconciliationDifferenceDto implements InvoiceReconciliationDiffere
   ecpayVoided: boolean | null;
 }
 
-class InvoiceReconciliationDto {
+export class InvoiceReconciliationDto {
   @ApiProperty({
     description: '核對到哪一天（含，台灣時間）',
     format: 'date',
@@ -168,6 +177,12 @@ class InvoiceReconciliationDto {
   differences: InvoiceReconciliationDifferenceDto[];
 }
 
+class InvoicePeriodReportStoreDto {
+  @ApiProperty() name: string;
+
+  @ApiProperty() slug: string;
+}
+
 export class InvoicePeriodReportResponseDto {
   @ApiProperty({ example: '2026-11' }) period: string;
 
@@ -176,6 +191,14 @@ export class InvoicePeriodReportResponseDto {
 
   @ApiProperty({ description: '期間終點（不含）：台灣時間第三個月 1 日 00:00' })
   until: Date;
+
+  @ApiProperty({
+    description:
+      '彙總了哪些門市：營業稅以統一編號申報，所以包含和這間門市同統編、且你是店主的門市；沒填統編時只有這間',
+    isArray: true,
+    type: InvoicePeriodReportStoreDto,
+  })
+  stores: InvoicePeriodReportStoreDto[];
 
   @ApiProperty({
     description: '期內開立的發票，含之後作廢的；申報的稅額看 net',
