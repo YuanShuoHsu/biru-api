@@ -869,6 +869,16 @@ export type I18nTranslations = {
             "agentConnectExpired": string;
             "agentNotNeeded": string;
         };
+        "referrals": {
+            "alreadyReferred": string;
+            "circular": string;
+            "codeNotFound": string;
+            "couponUnavailable": string;
+            "disabled": string;
+            "ownCode": string;
+            "referredCouponShared": string;
+            "referredCouponNotNewCustomerOnly": string;
+        };
         "refunds": {
             "allowanceExceeded": string;
             "alreadyRefunded": string;
@@ -1858,6 +1868,7 @@ export type I18nTranslations = {
             "line": {
                 "leaderboard": string;
                 "milestone": string;
+                "referral": string;
             };
             "board": {
                 "spending": string;

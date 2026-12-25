@@ -752,6 +752,16 @@
     "agentConnectExpired": "接続コードが存在しないか期限切れです。ローカルのエージェントを再実行して新しいコードを取得してください",
     "agentNotNeeded": "バックエンドがローカルで動いており、このパソコンの Claude Code で直接判断しているため、エージェントは不要です"
   },
+  "referrals": {
+    "alreadyReferred": "すでに紹介コードを利用済みのため、変更できません",
+    "circular": "このお友だちはあなたの紹介で登録されているため、お互いに紹介することはできません",
+    "codeNotFound": "紹介コードが見つかりません。確認してもう一度お試しください",
+    "couponUnavailable": "紹介特典は配布終了または一時停止中です。しばらくしてからもう一度お試しください",
+    "disabled": "現在、お友だち紹介は実施していません",
+    "ownCode": "ご自身の紹介コードは利用できません",
+    "referredCouponShared": "初回クーポンは、公開、受け取り可、ポイント交換、自動発行に設定できません。紹介コードなしでも入手できてしまうためです",
+    "referredCouponNotNewCustomerOnly": "初回クーポンは「初回購入限定」に設定してください"
+  },
   "refunds": {
     "allowanceExceeded": "返品値引金額 {amount} が、この領収書の残り値引可能額 {remaining} を超えています。ECPay管理画面で値引履歴をご確認ください",
     "alreadyRefunded": "この注文はすでに全額返金済みです",

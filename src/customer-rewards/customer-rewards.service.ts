@@ -20,12 +20,14 @@ import {
   leaderboardSnapshot,
 } from '../db/schema/leaderboards.js';
 import { organization } from '../db/schema/organizations.js';
+import { referralReward } from '../db/schema/referrals.js';
 import { user, type User } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   CUSTOMER_MILESTONE_EVENT,
   type CustomerMilestoneEvent,
 } from '../events/customer-milestone.event.js';
+import { REFERRAL_REWARD_EVENT } from '../events/referral-reward.event.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { MailsService } from '../mails/mails.service.js';
 import { PointsService } from '../points/points.service.js';
@@ -39,6 +41,7 @@ import {
 
 const NOTICE_WINDOW_MS = 7 * DAY_MS;
 const PUSH_TTL_SECONDS = 60 * 60;
+const REFERRAL_REWARD_NOTE = '推薦好友獎勵';
 
 type NoticeKind = 'issued' | 'revoked';
 type Recipient = Pick<User, 'email' | 'id' | 'lang'>;
@@ -73,6 +76,15 @@ export class CustomerRewardsService {
     }
   }
 
+  @OnEvent(REFERRAL_REWARD_EVENT, { async: true })
+  async onReferralReward() {
+    try {
+      await this.processPending();
+    } catch (error) {
+      this.logger.error('處理推薦獎勵失敗', error);
+    }
+  }
+
   async processPending(): Promise<void> {
     await this.withdrawRevoked();
     await this.issuePending();
@@ -88,7 +100,7 @@ export class CustomerRewardsService {
         milestoneSerial: customerMilestone.serial,
         organizationId: organization.id,
         period: leaderboardSettlement.period,
-        board: leaderboardSettlement.board,
+        referralRewardId: customerRewardGrant.referralRewardId,
       })
       .from(customerRewardGrant)
       .leftJoin(
@@ -99,12 +111,17 @@ export class CustomerRewardsService {
         leaderboardSettlement,
         eq(leaderboardSettlement.id, customerRewardGrant.settlementId),
       )
+      .leftJoin(
+        referralReward,
+        eq(referralReward.id, customerRewardGrant.referralRewardId),
+      )
       .leftJoin(organization, this.isRewardScope())
       .where(
         and(
           isNull(customerRewardGrant.issuedAt),
           isNull(customerRewardGrant.revokedAt),
           isNull(customerMilestone.revokedAt),
+          isNull(referralReward.revokedAt),
         ),
       )
       .orderBy(asc(customerRewardGrant.createdAt), asc(customerRewardGrant.id));
@@ -112,8 +129,9 @@ export class CustomerRewardsService {
     let issued = 0;
     for (const { id, organizationId, ...source } of pending)
       try {
-        const note =
-          source.milestoneSerial === null
+        const note = source.referralRewardId
+          ? REFERRAL_REWARD_NOTE
+          : source.milestoneSerial === null
             ? `${source.period} 月榜獎勵`
             : `第 ${source.milestoneSerial} 位顧客獎勵`;
         if (await this.issue(id, organizationId, note)) issued++;
@@ -144,7 +162,7 @@ export class CustomerRewardsService {
         .for('update', { skipLocked: true });
       if (!grant) return true;
 
-      const { couponId, points, userId } = grant;
+      const { couponId, points, referralRewardId, userId } = grant;
       const pointTransactionId = points
         ? await this.points.issueReward(tx, {
             note,
@@ -154,7 +172,12 @@ export class CustomerRewardsService {
           })
         : null;
       const userCouponId = couponId
-        ? await issueRewardCoupon(tx, couponId, userId)
+        ? await issueRewardCoupon(
+            tx,
+            couponId,
+            userId,
+            referralRewardId ? 'referral' : 'customerReward',
+          )
         : null;
       if (!pointTransactionId && !userCouponId) return false;
 
@@ -174,13 +197,20 @@ export class CustomerRewardsService {
         serial: customerMilestone.serial,
       })
       .from(customerRewardGrant)
-      .innerJoin(
+      .leftJoin(
         customerMilestone,
         eq(customerMilestone.id, customerRewardGrant.milestoneId),
       )
+      .leftJoin(
+        referralReward,
+        eq(referralReward.id, customerRewardGrant.referralRewardId),
+      )
       .where(
         and(
-          isNotNull(customerMilestone.revokedAt),
+          or(
+            isNotNull(customerMilestone.revokedAt),
+            isNotNull(referralReward.revokedAt),
+          ),
           isNull(customerRewardGrant.revokedAt),
         ),
       );
@@ -204,7 +234,9 @@ export class CustomerRewardsService {
             await this.points.withdrawReward(
               tx,
               grant.pointTransactionId,
-              `收回第 ${serial} 位顧客獎勵`,
+              serial === null
+                ? `收回${REFERRAL_REWARD_NOTE}`
+                : `收回第 ${serial} 位顧客獎勵`,
             );
           if (grant.userCouponId)
             await revokeRewardCoupons(
@@ -330,6 +362,7 @@ export class CustomerRewardsService {
         period: leaderboardSettlement.period,
         points: customerRewardGrant.points,
         rank: leaderboardSnapshot.rank,
+        referralRewardId: customerRewardGrant.referralRewardId,
         serial: customerMilestone.serial,
       })
       .from(customerRewardGrant)
@@ -358,6 +391,7 @@ export class CustomerRewardsService {
       rewards: rows.flatMap<CustomerRewardNotice>(
         ({ board, couponCode, organizationName, points, period, ...row }) => {
           const reward = { couponCode, organizationName, points };
+          if (row.referralRewardId) return [{ ...reward, referral: true }];
           if (row.serial !== null) return [{ ...reward, serial: row.serial }];
           return board && board !== 'game' && period && row.rank !== null
             ? [{ ...reward, board, period, rank: row.rank }]

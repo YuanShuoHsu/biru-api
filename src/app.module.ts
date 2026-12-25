@@ -67,6 +67,7 @@ import { PrepaidPlansModule } from './prepaid-plans/prepaid-plans.module.js';
 import { PromotionsModule } from './promotions/promotions.module.js';
 import { PushModule } from './push/push.module.js';
 import { QuantModule } from './quant/quant.module.js';
+import { ReferralsModule } from './referrals/referrals.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
 import { SharedCartsModule } from './shared-carts/shared-carts.module.js';
@@ -176,6 +177,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     PromotionsModule,
     PushModule,
     QuantModule,
+    ReferralsModule,
     ReportsModule,
     ScheduleModule.forRoot(),
     ReservationsModule,

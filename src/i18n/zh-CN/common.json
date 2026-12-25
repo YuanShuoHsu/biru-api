@@ -752,6 +752,16 @@
     "agentConnectExpired": "连接代码不存在或已过期，请重新运行本机代理获取新代码",
     "agentNotNeeded": "后台在本机运行，已经直接用这台电脑的 Claude Code 判断，不需要再开代理"
   },
+  "referrals": {
+    "alreadyReferred": "您已经绑定过推荐人，不能更换",
+    "circular": "这位朋友是您推荐来的，不能互相推荐",
+    "codeNotFound": "找不到这个推荐码，请确认后再试",
+    "couponUnavailable": "推荐优惠目前发完或暂停了，请稍后再试",
+    "disabled": "目前没有推荐好友活动",
+    "ownCode": "不能使用自己的推荐码",
+    "referredCouponShared": "首单券不能公开、开放领取、用积分兑换或自动发放，否则不用推荐码也拿得到",
+    "referredCouponNotNewCustomerOnly": "首单券要设置成“限首次消费”"
+  },
   "refunds": {
     "allowanceExceeded": "折让金额 {amount} 超过此发票剩余可折让金额 {remaining}，请至绿界后台确认折让记录",
     "alreadyRefunded": "此订单已全额退款",

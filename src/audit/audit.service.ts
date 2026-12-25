@@ -112,6 +112,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   promotion: null,
   purchaseOrder: null,
   recipe: null,
+  referralSetting: null,
   reservation: null,
   storePhoto: null,
   supplier: null,
