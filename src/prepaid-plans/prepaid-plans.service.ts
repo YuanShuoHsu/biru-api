@@ -31,6 +31,7 @@ import {
 } from '../db/schema/prepaid-plans.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { EcpayTicketService } from '../ecpay/services/ecpay-ticket.service.js';
+import { findPaymentResolution } from '../ecpay/utils/find-payment-resolution.js';
 import type { CreatePrepaidPurchaseDto } from '../orders/dto/create-prepaid-purchase.dto.js';
 import type { CreateOrderResponseDto } from '../orders/dto/order-response.dto.js';
 import { orderAccessToken } from '../orders/order-access-token.js';
@@ -162,6 +163,10 @@ export class PrepaidPlansService {
   ): Promise<PrepaidPlanResponseDto[]> {
     if (!this.ecpayTicketService.isAvailable || currency !== TICKET_CURRENCY)
       return [];
+
+    // 電子票券以品牌特店發行，只能用品牌特店收到的款項
+    const { source } = await findPaymentResolution(this.db, id);
+    if (source !== 'brand') return [];
 
     return this.find(
       and(

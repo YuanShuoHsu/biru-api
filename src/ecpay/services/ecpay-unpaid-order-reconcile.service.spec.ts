@@ -3,6 +3,7 @@ import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import type { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
 import type { EcpayEmbeddedService } from './ecpay-embedded.service.js';
+import type { EcpayPaymentMerchantService } from './ecpay-payment-merchant.service.js';
 import type { EcpayQueryTradeInfoService } from './ecpay-query-trade-info.service.js';
 import { EcpayUnpaidOrderReconcileService } from './ecpay-unpaid-order-reconcile.service.js';
 
@@ -21,6 +22,7 @@ const candidateOf = (
 ) => ({
   attempts: Array.from({ length: attempts }, (_, i) => ({
     integration,
+    merchantId: null as string | null,
     merchantTradeNo: `${id}-${i}`,
     paymentRequestedAt: integration === 'embedded' ? LONG_AGO : null,
   })),
@@ -42,20 +44,21 @@ const setup = (
     markReconciled: vi.fn(),
     recordPaymentResult: vi.fn().mockResolvedValue('unmatched'),
   };
-  const queryTradeInfo = vi.fn((merchantTradeNo: string) =>
-    Promise.resolve({
-      MerchantTradeNo: merchantTradeNo,
-      PaymentDate: '',
-      PaymentTypeChargeFee: '3',
-      TradeAmt: '100',
-      TradeNo: 't',
-      TradeStatus: paidTradeNos.includes(merchantTradeNo)
-        ? ECPAY_TRADE_STATUS.Paid
-        : defaultStatus,
-    }),
+  const queryTradeInfo = vi.fn(
+    (merchantTradeNo: string, _credentials?: unknown) =>
+      Promise.resolve({
+        MerchantTradeNo: merchantTradeNo,
+        PaymentDate: '',
+        PaymentTypeChargeFee: '3',
+        TradeAmt: '100',
+        TradeNo: 't',
+        TradeStatus: paidTradeNos.includes(merchantTradeNo)
+          ? ECPAY_TRADE_STATUS.Paid
+          : defaultStatus,
+      }),
   );
 
-  const queryTrade = vi.fn((merchantTradeNo: string) =>
+  const queryTrade = vi.fn((merchantTradeNo: string, _credentials?: unknown) =>
     Promise.resolve({
       MerchantTradeNo: merchantTradeNo,
       PaymentDate: paidTradeNos.includes(merchantTradeNo)
@@ -78,6 +81,11 @@ const setup = (
       markHandled: vi.fn(),
       record: vi.fn().mockResolvedValue('log'),
     } as unknown as EcpayCallbackLogService,
+    {
+      get: vi.fn((merchantId: string | null) =>
+        Promise.resolve({ merchantId: merchantId ?? 'brand' }),
+      ),
+    } as unknown as EcpayPaymentMerchantService,
   );
 
   const queriedOrders = () =>
@@ -220,6 +228,7 @@ describe('EcpayUnpaidOrderReconcileService', () => {
       attempts: [
         {
           integration: 'embedded' as const,
+          merchantId: null,
           merchantTradeNo: `${id}-0`,
           paymentRequestedAt: null,
         },

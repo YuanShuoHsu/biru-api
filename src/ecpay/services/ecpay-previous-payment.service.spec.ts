@@ -3,6 +3,7 @@ import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import type { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
 import type { EcpayEmbeddedService } from './ecpay-embedded.service.js';
+import type { EcpayPaymentMerchantService } from './ecpay-payment-merchant.service.js';
 import { EcpayPreviousPaymentService } from './ecpay-previous-payment.service.js';
 import {
   type EcpayQueryTradeInfoService,
@@ -24,23 +25,35 @@ const tradeOf = (merchantTradeNo: string, paid: boolean) => ({
 });
 
 const setup = (
-  attempts: { integration: 'aio' | 'embedded'; merchantTradeNo: string }[],
+  attempts: {
+    integration: 'aio' | 'embedded';
+    merchantId?: string;
+    merchantTradeNo: string;
+  }[],
   paid: string[] = [],
 ) => {
   const ordersService = {
-    findPaymentAttemptsToRecheck: vi
-      .fn()
-      .mockResolvedValue(
-        attempts.map((attempt) => ({ ...attempt, paymentRequestedAt: null })),
-      ),
+    findPaymentAttemptsToRecheck: vi.fn().mockResolvedValue(
+      attempts.map((attempt) => ({
+        merchantId: null,
+        paymentRequestedAt: null,
+        ...attempt,
+      })),
+    ),
     recordPaymentResult: vi.fn().mockResolvedValue('handled'),
   };
-  const queryTradeInfo = vi.fn((merchantTradeNo: string) =>
+  const queryTradeInfo = vi.fn(
+    (merchantTradeNo: string, _credentials?: unknown) =>
+      Promise.resolve(tradeOf(merchantTradeNo, paid.includes(merchantTradeNo))),
+  );
+  const queryTrade = vi.fn((merchantTradeNo: string, _credentials?: unknown) =>
     Promise.resolve(tradeOf(merchantTradeNo, paid.includes(merchantTradeNo))),
   );
-  const queryTrade = vi.fn((merchantTradeNo: string) =>
-    Promise.resolve(tradeOf(merchantTradeNo, paid.includes(merchantTradeNo))),
-  );
+  const paymentMerchants = {
+    get: vi.fn((merchantId: string | null) =>
+      Promise.resolve({ merchantId: merchantId ?? 'brand' }),
+    ),
+  };
   const callbackLog = {
     markHandled: vi.fn(),
     record: vi.fn().mockResolvedValue('log'),
@@ -51,6 +64,7 @@ const setup = (
     { queryTradeInfo } as unknown as EcpayQueryTradeInfoService,
     { queryTrade } as unknown as EcpayEmbeddedService,
     callbackLog as unknown as EcpayCallbackLogService,
+    paymentMerchants as unknown as EcpayPaymentMerchantService,
   );
 
   return { callbackLog, ordersService, queryTrade, queryTradeInfo, service };
@@ -69,14 +83,20 @@ describe('EcpayPreviousPaymentService', () => {
     const { callbackLog, ordersService, queryTrade, queryTradeInfo, service } =
       setup(
         [
-          { integration: 'embedded', merchantTradeNo: 'new' },
+          {
+            integration: 'embedded',
+            merchantId: '2000132',
+            merchantTradeNo: 'new',
+          },
           { integration: 'aio', merchantTradeNo: 'old' },
         ],
         ['new'],
       );
 
     await expect(service.recoverPreviousPayment('o1')).resolves.toBe(true);
-    expect(queryTrade).toHaveBeenCalledWith('new');
+    expect(queryTrade).toHaveBeenCalledWith('new', {
+      merchantId: '2000132',
+    });
     expect(queryTradeInfo).not.toHaveBeenCalled();
     expect(ordersService.recordPaymentResult).toHaveBeenCalledWith({
       MerchantTradeNo: 'new',

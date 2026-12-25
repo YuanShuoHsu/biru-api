@@ -6,6 +6,12 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { I18nService } from 'nestjs-i18n';
 
+import {
+  BRAND_CREDENTIALS,
+  createMerchantSettings,
+  createPaymentMerchants,
+  STORE_CREDENTIALS,
+} from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import { order } from '../../db/schema/orders.js';
@@ -60,6 +66,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
       new EventEmitter2(),
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       { refresh: vi.fn() } as never,
+      createPaymentMerchants(db as unknown as DrizzleDB),
     );
   }, 60_000);
 
@@ -683,7 +690,7 @@ describe('EcpayOrderRefundService 綠界退款', () => {
       { isAvailable: true, execute } as never,
       {} as never,
       {} as never,
-      { isAvailable: true, queryCreditDetail } as never,
+      { isAvailable: () => true, queryCreditDetail } as never,
       { getIssue } as never,
       {
         inferItemDiscounts: vi.fn(),
@@ -695,6 +702,7 @@ describe('EcpayOrderRefundService 綠界退款', () => {
       eventEmitter,
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       { refresh: vi.fn() } as never,
+      createPaymentMerchants(db as unknown as DrizzleDB),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -835,11 +843,11 @@ describe('EcpayOrderRefundService 綠界退款', () => {
     await expect(refundCard()).resolves.toMatchObject({ status: 'settled' });
 
     expect(actions()).toEqual(expected);
-    expect(execute).toHaveBeenLastCalledWith(expected.at(-1), {
-      amount: 100,
-      merchantTradeNo: 'm1',
-      tradeNo: 't1',
-    });
+    expect(execute).toHaveBeenLastCalledWith(
+      expected.at(-1),
+      { amount: 100, merchantTradeNo: 'm1', tradeNo: 't1' },
+      BRAND_CREDENTIALS,
+    );
     expect(settled).toHaveBeenCalledOnce();
   });
 
@@ -869,6 +877,69 @@ describe('EcpayOrderRefundService 綠界退款', () => {
     expect(actions()).toEqual(['R']);
   });
 
+  describe('以門市自己的特店收的款', () => {
+    const attempt = () =>
+      client.query(
+        `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, merchant_id) values ('m1', 'card', 'embedded', $1)`,
+        [STORE_CREDENTIALS.merchantId],
+      );
+
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('以同一個特店查關帳狀態與退刷，門市已移除那個特店也一樣', async () => {
+      vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
+      vi.stubEnv(
+        'FIELD_ENCRYPTION_KEYS',
+        `v2:${Buffer.alloc(32, 2).toString('base64')}`,
+      );
+      const settings = createMerchantSettings(
+        drizzle(client, { schema }) as unknown as DrizzleDB,
+      );
+      await settings.setMerchant(ORG, 'payment', STORE_CREDENTIALS);
+      await settings.removeMerchant(ORG, 'payment');
+      await attempt();
+
+      await refundCard();
+
+      expect(queryCreditDetail).toHaveBeenCalledWith(
+        expect.anything(),
+        STORE_CREDENTIALS,
+      );
+      expect(execute).toHaveBeenCalledExactlyOnceWith(
+        'R',
+        expect.anything(),
+        STORE_CREDENTIALS,
+      );
+    });
+  });
+
+  it('查不了關帳狀態的退款再多，也不佔掉其他退款的查證額度', async () => {
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, payment_date, order_status, merchant_trade_no, trade_no)
+       select 'blind-' || n, '{"name":"客人"}', 'pickup', 'blind-' || n, 'Credit', $1, 100, now(), 'OrderProcessing', 'blind-' || n, 't-' || n from generate_series(1, 20) n`,
+      [ORG],
+    );
+    await client.exec(
+      `insert into refund (id, order_id, amount, channel, status, scope, reason_code, created_at)
+       select id, id, 100, 'ecpay', 'pending', 'full', 'storeClosed', now() - interval '2 hours' from "order" where id like 'blind-%'`,
+    );
+    execute.mockRejectedValue(
+      new EcpayResultUnknownError(new Error('timeout')),
+    );
+    await expect(refundCard()).rejects.toThrow();
+    await client.exec(
+      `update refund set created_at = now() - interval '31 minutes' where order_id = 'card'`,
+    );
+    queryCreditDetail.mockResolvedValue(detail('已關帳', '0'));
+
+    await service.repairInterruptedRefunds();
+
+    expect(
+      (await client.query(`select status from refund where order_id = 'card'`))
+        .rows,
+    ).toEqual([{ status: 'settled' }]);
+  });
+
   it('部分退款不查狀態，直接退刷', async () => {
     await client.exec(
       `update order_item set order_quantity = 2, unit_price = 50`,
@@ -883,6 +954,7 @@ describe('EcpayOrderRefundService 綠界退款', () => {
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       'R',
       expect.objectContaining({ amount: 50 }),
+      BRAND_CREDENTIALS,
     );
   });
 

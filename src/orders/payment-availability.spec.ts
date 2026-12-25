@@ -14,6 +14,7 @@ const reasonsOf = (
         cashCollector: 'cashDevice',
         isTablet: false,
         mode: 'counter',
+        onlinePaymentAvailable: true,
         ...context,
       });
 
@@ -64,5 +65,17 @@ describe('paymentUnavailableReason', () => {
       ApplePay: 'cardUnavailableOnTablet',
       Credit: 'cardUnavailableOnTablet',
     });
+  });
+
+  it('門市不能線上付款時只剩現金能用', () => {
+    expect(
+      reasonsOf({ isTablet: true, onlinePaymentAvailable: false }),
+    ).toEqual(
+      Object.fromEntries(
+        paymentMethodEnum.enumValues
+          .filter((method) => method !== 'Cash')
+          .map((method) => [method, 'onlinePaymentUnavailableForStore']),
+      ),
+    );
   });
 });

@@ -17,6 +17,9 @@ const valid = {
 describe('UpdateEcpayMerchantDto', () => {
   it('接受綠界格式的特店編號與 16 碼金鑰', async () => {
     expect(await errorsOf(valid)).toEqual([]);
+    expect(await errorsOf({ ...valid, creditCheckCode: '59997889' })).toEqual(
+      [],
+    );
   });
 
   it.each([
@@ -26,6 +29,7 @@ describe('UpdateEcpayMerchantDto', () => {
     { hashKey: 'pwFHCqoQZGmho4w' },
     { hashKey: 'pwFHCqoQZGmho4w6x' },
     { hashIv: 'EkRm7iFT261dpev!' },
+    { creditCheckCode: '5999a889' },
   ])('拒絕 %j', async (override) => {
     expect(await errorsOf({ ...valid, ...override })).toEqual(
       Object.keys(override),

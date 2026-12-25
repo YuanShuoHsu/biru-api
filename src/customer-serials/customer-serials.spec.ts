@@ -19,8 +19,8 @@ const backfillOf = (tag: string) =>
     .filter((statement) => /^(INSERT|UPDATE)/.test(statement));
 
 const BACKFILL = [
-  ...backfillOf('0409_customer_serial'),
-  ...backfillOf('0410_customer_milestone'),
+  ...backfillOf('0410_customer_serial'),
+  ...backfillOf('0411_customer_milestone'),
 ];
 
 describe('顧客序號', () => {

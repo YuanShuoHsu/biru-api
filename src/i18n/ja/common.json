@@ -287,6 +287,7 @@
   },
   "exceptions": {
     "badRequest": "リクエストが正しくありません",
+    "brandMerchantNotAllowed": "これはブランドの加盟店 ID です。直営店舗は未設定のままでブランドの加盟店が使われます。フランチャイズ店舗は自店の加盟店を設定してください",
     "forbidden": "このデータにアクセスする権限がありません",
     "internalServerError": "内部サーバーエラー",
     "organizationClosed": "この店舗は営業を終了しました",
@@ -602,6 +603,7 @@
     "modifierUnavailableForMode": "「{name}」はこの注文方法ではご利用いただけません",
     "notAwaitingPayment": "支払期限を過ぎたか、状態が変更されたため、この注文はお支払いできません",
     "onlinePaymentNotRequired": "この注文はオンライン決済の必要がありません",
+    "onlinePaymentUnavailableForStore": "この店舗ではオンライン決済をご利用いただけません。別のお支払い方法をお選びください",
     "orderAlreadyPaid": "この注文は以前のお支払いがすでに完了しているため、再度お支払いいただく必要はありません",
     "orderDetailNotPrintable": "明細を印刷できるのは支払い済みの注文のみです",
     "orderExportTooLarge": "条件に一致する注文が {max} 件を超えています。絞り込み（作成日時など）を狭めてから再度エクスポートしてください",

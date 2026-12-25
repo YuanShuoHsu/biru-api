@@ -7,6 +7,7 @@ import { getEcpayMode } from '../ecpay.config.js';
 import { EcpayMode } from '../types/ecpay.types.js';
 
 import { EcpayBaseService } from './ecpay-base.service.js';
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
 import { EcpayRateLimitedError } from './ecpay-query-trade-info.service.js';
 
 import { HttpService } from '@nestjs/axios';
@@ -19,8 +20,6 @@ const ECPAY_QUERY_CREDIT_DETAIL_API_URL =
 
 @Injectable()
 export class EcpayQueryCreditDetailService {
-  private readonly merchantId: string;
-  private readonly checkCode: string | undefined;
   private readonly mode: EcpayMode;
 
   constructor(
@@ -28,28 +27,28 @@ export class EcpayQueryCreditDetailService {
     private readonly httpService: HttpService,
     private readonly ecpayBaseService: EcpayBaseService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_BASE_MERCHANT_ID');
-    this.checkCode = configService.get('ECPAY_CREDIT_CHECK_CODE');
     this.mode = getEcpayMode(configService);
   }
 
   /** 與 DoAction 一樣沒有測試環境，且商家檢查碼要另外從綠界後台取得 */
-  get isAvailable(): boolean {
-    return this.mode !== 'Test' && !!this.checkCode;
+  isAvailable({ creditCheckCode }: EcpayCredentials): boolean {
+    return this.mode !== 'Test' && !!creditCheckCode;
   }
 
-  async queryCreditDetail(params: {
-    amount: number;
-    authorizationNo: string;
-  }): Promise<QueryCreditDetailEcpayResponseDto> {
+  async queryCreditDetail(
+    params: { amount: number; authorizationNo: string },
+    credentials: EcpayCredentials,
+  ): Promise<QueryCreditDetailEcpayResponseDto> {
     const payload: Record<string, string> = {
       CreditAmount: String(params.amount),
-      CreditCheckCode: this.checkCode!,
+      CreditCheckCode: credentials.creditCheckCode!,
       CreditRefundId: params.authorizationNo,
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
     };
-    payload.CheckMacValue =
-      this.ecpayBaseService.generateCheckMacValue(payload);
+    payload.CheckMacValue = this.ecpayBaseService.generateCheckMacValue(
+      payload,
+      credentials,
+    );
 
     const { data } = await firstValueFrom(
       this.httpService.post<QueryCreditDetailEcpayResponseDto | string>(

@@ -11,6 +11,7 @@ import { EcpayMode } from '../types/ecpay.types.js';
 import type { EcpayDoAction } from '../utils/full-card-refund.js';
 
 import { EcpayBaseService } from './ecpay-base.service.js';
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
 
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
@@ -35,7 +36,6 @@ export class EcpayResultUnknownError extends Error {
 
 @Injectable()
 export class EcpayDoActionService {
-  private readonly merchantId: string;
   private readonly mode: EcpayMode;
 
   constructor(
@@ -43,7 +43,6 @@ export class EcpayDoActionService {
     private readonly httpService: HttpService,
     private readonly ecpayBaseService: EcpayBaseService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_BASE_MERCHANT_ID');
     this.mode = getEcpayMode(configService);
   }
 
@@ -54,19 +53,22 @@ export class EcpayDoActionService {
   async execute(
     action: EcpayDoAction,
     params: DoActionParams,
+    credentials: EcpayCredentials,
   ): Promise<DoActionEcpayResponseDto> {
     if (!this.isAvailable)
       throw serviceUnavailableError('cardRefundUnavailable');
 
     const payload: Record<string, string> = {
       Action: action,
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       MerchantTradeNo: params.merchantTradeNo,
       TotalAmount: String(params.amount),
       TradeNo: params.tradeNo,
     };
-    payload.CheckMacValue =
-      this.ecpayBaseService.generateCheckMacValue(payload);
+    payload.CheckMacValue = this.ecpayBaseService.generateCheckMacValue(
+      payload,
+      credentials,
+    );
 
     const { data } = await firstValueFrom(
       this.httpService.post<string>(

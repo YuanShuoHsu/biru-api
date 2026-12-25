@@ -26,6 +26,10 @@ import {
   EcpayDoActionService,
   EcpayResultUnknownError,
 } from './ecpay-do-action.service.js';
+import {
+  type EcpayCredentials,
+  EcpayPaymentMerchantService,
+} from './ecpay-payment-merchant.service.js';
 import { EcpayQueryCreditDetailService } from './ecpay-query-credit-detail.service.js';
 import { EcpayRateLimitedError } from './ecpay-query-trade-info.service.js';
 
@@ -34,9 +38,11 @@ const RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000;
 
 // 待退回且帶著這段訊息＝退刷已送出、還沒拿到綠界結果：之後只能查證，絕不重送
 const SUBMITTED = '退刷已送出，等待綠界回覆';
+const RESULT_UNKNOWN = '退刷已送出，但查不到結果，請到綠界後台確認有沒有退';
 
 type PendingAttempt = {
   authorizationNo: string | null;
+  merchantId: string | null;
   merchantTradeNo: string;
   paidAmount: string | null;
   paidAt: Date | null;
@@ -55,6 +61,7 @@ export class EcpayUnmatchedPaymentRefundService {
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly ecpayDoActionService: EcpayDoActionService,
     private readonly ecpayQueryCreditDetailService: EcpayQueryCreditDetailService,
+    private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
   ) {}
 
   @Cron(CronExpression.EVERY_10_MINUTES, { disabled: !CRON_ENABLED })
@@ -95,6 +102,7 @@ export class EcpayUnmatchedPaymentRefundService {
     const pending = await this.db
       .select({
         authorizationNo: ecpayPaymentAttempt.authorizationNo,
+        merchantId: ecpayPaymentAttempt.merchantId,
         merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
         paidAmount: ecpayPaymentAttempt.paidAmount,
         paidAt: ecpayPaymentAttempt.paidAt,
@@ -110,8 +118,12 @@ export class EcpayUnmatchedPaymentRefundService {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       try {
-        if (attempt.refundError) await this.verify(attempt);
-        else await this.submit(attempt);
+        const credentials = await this.ecpayPaymentMerchantService.get(
+          attempt.merchantId,
+        );
+
+        if (attempt.refundError) await this.verify(attempt, credentials);
+        else await this.submit(attempt, credentials);
       } catch (error) {
         if (error instanceof EcpayRateLimitedError) {
           this.rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
@@ -130,7 +142,10 @@ export class EcpayUnmatchedPaymentRefundService {
     }
   }
 
-  private async submit(attempt: PendingAttempt): Promise<void> {
+  private async submit(
+    attempt: PendingAttempt,
+    credentials: EcpayCredentials,
+  ): Promise<void> {
     const amount = Math.round(Number(attempt.paidAmount));
     if (!attempt.tradeNo || !(amount > 0)) {
       await this.settle(attempt.merchantTradeNo, {
@@ -141,7 +156,7 @@ export class EcpayUnmatchedPaymentRefundService {
       return;
     }
 
-    const plan = await this.plan(attempt, amount);
+    const plan = await this.plan(attempt, amount, credentials);
     if (plan === 'unclear') return;
     if (plan === 'refunded') {
       await this.settleRefunded(attempt, '經查證已退刷');
@@ -163,11 +178,15 @@ export class EcpayUnmatchedPaymentRefundService {
     if (!claimed) return;
 
     try {
-      await this.execute(plan, {
-        amount,
-        merchantTradeNo: attempt.merchantTradeNo,
-        tradeNo: attempt.tradeNo,
-      });
+      await this.execute(
+        plan,
+        {
+          amount,
+          merchantTradeNo: attempt.merchantTradeNo,
+          tradeNo: attempt.tradeNo,
+        },
+        credentials,
+      );
     } catch (error) {
       if (error instanceof EcpayResultUnknownError) {
         this.logger.error(
@@ -178,7 +197,12 @@ export class EcpayUnmatchedPaymentRefundService {
         return;
       }
 
-      await this.settleRejected(attempt, { amount, error, plan });
+      await this.settleRejected(attempt, {
+        amount,
+        credentials,
+        error,
+        plan,
+      });
 
       return;
     }
@@ -189,19 +213,22 @@ export class EcpayUnmatchedPaymentRefundService {
   private async execute(
     actions: EcpayDoAction[],
     params: DoActionParams,
+    credentials: EcpayCredentials,
   ): Promise<void> {
     for (const [index, action] of actions.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
-      await this.ecpayDoActionService.execute(action, params);
+      await this.ecpayDoActionService.execute(action, params, credentials);
     }
   }
 
   private async plan(
     attempt: PendingAttempt,
     amount: number,
+    credentials: EcpayCredentials,
   ): Promise<FullCardRefundPlan> {
-    if (this.canQuery(attempt)) return this.queryPlan(attempt, amount);
+    if (this.canQuery(attempt, credentials))
+      return this.queryPlan(attempt, amount, credentials);
 
     return attempt.paidAt &&
       Date.now() < refundableWithoutQueryAt(attempt.paidAt)
@@ -211,34 +238,47 @@ export class EcpayUnmatchedPaymentRefundService {
 
   private canQuery(
     attempt: PendingAttempt,
+    credentials: EcpayCredentials,
   ): attempt is PendingAttempt & { authorizationNo: string } {
     return (
       !!attempt.authorizationNo &&
-      this.ecpayQueryCreditDetailService.isAvailable
+      this.ecpayQueryCreditDetailService.isAvailable(credentials)
     );
   }
 
   private async queryPlan(
     { authorizationNo }: { authorizationNo: string },
     amount: number,
+    credentials: EcpayCredentials,
   ): Promise<FullCardRefundPlan> {
     if (Date.now() < this.rateLimitedUntil) return 'unclear';
 
     const { RtnValue: value } =
-      await this.ecpayQueryCreditDetailService.queryCreditDetail({
-        amount,
-        authorizationNo,
-      });
+      await this.ecpayQueryCreditDetailService.queryCreditDetail(
+        { amount, authorizationNo },
+        credentials,
+      );
 
     return value ? planFullCardRefund(value, amount) : 'unclear';
   }
 
-  private async verify(attempt: PendingAttempt): Promise<void> {
-    if (!this.canQuery(attempt)) return;
+  private async verify(
+    attempt: PendingAttempt,
+    credentials: EcpayCredentials,
+  ): Promise<void> {
+    if (!this.canQuery(attempt, credentials)) {
+      await this.settle(attempt.merchantTradeNo, {
+        refundError: RESULT_UNKNOWN,
+        refundStatus: 'failed',
+      });
+
+      return;
+    }
 
     const plan = await this.queryPlan(
       attempt,
       Math.round(Number(attempt.paidAmount)),
+      credentials,
     );
     if (plan === 'unclear') return;
     if (plan === 'refunded') {
@@ -257,19 +297,25 @@ export class EcpayUnmatchedPaymentRefundService {
     attempt: PendingAttempt,
     {
       amount,
+      credentials,
       error,
       plan,
-    }: { amount: number; error: unknown; plan: EcpayDoAction[] },
+    }: {
+      amount: number;
+      credentials: EcpayCredentials;
+      error: unknown;
+      plan: EcpayDoAction[];
+    },
   ): Promise<void> {
     this.logger.error(
       `收款未認列的退刷 ${attempt.merchantTradeNo} 遭綠界拒絕（${plan.join('、')}）`,
       error,
     );
 
-    if (this.canQuery(attempt)) {
+    if (this.canQuery(attempt, credentials)) {
       await sleep(QUERY_INTERVAL_MS);
 
-      const current = await this.queryPlan(attempt, amount);
+      const current = await this.queryPlan(attempt, amount, credentials);
       if (current === 'unclear') return;
       if (current === 'refunded') {
         await this.settleRefunded(attempt, '經查證已退刷');

@@ -17,6 +17,7 @@ export const paymentUnavailableReasons = [
   'cardUnavailableOnTablet',
   'cashUnavailableForMode',
   'cashUnavailableForStore',
+  'onlinePaymentUnavailableForStore',
 ] as const;
 
 export type PaymentUnavailableReason =
@@ -28,10 +29,12 @@ export const paymentUnavailableReason = (
     cashCollector,
     isTablet,
     mode,
+    onlinePaymentAvailable,
   }: {
     cashCollector: CashCollector | null;
     isTablet: boolean;
     mode: OrderMode;
+    onlinePaymentAvailable: boolean;
   },
 ): PaymentUnavailableReason | null => {
   if (paymentMethod === 'Cash' && mode === 'pickup')
@@ -39,6 +42,9 @@ export const paymentUnavailableReason = (
 
   if (paymentMethod === 'Cash' && !cashCollector)
     return 'cashUnavailableForStore';
+
+  if (paymentMethod !== 'Cash' && !onlinePaymentAvailable)
+    return 'onlinePaymentUnavailableForStore';
 
   if (isTablet && (paymentMethod === 'ApplePay' || paymentMethod === 'Credit'))
     return 'cardUnavailableOnTablet';
