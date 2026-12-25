@@ -6,6 +6,7 @@ export const CATALOG_UPLOAD_IMAGE_KINDS = [
   'catalogSection',
   'catalogItem',
   'catalogModifier',
+  'catalogMedia',
 ] as const;
 
 export const ADMIN_UPLOAD_IMAGE_KINDS = [

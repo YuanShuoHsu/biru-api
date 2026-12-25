@@ -373,6 +373,47 @@ export const catalogItemExcludedModifier = pgTable(
 export type CatalogItemExcludedModifier =
   typeof catalogItemExcludedModifier.$inferSelect;
 
+export const catalogMediaTypeEnum = pgEnum('catalog_media_type', [
+  'image',
+  'video',
+  'model',
+]);
+
+// 封面（catalog_item.image、catalog_modifier.image）之後的輪播內容；
+// 影片與 3D 模型的檔案在 url，image 是它們的預覽圖
+export const catalogMedia = pgTable(
+  'catalog_media',
+  {
+    id: text('id').primaryKey(),
+    catalogItemId: text('catalog_item_id').references(() => catalogItem.id, {
+      onDelete: 'cascade',
+    }),
+    catalogModifierId: text('catalog_modifier_id').references(
+      () => catalogModifier.id,
+      { onDelete: 'cascade' },
+    ),
+    type: catalogMediaTypeEnum('type').notNull().default('image'),
+    image: text('image').notNull(),
+    url: text('url'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    index('catalogMedia_catalogItemId_idx').on(table.catalogItemId),
+    index('catalogMedia_catalogModifierId_idx').on(table.catalogModifierId),
+    check(
+      'catalogMedia_one_owner',
+      sql`num_nonnulls(${table.catalogItemId}, ${table.catalogModifierId}) = 1`,
+    ),
+    check(
+      'catalogMedia_url',
+      sql`(${table.type} = 'image') = (${table.url} IS NULL)`,
+    ),
+  ],
+).enableRLS();
+
+export type CatalogMedia = typeof catalogMedia.$inferSelect;
+
 export const catalogModifierRuleKindEnum = pgEnum(
   'catalog_modifier_rule_kind',
   ['requires', 'excludes'],
@@ -443,6 +484,7 @@ export const catalogItemRelations = relations(catalogItem, ({ one, many }) => ({
   comboGroups: many(catalogItemComboGroup),
   modifierGroups: many(catalogItemModifierGroup),
   excludedModifiers: many(catalogItemExcludedModifier),
+  media: many(catalogMedia),
 }));
 
 export const catalogItemAddOnRelations = relations(
@@ -513,6 +555,7 @@ export const catalogModifierRelations = relations(
       references: [catalogModifierGroup.id],
     }),
     rules: many(catalogModifierRule, { relationName: 'catalogModifierRules' }),
+    media: many(catalogMedia),
   }),
 );
 
@@ -543,6 +586,17 @@ export const catalogItemExcludedModifierRelations = relations(
     }),
   }),
 );
+
+export const catalogMediaRelations = relations(catalogMedia, ({ one }) => ({
+  catalogItem: one(catalogItem, {
+    fields: [catalogMedia.catalogItemId],
+    references: [catalogItem.id],
+  }),
+  catalogModifier: one(catalogModifier, {
+    fields: [catalogMedia.catalogModifierId],
+    references: [catalogModifier.id],
+  }),
+}));
 
 export const catalogModifierRuleRelations = relations(
   catalogModifierRule,

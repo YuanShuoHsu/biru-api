@@ -5,6 +5,7 @@ import { eq, inArray, or, sql } from 'drizzle-orm';
 import {
   catalogItem,
   catalogItemModifierGroup,
+  catalogModifier,
   catalogSection,
 } from '../db/schema/catalog.js';
 import { menu, menuItem } from '../db/schema/menus.js';
@@ -14,12 +15,18 @@ import { MenuStockService } from '../inventory/menu-stock.service.js';
 type ChangedCatalog = {
   itemIds?: string[];
   modifierGroupIds?: string[];
+  modifierIds?: string[];
   sectionIds?: string[];
 };
 
 export const organizationIdsListing = async (
   db: DrizzleDB,
-  { itemIds = [], modifierGroupIds = [], sectionIds = [] }: ChangedCatalog,
+  {
+    itemIds = [],
+    modifierGroupIds = [],
+    modifierIds = [],
+    sectionIds = [],
+  }: ChangedCatalog,
 ): Promise<string[]> => {
   const rows = await db
     .selectDistinct({ id: menu.organizationId })
@@ -35,9 +42,18 @@ export const organizationIdsListing = async (
             .select({ id: catalogItemModifierGroup.catalogItemId })
             .from(catalogItemModifierGroup)
             .where(
-              inArray(
-                catalogItemModifierGroup.catalogModifierGroupId,
-                modifierGroupIds,
+              or(
+                inArray(
+                  catalogItemModifierGroup.catalogModifierGroupId,
+                  modifierGroupIds,
+                ),
+                inArray(
+                  catalogItemModifierGroup.catalogModifierGroupId,
+                  db
+                    .select({ id: catalogModifier.catalogModifierGroupId })
+                    .from(catalogModifier)
+                    .where(inArray(catalogModifier.id, modifierIds)),
+                ),
               ),
             ),
         ),

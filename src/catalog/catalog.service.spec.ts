@@ -21,6 +21,7 @@ import {
   catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
+  catalogMedia,
   catalogModifier,
   catalogModifierGroup,
   catalogModifierRule,
@@ -424,6 +425,238 @@ describe('CatalogService', () => {
       const image = storedImageUrl(kind);
       expect(await write(image)).toMatchObject({ image });
     });
+  });
+
+  describe('media', () => {
+    const photo = (version: string) => storedImageUrl('catalogMedia', version);
+    const upload = (...versions: string[]) =>
+      versions.map((version) => ({ image: photo(version) }));
+    const urls = ({ media }: { media: { imageUrl: string }[] }) =>
+      media.map(({ imageUrl }) => imageUrl);
+
+    beforeEach(async () => {
+      await db.insert(catalogItem).values({
+        id: 'pictured',
+        catalogSectionId: 'drinks',
+        name: name('拿鐵'),
+        image: storedImageUrl('catalogItem'),
+      });
+      await db
+        .insert(catalogModifierGroup)
+        .values({ id: 'pictured-group', displayName: name('配料') });
+      await db.insert(catalogModifier).values({
+        id: 'pictured-pearl',
+        catalogModifierGroupId: 'pictured-group',
+        displayName: name('珍珠'),
+        image: storedImageUrl('catalogModifier'),
+      });
+    });
+
+    afterEach(async () => {
+      await db
+        .delete(catalogModifierGroup)
+        .where(eq(catalogModifierGroup.id, 'pictured-group'));
+    });
+
+    it('品項與選項建立時依傳入順序存圖片，讀取與列表都依順序回傳', async () => {
+      const expected = [photo('b'), photo('a')];
+      const item = await service.createItem('drinks', {
+        name: name('摩卡'),
+        image: storedImageUrl('catalogItem'),
+        media: upload('b', 'a'),
+      });
+      const pearl = await service.createModifier('pictured-group', {
+        displayName: name('椰果'),
+        image: storedImageUrl('catalogModifier'),
+        media: upload('b', 'a'),
+      });
+
+      expect(urls(item)).toEqual(expected);
+      expect(urls(await service.item(item.id))).toEqual(expected);
+      expect(
+        (await service.items('drinks')).map((row) => [row.id, urls(row)]),
+      ).toEqual([
+        [item.id, expected],
+        ['pictured', []],
+      ]);
+      expect(urls(pearl)).toEqual(expected);
+      expect(urls(await service.modifier(pearl.id))).toEqual(expected);
+      expect(
+        (await service.modifiers('pictured-group')).map((row) => [
+          row.id,
+          urls(row),
+        ]),
+      ).toEqual([
+        [pearl.id, expected],
+        ['pictured-pearl', []],
+      ]);
+    });
+
+    it.each<
+      [
+        string,
+        (
+          media?: { image: string }[],
+        ) => Promise<{ media: { id: string; imageUrl: string }[] }>,
+      ]
+    >([
+      ['品項', (media) => service.updateItem('pictured', { media })],
+      ['選項', (media) => service.updateModifier('pictured-pearl', { media })],
+    ])(
+      '%s整組取代圖片並保留沒移除的列，沒送時不動，空陣列才清除',
+      async (_label, update) => {
+        const before = (await update(upload('a', 'b', 'c'))).media;
+
+        const { media } = await update(upload('c', 'd', 'a'));
+
+        expect(urls({ media })).toEqual([photo('c'), photo('d'), photo('a')]);
+        expect([media[0].id, media[2].id]).toEqual([
+          before[2].id,
+          before[0].id,
+        ]);
+        expect((await update()).media).toEqual(media);
+        expect((await update([])).media).toEqual([]);
+      },
+    );
+
+    it.each<
+      [
+        string,
+        string,
+        (fields: {
+          image?: string;
+          media?: { image: string }[];
+        }) => Promise<{ media: { imageUrl: string }[] }>,
+      ]
+    >([
+      [
+        '品項',
+        storedImageUrl('catalogItem'),
+        (fields) => service.updateItem('pictured', fields),
+      ],
+      [
+        '選項',
+        storedImageUrl('catalogModifier'),
+        (fields) => service.updateModifier('pictured-pearl', fields),
+      ],
+    ])('%s的封面可以和媒體互換', async (_label, cover, update) => {
+      await update({ media: upload('a') });
+
+      const swapped = await update({
+        image: photo('a'),
+        media: [{ image: cover }],
+      });
+
+      expect(swapped).toMatchObject({ image: photo('a') });
+      expect(urls(swapped)).toEqual([cover]);
+    });
+
+    it('不收其他種類或外部的圖片網址', async () => {
+      for (const image of [
+        storedImageUrl('banner'),
+        'https://example.com/a.png',
+      ]) {
+        const media = [{ image }];
+        expect(await errorCode(service.updateItem('pictured', { media }))).toBe(
+          'imageUrlNotAllowed',
+        );
+        expect(
+          await errorCode(service.updateModifier('pictured-pearl', { media })),
+        ).toBe('imageUrlNotAllowed');
+      }
+      expect(await db.select().from(catalogMedia)).toEqual([]);
+    });
+
+    it('有圖片時不能沒有封面，也不留下任何變更', async () => {
+      expect(
+        await errorCode(
+          service.createItem('drinks', {
+            name: name('摩卡'),
+            media: upload('a'),
+          }),
+        ),
+      ).toBe('catalogMediaCoverRequired');
+      expect(
+        await errorCode(
+          service.createModifier('pictured-group', {
+            displayName: name('椰果'),
+            media: upload('a'),
+          }),
+        ),
+      ).toBe('catalogMediaCoverRequired');
+
+      await service.updateItem('pictured', { media: upload('a') });
+      await service.updateModifier('pictured-pearl', { media: upload('a') });
+      expect(
+        await errorCode(service.updateItem('pictured', { image: null })),
+      ).toBe('catalogMediaCoverRequired');
+      expect(
+        await errorCode(
+          service.updateModifier('pictured-pearl', { image: null }),
+        ),
+      ).toBe('catalogMediaCoverRequired');
+      expect(await service.item('pictured')).toMatchObject({
+        image: storedImageUrl('catalogItem'),
+      });
+
+      expect(
+        await service.updateItem('pictured', { image: null, media: [] }),
+      ).toMatchObject({ image: null, media: [] });
+    });
+
+    it('刪除品項或選項時連帶刪除圖片並回傳原本的圖片', async () => {
+      await service.updateItem('pictured', { media: upload('a') });
+      await service.updateModifier('pictured-pearl', { media: upload('b') });
+
+      expect(urls(await service.deleteItem('pictured'))).toEqual([photo('a')]);
+      expect(urls(await service.deleteModifier('pictured-pearl'))).toEqual([
+        photo('b'),
+      ]);
+      expect(await db.select().from(catalogMedia)).toEqual([]);
+    });
+
+    it.each([
+      [
+        'catalogItem',
+        'pictured',
+        'updateItem',
+        'catalogItemId',
+        (media: { image: string }[]) =>
+          service.updateItem('pictured', { media }),
+      ],
+      [
+        'catalogModifier',
+        'pictured-pearl',
+        'updateModifier',
+        'catalogModifierId',
+        (media: { image: string }[]) =>
+          service.updateModifier('pictured-pearl', { media }),
+      ],
+    ] as const)(
+      '%s 移除的圖片記在它的異動紀錄，孤兒清理才找得到換下的圖',
+      async (resource, resourceId, handler, param, update) => {
+        await update(upload('a'));
+        await db.delete(auditLog);
+
+        await audited<unknown>(handler, 'PATCH', { [param]: resourceId }, () =>
+          update([]),
+        );
+
+        await vi.waitFor(async () =>
+          expect(await db.select().from(auditLog)).toContainEqual(
+            expect.objectContaining({
+              action: 'update',
+              resource,
+              resourceId,
+              changes: expect.objectContaining({
+                image: { before: photo('a'), after: null },
+              }),
+            }),
+          ),
+        );
+        await db.delete(auditLog);
+      },
+    );
   });
 
   describe('drink facts', () => {
