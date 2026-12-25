@@ -12,6 +12,7 @@ import {
   catalogItemExcludedModifier,
   catalogModifier,
   catalogModifierGroup,
+  catalogMedia,
   catalogModifierRule,
 } from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
@@ -280,6 +281,35 @@ describe('PublicMenusService.findOrderMenu', () => {
       sections.get('tea')?.menuItems[0].addOns[0].menuItems[0].modifierGroups[0]
         .modifiers[0].imageUrl,
     ).toBe(boba.imageUrl);
+  });
+
+  it('品項、加購品項與選項依排列順序回傳封面之後的圖片，沒有的為空陣列', async () => {
+    const db = drizzle(client, { schema });
+    await db.insert(catalogMedia).values([
+      { id: 'side', catalogItemId: 'latte', image: 'side.webp', sortOrder: 1 },
+      { id: 'top', catalogItemId: 'latte', image: 'top.webp', sortOrder: 0 },
+      { id: 'close', catalogModifierId: 'boba', image: 'close.webp' },
+    ]);
+
+    try {
+      const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
+      const sections = new Map(orderMenu?.sections.map((s) => [s.id, s]));
+      const latte = sections.get('drinks')?.menuItems[0];
+      const oolong = sections.get('tea')?.menuItems[0];
+      const latteMedia = [
+        { id: 'top', imageUrl: 'top.webp' },
+        { id: 'side', imageUrl: 'side.webp' },
+      ];
+
+      expect(latte?.media).toEqual(latteMedia);
+      expect(oolong?.media).toEqual([]);
+      expect(oolong?.addOns[0].menuItems[0].media).toEqual(latteMedia);
+      expect(
+        latte?.modifierGroups[0].modifiers.map(({ media }) => media),
+      ).toEqual([[{ id: 'close', imageUrl: 'close.webp' }], []]);
+    } finally {
+      await db.delete(catalogMedia);
+    }
   });
 
   it('品項、加購品項與選項回傳由各自食譜推算的標示，沒有食譜的為無法推算', async () => {

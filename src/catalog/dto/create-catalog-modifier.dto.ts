@@ -1,9 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -13,6 +14,7 @@ import {
   IsString,
   Matches,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
 import {
@@ -32,6 +34,11 @@ import {
   type SpiceLevel,
 } from '../../db/schema/enums.js';
 
+import {
+  CATALOG_MEDIA_DESCRIPTION,
+  CatalogMediaDto,
+  MAX_CATALOG_MEDIA,
+} from './catalog-media.dto.js';
 import { normalizeServingTemperatures } from './create-catalog-item.dto.js';
 
 const uniqueIds = ({ value }: { value: unknown }) =>
@@ -51,6 +58,19 @@ export class CreateCatalogModifierDto {
   @IsOptional()
   @IsString()
   image?: string | null;
+
+  @ApiPropertyOptional({
+    description: CATALOG_MEDIA_DESCRIPTION,
+    maxItems: MAX_CATALOG_MEDIA,
+    type: [CatalogMediaDto],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(MAX_CATALOG_MEDIA)
+  @ArrayUnique(({ image }: CatalogMediaDto) => image)
+  @ValidateNested({ each: true })
+  @Type(() => CatalogMediaDto)
+  media?: CatalogMediaDto[];
 
   @ApiPropertyOptional({
     description: '加價金額；省略代表不影響價格',

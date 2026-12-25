@@ -1,5 +1,5 @@
 {
-  "id": "d20419b0-77d3-46c4-8791-85621d4e279b",
+  "id": "9b5e0942-e18d-4644-8dd4-db5a4ad69ce2",
   "prevId": "26bd934b-6f7d-4bdc-a986-1dec63ab2dde",
   "version": "7",
   "dialect": "postgresql",
@@ -21216,8 +21216,8 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.customer_serial": {
-      "name": "customer_serial",
+    "public.catalog_media": {
+      "name": "catalog_media",
       "schema": "",
       "columns": {
         "id": {
@@ -21226,29 +21226,44 @@
           "primaryKey": true,
           "notNull": true
         },
-        "organization_id": {
-          "name": "organization_id",
+        "catalog_item_id": {
+          "name": "catalog_item_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "serial": {
-          "name": "serial",
+        "catalog_modifier_id": {
+          "name": "catalog_modifier_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort_order": {
+          "name": "sort_order",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": 0
         },
         "created_at": {
           "name": "created_at",
@@ -21266,56 +21281,44 @@
         }
       },
       "indexes": {
-        "customerSerial_organizationId_serial_idx": {
-          "name": "customerSerial_organizationId_serial_idx",
+        "catalogMedia_catalogItemId_idx": {
+          "name": "catalogMedia_catalogItemId_idx",
           "columns": [
             {
-              "expression": "COALESCE(\"organization_id\", '')",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "serial",
+              "expression": "catalog_item_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "customerSerial_userId_organizationId_idx": {
-          "name": "customerSerial_userId_organizationId_idx",
+        "catalogMedia_catalogModifierId_idx": {
+          "name": "catalogMedia_catalogModifierId_idx",
           "columns": [
             {
-              "expression": "user_id",
+              "expression": "catalog_modifier_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "COALESCE(\"organization_id\", '')",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "customer_serial_organization_id_organization_id_fk": {
-          "name": "customer_serial_organization_id_organization_id_fk",
-          "tableFrom": "customer_serial",
-          "tableTo": "organization",
+        "catalog_media_catalog_item_id_catalog_item_id_fk": {
+          "name": "catalog_media_catalog_item_id_catalog_item_id_fk",
+          "tableFrom": "catalog_media",
+          "tableTo": "catalog_item",
           "columnsFrom": [
-            "organization_id"
+            "catalog_item_id"
           ],
           "columnsTo": [
             "id"
@@ -21323,17 +21326,17 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "customer_serial_user_id_user_id_fk": {
-          "name": "customer_serial_user_id_user_id_fk",
-          "tableFrom": "customer_serial",
-          "tableTo": "user",
+        "catalog_media_catalog_modifier_id_catalog_modifier_id_fk": {
+          "name": "catalog_media_catalog_modifier_id_catalog_modifier_id_fk",
+          "tableFrom": "catalog_media",
+          "tableTo": "catalog_modifier",
           "columnsFrom": [
-            "user_id"
+            "catalog_modifier_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -21341,9 +21344,13 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "customer_serial_serial_positive": {
-          "name": "customer_serial_serial_positive",
-          "value": "\"customer_serial\".\"serial\" > 0"
+        "catalogMedia_one_owner": {
+          "name": "catalogMedia_one_owner",
+          "value": "num_nonnulls(\"catalog_media\".\"catalog_item_id\", \"catalog_media\".\"catalog_modifier_id\") = 1"
+        },
+        "catalogMedia_url": {
+          "name": "catalogMedia_url",
+          "value": "(\"catalog_media\".\"type\" = 'image') = (\"catalog_media\".\"url\" IS NULL)"
         }
       },
       "isRLSEnabled": true
@@ -22159,6 +22166,15 @@
         "noShow",
         "cancelled",
         "expired"
+      ]
+    },
+    "public.catalog_media_type": {
+      "name": "catalog_media_type",
+      "schema": "public",
+      "values": [
+        "image",
+        "video",
+        "model"
       ]
     }
   },
