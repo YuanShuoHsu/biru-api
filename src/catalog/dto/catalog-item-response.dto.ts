@@ -19,6 +19,7 @@ import {
 import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
 
+import { CatalogMediaResponseDto } from './catalog-media.dto.js';
 import { DrinkFactsDto, IngredientOriginsDto } from './drink-facts.dto.js';
 
 export class CatalogItemAddOnResponseDto {
@@ -46,6 +47,12 @@ export class CatalogItemResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
+
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
 
   @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
   suitableForDiet: RestrictedDiet[] | null;

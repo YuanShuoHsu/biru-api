@@ -12,6 +12,7 @@ export const IMAGE_KINDS = [
   'catalogSection',
   'catalogItem',
   'catalogModifier',
+  'catalogMedia',
   'ingredient',
 ] as const;
 

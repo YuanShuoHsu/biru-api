@@ -186,6 +186,7 @@
     "catalogItemSectionOwnerMismatch": "Brand items can only be placed in brand sections",
     "catalogItemSpiceLevelConflict": "An item can have a recommended or a fixed spice level, not both",
     "catalogLocalItemsDisabled": "Store-exclusive items are not enabled for this store. Contact a platform admin to enable them",
+    "catalogMediaCoverRequired": "A cover image is required when there are other images. Set a cover first",
     "catalogModifierGroupHasFixedSpiceItem": "An item with a fixed spice level links this group, so its options can't have a spice level",
     "catalogModifierGroupInUse": "In these stores, options in this group still have recipes: {names}. Remove the recipes before deleting it",
     "catalogModifierGroupLinked": "These items still use this option group: {names}. Remove the links first",
@@ -257,6 +258,7 @@
     "walletOnly": "This coupon can only be used from My coupons"
   },
   "deletedRecords": {
+    "restoreCatalogMediaInvalid": "Can't restore: this item or modifier already has 10 images, or has no cover image. Change its images first, then restore.",
     "restoreCatalogOptionsInvalid": "Can't restore: a set meal would become an add-on or a choice in another set meal, or a brand item would use a store-exclusive one. Change the add-ons and set meal groups of the related items first, then restore.",
     "restoreConflict": "Can't restore: matching data already exists (for example, a duplicate store slug, coupon code, or email, or the member is already in the store).",
     "restoreMissingReference": "Can't restore: the record it belongs to no longer exists. Restore that record first.",
