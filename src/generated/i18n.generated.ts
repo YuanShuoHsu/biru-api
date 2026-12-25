@@ -146,6 +146,7 @@ export type I18nTranslations = {
             "correctionSourceChanged": string;
             "dailyHoursExceeded": string;
             "dayKindRequired": string;
+            "dayOffShiftNotAllowed": string;
             "earningTypeInUse": string;
             "earningTypeNameTaken": string;
             "emergencyDetailsRequired": string;
@@ -206,6 +207,7 @@ export type I18nTranslations = {
             "nonResidentPaymentNotFound": string;
             "notFound": string;
             "occupationalIndustryInvalid": string;
+            "openShiftClosed": string;
             "outsideShiftWindow": string;
             "overlappingAttendance": string;
             "overlappingAvailability": string;
@@ -246,12 +248,15 @@ export type I18nTranslations = {
             "restDayDesignationConflict": string;
             "scheduledDailyHoursExceeded": string;
             "settingsRequired": string;
+            "shiftChangeOutdated": string;
+            "shiftChangePending": string;
             "shiftError": string;
             "shiftDraftsModified": string;
             "shiftHasCorrection": string;
             "shiftHasRecords": string;
             "shiftRequired": string;
             "shiftRestTooShort": string;
+            "shiftStarted": string;
             "shiftTooLong": string;
             "shiftTypeNameTaken": string;
             "shiftTypeTooLong": string;
@@ -259,6 +264,7 @@ export type I18nTranslations = {
             "statutoryBalanceAutomatic": string;
             "statutoryLeaveTypeLocked": string;
             "studentWeeklyHoursExceeded": string;
+            "swapCounterpartPending": string;
             "taxIdentityRequired": string;
             "terminationProtected": string;
             "terminationReasonRequired": string;
@@ -1413,6 +1419,9 @@ export type I18nTranslations = {
                 "overtimeCancellation": string;
                 "extraWork": string;
                 "parentalReturn": string;
+                "swap": string;
+                "release": string;
+                "claim": string;
             };
             "results": {
                 "approved": string;
@@ -1448,8 +1457,27 @@ export type I18nTranslations = {
                 "intro": string;
                 "action": string;
             };
+            "swap_requested": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "release_approved": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
+            "release_filled": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
             "reason": string;
             "revocation_reason": string;
+            "swap_reason": string;
             "salutation": string;
             "trouble_hint": string;
         };
@@ -1461,6 +1489,12 @@ export type I18nTranslations = {
             "action": string;
         };
         "shifts_published": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "open_shifts_available": {
             "subject": string;
             "title": string;
             "intro": string;
@@ -2006,6 +2040,22 @@ export type I18nTranslations = {
             "body": string;
         };
         "attendance_shifts_published": {
+            "title": string;
+            "body": string;
+        };
+        "shift_swap_requested": {
+            "title": string;
+            "body": string;
+        };
+        "shift_release_approved": {
+            "title": string;
+            "body": string;
+        };
+        "shift_release_filled": {
+            "title": string;
+            "body": string;
+        };
+        "open_shifts_available": {
             "title": string;
             "body": string;
         };
