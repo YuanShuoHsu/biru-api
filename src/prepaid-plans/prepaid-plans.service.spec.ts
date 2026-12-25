@@ -141,6 +141,7 @@ describe('預購券的方案、購買與發行', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('empty', 'Empty', 'empty', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into organization_operating_type (organization_id, operating_type) select id, 'direct' from organization;
        insert into "user" (id, name, first_name, email) values ('ann', 'Ann', 'Ann', 'ann@example.com'), ('bob', 'Bob', 'Bob', 'bob@example.com');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('empty-menu', 'empty', '{"zh-TW":"菜單"}');
        insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}'), ('set', '{"zh-TW":"早午餐套餐"}');
@@ -232,6 +233,19 @@ describe('預購券的方案、購買與發行', () => {
       expect(
         await errorCode(plans.purchase('biru', id, dto, 'ann', 'zh-TW', null)),
       ).toBe('unavailable');
+    });
+
+    it('不是以品牌特店收款的門市不能買，綠界票券只認品牌特店的付款', async () => {
+      await plans.create(plan);
+      await client.exec(
+        `update organization_operating_type set operating_type = 'franchise' where organization_id = 'org'`,
+      );
+
+      expect((await plans.findForOrganization('biru')).data).toEqual([]);
+
+      await client.exec(
+        `update organization_operating_type set operating_type = 'direct' where organization_id = 'org'`,
+      );
     });
 
     it('有人買過就不能刪除', async () => {

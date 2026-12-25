@@ -45,6 +45,7 @@ describe('OrdersService.createPaymentAttempt', () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into ecpay_payment_merchant (merchant_id, encrypted_hash_key, encrypted_hash_iv) values ('2000132', '', '');
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
          ('o1', '{"name":"客人"}', 'counter', '1', 'OrderPaymentDue', 'Jkopay', 'c1', 'org', 100, now()),
          ('o2', '{"name":"客人"}', 'counter', '2', 'OrderPaymentDue', 'Jkopay', 'c2', 'org', 100, now()),
@@ -58,10 +59,10 @@ describe('OrdersService.createPaymentAttempt', () => {
 
   it('同一張訂單的付款嘗試到上限後拒絕再建立', async () => {
     for (let i = 0; i < MAX_PAYMENT_ATTEMPTS_PER_ORDER; i++)
-      await service.createPaymentAttempt('o1', 'aio', null);
+      await service.createPaymentAttempt('o1', 'aio', null, null);
 
     await expect(
-      service.createPaymentAttempt('o1', 'aio', null),
+      service.createPaymentAttempt('o1', 'aio', null, null),
     ).rejects.toMatchObject({
       status: 409,
       response: { code: 'paymentAttemptsExhausted' },
@@ -69,7 +70,7 @@ describe('OrdersService.createPaymentAttempt', () => {
     expect(await attemptCount('o1')).toBe(MAX_PAYMENT_ATTEMPTS_PER_ORDER);
 
     await expect(
-      service.createPaymentAttempt('o2', 'aio', null),
+      service.createPaymentAttempt('o2', 'aio', null, null),
     ).resolves.toMatchObject({ confirmationNumber: 'c2' });
     expect(await attemptCount('o2')).toBe(1);
   });
@@ -89,7 +90,7 @@ describe('OrdersService.createPaymentAttempt', () => {
       }) as unknown as typeof findFirst);
 
     await expect(
-      service.createPaymentAttempt('o3', 'aio', null),
+      service.createPaymentAttempt('o3', 'aio', null, null),
     ).rejects.toMatchObject({
       status: 400,
       response: { code: 'notAwaitingPayment' },
@@ -110,28 +111,38 @@ describe('OrdersService.createPaymentAttempt', () => {
       );
     });
 
-    it('記下串接類型', async () => {
+    it('記下串接類型與收款特店', async () => {
       const { merchantTradeNo } = await service.createPaymentAttempt(
         'e1',
         'embedded',
         'https://example.com/back',
+        '2000132',
       );
       const { merchantTradeNo: aioTradeNo } =
-        await service.createPaymentAttempt('e2', 'aio', null);
+        await service.createPaymentAttempt('e2', 'aio', null, null);
 
       expect(
         (
           await client.query<{
             merchant_trade_no: string;
             integration: string;
+            merchant_id: string | null;
           }>(
-            `select merchant_trade_no, integration from ecpay_payment_attempt where order_id in ('e1', 'e2')`,
+            `select merchant_trade_no, integration, merchant_id from ecpay_payment_attempt where order_id in ('e1', 'e2')`,
           )
         ).rows,
       ).toEqual(
         expect.arrayContaining([
-          { merchant_trade_no: merchantTradeNo, integration: 'embedded' },
-          { merchant_trade_no: aioTradeNo, integration: 'aio' },
+          {
+            merchant_trade_no: merchantTradeNo,
+            integration: 'embedded',
+            merchant_id: '2000132',
+          },
+          {
+            merchant_trade_no: aioTradeNo,
+            integration: 'aio',
+            merchant_id: null,
+          },
         ]),
       );
     });
@@ -144,7 +155,7 @@ describe('OrdersService.createPaymentAttempt', () => {
       const before = await attemptCount(orderId);
 
       await expect(
-        service.createPaymentAttempt(orderId, integration, null),
+        service.createPaymentAttempt(orderId, integration, null, null),
       ).rejects.toMatchObject({ status: 400, response: { code } });
       expect(await attemptCount(orderId)).toBe(before);
     });
@@ -154,9 +165,10 @@ describe('OrdersService.createPaymentAttempt', () => {
         'e1',
         'embedded',
         null,
+        null,
       );
       const { merchantTradeNo: aioTradeNo } =
-        await service.createPaymentAttempt('e2', 'aio', null);
+        await service.createPaymentAttempt('e2', 'aio', null, null);
 
       const requestedAt = async () =>
         (
@@ -239,13 +251,13 @@ describe('OrdersService.createPaymentAttempt', () => {
     });
   });
 
-  it('對帳候選帶出每筆付款嘗試的串接類型，新到舊排列', async () => {
+  it('對帳候選帶出每筆付款嘗試的串接類型與收款特店，新到舊排列', async () => {
     await client.exec(
       `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
          ('r1', '{"name":"客人"}', 'counter', '21', 'OrderPaymentDue', 'Credit', 'c21', 'org', 100, now() - interval '2 hours');
-       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, created_at) values
-         ('r1-aio', 'r1', 'aio', now() - interval '110 minutes'),
-         ('r1-embedded', 'r1', 'embedded', now() - interval '100 minutes');`,
+       insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, merchant_id, created_at) values
+         ('r1-aio', 'r1', 'aio', null, now() - interval '110 minutes'),
+         ('r1-embedded', 'r1', 'embedded', '2000132', now() - interval '100 minutes');`,
     );
 
     const candidates = await service.findOrdersToReconcile(100);
@@ -253,11 +265,13 @@ describe('OrdersService.createPaymentAttempt', () => {
     expect(candidates.find(({ id }) => id === 'r1')?.attempts).toEqual([
       {
         integration: 'embedded',
+        merchantId: '2000132',
         merchantTradeNo: 'r1-embedded',
         paymentRequestedAt: null,
       },
       {
         integration: 'aio',
+        merchantId: null,
         merchantTradeNo: 'r1-aio',
         paymentRequestedAt: null,
       },

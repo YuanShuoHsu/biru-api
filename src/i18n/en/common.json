@@ -285,6 +285,7 @@
   },
   "exceptions": {
     "badRequest": "Invalid request",
+    "brandMerchantNotAllowed": "This is the brand's own merchant ID. Leave a company-owned store unset to use it; a franchise store needs its own merchant.",
     "forbidden": "You do not have permission to access this",
     "internalServerError": "Internal server error",
     "organizationClosed": "This store is closed.",
@@ -600,6 +601,7 @@
     "modifierUnavailableForMode": "\"{name}\" isn't available for this ordering method",
     "notAwaitingPayment": "This order can no longer be paid. The payment deadline may have passed or its status has changed.",
     "onlinePaymentNotRequired": "This order does not need to be paid online.",
+    "onlinePaymentUnavailableForStore": "This store doesn't accept online payments. Please choose another payment method.",
     "orderAlreadyPaid": "An earlier payment for this order has already gone through, so there is no need to pay again.",
     "orderDetailNotPrintable": "Only paid orders can have their details printed",
     "orderExportTooLarge": "More than {max} orders match. Narrow the filters (for example, by created time) and export again.",

@@ -11,6 +11,7 @@ import {
 
 import { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
 import { EcpayEmbeddedService } from './ecpay-embedded.service.js';
+import { EcpayPaymentMerchantService } from './ecpay-payment-merchant.service.js';
 import {
   EcpayQueryTradeInfoService,
   EcpayRateLimitedError,
@@ -61,6 +62,7 @@ export class EcpayUnpaidOrderReconcileService {
     private readonly ecpayQueryTradeInfoService: EcpayQueryTradeInfoService,
     private readonly ecpayEmbeddedService: EcpayEmbeddedService,
     private readonly ecpayCallbackLogService: EcpayCallbackLogService,
+    private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
   ) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES, { disabled: !CRON_ENABLED })
@@ -189,18 +191,25 @@ export class EcpayUnpaidOrderReconcileService {
         // 新到舊逐筆查，任一次嘗試付了款就以那筆認列
         for (const {
           integration,
+          merchantId,
           merchantTradeNo,
           paymentRequestedAt,
         } of attemptsToQuery) {
           querying = integration;
+          const credentials =
+            await this.ecpayPaymentMerchantService.get(merchantId);
           if (queried > 0) await sleep(QUERY_INTERVAL_MS);
           queried += 1;
 
           const result =
             integration === 'embedded'
-              ? await this.ecpayEmbeddedService.queryTrade(merchantTradeNo)
+              ? await this.ecpayEmbeddedService.queryTrade(
+                  merchantTradeNo,
+                  credentials,
+                )
               : await this.ecpayQueryTradeInfoService.queryTradeInfo(
                   merchantTradeNo,
+                  credentials,
                 );
 
           const logId = await this.ecpayCallbackLogService.record({
