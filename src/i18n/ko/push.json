@@ -93,6 +93,22 @@
     "title": "{organizationName}: 새 근무표가 게시되었습니다",
     "body": "{period}, 근무 {shiftCount}회입니다."
   },
+  "shift_swap_requested": {
+    "title": "{organizationName}: {employeeName} 님이 근무 교환을 원합니다",
+    "body": "상대 근무({offeredPeriod})와 내 근무({period})를 교환합니다. 동의하면 관리자가 검토합니다."
+  },
+  "shift_release_approved": {
+    "title": "{organizationName}: 양도한 근무의 모집을 시작했습니다",
+    "body": "기간: {period}. 맡을 직원이 정해질 때까지는 계속 내 담당입니다."
+  },
+  "shift_release_filled": {
+    "title": "{organizationName}: {employeeName} 님이 양도한 근무를 맡았습니다",
+    "body": "기간: {period}. 이제 이 근무는 내 담당이 아닙니다."
+  },
+  "open_shifts_available": {
+    "title": "{organizationName}: 신청할 수 있는 빈 근무가 있습니다",
+    "body": "{period}, 근무 {shiftCount}회입니다."
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}: 환불해야 할 결제가 있습니다",
     "body_manual": "주문 {orderNumber}에 반영할 수 없는 {amount}({paymentMethod}) 결제가 들어왔습니다. 해당 결제 서비스에서 환불한 뒤 관리자 페이지에서 환불 완료로 표시해 주세요.",

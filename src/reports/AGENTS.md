@@ -12,3 +12,10 @@
 - 金流手續費是 ECPay 回報的 `PaymentTypeChargeFee`（交易手續費 + 交易處理費），由 `recordPaymentResult` 從 ReturnURL 通知與對帳查詢存到已付款的 `ecpay_payment_attempt.charge_fee`；現金訂單成本為 0。沒有記錄手續費的 ECPay 訂單計入 `unknownFeeOrders`，不用猜的。站內付 2.0 的付款結果記錄 `OrderInfo.ChargeFee`：2025/04/01 起它已是交易手續費 + 交易處理費的總額（[9058](https://developers.ecpay.com.tw/9058/)），不再加 `ProcessFee`。
 - 銷貨成本率與手續費率取至今或至月底的 `RATE_WINDOW_DAYS`（90）天銷售，而不是只看當月，讓月初的數字保持穩定；在還沒有可計算成本的銷售前，成本率是該門市菜單品項的配方成本除以售價的平均（`costRateSource: 'menu'`），手續費率維持 null。
 - 損益兩平 = 固定成本 ÷ ((1 − 成本率 − 手續費率) ÷ 1.05)，再除以該月依營業時間與特殊營業時間算出的營業天數（`OpeningCalendar.isOpenOn`）；固定成本為 0 時是 null，不是 0，否則看起來像已達標。`targetProfit` 是營所稅後的數字：加進固定成本前先以 `monthlyPreTaxProfitFor` 換算成稅前，`incomeTax` 把該月年化計算（`src/reports/income-tax.ts`，所得稅法 §5：12 萬免稅、20%、以超過部分的一半為上限），所以兩者都是年度稅額的估算。
+
+## 發票期別（Invoice Period）
+
+`GET /api/organizations/:slug/reports/invoices?period=`（`InvoicePeriodReportService`，`operatingCost: ['read']`）以雙月期彙總開立、作廢與折讓。
+
+- 營業稅以統一編號申報，所以彙總 `organization_invoice_setting.tax_id` 相同的門市。統編由 owner 自己填，沒有驗證，所以只併入這位使用者也是 owner 的門市（平台管理員不限），否則填別店的統編就能看到別店的發票。沒填統編的門市只算自己。
+- 單數月的申報提醒（`InvoiceNotificationsService`）同樣一位 owner、一個統編寄一封。要不要寄看稅籍日期，不看 `closed_at`：寄到核備停業日所在的那一期，從復業日所在的那一期恢復，註銷稅籍日所在期的下一期起不寄；期內仍有開立、折讓或異常時一律寄（#45）。
