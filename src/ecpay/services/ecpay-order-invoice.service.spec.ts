@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { testInvoiceMerchants } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import { invoice } from '../../db/schema/invoices.js';
@@ -35,6 +36,7 @@ describe('EcpayOrderInvoiceService.retryPendingInvoices（PGlite）', () => {
       {} as never,
       {} as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     );
   }, 60_000);
 

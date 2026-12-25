@@ -3,7 +3,11 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { createPaymentMerchants } from '../../test/ecpay-merchants.js';
+import {
+  createPaymentMerchants,
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
+} from '../../test/ecpay-merchants.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -149,6 +153,7 @@ describe('預購券退券', () => {
       { t: (key: string) => key } as never,
       { refresh: () => Promise.resolve() } as never,
       createPaymentMerchants(db),
+      testInvoiceMerchants,
     );
     refunds = new PrepaidTicketRefundService(db, ecpay as never, orderRefunds);
     tickets = new PrepaidTicketIssueService(db, ecpay as never);
@@ -234,6 +239,7 @@ describe('預購券退券', () => {
       },
     ]);
     expect(allowanceInvoice).toHaveBeenCalledWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({
         AllowanceAmount: 200,
         Items: [

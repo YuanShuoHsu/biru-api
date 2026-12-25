@@ -31,7 +31,7 @@
 - `MAIL_HOST`／`MAIL_USER`／`MAIL_PASS` — SMTP，除非 `MAIL_PREVIEW=true`（改用 jsonTransport + 本機預覽），否則必填
 - `MAIL_FROM` — 選填；寄件信箱，也是信裡聯絡客服與推播聯絡方式的信箱（`src/common/utils/mail-sender.ts`）。未設定時用 `MAIL_USER`；SMTP 帳號不是 email 的寄信服務（例如 Resend 的 `resend`）必須設定
 - `ECPAY_BASE_MERCHANT_ID`／`ECPAY_BASE_HASH_KEY`／`ECPAY_BASE_HASH_IV`／`ECPAY_BASE_RETURN_URL` — 品牌的金流特店（全方位金流與站內付）；直營門市沒有自己的特店時用它，加盟門市不退回它，測試環境一律用它（`EcpayPaymentMerchantService`，#45）；`ECPAY_BASE_RETURN_URL` 是付款結果通知端點 `/api/ecpay/return` 的完整網址，`OrderResultURL`、`ClientBackURL`（與站內付的對應網址）都以相對路徑從它推導（`src/ecpay/services/`）
-- `ECPAY_INVOICE_MERCHANT_ID`／`ECPAY_INVOICE_HASH_KEY`／`ECPAY_INVOICE_HASH_IV` — 發票
+- `ECPAY_INVOICE_MERCHANT_ID`／`ECPAY_INVOICE_HASH_KEY`／`ECPAY_INVOICE_HASH_IV` — 綠界的發票測試特店，只在 `ECPAY_OPERATION_MODE` 為 `Test` 時必填、使用；正式環境一律用各門市在後台設定的發票特店，沒有設定就開不出發票（`EcpayInvoiceMerchantService`，#45）
 - `ECPAY_TICKET_HASH_KEY`／`ECPAY_TICKET_HASH_IV` — 選填；ECTicket 票券（寄杯與餐券，#459）自己的金鑰，和金流不同組，特店編號沿用 `ECPAY_BASE_MERCHANT_ID`：票券只能以同一特店已付款的訂單發行。兩個要全設或全不設，全不設時不能販售預購券
 - `ECPAY_OPERATION_MODE` — 選擇 ECPay 測試或正式端點。也控制寫入共用資料庫或外部服務的 `@Cron`：local 與 stage 共用一個資料庫，所以它們只在它為 `Production` 時執行（必須傳 `disabled: !CRON_ENABLED`），除非設定了 `CRON_ENABLED`。每個行程都要跑、寫入內容各環境相同的 `@Cron`（例如捐贈碼清單：更新本行程記憶體，並把最後一次成功的清單存進 `donate_code`）與已經依環境區分的 `@Interval` 不受控制
 - `CRON_ENABLED` — `true`／`false`；覆寫上面 `ECPAY_OPERATION_MODE` 的規則。不要在 local 與 stage 同時設成 `true`，否則 cron 會在共用的資料庫上跑兩次（#573）

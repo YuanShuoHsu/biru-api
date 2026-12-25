@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { testInvoiceMerchants } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -40,11 +41,13 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
       { invalidInvoice } as never,
       { enqueueIssued } as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     );
     staffMeals = new EcpayStaffMealInvoiceService(
       db,
       { invalidInvoice } as never,
       invoices,
+      testInvoiceMerchants,
     );
   }, 60_000);
 
@@ -101,7 +104,7 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
     await invoices.handleOrderPaid({ orderId: 'order' });
 
     const payloads = issueInvoice.mock.calls.map(
-      ([payload]) => payload as Record<string, unknown>,
+      ([, payload]) => payload as Record<string, unknown>,
     );
     expect(payloads).toHaveLength(2);
     expect(
@@ -133,7 +136,7 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
 
     expect(invalidInvoice).toHaveBeenCalledOnce();
     expect(issueInvoice).toHaveBeenCalledOnce();
-    expect(issueInvoice.mock.calls[0][0]).toMatchObject({
+    expect(issueInvoice.mock.calls[0][1]).toMatchObject({
       CustomerIdentifier: '12345675',
       SalesAmount: 340,
     });

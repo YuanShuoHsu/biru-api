@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { testInvoiceMerchants } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import type { GetIssueInvoiceEcpayDecryptedResponseDto } from '../dto/get-issue-invoice-ecpay.dto.js';
 import { EcpayRejectedError } from '../utils/ecpay.js';
@@ -139,6 +140,7 @@ describe('InvoicePrinterService（PGlite）', () => {
       { getIssue } as unknown as EcpayGetIssueInvoiceService,
       eventEmitter,
       printers,
+      testInvoiceMerchants,
     );
 
     return { emit, getIssue, printers, service };
@@ -674,7 +676,7 @@ describe('InvoicePrinterService（PGlite）', () => {
 
   it('綠界拒絕的工作留在佇列重試，但排在新工作後面', async () => {
     const { getIssue, printers, service } = createService();
-    getIssue.mockImplementation(({ InvoiceNo }: { InvoiceNo: string }) =>
+    getIssue.mockImplementation((_, { InvoiceNo }: { InvoiceNo: string }) =>
       InvoiceNo === 'LO00000001'
         ? Promise.reject(new EcpayRejectedError('查無發票'))
         : Promise.resolve(issued),
@@ -696,7 +698,7 @@ describe('InvoicePrinterService（PGlite）', () => {
     getIssue.mockClear();
 
     await printers.poll(printer);
-    expect(getIssue.mock.calls.map(([{ InvoiceNo }]) => InvoiceNo)).toEqual([
+    expect(getIssue.mock.calls.map(([, { InvoiceNo }]) => InvoiceNo)).toEqual([
       'LO00000002',
       'LO00000001',
     ]);

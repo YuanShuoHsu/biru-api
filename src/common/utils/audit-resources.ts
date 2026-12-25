@@ -197,7 +197,6 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     equipmentMaintenanceLog: ['performedBy', 'taskId'],
     equipmentMaintenanceTask: ['equipmentId'],
     equipmentMaintenanceTaskMenuItem: ['taskId'],
-    invoiceSetting: ['encryptedHashIv', 'encryptedHashKey'],
     manualPrintJob: [
       'createdBy',
       'errorCode',

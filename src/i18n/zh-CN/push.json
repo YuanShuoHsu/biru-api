@@ -37,23 +37,24 @@
   "staff_invoice_failed": {
     "title": "{organizationName}：发票没有开出来",
     "body": "订单 {orderNumber} 的发票送出后没有收到绿界的结果，系统每 10 分钟会向绿界查证。目前共有 {unissued} 张未开立。",
+    "body_merchant_missing": "订单 {orderNumber} 的发票没有开出来，因为这家门店还没有设置发票特店。目前共 {unissued} 张未开立，请到后台「绿界特店」页设置。",
     "body_rejected": "订单 {orderNumber} 的发票被绿界拒绝：{rejection}。系统每 10 分钟会再试一次，目前共有 {unissued} 张未开立。"
   },
   "staff_invoice_numbers": {
     "exhausted": {
-      "title": "发票字轨没有可用的号码",
+      "title": "{organizationName}：发票字轨没有可用的号码",
       "body": "{period} 没有可用的发票号码，发票会开不出来。请到财政部平台增加取号。"
     },
     "low": {
-      "title": "发票号码快用完了",
+      "title": "{organizationName}：发票号码快用完了",
       "body": "{period} 的发票号码只剩 {remaining} 张，用完会开不出发票。请到财政部平台增加取号。"
     },
     "nextTermMissing": {
-      "title": "下一期的发票字轨还没准备好",
+      "title": "{organizationName}：下一期的发票字轨还没准备好",
       "body": "{period} 还没有启用的发票字轨，换期后会开不出发票。请到财政部平台确认取号。"
     },
     "syncFailed": {
-      "title": "发票字轨同步失败",
+      "title": "{organizationName}：发票字轨同步失败",
       "body": "连续同步失败，无法确认 {period} 的发票号码是否够用。系统每小时会再试一次。"
     }
   },

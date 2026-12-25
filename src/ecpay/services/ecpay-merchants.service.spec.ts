@@ -9,6 +9,7 @@ import { createPGlite } from '../../../test/pglite.js';
 import { diffAuditRows } from '../../common/utils/audit-diff.js';
 import { AUDIT_IGNORED_COLUMNS } from '../../common/utils/audit-resources.js';
 import { decryptField } from '../../common/utils/field-encryption.js';
+import { ecpayInvoiceMerchant } from '../../db/schema/ecpay-merchants.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
@@ -64,7 +65,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
 
   beforeEach(async () => {
     await client.exec(`
-      truncate organization, deleted_record, ecpay_payment_merchant cascade;
+      truncate organization, deleted_record, ecpay_invoice_merchant, ecpay_payment_merchant cascade;
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
     `);
@@ -187,7 +188,8 @@ describe('EcpayMerchantsService（PGlite）', () => {
       invoiceMerchantId: '3002607',
       invoiceCredentialsUpdatedAt: expect.any(Date),
     });
-    expect(decryptField(configured.encryptedHashKey!, 'ecpayMerchant')).toBe(
+    const [keys] = await db.select().from(ecpayInvoiceMerchant);
+    expect(decryptField(keys.encryptedHashKey, 'ecpayMerchant')).toBe(
       credentials.hashKey,
     );
 
@@ -200,8 +202,6 @@ describe('EcpayMerchantsService（PGlite）', () => {
       taxId: '12345678',
       taxSuspendedFrom: '2026-07-01',
       invoiceMerchantId: null,
-      encryptedHashKey: null,
-      encryptedHashIv: null,
       invoiceCredentialsUpdatedAt: null,
     });
   });
@@ -223,7 +223,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
   it('資料庫拒絕只有部分發票特店欄位的列', async () => {
     await expect(
       client.exec(
-        `insert into organization_invoice_setting (organization_id, invoice_merchant_id, encrypted_hash_key, encrypted_hash_iv) values ('org', '3002607', 'k', 'iv')`,
+        `insert into organization_invoice_setting (organization_id, invoice_merchant_id) values ('org', '3002607')`,
       ),
     ).rejects.toThrow(/organization_invoice_setting_merchant_complete/);
   });
@@ -248,9 +248,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
 
     await service.setMerchant('org', 'invoice', credentials);
     const invoice = (await invoiceRow())!;
-    expect(
-      diffAuditRows(undefined, invoice, AUDIT_IGNORED_COLUMNS.invoiceSetting),
-    ).toEqual({
+    expect(diffAuditRows(undefined, invoice)).toEqual({
       invoiceMerchantId: { before: null, after: '3002607' },
       invoiceCredentialsUpdatedAt: {
         before: null,
@@ -326,13 +324,11 @@ describe('EcpayMerchantsService（PGlite）', () => {
     expect(await service.taxRegistration('org')).toEqual(resumed);
     expect(after).toMatchObject({
       invoiceMerchantId: before.invoiceMerchantId,
-      encryptedHashKey: before.encryptedHashKey,
-      encryptedHashIv: before.encryptedHashIv,
       invoiceCredentialsUpdatedAt: before.invoiceCredentialsUpdatedAt,
     });
-    expect(
-      diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS.invoiceSetting),
-    ).toEqual({ taxResumedOn: { before: null, after: '2027-06-01' } });
+    expect(diffAuditRows(before, after)).toEqual({
+      taxResumedOn: { before: null, after: '2027-06-01' },
+    });
   });
 
   it('移除發票特店後保留統編與稅籍日期', async () => {

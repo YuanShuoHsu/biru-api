@@ -594,8 +594,10 @@
     "details": "現在の状況",
     "unissued": "未発行のインボイス：{unissued} 件",
     "rejection": "ECPay のメッセージ：{rejection}",
+    "merchant_missing": "この店舗には ECPay のインボイス用加盟店が設定されていないため、発行できません。",
     "no_response": "ECPay から発行結果が返ってきていません。システムは 10 分ごとに照会しますが、このインボイスを自動で再発行することはありません。",
     "check": "確認事項",
+    "check_merchant": "管理画面の ECPay 加盟店ページで、この店舗のインボイス用加盟店 ID、HashKey、HashIV を入力してください。",
     "check_words": "ECPay の加盟店管理画面の番号設定（字軌與配號設定）で、今期の番号が追加済みで有効になっており、使い切っていないことを確認してください。",
     "check_buyer": "この注文だけが失敗している場合は、お客様の統一編号、キャリア、寄付コードを確認してください。",
     "check_ecpay": "ECPay の加盟店管理画面で、支払日時と金額からこのインボイスが発行済みかどうかを確認してください。",
@@ -606,19 +608,19 @@
   },
   "invoice_numbers": {
     "exhausted": {
-      "title": "使用できるインボイス番号がありません",
-      "intro": "ECPay に {period} の使用中のインボイス番号がないか、番号を使い切っています。番号を追加するまで、全店舗でインボイスを発行できません。"
+      "title": "{organizationName}：使用できるインボイス番号がありません",
+      "intro": "ECPay に {period} の使用中のインボイス番号がないか、番号を使い切っています。番号を追加するまで、{organizationName} でインボイスを発行できません。"
     },
     "low": {
-      "title": "インボイス番号が残りわずかです",
-      "intro": "{period} のインボイス番号は残り {remaining} 件です。使い切ると、全店舗でインボイスを発行できなくなります。"
+      "title": "{organizationName}：インボイス番号が残りわずかです",
+      "intro": "{period} のインボイス番号は残り {remaining} 件です。使い切ると、{organizationName} でインボイスを発行できなくなります。"
     },
     "nextTermMissing": {
-      "title": "次期のインボイス番号が準備できていません",
-      "intro": "{period} に有効なインボイス番号がまだありません。期が替わるまでに追加しないと、初日から全店舗でインボイスを発行できなくなります。"
+      "title": "{organizationName}：次期のインボイス番号が準備できていません",
+      "intro": "{period} に有効なインボイス番号がまだありません。期が替わるまでに追加しないと、初日から {organizationName} でインボイスを発行できなくなります。"
     },
     "syncFailed": {
-      "title": "インボイス番号の同期に失敗しました",
+      "title": "{organizationName}：インボイス番号の同期に失敗しました",
       "intro": "ECPay からのインボイス番号の取得に 2 回以上続けて失敗したため、{period} の番号が足りているか確認できません。"
     },
     "steps": "対応方法",

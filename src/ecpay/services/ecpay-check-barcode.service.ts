@@ -11,6 +11,8 @@ import { EcpayMode } from '../types/ecpay.types.js';
 
 import { decodeUrlEncoded, decryptData, encryptData } from '../utils/ecpay.js';
 
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
+
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -23,31 +25,31 @@ const getEcpayCheckBarcodeApiUrl = (mode: EcpayMode): string => {
 
 @Injectable()
 export class EcpayCheckBarcodeService {
-  private readonly merchantId: string;
-  private readonly hashKey: string;
-  private readonly hashIV: string;
   private readonly apiUrl: string;
 
   constructor(
-    private readonly configService: ConfigService,
+    configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_INVOICE_MERCHANT_ID');
-    this.hashKey = configService.getOrThrow('ECPAY_INVOICE_HASH_KEY');
-    this.hashIV = configService.getOrThrow('ECPAY_INVOICE_HASH_IV');
-
     this.apiUrl = getEcpayCheckBarcodeApiUrl(getEcpayMode(configService));
   }
 
-  async checkBarcode(barCode: string): Promise<boolean> {
+  async checkBarcode(
+    credentials: EcpayCredentials,
+    barCode: string,
+  ): Promise<boolean> {
     const timestamp = Math.floor(Date.now() / 1000);
 
     const json = JSON.stringify({
       BarCode: barCode,
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
     });
     const encoded = encodeURIComponent(json);
-    const encrypted = encryptData(encoded, this.hashKey, this.hashIV);
+    const encrypted = encryptData(
+      encoded,
+      credentials.hashKey,
+      credentials.hashIv,
+    );
 
     const {
       data: { Data, TransCode, TransMsg },
@@ -56,7 +58,7 @@ export class EcpayCheckBarcodeService {
         this.apiUrl,
         {
           Data: encrypted,
-          MerchantID: this.merchantId,
+          MerchantID: credentials.merchantId,
           RqHeader: { Timestamp: timestamp },
         },
         { headers: { 'Content-Type': 'application/json' } },
@@ -65,7 +67,11 @@ export class EcpayCheckBarcodeService {
 
     if (TransCode !== 1) throw new Error(TransMsg);
 
-    const decrypted = decryptData(Data, this.hashKey, this.hashIV);
+    const decrypted = decryptData(
+      Data,
+      credentials.hashKey,
+      credentials.hashIv,
+    );
     const decoded = decodeUrlEncoded(decrypted);
     const { IsExist, RtnCode, RtnMsg } = JSON.parse(
       decoded,

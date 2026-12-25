@@ -17,6 +17,11 @@ import {
   EcpayInvoiceAlertsService,
   type InvoiceNumberRangeIssue,
 } from './ecpay-invoice-alerts.service.js';
+import {
+  EcpayInvoiceMerchantService,
+  type InvoiceMerchantInUse,
+} from './ecpay-invoice-merchant.service.js';
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
 import { EcpayUpdateInvoiceWordStatusService } from './ecpay-update-invoice-word-status.service.js';
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -100,44 +105,87 @@ export class EcpaySyncInvoiceWordSettingsService {
     private readonly ecpayAddInvoiceWordSettingService: EcpayAddInvoiceWordSettingService,
     private readonly ecpayUpdateInvoiceWordStatusService: EcpayUpdateInvoiceWordStatusService,
     private readonly ecpayInvoiceAlertsService: EcpayInvoiceAlertsService,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
   ) {}
 
   private running = false;
-  private consecutiveFailures = 0;
+  private readonly consecutiveFailures = new Map<string, number>();
 
   @Cron(CronExpression.EVERY_HOUR, { disabled: !CRON_ENABLED })
   async syncScheduled(): Promise<void> {
     if (this.running) return;
 
     this.running = true;
-    const now = new Date();
     try {
-      const { results, stock } = await this.run(now);
-      this.consecutiveFailures = 0;
-
-      const changed = results.filter(({ outcome }) =>
-        ['added', 'enabled'].includes(outcome),
-      );
-      if (changed.length)
-        this.logger.log(`字軌同步：新增或啟用 ${changed.length} 段`);
-
-      await this.alertStock(stock, now);
+      const now = new Date();
+      for (const merchant of await this.listOpenMerchants())
+        await this.syncMerchant(merchant, now);
     } catch (error) {
       this.logger.error('字軌同步失敗', error);
-
-      this.consecutiveFailures += 1;
-      if (this.consecutiveFailures >= ALERT_AFTER_FAILURES)
-        await this.alertSyncFailed(error, now);
     } finally {
       this.running = false;
     }
   }
 
   async sync(): Promise<SyncInvoiceWordSettingResultDto[]> {
-    return (await this.run(new Date())).results;
+    const now = new Date();
+    const results: SyncInvoiceWordSettingResultDto[] = [];
+    const errors: unknown[] = [];
+
+    for (const { credentials } of await this.listOpenMerchants())
+      try {
+        results.push(...(await this.run(credentials, now)).results);
+      } catch (error) {
+        errors.push(error);
+      }
+    // 一個特店失敗不影響其他特店同步，全部跑完再回報
+    if (errors.length) throw errors[0];
+
+    return results;
   }
 
-  private async run(now: Date): Promise<{
+  private async listOpenMerchants(): Promise<InvoiceMerchantInUse[]> {
+    return (await this.ecpayInvoiceMerchantService.listInUse()).flatMap(
+      (merchant) => {
+        const stores = merchant.stores.filter(({ closedAt }) => !closedAt);
+
+        return stores.length ? [{ ...merchant, stores }] : [];
+      },
+    );
+  }
+
+  private async syncMerchant(
+    merchant: InvoiceMerchantInUse,
+    now: Date,
+  ): Promise<void> {
+    const { merchantId } = merchant.credentials;
+    try {
+      const { results, stock } = await this.run(merchant.credentials, now);
+      this.consecutiveFailures.delete(merchantId);
+
+      const changed = results.filter(({ outcome }) =>
+        ['added', 'enabled'].includes(outcome),
+      );
+      if (changed.length)
+        this.logger.log(
+          `特店 ${merchantId} 字軌同步：新增或啟用 ${changed.length} 段`,
+        );
+
+      await this.alertStock(merchant, stock, now);
+    } catch (error) {
+      this.logger.error(`特店 ${merchantId} 字軌同步失敗`, error);
+
+      const failures = (this.consecutiveFailures.get(merchantId) ?? 0) + 1;
+      this.consecutiveFailures.set(merchantId, failures);
+      if (failures >= ALERT_AFTER_FAILURES)
+        await this.alertSyncFailed(merchant, error, now);
+    }
+  }
+
+  private async run(
+    credentials: EcpayCredentials,
+    now: Date,
+  ): Promise<{
     results: SyncInvoiceWordSettingResultDto[];
     stock: StockByTerm;
   }> {
@@ -145,6 +193,7 @@ export class EcpaySyncInvoiceWordSettingsService {
     const stock: StockByTerm = new Map();
 
     const results = await this.syncYear(
+      credentials,
       String(current.rocYear),
       current.term,
       stock,
@@ -153,18 +202,23 @@ export class EcpaySyncInvoiceWordSettingsService {
     if (month >= NEXT_YEAR_LOOKAHEAD_FROM_MONTH)
       try {
         results.push(
-          ...(await this.syncYear(String(current.rocYear + 1), 1, stock)),
+          ...(await this.syncYear(
+            credentials,
+            String(current.rocYear + 1),
+            1,
+            stock,
+          )),
         );
       } catch (error) {
         this.logger.warn(
-          `次年度字軌尚無法同步：${error instanceof Error ? error.message : String(error)}`,
+          `特店 ${credentials.merchantId} 次年度字軌尚無法同步：${error instanceof Error ? error.message : String(error)}`,
         );
       }
 
     const failed = results.filter(({ outcome }) => outcome === 'failed');
     if (failed.length)
       this.logger.error(
-        `字軌同步有 ${failed.length} 筆失敗：${failed
+        `特店 ${credentials.merchantId} 字軌同步有 ${failed.length} 筆失敗：${failed
           .map(
             ({ invoiceHeader, invoiceStart, message }) =>
               `${invoiceHeader}${invoiceStart} ${message}`,
@@ -175,10 +229,15 @@ export class EcpaySyncInvoiceWordSettingsService {
     return { results, stock };
   }
 
-  private async alertSyncFailed(error: unknown, now: Date): Promise<void> {
+  private async alertSyncFailed(
+    merchant: InvoiceMerchantInUse,
+    error: unknown,
+    now: Date,
+  ): Promise<void> {
     const { current } = termsOf(now);
 
     await this.ecpayInvoiceAlertsService.alertNumberRange(
+      merchant,
       {
         kind: 'syncFailed',
         period: periodText(current.rocYear, current.term),
@@ -189,7 +248,11 @@ export class EcpaySyncInvoiceWordSettingsService {
     );
   }
 
-  private async alertStock(stock: StockByTerm, now: Date): Promise<void> {
+  private async alertStock(
+    merchant: InvoiceMerchantInUse,
+    stock: StockByTerm,
+    now: Date,
+  ): Promise<void> {
     const { current, next, nextStartsAt } = termsOf(now);
     const issue = (
       kind: InvoiceNumberRangeIssue['kind'],
@@ -197,6 +260,7 @@ export class EcpaySyncInvoiceWordSettingsService {
       remaining = 0,
     ) =>
       this.ecpayInvoiceAlertsService.alertNumberRange(
+        merchant,
         { kind, period: periodText(rocYear, term), reason: null, remaining },
         now,
       );
@@ -221,6 +285,7 @@ export class EcpaySyncInvoiceWordSettingsService {
   }
 
   private async syncYear(
+    credentials: EcpayCredentials,
     rocYear: string,
     minimumTerm: number,
     stock: StockByTerm,
@@ -230,6 +295,7 @@ export class EcpaySyncInvoiceWordSettingsService {
       RtnCode,
       RtnMsg,
     } = await this.ecpayGetGovInvoiceWordSettingService.getGovInvoiceWordSetting(
+      credentials,
       {
         rocYear,
         timestamp: timestamp(),
@@ -258,11 +324,14 @@ export class EcpaySyncInvoiceWordSettingsService {
       targets.map(({ InvoiceTerm }) => Number(InvoiceTerm)),
     )) {
       const { InvoiceInfo } =
-        await this.ecpayGetInvoiceWordSettingService.getInvoiceWordSetting({
-          invoiceTerm,
-          rocYear,
-          timestamp: timestamp(),
-        });
+        await this.ecpayGetInvoiceWordSettingService.getInvoiceWordSetting(
+          credentials,
+          {
+            invoiceTerm,
+            rocYear,
+            timestamp: timestamp(),
+          },
+        );
 
       for (const info of InvoiceInfo) existingByKey.set(wordKey(info), info);
     }
@@ -271,7 +340,7 @@ export class EcpaySyncInvoiceWordSettingsService {
 
     for (const info of targets) {
       const existing = existingByKey.get(wordKey(info));
-      const result = await this.syncOne(info, existing, rocYear);
+      const result = await this.syncOne(credentials, info, existing, rocYear);
 
       results.push(result);
       this.addStock(stock, rocYear, info, existing, result);
@@ -310,11 +379,13 @@ export class EcpaySyncInvoiceWordSettingsService {
   }
 
   private async syncOne(
+    credentials: EcpayCredentials,
     info: GetGovInvoiceWordSettingEcpayInvoiceInfoDto,
     existing: GetInvoiceWordSettingEcpayInvoiceInfoDto | undefined,
     rocYear: string,
   ): Promise<SyncInvoiceWordSettingResultDto> {
     const base = {
+      merchantId: credentials.merchantId,
       invoiceEnd: info.InvoiceEnd,
       invoiceHeader: info.InvoiceHeader,
       invoiceStart: info.InvoiceStart,
@@ -324,15 +395,18 @@ export class EcpaySyncInvoiceWordSettingsService {
     try {
       if (!existing) {
         const added =
-          await this.ecpayAddInvoiceWordSettingService.addInvoiceWordSetting({
-            invoiceInfo: info,
-            rocYear,
-            timestamp: timestamp(),
-          });
+          await this.ecpayAddInvoiceWordSettingService.addInvoiceWordSetting(
+            credentials,
+            {
+              invoiceInfo: info,
+              rocYear,
+              timestamp: timestamp(),
+            },
+          );
         if (added.RtnCode !== 1)
           return { ...base, message: added.RtnMsg, outcome: 'failed' };
 
-        const enabled = await this.enable(added.TrackID);
+        const enabled = await this.enable(credentials, added.TrackID);
 
         return {
           ...base,
@@ -347,7 +421,7 @@ export class EcpaySyncInvoiceWordSettingsService {
       if (existing.UseStatus !== GetInvoiceWordSettingEcpayUseStatus.NotEnabled)
         return { ...base, outcome: 'skipped', trackId: existing.TrackID };
 
-      return { ...base, ...(await this.enable(existing.TrackID)) };
+      return { ...base, ...(await this.enable(credentials, existing.TrackID)) };
     } catch (error) {
       return {
         ...base,
@@ -358,12 +432,14 @@ export class EcpaySyncInvoiceWordSettingsService {
   }
 
   private async enable(
+    credentials: EcpayCredentials,
     trackId: string,
   ): Promise<
     Pick<SyncInvoiceWordSettingResultDto, 'message' | 'outcome' | 'trackId'>
   > {
     const updated =
       await this.ecpayUpdateInvoiceWordStatusService.updateInvoiceWordStatus(
+        credentials,
         trackId,
       );
 

@@ -6,6 +6,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import {
   BRAND_CREDENTIALS,
   createPaymentMerchants,
+  testInvoiceMerchants,
 } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import { CouponsService } from '../../coupons/coupons.service.js';
@@ -109,6 +110,7 @@ describe('EcpayOrderCancellationService', () => {
       { t: (key: string) => key } as never,
       menuStock,
       createPaymentMerchants(db),
+      testInvoiceMerchants,
     );
     cancellations = new EcpayOrderCancellationService(db, refunds, orders);
   }, 60_000);

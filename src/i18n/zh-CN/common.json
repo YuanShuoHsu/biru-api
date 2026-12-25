@@ -451,6 +451,7 @@
     "allowanceIssued": "此发票已开立折让，无法作废",
     "alreadyIssuing": "这张发票正在开立中，请稍后再试",
     "customerNameRequiresIdentifier": "个人或捐赠发票须同时填写统一编号，才能更正买受人抬头",
+    "invoiceMerchantMissing": "这家门店还没有设置发票特店，请到后台「绿界特店」页设置",
     "invoiceNotFound": "此订单查无发票",
     "notIssued": "此发票尚未开立",
     "notPaid": "订单尚未付款，无法开立发票",

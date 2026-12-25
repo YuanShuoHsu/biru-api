@@ -6,6 +6,12 @@ import { languagesEnum } from './db/schema/enums.js';
 
 const S3_URL_VARIABLES = ['S3_ENDPOINT', 'S3_PUBLIC_URL'] as const;
 
+const TEST_INVOICE_VARIABLES = [
+  'ECPAY_INVOICE_MERCHANT_ID',
+  'ECPAY_INVOICE_HASH_KEY',
+  'ECPAY_INVOICE_HASH_IV',
+] as const;
+
 const MAIL_VARIABLES = ['MAIL_HOST', 'MAIL_USER', 'MAIL_PASS'] as const;
 
 const VAPID_VARIABLES = [
@@ -100,9 +106,9 @@ export const envSchema = z
     ECPAY_BASE_HASH_KEY: required,
     ECPAY_BASE_HASH_IV: required,
     ECPAY_BASE_RETURN_URL: requiredUrl,
-    ECPAY_INVOICE_MERCHANT_ID: required,
-    ECPAY_INVOICE_HASH_KEY: required,
-    ECPAY_INVOICE_HASH_IV: required,
+    ECPAY_INVOICE_MERCHANT_ID: z.string().optional(),
+    ECPAY_INVOICE_HASH_KEY: z.string().optional(),
+    ECPAY_INVOICE_HASH_IV: z.string().optional(),
     ECPAY_CREDIT_CHECK_CODE: z.string().optional(),
     ECPAY_TICKET_HASH_KEY: optionalEcpayKey,
     ECPAY_TICKET_HASH_IV: optionalEcpayKey,
@@ -154,6 +160,14 @@ export const envSchema = z
               code: 'custom',
               path: [name],
               message: 'is required unless MAIL_PREVIEW is true',
+            });
+      if (env.ECPAY_OPERATION_MODE === 'Test')
+        for (const name of TEST_INVOICE_VARIABLES)
+          if (!env[name])
+            ctx.addIssue({
+              code: 'custom',
+              path: [name],
+              message: 'is required when ECPAY_OPERATION_MODE is Test',
             });
       if (env.NODE_ENV === 'production')
         for (const name of S3_URL_VARIABLES)

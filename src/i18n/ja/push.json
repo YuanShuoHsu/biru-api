@@ -37,23 +37,24 @@
   "staff_invoice_failed": {
     "title": "{organizationName}：インボイスが発行されていません",
     "body": "注文 {orderNumber} のインボイスについて ECPay から結果が返ってきていません。システムが 10 分ごとに照会します。現在の未発行は {unissued} 件です。",
+    "body_merchant_missing": "この店舗にインボイス用の加盟店が設定されていないため、注文 {orderNumber} のインボイスを発行できませんでした。未発行は {unissued} 件です。ECPay 加盟店ページで設定してください。",
     "body_rejected": "注文 {orderNumber} のインボイスを ECPay が拒否しました：{rejection}。システムが 10 分ごとに再試行します。現在の未発行は {unissued} 件です。"
   },
   "staff_invoice_numbers": {
     "exhausted": {
-      "title": "使用できるインボイス番号がありません",
+      "title": "{organizationName}：使用できるインボイス番号がありません",
       "body": "{period} に使用できるインボイス番号がないため、インボイスを発行できません。財政部のプラットフォームで番号を追加取得してください。"
     },
     "low": {
-      "title": "インボイス番号が残りわずかです",
+      "title": "{organizationName}：インボイス番号が残りわずかです",
       "body": "{period} のインボイス番号は残り {remaining} 件です。使い切ると発行できなくなります。財政部のプラットフォームで番号を追加取得してください。"
     },
     "nextTermMissing": {
-      "title": "次期のインボイス番号が準備できていません",
+      "title": "{organizationName}：次期のインボイス番号が準備できていません",
       "body": "{period} に有効なインボイス番号がまだないため、期が替わると発行できなくなります。財政部のプラットフォームで取得状況を確認してください。"
     },
     "syncFailed": {
-      "title": "インボイス番号の同期に失敗しました",
+      "title": "{organizationName}：インボイス番号の同期に失敗しました",
       "body": "同期が続けて失敗したため、{period} のインボイス番号が足りているか確認できません。システムが 1 時間ごとに再試行します。"
     }
   },

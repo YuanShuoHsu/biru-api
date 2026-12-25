@@ -12,6 +12,7 @@ export const invoiceErrorCodes = [
   'allowanceIssued',
   'alreadyIssuing',
   'customerNameRequiresIdentifier',
+  'invoiceMerchantMissing',
   'invoiceNotFound',
   'notIssued',
   'notPaid',

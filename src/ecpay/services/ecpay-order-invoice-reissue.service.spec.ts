@@ -4,6 +4,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
+} from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -30,6 +34,7 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
       { invalidInvoice } as never,
       { enqueue, enqueueIssued: vi.fn(), hasPrinter } as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     );
   }, 60_000);
 
@@ -90,6 +95,7 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
     });
 
     expect(issueInvoice).toHaveBeenCalledExactlyOnceWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({
         CustomerIdentifier: '12345675',
         CustomerName: '範例咖啡有限公司',

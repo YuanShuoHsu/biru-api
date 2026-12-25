@@ -13,6 +13,8 @@ import { EcpayMode } from '../types/ecpay.types.js';
 
 import { decodeUrlEncoded, decryptData, encryptData } from '../utils/ecpay.js';
 
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
+
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -30,31 +32,23 @@ interface GetInvoiceWordSettingParams {
 
 @Injectable()
 export class EcpayGetInvoiceWordSettingService {
-  private readonly merchantId: string;
-  private readonly hashKey: string;
-  private readonly hashIV: string;
   private readonly apiUrl: string;
 
   constructor(
-    private readonly configService: ConfigService,
+    configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_INVOICE_MERCHANT_ID');
-    this.hashKey = configService.getOrThrow('ECPAY_INVOICE_HASH_KEY');
-    this.hashIV = configService.getOrThrow('ECPAY_INVOICE_HASH_IV');
-
     this.apiUrl = getEcpayGetInvoiceWordSettingApiUrl(
       getEcpayMode(configService),
     );
   }
 
-  async getInvoiceWordSetting({
-    rocYear,
-    invoiceTerm,
-    timestamp,
-  }: GetInvoiceWordSettingParams): Promise<GetInvoiceWordSettingEcpayDecryptedResponseDto> {
+  async getInvoiceWordSetting(
+    credentials: EcpayCredentials,
+    { rocYear, invoiceTerm, timestamp }: GetInvoiceWordSettingParams,
+  ): Promise<GetInvoiceWordSettingEcpayDecryptedResponseDto> {
     const payload = {
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       InvoiceYear: rocYear,
       InvoiceTerm: invoiceTerm,
       UseStatus: GetInvoiceWordSettingEcpayUseStatus.All,
@@ -64,11 +58,15 @@ export class EcpayGetInvoiceWordSettingService {
 
     const json = JSON.stringify(payload);
     const encoded = encodeURIComponent(json);
-    const encrypted = encryptData(encoded, this.hashKey, this.hashIV);
+    const encrypted = encryptData(
+      encoded,
+      credentials.hashKey,
+      credentials.hashIv,
+    );
 
     const requestPayload = {
       // PlatformID: '',
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       RqHeader: {
         Timestamp: timestamp,
       },
@@ -87,7 +85,11 @@ export class EcpayGetInvoiceWordSettingService {
 
     if (TransCode !== 1) throw new Error(TransMsg);
 
-    const decrypted = decryptData(Data, this.hashKey, this.hashIV);
+    const decrypted = decryptData(
+      Data,
+      credentials.hashKey,
+      credentials.hashIv,
+    );
     const decoded = decodeUrlEncoded(decrypted);
     const parsed = JSON.parse(
       decoded,

@@ -11,6 +11,8 @@ import {
   createMerchantSettings,
   createPaymentMerchants,
   STORE_CREDENTIALS,
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
 } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
@@ -67,6 +69,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       { refresh: vi.fn() } as never,
       createPaymentMerchants(db as unknown as DrizzleDB),
+      testInvoiceMerchants,
     );
   }, 60_000);
 
@@ -222,6 +225,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
     );
 
     expect(invalidInvoice).toHaveBeenCalledWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({ Reason: '客人取消' }),
     );
     expect(
@@ -703,6 +707,7 @@ describe('EcpayOrderRefundService 綠界退款', () => {
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       { refresh: vi.fn() } as never,
       createPaymentMerchants(db as unknown as DrizzleDB),
+      testInvoiceMerchants,
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,

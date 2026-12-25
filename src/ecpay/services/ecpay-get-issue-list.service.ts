@@ -21,6 +21,8 @@ import {
   sleep,
 } from '../utils/ecpay.js';
 
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
+
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -35,23 +37,17 @@ const PAGE_SIZE = 200;
 
 @Injectable()
 export class EcpayGetIssueListService {
-  private readonly merchantId: string;
-  private readonly hashKey: string;
-  private readonly hashIV: string;
   private readonly apiUrl: string;
 
   constructor(
-    private readonly configService: ConfigService,
+    configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_INVOICE_MERCHANT_ID');
-    this.hashKey = configService.getOrThrow('ECPAY_INVOICE_HASH_KEY');
-    this.hashIV = configService.getOrThrow('ECPAY_INVOICE_HASH_IV');
-
     this.apiUrl = getEcpayGetIssueListApiUrl(getEcpayMode(configService));
   }
 
   async listIssued(
+    credentials: EcpayCredentials,
     beginDate: string,
     endDate: string,
   ): Promise<GetIssueListEcpayInvoice[]> {
@@ -61,7 +57,12 @@ export class EcpayGetIssueListService {
     for (let showingPage = 1; ; showingPage += 1) {
       if (showingPage > 1) await sleep(QUERY_INTERVAL_MS);
 
-      const page = await this.getPage(beginDate, endDate, showingPage);
+      const page = await this.getPage(
+        credentials,
+        beginDate,
+        endDate,
+        showingPage,
+      );
       const collected = invoices.size;
       for (const row of page.InvoiceData ?? [])
         invoices.set(
@@ -80,6 +81,7 @@ export class EcpayGetIssueListService {
   }
 
   private async getPage(
+    credentials: EcpayCredentials,
     beginDate: string,
     endDate: string,
     showingPage: number,
@@ -88,14 +90,14 @@ export class EcpayGetIssueListService {
       BeginDate: beginDate,
       DataType: 1,
       EndDate: endDate,
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       NumPerPage: PAGE_SIZE,
       ShowingPage: showingPage,
     });
     const encrypted = encryptData(
       encodeURIComponent(json),
-      this.hashKey,
-      this.hashIV,
+      credentials.hashKey,
+      credentials.hashIv,
     );
 
     const {
@@ -105,7 +107,7 @@ export class EcpayGetIssueListService {
         this.apiUrl,
         {
           Data: encrypted,
-          MerchantID: this.merchantId,
+          MerchantID: credentials.merchantId,
           RqHeader: { Timestamp: Math.floor(Date.now() / 1000) },
         },
         { headers: { 'Content-Type': 'application/json' } },
@@ -115,7 +117,9 @@ export class EcpayGetIssueListService {
     if (TransCode !== 1) throw new EcpayRejectedError(TransMsg);
 
     const parsed = JSON.parse(
-      decodeUrlEncoded(decryptData(Data, this.hashKey, this.hashIV)),
+      decodeUrlEncoded(
+        decryptData(Data, credentials.hashKey, credentials.hashIv),
+      ),
     ) as GetIssueListEcpayDecryptedResponseDto;
 
     if (parsed.RtnCode !== 1) throw new EcpayRejectedError(parsed.RtnMsg);

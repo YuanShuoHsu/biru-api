@@ -61,6 +61,8 @@ const controller = new EcpayController(
   {} as never,
   ordersService as never,
   paymentMerchants as never,
+  {} as never,
+  {} as never,
   configService,
 );
 

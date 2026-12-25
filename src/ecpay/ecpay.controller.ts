@@ -18,13 +18,18 @@ import { ReturnEcpayDto } from './dto/return-ecpay.dto.js';
 import { SyncInvoiceWordSettingResultDto } from './dto/sync-invoice-word-setting-result.dto.js';
 
 import type { Auth } from '../auth/index.js';
+import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { badRequestError, conflictError } from '../orders/order-errors.js';
 import { OrdersService, toOrderViewer } from '../orders/orders.service.js';
+
+import { badRequestError as invoiceBadRequestError } from './invoice-errors.js';
 
 import { EcpayBaseService } from './services/ecpay-base.service.js';
 import { EcpayCallbackLogService } from './services/ecpay-callback-log.service.js';
 import { EcpayCheckBarcodeService } from './services/ecpay-check-barcode.service.js';
 import { EcpayEmbeddedService } from './services/ecpay-embedded.service.js';
+import { EcpayInvoiceMerchantService } from './services/ecpay-invoice-merchant.service.js';
 import { EcpayPaymentMerchantService } from './services/ecpay-payment-merchant.service.js';
 import { EcpayPreviousPaymentService } from './services/ecpay-previous-payment.service.js';
 import { EcpaySyncInvoiceWordSettingsService } from './services/ecpay-sync-invoice-word-settings.service.js';
@@ -35,6 +40,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Inject,
   Logger,
   Param,
   Post,
@@ -86,6 +92,8 @@ export class EcpayController {
     private readonly ecpaySyncInvoiceWordSettingsService: EcpaySyncInvoiceWordSettingsService,
     private readonly ordersService: OrdersService,
     private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
     configService: ConfigService,
   ) {
     this.fallbackUrl = configService.getOrThrow<string>('NEXT_URL');
@@ -407,10 +415,18 @@ export class EcpayController {
   @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CheckBarcodeEcpayResponseDto })
   async checkBarcode(
-    @Body() { barCode }: CheckBarcodeEcpayDto,
+    @Body() { barCode, organizationSlug }: CheckBarcodeEcpayDto,
   ): Promise<CheckBarcodeEcpayResponseDto> {
+    const merchant = await this.ecpayInvoiceMerchantService.forStore(
+      await getOrganizationIdBySlug(this.db, organizationSlug),
+    );
+    if (!merchant) throw invoiceBadRequestError('invoiceMerchantMissing');
+
     return {
-      isExist: await this.ecpayCheckBarcodeService.checkBarcode(barCode),
+      isExist: await this.ecpayCheckBarcodeService.checkBarcode(
+        merchant.credentials,
+        barCode,
+      ),
     };
   }
 

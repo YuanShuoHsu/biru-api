@@ -2,6 +2,10 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  STORE_CREDENTIALS,
+  TEST_INVOICE_CREDENTIALS,
+} from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -59,7 +63,14 @@ describe('EcpayInvoiceAlertsService', () => {
     orderId: string,
     previousAttemptAt: Date | null = null,
     rejection: string | null = '5070350 字軌號碼已用完',
-  ) => service.onIssueFailed({ orderId, previousAttemptAt, rejection });
+    merchantMissing = false,
+  ) =>
+    service.onIssueFailed({
+      merchantMissing,
+      orderId,
+      previousAttemptAt,
+      rejection,
+    });
 
   beforeAll(async () => {
     client = createPGlite();
@@ -146,6 +157,7 @@ describe('EcpayInvoiceAlertsService', () => {
     expect(sendInvoiceIssueFailed).toHaveBeenCalledTimes(2);
     expect(sendInvoiceIssueFailed).toHaveBeenCalledWith({
       alert: {
+        merchantMissing: false,
         orderNumber: 'A-001',
         organizationName: 'Biru',
         rejection: null,
@@ -215,6 +227,16 @@ describe('EcpayInvoiceAlertsService', () => {
     expect(pushToAdminUsers).toHaveBeenCalledTimes(2);
   });
 
+  it('門市沒有設定發票特店時請店長去設定', async () => {
+    await insertInvoice('A-001');
+
+    await fail('A-001', null, null, true);
+
+    expect(pushToAdminUsers.mock.calls[0][1].body).toBe(
+      'push.staff_invoice_failed.body_merchant_missing',
+    );
+  });
+
   it('沒有發票或發票已經開出來的訂單不通知', async () => {
     await insertInvoice('issued', { status: 'issued' });
 
@@ -232,34 +254,86 @@ describe('EcpayInvoiceAlertsService', () => {
       remaining: 120,
     } as const;
 
-    it('只通知平台管理員，同一種情況每天一次，不同情況各自通知', async () => {
-      await service.alertNumberRange(issue, NOON);
-      await service.alertNumberRange(issue, NOON);
+    const store = (id: string, name: string) => ({ closedAt: null, id, name });
+    const shared = {
+      credentials: TEST_INVOICE_CREDENTIALS,
+      storeMerchantId: null,
+      stores: [store('org', 'Biru'), store('other', 'Other')],
+    };
+
+    it('門市自己的特店通知用它的每間門市的店長與平台管理員，各特店分開計算每天一次', async () => {
+      const storeMerchant = {
+        credentials: STORE_CREDENTIALS,
+        storeMerchantId: STORE_CREDENTIALS.merchantId,
+        stores: [store('org', 'Biru')],
+      };
+      const otherMerchant = {
+        credentials: { ...STORE_CREDENTIALS, merchantId: '3085340' },
+        storeMerchantId: '3085340',
+        stores: shared.stores,
+      };
+
+      await service.alertNumberRange(storeMerchant, issue, NOON);
+      await service.alertNumberRange(storeMerchant, issue, NOON);
+      expect(
+        pushToAdminUsers.mock.calls.flatMap(([ids]) => ids).sort(),
+      ).toEqual(['owner', 'platform']);
+      expect(pushToAdminUsers.mock.calls[0][1].args.organizationName).toBe(
+        'Biru',
+      );
+
+      pushToAdminUsers.mockClear();
+      await service.alertNumberRange(otherMerchant, issue, NOON);
+      expect(
+        pushToAdminUsers.mock.calls.flatMap(([ids]) => ids).sort(),
+      ).toEqual(['other-owner', 'owner', 'platform']);
+      expect(pushToAdminUsers.mock.calls[0][1]).toMatchObject({
+        args: { organizationName: 'Biru、Other' },
+        tag: 'invoice-numbers:3085340:low',
+      });
+    });
+
+    it('共用的測試特店只通知平台管理員，同一種情況每天一次，不同情況各自通知', async () => {
+      await service.alertNumberRange(shared, issue, NOON);
+      await service.alertNumberRange(shared, issue, NOON);
       expect(pushToAdminUsers.mock.calls.map(([ids]) => ids)).toEqual([
         ['platform'],
       ]);
 
-      await service.alertNumberRange({ ...issue, kind: 'exhausted' }, NOON);
       await service.alertNumberRange(
+        shared,
+        { ...issue, kind: 'exhausted' },
+        NOON,
+      );
+      await service.alertNumberRange(
+        shared,
         issue,
         new Date(NOON.getTime() + 24 * 60 * MINUTE_MS),
       );
       expect(pushToAdminUsers.mock.calls.map(([, { tag }]) => tag)).toEqual([
-        'invoice-numbers:low',
-        'invoice-numbers:exhausted',
-        'invoice-numbers:low',
+        `invoice-numbers:${TEST_INVOICE_CREDENTIALS.merchantId}:low`,
+        `invoice-numbers:${TEST_INVOICE_CREDENTIALS.merchantId}:exhausted`,
+        `invoice-numbers:${TEST_INVOICE_CREDENTIALS.merchantId}:low`,
       ]);
     });
 
     it('早上 9 點前不通知，沒有推播訂閱時改寄 email', async () => {
       pushToAdminUsers.mockResolvedValue(false);
 
-      await service.alertNumberRange(issue, new Date('2026-12-22T00:59:00Z'));
+      await service.alertNumberRange(
+        shared,
+        issue,
+        new Date('2026-12-22T00:59:00Z'),
+      );
       expect(pushToAdminUsers).not.toHaveBeenCalled();
 
-      await service.alertNumberRange(issue, new Date('2026-12-22T01:00:00Z'));
-      expect(sendInvoiceNumberRangeAlert).toHaveBeenCalledWith({
+      await service.alertNumberRange(
+        shared,
         issue,
+        new Date('2026-12-22T01:00:00Z'),
+      );
+      expect(sendInvoiceNumberRangeAlert).toHaveBeenCalledWith({
+        issue: { ...issue, organizationName: 'Biru、Other' },
         path: '/organizations',
         recipient: {
           email: 'platform@example.com',
@@ -267,17 +341,6 @@ describe('EcpayInvoiceAlertsService', () => {
           lang: 'en',
         },
       });
-    });
-
-    it('沒有營業中的門市時不通知', async () => {
-      await client.exec('update organization set closed_at = now()');
-      try {
-        await service.alertNumberRange(issue, NOON);
-      } finally {
-        await client.exec('update organization set closed_at = null');
-      }
-
-      expect(pushToAdminUsers).not.toHaveBeenCalled();
     });
   });
 });

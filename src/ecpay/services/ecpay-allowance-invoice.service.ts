@@ -17,6 +17,8 @@ import {
   encryptData,
 } from '../utils/ecpay.js';
 
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
+
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -29,30 +31,24 @@ const getEcpayAllowanceInvoiceApiUrl = (mode: EcpayMode): string => {
 
 @Injectable()
 export class EcpayAllowanceInvoiceService {
-  private readonly merchantId: string;
-  private readonly hashKey: string;
-  private readonly hashIV: string;
   private readonly apiUrl: string;
 
   constructor(
-    private readonly configService: ConfigService,
+    configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_INVOICE_MERCHANT_ID');
-    this.hashKey = configService.getOrThrow('ECPAY_INVOICE_HASH_KEY');
-    this.hashIV = configService.getOrThrow('ECPAY_INVOICE_HASH_IV');
-
     this.apiUrl = getEcpayAllowanceInvoiceApiUrl(getEcpayMode(configService));
   }
 
   async allowanceInvoice(
+    credentials: EcpayCredentials,
     dto: Omit<AllowanceInvoiceEcpayDecryptedRequestDto, 'MerchantID'>,
   ): Promise<AllowanceInvoiceEcpayDecryptedResponseDto> {
-    const json = JSON.stringify({ ...dto, MerchantID: this.merchantId });
+    const json = JSON.stringify({ ...dto, MerchantID: credentials.merchantId });
     const encrypted = encryptData(
       encodeURIComponent(json),
-      this.hashKey,
-      this.hashIV,
+      credentials.hashKey,
+      credentials.hashIv,
     );
 
     const {
@@ -62,7 +58,7 @@ export class EcpayAllowanceInvoiceService {
         this.apiUrl,
         {
           Data: encrypted,
-          MerchantID: this.merchantId,
+          MerchantID: credentials.merchantId,
           RqHeader: { Timestamp: Math.floor(Date.now() / 1000) },
         },
         { headers: { 'Content-Type': 'application/json' } },
@@ -72,7 +68,9 @@ export class EcpayAllowanceInvoiceService {
     if (TransCode !== 1) throw new EcpayRejectedError(TransMsg);
 
     const parsed = JSON.parse(
-      decodeUrlEncoded(decryptData(Data, this.hashKey, this.hashIV)),
+      decodeUrlEncoded(
+        decryptData(Data, credentials.hashKey, credentials.hashIv),
+      ),
     ) as AllowanceInvoiceEcpayDecryptedResponseDto;
 
     if (parsed.RtnCode !== 1) throw new EcpayRejectedError(parsed.RtnMsg);

@@ -1,7 +1,16 @@
+import {
+  STORE_CREDENTIALS,
+  TEST_INVOICE_CREDENTIALS,
+} from '../../../test/ecpay-merchants.js';
+
 import type { EcpayAddInvoiceWordSettingService } from './ecpay-add-invoice-word-setting.service.js';
 import type { EcpayGetGovInvoiceWordSettingService } from './ecpay-get-gov-invoice-word-setting.service.js';
 import type { EcpayGetInvoiceWordSettingService } from './ecpay-get-invoice-word-setting.service.js';
 import type { EcpayInvoiceAlertsService } from './ecpay-invoice-alerts.service.js';
+import type {
+  EcpayInvoiceMerchantService,
+  InvoiceMerchantInUse,
+} from './ecpay-invoice-merchant.service.js';
 import { EcpaySyncInvoiceWordSettingsService } from './ecpay-sync-invoice-word-settings.service.js';
 import type { EcpayUpdateInvoiceWordStatusService } from './ecpay-update-invoice-word-status.service.js';
 
@@ -19,12 +28,27 @@ type Range = {
   year: string;
 };
 
+const shared: InvoiceMerchantInUse = {
+  credentials: TEST_INVOICE_CREDENTIALS,
+  storeMerchantId: null,
+  stores: [{ closedAt: null, id: 'org', name: 'Biru' }],
+};
+const storeMerchant: InvoiceMerchantInUse = {
+  credentials: { ...STORE_CREDENTIALS, merchantId: '3085340' },
+  storeMerchantId: '3085340',
+  stores: [
+    { closedAt: null, id: 'other', name: 'Other' },
+    { closedAt: new Date('2026-11-01T00:00:00Z'), id: 'closed', name: '停業' },
+  ],
+};
+
 describe('EcpaySyncInvoiceWordSettingsService', () => {
   const getGov = vi.fn();
   const getExisting = vi.fn();
   const add = vi.fn();
   const update = vi.fn();
   const alertNumberRange = vi.fn();
+  const listInUse = vi.fn<EcpayInvoiceMerchantService['listInUse']>();
   let service: EcpaySyncInvoiceWordSettingsService;
   let gov: Range[];
   let existing: Range[];
@@ -46,7 +70,7 @@ describe('EcpaySyncInvoiceWordSettingsService', () => {
     ...overrides,
   });
 
-  const alerts = () => alertNumberRange.mock.calls.map(([issue]) => issue);
+  const alerts = () => alertNumberRange.mock.calls.map(([, issue]) => issue);
 
   beforeEach(() => {
     vi.useFakeTimers({
@@ -55,17 +79,22 @@ describe('EcpaySyncInvoiceWordSettingsService', () => {
     });
     gov = [];
     existing = [];
-    getGov.mockReset().mockImplementation(({ rocYear }: { rocYear: string }) =>
-      Promise.resolve({
-        InvoiceInfo: gov.filter(({ year }) => year === rocYear).map(toInfo),
-        RtnCode: 1,
-        RtnMsg: '成功',
-      }),
-    );
+    getGov
+      .mockReset()
+      .mockImplementation((_, { rocYear }: { rocYear: string }) =>
+        Promise.resolve({
+          InvoiceInfo: gov.filter(({ year }) => year === rocYear).map(toInfo),
+          RtnCode: 1,
+          RtnMsg: '成功',
+        }),
+      );
     getExisting
       .mockReset()
       .mockImplementation(
-        ({ invoiceTerm, rocYear }: { invoiceTerm: number; rocYear: string }) =>
+        (
+          _,
+          { invoiceTerm, rocYear }: { invoiceTerm: number; rocYear: string },
+        ) =>
           Promise.resolve({
             InvoiceInfo: existing
               .filter(
@@ -80,6 +109,7 @@ describe('EcpaySyncInvoiceWordSettingsService', () => {
             RtnCode: 1,
           }),
       );
+    listInUse.mockReset().mockResolvedValue([shared]);
     add.mockReset().mockResolvedValue({ RtnCode: 1, TrackID: 'new' });
     update.mockReset().mockResolvedValue({ RtnCode: 1 });
     alertNumberRange.mockReset().mockResolvedValue(undefined);
@@ -97,6 +127,7 @@ describe('EcpaySyncInvoiceWordSettingsService', () => {
         updateInvoiceWordStatus: update,
       } as unknown as EcpayUpdateInvoiceWordStatusService,
       { alertNumberRange } as unknown as EcpayInvoiceAlertsService,
+      { listInUse } as unknown as EcpayInvoiceMerchantService,
     );
   });
 
@@ -232,5 +263,62 @@ describe('EcpaySyncInvoiceWordSettingsService', () => {
         remaining: 0,
       },
     ]);
+  });
+
+  it('每個有營業中門市的特店各自同步，一個失敗不影響其他，各自通知', async () => {
+    listInUse.mockResolvedValue([
+      { ...shared, storeMerchantId: shared.credentials.merchantId },
+      storeMerchant,
+      {
+        ...storeMerchant,
+        credentials: { ...STORE_CREDENTIALS, merchantId: 'closed' },
+        stores: [storeMerchant.stores[1]],
+      },
+    ]);
+    gov = [range()];
+    existing = [range({ used: '10000849' })];
+    const syncGov = getGov.getMockImplementation()!;
+    getGov.mockImplementation((credentials, input) =>
+      credentials === shared.credentials
+        ? Promise.reject(new Error('500'))
+        : syncGov(credentials, input),
+    );
+
+    await service.syncScheduled();
+    expect(
+      alertNumberRange.mock.calls.map(([{ stores }, { kind }]) => [
+        stores.map(({ id }: { id: string }) => id),
+        kind,
+      ]),
+    ).toEqual([[['other'], 'low']]);
+
+    alertNumberRange.mockClear();
+    await service.syncScheduled();
+    expect(
+      alertNumberRange.mock.calls.map(([{ credentials }, { kind }]) => [
+        credentials.merchantId,
+        kind,
+      ]),
+    ).toEqual([
+      [shared.credentials.merchantId, 'syncFailed'],
+      ['3085340', 'low'],
+    ]);
+    expect(
+      getGov.mock.calls.some(([{ merchantId }]) => merchantId === 'closed'),
+    ).toBe(false);
+  });
+
+  it('手動同步時其他特店照跑完，再回報失敗', async () => {
+    listInUse.mockResolvedValue([shared, storeMerchant]);
+    gov = [range()];
+    getGov.mockRejectedValueOnce(new Error('500'));
+
+    await expect(service.sync()).rejects.toThrow('500');
+    expect(add).toHaveBeenCalledWith(
+      storeMerchant.credentials,
+      expect.objectContaining({
+        invoiceInfo: expect.objectContaining({ InvoiceHeader: 'AB' }),
+      }),
+    );
   });
 });

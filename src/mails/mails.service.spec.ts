@@ -1620,6 +1620,7 @@ describe('MailsService 語系', () => {
 
   it('發票未開立的店長通知附上綠界訊息與張數，沒有回覆時改請店長到綠界查詢', async () => {
     const alert = {
+      merchantMissing: false,
       orderNumber: 'A-001',
       organizationName: 'Biru',
       unissued: 3,
@@ -1636,12 +1637,21 @@ describe('MailsService 語系', () => {
       recipient: { email: 'owner@example.com', lang: 'en' },
     });
 
+    await service.sendInvoiceIssueFailed({
+      alert: { ...alert, merchantMissing: true, rejection: null },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+
     expect(sent[0].subject).toBe('Biru：訂單 A-001 的發票沒有開出來');
     expect(sent[0].html).toContain('未開立的發票：共 3 張');
     expect(sent[0].html).toContain('綠界訊息：5070350 &lt;b&gt;字軌&lt;/b&gt;');
     expect(sent[0].html).toContain('請先不要到綠界後台另外開立');
     expect(sent[1].html).not.toContain('ECPay message');
     expect(sent[1].html).toContain('search by payment time and amount');
+    expect(sent[2].html).toContain('還沒有設定綠界發票特店');
+    expect(sent[2].html).toContain('到後台的「綠界特店」頁');
+    expect(sent[2].html).not.toContain('字軌與配號設定');
   });
 
   it('檢查表提醒列出每張表的進度與補填期限', async () => {
@@ -1675,7 +1685,12 @@ describe('MailsService 語系', () => {
 
   it('字軌通知依情況寫明期別、剩餘張數與處理方式', async () => {
     const recipient = { email: 'platform@example.com', lang: 'zh-TW' as const };
-    const issue = { period: '2026/11-12', reason: null, remaining: 0 };
+    const issue = {
+      organizationName: 'Biru',
+      period: '2026/11-12',
+      reason: null,
+      remaining: 0,
+    };
 
     await service.sendInvoiceNumberRangeAlert({
       issue: { ...issue, kind: 'low', remaining: 120 },
@@ -1693,7 +1708,7 @@ describe('MailsService 語系', () => {
       recipient,
     });
 
-    expect(sent[0].subject).toBe('發票號碼快用完了');
+    expect(sent[0].subject).toBe('Biru：發票號碼快用完了');
     expect(sent[0].html).toContain('2026/11-12 的發票號碼只剩 120 張');
     expect(sent[0].html).toContain('增加本數');
     expect(sent[1].html).toContain('2027/01-02 還沒有啟用的字軌');
