@@ -1017,6 +1017,7 @@ export type I18nTranslations = {
                 "revenue": string;
                 "revenueExcludingTax": string;
                 "reviewReason": string;
+                "serial": string;
                 "settlement": string;
                 "shiftEndsAt": string;
                 "shiftStartsAt": string;
@@ -1024,6 +1025,7 @@ export type I18nTranslations = {
                 "spendingRank": string;
                 "standardCost": string;
                 "status": string;
+                "store": string;
                 "substituteDate": string;
                 "subtotal": string;
                 "tableNumber": string;
@@ -1048,7 +1050,6 @@ export type I18nTranslations = {
                 "wasteReason": string;
                 "workedHours": string;
                 "year": string;
-                "store": string;
             };
             "dayKinds": {
                 "holiday": string;

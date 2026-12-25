@@ -25,7 +25,11 @@ export class LeaderboardEntryDto {
   name: string | null;
   @ApiProperty({ nullable: true, type: String })
   imageUrl: string | null;
-  @ApiProperty({ nullable: true, type: Number })
+  @ApiProperty({
+    description: '這個範圍的第幾位顧客；匿名時不公開，為 null',
+    nullable: true,
+    type: Number,
+  })
   serial: number | null;
 }
 

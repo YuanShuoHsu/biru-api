@@ -900,6 +900,7 @@
       "revenue": "营收",
       "revenueExcludingTax": "未税营收",
       "reviewReason": "审核说明",
+      "serial": "顾客序号",
       "settlement": "未休处理",
       "shiftEndsAt": "班次结束",
       "shiftStartsAt": "班次开始",

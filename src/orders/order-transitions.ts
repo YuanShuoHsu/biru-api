@@ -25,6 +25,7 @@ export type OrderTransitionTrigger = 'admin' | 'expiry' | 'payment';
 
 export interface OrderTransitionRule {
   cashOnly?: boolean;
+  changesCustomerSerial?: boolean;
   consumesInventory?: boolean;
   direction: OrderTransitionDirection;
   enforcesStock?: boolean;
@@ -76,6 +77,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     triggers: ['admin'],
   },
   {
+    changesCustomerSerial: true,
     direction: 'advance',
     fromStatus: 'OrderPickupAvailable',
     toStatus: 'OrderDelivered',
@@ -107,6 +109,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     triggers: ['admin'],
   },
   {
+    changesCustomerSerial: true,
     direction: 'revert',
     fromStatus: 'OrderDelivered',
     toStatus: 'OrderPickupAvailable',

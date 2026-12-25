@@ -22,7 +22,7 @@ export class CustomerReportService {
     { period = currentPeriod(), ...query }: CustomerReportPageQueryDto,
   ): Promise<CustomerReportResponseDto> {
     const rows = await this.leaderboardsService.customerRanking(
-      organizationId,
+      organizationId ?? null,
       period,
     );
 
@@ -36,6 +36,7 @@ export class CustomerReportService {
           spendingRank,
           visits,
           visitsRank,
+          serial,
         }) => ({
           name,
           email,
@@ -43,6 +44,7 @@ export class CustomerReportService {
           spendingRank,
           visits,
           visitsRank,
+          serial,
         }),
         stringFields: CUSTOMER_REPORT_STRING_FILTER_FIELDS,
         numberFields: CUSTOMER_REPORT_NUMBER_FILTER_FIELDS,

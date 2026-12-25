@@ -53,7 +53,7 @@ describe('CustomerReportService', () => {
         offset: 1,
       }),
     ).resolves.toMatchObject({ total: 3, rows: [{ userId: 'cara' }] });
-    expect(customerRanking).toHaveBeenCalledWith(undefined, 'all');
+    expect(customerRanking).toHaveBeenCalledWith(null, 'all');
 
     await expect(
       service.getCustomerReport('org', {

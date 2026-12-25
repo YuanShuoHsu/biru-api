@@ -15,7 +15,7 @@ import { PointsService } from '../points/points.service.js';
 import { OrderFiringService } from './order-firing.service.js';
 import { OrdersService } from './orders.service.js';
 
-describe('OrdersService 轉換時的點數', () => {
+describe('OrdersService 轉換時的點數與顧客序號', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let points: PointsService;
@@ -109,6 +109,25 @@ describe('OrdersService 轉換時的點數', () => {
       { points: -20, remainingPoints: -15, type: 'revoke' },
     ]);
     expect((await points.getAllMine('amy')).balance).toBe(-15);
+  });
+
+  it('取餐完成才發顧客序號，退回可取餐時收回', async () => {
+    const holders = async () =>
+      (
+        await client.query<{ user_id: string | null }>(
+          'select user_id from customer_serial where organization_id is null',
+        )
+      ).rows.map(({ user_id }) => user_id);
+    await addUnpaidOrder('o1', 'amy');
+    await service.applyTransitions('biru', ['o1'], 'OrderProcessing');
+    await service.applyTransitions('biru', ['o1'], 'OrderPickupAvailable');
+    await expect(holders()).resolves.toEqual([]);
+
+    await service.applyTransitions('biru', ['o1'], 'OrderDelivered');
+    await expect(holders()).resolves.toEqual(['amy']);
+
+    await service.applyTransitions('biru', ['o1'], 'OrderPickupAvailable');
+    await expect(holders()).resolves.toEqual([null]);
   });
 
   it('沒有入點的未付款訂單逾時取消時不收回，也不產生任何點數明細', async () => {

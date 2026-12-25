@@ -900,6 +900,7 @@
       "revenue": "매출",
       "revenueExcludingTax": "세금 제외 매출",
       "reviewReason": "검토 사유",
+      "serial": "고객 번호",
       "settlement": "미사용 처리",
       "shiftEndsAt": "근무 종료",
       "shiftStartsAt": "근무 시작",

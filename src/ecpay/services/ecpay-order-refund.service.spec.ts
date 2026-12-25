@@ -130,6 +130,28 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
     expect(statuses).toEqual([{ orderStatus: 'OrderReturned' }]);
   });
 
+  it('全額退款收回沒有其他來店的顧客序號', async () => {
+    await client.exec(
+      `insert into "user" (id, name, first_name, email) values ('amy', 'amy', 'amy', 'amy@example.com') on conflict do nothing;
+       update "order" set user_id = 'amy';
+       insert into customer_serial (id, organization_id, serial, user_id, issued_at) values
+         ('brand', null, 1, 'amy', now()), ('store', '${ORG}', 1, 'amy', now());`,
+    );
+    const holders = async () =>
+      (
+        await client.query<{ user_id: string | null }>(
+          'select user_id from customer_serial',
+        )
+      ).rows.map(({ user_id }) => user_id);
+
+    await refundOf('cash');
+    await expect(holders()).resolves.toEqual(['amy', 'amy']);
+
+    await refundOf('twqr');
+    await expect(holders()).resolves.toEqual([null, null]);
+    await client.query('delete from customer_serial');
+  });
+
   it('門市或訂單不存在時回 404 並帶錯誤代碼', async () => {
     await expect(
       service.refundOrder('missing', 'cash', { reasonCode: 'wrongItem' }),

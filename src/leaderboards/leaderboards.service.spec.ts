@@ -242,6 +242,49 @@ describe('LeaderboardsService', () => {
     }
   });
 
+  it('只公開該範圍的顧客序號，匿名或審核未過的不公開', async () => {
+    await client.exec(
+      `insert into customer_serial (id, organization_id, serial, user_id, issued_at) values
+         ('brand-amy', null, 7, 'amy', now()),
+         ('store-amy', 'a', 3, 'amy', now()),
+         ('store-bob', 'a', 4, 'bob', now()),
+         ('store-cara', 'a', 5, 'cara', now());
+       update "user" set leaderboard_display = 'name', name_moderation_status = 'passed' where id in ('amy', 'fay');
+       update "user" set leaderboard_display = 'name' where id = 'cara';`,
+    );
+    try {
+      const serials = async (query: Partial<LeaderboardQueryDto>) =>
+        (await list(query)).data.map(({ serial }) => serial);
+
+      await expect(serials({ organizationSlug: 'a' })).resolves.toEqual([
+        3,
+        null,
+        null,
+        null,
+      ]);
+      await expect(serials({ scope: 'brand' })).resolves.toEqual([
+        null,
+        7,
+        null,
+        null,
+        null,
+      ]);
+      await expect(
+        service.customerRanking('a', '2026-12'),
+      ).resolves.toMatchObject([
+        { userId: 'amy', serial: 3 },
+        { userId: 'bob', serial: 4 },
+        { userId: 'cara', serial: 5 },
+        { userId: 'fay', serial: null },
+      ]);
+    } finally {
+      await client.exec(
+        `delete from customer_serial;
+         update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending';`,
+      );
+    }
+  });
+
   it('找不到門市回 404', async () => {
     await expect(list({ organizationSlug: 'missing' })).rejects.toThrow(
       NotFoundException,
@@ -278,6 +321,7 @@ describe('LeaderboardsService', () => {
       spendingRank,
       visits,
       visitsRank,
+      serial: null,
     });
 
     await expect(service.customerRanking('a', '2026-12')).resolves.toEqual([
@@ -286,9 +330,7 @@ describe('LeaderboardsService', () => {
       row('cara', 280, 3, 2, 1),
       row('fay', 50, 4, 1, 3),
     ]);
-    await expect(
-      service.customerRanking(undefined, '2026-12'),
-    ).resolves.toEqual([
+    await expect(service.customerRanking(null, '2026-12')).resolves.toEqual([
       row('dan', 1000, 1, 1, 3),
       row('amy', 300, 2, 2, 1),
       row('bob', 300, 2, 1, 3),

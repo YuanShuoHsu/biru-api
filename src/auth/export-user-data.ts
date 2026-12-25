@@ -283,6 +283,7 @@ const userData = async (userId: string) => {
     employees,
     memberTier,
     memberTierHistory,
+    customerSerials,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
@@ -362,6 +363,11 @@ const userData = async (userId: string) => {
       where: eq(schema.memberTierHistory.userId, userId),
       columns: { fromTier: true, toTier: true, reason: true, createdAt: true },
       orderBy: schema.memberTierHistory.createdAt,
+    }),
+    db.query.customerSerial.findMany({
+      where: eq(schema.customerSerial.userId, userId),
+      columns: { organizationId: true, serial: true, issuedAt: true },
+      orderBy: schema.customerSerial.issuedAt,
     }),
   ]);
 
@@ -446,6 +452,7 @@ const userData = async (userId: string) => {
     pointTransactions,
     memberTier: memberTier ?? { tier: 'starter' },
     memberTierHistory,
+    customerSerials,
     coupons,
     waitlistTickets,
     reservations,
