@@ -29,7 +29,12 @@ import {
   type FoodHygieneStatus,
 } from '../db/schema/attendance.js';
 import type { Language } from '../db/schema/enums.js';
-import { member, organization } from '../db/schema/organizations.js';
+import {
+  member,
+  organization,
+  team,
+  teamMember,
+} from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
@@ -47,6 +52,12 @@ import {
   type AttendanceShiftsPublishedEvent,
   type OvertimeRevocationRequestedEvent,
   type OvertimeRevocationReviewedEvent,
+  OPEN_SHIFTS_ADDED_EVENT,
+  type OpenShiftsAddedEvent,
+  SHIFT_RELEASE_FILLED_EVENT,
+  type ShiftReleaseFilledEvent,
+  SHIFT_SWAP_REQUESTED_EVENT,
+  type ShiftSwapRequestedEvent,
 } from './attendance-notification.events.js';
 import { punchLeewayMs } from './attendance-rules.js';
 import {
@@ -54,6 +65,7 @@ import {
   groupBy,
 } from './attendance-shifts.service.js';
 import { loadEmployeeHours, weeklyMinutesOf } from './employee-hours.js';
+import { employeeStatusSql } from './employee-status.js';
 import {
   healthCheckStatusSql,
   hygieneTrainingMissedYearsSql,
@@ -75,6 +87,8 @@ const MY_REQUESTS_PAGE = '/attendance/mine/requests';
 const MY_LEAVE_PAGE = '/attendance/mine/leave';
 
 const MY_SHIFTS_PAGE = '/attendance/mine/shifts';
+
+const OPEN_SHIFTS_PAGE = '/attendance/mine/open-shifts';
 
 // 勞基法施行細則 §24 III：取得特休權利之日起 30 日內告知
 const ENTITLEMENT_NOTICE_DAYS = 30;
@@ -422,11 +436,17 @@ export class AttendanceNotificationsService {
         .where(eq(user.id, event.reviewerUserId));
       const reviewerName = reviewer?.name ?? '';
       const path = `${MY_REQUESTS_PAGE}?organization=${context.store.slug}`;
+      // 讓班核准只是開放認領，要說清楚這個班還是本人的，以免沒人來上班
+      const releaseApproved =
+        event.kind === 'release' && event.status === 'approved';
+      const message = releaseApproved
+        ? 'shift_release_approved'
+        : 'attendance_reviewed';
       const pushed = await this.notifications.pushToAdminUsers(
         [context.employee.userId],
         {
-          title: 'push.attendance_reviewed.title',
-          body: 'push.attendance_reviewed.body',
+          title: `push.${message}.title`,
+          body: `push.${message}.body`,
           args: { organizationName: context.store.name, reviewerName },
           localizedArgs: (lang) => ({
             ...this.requestArgs(lang, event),
@@ -443,7 +463,7 @@ export class AttendanceNotificationsService {
       if (pushed) return;
       await this.mails.sendAttendanceNotification({
         recipient: context.employee,
-        direction: 'reviewed',
+        direction: releaseApproved ? 'release_approved' : 'reviewed',
         kind: event.kind,
         employeeName: context.employee.name,
         organizationName: context.store.name,
@@ -563,6 +583,156 @@ export class AttendanceNotificationsService {
     });
   }
 
+  @OnEvent(SHIFT_SWAP_REQUESTED_EVENT, { async: true })
+  async onSwapRequested({
+    organizationId,
+    employeeId,
+    requesterEmployeeId,
+    offered,
+    reason,
+    startsAt,
+    endsAt,
+  }: ShiftSwapRequestedEvent) {
+    try {
+      const [context, requester] = await Promise.all([
+        this.context(organizationId, employeeId),
+        this.context(organizationId, requesterEmployeeId),
+      ]);
+      if (!context?.employee.mailable || !requester) return;
+      const path = `${MY_REQUESTS_PAGE}?organization=${context.store.slug}`;
+      const args = {
+        employeeName: requester.employee.name,
+        organizationName: context.store.name,
+      };
+      const pushed = await this.notifications.pushToAdminUsers(
+        [context.employee.userId],
+        {
+          title: 'push.shift_swap_requested.title',
+          body: 'push.shift_swap_requested.body',
+          args,
+          localizedArgs: (lang) => ({
+            offeredPeriod: formatPeriod(lang, offered.startsAt, offered.endsAt),
+            period: formatPeriod(lang, startsAt, endsAt),
+          }),
+          path,
+          tag: `shift-swap-requested:${requesterEmployeeId}:${startsAt.toISOString()}`,
+          ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+        },
+      );
+      if (pushed) return;
+      await this.mails.sendAttendanceNotification({
+        ...args,
+        recipient: context.employee,
+        direction: 'swap_requested',
+        kind: 'swap',
+        path,
+        reason,
+        startsAt,
+        endsAt,
+        offered,
+      });
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  @OnEvent(SHIFT_RELEASE_FILLED_EVENT, { async: true })
+  async onReleaseFilled({
+    organizationId,
+    employeeId,
+    claimantEmployeeId,
+    startsAt,
+    endsAt,
+  }: ShiftReleaseFilledEvent) {
+    try {
+      const [context, claimant] = await Promise.all([
+        this.context(organizationId, employeeId),
+        this.context(organizationId, claimantEmployeeId),
+      ]);
+      if (!context?.employee.mailable || !claimant) return;
+      const path = `${MY_SHIFTS_PAGE}?organization=${context.store.slug}`;
+      const args = {
+        employeeName: claimant.employee.name,
+        organizationName: context.store.name,
+      };
+      const pushed = await this.notifications.pushToAdminUsers(
+        [context.employee.userId],
+        {
+          title: 'push.shift_release_filled.title',
+          body: 'push.shift_release_filled.body',
+          args,
+          localizedArgs: (lang) => ({
+            period: formatPeriod(lang, startsAt, endsAt),
+          }),
+          path,
+          tag: `shift-release-filled:${employeeId}:${startsAt.toISOString()}`,
+          ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+        },
+      );
+      if (pushed) return;
+      await this.mails.sendAttendanceNotification({
+        ...args,
+        recipient: context.employee,
+        direction: 'release_filled',
+        kind: 'release',
+        path,
+        startsAt,
+        endsAt,
+      });
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  @OnEvent(OPEN_SHIFTS_ADDED_EVENT, { async: true })
+  async onOpenShiftsAdded({
+    organizationId,
+    addedByUserId,
+    shifts,
+  }: OpenShiftsAddedEvent) {
+    try {
+      const employees = await this.db
+        .select({
+          id: attendanceEmployee.id,
+          userId: attendanceEmployee.userId,
+        })
+        .from(attendanceEmployee)
+        .where(
+          and(
+            eq(attendanceEmployee.organizationId, organizationId),
+            eq(employeeStatusSql, 'active'),
+            ne(attendanceEmployee.userId, addedByUserId),
+          ),
+        );
+      const memberships = await this.db
+        .select({ teamId: teamMember.teamId, userId: teamMember.userId })
+        .from(teamMember)
+        .innerJoin(team, eq(team.id, teamMember.teamId))
+        .where(eq(team.organizationId, organizationId));
+      await Promise.all(
+        employees.map(async ({ id, userId }) => {
+          const starts = shifts
+            .filter(
+              ({ releasedByEmployeeId, teamId }) =>
+                releasedByEmployeeId !== id &&
+                (!teamId ||
+                  memberships.some(
+                    (row) => row.teamId === teamId && row.userId === userId,
+                  )),
+            )
+            .map(({ startsAt }) => startsAt);
+          if (starts.length)
+            await this.announceShifts(organizationId, id, starts, {
+              announcement: 'open_shifts_available',
+              page: OPEN_SHIFTS_PAGE,
+            });
+        }),
+      );
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
   @OnEvent(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, { async: true })
   async onShiftsPublished({
     organizationId,
@@ -571,52 +741,76 @@ export class AttendanceNotificationsService {
   }: AttendanceShiftsPublishedEvent) {
     await Promise.all(
       [...groupBy(shifts, ({ employeeId }) => employeeId)].map(
-        async ([employeeId, employeeShifts]) => {
-          try {
-            const context = await this.context(organizationId, employeeId);
-            if (
-              !context?.employee.mailable ||
-              context.employee.userId === publisherUserId
-            )
-              return;
-            const starts = employeeShifts
-              .map(({ startsAt }) => startsAt)
-              .sort((a, b) => a.getTime() - b.getTime());
-            const [firstDate, lastDate] = [starts[0], starts.at(-1)!];
-            const shiftCount = String(starts.length);
-            const path = `${MY_SHIFTS_PAGE}?organization=${context.store.slug}`;
-            const pushed = await this.notifications.pushToAdminUsers(
-              [context.employee.userId],
-              {
-                title: 'push.attendance_shifts_published.title',
-                body: 'push.attendance_shifts_published.body',
-                args: { organizationName: context.store.name, shiftCount },
-                localizedArgs: (lang) => ({
-                  period: formatDateRange(lang, firstDate, lastDate),
-                }),
-                path,
-                tag: `attendance-shifts-published:${employeeId}:${firstDate.toISOString()}`,
-                ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
-              },
-            );
-            if (pushed) return;
-            await this.mails.sendShiftsPublished({
-              recipient: context.employee,
-              organizationName: context.store.name,
-              path,
-              period: formatDateRange(
-                context.employee.lang,
-                firstDate,
-                lastDate,
-              ),
-              shiftCount,
-            });
-          } catch (error) {
-            this.logger.error(error);
-          }
-        },
+        ([employeeId, employeeShifts]) =>
+          this.announceShifts(
+            organizationId,
+            employeeId,
+            employeeShifts.map(({ startsAt }) => startsAt),
+            {
+              announcement: 'shifts_published',
+              exceptUserId: publisherUserId,
+              page: MY_SHIFTS_PAGE,
+            },
+          ),
       ),
     );
+  }
+
+  private async announceShifts(
+    organizationId: string,
+    employeeId: string,
+    shiftStarts: Date[],
+    {
+      announcement,
+      exceptUserId,
+      page,
+    }: {
+      announcement: 'open_shifts_available' | 'shifts_published';
+      exceptUserId?: string;
+      page: string;
+    },
+  ) {
+    try {
+      const context = await this.context(organizationId, employeeId);
+      if (
+        !context?.employee.mailable ||
+        context.employee.userId === exceptUserId
+      )
+        return;
+      const starts = [...shiftStarts].sort((a, b) => a.getTime() - b.getTime());
+      const [firstDate, lastDate] = [starts[0], starts.at(-1)!];
+      const shiftCount = String(starts.length);
+      const path = `${page}?organization=${context.store.slug}`;
+      const message =
+        announcement === 'shifts_published'
+          ? 'attendance_shifts_published'
+          : announcement;
+      const pushed = await this.notifications.pushToAdminUsers(
+        [context.employee.userId],
+        {
+          title: `push.${message}.title`,
+          body: `push.${message}.body`,
+          args: { organizationName: context.store.name, shiftCount },
+          localizedArgs: (lang) => ({
+            period: formatDateRange(lang, firstDate, lastDate),
+          }),
+          path,
+          tag: `${message.replaceAll('_', '-')}:${employeeId}:${firstDate.toISOString()}`,
+          ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+        },
+      );
+      if (pushed) return;
+      await this.mails.sendShiftsPublished({
+        announcement,
+        recipient: context.employee,
+        organizationName: context.store.name,
+        path,
+        period: formatDateRange(context.employee.lang, firstDate, lastDate),
+        shiftCount,
+      });
+    } catch (error) {
+      this.logger.error(error);
+    }
   }
 
   async notifyFoodHygieneDigest(now = new Date()): Promise<number> {

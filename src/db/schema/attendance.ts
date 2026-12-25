@@ -150,10 +150,16 @@ export const attendanceAction = pgEnum(
   'attendance_action',
   ATTENDANCE_EVENT_ACTIONS,
 );
+// 換班、讓出班次、認領空班：只改由誰上班，不影響工時或薪資的計算
+export const SHIFT_CHANGE_KINDS = ['swap', 'release', 'claim'] as const;
+
+export type ShiftChangeKind = (typeof SHIFT_CHANGE_KINDS)[number];
+
 export const attendanceRequestKind = pgEnum('attendance_request_kind', [
   'correction',
   'leave',
   'overtime',
+  ...SHIFT_CHANGE_KINDS,
 ]);
 export const attendanceRequestStatus = pgEnum('attendance_request_status', [
   'pending',
@@ -162,6 +168,7 @@ export const attendanceRequestStatus = pgEnum('attendance_request_status', [
   'withdrawn',
   'cancellationPending',
   'cancelled',
+  'counterpartPending',
 ]);
 
 export const OVERTIME_REVOCATION_STATUSES = [
@@ -383,6 +390,45 @@ export const attendanceShiftDraft = pgTable(
   ],
 ).enableRLS();
 
+export const OPEN_SHIFT_STATUSES = ['open', 'filled', 'closed'] as const;
+
+export type OpenShiftStatus = (typeof OPEN_SHIFT_STATUSES)[number];
+
+// 可認領的空班。shift_id 為 null 是發布時缺人的時段；有值是員工讓出的班，
+// 有人認領並核准前，那個班仍由原本的員工負責（#735）
+export const attendanceOpenShift = pgTable(
+  'attendance_open_shift',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    shiftId: text('shift_id').references(() => attendanceShift.id),
+    teamId: text('team_id').references(() => team.id, { onDelete: 'set null' }),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    dayKind: text('day_kind').$type<AttendanceScheduledDayKind>(),
+    status: text('status').$type<OpenShiftStatus>().notNull().default('open'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('attendance_open_shift_org_start_idx').on(
+      t.organizationId,
+      t.startsAt,
+    ),
+    uniqueIndex('attendance_open_shift_shift_uidx')
+      .on(t.shiftId)
+      .where(sql`${t.status} = 'open'`),
+    check('attendance_open_shift_interval', sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      'attendance_open_shift_status',
+      sql`${t.status} IN ('open', 'filled', 'closed')`,
+    ),
+  ],
+).enableRLS();
+
 export const attendanceEvent = pgTable(
   'attendance_event',
   {
@@ -461,6 +507,20 @@ export const attendanceRequest = pgTable(
       text('revocation_status').$type<OvertimeRevocationStatus>(),
     revocationReason: text('revocation_reason'),
     revocationRequestedBy: text('revocation_requested_by'),
+    counterpartEmployeeId: text('counterpart_employee_id').references(
+      () => attendanceEmployee.id,
+    ),
+    counterpartShiftId: text('counterpart_shift_id').references(
+      () => attendanceShift.id,
+    ),
+    counterpartStartsAt: timestamp('counterpart_starts_at', {
+      withTimezone: true,
+    }),
+    counterpartEndsAt: timestamp('counterpart_ends_at', { withTimezone: true }),
+    counterpartAgreedAt: timestamp('counterpart_agreed_at', {
+      withTimezone: true,
+    }),
+    openShiftId: text('open_shift_id').references(() => attendanceOpenShift.id),
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -471,10 +531,17 @@ export const attendanceRequest = pgTable(
     index('attendance_request_employee_start_idx').on(t.employeeId, t.startsAt),
     index('attendance_request_shift_idx').on(t.shiftId, t.reviewedAt),
     index('attendance_request_leave_case_idx').on(t.leaveCaseId),
+    index('attendance_request_counterpart_idx').on(t.counterpartEmployeeId),
+    index('attendance_request_counterpart_shift_idx').on(t.counterpartShiftId),
+    index('attendance_request_open_shift_idx').on(t.openShiftId),
     check('attendance_request_interval', sql`${t.endsAt} > ${t.startsAt}`),
     check(
       'attendance_request_revocation',
       sql`${t.revocationStatus} IS NULL AND ${t.revocationReason} IS NULL AND ${t.revocationRequestedBy} IS NULL OR ${t.kind} = 'overtime' AND ${t.revocationStatus} IS NOT NULL AND ${t.revocationStatus} IN ('pending', 'approved', 'rejected') AND ${t.revocationReason} IS NOT NULL AND ${t.revocationRequestedBy} IS NOT NULL`,
+    ),
+    check(
+      'attendance_request_counterpart',
+      sql`num_nonnulls(${t.counterpartEmployeeId}, ${t.counterpartShiftId}, ${t.counterpartStartsAt}, ${t.counterpartEndsAt}) IN (0, 4)`,
     ),
   ],
 ).enableRLS();

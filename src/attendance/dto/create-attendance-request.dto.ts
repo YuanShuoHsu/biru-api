@@ -36,7 +36,7 @@ export class CreateAttendanceRequestDto {
   @IsOptional() @IsUUID() leaveCaseId?: string;
   @ApiProperty({
     enum: ['correction', 'leave', 'overtime'],
-    enumName: 'AttendanceRequestKind',
+    enumName: 'AttendanceRecordRequestKind',
   })
   @IsIn(['correction', 'leave', 'overtime'])
   kind: 'correction' | 'leave' | 'overtime';

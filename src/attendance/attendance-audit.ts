@@ -90,6 +90,10 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
     action: 'review',
   },
   'request.withdraw': { resource: 'attendanceRequest', action: 'withdraw' },
+  'request.counterpartReview': {
+    resource: 'attendanceRequest',
+    action: 'review',
+  },
   'leave.cancelReview': { resource: 'attendanceRequest', action: 'review' },
   'overtime.cancelReview': { resource: 'attendanceRequest', action: 'review' },
   'overtime.revocationRequest': {
@@ -110,6 +114,9 @@ export const ATTENDANCE_AUDIT_ACTIONS = {
   'shiftDraft.update': { resource: 'shiftDraft', action: 'update' },
   'shiftDraft.delete': { resource: 'shiftDraft', action: 'delete' },
   'shiftDraft.publish': { resource: 'shiftDraft', action: 'publish' },
+  'openShift.create': { resource: 'openShift', action: 'create' },
+  'openShift.fill': { resource: 'openShift', action: 'update' },
+  'openShift.close': { resource: 'openShift', action: 'cancel' },
   'availability.update': {
     resource: 'attendanceAvailability',
     action: 'update',

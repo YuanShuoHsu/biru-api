@@ -35,6 +35,7 @@ describe('InvoicePeriodReportQueryDto', () => {
 describe('InvoicePeriodReportService', () => {
   let client: PGlite;
   let service: InvoicePeriodReportService;
+  const storeOf = (id: string) => ({ id, name: id, slug: id });
 
   beforeAll(async () => {
     client = createPGlite();
@@ -98,7 +99,10 @@ describe('InvoicePeriodReportService', () => {
   });
 
   it('以台灣時間的雙月期彙總本門市的開立、作廢與折讓，非營業人的發票整期合計拆稅、打統編的逐張拆稅', async () => {
-    const report = await service.getInvoicePeriodReport('org', '2026-11');
+    const report = await service.getInvoicePeriodReport(
+      [storeOf('org')],
+      '2026-11',
+    );
 
     expect(report.since).toEqual(new Date('2026-10-31T16:00:00Z'));
     expect(report.until).toEqual(new Date('2026-12-31T16:00:00Z'));
@@ -109,10 +113,14 @@ describe('InvoicePeriodReportService', () => {
   });
 
   it('列出期內計入營收（沒有付款時間時依下單時間）卻沒有已開立發票的訂單，以及期末前建立、至今發票處理失敗或綠界已處理但本機未寫入的退款，依計入時間排序', async () => {
-    const report = await service.getInvoicePeriodReport('org', '2026-11');
+    const report = await service.getInvoicePeriodReport(
+      [storeOf('org')],
+      '2026-11',
+    );
 
     expect(report.anomalies).toEqual([
       {
+        organizationSlug: 'org',
         orderId: 'before',
         confirmationNumber: 'BIRU-4',
         orderNumber: '4',
@@ -124,6 +132,7 @@ describe('InvoicePeriodReportService', () => {
         error: '綠界逾時',
       },
       {
+        organizationSlug: 'org',
         orderId: 'missing',
         confirmationNumber: 'BIRU-7',
         orderNumber: '7',
@@ -135,6 +144,7 @@ describe('InvoicePeriodReportService', () => {
         error: null,
       },
       {
+        organizationSlug: 'org',
         orderId: 'issued',
         confirmationNumber: 'BIRU-1',
         orderNumber: '1',
@@ -146,6 +156,7 @@ describe('InvoicePeriodReportService', () => {
         error: '綠界逾時',
       },
       {
+        organizationSlug: 'org',
         orderId: 'reissued',
         confirmationNumber: 'BIRU-2',
         orderNumber: '2',
@@ -157,6 +168,7 @@ describe('InvoicePeriodReportService', () => {
         error: '發票已作廢但本機未寫入',
       },
       {
+        organizationSlug: 'org',
         orderId: 'pending',
         confirmationNumber: 'BIRU-6',
         orderNumber: '6',
@@ -168,6 +180,7 @@ describe('InvoicePeriodReportService', () => {
         error: null,
       },
       {
+        organizationSlug: 'org',
         orderId: 'unpaid',
         confirmationNumber: null,
         orderNumber: '13',
@@ -193,7 +206,7 @@ describe('InvoicePeriodReportService', () => {
 
     try {
       const { anomalies } = await service.getInvoicePeriodReport(
-        'org',
+        [storeOf('org')],
         '2026-11',
       );
 
@@ -208,7 +221,10 @@ describe('InvoicePeriodReportService', () => {
   });
 
   it('員工餐視為銷售的發票照時價計入銷售並另列合計，沒開出來時列為未開立', async () => {
-    const before = await service.getInvoicePeriodReport('org', '2026-11');
+    const before = await service.getInvoicePeriodReport(
+      [storeOf('org')],
+      '2026-11',
+    );
     await client.exec(
       `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, payment_date) values
          ('staff', '{"name":"員工"}', 'counter', '18', 'OrderDelivered', 'Cash', 'org', 0, '2026-11-28T02:00:00', '2026-11-28T02:00:00'),
@@ -219,7 +235,10 @@ describe('InvoicePeriodReportService', () => {
     );
 
     try {
-      const report = await service.getInvoicePeriodReport('org', '2026-11');
+      const report = await service.getInvoicePeriodReport(
+        [storeOf('org')],
+        '2026-11',
+      );
 
       expect(before.deemedSales).toEqual({ count: 0, amount: 0, tax: 0 });
       expect(report.deemedSales).toEqual({ count: 1, amount: 210, tax: 10 });
@@ -244,7 +263,10 @@ describe('InvoicePeriodReportService', () => {
   });
 
   it('只算該門市的發票、折讓與訂單', async () => {
-    const report = await service.getInvoicePeriodReport('other', '2026-11');
+    const report = await service.getInvoicePeriodReport(
+      [storeOf('other')],
+      '2026-11',
+    );
 
     expect(report.issued).toEqual({ count: 1, amount: 105, tax: 5 });
     expect(report.voided).toEqual({ count: 0, amount: 0, tax: 0 });
@@ -255,6 +277,103 @@ describe('InvoicePeriodReportService', () => {
       { orderId: 'other-issued', kind: 'refundInvoiceFailed' },
       { orderId: 'other-missing', kind: 'notIssued' },
     ]);
+  });
+
+  describe('同統編的門市', () => {
+    beforeAll(async () => {
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+           ('stranger', 'Stranger', 'stranger', '2027-01-01', 'TW', '桃園市', '大園區', '中正東路一段'),
+           ('no-tax-id', 'NoTaxId', 'no-tax-id', '2027-01-01', 'TW', '桃園市', '大園區', '中正東路一段');
+         insert into organization_invoice_setting (organization_id, tax_id) values
+           ('org', '22099131'), ('other', '22099131'), ('stranger', '22099131');
+         insert into "user" (id, name, email, first_name) values
+           ('both', 'both', 'both@example.com', 'both'), ('thief', 'thief', 'thief@example.com', 'thief');
+         insert into member (id, organization_id, user_id, role, created_at) values
+           ('m1', 'org', 'both', 'owner', now()), ('m2', 'other', 'both', 'owner', now()),
+           ('m3', 'stranger', 'thief', 'owner', now()), ('m4', 'org', 'thief', 'admin', now());`,
+      );
+    });
+
+    afterAll(async () => {
+      await client.exec(
+        `delete from organization where id in ('stranger', 'no-tax-id');
+         delete from organization_invoice_setting;
+         delete from "user" where id in ('both', 'thief');`,
+      );
+    });
+
+    const storesOf = async (
+      organizationId: string,
+      viewer: { id: string; isPlatformAdmin: boolean },
+    ) =>
+      (await service.findTaxpayerStores(organizationId, viewer))
+        .map(({ id }) => id)
+        .sort();
+
+    it('只併入使用者是店主的門市，填別店的統編也看不到別店', async () => {
+      const both = { id: 'both', isPlatformAdmin: false };
+      expect(await storesOf('org', both)).toEqual(['org', 'other']);
+      expect(await storesOf('no-tax-id', both)).toEqual(['no-tax-id']);
+      expect(
+        await storesOf('stranger', { id: 'thief', isPlatformAdmin: false }),
+      ).toEqual(['stranger']);
+      expect(
+        await storesOf('stranger', { id: 'admin', isPlatformAdmin: true }),
+      ).toEqual(['org', 'other', 'stranger']);
+    });
+
+    it('彙總各門市，異常帶上所屬門市，核對結果相加且同一張只列一次', async () => {
+      const difference = {
+        kind: 'missingInBiru',
+        invoiceNumber: 'ZZ1',
+        orderId: null,
+        confirmationNumber: null,
+        biruAmount: null,
+        ecpayAmount: 105,
+        biruVoided: null,
+        ecpayVoided: false,
+      };
+      for (const [id, through, count] of [
+        ['org', '2026-12-09', 2],
+        ['other', '2026-12-08', 1],
+      ])
+        await client.query(
+          `insert into invoice_reconciliation (id, organization_id, period, checked_through, checked_at, biru_count, biru_amount, ecpay_count, ecpay_amount, differences)
+           values ($1, $1, '2026-11', $2, now(), $3, 100, $3, 100, $4)`,
+          [id, through, count, JSON.stringify([difference])],
+        );
+
+      const stores = [storeOf('org'), storeOf('other')];
+      const [alone, other, merged] = [
+        await service.getInvoicePeriodReport([stores[0]], '2026-11'),
+        await service.getInvoicePeriodReport([stores[1]], '2026-11'),
+        await service.getInvoicePeriodReport(stores, '2026-11'),
+      ];
+
+      expect(merged.stores).toEqual([
+        { name: 'org', slug: 'org' },
+        { name: 'other', slug: 'other' },
+      ]);
+      expect(merged.issued.count).toBe(alone.issued.count + other.issued.count);
+      expect(merged.issued.amount).toBe(
+        alone.issued.amount + other.issued.amount,
+      );
+      expect(merged.anomalies).toHaveLength(
+        alone.anomalies.length + other.anomalies.length,
+      );
+      expect(
+        merged.anomalies.find(({ orderId }) => orderId === 'other-missing'),
+      ).toMatchObject({ organizationSlug: 'other' });
+      expect(merged.reconciliation).toMatchObject({
+        checkedThrough: '2026-12-08',
+        biruCount: 3,
+        biruAmount: 200,
+        ecpayCount: 3,
+        differences: [{ ...difference, organizationSlug: null }],
+      });
+      await client.exec('truncate invoice_reconciliation');
+    });
   });
 
   describe('getInvoiceDetails', () => {
@@ -268,7 +387,7 @@ describe('InvoicePeriodReportService', () => {
     });
 
     it('列出期內開立的每張發票（含已作廢）與期內開立的折讓，依開立時間排序，稅額只列打統編的單據', async () => {
-      const rows = await service.getInvoiceDetails('org', '2026-11');
+      const rows = await service.getInvoiceDetails(['org'], '2026-11');
 
       expect(
         rows.map(({ kind, confirmationNumber, amount, tax, status }) => ({
@@ -352,7 +471,7 @@ describe('InvoicePeriodReportService', () => {
     });
 
     it('只列該門市的發票與折讓', async () => {
-      const rows = await service.getInvoiceDetails('other', '2026-11');
+      const rows = await service.getInvoiceDetails(['other'], '2026-11');
 
       expect(rows.map(({ kind, amount }) => ({ kind, amount }))).toEqual([
         { kind: 'invoice', amount: 105 },
