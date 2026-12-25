@@ -1284,6 +1284,154 @@ describe('DeletedRecordsService 目錄資料', () => {
     });
   });
 
+  describe('還原品項媒體', () => {
+    const cover = 'https://images.example.com/cover.webp';
+    const latestBatch = async () => {
+      const {
+        data: [batch],
+      } = await service.list({ sortBy: 'deletedAt', sortDirection: 'desc' });
+      return batch;
+    };
+    const mediaIds = async () =>
+      (
+        await db
+          .select({ id: schema.catalogMedia.id })
+          .from(schema.catalogMedia)
+      ).map(({ id }) => id);
+
+    beforeEach(async () => {
+      await db.delete(deletedRecord);
+      await db.delete(schema.auditLog);
+      await db.insert(schema.catalogItem).values({
+        id: 'media-item',
+        name: { 'zh-TW': '拿鐵' },
+        image: cover,
+      });
+      await db.insert(schema.catalogModifierGroup).values({
+        id: 'media-group',
+        ownerOrganizationId: 'org1',
+        displayName: { 'zh-TW': '配料' },
+      });
+      await db.insert(schema.catalogModifier).values({
+        id: 'media-pearl',
+        catalogModifierGroupId: 'media-group',
+        displayName: { 'zh-TW': '珍珠' },
+        image: cover,
+      });
+    });
+
+    afterEach(async () => {
+      await db
+        .delete(schema.catalogItem)
+        .where(eq(schema.catalogItem.id, 'media-item'));
+      await db
+        .delete(schema.catalogModifierGroup)
+        .where(eq(schema.catalogModifierGroup.id, 'media-group'));
+      await db.delete(deletedRecord);
+      await db.delete(schema.auditLog);
+    });
+
+    it.each([
+      {
+        owner: { catalogItemId: 'media-item' },
+        resource: 'catalogItem',
+        resourceId: 'media-item',
+        label: { 'zh-TW': '拿鐵' },
+        organizationName: null,
+      },
+      {
+        owner: { catalogModifierId: 'media-pearl' },
+        resource: 'catalogModifier',
+        resourceId: 'media-pearl',
+        label: { 'zh-TW': '珍珠' },
+        organizationName: 'Biru',
+      },
+    ])(
+      '以 $resource 的名稱與門市列出，還原後記在它的異動紀錄',
+      async ({ owner, resource, resourceId, label, organizationName }) => {
+        await db
+          .insert(schema.catalogMedia)
+          .values({ id: 'photo', ...owner, image: cover });
+        await db.delete(schema.catalogMedia);
+
+        const batch = await latestBatch();
+        expect(batch).toMatchObject({
+          tableName: 'catalog_media',
+          recordId: 'photo',
+          label,
+          organizationName,
+          canRestore: true,
+        });
+        await service.restore([batch.batchId], admin);
+
+        expect(await mediaIds()).toEqual(['photo']);
+        expect(await db.select().from(schema.auditLog)).toEqual([
+          expect.objectContaining({
+            action: 'update',
+            resource,
+            resourceId,
+            changes: expect.objectContaining({
+              image: { before: null, after: cover },
+            }),
+          }),
+        ]);
+      },
+    );
+
+    it('連同品項一起刪除的圖片隨品項還原', async () => {
+      await db.insert(schema.catalogMedia).values({
+        id: 'photo',
+        catalogItemId: 'media-item',
+        image: cover,
+      });
+      await db
+        .delete(schema.catalogItem)
+        .where(eq(schema.catalogItem.id, 'media-item'));
+
+      await service.restore([(await latestBatch()).batchId], admin);
+
+      expect(await mediaIds()).toEqual(['photo']);
+    });
+
+    it('還原後會超過上限或沒有封面時不能還原，也不留下任何變更', async () => {
+      const photos = (from: number, length: number) =>
+        Array.from({ length }, (_, index) => ({
+          id: `photo-${from + index}`,
+          catalogItemId: 'media-item',
+          image: cover,
+        }));
+      const rejected = {
+        status: 409,
+        response: { code: 'restoreCatalogMediaInvalid' },
+      };
+      await db.insert(schema.catalogMedia).values(photos(0, 1));
+      await db.delete(schema.catalogMedia);
+      const { batchId } = await latestBatch();
+
+      await db.insert(schema.catalogMedia).values(photos(1, 10));
+      await expect(service.restore([batchId], admin)).rejects.toMatchObject(
+        rejected,
+      );
+      expect(await mediaIds()).toHaveLength(10);
+
+      await db.delete(schema.catalogMedia);
+      await db
+        .update(schema.catalogItem)
+        .set({ image: null })
+        .where(eq(schema.catalogItem.id, 'media-item'));
+      await expect(service.restore([batchId], admin)).rejects.toMatchObject(
+        rejected,
+      );
+
+      await db
+        .update(schema.catalogItem)
+        .set({ image: cover })
+        .where(eq(schema.catalogItem.id, 'media-item'));
+      await service.restore([batchId], admin);
+      expect(await mediaIds()).toEqual(['photo-0']);
+    });
+  });
+
   it('連同門市上架列與覆寫列一起刪的目錄資料，仍以目錄資料列出並可還原', async () => {
     await db.insert(schema.menu).values({
       id: 'menu',

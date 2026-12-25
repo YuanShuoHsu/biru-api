@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { CatalogMediaResponseDto } from '../../catalog/dto/catalog-media.dto.js';
 import {
   DrinkFactsDto,
   IngredientOriginsDto,
@@ -138,6 +139,12 @@ class OrderMenuModifierResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
+
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
 
   @ApiPropertyOptional({ description: '加價金額；null 代表不影響價格' })
   priceAdjustment: string | null;
@@ -287,6 +294,12 @@ class OrderMenuOptionItemResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
+
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
 
   @ApiProperty({
     description: '可販售的點餐模式',
@@ -500,6 +513,12 @@ class OrderMenuItemResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
+
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
 
   @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
   suitableForDiet: RestrictedDiet[] | null;
