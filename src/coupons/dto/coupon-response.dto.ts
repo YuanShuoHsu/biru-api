@@ -154,10 +154,18 @@ export class CustomerCouponDto {
 export class AvailableCouponDto extends CustomerCouponDto {
   @ApiPropertyOptional({ nullable: true }) userCouponId: string | null;
   @ApiProperty({ nullable: true, type: Date }) expiresAt: Date | null;
+  @ApiProperty({
+    description: '新客優惠，會員要先用 LINE 驗證才能使用',
+  })
+  verificationRequired: boolean;
 }
 
 export class ClaimableCouponDto extends CustomerCouponDto {
   @ApiProperty({ description: '目前登入者是否已領取' }) claimed: boolean;
+  @ApiProperty({
+    description: '新客優惠，會員要先用 LINE 驗證才能領取',
+  })
+  verificationRequired: boolean;
 }
 
 export class UserCouponResponseDto {
@@ -213,6 +221,11 @@ export class MyClaimableCouponDto extends CustomerCouponDto {
     type: [String],
   })
   applicableOrganizationSlugs?: string[] | null;
+  @ApiProperty({
+    description:
+      '新客優惠，會員要先用 LINE 驗證才能領取；註冊禮驗證後會自動發放，不用再領取',
+  })
+  verificationRequired: boolean;
 }
 
 const COUPON_RECIPIENT_STATUSES = ['used', 'unused', 'expired'] as const;

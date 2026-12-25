@@ -24,6 +24,7 @@ export * from './manual-prints.js';
 export * from './member-barcodes.js';
 export * from './member-tiers.js';
 export * from './menus.js';
+export * from './new-customer-identities.js';
 export * from './operating-costs.js';
 export * from './order-detail-prints.js';
 export * from './order-reviews.js';

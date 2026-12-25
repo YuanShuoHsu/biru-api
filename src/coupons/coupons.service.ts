@@ -171,7 +171,13 @@ import {
   customerCouponMapper,
   findCouponTargetNames,
 } from './customer-coupon.js';
-import { findNewCustomerRefusal } from './new-customers.js';
+import {
+  findIdentityRefusal,
+  findNewCustomerRefusal,
+  lockNewCustomer,
+  needsNewCustomerIdentity,
+  takeNewCustomerIdentity,
+} from './new-customers.js';
 import { isSystemIssued } from './reward-coupons.js';
 
 const rethrowCodeExists = (error: unknown): never => {
@@ -212,6 +218,11 @@ const isIssuedAfterPurchase = ({
   issueTrigger: Coupon['issueTrigger'];
   pointsRedeem: boolean;
 }) => pointsRedeem || issueTrigger === 'spend';
+
+const isIssuedAtSignup = (
+  { createdAt, validFrom }: Pick<Coupon, 'createdAt' | 'validFrom'>,
+  signedUpAt: Date,
+) => signedUpAt >= (validFrom ?? createdAt);
 
 type CouponAmountTerms = {
   discountType: Coupon['discountType'];
@@ -1312,6 +1323,9 @@ export class CouponsService {
     // 生日券與消費券沒有唯一索引擋重複；用 no key update 才不會擋到參照會員的 insert 而與領券互鎖
     try {
       await this.db.transaction(async (tx) => {
+        const hasNewCustomerOffer = autoCoupons.some(needsNewCustomerIdentity);
+        if (hasNewCustomerOffer) await lockNewCustomer(tx, userId);
+
         const [found] = await tx
           .select({ birthDate: user.birthDate, createdAt: user.createdAt })
           .from(user)
@@ -1349,14 +1363,21 @@ export class CouponsService {
         const newCustomerRefusal = autoCoupons.some((c) => c.newCustomerOnly)
           ? await findNewCustomerRefusal(tx, userId)
           : null;
+        const identityRefusal = hasNewCustomerOffer
+          ? await findIdentityRefusal(tx, userId)
+          : null;
+        const isIdentityTaken = async (c: Coupon) =>
+          !needsNewCustomerIdentity(c) ||
+          !(await takeNewCustomerIdentity(tx, userId));
 
         for (const c of autoCoupons.toSorted((a, b) =>
           a.id < b.id ? -1 : 1,
         )) {
           if (c.newCustomerOnly && newCustomerRefusal) continue;
+          if (needsNewCustomerIdentity(c) && identityRefusal) continue;
 
           if (c.issueTrigger === 'signup') {
-            if (found.createdAt < (c.validFrom ?? c.createdAt)) continue;
+            if (!isIssuedAtSignup(c, found.createdAt)) continue;
 
             const [issued] = await tx
               .select({ id: userCoupon.id })
@@ -1369,7 +1390,12 @@ export class CouponsService {
                 ),
               )
               .limit(1);
-            if (issued || (await remainingCapacity(c)) < 1) continue;
+            if (
+              issued ||
+              (await remainingCapacity(c)) < 1 ||
+              !(await isIdentityTaken(c))
+            )
+              continue;
 
             await tx
               .insert(userCoupon)
@@ -1405,7 +1431,11 @@ export class CouponsService {
                   gte(userCoupon.createdAt, startOfYear),
                 ),
               );
-            if (issuedThisYear > 0 || (await remainingCapacity(c)) < 1)
+            if (
+              issuedThisYear > 0 ||
+              (await remainingCapacity(c)) < 1 ||
+              !(await isIdentityTaken(c))
+            )
               continue;
 
             await tx.insert(userCoupon).values({
@@ -1611,10 +1641,11 @@ export class CouponsService {
       : [];
 
     const coupons = [...vouchers.map((v) => v.coupon), ...publicCoupons];
-    const [toCustomerCoupon, canUse] = await Promise.all([
-      customerCouponMapper(this.db, coupons),
-      this.newCustomerFilter(coupons, userId),
-    ]);
+    const [toCustomerCoupon, { canObtain, canUse, needsVerification }] =
+      await Promise.all([
+        customerCouponMapper(this.db, coupons),
+        this.newCustomerOffers(coupons, userId),
+      ]);
 
     return [
       ...vouchers
@@ -1623,11 +1654,12 @@ export class CouponsService {
           ...toCustomerCoupon(v.coupon),
           userCouponId: v.id,
           expiresAt: v.expiresAt,
+          verificationRequired: false,
         })),
       ...publicCoupons
         .filter(
           (c) =>
-            canUse(c) &&
+            canObtain(c) &&
             (c.scope === 'order' ||
               (items.some(isEligibleFor(c)) &&
                 hasRequiredSection(
@@ -1644,21 +1676,32 @@ export class CouponsService {
           ...toCustomerCoupon(c),
           userCouponId: null,
           expiresAt: null,
+          verificationRequired: needsVerification(c),
         })),
     ];
   }
 
-  private async newCustomerFilter(
+  private async newCustomerOffers(
     coupons: Pick<Coupon, 'newCustomerOnly'>[],
     userId: string | null,
   ) {
-    const isNewCustomer =
-      !!userId &&
-      coupons.some((c) => c.newCustomerOnly) &&
-      !(await findNewCustomerRefusal(this.db, userId));
+    const [refusal, identityRefusal] =
+      userId && coupons.some((c) => c.newCustomerOnly)
+        ? await Promise.all([
+            findNewCustomerRefusal(this.db, userId),
+            findIdentityRefusal(this.db, userId),
+          ])
+        : [null, null];
+    const canUse = ({ newCustomerOnly }: Pick<Coupon, 'newCustomerOnly'>) =>
+      !newCustomerOnly || (!!userId && !refusal);
 
-    return ({ newCustomerOnly }: Pick<Coupon, 'newCustomerOnly'>) =>
-      !newCustomerOnly || isNewCustomer;
+    return {
+      canObtain: (c: Pick<Coupon, 'newCustomerOnly'>) =>
+        canUse(c) && !(c.newCustomerOnly && identityRefusal === 'identityUsed'),
+      canUse,
+      needsVerification: (c: Pick<Coupon, 'newCustomerOnly'>) =>
+        c.newCustomerOnly && identityRefusal === 'verificationRequired',
+    };
   }
 
   private async orderableItems(organizationId: string) {
@@ -1748,16 +1791,18 @@ export class CouponsService {
       : [];
     const claimedIds = new Set(claimed.map((v) => v.couponId));
 
-    const [toCustomerCoupon, canUse] = await Promise.all([
-      customerCouponMapper(this.db, claimables),
-      this.newCustomerFilter(claimables, userId),
-    ]);
+    const [toCustomerCoupon, { canObtain, needsVerification }] =
+      await Promise.all([
+        customerCouponMapper(this.db, claimables),
+        this.newCustomerOffers(claimables, userId),
+      ]);
 
     return claimables
-      .filter((c) => !userId || claimedIds.has(c.id) || canUse(c))
+      .filter((c) => !userId || claimedIds.has(c.id) || canObtain(c))
       .map((c) => ({
         ...toCustomerCoupon(c),
         claimed: claimedIds.has(c.id),
+        verificationRequired: !claimedIds.has(c.id) && needsVerification(c),
       }));
   }
 
@@ -1779,6 +1824,7 @@ export class CouponsService {
 
     const { created, locked } = await this.db
       .transaction(async (tx) => {
+        await lockNewCustomer(tx, userId);
         const [locked] = await tx
           .select()
           .from(coupon)
@@ -1787,7 +1833,8 @@ export class CouponsService {
         if (!locked) throw badRequestError('notFound');
 
         const refusal = locked.newCustomerOnly
-          ? await findNewCustomerRefusal(tx, userId)
+          ? ((await findNewCustomerRefusal(tx, userId)) ??
+            (await takeNewCustomerIdentity(tx, userId)))
           : null;
         if (refusal) throw badRequestError(refusal);
 
@@ -1838,6 +1885,7 @@ export class CouponsService {
     if (!target) throw notFoundError('memberNotFound');
 
     const { created, locked } = await this.db.transaction(async (tx) => {
+      await lockNewCustomer(tx, target.id);
       const [locked] = await tx
         .select()
         .from(coupon)
@@ -1845,11 +1893,16 @@ export class CouponsService {
         .for('update');
       if (!locked) throw notFoundError('couponNotFound');
       assertGrantable(locked);
-      if (
-        locked.newCustomerOnly &&
-        (await findNewCustomerRefusal(tx, target.id))
-      )
-        throw badRequestError('grantNotNewCustomer');
+      const refusal = locked.newCustomerOnly
+        ? ((await findNewCustomerRefusal(tx, target.id)) ??
+          (await takeNewCustomerIdentity(tx, target.id)))
+        : null;
+      if (refusal)
+        throw badRequestError(
+          refusal === 'verificationRequired'
+            ? 'grantVerificationRequired'
+            : 'grantNotNewCustomer',
+        );
 
       await assertNotUsedUp(tx, locked.id, locked);
 
@@ -1959,39 +2012,77 @@ export class CouponsService {
     });
   }
 
-  async getAllClaimable(userId: string): Promise<MyClaimableCouponDto[]> {
-    const claimables = await this.db.query.coupon.findMany({
-      where: and(
-        eq(coupon.isActive, true),
-        eq(coupon.isClaimable, true),
-        notPointsRedeem(),
-        usableAtOpenStore(),
-        withinValidity(),
-        withinCapacity(),
-      ),
-      orderBy: [desc(coupon.createdAt)],
-    });
-    if (claimables.length === 0) return [];
+  // 註冊禮在 LINE 驗證後自動發放，驗證前列出來讓會員知道
+  private async findPendingSignupCoupons(userId: string): Promise<Coupon[]> {
+    if ((await findIdentityRefusal(this.db, userId)) !== 'verificationRequired')
+      return [];
 
-    const [claimed, orgs, toCustomerCoupon, canUse] = await Promise.all([
+    const [member, signupCoupons, issued] = await Promise.all([
+      this.db.query.user.findFirst({
+        where: eq(user.id, userId),
+        columns: { createdAt: true },
+      }),
+      this.findAutoCoupons(
+        and(eq(coupon.issueTrigger, 'signup'), withinCapacity()),
+      ),
       this.db.query.userCoupon.findMany({
         where: and(
           eq(userCoupon.userId, userId),
-          eq(userCoupon.source, 'claimed'),
-          inArray(
-            userCoupon.couponId,
-            claimables.map((c) => c.id),
-          ),
+          eq(userCoupon.source, 'signup'),
         ),
+        columns: { couponId: true },
       }),
-      this.getApplicableOrganizations(claimables),
-      customerCouponMapper(this.db, claimables),
-      this.newCustomerFilter(claimables, userId),
     ]);
+    const issuedIds = new Set(issued.map(({ couponId }) => couponId));
+
+    return signupCoupons.filter(
+      (c) =>
+        member && isIssuedAtSignup(c, member.createdAt) && !issuedIds.has(c.id),
+    );
+  }
+
+  async getAllClaimable(userId: string): Promise<MyClaimableCouponDto[]> {
+    const [pendingSignupCoupons, found] = await Promise.all([
+      this.findPendingSignupCoupons(userId),
+      this.db.query.coupon.findMany({
+        where: and(
+          eq(coupon.isActive, true),
+          eq(coupon.isClaimable, true),
+          notPointsRedeem(),
+          usableAtOpenStore(),
+          withinValidity(),
+          withinCapacity(),
+        ),
+        orderBy: [desc(coupon.createdAt)],
+      }),
+    ]);
+    const pendingIds = new Set(pendingSignupCoupons.map((c) => c.id));
+    const claimables = [
+      ...pendingSignupCoupons,
+      ...found.filter((c) => !pendingIds.has(c.id)),
+    ];
+    if (claimables.length === 0) return [];
+
+    const [claimed, orgs, toCustomerCoupon, { canObtain, needsVerification }] =
+      await Promise.all([
+        this.db.query.userCoupon.findMany({
+          where: and(
+            eq(userCoupon.userId, userId),
+            eq(userCoupon.source, 'claimed'),
+            inArray(
+              userCoupon.couponId,
+              claimables.map((c) => c.id),
+            ),
+          ),
+        }),
+        this.getApplicableOrganizations(claimables),
+        customerCouponMapper(this.db, claimables),
+        this.newCustomerOffers(claimables, userId),
+      ]);
     const claimedIds = new Set(claimed.map((v) => v.couponId));
 
     return claimables
-      .filter((c) => !claimedIds.has(c.id) && canUse(c))
+      .filter((c) => !claimedIds.has(c.id) && canObtain(c))
       .map((c) => {
         const orderedIds = this.orderApplicableOrgIds(
           c.applicableOrganizationIds,
@@ -2005,6 +2096,7 @@ export class CouponsService {
           applicableOrganizationSlugs: c.applicableOrganizationIds
             ? orderedIds.map((id) => orgs.get(id)?.slug || '')
             : null,
+          verificationRequired: pendingIds.has(c.id) || needsVerification(c),
         };
       });
   }
@@ -2176,7 +2268,9 @@ export class CouponsService {
     if (found.newCustomerOnly) {
       if (!userId) throw badRequestError('memberOnly');
 
-      const refusal = await findNewCustomerRefusal(this.db, userId);
+      const refusal =
+        (await findNewCustomerRefusal(this.db, userId)) ??
+        (voucher ? null : await findIdentityRefusal(this.db, userId));
       if (refusal) throw badRequestError(refusal);
     }
 
@@ -2395,7 +2489,7 @@ export class CouponsService {
   }
 
   async redeem(
-    db: Pick<DrizzleDB, 'execute' | 'select' | 'update'>,
+    db: Pick<DrizzleDB, 'execute' | 'insert' | 'select' | 'update'>,
     applied: {
       coupon: Coupon;
       orderId: string;
@@ -2406,14 +2500,12 @@ export class CouponsService {
     const { newCustomerOnly, perUserLimit } = applied.coupon;
     if (newCustomerOnly && applied.userId) {
       // 新客優惠跨券、跨門市只能用一次，不同門市同時下單也要排隊
-      await db.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${`new-customer:${applied.userId}`}, 0))`,
-      );
-      const refusal = await findNewCustomerRefusal(
-        db,
-        applied.userId,
-        applied.orderId,
-      );
+      await lockNewCustomer(db, applied.userId);
+      const refusal =
+        (await findNewCustomerRefusal(db, applied.userId, applied.orderId)) ??
+        (applied.userCouponId
+          ? null
+          : await takeNewCustomerIdentity(db, applied.userId));
       if (refusal) throw badRequestError(refusal);
     }
 

@@ -1,5 +1,6 @@
 // https://www.better-auth.com/docs/authentication/email-password
 // https://better-auth.com/docs/authentication/google
+// https://better-auth.com/docs/authentication/line
 // https://www.better-auth.com/docs/concepts/email
 // https://www.better-auth.com/docs/concepts/rate-limit
 // https://www.better-auth.com/docs/concepts/users-accounts
@@ -37,6 +38,7 @@ import {
   writeAuditEvent,
 } from './hooks.js';
 import type { createAuthI18n } from './i18n.js';
+import { LINE_PROVIDER_ID, lineProviders } from './line-login.js';
 import { impersonatorLoginMethod, loginMethodOf } from './login-method.js';
 import { assertKeepsOwner } from './owner-guards.js';
 import { passkeyRelyingParty } from './passkey-relying-party.js';
@@ -287,8 +289,9 @@ export const createAuth = (
     account: {
       accountLinking: {
         enabled: true,
+        allowDifferentEmails: true,
         allowUnlinkingAll: false,
-        trustedProviders: ['google'],
+        trustedProviders: ['google', LINE_PROVIDER_ID],
         updateUserInfoOnLink: true,
       },
     },
@@ -325,6 +328,10 @@ export const createAuth = (
             } catch (error) {
               userAuditLogger.error('Failed to snapshot audit target', error);
             }
+          },
+          after: async (account) => {
+            if (account.providerId === LINE_PROVIDER_ID)
+              await issueSignupCoupons(couponsService, account.userId);
           },
         },
       },
@@ -776,6 +783,7 @@ export const createAuth = (
         },
         prompt: 'select_account',
       },
+      ...lineProviders(),
     },
     trustedOrigins: [process.env.NEXT_URL!, process.env.NEXT_ADMIN_URL!],
     user: {

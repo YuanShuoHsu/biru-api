@@ -125,6 +125,15 @@ describe('envSchema', () => {
     ).toEqual([]);
   });
 
+  it('fails the missing LINE variable when only one is set, and treats empty ones as unset', () => {
+    expect(failing({ ...REQUIRED, LINE_CLIENT_ID: '1234567890' })).toEqual([
+      'LINE_CLIENT_SECRET',
+    ]);
+    expect(
+      failing({ ...REQUIRED, LINE_CLIENT_ID: '', LINE_CLIENT_SECRET: '' }),
+    ).toEqual([]);
+  });
+
   it('fails the missing ECPay ticket key when only one is set, and treats empty ones as unset', () => {
     expect(
       failing({ ...REQUIRED, ...TICKET, ECPAY_TICKET_HASH_IV: undefined }),

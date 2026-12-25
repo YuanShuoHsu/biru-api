@@ -354,6 +354,8 @@ export type I18nTranslations = {
             "grantExpired": string;
             "grantInactive": string;
             "grantNotNewCustomer": string;
+            "grantVerificationRequired": string;
+            "identityUsed": string;
             "inUse": string;
             "issueMinSpendRequired": string;
             "itemScopeExclusiveTarget": string;
@@ -378,6 +380,7 @@ export type I18nTranslations = {
             "systemReserved": string;
             "usedAsReward": string;
             "usedUp": string;
+            "verificationRequired": string;
             "walletOnly": string;
         };
         "deletedRecords": {

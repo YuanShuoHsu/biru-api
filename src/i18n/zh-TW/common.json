@@ -237,6 +237,8 @@
     "grantExpired": "此優惠券已過期，無法發放",
     "grantInactive": "此優惠券已停用，無法發放",
     "grantNotNewCustomer": "這位會員已完成首次消費或已使用新客優惠，無法發放",
+    "grantVerificationRequired": "這位會員還沒用 LINE 驗證，請會員先到「我的優惠券」驗證後再發放",
+    "identityUsed": "這個 LINE 帳號已在其他會員帳號使用過新客優惠",
     "inUse": "已有顧客領取或使用此優惠券，無法刪除，請改為停用。",
     "issueMinSpendRequired": "滿額回饋須設定滿額門檻",
     "itemScopeExclusiveTarget": "指定單店獨家的品項或分類時，只能適用該店家",
@@ -261,6 +263,7 @@
     "systemReserved": "此優惠券由系統發放，不能自行建立、修改或發放",
     "usedAsReward": "這張優惠券是排行榜或里程碑獎勵，請先從獎勵設定移除",
     "usedUp": "此優惠碼已達使用上限",
+    "verificationRequired": "此優惠需先用 LINE 驗證，請到「我的優惠券」驗證後再使用",
     "walletOnly": "此優惠券只能從「我的優惠券」使用"
   },
   "deletedRecords": {

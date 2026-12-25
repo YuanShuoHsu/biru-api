@@ -28,6 +28,7 @@
 - `BETTER_AUTH_SECRET`／`BETTER_AUTH_URL` — 由 better-auth 隱含讀取
 - `GOOGLE_CLIENT_ID`／`GOOGLE_CLIENT_SECRET` — Google OAuth
 - `GOOGLE_CLOUD_API_KEY` — 選填；Cloud Natural Language `moderateText` 的 API 金鑰（`src/users/name-moderation.service.ts`）。未設定時會員名稱與排行榜暱稱一律維持待審，排行榜上不公開
+- `LINE_CLIENT_ID`／`LINE_CLIENT_SECRET` — 選填；LINE Login channel 的 Channel ID 與 Channel secret，兩個要全設或全不設（`src/auth/line-login.ts`，#1288）。設定後新客優惠與註冊禮要先連結 LINE 才能拿，全不設時不要求驗證。LINE 不能用來登入。回呼網址是 `<BETTER_AUTH_URL>/api/auth/callback/line`；LINE 使用者代碼依 provider 而定，channel 不能換 provider，之後的 LINE 官方帳號也要放在同一個
 - `MAIL_HOST`／`MAIL_USER`／`MAIL_PASS` — SMTP，除非 `MAIL_PREVIEW=true`（改用 jsonTransport + 本機預覽），否則必填
 - `MAIL_FROM` — 選填；寄件信箱，也是信裡聯絡客服與推播聯絡方式的信箱（`src/common/utils/mail-sender.ts`）。未設定時用 `MAIL_USER`；SMTP 帳號不是 email 的寄信服務（例如 Resend 的 `resend`）必須設定
 - `ECPAY_BASE_MERCHANT_ID`／`ECPAY_BASE_HASH_KEY`／`ECPAY_BASE_HASH_IV`／`ECPAY_BASE_RETURN_URL` — 品牌的金流特店（全方位金流與站內付）；直營門市沒有自己的特店時用它，加盟門市不退回它，測試環境一律用它（`EcpayPaymentMerchantService`，#45）；`ECPAY_BASE_RETURN_URL` 是付款結果通知端點 `/api/ecpay/return` 的完整網址，`OrderResultURL`、`ClientBackURL`（與站內付的對應網址）都以相對路徑從它推導（`src/ecpay/services/`）

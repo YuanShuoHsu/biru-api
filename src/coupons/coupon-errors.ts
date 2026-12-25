@@ -19,6 +19,8 @@ export const couponErrorCodes = [
   'grantExpired',
   'grantInactive',
   'grantNotNewCustomer',
+  'grantVerificationRequired',
+  'identityUsed',
   'inUse',
   'issueMinSpendRequired',
   'itemScopeExclusiveTarget',
@@ -43,6 +45,7 @@ export const couponErrorCodes = [
   'systemReserved',
   'usedAsReward',
   'usedUp',
+  'verificationRequired',
   'walletOnly',
 ] as const;
 
