@@ -18,6 +18,7 @@ import {
   type Column,
   type SQL,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { randomUUID } from 'node:crypto';
 
 import { isAuthorized } from '../auth/permissions.js';
@@ -43,6 +44,7 @@ import {
   attendanceLeaveBalance,
   attendanceLeaveCase,
   attendanceLeaveType,
+  attendanceOpenShift,
   attendanceParentalReturn,
   attendanceRequest,
   attendanceShift,
@@ -75,6 +77,10 @@ import {
   type AttendanceRequestSubmittedEvent,
   type OvertimeRevocationRequestedEvent,
   type OvertimeRevocationReviewedEvent,
+  SHIFT_RELEASE_FILLED_EVENT,
+  type ShiftReleaseFilledEvent,
+  OPEN_SHIFTS_ADDED_EVENT,
+  type OpenShiftsAddedEvent,
 } from './attendance-notification.events.js';
 import {
   blockingRequestStatuses,
@@ -86,6 +92,7 @@ import {
   maternalProtectionPeriods,
   MAX_DAILY_WORK_SECONDS,
   NOTICE_TERMINATION_REASONS,
+  pendingShiftChangeStatuses,
   punchLeewayMs,
   summarizeEvents,
   unreviewedOvertime,
@@ -152,6 +159,11 @@ import {
   healthCheckStatusSql,
   hygieneTrainingStatusSql,
 } from './food-hygiene-status.js';
+import {
+  approveShiftChange,
+  closeOpenShift,
+  isShiftChange,
+} from './shift-changes.js';
 import { parseInterval } from './shift-intervals.js';
 import {
   AttendanceShiftsService,
@@ -160,6 +172,8 @@ import {
 import { unfinishedShift } from './shift-queries.js';
 import {
   assertIndependentReview,
+  independentReviewSql,
+  reviewerUserIds,
   selfReviewAllowance,
 } from './review-separation.js';
 import { workPermitStatusSql } from './work-permit-status.js';
@@ -174,6 +188,14 @@ const REQUEST_SORT_NULLS: Partial<Record<string, NullsAs>> = {
 };
 
 type AttendanceRequestRow = typeof attendanceRequest.$inferSelect;
+
+const counterpartEmployee = alias(attendanceEmployee, 'counterpart_employee');
+
+const counterpartUser = alias(user, 'counterpart_user');
+const INVOLVED_USER_IDS = [
+  attendanceEmployee.userId,
+  counterpartEmployee.userId,
+];
 
 type AttendanceShiftRow = typeof attendanceShift.$inferSelect;
 
@@ -240,7 +262,10 @@ export class AttendanceRequestsService {
   }
 
   async reviewCounts(actor: AttendanceActor) {
-    const selfReview = await selfReviewAllowance(this.db, actor);
+    const [selfReview, reviewers] = await Promise.all([
+      selfReviewAllowance(this.db, actor),
+      reviewerUserIds(this.db, actor.organizationId, 'attendanceRequest'),
+    ]);
     const [
       [requests],
       [parentalReturns],
@@ -258,6 +283,13 @@ export class AttendanceRequestsService {
               attendanceEmployee,
               eq(attendanceEmployee.id, attendanceRequest.employeeId),
             )
+            .leftJoin(
+              counterpartEmployee,
+              eq(
+                counterpartEmployee.id,
+                attendanceRequest.counterpartEmployeeId,
+              ),
+            )
             .where(
               and(
                 eq(attendanceRequest.organizationId, actor.organizationId),
@@ -265,9 +297,11 @@ export class AttendanceRequestsService {
                   'pending',
                   'cancellationPending',
                 ]),
-                selfReview.attendanceRequest
-                  ? undefined
-                  : ne(attendanceEmployee.userId, actor.userId),
+                independentReviewSql(
+                  actor.userId,
+                  reviewers,
+                  INVOLVED_USER_IDS,
+                ),
               ),
             )
         : [{ count: 0 }],
@@ -375,7 +409,12 @@ export class AttendanceRequestsService {
     };
     const where = and(
       eq(attendanceRequest.organizationId, actor.organizationId),
-      employeeId ? eq(attendanceRequest.employeeId, employeeId) : undefined,
+      employeeId
+        ? or(
+            eq(attendanceRequest.employeeId, employeeId),
+            eq(attendanceRequest.counterpartEmployeeId, employeeId),
+          )
+        : undefined,
       scope,
       filterField && filterOperator
         ? buildFilterCondition(
@@ -411,10 +450,18 @@ export class AttendanceRequestsService {
         ],
       }),
     );
+    const reviewers = await reviewerUserIds(
+      this.db,
+      actor.organizationId,
+      'attendanceRequest',
+    );
     const [data, [{ total }]] = await Promise.all([
       this.db
         .select({
           request: attendanceRequest,
+          reviewable: reviewers.includes(actor.userId)
+            ? independentReviewSql(actor.userId, reviewers, INVOLVED_USER_IDS)
+            : sql<boolean>`false`,
           employeeName: user.name,
           employeeEmail: user.email,
           leaveTypeName: attendanceLeaveType.name,
@@ -424,6 +471,8 @@ export class AttendanceRequestsService {
           shiftStartsAt: attendanceShift.startsAt,
           shiftEndsAt: attendanceShift.endsAt,
           shiftDayKind: attendanceShift.dayKind,
+          counterpartEmployeeName: counterpartUser.name,
+          openShiftStatus: attendanceOpenShift.status,
         })
         .from(attendanceRequest)
         .innerJoin(
@@ -438,6 +487,18 @@ export class AttendanceRequestsService {
         .leftJoin(
           attendanceShift,
           eq(attendanceShift.id, attendanceRequest.shiftId),
+        )
+        .leftJoin(
+          counterpartEmployee,
+          eq(counterpartEmployee.id, attendanceRequest.counterpartEmployeeId),
+        )
+        .leftJoin(
+          counterpartUser,
+          eq(counterpartUser.id, counterpartEmployee.userId),
+        )
+        .leftJoin(
+          attendanceOpenShift,
+          eq(attendanceOpenShift.id, attendanceRequest.openShiftId),
         )
         .where(where)
         .orderBy(
@@ -483,6 +544,7 @@ export class AttendanceRequestsService {
       data: data.map(
         ({
           request,
+          reviewable,
           employeeName,
           employeeEmail,
           leaveTypeName,
@@ -491,8 +553,11 @@ export class AttendanceRequestsService {
           shiftStartsAt,
           shiftEndsAt,
           shiftDayKind,
+          counterpartEmployeeName,
+          openShiftStatus,
         }) => ({
           ...request,
+          reviewable,
           employeeName,
           employeeEmail,
           leaveTypeName,
@@ -507,6 +572,10 @@ export class AttendanceRequestsService {
           shiftStartsAt,
           shiftEndsAt,
           shiftDayKind,
+          counterpartEmployeeName,
+          openShiftStatus,
+          isCounterpart:
+            !!employeeId && request.counterpartEmployeeId === employeeId,
           originalEvents:
             request.kind === 'correction'
               ? events
@@ -731,12 +800,16 @@ export class AttendanceRequestsService {
     dto: ReviewAttendanceRequestDto,
   ) {
     let kind: AttendanceNotificationKind = 'leave';
+    let change: Awaited<ReturnType<typeof approveShiftChange>> = {};
     const result = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const [row] = await tx
         .select({
           request: attendanceRequest,
           userId: attendanceEmployee.userId,
+          counterpartUserId: sql<string | null>`(SELECT counterpart.user_id
+            FROM ${attendanceEmployee} counterpart
+            WHERE counterpart.id = ${attendanceRequest.counterpartEmployeeId})`,
         })
         .from(attendanceRequest)
         .innerJoin(
@@ -752,6 +825,7 @@ export class AttendanceRequestsService {
       if (!row) throw notFoundError();
       await assertIndependentReview(tx, actor, 'attendanceRequest', [
         row.userId,
+        ...(row.counterpartUserId ? [row.counterpartUserId] : []),
       ]);
       const { request } = row;
       kind =
@@ -762,10 +836,16 @@ export class AttendanceRequestsService {
         await assertNoParentalReturn(tx, request.id);
         return this.reviewCancellation(tx, actor, request, dto);
       }
-      if (request.status !== 'pending')
+      if (request.status === 'counterpartPending' && dto.status === 'approved')
+        throw conflictError('swapCounterpartPending');
+      if (
+        !pendingShiftChangeStatuses.some((status) => status === request.status)
+      )
         throw conflictError('requestAlreadyReviewed');
       const reason = reviewReasonOf(dto);
-      if (dto.status === 'approved') {
+      if (dto.status === 'approved' && isShiftChange(request.kind))
+        change = await approveShiftChange(tx, actor, this.shifts, request);
+      else if (dto.status === 'approved') {
         await this.assertRequestPayrollUnlocked(tx, request);
         if (request.kind === 'overtime')
           await this.approveOvertime(tx, actor, request, dto);
@@ -791,7 +871,48 @@ export class AttendanceRequestsService {
       return result;
     });
     this.notifyReviewed(actor, result, kind, dto.status);
+    this.notifyShiftChange(actor, result, dto.status, change);
     return result;
+  }
+
+  private notifyShiftChange(
+    actor: AttendanceActor,
+    request: AttendanceRequestRow,
+    status: AttendanceRequestReviewedEvent['status'],
+    {
+      openShift,
+      rejected = [],
+      release,
+    }: Awaited<ReturnType<typeof approveShiftChange>>,
+  ) {
+    if (request.kind === 'swap')
+      this.notifyReviewed(
+        actor,
+        {
+          ...request,
+          employeeId: request.counterpartEmployeeId!,
+          startsAt: request.counterpartStartsAt!,
+          endsAt: request.counterpartEndsAt!,
+        },
+        'swap',
+        status,
+      );
+    for (const claim of rejected)
+      this.notifyReviewed(actor, claim, 'claim', 'rejected');
+    if (release)
+      this.events.emit(SHIFT_RELEASE_FILLED_EVENT, {
+        organizationId: release.organizationId,
+        employeeId: release.employeeId,
+        claimantEmployeeId: request.employeeId,
+        startsAt: release.startsAt,
+        endsAt: release.endsAt,
+      } satisfies ShiftReleaseFilledEvent);
+    if (openShift)
+      this.events.emit(OPEN_SHIFTS_ADDED_EVENT, {
+        organizationId: actor.organizationId,
+        addedByUserId: actor.userId,
+        shifts: [{ ...openShift, releasedByEmployeeId: request.employeeId }],
+      } satisfies OpenShiftsAddedEvent);
   }
 
   reviewBatch(
@@ -1651,7 +1772,33 @@ export class AttendanceRequestsService {
     });
   }
 
+  private async withdrawShiftChange(
+    tx: Transaction,
+    actor: AttendanceActor,
+    request: AttendanceRequestRow,
+  ) {
+    // 已核准讓出、還沒人接手的班仍是自己的，收回不用再審
+    if (request.kind === 'release' && request.status === 'approved') {
+      const rejected = await closeOpenShift(tx, actor, request.openShiftId!);
+      await writeAudit(tx, actor, 'request.withdraw', request.id, {
+        status: 'cancelled',
+      });
+      return rejected;
+    }
+    if (!pendingShiftChangeStatuses.some((status) => status === request.status))
+      throw conflictError('requestAlreadyReviewed');
+    await tx
+      .update(attendanceRequest)
+      .set({ status: 'withdrawn' })
+      .where(eq(attendanceRequest.id, request.id));
+    await writeAudit(tx, actor, 'request.withdraw', request.id, {
+      status: 'withdrawn',
+    });
+    return [];
+  }
+
   async withdraw(actor: AttendanceActor, id: string) {
+    let rejectedClaims: AttendanceRequestRow[] = [];
     const cancellation = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const employee = await requireEmployee(actor, tx);
@@ -1662,10 +1809,17 @@ export class AttendanceRequestsService {
           and(
             eq(attendanceRequest.id, id),
             eq(attendanceRequest.organizationId, actor.organizationId),
-            eq(attendanceRequest.employeeId, employee.id),
+            or(
+              eq(attendanceRequest.employeeId, employee.id),
+              eq(attendanceRequest.counterpartEmployeeId, employee.id),
+            ),
           ),
         );
       if (!row) throw notFoundError();
+      if (isShiftChange(row.kind)) {
+        rejectedClaims = await this.withdrawShiftChange(tx, actor, row);
+        return null;
+      }
       await assertNoParentalReturn(tx, row.id);
       if (
         row.status !== 'pending' &&
@@ -1690,6 +1844,8 @@ export class AttendanceRequestsService {
     });
     if (cancellation)
       this.notifySubmitted(cancellation, cancellationKindOf(cancellation));
+    for (const claim of rejectedClaims)
+      this.notifyReviewed(actor, claim, 'claim', 'rejected');
     return { id };
   }
 

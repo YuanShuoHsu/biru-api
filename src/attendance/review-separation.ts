@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { type Column, type SQL, and, eq, or, sql } from 'drizzle-orm';
 
 import { isAuthorized } from '../auth/permissions.js';
 import { member } from '../db/schema/organizations.js';
@@ -70,6 +70,27 @@ export const assertIndependentReview = async (
     ])
   )
     throw forbiddenError(code);
+};
+
+// 與 assertIndependentReview 相同的規則，給清單與待審件數用；當事人最多兩位，所以其他有權限的人有兩位以上時一定還有人能審
+export const independentReviewSql = (
+  actorUserId: string,
+  reviewers: string[],
+  involvedUserIds: Column[],
+): SQL<boolean> => {
+  const others = reviewers.filter((userId) => userId !== actorUserId);
+  if (!others.length) return sql<boolean>`true`;
+
+  const uninvolved = and(
+    ...involvedUserIds.map(
+      (userId) => sql`${userId} IS DISTINCT FROM ${actorUserId}`,
+    ),
+  );
+  const allowed =
+    others.length === 1
+      ? or(uninvolved, ...involvedUserIds.map((id) => eq(id, others[0])))
+      : uninvolved;
+  return sql<boolean>`COALESCE(${allowed}, false)`;
 };
 
 export const selfReviewAllowance = async (

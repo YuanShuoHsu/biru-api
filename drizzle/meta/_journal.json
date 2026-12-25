@@ -2882,29 +2882,36 @@
     {
       "idx": 411,
       "version": "7",
-      "when": 1798134517895,
-      "tag": "0411_customer_serial",
+      "when": 1798123358893,
+      "tag": "0411_shift_changes",
       "breakpoints": true
     },
     {
       "idx": 412,
       "version": "7",
-      "when": 1798134990170,
-      "tag": "0412_customer_milestone",
+      "when": 1798134517895,
+      "tag": "0412_customer_serial",
       "breakpoints": true
     },
     {
       "idx": 413,
       "version": "7",
-      "when": 1798135545973,
-      "tag": "0413_leaderboard_settlement",
+      "when": 1798134990170,
+      "tag": "0413_customer_milestone",
       "breakpoints": true
     },
     {
       "idx": 414,
       "version": "7",
+      "when": 1798135545973,
+      "tag": "0414_leaderboard_settlement",
+      "breakpoints": true
+    },
+    {
+      "idx": 415,
+      "version": "7",
       "when": 1798136123468,
-      "tag": "0414_customer_reward",
+      "tag": "0415_customer_reward",
       "breakpoints": true
     }
   ]

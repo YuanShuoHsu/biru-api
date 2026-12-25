@@ -1,5 +1,5 @@
 {
-  "id": "d20419b0-77d3-46c4-8791-85621d4e279b",
+  "id": "f3c26684-5f43-4963-9b76-091d5009c179",
   "prevId": "9b5e0942-e18d-4644-8dd4-db5a4ad69ce2",
   "version": "7",
   "dialect": "postgresql",
@@ -2300,6 +2300,42 @@
           "primaryKey": false,
           "notNull": false
         },
+        "counterpart_employee_id": {
+          "name": "counterpart_employee_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterpart_shift_id": {
+          "name": "counterpart_shift_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterpart_starts_at": {
+          "name": "counterpart_starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterpart_ends_at": {
+          "name": "counterpart_ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterpart_agreed_at": {
+          "name": "counterpart_agreed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "open_shift_id": {
+          "name": "open_shift_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reviewed_at": {
           "name": "reviewed_at",
           "type": "timestamp with time zone",
@@ -2392,6 +2428,51 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "attendance_request_counterpart_idx": {
+          "name": "attendance_request_counterpart_idx",
+          "columns": [
+            {
+              "expression": "counterpart_employee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attendance_request_counterpart_shift_idx": {
+          "name": "attendance_request_counterpart_shift_idx",
+          "columns": [
+            {
+              "expression": "counterpart_shift_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attendance_request_open_shift_idx": {
+          "name": "attendance_request_open_shift_idx",
+          "columns": [
+            {
+              "expression": "open_shift_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2459,6 +2540,45 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "attendance_request_counterpart_employee_id_attendance_employee_id_fk": {
+          "name": "attendance_request_counterpart_employee_id_attendance_employee_id_fk",
+          "tableFrom": "attendance_request",
+          "tableTo": "attendance_employee",
+          "columnsFrom": [
+            "counterpart_employee_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "attendance_request_counterpart_shift_id_attendance_shift_id_fk": {
+          "name": "attendance_request_counterpart_shift_id_attendance_shift_id_fk",
+          "tableFrom": "attendance_request",
+          "tableTo": "attendance_shift",
+          "columnsFrom": [
+            "counterpart_shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "attendance_request_open_shift_id_attendance_open_shift_id_fk": {
+          "name": "attendance_request_open_shift_id_attendance_open_shift_id_fk",
+          "tableFrom": "attendance_request",
+          "tableTo": "attendance_open_shift",
+          "columnsFrom": [
+            "open_shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2472,6 +2592,10 @@
         "attendance_request_revocation": {
           "name": "attendance_request_revocation",
           "value": "\"attendance_request\".\"revocation_status\" IS NULL AND \"attendance_request\".\"revocation_reason\" IS NULL AND \"attendance_request\".\"revocation_requested_by\" IS NULL OR \"attendance_request\".\"kind\" = 'overtime' AND \"attendance_request\".\"revocation_status\" IS NOT NULL AND \"attendance_request\".\"revocation_status\" IN ('pending', 'approved', 'rejected') AND \"attendance_request\".\"revocation_reason\" IS NOT NULL AND \"attendance_request\".\"revocation_requested_by\" IS NOT NULL"
+        },
+        "attendance_request_counterpart": {
+          "name": "attendance_request_counterpart",
+          "value": "num_nonnulls(\"attendance_request\".\"counterpart_employee_id\", \"attendance_request\".\"counterpart_shift_id\", \"attendance_request\".\"counterpart_starts_at\", \"attendance_request\".\"counterpart_ends_at\") IN (0, 4)"
         }
       },
       "isRLSEnabled": true
@@ -21355,8 +21479,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.customer_serial": {
-      "name": "customer_serial",
+    "public.attendance_open_shift": {
+      "name": "attendance_open_shift",
       "schema": "",
       "columns": {
         "id": {
@@ -21369,89 +21493,96 @@
           "name": "organization_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "serial": {
-          "name": "serial",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
-        "user_id": {
-          "name": "user_id",
+        "shift_id": {
+          "name": "shift_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "timestamp",
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day_kind": {
+          "name": "day_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "now()"
+          "default": "'open'"
         },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         }
       },
       "indexes": {
-        "customerSerial_organizationId_serial_idx": {
-          "name": "customerSerial_organizationId_serial_idx",
+        "attendance_open_shift_org_start_idx": {
+          "name": "attendance_open_shift_org_start_idx",
           "columns": [
             {
-              "expression": "COALESCE(\"organization_id\", '')",
+              "expression": "organization_id",
+              "isExpression": false,
               "asc": true,
-              "isExpression": true,
               "nulls": "last"
             },
             {
-              "expression": "serial",
+              "expression": "starts_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "customerSerial_userId_organizationId_idx": {
-          "name": "customerSerial_userId_organizationId_idx",
+        "attendance_open_shift_shift_uidx": {
+          "name": "attendance_open_shift_shift_uidx",
           "columns": [
             {
-              "expression": "user_id",
+              "expression": "shift_id",
               "isExpression": false,
               "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "COALESCE(\"organization_id\", '')",
-              "asc": true,
-              "isExpression": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
+          "where": "\"attendance_open_shift\".\"status\" = 'open'",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "customer_serial_organization_id_organization_id_fk": {
-          "name": "customer_serial_organization_id_organization_id_fk",
-          "tableFrom": "customer_serial",
+        "attendance_open_shift_organization_id_organization_id_fk": {
+          "name": "attendance_open_shift_organization_id_organization_id_fk",
+          "tableFrom": "attendance_open_shift",
           "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
@@ -21459,15 +21590,28 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "customer_serial_user_id_user_id_fk": {
-          "name": "customer_serial_user_id_user_id_fk",
-          "tableFrom": "customer_serial",
-          "tableTo": "user",
+        "attendance_open_shift_shift_id_attendance_shift_id_fk": {
+          "name": "attendance_open_shift_shift_id_attendance_shift_id_fk",
+          "tableFrom": "attendance_open_shift",
+          "tableTo": "attendance_shift",
           "columnsFrom": [
-            "user_id"
+            "shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "attendance_open_shift_team_id_team_id_fk": {
+          "name": "attendance_open_shift_team_id_team_id_fk",
+          "tableFrom": "attendance_open_shift",
+          "tableTo": "team",
+          "columnsFrom": [
+            "team_id"
           ],
           "columnsTo": [
             "id"
@@ -21480,9 +21624,13 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "customer_serial_serial_positive": {
-          "name": "customer_serial_serial_positive",
-          "value": "\"customer_serial\".\"serial\" > 0"
+        "attendance_open_shift_interval": {
+          "name": "attendance_open_shift_interval",
+          "value": "\"attendance_open_shift\".\"ends_at\" > \"attendance_open_shift\".\"starts_at\""
+        },
+        "attendance_open_shift_status": {
+          "name": "attendance_open_shift_status",
+          "value": "\"attendance_open_shift\".\"status\" IN ('open', 'filled', 'closed')"
         }
       },
       "isRLSEnabled": true
@@ -21505,7 +21653,10 @@
       "values": [
         "correction",
         "leave",
-        "overtime"
+        "overtime",
+        "swap",
+        "release",
+        "claim"
       ]
     },
     "public.attendance_request_status": {
@@ -21517,7 +21668,8 @@
         "rejected",
         "withdrawn",
         "cancellationPending",
-        "cancelled"
+        "cancelled",
+        "counterpartPending"
       ]
     },
     "public.audit_action": {

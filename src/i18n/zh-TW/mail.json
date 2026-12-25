@@ -130,7 +130,10 @@
       "cancellation": "撤假",
       "overtimeCancellation": "加班取消",
       "extraWork": "排班外時數",
-      "parentalReturn": "提前復職"
+      "parentalReturn": "提前復職",
+      "swap": "換班",
+      "release": "讓班",
+      "claim": "認領空班"
     },
     "results": {
       "approved": "已核准",
@@ -166,8 +169,27 @@
       "intro": "{employeeName} 不同意撤銷在 {organizationName} 的加班（{period}），請照原本的加班安排。",
       "action": "查看申請"
     },
+    "swap_requested": {
+      "subject": "{organizationName}：{employeeName} 想和您換班",
+      "title": "要和 {employeeName} 換班嗎？",
+      "intro": "{employeeName} 想用自己 {offeredPeriod} 的班，換您在 {organizationName} {period} 的班。您同意後會再由主管審核；不同意或沒有回覆，就照原本的班表。",
+      "action": "前往回覆"
+    },
+    "release_approved": {
+      "subject": "{organizationName}：您的讓班申請已核准，開放同事認領",
+      "title": "已開放同事認領",
+      "intro": "{reviewerName} 已核准您讓出在 {organizationName} 的班（{period}），現在開放同事認領。有人接手前，這個班仍由您負責。",
+      "action": "查看申請紀錄"
+    },
+    "release_filled": {
+      "subject": "{organizationName}：您讓出的班已由 {employeeName} 接手",
+      "title": "您讓出的班已有人接手",
+      "intro": "{employeeName} 已接手您在 {organizationName} 讓出的班（{period}），這個班不再由您負責。",
+      "action": "查看我的班表"
+    },
     "reason": "審核說明：{reason}",
     "revocation_reason": "撤銷原因：{reason}",
+    "swap_reason": "換班原因：{reason}",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
@@ -183,6 +205,12 @@
     "title": "新的班表已發布",
     "intro": "{organizationName} 發布了您 {period} 的班表，共 {shiftCount} 個班。",
     "action": "查看我的班表"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}：{period} 有空班可以認領",
+    "title": "有空班可以認領",
+    "intro": "{organizationName} 在 {period} 有 {shiftCount} 個空班開放認領，由主管核准後排給您。",
+    "action": "查看空班"
   },
   "waitlist_notification": {
     "joined": {
@@ -537,6 +565,7 @@
     "allowances": "折讓：{count} 張，{amount}",
     "net": "淨額：{amount}（稅額 {tax}）",
     "no_sales": "本期沒有開立發票或折讓，仍須辦理零申報。",
+    "closed_store": "{organizationName} 在系統裡已停業。已向國稅局核備停業或註銷稅籍時，請到後台門市的「稅籍」頁填上日期，之後就不會再寄這封信。",
     "anomalies": "待處理異常：{count} 筆",
     "anomaly_item": "訂單 {orderNumber}：{kind}",
     "anomaly_kinds": {
