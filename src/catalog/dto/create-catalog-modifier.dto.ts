@@ -37,6 +37,7 @@ import {
 import {
   CATALOG_MEDIA_DESCRIPTION,
   CatalogMediaDto,
+  catalogMediaKey,
   MAX_CATALOG_MEDIA,
 } from './catalog-media.dto.js';
 import { normalizeServingTemperatures } from './create-catalog-item.dto.js';
@@ -67,7 +68,7 @@ export class CreateCatalogModifierDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(MAX_CATALOG_MEDIA)
-  @ArrayUnique(({ image }: CatalogMediaDto) => image)
+  @ArrayUnique(catalogMediaKey)
   @ValidateNested({ each: true })
   @Type(() => CatalogMediaDto)
   media?: CatalogMediaDto[];

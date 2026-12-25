@@ -3,6 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsOptional } from 'class-validator';
 
 import { SWEPT_IMAGE_KINDS, type SweptImageKind } from '../image-url.js';
+import { MEDIA_FILE_TYPES, type MediaFileType } from '../media-file.js';
 
 export class ImageOrphanSweepDto {
   @ApiPropertyOptional({
@@ -14,8 +15,8 @@ export class ImageOrphanSweepDto {
 }
 
 class ImageOrphanKindDto {
-  @ApiProperty({ enum: SWEPT_IMAGE_KINDS })
-  kind: SweptImageKind;
+  @ApiProperty({ enum: [...SWEPT_IMAGE_KINDS, ...MEDIA_FILE_TYPES] })
+  kind: SweptImageKind | MediaFileType;
 
   scanned: number;
 

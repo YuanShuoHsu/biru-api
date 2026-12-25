@@ -1802,7 +1802,11 @@ describe('DeletedRecordsService 目錄資料', () => {
         ).map(({ id, menuItemId }) => [id, menuItemId]),
       );
 
-    const catalog = new CatalogService(db as unknown as DrizzleDB, {} as never);
+    const catalog = new CatalogService(
+      db as unknown as DrizzleDB,
+      {} as never,
+      {} as never,
+    );
     for (const id of items) {
       await db.insert(schema.offer).values({
         id: `offer-${id}`,
@@ -1939,6 +1943,7 @@ describe('DeletedRecordsService 目錄資料', () => {
     );
     await new CatalogService(
       db as unknown as DrizzleDB,
+      {} as never,
       {} as never,
     ).deleteItem('multi');
     expect(await linked()).toEqual([null, null, null, null]);
