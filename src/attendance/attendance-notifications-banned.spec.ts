@@ -278,6 +278,106 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
     expect(sendShiftsPublished).not.toHaveBeenCalled();
   });
 
+  it('讓班核准時說明這個班仍由本人負責，不只寫已核准', async () => {
+    await service.onReviewed({
+      ...subject('emp-amy'),
+      kind: 'release',
+      reviewerUserId: 'owner',
+      status: 'approved',
+      reason: '',
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledWith(
+      ['amy'],
+      expect.objectContaining({ body: 'push.shift_release_approved.body' }),
+    );
+    expect(sendAttendanceNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ direction: 'release_approved' }),
+    );
+  });
+
+  it('有人提出換班時通知對方，附上兩邊的時段與原因', async () => {
+    await client.exec(
+      `insert into attendance_employee (id, organization_id, user_id, hired_at) values
+         ('emp-owner', '${ORG}', 'owner', now() - interval '1 year')`,
+    );
+    const { startsAt, endsAt } = subject('emp-amy');
+    const offered = {
+      startsAt: new Date(now.getTime() + 3 * DAY),
+      endsAt: new Date(now.getTime() + 4 * DAY),
+    };
+
+    await service.onSwapRequested({
+      organizationId: ORG,
+      employeeId: 'emp-amy',
+      requesterEmployeeId: 'emp-owner',
+      startsAt,
+      endsAt,
+      offered,
+      reason: '看診',
+    });
+
+    expect(sendAttendanceNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        direction: 'swap_requested',
+        employeeName: 'Owner',
+        offered,
+        reason: '看診',
+        recipient: expect.objectContaining({ email: 'amy@example.com' }),
+        startsAt,
+      }),
+    );
+  });
+
+  it('讓出的班有人接手時通知原本的員工', async () => {
+    const { startsAt, endsAt } = subject('emp-amy');
+    await service.onReleaseFilled({
+      organizationId: ORG,
+      employeeId: 'emp-amy',
+      claimantEmployeeId: 'emp-banned',
+      startsAt,
+      endsAt,
+    });
+
+    expect(sendAttendanceNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        direction: 'release_filled',
+        employeeName: 'Banned',
+        recipient: expect.objectContaining({ email: 'amy@example.com' }),
+      }),
+    );
+  });
+
+  it('有空班時只通知該團隊的在職員工，略過讓出的人', async () => {
+    await client.exec(
+      `insert into attendance_employee (id, organization_id, user_id, hired_at, terminated_at) values
+         ('emp-lapsed', '${ORG}', 'lapsed', now() - interval '1 year', null),
+         ('emp-owner', '${ORG}', 'owner', now() - interval '1 year', now() - interval '1 day');
+       insert into team (id, name, organization_id, created_at) values ('bar', '吧台', '${ORG}', now());
+       insert into team_member (id, team_id, user_id, created_at) values
+         ('t-lapsed', 'bar', 'lapsed', now()), ('t-owner', 'bar', 'owner', now())`,
+    );
+    const startsAt = new Date(now.getTime() + DAY);
+
+    await service.onOpenShiftsAdded({
+      organizationId: ORG,
+      addedByUserId: 'boss',
+      shifts: [
+        { teamId: 'bar', startsAt },
+        { teamId: null, releasedByEmployeeId: 'emp-amy', startsAt },
+      ],
+    });
+
+    expect(sendShiftsPublished).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        announcement: 'open_shifts_available',
+        path: '/attendance/mine/open-shifts?organization=biru',
+        recipient: expect.objectContaining({ email: 'lapsed@example.com' }),
+        shiftCount: '2',
+      }),
+    );
+  });
+
   it('特休通知是法定告知，停權中的員工照樣寄', async () => {
     await client.query('update attendance_employee set hired_at = $1', [
       new Date(now.getTime() - 200 * DAY),

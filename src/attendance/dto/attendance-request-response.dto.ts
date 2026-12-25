@@ -1,7 +1,11 @@
 import {
   ATTENDANCE_DAY_KINDS,
   type AttendanceDayKind,
+  attendanceRequestKind,
+  attendanceRequestStatus,
+  OPEN_SHIFT_STATUSES,
   OVERTIME_REVOCATION_STATUSES,
+  type OpenShiftStatus,
   type OvertimeRevocationStatus,
   STATUTORY_LEAVE_KINDS,
   type StatutoryLeaveKind,
@@ -30,28 +34,15 @@ export class AttendanceRequestResponseDto {
   @ApiProperty() employeeEmail: string;
   @ApiPropertyOptional() shiftId: string | null;
   @ApiProperty({
-    enum: ['correction', 'leave', 'overtime'],
+    enum: attendanceRequestKind.enumValues,
     enumName: 'AttendanceRequestKind',
   })
-  kind: 'correction' | 'leave' | 'overtime';
+  kind: (typeof attendanceRequestKind.enumValues)[number];
   @ApiProperty({
-    enum: [
-      'pending',
-      'approved',
-      'rejected',
-      'withdrawn',
-      'cancellationPending',
-      'cancelled',
-    ],
+    enum: attendanceRequestStatus.enumValues,
     enumName: 'AttendanceRequestStatus',
   })
-  status:
-    | 'pending'
-    | 'approved'
-    | 'rejected'
-    | 'withdrawn'
-    | 'cancellationPending'
-    | 'cancelled';
+  status: (typeof attendanceRequestStatus.enumValues)[number];
   @ApiProperty() startsAt: Date;
   @ApiProperty() endsAt: Date;
   @ApiProperty() reason: string;
@@ -65,6 +56,29 @@ export class AttendanceRequestResponseDto {
   revocationStatus: OvertimeRevocationStatus | null;
   @ApiPropertyOptional() revocationReason: string | null;
   @ApiPropertyOptional() revocationRequestedBy: string | null;
+  @ApiPropertyOptional() counterpartEmployeeId: string | null;
+  @ApiPropertyOptional({ description: '換班的對象' })
+  counterpartEmployeeName: string | null;
+  @ApiProperty({ description: '在「我的申請單」裡，自己是被邀請換班的一方' })
+  isCounterpart: boolean;
+  @ApiProperty({
+    description: '自己能不能審核：不是當事人，或店裡沒有其他人能審',
+  })
+  reviewable: boolean;
+  @ApiPropertyOptional() counterpartShiftId: string | null;
+  @ApiPropertyOptional({ description: '對方要換過來的班' })
+  counterpartStartsAt: Date | null;
+  @ApiPropertyOptional() counterpartEndsAt: Date | null;
+  @ApiPropertyOptional() counterpartAgreedAt: Date | null;
+  @ApiPropertyOptional() openShiftId: string | null;
+  @ApiPropertyOptional({
+    description:
+      '讓出或認領的空班：open 等人接手、filled 已有人接手、closed 不再開放',
+    enum: OPEN_SHIFT_STATUSES,
+    enumName: 'OpenShiftStatus',
+    nullable: true,
+  })
+  openShiftStatus: OpenShiftStatus | null;
   @ApiPropertyOptional() leaveTypeId: string | null;
   @ApiPropertyOptional() leaveTypeName: string | null;
   @ApiPropertyOptional({
@@ -118,6 +132,10 @@ export class AttendanceRequestRecordResponseDto extends OmitType(
     'shiftEndsAt',
     'shiftDayKind',
     'originalEvents',
+    'counterpartEmployeeName',
+    'openShiftStatus',
+    'isCounterpart',
+    'reviewable',
   ] as const,
 ) {}
 

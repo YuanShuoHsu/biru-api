@@ -9,7 +9,10 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { MailsService } from '../mails/mails.service.js';
 
 import { InvoiceNotificationsService } from './invoice-notifications.service.js';
-import { InvoicePeriodReportService } from './invoice-period-report.service.js';
+import {
+  InvoicePeriodReportService,
+  type TaxpayerStore,
+} from './invoice-period-report.service.js';
 
 describe('InvoiceNotificationsService.notifyFilingReminder', () => {
   let client: PGlite;
@@ -46,6 +49,9 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
          ('closedWithRefund', 'ClosedWithRefund', 'closed-with-refund', '2026-01-01T00:00:00', '2026-10-20T02:00:00', 'TW', '桃園市', '大園區', '中正東路一段'),
          ('justBefore', 'JustBefore', 'just-before', '2026-12-31T15:59:59', null, 'TW', '桃園市', '大園區', '中正東路一段'),
          ('later', 'Later', 'later', '2026-12-31T16:00:00', null, 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into organization_invoice_setting (organization_id, tax_suspended_from, tax_deregistered_on) values
+         ('closedBefore', '2026-10-31', null),
+         ('closedWithRefund', null, '2026-10-20');
        insert into "user" (id, name, email, first_name, lang, banned) values
          ('owner', 'owner', 'owner@example.com', 'owner', 'zh-TW', false),
          ('platformAdmin', 'platformAdmin', 'platformAdmin@example.com', 'platformAdmin', 'en', false),
@@ -101,6 +107,7 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
     expect(await service.notifyFilingReminder(now)).toBe(8);
 
     expect(sentTo('owner@example.com')).toEqual({
+      closedInSystem: false,
       recipient: { email: 'owner@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
       currency: 'TWD',
@@ -151,7 +158,7 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
     );
   });
 
-  it('期內營業過的門市都寄，期初前已歇業且期內沒有發票異動、或期末後才建立的門市不寄', async () => {
+  it('期內須申報的門市都寄，整期核備停業且沒有發票異動、或期末後才建立的門市不寄', async () => {
     await service.notifyFilingReminder(now);
 
     expect(sentTo('closedDuringOwner@example.com')).toBeDefined();
@@ -161,12 +168,79 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
     expect(sentTo('laterOwner@example.com')).toBeUndefined();
   });
 
-  it('期初前已歇業、但期內開了折讓的門市仍寄', async () => {
+  it('期初前已註銷稅籍、但期內開了折讓的門市仍寄', async () => {
     await service.notifyFilingReminder(now);
 
     expect(
       sentTo('closedWithRefundOwner@example.com')?.report.allowances,
     ).toEqual(expect.objectContaining({ count: 1, amount: 105 }));
+  });
+
+  it.each([
+    ['沒填日期', {}, true],
+    ['期初前停業、未復業', { suspended: '2026-10-31' }, false],
+    ['期初當天停業', { suspended: '2026-11-01' }, true],
+    ['期內復業', { suspended: '2026-08-01', resumed: '2026-12-31' }, true],
+    ['期末後才復業', { suspended: '2026-08-01', resumed: '2027-01-01' }, false],
+    ['復業後又停業', { suspended: '2026-10-01', resumed: '2026-05-01' }, false],
+    ['期初前註銷', { deregistered: '2026-10-31' }, false],
+    ['期內註銷', { deregistered: '2026-11-01' }, true],
+  ] as [
+    string,
+    { deregistered?: string; resumed?: string; suspended?: string },
+    boolean,
+  ][])(
+    '依稅籍日期判斷，不看系統裡有沒有停業：%s',
+    async (_, { deregistered, resumed, suspended }, expected) => {
+      await client.query(
+        `insert into organization_invoice_setting (organization_id, tax_suspended_from, tax_resumed_on, tax_deregistered_on) values ('quiet', $1, $2, $3)`,
+        [suspended ?? null, resumed ?? null, deregistered ?? null],
+      );
+      await client.query(
+        `update organization set closed_at = '2026-10-20' where id = 'quiet'`,
+      );
+      try {
+        await service.notifyFilingReminder(now);
+      } finally {
+        await client.exec(
+          `delete from organization_invoice_setting where organization_id = 'quiet';
+           update organization set closed_at = null where id = 'quiet';`,
+        );
+      }
+
+      expect(sentTo('quietOwner@example.com')?.closedInSystem).toBe(
+        expected || undefined,
+      );
+    },
+  );
+
+  it('同一位店主同統編的門市合寄一封，不併入別人的門市', async () => {
+    await client.exec(
+      `insert into organization_invoice_setting (organization_id, tax_id) values
+         ('org', '22099131'), ('missing', '22099131'), ('quiet', '22099131');
+       insert into member (id, organization_id, user_id, role, created_at) values
+         ('both', 'missing', 'owner', 'owner', now());`,
+    );
+    try {
+      expect(await service.notifyFilingReminder(now)).toBe(8);
+      expect(
+        await service.notifyFilingReminder(new Date('2027-01-02T01:00:00Z')),
+      ).toBe(0);
+    } finally {
+      await client.exec(
+        `delete from organization_invoice_setting where tax_id is not null;
+         delete from member where id = 'both';`,
+      );
+    }
+
+    expect(sentTo('owner@example.com')).toMatchObject({
+      organizationName: 'Missing、Biru',
+      report: {
+        issued: { count: 1 },
+        anomalies: [{ organizationSlug: 'missing' }],
+      },
+    });
+    expect(sentTo('quietOwner@example.com')?.organizationName).toBe('Quiet');
   });
 
   it('不在單數月時寄最近一個已結束的期別', async () => {
@@ -240,10 +314,10 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
       db,
       { sendInvoiceFilingReminder } as unknown as MailsService,
       {
-        getInvoicePeriodReport: (organizationId: string, period: string) =>
-          organizationId === 'org'
+        getInvoicePeriodReport: (stores: TaxpayerStore[], period: string) =>
+          stores[0].id === 'org'
             ? Promise.reject(new Error('query failed'))
-            : reports.getInvoicePeriodReport(organizationId, period),
+            : reports.getInvoicePeriodReport(stores, period),
       } as unknown as InvoicePeriodReportService,
     );
     const logged = vi
@@ -253,7 +327,7 @@ describe('InvoiceNotificationsService.notifyFilingReminder', () => {
     expect(await failing.notifyFilingReminder(now)).toBe(6);
     expect(sentTo('owner@example.com')).toBeUndefined();
     expect(sentTo('quietOwner@example.com')).toBeDefined();
-    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(2);
     logged.mockRestore();
   });
 });

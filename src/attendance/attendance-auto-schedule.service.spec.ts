@@ -149,7 +149,7 @@ describe('AttendanceAutoScheduleService', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(at('2026-03-02', '10:00')));
     await client.exec(
-      `delete from attendance_request; delete from attendance_shift; delete from attendance_shift_draft;
+      `delete from attendance_request; delete from attendance_open_shift; delete from attendance_shift; delete from attendance_shift_draft;
        delete from attendance_audit; delete from payroll_statement; delete from attendance_availability;
        delete from attendance_availability_exception; delete from team_member; delete from attendance_employee;
        delete from statutory_holiday where date <> '2026-01-01';
@@ -242,7 +242,7 @@ describe('AttendanceAutoScheduleService', () => {
     ]);
   });
 
-  it('缺人草稿列在清單，可以改時段，指派員工後才能發布', async () => {
+  it('缺人草稿列在清單，可以改時段，指派員工後當一般班次發布', async () => {
     const { shortStaffed } = await schedule();
     const [{ id }] = shortStaffed;
 
@@ -252,10 +252,6 @@ describe('AttendanceAutoScheduleService', () => {
       employeeName: null,
       teamName: '吧台',
     });
-    await expect(
-      drafts.publishDrafts(actor, { ids: [id!] }),
-    ).rejects.toMatchObject({ response: { code: 'employeeNotEnabled' } });
-
     await drafts.updateDraft(actor, id!, {
       startsAt: at(WEEK, '10:00'),
       endsAt: at(WEEK, '17:00'),
@@ -275,6 +271,30 @@ describe('AttendanceAutoScheduleService', () => {
     expect(
       await drafts.publishDrafts(actor, { ids: [id!], dryRun: true }),
     ).toHaveLength(1);
+  });
+
+  it('缺人草稿發布後開放認領，重排時不再當成缺人', async () => {
+    const { shortStaffed } = await schedule();
+    expect(
+      await drafts.publishDrafts(actor, { ids: [shortStaffed[0].id!] }),
+    ).toEqual([]);
+    expect(
+      await rows(
+        'select shift_id, team_id, status, starts_at from attendance_open_shift',
+      ),
+    ).toEqual([
+      {
+        shift_id: null,
+        team_id: 'bar',
+        status: 'open',
+        starts_at: shortStaffed[0].startsAt,
+      },
+    ]);
+
+    const again = await schedule(true);
+    expect(again.shortStaffed.map(({ startsAt }) => startsAt)).toEqual(
+      shortStaffed.slice(1).map(({ startsAt }) => startsAt),
+    );
   });
 
   it('已排的班次和草稿算進人力，不重複排同一天', async () => {
