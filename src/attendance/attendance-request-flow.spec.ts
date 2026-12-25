@@ -818,7 +818,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
         {
           action: 'overtime.revocationReview',
           actor_id: 'amy',
-          changes: { status: 'approved' },
+          changes: { revocationStatus: 'approved' },
         },
       ]);
       const { id: retry } = await beforeShift();

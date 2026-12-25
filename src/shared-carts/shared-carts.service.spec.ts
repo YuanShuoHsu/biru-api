@@ -1203,7 +1203,8 @@ describe('SharedCartsService', () => {
             (await service.findCurrent(SLUG, null, cookiesOf(requester.issued)))
               .cart,
           ),
-        ).not.toContain(cart.code!);
+          // 連引號一起比對，隨機編號剛好含有這幾碼才不會誤判
+        ).not.toContain(JSON.stringify(cart.code));
     });
 
     it('refuses the old code when a reject rotates it during the join', async () => {

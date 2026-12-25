@@ -1939,7 +1939,9 @@ export class AttendanceRequestsService {
           status: status === 'approved' ? 'cancelled' : 'approved',
         })
         .where(eq(attendanceRequest.id, id));
-      await writeAudit(tx, actor, 'overtime.revocationReview', id, { status });
+      await writeAudit(tx, actor, 'overtime.revocationReview', id, {
+        revocationStatus: status,
+      });
       return row;
     });
     this.events.emit(OVERTIME_REVOCATION_REVIEWED_EVENT, {
