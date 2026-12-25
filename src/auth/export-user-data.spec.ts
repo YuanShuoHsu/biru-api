@@ -173,6 +173,10 @@ describe('POST /export-user-data', () => {
       [ann, bo],
     );
     await client.query(
+      `insert into customer_milestone (id, serial, user_id, order_id, reached_at) values ('ann-milestone', 1, $1, 'ann-order', '2026-03-01')`,
+      [ann],
+    );
+    await client.query(
       `insert into account (id, account_id, provider_id, user_id, access_token, refresh_token, id_token, updated_at)
        values ('ann-google', 'google-sub', 'google', $1, 'google-access-token', 'google-refresh-token', 'google-id-token', now())`,
       [ann],
@@ -367,6 +371,7 @@ describe('POST /export-user-data', () => {
         { fromTier: 'starter', toTier: 'bronze', reason: 'qualified' },
       ],
       customerSerials: [{ organizationId: null, serial: 1 }],
+      customerMilestones: [{ orderId: 'ann-order', serial: 1 }],
       coupons: [],
       waitlistTickets: [],
       reservations: [{ id: 'ann-reservation', partySize: 2, name: 'Ann' }],

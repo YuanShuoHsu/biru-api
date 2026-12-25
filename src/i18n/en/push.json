@@ -121,5 +121,13 @@
   "staff_reservation_slip_voided": {
     "title": "{organizationName}: Remove a reserved sign",
     "body": "The {time} reservation at table {tableNumbers} has changed. Please take the reserved sign off the table. If a new slip is needed, the invoice printer prints it automatically."
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}: customer no. {serial}",
+    "body": "Order {orderNumber} is customer no. {serial} for {scopes}. You can celebrate with them now."
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}: customer no. {serial} is close",
+    "body": "{remaining} more new customers until no. {serial} for {scopes}. Get ready to celebrate."
   }
 }

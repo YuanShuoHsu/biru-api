@@ -121,5 +121,13 @@
   "staff_reservation_slip_voided": {
     "title": "{organizationName}：请收掉预约席牌",
     "body": "{tableNumbers} 号桌 {time} 的订位有变动，请收掉桌上的预约席牌。需要新的小单时，发票机会自动打印。"
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}：第 {serial} 位顾客",
+    "body": "{orderNumber} 号订单的客人是{scopes}的第 {serial} 位顾客，可以当场颁奖。"
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}：快到第 {serial} 位顾客了",
+    "body": "{scopes}再 {remaining} 位新顾客就是第 {serial} 位，请准备颁奖。"
   }
 }

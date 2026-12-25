@@ -605,7 +605,10 @@ export class EcpayOrderRefundService {
         .set({ status: 'settled' })
         .where(eq(refund.id, claimed.id));
 
-      if (plan.isFull) await syncCustomerSerials(tx, [{ sellerId, userId }]);
+      if (plan.isFull)
+        await syncCustomerSerials(tx, [
+          { id: claimed.orderId, sellerId, userId },
+        ]);
 
       return true;
     });

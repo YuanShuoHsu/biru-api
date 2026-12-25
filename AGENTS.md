@@ -84,7 +84,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/reservations/`：線上訂位、報到入座與未到記點；桌位與併桌組合在 `src/dining-tables/`
 - `src/shared-carts/`：前台多人共享點餐：發起、申請加入與核准、共同編輯與結帳
 - `src/coupons/`：優惠券、使用者錢包（`userCoupon`）、領取／發放／兌換
-- `src/customer-serials/`：顧客序號（第幾位顧客）：發號、收回與 `users/me/customer-serials`
+- `src/customer-serials/`：顧客序號（第幾位顧客）：發號、收回、里程碑（10 的次方）紀錄與 `users/me/customer-serials`
 - `src/points/`：會員點數交易、兌換、全品牌點數規則
 - `src/prepaid-plans/`：預購券（寄杯、餐券）：方案、購買、發行、核銷、退券與綠界票券通知
 - `src/promotions/`：自動促銷：平台管理員設定的品項折扣（會員限定、每週時段），門市只能查看

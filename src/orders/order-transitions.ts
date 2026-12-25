@@ -85,6 +85,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   },
   {
     cashOnly: true,
+    changesCustomerSerial: true,
     direction: 'revert',
     extraSet: () => ({
       amountPerPoint: null,

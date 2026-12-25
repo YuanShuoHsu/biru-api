@@ -55,6 +55,11 @@ export class LeaderboardQueryDto extends PickType(PaginationQueryDto, [
   period?: string;
 }
 
+export class LeaderboardMilestoneQueryDto extends PickType(
+  LeaderboardQueryDto,
+  ['scope', 'organizationSlug'] as const,
+) {}
+
 export class MyLeaderboardQueryDto extends OmitType(LeaderboardQueryDto, [
   'board',
   'limit',

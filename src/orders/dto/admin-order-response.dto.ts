@@ -1,6 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import type { RefundChannel } from '../../db/schema/refunds.js';
+
+import { CustomerMilestoneDto } from '../../customer-serials/dto/customer-milestone.dto.js';
 
 import { OrderResponseDto } from './order-response.dto.js';
 import { OrderTransitionDto } from './order-transition.dto.js';
@@ -8,6 +10,13 @@ import { OrderTransitionDto } from './order-transition.dto.js';
 export class AdminOrderResponseDto extends OrderResponseDto {
   @ApiProperty({ isArray: true, type: OrderTransitionDto })
   availableTransitions: OrderTransitionDto[];
+
+  @ApiPropertyOptional({
+    description:
+      '這張訂單取餐完成時達到的顧客里程碑，可以當場頒獎；沒有就是空陣列或不帶',
+    type: [CustomerMilestoneDto],
+  })
+  customerMilestones?: CustomerMilestoneDto[];
 
   @ApiProperty({
     description:

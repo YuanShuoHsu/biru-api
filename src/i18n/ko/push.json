@@ -121,5 +121,13 @@
   "staff_reservation_slip_voided": {
     "title": "{organizationName}: 예약석 안내판을 치워 주세요",
     "body": "{time} {tableNumbers}번 테이블 예약이 변경되었습니다. 테이블의 예약석 안내판을 치워 주세요. 새 전표가 필요하면 영수증 프린터에서 자동으로 인쇄됩니다."
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}: {serial}번째 고객",
+    "body": "{orderNumber}번 주문은 {scopes}의 {serial}번째 고객입니다. 바로 축하해 주세요."
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}: 곧 {serial}번째 고객",
+    "body": "{scopes}에서 새 고객 {remaining}명만 더 오면 {serial}번째입니다. 축하를 준비해 주세요."
   }
 }

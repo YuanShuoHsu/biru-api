@@ -16,6 +16,7 @@ import {
   attendanceEvent,
   attendanceShift,
 } from '../db/schema/attendance.js';
+import type { LocalizedText } from '../db/schema/enums.js';
 import { order } from '../db/schema/orders.js';
 import {
   member,
@@ -25,6 +26,11 @@ import {
 import { printer } from '../db/schema/printers.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  CUSTOMER_MILESTONE_EVENT,
+  type CustomerMilestoneEvent,
+  type CustomerMilestoneNotice,
+} from '../events/customer-milestone.event.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import {
   LOW_STOCK_REACHED_EVENT,
@@ -55,6 +61,14 @@ const ON_SHIFT_ACTIONS: AttendanceEventAction[] = ['clockIn', 'breakEnd'];
 const ON_SHIFT_GRACE_MS = 30 * 60_000;
 const PRINTER_OPENING_GRACE_MS = 15 * 60_000;
 const MANAGER_ROLES: MemberRole[] = ['owner', 'admin'];
+
+const BRAND_SCOPE_NAME: LocalizedText = {
+  en: 'All stores',
+  ja: '全店舗',
+  ko: '전 매장',
+  'zh-CN': '全品牌',
+  'zh-TW': '全品牌',
+};
 
 type Audience = 'onShift' | 'managers' | 'onShiftAndManagers';
 
@@ -314,6 +328,90 @@ export class StaffNotificationsService {
     }
   }
 
+  // 同一張訂單可能同時是全品牌與門市的里程碑，合成一則
+  @OnEvent(CUSTOMER_MILESTONE_EVENT, { async: true })
+  async onCustomerMilestone({ notices }: CustomerMilestoneEvent) {
+    try {
+      const openStores = notices.some(
+        ({ kind, organizationId }) =>
+          kind === 'approaching' && organizationId === null,
+      )
+        ? (
+            await this.db
+              .select({ id: organization.id })
+              .from(organization)
+              .where(isNull(organization.closedAt))
+          ).map(({ id }) => id)
+        : [];
+      const pushes = new Map<
+        string,
+        {
+          brand: boolean;
+          notice: CustomerMilestoneNotice;
+          store: boolean;
+          storeId: string;
+        }
+      >();
+      for (const notice of notices) {
+        const storeIds =
+          notice.kind === 'reached'
+            ? [notice.sellerId]
+            : notice.organizationId === null
+              ? openStores
+              : [notice.organizationId];
+        for (const storeId of storeIds) {
+          const key = [
+            storeId,
+            notice.kind === 'reached' ? notice.orderId : '',
+            notice.serial,
+          ].join(':');
+          const merged = pushes.get(key);
+          pushes.set(key, {
+            brand: !!merged?.brand || notice.organizationId === null,
+            notice,
+            store: !!merged?.store || notice.organizationId !== null,
+            storeId,
+          });
+        }
+      }
+
+      const organizations = await this.organizationsById(
+        [...pushes.values()].map(({ storeId }) => storeId),
+      );
+      const orderNumbers = await this.orderNumbersById(
+        notices.flatMap((notice) =>
+          notice.kind === 'reached' ? notice.orderId : [],
+        ),
+      );
+      for (const { brand, notice, store, storeId } of pushes.values()) {
+        const { name, slug } = organizations.get(storeId)!;
+        const reached = notice.kind === 'reached';
+        await this.push(storeId, 'onShiftAndManagers', {
+          title: `push.staff_customer_milestone_${notice.kind}.title`,
+          body: `push.staff_customer_milestone_${notice.kind}.body`,
+          args: {
+            organizationName: name,
+            serial: notice.serial.toLocaleString('en'),
+            ...(reached
+              ? { orderNumber: orderNumbers.get(notice.orderId) ?? '' }
+              : { remaining: String(notice.remaining) }),
+          },
+          localizedArgs: (lang) => ({
+            scopes: new Intl.ListFormat(lang, { type: 'conjunction' }).format([
+              ...(brand ? [localize(BRAND_SCOPE_NAME, lang) ?? ''] : []),
+              ...(store ? [name] : []),
+            ]),
+          }),
+          path: `/orders/board?${organizationQuery(slug)}`,
+          tag: `customer-milestone-${notice.kind}:${reached ? notice.orderId : storeId}:${notice.serial}`,
+          ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+        }).catch((error: unknown) => this.logger.error(error));
+      }
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
   async recipients(
     organizationId: string,
     audience: Audience,
@@ -391,6 +489,17 @@ export class StaffNotificationsService {
     const others = managers.filter((userId) => !userIds.includes(userId));
     if (others.length)
       await this.notifications.pushToAdminUsers(others, message);
+  }
+
+  private async orderNumbersById(ids: string[]) {
+    const rows = ids.length
+      ? await this.db
+          .select({ id: order.id, orderNumber: order.orderNumber })
+          .from(order)
+          .where(inArray(order.id, ids))
+      : [];
+
+    return new Map(rows.map(({ id, orderNumber }) => [id, orderNumber]));
   }
 
   private async organizationsById(ids: string[]) {
