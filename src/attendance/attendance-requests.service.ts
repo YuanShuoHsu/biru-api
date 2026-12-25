@@ -172,6 +172,8 @@ import {
 import { unfinishedShift } from './shift-queries.js';
 import {
   assertIndependentReview,
+  independentReviewSql,
+  reviewerUserIds,
   selfReviewAllowance,
 } from './review-separation.js';
 import { workPermitStatusSql } from './work-permit-status.js';
@@ -190,6 +192,10 @@ type AttendanceRequestRow = typeof attendanceRequest.$inferSelect;
 const counterpartEmployee = alias(attendanceEmployee, 'counterpart_employee');
 
 const counterpartUser = alias(user, 'counterpart_user');
+const INVOLVED_USER_IDS = [
+  attendanceEmployee.userId,
+  counterpartEmployee.userId,
+];
 
 type AttendanceShiftRow = typeof attendanceShift.$inferSelect;
 
@@ -256,7 +262,10 @@ export class AttendanceRequestsService {
   }
 
   async reviewCounts(actor: AttendanceActor) {
-    const selfReview = await selfReviewAllowance(this.db, actor);
+    const [selfReview, reviewers] = await Promise.all([
+      selfReviewAllowance(this.db, actor),
+      reviewerUserIds(this.db, actor.organizationId, 'attendanceRequest'),
+    ]);
     const [
       [requests],
       [parentalReturns],
@@ -274,6 +283,13 @@ export class AttendanceRequestsService {
               attendanceEmployee,
               eq(attendanceEmployee.id, attendanceRequest.employeeId),
             )
+            .leftJoin(
+              counterpartEmployee,
+              eq(
+                counterpartEmployee.id,
+                attendanceRequest.counterpartEmployeeId,
+              ),
+            )
             .where(
               and(
                 eq(attendanceRequest.organizationId, actor.organizationId),
@@ -281,9 +297,11 @@ export class AttendanceRequestsService {
                   'pending',
                   'cancellationPending',
                 ]),
-                selfReview.attendanceRequest
-                  ? undefined
-                  : ne(attendanceEmployee.userId, actor.userId),
+                independentReviewSql(
+                  actor.userId,
+                  reviewers,
+                  INVOLVED_USER_IDS,
+                ),
               ),
             )
         : [{ count: 0 }],
@@ -432,10 +450,18 @@ export class AttendanceRequestsService {
         ],
       }),
     );
+    const reviewers = await reviewerUserIds(
+      this.db,
+      actor.organizationId,
+      'attendanceRequest',
+    );
     const [data, [{ total }]] = await Promise.all([
       this.db
         .select({
           request: attendanceRequest,
+          reviewable: reviewers.includes(actor.userId)
+            ? independentReviewSql(actor.userId, reviewers, INVOLVED_USER_IDS)
+            : sql<boolean>`false`,
           employeeName: user.name,
           employeeEmail: user.email,
           leaveTypeName: attendanceLeaveType.name,
@@ -518,6 +544,7 @@ export class AttendanceRequestsService {
       data: data.map(
         ({
           request,
+          reviewable,
           employeeName,
           employeeEmail,
           leaveTypeName,
@@ -530,6 +557,7 @@ export class AttendanceRequestsService {
           openShiftStatus,
         }) => ({
           ...request,
+          reviewable,
           employeeName,
           employeeEmail,
           leaveTypeName,

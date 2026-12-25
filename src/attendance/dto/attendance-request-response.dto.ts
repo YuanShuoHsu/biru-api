@@ -61,6 +61,10 @@ export class AttendanceRequestResponseDto {
   counterpartEmployeeName: string | null;
   @ApiProperty({ description: '在「我的申請單」裡，自己是被邀請換班的一方' })
   isCounterpart: boolean;
+  @ApiProperty({
+    description: '自己能不能審核：不是當事人，或店裡沒有其他人能審',
+  })
+  reviewable: boolean;
   @ApiPropertyOptional() counterpartShiftId: string | null;
   @ApiPropertyOptional({ description: '對方要換過來的班' })
   counterpartStartsAt: Date | null;
@@ -131,6 +135,7 @@ export class AttendanceRequestRecordResponseDto extends OmitType(
     'counterpartEmployeeName',
     'openShiftStatus',
     'isCounterpart',
+    'reviewable',
   ] as const,
 ) {}
 

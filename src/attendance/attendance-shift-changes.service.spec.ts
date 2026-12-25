@@ -220,6 +220,37 @@ describe('換班、讓班與認領（PGlite）', () => {
       expect(others).toEqual([]);
     });
 
+    it('換班的當事人只有在店裡沒有其他人能審時才能自己審', async () => {
+      const promote = (userIds: string[]) =>
+        client.query(
+          `update member set role = 'admin' where user_id = any($1)`,
+          [userIds],
+        );
+      const reviewability = async (actor: AttendanceActor) => {
+        const [request] = (await requests.requests(actor, {}, false)).data;
+        const { requests: pending } = await requests.reviewCounts(actor);
+        return [request.reviewable, pending];
+      };
+      const managers = [amy, bob].map((actor) => ({ ...actor, role: 'admin' }));
+      const { id } = await askSwap();
+      await service.reviewSwap(bob, id, approve);
+      await promote(['amy', 'bob']);
+
+      expect(await reviewability(owner)).toEqual([true, 1]);
+      for (const manager of managers) {
+        expect(await reviewability(manager)).toEqual([false, 0]);
+        await expect(
+          requests.review(manager, id, approve),
+        ).rejects.toMatchObject(failsWith('cannotReviewSelf'));
+      }
+
+      await client.query(`delete from member where user_id = 'owner'`);
+      for (const manager of managers)
+        expect(await reviewability(manager)).toEqual([true, 1]);
+      await requests.review(managers[1], id, approve);
+      expect(await ownerOf(SHIFTS.amyMon)).toBe('bob');
+    });
+
     it('對方不同意就結束，只有對方能回覆', async () => {
       const { id } = await askSwap();
       await expect(service.reviewSwap(cat, id, approve)).rejects.toMatchObject(
