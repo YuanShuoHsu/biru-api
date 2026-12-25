@@ -186,6 +186,7 @@
     "catalogItemSectionOwnerMismatch": "品牌商品只能放在品牌分類",
     "catalogItemSpiceLevelConflict": "推薦辣度與固定辣度只能擇一",
     "catalogLocalItemsDisabled": "本店尚未開放門市獨家項目，請聯絡平台管理員",
+    "catalogMediaCoverRequired": "有其他圖片時一定要有封面圖片，請先設定封面",
     "catalogModifierGroupHasFixedSpiceItem": "有固定辣度的商品連結此群組，群組裡的選項不能設定辣度",
     "catalogModifierGroupInUse": "以下門市中此群組的選項仍綁定食譜：{names}，請先解除食譜再刪除",
     "catalogModifierGroupLinked": "以下商品仍使用此選項群組：{names}，請先移除連結",
@@ -255,6 +256,7 @@
     "walletOnly": "此優惠券只能從「我的優惠券」使用"
   },
   "deletedRecords": {
+    "restoreCatalogMediaInvalid": "無法還原：這個商品或客製選項已經有 10 張圖片，或沒有封面圖片。請先調整它的圖片再還原。",
     "restoreCatalogOptionsInvalid": "無法還原：還原後會有套餐成為另一個套餐的選項或加購，或品牌商品引用門市獨家項目。請先調整相關商品的加購與套餐群組再還原。",
     "restoreConflict": "無法還原：系統中已有相同的資料（例如店家代稱、優惠碼、電子郵件重複，或該成員已在店內）。",
     "restoreMissingReference": "無法還原：它所屬的上層資料已不存在，請先還原上層資料。",

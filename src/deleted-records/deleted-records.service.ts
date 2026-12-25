@@ -31,6 +31,7 @@ import { AttendanceLeavesService } from '../attendance/attendance-leaves.service
 import { AttendanceParentalService } from '../attendance/attendance-parental.service.js';
 import { AttendanceShiftTypesService } from '../attendance/attendance-shift-types.service.js';
 import { isAuthorized } from '../auth/permissions.js';
+import { isRestoredMediaValid } from '../catalog/catalog-media.js';
 import { organizationIdsListing } from '../catalog/catalog-menu-events.service.js';
 import { assertRestoredOptions } from '../catalog/catalog.service.js';
 import { platformDateString } from '../common/constants/timezone.js';
@@ -213,14 +214,16 @@ const restoreState = (
   return { canRestore: !blockedBy, restoreBlockedBy: blockedBy };
 };
 
+type RestoreAuditTarget = {
+  resource: AuditedResource;
+  via?: { scope: AuditSubTable; ownerColumn: string };
+  membership?: { ownerColumn: string; memberColumn: string };
+};
+
 const AUDIT_TARGETS: Partial<
   Record<
     RestorableTable,
-    {
-      resource: AuditedResource;
-      via?: { scope: AuditSubTable; ownerColumn: string };
-      membership?: { ownerColumn: string; memberColumn: string };
-    }
+    RestoreAuditTarget | ((data: Record<string, unknown>) => RestoreAuditTarget)
   >
 > = {
   banner: { resource: 'banner' },
@@ -235,6 +238,16 @@ const AUDIT_TARGETS: Partial<
   catalog_item_add_on: { resource: 'catalogItemAddOn' },
   catalog_item_combo_group: { resource: 'catalogItemComboGroup' },
   catalog_item_modifier_group: { resource: 'catalogItemModifierGroup' },
+  catalog_media: ({ catalog_item_id }) =>
+    catalog_item_id
+      ? {
+          resource: 'catalogItem',
+          via: { scope: 'catalogMedia', ownerColumn: 'catalog_item_id' },
+        }
+      : {
+          resource: 'catalogModifier',
+          via: { scope: 'catalogMedia', ownerColumn: 'catalog_modifier_id' },
+        },
   catalog_modifier: { resource: 'catalogModifier' },
   catalog_modifier_group: { resource: 'catalogModifierGroup' },
   catalog_section: { resource: 'catalogSection' },
@@ -322,6 +335,10 @@ const linkedLabelOf = (tableName: SQL, data: SQL) => sql`
       ${linkedValueOf('catalog_section', 'name', sql`${data} ->> 'add_on_catalog_section_id'`)}
     )
     WHEN 'catalog_item_modifier_group' THEN ${linkedValueOf('catalog_modifier_group', 'display_name', sql`${data} ->> 'catalog_modifier_group_id'`)}
+    WHEN 'catalog_media' THEN COALESCE(
+      ${linkedValueOf('catalog_item', 'name', sql`${data} ->> 'catalog_item_id'`)},
+      ${linkedValueOf('catalog_modifier', 'display_name', sql`${data} ->> 'catalog_modifier_id'`)}
+    )
     WHEN 'menu_item' THEN ${linkedValueOf('catalog_item', 'name', sql`${data} ->> 'catalog_item_id'`)}
     WHEN 'menu_section' THEN ${linkedValueOf('catalog_section', 'name', sql`${data} ->> 'catalog_section_id'`)}
     WHEN 'modifier' THEN ${linkedValueOf('catalog_modifier', 'display_name', sql`${data} ->> 'catalog_modifier_id'`)}
@@ -347,7 +364,10 @@ const organizationIdOf = (tableName: SQL, recordId: SQL, data: SQL) => sql`
     (SELECT owner_organization_id FROM catalog_item WHERE id = ${data} ->> 'catalog_item_id'),
     (
       SELECT owner_organization_id FROM catalog_modifier_group
-      WHERE id = ${data} ->> 'catalog_modifier_group_id'
+      WHERE id = COALESCE(
+        ${data} ->> 'catalog_modifier_group_id',
+        (SELECT catalog_modifier_group_id FROM catalog_modifier WHERE id = ${data} ->> 'catalog_modifier_id')
+      )
     )
   )
 `;
@@ -522,8 +542,8 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                     OR a.resource_id IN (
                       r.data ->> 'team_id',
                       r.data ->> 'menu_item_id',
-                      CASE WHEN r.table_name IN ('catalog_item_add_on', 'catalog_item_modifier_group')
-                        THEN r.data ->> 'catalog_item_id'
+                      CASE WHEN r.table_name IN ('catalog_item_add_on', 'catalog_item_modifier_group', 'catalog_media')
+                        THEN COALESCE(r.data ->> 'catalog_item_id', r.data ->> 'catalog_modifier_id')
                       END,
                       r.data ->> 'recipe_id'
                     )
@@ -659,10 +679,9 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             ),
           );
         }
-        await this.assertCatalogOptions(
-          tx,
-          batches.flatMap(({ restored }) => restored),
-        );
+        const restoredRows = batches.flatMap(({ restored }) => restored);
+        await this.assertCatalogOptions(tx, restoredRows);
+        await this.assertCatalogMedia(tx, restoredRows);
       });
     } catch (error) {
       throw this.toRestoreError(error);
@@ -716,6 +735,20 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     }
   }
 
+  private async assertCatalogMedia(tx: Transaction, rows: Row[]) {
+    const media = rows.filter(({ tableName }) => tableName === 'catalog_media');
+    const idsOf = (column: string) =>
+      media.flatMap(({ data }) => asString(data[column]) ?? []);
+
+    if (
+      !(await isRestoredMediaValid(tx, {
+        catalogItemIds: idsOf('catalog_item_id'),
+        catalogModifierIds: idsOf('catalog_modifier_id'),
+      }))
+    )
+      throw conflictError('restoreCatalogMediaInvalid');
+  }
+
   private async relink(tx: Transaction, parent: Row, actor: Actor) {
     const { ingredient: ingredientIds = [] } = await relinkReferences(
       tx,
@@ -758,6 +791,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
       );
     const itemIds = catalogIds('catalog_item_id');
     const modifierGroupIds = catalogIds('catalog_modifier_group_id');
+    const modifierIds = catalogIds('catalog_modifier_id');
 
     const organizations = menuIds.length
       ? await this.db
@@ -766,8 +800,12 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           .where(inArray(menu.id, menuIds))
       : [];
     const listing =
-      itemIds.length || modifierGroupIds.length
-        ? await organizationIdsListing(this.db, { itemIds, modifierGroupIds })
+      itemIds.length || modifierGroupIds.length || modifierIds.length
+        ? await organizationIdsListing(this.db, {
+            itemIds,
+            modifierGroupIds,
+            modifierIds,
+          })
         : [];
 
     return [...new Set([...organizations.map(({ id }) => id), ...listing])];
@@ -1085,7 +1123,8 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
   ) {
     if (!isRestorable(root.tableName)) return;
 
-    const target = AUDIT_TARGETS[root.tableName];
+    const entry = AUDIT_TARGETS[root.tableName];
+    const target = typeof entry === 'function' ? entry(root.data) : entry;
     const ownerColumn =
       target?.via?.ownerColumn ?? target?.membership?.ownerColumn;
     const resourceId = ownerColumn

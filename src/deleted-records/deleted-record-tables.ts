@@ -61,6 +61,7 @@ export const RESTORABLE_TABLES = [
   'catalog_modifier_group',
   'catalog_modifier',
   'catalog_item_modifier_group',
+  'catalog_media',
   'coupon',
   'banner',
   'cash_device',
