@@ -145,6 +145,7 @@ import {
   type OrderFiredEvent,
 } from '../events/order-fired.event.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
+import { REFERRAL_REWARD_EVENT } from '../events/referral-reward.event.js';
 import { badRequestError as prepaidPlanBadRequestError } from '../prepaid-plans/prepaid-plan-errors.js';
 import {
   assignPrepaidTickets,
@@ -182,6 +183,7 @@ import {
   sharedCartOrderOf,
   type SharedCartCookies,
 } from '../shared-carts/shared-carts.service.js';
+import { syncReferralRewards } from '../referrals/referral-rewards.js';
 import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
 
@@ -2071,54 +2073,61 @@ export class OrdersService {
 
     const changedOfferStock = new Set<string>();
     const firedOrders = new Set<string>();
-    const { notices, updated } = await this.db.transaction(async (tx) => {
-      const results: AdminOrderResponseDto[] = [];
-      const visits: { id: string; sellerId: string; userId: string | null }[] =
-        [];
+    const { notices, referralRewardsChanged, updated } =
+      await this.db.transaction(async (tx) => {
+        const results: AdminOrderResponseDto[] = [];
+        const visits: {
+          id: string;
+          sellerId: string;
+          userId: string | null;
+        }[] = [];
 
-      for (const { current, rule } of planned) {
-        const {
-          fired,
-          offerStockChanged,
-          updated: [updated],
-        } = await this.runTransition(tx, rule, [current.id]);
-        if (!updated)
-          throw badRequestError(
-            toStatus === 'OrderPaymentDue' &&
-              (await tx.$count(refund, eq(refund.orderId, current.id)))
-              ? 'orderRefunded'
-              : 'statusChanged',
+        for (const { current, rule } of planned) {
+          const {
+            fired,
+            offerStockChanged,
+            updated: [updated],
+          } = await this.runTransition(tx, rule, [current.id]);
+          if (!updated)
+            throw badRequestError(
+              toStatus === 'OrderPaymentDue' &&
+                (await tx.$count(refund, eq(refund.orderId, current.id)))
+                ? 'orderRefunded'
+                : 'statusChanged',
+            );
+
+          if (offerStockChanged.size) changedOfferStock.add(current.id);
+          for (const id of fired) firedOrders.add(id);
+          if (rule.changesCustomerSerial) visits.push(updated);
+          results.push(
+            toAdminOrder({
+              ...current,
+              ...updated,
+            }),
           );
+        }
+        const notices = await syncCustomerSerials(tx, visits);
+        const referralRewardsChanged = await syncReferralRewards(tx, visits);
 
-        if (offerStockChanged.size) changedOfferStock.add(current.id);
-        for (const id of fired) firedOrders.add(id);
-        if (rule.changesCustomerSerial) visits.push(updated);
-        results.push(
-          toAdminOrder({
-            ...current,
-            ...updated,
-          }),
-        );
-      }
-      const notices = await syncCustomerSerials(tx, visits);
-
-      return {
-        notices,
-        updated: results.map((result) => ({
-          ...result,
-          customerMilestones: notices
-            .filter(
-              (notice) =>
-                notice.kind === 'reached' && notice.orderId === result.id,
-            )
-            .map(toCustomerMilestone),
-        })),
-      };
-    });
+        return {
+          notices,
+          referralRewardsChanged,
+          updated: results.map((result) => ({
+            ...result,
+            customerMilestones: notices
+              .filter(
+                (notice) =>
+                  notice.kind === 'reached' && notice.orderId === result.id,
+              )
+              .map(toCustomerMilestone),
+          })),
+        };
+      });
     if (notices.length)
       this.eventEmitter.emit(CUSTOMER_MILESTONE_EVENT, {
         notices,
       } satisfies CustomerMilestoneEvent);
+    if (referralRewardsChanged) this.eventEmitter.emit(REFERRAL_REWARD_EVENT);
 
     for (const { current, rule } of planned)
       this.emitTransitioned(

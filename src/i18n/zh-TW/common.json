@@ -752,6 +752,16 @@
     "agentConnectExpired": "連線代碼不存在或已過期，請重新執行本機代理取得新代碼",
     "agentNotNeeded": "後台在本機執行，已經直接用這台電腦的 Claude Code 判斷，不需要再開代理"
   },
+  "referrals": {
+    "alreadyReferred": "您已經綁定過推薦人，不能更換",
+    "circular": "這位朋友是您推薦來的，不能互相推薦",
+    "codeNotFound": "找不到這個推薦碼，請確認後再試",
+    "couponUnavailable": "推薦優惠目前發完或暫停了，請稍後再試",
+    "disabled": "目前沒有推薦好友活動",
+    "ownCode": "不能使用自己的推薦碼",
+    "referredCouponShared": "首單券不能公開、開放領取、用點數兌換或自動發放，否則不用推薦碼也拿得到",
+    "referredCouponNotNewCustomerOnly": "首單券要設定成「限首次消費」"
+  },
   "refunds": {
     "allowanceExceeded": "折讓金額 {amount} 超過此發票剩餘可折讓金額 {remaining}，請至綠界後台確認折讓紀錄",
     "alreadyRefunded": "此訂單已全額退款",

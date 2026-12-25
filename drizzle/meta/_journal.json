@@ -2934,6 +2934,13 @@
       "when": 1798189028861,
       "tag": "0418_new_customer_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 419,
+      "version": "7",
+      "when": 1798197823033,
+      "tag": "0419_referrals",
+      "breakpoints": true
     }
   ]
 }

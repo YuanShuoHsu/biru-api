@@ -19,6 +19,7 @@ import {
 } from './leaderboards.js';
 import { organization } from './organizations.js';
 import { pointTransaction } from './points.js';
+import { referralReward } from './referrals.js';
 import { user } from './users.js';
 
 export const BRAND_REWARD_SETTING_ID = 'brand';
@@ -114,6 +115,10 @@ export const customerRewardGrant = pgTable(
       () => leaderboardSettlement.id,
       { onDelete: 'cascade' },
     ),
+    referralRewardId: text('referral_reward_id').references(
+      () => referralReward.id,
+      { onDelete: 'cascade' },
+    ),
     couponId: text('coupon_id').references(() => coupon.id, {
       onDelete: 'restrict',
     }),
@@ -127,7 +132,7 @@ export const customerRewardGrant = pgTable(
       onDelete: 'set null',
     }),
     notifiedAt: timestamp('notified_at'),
-    // 里程碑因全額退款收回，獎勵一併收回
+    // 里程碑或推薦因全額退款收回，獎勵一併收回
     revokedAt: timestamp('revoked_at'),
     revocationNotifiedAt: timestamp('revocation_notified_at'),
     ...timestamps,
@@ -135,13 +140,16 @@ export const customerRewardGrant = pgTable(
   (table) => [
     check(
       'customer_reward_grant_source',
-      sql`(${table.milestoneId} IS NULL) <> (${table.settlementId} IS NULL)`,
+      sql`num_nonnulls(${table.milestoneId}, ${table.settlementId}, ${table.referralRewardId}) = 1`,
     ),
     check(
       'customer_reward_grant_prize',
       sql`(${table.couponId} IS NULL) <> (${table.points} IS NULL)`,
     ),
     uniqueIndex('customerRewardGrant_milestoneId_idx').on(table.milestoneId),
+    uniqueIndex('customerRewardGrant_referralRewardId_idx').on(
+      table.referralRewardId,
+    ),
     uniqueIndex('customerRewardGrant_settlementId_userId_idx').on(
       table.settlementId,
       table.userId,
@@ -189,6 +197,10 @@ export const customerRewardGrantRelations = relations(
     milestone: one(customerMilestone, {
       fields: [customerRewardGrant.milestoneId],
       references: [customerMilestone.id],
+    }),
+    referralReward: one(referralReward, {
+      fields: [customerRewardGrant.referralRewardId],
+      references: [referralReward.id],
     }),
     settlement: one(leaderboardSettlement, {
       fields: [customerRewardGrant.settlementId],

@@ -81,6 +81,7 @@ import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
 import { promotion } from '../../db/schema/promotions.js';
 import { printer } from '../../db/schema/printers.js';
+import { referralSetting } from '../../db/schema/referrals.js';
 import { refund } from '../../db/schema/refunds.js';
 import { reservation, reservationTable } from '../../db/schema/reservations.js';
 import { storeLayout } from '../../db/schema/store-layout.js';
@@ -148,6 +149,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   promotion,
   reservation,
   customerRewardSetting,
+  referralSetting,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {

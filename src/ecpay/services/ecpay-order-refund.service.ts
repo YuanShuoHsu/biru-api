@@ -112,6 +112,7 @@ import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
 } from '../../events/order-updated.event.js';
+import { REFERRAL_REWARD_EVENT } from '../../events/referral-reward.event.js';
 import {
   REFUND_SETTLED_EVENT,
   type RefundSettledEvent,
@@ -125,6 +126,7 @@ import {
 } from '../../orders/order-transitions.js';
 import { releasePrepaidTickets } from '../../prepaid-plans/prepaid-redemptions.js';
 import { PointsService } from '../../points/points.service.js';
+import { syncReferralRewards } from '../../referrals/referral-rewards.js';
 
 const SETTLE_GRACE_MS = 10 * 60 * 1000;
 const SETTLE_LEASE_MS = 15 * 60 * 1000;
@@ -533,6 +535,7 @@ export class EcpayOrderRefundService {
 
     let offerStockChanged = false;
     let milestoneNotices: CustomerMilestoneNotice[] = [];
+    let referralRewardsChanged = false;
     const settled = await this.db.transaction(async (tx) => {
       const [{ orderStatus, sellerId, total, userId }] = await tx
         .select({
@@ -613,10 +616,11 @@ export class EcpayOrderRefundService {
         .set({ status: 'settled' })
         .where(eq(refund.id, claimed.id));
 
-      if (plan.isFull)
-        milestoneNotices = await syncCustomerSerials(tx, [
-          { id: claimed.orderId, sellerId, userId },
-        ]);
+      if (plan.isFull) {
+        const visits = [{ id: claimed.orderId, sellerId, userId }];
+        milestoneNotices = await syncCustomerSerials(tx, visits);
+        referralRewardsChanged = await syncReferralRewards(tx, visits);
+      }
 
       return true;
     });
@@ -626,6 +630,7 @@ export class EcpayOrderRefundService {
       this.eventEmitter.emit(CUSTOMER_MILESTONE_EVENT, {
         notices: milestoneNotices,
       } satisfies CustomerMilestoneEvent);
+    if (referralRewardsChanged) this.eventEmitter.emit(REFERRAL_REWARD_EVENT);
 
     if (plan.isFull) {
       this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {

@@ -38,6 +38,7 @@ import {
   customerReward,
   customerRewardGrant,
 } from '../db/schema/customer-rewards.js';
+import { referralSetting } from '../db/schema/referrals.js';
 import {
   coupon,
   couponIssueTriggerEnum,
@@ -1217,6 +1218,17 @@ export class CouponsService {
           .limit(1);
         if (reward) throw conflictError('usedAsReward');
 
+        const [referralPrize] = await tx
+          .select({ id: referralSetting.id })
+          .from(referralSetting)
+          .where(
+            or(
+              eq(referralSetting.referredCouponId, id),
+              eq(referralSetting.referrerCouponId, id),
+            ),
+          );
+        if (referralPrize) throw conflictError('usedAsReward');
+
         const [rewardGrant] = await tx
           .select({ id: customerRewardGrant.id })
           .from(customerRewardGrant)
@@ -1702,6 +1714,15 @@ export class CouponsService {
       needsVerification: (c: Pick<Coupon, 'newCustomerOnly'>) =>
         c.newCustomerOnly && identityRefusal === 'verificationRequired',
     };
+  }
+
+  // 推薦的首單券只在綁定時發，不能直接輸入代碼跳過綁定
+  private async isReferredCoupon(couponId: string) {
+    const [found] = await this.db
+      .select({ id: referralSetting.id })
+      .from(referralSetting)
+      .where(eq(referralSetting.referredCouponId, couponId));
+    return !!found;
   }
 
   private async orderableItems(organizationId: string) {
@@ -2266,6 +2287,8 @@ export class CouponsService {
       throw badRequestError('walletOnly');
 
     if (found.newCustomerOnly) {
+      if (!voucher && (await this.isReferredCoupon(found.id)))
+        throw badRequestError('walletOnly');
       if (!userId) throw badRequestError('memberOnly');
 
       const refusal =

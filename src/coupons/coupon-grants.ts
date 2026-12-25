@@ -48,20 +48,27 @@ export const rewardRefusal = (row: Coupon, organizationId?: string) =>
   grantRefusal(row, organizationId) ??
   (row.newCustomerOnly ? 'rewardNewCustomerOnly' : null);
 
-export const canIssueReward = async (
+export const canIssueWalletCoupon = async (
   db: Pick<DrizzleDB, 'select'>,
   row: Coupon,
 ): Promise<boolean> =>
-  !rewardRefusal(row) &&
+  !grantRefusal(row) &&
   !isUsedUp(
     row,
     row.totalLimit === null ? 0 : await countUnusedWalletCoupons(db, row.id),
   );
 
+export const canIssueReward = async (
+  db: Pick<DrizzleDB, 'select'>,
+  row: Coupon,
+): Promise<boolean> =>
+  !rewardRefusal(row) && (await canIssueWalletCoupon(db, row));
+
 export const issueRewardCoupon = async (
   tx: Pick<DrizzleDB, 'insert' | 'select'>,
   couponId: string,
   userId: string,
+  source: 'customerReward' | 'referral',
 ): Promise<string | null> => {
   const [locked] = await tx
     .select()
@@ -71,9 +78,7 @@ export const issueRewardCoupon = async (
   if (!locked || !(await canIssueReward(tx, locked))) return null;
 
   const id = randomUUID();
-  await tx
-    .insert(userCoupon)
-    .values({ id, couponId, source: 'customerReward', userId });
+  await tx.insert(userCoupon).values({ id, couponId, source, userId });
 
   return id;
 };

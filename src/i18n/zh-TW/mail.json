@@ -529,13 +529,14 @@
       "intro": "謝謝您常來 {productName}，獎勵已經放進您的會員帳號："
     },
     "revoked": {
-      "subject": "您的里程碑獎勵已收回",
-      "title": "里程碑獎勵已收回",
-      "intro": "得獎的那筆消費已全額退款，下列獎勵一併收回；已經用掉的優惠券不受影響，已經用掉的貓罐頭會從之後獲得的貓罐頭扣除："
+      "subject": "您的獎勵已收回",
+      "title": "獎勵已收回",
+      "intro": "得獎的那筆消費已取消或全額退款，下列獎勵一併收回；已經用掉的優惠券不受影響，已經用掉的貓罐頭會從之後獲得的貓罐頭扣除："
     },
     "line": {
       "leaderboard": "{scope} {month} {board}排行榜第 {rank} 名：{prize}",
-      "milestone": "{scope}第 {serial} 位顧客：{prize}"
+      "milestone": "{scope}第 {serial} 位顧客：{prize}",
+      "referral": "推薦的朋友完成首次消費：{prize}"
     },
     "board": {
       "spending": "消費金額",

@@ -9,7 +9,11 @@ export type CustomerRewardNotice = {
   // null＝全品牌
   organizationName: string | null;
   points: number | null;
-} & ({ board: RewardBoard; period: string; rank: number } | { serial: number });
+} & (
+  | { board: RewardBoard; period: string; rank: number }
+  | { referral: true }
+  | { serial: number }
+);
 
 export const customerRewardLines = (
   i18n: LiteralArgsI18n<I18nTranslations>,
@@ -35,6 +39,12 @@ export const customerRewardLines = (
             args: { points: number.format(reward.points) },
             lang,
           });
+
+    if ('referral' in reward)
+      return i18n.t('mail.customer_reward.line.referral', {
+        args: { prize },
+        lang,
+      });
 
     return 'serial' in reward
       ? i18n.t('mail.customer_reward.line.milestone', {

@@ -288,6 +288,9 @@ const userData = async (userId: string) => {
     leaderboardResults,
     customerRewards,
     gameRuns,
+    referralCode,
+    referredBy,
+    referrals,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
@@ -410,6 +413,7 @@ const userData = async (userId: string) => {
       columns: { points: true, issuedAt: true, revokedAt: true },
       with: {
         coupon: { columns: { code: true } },
+        referralReward: { columns: { createdAt: true } },
         milestone: { columns: { organizationId: true, serial: true } },
         settlement: {
           columns: { organizationId: true, period: true, board: true },
@@ -421,6 +425,20 @@ const userData = async (userId: string) => {
       where: eq(schema.gameRun.userId, userId),
       columns: { startedAt: true, submittedAt: true, score: true },
       orderBy: schema.gameRun.startedAt,
+    }),
+    db.query.referralCode.findFirst({
+      where: eq(schema.referralCode.userId, userId),
+      columns: { code: true, createdAt: true },
+    }),
+    db.query.referral.findFirst({
+      where: eq(schema.referral.referredUserId, userId),
+      columns: { createdAt: true },
+    }),
+    db.query.referral.findMany({
+      where: eq(schema.referral.referrerUserId, userId),
+      columns: { createdAt: true },
+      with: { rewards: { columns: { createdAt: true, revokedAt: true } } },
+      orderBy: schema.referral.createdAt,
     }),
   ]);
 
@@ -510,6 +528,11 @@ const userData = async (userId: string) => {
     leaderboardResults,
     customerRewards,
     gameRuns,
+    referral: {
+      code: referralCode?.code ?? null,
+      referredAt: referredBy?.createdAt ?? null,
+      referrals,
+    },
     coupons,
     waitlistTickets,
     reservations,

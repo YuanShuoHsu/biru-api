@@ -752,6 +752,16 @@
     "agentConnectExpired": "The connection code does not exist or has expired. Run the local agent again to get a new one.",
     "agentNotNeeded": "The backend runs locally and already decides with this computer's Claude Code, so the agent is not needed"
   },
+  "referrals": {
+    "alreadyReferred": "You've already used a referral code, and it can't be changed.",
+    "circular": "You referred this friend, so you can't use their code.",
+    "codeNotFound": "We couldn't find this referral code. Please check it and try again.",
+    "couponUnavailable": "The referral offer has run out or is paused. Please try again later.",
+    "disabled": "The referral program isn't available right now.",
+    "ownCode": "You can't use your own referral code.",
+    "referredCouponShared": "The friend's coupon can't be public, claimable, redeemable with points, or issued automatically, because members could then get it without a referral code.",
+    "referredCouponNotNewCustomerOnly": "The friend's coupon must be limited to the first purchase."
+  },
   "refunds": {
     "allowanceExceeded": "The allowance amount {amount} exceeds the invoice's remaining allowance of {remaining}. Check the existing allowances in the ECPay portal.",
     "alreadyRefunded": "This order has already been fully refunded",

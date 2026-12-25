@@ -249,6 +249,9 @@ const createService = ({
       const chain = {
         from: () => chain,
         innerJoin: () => ({
+          innerJoin: () => ({
+            leftJoin: () => ({ where: () => Promise.resolve([]) }),
+          }),
           where: () => ({
             orderBy: () => ({ for: () => Promise.resolve([]) }),
           }),
