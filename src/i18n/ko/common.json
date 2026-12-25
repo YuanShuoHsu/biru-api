@@ -313,7 +313,9 @@
   "images": {
     "imageFileInvalid": "1 MB 이하의 PNG, JPEG 또는 WebP 이미지를 업로드해 주세요",
     "imageUrlNotAllowed": "이미지 URL이 올바르지 않습니다. 이미지를 다시 업로드해 주세요",
-    "imageStorageUnavailable": "이미지 저장소에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요"
+    "imageStorageUnavailable": "파일 저장소에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요",
+    "mediaFileInvalid": "20 MB 이하의 MP4 동영상 또는 10 MB 이하의 GLB 모델을 업로드해 주세요",
+    "mediaUrlNotAllowed": "파일 URL이 올바르지 않습니다. 동영상 또는 3D 모델을 다시 업로드해 주세요"
   },
   "imports": {
     "importCatalogSectionNotFound": "이 이름의 브랜드 카테고리를 찾을 수 없습니다. 먼저 카테고리를 만들거나 이름을 확인해 주세요",

@@ -283,12 +283,18 @@ describe('PublicMenusService.findOrderMenu', () => {
     ).toBe(boba.imageUrl);
   });
 
-  it('品項、加購品項與選項依排列順序回傳封面之後的圖片，沒有的為空陣列', async () => {
+  it('品項、加購品項與選項依排列順序回傳封面之後的圖片與影片，沒有的為空陣列', async () => {
     const db = drizzle(client, { schema });
     await db.insert(catalogMedia).values([
       { id: 'side', catalogItemId: 'latte', image: 'side.webp', sortOrder: 1 },
       { id: 'top', catalogItemId: 'latte', image: 'top.webp', sortOrder: 0 },
-      { id: 'close', catalogModifierId: 'boba', image: 'close.webp' },
+      {
+        id: 'close',
+        catalogModifierId: 'boba',
+        type: 'video',
+        image: 'close.webp',
+        url: 'close.mp4',
+      },
     ]);
 
     try {
@@ -297,8 +303,8 @@ describe('PublicMenusService.findOrderMenu', () => {
       const latte = sections.get('drinks')?.menuItems[0];
       const oolong = sections.get('tea')?.menuItems[0];
       const latteMedia = [
-        { id: 'top', imageUrl: 'top.webp' },
-        { id: 'side', imageUrl: 'side.webp' },
+        { id: 'top', type: 'image', imageUrl: 'top.webp', url: null },
+        { id: 'side', type: 'image', imageUrl: 'side.webp', url: null },
       ];
 
       expect(latte?.media).toEqual(latteMedia);
@@ -306,7 +312,17 @@ describe('PublicMenusService.findOrderMenu', () => {
       expect(oolong?.addOns[0].menuItems[0].media).toEqual(latteMedia);
       expect(
         latte?.modifierGroups[0].modifiers.map(({ media }) => media),
-      ).toEqual([[{ id: 'close', imageUrl: 'close.webp' }], []]);
+      ).toEqual([
+        [
+          {
+            id: 'close',
+            type: 'video',
+            imageUrl: 'close.webp',
+            url: 'close.mp4',
+          },
+        ],
+        [],
+      ]);
     } finally {
       await db.delete(catalogMedia);
     }

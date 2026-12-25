@@ -9,6 +9,8 @@ export const imageErrorCodes = [
   'imageFileInvalid',
   'imageUrlNotAllowed',
   'imageStorageUnavailable',
+  'mediaFileInvalid',
+  'mediaUrlNotAllowed',
 ] as const;
 
 type ImageErrorCode = (typeof imageErrorCodes)[number];
